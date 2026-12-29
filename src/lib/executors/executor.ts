@@ -25,6 +25,10 @@ type Attempt = {
   input: ExecutionInput
   id: symbol
   controller: AbortController
+  settled: PromiseWithResolvers<undefined>
+  // Explicit requests continue even when all dependent readers leave.
+  readers?: number
+  waitingFor?: ExecutorCapability
 }
 
 /**
@@ -144,6 +148,150 @@ export function createExecutor(
       )
     )
   })
+  function start(
+    capability: ExecutorCapability,
+    currentInput: ExecutionInput,
+    forReader: boolean
+  ) {
+    // A repeated request for unchanged text still has its own identity.
+    // Consumers can capture additional inputs once for each `requested` value.
+    const captured = { ...currentInput }
+    active.get(capability)?.controller.abort()
+    const attempt: Attempt = {
+      input: captured,
+      id: Symbol(),
+      controller: new AbortController(),
+      settled: Promise.withResolvers<undefined>(),
+      readers: forReader ? 0 : undefined,
+    }
+    active.set(capability, attempt)
+    latest = captured
+    changed.value++
+    if (attempt.controller.signal.aborted) attempt.settled.resolve(undefined)
+    else void execute(capability, attempt)
+    return attempt
+  }
+
+  async function execute(capability: ExecutorCapability, attempt: Attempt) {
+    const captured = attempt.input
+    const signal = attempt.controller.signal
+    let abort = () => {}
+    // Let `run` settle on cancellation even if `execute` ignores its signal.
+    // This does not stop the underlying promise; `publish` rejects late replies.
+    const cancelled = new Promise<undefined>((resolve) => {
+      abort = () => resolve(undefined)
+      signal.addEventListener('abort', abort, { once: true })
+    })
+    // Cancellation can leave `execute` running. Only the attempt still stored
+    // in `active` may replace the retained completion, including with an error.
+    const publish = (value: Record<string, unknown> | Error) => {
+      if (disposed || signal.aborted || active.get(capability) !== attempt)
+        return
+      active.delete(capability)
+      completed.set(capability, { input: captured, id: attempt.id, value })
+      changed.value++
+    }
+    try {
+      // Call `execute` before the first `await`: adapters can capture imports
+      // or settings while they still correspond to this request. Only text,
+      // path, and the dependency revision are captured by this executor.
+      const value = await Promise.race([
+        Promise.resolve(
+          capability.execute(captured.contents, {
+            executor,
+            requireResult: (dependency) => requireResult(attempt, dependency),
+            editor,
+            src: captured.src,
+            signal,
+          })
+        ),
+        cancelled,
+      ])
+      if (value !== undefined) publish(value)
+    } catch (cause) {
+      publish(isErr(cause) ? cause : new Error(String(cause)))
+    } finally {
+      signal.removeEventListener('abort', abort)
+      attempt.settled.resolve(undefined)
+    }
+  }
+
+  async function requireResult<C extends ExecutorCapability>(
+    reader: Attempt,
+    capability: C
+  ): Promise<CapabilityData<C> | Error> {
+    const signal = reader.controller.signal
+    const current = input(capability).peek()
+    if (
+      disposed ||
+      signal.aborted ||
+      !current ||
+      reader.input.src !== current.src ||
+      reader.input.contents !== current.contents
+    )
+      return new Error(`Cannot request ${capability.id} for this editor.`)
+    const state = result(capability)
+    const last = state.peek()
+    const value = (result: ExecutionResult<CapabilityData<C>>) =>
+      result.error ??
+      result.data ??
+      new Error(`Missing result for ${capability.id}.`)
+    // A later request may retry a transient failure. Readers joining the same
+    // attempt still receive its single completion, including an error.
+    if (!last.running && !last.stale && !last.error) return value(last)
+
+    if (reader.waitingFor)
+      return new Error('Await the previous dependency first.')
+    const pending = active.get(capability)
+    // Install the edge before starting work: execute can request its own input synchronously.
+    const visited = new Set([reader])
+    for (
+      let next = pending;
+      next;
+      next = next.waitingFor && active.get(next.waitingFor)
+    ) {
+      if (visited.has(next))
+        return new Error(`Cyclic execution dependency on ${capability.id}.`)
+      visited.add(next)
+    }
+    if (pending && !sameExecutionInput(pending.input, current))
+      return new Error(`A different input is running for ${capability.id}.`)
+    reader.waitingFor = capability
+    const attempt = pending ?? start(capability, current, true)
+    if (attempt.readers !== undefined) attempt.readers++
+    const cancelled = Promise.withResolvers<undefined>()
+    const abort = () => cancelled.resolve(undefined)
+    signal.addEventListener('abort', abort, { once: true })
+    try {
+      if (!signal.aborted)
+        await Promise.race([attempt.settled.promise, cancelled.promise])
+      const completed = state.peek()
+      if (
+        signal.aborted ||
+        disposed ||
+        completed.completed !== attempt.id ||
+        completed.stale ||
+        completed.running
+      )
+        return new Error(
+          `The request for ${capability.id} is no longer current.`
+        )
+      return value(completed)
+    } finally {
+      reader.waitingFor = undefined
+      signal.removeEventListener('abort', abort)
+      if (
+        attempt.readers !== undefined &&
+        --attempt.readers === 0 &&
+        active.get(capability) === attempt
+      ) {
+        active.delete(capability)
+        attempt.controller.abort()
+        changed.value++
+      }
+    }
+  }
+
   const executor: Executor = {
     id: Symbol(editor.src.peek()),
     editor,
@@ -153,58 +301,8 @@ export function createExecutor(
     result,
     run: async (capability) => {
       if (disposed || editor.signal.aborted) return
-      const currentInput = input(capability).peek()
-      if (!currentInput) return
-      // A repeated request for unchanged text still has its own identity.
-      // Consumers can capture additional inputs once for each `requested` value.
-      const captured = { ...currentInput }
-      active.get(capability)?.controller.abort()
-      const attempt: Attempt = {
-        input: captured,
-        id: Symbol(),
-        controller: new AbortController(),
-      }
-      active.set(capability, attempt)
-      latest = captured
-      changed.value++
-      const signal = attempt.controller.signal
-      let abort = () => {}
-      // Let `run` settle on cancellation even if `execute` ignores its signal.
-      // This does not stop the underlying promise; `publish` rejects late replies.
-      const cancelled = new Promise<undefined>((resolve) => {
-        abort = () => resolve(undefined)
-        signal.addEventListener('abort', abort, { once: true })
-      })
-      // Cancellation can leave `execute` running. Only the attempt still stored
-      // in `active` may replace the retained completion, including with an error.
-      const publish = (value: Record<string, unknown> | Error) => {
-        if (disposed || signal.aborted || active.get(capability) !== attempt)
-          return
-        active.delete(capability)
-        completed.set(capability, { input: captured, id: attempt.id, value })
-        changed.value++
-      }
-      try {
-        // Call `execute` before the first `await`: adapters can capture imports
-        // or settings while they still correspond to this request. Only text,
-        // path, and the dependency revision are captured by this executor.
-        const value = await Promise.race([
-          Promise.resolve(
-            capability.execute(captured.contents, {
-              executor,
-              editor,
-              src: captured.src,
-              signal,
-            })
-          ),
-          cancelled,
-        ])
-        if (value !== undefined) publish(value)
-      } catch (cause) {
-        publish(isErr(cause) ? cause : new Error(String(cause)))
-      } finally {
-        signal.removeEventListener('abort', abort)
-      }
+      const current = input(capability).peek()
+      if (current) await start(capability, current, false).settled.promise
     },
   }
   // Removing a registry contribution cancels and forgets its work. A matcher

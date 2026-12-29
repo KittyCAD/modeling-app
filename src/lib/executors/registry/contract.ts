@@ -12,6 +12,10 @@ export interface ExecutorRunContext {
   /** Captured alongside the `contents` argument, so async work keeps its original source path. */
   readonly src: string
   readonly signal: AbortSignal
+  /** Request one upstream result at a time. A dependent never supersedes a sibling reader's work. */
+  readonly requireResult: <C extends ExecutorCapability>(
+    capability: C
+  ) => Promise<CapabilityData<C> | Error>
 }
 
 /** A registry-contributed computation for matching editor text. The capability may load dependencies; the generic executor runs it on request and collects its result. */
