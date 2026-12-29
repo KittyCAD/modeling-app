@@ -1,16 +1,22 @@
-import { execFile } from 'node:child_process'
-import { dirname, isAbsolute } from 'node:path'
-import { promisify } from 'node:util'
+import { isUtf8 } from 'node:buffer'
+import { existsSync } from 'node:fs'
+import { delimiter, isAbsolute, join } from 'node:path'
+import { GitError, pathspec, simpleGit } from 'simple-git'
 import { projectFilePathParts } from '@src/lib/pathUtils'
 import type { RevisionPage } from '@src/lib/versionControl/registry/contract'
 
-const run = promisify(execFile)
 const objectId = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 const lfsPointer =
   /^version https:\/\/git-lfs\.github\.com\/spec\/v1\r?\n(?:ext-[^\n]+\n)*oid sha256:[0-9a-f]{64}\r?\nsize \d+\r?\n?$/
 const pageSize = 30
 const maxFiles = 10_000
 const maxBytes = 128 * 1024 * 1024
+const commitOptions = {
+  '--encoding': 'UTF-8',
+  '--no-show-signature': null,
+  '--no-patch': null,
+  '--no-notes': null,
+}
 
 const installPages: Partial<Record<NodeJS.Platform, string>> = {
   darwin: 'mac',
@@ -18,53 +24,80 @@ const installPages: Partial<Record<NodeJS.Platform, string>> = {
   linux: 'linux',
 }
 
+const gitRequired: RevisionPage = {
+  items: [],
+  emptyMessage: 'Git is required for local version history.',
+  emptyLink: {
+    label: 'How to install Git',
+    href:
+      'https://git-scm.com/install/' + (installPages[process.platform] ?? ''),
+  },
+}
+
 /** Only the two read operations below cross the preload bridge. Never run a
  * shell, check out files, or fetch missing objects from a partial clone. */
-async function git(path: string, args: string[], input?: string) {
+async function repository(path: string, input?: () => string | undefined) {
   if (typeof path !== 'string' || !isAbsolute(path))
     return Promise.reject(new Error('Expected an absolute project directory.'))
-  const result = run(
-    'git',
-    [
-      '--no-pager',
-      '--no-replace-objects',
-      '-C',
-      path,
-      '-c',
-      'core.fsmonitor=false',
-      ...args,
-    ],
-    {
-      // Keep executable lookup independent of the project, including on Windows.
-      cwd: dirname(process.execPath),
-      env: {
-        ...process.env,
-        // Keep repository discovery diagnostics independent of the user's locale.
-        LC_ALL: 'C',
-        GIT_DIR: undefined,
-        GIT_WORK_TREE: undefined,
-        GIT_COMMON_DIR: undefined,
-        GIT_OBJECT_DIRECTORY: undefined,
-        GIT_OPTIONAL_LOCKS: '0',
-        GIT_NO_LAZY_FETCH: '1',
-        GIT_ALLOW_PROTOCOL: '',
-        GIT_TERMINAL_PROMPT: '0',
-      },
-      windowsHide: true,
-      timeout: 30_000,
+
+  // Never search the opened project for git.exe on Windows.
+  const dirs = process.env.PATH?.split(delimiter).filter(isAbsolute) ?? []
+  const binary =
+    process.platform === 'win32'
+      ? dirs.map((dir) => join(dir, 'git.exe')).find(existsSync)
+      : 'git'
+  if (!binary || !dirs.length) return
+
+  const env = {
+    GIT_NO_REPLACE_OBJECTS: '1',
+    GIT_OPTIONAL_LOCKS: '0',
+    GIT_NO_LAZY_FETCH: '1',
+    GIT_ALLOW_PROTOCOL: '',
+    GIT_TERMINAL_PROMPT: '0',
+  }
+  const controller = new AbortController()
+  return simpleGit({
+    baseDir: path,
+    binary,
+    strict: true,
+    config: ['core.fsmonitor=false'],
+    allowConfig: ['core.fsmonitor'],
+    allowEnvironment: Object.keys(env),
+    timeout: { block: 30_000, stdOut: false, stdErr: false },
+    abort: controller.signal,
+    input,
+    errors(error, { exitCode, stdOut }) {
+      if (exitCode)
+        return Object.assign(error ?? new GitError(), { code: exitCode })
+      if (!input?.() && !isUtf8(Buffer.concat(stdOut)))
+        return new Error('Invalid UTF-8 from Git.')
+      return error
+    },
+  })
+    .env({
+      PATH: dirs.join(delimiter),
+      HOME: process.env.HOME,
+      TMPDIR: process.env.TMPDIR,
+      LC_ALL: 'C',
+      ...env,
+    })
+    .outputHandler((_, stdout, stderr) => {
       // Each batch record adds an object ID, type, size, and two newlines.
-      maxBuffer: input ? maxBytes + maxFiles * 96 : 8 * 1024 * 1024,
-      encoding: 'buffer',
-    }
-  )
-  const stdin = result.child.stdin
-  // A failed command can close the pipe before all object IDs have been sent.
-  stdin?.on('error', () => result.child.kill())
-  stdin?.end(input)
-  return (await result).stdout
+      const limit = input?.() ? maxBytes + maxFiles * 96 : 8 * 1024 * 1024
+      let bytes = 0
+      for (const stream of [stdout, stderr]) {
+        stream.on('data', (data: Buffer) => {
+          bytes += data.length
+          if (bytes > limit) controller.abort()
+        })
+      }
+    })
 }
 
 async function list(path: string, cursor?: string): Promise<RevisionPage> {
+  const git = await repository(path)
+  if (!git) return gitRequired
+
   // Pin subsequent pages to one tip, even if a new commit arrives meanwhile.
   let head: string
   let branchLabel: string | undefined
@@ -77,69 +110,53 @@ async function list(path: string, cursor?: string): Promise<RevisionPage> {
     head = tip
   } else {
     try {
-      const branch = (await git(path, ['branch', '--show-current']))
-        .toString()
-        .replace(/\r?\n$/, '')
-      branchLabel = branch || 'Detached HEAD'
-      // Resolve the named branch even if the working tree switches meanwhile.
-      const ref = branch ? 'refs/heads/' + branch : 'HEAD'
-      head = (await git(path, ['rev-parse', '--verify', '--quiet', ref]))
-        .toString()
-        .trim()
-    } catch (error) {
-      const code = error instanceof Error && 'code' in error && error.code
-      const stderr =
-        error instanceof Error && 'stderr' in error ? String(error.stderr) : ''
-      // macOS can have a Git launcher even when the command line tools are missing.
-      const missingTools =
-        process.platform === 'darwin' &&
-        /^(xcode-select:|xcrun: error: invalid active developer path)/m.test(
-          stderr
-        )
-      if (code === 'ENOENT' || missingTools)
-        return {
-          items: [],
-          emptyMessage: 'Git is required for local version history.',
-          emptyLink: {
-            label: 'How to install Git',
-            href:
-              'https://git-scm.com/install/' +
-              (installPages[process.platform] ?? ''),
-          },
-        }
-      if (code === 128 && stderr.startsWith('fatal: not a git repository ('))
+      if (!(await git.checkIsRepo()))
         return {
           items: [],
           emptyMessage: 'Could not find a Git repository for this project.',
         }
-      if (code === 1 && branchLabel && !stderr)
+      const { current } = await git.branch(['--show-current'])
+      branchLabel = current || 'Detached HEAD'
+      // Resolve the named branch even if the working tree switches meanwhile.
+      const ref = current ? 'refs/heads/' + current : 'HEAD'
+      head = await git.revparse(['--verify', '--quiet', ref])
+    } catch (error) {
+      if (!(error instanceof Error)) return Promise.reject(error)
+      if ('code' in error && error.code === 1 && branchLabel && !error.message)
         return { items: [], branchLabel, emptyMessage: 'No Git commits yet.' }
+      // macOS can have a Git launcher even when the command line tools are missing.
+      const missingTools =
+        process.platform === 'darwin' &&
+        /^(xcode-select:|xcrun: error: invalid active developer path)/m.test(
+          error.message
+        )
+      if (missingTools || !(await git.version()).installed) return gitRequired
       return Promise.reject(error)
     }
   }
-  const log = await git(path, [
-    'log',
-    '--encoding=UTF-8',
-    '--no-show-signature',
-    '--no-patch',
-    '--no-notes',
-    '-z',
-    '--format=%H%x00%cI%x00%s',
-    '--max-count=' + (pageSize + 1),
-    '--skip=' + offset,
-    head,
-    '--',
-    '.',
-  ])
-  const fields = log.toString().split('\0')
+  const { all } = await git.log({
+    ...commitOptions,
+    format: { id: '%H', createdAt: '%cI', title: '%s%x00' },
+    splitter: '\n',
+    maxCount: pageSize + 1,
+    '--skip': offset,
+    [head]: null,
+    '--': pathspec('.'),
+  })
   const items = []
-  for (let i = 0; i + 2 < fields.length; i += 3) {
-    const id = fields[i]
+  for (const { id, createdAt, title } of all) {
+    // A subject can contain simple-git's record separators. Skip fragments
+    // and fetch the subject directly only when its NUL terminator was lost.
+    if (!createdAt || !objectId.test(id)) continue
     items.push({
       id,
       label: id.slice(0, 8),
-      createdAt: fields[i + 1],
-      title: fields[i + 2],
+      createdAt,
+      title: title.endsWith('\0')
+        ? title.slice(0, -1)
+        : (
+            await git.show({ ...commitOptions, '--format': '%s', [id]: null })
+          ).trimEnd(),
       current: id === head,
     })
   }
@@ -155,17 +172,18 @@ async function list(path: string, cursor?: string): Promise<RevisionPage> {
 async function read(path: string, id: string) {
   if (typeof id !== 'string' || !objectId.test(id))
     return Promise.reject(new Error('Expected a full Git commit ID.'))
-  const type = await git(path, ['cat-file', '-t', id])
-  if (type.toString().trim() !== 'commit')
+  let batchInput: string | undefined
+  const git = await repository(path, () => batchInput)
+  if (!git) return Promise.reject(new Error(gitRequired.emptyMessage))
+  const type = await git.catFile(['-t', id])
+  if (type.trim() !== 'commit')
     return Promise.reject(new Error('The requested commit is unavailable.'))
 
-  // By default ls-tree reports paths relative to the project, even in a monorepo.
-  const tree = await git(path, ['ls-tree', '-rlz', id, '--', '.'])
+  // simple-git has no ls-tree helper. Read project-relative paths, modes and blob sizes.
+  const tree = await git.raw(['ls-tree', '-rlz', id, pathspec('.')])
   const files = []
   let bytes = 0
-  for (const entry of new TextDecoder('utf-8', { fatal: true })
-    .decode(tree)
-    .split('\0')) {
+  for (const entry of tree.split('\0')) {
     // Do not follow symbolic links or descend into submodules.
     if (!entry || entry.startsWith('120000 ') || entry.startsWith('160000 '))
       continue
@@ -184,11 +202,8 @@ async function read(path: string, id: string) {
   if (!files.length) return []
 
   // Read exact blob bytes in one process, without checkout filters or archive substitutions.
-  const data = await git(
-    path,
-    ['cat-file', '--batch'],
-    files.map(({ oid }) => oid + '\n').join('')
-  )
+  batchInput = files.map(({ oid }) => oid + '\n').join('')
+  const data: Buffer = await git.binaryCatFile(['--batch'])
   let offset = 0
   const contents = []
   for (const { oid, relativePath, size } of files) {

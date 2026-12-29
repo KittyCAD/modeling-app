@@ -6,7 +6,8 @@ import { gitVersions } from '@src/lib/git/desktop'
 import { expect, it, onTestFinished, vi } from 'vitest'
 
 it('offers installation instructions when Git is missing from PATH', async () => {
-  vi.stubEnv('PATH', '')
+  const { project } = await setup()
+  vi.stubEnv('PATH', project)
   onTestFinished(() => {
     vi.unstubAllEnvs()
   })
@@ -62,11 +63,13 @@ it('reads only committed regular files under the project, including binary blobs
     git('rev-parse', ':outside'),
     'my project/link'
   )
-  git('commit', '--no-gpg-sign', '-m', 'Add gear')
+  // The subject contains simple-git's default field and record separators.
+  const title = 'Add gear ò òòòòòò test'
+  git('commit', '--no-gpg-sign', '-m', title)
   git('config', 'i18n.logOutputEncoding', 'UTF-16LE')
   const { items, branchLabel } = await gitVersions.list(project)
   expect(branchLabel).toBe('parts/bracket')
-  expect(items).toMatchObject([{ title: 'Add gear', current: true }])
+  expect(items).toMatchObject([{ title, current: true }])
   expect(await gitVersions.read(project, items[0].id)).toEqual([
     { relativePath: 'parts/gear.bin', data },
   ])
