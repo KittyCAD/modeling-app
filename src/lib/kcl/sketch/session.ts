@@ -1,7 +1,9 @@
+import { hoveredConstraintBadge } from '@src/machines/sketchSolve/constraints/invisibleConstraintSpriteUtils'
 import { serializeTransitions } from '@src/lib/kcl/serializeTransitions'
 import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
 import type { SketchSolveSelectionId } from '@src/machines/sketchSolve/sketchSolveImpl'
 import {
+  dimensionToEdit,
   getSymmetricToolSelectionStep,
   type SymmetricToolSelectionStep,
 } from '@src/machines/sketchSolve/constraints/constraintUtils'
@@ -152,7 +154,7 @@ type Phase =
   | 'releasing tool'
   | 'exiting with cleanup'
   | 'exiting'
-export interface SketchSnapshot {
+interface SketchSnapshot {
   context: SketchSolveContext
   status: 'active' | 'done' | 'stopped'
   output: undefined
@@ -524,7 +526,12 @@ export interface SketchHandle {
   clearSelection(): void
   refreshScale(): void
 
-  readonly snapshot: ReadonlySignal<SketchSnapshot>
+  readonly dimension: ReadonlySignal<ReturnType<typeof dimensionToEdit>>
+  readonly hoveredConstraint: ReadonlySignal<
+    ReturnType<typeof hoveredConstraintBadge>
+  >
+  readonly switchingTool: ReadonlySignal<boolean>
+  readonly canEquipTool: ReadonlySignal<boolean>
   getSnapshot(): SketchSnapshot
   send(event: SketchSolveMachineEvent): void
   stop(): void
@@ -597,7 +604,26 @@ export function startSketchSession(
         )
       )
     },
-    snapshot,
+    switchingTool: computed(() => snapshot.value.matches('releasing tool')),
+    canEquipTool: computed(
+      () =>
+        !exiting.value &&
+        !snapshot.value.matches('releasing tool')
+    ),
+    dimension: computed(() => {
+      const { editingConstraintId, sketchExecOutcome } = snapshot.value.context
+      return dimensionToEdit(
+        editingConstraintId,
+        sketchExecOutcome?.sceneGraphDelta.new_graph.objects ?? []
+      )
+    }),
+    hoveredConstraint: computed(() => {
+      const { hoveredId, sketchExecOutcome } = snapshot.value.context
+      return hoveredConstraintBadge(
+        typeof hoveredId === 'number' ? hoveredId : null,
+        sketchExecOutcome?.sceneGraphDelta.new_graph.objects ?? []
+      )
+    }),
     getSnapshot: () => snapshot.peek(),
     send,
     stop: () => send({ type: 'stop' }),

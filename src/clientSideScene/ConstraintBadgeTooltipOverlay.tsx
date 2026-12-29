@@ -11,11 +11,7 @@ import {
   getConstraintBadgeTooltipPosition,
 } from '@src/machines/sketchSolve/constraints/constraintBadgeTooltip'
 import { invisibleConstraintMetadata } from '@src/machines/sketchSolve/constraints/constraintMetadata'
-import {
-  type InvisibleConstraint,
-  isInvisibleConstraintObject,
-} from '@src/machines/sketchSolve/constraints/invisibleConstraintSpriteUtils'
-import type { SketchSnapshot } from '@src/lib/kcl/sketch/session'
+import type { InvisibleConstraint } from '@src/machines/sketchSolve/constraints/invisibleConstraintSpriteUtils'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
   type RefObject,
@@ -36,14 +32,14 @@ type HoveredInvisibleConstraint = {
 }
 
 export function ConstraintBadgeTooltipOverlay({
-  snapshot,
+  constraint,
   containerRef,
 }: {
-  snapshot?: { readonly value: SketchSnapshot }
+  constraint?: { readonly value: HoveredInvisibleConstraint | null }
   containerRef: RefObject<HTMLDivElement | null>
 }) {
   useSignals()
-  const hoveredConstraint = selectHoveredInvisibleConstraint(snapshot?.value)
+  const hoveredConstraint = constraint?.value
   const constraintType = hoveredConstraint?.type ?? null
   const hoveredConstraintKey = hoveredConstraint
     ? `${hoveredConstraint.id}:${hoveredConstraint.type}`
@@ -251,30 +247,5 @@ function getElementBounds(element: HTMLElement): ConstraintBadgeTooltipBounds {
     top: rect.top,
     right: rect.right,
     bottom: rect.bottom,
-  }
-}
-
-function selectHoveredInvisibleConstraint(
-  snapshot: SketchSnapshot | undefined
-): HoveredInvisibleConstraint | null {
-  if (!snapshot) {
-    return null
-  }
-
-  const hoveredId = snapshot.context.hoveredId
-  if (typeof hoveredId !== 'number') {
-    return null
-  }
-
-  const objects =
-    snapshot.context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects ?? []
-  const hoveredObject = objects[hoveredId]
-  if (!isInvisibleConstraintObject(hoveredObject, objects)) {
-    return null
-  }
-
-  return {
-    id: hoveredId,
-    type: hoveredObject.kind.constraint.type,
   }
 }

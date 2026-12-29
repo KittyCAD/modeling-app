@@ -1,3 +1,4 @@
+import type { ConstraintEditor } from '@src/clientSideScene/submitConstraintEdit'
 import type { ReactCameraProperties } from '@src/clientSideScene/CameraControls'
 import { ConstraintBadgeTooltipOverlay } from '@src/clientSideScene/ConstraintBadgeTooltipOverlay'
 import { EditingConstraintInputView } from '@src/clientSideScene/EditingConstraintInputView'
@@ -29,7 +30,8 @@ type ClientSceneHost = Pick<InteractionInputs, 'rustContext'> &
   Pick<SceneInput, 'sceneInfra' | 'sceneEntitiesManager'> &
   Pick<ModelingResults, 'variablesSignal'> & {
     settings: AppSettingsSystem
-    sketch?: SketchHandle
+    sketch?: Pick<SketchHandle, 'dimension' | 'hoveredConstraint'> &
+      ConstraintEditor
     inSketchSolveMode: boolean
     tool: EquipTool | null
     otherSelections: Selections['otherSelections']
@@ -167,7 +169,7 @@ export const ClientSideSceneView = ({
         ></div>
       )}
       <ConstraintBadgeTooltipOverlay
-        snapshot={sketch?.snapshot}
+        constraint={sketch?.hoveredConstraint}
         containerRef={containerRef}
       />
       <SketchSolveToolIconOverlay

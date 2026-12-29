@@ -1,4 +1,4 @@
-import type { SketchHandle } from '@src/lib/kcl/sketch/session'
+import { dimensionToEdit } from '@src/machines/sketchSolve/constraints/constraintUtils'
 import type { ApiObject } from '@rust/kcl-lib/bindings/FrontendApi'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Suspense } from 'react'
@@ -28,34 +28,21 @@ import * as settingsUtils from '@src/lib/settings/settingsUtils'
 import * as constraintUtils from '@src/machines/sketchSolve/constraints/constraintUtils'
 import { buildModelingMachineInput } from '@src/unitTestUtils'
 
-interface SketchContext {
-  editingConstraintId: number | undefined
-  sketchId: number
-  sketchExecOutcome: {
-    sceneGraphDelta: { new_graph: { objects: ApiObject[] } }
-  }
-}
-type SketchEvent =
-  | { type: 'edit'; id: number | undefined }
-  | { type: 'stop editing constraint' }
-
 function createSketch(objects: ApiObject[], editingConstraintId?: number) {
-  const context: SketchContext = {
-    editingConstraintId,
-    sketchId: 10,
-    sketchExecOutcome: { sceneGraphDelta: { new_graph: { objects } } },
-  }
-  const snapshot = signal({ context })
+  const dimension = signal(dimensionToEdit(editingConstraintId, objects))
   return {
-    snapshot,
-    getSnapshot: () => snapshot.peek(),
-    send(event: SketchEvent) {
-      snapshot.value = {
-        context: {
-          ...context,
-          editingConstraintId: event.type === 'edit' ? event.id : undefined,
-        },
-      }
+    sketchId: 10,
+    dimension,
+    send(
+      event:
+        | { type: 'edit'; id: number | undefined }
+        | { type: 'stop editing constraint' | 'update sketch outcome' }
+    ) {
+      if (event.type !== 'update sketch outcome')
+        dimension.value = dimensionToEdit(
+          event.type === 'edit' ? event.id : undefined,
+          objects
+        )
     },
   }
 }
@@ -146,7 +133,7 @@ async function openEditor(editingConstraintId: number | undefined) {
     const mounted = render(
       <Suspense fallback={<p>Loading input</p>}>
         <EditingConstraintInputView
-          sketch={sketch as unknown as SketchHandle}
+          sketch={sketch}
           sceneInfra={sceneInfra}
           rustContext={world.kclManager.rustContext}
           variablesSignal={world.kclManager.variablesSignal}

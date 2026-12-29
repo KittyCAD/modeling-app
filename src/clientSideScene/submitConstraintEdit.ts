@@ -6,8 +6,8 @@ import { SKETCH_FILE_VERSION } from '@src/lib/constants'
 import type RustContext from '@src/lib/rustContext'
 import { toastSketchSolveError } from '@src/machines/sketchSolve/sketchSolveErrors'
 
-type ConstraintEditActor = {
-  getSnapshot: () => unknown
+export type ConstraintEditor = {
+  readonly sketchId: number
   send: (event: ConstraintEditActorEvent) => void
 }
 
@@ -31,7 +31,7 @@ export async function submitConstraintEdit({
   value,
   settings,
 }: {
-  sketchSolveActor?: ConstraintEditActor
+  sketchSolveActor: ConstraintEditor
   rustContext: Pick<RustContext, 'editConstraintValue'>
   editingConstraintId: number
   value: string
@@ -40,14 +40,14 @@ export async function submitConstraintEdit({
   try {
     const result = await rustContext.editConstraintValue(
       SKETCH_FILE_VERSION,
-      getSketchIdFromSnapshot(sketchSolveActor?.getSnapshot()),
+      sketchSolveActor.sketchId,
       editingConstraintId,
       value,
       settings,
       true
     )
     if (result) {
-      sketchSolveActor?.send({
+      sketchSolveActor.send({
         type: 'update sketch outcome',
         data: {
           sourceDelta: result.kclSource,
@@ -57,25 +57,9 @@ export async function submitConstraintEdit({
       })
     }
 
-    sketchSolveActor?.send({ type: 'stop editing constraint' })
+    sketchSolveActor.send({ type: 'stop editing constraint' })
   } catch (e) {
     console.error('Failed to edit constraint:', e)
     toastSketchSolveError(e, 'Failed to edit constraint')
   }
-}
-
-function getSketchIdFromSnapshot(snapshot: unknown) {
-  if (
-    snapshot &&
-    typeof snapshot === 'object' &&
-    'context' in snapshot &&
-    snapshot.context &&
-    typeof snapshot.context === 'object' &&
-    'sketchId' in snapshot.context &&
-    typeof snapshot.context.sketchId === 'number'
-  ) {
-    return snapshot.context.sketchId
-  }
-
-  return 0
 }

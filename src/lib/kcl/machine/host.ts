@@ -1006,16 +1006,13 @@ export async function openMachineModelingOwner(
         if (error) return error
       }
 
-      const sketch = actor.sketch.peek()?.getSnapshot()
+      const sketch = actor.sketch.peek()
       if (
         !isCurrent() ||
         modelingDisabledReason() ||
         context.editor.readOnly.peek() ||
         !actor.sketching.peek() ||
-        !sketch ||
-        sketch.matches('releasing tool') ||
-        sketch.matches('exiting') ||
-        sketch.matches('exiting with cleanup') ||
+        !sketch?.canEquipTool.peek() ||
         scene.selection.dialogOpen.peek()
       )
         return new Error('The sketch is no longer available.')
@@ -1024,7 +1021,7 @@ export async function openMachineModelingOwner(
         button.sketchSolveToolName === actor.activeTool.peek()
       )
         return
-      if (tool === 'construction' && !sketch.context.selectedIds.length)
+      if (tool === 'construction' && !sketch.selectedIds.peek().length)
         return new Error('Select sketch segments before toggling construction.')
       const props: ToolbarItemCallbackProps = {
         actions,
@@ -1039,7 +1036,7 @@ export async function openMachineModelingOwner(
       button.onClick(props)
       // The previous tool can still be disposing of its preview geometry.
       // Don't acknowledge the switch until the next tool owns the canvas.
-      if (actor.sketch.peek()?.getSnapshot()?.matches('releasing tool')) {
+      if (actor.sketch.peek()?.switchingTool.peek()) {
         try {
           const signal = AbortSignal.any([
             lifetime.signal,

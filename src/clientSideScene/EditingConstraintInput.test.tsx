@@ -25,12 +25,7 @@ describe('submitConstraintEdit', () => {
       .fn()
       .mockRejectedValue(new Error('Undefined variable: newDistance'))
     const sketchSolveActor = {
-      getSnapshot: vi.fn(() => ({
-        context: {
-          editingConstraintId: 12,
-          sketchId: 34,
-        },
-      })),
+      sketchId: 34,
       send: vi.fn(),
     }
 
@@ -67,12 +62,7 @@ describe('submitConstraintEdit', () => {
       )
     )
     const sketchSolveActor = {
-      getSnapshot: vi.fn(() => ({
-        context: {
-          editingConstraintId: 12,
-          sketchId: 34,
-        },
-      })),
+      sketchId: 34,
       send: vi.fn(),
     }
 
@@ -99,12 +89,7 @@ describe('submitConstraintEdit', () => {
     }
     const editConstraintValue = vi.fn().mockResolvedValue(editResult)
     const sketchSolveActor = {
-      getSnapshot: vi.fn(() => ({
-        context: {
-          editingConstraintId: 12,
-          sketchId: 34,
-        },
-      })),
+      sketchId: 34,
       send: vi.fn(),
     }
 

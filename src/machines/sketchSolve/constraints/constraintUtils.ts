@@ -10,7 +10,6 @@ import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import type { Coords2d } from '@src/lang/util'
 import { isArray, roundOff } from '@src/lib/utils'
 import { getSignedAngleBetweenVec, length2d, subVec } from '@src/lib/utils2d'
-import type { SketchSnapshot } from '@src/lib/kcl/sketch/session'
 import type { ConstraintSegment } from '@src/machines/sketchSolve/types'
 import type { Object3D, SpriteMaterial, Texture } from 'three'
 import { Sprite, Vector3 } from 'three'
@@ -812,15 +811,8 @@ export function isConstraintWithSource(obj: ApiObject) {
 
 export function calculateDimensionLabelScreenPosition(
   constraintId: number,
-  snapshot: SketchSnapshot | undefined,
   sceneInfra: SceneInfra
 ): [number, number] | undefined {
-  const constraintObject = getConstraintObject(constraintId, snapshot)
-  if (!constraintObject) {
-    console.warn(`Constraint object not found`)
-    return
-  }
-
   const sketchSolveGroup = sceneInfra.scene.getObjectByName('sketchSolveGroup')
   const constraintGroup = sketchSolveGroup?.getObjectByName(
     constraintId.toString()
@@ -850,16 +842,14 @@ export function calculateDimensionLabelScreenPosition(
   return [x, y]
 }
 
-export function getConstraintObject(
-  constraintId: number,
-  snapshot: SketchSnapshot | undefined
-): ApiObject | undefined {
-  const objects =
-    snapshot?.context?.sketchExecOutcome?.sceneGraphDelta.new_graph.objects ||
-    []
-
-  const constraintObject = objects[constraintId]
-  return constraintObject
+export function dimensionToEdit(id: number | undefined, objects: ApiObject[]) {
+  if (id === undefined) return
+  const object = objects[id]
+  const expression =
+    object && isConstraintWithSource(object)
+      ? (object.kind.constraint.source.expr ?? '')
+      : ''
+  return { id, expression }
 }
 
 export type SpriteLabel = Sprite & {
