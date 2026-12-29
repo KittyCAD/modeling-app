@@ -208,6 +208,7 @@ export interface ZookeeperSessionController {
   readonly awaitingHistorySelection: boolean
   /** An explicit choice before history loads, or null for a fresh draft. */
   readonly unsavedSelection?: string | null
+  readonly savingResults?: ReadonlySignal<boolean>
   readonly quickPromptPreview: ReadonlySignal<QuickPromptPreview | undefined>
   readonly conversationDetails: ReadonlySignal<
     ReadonlyMap<string, ConversationDetails>
@@ -424,6 +425,13 @@ class SessionController implements ZookeeperSessionController {
       ) ||
       this.isResumingInterruptedTurn.value ||
       this.writingFiles.value
+  )
+
+  readonly savingResults = computed(
+    () =>
+      'projectHost' in this.deps &&
+      this.hasPendingWork.value &&
+      !!this.deps.clientCommands?.savingResults?.value
   )
 
   private editor?: ModelingEditor
@@ -831,7 +839,7 @@ class SessionController implements ZookeeperSessionController {
 
   activeFilePath() {
     return 'projectHost' in this.deps
-      ? this.deps.projectHost.activeFile()?.path
+      ? this.shellContext()?.path
       : this.editor?.path
   }
   waitForProjectEdits() {

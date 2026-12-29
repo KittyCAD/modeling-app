@@ -39,6 +39,7 @@ import {
   type ChatProject,
 } from '@src/lib/zookeeper/registry/chatNavigation'
 import { routerService } from '@src/lib/navigation/registry/contract'
+import type { Entry } from '@src/lib/navigation/entry'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 
 type ChatRequest =
@@ -133,19 +134,49 @@ export function useRecentChatNavigation() {
           }
         : { ...destination.state }
     let opened = false
-    // The outgoing composer stays interactive while the project loads. A
-    // later New Chat or queued follow-up takes precedence over this visit.
+    await visit(
+      destination.href,
+      state,
+      outgoing,
+      () => {
+        const reason = guards?.destinationBlocker()
+        if (reason) {
+          explain(reason)
+          return
+        }
+        sessions.select(project, conversationId)
+        opened = true
+      },
+      action.kind === 'conversation' ? 'saved' : 'draft'
+    )
+    if (opened && action.kind === 'picker') reveal('ttc')
+    return opened
+  }
+  // The outgoing composer stays interactive while Home or a project loads.
+  // Only saved chats can open during a reply, and local result writes must
+  // finish in the selected project.
+  async function visit(
+    href: string,
+    state: NonNullable<Entry['state']>,
+    outgoing: ReadonlySignal<ChatActivity | undefined> | undefined,
+    onCommit: () => void,
+    destination: 'saved' | 'draft' | 'home'
+  ) {
+    if (!router || !sessions) return
     const existingDraft = sessions.draftRequest.peek()
     const homeRevision = sessions.homeChat.peek().revision
+    let superseded = false
     const stop = effect(() => {
       const draft = sessions.draftRequest.value
       const selectedHome = sessions.homeChat.value.revision !== homeRevision
       const source = outgoing?.value
       const blocked =
         source?.queue.value.length ||
-        (action.kind !== 'conversation' && source?.hasPendingWork.value)
+        source?.savingResults?.value ||
+        (destination !== 'saved' && source?.hasPendingWork.value)
       if (!blocked && !selectedHome && (!draft || draft === existingDraft))
         return
+      superseded = true
       router.cancelPending((entry) => {
         if (entry.state !== state) return false
         const reason = blocked && chatBlocker(source)
@@ -153,24 +184,16 @@ export function useRecentChatNavigation() {
         return true
       })
     })
+    const open = () => {
+      if (!superseded) return router.navigate(href, { state, onCommit })
+    }
     try {
-      await router.navigate(destination.href, {
-        state,
-        onCommit: () => {
-          const reason = guards?.destinationBlocker()
-          if (reason) {
-            explain(reason)
-            return
-          }
-          sessions.select(project, conversationId)
-          opened = true
-        },
-      })
+      if (destination === 'home' && preview)
+        await returnToHomeChat(registry, open)
+      else await open()
     } finally {
       stop()
     }
-    if (opened && action.kind === 'picker') reveal('ttc')
-    return opened
   }
   async function openDesignDraft() {
     if (!tabs?.canNavigate.peek() || !sessions || !auth.isLoggedIn.peek())
@@ -209,24 +232,25 @@ export function useRecentChatNavigation() {
       ) {
         const href = PATHS.HOME + '?workspace=home.dashboard'
         let opened = false
-        const openHome = () =>
-          router.navigate(href, {
-            onCommit: () => {
-              sessions.startHomeChat()
-              opened = true
-            },
-            state: {
-              ...workspaceTabHistory(homeTabId(tabs)),
-              revealArea:
-                action.kind !== 'picker'
-                  ? tabs.requestArea(href, recentChats.areaId, {
-                      keepVisibleIn: 'home.dashboard',
-                    })
-                  : undefined,
-            },
-          })
-        if (preview) await returnToHomeChat(registry, openHome)
-        else await openHome()
+        const state = {
+          ...workspaceTabHistory(homeTabId(tabs)),
+          revealArea:
+            action.kind !== 'picker'
+              ? tabs.requestArea(href, recentChats.areaId, {
+                  keepVisibleIn: 'home.dashboard',
+                })
+              : undefined,
+        }
+        await visit(
+          href,
+          state,
+          chat?.controller,
+          () => {
+            sessions.startHomeChat()
+            opened = true
+          },
+          'home'
+        )
         if (!opened) return false
       } else sessions.startHomeChat()
       const error = reveal('home.composer')

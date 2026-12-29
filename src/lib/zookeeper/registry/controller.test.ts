@@ -1151,6 +1151,7 @@ describe('Zookeeper session controller', () => {
         source: { file, code: '', isBinary },
       })
 
+      expect(controller.activeFilePath?.()).toBe(file.path)
       controller.sendOrQueue('Inspect the active file', undefined, [])
       const sent = () =>
         sentEvents(actor, ZookeeperManagerTransitions.MessageSend)

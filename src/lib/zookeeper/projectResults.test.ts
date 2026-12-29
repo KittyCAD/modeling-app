@@ -1,4 +1,5 @@
 import { collectProjectFiles } from '@src/lib/projectSession/projectFiles'
+import { chatBlocker } from '@src/lib/zookeeper/chatActivity'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
 import { isSavedResult } from '@src/lib/zookeeper/simulation/run'
 import { projectAssets, savedRuns } from '@src/lib/zookeeper/simulation/assets'
@@ -401,6 +402,36 @@ it('rejects symlinked parents and never writes through them', async (ctx) => {
     status: 'rejected',
   })
   expect((await readdir(root)).sort()).toEqual(['analysis', 'main.kcl'])
+})
+
+it('blocks leaving between result chunks and allows switching after the verified report', async (ctx) => {
+  const { transport, submit, chunk, root } = await setup(ctx)
+  const activity = {
+    projectPath: root,
+    queue: signal([]),
+    currentConversationId: signal('current'),
+    awaitingHistorySelection: false,
+    isClearingChat: signal(false),
+    hasPendingWork: signal(true),
+    savingResults: transport.savingResults,
+  }
+  const blocked = () => chatBlocker(activity, '/other')
+  expect(blocked()).toBeUndefined()
+  const part = chunk('velocity.obj', 'ab')
+  expect(await submit({ ...part, data: btoa('a') })).toMatchObject({
+    status: 'succeeded',
+  })
+  expect(blocked()).toMatch(/saving simulation results/)
+  expect(await submit({ ...part, offset: 1, data: btoa('b') })).toMatchObject({
+    status: 'succeeded',
+  })
+  expect(await readFile(join(root, run, part.path), 'utf8')).toBe('ab')
+  await submit(chunk('summary.json', '{}'))
+  expect(blocked()).toBeDefined()
+  expect(await submit(chunk('report.md', '# Flow'))).toMatchObject({
+    status: 'succeeded',
+  })
+  expect(blocked()).toBeUndefined()
 })
 
 it('continues a local save across reconnects before and between chunks of the same turn', async (ctx) => {

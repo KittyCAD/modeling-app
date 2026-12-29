@@ -1,5 +1,6 @@
 import { useNavigation } from '@src/lib/navigation/NavigationView'
 import { TestNavigation } from '@src/test-setup/navigation'
+import { Toaster } from 'react-hot-toast'
 import { signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
@@ -474,6 +475,31 @@ describe('ZookeeperConversationPane', () => {
         attachments: [],
       },
     ])
+  })
+
+  test('keeps a follow-up unsent until the user opens a file and submits again', async () => {
+    const fake = createFakeController({
+      actorContext: { conversation: completedConversation },
+    })
+    let activeFile: string | undefined
+    fake.controller.activeFilePath = () => activeFile
+    render(
+      <TestNavigation>
+        <Toaster />
+        <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+      </TestNavigation>
+    )
+    const submit = () =>
+      latestConversationProps().onProcess('check the bracket', undefined, [])
+    expect(submit()).toBe(false)
+    expect(
+      await screen.findByText('Open a file in this project before sending.')
+    ).toHaveAttribute('role', 'status')
+    activeFile = '/projects/cube/notes.md'
+    expect(fake.sendOrQueue).not.toHaveBeenCalled()
+    fake.sendOrQueue.mockReturnValue(true)
+    expect(submit()).toBe(true)
+    expect(fake.sendOrQueue).toHaveBeenCalledOnce()
   })
 
   test('delegates conversation actions to the session controller', () => {

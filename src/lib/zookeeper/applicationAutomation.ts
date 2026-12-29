@@ -6,7 +6,12 @@ import {
 } from '@src/lib/zookeeper/projectResults'
 import type { ProjectSessionService } from '@src/lib/projectSession/next/contract'
 import { proactiveWorkspaceChanges } from '@src/lib/zookeeper/workspacePreferences'
-import { effect, signal, type ReadonlySignal } from '@preact/signals-core'
+import {
+  computed,
+  effect,
+  signal,
+  type ReadonlySignal,
+} from '@preact/signals-core'
 import { confirmInstructionChange } from '@src/lib/zookeeper/components/ConfirmInstructionChange'
 import { isRecord } from '@src/lib/utils'
 import type { ApplicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
@@ -152,7 +157,7 @@ export function connectApplication(
   let personal = false
   const project = deps.opening.project.peek()
   const local = !project.storage && project.metadata.readWriteAccess
-  let results: ReturnType<typeof createProjectResultReceiver> | undefined
+  const results = signal<ReturnType<typeof createProjectResultReceiver>>()
   const currentConversation = () =>
     !!turn.value &&
     accountId === deps.accountId.value &&
@@ -214,8 +219,9 @@ export function connectApplication(
       const { command_id: id, arguments: args } = request
       if (id === saveResultsCommand.id) {
         // A tab switch within the same project doesn't cancel a save.
-        return results && requestId
-          ? results.accept(
+        const receiver = results.peek()
+        return receiver && requestId
+          ? receiver.accept(
               requestId,
               args,
               () =>
@@ -423,11 +429,12 @@ export function connectApplication(
   return {
     ...transport,
     accountId: deps.accountId,
+    savingResults: computed(() => results.value?.saving.value ?? false),
     endTurn: consent.endTurn,
     // The transport can replace its socket while this turn is still saving.
     async prepareTurn(requestId, conversationId, projectId) {
-      results?.discard()
-      results =
+      results.peek()?.discard()
+      results.value =
         local && projectId?.startsWith('local:')
           ? createProjectResultReceiver({
               projectId,

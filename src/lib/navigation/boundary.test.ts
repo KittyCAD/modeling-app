@@ -32,16 +32,23 @@ function mount(path: string, routes: Screen[] = [], desktop = false) {
   const push = vi.spyOn(history, 'pushState')
   const replace = vi.spyOn(history, 'replaceState')
   const service = createNavigationService()
+  const persistence = signal([settingsPersistence])
   const boundary = createBrowserBoundary(
     [...routes, { path: '*' }],
     window,
     desktop,
-    signal([settingsPersistence]),
+    persistence,
     testAddresses,
     signal(testLaunches)
   )
   stop = boundary.start(service, () => undefined)
-  return { service, push, replace, navigation: boundary.navigation }
+  return {
+    service,
+    push,
+    replace,
+    navigation: boundary.navigation,
+    persistence,
+  }
 }
 function pop(state: unknown) {
   window.dispatchEvent(new PopStateEvent('popstate', { state }))
@@ -349,6 +356,24 @@ it('preserves the prior visit when reselecting the displayed tab during Back', a
   await vi.waitFor(() =>
     expect(navigation.presentation.peek()?.entry.pathname).toBe('/slow')
   )
+})
+
+it('keeps a native project anchor when republishing the current visit without reloading it', async () => {
+  const loader = vi.fn<NonNullable<Screen['loader']>>()
+  const { service, persistence } = mount('/home', [
+    { path: '/project/*', loader },
+  ])
+  await service.navigate('/project/one')
+  const key = service.selection.peek().key
+  history.pushState(null, '', '/project/one#part')
+  pop(null)
+  persistence.value = [...persistence.peek()]
+  expect(location.hash).toBe('#part')
+  expect(selectionEntry(service.selection.peek())).toMatchObject({
+    key,
+    hash: '#part',
+  })
+  expect(loader).toHaveBeenCalledOnce()
 })
 
 it('counts browser fragment entries when canceling Back across them', async () => {

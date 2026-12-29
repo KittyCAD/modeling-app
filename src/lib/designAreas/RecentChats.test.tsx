@@ -449,6 +449,7 @@ function gearChat(
             projectPath: path,
             queue,
             hasPendingWork,
+            savingResults: signal(false),
             awaitingHistorySelection,
             isClearingChat: signal(false),
             currentConversationId: signal(
@@ -670,6 +671,40 @@ it('does not count a typed first prompt as a loaded conversation', () => {
   expect(screen.getByRole('button', { name: 'Gear 1 loaded' })).toBeVisible()
   expect(screen.getByText(draft.label)).toBeVisible()
 })
+
+it.each(['Home', 'Design'])(
+  'keeps %s on a local project between simulation result chunks',
+  async (workspace) => {
+    const { controller, hasPendingWork, queue } = gearChat()
+    queue.value = []
+    hasPendingWork.value = true
+    const { savingResults } = controller.peek()!
+    savingResults.value = true
+    const { result } = renderHook(useRecentChatNavigation, {
+      wrapper: ({ children }) => (
+        <AreaPresentationContext.Provider
+          value={{
+            config: workspace === 'Home' ? { conversation: 'home' } : undefined,
+          }}
+        >
+          {children}
+        </AreaPresentationContext.Provider>
+      ),
+    })
+    const project: HomeProjectEntry = {
+      id: 'plate',
+      name: 'Plate',
+      source: 'local',
+      status: 'local',
+      localProjectPath: '/Plate',
+      readWriteAccess: true,
+    }
+    expect(await result.current.openChat(project, 'holes')).toBe(false)
+    expect(navigate).not.toHaveBeenCalled()
+    savingResults.value = false
+    expect(await result.current.openChat(project, 'holes')).toBe(true)
+  }
+)
 
 it('explains why a saved chat cannot open while New Chat is still saving', async () => {
   const { controller, queue, path } = gearChat()
@@ -908,6 +943,11 @@ it('leaves no conversation request for a later tab visit after reselecting the o
 it.each([
   { workspace: 'Home', action: 'queued follow-up', destination: 'saved' },
   { workspace: 'Design', action: 'queued follow-up', destination: 'saved' },
+  { workspace: 'Home', action: 'result transfer', destination: 'saved' },
+  { workspace: 'Design', action: 'result transfer', destination: 'saved' },
+  { workspace: 'Home', action: 'queued follow-up', destination: 'unassigned' },
+  { workspace: 'Home', action: 'new draft', destination: 'unassigned' },
+  { workspace: 'Home', action: 'resume', destination: 'unassigned' },
   { workspace: 'Home', action: 'new draft', destination: 'saved' },
   { workspace: 'Design', action: 'new draft', destination: 'saved' },
   { workspace: 'Home', action: 'queued follow-up', destination: 'draft' },
@@ -917,7 +957,7 @@ it.each([
   { workspace: 'Home', action: 'resume', destination: 'draft' },
   { workspace: 'Design', action: 'resume', destination: 'picker' },
 ])(
-  'stays in $workspace after a $action while another project loads ($destination)',
+  'stays in $workspace after a $action while another chat loads ($destination)',
   async ({ workspace, action, destination }) => {
     const { path, queue, hasPendingWork, controller } = gearChat()
     const initial = controller.peek()
@@ -926,9 +966,17 @@ it.each([
     hasPendingWork.value = destination === 'saved'
     const pending = Promise.withResolvers<undefined>()
     const load = vi.fn(() => pending.promise)
-    const visit = testNavigation([{ path: '/local/*', loader: load }], {
-      initialEntries: ['/home'],
-    })
+    const visit = testNavigation(
+      [
+        {
+          path: destination === 'unassigned' ? '/home' : '/local/*',
+          loader: load,
+        },
+      ],
+      {
+        initialEntries: ['/project/gear'],
+      }
+    )
     const disconnect = router.connect(
       visit.navigate,
       visit.navigation.cancelPending
@@ -955,16 +1003,20 @@ it.each([
         readWriteAccess: true,
       }
       const opening =
-        destination === 'picker'
-          ? result.current.open(plate)
-          : result.current.openChat(
-              plate,
-              destination === 'draft' ? undefined : 'holes'
-            )
+        destination === 'unassigned'
+          ? result.current.openChat()
+          : destination === 'picker'
+            ? result.current.open(plate)
+            : result.current.openChat(
+                plate,
+                destination === 'draft' ? undefined : 'holes'
+              )
       expect(load).toHaveBeenCalledOnce()
       if (action === 'new draft') {
         hasPendingWork.value = false
         act(() => result.current.newChat())
+      } else if (action === 'result transfer') {
+        controller.peek()!.savingResults.value = true
       } else if (action === 'resume') {
         hasPendingWork.value = true
       } else if (initial && action.endsWith('connection')) {
@@ -974,7 +1026,7 @@ it.each([
       } else queue.value = [{ preparationFailed: false }]
       pending.resolve(undefined)
       expect(await opening).toBe(false)
-      expect(visit.entry.pathname).toBe('/home')
+      expect(visit.entry.pathname).toBe('/project/gear')
       if (action === 'new draft') {
         expect(sessions.draftRequest.peek()?.projectPath).toBe(path)
         expect(sessions.selection.peek()?.conversationId).toBeNull()

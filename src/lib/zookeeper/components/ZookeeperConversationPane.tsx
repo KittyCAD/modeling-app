@@ -1,6 +1,7 @@
 import { promptLaunch } from '@src/lib/zookeeper/registry/launch'
 import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
+import toast from 'react-hot-toast'
 import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
 import { useLaunchRequest } from '@src/lib/navigation/routeInputs'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
@@ -248,6 +249,14 @@ export const ZookeeperConversationPane = (props: {
         }}
         welcomeMessage={<ZookeeperConversationWelcome />}
         onProcess={(prompt, mode, attachments) => {
+          // A saved chat can reopen after its file was deleted. Never queue
+          // its follow-up against whichever file the user opens next.
+          if (controller.activeFilePath && !controller.activeFilePath()) {
+            toast.error('Open a file in this project before sending.', {
+              id: 'zookeeper-file-required',
+            })
+            return false
+          }
           const first = !hasStartedConversation(controller)
           const accepted = controller.sendOrQueue(prompt, mode, attachments)
           if (accepted && first) props.composer?.onFirstPrompt?.()

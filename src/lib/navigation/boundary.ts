@@ -173,6 +173,12 @@ export function createBrowserBoundary(
           // A native anchor advances history without loading the project again.
           visit = { ...visit, hash, position: (visit.position ?? 0) + 1 }
           win.history.replaceState(visit, '')
+          const current = navigation.presentation.peek()
+          if (current?.entry.key === visit.key) {
+            const entry = { ...current.entry, hash }
+            captured.set(entry, instructions(current.entry))
+            navigation.presentation.value = { ...current, entry }
+          }
           return
         }
         state = {

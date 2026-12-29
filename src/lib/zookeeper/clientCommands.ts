@@ -47,6 +47,7 @@ export interface ApplicationAutomation {
 
 export interface ClientCommandTransport {
   readonly accountId?: ReadonlySignal<string | undefined>
+  readonly savingResults?: ReadonlySignal<boolean>
   snapshot?(): Record<string, unknown> | undefined
   beginTurn?(): void
   endTurn?(): void
