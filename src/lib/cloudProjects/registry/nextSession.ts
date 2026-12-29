@@ -89,31 +89,12 @@ const extension = factory({
         return opening.project.value.storage?.type === 'cloud'
       return cloudProject.value
     }
-    function useCloudHeader() {
-      const session =
-        useContext(ProjectHeaderSessionContext)?.session ??
-        observed.projects.current.value?.currentSession.value
+    const className = getActionButtonClasses({ variant: 'accent', size: 'sm' })
+    const readOnlyAction = computed(() => {
+      const session = observed.projects.current.value?.currentSession.value
       const project = session?.project.value
       const cloud = observed.cloud.current.value
-      if (!project?.storage || project.metadata.readWriteAccess)
-        return { session, project, cloud }
-      const copy = getEditableCopyAction(
-        findHomeProjectByPath(observed.entries.value, project.contents.path),
-        observed.commands.current.value,
-        observed.actions.current.value
-      )
-      return { session, project, cloud, copy }
-    }
-    function CloudReadOnlyAction() {
-      useSignals()
-      const { session, project, cloud, copy } = useCloudHeader()
       if (!project || !cloud) return null
-      const className = getActionButtonClasses({
-        variant: 'accent',
-        size: 'sm',
-      })
-      if (copy)
-        return createElement(EditableCopyButton, { onClick: copy, className })
       const { version } = project
       if (
         version?.versionId === AQUARIUM_VERSION &&
@@ -142,20 +123,37 @@ const extension = factory({
           },
         })
       }
+      if (project.storage && !project.metadata.readWriteAccess) {
+        const onClick = getEditableCopyAction(
+          findHomeProjectByPath(observed.entries.value, project.contents.path),
+          observed.commands.current.value,
+          observed.actions.current.value
+        )
+        if (onClick)
+          return createElement(EditableCopyButton, { onClick, className })
+      }
       return null
-    }
-    function CloudStatusHeaderItem({ className }: AppHeaderItemProps) {
+    })
+    const placement = computed<'start' | 'end'>(() =>
+      readOnlyAction.value ? 'end' : 'start'
+    )
+    function CloudStatusHeaderItem(props: AppHeaderItemProps) {
       useSignals()
-      const { project, cloud, copy } = useCloudHeader()
-      const id = project?.storage?.projectId
-      if (!id || !cloud || copy) return null
+      const header = useContext(ProjectHeaderSessionContext)
+      const session = observed.projects.current.value?.currentSession.value
+      if (header && header.session !== session) return null
+      const action = readOnlyAction.value
+      if (action) return action
+      const id = session?.project.value.storage?.projectId
+      const cloud = observed.cloud.current.value
+      if (!id || !cloud) return null
       return createElement(CloudProjectStatus, {
         status: cloud.saves.value.get(id)?.state,
         onRetry: () => {
           void cloud.retry(id).catch(reportRejection)
         },
         offline: offline.value,
-        className,
+        className: props.className,
       })
     }
     return {
@@ -199,16 +197,9 @@ const extension = factory({
         contribute(appHeaderEndItemsFacet, () => ({
           id: 'cloud-projects.status',
           requires: projectHeaderControls,
-          workspacePlacement: 'start' as const,
+          workspacePlacement: placement.value,
           order: 20,
           Component: CloudStatusHeaderItem,
-        })),
-        contribute(appHeaderEndItemsFacet, () => ({
-          id: 'cloud-projects.read-only-action',
-          requires: projectHeaderControls,
-          workspacePlacement: 'end' as const,
-          order: 20,
-          Component: CloudReadOnlyAction,
         })),
         contribute(editorAutosavePoliciesFacet, () => ({
           id: 'cloud.autosave',

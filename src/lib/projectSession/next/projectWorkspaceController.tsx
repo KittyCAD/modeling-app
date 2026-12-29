@@ -14,7 +14,7 @@ import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import { createEditorSelection } from '@src/lib/editors/useEditorSelection'
 import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { Suspense } from 'react'
+import { type ReactNode, Suspense } from 'react'
 import { projectViewForOpening } from '@src/lib/projectSession/next/projectViewLoader'
 import { createProjectWorkspace } from '@src/lib/workspaces/projectWorkspace'
 import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
@@ -34,20 +34,18 @@ function LoadingProject() {
 
 function versionBadge({ version }: Project, inputs: WorkspaceShellInputs) {
   if (!version) return null
+  const { origin } = version
   const label = `@${version.label}`
   const badge = 'ml-1 rounded px-1.5 py-0.5 text-[11px] leading-4'
+  const action = `${badge} cursor-pointer hover:underline underline-offset-2 focus-visible:outline focus-visible:outline-primary`
   const plain = <span className={`${badge} status-slate`}>{label}</span>
-  if (version.origin.type !== 'cloud') return plain
-
-  const action =
-    'cursor-pointer hover:underline underline-offset-2 focus-visible:outline focus-visible:outline-primary'
+  if (origin.type !== 'cloud') return plain
   if (version.versionId === AQUARIUM_VERSION) {
+    const id = encodeURIComponent(origin.projectId)
     return (
       <a
-        className={`${badge} status-mint ${action}`}
-        href={withSiteBaseURL(
-          `/aquarium/${encodeURIComponent(version.origin.projectId)}`
-        )}
+        className={`${action} status-mint`}
+        href={withSiteBaseURL(`/aquarium/${id}`)}
         target="_blank"
         rel="noopener noreferrer"
         onClick={openExternalBrowserIfDesktop()}
@@ -59,14 +57,14 @@ function versionBadge({ version }: Project, inputs: WorkspaceShellInputs) {
   }
 
   const history = inputs.areas.value.find(
-    (area) => area.id === 'versionControl.history'
+    ({ id }) => id === 'versionControl.history'
   )
   const visibility = inputs.visibility.value
   if (!history || !visibility?.active.value) return plain
   return (
     <button
       type="button"
-      className={`${badge} status-slate ${action} m-0 border-0`}
+      className={`${action} status-slate m-0 border-0`}
       onClick={() => visibility.setOpen(history, true)}
       title="Show version history"
     >
@@ -75,11 +73,7 @@ function versionBadge({ version }: Project, inputs: WorkspaceShellInputs) {
   )
 }
 
-function viewOnlyStatus(
-  project: Project,
-  inputs: WorkspaceShellInputs
-): StatusBarItemType {
-  const badge = versionBadge(project, inputs)
+function viewOnlyStatus(badge: ReactNode): StatusBarItemType {
   return {
     id: 'read-only',
     arrangement: { label: 'View-only', icon: 'lockClosed' },
@@ -169,7 +163,7 @@ export function projectWorkspaceController(
           scopes: session ? ['project'] : [],
           trailing:
             current && !current.metadata.readWriteAccess
-              ? [viewOnlyStatus(current, inputs)]
+              ? [viewOnlyStatus(versionBadge(current, inputs))]
               : [],
           start: modeling.start,
           end: modeling.end,
