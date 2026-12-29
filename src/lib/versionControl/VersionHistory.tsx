@@ -36,7 +36,7 @@ export function VersionHistory({
     )
   return (
     <>
-      {sources.length > 1 && (
+      {sources.length > 1 ? (
         <select
           aria-label="History source"
           className="studio-field mx-2 mb-2 mt-1 min-h-7 min-w-0 px-2 text-xs"
@@ -49,6 +49,12 @@ export function VersionHistory({
             </option>
           ))}
         </select>
+      ) : (
+        <AreaMenu persistent>
+          <span className="mr-1 text-xs text-2" title="History source">
+            {active.provider.label}
+          </span>
+        </AreaMenu>
       )}
       <HistoryPage
         key={JSON.stringify([active.provider.id, active.source.owner])}

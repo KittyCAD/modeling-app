@@ -25,7 +25,7 @@ it('keeps the first page on failure and retries the same cursor without duplicat
       <VersionHistory
         sources={[
           {
-            provider: { id: 'test', label: 'Test' },
+            provider: { id: 'git', label: 'Git' },
             source: {
               list,
               open: vi.fn(),
@@ -43,6 +43,7 @@ it('keeps the first page on failure and retries the same cursor without duplicat
   const user = userEvent.setup()
   await user.click(await screen.findByRole('button', { name: 'Load more' }))
   expect(await screen.findByRole('alert')).toBeVisible()
+  expect(screen.getByTitle('History source')).toHaveTextContent('Git')
   expect(screen.getByText('Current')).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Retry' }))
   expect(await screen.findByRole('link', { name: /Viewing/ })).toHaveAttribute(
