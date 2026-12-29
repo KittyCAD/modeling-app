@@ -28,6 +28,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { lazy, Suspense, type ReactElement } from 'react'
 import toast from 'react-hot-toast'
 import {
@@ -575,6 +576,32 @@ describe('ProjectCard', () => {
     )
   })
 
+  test('pressing Enter without edits preserves a newer project title', async () => {
+    const user = userEvent.setup()
+    const projectActions = createProjectActions()
+    const card = (title: string) => (
+      <TestNavigation>
+        <AppProjectCard
+          project={{ ...cloudProject, title }}
+          projectActions={projectActions}
+          fileOperations={fileOperations}
+        />
+      </TestNavigation>
+    )
+    const { rerender } = render(card('Gear.kcl'))
+    clickRenameProject()
+    const input = screen.getByRole('textbox', { name: 'Project name' })
+    await waitFor(() => expect(input).toHaveFocus())
+
+    rerender(card('Flange 2'))
+    expect(input).toHaveValue('Gear')
+    await user.keyboard('{Enter}')
+
+    expect(projectActions.rename).not.toHaveBeenCalled()
+    expect(input).not.toBeInTheDocument()
+    expect(screen.getByTestId('project-title')).toHaveTextContent('Flange 2')
+  })
+
   test('eagerly shows cloud project renames while sync continues', async () => {
     const rename = vi.fn().mockResolvedValue(undefined)
     const { projectActions } = renderProjectCard({
@@ -640,6 +667,47 @@ describe('ProjectCard', () => {
       )
     )
   })
+
+  test.each([
+    ['local', 'Wheel', 'Gear.kcl', 'Gear.kcl'],
+    ['local', 'Wheel', ' Gear ', 'Gear'],
+    ['cloud', 'Gear', 'Gear.kcl', 'Gear.kcl'],
+  ] as const)(
+    'shows a later external rename of a %s project after changing %s to "%s"',
+    async (kind, initial, submitted, saved) => {
+      const project = cardProject(kind)
+      const projectActions = createProjectActions()
+      const card = (title: string) => (
+        <TestNavigation>
+          <AppProjectCard
+            project={{ ...project, title }}
+            projectActions={projectActions}
+            fileOperations={fileOperations}
+          />
+        </TestNavigation>
+      )
+      const { rerender } = render(card(initial))
+      clickRenameProject()
+      fireEvent.change(screen.getByTestId('project-rename-input'), {
+        target: { value: submitted },
+      })
+      submitRenameProject()
+      await waitFor(() =>
+        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+      )
+      expect(projectActions.rename).toHaveBeenCalledWith(
+        { ...project, title: initial },
+        submitted
+      )
+
+      rerender(card(saved))
+      expect(screen.getByTestId('project-title')).toHaveTextContent('Gear')
+      rerender(card('Flange 2'))
+      expect(screen.getByTestId('project-title')).toHaveTextContent('Flange 2')
+      clickRenameProject()
+      expect(screen.getByTestId('project-rename-input')).toHaveValue('Flange 2')
+    }
+  )
 
   test.each(['local', 'cloud'] as const)(
     'returns a %s project to its original title before refreshed metadata arrives',
@@ -1052,6 +1120,25 @@ describe('ProjectCard', () => {
 
     expect(input.selectionStart).toBe(0)
     expect(input.selectionEnd).toBe(input.value.length)
+  })
+
+  test('rejects a whitespace-only project name until it is corrected', async () => {
+    const project = cardProject('local')
+    const { projectActions } = renderProjectCard({ project })
+    clickRenameProject()
+    const input = screen.getByRole('textbox', { name: 'Project name' })
+    const save = screen.getByRole('button', { name: 'Rename project' })
+
+    fireEvent.input(input, { target: { value: '   ' } })
+    fireEvent.click(save)
+    expect(projectActions.rename).not.toHaveBeenCalled()
+    expect(input).toBeInvalid()
+
+    fireEvent.input(input, { target: { value: 'Pinion 2' } })
+    fireEvent.click(save)
+    await waitFor(() =>
+      expect(projectActions.rename).toHaveBeenCalledWith(project, 'Pinion 2')
+    )
   })
 
   test('shows cloud sync blocked badge for upload permission failures', () => {
