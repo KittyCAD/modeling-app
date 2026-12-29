@@ -199,7 +199,11 @@ export function WorkspaceTabs() {
               >
                 <CustomIcon
                   name={
-                    version ? 'lockClosed' : projectTab ? 'folder' : 'layout'
+                    version
+                      ? 'floppyDiskArrow'
+                      : projectTab
+                        ? 'folder'
+                        : 'layout'
                   }
                   aria-hidden
                   className={`shrink-0 ${iconClass}`}
