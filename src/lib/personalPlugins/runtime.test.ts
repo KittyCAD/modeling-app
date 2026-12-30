@@ -172,6 +172,22 @@ export default { metadata: ${metadata}, activate: ${activation} }`
     ])
   })
 
+  it('keeps network and messaging APIs out of a command with notification access', async () => {
+    const { runtime, messages } = await load(
+      command(`
+        const available = [
+          'fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'WebTransport',
+          'RTCPeerConnection', 'navigator', 'location', 'Worker', 'SharedWorker',
+          'BroadcastChannel', 'postMessage'
+        ].filter(name => name in globalThis)
+        zds.ui.notify(JSON.stringify(available))
+      `)
+    )
+    if (runtime instanceof Error) throw runtime
+    expect(firstCommand(runtime)()).toBeUndefined()
+    expect(messages).toEqual(['[]'])
+  })
+
   it('rejects activation side effects before publication', async () => {
     const { runtime, messages } = await load(
       "zds => zds.ui.notify('not installed')"

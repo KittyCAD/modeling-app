@@ -95,7 +95,7 @@ export function isReleaseVersion(value: unknown): value is string {
 
 // Keep unfamiliar permission names visible for review. Installation rejects
 // unsupported requests. Silently dropping them would hide what the author asked for.
-function readManifestFields(value: unknown): PluginManifest | Error {
+export function readManifestFields(value: unknown): PluginManifest | Error {
   if (isErr(value)) return value
   if (!isRecord(value)) return new Error('Expected a plugin metadata object.')
   if (

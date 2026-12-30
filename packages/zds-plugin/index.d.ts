@@ -25,10 +25,11 @@ export interface PluginMetadata {
   permissions: readonly string[]
 }
 
-export interface Plugin {
-  metadata: PluginMetadata
-  activate: Activate
-}
+/** Desktop editor previews declare both local modules without executing the entry. */
+export type Plugin = { metadata: PluginMetadata } & (
+  | { activate: Activate; editor?: never }
+  | { editor: { controller: string; view: string }; activate?: never }
+)
 
 /** Supply a local ID and a synchronous function. ZDS adds the installation ID to avoid collisions. */
 export interface CommandContribution {

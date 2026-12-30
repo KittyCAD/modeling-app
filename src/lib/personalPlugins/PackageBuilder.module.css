@@ -1,0 +1,74 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  overflow: auto;
+  font-size: 13px;
+  padding-top: 4px;
+}
+.tools,
+.files,
+.keys,
+.binding {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.tools,
+.files {
+  padding: 2px 12px 6px;
+}
+.identity {
+  display: grid;
+  flex: 1;
+  min-width: 90px;
+  padding-left: 4px;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.identity span,
+.api {
+  font-size: 12px;
+}
+.api {
+  display: grid;
+  gap: 12px;
+  padding: 8px 16px 16px;
+  overflow-wrap: anywhere;
+  max-height: 250px;
+  overflow: auto;
+  flex-shrink: 0;
+}
+.binding {
+  justify-content: space-between;
+  gap: 8px;
+}
+.binding > code {
+  font-weight: 600;
+}
+.group {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+}
+.keys {
+  gap: 6px;
+}
+.keys code {
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  padding: 3px 6px;
+  border-radius: 5px;
+}
+.empty {
+  margin: auto;
+  padding: 24px;
+  text-align: center;
+  max-width: 34ch;
+  line-height: 1.5;
+}
+.empty p {
+  margin-top: 8px;
+}

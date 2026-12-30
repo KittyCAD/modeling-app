@@ -2,10 +2,11 @@
 import { lezer } from '@lezer/generator/rollup'
 import tsconfigPaths from 'vite-tsconfig-paths'
 import { defineConfig } from 'vitest/config'
+import { pluginPreview } from './vite.plugin-preview.mjs'
 import { wasmFactory } from './vite.wasm-factory'
 
 export default defineConfig({
-  plugins: [wasmFactory(), tsconfigPaths(), lezer()],
+  plugins: [pluginPreview(), wasmFactory(), tsconfigPaths(), lezer()],
   test: {
     globalSetup: './src/test-setup/global-setup.ts',
     environment: 'happy-dom',

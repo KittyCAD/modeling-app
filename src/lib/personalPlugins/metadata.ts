@@ -10,8 +10,14 @@ export function children(node: SyntaxNode): SyntaxNode[] {
   return result
 }
 
-/** Locate the reviewed literal without executing the plugin or reading its activation method. */
-export function findPluginMetadata(source: string): SyntaxNode | Error {
+/**
+ * Importing the module to read its permissions would run top-level code before
+ * anyone could review it. Walk the syntax tree instead. Require one explicit
+ * metadata field so a later property or spread cannot override the first one.
+ * QuickJS checks the actual activate function when the plugin starts.
+ */
+export function findPluginDeclaration(source: string) {
+  let editor: SyntaxNode | undefined
   const invalid = new Error(
     'Export a default plugin object with literal metadata and an activate method.'
   )
@@ -35,18 +41,30 @@ export function findPluginMetadata(source: string): SyntaxNode | Error {
       const name = propertyName(source, key)
       if (!name || names.has(name)) return invalid
       names.add(name)
-      if (name === 'metadata') {
+      if (name === 'metadata' || name === 'editor') {
         if (separator?.name !== ':' || !initializer || extra.length)
           return invalid
-        metadata = objectLiteral(initializer)
-        if (!metadata) return invalid
+        const literal = objectLiteral(initializer)
+        if (!literal) return invalid
+        if (name === 'metadata') metadata = literal
+        else editor = literal
       } else if (name !== 'activate') {
         return invalid
       }
     }
-    if (!metadata || !names.has('activate')) return invalid
+    if (!metadata || names.has('activate') === !!editor) return invalid
   }
-  return metadata ?? invalid
+  return metadata ? { metadata, editor } : invalid
+}
+
+export function findPluginMetadata(source: string): SyntaxNode | Error {
+  const declaration = findPluginDeclaration(source)
+  if (declaration instanceof Error) return declaration
+  if (declaration.editor)
+    return Error(
+      'Open this editor plugin in desktop Plugin Builder. Multi-file plugins are preview only.'
+    )
+  return declaration.metadata
 }
 
 function propertyName(source: string, key: SyntaxNode) {
@@ -98,6 +116,9 @@ const escapes = new Map([
   ['0', '\0'],
 ])
 
+// Decode escapes before comparing field names. A quoted key can spell the
+// same name as an earlier key using a Unicode escape. Reject ambiguous escapes
+// without asking a JavaScript engine to evaluate the author's text.
 export function readString(source: string, node: SyntaxNode) {
   const literal = source.slice(node.from, node.to)
   const quote = literal[0]
