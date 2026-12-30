@@ -11,9 +11,12 @@ import {
   useRef,
   useState,
 } from 'react'
+import { ContextMenu, ContextMenuItem } from '@src/components/ContextMenu'
 import { CustomIcon } from '@src/components/CustomIcon'
+import Tooltip from '@src/components/Tooltip'
 import { useApp } from '@src/lib/boot'
 import { reportRejection } from '@src/lib/trap'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { NewChatButton } from '@src/lib/zookeeper/components/NewChatButton'
 import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
 import type { DraftRequest } from '@src/lib/zookeeper/composerDrafts'
@@ -30,30 +33,25 @@ import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
 import { recentChatsService } from '@src/lib/zookeeper/registry/recentChats'
 import chatStyles from './RecentChats.module.css'
 
-const statusLabels = {
-  working: 'Working',
-  question: 'Waiting for input',
-  complete: 'Finished',
-  error: 'Error',
-  interrupted: 'Interrupted',
-  idle: 'Idle',
-  unknown: 'Status unavailable',
-}
-
-function statusColor(status: RecentChat['status'], unread: boolean) {
-  if (status === 'error') return 'text-destroy'
-  if (status === 'question') return `text-chat ${chatStyles.question}`
-  if (status === 'complete' && unread)
-    return `text-chat ${chatStyles.unreadCheck}`
-  return 'text-2'
-}
+const statusPresentation = {
+  working: { label: 'Working', mark: 'text-2' },
+  question: {
+    label: 'Waiting for input',
+    mark: `text-chat ${chatStyles.question}`,
+  },
+  complete: { label: 'Finished', mark: null },
+  error: { label: 'Error', mark: 'text-destroy-80 dark:text-destroy-40' },
+  interrupted: { label: 'Interrupted', mark: 'text-2' },
+  idle: { label: 'Idle', mark: null },
+  unknown: { label: 'Status unavailable', mark: null },
+} satisfies Record<RecentChat['status'], { label: string; mark: string | null }>
 
 function UnreadDot() {
   return (
     <span
       role="img"
       aria-label="Unread"
-      className={`${chatStyles.unreadDot} size-2 shrink-0 rounded-full bg-chat`}
+      className={`${chatStyles.unreadDot} mx-1 size-2 shrink-0 rounded-full bg-chat`}
     />
   )
 }
@@ -75,104 +73,119 @@ function ChatRow({
 }) {
   const { text, attachments } = useComposerDraft(row.key)
   const draft = !row.id || !!text || attachments.length > 0
-  const status = statusLabels[row.status]
+  const { label, mark } = statusPresentation[row.status]
+  const status = row.id && label
+  const queued = row.status === 'working' ? (row.queuedPromptCount ?? 0) : 0
+  const queueLabel = queued > 0 ? `${queued} queued` : undefined
   const updated = row.updatedAt > 0 ? new Date(row.updatedAt) : undefined
+  const details = [
+    row.projectName,
+    status,
+    queueLabel,
+    draft && 'Draft',
+    unread && 'Unread',
+    row.id && updated?.toLocaleString(),
+  ].filter(Boolean)
+  let metadata: ReactNode = null
+  if (draft) {
+    metadata = <span>Draft</span>
+  } else if (!grouped && queueLabel) {
+    metadata = <span className="shrink-0 tabular-nums">{queueLabel}</span>
+  } else if (updated && (!grouped || (!mark && !unread))) {
+    metadata = (
+      <time
+        className={`${chatStyles.age} tabular-nums`}
+        dateTime={updated.toISOString()}
+      >
+        {now - row.updatedAt < 60_000 ? 'now' : ms(now - row.updatedAt)}
+      </time>
+    )
+  }
   return (
     <button
       type="button"
+      data-chat-key={row.key}
       onClick={onOpen}
       aria-current={active ? 'true' : undefined}
-      className={`m-0 flex w-full items-center gap-2 rounded-md border-none text-left text-default focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary ${active ? 'bg-3/80 hover:bg-3' : 'bg-transparent hover:bg-2'}`}
+      aria-label={`${row.label} ${details.join(' ')}`}
+      className={`m-0 flex w-full flex-col rounded-md border-none text-left text-xs text-2 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary ${active ? 'bg-chat/10 hover:bg-chat/15' : 'bg-transparent hover:bg-2'}`}
     >
-      {row.id && (
+      <span className="flex w-full items-center gap-2">
         <span
-          role="img"
-          aria-label={status}
-          title={status}
-          className={`grid size-4 shrink-0 place-items-center ${statusColor(row.status, unread)}`}
-        >
-          <ConversationStatusMark
-            status={row.status}
-            workingIndicator={
-              <span aria-hidden="true" className={styles.workingChase} />
-            }
-            queuedPromptCount={row.queuedPromptCount}
-          />
-        </span>
-      )}
-      {draft && (
-        <span
-          role="img"
-          aria-label="Unsent draft"
-          title="Unsent draft"
-          className="shrink-0 text-2"
-        >
-          <CustomIcon name="sketch" className="size-4" />
-        </span>
-      )}
-      <span className="min-w-0 grow">
-        <span
-          className={`block truncate text-sm ${unread ? 'font-bold' : active ? 'font-medium' : 'font-normal'}`}
-          title={row.label}
+          className={`flex-1 truncate text-sm text-default ${unread ? 'font-bold' : 'font-medium'}`}
         >
           {row.label}
         </span>
-        {grouped ? (
-          <span className="sr-only">{row.projectName}</span>
-        ) : (
+        {grouped && metadata}
+        {mark ? (
           <span
-            className="flex items-center gap-1 text-xs text-2"
-            title={row.projectName}
+            role="img"
+            aria-label={status}
+            className={`grid size-4 shrink-0 place-items-center text-sm ${mark}`}
           >
-            <CustomIcon
-              name="model"
-              aria-hidden="true"
-              className="size-4 shrink-0"
+            <ConversationStatusMark
+              status={row.status}
+              workingIndicator={
+                <span aria-hidden="true" className={styles.workingChase} />
+              }
+              queuedPromptCount={grouped || draft ? queued : 0}
             />
-            <span className="truncate">{row.projectName}</span>
           </span>
+        ) : (
+          unread && <UnreadDot />
         )}
       </span>
-      {!row.id ? (
-        <span className="shrink-0 text-xs text-2">Draft</span>
-      ) : (
-        updated && (
-          <time
-            className={`${chatStyles.age} shrink-0 text-xs tabular-nums text-2`}
-            dateTime={updated.toISOString()}
-            title={updated.toLocaleString()}
-          >
-            {now - row.updatedAt < 60_000 ? 'now' : ms(now - row.updatedAt)}
-          </time>
-        )
+      {!grouped && (
+        <span className="flex w-full items-center gap-1">
+          <span className="flex-1 truncate">{row.projectName}</span>
+          {metadata}
+        </span>
       )}
-      {unread && <UnreadDot />}
+      <Tooltip
+        keepInViewport
+        hoverDelayMs={550}
+        wrapperClassName="!py-1"
+        contentClassName="max-w-[min(24rem,90vw)] whitespace-normal break-words text-xs"
+      >
+        <span className="line-clamp-4">
+          {details.join(' · ')} · {row.label}
+        </span>
+      </Tooltip>
     </button>
   )
 }
 
 function groupCount(count: number, searching: boolean, hasMore: boolean) {
-  if (!count) return ''
-  if (searching) return `${count} ${count === 1 ? 'match' : 'matches'}`
-  if (hasMore) return `${count} loaded`
-  return `${count} ${count === 1 ? 'chat' : 'chats'}`
+  if (!count) return null
+  let unit = count === 1 ? 'chat' : 'chats'
+  if (searching) unit = count === 1 ? 'match' : 'matches'
+  else if (hasMore) unit = 'loaded'
+  return (
+    <span
+      className="shrink-0 text-xs font-normal tabular-nums text-2"
+      title={`${count} ${unit}`}
+    >
+      {count} <span className="sr-only">{unit}</span>
+    </span>
+  )
 }
 
 function ProjectGroup({
-  name,
+  row,
   count,
   unread,
   initiallyOpen,
   reveal,
   children,
 }: {
-  name: string
-  count: string
+  row: RecentChat
+  count: ReactNode
   unread: boolean
   initiallyOpen: boolean
   reveal?: DraftRequest
   children: ReactNode
 }) {
+  const name = row.projectName
   const [expanded, setExpanded] = useState(initiallyOpen)
   useLayoutEffect(() => {
     if (reveal) setExpanded(true)
@@ -181,6 +194,7 @@ function ProjectGroup({
     <li className={chatStyles.project}>
       <button
         type="button"
+        data-chat-key={row.key}
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
         className="m-0 w-full items-center gap-1 rounded-md border-none bg-transparent text-left text-sm font-medium text-default hover:bg-2 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary"
@@ -198,11 +212,11 @@ function ProjectGroup({
         <span className="grow truncate" title={name}>
           {name}
         </span>
-        <span className="shrink-0 text-xs font-normal text-2">{count}</span>
+        {count}
         {!expanded && unread && <UnreadDot />}
       </button>
       {expanded && (
-        <ul aria-label={name} className="m-0 list-none p-0 pl-5">
+        <ul aria-label={name} className="m-0 list-none p-0 pl-3">
           {children}
         </ul>
       )}
@@ -214,6 +228,8 @@ export function RecentChats() {
   useSignals()
   const { registry } = useApp()
   const { openChat, newChat, activeKey } = useRecentChatNavigation()
+  const tabs = registry.optional(workspaceTabsService)
+  const menuProject = useRef<RecentChat['project']>(undefined)
   const inbox = registry.required(recentChatsService)
   const history = registry.optional(zookeeperHomeService)?.history
   const visible = useAreaVisibility()
@@ -345,7 +361,7 @@ export function RecentChats() {
               ? Array.from(chatsByProject(rows), ([key, group], index) => (
                   <ProjectGroup
                     key={key}
-                    name={group[0].projectName}
+                    row={group[0]}
                     count={groupCount(
                       group.filter((row) => row.id).length,
                       searching,
@@ -390,6 +406,40 @@ export function RecentChats() {
               </li>
             )}
           </ul>
+          {tabs && (
+            <ContextMenu
+              className="studio-menu !w-max p-1 text-sm"
+              menuTargetElement={area}
+              guard={({ target }) => {
+                if (!(target instanceof Element)) return false
+                const key =
+                  target.closest<HTMLElement>('[data-chat-key]')?.dataset
+                    .chatKey
+                if (!key) return false
+                // Bind the menu to the project even if new activity reorders the list.
+                menuProject.current = inbox.rows
+                  .peek()
+                  .find((row) => row.key === key)?.project
+                return !!menuProject.current
+              }}
+              items={[
+                <ContextMenuItem
+                  key="open-project"
+                  disabled={!tabs.canNavigate.value}
+                  onClick={() => {
+                    const project = menuProject.current
+                    if (project) {
+                      void tabs
+                        .openProjectInNewTab(project, 'modeling')
+                        .catch(reportRejection)
+                    }
+                  }}
+                >
+                  Open project in new design tab
+                </ContextMenuItem>,
+              ]}
+            />
+          )}
         </div>
       )}
     </div>
