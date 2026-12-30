@@ -808,6 +808,49 @@ elbow = makeElbow(removeCap = false)`
     expect(world.kclManager.undoDepth.value).toBe(undoDepth)
   })
 
+  it.each(['START', 'END'])(
+    'rejects a synthetic %s cap on a surface extrusion',
+    async (cap) => {
+      const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+sheet = extrude(profile, length = 3mm, bodyType = SURFACE)
+@(feature_tree = true)
+fn makeSheet(removeCap) {
+  return if removeCap { deleteFace(sheet, faces = [${cap}]) } else { sheet }
+}
+result = makeSheet(removeCap = false)`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const removeCap = await getKclCommandValue(
+        'true',
+        world.instance,
+        world.rustContext
+      )
+      const values = { argument0: removeCap }
+      const undoDepth = world.kclManager.undoDepth.value
+      expect(
+        await edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: values,
+        })
+      ).toMatchObject({
+        message: expect.stringContaining(
+          cap === 'START' ? 'Expected a start face' : 'Expected an end face'
+        ),
+      })
+      expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
+      expect(world.kclManager.code).toBe(source)
+      expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+    }
+  )
+
   it('allows a call edit alongside fillet refactor metadata', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {

@@ -1270,7 +1270,7 @@ pub(crate) async fn do_post_extrude<'a>(
         sides: mut face_id_map,
         mut start_cap_id,
         mut end_cap_id,
-    } = analyze_faces(exec_state, args, face_infos).await;
+    } = analyze_faces(exec_state, args, face_infos, &body_type).await;
 
     // If this is a clone, we will use the clone_id_map to map the face info from the original sketch to the clone sketch.
     if sketch.clone.is_some()
@@ -1480,13 +1480,18 @@ struct Faces {
     start_cap_id: Option<Uuid>,
 }
 
-async fn analyze_faces(exec_state: &mut ExecState, args: &Args, face_infos: Vec<ExtrusionFaceInfo>) -> Faces {
+async fn analyze_faces(
+    exec_state: &mut ExecState,
+    args: &Args,
+    face_infos: Vec<ExtrusionFaceInfo>,
+    body_type: &BodyType,
+) -> Faces {
     let mut faces = Faces {
         sides: HashMap::with_capacity(face_infos.len()),
         ..Default::default()
     };
-    if args.ctx.no_engine_commands().await {
-        // Create fake IDs for start and end caps, to make extrudes mock-execute safe
+    if args.ctx.no_engine_commands().await && body_type != &BodyType::Surface {
+        // Surface extrusions have no caps. Other extrudes need mock cap IDs.
         faces.start_cap_id = Some(exec_state.next_uuid());
         faces.end_cap_id = Some(exec_state.next_uuid());
     }
