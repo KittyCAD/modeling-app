@@ -1,3 +1,4 @@
+import { observations as cloud } from '@src/lib/cloudProjects/registry/contract'
 import { APP_VERSION } from '@src/lib/appVersion'
 import {
   createPreviewCache,
@@ -58,8 +59,8 @@ export const kclGeometryExtension = factory({
 /** Read-only exports outlive an engine session. Never lend them as live, editable geometry. */
 export const kclPreviewCache = factory({
   key: 'kcl.preview-cache',
-  dependencies: { auth },
-  create: ({ auth }) => {
+  dependencies: { auth, cloud },
+  create: ({ auth, cloud }) => {
     const current = signal<PreviewCache | undefined>(undefined)
     const account = computed(() => {
       const session = auth.authService.current.value
@@ -72,7 +73,11 @@ export const kclPreviewCache = factory({
           const id = account.value
           if (!id) return
           const scope = JSON.stringify([withAPIBaseURL(''), APP_VERSION, id])
-          const cache = createPreviewCache(scope)
+          const cache = createPreviewCache(
+            scope,
+            undefined,
+            cloud.cloudStorageService.current.value?.artifactsFor
+          )
           current.value = cache
           return () => {
             current.value = undefined

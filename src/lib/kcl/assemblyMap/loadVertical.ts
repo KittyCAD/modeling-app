@@ -1,3 +1,4 @@
+import { getKclVersion } from '@src/lang/wasm'
 import type { PreviewCache } from '@src/lib/kcl/previews/cache'
 import { readImportGraph } from '@src/lib/kcl/assemblyMap/importGraph'
 import {
@@ -38,11 +39,7 @@ export async function loadVertical({
 }): Promise<VerticalResult | Error> {
   const configuration = nativeSettings.configuration.peek()
   const execution = nativeSettings.executeRevision.peek()
-  const revisions = cache && {
-    assets: cache,
-    execution,
-    streamed: nativeSettings.streamedRevision.peek(),
-  }
+  const streamed = nativeSettings.streamedRevision.peek()
   const [snapshot, wasm, index] = await Promise.all([
     drafts,
     wasmPromise,
@@ -50,6 +47,11 @@ export async function loadVertical({
   ])
   if (isErr(snapshot)) return snapshot
   const graph = await readImportGraph(snapshot, wasm, signal, read)
+  const revisions = cache && {
+    assets: cache,
+    execution: JSON.stringify([getKclVersion(wasm), execution]),
+    streamed,
+  }
   const data = { graph, wasm, configuration, cache: revisions }
   const loadModel = createModelLoader(
     data,

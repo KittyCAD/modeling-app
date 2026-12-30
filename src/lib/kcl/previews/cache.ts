@@ -1,3 +1,10 @@
+import type { CloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+import {
+  digest,
+  model,
+  snapshot,
+  type PreviewFormat,
+} from '@src/lib/kcl/previews/artifacts'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
 import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
 import { createPreviewStore } from '@src/lib/kcl/previews/store'
@@ -21,16 +28,10 @@ type Pending<T> = {
   subscribers: number
 }
 
-async function digest(bytes: Uint8Array) {
-  const hash = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes))
-  return Array.from(new Uint8Array(hash), (byte) =>
-    byte.toString(16).padStart(2, '0')
-  ).join('')
-}
-
 export function createPreviewCache(
   scope: string,
-  store = createPreviewStore()
+  store = createPreviewStore(),
+  artifactsFor?: CloudStorageService['artifactsFor']
 ) {
   const lifetime = new AbortController()
   const hashes = new WeakMap<Uint8Array, Promise<string>>()
@@ -41,25 +42,48 @@ export function createPreviewCache(
       [...files].map(async ([path, bytes]) => {
         const hash = hashes.get(bytes) ?? digest(bytes)
         hashes.set(bytes, hash)
-        return [path, await hash]
+        return [path, await hash] as const
       })
     )
     sources.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    return digest(
+    const key = await digest(
       new TextEncoder().encode(
         JSON.stringify([scope, kind, src, revision, sources])
       )
     )
+    async function remote() {
+      const project = artifactsFor?.(src, new Map(sources))
+      // Zoo generates the saved entrypoint. Only publish Explorer's independent parts.
+      if (!project || project.isEntrypoint) return
+      const files = await project.list(lifetime.signal)
+      if (!files) return
+      // The version already pins the source bytes. Only use project-relative paths
+      // so the same artifact can be opened from a different mount.
+      const hash = await digest(
+        new TextEncoder().encode(
+          JSON.stringify([
+            'assembly-v1',
+            kind,
+            project.source,
+            revision,
+            [...project.inputs.values()].sort(),
+          ])
+        )
+      )
+      return { project, name: 'assembly-' + hash, files }
+    }
+    return { key, remote }
   }
 
   function loader<T, Failure>(
     kind: string,
+    format: PreviewFormat<T>,
     valid: (value: unknown) => value is T,
     size: (value: T) => number
   ) {
     const pending = new Map<string, Pending<T | Failure>>()
     async function readOrCreate(
-      key: string,
+      { key, remote }: Awaited<ReturnType<typeof keyFor>>,
       signal: AbortSignal,
       produce: Producer<T | Failure>,
       refresh = false
@@ -69,9 +93,33 @@ export function createPreviewCache(
         : await store.read(key).catch(() => undefined)
       signal.throwIfAborted()
       if (valid(cached)) return cached
-      const value = await produce(signal)
+      let source = refresh ? undefined : await remote().catch(() => undefined)
+      signal.throwIfAborted()
+      let restored: T | undefined
+      if (source) {
+        try {
+          restored = await format.read(
+            source,
+            AbortSignal.any([signal, AbortSignal.timeout(10000)])
+          )
+        } catch {
+          // Don't append immutable outputs after a failed download.
+          source = undefined
+        }
+      }
+      signal.throwIfAborted()
+      const value = restored ?? (await produce(signal))
       signal.throwIfAborted()
       if (valid(value)) {
+        if (source && !restored) {
+          void format
+            .write(
+              source,
+              value,
+              AbortSignal.any([lifetime.signal, AbortSignal.timeout(30000)])
+            )
+            .catch(() => {})
+        }
         try {
           await store.write(key, value, size(value))
         } catch {
@@ -88,14 +136,15 @@ export function createPreviewCache(
     ) => {
       const signal = AbortSignal.any([consumer, lifetime.signal])
       signal.throwIfAborted()
-      const key = await keyFor(kind, inputs).catch(() => undefined)
+      const entry = await keyFor(kind, inputs).catch(() => undefined)
       signal.throwIfAborted()
-      if (!key) return produce(signal)
+      if (!entry) return produce(signal)
+      const { key } = entry
       let job = pending.get(key)
       if (!job) {
         const controller = new AbortController()
         const result = readOrCreate(
-          key,
+          entry,
           controller.signal,
           produce,
           inputs.refresh
@@ -128,12 +177,14 @@ export function createPreviewCache(
   return {
     image: loader<Uint8Array, undefined>(
       'image',
+      snapshot,
       (value): value is Uint8Array =>
         value instanceof Uint8Array && value.length > 0,
       (value) => value.byteLength
     ),
     model: loader<PreviewModel, Error>(
       'model',
+      model,
       (value): value is PreviewModel =>
         !!value &&
         typeof value === 'object' &&

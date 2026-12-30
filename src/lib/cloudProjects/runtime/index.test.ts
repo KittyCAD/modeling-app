@@ -842,6 +842,23 @@ describe.each([
     expect(await fs.readFile(file, 'utf8')).toBe('saved while downloading')
   })
 
+  it('binds artifacts to the saved files and retires access on account changes or saves', async () => {
+    let account = 'first'
+    const { fs } = setup(() => account)
+    const file = paths.join(await fs.openProject('one'), 'main.kcl')
+    const hashes = new Map([[file, 'main-hash']])
+    expect(fs.artifactsFor(paths.resolve('local.kcl'), hashes)).toBeUndefined()
+    expect(fs.artifactsFor(file, new Map([[file, 'draft']]))).toBeUndefined()
+    const saved = fs.artifactsFor(file, hashes)
+    expect(saved).toBeDefined()
+    account = 'another'
+    expect(fs.artifactsFor(file, hashes)).toBeUndefined()
+    expect(await saved?.list(new AbortController().signal)).toBeUndefined()
+    account = 'first'
+    await fs.writeFile(file, encoder.encode('changed'))
+    expect(await saved?.list(new AbortController().signal)).toBeUndefined()
+  })
+
   it('works through the filesystem interface and waits for acknowledged saves without blocking memory reads', async () => {
     const { fs, diskWrite, diskRemove } = setup()
     const backing: IZooDesignStudioFS = fs
