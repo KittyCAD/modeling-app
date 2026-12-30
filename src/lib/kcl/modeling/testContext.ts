@@ -72,6 +72,7 @@ export function modelingTestContext(
     resource: signal<KclSceneResource | undefined>(resource),
     state: signal<KclSession['state']['value']>({ type: 'ready' }),
     isParked: () => false,
+    restoreViewportFocus: vi.fn(),
     replaceScene: vi.fn(),
     reconnect: vi.fn(),
     execute: vi.fn<KclSession['execute']>(

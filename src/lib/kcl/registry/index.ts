@@ -374,13 +374,9 @@ export const kclEditorsExtension = factory({
         selection: selection.items,
         reveal(selection) {
           const code = instance.codeView.peek()
-          if (!code?.state.doc.eq(editor.state.doc)) return
-          code.dispatch({ selection, scrollIntoView: true })
-          // Closing the dialog can leave Undo without an Area to handle it.
-          // Keep focus where the user put it while the edit was running.
-          const document = code.dom.ownerDocument
-          if (document.activeElement === document.body && code.dom.isConnected)
-            code.focus()
+          if (code?.state.doc.eq(editor.state.doc))
+            code.dispatch({ selection, scrollIntoView: true })
+          session.restoreViewportFocus()
         },
         afterEdit: requestRender,
         execution: computed(() => {
