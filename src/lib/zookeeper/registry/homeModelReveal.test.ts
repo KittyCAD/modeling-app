@@ -170,7 +170,7 @@ it('removes only the duplicate on completion', async () => {
   await vi.waitFor(() => expect(viewers()).toEqual(original))
 })
 
-it.each(['automatic', 'manually pinned'])(
+it.each(['automatic', 'manually pinned', 'edit failed after returning'])(
   'restores the local assembly on return and respects the %s preview',
   async (mode) => {
     const {
@@ -191,15 +191,20 @@ it.each(['automatic', 'manually pinned'])(
       arrangement.fileLocks.lock(part, opening, lock.view)
     }
     lifetime.abort()
-    busy.value = false
+    if (mode !== 'edit failed after returning') busy.value = false
     expect(locked()).toContain('/car/body.kcl')
     vi.useFakeTimers()
     const back = new AbortController()
     const preview = createHomeModelReveal(registry, opening, back.signal)
     const stop = preview.watchPreview(busy)
     try {
+      if (mode === 'edit failed after returning') {
+        expect(preview.prepare('later', busy)).toBeDefined()
+        // The write failed, so it never enqueued a new preview.
+        busy.value = false
+      }
       await vi.runOnlyPendingTimersAsync()
-      if (mode === 'automatic') expect(viewers()).toEqual(original)
+      if (mode !== 'manually pinned') expect(viewers()).toEqual(original)
       else expect(locked()).toContain('/car/body.kcl')
     } finally {
       stop?.()

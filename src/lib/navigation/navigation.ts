@@ -311,8 +311,9 @@ export function createNavigation(
     select,
     start: () => select(initial, 'REPLACE'),
     cancelPending: (matches?: (entry: Entry) => boolean) => {
-      // The visible tab still needs its file refresh after a second click.
-      if (!matches && cancellable?.refreshIf) return
+      // The visible tab still needs its replacement file if closing fails.
+      // A successful departure supersedes the refresh through select().
+      if (cancellable?.refreshIf) return
       if (pending && cancellable && (!matches || matches(cancellable.entry))) {
         const { change } = cancellable
         pending.abort()

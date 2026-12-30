@@ -49,9 +49,9 @@ export function createHomeModelReveal(
       if (cloud) {
         void sources.revision.value
         void opening.project.value
-      } else if (turn?.current() || !target.path()) {
-        // A local reply can finish while this presentation is detached.
-        // Only recover a viewer still owned by the earlier presentation.
+      } else if (turn?.willRestore() || !target.path()) {
+        // A failed edit can prepare a turn without ever enqueuing a preview.
+        // In that case the earlier presentation still needs recovery.
         return
       }
       // A cloud revision can arrive while the first entrypoint read is
@@ -237,6 +237,7 @@ function createTurn(
   return {
     requestId,
     current,
+    willRestore: () => current() && phase !== 'prepared',
     enqueue,
     restore,
     cancel: () => controller.abort(),
