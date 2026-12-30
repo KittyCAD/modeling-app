@@ -711,7 +711,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "117725a109d387c937a1533ce01b450cbde6b88abceea8473c4d7a85853cda3c"
 dependencies = [
  "lazy_static",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -1412,7 +1412,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -2511,7 +2511,7 @@ checksum = "3640c1c38b8e4e43584d8df18be5fc6b0aa314ce6ebf51b53313d4306cca8e46"
 dependencies = [
  "hermit-abi",
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -2641,7 +2641,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-api"
-version = "0.2.202"
+version = "0.2.203"
 dependencies = [
  "arbitrary",
  "euler",
@@ -2664,7 +2664,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-bumper"
-version = "0.1.202"
+version = "0.1.203"
 dependencies = [
  "anyhow",
  "clap",
@@ -2674,7 +2674,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-derive-docs"
-version = "0.2.202"
+version = "0.2.203"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2683,7 +2683,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-directory-test-macro"
-version = "0.1.202"
+version = "0.1.203"
 dependencies = [
  "convert_case",
  "proc-macro2",
@@ -2693,7 +2693,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-engine-codec"
-version = "0.2.202"
+version = "0.2.203"
 dependencies = [
  "kittycad-modeling-cmds",
  "rmp-serde",
@@ -2702,7 +2702,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-error"
-version = "0.2.202"
+version = "0.2.203"
 dependencies = [
  "miette",
  "pyo3",
@@ -2715,7 +2715,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-grammar"
-version = "0.2.202"
+version = "0.2.203"
 dependencies = [
  "anyhow",
  "clap",
@@ -2732,7 +2732,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-language-server"
-version = "0.2.202"
+version = "0.2.203"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2765,7 +2765,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-language-server-release"
-version = "0.1.202"
+version = "0.1.203"
 dependencies = [
  "anyhow",
  "clap",
@@ -2785,7 +2785,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-lib"
-version = "0.2.202"
+version = "0.2.203"
 dependencies = [
  "ahash",
  "anyhow",
@@ -2868,7 +2868,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-python-bindings"
-version = "0.3.202"
+version = "0.3.203"
 dependencies = [
  "anyhow",
  "kcl-api",
@@ -2885,7 +2885,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-syntax"
-version = "0.2.202"
+version = "0.2.203"
 dependencies = [
  "logos",
  "proptest",
@@ -2894,7 +2894,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-test-server"
-version = "0.2.202"
+version = "0.2.203"
 dependencies = [
  "anyhow",
  "http-body-util",
@@ -2909,7 +2909,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-wasm-lib"
-version = "0.1.202"
+version = "0.1.203"
 dependencies = [
  "anyhow",
  "console_error_panic_hook",
@@ -4422,7 +4422,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4794,7 +4794,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.4.15",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4807,7 +4807,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4864,7 +4864,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -5650,7 +5650,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6604,7 +6604,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]

@@ -321,7 +321,9 @@ it('shares a calculation across visible BOM Areas, catches up after hidden edits
       expect(button).toBeDisabled()
     replace(carWheel)
     await screen.findAllByText('Partial BOM.')
-    const reports = screen.getAllByRole('region', { name: 'Bill of Materials' })
+    const reports = screen.getAllByRole('region', {
+      name: 'Bill of Materials (BOM)',
+    })
     expect(reports).toHaveLength(2)
     for (const report of reports) {
       const header = within(report)

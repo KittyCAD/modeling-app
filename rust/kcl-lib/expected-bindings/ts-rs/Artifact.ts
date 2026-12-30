@@ -395,8 +395,10 @@ copyIds: Array<ArtifactId>,
 copyFaceIds: Array<ArtifactId>, 
 /**
  * IDs of copied edges created by the pattern operation.
+ * For edge i, copyEdgeOwnerIndices[i] is the index of its owner in copyIds.
+ * Older artifacts omit copyEdgeOwnerIndices.
  */
-copyEdgeIds: Array<ArtifactId>, codeRef: CodeRef, };
+copyEdgeIds: Array<ArtifactId>, copyEdgeOwnerIndices?: Array<number>, codeRef: CodeRef, };
 
 export type PatternSubType = "circular" | "linear" | "transform";
 

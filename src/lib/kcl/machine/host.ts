@@ -160,7 +160,14 @@ export async function openMachineModelingOwner(
         if (before !== context.editor.state.doc)
           await model.flushPendingEditorExecution()
       },
-      scene.runtime.nativeContextHost
+      {
+        ...scene.runtime.nativeContextHost,
+        runExport: (work) =>
+          scene.runtime.runExport(
+            scene.localHost?.activeViewVisibility?.(),
+            work
+          ),
+      }
     )
     rollback.push(() => rust.destroy())
     const document = createModelingDocumentAdapter(
