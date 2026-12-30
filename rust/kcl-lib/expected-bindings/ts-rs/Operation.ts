@@ -23,7 +23,7 @@ functionSourceRange: SourceRange,
  */
 unlabeledArg: OpArg | null, 
 /**
- * Position among arguments written without a label, omitted for the first input.
+ * Position among arguments written without a label, omitted when there is only one.
  */
 inputIndex?: number, 
 /**

@@ -391,10 +391,7 @@ impl FunctionSource {
                         function_source_range: self.ast.as_source_range(),
                         input_index: input_ranges.and_then(|ranges| {
                             let input = args.unlabeled_kw_arg_unconverted()?;
-                            ranges
-                                .iter()
-                                .position(|range| *range == input.source_range)
-                                .filter(|i| *i != 0)
+                            ranges.iter().position(|range| *range == input.source_range)
                         }),
                         unlabeled_arg: args
                             .unlabeled_kw_arg_unconverted()

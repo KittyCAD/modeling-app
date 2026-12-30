@@ -108,7 +108,7 @@ pub enum Group {
         function_source_range: SourceRange,
         /// The unlabeled argument to the function.
         unlabeled_arg: Option<OpArg>,
-        /// Position among arguments written without a label, omitted for the first input.
+        /// Position among arguments written without a label, omitted when there is only one.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         input_index: Option<usize>,
