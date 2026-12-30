@@ -63,7 +63,7 @@ import {
   writeFile,
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { FILE_EXPLORER_DRAG_TYPE } from '@src/components/Explorer/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { CodeMirrorView } from '@src/lib/editors/CodeMirrorView'
@@ -837,7 +837,7 @@ describe('project screen', () => {
     plan('pro')
     const file = {
       name: 'bracket.stp',
-      path: '/projects/Bracket/parts/bracket.stp',
+      path: resolve('/projects/Bracket/parts/bracket.stp'),
       isFake: false,
       isFolder: false,
     }
