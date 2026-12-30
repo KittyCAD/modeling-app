@@ -320,7 +320,15 @@ impl HoverProvider for Node<Type> {
                 ty @ Type::Array { .. } | ty @ Type::Primitive(_) => {
                     let mut name = ty.to_string();
                     if name.ends_with(')') {
-                        name.truncate(name.find('(').unwrap());
+                        let new_len = if let Some(open_paren_index) = name.find('(') {
+                            open_paren_index
+                        } else if let Some(close_paren_index) = name.find(')') {
+                            // Use the first close paren if there are many.
+                            close_paren_index
+                        } else {
+                            name.len()
+                        };
+                        name.truncate(new_len);
                     }
                     return Some(Hover::Type {
                         name,

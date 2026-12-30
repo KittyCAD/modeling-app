@@ -29,11 +29,21 @@ const getVisibleCanvasCrop = (canvas: HTMLCanvasElement) => {
   )
   const sourceWidth = Math.min(
     canvas.width - sourceX,
-    Math.max(1, Math.round(visibleRect.width * scaleX))
+    Math.max(
+      1,
+      Math.round(
+        (visibleRect.left + visibleRect.width - canvasRect.left) * scaleX
+      ) - sourceX
+    )
   )
   const sourceHeight = Math.min(
     canvas.height - sourceY,
-    Math.max(1, Math.round(visibleRect.height * scaleY))
+    Math.max(
+      1,
+      Math.round(
+        (visibleRect.top + visibleRect.height - canvasRect.top) * scaleY
+      ) - sourceY
+    )
   )
 
   if (sourceWidth <= 0 || sourceHeight <= 0) {
@@ -262,6 +272,7 @@ export function createProjectThumbnail({
   isCurrent,
   writeThumbnail = (path, bytes) =>
     writeProjectThumbnailFile(fileOperations, bytes, path),
+  onWrite,
 }: {
   fileOperations: FileOperationsRegistryService
   projectDirectoryWithoutEndingSlash: string
@@ -272,6 +283,7 @@ export function createProjectThumbnail({
   source: HTMLCanvasElement | (() => Promise<string | null>)
   isCurrent: () => boolean
   writeThumbnail?: (path: string, bytes: Uint8Array) => Promise<void>
+  onWrite?: (state: 'writing' | 'written') => void
 }) {
   const canCapture = () =>
     isCurrent() && (typeof source === 'function' || source.isConnected)
@@ -313,7 +325,9 @@ export function createProjectThumbnail({
         .catch(() => {})
         .then(async () => {
           if (!ownsCapture()) return
+          onWrite?.('writing')
           await writeThumbnail(projectDirectoryWithoutEndingSlash, bytes)
+          onWrite?.('written')
         })
       await state.writes
     })

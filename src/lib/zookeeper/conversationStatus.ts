@@ -1,3 +1,4 @@
+import { visiblePrompt } from '@src/lib/zookeeper/applicationContext'
 import type { Conversation } from '@src/lib/zookeeper/zookeeperManagerMachine'
 
 export type ConversationStatus =
@@ -29,7 +30,7 @@ export function shouldListConversation({
 }
 
 export function summarizePrompt(prompt: string): string | undefined {
-  return prompt
+  return visiblePrompt(prompt)
     .split('\n')
     .map((line) => line.trim())
     .find(Boolean)
@@ -69,7 +70,11 @@ export function getConversationState(
     lastMessage && 'end_of_stream' in lastMessage
       ? completedConversationState(lastMessage.end_of_stream.whole_response)
       : undefined
-  if (lastMessage && 'error' in lastMessage)
-    return { status: 'error', question: completed?.question }
+  const failedMigration =
+    completed &&
+    lastExchange.migrationRequestId &&
+    lastExchange.responses.some((response) => 'error' in response)
+  if (failedMigration || (lastMessage && 'error' in lastMessage))
+    return { status: 'error' }
   return completed ?? { status: 'working' }
 }

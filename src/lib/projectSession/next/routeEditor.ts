@@ -1,0 +1,86 @@
+import type { ProjectTarget } from '@src/lib/projectSession/address'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+import { projectFilePathParts } from '@src/lib/pathUtils'
+import fsZds from '@src/lib/fs-zds'
+import { toProjectRelativePath } from '@src/lib/paths'
+import {
+  hasFile,
+  resolveProjectEntrypoint,
+} from '@src/lib/projectSession/next/fileTree'
+import type { App } from '@src/lib/app'
+import {
+  projectSessionService,
+  type OpenProjectSession,
+} from '@src/lib/projectSession/next/contract'
+import type { Project } from '@src/lib/projectSession/next/types'
+import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
+import { editorsService } from '@src/lib/editors/registry/contract'
+import { isErr } from '@src/lib/trap'
+
+/** Bare links discover an entrypoint. An explicit file must exist in this project. */
+export function projectRouteFile(
+  target: ProjectTarget,
+  project: Project,
+  mode: 'navigate' | 'refresh' = 'navigate',
+  displayedSource?: string
+): { path: string; relative: string } | Error | undefined {
+  if (target.kind === 'project') return
+  let relative: string
+  if (target.kind === 'entrypoint') {
+    const entrypoint = resolveProjectEntrypoint(project)
+    if (!entrypoint) return
+    relative = toProjectRelativePath(project.contents.path, entrypoint.path)
+  } else relative = target.path
+  if (!projectFilePathParts(relative))
+    return new Error('Expected a project-relative file path')
+  const path = fsZds.join(project.contents.path, relative)
+  if (!hasFile(project, path)) {
+    // A refresh can remove the file under an open Tab. Resolve the new
+    // entrypoint without silently redirecting a broken link on initial load.
+    if (mode === 'refresh' && target.kind === 'file') {
+      if (displayedSource && hasFile(project, displayedSource)) {
+        return projectRouteFile(
+          {
+            kind: 'file',
+            path: toProjectRelativePath(project.contents.path, displayedSource),
+          },
+          project
+        )
+      }
+      return projectRouteFile({ kind: 'entrypoint' }, project)
+    }
+    return new Error('The requested file is unavailable in this project')
+  }
+  return { path, relative }
+}
+
+export async function openProjectRouteEditor(
+  app: Pick<App, 'registry'>,
+  session: OpenProjectSession,
+  file: { path: string },
+  signal: AbortSignal,
+  operations: Pick<FileOperationsRegistryService, 'readFile'>
+) {
+  const editors = app.registry.required(editorsService)
+  if (session.signal.aborted)
+    return new Error('The project changed before its editor opened')
+  const editor = await loadProjectEditor(
+    file.path,
+    editors,
+    () => app.registry.optional(projectSessionService),
+    () => operations,
+    {
+      owner: session,
+      signal: AbortSignal.any([signal, session.signal]),
+      reuseExisting: true,
+    }
+  )
+  signal.throwIfAborted()
+  if (isErr(editor)) return editor
+  if (session.signal.aborted)
+    return new Error('The project changed before its editor opened')
+  if (!editors.areaGroups.peek().some((view) => view.editor === editor)) {
+    const view = editors.createAreaGroup(editor)
+    if (isErr(view)) return view
+  }
+}

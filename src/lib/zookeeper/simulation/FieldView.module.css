@@ -1,0 +1,116 @@
+.legend,
+.control,
+.control label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hint,
+.message,
+.viewTools {
+  position: absolute;
+  border-radius: 5px;
+  padding: 3px 6px;
+  color: var(--ink);
+  background: var(--raised);
+  font-size: 11px;
+}
+.hint {
+  bottom: 6px;
+  padding: 4px 8px;
+  pointer-events: none;
+}
+.message {
+  max-width: 85%;
+  text-align: center;
+}
+.viewTools {
+  top: 8px;
+  right: 8px;
+  display: grid;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+}
+.viewTools button {
+  color: var(--muted);
+  padding: 3px;
+  font-size: 12px;
+}
+.viewTools button:hover {
+  color: var(--ink);
+  color: white;
+}
+.legend,
+.controls {
+  padding: 9px 12px 0;
+  font-size: 11px;
+}
+.legend i {
+  flex: 1;
+  height: 4px;
+  border-radius: 3px;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 32px;
+  padding: 8px 12px 10px;
+  color: var(--muted);
+}
+.control {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.control input {
+  min-width: 30px;
+  flex: 1;
+  accent-color: var(--a);
+  height: 12px;
+}
+.control button {
+  width: 44px;
+}
+
+.viewTools button {
+  min-width: 26px;
+  min-height: 25px;
+}
+dialog:modal .viewTools {
+  right: 17px;
+  top: 17px;
+}
+dialog:modal .viewTools button {
+  width: 32px;
+  height: 32px;
+  font-size: 14px;
+}
+dialog:modal .hint {
+  bottom: 15px;
+  font-size: 12px;
+}
+dialog:modal .legend,
+dialog:modal .control {
+  gap: 12px;
+  font-size: 12px;
+}
+dialog:modal .legend {
+  padding: 14px 20px 0;
+}
+dialog:modal .controls {
+  padding: 8px 20px 12px;
+}
+dialog:modal .control input {
+  height: 24px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  canvas:not(:hover) ~ .viewTools:not(:hover):not(:focus-within) {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .viewTools {
+    transition: opacity 140ms;
+  }
+}
