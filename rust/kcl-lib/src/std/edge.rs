@@ -54,14 +54,22 @@ pub struct UnresolvedEdgeSpecifier {
 /// Fetch the face ID(s) for an edge via Solid3dGetAllEdgeFaces.
 /// Returns 1 face for boundary edges (e.g. on surfaces) or 2 for interior edges.
 /// Used for refactor metadata (artifact-graph), fillet/chamfer, and blend edge specifier resolution.
+pub(crate) enum FaceIdUse {
+    Geometry,
+    RefactorMetadata,
+}
+
 pub(crate) async fn get_face_ids_for_edge(
     exec_state: &mut ExecState,
     object_id: Uuid,
     edge_id: Uuid,
     args: &Args,
+    use_: FaceIdUse,
 ) -> Result<Vec<Uuid>, KclError> {
     if args.ctx.no_engine_commands().await {
-        exec_state.mark_estimated_geometry();
+        if matches!(use_, FaceIdUse::Geometry) {
+            exec_state.mark_estimated_geometry();
+        }
         // Return two so that anything that is expecting an edge on a solid
         // works.
         return Ok(vec![exec_state.next_uuid(), exec_state.next_uuid()]);
@@ -866,7 +874,7 @@ async fn resolve_as_edge_faces(
         TagOrUuid::Uuid(uuid) => Ok(vec![*uuid]),
         TagOrUuid::Tag(tag) => {
             let edge_id = args.get_tag_engine_info(exec_state, tag)?.id;
-            get_face_ids_for_edge(exec_state, object_id, edge_id, args).await
+            get_face_ids_for_edge(exec_state, object_id, edge_id, args, FaceIdUse::Geometry).await
         }
     }
 }

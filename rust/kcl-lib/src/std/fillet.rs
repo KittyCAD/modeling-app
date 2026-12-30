@@ -245,7 +245,14 @@ async fn inner_fillet(
             EdgeReference::Uuid(_) => String::new(),
         };
         for edge_id in ids {
-            if let Ok(face_ids) = super::edge::get_face_ids_for_edge(exec_state, solid.id, edge_id, &args).await
+            if let Ok(face_ids) = super::edge::get_face_ids_for_edge(
+                exec_state,
+                solid.id,
+                edge_id,
+                &args,
+                super::edge::FaceIdUse::RefactorMetadata,
+            )
+            .await
                 && let [a, b] = face_ids.as_slice()
             {
                 if !tag_identifier.is_empty() {

@@ -217,7 +217,14 @@ async fn inner_chamfer(
             EdgeReference::Uuid(u) => *u,
             EdgeReference::Tag(t) => args.get_tag_engine_info(exec_state, t)?.id,
         };
-        if let Ok(face_ids) = super::edge::get_face_ids_for_edge(exec_state, solid.id, edge_id, &args).await
+        if let Ok(face_ids) = super::edge::get_face_ids_for_edge(
+            exec_state,
+            solid.id,
+            edge_id,
+            &args,
+            super::edge::FaceIdUse::RefactorMetadata,
+        )
+        .await
             && let [a, b] = face_ids.as_slice()
         {
             let tag_identifier = match edge_ref {
@@ -379,7 +386,14 @@ async fn inner_chamfer_v2(
             EdgeReference::Uuid(_) => String::new(),
         };
         for edge_id in ids {
-            if let Ok(face_ids) = super::edge::get_face_ids_for_edge(exec_state, solid.id, edge_id, &args).await
+            if let Ok(face_ids) = super::edge::get_face_ids_for_edge(
+                exec_state,
+                solid.id,
+                edge_id,
+                &args,
+                super::edge::FaceIdUse::RefactorMetadata,
+            )
+            .await
                 && let [a, b] = face_ids.as_slice()
             {
                 if !tag_identifier.is_empty() {
