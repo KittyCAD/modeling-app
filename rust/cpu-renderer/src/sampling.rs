@@ -6,9 +6,8 @@ use gltf::kittycad_boundary_representation::curve::Nurbs3d;
 use nalgebra::Vector3;
 
 use crate::Vec3;
+use crate::WORLD_SCALE;
 
-/// Zoo exports geometry in metres. One displayed millimetre occupies one world unit.
-const WORLD_SCALE: f32 = 1_000.0;
 const CURVE_CHORD_ERROR: f32 = 0.002;
 const MIN_CURVE_SEGMENTS: usize = 2;
 const MIN_CLOSED_CURVE_SEGMENTS: usize = 8;
@@ -199,7 +198,7 @@ mod tests {
             "extensionsUsed": ["KITTYCAD_boundary_representation"],
             "extensionsRequired": ["KITTYCAD_boundary_representation"]
         }))
-        .unwrap();
+        .map_err(|error| error.to_string())?;
         let gltf = gltf::Gltf::from_slice(&bytes).map_err(|error| error.to_string())?;
         BrepRenderData::from_document(&gltf.document)
     }

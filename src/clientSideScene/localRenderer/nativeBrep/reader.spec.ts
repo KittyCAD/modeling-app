@@ -1,14 +1,16 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { zstdCompressSync } from 'node:zlib'
+import { decodeRhinoPreview } from '@src/clientSideScene/localRenderer/nativeBrep/readRhinoPreview'
 import type { NativeBrepSceneSnapshot } from '@src/clientSideScene/localRenderer/nativeBrep/snapshot'
 import {
   initSync,
-  tessellate_snapshot,
+  PreviewTessellator,
 } from '@rust/display-tessellation/pkg/display_tessellation.js'
 import { expect, it } from 'vitest'
 
-it('tessellates both caps and the wall of a 10 mm high 3DM cylinder in metres', async () => {
+it('tessellates both caps and the wall of a compressed 10 mm high 3DM cylinder in metres', async () => {
   const url = pathToFileURL(resolve('public/preview-rhino/reader.mjs')).href
   const { default: initialize } = await import(/* @vite-ignore */ url)
   const reader = await initialize({
@@ -17,7 +19,9 @@ it('tessellates both caps and the wall of a 10 mm high 3DM cylinder in metres', 
   const bytes = readFileSync(
     'rust/display-tessellation/fixtures/preview-cylinder.3dm'
   )
-  const scene: NativeBrepSceneSnapshot = JSON.parse(reader.readPreview(bytes))
+  const decoded = decodeRhinoPreview(zstdCompressSync(bytes))
+  expect(decoded).toEqual(new Uint8Array(bytes))
+  const scene: NativeBrepSceneSnapshot = JSON.parse(reader.readPreview(decoded))
   expect(scene.errors).toEqual([])
   expect(scene.bodies).toHaveLength(1)
   initSync({
@@ -25,10 +29,9 @@ it('tessellates both caps and the wall of a 10 mm high 3DM cylinder in metres', 
       'rust/display-tessellation/pkg/display_tessellation_bg.wasm'
     ),
   })
-  const mesh = tessellate_snapshot(
+  const tessellator = new PreviewTessellator(0, scene.bodies.length, 200_000)
+  const mesh = tessellator.tessellate(
     JSON.stringify({ version: scene.version, brep: scene.bodies[0].brep }),
-    0,
-    scene.bodies.length,
     200_000
   )
   try {
@@ -37,6 +40,7 @@ it('tessellates both caps and the wall of a 10 mm high 3DM cylinder in metres', 
     expect(Math.max(...z) - Math.min(...z)).toBeCloseTo(0.01, 6)
   } finally {
     mesh.free()
+    tessellator.free()
   }
 })
 

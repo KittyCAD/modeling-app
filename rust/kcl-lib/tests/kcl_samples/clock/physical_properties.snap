@@ -7,23 +7,23 @@ description: Physical properties clock.kcl
     "center": {
       "x": 0.0,
       "y": 0.0,
-      "z": 29.999999999999993
+      "z": 30.000000003777483
     },
     "dimensions": {
       "x": 600.0,
       "y": 600.0,
-      "z": 60.000000000000014
+      "z": 60.00000001137702
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 635801.5836459004
+    "value": 635809.1139621251
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 10290.12711193289
+    "value": 10290.513336913184
   }
 }

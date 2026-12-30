@@ -1,10 +1,13 @@
+import { observations as storageInput } from '@src/lib/projectSession/storage'
+import { observations as savingInput } from '@src/lib/save/registry/contract'
+import { refreshSketchSource } from '@src/lib/kcl/machine/refreshSketchSource'
 import { observations as authInput } from '@src/lib/auth/registry/contract'
 import { factory, provide } from 'plankton'
 import { inputs, observe, observeService } from '@src/registry/inputs'
 import { observations as commandsInput } from '@src/registry/contracts/commands'
 import { observations as featuresInput } from '@src/registry/contracts/userFeatures'
 import { observations as filesInput } from '@src/registry/contracts/fileOperations'
-import { observations as projectInput } from '@src/lib/projectSession/next/contract'
+import { observations as editorInput } from '@src/lib/editors/registry/contract'
 import {
   keymapService,
   keymapScopesFacet,
@@ -30,7 +33,9 @@ export const machineBehaviorExtension = factory({
     authInput,
     featuresInput,
     filesInput,
-    projectInput,
+    storageInput,
+    savingInput,
+    editorInput,
     keymapInput,
     machinesInput,
     nativeSettings: kclExecutionSettingsFactory,
@@ -40,7 +45,9 @@ export const machineBehaviorExtension = factory({
     authInput,
     featuresInput,
     filesInput,
-    projectInput,
+    storageInput,
+    savingInput,
+    editorInput,
     keymapInput,
     machinesInput,
     nativeSettings,
@@ -48,8 +55,10 @@ export const machineBehaviorExtension = factory({
     items: [
       provide(modelingBehaviorService, {
         create: async (context) => {
-          const opening =
-            projectInput.projectSessionService.current.value?.currentSession.peek()
+          // Navigation prepares the editor before its project becomes selected.
+          const opening = editorInput.editorsService.current
+            .peek()
+            ?.openingFor(context.editor)
           const metadata = createMachineProjectMetadata(opening)
           const { createMachineBehavior } = await import(
             '@src/lib/kcl/machine/behavior'
@@ -57,6 +66,23 @@ export const machineBehaviorExtension = factory({
           return createMachineBehavior(context, {
             commands: commandsInput.commandSystemService.required(),
             projectLifetime: opening?.signal,
+            refreshSketchSource: async () => {
+              const saving = savingInput.editorSaveService.current.peek()
+              if (!opening || !saving) return
+              const root = opening.project.peek().contents.path
+              const storage = storageInput.projectStorageProvidersFacet
+                .peek()
+                .map((resolve) => resolve(root))
+                .find(Boolean)
+              await refreshSketchSource(
+                context.editor,
+                opening.signal,
+                saving,
+                storage,
+                (path) =>
+                  filesInput.fileOperationsService.required().readFile(path)
+              )
+            },
             contextualCommands:
               commandsInput.contextualCommandsService.required(),
             kclExecutionSettings: nativeSettings,
@@ -76,6 +102,7 @@ export const machineBehaviorExtension = factory({
             machineManager:
               machinesInput.manager.current.value?.manager ??
               new MachineManager(),
+            projectContents: () => opening?.project.peek().contents,
             project: metadata.project,
             projectPath: metadata.projectPath,
           })

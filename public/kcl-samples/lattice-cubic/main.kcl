@@ -3,7 +3,7 @@
 // Categories: Science & Education; Parametric
 
 // units
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 // project title
 projectTitle = "cubic lattice ball and stick model"
@@ -85,7 +85,7 @@ rodsAlongYPatternAlongXThenZ = patternLinear3d(
 )
 
 rodXCylinder = clone(rodYCylinder)
-  |> rotate(axis = Z, angle = 90)
+  |> rotate(axis = Z, angle = 90deg)
   |> translate(x = rodExtrudeLengthY, global = true)
 
 rodsAlongXPatternAlongY = patternLinear3d(
@@ -102,7 +102,7 @@ rodsAlongX = patternLinear3d(
 )
 
 rodZCylinder = clone(rodYCylinder)
-  |> rotate(axis = X, angle = 90, global = true)
+  |> rotate(axis = X, angle = 90deg, global = true)
   |> translate(y = rodExtrudeLengthY, global = true)
 
 rodsAlongZPatternAlongX = patternLinear3d(

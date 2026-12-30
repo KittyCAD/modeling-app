@@ -666,8 +666,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "line1"
             },
             "to": [
-              0.3294391189384675,
-              11.36
+              0.3294391183070084,
+              11.359999999998747
             ],
             "type": "ToPoint",
             "units": "in"
@@ -679,14 +679,14 @@ description: Variables in memory after executing hammer.kcl
             },
             "ccw": false,
             "center": [
-              0.891241267038863,
-              11.361115378189023
+              0.8912412684326501,
+              11.361115379446973
             ],
             "from": [
-              0.3294391189384675,
-              11.36
+              0.3294391183070084,
+              11.359999999998747
             ],
-            "radius": 0.561803255311611,
+            "radius": 0.5618032573393531,
             "tag": {
               "commentStart": 408,
               "end": 412,
@@ -696,8 +696,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc2"
             },
             "to": [
-              0.9499808132507284,
-              11.919839427599417
+              0.9499808136078108,
+              11.919839431005274
             ],
             "type": "Arc",
             "units": "in"
@@ -707,16 +707,16 @@ description: Variables in memory after executing hammer.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              0.5703778508554236,
-              8.199859009197134
+              0.5703778509846025,
+              8.199859009148945
             ],
             "from": [
-              2.71977050852744,
-              11.259673374914742
+              0.9499808136078108,
+              11.919839431005274
             ],
-            "radius": 3.7392984301211136,
+            "radius": 3.7392984299500234,
             "tag": {
               "commentStart": 561,
               "end": 565,
@@ -726,8 +726,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc3"
             },
             "to": [
-              0.9499808136306356,
-              11.91983943120993
+              2.719770508449112,
+              11.259673374803235
             ],
             "type": "Arc",
             "units": "in"
@@ -738,8 +738,8 @@ description: Variables in memory after executing hammer.kcl
               "sourceRange": []
             },
             "from": [
-              2.7197705085276693,
-              11.259673374915069
+              2.719770508449112,
+              11.259673374803235
             ],
             "tag": {
               "commentStart": 713,
@@ -774,8 +774,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "line5"
             },
             "to": [
-              2.48053592036513,
-              11.780535920145486
+              2.4805359203669646,
+              11.780535920147319
             ],
             "type": "ToPoint",
             "units": "in"
@@ -787,14 +787,14 @@ description: Variables in memory after executing hammer.kcl
             },
             "ccw": true,
             "center": [
-              -0.13139196909720496,
-              9.170409780962421
+              -0.13139196910073725,
+              9.170409780964157
             ],
             "from": [
-              2.48053592036513,
-              11.780535920145486
+              2.4805359203669646,
+              11.780535920147319
             ],
-            "radius": 3.69255003516511,
+            "radius": 3.6925500351689755,
             "tag": {
               "commentStart": 958,
               "end": 962,
@@ -804,8 +804,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc6"
             },
             "to": [
-              -0.9099871952178312,
-              12.779940946648628
+              -0.9099871952185405,
+              12.779940946654927
             ],
             "type": "Arc",
             "units": "in"
@@ -817,14 +817,14 @@ description: Variables in memory after executing hammer.kcl
             },
             "ccw": false,
             "center": [
-              -1.1791705085460145,
-              14.029924785906875
+              -1.1791705085603774,
+              14.029924785926164
             ],
             "from": [
-              -0.9099871952178312,
-              12.779940946648628
+              -0.9099871952185405,
+              12.779940946654927
             ],
-            "radius": 1.2786396109072824,
+            "radius": 1.2786396109228562,
             "tag": {
               "commentStart": 1114,
               "end": 1118,
@@ -834,8 +834,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc7"
             },
             "to": [
-              -1.6702674861548281,
-              12.849355849688148
+              -1.6702674861653748,
+              12.849355849688983
             ],
             "type": "Arc",
             "units": "in"
@@ -846,8 +846,8 @@ description: Variables in memory after executing hammer.kcl
               "sourceRange": []
             },
             "from": [
-              -1.6702674861548281,
-              12.849355849688148
+              -1.6702674861653748,
+              12.849355849688983
             ],
             "tag": {
               "commentStart": 1269,
@@ -871,7 +871,7 @@ description: Variables in memory after executing hammer.kcl
             },
             "ccw": true,
             "center": [
-              -1.9200000000000004,
+              -1.9200000000000006,
               12.8
             ],
             "from": [
@@ -888,7 +888,7 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc9"
             },
             "to": [
-              -1.9699999999999993,
+              -1.9699999999999995,
               12.8
             ],
             "type": "Arc",
@@ -900,7 +900,7 @@ description: Variables in memory after executing hammer.kcl
               "sourceRange": []
             },
             "from": [
-              -1.9699999999999993,
+              -1.9699999999999995,
               12.8
             ],
             "tag": {
@@ -912,8 +912,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "line10"
             },
             "to": [
-              -1.971666666665,
-              11.68
+              -1.9716666666666636,
+              11.68000000000005
             ],
             "type": "ToPoint",
             "units": "in"
@@ -925,14 +925,14 @@ description: Variables in memory after executing hammer.kcl
             },
             "ccw": true,
             "center": [
-              -1.9166666666649999,
-              11.676666666666666
+              -1.9166666666651069,
+              11.676666666664905
             ],
             "from": [
-              -1.971666666665,
-              11.68
+              -1.9716666666666636,
+              11.68000000000005
             ],
-            "radius": 0.05510091751605532,
+            "radius": 0.055100917517718506,
             "tag": {
               "commentStart": 1674,
               "end": 1679,
@@ -942,8 +942,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc11"
             },
             "to": [
-              -1.919999999998132,
-              11.621666666666654
+              -1.9199999999999495,
+              11.62166666666333
             ],
             "type": "Arc",
             "units": "in"
@@ -954,8 +954,8 @@ description: Variables in memory after executing hammer.kcl
               "sourceRange": []
             },
             "from": [
-              -1.919999999998132,
-              11.621666666666654
+              -1.9199999999999495,
+              11.62166666666333
             ],
             "tag": {
               "commentStart": 1835,
@@ -990,8 +990,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "line13"
             },
             "to": [
-              -1.580412388436731,
-              11.660972813990007
+              -1.5804123884371117,
+              11.660972813990904
             ],
             "type": "ToPoint",
             "units": "in"
@@ -1003,14 +1003,14 @@ description: Variables in memory after executing hammer.kcl
             },
             "ccw": false,
             "center": [
-              -1.1873668677788556,
-              10.739147796636773
+              -1.187366867778157,
+              10.73914779663739
             ],
             "from": [
-              -1.580412388436731,
-              11.660972813990007
+              -1.5804123884371117,
+              11.660972813990904
             ],
-            "radius": 1.0021208230186167,
+            "radius": 1.0021208230192982,
             "tag": {
               "commentStart": 2088,
               "end": 2093,
@@ -1020,8 +1020,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc14"
             },
             "to": [
-              -0.33090417763355906,
-              11.259453287974884
+              -0.33090417763273505,
+              11.259453287976605
             ],
             "type": "Arc",
             "units": "in"
@@ -1032,8 +1032,8 @@ description: Variables in memory after executing hammer.kcl
               "sourceRange": []
             },
             "from": [
-              -0.33090417763355906,
-              11.259453287974884
+              -0.33090417763273505,
+              11.259453287976605
             ],
             "tag": {
               "commentStart": 2247,
@@ -1420,8 +1420,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "line1"
             },
             "to": [
-              0.3294391189384675,
-              11.36
+              0.3294391183070084,
+              11.359999999998747
             ],
             "type": "ToPoint",
             "units": "in"
@@ -1433,14 +1433,14 @@ description: Variables in memory after executing hammer.kcl
             },
             "ccw": false,
             "center": [
-              0.891241267038863,
-              11.361115378189023
+              0.8912412684326501,
+              11.361115379446973
             ],
             "from": [
-              0.3294391189384675,
-              11.36
+              0.3294391183070084,
+              11.359999999998747
             ],
-            "radius": 0.561803255311611,
+            "radius": 0.5618032573393531,
             "tag": {
               "commentStart": 408,
               "end": 412,
@@ -1450,8 +1450,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc2"
             },
             "to": [
-              0.9499808132507284,
-              11.919839427599417
+              0.9499808136078108,
+              11.919839431005274
             ],
             "type": "Arc",
             "units": "in"
@@ -1461,16 +1461,16 @@ description: Variables in memory after executing hammer.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              0.5703778508554236,
-              8.199859009197134
+              0.5703778509846025,
+              8.199859009148945
             ],
             "from": [
-              2.71977050852744,
-              11.259673374914742
+              0.9499808136078108,
+              11.919839431005274
             ],
-            "radius": 3.7392984301211136,
+            "radius": 3.7392984299500234,
             "tag": {
               "commentStart": 561,
               "end": 565,
@@ -1480,8 +1480,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc3"
             },
             "to": [
-              0.9499808136306356,
-              11.91983943120993
+              2.719770508449112,
+              11.259673374803235
             ],
             "type": "Arc",
             "units": "in"
@@ -1492,8 +1492,8 @@ description: Variables in memory after executing hammer.kcl
               "sourceRange": []
             },
             "from": [
-              2.7197705085276693,
-              11.259673374915069
+              2.719770508449112,
+              11.259673374803235
             ],
             "tag": {
               "commentStart": 713,
@@ -1528,8 +1528,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "line5"
             },
             "to": [
-              2.48053592036513,
-              11.780535920145486
+              2.4805359203669646,
+              11.780535920147319
             ],
             "type": "ToPoint",
             "units": "in"
@@ -1541,14 +1541,14 @@ description: Variables in memory after executing hammer.kcl
             },
             "ccw": true,
             "center": [
-              -0.13139196909720496,
-              9.170409780962421
+              -0.13139196910073725,
+              9.170409780964157
             ],
             "from": [
-              2.48053592036513,
-              11.780535920145486
+              2.4805359203669646,
+              11.780535920147319
             ],
-            "radius": 3.69255003516511,
+            "radius": 3.6925500351689755,
             "tag": {
               "commentStart": 958,
               "end": 962,
@@ -1558,8 +1558,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc6"
             },
             "to": [
-              -0.9099871952178312,
-              12.779940946648628
+              -0.9099871952185405,
+              12.779940946654927
             ],
             "type": "Arc",
             "units": "in"
@@ -1571,14 +1571,14 @@ description: Variables in memory after executing hammer.kcl
             },
             "ccw": false,
             "center": [
-              -1.1791705085460145,
-              14.029924785906875
+              -1.1791705085603774,
+              14.029924785926164
             ],
             "from": [
-              -0.9099871952178312,
-              12.779940946648628
+              -0.9099871952185405,
+              12.779940946654927
             ],
-            "radius": 1.2786396109072824,
+            "radius": 1.2786396109228562,
             "tag": {
               "commentStart": 1114,
               "end": 1118,
@@ -1588,8 +1588,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc7"
             },
             "to": [
-              -1.6702674861548281,
-              12.849355849688148
+              -1.6702674861653748,
+              12.849355849688983
             ],
             "type": "Arc",
             "units": "in"
@@ -1600,8 +1600,8 @@ description: Variables in memory after executing hammer.kcl
               "sourceRange": []
             },
             "from": [
-              -1.6702674861548281,
-              12.849355849688148
+              -1.6702674861653748,
+              12.849355849688983
             ],
             "tag": {
               "commentStart": 1269,
@@ -1625,7 +1625,7 @@ description: Variables in memory after executing hammer.kcl
             },
             "ccw": true,
             "center": [
-              -1.9200000000000004,
+              -1.9200000000000006,
               12.8
             ],
             "from": [
@@ -1642,7 +1642,7 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc9"
             },
             "to": [
-              -1.9699999999999993,
+              -1.9699999999999995,
               12.8
             ],
             "type": "Arc",
@@ -1654,7 +1654,7 @@ description: Variables in memory after executing hammer.kcl
               "sourceRange": []
             },
             "from": [
-              -1.9699999999999993,
+              -1.9699999999999995,
               12.8
             ],
             "tag": {
@@ -1666,8 +1666,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "line10"
             },
             "to": [
-              -1.971666666665,
-              11.68
+              -1.9716666666666636,
+              11.68000000000005
             ],
             "type": "ToPoint",
             "units": "in"
@@ -1679,14 +1679,14 @@ description: Variables in memory after executing hammer.kcl
             },
             "ccw": true,
             "center": [
-              -1.9166666666649999,
-              11.676666666666666
+              -1.9166666666651069,
+              11.676666666664905
             ],
             "from": [
-              -1.971666666665,
-              11.68
+              -1.9716666666666636,
+              11.68000000000005
             ],
-            "radius": 0.05510091751605532,
+            "radius": 0.055100917517718506,
             "tag": {
               "commentStart": 1674,
               "end": 1679,
@@ -1696,8 +1696,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc11"
             },
             "to": [
-              -1.919999999998132,
-              11.621666666666654
+              -1.9199999999999495,
+              11.62166666666333
             ],
             "type": "Arc",
             "units": "in"
@@ -1708,8 +1708,8 @@ description: Variables in memory after executing hammer.kcl
               "sourceRange": []
             },
             "from": [
-              -1.919999999998132,
-              11.621666666666654
+              -1.9199999999999495,
+              11.62166666666333
             ],
             "tag": {
               "commentStart": 1835,
@@ -1744,8 +1744,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "line13"
             },
             "to": [
-              -1.580412388436731,
-              11.660972813990007
+              -1.5804123884371117,
+              11.660972813990904
             ],
             "type": "ToPoint",
             "units": "in"
@@ -1757,14 +1757,14 @@ description: Variables in memory after executing hammer.kcl
             },
             "ccw": false,
             "center": [
-              -1.1873668677788556,
-              10.739147796636773
+              -1.187366867778157,
+              10.73914779663739
             ],
             "from": [
-              -1.580412388436731,
-              11.660972813990007
+              -1.5804123884371117,
+              11.660972813990904
             ],
-            "radius": 1.0021208230186167,
+            "radius": 1.0021208230192982,
             "tag": {
               "commentStart": 2088,
               "end": 2093,
@@ -1774,8 +1774,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc14"
             },
             "to": [
-              -0.33090417763355906,
-              11.259453287974884
+              -0.33090417763273505,
+              11.259453287976605
             ],
             "type": "Arc",
             "units": "in"
@@ -1786,8 +1786,8 @@ description: Variables in memory after executing hammer.kcl
               "sourceRange": []
             },
             "from": [
-              -0.33090417763355906,
-              11.259453287974884
+              -0.33090417763273505,
+              11.259453287976605
             ],
             "tag": {
               "commentStart": 2247,
@@ -2042,8 +2042,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "line1"
             },
             "to": [
-              0.569998941660857,
-              -0.0002214414742992401
+              0.569998888718086,
+              -0.00022415976603982663
             ],
             "type": "ToPoint",
             "units": "in"
@@ -2055,14 +2055,14 @@ description: Variables in memory after executing hammer.kcl
             },
             "ccw": true,
             "center": [
-              0.570833181410884,
-              0.050160434007719176
+              0.5708378228073919,
+              0.05015269541394646
             ],
             "from": [
-              0.569998941660857,
-              -0.0002214414742992401
+              0.569998888718086,
+              -0.00022415976603982663
             ],
-            "radius": 0.05038878181744558,
+            "radius": 0.050383840149709806,
             "tag": {
               "commentStart": 8046,
               "end": 8050,
@@ -2072,8 +2072,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc2"
             },
             "to": [
-              0.6212219595506003,
-              0.05014118218742481
+              0.6212216627236977,
+              0.05014784571458496
             ],
             "type": "Arc",
             "units": "in"
@@ -2085,14 +2085,14 @@ description: Variables in memory after executing hammer.kcl
             },
             "ccw": true,
             "center": [
-              -127.8687780369249,
-              0.050276765827863924
+              -127.8687783372116,
+              0.05027684292435337
             ],
             "from": [
-              0.621221963003921,
-              0.050141182186105415
+              0.6212216627236977,
+              0.05014784571458496
             ],
-            "radius": 128.49000000000035,
+            "radius": 128.49000000000004,
             "tag": {
               "commentStart": 8195,
               "end": 8199,
@@ -2102,8 +2102,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc3"
             },
             "to": [
-              0.37876993915607216,
-              7.939924294260284
+              0.37876964476488695,
+              7.939924275519295
             ],
             "type": "Arc",
             "units": "in"
@@ -2115,14 +2115,14 @@ description: Variables in memory after executing hammer.kcl
             },
             "ccw": false,
             "center": [
-              59.740003424522904,
-              11.58983323744933
+              59.740003425324105,
+              11.58983319006632
             ],
             "from": [
-              0.37876993915607216,
-              7.939924294260284
+              0.37876964476488695,
+              7.939924275519295
             ],
-            "radius": 59.4733375236148,
+            "radius": 59.473337816492986,
             "tag": {
               "commentStart": 8349,
               "end": 8353,
@@ -2132,8 +2132,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc4"
             },
             "to": [
-              0.2789798682535434,
-              12.800020759525506
+              0.27897957720144007,
+              12.800020765478715
             ],
             "type": "Arc",
             "units": "in"
@@ -2144,8 +2144,8 @@ description: Variables in memory after executing hammer.kcl
               "sourceRange": []
             },
             "from": [
-              0.2789798682535434,
-              12.800020759525506
+              0.27897957720144007,
+              12.800020765478715
             ],
             "tag": {
               "commentStart": 8500,
@@ -2782,7 +2782,7 @@ description: Variables in memory after executing hammer.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 0.569998941660857,
+                        "n": 0.569998888718086,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2792,7 +2792,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": -0.00022144147429924057,
+                        "n": -0.00022415976603982663,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2804,7 +2804,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.6212219630039184,
+                        "n": 0.6212216628923406,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2814,7 +2814,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 0.050141182186105415,
+                        "n": 0.05014784571456873,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2826,7 +2826,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "center": [
                       {
-                        "n": 0.570833181410884,
+                        "n": 0.5708378228073919,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2836,7 +2836,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 0.050160434007719176,
+                        "n": 0.05015269541394646,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2946,7 +2946,7 @@ description: Variables in memory after executing hammer.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 0.621221963003921,
+                        "n": 0.6212216628923406,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2956,7 +2956,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 0.050141182186105415,
+                        "n": 0.05014784571456873,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2968,7 +2968,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.37876993915575446,
+                        "n": 0.3787696449335062,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2978,7 +2978,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 7.939924294260262,
+                        "n": 7.939924275519278,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2990,7 +2990,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "center": [
                       {
-                        "n": -127.86877803692488,
+                        "n": -127.86877833704294,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3000,7 +3000,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 0.050276765827863924,
+                        "n": 0.05027684292433714,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3110,7 +3110,7 @@ description: Variables in memory after executing hammer.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 0.2789798682532298,
+                        "n": 0.27897957737006557,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3120,7 +3120,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 12.80002075952551,
+                        "n": 12.800020765478699,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3132,7 +3132,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.37876993915575446,
+                        "n": 0.3787696449335062,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3142,7 +3142,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 7.939924294260262,
+                        "n": 7.939924275519278,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3154,7 +3154,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "center": [
                       {
-                        "n": 59.74000342452259,
+                        "n": 59.74000342549272,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3164,7 +3164,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 11.589833237449318,
+                        "n": 11.589833190066292,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3296,7 +3296,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.569998941660857,
+                        "n": 0.569998888718086,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3306,7 +3306,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": -0.0002214414742992401,
+                        "n": -0.00022415976603982663,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3402,7 +3402,7 @@ description: Variables in memory after executing hammer.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.2789798682532298,
+                        "n": 0.27897957737006557,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3412,7 +3412,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 12.80002075952551,
+                        "n": 12.800020765478699,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3673,8 +3673,8 @@ description: Variables in memory after executing hammer.kcl
                     "value": "line1"
                   },
                   "to": [
-                    0.569998941660857,
-                    -0.0002214414742992401
+                    0.569998888718086,
+                    -0.00022415976603982663
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -3686,14 +3686,14 @@ description: Variables in memory after executing hammer.kcl
                   },
                   "ccw": true,
                   "center": [
-                    0.570833181410884,
-                    0.050160434007719176
+                    0.5708378228073919,
+                    0.05015269541394646
                   ],
                   "from": [
-                    0.569998941660857,
-                    -0.0002214414742992401
+                    0.569998888718086,
+                    -0.00022415976603982663
                   ],
-                  "radius": 0.05038878181744558,
+                  "radius": 0.050383840149709806,
                   "tag": {
                     "commentStart": 8046,
                     "end": 8050,
@@ -3703,8 +3703,8 @@ description: Variables in memory after executing hammer.kcl
                     "value": "arc2"
                   },
                   "to": [
-                    0.6212219595506003,
-                    0.05014118218742481
+                    0.6212216627236977,
+                    0.05014784571458496
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -3714,33 +3714,16 @@ description: Variables in memory after executing hammer.kcl
                     "id": "[uuid]",
                     "sourceRange": []
                   },
-                  "from": [
-                    0.6212219595506003,
-                    0.05014118218742481
-                  ],
-                  "tag": null,
-                  "to": [
-                    0.621221963003921,
-                    0.050141182186105415
-                  ],
-                  "type": "ToPoint",
-                  "units": "in"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
                   "ccw": true,
                   "center": [
-                    -127.8687780369249,
-                    0.050276765827863924
+                    -127.8687783372116,
+                    0.05027684292435337
                   ],
                   "from": [
-                    0.621221963003921,
-                    0.050141182186105415
+                    0.6212216627236977,
+                    0.05014784571458496
                   ],
-                  "radius": 128.49000000000035,
+                  "radius": 128.49000000000004,
                   "tag": {
                     "commentStart": 8195,
                     "end": 8199,
@@ -3750,8 +3733,8 @@ description: Variables in memory after executing hammer.kcl
                     "value": "arc3"
                   },
                   "to": [
-                    0.37876993915607216,
-                    7.939924294260284
+                    0.37876964476488695,
+                    7.939924275519295
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -3763,14 +3746,14 @@ description: Variables in memory after executing hammer.kcl
                   },
                   "ccw": false,
                   "center": [
-                    59.740003424522904,
-                    11.58983323744933
+                    59.740003425324105,
+                    11.58983319006632
                   ],
                   "from": [
-                    0.37876993915607216,
-                    7.939924294260284
+                    0.37876964476488695,
+                    7.939924275519295
                   ],
-                  "radius": 59.4733375236148,
+                  "radius": 59.473337816492986,
                   "tag": {
                     "commentStart": 8349,
                     "end": 8353,
@@ -3780,8 +3763,8 @@ description: Variables in memory after executing hammer.kcl
                     "value": "arc4"
                   },
                   "to": [
-                    0.2789798682535434,
-                    12.800020759525506
+                    0.27897957720144007,
+                    12.800020765478715
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -3792,8 +3775,8 @@ description: Variables in memory after executing hammer.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.2789798682535434,
-                    12.800020759525506
+                    0.27897957720144007,
+                    12.800020765478715
                   ],
                   "tag": {
                     "commentStart": 8500,
@@ -4163,8 +4146,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "line1"
             },
             "to": [
-              0.3294391189384675,
-              11.36
+              0.3294391183070084,
+              11.359999999998747
             ],
             "type": "ToPoint",
             "units": "in"
@@ -4176,14 +4159,14 @@ description: Variables in memory after executing hammer.kcl
             },
             "ccw": false,
             "center": [
-              0.891241267038863,
-              11.361115378189023
+              0.8912412684326501,
+              11.361115379446973
             ],
             "from": [
-              0.3294391189384675,
-              11.36
+              0.3294391183070084,
+              11.359999999998747
             ],
-            "radius": 0.561803255311611,
+            "radius": 0.5618032573393531,
             "tag": {
               "commentStart": 408,
               "end": 412,
@@ -4193,8 +4176,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc2"
             },
             "to": [
-              0.9499808132507284,
-              11.919839427599417
+              0.9499808136078108,
+              11.919839431005274
             ],
             "type": "Arc",
             "units": "in"
@@ -4204,16 +4187,16 @@ description: Variables in memory after executing hammer.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              0.5703778508554236,
-              8.199859009197134
+              0.5703778509846025,
+              8.199859009148945
             ],
             "from": [
-              2.71977050852744,
-              11.259673374914742
+              0.9499808136078108,
+              11.919839431005274
             ],
-            "radius": 3.7392984301211136,
+            "radius": 3.7392984299500234,
             "tag": {
               "commentStart": 561,
               "end": 565,
@@ -4223,8 +4206,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc3"
             },
             "to": [
-              0.9499808136306356,
-              11.91983943120993
+              2.719770508449112,
+              11.259673374803235
             ],
             "type": "Arc",
             "units": "in"
@@ -4235,8 +4218,8 @@ description: Variables in memory after executing hammer.kcl
               "sourceRange": []
             },
             "from": [
-              2.7197705085276693,
-              11.259673374915069
+              2.719770508449112,
+              11.259673374803235
             ],
             "tag": {
               "commentStart": 713,
@@ -4271,8 +4254,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "line5"
             },
             "to": [
-              2.48053592036513,
-              11.780535920145486
+              2.4805359203669646,
+              11.780535920147319
             ],
             "type": "ToPoint",
             "units": "in"
@@ -4284,14 +4267,14 @@ description: Variables in memory after executing hammer.kcl
             },
             "ccw": true,
             "center": [
-              -0.13139196909720496,
-              9.170409780962421
+              -0.13139196910073725,
+              9.170409780964157
             ],
             "from": [
-              2.48053592036513,
-              11.780535920145486
+              2.4805359203669646,
+              11.780535920147319
             ],
-            "radius": 3.69255003516511,
+            "radius": 3.6925500351689755,
             "tag": {
               "commentStart": 958,
               "end": 962,
@@ -4301,8 +4284,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc6"
             },
             "to": [
-              -0.9099871952178312,
-              12.779940946648628
+              -0.9099871952185405,
+              12.779940946654927
             ],
             "type": "Arc",
             "units": "in"
@@ -4314,14 +4297,14 @@ description: Variables in memory after executing hammer.kcl
             },
             "ccw": false,
             "center": [
-              -1.1791705085460145,
-              14.029924785906875
+              -1.1791705085603774,
+              14.029924785926164
             ],
             "from": [
-              -0.9099871952178312,
-              12.779940946648628
+              -0.9099871952185405,
+              12.779940946654927
             ],
-            "radius": 1.2786396109072824,
+            "radius": 1.2786396109228562,
             "tag": {
               "commentStart": 1114,
               "end": 1118,
@@ -4331,8 +4314,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc7"
             },
             "to": [
-              -1.6702674861548281,
-              12.849355849688148
+              -1.6702674861653748,
+              12.849355849688983
             ],
             "type": "Arc",
             "units": "in"
@@ -4343,8 +4326,8 @@ description: Variables in memory after executing hammer.kcl
               "sourceRange": []
             },
             "from": [
-              -1.6702674861548281,
-              12.849355849688148
+              -1.6702674861653748,
+              12.849355849688983
             ],
             "tag": {
               "commentStart": 1269,
@@ -4368,7 +4351,7 @@ description: Variables in memory after executing hammer.kcl
             },
             "ccw": true,
             "center": [
-              -1.9200000000000004,
+              -1.9200000000000006,
               12.8
             ],
             "from": [
@@ -4385,7 +4368,7 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc9"
             },
             "to": [
-              -1.9699999999999993,
+              -1.9699999999999995,
               12.8
             ],
             "type": "Arc",
@@ -4397,7 +4380,7 @@ description: Variables in memory after executing hammer.kcl
               "sourceRange": []
             },
             "from": [
-              -1.9699999999999993,
+              -1.9699999999999995,
               12.8
             ],
             "tag": {
@@ -4409,8 +4392,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "line10"
             },
             "to": [
-              -1.971666666665,
-              11.68
+              -1.9716666666666636,
+              11.68000000000005
             ],
             "type": "ToPoint",
             "units": "in"
@@ -4422,14 +4405,14 @@ description: Variables in memory after executing hammer.kcl
             },
             "ccw": true,
             "center": [
-              -1.9166666666649999,
-              11.676666666666666
+              -1.9166666666651069,
+              11.676666666664905
             ],
             "from": [
-              -1.971666666665,
-              11.68
+              -1.9716666666666636,
+              11.68000000000005
             ],
-            "radius": 0.05510091751605532,
+            "radius": 0.055100917517718506,
             "tag": {
               "commentStart": 1674,
               "end": 1679,
@@ -4439,8 +4422,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc11"
             },
             "to": [
-              -1.919999999998132,
-              11.621666666666654
+              -1.9199999999999495,
+              11.62166666666333
             ],
             "type": "Arc",
             "units": "in"
@@ -4451,8 +4434,8 @@ description: Variables in memory after executing hammer.kcl
               "sourceRange": []
             },
             "from": [
-              -1.919999999998132,
-              11.621666666666654
+              -1.9199999999999495,
+              11.62166666666333
             ],
             "tag": {
               "commentStart": 1835,
@@ -4487,8 +4470,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "line13"
             },
             "to": [
-              -1.580412388436731,
-              11.660972813990007
+              -1.5804123884371117,
+              11.660972813990904
             ],
             "type": "ToPoint",
             "units": "in"
@@ -4500,14 +4483,14 @@ description: Variables in memory after executing hammer.kcl
             },
             "ccw": false,
             "center": [
-              -1.1873668677788556,
-              10.739147796636773
+              -1.187366867778157,
+              10.73914779663739
             ],
             "from": [
-              -1.580412388436731,
-              11.660972813990007
+              -1.5804123884371117,
+              11.660972813990904
             ],
-            "radius": 1.0021208230186167,
+            "radius": 1.0021208230192982,
             "tag": {
               "commentStart": 2088,
               "end": 2093,
@@ -4517,8 +4500,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc14"
             },
             "to": [
-              -0.33090417763355906,
-              11.259453287974884
+              -0.33090417763273505,
+              11.259453287976605
             ],
             "type": "Arc",
             "units": "in"
@@ -4529,8 +4512,8 @@ description: Variables in memory after executing hammer.kcl
               "sourceRange": []
             },
             "from": [
-              -0.33090417763355906,
-              11.259453287974884
+              -0.33090417763273505,
+              11.259453287976605
             ],
             "tag": {
               "commentStart": 2247,
@@ -4725,8 +4708,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "line1"
           },
           "to": [
-            0.3294391189384675,
-            11.36
+            0.3294391183070084,
+            11.359999999998747
           ],
           "type": "ToPoint",
           "units": "in"
@@ -4738,14 +4721,14 @@ description: Variables in memory after executing hammer.kcl
           },
           "ccw": false,
           "center": [
-            0.891241267038863,
-            11.361115378189023
+            0.8912412684326501,
+            11.361115379446973
           ],
           "from": [
-            0.3294391189384675,
-            11.36
+            0.3294391183070084,
+            11.359999999998747
           ],
-          "radius": 0.561803255311611,
+          "radius": 0.5618032573393531,
           "tag": {
             "commentStart": 408,
             "end": 412,
@@ -4755,8 +4738,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "arc2"
           },
           "to": [
-            0.9499808132507284,
-            11.919839427599417
+            0.9499808136078108,
+            11.919839431005274
           ],
           "type": "Arc",
           "units": "in"
@@ -4766,33 +4749,16 @@ description: Variables in memory after executing hammer.kcl
             "id": "[uuid]",
             "sourceRange": []
           },
-          "from": [
-            0.9499808132507284,
-            11.919839427599417
-          ],
-          "tag": null,
-          "to": [
-            2.71977050852744,
-            11.259673374914742
-          ],
-          "type": "ToPoint",
-          "units": "in"
-        },
-        {
-          "__geoMeta": {
-            "id": "[uuid]",
-            "sourceRange": []
-          },
-          "ccw": true,
+          "ccw": false,
           "center": [
-            0.5703778508554236,
-            8.199859009197134
+            0.5703778509846025,
+            8.199859009148945
           ],
           "from": [
-            2.71977050852744,
-            11.259673374914742
+            0.9499808136078108,
+            11.919839431005274
           ],
-          "radius": 3.7392984301211136,
+          "radius": 3.7392984299500234,
           "tag": {
             "commentStart": 561,
             "end": 565,
@@ -4802,8 +4768,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "arc3"
           },
           "to": [
-            0.9499808136306356,
-            11.91983943120993
+            2.719770508449112,
+            11.259673374803235
           ],
           "type": "Arc",
           "units": "in"
@@ -4814,25 +4780,8 @@ description: Variables in memory after executing hammer.kcl
             "sourceRange": []
           },
           "from": [
-            0.9499808136306356,
-            11.91983943120993
-          ],
-          "tag": null,
-          "to": [
-            2.7197705085276693,
-            11.259673374915069
-          ],
-          "type": "ToPoint",
-          "units": "in"
-        },
-        {
-          "__geoMeta": {
-            "id": "[uuid]",
-            "sourceRange": []
-          },
-          "from": [
-            2.7197705085276693,
-            11.259673374915069
+            2.719770508449112,
+            11.259673374803235
           ],
           "tag": {
             "commentStart": 713,
@@ -4867,8 +4816,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "line5"
           },
           "to": [
-            2.48053592036513,
-            11.780535920145486
+            2.4805359203669646,
+            11.780535920147319
           ],
           "type": "ToPoint",
           "units": "in"
@@ -4880,14 +4829,14 @@ description: Variables in memory after executing hammer.kcl
           },
           "ccw": true,
           "center": [
-            -0.13139196909720496,
-            9.170409780962421
+            -0.13139196910073725,
+            9.170409780964157
           ],
           "from": [
-            2.48053592036513,
-            11.780535920145486
+            2.4805359203669646,
+            11.780535920147319
           ],
-          "radius": 3.69255003516511,
+          "radius": 3.6925500351689755,
           "tag": {
             "commentStart": 958,
             "end": 962,
@@ -4897,8 +4846,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "arc6"
           },
           "to": [
-            -0.9099871952178312,
-            12.779940946648628
+            -0.9099871952185405,
+            12.779940946654927
           ],
           "type": "Arc",
           "units": "in"
@@ -4910,14 +4859,14 @@ description: Variables in memory after executing hammer.kcl
           },
           "ccw": false,
           "center": [
-            -1.1791705085460145,
-            14.029924785906875
+            -1.1791705085603774,
+            14.029924785926164
           ],
           "from": [
-            -0.9099871952178312,
-            12.779940946648628
+            -0.9099871952185405,
+            12.779940946654927
           ],
-          "radius": 1.2786396109072824,
+          "radius": 1.2786396109228562,
           "tag": {
             "commentStart": 1114,
             "end": 1118,
@@ -4927,8 +4876,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "arc7"
           },
           "to": [
-            -1.6702674861548281,
-            12.849355849688148
+            -1.6702674861653748,
+            12.849355849688983
           ],
           "type": "Arc",
           "units": "in"
@@ -4939,8 +4888,8 @@ description: Variables in memory after executing hammer.kcl
             "sourceRange": []
           },
           "from": [
-            -1.6702674861548281,
-            12.849355849688148
+            -1.6702674861653748,
+            12.849355849688983
           ],
           "tag": {
             "commentStart": 1269,
@@ -4964,7 +4913,7 @@ description: Variables in memory after executing hammer.kcl
           },
           "ccw": true,
           "center": [
-            -1.9200000000000004,
+            -1.9200000000000006,
             12.8
           ],
           "from": [
@@ -4981,7 +4930,7 @@ description: Variables in memory after executing hammer.kcl
             "value": "arc9"
           },
           "to": [
-            -1.9699999999999993,
+            -1.9699999999999995,
             12.8
           ],
           "type": "Arc",
@@ -4993,7 +4942,7 @@ description: Variables in memory after executing hammer.kcl
             "sourceRange": []
           },
           "from": [
-            -1.9699999999999993,
+            -1.9699999999999995,
             12.8
           ],
           "tag": {
@@ -5005,8 +4954,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "line10"
           },
           "to": [
-            -1.971666666665,
-            11.68
+            -1.9716666666666636,
+            11.68000000000005
           ],
           "type": "ToPoint",
           "units": "in"
@@ -5018,14 +4967,14 @@ description: Variables in memory after executing hammer.kcl
           },
           "ccw": true,
           "center": [
-            -1.9166666666649999,
-            11.676666666666666
+            -1.9166666666651069,
+            11.676666666664905
           ],
           "from": [
-            -1.971666666665,
-            11.68
+            -1.9716666666666636,
+            11.68000000000005
           ],
-          "radius": 0.05510091751605532,
+          "radius": 0.055100917517718506,
           "tag": {
             "commentStart": 1674,
             "end": 1679,
@@ -5035,8 +4984,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "arc11"
           },
           "to": [
-            -1.919999999998132,
-            11.621666666666654
+            -1.9199999999999495,
+            11.62166666666333
           ],
           "type": "Arc",
           "units": "in"
@@ -5047,8 +4996,8 @@ description: Variables in memory after executing hammer.kcl
             "sourceRange": []
           },
           "from": [
-            -1.919999999998132,
-            11.621666666666654
+            -1.9199999999999495,
+            11.62166666666333
           ],
           "tag": {
             "commentStart": 1835,
@@ -5083,8 +5032,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "line13"
           },
           "to": [
-            -1.580412388436731,
-            11.660972813990007
+            -1.5804123884371117,
+            11.660972813990904
           ],
           "type": "ToPoint",
           "units": "in"
@@ -5096,14 +5045,14 @@ description: Variables in memory after executing hammer.kcl
           },
           "ccw": false,
           "center": [
-            -1.1873668677788556,
-            10.739147796636773
+            -1.187366867778157,
+            10.73914779663739
           ],
           "from": [
-            -1.580412388436731,
-            11.660972813990007
+            -1.5804123884371117,
+            11.660972813990904
           ],
-          "radius": 1.0021208230186167,
+          "radius": 1.0021208230192982,
           "tag": {
             "commentStart": 2088,
             "end": 2093,
@@ -5113,8 +5062,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "arc14"
           },
           "to": [
-            -0.33090417763355906,
-            11.259453287974884
+            -0.33090417763273505,
+            11.259453287976605
           ],
           "type": "Arc",
           "units": "in"
@@ -5125,8 +5074,8 @@ description: Variables in memory after executing hammer.kcl
             "sourceRange": []
           },
           "from": [
-            -0.33090417763355906,
-            11.259453287974884
+            -0.33090417763273505,
+            11.259453287976605
           ],
           "tag": {
             "commentStart": 2247,
@@ -5337,8 +5286,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "line3"
           },
           "to": [
-            -1.6701369375297057,
-            -0.6096068419338572
+            -1.6701459071319829,
+            -0.6095806698029387
           ],
           "type": "ToPoint",
           "units": "in"
@@ -5350,14 +5299,14 @@ description: Variables in memory after executing hammer.kcl
           },
           "ccw": false,
           "center": [
-            -1.2910926850326223,
-            -1.6996828312651249
+            -1.291154559470586,
+            -1.699661332426083
           ],
           "from": [
-            -1.6701369375297057,
-            -0.6096068419338572
+            -1.6701459071319829,
+            -0.6095806698029387
           ],
-          "radius": 1.1540971397016868,
+          "radius": 1.1540841791772016,
           "tag": {
             "commentStart": 3032,
             "end": 3036,
@@ -5367,27 +5316,10 @@ description: Variables in memory after executing hammer.kcl
             "value": "arc4"
           },
           "to": [
-            -0.9092317599372419,
-            -0.6105903458659669
+            -0.9091855448084292,
+            -0.610620486330246
           ],
           "type": "Arc",
-          "units": "in"
-        },
-        {
-          "__geoMeta": {
-            "id": "[uuid]",
-            "sourceRange": []
-          },
-          "from": [
-            -0.9092317599372419,
-            -0.6105903458659669
-          ],
-          "tag": null,
-          "to": [
-            -0.9092317577657718,
-            -0.6105903396727912
-          ],
-          "type": "ToPoint",
           "units": "in"
         },
         {
@@ -5397,14 +5329,14 @@ description: Variables in memory after executing hammer.kcl
           },
           "ccw": true,
           "center": [
-            2.489845476541049,
-            9.079902087492032
+            2.489828364864347,
+            9.079900744999343
           ],
           "from": [
-            -0.9092317577657718,
-            -0.6105903396727912
+            -0.9091855448084292,
+            -0.610620486330246
           ],
-          "radius": 10.269341241078791,
+          "radius": 10.269347461888636,
           "tag": {
             "commentStart": 3187,
             "end": 3191,
@@ -5414,8 +5346,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "arc5"
           },
           "to": [
-            3.3899922966043676,
-            -1.1499124381018504
+            3.389992857757715,
+            -1.1499184703500962
           ],
           "type": "Arc",
           "units": "in"
@@ -5426,8 +5358,8 @@ description: Variables in memory after executing hammer.kcl
             "sourceRange": []
           },
           "from": [
-            3.3899922966043676,
-            -1.1499124381018504
+            3.389992857757715,
+            -1.1499184703500962
           ],
           "tag": {
             "commentStart": 3343,
@@ -6290,8 +6222,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "line1"
           },
           "to": [
-            0.569998941660857,
-            -0.0002214414742992401
+            0.569998888718086,
+            -0.00022415976603982663
           ],
           "type": "ToPoint",
           "units": "in"
@@ -6303,14 +6235,14 @@ description: Variables in memory after executing hammer.kcl
           },
           "ccw": true,
           "center": [
-            0.570833181410884,
-            0.050160434007719176
+            0.5708378228073919,
+            0.05015269541394646
           ],
           "from": [
-            0.569998941660857,
-            -0.0002214414742992401
+            0.569998888718086,
+            -0.00022415976603982663
           ],
-          "radius": 0.05038878181744558,
+          "radius": 0.050383840149709806,
           "tag": {
             "commentStart": 8046,
             "end": 8050,
@@ -6320,8 +6252,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "arc2"
           },
           "to": [
-            0.6212219595506003,
-            0.05014118218742481
+            0.6212216627236977,
+            0.05014784571458496
           ],
           "type": "Arc",
           "units": "in"
@@ -6331,33 +6263,16 @@ description: Variables in memory after executing hammer.kcl
             "id": "[uuid]",
             "sourceRange": []
           },
-          "from": [
-            0.6212219595506003,
-            0.05014118218742481
-          ],
-          "tag": null,
-          "to": [
-            0.621221963003921,
-            0.050141182186105415
-          ],
-          "type": "ToPoint",
-          "units": "in"
-        },
-        {
-          "__geoMeta": {
-            "id": "[uuid]",
-            "sourceRange": []
-          },
           "ccw": true,
           "center": [
-            -127.8687780369249,
-            0.050276765827863924
+            -127.8687783372116,
+            0.05027684292435337
           ],
           "from": [
-            0.621221963003921,
-            0.050141182186105415
+            0.6212216627236977,
+            0.05014784571458496
           ],
-          "radius": 128.49000000000035,
+          "radius": 128.49000000000004,
           "tag": {
             "commentStart": 8195,
             "end": 8199,
@@ -6367,8 +6282,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "arc3"
           },
           "to": [
-            0.37876993915607216,
-            7.939924294260284
+            0.37876964476488695,
+            7.939924275519295
           ],
           "type": "Arc",
           "units": "in"
@@ -6380,14 +6295,14 @@ description: Variables in memory after executing hammer.kcl
           },
           "ccw": false,
           "center": [
-            59.740003424522904,
-            11.58983323744933
+            59.740003425324105,
+            11.58983319006632
           ],
           "from": [
-            0.37876993915607216,
-            7.939924294260284
+            0.37876964476488695,
+            7.939924275519295
           ],
-          "radius": 59.4733375236148,
+          "radius": 59.473337816492986,
           "tag": {
             "commentStart": 8349,
             "end": 8353,
@@ -6397,8 +6312,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "arc4"
           },
           "to": [
-            0.2789798682535434,
-            12.800020759525506
+            0.27897957720144007,
+            12.800020765478715
           ],
           "type": "Arc",
           "units": "in"
@@ -6409,8 +6324,8 @@ description: Variables in memory after executing hammer.kcl
             "sourceRange": []
           },
           "from": [
-            0.2789798682535434,
-            12.800020759525506
+            0.27897957720144007,
+            12.800020765478715
           ],
           "tag": {
             "commentStart": 8500,
@@ -6936,8 +6851,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "line3"
             },
             "to": [
-              -1.6701369375297057,
-              -0.6096068419338572
+              -1.6701459071319829,
+              -0.6095806698029387
             ],
             "type": "ToPoint",
             "units": "in"
@@ -6949,14 +6864,14 @@ description: Variables in memory after executing hammer.kcl
             },
             "ccw": false,
             "center": [
-              -1.2910926850326223,
-              -1.6996828312651249
+              -1.291154559470586,
+              -1.699661332426083
             ],
             "from": [
-              -1.6701369375297057,
-              -0.6096068419338572
+              -1.6701459071319829,
+              -0.6095806698029387
             ],
-            "radius": 1.1540971397016868,
+            "radius": 1.1540841791772016,
             "tag": {
               "commentStart": 3032,
               "end": 3036,
@@ -6966,8 +6881,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc4"
             },
             "to": [
-              -0.9092317599372419,
-              -0.6105903458659669
+              -0.9091855448084292,
+              -0.610620486330246
             ],
             "type": "Arc",
             "units": "in"
@@ -6979,14 +6894,14 @@ description: Variables in memory after executing hammer.kcl
             },
             "ccw": true,
             "center": [
-              2.489845476541049,
-              9.079902087492032
+              2.489828364864347,
+              9.079900744999343
             ],
             "from": [
-              -0.9092317577657718,
-              -0.6105903396727912
+              -0.9091855448084292,
+              -0.610620486330246
             ],
-            "radius": 10.269341241078791,
+            "radius": 10.269347461888636,
             "tag": {
               "commentStart": 3187,
               "end": 3191,
@@ -6996,8 +6911,8 @@ description: Variables in memory after executing hammer.kcl
               "value": "arc5"
             },
             "to": [
-              3.3899922966043676,
-              -1.1499124381018504
+              3.389992857757715,
+              -1.1499184703500962
             ],
             "type": "Arc",
             "units": "in"
@@ -7008,8 +6923,8 @@ description: Variables in memory after executing hammer.kcl
               "sourceRange": []
             },
             "from": [
-              3.3899922966043676,
-              -1.1499124381018504
+              3.389992857757715,
+              -1.1499184703500962
             ],
             "tag": {
               "commentStart": 3343,
@@ -7519,8 +7434,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "line1"
           },
           "to": [
-            0.3294391189384675,
-            11.36
+            0.3294391183070084,
+            11.359999999998747
           ],
           "type": "ToPoint",
           "units": "in"
@@ -7532,14 +7447,14 @@ description: Variables in memory after executing hammer.kcl
           },
           "ccw": false,
           "center": [
-            0.891241267038863,
-            11.361115378189023
+            0.8912412684326501,
+            11.361115379446973
           ],
           "from": [
-            0.3294391189384675,
-            11.36
+            0.3294391183070084,
+            11.359999999998747
           ],
-          "radius": 0.561803255311611,
+          "radius": 0.5618032573393531,
           "tag": {
             "commentStart": 408,
             "end": 412,
@@ -7549,8 +7464,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "arc2"
           },
           "to": [
-            0.9499808132507284,
-            11.919839427599417
+            0.9499808136078108,
+            11.919839431005274
           ],
           "type": "Arc",
           "units": "in"
@@ -7560,16 +7475,16 @@ description: Variables in memory after executing hammer.kcl
             "id": "[uuid]",
             "sourceRange": []
           },
-          "ccw": true,
+          "ccw": false,
           "center": [
-            0.5703778508554236,
-            8.199859009197134
+            0.5703778509846025,
+            8.199859009148945
           ],
           "from": [
-            2.71977050852744,
-            11.259673374914742
+            0.9499808136078108,
+            11.919839431005274
           ],
-          "radius": 3.7392984301211136,
+          "radius": 3.7392984299500234,
           "tag": {
             "commentStart": 561,
             "end": 565,
@@ -7579,8 +7494,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "arc3"
           },
           "to": [
-            0.9499808136306356,
-            11.91983943120993
+            2.719770508449112,
+            11.259673374803235
           ],
           "type": "Arc",
           "units": "in"
@@ -7591,8 +7506,8 @@ description: Variables in memory after executing hammer.kcl
             "sourceRange": []
           },
           "from": [
-            2.7197705085276693,
-            11.259673374915069
+            2.719770508449112,
+            11.259673374803235
           ],
           "tag": {
             "commentStart": 713,
@@ -7627,8 +7542,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "line5"
           },
           "to": [
-            2.48053592036513,
-            11.780535920145486
+            2.4805359203669646,
+            11.780535920147319
           ],
           "type": "ToPoint",
           "units": "in"
@@ -7640,14 +7555,14 @@ description: Variables in memory after executing hammer.kcl
           },
           "ccw": true,
           "center": [
-            -0.13139196909720496,
-            9.170409780962421
+            -0.13139196910073725,
+            9.170409780964157
           ],
           "from": [
-            2.48053592036513,
-            11.780535920145486
+            2.4805359203669646,
+            11.780535920147319
           ],
-          "radius": 3.69255003516511,
+          "radius": 3.6925500351689755,
           "tag": {
             "commentStart": 958,
             "end": 962,
@@ -7657,8 +7572,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "arc6"
           },
           "to": [
-            -0.9099871952178312,
-            12.779940946648628
+            -0.9099871952185405,
+            12.779940946654927
           ],
           "type": "Arc",
           "units": "in"
@@ -7670,14 +7585,14 @@ description: Variables in memory after executing hammer.kcl
           },
           "ccw": false,
           "center": [
-            -1.1791705085460145,
-            14.029924785906875
+            -1.1791705085603774,
+            14.029924785926164
           ],
           "from": [
-            -0.9099871952178312,
-            12.779940946648628
+            -0.9099871952185405,
+            12.779940946654927
           ],
-          "radius": 1.2786396109072824,
+          "radius": 1.2786396109228562,
           "tag": {
             "commentStart": 1114,
             "end": 1118,
@@ -7687,8 +7602,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "arc7"
           },
           "to": [
-            -1.6702674861548281,
-            12.849355849688148
+            -1.6702674861653748,
+            12.849355849688983
           ],
           "type": "Arc",
           "units": "in"
@@ -7699,8 +7614,8 @@ description: Variables in memory after executing hammer.kcl
             "sourceRange": []
           },
           "from": [
-            -1.6702674861548281,
-            12.849355849688148
+            -1.6702674861653748,
+            12.849355849688983
           ],
           "tag": {
             "commentStart": 1269,
@@ -7724,7 +7639,7 @@ description: Variables in memory after executing hammer.kcl
           },
           "ccw": true,
           "center": [
-            -1.9200000000000004,
+            -1.9200000000000006,
             12.8
           ],
           "from": [
@@ -7741,7 +7656,7 @@ description: Variables in memory after executing hammer.kcl
             "value": "arc9"
           },
           "to": [
-            -1.9699999999999993,
+            -1.9699999999999995,
             12.8
           ],
           "type": "Arc",
@@ -7753,7 +7668,7 @@ description: Variables in memory after executing hammer.kcl
             "sourceRange": []
           },
           "from": [
-            -1.9699999999999993,
+            -1.9699999999999995,
             12.8
           ],
           "tag": {
@@ -7765,8 +7680,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "line10"
           },
           "to": [
-            -1.971666666665,
-            11.68
+            -1.9716666666666636,
+            11.68000000000005
           ],
           "type": "ToPoint",
           "units": "in"
@@ -7778,14 +7693,14 @@ description: Variables in memory after executing hammer.kcl
           },
           "ccw": true,
           "center": [
-            -1.9166666666649999,
-            11.676666666666666
+            -1.9166666666651069,
+            11.676666666664905
           ],
           "from": [
-            -1.971666666665,
-            11.68
+            -1.9716666666666636,
+            11.68000000000005
           ],
-          "radius": 0.05510091751605532,
+          "radius": 0.055100917517718506,
           "tag": {
             "commentStart": 1674,
             "end": 1679,
@@ -7795,8 +7710,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "arc11"
           },
           "to": [
-            -1.919999999998132,
-            11.621666666666654
+            -1.9199999999999495,
+            11.62166666666333
           ],
           "type": "Arc",
           "units": "in"
@@ -7807,8 +7722,8 @@ description: Variables in memory after executing hammer.kcl
             "sourceRange": []
           },
           "from": [
-            -1.919999999998132,
-            11.621666666666654
+            -1.9199999999999495,
+            11.62166666666333
           ],
           "tag": {
             "commentStart": 1835,
@@ -7843,8 +7758,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "line13"
           },
           "to": [
-            -1.580412388436731,
-            11.660972813990007
+            -1.5804123884371117,
+            11.660972813990904
           ],
           "type": "ToPoint",
           "units": "in"
@@ -7856,14 +7771,14 @@ description: Variables in memory after executing hammer.kcl
           },
           "ccw": false,
           "center": [
-            -1.1873668677788556,
-            10.739147796636773
+            -1.187366867778157,
+            10.73914779663739
           ],
           "from": [
-            -1.580412388436731,
-            11.660972813990007
+            -1.5804123884371117,
+            11.660972813990904
           ],
-          "radius": 1.0021208230186167,
+          "radius": 1.0021208230192982,
           "tag": {
             "commentStart": 2088,
             "end": 2093,
@@ -7873,8 +7788,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "arc14"
           },
           "to": [
-            -0.33090417763355906,
-            11.259453287974884
+            -0.33090417763273505,
+            11.259453287976605
           ],
           "type": "Arc",
           "units": "in"
@@ -7885,8 +7800,8 @@ description: Variables in memory after executing hammer.kcl
             "sourceRange": []
           },
           "from": [
-            -0.33090417763355906,
-            11.259453287974884
+            -0.33090417763273505,
+            11.259453287976605
           ],
           "tag": {
             "commentStart": 2247,
@@ -8097,8 +8012,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "line3"
           },
           "to": [
-            -1.6701369375297057,
-            -0.6096068419338572
+            -1.6701459071319829,
+            -0.6095806698029387
           ],
           "type": "ToPoint",
           "units": "in"
@@ -8110,14 +8025,14 @@ description: Variables in memory after executing hammer.kcl
           },
           "ccw": false,
           "center": [
-            -1.2910926850326223,
-            -1.6996828312651249
+            -1.291154559470586,
+            -1.699661332426083
           ],
           "from": [
-            -1.6701369375297057,
-            -0.6096068419338572
+            -1.6701459071319829,
+            -0.6095806698029387
           ],
-          "radius": 1.1540971397016868,
+          "radius": 1.1540841791772016,
           "tag": {
             "commentStart": 3032,
             "end": 3036,
@@ -8127,8 +8042,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "arc4"
           },
           "to": [
-            -0.9092317599372419,
-            -0.6105903458659669
+            -0.9091855448084292,
+            -0.610620486330246
           ],
           "type": "Arc",
           "units": "in"
@@ -8140,14 +8055,14 @@ description: Variables in memory after executing hammer.kcl
           },
           "ccw": true,
           "center": [
-            2.489845476541049,
-            9.079902087492032
+            2.489828364864347,
+            9.079900744999343
           ],
           "from": [
-            -0.9092317577657718,
-            -0.6105903396727912
+            -0.9091855448084292,
+            -0.610620486330246
           ],
-          "radius": 10.269341241078791,
+          "radius": 10.269347461888636,
           "tag": {
             "commentStart": 3187,
             "end": 3191,
@@ -8157,8 +8072,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "arc5"
           },
           "to": [
-            3.3899922966043676,
-            -1.1499124381018504
+            3.389992857757715,
+            -1.1499184703500962
           ],
           "type": "Arc",
           "units": "in"
@@ -8169,8 +8084,8 @@ description: Variables in memory after executing hammer.kcl
             "sourceRange": []
           },
           "from": [
-            3.3899922966043676,
-            -1.1499124381018504
+            3.389992857757715,
+            -1.1499184703500962
           ],
           "tag": {
             "commentStart": 3343,
@@ -9257,8 +9172,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "line1"
           },
           "to": [
-            0.569998941660857,
-            -0.0002214414742992401
+            0.569998888718086,
+            -0.00022415976603982663
           ],
           "type": "ToPoint",
           "units": "in"
@@ -9270,14 +9185,14 @@ description: Variables in memory after executing hammer.kcl
           },
           "ccw": true,
           "center": [
-            0.570833181410884,
-            0.050160434007719176
+            0.5708378228073919,
+            0.05015269541394646
           ],
           "from": [
-            0.569998941660857,
-            -0.0002214414742992401
+            0.569998888718086,
+            -0.00022415976603982663
           ],
-          "radius": 0.05038878181744558,
+          "radius": 0.050383840149709806,
           "tag": {
             "commentStart": 8046,
             "end": 8050,
@@ -9287,8 +9202,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "arc2"
           },
           "to": [
-            0.6212219595506003,
-            0.05014118218742481
+            0.6212216627236977,
+            0.05014784571458496
           ],
           "type": "Arc",
           "units": "in"
@@ -9300,14 +9215,14 @@ description: Variables in memory after executing hammer.kcl
           },
           "ccw": true,
           "center": [
-            -127.8687780369249,
-            0.050276765827863924
+            -127.8687783372116,
+            0.05027684292435337
           ],
           "from": [
-            0.621221963003921,
-            0.050141182186105415
+            0.6212216627236977,
+            0.05014784571458496
           ],
-          "radius": 128.49000000000035,
+          "radius": 128.49000000000004,
           "tag": {
             "commentStart": 8195,
             "end": 8199,
@@ -9317,8 +9232,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "arc3"
           },
           "to": [
-            0.37876993915607216,
-            7.939924294260284
+            0.37876964476488695,
+            7.939924275519295
           ],
           "type": "Arc",
           "units": "in"
@@ -9330,14 +9245,14 @@ description: Variables in memory after executing hammer.kcl
           },
           "ccw": false,
           "center": [
-            59.740003424522904,
-            11.58983323744933
+            59.740003425324105,
+            11.58983319006632
           ],
           "from": [
-            0.37876993915607216,
-            7.939924294260284
+            0.37876964476488695,
+            7.939924275519295
           ],
-          "radius": 59.4733375236148,
+          "radius": 59.473337816492986,
           "tag": {
             "commentStart": 8349,
             "end": 8353,
@@ -9347,8 +9262,8 @@ description: Variables in memory after executing hammer.kcl
             "value": "arc4"
           },
           "to": [
-            0.2789798682535434,
-            12.800020759525506
+            0.27897957720144007,
+            12.800020765478715
           ],
           "type": "Arc",
           "units": "in"
@@ -9359,8 +9274,8 @@ description: Variables in memory after executing hammer.kcl
             "sourceRange": []
           },
           "from": [
-            0.2789798682535434,
-            12.800020759525506
+            0.27897957720144007,
+            12.800020765478715
           ],
           "tag": {
             "commentStart": 8500,
@@ -9884,7 +9799,7 @@ description: Variables in memory after executing hammer.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": -1.9716666666666667,
+                        "n": -1.9716666666666636,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9894,7 +9809,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 11.68,
+                        "n": 11.68000000000005,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9906,7 +9821,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.92,
+                        "n": -1.9199999999999495,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9916,7 +9831,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 11.621666666663334,
+                        "n": 11.62166666666333,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9928,7 +9843,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "center": [
                       {
-                        "n": -1.9166666666666665,
+                        "n": -1.9166666666651069,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9938,7 +9853,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 11.676666666666666,
+                        "n": 11.676666666664905,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10048,7 +9963,7 @@ description: Variables in memory after executing hammer.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": -0.3309041776328069,
+                        "n": -0.33090417763273555,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10058,7 +9973,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 11.259453287976564,
+                        "n": 11.259453287976605,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10070,7 +9985,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.5804123884371433,
+                        "n": -1.5804123884371117,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10080,7 +9995,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 11.66097281399098,
+                        "n": 11.660972813990904,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10092,7 +10007,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "center": [
                       {
-                        "n": -1.1873668677792681,
+                        "n": -1.187366867778157,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10102,7 +10017,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 10.739147796637747,
+                        "n": 10.73914779663739,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10212,7 +10127,7 @@ description: Variables in memory after executing hammer.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 0.9499808136599011,
+                        "n": 0.9499808136078115,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10222,7 +10137,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 11.919839431496754,
+                        "n": 11.919839431005276,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10234,7 +10149,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.3294391189379066,
+                        "n": 0.3294391183070084,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10244,7 +10159,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 11.36,
+                        "n": 11.359999999998747,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10256,7 +10171,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "center": [
                       {
-                        "n": 0.8912412670383021,
+                        "n": 0.89124126843265,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10266,7 +10181,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 11.361115378189023,
+                        "n": 11.361115379446973,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10376,7 +10291,7 @@ description: Variables in memory after executing hammer.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 2.71977050852744,
+                        "n": 2.7197705084491113,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10386,7 +10301,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 11.259673374914742,
+                        "n": 11.259673374803235,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10398,7 +10313,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.9499808136600014,
+                        "n": 0.9499808136078115,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10408,7 +10323,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 11.91983943149771,
+                        "n": 11.919839431005276,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10420,7 +10335,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "center": [
                       {
-                        "n": 0.5703778508554236,
+                        "n": 0.5703778509846027,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10430,7 +10345,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 8.199859009197134,
+                        "n": 8.199859009148946,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10540,7 +10455,7 @@ description: Variables in memory after executing hammer.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 2.4805359203656656,
+                        "n": 2.4805359203669646,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10550,7 +10465,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 11.780535920146022,
+                        "n": 11.780535920147319,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10562,7 +10477,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.9099871952208146,
+                        "n": -0.909987195218541,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10572,7 +10487,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 12.779940946665484,
+                        "n": 12.779940946654927,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10584,7 +10499,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "center": [
                       {
-                        "n": -0.13139196909666928,
+                        "n": -0.13139196910073714,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10594,7 +10509,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 9.170409780962958,
+                        "n": 9.170409780964157,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10704,7 +10619,7 @@ description: Variables in memory after executing hammer.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": -1.670267486169085,
+                        "n": -1.670267486165375,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10714,7 +10629,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 12.849355849680064,
+                        "n": 12.849355849688983,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10726,7 +10641,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.9099871952211219,
+                        "n": -0.909987195218541,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10736,7 +10651,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 12.779940946666906,
+                        "n": 12.779940946654927,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10748,7 +10663,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "center": [
                       {
-                        "n": -1.1791705085493052,
+                        "n": -1.179170508560378,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10758,7 +10673,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 14.029924785925154,
+                        "n": 14.029924785926164,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10912,7 +10827,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "center": [
                       {
-                        "n": -1.9200000000000004,
+                        "n": -1.9200000000000006,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11054,7 +10969,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.3294391189384675,
+                        "n": 0.3294391183070084,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11064,7 +10979,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 11.36,
+                        "n": 11.359999999998747,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11182,7 +11097,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.971666666665,
+                        "n": -1.9716666666666636,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11192,7 +11107,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 11.68,
+                        "n": 11.68000000000005,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11288,7 +11203,7 @@ description: Variables in memory after executing hammer.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -1.92,
+                        "n": -1.9199999999999495,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11298,7 +11213,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 11.621666666661666,
+                        "n": 11.62166666666333,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11438,7 +11353,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.580412388436731,
+                        "n": -1.5804123884371117,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11448,7 +11363,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 11.660972813990007,
+                        "n": 11.660972813990904,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11544,7 +11459,7 @@ description: Variables in memory after executing hammer.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.33090417763190266,
+                        "n": -0.33090417763273555,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11554,7 +11469,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 11.25945328797711,
+                        "n": 11.259453287976605,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11672,7 +11587,7 @@ description: Variables in memory after executing hammer.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 2.7197705085276693,
+                        "n": 2.7197705084491113,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11682,7 +11597,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 11.259673374915069,
+                        "n": 11.259673374803235,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11822,7 +11737,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "end": [
                       {
-                        "n": 2.48053592036513,
+                        "n": 2.4805359203669646,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11832,7 +11747,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 11.780535920145486,
+                        "n": 11.780535920147319,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11928,7 +11843,7 @@ description: Variables in memory after executing hammer.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -1.6702674861688174,
+                        "n": -1.670267486165375,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -11938,7 +11853,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 12.849355849680709,
+                        "n": 12.849355849688983,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12071,8 +11986,8 @@ description: Variables in memory after executing hammer.kcl
                     "value": "line1"
                   },
                   "to": [
-                    0.3294391189384675,
-                    11.36
+                    0.3294391183070084,
+                    11.359999999998747
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -12084,14 +11999,14 @@ description: Variables in memory after executing hammer.kcl
                   },
                   "ccw": false,
                   "center": [
-                    0.891241267038863,
-                    11.361115378189023
+                    0.8912412684326501,
+                    11.361115379446973
                   ],
                   "from": [
-                    0.3294391189384675,
-                    11.36
+                    0.3294391183070084,
+                    11.359999999998747
                   ],
-                  "radius": 0.561803255311611,
+                  "radius": 0.5618032573393531,
                   "tag": {
                     "commentStart": 408,
                     "end": 412,
@@ -12101,8 +12016,8 @@ description: Variables in memory after executing hammer.kcl
                     "value": "arc2"
                   },
                   "to": [
-                    0.9499808132507284,
-                    11.919839427599417
+                    0.9499808136078108,
+                    11.919839431005274
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -12112,33 +12027,16 @@ description: Variables in memory after executing hammer.kcl
                     "id": "[uuid]",
                     "sourceRange": []
                   },
-                  "from": [
-                    0.9499808132507284,
-                    11.919839427599417
-                  ],
-                  "tag": null,
-                  "to": [
-                    2.71977050852744,
-                    11.259673374914742
-                  ],
-                  "type": "ToPoint",
-                  "units": "in"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "ccw": true,
+                  "ccw": false,
                   "center": [
-                    0.5703778508554236,
-                    8.199859009197134
+                    0.5703778509846025,
+                    8.199859009148945
                   ],
                   "from": [
-                    2.71977050852744,
-                    11.259673374914742
+                    0.9499808136078108,
+                    11.919839431005274
                   ],
-                  "radius": 3.7392984301211136,
+                  "radius": 3.7392984299500234,
                   "tag": {
                     "commentStart": 561,
                     "end": 565,
@@ -12148,8 +12046,8 @@ description: Variables in memory after executing hammer.kcl
                     "value": "arc3"
                   },
                   "to": [
-                    0.9499808136306356,
-                    11.91983943120993
+                    2.719770508449112,
+                    11.259673374803235
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -12160,25 +12058,8 @@ description: Variables in memory after executing hammer.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.9499808136306356,
-                    11.91983943120993
-                  ],
-                  "tag": null,
-                  "to": [
-                    2.7197705085276693,
-                    11.259673374915069
-                  ],
-                  "type": "ToPoint",
-                  "units": "in"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    2.7197705085276693,
-                    11.259673374915069
+                    2.719770508449112,
+                    11.259673374803235
                   ],
                   "tag": {
                     "commentStart": 713,
@@ -12213,8 +12094,8 @@ description: Variables in memory after executing hammer.kcl
                     "value": "line5"
                   },
                   "to": [
-                    2.48053592036513,
-                    11.780535920145486
+                    2.4805359203669646,
+                    11.780535920147319
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -12226,14 +12107,14 @@ description: Variables in memory after executing hammer.kcl
                   },
                   "ccw": true,
                   "center": [
-                    -0.13139196909720496,
-                    9.170409780962421
+                    -0.13139196910073725,
+                    9.170409780964157
                   ],
                   "from": [
-                    2.48053592036513,
-                    11.780535920145486
+                    2.4805359203669646,
+                    11.780535920147319
                   ],
-                  "radius": 3.69255003516511,
+                  "radius": 3.6925500351689755,
                   "tag": {
                     "commentStart": 958,
                     "end": 962,
@@ -12243,8 +12124,8 @@ description: Variables in memory after executing hammer.kcl
                     "value": "arc6"
                   },
                   "to": [
-                    -0.9099871952178312,
-                    12.779940946648628
+                    -0.9099871952185405,
+                    12.779940946654927
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -12256,14 +12137,14 @@ description: Variables in memory after executing hammer.kcl
                   },
                   "ccw": false,
                   "center": [
-                    -1.1791705085460145,
-                    14.029924785906875
+                    -1.1791705085603774,
+                    14.029924785926164
                   ],
                   "from": [
-                    -0.9099871952178312,
-                    12.779940946648628
+                    -0.9099871952185405,
+                    12.779940946654927
                   ],
-                  "radius": 1.2786396109072824,
+                  "radius": 1.2786396109228562,
                   "tag": {
                     "commentStart": 1114,
                     "end": 1118,
@@ -12273,8 +12154,8 @@ description: Variables in memory after executing hammer.kcl
                     "value": "arc7"
                   },
                   "to": [
-                    -1.6702674861548281,
-                    12.849355849688148
+                    -1.6702674861653748,
+                    12.849355849688983
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -12285,8 +12166,8 @@ description: Variables in memory after executing hammer.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -1.6702674861548281,
-                    12.849355849688148
+                    -1.6702674861653748,
+                    12.849355849688983
                   ],
                   "tag": {
                     "commentStart": 1269,
@@ -12310,7 +12191,7 @@ description: Variables in memory after executing hammer.kcl
                   },
                   "ccw": true,
                   "center": [
-                    -1.9200000000000004,
+                    -1.9200000000000006,
                     12.8
                   ],
                   "from": [
@@ -12327,7 +12208,7 @@ description: Variables in memory after executing hammer.kcl
                     "value": "arc9"
                   },
                   "to": [
-                    -1.9699999999999993,
+                    -1.9699999999999995,
                     12.8
                   ],
                   "type": "Arc",
@@ -12339,7 +12220,7 @@ description: Variables in memory after executing hammer.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -1.9699999999999993,
+                    -1.9699999999999995,
                     12.8
                   ],
                   "tag": {
@@ -12351,8 +12232,8 @@ description: Variables in memory after executing hammer.kcl
                     "value": "line10"
                   },
                   "to": [
-                    -1.971666666665,
-                    11.68
+                    -1.9716666666666636,
+                    11.68000000000005
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -12364,14 +12245,14 @@ description: Variables in memory after executing hammer.kcl
                   },
                   "ccw": true,
                   "center": [
-                    -1.9166666666649999,
-                    11.676666666666666
+                    -1.9166666666651069,
+                    11.676666666664905
                   ],
                   "from": [
-                    -1.971666666665,
-                    11.68
+                    -1.9716666666666636,
+                    11.68000000000005
                   ],
-                  "radius": 0.05510091751605532,
+                  "radius": 0.055100917517718506,
                   "tag": {
                     "commentStart": 1674,
                     "end": 1679,
@@ -12381,8 +12262,8 @@ description: Variables in memory after executing hammer.kcl
                     "value": "arc11"
                   },
                   "to": [
-                    -1.919999999998132,
-                    11.621666666666654
+                    -1.9199999999999495,
+                    11.62166666666333
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -12393,8 +12274,8 @@ description: Variables in memory after executing hammer.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -1.919999999998132,
-                    11.621666666666654
+                    -1.9199999999999495,
+                    11.62166666666333
                   ],
                   "tag": {
                     "commentStart": 1835,
@@ -12429,8 +12310,8 @@ description: Variables in memory after executing hammer.kcl
                     "value": "line13"
                   },
                   "to": [
-                    -1.580412388436731,
-                    11.660972813990007
+                    -1.5804123884371117,
+                    11.660972813990904
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -12442,14 +12323,14 @@ description: Variables in memory after executing hammer.kcl
                   },
                   "ccw": false,
                   "center": [
-                    -1.1873668677788556,
-                    10.739147796636773
+                    -1.187366867778157,
+                    10.73914779663739
                   ],
                   "from": [
-                    -1.580412388436731,
-                    11.660972813990007
+                    -1.5804123884371117,
+                    11.660972813990904
                   ],
-                  "radius": 1.0021208230186167,
+                  "radius": 1.0021208230192982,
                   "tag": {
                     "commentStart": 2088,
                     "end": 2093,
@@ -12459,8 +12340,8 @@ description: Variables in memory after executing hammer.kcl
                     "value": "arc14"
                   },
                   "to": [
-                    -0.33090417763355906,
-                    11.259453287974884
+                    -0.33090417763273505,
+                    11.259453287976605
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -12471,8 +12352,8 @@ description: Variables in memory after executing hammer.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.33090417763355906,
-                    11.259453287974884
+                    -0.33090417763273505,
+                    11.259453287976605
                   ],
                   "tag": {
                     "commentStart": 2247,
@@ -12790,7 +12671,7 @@ description: Variables in memory after executing hammer.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": -0.9092317577659366,
+                        "n": -0.9091855447761825,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12800,7 +12681,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": -0.6105903396732608,
+                        "n": -0.6106204862383074,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12812,7 +12693,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.6701369375297057,
+                        "n": -1.6701459071319829,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12822,7 +12703,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": -0.6096068419338572,
+                        "n": -0.6095806698029387,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12834,7 +12715,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "center": [
                       {
-                        "n": -1.2910926850326223,
+                        "n": -1.2911545594705858,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12844,7 +12725,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": -1.6996828312651249,
+                        "n": -1.699661332426083,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12954,7 +12835,7 @@ description: Variables in memory after executing hammer.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": -0.9092317577657718,
+                        "n": -0.9091855447761823,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12964,7 +12845,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": -0.6105903396727912,
+                        "n": -0.610620486238307,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12976,7 +12857,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "end": [
                       {
-                        "n": 3.3899922965783658,
+                        "n": 3.3899928577896485,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12986,7 +12867,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": -1.1499124378063585,
+                        "n": -1.1499184702546201,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12998,7 +12879,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "center": [
                       {
-                        "n": 2.4898454765410483,
+                        "n": 2.4898283648965913,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -13008,7 +12889,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": 9.079902087492032,
+                        "n": 9.079900745091283,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -13268,7 +13149,7 @@ description: Variables in memory after executing hammer.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.6701369375297057,
+                        "n": -1.6701459071319829,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -13278,7 +13159,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": -0.6096068419338572,
+                        "n": -0.6095806698029387,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -13374,7 +13255,7 @@ description: Variables in memory after executing hammer.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 3.3899922965783658,
+                        "n": 3.3899928577896485,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -13384,7 +13265,7 @@ description: Variables in memory after executing hammer.kcl
                         }
                       },
                       {
-                        "n": -1.1499124378063585,
+                        "n": -1.1499184702546201,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -13699,8 +13580,8 @@ description: Variables in memory after executing hammer.kcl
                     "value": "line3"
                   },
                   "to": [
-                    -1.6701369375297057,
-                    -0.6096068419338572
+                    -1.6701459071319829,
+                    -0.6095806698029387
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -13712,14 +13593,14 @@ description: Variables in memory after executing hammer.kcl
                   },
                   "ccw": false,
                   "center": [
-                    -1.2910926850326223,
-                    -1.6996828312651249
+                    -1.291154559470586,
+                    -1.699661332426083
                   ],
                   "from": [
-                    -1.6701369375297057,
-                    -0.6096068419338572
+                    -1.6701459071319829,
+                    -0.6095806698029387
                   ],
-                  "radius": 1.1540971397016868,
+                  "radius": 1.1540841791772016,
                   "tag": {
                     "commentStart": 3032,
                     "end": 3036,
@@ -13729,27 +13610,10 @@ description: Variables in memory after executing hammer.kcl
                     "value": "arc4"
                   },
                   "to": [
-                    -0.9092317599372419,
-                    -0.6105903458659669
+                    -0.9091855448084292,
+                    -0.610620486330246
                   ],
                   "type": "Arc",
-                  "units": "in"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    -0.9092317599372419,
-                    -0.6105903458659669
-                  ],
-                  "tag": null,
-                  "to": [
-                    -0.9092317577657718,
-                    -0.6105903396727912
-                  ],
-                  "type": "ToPoint",
                   "units": "in"
                 },
                 {
@@ -13759,14 +13623,14 @@ description: Variables in memory after executing hammer.kcl
                   },
                   "ccw": true,
                   "center": [
-                    2.489845476541049,
-                    9.079902087492032
+                    2.489828364864347,
+                    9.079900744999343
                   ],
                   "from": [
-                    -0.9092317577657718,
-                    -0.6105903396727912
+                    -0.9091855448084292,
+                    -0.610620486330246
                   ],
-                  "radius": 10.269341241078791,
+                  "radius": 10.269347461888636,
                   "tag": {
                     "commentStart": 3187,
                     "end": 3191,
@@ -13776,8 +13640,8 @@ description: Variables in memory after executing hammer.kcl
                     "value": "arc5"
                   },
                   "to": [
-                    3.3899922966043676,
-                    -1.1499124381018504
+                    3.389992857757715,
+                    -1.1499184703500962
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -13788,8 +13652,8 @@ description: Variables in memory after executing hammer.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    3.3899922966043676,
-                    -1.1499124381018504
+                    3.389992857757715,
+                    -1.1499184703500962
                   ],
                   "tag": {
                     "commentStart": 3343,

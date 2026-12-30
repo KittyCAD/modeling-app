@@ -1,11 +1,11 @@
 import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
-import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
+
 import type { Coords2d } from '@src/lang/util'
 import { assertParse } from '@src/lang/wasm'
 import type RustContext from '@src/lib/rustContext'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { createOnAreaSelectEndCallback } from '@src/machines/sketchSolve/tools/trimToolImpl'
+import { executeTrim } from '@src/lib/kcl/sketch/trim'
 import { describe, expect, it } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
@@ -97,13 +97,6 @@ sketch(on = YZ) {
 
 // Removed helper functions - no longer used after migrating getTrimSpawnTerminations tests to Rust
 
-/**
- * Test-only helper that runs the trim flow and returns a result for assertions.
- * Uses createOnAreaSelectEndCallback (the same function used by trimToolDiagram in production).
- * When trim is a no-op (line doesn't intersect any segments), createOnAreaSelectEndCallback
- * returns without calling onNewSketchOutcome; this helper then returns the original kclCode
- * so tests can assert "output equals input" (e.g. the no-op test).
- */
 async function executeTrimFlow({
   kclCode,
   trimPoints,
@@ -123,48 +116,15 @@ async function executeTrimFlow({
     return new Error(setProgramOutcome.error.error.details.msg)
   }
 
-  const initialSceneGraphDelta: SceneGraphDelta = {
-    new_graph: setProgramOutcome.sceneGraph,
-    new_objects: [],
-    invalidates_ids: false,
-    exec_outcome: setProgramOutcome.execOutcome,
-  }
-
-  // Track the last result to return it
-  let lastResult: { sourceDelta: { text: string } } | null = null
-  let hadError: Error | null = null
-
-  // Use the new createOnAreaSelectEndCallback function
-  const onAreaSelectEndHandler = createOnAreaSelectEndCallback({
-    getContextData: () => ({
-      sceneGraphDelta: initialSceneGraphDelta,
-      sketchId,
-      rustContext: rustContextInThisFile,
-    }),
-    onNewSketchOutcome: (outcome) => {
-      lastResult = outcome
-    },
-  })
-
-  // Execute the trim flow
   try {
-    await onAreaSelectEndHandler(trimPoints)
+    const result = await executeTrim(
+      { rustContext: rustContextInThisFile, sketchId },
+      trimPoints
+    )
+    return { sourceDelta: result?.kclSource ?? { text: kclCode } }
   } catch (error) {
-    hadError = error instanceof Error ? error : new Error(String(error))
+    return error instanceof Error ? error : new Error(String(error))
   }
-
-  // Return error if one occurred
-  if (hadError) {
-    return hadError
-  }
-
-  // No-op: createOnAreaSelectEndCallback never invoked onNewSketchOutcome (same as production).
-  // Return original code so tests can assert "unchanged."
-  if (!lastResult) {
-    return { sourceDelta: { text: kclCode } }
-  }
-
-  return lastResult
 }
 
 describe('Multi-segment trim - trim line through multiple segments', () => {

@@ -2,7 +2,7 @@
 // A tubular section or hollow cylinder, usually but not necessarily of circular cross-section, used mainly to convey substances that can flow.
 // Categories: Architecture & Construction; Mechanical Components
 
-@settings(defaultLengthUnit = in, kclVersion = 2.0)
+@settings(defaultLengthUnit = in, kclVersion = 3.0)
 
 innerDiameter = 10
 outerDiameter = 20

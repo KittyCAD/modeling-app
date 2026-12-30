@@ -79,7 +79,6 @@ test.describe('Face API selection regressions', { tag: '@web' }, () => {
     if (tronApp) await tronApp.cleanProjectDir()
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', edgeTreatmentCode)
     )
@@ -92,7 +91,6 @@ test.describe('Face API selection regressions', { tag: '@web' }, () => {
     const [clickChamferBoundaryEdge] = await scene.makeSelectionHelpers({
       kind: 'edge',
       index: 10,
-      stream: { x: 0.4091, y: 0.5557, format: 'ratio' },
     })
     await clickChamferBoundaryEdge()
     await expect(toolbar.selectionStatus).toContainText('1 edge')
@@ -121,7 +119,6 @@ test.describe('Face API selection regressions', { tag: '@web' }, () => {
     if (tronApp) await tronApp.cleanProjectDir()
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', shellCode)
     )
@@ -131,7 +128,6 @@ test.describe('Face API selection regressions', { tag: '@web' }, () => {
     const [clickShellRimEdge] = await scene.makeSelectionHelpers({
       kind: 'edge',
       index: 9,
-      stream: { x: 0.3679, y: 0.3356, format: 'ratio' },
     })
     await clickShellRimEdge()
     await expect(toolbar.selectionStatus).toContainText('1 edge')
@@ -160,7 +156,6 @@ test.describe('Face API selection regressions', { tag: '@web' }, () => {
     if (tronApp) await tronApp.cleanProjectDir()
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', csgSurfaceExtrudeCode)
     )
@@ -170,7 +165,6 @@ test.describe('Face API selection regressions', { tag: '@web' }, () => {
     const [clickOuterCsgEdge] = await scene.makeSelectionHelpers({
       kind: 'edge',
       index: 2,
-      stream: { x: 0.6081, y: 0.4918, format: 'ratio' },
     })
     await clickOuterCsgEdge()
     await toolbar.extrudeButton.click()
@@ -199,7 +193,6 @@ test.describe('Face API selection regressions', { tag: '@web' }, () => {
     if (tronApp) await tronApp.cleanProjectDir()
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', standaloneHelixCode)
     )
@@ -223,7 +216,6 @@ test.describe('Face API selection regressions', { tag: '@web' }, () => {
   }) => {
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', standaloneHelixCode)
     )
@@ -232,8 +224,8 @@ test.describe('Face API selection regressions', { tag: '@web' }, () => {
     await toolbar.translateButton.click()
     await expect
       .poll(() =>
-        page.evaluate(() =>
-          window.app.singletons.kclManager.selectionFilter.peek()
+        scene.streamWrapper.evaluate((element) =>
+          element.playwrightScene!.selection.filter.peek()
         )
       )
       .toEqual(['object'])

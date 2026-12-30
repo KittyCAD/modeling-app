@@ -16,6 +16,14 @@ impl Notification for AstUpdated {
     const METHOD: &'static str = "kcl/astUpdated";
 }
 
+/// Folding and semantic token data are ready for this document version.
+pub enum DocumentAnalysisUpdated {}
+
+impl Notification for DocumentAnalysisUpdated {
+    type Params = tower_lsp::lsp_types::VersionedTextDocumentIdentifier;
+    const METHOD: &'static str = "kcl/documentAnalysisUpdated";
+}
+
 /// Text documents are identified using a URI. On the protocol level, URIs are passed as strings.
 #[derive(Debug, Eq, PartialEq, Clone, Deserialize, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
