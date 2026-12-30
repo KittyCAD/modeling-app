@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals-core'
+import type { PendingMessage } from '@src/lib/engineConnection/utils'
 import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
 import { emptyExecState } from '@src/lang/wasm'
@@ -274,6 +275,56 @@ it('bounds startup even when WASM initialization never settles', async () => {
   expect(await run).toBeInstanceOf(Error)
   expect(session.state.peek().type).toBe('error')
   session.dispose()
+})
+
+it('allows a 90-second project reply without letting a replacement request hide a stall', async () => {
+  vi.useFakeTimers()
+  const resource: KclSceneResource = scene('local')
+  const { pendingCommands } = resource.commands
+  const project = (id: string): PendingMessage => ({
+    command: {
+      type: 'exec_kcl_project',
+      request_id: id,
+      project: { entrypoint: 'main.kcl', files: [] },
+    },
+    range: [0, 0, 0],
+    idToRangeMap: {},
+    isSceneCommand: false,
+    promise: new Promise(() => {}),
+    resolve: vi.fn(),
+    reject: vi.fn(),
+  })
+  const reply = Promise.withResolvers<ReturnType<typeof emptyExecState>>()
+  vi.mocked(resource.runtime.execute)
+    .mockReturnValueOnce(reply.promise)
+    .mockReturnValueOnce(new Promise(() => {}))
+  const session = createKclSession(async () => resource)
+  session.attach(container())
+  try {
+    const first = session.execute(snapshot, runSignal())
+    pendingCommands.first = project('first')
+    await vi.advanceTimersByTimeAsync(90_000)
+    delete pendingCommands.first
+    resource.runtime.events.dispatchEvent(
+      new Event(SceneExecutionEvents.ModelingResponse)
+    )
+    reply.resolve(emptyExecState())
+    expect(await first).not.toBeInstanceOf(Error)
+
+    const stalled = session.execute(snapshot, runSignal())
+    pendingCommands.second = project('second')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(session.state.peek().type).toBe('ready')
+    delete pendingCommands.second
+    pendingCommands.other = project('other')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(session.state.peek().type).toBe('error')
+    expect(await stalled).toMatchObject({
+      message: expect.stringContaining('KCL execution timed out'),
+    })
+  } finally {
+    session.dispose()
+  }
 })
 
 it('allows long executions with modeling replies but still times out a stalled run', async () => {
