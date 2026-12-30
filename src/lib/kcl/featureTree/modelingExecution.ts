@@ -9,6 +9,7 @@ import {
   countOperations,
   emptyOperationsByModule,
   type ExecState,
+  type Program,
 } from '@src/lang/wasm'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
@@ -18,6 +19,7 @@ import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 interface DisplayedExecution {
   scene: KclSceneResource
   result: ExecState
+  program: Program | null
   sources: KclSourceSnapshot
 }
 
@@ -44,6 +46,7 @@ export function observeFeatureTreeExecution({
       displayed.value = {
         scene: current,
         result: current.runtime.state.value,
+        program: current.runtime.ast.value,
         sources,
       }
   })
@@ -92,6 +95,7 @@ export function observeFeatureTreeExecution({
     const documentReadOnly = editor.readOnly.value
     return {
       displayed: last,
+      program: partial ? null : last?.program,
       documentReadOnly,
       operations: rows?.operations ?? emptyOperationsByModule(),
       parseFailure,

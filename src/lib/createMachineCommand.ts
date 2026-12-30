@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type {
   Actor,
   AnyStateMachine,
@@ -113,13 +114,13 @@ export function createMachineCommand<
     scopes: commandConfig.scopes ?? defaultScopes,
     needsReview: commandConfig.needsReview || false,
     machineActor: actor,
-    onSubmit: (data?: S[typeof type]) => {
+    operation: deferOperation((data?: S[typeof type]) => {
       if (data !== undefined && data !== null) {
         send({ type, data })
       } else {
         send({ type })
       }
-    },
+    }),
     disabled: forceDisable,
     forceCommandBar: commandConfig.forceCommandBar,
   }

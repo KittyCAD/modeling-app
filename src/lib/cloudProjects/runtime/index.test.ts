@@ -126,7 +126,10 @@ describe.each([
         await expect(settings).rejects.toThrow('Cloud account changed')
         expect(api.downloadRemoteProjectArchive).toHaveBeenCalledOnce()
       } else {
-        await expect(settings).resolves.toBe(contents)
+        await expect(settings).resolves.toEqual({
+          contents,
+          revision: remote.revision,
+        })
         expect(api.downloadRemoteProjectArchive).toHaveBeenCalledTimes(2)
       }
     }
