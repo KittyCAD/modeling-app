@@ -1,4 +1,3 @@
-import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import { createHomeModelReveal } from '@src/lib/zookeeper/registry/homeModelReveal'
 import { applicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
 import { connectApplication } from '@src/lib/zookeeper/applicationAutomation'

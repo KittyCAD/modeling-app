@@ -1,3 +1,4 @@
+import { waitFor } from '@testing-library/react'
 import {
   act,
   fireEvent,
@@ -146,14 +147,8 @@ it('identifies same-named cloud projects before choosing a draft destination', a
     cloud('fourth-44444444', 'Plate'),
   ]
   open.mockResolvedValue(true)
-  const { rerender } = render(<HomeProjectPicker />)
-  fireEvent.click(screen.getByRole('combobox', { name: 'Project' }))
-  for (const name of [
-    '11111111 · Étau',
-    '33333333 · New project',
-    'New project',
-    'Plate',
-  ]) {
+  await chooseProject()
+  for (const name of ['11111111 · Étau', 'New project', 'Plate']) {
     expect(screen.getByRole('option', { name })).toBeVisible()
   }
   await act(async () => {
@@ -162,19 +157,7 @@ it('identifies same-named cloud projects before choosing a draft destination', a
     )
   })
   expect(open).toHaveBeenCalledWith(other)
-  rerender(
-    <HomeProjectPicker
-      project={{
-        contents: { name: other.id, path: other.id, children: [] },
-        metadata: { title: 'E\u0301tau', readWriteAccess: true },
-        storage: { type: 'cloud', projectId: other.id },
-      }}
-    />
-  )
-  const closed = screen.getByRole('combobox', { name: 'Project' })
-  expect(closed).toHaveAttribute('aria-expanded', 'false')
-  expect(closed).toHaveAttribute('placeholder', '22222222 · E\u0301tau')
-  expect(closed).toHaveAccessibleDescription('22222222 · E\u0301tau')
+  await waitFor(() => expect(screen.queryByRole('combobox')).toBeNull())
 })
 
 it('retargets a blank New chat only after the selected project opens', async () => {

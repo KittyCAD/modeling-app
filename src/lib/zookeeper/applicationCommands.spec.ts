@@ -1,6 +1,5 @@
 import { deferOperation } from '@src/lib/commands/operation'
 import { selectionEntry } from '@src/lib/navigation/selection'
-import { act, renderHook } from '@testing-library/react'
 import { createContextualCommands } from '@src/lib/commands/contextual'
 import { paletteCommands } from '@src/lib/commands/paletteCommands'
 import { factory, provide, Registry, slot } from 'plankton'
