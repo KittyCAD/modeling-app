@@ -451,8 +451,8 @@ export interface Exchange {
   // The end of a response is signaled by 'end_of_stream'.
   // NOTE: THIS WILL *NOT* INCLUDE `delta` RESPONSES! SEE BELOW.
   responses: MlCopilotServerMessage[]
-  /** Number of edits in the history prefix, before any fresh socket replies. */
-  replayEditCount?: number
+  /** A fresh prompt or edit ends the overlap with replay for this turn. */
+  liveEditsStarted?: boolean
 
   // Local acknowledgements only; replayed edits must never be applied again.
   // Keep these references only until a later final answer allows cleanup.
@@ -999,8 +999,6 @@ export function appendReplayMessages(
         responseReplay.end_of_stream.whole_response ?? ''
     }
 
-    if (isEdit(responseReplay))
-      lastExchange.replayEditCount = (lastExchange.replayEditCount ?? 0) + 1
     lastExchange.responses.push(responseReplay)
   }
 }
@@ -1020,8 +1018,6 @@ export function prependReplayMessages(
     ...first,
     request: last.request,
     responses: [...last.responses, ...first.responses],
-    replayEditCount:
-      (last.replayEditCount ?? 0) + (first.replayEditCount ?? 0) || undefined,
     deltasAggregated:
       first.responses.some((response) => 'end_of_stream' in response) ||
       first.deltasAggregated
@@ -1051,6 +1047,7 @@ function appendReceivedUser(
     ...exchanges,
     {
       request: visibleRequest(request),
+      liveEditsStarted: true,
       responses: [],
       deltasAggregated: '',
       startedAt: new Date(),
@@ -1139,6 +1136,7 @@ function joinLiveEdits(
 ) {
   const liveMessages: LiveMessage[] = []
   const replayedEdits: LiveMessage[] = []
+  let replyTo: LivePrompt | undefined
   const prompts = new Map<string, number>()
   for (const [index, { request }] of exchanges.entries()) {
     if (isMlCopilotUserRequest(request) && request.correlation_id)
@@ -1161,6 +1159,10 @@ function joinLiveEdits(
     while (end < messages.length && !('request' in messages[end])) end++
     const responses = messages.slice(user ? start + 1 : start, end)
     start = end
+    const closed = responses.some(
+      (frame) => 'response' in frame && isResponseComplete(frame.response)
+    )
+    replyTo = closed ? undefined : user
     const index = id ? prompts.get(id) : undefined
     if (
       index === undefined &&
@@ -1199,6 +1201,8 @@ function joinLiveEdits(
       continue
     }
     const request = exchange.request
+    if (!closed && !user && edits.length)
+      replyTo = { type: ZookeeperManagerTransitions.UserReceive, request }
     if (
       user?.request.project_id &&
       request.project_id &&
@@ -1256,6 +1260,7 @@ function joinLiveEdits(
   }
   return {
     liveMessages,
+    replyTo,
     replayedEdits: replayedEdits.length ? replayedEdits : undefined,
     waitingForPrompt: undefined,
   }
@@ -1511,6 +1516,7 @@ export const zookeeperManagerMachine = setup({
       } else {
         if (migrationRequestId)
           lastExchange.migrationRequestId = migrationRequestId
+        if (isEdit(event.response)) lastExchange.liveEditsStarted = true
         lastExchange.responses.push(event.response)
       }
 
@@ -1923,9 +1929,6 @@ export const zookeeperManagerMachine = setup({
 
       const maybeReplayedExchanges: Exchange[] = []
       const liveMessages: LiveMessage[] = []
-      // conversation_id can split the prompt, its edits and its completion.
-      // Keep the sender on this socket until the reply ends or another begins.
-      let replyTo: LivePrompt | undefined
       let replayNextCursor: string | undefined
       let replayAttachmentIds: Record<string, string> = {}
       const reasoningModes =
@@ -2096,7 +2099,6 @@ export const zookeeperManagerMachine = setup({
                     args.input.context.cachedSetup?.interruptedRequestId,
               }
               if (!setupResolved) {
-                replyTo = frame
                 liveMessages.push(frame)
               } else
                 theRefParentSend({
@@ -2310,7 +2312,6 @@ export const zookeeperManagerMachine = setup({
             ) {
               // Even a completion can precede the replay page containing its
               // prompt. Keep live frames in order and apply them to the replay.
-              if (isResponseComplete(response)) replyTo = undefined
               liveMessages.push({
                 type: ZookeeperManagerTransitions.ResponseReceive,
                 response,
@@ -2357,7 +2358,6 @@ export const zookeeperManagerMachine = setup({
                   !!replayNextCursor,
                   args.input.context
                 ),
-                replyTo,
                 abruptlyClosed: false,
                 lastMessageId: undefined,
                 lastMessageType: undefined,
@@ -2612,6 +2612,7 @@ export const zookeeperManagerMachine = setup({
 
       const exchange: Exchange = {
         request,
+        liveEditsStarted: true,
         ...(event.migration && {
           migrationRequestId: event.migration.request_id,
         }),
@@ -2814,6 +2815,12 @@ export const zookeeperManagerMachine = setup({
       actions: enqueueActions(({ context, event, enqueue, self }) => {
         if (context.ws !== event.webSocket) return
         const { frame } = event
+        if (context.waitingForPrompt) {
+          enqueue.assign({
+            waitingForPrompt: [...context.waitingForPrompt, frame],
+          })
+          return
+        }
         if ('request' in frame) {
           enqueue.assign({ replyTo: frame })
           enqueue.raise(frame)
@@ -2822,52 +2829,42 @@ export const zookeeperManagerMachine = setup({
         const { response } = frame
         const prompt = context.replyTo
         if (isResponseComplete(response)) enqueue.assign({ replyTo: undefined })
-        if (!prompt?.request.correlation_id || context.waitingForPrompt) {
-          enqueue.raise(frame)
-          return
-        }
-        const last = context.conversation?.exchanges.at(-1)
+        const exchanges = context.conversation?.exchanges ?? []
+        const last = exchanges.at(-1)
         const request = last?.request
-        const previous =
-          last?.replayEditCount && isEdit(response)
-            ? last.responses
-                .filter(isEdit)
-                .slice(0, last.replayEditCount)
-                .findLast((edit) => isEqual(edit, response))
-            : undefined
-        if (
+        const previousPrompt =
+          prompt?.request.correlation_id &&
           isMlCopilotUserRequest(request) &&
-          (previous ||
-            request.correlation_id !== prompt.request.correlation_id ||
+          (request.correlation_id !== prompt.request.correlation_id ||
             (request.project_id &&
               prompt.request.project_id &&
               request.project_id !== prompt.request.project_id) ||
             last?.responses.some(isResponseComplete))
-        ) {
-          // A late reply cannot complete the current turn. Verify a live
-          // edit against its own exchange, just like a buffered replay.
-          if (isEdit(response)) {
+        // Setup can split a prompt from its edit, or an anonymous edit
+        // from its completion. Apply the same matching rules on either side.
+        if (isEdit(response) && (previousPrompt || !last?.liveEditsStarted)) {
+          const joined = joinLiveEdits(
+            exchanges,
+            prompt ? [prompt, frame] : [frame],
+            !!(context.replayNextCursor || context.replayPageError),
+            context
+          )
+          if (joined.waitingForPrompt) {
+            enqueue.assign({ waitingForPrompt: joined.waitingForPrompt })
+            return
+          }
+          if (joined.replayedEdits) {
             enqueue.assign({
-              replayedEdits: [
-                prompt,
-                previous ? { ...frame, response: previous } : frame,
-              ],
+              replayedEdits: joined.replayedEdits,
+              replyTo: joined.replyTo,
             })
             enqueue.sendTo(self, {
               type: ZookeeperManagerTransitions.ReplayEditsDelivered,
             })
+            return
           }
-          return
         }
-        if (
-          !request &&
-          isEdit(response) &&
-          (context.replayNextCursor || context.replayPageError)
-        ) {
-          enqueue.assign({ waitingForPrompt: [prompt, frame] })
-          return
-        }
-        enqueue.raise(frame)
+        if (!previousPrompt) enqueue.raise(frame)
       }),
     },
     [ZookeeperManagerTransitions.ReplayPageFetch]: {
@@ -2977,7 +2974,11 @@ export const zookeeperManagerMachine = setup({
             if (joined?.liveMessages) {
               const { liveMessages, replayedEdits } = joined
               const [first, ...rest] = liveMessages
-              enqueue.assign({ waitingForPrompt: undefined, replayedEdits })
+              enqueue.assign({
+                waitingForPrompt: undefined,
+                replayedEdits,
+                replyTo: joined.replyTo,
+              })
               if (replayedEdits)
                 enqueue.sendTo(self, {
                   type: ZookeeperManagerTransitions.ReplayEditsDelivered,
@@ -3373,15 +3374,6 @@ export const zookeeperManagerMachine = setup({
           actions: [
             assign({
               canRetryResume: false,
-              replyTo: ({ context, event }) => {
-                if (!event.output.awaitingResponse) return context.replyTo
-                const request = context.conversation?.exchanges.at(-1)?.request
-                if (isMlCopilotUserRequest(request))
-                  return {
-                    type: ZookeeperManagerTransitions.UserReceive,
-                    request,
-                  }
-              },
               awaitingResponse({ event }) {
                 return event.output.awaitingResponse ?? false
               },

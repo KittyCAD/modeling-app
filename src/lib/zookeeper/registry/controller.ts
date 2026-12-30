@@ -2450,7 +2450,8 @@ class SessionController implements ZookeeperSessionController {
       // need more pages before its buffered edits can be verified.
       if (
         !snapshot.matches(ZookeeperManagerStates.Ready) ||
-        !this.legacyFileRequestProcessor.needsOlderEditPage
+        (!this.legacyFileRequestProcessor.needsOlderEditPage &&
+          !snapshot.context.waitingForPrompt)
       ) {
         this.resumePageCursors.clear()
         this.replayFetchQueued = false
