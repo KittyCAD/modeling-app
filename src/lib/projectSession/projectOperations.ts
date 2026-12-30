@@ -6,13 +6,25 @@ import fsZds from '@src/lib/fs-zds'
 import type { Project } from '@src/lib/project'
 import type { ProjectLibraryInitialProject } from '@src/lib/projectLibraries'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { FileContents } from '@src/lib/fileSystem/fileOperations'
+import {
+  FileNotFound,
+  type FileContents,
+} from '@src/lib/fileSystem/fileOperations'
+import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 
 export interface ProjectFileEdit {
   readonly path: string
   /** Null removes the path; bytes and strings create or replace a file. */
   readonly contents: FileContents | null
+  /** For recovery, require the original text or a missing file (null). */
+  readonly expectedContents?: string | null
+}
+
+export class ProjectEditConflict extends Error {
+  constructor() {
+    super('The file has changed since this edit was made.')
+  }
 }
 
 export interface CreateProjectOptions {
@@ -223,12 +235,27 @@ export function createProjectOperations(deps: ProjectOperationsDependencies) {
           }
           for (const edit of owned)
             await assertProjectPathWithoutSymlinks(operations, root, edit.path)
-          const writes = owned.flatMap(({ path, contents }) =>
+          // Check the whole batch inside the persistence boundary, before
+          // changing any paths. A retry may have already saved some files.
+          const pendingEdits: ProjectFileEdit[] = []
+          for (const edit of owned) {
+            if (edit.expectedContents !== undefined) {
+              const current = await readTextFile(operations, edit.path).catch(
+                (error: unknown) =>
+                  error instanceof FileNotFound ? null : Promise.reject(error)
+              )
+              if (current === edit.contents) continue
+              if (current !== edit.expectedContents)
+                return Promise.reject(new ProjectEditConflict())
+            }
+            pendingEdits.push(edit)
+          }
+          const writes = pendingEdits.flatMap(({ path, contents }) =>
             contents === null ? [] : [{ path, contents }]
           )
           await writeProjectFiles(operations, writes, true, onProgress)
           // Delete only after all creates and writes have succeeded.
-          for (const edit of owned) {
+          for (const edit of pendingEdits) {
             if (edit.contents === null) await operations.remove(edit.path)
           }
         }

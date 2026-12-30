@@ -222,6 +222,54 @@ describe('project file operations on MemoryFS', () => {
     expect(projects.pending.value).toBe(0)
   })
 
+  it.each(['write', 'create', 'delete'])(
+    'checks the expected contents before any writes when a queued %s races a save',
+    async (action) => {
+      const path = '/project/keep.kcl'
+      const projects = createProjectOperations({
+        operations: scheduler.operations,
+        wasm: vi.fn(),
+        batch: async (_, work) => {
+          await scheduler.operations.writeFile(path, 'manual change')
+          return work(scheduler.operations)
+        },
+      })
+      await expect(
+        projects.applyEdits('/project', [
+          { path: '/project/new.kcl', contents: 'new' },
+          {
+            path,
+            contents: action === 'delete' ? null : 'replacement',
+            expectedContents: action === 'create' ? null : 'keep',
+          },
+        ])
+      ).rejects.toThrow(/changed/)
+      expect(await memory.readdir('/project')).toEqual(['keep.kcl'])
+      expect(memory.peekText(path)).toBe('manual change')
+    }
+  )
+
+  it('applies matching edits and leaves an already recovered file alone', async () => {
+    const writeFile = vi.fn(scheduler.operations.writeFile)
+    const projects = createProjectOperations({
+      operations: { ...scheduler.operations, writeFile },
+      wasm: vi.fn(),
+    })
+    const changes = [
+      {
+        path: '/project/keep.kcl',
+        contents: 'updated',
+        expectedContents: 'keep',
+      },
+      { path: '/project/new.kcl', contents: 'new', expectedContents: null },
+    ]
+    await projects.applyEdits('/project', changes)
+    await projects.applyEdits('/project', changes)
+    expect(writeFile).toHaveBeenCalledTimes(2)
+    expect(memory.peekText('/project/keep.kcl')).toBe('updated')
+    expect(memory.peekText('/project/new.kcl')).toBe('new')
+  })
+
   it('creates nested files and removes only the requested file', async () => {
     const projects = createProjectOperations({
       operations: scheduler.operations,
