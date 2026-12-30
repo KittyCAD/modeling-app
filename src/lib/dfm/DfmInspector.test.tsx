@@ -54,7 +54,7 @@ it('does not pick a solid from an ambiguous scene', async () => {
   )
 })
 
-it('discards a pending report when the editor changes', async () => {
+it('discards a pending report when the rendered model becomes stale', async () => {
   const view = modelingTestContext()
   const pending = Promise.withResolvers<unknown>()
   const send = vi
@@ -100,4 +100,22 @@ it('stops querying the scene when the pane closes', async () => {
   pane.unmount()
   await act(async () => pending.resolve(list('part')))
   expect(send).toHaveBeenCalledTimes(1)
+})
+
+it('distinguishes an empty report from a failed query', async () => {
+  const send = vi
+    .fn()
+    .mockResolvedValueOnce(list('block'))
+    .mockResolvedValueOnce(solid)
+    .mockResolvedValueOnce(
+      reply('feature_report', {
+        report_json: { faces: [], features: { holes: {} } },
+      })
+    )
+    .mockResolvedValueOnce({
+      success: false,
+      errors: [{ message: 'Disconnected' }],
+    })
+  expect(await reviewModel(send)).toMatchObject({ blind: 0, through: 0 })
+  expect(await reviewModel(send)).toEqual(new Error('Disconnected'))
 })

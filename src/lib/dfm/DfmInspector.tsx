@@ -1,10 +1,10 @@
 import type { ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
-import styles from '@src/lib/dfm/DfmInspector.module.css'
 import { type ReviewTarget, reviewModel } from '@src/lib/dfm/featureReport'
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
+import styles from './DfmInspector.module.css'
 
 type Review = {
   target: ReviewTarget
