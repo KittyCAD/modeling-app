@@ -21,6 +21,7 @@ import type {
   MlCopilotServerMessage,
 } from '@kittycad/lib'
 import { encode as msgpackEncode } from '@msgpack/msgpack'
+import isEqual from 'react-fast-compare'
 import {
   createReasoningModes,
   type MlCopilotModeId,
@@ -1071,6 +1072,50 @@ type LiveMessage = Extract<
 
 type ZookeeperConnectionSetupResult = Partial<ZookeeperManagerContext> & {
   liveMessages?: LiveMessage[]
+}
+
+// A replay can end with the same sequence of edits that starts the live
+// stream. Keep the live occurrences so each one goes through the writer.
+// Matching a single edit anywhere in the turn would lose a legitimate undo.
+function joinLiveEdits(exchanges: Exchange[], messages: LiveMessage[]) {
+  const last = exchanges.at(-1)
+  if (
+    !messages.length ||
+    !last?.request ||
+    last.responses.some(isResponseComplete)
+  )
+    return exchanges
+  const isEdit = (response: MlCopilotServerMessage) =>
+    'tool_output' in response &&
+    isSuccessfulKclEdit(response.tool_output.result)
+  const edits: MlCopilotServerMessage[] = []
+  for (const message of messages) {
+    if (!('response' in message) || isResponseComplete(message.response)) break
+    if (isEdit(message.response)) edits.push(message.response)
+  }
+  if (!edits.length) return exchanges
+  const history = last.responses.filter(isEdit)
+  const count = editOverlap(history, edits)
+  if (!count) return exchanges
+  const repeated = new Set(history.slice(-count))
+  return [
+    ...exchanges.slice(0, -1),
+    {
+      ...last,
+      responses: last.responses.filter((response) => !repeated.has(response)),
+    },
+  ]
+}
+
+export function editOverlap(
+  earlier: MlCopilotServerMessage[],
+  later: MlCopilotServerMessage[]
+) {
+  for (let count = Math.min(earlier.length, later.length); count > 0; count--) {
+    if (!isEqual(earlier.at(-count), later[0])) continue
+    if (isEqual(earlier.slice(-count), later.slice(0, count))) return count
+  }
+  return 0
 }
 
 const fetchAttachmentTransition = {
@@ -2130,7 +2175,10 @@ export const zookeeperManagerMachine = setup({
                 lastMessageType: undefined,
                 cachedSetup: undefined,
                 conversation: {
-                  exchanges: maybeReplayedExchanges,
+                  exchanges: joinLiveEdits(
+                    maybeReplayedExchanges,
+                    liveMessages
+                  ),
                 },
                 conversationId: response.conversation_id.conversation_id,
                 cloudProjectSave:
@@ -2648,10 +2696,13 @@ export const zookeeperManagerMachine = setup({
           return
         enqueue.cancel('replay-page-timeout')
         try {
-          const exchanges = prependReplayMessages(
+          const history = prependReplayMessages(
             context.conversation.exchanges,
             event.page.messages
           )
+          const exchanges = context.waitingForPrompt
+            ? joinLiveEdits(history, context.waitingForPrompt)
+            : history
           enqueue.assign({
             conversation: {
               ...context.conversation,

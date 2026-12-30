@@ -49,6 +49,7 @@ import {
   type MlCopilotModeId,
   stopZookeeperManagerActor,
   type ZookeeperManagerActor,
+  ZOOKEEPER_REPLAY_PAGE_TIMEOUT_MS,
   ZookeeperManagerStates,
   ZookeeperManagerTransitions,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
@@ -437,6 +438,7 @@ class SessionController implements ZookeeperSessionController {
   private readonly persistenceOperations = new Set<Promise<void>>()
   private reconnectAfterLookup = false
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
+  private editRecoveryTimer?: ReturnType<typeof setTimeout>
   private autoResumeAttemptsForTurn = 0
   private readonly resumePageCursors = new Set<string>()
   private replayFetchQueued = false
@@ -787,15 +789,16 @@ class SessionController implements ZookeeperSessionController {
   private async performRebind(
     kclManager: ModelingEditor | undefined
   ): Promise<void> {
-    if (this.actor.getSnapshot().context.awaitingResponse) {
-      await waitFor(
-        this.actor,
-        (snapshot) => !snapshot.context.awaitingResponse,
-        {
-          signal: this.lifetime.signal,
-          timeout: Infinity,
-        }
-      ).catch((error: unknown) => {
+    // The current processor owns any live edits still awaiting history.
+    // Returning to the editor must not replace it before those edits queue.
+    const canRebind = (snapshot: ZookeeperSnapshot) =>
+      !snapshot.context.awaitingResponse &&
+      !this.legacyFileRequestProcessor.awaitingEditHistory
+    if (!canRebind(this.actor.getSnapshot())) {
+      await waitFor(this.actor, canRebind, {
+        signal: this.lifetime.signal,
+        timeout: Infinity,
+      }).catch((error: unknown) => {
         if (this.active) return Promise.reject(error)
       })
     }
@@ -1415,6 +1418,7 @@ class SessionController implements ZookeeperSessionController {
     this.clearOperationGeneration += 1
     this.continueCheckGeneration += 1
     this.clearReconnectTimer()
+    clearTimeout(this.editRecoveryTimer)
     this.clearSubscription?.unsubscribe()
     this.actorSubscription?.unsubscribe()
     this.stopProjectEffect?.()
@@ -1677,6 +1681,7 @@ class SessionController implements ZookeeperSessionController {
   private writesSettledAt(revision: number) {
     return (
       !this.legacyFileRequestProcessor.hasPendingRequests &&
+      !this.legacyFileRequestProcessor.awaitingEditHistory &&
       this.projectWriteRevision === revision
     )
   }
@@ -2044,6 +2049,28 @@ class SessionController implements ZookeeperSessionController {
       this.legacyFileRequestProcessor.hasPendingRequests ||
       this.legacyFileRequestProcessor.awaitingEditHistory ||
       (!!snapshot.context.waitingForPrompt && !snapshot.context.setupFailed)
+
+    // History can end midway through a batch of edits. Allow the remaining
+    // frames to arrive live, then offer Reconnect if the stream stalls.
+    if (
+      !this.legacyFileRequestProcessor.awaitingEditHistory ||
+      !snapshot.context.ws ||
+      snapshot.context.abruptlyClosed ||
+      snapshot.context.replayPageRequestId ||
+      snapshot.context.replayPageError
+    ) {
+      clearTimeout(this.editRecoveryTimer)
+      this.editRecoveryTimer = undefined
+    } else if (this.editRecoveryTimer === undefined) {
+      this.editRecoveryTimer = setTimeout(() => {
+        this.showManualConnectSignal.value = true
+        this.actor.send({
+          type: ZookeeperManagerTransitions.AbruptClose,
+          closeReason:
+            'Timed out waiting for edits. Reconnect to finish saving them.',
+        })
+      }, ZOOKEEPER_REPLAY_PAGE_TIMEOUT_MS)
+    }
   }
 
   private handleSnapshot(snapshot: ZookeeperSnapshot) {
@@ -2423,13 +2450,12 @@ class SessionController implements ZookeeperSessionController {
     const waitingForEdit =
       !!snapshot.context.waitingForPrompt ||
       this.legacyFileRequestProcessor.awaitingEditHistory
+    const needsPage =
+      !exchanges.at(-1)?.request ||
+      this.legacyFileRequestProcessor.needsOlderEditPage
     // A failed history read says nothing about whether the original turn
     // finished. Preserve its identity for both Retry and Reconnect.
-    if (
-      (interrupted || waitingForEdit) &&
-      !exchanges.at(-1)?.request &&
-      replayPageError
-    ) {
+    if ((interrupted || waitingForEdit) && needsPage && replayPageError) {
       if (previous && !previous.paused)
         this.autoResumeAfterDisconnect.value = {
           ...previous,
@@ -2443,7 +2469,7 @@ class SessionController implements ZookeeperSessionController {
       (!previous ||
         previous.conversationId === snapshot.context.conversationId) &&
       (interrupted || !exchanges.length || waitingForEdit) &&
-      !exchanges.at(-1)?.request &&
+      needsPage &&
       replayNextCursor &&
       !replayPageError &&
       snapshot.context.ws?.readyState === WebSocket.OPEN
@@ -2468,6 +2494,7 @@ class SessionController implements ZookeeperSessionController {
         return
       }
     }
+    if (waitingForEdit) return
     if (interrupted && previous && this.userStoppedTurn) {
       this.autoResumeAfterDisconnect.value = undefined
       return
@@ -2641,6 +2668,7 @@ class SessionController implements ZookeeperSessionController {
     return (
       !this.rebindInFlight &&
       !this.legacyFileRequestProcessor.hasPendingRequests &&
+      !this.legacyFileRequestProcessor.awaitingEditHistory &&
       snapshot.matches({
         [ZookeeperManagerStates.Ready]: {
           [ZookeeperManagerStates.Request]: S.Await,

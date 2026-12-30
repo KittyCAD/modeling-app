@@ -13,6 +13,7 @@ import fsZds from '@src/lib/fs-zds'
 import type { FileEntry, Project } from '@src/lib/project'
 import type { ZookeeperEditPatchHistory } from '@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory'
 import {
+  editOverlap,
   isResponseComplete,
   type ZookeeperManagerActor,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
@@ -58,6 +59,12 @@ export type ZookeeperNewFileRequest = {
 
 type ZookeeperSnapshot = ReturnType<ZookeeperManagerActor['getSnapshot']>
 
+type InterruptedTurn = {
+  requestId?: string
+  projectId?: string
+  edits: MlCopilotServerMessage[]
+}
+
 type QueuedZookeeperFileRequest = {
   request: ZookeeperNewFileRequest
   run: () => Promise<void>
@@ -70,9 +77,14 @@ export class ZookeeperFileRequestProcessor {
   // recovered. Replaying a conversation alone must never change files.
   private interrupted?: {
     conversationId: string
-    edits: MlCopilotServerMessage[]
+    turns: InterruptedTurn[]
+    needsOlderPage: boolean
   }
   private readonly recoveredEdits = new WeakSet<MlCopilotServerMessage>()
+
+  get needsOlderEditPage() {
+    return !!this.interrupted?.needsOlderPage
+  }
 
   get awaitingEditHistory() {
     return !!this.interrupted
@@ -132,27 +144,48 @@ export class ZookeeperFileRequestProcessor {
         ? conversation?.exchanges.at(-1)?.responses.at(-1)
         : undefined
     this.lastMessageId = lastMessageId
-    for (const response of this.recoverInterruptedEdits(snapshot)) {
-      this.recoveredEdits.add(response)
-      this.applyEdit(snapshot, response)
-    }
-    if (!live) return
-    // Setup can deliver the same edit in history and again live. Only
-    // compare against edits we recovered in this particular exchange.
-    const responses = conversation?.exchanges.at(-1)?.responses
-    if (
-      responses?.some(
-        (response) =>
-          this.recoveredEdits.has(response) && isEqual(response, live)
-      )
-    )
-      return
-    this.applyEdit(snapshot, live)
+    this.recoverInterruptedEdits(snapshot)
+    if (live && !this.recoveredEdits.has(live)) this.applyEdit(snapshot, live)
   }
 
-  private recoverInterruptedEdits(
-    snapshot: ZookeeperSnapshot
-  ): MlCopilotServerMessage[] {
+  private rememberInterruptedEdits(
+    conversationId: string,
+    messages: NonNullable<ZookeeperSnapshot['context']['waitingForPrompt']>
+  ) {
+    // Each user frame starts a separate exchange, potentially for a different
+    // project. Only the first prompt can be missing from the live buffer.
+    const turns: InterruptedTurn[] = []
+    let turn: InterruptedTurn = { edits: [] }
+    for (const frame of messages) {
+      if ('request' in frame) {
+        turn = {
+          requestId: frame.request.correlation_id,
+          projectId: frame.request.project_id,
+          edits: [],
+        }
+      } else if (
+        'tool_output' in frame.response &&
+        isSuccessfulKclEdit(frame.response.tool_output.result)
+      ) {
+        if (!turn.edits.length) turns.push(turn)
+        turn.edits.push(frame.response)
+      }
+    }
+    if (!turns.length) return
+    const pending = this.interrupted?.turns ?? []
+    for (const next of turns) {
+      const previous = next.requestId
+        ? pending.find((item) => item.requestId === next.requestId)
+        : pending.at(-1)
+      if (previous) {
+        const overlap = editOverlap(previous.edits, next.edits)
+        previous.edits.push(...next.edits.slice(overlap))
+      } else pending.push(next)
+    }
+    this.interrupted = { conversationId, turns: pending, needsOlderPage: false }
+  }
+
+  private recoverInterruptedEdits(snapshot: ZookeeperSnapshot) {
     const {
       conversationId,
       waitingForPrompt,
@@ -168,62 +201,69 @@ export class ZookeeperFileRequestProcessor {
       if (this.interrupted && accessDeniedCode)
         toast.error('Access denied. The interrupted edits could not be saved.')
       this.interrupted = undefined
-      return []
+      return
     }
     if (this.interrupted?.conversationId !== conversationId)
       this.interrupted = undefined
-    if (abruptlyClosed && waitingForPrompt && this.localProject()) {
-      // Another drop can interrupt recovery after only a suffix of the
-      // original edits was delivered again. Keep the original order.
-      const edits = this.interrupted?.edits ?? []
-      for (const message of waitingForPrompt) {
-        if (
-          'response' in message &&
-          'tool_output' in message.response &&
-          isSuccessfulKclEdit(message.response.tool_output.result) &&
-          !edits.some((edit) => isEqual(edit, message.response))
-        )
-          edits.push(message.response)
-      }
-      if (edits.length) this.interrupted = { conversationId, edits }
-    }
-    if (!this.interrupted || abruptlyClosed || !conversation) return []
-    const last = conversation.exchanges.at(-1)
-    if (!last?.request && (replayNextCursor || replayPageError)) return []
+    if (abruptlyClosed && waitingForPrompt && this.localProject())
+      this.rememberInterruptedEdits(conversationId, waitingForPrompt)
+    if (!this.interrupted || abruptlyClosed || !conversation) return
 
-    // Another client may have advanced the conversation. Verify the edits
-    // in order on the same turn before trusting the replayed project ID.
-    const { edits } = this.interrupted
-    const confirmed: MlCopilotServerMessage[] = []
-    if (last?.request) {
-      for (const response of last.responses) {
-        if (isEqual(response, edits[confirmed.length])) confirmed.push(response)
-        if (confirmed.length === edits.length) break
+    const { turns } = this.interrupted
+    const { exchanges } = conversation
+    this.interrupted.needsOlderPage = false
+    while (turns.length) {
+      const { requestId, projectId, edits } = turns[0]
+      const index = exchanges.findLastIndex(({ request, responses }) =>
+        requestId
+          ? request?.type === 'user' && request.correlation_id === requestId
+          : responses.some((response) => isEqual(response, edits[0]))
+      )
+      const exchange = exchanges[index]
+      if (!exchange?.request && (replayNextCursor || replayPageError)) {
+        this.interrupted.needsOlderPage = true
+        return
       }
-      // The replay may confirm a prefix and live frames supply the rest.
-      // Consume only the verified prefix, exactly once, in delivery order.
-      edits.splice(0, confirmed.length)
-      if (edits.length && !last.responses.some(isResponseComplete))
-        return confirmed
+      if (!exchange?.request) {
+        const latest = exchanges.at(-1)
+        if (latest?.request && !latest.responses.some(isResponseComplete))
+          return
+        break
+      }
+
+      // Never match a later occurrence against an already submitted edit.
+      // A suffix can still arrive live after a partially confirmed history.
+      const offset = exchange.responses.findLastIndex((response) =>
+        this.recoveredEdits.has(response)
+      )
+      for (const response of exchange.responses.slice(offset + 1)) {
+        if (!isEqual(response, edits[0])) continue
+        this.recoveredEdits.add(response)
+        this.applyEdit(snapshot, response, index, projectId)
+        edits.shift()
+        if (!edits.length) break
+      }
+      if (edits.length) {
+        if (!exchange.responses.some(isResponseComplete)) return
+        break
+      }
+      turns.shift()
     }
     this.interrupted = undefined
-    if (edits.length) {
+    if (turns.length)
       toast.error(
         'Could not verify the interrupted edits. Check your project before continuing.'
       )
-    }
-    return confirmed
   }
 
   private applyEdit(
     snapshot: ZookeeperSnapshot,
-    lastResponse: MlCopilotServerMessage
+    lastResponse: MlCopilotServerMessage,
+    exchangeId = (snapshot.context.conversation?.exchanges.length ?? 0) - 1,
+    liveProjectId?: string
   ) {
-    const exchanges = snapshot.context.conversation?.exchanges ?? []
-    const lastExchange = exchanges.at(-1)
-    if (!lastExchange) {
-      return
-    }
+    const exchange = snapshot.context.conversation?.exchanges[exchangeId]
+    if (!exchange) return
     if (!('tool_output' in lastResponse)) {
       return
     }
@@ -233,9 +273,10 @@ export class ZookeeperFileRequestProcessor {
     // A peer can send edits before the first local prompt or during replay.
     // A retained project name alone cannot authorize a different project's edit.
     const projectId =
-      lastExchange.request?.type === 'user'
-        ? lastExchange.request.project_id
+      exchange.request?.type === 'user'
+        ? exchange.request.project_id
         : undefined
+    if (liveProjectId && liveProjectId !== zookeeperProjectId(project)) return
     if (projectId !== undefined && projectId !== zookeeperProjectId(project))
       return
     const projectName = projectId
@@ -243,8 +284,8 @@ export class ZookeeperFileRequestProcessor {
       : snapshot.context.projectNameCurrentlyOpened
     if (!projectName) return
     const requestId =
-      lastExchange.request?.type === 'user' && !lastExchange.migrationRequestId
-        ? lastExchange.request.correlation_id
+      exchange.request?.type === 'user' && !exchange.migrationRequestId
+        ? exchange.request.correlation_id
         : undefined
     const reveal = requestId
       ? this.deps.prepareModelReveal?.(requestId)
@@ -264,7 +305,7 @@ export class ZookeeperFileRequestProcessor {
         toolOutput: result,
         projectNameCurrentlyOpened: projectName,
         fileFocusedOnInEditor: snapshot.context.fileFocusedOnInEditor,
-        exchangeId: exchanges.length - 1,
+        exchangeId,
         reveal,
       },
       () => this.deps.onEditApplied(lastResponse)

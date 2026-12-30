@@ -74,6 +74,7 @@ const workerMocks = vi.hoisted(() => ({
   processors: [] as Array<{
     inputs: FileProcessorInputs
     hasPendingRequests: boolean
+    awaitingEditHistory: boolean
     fileWriteProgress: Signal<BulkFileWriteProgress | undefined>
     onQueueIdle: () => void
     dispose: ReturnType<typeof vi.fn>
@@ -116,6 +117,7 @@ vi.mock(
   () => ({
     ZookeeperFileRequestProcessor: class MockZookeeperFileRequestProcessor {
       hasPendingRequests = false
+      awaitingEditHistory = false
       readonly fileWriteProgress = signal<BulkFileWriteProgress | undefined>(
         undefined
       )
@@ -145,6 +147,7 @@ import {
   type LegacyZookeeperSessionControllerDependencies,
 } from '@src/lib/zookeeper/registry/controller'
 import {
+  ZOOKEEPER_REPLAY_PAGE_TIMEOUT_MS,
   ZOOKEEPER_RESUME_SUPERSEDED_CLOSE_CODE,
   zookeeperManagerMachine,
   ZookeeperManagerStates,
@@ -2847,6 +2850,8 @@ conversation_ids = ["${id}"]
       'write pending during collection',
       'write finished during collection',
       'write pending while encoding',
+      'write pending history while encoding',
+      'missing edit history timeout',
       'write finished while encoding',
     ].map((resume) => ({
       resume,
@@ -3360,6 +3365,24 @@ conversation_ids = ["${id}"]
         )
         expect(controller.isResumingInterruptedTurn.peek()).toBe(true)
         expect(dispose).not.toHaveBeenCalled()
+        if (resume === 'missing edit history timeout') {
+          const processor = workerMocks.processors.at(-1)
+          assert.isDefined(processor)
+          processor.awaitingEditHistory = true
+          vi.useFakeTimers()
+          try {
+            socket = await connect(true)
+            await vi.advanceTimersByTimeAsync(ZOOKEEPER_REPLAY_PAGE_TIMEOUT_MS)
+            expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+            expect(controller.hasPendingWork.peek()).toBe(true)
+            expect(controller.showManualConnect.peek()).toBe(true)
+            expect(actor.getSnapshot().context.abruptlyClosed).toBe(true)
+          } finally {
+            vi.useRealTimers()
+          }
+          processor.awaitingEditHistory = false
+          controller.reconnect()
+        }
         socket = await connect(true)
         expect(capturePromptOrigin).not.toHaveBeenCalled()
         if (resume.startsWith('paged setup live prompt')) {
@@ -3667,11 +3690,13 @@ conversation_ids = ["${id}"]
       if (resume.startsWith('write ')) {
         const processor = workerMocks.processors.at(-1)
         assert.isDefined(processor)
-        processor.hasPendingRequests = true
+        processor.awaitingEditHistory = resume.includes('history')
+        processor.hasPendingRequests = !processor.awaitingEditHistory
         socket.receive({ reasoning: { type: 'text', content: 'Writing' } })
         const finishWrite = () => {
           base.readFile.mockResolvedValue(new TextEncoder().encode('width = 6'))
           processor.hasPendingRequests = false
+          processor.awaitingEditHistory = false
           processor.onQueueIdle()
         }
         const pending = resume.startsWith('write pending')

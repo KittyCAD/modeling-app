@@ -49,7 +49,7 @@ it.each([
   exerciseEdit
 )
 
-it.each([
+const recoveryCases = [
   'buffered live mismatch',
   'buffered replay mismatch',
   'buffered fresh live',
@@ -69,10 +69,24 @@ it.each([
   'buffered paged reconnect three redelivery',
   'buffered paged reconnect overlapping redelivery',
   'buffered paged reconnect overlapping three redelivery',
+  'buffered paged reconnect overlapping progress three redelivery',
   'buffered paged reconnect setup failure',
   'buffered paged earlier write timeout',
   'buffered paged earlier write load failure',
-] as const)('checks the project of edits received during %s', exerciseEdit)
+  'buffered paged reconnect repeated replay',
+  'buffered paged reconnect repeated live',
+  'buffered paged reconnect two prompts',
+  'buffered paged reconnect two prompts separate pages',
+  'buffered paged reconnect editor rebind',
+  'buffered paged reconnect two prompts first foreign',
+  'buffered paged reconnect two prompts second foreign',
+  'buffered paged reconnect delayed edit',
+] as const
+
+it.each(recoveryCases)(
+  'checks the project of edits received during %s',
+  exerciseEdit
+)
 
 it('shows edits and sends the saved KCL when Modeling opens mid-response', () =>
   exerciseEdit('opening'))
@@ -106,28 +120,7 @@ async function exerciseEdit(
     | 'buffered edits'
     | 'buffered edits and completion'
     | 'buffered original completion'
-    | 'buffered live mismatch'
-    | 'buffered replay mismatch'
-    | 'buffered fresh live'
-    | 'buffered fresh replay'
-    | 'buffered fresh paged'
-    | 'buffered paged mismatch'
-    | 'buffered paged cancel'
-    | 'buffered paged after setup'
-    | 'buffered paged timeout'
-    | 'buffered paged load failure'
-    | 'buffered paged reconnect'
-    | 'buffered paged reconnect mismatch'
-    | 'buffered paged reconnect redelivery'
-    | 'buffered paged reconnect unrelated'
-    | 'buffered paged reconnect twice'
-    | 'buffered paged reconnect repeated cursor'
-    | 'buffered paged reconnect three redelivery'
-    | 'buffered paged reconnect overlapping redelivery'
-    | 'buffered paged reconnect overlapping three redelivery'
-    | 'buffered paged reconnect setup failure'
-    | 'buffered paged earlier write timeout'
-    | 'buffered paged earlier write load failure'
+    | (typeof recoveryCases)[number]
     | 'opening'
     | 'source'
     | 'typing'
@@ -143,6 +136,13 @@ async function exerciseEdit(
   const unrelated = scenario.endsWith('unrelated')
   const paged = scenario.includes('paged')
   const earlierWrite = scenario.includes('earlier write')
+  const repeat =
+    scenario.endsWith('repeated replay') || scenario.endsWith('repeated live')
+  const twoPrompts = scenario.includes('two prompts')
+  const firstForeign = scenario.endsWith('first foreign')
+  const secondForeign = scenario.endsWith('second foreign')
+  const separate = scenario.endsWith('separate pages')
+  const delayed = scenario.endsWith('delayed edit')
   const three = scenario.includes('three redelivery')
   const conversationId = '12902000-0000-4000-8000-000000000092'
   const background =
@@ -336,11 +336,13 @@ async function exerciseEdit(
       .toContain(JSON.stringify({ type: 'list_modes' }))
     const sentPrompts: Array<{ text: string; mainFile: string }> = []
     let cloudRequest: unknown
+    let originalId: string | undefined
     vi.spyOn(socket, 'send').mockImplementation(
       (payload: string | Uint8Array) => {
         if (typeof payload === 'string') return
         const request = decode(payload)
         if (!isMlCopilotUserRequest(request)) return
+        originalId = request.correlation_id
         if (cloud) cloudRequest = request
         sentPrompts.push({
           text: request.content,
@@ -401,6 +403,7 @@ async function exerciseEdit(
     ) => target.receive(edit(before, after, file))
     if (buffered) {
       let peer = socket
+      let rebound: Promise<void> | undefined
       if (earlierWrite) {
         receiveEdit(initialCode, typed, socket, cover.name)
         await vi.waitUntil(() => startedEarlierWrite)
@@ -417,13 +420,21 @@ async function exerciseEdit(
       const request = {
         type: 'user',
         content: 'Update both files',
-        correlation_id: 'peer-turn',
-        project_id: mismatch
-          ? 'local:other'
-          : fresh || paged
-            ? 'local:' + path
-            : undefined,
+        correlation_id: delayed ? originalId : 'peer-turn',
+        project_id:
+          mismatch || firstForeign
+            ? 'local:other'
+            : fresh || paged
+              ? 'local:' + path
+              : undefined,
       }
+      const secondRequest = {
+        ...request,
+        content: 'Now update the part',
+        correlation_id: 'second-turn',
+        project_id: secondForeign ? 'local:other' : 'local:' + path,
+      }
+      const end = { end_of_stream: { whole_response: 'Updated.' } }
       if (paged) {
         peer.receive({
           replay_page: {
@@ -451,12 +462,17 @@ async function exerciseEdit(
         )
       }
       receiveEdit(initialCode, savedCode, peer)
-      receiveEdit(initialCode, typed, peer, part.name)
+      if (twoPrompts) {
+        peer.receive(end)
+        peer.receive(secondRequest)
+      }
+      receiveEdit(initialCode, typed, peer, repeat ? mainFile.name : part.name)
+      if (repeat && scenario.endsWith('replay'))
+        receiveEdit(initialCode, savedCode, peer)
       if (three) receiveEdit(initialCode, savedCode, peer, cover.name)
-      const end = { end_of_stream: { whole_response: 'Updated both files.' } }
       const completed =
         scenario.endsWith('completion') || mismatch || fresh || paged
-      if (completed) peer.receive(end)
+      if (completed && !delayed) peer.receive(end)
       if (!scenario.endsWith('after setup')) finishSetup()
       await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
       if (!completed) peer.receive(end)
@@ -511,6 +527,10 @@ async function exerciseEdit(
           const recover = async (attempt: number, redelivery: boolean) => {
             peer.closeWithCode(1006)
             expect(controller.hasPendingWork.peek()).toBe(true)
+            if (scenario.endsWith('editor rebind')) {
+              rebound = controller.rebindEditor(kclManager)
+              await Promise.resolve()
+            }
             controller.reconnect()
             if (scenario.endsWith('setup failure')) {
               for (let i = 0; i < NUMBER_OF_ZOOKEEPER_SETUP_ATTEMPTS; i++) {
@@ -540,22 +560,41 @@ async function exerciseEdit(
             await vi.waitUntil(() =>
               peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
             )
-            const records = [edit(initialCode, unrelated ? 'other' : savedCode)]
-            if (!redelivery || scenario.includes('overlapping'))
-              records.push(edit(initialCode, typed, part.name))
+            const records: unknown[] = []
+            if (!separate)
+              records.push(edit(initialCode, unrelated ? 'other' : savedCode))
+            if (twoPrompts) {
+              if (!separate) records.push(end)
+              records.push(secondRequest)
+            }
+            if (!delayed && (!redelivery || scenario.includes('overlapping')))
+              records.push(
+                edit(initialCode, typed, repeat ? mainFile.name : part.name)
+              )
+            if (repeat && scenario.endsWith('replay'))
+              records.push(edit(initialCode, savedCode))
             if (three && scenario.includes('overlapping'))
               records.push(edit(initialCode, savedCode, cover.name))
             peer.receive({
               replay_page: {
                 conversation_id: conversationId,
-                messages: (redelivery ? records : [...records, end]).map(
-                  encodeReplayMessage
-                ),
+                messages: (redelivery ||
+                delayed ||
+                scenario.endsWith('repeated live')
+                  ? records
+                  : [...records, end]
+                ).map(encodeReplayMessage),
                 next_cursor: 'retry-prompt',
               },
             })
+            if (scenario.endsWith('repeated live')) {
+              receiveEdit(initialCode, savedCode, peer)
+              peer.receive(end)
+            }
             if (redelivery) {
               receiveEdit(initialCode, typed, peer, part.name)
+              if (scenario.includes('progress'))
+                peer.receive({ delta: { delta: 'And the cover' } })
               if (three) receiveEdit(initialCode, savedCode, peer, cover.name)
               peer.receive(end)
             }
@@ -596,11 +635,43 @@ async function exerciseEdit(
           replay_page: {
             conversation_id: conversationId,
             request_id,
-            messages: [encodeReplayMessage(request)],
+            messages: (separate
+              ? [request, edit(initialCode, savedCode), end]
+              : [request]
+            ).map(encodeReplayMessage),
           },
         }
         peer.receive(page)
         peer.receive(page)
+      }
+      if (delayed) {
+        await vi.waitUntil(() => writes === 1)
+        await controller.waitForProjectEdits()
+        await vi.waitFor(() =>
+          expect(
+            controller.actor.getSnapshot().context.replayPageRequestId
+          ).toBeUndefined()
+        )
+        expect(
+          controller.actor
+            .getSnapshot()
+            .matches(ZookeeperManagerStates.WaitForContinueCheck)
+        ).toBe(true)
+        expect(controller.hasPendingWork.peek()).toBe(true)
+        receiveEdit(initialCode, typed, peer, part.name)
+        peer.receive(end)
+      }
+      if (firstForeign || secondForeign) {
+        await vi.waitUntil(() => writes === 1)
+        await controller.waitForProjectEdits()
+        expect(writes).toBe(1)
+        expect(await readTextFile(operations, mainFile.path)).toBe(
+          firstForeign ? initialCode : savedCode
+        )
+        expect(await readTextFile(operations, part.path)).toBe(
+          secondForeign ? initialCode : typed
+        )
+        return
       }
       if (mismatch || unrelated) {
         await controller.waitForProjectEdits()
@@ -615,13 +686,16 @@ async function exerciseEdit(
       expect(controller.hasPendingWork.peek()).toBe(true)
       finishWrites.resolve(undefined)
       await controller.waitForProjectEdits()
+      await rebound
       await vi.waitUntil(() =>
         controller.actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
       )
-      expect(await readTextFile(operations, part.path)).toBe(typed)
+      if (repeat)
+        expect(await readTextFile(operations, mainFile.path)).toBe(savedCode)
+      else expect(await readTextFile(operations, part.path)).toBe(typed)
       if (three)
         expect(await readTextFile(operations, cover.path)).toBe(savedCode)
-      expect(writes).toBe(three ? 3 : 2)
+      expect(writes).toBe(three || repeat ? 3 : 2)
       expect(controller.hasPendingWork.peek()).toBe(false)
       expect(peer.sentPayloads).not.toContain(
         JSON.stringify({ type: 'system', command: 'continue' })
