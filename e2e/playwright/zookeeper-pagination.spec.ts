@@ -1,5 +1,4 @@
 import { expect, test as baseTest } from '@e2e/playwright/zoo-test'
-import type { ConversationResultsPage } from '@kittycad/lib'
 import { encode } from '@msgpack/msgpack'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import {
@@ -157,22 +156,6 @@ const test = baseTest.extend<{
       mainFilePath: '',
     }
     const timers = new Set<ReturnType<typeof setTimeout>>()
-    // Restore checks the signed-in user's catalog before opening the replay socket.
-    await page.route('**/ml/conversations?**', (route) =>
-      route.fulfill({
-        json: {
-          items: [
-            {
-              id: conversationId,
-              first_prompt: 'Pagination history',
-              created_at: '2026-01-01T00:00:00Z',
-              updated_at: '2026-01-01T00:00:00Z',
-              user_id: '00000000-0000-4000-8000-000000000003',
-            },
-          ],
-        } satisfies ConversationResultsPage,
-      })
-    )
     const isReplaySocket = (url: URL) =>
       url.pathname === '/ws/ml/copilot' &&
       url.searchParams.get('conversation_id') === conversationId
