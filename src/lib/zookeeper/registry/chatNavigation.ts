@@ -70,14 +70,17 @@ export function chatDestination(
     { scope: 'project', project },
     home ? 'home.preview' : 'modeling'
   )
-  const matching = tabs.items.peek().filter((tab) => {
+  const candidates = tabs.items.peek().filter((tab) => {
     if (
       tab.scope === 'global' ||
       tab.opening.project.peek().version ||
       !matchesChatProject(tab.opening.project.peek(), project)
     )
       return false
-    if (home) return isHomePreview(tab)
+    return home === isHomePreview(tab)
+  })
+  const matching = candidates.filter((tab) => {
+    if (home) return true
     const workspace = workspaceIdForTab(tab)
     return (
       workspace === 'modeling' ||
@@ -87,7 +90,7 @@ export function chatDestination(
   })
   // Workspace commands for a running reply belong to the tab that sent it.
   const target =
-    matching.find((tab) => tab.id === options?.originTabId) ??
+    candidates.find((tab) => tab.id === options?.originTabId) ??
     matching.find((tab) => tab.id === tabs.activeId.peek()) ??
     matching.find((tab) => workspaceIdForTab(tab) === 'modeling') ??
     matching[0]
@@ -95,6 +98,16 @@ export function chatDestination(
     // Keep the selected file. A project-only view still needs to discover
     // an entrypoint to send a follow-up.
     if (!target.file) return { href, state: workspaceTabHistory(target.id) }
+    // The sending tab can switch to Interface or Manufacture while away.
+    // Return to Design in that tab without losing its selected file.
+    if (!matching.includes(target))
+      return {
+        href: projectWorkspaceHref(
+          { scope: 'project', project, file: target.file },
+          'design'
+        ),
+        state: { ...workspaceTabHistory(target.id), resumeTabFile: true },
+      }
     return { href: target.href, state: historyForTab(target) }
   }
   // Design changes the workspace of an existing project tab even when its

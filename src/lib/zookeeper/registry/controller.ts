@@ -1815,11 +1815,12 @@ class SessionController implements ZookeeperSessionController {
       this.autoResumeAfterDisconnect.value = false
     } else if (
       snapshot.context.abruptlyClosed &&
-      this.promptRunning.peek() &&
       !this.userStoppedTurn &&
-      (this.autoResumeAttemptsForTurn === 0 ||
-        (this.autoResumeAttemptsForTurn < MAX_AUTO_RESUMES_PER_TURN &&
-          snapshot.context.canRetryResume)) &&
+      (this.promptRunning.peek() ||
+        this.isResumingInterruptedTurnSignal.peek()) &&
+      this.autoResumeAttemptsForTurn < MAX_AUTO_RESUMES_PER_TURN &&
+      ((this.promptRunning.peek() && this.autoResumeAttemptsForTurn === 0) ||
+        snapshot.context.canRetryResume) &&
       hasBeenInterruptedOnLast(snapshot.context.conversation?.exchanges ?? [])
     ) {
       this.autoResumeAfterDisconnect.value = true

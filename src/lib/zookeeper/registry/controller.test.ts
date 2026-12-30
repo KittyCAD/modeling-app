@@ -2541,6 +2541,17 @@ conversation_ids = ["${id}"]
     { resume: 'automatic', dirty: true, saving: false, expected: 'width = 6' },
     { resume: 'automatic', dirty: false, saving: true, expected: '' },
     { resume: 'automatic', dirty: false, saving: false, expected: 'width = 2' },
+    ...[
+      'disconnect during collection',
+      'disconnect while encoding',
+      'superseded during collection',
+      'too large during collection',
+    ].map((resume) => ({
+      resume,
+      dirty: true,
+      saving: false,
+      expected: 'width = 6',
+    })),
     {
       resume: 'replacement',
       dirty: false,
@@ -2788,6 +2799,35 @@ conversation_ids = ["${id}"]
           .mockReturnValue(bytes.promise)
         files.resolve([{ type: 'other', relPath: file.name, data }])
         await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
+      }
+      if (
+        resume.startsWith('disconnect') ||
+        resume.endsWith('during collection')
+      ) {
+        const code = resume.startsWith('superseded')
+          ? ZOOKEEPER_RESUME_SUPERSEDED_CLOSE_CODE
+          : resume.startsWith('too large')
+            ? 1009
+            : 1006
+        const interrupted = socket
+        interrupted.closeWithCode(code)
+        await flushPromises()
+        if (code !== 1006) {
+          files.resolve([])
+          await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce())
+          expect(controller.hasPendingWork.peek()).toBe(false)
+          return
+        }
+        expect(controller.hasPendingWork.peek()).toBe(true)
+        expect(dispose).not.toHaveBeenCalled()
+        controller.reconnect()
+        socket = await connect(true)
+        await vi.waitFor(() =>
+          expect(projectFilesMocks.collect).toHaveBeenCalledTimes(2)
+        )
+        expect(interrupted.sentPayloads).not.toContain(
+          JSON.stringify({ type: 'system', command: 'continue' })
+        )
       }
       const changeFile =
         resume.startsWith('rename') || resume.endsWith('after rename')

@@ -463,6 +463,8 @@ it('blocks leaving from approval through the last verified result chunk', async 
 it.for([
   'before',
   'between',
+  'disconnect during preparation',
+  'cancel during preparation',
   'completed offline',
   'canceled offline',
   'unidentified replay',
@@ -517,12 +519,34 @@ it.for([
       await vi.waitUntil(() =>
         actor.getSnapshot().matches(ZookeeperManagerStates.WaitForContinueCheck)
       )
+      const preparing = Promise.withResolvers<undefined>()
+      const release = Promise.withResolvers<undefined>()
+      if (replay?.endsWith('during preparation')) {
+        const prepare = transport.prepareTurn?.bind(transport)
+        if (!prepare) throw new Error('Missing turn preparation')
+        vi.spyOn(transport, 'prepareTurn').mockImplementationOnce(
+          async (...args) => {
+            const instructions = await prepare(...args)
+            preparing.resolve(undefined)
+            await release.promise
+            return instructions
+          }
+        )
+      }
       actor.send({
         type: ZookeeperManagerStates.ContinueCheck,
         projectName: 'Demo',
         projectId,
         projectFiles: [],
       })
+      if (replay?.endsWith('during preparation')) {
+        await preparing.promise
+        if (replay === 'cancel during preparation')
+          actor.send({ type: ZookeeperManagerTransitions.Cancel })
+        else ws.closeWithCode(1006)
+        release.resolve(undefined)
+        return ws
+      }
       await vi.waitUntil(() =>
         actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
       )
@@ -556,7 +580,8 @@ it.for([
     await command({ project_id: projectId }, true)
     const file = chunk('velocity.obj', 'ab')
     const first = { ...file, data: btoa('a') }
-    if (when === 'between') await command(first)
+    if (when === 'between' || when.endsWith('during preparation'))
+      await command(first)
     expect(transport.savingResults?.peek()).toBe(true)
     socket.closeWithCode(1006)
     expect(actor.getSnapshot().context.abruptlyClosed).toBe(true)
@@ -568,6 +593,14 @@ it.for([
       return
     }
     socket = await resume(when)
+    if (when === 'cancel during preparation') {
+      expect(transport.savingResults?.peek()).toBe(false)
+      return
+    }
+    if (when === 'disconnect during preparation') {
+      expect(transport.savingResults?.peek()).toBe(true)
+      socket = await resume()
+    }
     if (when === 'completed offline' || when === 'unidentified replay') {
       expect(transport.savingResults?.peek()).toBe(false)
       return

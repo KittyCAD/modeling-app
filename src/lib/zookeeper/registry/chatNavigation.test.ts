@@ -136,7 +136,7 @@ it.each(['project', 'code', 'modeling', 'interface', 'manufacture'])(
   }
 )
 
-it.each(['modeling', 'code'])(
+it.each(['modeling', 'code', 'interface', 'manufacture'])(
   'returns to the originating %s tab when two tabs show different files',
   (workspace) => {
     const { tabs, open } = fixture()
@@ -159,7 +159,11 @@ it.each(['modeling', 'code'])(
       }
     )
     expect(destination).toMatchObject({
-      href: '/local/%2Fa?file=part.kcl&workspace=' + workspace,
+      href:
+        '/local/%2Fa?file=part.kcl&workspace=' +
+        (workspace === 'interface' || workspace === 'manufacture'
+          ? 'design'
+          : workspace),
       state: { workspaceTabId: 'independent-tab:part', resumeTabFile: true },
     })
   }

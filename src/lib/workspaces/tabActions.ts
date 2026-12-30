@@ -40,6 +40,14 @@ export function createTabActions(
     try {
       const items = store.items.peek()
       const ids = new Set(targets.map((tab) => tab.id))
+      const cancelVisits = () =>
+        router.cancelPending(({ state, key }) => {
+          const id = workspaceTabId(state, key)
+          return id !== undefined && ids.has(id)
+        })
+      // Selecting the destination while its save is pending would rebind
+      // the tab and invalidate this close.
+      if (!replacement) cancelVisits()
       const retiring = new Set(
         targets.flatMap((tab) => (tab.scope === 'global' ? [] : [tab.opening]))
       )
@@ -146,11 +154,8 @@ export function createTabActions(
         })
         if (!switched || !stillCurrent() || unsaved().length) return
       }
-      // The destination may still be loading while the outgoing tab is active.
-      router.cancelPending(({ state, key }) => {
-        const id = workspaceTabId(state, key)
-        return id !== undefined && ids.has(id)
-      })
+      // Another visit can start during a save or a transition.
+      cancelVisits()
       for (const id of ids) store.close(id)
     } finally {
       closing = false

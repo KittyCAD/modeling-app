@@ -2396,10 +2396,15 @@ export const zookeeperManagerMachine = setup({
         event.projectId &&
         request.project_id === event.projectId
       ) {
-        // End this binding at cancellation time. A late preparation may
-        // finish after the transport has already started another turn.
+        // A second disconnect can abort preparation while a result is
+        // partially saved. Only explicit cancellation ends that transfer.
         const end = () => commands.endTurn?.()
-        args.signal.addEventListener('abort', end, { once: true })
+        const interrupt = () => {
+          if (commands.savingResults?.peek() && commands.detach)
+            commands.detach()
+          else end()
+        }
+        args.signal.addEventListener('abort', interrupt, { once: true })
         try {
           await commands.prepareTurn(
             request.correlation_id,
@@ -2410,7 +2415,7 @@ export const zookeeperManagerMachine = setup({
           if (!args.signal.aborted) end()
           return Promise.reject(error)
         } finally {
-          args.signal.removeEventListener('abort', end)
+          args.signal.removeEventListener('abort', interrupt)
         }
         if (cancelled()) {
           if (!args.signal.aborted) end()
@@ -2855,6 +2860,9 @@ export const zookeeperManagerMachine = setup({
     },
     // Must wait because other systems have the data we need for the check.
     [ZookeeperManagerStates.WaitForContinueCheck]: {
+      // A disconnect before the resume is sent can retry without new tool
+      // progress. ContinueCheck clears this when the send succeeds.
+      entry: assign({ canRetryResume: true }),
       on: {
         ...transitions([
           ZookeeperManagerStates.ContinueCheck,
@@ -2866,7 +2874,10 @@ export const zookeeperManagerMachine = setup({
     },
     [ZookeeperManagerStates.ContinueCheck]: {
       on: {
-        ...transitions([ZookeeperManagerTransitions.ConversationClose]),
+        [ZookeeperManagerTransitions.ConversationClose]: {
+          target: ZookeeperManagerTransitions.ConversationClose,
+          actions: 'endClientTurn',
+        },
         // Exiting aborts the pending encode or command preparation before send.
         [ZookeeperManagerTransitions.Cancel]: {
           target: ZookeeperManagerStates.WaitForContinueCheck,
