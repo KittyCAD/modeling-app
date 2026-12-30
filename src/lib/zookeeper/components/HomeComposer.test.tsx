@@ -107,58 +107,75 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-it('keeps Back to a loading project ahead of an earlier Home submission', async () => {
-  const creation = Promise.withResolvers<unknown>()
-  create.mockReturnValueOnce(creation.promise)
-  const load = Promise.withResolvers<undefined>()
-  const loading = vi.fn(() => load.promise)
-  history.replaceState(null, '', '/home')
-  const boundary = createBrowserBoundary(
-    [{ path: '/home' }, { path: '/local/*', loader: loading }],
-    window,
-    false,
-    signal([]),
-    testAddresses,
-    signal(testLaunches)
-  )
-  const stop = boundary.start(
-    router,
-    () => undefined,
-    () => tabs.beginVisit()
-  )
-  try {
-    loading.mockResolvedValueOnce(undefined)
-    await router.navigate('/local/%2FPlate')
-    const previous = history.state
-    await router.navigate('/home')
-    render(
-      <NavigationView
-        navigation={boundary.navigation}
-        layout={() => <HomeComposer />}
-      />
+it.each(['Back', 'Send'])(
+  'honors the newer %s during a slow Home submission and navigation',
+  async (latest) => {
+    const creation = Promise.withResolvers<unknown>()
+    create.mockReturnValueOnce(creation.promise)
+    const load = Promise.withResolvers<undefined>()
+    const loading = vi.fn(() => load.promise)
+    history.replaceState(null, '', '/home')
+    const boundary = createBrowserBoundary(
+      [{ path: '/home' }, { path: '/local/*', loader: loading }],
+      window,
+      false,
+      signal([]),
+      testAddresses,
+      signal(testLaunches)
     )
-    fireEvent.click(screen.getByText('Send'))
-    await waitFor(() => expect(create).toHaveBeenCalledOnce())
-    window.dispatchEvent(new PopStateEvent('popstate', { state: previous }))
-    expect(loading).toHaveBeenCalledTimes(2)
-    await act(async () => {
-      creation.resolve({
-        path: '/Gear',
-        default_file: '/Gear/main.kcl',
-        address: { type: 'local', path: '/Gear' },
+    const stop = boundary.start(
+      router,
+      () => undefined,
+      () => tabs.beginVisit()
+    )
+    try {
+      loading.mockResolvedValueOnce(undefined)
+      await router.navigate('/local/%2FPlate')
+      const previous = history.state
+      await router.navigate('/home')
+      render(
+        <NavigationView
+          navigation={boundary.navigation}
+          layout={() => <HomeComposer />}
+        />
+      )
+      const goBack = () =>
+        window.dispatchEvent(new PopStateEvent('popstate', { state: previous }))
+      if (latest === 'Send') goBack()
+      fireEvent.click(screen.getByText('Send'))
+      await waitFor(() => expect(create).toHaveBeenCalledOnce())
+      if (latest === 'Back') goBack()
+      expect(loading).toHaveBeenCalledTimes(2)
+      if (latest === 'Send') await act(async () => load.resolve(undefined))
+      await act(async () => {
+        creation.resolve({
+          path: '/Gear',
+          default_file: '/Gear/main.kcl',
+          address: { type: 'local', path: '/Gear' },
+        })
       })
-    })
-    expect(openWithDraft).not.toHaveBeenCalled()
-    await act(async () => load.resolve(undefined))
-    expect(boundary.navigation.presentation.peek()?.entry.pathname).toBe(
-      '/local/%2FPlate'
-    )
-  } finally {
-    load.resolve(undefined)
-    stop()
-    history.replaceState(null, '', '/')
+      if (latest === 'Send') {
+        expect(openWithDraft).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ text: 'Make a gear', projectPath: '/Gear' })
+        )
+        expect(boundary.navigation.presentation.peek()?.entry.pathname).toBe(
+          '/home'
+        )
+        return
+      }
+      expect(openWithDraft).not.toHaveBeenCalled()
+      await act(async () => load.resolve(undefined))
+      expect(boundary.navigation.presentation.peek()?.entry.pathname).toBe(
+        '/local/%2FPlate'
+      )
+    } finally {
+      load.resolve(undefined)
+      stop()
+      history.replaceState(null, '', '/')
+    }
   }
-})
+)
 
 it.each(['project first', 'chat first', 'no switch'])(
   'respects a newer saved chat while creating a Home project (%s)',

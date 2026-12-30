@@ -178,6 +178,7 @@ function HomeComposerContent() {
     const token = app.auth.token.peek()
     // A newer visit can be loading while Home is still the visible route.
     const latest = tabs?.beginVisit()
+    router.cancelPending()
     const isCurrent = () =>
       latest?.() !== false &&
       handoff.homeChat.peek().revision === revision &&
