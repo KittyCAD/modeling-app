@@ -1,15 +1,11 @@
-import { deferOperation } from '@src/lib/commands/operation'
 import { bindViewCommand } from '@src/registry/extensions/commands/bindViewCommand'
+import { deferOperation } from '@src/lib/commands/operation'
 import type { ProjectHistory } from '@src/lib/projectSession/next/history'
-import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
 import type { ModelingResults } from '@src/lib/kcl/execution/results'
 import type { ModelingSource } from '@src/lib/kcl/modeling/source'
-import type { SceneInput } from '@src/lib/kcl/scene/controls'
 import type { ControllerTarget } from '@src/lib/kcl/modeling/interaction'
 import type { ExecuteCode } from '@src/lib/kcl/execution/results'
-import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
 import type { Command } from '@src/lib/commandTypes'
-import { resetCameraPosition } from '@src/lib/resetCameraPosition'
 import {
   projectSearchFocusRequest,
   settingsSearchFocusRequest,
@@ -58,7 +54,6 @@ export function createAppCommands(
   selectAllInModel?: () => void
 ): readonly Command[] {
   const withView = bindViewCommand(getExecutingEditor)
-
   function createAppCommand({
     id,
     displayName,
@@ -91,14 +86,14 @@ export function createAppCommands(
   }
 
   function deleteSelection() {
-    const editor = getExecutingEditor()
-    const state = editor?.controller
-    if (!editor || !state) {
+    const target = getExecutingEditor()
+    const state = target?.controller
+    if (!target || !state) {
       return new Error('No active modeling context')
     }
 
     if (state.sketching.value) {
-      editor.controller?.sketch.peek()?.send({ type: 'delete selected' })
+      state.sketch.peek()?.send({ type: 'delete selected' })
       return
     }
 
@@ -108,48 +103,32 @@ export function createAppCommands(
   }
 
   function resetView() {
-    const editor = getExecutingEditor()
-    if (!editor) {
+    const target = getExecutingEditor()
+    if (!target) {
       return new Error('No active modeling context')
     }
 
-    return resetCameraPosition({
-      sceneInfra: editor.sceneInfra,
-      settingsActor: editor.rustContext.settingsActor,
-    })
+    return target.resetView()
   }
 
   function toggleSnapToGrid() {
-    const editor = getExecutingEditor()
-    const settingsActor = editor?.rustContext.settingsActor
-    if (!settingsActor) {
-      return new Error('No active settings context')
-    }
-
-    settingsActor.send({
-      type: 'set.modeling.snapToGrid',
-      data: {
-        level: 'project',
-        value: !settingsActor.getSnapshot().context.modeling.snapToGrid.current,
-      },
-    })
+    const target = getExecutingEditor()
+    if (!target) return new Error('No active settings context')
+    target.toggleSnapToGrid()
   }
 
   function reexecuteOrToastAutosaveBehavior() {
-    const editor = getExecutingEditor()
-    if (!editor) {
+    const target = getExecutingEditor()
+    if (!target) {
       return new Error('No active editor context')
     }
 
-    const automaticallyRenderEnabled =
-      getAutomaticallyRenderEnabledFromSettings(
-        editor.rustContext.settingsActor.getSnapshot().context
-      )
+    const automaticallyRenderEnabled = target.automaticallyRenderEnabled()
     if (
       !automaticallyRenderEnabled &&
-      editor.hasEditsSinceLastExecutionSignal.value
+      target.hasEditsSinceLastExecutionSignal.value
     ) {
-      return editor.executeCode()
+      return target.executeCode()
     }
 
     toast.success('Your work is auto-saved in real-time.')
@@ -181,12 +160,12 @@ export function createAppCommands(
       displayName: 'Format code',
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
       operation: deferOperation(() => {
-        const editor = getExecutingEditor()
-        return editor?.source
+        const target = getExecutingEditor()
+        return target?.source
           .format()
           .then(() => {
-            if (getExecutingEditor() === editor)
-              editor.source.editorView?.focus()
+            if (getExecutingEditor() === target)
+              target.source.editorView?.focus()
           })
           .catch(reportRejection)
       }),
@@ -264,10 +243,11 @@ export function createAppCommands(
   ]
 }
 
-export type AppCommandTarget = Pick<SceneInput, 'sceneInfra'> &
-  ControllerTarget &
+export type AppCommandTarget = ControllerTarget &
   Pick<ModelingResults, 'hasEditsSinceLastExecutionSignal'> & {
     executeCode: ExecuteCode
     source: Pick<ModelingSource, 'format' | 'undo' | 'redo' | 'editorView'>
-    rustContext: Pick<InteractionInputs['rustContext'], 'settingsActor'>
+    resetView: () => Promise<void>
+    toggleSnapToGrid: () => void
+    automaticallyRenderEnabled: () => boolean
   }

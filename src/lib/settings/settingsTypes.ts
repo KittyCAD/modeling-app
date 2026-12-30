@@ -1,3 +1,6 @@
+import type { CameraSystem } from '@src/lib/cameraControls'
+import type { PaneOpenBehavior } from '@src/lib/layout/types'
+import type { ViewportRendering } from '@src/lib/settings/viewportRendering'
 import type {
   Feature,
   PostEffectType,
@@ -20,6 +23,32 @@ export type RgbaColor = {
   b: number
   a: number
 }
+/** The command definitions are part of SettingsType itself. Keep their
+ * read access explicit so inferring a setting never depends on itself. */
+type CommandSetting<T> = Pick<
+  Setting<T>,
+  'current' | 'user' | 'project' | 'shouldShowCurrentLabel'
+>
+interface SettingsCommandContext {
+  app: {
+    theme: CommandSetting<Themes>
+    shininess: CommandSetting<'flat' | 'subtle' | 'polished'>
+    chatColorScheme: CommandSetting<'blue' | 'green'>
+    streamIdleMode: CommandSetting<number | undefined>
+  }
+  modeling: {
+    defaultUnit: CommandSetting<BaseUnit>
+    viewportRendering: CommandSetting<ViewportRendering>
+    backfaceColor: CommandSetting<string>
+    mouseControls: CommandSetting<CameraSystem>
+    cameraProjection: CommandSetting<CameraProjectionType>
+    cameraOrbit: CommandSetting<CameraOrbitType>
+    gizmoType: CommandSetting<'cube' | 'axis'>
+  }
+  projects: { defaultProjectName: CommandSetting<string> }
+  layout: { paneOpenBehavior: CommandSetting<PaneOpenBehavior> }
+}
+
 export interface SettingsViaQueryString {
   theme: Themes
   highlightEdges: boolean
@@ -127,7 +156,10 @@ export interface SettingProps<T = unknown> {
    * A command argument configuration for the setting.
    * If this is provided, the setting will appear in the command bar.
    */
-  commandConfig?: AtLeast<CommandArgumentConfig<T>, 'inputType'>
+  commandConfig?: AtLeast<
+    CommandArgumentConfig<T, SettingsCommandContext>,
+    'inputType'
+  >
   /**
    * Whether to hide the setting on a certain level.
    * This will be applied in both the settings panel and the command bar.

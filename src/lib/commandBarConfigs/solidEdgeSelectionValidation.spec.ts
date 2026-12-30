@@ -1,11 +1,13 @@
+import type { ModelingDialogContext } from '@src/lib/kcl/modeling/dialogContext'
+import { partialFixture } from '@src/test-setup/partialFixture'
 import { deferOperation } from '@src/lib/commands/operation'
+import { signal } from '@preact/signals-core'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { createActor, createMachine } from 'xstate'
-import { modelingMachineCommandConfig } from '@src/lib/commandBarConfigs/modelingCommandConfig'
+import { modelingCommandConfig } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import type { Command } from '@src/lib/commandTypes'
 import { defaultSelectionFilter } from '@src/lib/selectionFilterUtils'
 import { isArray } from '@src/lib/utils'
-import { commandBarMachine } from '@src/machines/commandBarMachine'
+import { createCommandBar } from '@src/lib/commands/commandBar'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
@@ -15,7 +17,7 @@ beforeAll(async () => {
   world = await buildTheWorldAndNoEngineConnection()
 })
 afterAll(() => {
-  world?.commandBarActor.stop()
+  world?.commandBar.dispose()
   world?.settingsActor.stop()
 })
 
@@ -58,7 +60,7 @@ it.each([
 ] as const)(
   '%s picks solid edges and faces without overlapping sketch curves',
   (name) => {
-    const config = modelingMachineCommandConfig[name]
+    const config = modelingCommandConfig[name]
     if (!config || isArray(config)) throw new Error('Missing command config')
     const arg = config.args?.objects
     if (arg?.inputType !== 'selection') throw new Error('Missing objects input')
@@ -69,13 +71,13 @@ it.each([
   }
 )
 
-// Run the real validation actor so payload wrapping and command-bar transitions
+// Run the real validation workflow so payload wrapping and command-bar transitions
 // are covered without opening a browser or connecting to an engine.
 describe.each(['Fillet', 'Chamfer', 'GDT Straightness'] as const)(
   '%s selection validation',
   (commandName) => {
     function setup() {
-      const config = modelingMachineCommandConfig[commandName]
+      const config = modelingCommandConfig[commandName]
       if (!config || isArray(config)) throw new Error('Missing command config')
       const selectionKey =
         commandName === 'GDT Straightness' ? 'objects' : 'selection'
@@ -88,17 +90,16 @@ describe.each(['Fillet', 'Chamfer', 'GDT Straightness'] as const)(
             : undefined
       if (!arg || arg.inputType !== 'selection' || !arg.validation)
         throw new Error('Missing selection validation')
-      const modelingActor = createActor(
-        createMachine({
-          context: { results: world.kclManager },
-        })
-      ).start()
+      const validate = arg.validation
+      const inputs = signal(
+        partialFixture<ModelingDialogContext>({ results: world.kclManager })
+      )
       const command: Command = {
         name: commandName,
         groupId: 'modeling',
         scopes: GLOBAL_COMMAND_SCOPES,
         needsReview: false,
-        machineActor: modelingActor,
+        target: inputs,
         operation: deferOperation(vi.fn()),
         args: {
           [selectionKey]: {
@@ -106,18 +107,18 @@ describe.each(['Fillet', 'Chamfer', 'GDT Straightness'] as const)(
             required: true,
             multiple: true,
             selectionTypes: arg.selectionTypes,
-            validation: arg.validation,
+            validation: ({ data, context, machineContext }) => {
+              expect(machineContext).toBe(inputs.peek())
+              return validate({ data, context, machineContext: inputs.peek() })
+            },
           },
           next: { inputType: 'string', required: true },
         },
       }
-      const actor = createActor(commandBarMachine, {
-        input: {
-          commands: [command],
-          wasmInstancePromise: Promise.resolve(world.instance),
-          machineManager: world.machineManager,
-        },
-      }).start()
+      const actor = createCommandBar({
+        commands: [command],
+        wasmInstancePromise: Promise.resolve(world.instance),
+      })
       actor.send({ type: 'Open' })
       actor.send({ type: 'Select command', data: { command } })
       const selectionArg = command.args?.[selectionKey]
@@ -130,7 +131,7 @@ describe.each(['Fillet', 'Chamfer', 'GDT Straightness'] as const)(
       return {
         actor,
         command,
-        modelingActor,
+        inputs,
         selectionKey,
         validation: selectionArg.validation,
       }
@@ -158,38 +159,33 @@ describe.each(['Fillet', 'Chamfer', 'GDT Straightness'] as const)(
     ])(
       'handles a wrapped $name submission',
       async ({ selection, accepted }) => {
-        const { actor, modelingActor, selectionKey } = setup()
+        const { actor, selectionKey } = setup()
         try {
           actor.send({
             type: 'Submit argument',
             data: { [selectionKey]: selection },
           })
           await vi.waitFor(() => {
-            expect(
-              actor
-                .getSnapshot()
-                .matches({ 'Gathering arguments': 'Awaiting input' })
-            ).toBe(true)
-            expect(actor.getSnapshot().context.currentArgument?.name).toBe(
+            expect(actor.phase.peek() === 'Gathering arguments').toBe(true)
+            expect(actor.context.peek().currentArgument?.name).toBe(
               accepted ? 'next' : selectionKey
             )
           })
-          expect(
-            actor.getSnapshot().context.argumentsToSubmit[selectionKey]
-          ).toEqual(accepted ? selection : undefined)
+          expect(actor.context.peek().argumentsToSubmit[selectionKey]).toEqual(
+            accepted ? selection : undefined
+          )
         } finally {
-          actor.stop()
-          modelingActor.stop()
+          actor.dispose()
         }
       }
     )
 
     it('also accepts raw dialog values and ignores display-only edit selections', async () => {
-      const { actor, modelingActor, validation, selectionKey } = setup()
+      const { actor, inputs, validation, selectionKey } = setup()
       try {
-        const context = actor.getSnapshot().context
-        // Same context shape as the modeling actor, with the real manager.
-        const machineContext = modelingActor.getSnapshot().context
+        const context = actor.context.peek()
+
+        const machineContext = inputs.peek()
         expect(
           await validation({ data: viewportEdge, context, machineContext })
         ).toBe(true)
@@ -220,8 +216,7 @@ describe.each(['Fillet', 'Chamfer', 'GDT Straightness'] as const)(
           })
         ).toBe(true)
       } finally {
-        actor.stop()
-        modelingActor.stop()
+        actor.dispose()
       }
     })
   }

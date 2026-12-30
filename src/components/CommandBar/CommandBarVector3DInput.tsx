@@ -1,3 +1,4 @@
+import { useSignals } from '@preact/signals-react/runtime'
 import { noAutofillFormProps } from '@src/lib/autofill'
 import { useApp } from '@src/lib/boot'
 import { CoordinateInput } from '@src/lib/commandBar/CoordinateInput'
@@ -34,8 +35,9 @@ function CommandBarVector3DInput({
   const { commands } = useApp()
   const wasmInstance = use(kclManager.wasmInstancePromise)
   const rustContext = kclManager.rustContext
-  const commandBarState = commands.useState()
-  const argumentValue = commandBarState.context.argumentsToSubmit[arg.name]
+  useSignals()
+  const commandContext = commands.context.value
+  const argumentValue = commandContext.argumentsToSubmit[arg.name]
   const previouslySetValue = isKclCommandValue(argumentValue)
     ? argumentValue
     : undefined
@@ -49,12 +51,12 @@ function CommandBarVector3DInput({
     // smart defaults
     if (arg.defaultValue) {
       return typeof arg.defaultValue === 'function'
-        ? arg.defaultValue(commandBarState.context, undefined, wasmInstance)
+        ? arg.defaultValue(commandContext, undefined, wasmInstance)
         : arg.defaultValue
     }
     // dumb defaults
     return '[0, 0, 0]'
-  }, [previouslySetValue, commandBarState.context, arg, wasmInstance])
+  }, [previouslySetValue, commandContext, arg, wasmInstance])
 
   // Extract individual x, y, z values from the vector string
   const defaultValues = useMemo(() => {

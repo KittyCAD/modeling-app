@@ -8,7 +8,7 @@ import type { RemoteProjectSummary } from '@src/lib/cloudProjects/runtime/types'
 import type { Command } from '@src/lib/commandTypes'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 import toast from 'react-hot-toast'
-import type { AnyStateMachine } from 'xstate'
+import type { CommandSource } from '@src/lib/commandTypes'
 
 export const DELETE_CLOUD_LIBRARY_COMMAND = 'Delete cloud library'
 
@@ -57,7 +57,7 @@ export function createCloudLibraryDeleteCommand({
       : 'Unavailable library'
   }
   const command: Command<
-    AnyStateMachine,
+    CommandSource,
     typeof DELETE_CLOUD_LIBRARY_COMMAND,
     { library?: string }
   > = {

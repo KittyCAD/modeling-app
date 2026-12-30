@@ -3,7 +3,7 @@ import { useSelectionLifecycle } from '@src/hooks/useSelectionLifecycle'
 import type { SelectionFieldScene } from '@src/hooks/useSelectionLifecycle'
 import type { ArtifactGraph } from '@src/lang/wasm'
 import { isSelections } from '@src/lib/selections'
-import type { CommandBarContext } from '@src/machines/commandBarMachine'
+import type { CommandBarContext } from '@src/lib/commands/commandBar'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { EngineSceneViewExtensionProps } from '@src/registry/contracts/engineScene'
 import {

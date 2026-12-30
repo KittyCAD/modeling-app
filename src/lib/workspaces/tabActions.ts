@@ -1,24 +1,24 @@
-import { libraryHref } from '@src/lib/projectLibraries/navigation'
 import { computed } from '@preact/signals-core'
-import toast from 'react-hot-toast'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
-import type { EditorSave } from '@src/lib/save/registry/contract'
-import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
-import { openNewTab, transitionTab } from '@src/lib/workspaces/tabTransition'
-import { libraryView } from '@src/lib/workspaces/presets'
 import { PATHS } from '@src/lib/navigation/paths'
+import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
+import { libraryHref } from '@src/lib/projectLibraries/navigation'
+import type { EditorSave } from '@src/lib/save/registry/contract'
 import { reportRejection } from '@src/lib/trap'
+import { libraryView } from '@src/lib/workspaces/presets'
 import {
-  historyForTab,
-  findOpenProjectTab,
-  isDesignDraft,
-  workspaceIdForTab,
-  recentProjectHref,
-  workspaceTabHistory,
-  type RecentProject,
-  type WorkspaceTab,
   type createWorkspaceTabs,
+  findOpenProjectTab,
+  historyForTab,
+  isDesignDraft,
+  type RecentProject,
+  recentProjectHref,
+  type WorkspaceTab,
+  workspaceIdForTab,
+  workspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
+import { openNewTab, transitionTab } from '@src/lib/workspaces/tabTransition'
+import toast from 'react-hot-toast'
 
 /** The strip and keymap share one close operation, including saves for the last claim. */
 export function createTabActions(
@@ -33,7 +33,8 @@ export function createTabActions(
     replacement?: string
   ) {
     const router = getRouter()
-    if (!router || !targets.length || closing) return
+    if (!router || !targets.length || closing)
+      return new Error('Cannot close tabs right now.')
     closing = true
     try {
       const items = store.items.peek()
@@ -95,26 +96,27 @@ export function createTabActions(
         if (save && source && save.state(editor).peek().saving) {
           // Undo can match the last completed save while an older edit is still writing.
           const waiting = await save.withSourceLock([source], async () => {})
-          if (!stillCurrent()) return
+          if (!stillCurrent()) return new Error('Tab changed while saving.')
           const error = waiting ?? save.state(editor).peek().error
           if (error instanceof Error) {
             explainFailure(error)
-            return
+            return error
           }
         }
         if (!save?.state(editor).peek().dirty) continue
         const error = await save.save(editor)
-        if (!stillCurrent()) return
+        if (!stillCurrent()) return new Error('Tab changed while saving.')
         if (error instanceof Error) {
           explainFailure(error)
-          return
+          return error
         }
       }
-      // An edit can arrive while a different document is saving.
-      if (unsaved().length) return
+      // An edit or another save can start while a different document is saving.
+      if (unsaved().length) return new Error('Tabs still have unsaved changes.')
       if (replacement) {
         const target = targets[0]
-        if (store.activeId.peek() !== target.id) return
+        if (store.activeId.peek() !== target.id)
+          return new Error('Tab changed while saving.')
         await router.navigate(replacement, {
           state: {
             ...workspaceTabHistory(target.id),
@@ -142,7 +144,8 @@ export function createTabActions(
             },
           })
         })
-        if (!switched || !stillCurrent() || unsaved().length) return
+        if (!switched || !stillCurrent() || unsaved().length)
+          return new Error('Tab changed while navigating.')
       }
       for (const id of ids) store.close(id)
     } finally {
@@ -300,7 +303,7 @@ export function createTabActions(
     },
     newTab: async () => {
       const router = getRouter()
-      if (!router) return
+      if (!router) return new Error('Navigation unavailable.')
       await transitionTab(store, 'new', () =>
         router.navigate(PATHS.HOME + '?workspace=home.dashboard', {
           replace: !store.items.peek().length,

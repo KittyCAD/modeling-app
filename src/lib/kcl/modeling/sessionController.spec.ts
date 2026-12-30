@@ -15,7 +15,7 @@ function setup() {
     rustContext,
     machineManager,
     instance,
-    commandBarActor,
+    commandBar,
   } = world
   const setPlanes = vi.fn()
   const session = createModelingSession(
@@ -32,7 +32,7 @@ function setup() {
       rustContext,
       machineManager,
       wasmInstance: instance,
-      isCommandOpen: () => !commandBarActor.getSnapshot().matches('Closed'),
+      isCommandOpen: () => !(commandBar.phase.peek() === 'Closed'),
     },
     {
       controls: {

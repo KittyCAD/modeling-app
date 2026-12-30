@@ -18,7 +18,7 @@ import {
   type HideOperation,
 } from '@src/lib/operations'
 import { err } from '@src/lib/trap'
-import { type CommandBarActorType } from '@src/machines/commandBarMachine'
+import { type CommandBar } from '@src/lib/commands/commandBar'
 import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
 
 export interface FeatureTreeVisibilityState {
@@ -99,12 +99,12 @@ function findSketchHideOperation(input: {
 
 export function prepareEditCommand(
   input: EnterEditFlowProps & {
-    commandBarActor: Pick<CommandBarActorType, 'send'>
+    commandBar: Pick<CommandBar, 'send'>
     activateEditSource?: () => boolean
   }
 ) {
   return new Promise((resolve, reject) => {
-    const { commandBarActor, activateEditSource, ...editFlowProps } = input
+    const { commandBar, activateEditSource, ...editFlowProps } = input
     enterEditFlow(editFlowProps)
       .then((result) => {
         if (err(result)) {
@@ -113,8 +113,7 @@ export function prepareEditCommand(
         }
         // Migrating an axis rebuilds the tree and moves focus off the row.
         // Restore its Modeling commands only if that view is still alive.
-        if (!activateEditSource || activateEditSource())
-          commandBarActor.send(result)
+        if (!activateEditSource || activateEditSource()) commandBar.send(result)
         resolve(result)
       })
       .catch(reject)

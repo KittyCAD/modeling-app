@@ -85,7 +85,7 @@ function createCoreSettings() {
             Object.values(Themes).map((v) => ({
               name: v,
               value: v,
-              isCurrent: settingsContext.app.theme.shouldShowCurrentLabel(
+              isCurrent: settingsContext?.app.theme.shouldShowCurrentLabel(
                 cmdContext.argumentsToSubmit.level as SettingsLevel,
                 v
               ),
@@ -190,7 +190,7 @@ function createCoreSettings() {
               value: v,
               isCurrent:
                 v ===
-                settingsContext.app.streamIdleMode[
+                settingsContext?.app.streamIdleMode[
                   cmdContext.argumentsToSubmit.level as SettingsLevel
                 ],
             })),
@@ -279,7 +279,7 @@ function createCoreSettings() {
               value: v,
               isCurrent:
                 v ===
-                settingsContext.modeling.defaultUnit[
+                settingsContext?.modeling.defaultUnit[
                   cmdContext.argumentsToSubmit.level as SettingsLevel
                 ],
             })),
@@ -337,7 +337,7 @@ function createCoreSettings() {
             viewportRenderingOptions.map((option) => ({
               ...option,
               isCurrent:
-                settingsContext.modeling.viewportRendering.shouldShowCurrentLabel(
+                settingsContext?.modeling.viewportRendering.shouldShowCurrentLabel(
                   'user',
                   option.value
                 ),
@@ -373,9 +373,9 @@ function createCoreSettings() {
               name: v,
               value: v,
               isCurrent:
-                v ===
-                settingsContext.modeling.mouseControls.shouldShowCurrentLabel(
-                  cmdContext.argumentsToSubmit.level as SettingsLevel
+                settingsContext?.modeling.mouseControls.shouldShowCurrentLabel(
+                  cmdContext.argumentsToSubmit.level as SettingsLevel,
+                  v
                 ),
             })),
         },
@@ -452,7 +452,7 @@ function createCoreSettings() {
               name: capitaliseFC(v),
               value: v,
               isCurrent:
-                settingsContext.modeling.cameraProjection.shouldShowCurrentLabel(
+                settingsContext?.modeling.cameraProjection.shouldShowCurrentLabel(
                   cmdContext.argumentsToSubmit.level as SettingsLevel,
                   v
                 ),
@@ -476,7 +476,7 @@ function createCoreSettings() {
               name: capitaliseFC(v),
               value: v,
               isCurrent:
-                settingsContext.modeling.cameraOrbit.shouldShowCurrentLabel(
+                settingsContext?.modeling.cameraOrbit.shouldShowCurrentLabel(
                   cmdContext.argumentsToSubmit.level as SettingsLevel,
                   v
                 ),
@@ -500,7 +500,7 @@ function createCoreSettings() {
               name: capitaliseFC(v),
               value: v,
               isCurrent:
-                settingsContext.modeling.gizmoType.shouldShowCurrentLabel(
+                settingsContext?.modeling.gizmoType.shouldShowCurrentLabel(
                   cmdContext.argumentsToSubmit.level as SettingsLevel,
                   v
                 ),

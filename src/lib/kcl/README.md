@@ -127,6 +127,10 @@ can move the editor cursor without receiving permission to rewrite the source.
 The [view host](machine/host.ts) binds those operations to the originating
 Area so switching Areas leaves an open dialog attached to its model.
 
+[Command review](../commands/README.md#reviewing-a-command) uses the model
+that opened the dialog. Closing or reopening the dialog retires its callbacks
+so a late validation result cannot change the next draft.
+
 ### Selecting geometry
 
 Modeling and Sketch share [click bindings](../selectionClickBindings.ts).

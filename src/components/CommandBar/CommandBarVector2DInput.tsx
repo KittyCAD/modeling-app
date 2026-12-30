@@ -1,9 +1,9 @@
+import { useSignals } from '@preact/signals-react/runtime'
 import { noAutofillFormProps } from '@src/lib/autofill'
 import { useApp } from '@src/lib/boot'
 import { CoordinateInput } from '@src/lib/commandBar/CoordinateInput'
 import type { CommandArgument, KclCommandValue } from '@src/lib/commandTypes'
 import { isKclCommandValue } from '@src/lib/commandUtils'
-import { useCommandSnapshot } from '@src/lib/commands/useCommandSnapshot'
 import type { ModelingResults } from '@src/lib/kcl/execution/results'
 import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
@@ -32,9 +32,10 @@ function CommandBarVector2DInput({
   const { commands, wasmPromise } = useApp()
   const wasmInstance = use(wasmPromise)
   const rustContext = kclManager.rustContext
-  const commandBarState = commands.useState()
-  const argumentValue = commandBarState.context.argumentsToSubmit[arg.name]
-  const argMachineContext = useCommandSnapshot(arg.machineActor)?.context
+  useSignals()
+  const commandContext = commands.context.value
+  const argumentValue = commandContext.argumentsToSubmit[arg.name]
+  const argMachineContext = arg.target?.value
   const previouslySetValue = isKclCommandValue(argumentValue)
     ? argumentValue
     : undefined
@@ -48,22 +49,12 @@ function CommandBarVector2DInput({
     // smart defaults
     if (arg.defaultValue) {
       return typeof arg.defaultValue === 'function'
-        ? arg.defaultValue(
-            commandBarState.context,
-            argMachineContext,
-            wasmInstance
-          )
+        ? arg.defaultValue(commandContext, argMachineContext, wasmInstance)
         : arg.defaultValue
     }
     // dumb defaults
     return '[0, 0]'
-  }, [
-    previouslySetValue,
-    commandBarState.context,
-    arg,
-    argMachineContext,
-    wasmInstance,
-  ])
+  }, [previouslySetValue, commandContext, arg, argMachineContext, wasmInstance])
 
   // Extract individual x, y values from the vector string
   const defaultValues = useMemo(() => {

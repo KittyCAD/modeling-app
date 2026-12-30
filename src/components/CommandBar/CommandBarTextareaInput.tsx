@@ -1,3 +1,4 @@
+import { useSignals } from '@preact/signals-react/runtime'
 import type { RefObject } from 'react'
 import { useEffect, useId, useRef } from 'react'
 
@@ -19,7 +20,8 @@ function CommandBarTextareaInput({
   onSubmit: (event: unknown) => void
 }) {
   const { commands } = useApp()
-  const { context } = commands.useState()
+  useSignals()
+  const context = commands.context.value
   const defaultValue =
     context.argumentsToSubmit[arg.name] ??
     (typeof arg.defaultValue === 'function'

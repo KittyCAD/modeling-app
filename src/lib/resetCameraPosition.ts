@@ -1,3 +1,4 @@
+import type { CameraProjectionType } from '@rust/kcl-lib/bindings/CameraProjectionType'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
@@ -17,16 +18,22 @@ export async function resetCameraPosition({
   sceneInfra: SceneInfra
   settingsActor: SettingsActorType
 }) {
+  return resetCameraForProjection(
+    sceneInfra,
+    settingsActor.getSnapshot().context.modeling.cameraProjection.current
+  )
+}
+
+export async function resetCameraForProjection(
+  sceneInfra: SceneInfra,
+  cameraProjection: CameraProjectionType
+) {
   // We need a padding of 0.1 for zoom_to_fit for all E2E tests since they were originally
   // written with zoom_to_fit with padding 0.1
   const padding = 0.1
   if (isPlaywright()) {
     await sceneInfra.camControls.zoomToFit({ padding })
   } else {
-    // Get user camera projection
-    const cameraProjection =
-      settingsActor.getSnapshot().context.modeling.cameraProjection.current
-
     // We need to keep the users projection setting when resetting their camera
     await sceneInfra.camControls.setCameraProjection(cameraProjection)
 

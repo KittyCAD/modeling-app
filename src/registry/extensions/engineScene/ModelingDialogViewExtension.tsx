@@ -1,6 +1,5 @@
-import { useDialogReset } from '@src/components/ModelingDialog/useDialogReset'
+import { useSignals } from '@preact/signals-react/runtime'
 import { useApp } from '@src/lib/boot'
-import { isModelingDialogCommand } from '@src/lib/commandUtils'
 import { commandScopeService } from '@src/registry/contracts/commands'
 import type { EngineSceneViewExtensionProps } from '@src/registry/contracts/engineScene'
 import { lazy, Suspense, useRef } from 'react'
@@ -16,14 +15,9 @@ export function ModelingDialogViewExtension({
 }: EngineSceneViewExtensionProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const { commands, settings, wasmPromise, registry } = useApp()
-  const state = commands.useState()
-  const resetting = useDialogReset(commands.actor)
-  if (
-    resetting ||
-    state.matches('Closed') ||
-    !isModelingDialogCommand(state.context.selectedCommand)
-  )
-    return null
+  useSignals()
+  const dialog = commands.dialog.value
+  if (!dialog) return null
   return (
     <div
       ref={containerRef}
@@ -31,11 +25,12 @@ export function ModelingDialogViewExtension({
     >
       <Suspense fallback={null}>
         <ModelingDialog
+          key={dialog.key}
           containerRef={containerRef}
           model={fields}
           cameraControls={fields.sceneInfra.camControls}
-          commands={commands}
-          settings={settings}
+          dialog={dialog}
+          theme={settings.current.value.app.theme.current}
           wasmPromise={wasmPromise}
           commandScopes={registry.optional(commandScopeService)}
           selectionRanges={selectionRanges}

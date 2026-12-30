@@ -1,3 +1,4 @@
+import { useSignals } from '@preact/signals-react/runtime'
 import { commandModel } from '@src/components/CommandBar/commandModel'
 import CommandArgOptionInput from '@src/components/CommandBar/CommandArgOptionInput'
 import CommandBarBasicInput from '@src/components/CommandBar/CommandBarBasicInput'
@@ -15,10 +16,9 @@ import type { CommandArgument } from '@src/lib/commandTypes'
 
 function CommandBarArgument({ stepBack }: { stepBack: () => void }) {
   const { commands } = useApp()
-  const commandBarState = commands.useState()
-  const {
-    context: { currentArgument },
-  } = commandBarState
+  useSignals()
+  const commandContext = commands.context.value
+  const { currentArgument } = commandContext
 
   function onSubmit(data: unknown) {
     if (!currentArgument) return
@@ -76,7 +76,8 @@ function ArgumentInput({
   onSubmit: (event: any) => void
 }) {
   const app = useApp()
-  const command = app.commands.useState().context.selectedCommand
+  useSignals()
+  const command = app.commands.selectedCommand.value
   const executingEditor = commandModel(command)
   switch (arg.inputType) {
     case 'camera':

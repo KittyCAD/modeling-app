@@ -13,7 +13,7 @@ import {
 import { webSafePathSplit } from '@src/lib/pathUtils'
 import { reportRejection, trap } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
-import { useCommandSnapshot } from '@src/lib/commands/useCommandSnapshot'
+import { useSignals } from '@preact/signals-react/runtime'
 
 const browseButtonClasses =
   'whitespace-nowrap border-none hover:bg-3/60 focus-visible:outline focus-visible:outline-primary'
@@ -31,7 +31,8 @@ function CommandBarPathInput({
   onSubmit: (event: unknown) => void
 }) {
   const { wasmPromise, commands } = useApp()
-  const { context } = commands.useState()
+  useSignals()
+  const context = commands.context.value
   const fileInputRef = useRef<HTMLInputElement>(null)
   const zipInputRef = useRef<HTMLInputElement>(null)
   const projectPicker = arg.picker === 'project'
@@ -46,7 +47,7 @@ function CommandBarPathInput({
     if (projectPicker) return value as ProjectImportSource | undefined
     return value instanceof File ? value : undefined
   })
-  const machineContext = useCommandSnapshot(arg.machineActor)?.context
+  const machineContext = arg.target?.value
   const defaultValue =
     usesNativePicker && typeof arg.defaultValue === 'function'
       ? arg.defaultValue(context, machineContext, use(wasmPromise))

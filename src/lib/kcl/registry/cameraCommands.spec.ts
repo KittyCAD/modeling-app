@@ -31,7 +31,6 @@ import {
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import { commandsExtension } from '@src/registry/extensions/commands'
 import keymapExtension from '@src/registry/extensions/keymap'
-import { machineManagerExtension } from '@src/registry/extensions/machineManager'
 
 const persistence = vi.hoisted(() => ({
   readUserKeymapFile: vi.fn(),
@@ -56,7 +55,6 @@ async function setup() {
   await registry.configure([
     provide(fileOperationsService, testFileOperations),
     provideWasmPromise(() => new Promise<ModuleType>(() => {})),
-    machineManagerExtension,
     commandsExtension,
     keymapExtension,
     factory({

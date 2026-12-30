@@ -25,7 +25,7 @@ import type { KclCommandValue } from '@src/lib/commandTypes'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
 import type RustContext from '@src/lib/rustContext'
 import { isErr } from '@src/lib/trap'
-import type { CommandBarMachineEvent } from '@src/machines/commandBarMachine'
+import type { CommandBarEvent } from '@src/lib/commands/commandBar'
 
 const ORIENTATIONS = {
   front: 'Front',
@@ -162,5 +162,5 @@ export async function prepareNamedViewEditCommand({
       groupId: 'modeling',
       argDefaultValues,
     },
-  } satisfies CommandBarMachineEvent
+  } satisfies CommandBarEvent
 }

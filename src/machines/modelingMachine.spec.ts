@@ -35,7 +35,7 @@ import { getAstAndArtifactGraph } from '@src/lib/testHelpers'
 import { StepSchema } from '@src/lib/stepSchema'
 import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { CommandBarActorType } from '@src/machines/commandBarMachine'
+import type { CommandBar } from '@src/lib/commands/commandBar'
 import type {
   Selections,
   DefaultPlane,
@@ -91,7 +91,7 @@ let instanceInThisFile: ModuleType = null!
 let kclManagerInThisFile: EngineTestWorld['kclManager'] = null!
 let engineCommandManagerInThisFile: ConnectionManager = null!
 let rustContextInThisFile: RustContext = null!
-let commandBarActorInThisFile: CommandBarActorType = null!
+let commandBarInThisFile: CommandBar = null!
 let machineManagerInThisFile: MachineManager = null!
 
 type TestWorld = Pick<
@@ -100,7 +100,7 @@ type TestWorld = Pick<
   | 'kclManager'
   | 'engineCommandManager'
   | 'rustContext'
-  | 'commandBarActor'
+  | 'commandBar'
   | 'machineManager'
 >
 let worldWithoutEngine: TestWorld
@@ -110,7 +110,7 @@ function setTestWorld(world: TestWorld) {
   kclManagerInThisFile = world.kclManager
   engineCommandManagerInThisFile = world.engineCommandManager
   rustContextInThisFile = world.rustContext
-  commandBarActorInThisFile = world.commandBarActor
+  commandBarInThisFile = world.commandBar
   machineManagerInThisFile = world.machineManager
 }
 
@@ -568,7 +568,7 @@ describe('modelingMachine.test.ts', () => {
           rustContext: rustContextInThisFile,
           wasmInstance: instanceInThisFile,
           engineCommandManager: engineCommandManagerInThisFile,
-          commandBarActor: commandBarActorInThisFile,
+          commandBar: commandBarInThisFile,
           machineManager: machineManagerInThisFile,
         })
         contextCopied.engineCommandManager = engineCommandManagerInThisFile
@@ -721,7 +721,7 @@ describe('modelingMachine.test.ts', () => {
             sendSceneCommand,
           },
           wasmInstance: {},
-          commandBarActor: {},
+          commandBar: {},
           machineManager: {},
         } as any
         const actor = createModelingSession(context).start()
@@ -819,7 +819,7 @@ sketch001 = sketch(on = YZ) {
           kclManager,
           rustContext,
           engineCommandManager,
-          commandBarActor,
+          commandBar,
           machineManager,
         } = await buildTheWorldAndNoEngineConnection()
 
@@ -834,7 +834,7 @@ sketch001 = sketch(on = YZ) {
           rustContext,
           wasmInstance: instance,
           engineCommandManager,
-          commandBarActor,
+          commandBar,
           machineManager,
         })
         context.store.defaultUnit = { current: 'mm' } as any
@@ -934,7 +934,7 @@ sketch001 = sketch(on = YZ) {
           rustContext: {},
           engineCommandManager: {},
           wasmInstance: {},
-          commandBarActor: {},
+          commandBar: {},
           machineManager: {},
         } as any
 
@@ -1004,7 +1004,7 @@ sketch001 = sketch(on = YZ) {
           rustContext: {},
           engineCommandManager: {},
           wasmInstance: {},
-          commandBarActor: {},
+          commandBar: {},
           machineManager: {},
         }
       }
@@ -1124,7 +1124,7 @@ sketch001 = sketch(on = YZ) {
           kclManager,
           rustContext,
           engineCommandManager,
-          commandBarActor,
+          commandBar,
           machineManager,
         } = await buildTheWorldAndNoEngineConnection()
         kclManager.sceneInfra.renderer.clear = vi.fn()
@@ -1134,7 +1134,7 @@ sketch001 = sketch(on = YZ) {
           rustContext,
           wasmInstance: instance,
           engineCommandManager,
-          commandBarActor,
+          commandBar,
           machineManager,
         })
         const settings =
@@ -1216,7 +1216,7 @@ sketch001 = sketch(on = YZ) {
         kclManager,
         rustContext,
         engineCommandManager,
-        commandBarActor,
+        commandBar,
         machineManager,
       } = await buildTheWorldAndNoEngineConnection()
 
@@ -1225,7 +1225,7 @@ sketch001 = sketch(on = YZ) {
         rustContext,
         wasmInstance: instance,
         engineCommandManager,
-        commandBarActor,
+        commandBar,
         machineManager,
       })
       context.store.defaultUnit = { current: 'mm' } as any

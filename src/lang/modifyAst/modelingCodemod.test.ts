@@ -2,7 +2,7 @@ import { partialFixture } from '@src/test-setup/partialFixture'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { Node } from '@rust/kcl-lib/bindings/Node'
-import type { CodemodInteraction } from '@src/lang/modifyAst/modelingCodemod'
+import type { CodemodPreview } from '@src/lang/modifyAst/modelingCodemod'
 import { mockExecAstAndReportErrors } from '@src/lang/modelingWorkflows'
 import {
   createModelingCodemodReviewValidation,
@@ -11,7 +11,6 @@ import {
 import type { Program } from '@src/lang/wasm'
 import type RustContext from '@src/lib/rustContext'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 
 vi.mock('@src/lang/modelingWorkflows', () => ({
   mockExecAstAndReportErrors: vi.fn(),
@@ -34,15 +33,19 @@ describe('createModelingCodemodReviewValidation', () => {
     const wasmInstance = {
       recast_wasm: vi.fn().mockReturnValue(proposedCode),
     } as unknown as ModuleType
-    const kclManager = partialFixture<CodemodInteraction>({
-      get ast() {
-        return currentAst
-      },
-      get code() {
-        return currentCode
-      },
-      fileSettings: {},
-    })
+    const readModel = vi.fn(
+      () =>
+        ({
+          ast: currentAst,
+          code: currentCode,
+          artifactGraph: new Map(),
+          variables: {},
+          fileSettings: {},
+          connected: true,
+          engineCommandManager: { sendSceneCommand: vi.fn() },
+          rustContext: partialFixture<RustContext>({}),
+        }) satisfies CodemodPreview
+    )
     const executionError = new Error('Mock execution failed')
     vi.mocked(mockExecAstAndReportErrors).mockResolvedValueOnce(executionError)
 
@@ -68,23 +71,15 @@ describe('createModelingCodemodReviewValidation', () => {
         argumentsToSubmit: {},
         wasmInstancePromise,
       },
-      {
-        getSnapshot: () => ({
-          context: {
-            engineCommandManager: {
-              connection: { connected: true },
-            } as unknown as ConnectionManager,
-            geometry: kclManager,
-            rustContext: {} as RustContext,
-          },
-        }),
-      }
+      readModel
     )
+    expect(readModel).not.toHaveBeenCalled()
     currentCode = currentCodeAfterWasm
     currentAst = currentAstAfterWasm
     resolveWasmInstance(wasmInstance)
     const result = await resultPromise
 
+    expect(readModel).toHaveBeenCalledOnce()
     expect(run).toHaveBeenCalledOnce()
     expect(result).toBeInstanceOf(Error)
     expect(result?.message).toBe(executionError.message)

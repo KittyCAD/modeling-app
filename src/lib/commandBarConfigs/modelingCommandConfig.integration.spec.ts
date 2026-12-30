@@ -12,7 +12,7 @@ import {
   extrudeSelectionRequiresMethod,
   getDefaultGdtTolerance,
   type ModelingCommandSchema,
-  modelingMachineCommandConfig,
+  modelingCommandConfig,
   profileSelectionRequiresBodyType,
 } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import {
@@ -35,7 +35,7 @@ import type {
   CommandArgumentConfig,
   KclCommandValue,
 } from '@src/lib/commandTypes'
-import type { CommandBarContext } from '@src/machines/commandBarMachine'
+import type { CommandBarContext } from '@src/lib/commands/commandBar'
 import {
   KCL_AXIS_Z,
   KCL_DEFAULT_ROTATE_ANGLE,
@@ -51,9 +51,7 @@ import { isArray } from '@src/lib/utils'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 import { describe, expect, it, vi } from 'vitest'
-import { createActor } from 'xstate'
-import { commandBarMachine } from '@src/machines/commandBarMachine'
-import type { MachineManager } from '@src/lib/MachineManager'
+import { createCommandBar } from '@src/lib/commands/commandBar'
 import type { Command } from '@src/lib/commandTypes'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
@@ -82,7 +80,7 @@ function bodyTypeRequiredForCommand(
   commandName: 'Extrude' | 'Sweep' | 'Loft' | 'Revolve',
   argumentsToSubmit: Record<string, unknown>
 ): boolean {
-  const commandConfig = modelingMachineCommandConfig[commandName]
+  const commandConfig = modelingCommandConfig[commandName]
   if (!commandConfig || isArray(commandConfig)) {
     throw new Error(`${commandName} should have a single command config`)
   }
@@ -98,7 +96,7 @@ function bodyTypeRequiredForCommand(
 }
 
 it('defaults STL exports to binary and keeps ASCII available', () => {
-  const config = modelingMachineCommandConfig.Export
+  const config = modelingCommandConfig.Export
   const storage = config && !isArray(config) ? config.args?.storage : undefined
   if (
     storage?.inputType !== 'options' ||
@@ -109,8 +107,6 @@ it('defaults STL exports to binary and keeps ASCII available', () => {
   }
 
   const context: CommandBarContext = {
-    commands: [],
-    machineManager: {} as MachineManager,
     wasmInstancePromise: Promise.resolve({} as ModuleType),
     argumentsToSubmit: { type: 'stl' },
     argumentDrafts: {},
@@ -124,7 +120,7 @@ it('defaults STL exports to binary and keeps ASCII available', () => {
 
 describe('STEP schema export options', () => {
   function schemaArgument() {
-    const config = modelingMachineCommandConfig.Export
+    const config = modelingCommandConfig.Export
     if (
       !config ||
       isArray(config) ||
@@ -191,7 +187,7 @@ describe('GDT text input validation', () => {
   ] as const)(
     'rejects unsupported quotes in %s',
     async (commandName, argName) => {
-      const config = modelingMachineCommandConfig[commandName]
+      const config = modelingCommandConfig[commandName]
       if (!config || isArray(config))
         throw new Error('Expected a command config')
       const arg = Object.entries(config.args ?? {}).find(
@@ -229,13 +225,15 @@ describe('GDT dialog text validation', () => {
   ] as const)(
     'keeps invalid %s text editable and submits the corrected draft',
     async (commandName, argName) => {
-      const config = modelingMachineCommandConfig[commandName]
+      const config = modelingCommandConfig[commandName]
       if (!config || isArray(config)) throw new Error('Expected GDT config')
       const arg = Object.entries(config.args ?? {}).find(
         ([name]) => name === argName
       )?.[1]
       if (!arg || (arg.inputType !== 'text' && arg.inputType !== 'string'))
         throw new Error('Expected GDT text argument')
+      const validate = arg.validation
+      if (!validate) throw new Error('Missing text validation')
       const onSubmit = vi.fn()
       const command = {
         name: commandName,
@@ -247,20 +245,17 @@ describe('GDT dialog text validation', () => {
         args: {
           [argName]: {
             inputType: arg.inputType,
-            validation: arg.validation,
+            validation: ({ data, context }) => validate({ data, context }),
             required: true,
             hidden: false,
           },
           framePlane: { inputType: 'string', required: false },
         },
       } satisfies Command
-      const actor = createActor(commandBarMachine, {
-        input: {
-          commands: [command],
-          wasmInstancePromise: Promise.resolve({} as ModuleType),
-          machineManager: {} as MachineManager,
-        },
-      }).start()
+      const actor = createCommandBar({
+        commands: [command],
+        wasmInstancePromise: Promise.resolve({} as ModuleType),
+      })
       try {
         // Existing text must be checked even when editing only another field.
         actor.send({
@@ -285,16 +280,12 @@ describe('GDT dialog text validation', () => {
             data: { argumentsToSubmit: { [argName]: text, framePlane: 'XZ' } },
           })
           await vi.waitFor(() => {
-            expect(actor.getSnapshot().matches('Gathering arguments')).toBe(
-              true
-            )
-            expect(actor.getSnapshot().context.reviewValidationError).toEqual(
+            expect(actor.phase.peek() === 'Gathering arguments').toBe(true)
+            expect(actor.context.peek().reviewValidationError).toEqual(
               expect.any(String)
             )
           })
-          expect(actor.getSnapshot().context.argumentsToSubmit[argName]).toBe(
-            text
-          )
+          expect(actor.context.peek().argumentsToSubmit[argName]).toBe(text)
           expect(onSubmit).not.toHaveBeenCalled()
           actor.send({ type: 'Dialog draft changed' })
         }
@@ -315,14 +306,14 @@ describe('GDT dialog text validation', () => {
           })
         )
       } finally {
-        actor.stop()
+        actor.dispose()
       }
     }
   )
 })
 
 it('distinguishes named GD&T datum lists from typed shorthand', async () => {
-  const config = modelingMachineCommandConfig['GDT Parallelism']
+  const config = modelingCommandConfig['GDT Parallelism']
   if (!config || isArray(config)) throw new Error('Expected GDT config')
   const datums = config.args?.datums
   if (
@@ -374,7 +365,7 @@ describe('GDT tolerance defaults', () => {
     ] as const
 
     for (const commandName of commandNames) {
-      const commandConfig = modelingMachineCommandConfig[commandName]
+      const commandConfig = modelingCommandConfig[commandName]
       if (!commandConfig || isArray(commandConfig)) {
         throw new Error(`${commandName} should have a single command config`)
       }
@@ -394,7 +385,7 @@ describe('GDT tolerance defaults', () => {
   })
 
   it('allows Distance tolerance to be omitted or cleared', () => {
-    const config = modelingMachineCommandConfig['GDT Distance']
+    const config = modelingCommandConfig['GDT Distance']
     if (!config || isArray(config)) {
       throw new Error('GDT Distance should have a single command config')
     }
@@ -411,7 +402,7 @@ describe('GDT tolerance defaults', () => {
       'GDT Symmetry',
       'GDT Runout',
     ] as const) {
-      const commandConfig = modelingMachineCommandConfig[commandName]
+      const commandConfig = modelingCommandConfig[commandName]
       if (!commandConfig || isArray(commandConfig)) {
         throw new Error(`${commandName} should have a single command config`)
       }
@@ -436,7 +427,7 @@ it.each([
 ])(
   'round-trips GD&T datum references in %s',
   (kcl, input = kcl, output = kcl) => {
-    const config = modelingMachineCommandConfig['GDT Parallelism']
+    const config = modelingCommandConfig['GDT Parallelism']
     if (!config || isArray(config)) throw new Error('Expected GDT config')
     const datums = config.args?.datums
     if (
@@ -454,7 +445,7 @@ it.each([
 
 describe('Extrude surface arguments', () => {
   it('allows extrude profiles to include body edge selections', () => {
-    const commandConfig = modelingMachineCommandConfig.Extrude
+    const commandConfig = modelingCommandConfig.Extrude
     if (!commandConfig || isArray(commandConfig)) {
       throw new Error('Extrude should have a single command config')
     }
@@ -679,7 +670,7 @@ describe('Extrude surface arguments', () => {
 
 describe('Helix cylinder selection', () => {
   it('accepts a region-backed cylinder', () => {
-    const commandConfig = modelingMachineCommandConfig.Helix
+    const commandConfig = modelingCommandConfig.Helix
     if (!commandConfig || isArray(commandConfig)) {
       throw new Error('Helix should have a single command config')
     }
@@ -705,7 +696,7 @@ describe('Helix cylinder selection', () => {
 
 describe('Sweep-like bodyType argument', () => {
   it('marks the legacy relativeTo argument as deprecated', () => {
-    const commandConfig = modelingMachineCommandConfig.Sweep
+    const commandConfig = modelingCommandConfig.Sweep
     if (!commandConfig || isArray(commandConfig)) {
       throw new Error('Sweep should have a single command config')
     }
@@ -768,7 +759,6 @@ describe('Transform arguments', () => {
   }) => {
     const world = await buildTheWorldAndNoEngineConnection()
     onTestFinished(() => {
-      world.commandBarActor.stop()
       world.settingsActor.stop()
     })
     const wasmInstance = world.instance
@@ -840,7 +830,7 @@ copies = ${call}`,
       ['Rotate', 'angle', KCL_DEFAULT_ROTATE_ANGLE],
       ['Scale', 'factor', KCL_DEFAULT_SCALE_FACTOR],
     ] as const) {
-      const commandConfig = modelingMachineCommandConfig[commandName]
+      const commandConfig = modelingCommandConfig[commandName]
       if (!commandConfig || isArray(commandConfig)) {
         throw new Error(`${commandName} should have a single command config`)
       }
@@ -860,7 +850,7 @@ copies = ${call}`,
       'Scale',
       'Clone',
     ] as const) {
-      const commandConfig = modelingMachineCommandConfig[commandName]
+      const commandConfig = modelingCommandConfig[commandName]
       if (!commandConfig || isArray(commandConfig)) {
         throw new Error(`${commandName} should have a single command config`)
       }
@@ -883,7 +873,7 @@ copies = ${call}`,
   })
 
   it('does not require or show Clone variableName while editing an existing clone', () => {
-    const commandConfig = modelingMachineCommandConfig.Clone
+    const commandConfig = modelingCommandConfig.Clone
     if (!commandConfig || isArray(commandConfig)) {
       throw new Error('Clone should have a single command config')
     }
@@ -1057,7 +1047,7 @@ describe('stdlib command arg derivation', () => {
   })
 
   it('keeps non-experimental stdlib args non-experimental in the command bar', () => {
-    const sweepCommand = modelingMachineCommandConfig.Sweep
+    const sweepCommand = modelingCommandConfig.Sweep
     if (!sweepCommand || isArray(sweepCommand)) {
       throw new Error('Sweep should have a single command config')
     }
@@ -1168,9 +1158,7 @@ describe('modeling command stdlib drift', () => {
       modelingCommandStdLibDriftConfig
     ) as [string, StdLibCommandDriftConfig][]) {
       const commandConfig =
-        modelingMachineCommandConfig[
-          commandName as keyof typeof modelingMachineCommandConfig
-        ]
+        modelingCommandConfig[commandName as keyof typeof modelingCommandConfig]
       if (!commandConfig || isArray(commandConfig)) {
         throw new Error(`${commandName} should have a single command config`)
       }
@@ -1226,9 +1214,7 @@ describe('modeling command stdlib drift', () => {
   it('only shows deprecated args when editing a command that already has them', () => {
     for (const commandName of Object.keys(modelingCommandStdLibDriftConfig)) {
       const commandConfig =
-        modelingMachineCommandConfig[
-          commandName as keyof typeof modelingMachineCommandConfig
-        ]
+        modelingCommandConfig[commandName as keyof typeof modelingCommandConfig]
       if (!commandConfig || isArray(commandConfig)) {
         throw new Error(`${commandName} should have a single command config`)
       }

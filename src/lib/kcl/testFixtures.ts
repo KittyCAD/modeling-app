@@ -7,11 +7,10 @@ import type { ScenePresentation } from '@src/lib/kcl/scene/connection'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
 import { createSceneSelection } from '@src/lib/kcl/scene/selection'
-import { MachineManager } from '@src/lib/MachineManager'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { authMachine } from '@src/machines/authMachine'
-import { commandBarMachine } from '@src/machines/commandBarMachine'
+import { createCommandBar } from '@src/lib/commands/commandBar'
 import { settingsMachine } from '@src/machines/settingsMachine'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 import { onTestFinished, vi } from 'vitest'
@@ -21,17 +20,14 @@ import { createActor } from 'xstate'
 export function createTestSettings() {
   const current = signal(createSettings())
   const wasm = new Promise<ModuleType>(() => {})
-  const commands = createActor(commandBarMachine, {
-    input: {
-      commands: [],
-      machineManager: new MachineManager(),
-      wasmInstancePromise: wasm,
-    },
+  const commands = createCommandBar({
+    commands: [],
+    wasmInstancePromise: wasm,
   })
   const actor = createActor(settingsMachine, {
     input: {
       ...current.peek(),
-      commandBarActor: commands,
+      commandDispatch: commands,
       defaultProjectLibraries: [],
       projectLibrarySettingDefaultPolicies: [],
       extensionSettings: {},
@@ -41,7 +37,7 @@ export function createTestSettings() {
   })
   onTestFinished(() => {
     actor.stop()
-    commands.stop()
+    commands.dispose()
   })
   return {
     current,

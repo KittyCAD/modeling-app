@@ -44,3 +44,15 @@ any requirements that also apply to direct callers.
 - Implement `prepare` directly when planning needs to capture a target.
   [Editor tools](../editors/README.md#previewing-an-editor-tool) check that
   the document and selection still match before applying a reviewed edit.
+
+## Reviewing a command
+
+The [command bar](commandBar.ts) keeps the prepared action while the user
+reviews it. For example, changing the radius of a fillet invalidates the
+previous proposal. The command bar cancels pending validation and ignores
+any result that arrives for the old radius.
+
+When the user confirms, the command bar runs the reviewed action once.
+Closing the form before confirmation discards the action. Closing it after
+submission lets the work finish. If the user opens Fillet again, the new
+form has its own draft.

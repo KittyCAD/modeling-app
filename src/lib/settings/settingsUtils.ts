@@ -1475,7 +1475,7 @@ export function getSettingsFromActorContext(
 ): SettingsType {
   const {
     currentProject: _,
-    commandBarActor: _cmd,
+    commandDispatch: _cmd,
     wasmInstancePromise,
     ...settings
   } = s.getSnapshot().context

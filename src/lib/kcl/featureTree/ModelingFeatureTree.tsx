@@ -50,7 +50,7 @@ export function ModelingFeatureTree({
         MachineModelingOwner['featureTree'],
         'isShiftDown' | 'engineCommandManager'
       >
-    commands: Pick<MachineModelingOwner['commands'], 'actor'>
+    commands: Pick<MachineModelingOwner['commands'], 'send'>
     commandSource: Pick<MachineModelingOwner['commandSource'], 'activate'>
   }
   revealSource: NonNullable<ModelingBehaviorContext['revealSource']>
@@ -149,7 +149,7 @@ export function ModelingFeatureTree({
     () => ({
       kclManager: model,
 
-      commandBarActor: owner.commands.actor,
+      commandBar: owner.commands,
       activateEditSource: () => {
         if (!owner.sceneCurrent.peek() || owner.signal.aborted) return false
         owner.commandSource.activate()

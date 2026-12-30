@@ -1,3 +1,11 @@
+import { signal } from '@preact/signals-core'
+import { partialFixture } from '@src/test-setup/partialFixture'
+import { defineCommandSet } from '@src/lib/commands/defineCommandSet'
+import type {
+  ModelingCommands,
+  ModelingDialogContext,
+} from '@src/lib/kcl/modeling/dialogContext'
+import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import { deferOperation } from '@src/lib/commands/operation'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -5,7 +13,7 @@ import {
   resolveArguments,
 } from '@src/components/ModelingDialog/arguments'
 import { assertParse } from '@src/lang/wasm'
-import { modelingMachineCommandConfig } from '@src/lib/commandBarConfigs/modelingCommandConfig'
+import { modelingCommandConfig } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import { isArray } from '@src/lib/utils'
 import type { Command } from '@src/lib/commandTypes'
 import type { Selections } from '@src/machines/modelingSharedTypes'
@@ -37,7 +45,7 @@ describe('modeling dialog arguments', () => {
   })
 
   afterAll(() => {
-    world.commandBarActor.stop()
+    world.commandBar.dispose()
     world.settingsActor.stop()
     world.engineCommandManager.tearDown({
       route: 'user-requested',
@@ -55,21 +63,34 @@ describe('modeling dialog arguments', () => {
   ] as const)(
     'keeps omitted %s arguments empty on edit',
     async (name, edited, defaults) => {
-      const config = modelingMachineCommandConfig[name]
+      const config = modelingCommandConfig[name]
       if (!config || isArray(config))
         throw new Error('Expected a transform command')
+      const [selectedCommand] = defineCommandSet<
+        ModelingCommands,
+        ModelingCommandSchema
+      >({
+        groupId: 'modeling',
+        commandBarConfig: { [name]: config },
+        scopes: GLOBAL_COMMAND_SCOPES,
+        operation: deferOperation(() => undefined),
+        target: signal(
+          partialFixture<ModelingDialogContext>({
+            results: world.kclManager,
+            wasmInstance: world.instance,
+          })
+        ),
+        reviewInputs: () => {
+          throw new Error('Initializing arguments must not start review')
+        },
+        forceDisable: false,
+        showExperimentalCommands: true,
+      })
+      if (!selectedCommand) throw new Error('Missing transform command')
       const initialize = (argumentsToSubmit: Record<string, unknown>) =>
         initializeArguments({
-          ...world.commandBarActor.getSnapshot().context,
-          selectedCommand: {
-            name,
-            groupId: 'modeling',
-            scopes: GLOBAL_COMMAND_SCOPES,
-            useModelingDialog: true,
-            needsReview: true,
-            operation: deferOperation(() => undefined),
-            args: config.args,
-          },
+          ...world.commandBar.context.peek(),
+          selectedCommand,
           argumentsToSubmit,
         })
 
@@ -96,7 +117,7 @@ describe('modeling dialog arguments', () => {
     }
     return resolveArguments(
       {
-        ...world.commandBarActor.getSnapshot().context,
+        ...world.commandBar.context.peek(),
         selectedCommand: command,
         argumentsToSubmit: existing,
       },

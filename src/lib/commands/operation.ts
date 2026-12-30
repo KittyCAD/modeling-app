@@ -65,6 +65,8 @@ export async function runOperation<A>(task: PreparedOperation<A>) {
   return result._tag === 'Left' ? result.left : result.right
 }
 
+/** Direct callers bypass field validation, palette availability and review.
+ * The operation owns any input or target checks needed for safe execution. */
 export function runCommand(
   command: { operation: Operation<Record<string, unknown>> },
   input: Record<string, unknown> = {}
