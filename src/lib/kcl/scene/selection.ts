@@ -364,6 +364,8 @@ export function createSceneSelection(
     filter,
     pickingEnabled,
     error,
+    /** Wait for the highlights queued so far. Later picks belong to their own updates. */
+    finishPendingHighlights: () => presents,
     internalPicking: computed(() => !!dialog.value),
     dialogOpen: computed(
       () => !!dialog.value || !!externalControls.value?.dialogOpen?.value

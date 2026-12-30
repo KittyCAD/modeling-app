@@ -77,13 +77,12 @@ use crate::execution::kcl_value::TypeDef;
 use crate::execution::memory::SKETCH_PREFIX;
 use crate::execution::memory::{self};
 use crate::execution::sketch_constraint_status_for_sketch;
-use crate::execution::sketch_solve::FreedomAnalysis;
+use crate::execution::sketch_solve::SketchSolveInput;
 use crate::execution::sketch_solve::Solved;
 use crate::execution::sketch_solve::UnsatisfiedDirectionalConstraint;
 use crate::execution::sketch_solve::create_segment_scene_objects;
 use crate::execution::sketch_solve::normalize_to_solver_angle_unit;
 use crate::execution::sketch_solve::normalize_to_solver_distance_unit;
-use crate::execution::sketch_solve::solver_convergence_tolerance;
 use crate::execution::sketch_solve::solver_numeric_type;
 use crate::execution::sketch_solve::substitute_sketch_var_in_segment;
 use crate::execution::sketch_solve::substitute_sketch_vars;
@@ -1099,16 +1098,22 @@ impl ExecutorContext {
             }
         }
 
+        let mut restore_on_error = |err, state: &mut ExecState| {
+            if preserve_mem.normal() {
+                std::mem::swap(&mut state.mod_local, &mut local_state);
+            }
+            (err, None, None)
+        };
         let no_prelude = self
             .handle_annotations(program.inner_attrs.iter(), crate::execution::BodyType::Root, exec_state)
             .await
-            .map_err(|err| (err, None, None))?;
+            .map_err(|err| restore_on_error(err, exec_state))?;
 
         if preserve_mem.normal() {
             exec_state
                 .mut_stack()
                 .push_new_root_env(!no_prelude)
-                .map_err(|err| (err, None, None))?;
+                .map_err(|err| restore_on_error(err, exec_state))?;
         }
 
         let result = self
@@ -1119,7 +1124,7 @@ impl ExecutorContext {
             PreserveMem::Always => exec_state.mut_stack().pop_and_preserve_env(),
             PreserveMem::Normal => exec_state.mut_stack().pop_env(),
         }
-        .map_err(|err| (err, None, None))?;
+        .map_err(|err| restore_on_error(err, exec_state))?;
         let module_artifacts = match preserve_mem {
             PreserveMem::Always => std::mem::take(&mut exec_state.mod_local.artifacts),
             PreserveMem::Normal => {
@@ -2368,8 +2373,18 @@ impl Node<CallExpressionKw> {
             args.get_kw_arg(SKETCH_BLOCK_PARAM_ON, &RuntimeType::sketch_or_surface(), exec_state)?;
 
         let Some(arg_on) = SketchOrSurface::from_kcl_val(&arg_on_value) else {
-            let message = "The `on` argument to a sketch block must be convertible to a sketch or surface.".to_owned();
-            debug_assert!(false, "{message}");
+            let range = args
+                .labeled
+                .get(SKETCH_BLOCK_PARAM_ON)
+                .map_or(range, |arg| arg.source_range);
+            let expected = "The `on` argument to `sketch` must be a plane, face, or sketch.";
+            let message = match arg_on_value
+                .as_str()
+                .and_then(|name| crate::parsing::deprecation(name, crate::parsing::DeprecationKind::String))
+            {
+                Some(plane) => format!("{expected} Use `{plane}` without quotes."),
+                None => expected.to_owned(),
+            };
             return Err(KclError::new_semantic(KclErrorDetails::new(message, vec![range])).into());
         };
         let mut sketch_surface = arg_on.into_sketch_surface();
@@ -2421,7 +2436,6 @@ impl Node<CallExpressionKw> {
             // sketch block body so that no matter how many IDs are generated
             // due to objects in the body, the sketch ID is always stable.
             let sketch_id = exec_state.next_object_id();
-            exec_state.add_placeholder_scene_object(sketch_id, range, self.node_path.clone());
             let on_cache_name = sketch_on_cache_name(sketch_id);
             let arg_on_value = exec_state.stack().get_owned(&on_cache_name, range)?;
 
@@ -2433,11 +2447,9 @@ impl Node<CallExpressionKw> {
             };
             let mut sketch_surface = arg_on.into_sketch_surface();
 
-            // Ensure that the plane has an ObjectId. Always create an Object so
-            // that we're consistent with IDs.
+            // A cached default plane has no object ID. It is the last restored
+            // object until we append the sketch placeholder.
             if sketch_surface.object_id().is_none() {
-                // Look up the last object. Since this is where we would have
-                // created it in real execution, it will be the last object.
                 let Some(last_object) = exec_state.mod_local.artifacts.scene_objects.last() else {
                     return Err(internal_err(
                         "In sketch mode, the `on` plane argument must refer to an existing plane object.",
@@ -2448,6 +2460,7 @@ impl Node<CallExpressionKw> {
                 sketch_surface.set_object_id(last_object.id);
             }
 
+            exec_state.add_placeholder_scene_object(sketch_id, range, self.node_path.clone());
             Ok(PreparedSketch {
                 id: sketch_id,
                 surface: sketch_surface,
@@ -2571,66 +2584,9 @@ impl Node<CallExpressionKw> {
     ) -> Result<KclValue, KclError> {
         let range = SourceRange::from(self);
         let sketch_id = prepared.id;
-        // Translate sketch variables and constraints to solver input.
-        let constraints = sketch_block_state
-            .solver_constraints
-            .iter()
-            .cloned()
-            .map(ezpz::ConstraintRequest::highest_priority)
-            .chain(
-                // Optional constraints have a lower priority.
-                sketch_block_state
-                    .solver_optional_constraints
-                    .iter()
-                    .cloned()
-                    .map(|c| ezpz::ConstraintRequest::new(c, 1)),
-            )
-            .collect::<Vec<_>>();
-        let initial_guesses = sketch_block_state
-            .sketch_vars
-            .iter()
-            .map(|v| {
-                let Some(sketch_var) = v.as_sketch_var() else {
-                    return Err(internal_err("Expected sketch variable", self));
-                };
-                let constraint_id = sketch_var.id.to_constraint_id(range)?;
-                // Normalize units.
-                let number_value = KclValue::Number {
-                    value: sketch_var.initial_value,
-                    ty: sketch_var.ty,
-                    meta: sketch_var.meta.clone(),
-                };
-                let initial_guess_value = normalize_to_solver_distance_unit(
-                    &number_value,
-                    v.into(),
-                    exec_state,
-                    "sketch variable initial value",
-                )?;
-                let initial_guess = if let Some(n) = initial_guess_value.as_ty_f64() {
-                    n.n
-                } else {
-                    let message = format!(
-                        "Expected number after coercion, but found {}",
-                        initial_guess_value.human_friendly_type()
-                    );
-                    debug_assert!(false, "{}", &message);
-                    return Err(internal_err(message, self));
-                };
-                Ok((constraint_id, initial_guess))
-            })
-            .collect::<Result<Vec<_>, KclError>>()?;
-        // Solve constraints.
-        let config = ezpz::Config::default()
-            .with_max_iterations(50)
-            .with_convergence_tolerance(solver_convergence_tolerance(exec_state));
-        let solve_result = if exec_state.mod_local.freedom_analysis {
-            ezpz::solve_analysis(&constraints, initial_guesses.clone(), config).map(|outcome| {
-                let freedom_analysis = FreedomAnalysis::from_ezpz_analysis(outcome.analysis, constraints.len());
-                (outcome.outcome, Some(freedom_analysis))
-            })
-        } else {
-            ezpz::solve(&constraints, initial_guesses.clone(), config).map(|outcome| (outcome, None))
-        };
+        let solver_input = SketchSolveInput::from_evaluated_block(&sketch_block_state, exec_state, range)?;
+        let initial_guesses = &solver_input.initial_guesses;
+        let solve_result = solver_input.solve(exec_state.mod_local.freedom_analysis);
         // Build a combined list of all constraints (regular + optional) for conflict detection
         let num_required_constraints = sketch_block_state.solver_constraints.len();
         let all_constraints: Vec<ezpz::Constraint> = sketch_block_state
@@ -2712,6 +2668,12 @@ impl Node<CallExpressionKw> {
                 }
             }
         };
+        if solve_outcome.converged && exec_state.global.preview_sketch == Some(sketch_id) {
+            let mut prepared =
+                solver_input.without_drag_constraints(&sketch_block_state, &solve_outcome.final_values, range);
+            prepared.map_point_variables(&sketch_block_state.needed_by_engine, range)?;
+            exec_state.global.prepared_sketch_input = Some(prepared);
+        }
         // Propagate warnings.
         for warning in &solve_outcome.warnings {
             let message = if let Some(index) = warning.about_constraint.as_ref() {
@@ -6895,6 +6857,32 @@ mixedArr = [0, "a"]: [mm]
                     error.source_ranges(),
                     vec![SourceRange::new(start, end, ModuleId::default())],
                     "KCL {version}: {value} as {ty}"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn sketch_rejects_quoted_planes_at_the_on_argument() {
+        for version in ["3.0", r#""4.0-preview""#] {
+            for (on, plane) in [
+                (r#""XY""#, "XY"),
+                (r#""xy""#, "XY"),
+                (r#""-XZ""#, "-XZ"),
+                ("planeName", "XY"),
+            ] {
+                let code =
+                    format!("@settings(kclVersion = {version})\nplaneName = \"XY\"\nprofile = sketch(on = {on}) {{}}");
+                let error = parse_execute(&code).await.unwrap_err();
+                assert!(matches!(error, KclError::Semantic { .. }), "{error:?}");
+                assert!(
+                    error.message().contains(&format!("`{plane}` without quotes")),
+                    "{error:?}"
+                );
+                let start = code.rfind(on).unwrap();
+                assert_eq!(
+                    error.source_ranges()[0],
+                    SourceRange::new(start, start + on.len(), ModuleId::default())
                 );
             }
         }

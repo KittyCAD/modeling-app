@@ -1,4 +1,5 @@
 import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
+import { openPane, paneRegion } from '@e2e/playwright/lib/paneSupport'
 import { projectRoute } from '@src/lib/navigation/paths'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
@@ -119,6 +120,35 @@ async function expectEditor(page: Page, code: string) {
     useInnerText: true,
   })
 }
+
+test(
+  'Design opens main.kcl and renders the model when switching projects in Libraries',
+  { tag: ['@web', '@default-workspace'] },
+  async ({ page, context }, testInfo) => {
+    const storage = await prepareStorage('cloud', page, context, testInfo, {
+      modeling: true,
+    })
+    await storage.seed('Mounting plate', solidCode)
+    await storage.seedAndOpen('Empty project', blankCode)
+    const scene = new SceneFixture(page)
+    await scene.settled()
+    const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
+    const previous = tabs.getByRole('link', { name: 'Empty project' })
+    await expect(previous).toHaveAttribute('aria-current', 'page')
+
+    await openPane(page, 'libraries')
+    await paneRegion(page, 'libraries')
+      .getByRole('link', { name: /^Mounting plate/ })
+      .click()
+
+    await expect(
+      tabs.getByRole('link', { name: 'Mounting plate' })
+    ).toHaveAttribute('aria-current', 'page')
+    await expect(previous).toHaveCount(0)
+    await expectActiveFile(page, 'main.kcl')
+    await scene.waitForModelReady()
+  }
+)
 
 test(
   'reuses the saved thumbnail on reopen and frames it after editing',

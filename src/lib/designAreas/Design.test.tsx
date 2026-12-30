@@ -1,3 +1,5 @@
+import { stepConversionService } from '@src/lib/zookeeper/registry/contract'
+import type { Conversion } from '@src/lib/zookeeper/stepConversion'
 import { TestNavigation } from '@src/test-setup/navigation'
 import {
   workspaceDefinitionsFacet,
@@ -54,6 +56,7 @@ const tabStore = {
     requestId: 'request',
   }),
 }
+const convert = vi.fn<(target: Conversion) => void>()
 const workspaceTabs = vi.fn()
 const send = vi.fn()
 const destinations = ['manufacture', 'api', 'account'].map((id) => ({
@@ -136,6 +139,7 @@ vi.mock('@src/lib/boot', () => ({
     },
     registry: {
       get: (facet: unknown) => {
+        if (facet === homeProjectEntriesFacet) return entries
         return facet === workspaceDefinitionsFacet ? destinations : []
       },
       observe: (facet: unknown) => ({
@@ -151,6 +155,8 @@ vi.mock('@src/lib/boot', () => ({
                   : [],
       }),
       optional: (service: unknown) => {
+        if (service === stepConversionService) return { convert }
+        if (service === homeProjectActionsService) return actions
         if (service === workspaceTabsService) return workspaceTabs()
         if (service === routerService)
           return { selection: signal({ shell: { base: '/' }, options: [] }) }
@@ -190,6 +196,7 @@ afterEach(() => {
   actions.canOpen.mockReset()
   actions.canDuplicateToLibrary.mockReset()
   send.mockClear()
+  convert.mockClear()
   tabStore.openProject.mockReset()
   tabStore.openLibraries.mockClear()
   workspaceTabs.mockReset()
@@ -351,6 +358,33 @@ function projectAction(name: string) {
   return screen.getByRole('menuitem', { name })
 }
 
+it('opens project actions on right-click without selecting or opening the project', async () => {
+  render(
+    <TestNavigation>
+      <Projects />
+    </TestNavigation>
+  )
+  fireEvent.contextMenu(screen.getByRole('button', { name: /Bearing/ }))
+  expect(
+    await screen.findByRole('menuitem', { name: 'Convert to KCL' })
+  ).toBeEnabled()
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Convert to KCL' }))
+  expect(convert).toHaveBeenCalledOnce()
+  const [target] = convert.mock.calls[0]
+  expect(target.isCurrent()).toBe(true)
+  const original = entries[0]
+  try {
+    entries[0] = { ...original, readWriteAccess: false }
+    expect(target.isCurrent()).toBe(false)
+    expect(
+      await target.start('Reconstruct', new File(['data'], 'bearing.step'))
+    ).toBe(false)
+  } finally {
+    entries[0] = original
+  }
+  expect(tabStore.openProject).not.toHaveBeenCalled()
+})
+
 it('opens the selected project in its library from the actions menu', async () => {
   const user = userEvent.setup()
   render(
@@ -362,7 +396,12 @@ it('opens the selected project in its library from the actions menu', async () =
   await user.click(projectActionsMenu())
   expect(
     screen.getAllByRole('menuitem').map((item) => item.textContent)
-  ).toEqual(['Rename Project', 'Manage in Libraries...', 'Delete Project'])
+  ).toEqual([
+    'Convert to KCL',
+    'Rename Project',
+    'Manage in Libraries...',
+    'Delete Project',
+  ])
   await user.click(
     screen.getByRole('menuitem', { name: 'Manage in Libraries...' })
   )
@@ -584,6 +623,25 @@ it('renames the expanded project inline without opening it and cancels with Esca
     'true'
   )
   expect(tabStore.openProject).not.toHaveBeenCalled()
+})
+
+it('keeps a refreshed project title when an untouched rename is submitted', async () => {
+  const user = userEvent.setup()
+  const { rerender } = render(<Projects />, { wrapper: TestNavigation })
+  await user.click(screen.getByRole('button', { name: /Hub/ }))
+  await user.click(projectAction('Rename Project'))
+
+  const original = entries[1]
+  onTestFinished(() => {
+    entries[1] = original
+  })
+  entries[1] = { ...original, title: 'Flange 2' }
+  rerender(<Projects />)
+  await user.keyboard('{Enter}')
+
+  expect(actions.rename).not.toHaveBeenCalled()
+  expect(screen.queryByRole('textbox', { name: 'Project name' })).toBeNull()
+  expect(screen.getByRole('button', { name: /Flange 2/ })).toBeInTheDocument()
 })
 
 it('rechecks project permissions before saving an inline rename', async () => {
