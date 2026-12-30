@@ -289,7 +289,7 @@ export function useAttachments(
                 <button
                   type="button"
                   data-active={active}
-                  onClick={(event) => {
+                  onClick={() => {
                     try {
                       const task = run({
                         attach: draft.append,
