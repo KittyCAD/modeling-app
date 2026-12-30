@@ -369,13 +369,14 @@ export async function openMachineModelingOwner(
       subscribeToPointQueries: picking.subscribeToPointQueries,
     })
     rollback.push(() => stopEngine?.())
-    const commonCommands = [
+    const commonCommands = computed(() => [
       ...createToolbarCommands(
         () => model,
-        () => deps.userFeatures
+        () => deps.userFeatures,
+        context.sketchTools?.value
       ),
       ...createAppCommands(() => model),
-    ]
+    ])
     const {
       Export: _export,
       Make: _make,
@@ -458,7 +459,7 @@ export async function openMachineModelingOwner(
       const dialogModel = scene.selection.model.value
       const dialogSource = context.editor.src.value
       const actorCommands = [
-        ...commonCommands,
+        ...commonCommands.value,
         ...Object.values(projectNamedViews),
         createExperimentalFeaturesCommand({
           scopes: [MODE_MODELING_COMMAND_SCOPE],
@@ -813,8 +814,7 @@ export async function openMachineModelingOwner(
         context.editor.readOnly.peek() ||
         !state.matches({ sketchSolveMode: 'active' }) ||
         !sketch ||
-        sketch.matches('switching tool') ||
-        sketch.matches('unequipping tool') ||
+        sketch.matches('releasing tool') ||
         sketch.matches('exiting') ||
         sketch.matches('exiting with cleanup') ||
         scene.selection.dialogOpen.peek()
@@ -838,7 +838,7 @@ export async function openMachineModelingOwner(
       button.onClick(props)
       // The previous tool can still be disposing of its preview geometry.
       // Don't acknowledge the switch until the next tool owns the canvas.
-      if (sketchSnapshot.peek()?.matches('switching tool')) {
+      if (sketchSnapshot.peek()?.matches('releasing tool')) {
         try {
           await waitFor(actor, (next) => !!button.isActive?.(next), {
             signal: lifetime.signal,

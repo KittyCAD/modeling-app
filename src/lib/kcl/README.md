@@ -140,11 +140,13 @@ against that final program and converts ranges to UTF-16 for the Code view.
 Delete and Named View leave focus alone. Annotation placement can query the
 engine asynchronously, so the planner rechecks the model after the query.
 
-[The line input experiment](sketch/pointTool.ts) keeps the first point in a
-generator. The scene supplies a snapped point for each prompt and must release
-its preview and listeners on abort. A coincident end point repeats only the
-second prompt. This experiment has no live scene binding yet. A binding must
-also account for inference, constraints, continuous drawing and checkpoint undo.
+Each [sketch tool](registry/sketchTools.ts) decides what to preview and when
+to commit an edit. For example, [Line](sketch/line.ts) commits one segment at
+a time. Canceling the next segment leaves the finished ones in the sketch.
+
+The [sketch controller](sketch/controller.ts) waits for the active tool to
+clear its draft before starting another tool. When you switch from Line to
+Center Circle, the next click sets the circle’s center.
 
 ### Local actions and the language server
 

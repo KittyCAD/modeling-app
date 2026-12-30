@@ -1,163 +1,91 @@
 import type { ApiObject } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { SketchSolveSelectionId } from '@src/machines/sketchSolve/sketchSolveSelection'
 import {
-  equalLengthConstraintTool,
-  fixedConstraintTool,
-  horizontalConstraintTool,
-  parallelConstraintTool,
-  tangentConstraintTool,
-} from '@src/machines/sketchSolve/tools/constraintToolMachine'
-import {
   createArcApiObject,
   createLineApiObject,
-  createMockKclManager,
   createMockRustContext,
   createMockSceneInfra,
   createPointApiObject,
   createSceneGraphDelta,
 } from '@src/machines/sketchSolve/tools/sketchToolTestUtils'
 import { describe, expect, it, vi } from 'vitest'
-import { assign, createActor, setup, waitFor } from 'xstate'
 
-type ParentContext = {
-  selectedIds: SketchSolveSelectionId[]
-  sketchId: number
-  sketchExecOutcome: {
-    sceneGraphDelta: ReturnType<typeof createSceneGraphDelta>
-  }
-}
-
-type ParentEvent =
-  | {
-      type: 'update selected ids'
-      data: {
-        selectedIds: SketchSolveSelectionId[]
-        duringAreaSelectIds: number[]
-        replaceExistingSelection: true
-      }
-    }
-  | {
-      type: 'update hovered id'
-      data: {
-        hoveredId: SketchSolveSelectionId | null
-      }
-    }
-  | {
-      type: 'update sketch outcome'
-      data: {
-        sourceDelta: { text: string }
-        sceneGraphDelta: ReturnType<typeof createSceneGraphDelta>
-        checkpointId: number | null
-      }
-    }
-
-type ConstraintToolActorLogic = typeof horizontalConstraintTool
-
+import type { ConstraintToolName } from '@src/machines/sketchSolve/tools/constraintToolModel'
+import {
+  constraintTools,
+  runConstraint,
+  type SelectionInput,
+} from '@src/lib/kcl/sketch/constraints'
+import { startSketchTool } from '@src/lib/kcl/sketch/workflow'
+import { scenePicks } from '@src/lib/kcl/sketch/scenePicks'
 function createHarness({
-  childMachine,
+  tool,
   selectedIds = [],
   objects = [],
+  live = false,
 }: {
-  childMachine: ConstraintToolActorLogic
+  tool: ConstraintToolName
   selectedIds?: SketchSolveSelectionId[]
   objects?: ApiObject[]
+  live?: boolean
 }) {
-  const sceneInfra = createMockSceneInfra()
-  const rustContext = createMockRustContext()
-  const kclManager = createMockKclManager()
-  const events: Array<{ type: string; data?: Record<string, unknown> }> = []
-  const sceneGraphDelta = createSceneGraphDelta(objects)
-
-  const parentMachine = setup({
-    types: {
-      context: {} as ParentContext,
-      events: {} as ParentEvent,
-      input: {},
+  const sceneInfra = createMockSceneInfra(),
+    rustContext = createMockRustContext()
+  const events: unknown[] = []
+  const initialObjects = createSceneGraphDelta(objects).new_graph.objects
+  const selection = {
+    initialSelectionIds: selectedIds,
+    initialObjects,
+    keepSelection: false,
+    initialSelectionCoordinates: {},
+    read: () => ({ objects: initialObjects, selectedIds, sketchId: 0 }),
+    hover: vi.fn(),
+    update: (data: { selectedIds?: SketchSolveSelectionId[] }) => {
+      events.push({ type: 'update selected ids', data })
+      if (data.selectedIds) selectedIds = data.selectedIds
     },
-    actors: {
-      childTool: childMachine,
-    },
-    actions: {
-      'record selected ids': assign(({ context, event }) => {
-        events.push(event)
-        if (event.type !== 'update selected ids') {
-          return {}
-        }
-
-        return {
-          selectedIds: event.data.selectedIds,
-        }
-      }),
-      'record hovered id': ({ event }) => {
-        events.push(event)
-      },
-      'record sketch outcome': assign(({ event }) => {
-        events.push(event)
-        if (event.type !== 'update sketch outcome') {
-          return {}
-        }
-
-        return {
-          sketchExecOutcome: {
-            sceneGraphDelta: event.data.sceneGraphDelta,
-          },
-        }
-      }),
-    },
-  }).createMachine({
-    context: {
-      selectedIds,
-      sketchId: 0,
-      sketchExecOutcome: {
-        sceneGraphDelta,
-      },
-    },
-    initial: 'running',
-    on: {
-      'update selected ids': {
-        actions: 'record selected ids',
-      },
-      'update hovered id': {
-        actions: 'record hovered id',
-      },
-      'update sketch outcome': {
-        actions: 'record sketch outcome',
-      },
-    },
-    states: {
-      running: {
-        invoke: {
-          id: 'childTool',
-          src: 'childTool',
-          input: {
-            sceneInfra,
-            rustContext,
-            kclManager,
-            sketchId: 0,
-            initialSelectionIds: selectedIds,
-            initialObjects: sceneGraphDelta.new_graph.objects,
-          },
-        },
-      },
-    },
-  })
-
-  const actor = createActor(parentMachine, { input: {} }).start()
-  const child = actor.getSnapshot().children.childTool
-  if (!child) {
-    throw new Error('Expected child tool actor to be spawned')
   }
-
-  return {
-    actor,
-    child,
+  const host = {
     sceneInfra,
     rustContext,
+    sketchId: 0,
+    fileSettings: {},
+    report: vi.fn(),
+    draft: vi.fn(),
+    deleteDraft: vi.fn(),
+    clearDraft: vi.fn(),
+    selection,
+    publish: vi.fn(),
+  }
+  const done = vi.fn()
+  let send: (input: SelectionInput) => void
+  const session = startSketchTool(
+    live
+      ? constraintTools.find((t) => t.id === tool)!
+      : {
+          id: tool,
+          command: { id: tool, displayName: tool, description: '' },
+          run: runConstraint(tool, (_scene, _selection, dispatch) => {
+            send = dispatch
+            return () => {}
+          }),
+        },
+    host,
+    scenePicks(host, {}),
+    done
+  )
+  return {
     events,
+    session,
+    host,
+    rustContext,
+    done,
+    send: (event: SelectionInput) => send(event),
+    selected: () => selectedIds,
   }
 }
 
-describe('constraintToolMachine', () => {
+describe('constraint workflows', () => {
   it('normalizes the inherited selection when a tool is equipped', async () => {
     const point1 = createPointApiObject({ id: 1 })
     const dimension = {
@@ -176,17 +104,13 @@ describe('constraintToolMachine', () => {
       artifact_id: '0',
       source: { type: 'Simple', range: [0, 0, 0], node_path: null },
     } satisfies ApiObject
-    const { actor, events } = createHarness({
-      childMachine: horizontalConstraintTool,
+    const { selected, events } = createHarness({
+      tool: 'horizontalConstraintTool',
       selectedIds: [1, 3],
       objects: [point1, dimension],
     })
 
-    await waitFor(
-      actor,
-      (snapshot) =>
-        JSON.stringify(snapshot.context.selectedIds) === JSON.stringify([1])
-    )
+    await vi.waitFor(() => expect(selected()).toEqual([1]))
 
     expect(events).toContainEqual({
       type: 'update selected ids',
@@ -200,12 +124,12 @@ describe('constraintToolMachine', () => {
 
   it('keeps a partial compatible area selection', async () => {
     const point1 = createPointApiObject({ id: 1 })
-    const { actor, child } = createHarness({
-      childMachine: horizontalConstraintTool,
+    const { selected, send } = createHarness({
+      tool: 'horizontalConstraintTool',
       objects: [point1],
     })
 
-    child.send({
+    send({
       type: 'commit area selection',
       currentSelectionIds: [],
       candidateSelectionIds: [1],
@@ -213,11 +137,7 @@ describe('constraintToolMachine', () => {
       modifierKeepSelection: false,
     })
 
-    await waitFor(
-      actor,
-      (snapshot) =>
-        JSON.stringify(snapshot.context.selectedIds) === JSON.stringify([1])
-    )
+    await vi.waitFor(() => expect(selected()).toEqual([1]))
   })
 
   it('applies the full equal-length area selection set', async () => {
@@ -241,8 +161,8 @@ describe('constraintToolMachine', () => {
       lineB,
       lineC,
     ]
-    const { child, rustContext } = createHarness({
-      childMachine: equalLengthConstraintTool,
+    const { send, rustContext } = createHarness({
+      tool: 'equalLengthConstraintTool',
       objects,
     })
     const addConstraintMock = vi.spyOn(rustContext, 'addConstraint')
@@ -253,7 +173,7 @@ describe('constraintToolMachine', () => {
       checkpointId: 1,
     })
 
-    child.send({
+    send({
       type: 'commit area selection',
       currentSelectionIds: [],
       candidateSelectionIds: [10, 11, 12],
@@ -261,7 +181,9 @@ describe('constraintToolMachine', () => {
       modifierKeepSelection: false,
     })
 
-    await waitFor(child, () => addConstraintMock.mock.calls.length > 0)
+    await vi.waitFor(() =>
+      expect(addConstraintMock.mock.calls.length > 0).toBe(true)
+    )
 
     expect(addConstraintMock).toHaveBeenCalledWith(
       0,
@@ -296,8 +218,8 @@ describe('constraintToolMachine', () => {
       lineB,
       lineC,
     ]
-    const { child, rustContext } = createHarness({
-      childMachine: parallelConstraintTool,
+    const { send, rustContext } = createHarness({
+      tool: 'parallelConstraintTool',
       objects,
     })
     const addConstraintMock = vi.spyOn(rustContext, 'addConstraint')
@@ -308,7 +230,7 @@ describe('constraintToolMachine', () => {
       checkpointId: 1,
     })
 
-    child.send({
+    send({
       type: 'commit area selection',
       currentSelectionIds: [],
       candidateSelectionIds: [10, 11, 12],
@@ -316,7 +238,9 @@ describe('constraintToolMachine', () => {
       modifierKeepSelection: false,
     })
 
-    await waitFor(child, () => addConstraintMock.mock.calls.length > 0)
+    await vi.waitFor(() =>
+      expect(addConstraintMock.mock.calls.length > 0).toBe(true)
+    )
 
     expect(addConstraintMock).toHaveBeenCalledOnce()
     expect(addConstraintMock).toHaveBeenCalledWith(
@@ -339,8 +263,8 @@ describe('constraintToolMachine', () => {
     const lineA = createLineApiObject({ id: 10, start: 1, end: 2 })
     const lineB = createLineApiObject({ id: 11, start: 3, end: 4 })
     const objects = [pointA, pointB, pointC, pointD, lineA, lineB]
-    const { child, rustContext } = createHarness({
-      childMachine: horizontalConstraintTool,
+    const { send, rustContext } = createHarness({
+      tool: 'horizontalConstraintTool',
       objects,
     })
     const addConstraintMock = vi.spyOn(rustContext, 'addConstraint')
@@ -357,7 +281,7 @@ describe('constraintToolMachine', () => {
         checkpointId: 2,
       })
 
-    child.send({
+    send({
       type: 'commit area selection',
       currentSelectionIds: [],
       candidateSelectionIds: [10, 11],
@@ -365,7 +289,9 @@ describe('constraintToolMachine', () => {
       modifierKeepSelection: false,
     })
 
-    await waitFor(child, () => addConstraintMock.mock.calls.length === 2)
+    await vi.waitFor(() =>
+      expect(addConstraintMock.mock.calls.length === 2).toBe(true)
+    )
 
     expect(addConstraintMock).toHaveBeenNthCalledWith(
       1,
@@ -394,8 +320,8 @@ describe('constraintToolMachine', () => {
   it('applies a fixed constraint for a single clicked point and stays equipped', async () => {
     const point = createPointApiObject({ id: 10, x: 3, y: 4 })
     const objects = [point]
-    const { child, rustContext } = createHarness({
-      childMachine: fixedConstraintTool,
+    const { done, send, rustContext } = createHarness({
+      tool: 'fixedConstraintTool',
       objects,
     })
     const addConstraintMock = vi.spyOn(rustContext, 'addConstraint')
@@ -406,7 +332,7 @@ describe('constraintToolMachine', () => {
       checkpointId: 3,
     })
 
-    child.send({
+    send({
       type: 'click selection',
       currentSelectionIds: [],
       clickedSelectionId: 10,
@@ -414,7 +340,9 @@ describe('constraintToolMachine', () => {
       modifierKeepSelection: false,
     })
 
-    await waitFor(child, () => addConstraintMock.mock.calls.length === 1)
+    await vi.waitFor(() =>
+      expect(addConstraintMock.mock.calls.length === 1).toBe(true)
+    )
 
     expect(addConstraintMock).toHaveBeenCalledWith(
       0,
@@ -434,7 +362,7 @@ describe('constraintToolMachine', () => {
       expect.anything(),
       true
     )
-    expect(child.getSnapshot().status).toBe('active')
+    expect(done).not.toHaveBeenCalled()
   })
 
   it('keeps the reusable partial selection while Cmd/Ctrl is held and clears it on release', async () => {
@@ -445,8 +373,8 @@ describe('constraintToolMachine', () => {
     const lineA = createLineApiObject({ id: 10, start: 1, end: 2 })
     const lineB = createLineApiObject({ id: 11, start: 3, end: 4 })
     const objects = [pointA, pointB, pointC, pointD, lineA, lineB]
-    const { actor, child, rustContext } = createHarness({
-      childMachine: parallelConstraintTool,
+    const { selected, send, rustContext } = createHarness({
+      tool: 'parallelConstraintTool',
       objects,
     })
     const addConstraintMock = vi.spyOn(rustContext, 'addConstraint')
@@ -457,7 +385,7 @@ describe('constraintToolMachine', () => {
       checkpointId: 5,
     })
 
-    child.send({
+    send({
       type: 'click selection',
       currentSelectionIds: [],
       clickedSelectionId: 10,
@@ -465,13 +393,9 @@ describe('constraintToolMachine', () => {
       modifierKeepSelection: false,
     })
 
-    await waitFor(
-      actor,
-      (snapshot) =>
-        JSON.stringify(snapshot.context.selectedIds) === JSON.stringify([10])
-    )
+    await vi.waitFor(() => expect(selected()).toEqual([10]))
 
-    child.send({
+    send({
       type: 'click selection',
       currentSelectionIds: [10],
       clickedSelectionId: 11,
@@ -479,20 +403,14 @@ describe('constraintToolMachine', () => {
       modifierKeepSelection: true,
     })
 
-    await waitFor(child, () => addConstraintMock.mock.calls.length === 1)
-    await waitFor(
-      actor,
-      (snapshot) =>
-        JSON.stringify(snapshot.context.selectedIds) === JSON.stringify([10])
+    await vi.waitFor(() =>
+      expect(addConstraintMock.mock.calls.length === 1).toBe(true)
     )
+    await vi.waitFor(() => expect(selected()).toEqual([10]))
 
-    child.send({ type: 'clear modifier-kept selection' })
+    send({ type: 'clear modifier-kept selection' })
 
-    await waitFor(
-      actor,
-      (snapshot) =>
-        JSON.stringify(snapshot.context.selectedIds) === JSON.stringify([])
-    )
+    await vi.waitFor(() => expect(selected()).toEqual([]))
   })
 
   it('filters tangent selections through the first valid partial selection path', async () => {
@@ -518,8 +436,8 @@ describe('constraintToolMachine', () => {
       line,
       otherLine,
     ]
-    const { actor, child, rustContext } = createHarness({
-      childMachine: tangentConstraintTool,
+    const { selected, send, rustContext } = createHarness({
+      tool: 'tangentConstraintTool',
       objects,
     })
     const addConstraintMock = vi.spyOn(rustContext, 'addConstraint')
@@ -530,7 +448,7 @@ describe('constraintToolMachine', () => {
       checkpointId: 4,
     })
 
-    child.send({
+    send({
       type: 'click selection',
       currentSelectionIds: [],
       clickedSelectionId: 11,
@@ -538,13 +456,9 @@ describe('constraintToolMachine', () => {
       modifierKeepSelection: false,
     })
 
-    await waitFor(
-      actor,
-      (snapshot) =>
-        JSON.stringify(snapshot.context.selectedIds) === JSON.stringify([11])
-    )
+    await vi.waitFor(() => expect(selected()).toEqual([11]))
 
-    child.send({
+    send({
       type: 'click selection',
       currentSelectionIds: [11],
       clickedSelectionId: 12,
@@ -552,13 +466,9 @@ describe('constraintToolMachine', () => {
       modifierKeepSelection: false,
     })
 
-    await waitFor(
-      actor,
-      (snapshot) =>
-        JSON.stringify(snapshot.context.selectedIds) === JSON.stringify([])
-    )
+    await vi.waitFor(() => expect(selected()).toEqual([]))
 
-    child.send({
+    send({
       type: 'click selection',
       currentSelectionIds: [],
       clickedSelectionId: 11,
@@ -566,13 +476,9 @@ describe('constraintToolMachine', () => {
       modifierKeepSelection: false,
     })
 
-    await waitFor(
-      actor,
-      (snapshot) =>
-        JSON.stringify(snapshot.context.selectedIds) === JSON.stringify([11])
-    )
+    await vi.waitFor(() => expect(selected()).toEqual([11]))
 
-    child.send({
+    send({
       type: 'click selection',
       currentSelectionIds: [11],
       clickedSelectionId: 10,
@@ -580,7 +486,9 @@ describe('constraintToolMachine', () => {
       modifierKeepSelection: false,
     })
 
-    await waitFor(child, () => addConstraintMock.mock.calls.length === 1)
+    await vi.waitFor(() =>
+      expect(addConstraintMock.mock.calls.length === 1).toBe(true)
+    )
 
     expect(addConstraintMock).toHaveBeenCalledWith(
       0,
@@ -593,4 +501,49 @@ describe('constraintToolMachine', () => {
       true
     )
   })
+})
+
+it('applies Fixed through the active scene callbacks and retires stale clicks', async () => {
+  const sketch: ApiObject = {
+    id: 0,
+    kind: {
+      type: 'Sketch',
+      args: { on: { default: 'xy' } },
+      plane: 0,
+      segments: [],
+      constraints: [],
+    },
+    label: '',
+    comments: '',
+    artifact_id: '0',
+    source: { type: 'Simple', range: [0, 0, 0], node_path: null },
+  }
+  const objects = [sketch, createPointApiObject({ id: 1, x: 30, y: 40 })]
+  const { host, session, done } = createHarness({
+    tool: 'fixedConstraintTool',
+    objects,
+    live: true,
+  })
+  const add = vi.spyOn(host.rustContext, 'addConstraint').mockResolvedValue({
+    kclSource: { text: 'fixed' },
+    sceneGraphDelta: createSceneGraphDelta(objects),
+    checkpointId: 3,
+  })
+  const click = vi.mocked(host.sceneInfra.setCallbacks).mock.lastCall?.[0]
+    .onClick as (arg: unknown) => void
+  const event = {
+    mouseEvent: { which: 1 },
+    intersectionPoint: { twoD: { x: 30, y: 40 } },
+  }
+  click(event)
+  await vi.waitFor(() =>
+    expect(host.publish).toHaveBeenCalledWith(
+      expect.objectContaining({ checkpointId: 3 }),
+      true
+    )
+  )
+  session.send({ type: 'escape' })
+  await vi.waitFor(() => expect(done).toHaveBeenCalledOnce())
+  click(event)
+  expect(add).toHaveBeenCalledOnce()
 })

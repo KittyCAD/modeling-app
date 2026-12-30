@@ -54,13 +54,8 @@ function getSnappingExcludedPointIds(
 /** A pick owns the scene callbacks until the next native operation begins. */
 export function scenePicks(
   host: SketchHost,
-  parent: NonNullable<
-    Parameters<typeof sendHoveredSnappingCandidate>[0]['_parent']
-  >
+  self: Parameters<typeof sendHoveredSnappingCandidate>[0]
 ): Listen {
-  // Temporary until Point moves to a workflow. The shared snapping helpers
-  // still look up the sketch through a child actor's _parent.
-  const self = { _parent: parent }
   const { sceneInfra, sketchId, rustContext } = host
   return (stage, send, signal) => {
     if (stage.kind === 'interaction')
@@ -70,7 +65,7 @@ export function scenePicks(
     const endpoint = stage.kind === 'endpoint' ? stage.id : undefined
     function existingPoint(x: number, y: number) {
       const sceneGraphDelta =
-        parent.getSnapshot?.().context?.sketchExecOutcome?.sceneGraphDelta
+        self.getSnapshot?.().context?.sketchExecOutcome?.sceneGraphDelta
       if (!sceneGraphDelta || stage.kind !== 'existingPoint') return
       const objects = getCurrentSketchObjectsById(
         sceneGraphDelta.new_graph.objects,

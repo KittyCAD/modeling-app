@@ -1,39 +1,28 @@
+import { startSketchTool } from '@src/lib/kcl/sketch/workflow'
+import { scenePicks } from '@src/lib/kcl/sketch/scenePicks'
+import { segmentUtilsMap } from '@src/machines/sketchSolve/segments'
+import {
+  getBestSnappingCandidate,
+  updateToolSnappingPreview,
+} from '@src/machines/sketchSolve/tools/toolSnappingUtils'
 import type {
   ApiObject,
   SceneGraphDelta,
-  SourceDelta,
 } from '@rust/kcl-lib/bindings/FrontendApi'
 import { emptyOperationsByModule } from '@src/lang/wasm'
 import {
-  createArcActor,
-  finalizeArcActor,
+  createArc,
+  finalizeArc,
   getArcPointIdsForSegment,
   projectPointOntoArcRadius,
-  sendResultToParent,
-  storeCreatedArcResult,
-} from '@src/machines/sketchSolve/tools/centerArcToolImpl'
+  centerArc,
+} from '@src/lib/kcl/sketch/centerArc'
 import {
+  createMockSceneInfra,
   createMockKclManager,
   createMockRustContext,
 } from '@src/machines/sketchSolve/tools/sketchToolTestUtils'
 import { describe, expect, it, vi } from 'vitest'
-import type { DoneActorEvent } from 'xstate'
-
-type FinalizingArcEvent = {
-  type: 'xstate.done.actor.0.Center arc tool.Finalizing arc'
-  output: {
-    kclSource: SourceDelta
-    sceneGraphDelta: SceneGraphDelta
-  }
-}
-type CreatingArcEvent = {
-  type: 'xstate.done.actor.0.Center arc tool.Creating arc'
-  output: {
-    kclSource: SourceDelta
-    sceneGraphDelta: SceneGraphDelta
-  }
-}
-
 // Helper to create a minimal valid SceneGraphDelta for testing
 function createSceneGraphDelta(
   objects: Array<ApiObject>,
@@ -209,7 +198,7 @@ function createArcFinalizationFixture(checkpointId?: number) {
   }
 }
 
-describe('centerArcToolImpl', () => {
+describe('Center Arc', () => {
   describe('getArcPointIdsForSegment', () => {
     it('returns center, start, and end point ids for the active draft arc', () => {
       const centerPoint = createPointApiObject({ id: 1, x: 0, y: 0 })
@@ -318,231 +307,6 @@ describe('centerArcToolImpl', () => {
     })
   })
 
-  describe('storeCreatedArcResult', () => {
-    it('should extract arc ID, end point ID, and start point from scene graph', () => {
-      const centerPoint = createPointApiObject({ id: 1, x: 0, y: 0 })
-      const startPoint = createPointApiObject({ id: 2, x: 10, y: 20 })
-      const endPoint = createPointApiObject({ id: 3, x: 0, y: 0 })
-      const arcObj = createArcApiObject({
-        id: 4,
-        center: 1,
-        start: 2,
-        end: 3,
-        startX: 10,
-        startY: 20,
-      })
-
-      const sceneGraphDelta = createSceneGraphDelta(
-        [centerPoint, startPoint, endPoint, arcObj],
-        [1, 2, 3, 4]
-      )
-
-      const event = {
-        output: {
-          kclSource: { text: 'test' },
-          sceneGraphDelta,
-        },
-      } as DoneActorEvent<{
-        kclSource?: SourceDelta
-        sceneGraphDelta?: SceneGraphDelta
-        error?: string
-      }>
-
-      const mockSelf = {
-        _parent: {
-          send: vi.fn(),
-        },
-      }
-
-      const result = storeCreatedArcResult({
-        event,
-        self: mockSelf as any,
-      } as any)
-
-      expect(result.arcId).toBe(4)
-      expect(result.arcEndPointId).toBe(3)
-      expect(result.arcStartPoint).toEqual([10, 20])
-      expect(result.sceneGraphDelta).toBe(sceneGraphDelta)
-
-      // Verify draft entities were set
-      expect(mockSelf._parent.send).toHaveBeenCalledWith({
-        type: 'set draft entities',
-        data: {
-          segmentIds: [4, 1, 2, 3], // arc ID + all point IDs
-          constraintIds: [],
-        },
-      })
-    })
-
-    it('should return empty object if output has error', () => {
-      const event = {
-        output: {
-          error: 'test error',
-        },
-      } as DoneActorEvent<{
-        kclSource?: SourceDelta
-        sceneGraphDelta?: SceneGraphDelta
-        error?: string
-      }>
-
-      const result = storeCreatedArcResult({ event } as any)
-
-      expect(result).toEqual({})
-    })
-
-    it('should return empty object if no output', () => {
-      const event = {} as DoneActorEvent<{
-        kclSource?: SourceDelta
-        sceneGraphDelta?: SceneGraphDelta
-        error?: string
-      }>
-
-      const result = storeCreatedArcResult({ event } as any)
-
-      expect(result).toEqual({})
-    })
-  })
-
-  describe('sendResultToParent', () => {
-    it('should extract IDs from scene graph and persist finalized arcs', () => {
-      const centerPoint = createPointApiObject({ id: 1, x: 0, y: 0 })
-      const startPoint = createPointApiObject({ id: 2, x: 0, y: 0 })
-      const endPoint = createPointApiObject({ id: 3, x: 0, y: 0 })
-      const arcObj = createArcApiObject({
-        id: 4,
-        center: 1,
-        start: 2,
-        end: 3,
-      })
-
-      const sceneGraphDelta = createSceneGraphDelta(
-        [centerPoint, startPoint, endPoint, arcObj],
-        [1, 2, 3, 4]
-      )
-
-      const mockSelf = {
-        _parent: {
-          send: vi.fn(),
-        },
-      }
-
-      const event: FinalizingArcEvent = {
-        type: 'xstate.done.actor.0.Center arc tool.Finalizing arc',
-        output: {
-          kclSource: { text: 'test' },
-          sceneGraphDelta,
-        },
-      }
-
-      const context = {
-        sceneGraphDelta: {} as SceneGraphDelta,
-      }
-
-      const result = sendResultToParent({
-        event,
-        self: mockSelf as any,
-        context: context as any,
-      } as any)
-
-      expect(mockSelf._parent.send).toHaveBeenCalledWith({
-        type: 'update sketch outcome',
-        data: {
-          sourceDelta: { text: 'test' },
-          sceneGraphDelta,
-          checkpointId: null,
-        },
-      })
-
-      expect(result.centerPointId).toBe(1)
-      expect(result.arcId).toBe(4)
-      expect(result.arcEndPointId).toBe(3)
-      expect(result.sceneGraphDelta).toBe(sceneGraphDelta)
-    })
-
-    it('should keep created draft arcs in-memory until finalized', () => {
-      const centerPoint = createPointApiObject({ id: 1, x: 0, y: 0 })
-      const startPoint = createPointApiObject({ id: 2, x: 0, y: 0 })
-      const endPoint = createPointApiObject({ id: 3, x: 0, y: 0 })
-      const arcObj = createArcApiObject({
-        id: 4,
-        center: 1,
-        start: 2,
-        end: 3,
-      })
-
-      const sceneGraphDelta = createSceneGraphDelta(
-        [centerPoint, startPoint, endPoint, arcObj],
-        [1, 2, 3, 4]
-      )
-
-      const mockSelf = {
-        _parent: {
-          send: vi.fn(),
-        },
-      }
-
-      const event: CreatingArcEvent = {
-        type: 'xstate.done.actor.0.Center arc tool.Creating arc',
-        output: {
-          kclSource: { text: 'test' },
-          sceneGraphDelta,
-        },
-      }
-
-      sendResultToParent({
-        event,
-        self: mockSelf as any,
-        context: { sceneGraphDelta: {} as SceneGraphDelta } as any,
-      } as any)
-
-      expect(mockSelf._parent.send).toHaveBeenCalledWith({
-        type: 'update sketch outcome',
-        data: {
-          sourceDelta: { text: 'test' },
-          sceneGraphDelta,
-          checkpointId: null,
-          writeToDisk: false,
-        },
-      })
-    })
-
-    it('should return empty object if output has error', () => {
-      const event = {
-        output: {
-          error: 'test error',
-        },
-      } as DoneActorEvent<{
-        kclSource?: SourceDelta
-        sceneGraphDelta?: SceneGraphDelta
-        error?: string
-      }>
-
-      const result = sendResultToParent({
-        event,
-        self: {} as any,
-        context: {} as any,
-      } as any)
-
-      expect(result).toEqual({})
-    })
-
-    it('should return empty object if no output', () => {
-      const event = {} as DoneActorEvent<{
-        kclSource?: SourceDelta
-        sceneGraphDelta?: SceneGraphDelta
-        error?: string
-      }>
-
-      const result = sendResultToParent({
-        event,
-        self: {} as any,
-        context: {} as any,
-      } as any)
-
-      expect(result).toEqual({})
-    })
-  })
-
   describe('snap constraints', () => {
     it('creates a coincident constraint for the snapped center point only during draft creation', async () => {
       const rustContext = createMockRustContext()
@@ -569,15 +333,13 @@ describe('centerArcToolImpl', () => {
         sceneGraphDelta: createSceneGraphDelta([], [10]),
       })
 
-      const result = await createArcActor({
-        input: {
-          centerPoint: [0, 0],
-          startPoint: [10, 0],
-          centerSnapTarget: { type: 'origin' },
-          rustContext,
-          kclManager,
-          sketchId: 7,
-        },
+      const result = await createArc({
+        centerPoint: [0, 0],
+        startPoint: [10, 0],
+        centerSnapTarget: { type: 'origin' },
+        rustContext,
+        fileSettings: kclManager.fileSettings,
+        sketchId: 7,
       })
 
       expect(addConstraintSpy).toHaveBeenNthCalledWith(
@@ -613,17 +375,15 @@ describe('centerArcToolImpl', () => {
           editResult,
         } = createArcFinalizationFixture()
 
-        const result = await finalizeArcActor({
-          input: {
-            arcId: 4,
-            centerPoint: [0, 0],
-            endPoint: [0, 10],
-            sceneGraphDelta: inputSceneGraphDelta,
-            rustContext,
-            kclManager,
-            sketchId: 7,
-            arcIsSwapped,
-          },
+        const result = await finalizeArc({
+          arcId: 4,
+          centerPoint: [0, 0],
+          endPoint: [0, 10],
+          sceneGraphDelta: inputSceneGraphDelta,
+          rustContext,
+          fileSettings: kclManager.fileSettings,
+          sketchId: 7,
+          clockwise: arcIsSwapped,
         })
 
         expect(editSegmentsSpy).toHaveBeenCalledWith(
@@ -656,18 +416,17 @@ describe('centerArcToolImpl', () => {
         editResult,
       } = createArcFinalizationFixture(42)
 
-      const result = await finalizeArcActor({
-        input: {
-          arcId: 4,
-          centerPoint: [0, 0],
-          endPoint: [0, 10],
-          sceneGraphDelta: inputSceneGraphDelta,
-          startSnapTarget: { type: 'grid' },
-          endSnapTarget: { type: 'grid' },
-          rustContext,
-          kclManager,
-          sketchId: 7,
-        },
+      const result = await finalizeArc({
+        arcId: 4,
+        centerPoint: [0, 0],
+        endPoint: [0, 10],
+        sceneGraphDelta: inputSceneGraphDelta,
+        startSnapTarget: { type: 'grid' },
+        endSnapTarget: { type: 'grid' },
+        rustContext,
+        fileSettings: kclManager.fileSettings,
+        sketchId: 7,
+        clockwise: false,
       })
 
       expect(editSegmentsSpy.mock.calls[0]?.[4]).toBe(true)
@@ -688,18 +447,17 @@ describe('centerArcToolImpl', () => {
         sceneGraphDelta: createSceneGraphDelta([], [20]),
       })
 
-      await finalizeArcActor({
-        input: {
-          arcId: 4,
-          centerPoint: [0, 0],
-          endPoint: [0, 10],
-          sceneGraphDelta: inputSceneGraphDelta,
-          startSnapTarget: { type: 'grid' },
-          endSnapTarget: { type: 'point', id: 99 },
-          rustContext,
-          kclManager,
-          sketchId: 7,
-        },
+      await finalizeArc({
+        arcId: 4,
+        centerPoint: [0, 0],
+        endPoint: [0, 10],
+        sceneGraphDelta: inputSceneGraphDelta,
+        startSnapTarget: { type: 'grid' },
+        endSnapTarget: { type: 'point', id: 99 },
+        rustContext,
+        fileSettings: kclManager.fileSettings,
+        sketchId: 7,
+        clockwise: false,
       })
 
       expect(editSegmentsSpy.mock.calls[0]?.[4]).toBe(false)
@@ -767,19 +525,17 @@ describe('centerArcToolImpl', () => {
           sceneGraphDelta: createSceneGraphDelta([], [21]),
         })
 
-      const result = await finalizeArcActor({
-        input: {
-          arcId: 4,
-          centerPoint: [0, 0],
-          endPoint: [0, 10],
-          sceneGraphDelta: inputSceneGraphDelta,
-          startSnapTarget: { type: 'point', id: 77 },
-          endSnapTarget: { type: 'point', id: 99 },
-          rustContext,
-          kclManager,
-          sketchId: 7,
-          arcIsSwapped: true,
-        },
+      const result = await finalizeArc({
+        arcId: 4,
+        centerPoint: [0, 0],
+        endPoint: [0, 10],
+        sceneGraphDelta: inputSceneGraphDelta,
+        startSnapTarget: { type: 'point', id: 77 },
+        endSnapTarget: { type: 'point', id: 99 },
+        rustContext,
+        fileSettings: kclManager.fileSettings,
+        sketchId: 7,
+        clockwise: true,
       })
 
       expect(addConstraintSpy).toHaveBeenNthCalledWith(
@@ -851,18 +607,16 @@ describe('centerArcToolImpl', () => {
         sceneGraphDelta: createSceneGraphDelta([], [30]),
       })
 
-      const result = await finalizeArcActor({
-        input: {
-          arcId: 4,
-          centerPoint: [0, 0],
-          endPoint: [0, 10],
-          sceneGraphDelta: inputSceneGraphDelta,
-          startSnapTarget: { type: 'point', id: 77 },
-          rustContext,
-          kclManager,
-          sketchId: 7,
-          arcIsSwapped: false,
-        },
+      const result = await finalizeArc({
+        arcId: 4,
+        centerPoint: [0, 0],
+        endPoint: [0, 10],
+        sceneGraphDelta: inputSceneGraphDelta,
+        startSnapTarget: { type: 'point', id: 77 },
+        rustContext,
+        fileSettings: kclManager.fileSettings,
+        sketchId: 7,
+        clockwise: false,
       })
 
       expect(addConstraintSpy).toHaveBeenCalledWith(
@@ -886,3 +640,95 @@ describe('centerArcToolImpl', () => {
     })
   })
 })
+
+vi.mock('@src/machines/sketchSolve/tools/toolSnappingUtils', () => ({
+  clearToolSnappingState: vi.fn(),
+  getBestSnappingCandidate: vi.fn(),
+  sendHoveredSnappingCandidate: vi.fn(),
+  updateToolSnappingPreview: vi.fn(),
+}))
+
+it.each(['grid', 'point'] as const)(
+  'filters %s snapping during a fixed-radius sweep and discards the draft on Escape',
+  async (kind) => {
+    const { rustContext, editSegmentsSpy, inputSceneGraphDelta } =
+      createArcFinalizationFixture()
+    vi.spyOn(rustContext, 'addSegment').mockResolvedValue({
+      kclSource: { text: 'draft' },
+      sceneGraphDelta: inputSceneGraphDelta,
+    })
+    const remove = vi
+      .spyOn(segmentUtilsMap.ArcSegment, 'removePreviewCircle')
+      .mockImplementation(() => {})
+    const sceneInfra = createMockSceneInfra()
+    const host = {
+      sceneInfra,
+      rustContext,
+      fileSettings: createMockKclManager().fileSettings,
+      sketchId: 0,
+      report: vi.fn(),
+      draft: vi.fn(),
+      clearDraft: vi.fn(),
+      deleteDraft: vi.fn(),
+      publish: vi.fn(),
+    }
+    const done = vi.fn()
+    const listen = vi.fn(scenePicks(host, {}))
+    const session = startSketchTool(centerArc, host, listen, done)
+    try {
+      session.send({ type: 'add point', data: [0, 0] })
+      await vi.waitFor(() =>
+        expect(listen.mock.lastCall?.[0].kind).toBe('preview')
+      )
+      expect(host.draft).not.toHaveBeenCalled()
+      session.send({ type: 'add point', data: [10, 0] })
+      await vi.waitFor(() =>
+        expect(host.draft).toHaveBeenCalledWith({
+          segmentIds: [1, 2, 3, 4],
+          constraintIds: [],
+        })
+      )
+      expect(remove).toHaveBeenCalledOnce()
+      const candidate = {
+        target:
+          kind === 'grid'
+            ? { type: 'grid' as const }
+            : { type: 'point' as const, id: 99 },
+        distance: 0,
+        position: [2, 2] as [number, number],
+      }
+      vi.mocked(getBestSnappingCandidate).mockReturnValueOnce(candidate)
+      const move = vi.mocked(sceneInfra.setCallbacks).mock.lastCall?.[0]
+        .onMove as (arg: unknown) => Promise<void>
+      await move({
+        intersectionPoint: { twoD: { x: 9, y: 4 } },
+        mouseEvent: new MouseEvent('mousemove'),
+      })
+      const [x, y] = kind === 'grid' ? [9, 4] : [2, 2]
+      const scale = 10 / Math.hypot(x, y)
+      expect(editSegmentsSpy.mock.calls[0][2]).toMatchObject([
+        {
+          id: 4,
+          ctor: {
+            end: {
+              x: { value: expect.closeTo(x * scale) },
+              y: { value: expect.closeTo(y * scale) },
+            },
+          },
+        },
+      ])
+      expect(updateToolSnappingPreview).toHaveBeenLastCalledWith({
+        sceneInfra,
+        target: kind === 'grid' ? null : candidate,
+      })
+      session.send({ type: 'escape' })
+      await vi.waitFor(() => expect(done).toHaveBeenCalledOnce())
+      expect(host.deleteDraft).toHaveBeenCalledOnce()
+      expect(host.publish).not.toHaveBeenCalledWith(expect.anything(), true)
+      expect(host.report).not.toHaveBeenCalled()
+    } finally {
+      await session.dispose()
+      remove.mockRestore()
+    }
+  }
+)

@@ -3,7 +3,7 @@ import type {
   SegmentCtor,
   SourceDelta,
 } from '@rust/kcl-lib/bindings/FrontendApi'
-import type { KclManager } from '@src/lang/KclManager'
+import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
 import type { Coords2d } from '@src/lang/util'
 import { baseUnitToNumericSuffix } from '@src/lang/wasm'
 import type RustContext from '@src/lib/rustContext'
@@ -18,7 +18,7 @@ import {
   applyConstraintsForSnapTarget,
 } from '@src/machines/sketchSolve/snapping'
 import { MIN_DRAFT_GEOMETRY_DELTA_MM } from '@src/machines/sketchSolve/tools/draftGeometryPolicy'
-import type { RectOriginMode } from '@src/machines/sketchSolve/tools/rectTool'
+export type RectOriginMode = 'corner' | 'center' | 'angled'
 
 type AppSettings = Awaited<ReturnType<typeof jsAppSettings>>
 type NumericSuffix = ReturnType<typeof baseUnitToNumericSuffix>
@@ -104,14 +104,14 @@ function getPointFromDelta(
 
 export async function createDraftRectangle({
   rustContext,
-  kclManager,
+  fileSettings,
   sketchId,
   mode,
   origin = [0, 0],
   snapTarget,
 }: {
   rustContext: RustContext
-  kclManager: KclManager
+  fileSettings: KclSettingsAnnotation
   sketchId: number
   mode: RectOriginMode
   origin?: Coords2d
@@ -124,9 +124,7 @@ export async function createDraftRectangle({
   // All sides and constraints form one draft. Refreshing between them would
   // replace the Rust model before the combined source reaches the editor.
   await rustContext.prepareForSketchInsertion()
-  const units = baseUnitToNumericSuffix(
-    kclManager.fileSettings.defaultLengthUnit
-  )
+  const units = baseUnitToNumericSuffix(fileSettings.defaultLengthUnit)
   const settings = jsAppSettings(rustContext.settingsActor)
   const draftCorners = getInitialDraftRectangleCorners(origin, mode)
 
@@ -457,7 +455,8 @@ export async function createDraftRectangle({
 // Updates draft rectangle for center and corner rectangles.
 export async function updateDraftRectangleAligned({
   rustContext,
-  kclManager,
+  fileSettings,
+  createCheckpoint = false,
   sketchId,
   draft,
   mode,
@@ -465,7 +464,8 @@ export async function updateDraftRectangleAligned({
   currentPoint,
 }: {
   rustContext: RustContext
-  kclManager: KclManager
+  fileSettings: KclSettingsAnnotation
+  createCheckpoint?: boolean
   sketchId: number
   draft: RectDraftIds
   mode: Extract<RectOriginMode, 'corner' | 'center'>
@@ -475,12 +475,11 @@ export async function updateDraftRectangleAligned({
   kclSource: SourceDelta
   sceneGraphDelta: SceneGraphDelta
 }> {
-  const units = baseUnitToNumericSuffix(
-    kclManager.fileSettings.defaultLengthUnit
-  )
+  const units = baseUnitToNumericSuffix(fileSettings.defaultLengthUnit)
   const settings = jsAppSettings(rustContext.settingsActor)
 
   return updateDraftRectangleFromCorners({
+    createCheckpoint,
     rustContext,
     sketchId,
     settings,
@@ -586,7 +585,8 @@ function getInitialDraftRectangleCorners(
 // Updates draft rectangle for angled (rotated) rectangle
 export async function updateDraftRectangleAngled({
   rustContext,
-  kclManager,
+  fileSettings,
+  createCheckpoint = false,
   sketchId,
   draft,
   p1,
@@ -594,7 +594,8 @@ export async function updateDraftRectangleAngled({
   p3,
 }: {
   rustContext: RustContext
-  kclManager: KclManager
+  fileSettings: KclSettingsAnnotation
+  createCheckpoint?: boolean
   sketchId: number
   draft: RectDraftIds
   p1: Coords2d
@@ -604,12 +605,11 @@ export async function updateDraftRectangleAngled({
   kclSource: SourceDelta
   sceneGraphDelta: SceneGraphDelta
 }> {
-  const units = baseUnitToNumericSuffix(
-    kclManager.fileSettings.defaultLengthUnit
-  )
+  const units = baseUnitToNumericSuffix(fileSettings.defaultLengthUnit)
   const settings = jsAppSettings(rustContext.settingsActor)
 
   return updateDraftRectangleFromCorners({
+    createCheckpoint,
     rustContext,
     sketchId,
     settings,
@@ -700,6 +700,7 @@ export function getSeededAngledRectangleThirdPoint(
 }
 
 async function updateDraftRectangleFromCorners({
+  createCheckpoint,
   rustContext,
   sketchId,
   settings,
@@ -709,6 +710,7 @@ async function updateDraftRectangleFromCorners({
 }: {
   rustContext: RustContext
   sketchId: number
+  createCheckpoint: boolean
   settings: AppSettings
   draft: RectDraftIds
   units: NumericSuffix
@@ -770,7 +772,13 @@ async function updateDraftRectangleFromCorners({
     )
   }
 
-  return rustContext.editSegments(0, sketchId, edits, settings)
+  return rustContext.editSegments(
+    0,
+    sketchId,
+    edits,
+    settings,
+    createCheckpoint
+  )
 }
 
 function makeVarExpr(value: number, units: NumericSuffix) {
