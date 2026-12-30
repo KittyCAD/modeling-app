@@ -229,6 +229,7 @@ export function RecentChats() {
   const { registry } = useApp()
   const { openChat, newChat, activeKey } = useRecentChatNavigation()
   const tabs = registry.optional(workspaceTabsService)
+  const menuTrigger = useRef<HTMLElement | null>(null)
   const menuProject = useRef<RecentChat['project']>(undefined)
   const inbox = registry.required(recentChatsService)
   const history = registry.optional(zookeeperHomeService)?.history
@@ -410,11 +411,16 @@ export function RecentChats() {
             <ContextMenu
               className="studio-menu !w-max p-1 text-sm"
               menuTargetElement={area}
+              onKeyDown={({ key }) => {
+                if (key !== 'Escape') return
+                const trigger = menuTrigger.current
+                requestAnimationFrame(() => trigger?.focus())
+              }}
               guard={({ target }) => {
                 if (!(target instanceof Element)) return false
-                const key =
-                  target.closest<HTMLElement>('[data-chat-key]')?.dataset
-                    .chatKey
+                menuTrigger.current =
+                  target.closest<HTMLElement>('[data-chat-key]')
+                const key = menuTrigger.current?.dataset.chatKey
                 if (!key) return false
                 // Bind the menu to the project even if new activity reorders the list.
                 menuProject.current = inbox.rows
