@@ -280,16 +280,15 @@ export async function applyLocalModelingSuggestion(
   }
   const kclManager = command.machineActor.getSnapshot().context.kclManager
   let targetSelection: Selections | undefined = selectionRanges
-  if (suggestion.command === 'Appearance') {
-    if (suggestion.scope === 'model') {
-      targetSelection = getWholeModelSelection(kclManager)
-    } else if (count(selectionRanges) === 0) {
-      const modelSelection = getWholeModelSelection(kclManager)
-      targetSelection =
-        modelSelection?.graphSelections.length === 1
-          ? modelSelection
-          : undefined
-    }
+  if (suggestion.command === 'Appearance' && suggestion.scope === 'model') {
+    targetSelection = getWholeModelSelection(kclManager)
+  } else if (
+    selectionArgument.name === 'objects' &&
+    count(selectionRanges) === 0
+  ) {
+    const modelSelection = getWholeModelSelection(kclManager)
+    targetSelection =
+      modelSelection?.graphSelections.length === 1 ? modelSelection : undefined
   }
   if (!targetSelection || count(targetSelection) === 0) {
     return {
@@ -311,15 +310,26 @@ export async function applyLocalModelingSuggestion(
     }
   }
 
-  const appearanceCodeIsCurrent = isCodeTheSame(
-    kclManager.code,
-    kclManager.lastSuccessfulCode
-  )
+  const sourceHasAppearance = /\bappearance\s*\(/.test(kclManager.code)
+  if (
+    (suggestion.command === 'Appearance' ||
+      (selectionArgument.name === 'objects' && count(selectionRanges) === 0)) &&
+    !isCodeTheSame(kclManager.code, kclManager.lastSuccessfulCode)
+  ) {
+    return {
+      status: 'unavailable',
+      reason: 'Wait for the model to finish updating, then retry.',
+    }
+  }
   let appearanceMatch =
-    suggestion.command === 'Appearance' && appearanceCodeIsCurrent
+    suggestion.command === 'Appearance' && sourceHasAppearance
       ? appearanceToEdit(kclManager.operations, selection)
-      : null
-  if (appearanceMatch === undefined && suggestion.command === 'Appearance') {
+      : undefined
+  if (
+    appearanceMatch === undefined &&
+    suggestion.command === 'Appearance' &&
+    sourceHasAppearance
+  ) {
     appearanceMatch = appearanceToEdit(
       getOperationsForCurrentFile({
         operationsByModule: kclManager.lastSuccessfulOperations,
@@ -332,7 +342,7 @@ export async function applyLocalModelingSuggestion(
   if (
     appearanceMatch === undefined &&
     suggestion.command === 'Appearance' &&
-    /\bappearance\s*\(/.test(kclManager.code)
+    sourceHasAppearance
   ) {
     appearanceMatch = await recoverAppearanceToEdit(kclManager, selection)
     signal?.throwIfAborted()
@@ -344,8 +354,7 @@ export async function applyLocalModelingSuggestion(
     suggestion.command === 'Appearance' &&
     suggestion.argument !== 'color' &&
     (appearanceMatch === null ||
-      (appearanceMatch === undefined &&
-        /\bappearance\s*\(/.test(kclManager.code)))
+      (appearanceMatch === undefined && sourceHasAppearance))
   ) {
     return {
       status: 'unavailable',

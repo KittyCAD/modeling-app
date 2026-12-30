@@ -60,6 +60,15 @@ describe('Zookeeper panel research router', () => {
         hasSelection: true,
       })
     ).toMatchObject({ route: 'mini', fallbackToZookeeper: true })
+    for (const prompt of [
+      'Move this body 5 mm along X',
+      'Rotate this body 30 degrees around Z',
+      'Scale this body by 1.2',
+    ]) {
+      expect(
+        routeZookeeperPrompt(prompt, true, { modelReady: true })
+      ).toMatchObject({ route: 'mini', fallbackToZookeeper: true })
+    }
     expect(
       routeZookeeperPrompt('Change blockHeight to 25 mm', true, {
         modelReady: true,

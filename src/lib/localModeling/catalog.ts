@@ -157,6 +157,7 @@ export const localCommandCatalog = {
     selection: { name: 'objects', label: 'solids' },
     applyingState: 'Applying translate',
     axisRelation: 'along',
+    unselectedEvidence: body,
   },
   Rotate: {
     description:
@@ -170,6 +171,7 @@ export const localCommandCatalog = {
     selection: { name: 'objects', label: 'solids' },
     applyingState: 'Applying rotate',
     axisRelation: 'around',
+    unselectedEvidence: body,
   },
   Scale: {
     description:
@@ -182,6 +184,7 @@ export const localCommandCatalog = {
     arguments: [{ name: 'factor', value: 'factor' }],
     selection: { name: 'objects', label: 'solids' },
     applyingState: 'Applying scale',
+    unselectedEvidence: body,
   },
   'parameter.edit': {
     description: 'Set one numeric KCL variable to an explicit value.',

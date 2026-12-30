@@ -271,6 +271,8 @@ describe('local modeling application', () => {
       const { emitCommand, emitModel } = prepareAppearance()
       const selection = selectedBody('body-1')
       filterDialogSelection.mockReturnValue(selection)
+      kclManager.code = 'appearance(block, color = "#00FF00")'
+      kclManager.lastSuccessfulCode = kclManager.code
       kclManager.operations = [appearanceOperation(['body-1'], ['roughness'])]
       enterEditFlow.mockResolvedValue({
         type: 'Find and select command',
@@ -321,6 +323,81 @@ describe('local modeling application', () => {
       expect(await application).toEqual({ status: 'submitted' })
     }
   )
+
+  test('moves the only visible body without a selection', async () => {
+    const { emitCommand, emitModel } = prepareModelingCommand('Translate')
+    const body = {
+      type: 'sweep',
+      id: 'body-1',
+      codeRef: { range: [0, 10, 0], pathToNode: [] },
+    }
+    getBodiesFromArtifactGraph.mockReturnValue(new Map([['body-1', body]]))
+    getCodeRefsByArtifactId.mockReturnValue([
+      { range: [0, 10, 0], pathToNode: [] },
+    ])
+    filterDialogSelection.mockImplementation((value) => value)
+    const application = applyLocalModelingSuggestion(
+      {
+        command: 'Translate',
+        argument: 'x',
+        expression: '5mm',
+        scope: 'selected',
+      },
+      { graphSelections: [], otherSelections: [] },
+      undefined,
+      () => undefined
+    )
+    await vi.waitFor(() =>
+      expect(sendCommand).toHaveBeenCalledWith({
+        type: 'Submit command programmatically',
+        data: {
+          argumentsToSubmit: {
+            objects: expect.objectContaining({
+              graphSelections: [expect.objectContaining({ artifact: body })],
+            }),
+            x: '5mm',
+          },
+        },
+      })
+    )
+    emitModel('Applying translate')
+    emitCommand('Closed', {
+      selectedCommand: undefined,
+      programmaticSubmission: false,
+    })
+    kclManager.code = 'Translate applied'
+    kclManager.lastSuccessfulCode = kclManager.code
+    emitModel('idle')
+    expect(await application).toEqual({ status: 'submitted' })
+  })
+
+  test('asks which body to move when more than one is visible', async () => {
+    prepareModelingCommand('Translate')
+    const body = (id: string) => ({
+      type: 'sweep',
+      id,
+      codeRef: { range: [0, 10, 0], pathToNode: [] },
+    })
+    getBodiesFromArtifactGraph.mockReturnValue(
+      new Map([
+        ['body-1', body('body-1')],
+        ['body-2', body('body-2')],
+      ])
+    )
+    const result = await applyLocalModelingSuggestion(
+      {
+        command: 'Translate',
+        argument: 'x',
+        expression: '5mm',
+        scope: 'selected',
+      },
+      { graphSelections: [], otherSelections: [] },
+      undefined,
+      () => undefined
+    )
+    expect(result.status).toBe('needs-selection')
+    expect(sendCommand).not.toHaveBeenCalled()
+  })
 
   test('edits one named numeric parameter through its existing code command', async () => {
     const onSubmit = vi.fn(() => {
@@ -410,6 +487,8 @@ describe('local modeling application', () => {
     const { emitCommand, emitModel } = prepareAppearance()
     const selection = selectedBody('body-1')
     filterDialogSelection.mockReturnValue(selection)
+    kclManager.code = 'appearance(block, color = "#FFFFFF")'
+    kclManager.lastSuccessfulCode = kclManager.code
     kclManager.operations = [
       appearanceOperation(['body-1']),
       appearanceOperation(['body-1'], [], 5),
@@ -523,6 +602,8 @@ describe('local modeling application', () => {
     const { emitCommand } = prepareAppearance()
     const selection = selectedBody('body-1')
     filterDialogSelection.mockReturnValue(selection)
+    kclManager.code = 'appearance(block, color = "#FFFFFF")'
+    kclManager.lastSuccessfulCode = kclManager.code
     kclManager.operations = operations
     const application = applyLocalModelingSuggestion(
       {
@@ -776,7 +857,7 @@ describe('local modeling application', () => {
     expect(await application).toEqual({ status: 'submitted' })
   })
 
-  test('sets opacity on a plain body without an existing appearance or selection', async () => {
+  test('sets opacity on a plain body without trusting stale appearance operations', async () => {
     const { emitCommand, emitModel } = prepareAppearance()
     const body = {
       type: 'sweep',
@@ -788,6 +869,12 @@ describe('local modeling application', () => {
       { range: [0, 10, 0], pathToNode: [] },
     ])
     filterDialogSelection.mockImplementation((value) => value)
+    kclManager.code = 'block = extrude(profile, length = 12mm)'
+    kclManager.lastSuccessfulCode = kclManager.code
+    kclManager.operations = [appearanceOperation(['body-1'])]
+    kclManager.lastSuccessfulOperations.map = {
+      0: [appearanceOperation(['body-1'])],
+    }
     const application = applyLocalModelingSuggestion(
       {
         command: 'Appearance',
@@ -834,6 +921,8 @@ describe('local modeling application', () => {
     prepareAppearance()
     const selection = selectedBody('body-1')
     filterDialogSelection.mockReturnValue(selection)
+    kclManager.code = 'appearance([block, other], color = "#FFFFFF")'
+    kclManager.lastSuccessfulCode = kclManager.code
     kclManager.operations = [appearanceOperation(['body-1', 'body-2'])]
     const result = await applyLocalModelingSuggestion(
       {
