@@ -22,6 +22,9 @@ export function Viewer({
   pickingEnabled,
   sketching = false,
   selectionActions,
+  live = true,
+  savedModelVisible = false,
+  onModelPresented,
 }: {
   context: ViewerContext
   presentationLifetime?: AbortSignal
@@ -32,6 +35,9 @@ export function Viewer({
   pickingEnabled?: boolean
   sketching?: boolean
   selectionActions?: ModelingSelectionActions
+  live?: boolean
+  savedModelVisible?: boolean
+  onModelPresented?: () => void
 }) {
   useSignals()
   const fallback = useRef<HTMLDivElement>(null)
@@ -42,16 +48,16 @@ export function Viewer({
   const preferences = resource?.preferences.localRenderer.value
   const selection = resource?.selection
   useEffect(() => {
-    if (container.current)
+    if (live && container.current)
       return attachScene(container.current, presentationLifetime)
-  }, [attachScene, presentationLifetime])
+  }, [attachScene, live, presentationLifetime])
   useEffect(() => {
-    if (viewport.current)
+    if (live && viewport.current)
       return attachCameraViewport(
         viewport.current,
         () => session.resource.value
       )
-  }, [attachCameraViewport, session, viewport])
+  }, [attachCameraViewport, live, session, viewport])
 
   return (
     <div
@@ -63,9 +69,11 @@ export function Viewer({
       className="relative min-h-0 flex-1 overflow-hidden"
     >
       <div ref={container} className="absolute inset-0" />
-      {resource?.localHost && preferences && (
+      {live && resource?.localHost && preferences && (
         <LocalWebGPUSceneView
           host={resource.localHost}
+          savedModelVisible={savedModelVisible}
+          onModelPresented={onModelPresented}
           theme={preferences.theme}
           enableSSAO={preferences.enableSSAO}
           viewportRendering={preferences.viewportRendering}
@@ -73,13 +81,14 @@ export function Viewer({
           fixedSizeGrid={preferences.fixedSizeGrid}
           backfaceColor={preferences.backfaceColor}
           pickingEnabled={
-            pickingEnabled ?? selection?.pickingEnabled.value ?? false
+            !savedModelVisible &&
+            (pickingEnabled ?? selection?.pickingEnabled.value ?? false)
           }
           defaultPlaneVisibility={planes}
         />
       )}
       {children}
-      {resource && (
+      {live && resource && !savedModelVisible && (
         <KclViewControls
           inspectionOnly={inspectionOnly}
           settings={context.settings}
@@ -90,7 +99,12 @@ export function Viewer({
           selectionActions={selectionActions}
         />
       )}
-      <KclConnectionStatus session={session} />
+      {live && (
+        <KclConnectionStatus
+          session={session}
+          showingPreview={savedModelVisible}
+        />
+      )}
     </div>
   )
 }

@@ -1,4 +1,8 @@
-import type { ProjectFileResponse, ProjectSummaryResponse } from '@kittycad/lib'
+import type {
+  ProjectFileResponse,
+  ProjectScene,
+  ProjectSummaryResponse,
+} from '@kittycad/lib'
 
 export type Revision = string
 
@@ -19,8 +23,11 @@ export type RemoteProjectFile = Pick<
   'id' | 'relative_path' | 'byte_size' | 'sha256'
 >
 
+export type RemoteProjectScene = ProjectScene
+
 export type RemoteProject = RemoteProjectSummary & {
   files?: readonly RemoteProjectFile[]
+  scene?: RemoteProjectScene
 }
 
 /** Metadata fields sent alongside whole-project cloud archive uploads. */

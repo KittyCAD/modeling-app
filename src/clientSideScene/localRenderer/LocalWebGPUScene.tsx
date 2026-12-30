@@ -1,4 +1,6 @@
 import type { LocalRendererProps } from '@src/clientSideScene/localRenderer/LocalRenderer'
+import type { LocalSavedModel } from '@src/clientSideScene/localRenderer/host'
+import type { CameraViewState } from '@kittycad/lib'
 import { LocalWebGPUSceneView } from '@src/clientSideScene/localRenderer/LocalWebGPUSceneView'
 import { legacyLocalRendererHost } from '@src/clientSideScene/localRenderer/legacyHost'
 import { useModelingContext } from '@src/hooks/useModelingContext'
@@ -9,9 +11,22 @@ import { shallowEqual, useSelector } from '@xstate/react'
 import { useCallback, useMemo } from 'react'
 import { waitFor } from 'xstate'
 
-export const LocalWebGPUScene = (props: LocalRendererProps) => {
+export const LocalWebGPUScene = ({
+  getInitialCamera,
+  ...props
+}: LocalRendererProps & {
+  savedModel?: LocalSavedModel
+  savedModelVisible?: boolean
+  getInitialCamera?: () => CameraViewState | undefined
+}) => {
   const { kclManager } = useSingletons()
-  const host = useMemo(() => legacyLocalRendererHost(kclManager), [kclManager])
+  const host = useMemo(
+    () => ({
+      ...legacyLocalRendererHost(kclManager),
+      claimInitialCameraFrame: () => !getInitialCamera?.(),
+    }),
+    [getInitialCamera, kclManager]
+  )
   const { settings } = useApp()
   const { state } = useModelingContext()
 
@@ -32,7 +47,10 @@ export const LocalWebGPUScene = (props: LocalRendererProps) => {
       {...props}
       host={host}
       onSwitchToStreaming={switchToStreaming}
-      pickingEnabled={state.matches('idle') || state.matches('Sketch no face')}
+      pickingEnabled={
+        !props.savedModelVisible &&
+        (state.matches('idle') || state.matches('Sketch no face'))
+      }
       defaultPlaneVisibility={useSelector(
         state.context.commandBarActor,
         (command) =>

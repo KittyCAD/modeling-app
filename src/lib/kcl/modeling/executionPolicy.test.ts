@@ -38,7 +38,7 @@ function readFile(sources: Parameters<KclSession['execute']>[0], path: string) {
   return new TextDecoder().decode(contents)
 }
 
-function createModelingViews(automatic = false) {
+function createModelingViews(automatic = false, needsLiveModel = () => true) {
   const source = createEditorDocument('original')
   const editor = {
     ...source.document,
@@ -81,7 +81,8 @@ function createModelingViews(automatic = false) {
       execution.capability,
       view,
       () => enabled.value,
-      () => settings.value
+      () => settings.value,
+      needsLiveModel
     )
     onTestFinished(() => {
       release()
@@ -134,6 +135,22 @@ it('keeps the sketch configuration across pane changes and picks up new executio
   await vi.waitFor(() =>
     expect(session.latestRequest().configuration).toMatchObject({ unit: 2 })
   )
+})
+
+it('defers native execution while the saved scene is on screen', async () => {
+  const needsLiveModel = signal(false)
+  const model = createModelingViews(true, () => needsLiveModel.value)
+  await vi.waitFor(() =>
+    expect(model.executor.output.peek().get(model.capability)).toBeDefined()
+  )
+  expect(model.firstView.session.execute).not.toHaveBeenCalled()
+  needsLiveModel.value = true
+  await vi.waitFor(() =>
+    expect(model.firstView.session.execute).toHaveBeenCalledOnce()
+  )
+  expect(
+    readFile(model.firstView.session.latestRequest().sources, '/main.kcl')
+  ).toBe('original')
 })
 
 it('renders the initial model with automation off, retaining stale geometry until an explicit request', async () => {

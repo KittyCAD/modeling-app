@@ -65,7 +65,8 @@ export const sceneFactory = factory({
     function open(
       { editor, onDispose }: EditorAreaHost,
       capability: KclExecutionCapability,
-      programVersion?: KclVersion
+      programVersion?: KclVersion,
+      needsLiveModel?: () => boolean
     ) {
       const executors = executorsInput.executorsService.required()
       const lease = executors.acquireExecutor(editor)
@@ -178,7 +179,8 @@ export const sceneFactory = factory({
             getAutomaticallyRenderEnabledFromSettings(settings.current.value, {
               reactive: true,
             }),
-          () => settingsRevision.value
+          () => settingsRevision.value,
+          needsLiveModel
         )
       )
       // A new Promise can represent the same module during startup. Only a
@@ -221,6 +223,7 @@ export const sceneFactory = factory({
         session,
         executor,
         settings,
+        preferences,
         viewExecution: execution,
         attachCameraViewport: camera.attach,
         cameraShortcuts: camera.shortcuts,

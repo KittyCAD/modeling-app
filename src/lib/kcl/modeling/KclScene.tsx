@@ -7,13 +7,22 @@ import {
 import { hasPreviewTools } from '@src/lib/kcl/modeling/preview'
 import { ShowToolbarButton } from '@src/lib/kcl/modeling/ShowToolbarButton'
 import { isPlaywright } from '@src/lib/isPlaywright'
+import Loading from '@src/components/Loading'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { ModelingStatusBar } from '@src/lib/kcl/modeling/ModelingStatusBar'
+import { SavedKclViewport } from '@src/lib/kcl/modeling/SavedKclViewport'
 import type { ModelingViewRuntime as ModelingViewContext } from '@src/lib/kcl/registry/contract'
 import { Viewer } from '@src/lib/viewer/Viewer'
 import { useSignal } from '@preact/signals-react'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useContext, useEffect, useLayoutEffect, useRef, Suspense } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  Suspense,
+} from 'react'
 import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
 import { getThemeBackgroundColor } from '@src/lib/theme'
@@ -67,7 +76,32 @@ export function KclScene({
 }) {
   useSignals()
   const viewport = useRef<HTMLDivElement>(null)
+  const liveStarted = useRef<number | undefined>(undefined)
   const { session } = context
+  const saved = context.savedScene
+  const savedState = saved?.opening.state.value
+  const isLive = !savedState || savedState.type === 'live'
+  const savedModel =
+    savedState?.type === 'saved'
+      ? savedState.scene
+      : savedState?.type === 'live' && saved?.opening.canRetain()
+        ? savedState.previousScene
+        : undefined
+  const showingSavedScene = isLive && Boolean(savedModel)
+  useEffect(() => {
+    if (isLive) liveStarted.current = performance.now()
+  }, [isLive])
+  const onLiveModelPresented = useCallback(() => {
+    const start = liveStarted.current
+    if (start !== undefined) {
+      liveStarted.current = undefined
+      performance.measure('Live scene first frame', { start })
+    }
+    const opening = saved?.opening
+    const current = opening?.state.peek()
+    if (current?.type === 'live' && current.previousScene)
+      opening?.releasePreview()
+  }, [saved?.opening])
   const resource = session.resource.value
   const appearance = useModelingHeader(resource)
   useEffect(() => {
@@ -128,13 +162,19 @@ export function KclScene({
     }
   }, [capture, visible, resource, context, workspaceRole])
   useEffect(() => {
-    if (viewport.current && behavior && !preview)
+    if (
+      isLive &&
+      !showingSavedScene &&
+      viewport.current &&
+      behavior &&
+      !preview
+    )
       return behavior.attachCommands(viewport.current)
-  }, [behavior, preview])
+  }, [behavior, isLive, preview, showingSavedScene])
   useEffect(() => {
-    if (workspaceRole === 'primary' && !preview)
+    if (isLive && !showingSavedScene && workspaceRole === 'primary' && !preview)
       return behavior?.offerCommandsInPalette?.()
-  }, [behavior, workspaceRole, preview])
+  }, [behavior, isLive, showingSavedScene, workspaceRole, preview])
   useEffect(() => {
     // Starting a sketch from the Feature Tree leaves focus on the plane
     // button. Give tool shortcuts to the viewport that opened the sketch.
@@ -148,11 +188,35 @@ export function KclScene({
         context={context}
         viewport={viewport}
         presentationLifetime={presentationLifetime}
+        live={isLive}
+        savedModelVisible={showingSavedScene}
+        onModelPresented={onLiveModelPresented}
         planes={interaction?.defaultPlanes.value}
         pickingEnabled={behavior?.pickingEnabled.value}
         sketching={interaction?.id === 'kcl.sketch'}
         selectionActions={behavior?.selectionActions?.value}
       >
+        {savedState?.type === 'loading' && (
+          <Loading
+            className="absolute inset-0 z-50"
+            dataTestId="loading-saved-scene"
+          >
+            Loading model…
+          </Loading>
+        )}
+        {saved && savedModel && (
+          <SavedKclViewport
+            model={savedModel}
+            opening={saved.opening}
+            waitingForLive={showingSavedScene}
+            settings={context.settings}
+            preferences={saved.preferences}
+            wasm={context.wasm}
+            files={context.fileOperations}
+            rememberCamera={session.rememberSavedSceneCamera}
+            revealSource={saved.revealSource}
+          />
+        )}
         {context.interactions.views.value.map(({ id, Component }) => (
           <Component key={id} />
         ))}
@@ -168,10 +232,12 @@ export function KclScene({
           loadingToolbar
         )}
       </Viewer>
-      <ModelingStatusBar
-        context={context}
-        workspace={workspaceRole ? appearance : undefined}
-      />
+      {isLive && (
+        <ModelingStatusBar
+          context={context}
+          workspace={workspaceRole ? appearance : undefined}
+        />
+      )}
     </div>
   )
 }

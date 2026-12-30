@@ -23,10 +23,12 @@ import type {
   ProjectArchiveFile,
   ProjectUploadPublicationMetadata,
   RemoteProject,
+  RemoteProjectScene,
   RemoteProjectSummary,
   Revision,
 } from '@src/lib/cloudProjects/runtime/types'
 import { isArray } from '@src/lib/utils'
+import { validate as isUuid } from 'uuid'
 
 /** HTTP failure returned by the cloud API request boundary. */
 export class CloudApiError extends CloudStorageError {
@@ -183,18 +185,6 @@ export async function listRemoteProjectLibraries(
   ]
 }
 
-export async function getRemoteProject(
-  config: CloudApiConfig,
-  projectId: string,
-  signal?: AbortSignal
-): Promise<RemoteProject> {
-  return cloudCall(
-    config,
-    (client) => projects.get_project({ client, id: projectId }),
-    { signal, cache: 'no-store' }
-  )
-}
-
 export function listRemoteProjectVersions(
   config: CloudApiConfig,
   projectId: string,
@@ -214,11 +204,69 @@ export function listRemoteProjectVersions(
   )
 }
 
+type ProjectDetailOptions = {
+  signal?: AbortSignal
+  includeScene?: boolean
+}
+
+function sceneForRevision(
+  value: unknown,
+  revision: RemoteProject['revision']
+): RemoteProjectScene | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const scene = value as Partial<RemoteProjectScene>
+  if (
+    typeof scene.version_id === 'string' &&
+    scene.version_id.length > 0 &&
+    scene.version_id === revision &&
+    typeof scene.glb_artifact_id === 'string' &&
+    scene.glb_artifact_id.length > 0 &&
+    typeof scene.artifact_graph_id === 'string' &&
+    scene.artifact_graph_id.length > 0 &&
+    typeof scene.kcl_lib_version === 'string' &&
+    scene.kcl_lib_version.length > 0 &&
+    scene.graph_schema_version === 1 &&
+    scene.filenames &&
+    typeof scene.filenames === 'object' &&
+    !isArray(scene.filenames)
+  ) {
+    return {
+      version_id: scene.version_id,
+      glb_artifact_id: scene.glb_artifact_id,
+      artifact_graph_id: scene.artifact_graph_id,
+      kcl_lib_version: scene.kcl_lib_version,
+      graph_schema_version: scene.graph_schema_version,
+      filenames: scene.filenames,
+    }
+  }
+}
+
+export async function getRemoteProject(
+  config: CloudApiConfig,
+  projectId: string,
+  options: ProjectDetailOptions = {}
+): Promise<RemoteProject> {
+  const { scene, ...project } = await cloudCall(
+    config,
+    (client) =>
+      projects.get_project({
+        client,
+        id: projectId,
+        include_scene: options.includeScene || undefined,
+      }),
+    { signal: options.signal, cache: 'no-store' }
+  )
+  const savedScene = options.includeScene
+    ? sceneForRevision(scene, project.revision)
+    : undefined
+  return savedScene ? { ...project, scene: savedScene } : project
+}
+
 export async function getRemoteProjectVersion(
   config: CloudApiConfig,
   project: RemoteProject,
   revision: Revision,
-  signal?: AbortSignal
+  options: ProjectDetailOptions = {}
 ): Promise<RemoteProject> {
   const version = await cloudCall(
     config,
@@ -227,8 +275,9 @@ export async function getRemoteProjectVersion(
         client,
         id: project.id,
         version_id: revision,
+        include_scene: options.includeScene || undefined,
       }),
-    { signal }
+    { signal: options.signal }
   )
   return {
     ...project,
@@ -239,7 +288,53 @@ export async function getRemoteProjectVersion(
     files: version.files,
     entrypoint_path: version.entrypoint_path,
     project_toml_path: version.project_toml_path,
+    scene:
+      options.includeScene && version.id === revision
+        ? sceneForRevision(version.scene, version.id)
+        : undefined,
   }
+}
+
+export async function downloadRemoteProjectScene(
+  config: CloudApiConfig,
+  projectId: string,
+  scene: RemoteProjectScene,
+  signal: AbortSignal
+) {
+  const { version_id, glb_artifact_id, artifact_graph_id } = scene
+  if (
+    ![projectId, version_id, glb_artifact_id, artifact_graph_id].every(isUuid)
+  )
+    return Promise.reject(new Error('Invalid saved scene artifact IDs.'))
+
+  // One cancellation owns both HTTP bodies, including on a partial failure.
+  const download = new AbortController()
+  const requestSignal = AbortSignal.any([signal, download.signal])
+  return cloudCall(
+    config,
+    async (client) => {
+      const read = (artifact_id: string) =>
+        projects.download_project_artifact({
+          client,
+          id: projectId,
+          version_id,
+          artifact_id,
+        })
+      try {
+        const [glb, graph] = await Promise.all([
+          read(glb_artifact_id).then((response) => response.arrayBuffer()),
+          read(artifact_graph_id).then(
+            async (response): Promise<unknown> => response.json()
+          ),
+        ])
+        requestSignal.throwIfAborted()
+        return { glb, graph }
+      } finally {
+        download.abort()
+      }
+    },
+    { signal: requestSignal }
+  )
 }
 
 export async function getRemoteProjectThumbnailUrl(

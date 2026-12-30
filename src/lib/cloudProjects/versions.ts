@@ -57,7 +57,7 @@ export function createCloudVersions(
       session,
       { id: projectId },
       versionId,
-      signal
+      { signal }
     )
     signal.throwIfAborted()
     if (version.revision !== versionId)

@@ -20,6 +20,7 @@ const renderer = vi.hoisted(() => ({
   readFrame: vi.fn(),
   setTheme: vi.fn(),
   setPickingEnabled: vi.fn(),
+  setSavedModel: vi.fn(),
   setDefaultPlaneVisibility: vi.fn(),
   setEnableSSAO: vi.fn(),
   setViewportRendering: vi.fn(),
