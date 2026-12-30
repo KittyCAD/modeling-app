@@ -316,10 +316,16 @@ export class ZookeeperFileRequestProcessor {
               : responses.some((response) => isEqual(response, edits[0]))
           )
       const exchange = exchanges[index]
+      // A newer prompt can push the whole turn off the refreshed page,
+      // or leave just its last response at the start of that page.
       if (
         !exchange?.request &&
         (replayNextCursor || replayPageError) &&
-        !(turn.rechecking && exchanges.at(-1)?.request)
+        (requestId ||
+          beforeRequestId ||
+          exchange ||
+          !turn.rechecking ||
+          !exchanges.at(-1)?.request)
       ) {
         this.interrupted.needsOlderPage = true
         return

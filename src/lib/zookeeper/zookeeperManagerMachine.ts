@@ -399,6 +399,7 @@ export type ZookeeperManagerEvents =
     }
   | {
       type: ZookeeperManagerTransitions.AbruptClose
+      completedEdit?: CompletedEdit
       closeReason?: string
       accessDeniedCode?: MlCopilotAccessDeniedCode
     }
@@ -613,6 +614,7 @@ export interface ZookeeperManagerContext {
   lastMessageType?: TypeVariant<MlCopilotServerMessage>
   canRetryResume?: boolean
   resumeBlocked?: boolean
+  completionBeforeRecheck?: CompletedEdit
   fileFocusedOnInEditor?: FileEntry
   projectNameCurrentlyOpened?: string
   awaitingResponse: boolean
@@ -1054,6 +1056,14 @@ export function prependReplayMessages(
 ): Exchange[] {
   const older: Exchange[] = []
   appendReplayMessages(older, messages)
+  // A peer prompt shown immediately may turn out to be an older echo.
+  // Keep the original position and its authoritative edit history.
+  exchanges = exchanges.filter(
+    (exchange) =>
+      !exchange.liveProgress ||
+      !isMlCopilotUserRequest(exchange.request) ||
+      !alreadyReceived(older, exchange.request)
+  )
   const first = exchanges[0]
   const last = older.at(-1)
   if (!first || first.request || !last) return [...older, ...exchanges]
@@ -1153,6 +1163,39 @@ type LiveResponse = {
 }
 
 type LiveMessage = LivePrompt | LiveResponse
+
+type CompletedEdit = {
+  promptId?: string
+  runId?: string
+  response: MlCopilotServerMessage
+}
+
+// Verification deliberately reopens the socket after the terminal frame.
+// The saved transcript can lag that frame, or start midway through the
+// answer. Wait for its prompt before restoring the observed completion.
+function restoreRecheckedCompletion(
+  exchanges: Exchange[],
+  done: CompletedEdit | undefined,
+  morePages: boolean
+) {
+  const last = exchanges.at(-1)
+  if (!done?.runId || last?.responses.some(isResponseComplete)) return
+  if (!last?.request) return morePages ? done : undefined
+  if (
+    !isMlCopilotUserRequest(last.request) ||
+    (done.promptId && last.request.correlation_id !== done.promptId) ||
+    !hasEditRun(last, done.runId)
+  )
+    return
+  const { response } = done
+  exchanges[exchanges.length - 1] = {
+    ...last,
+    responses: [...last.responses, response],
+    deltasAggregated:
+      ('end_of_stream' in response && response.end_of_stream.whole_response) ||
+      last.deltasAggregated,
+  }
+}
 
 type ZookeeperConnectionSetupResult = Partial<ZookeeperManagerContext> & {
   liveMessages?: LiveMessage[]
@@ -1442,7 +1485,13 @@ function joinLiveEdits(
         const run = editRunId(edit)
         return run && (!latest || !hasEditRun(latest, run))
       })
-      if (unfamiliar || (!exchange?.request && (edits.length || id)))
+      // A peer can start a live reply while a saved chat has more pages.
+      // Show its text and Cancel immediately. Its first unfamiliar edit
+      // still needs verification, as does an echo of an interrupted turn.
+      const needsPrompt =
+        id &&
+        (echo || !latest?.request || !latest.responses.some(isResponseComplete))
+      if (unfamiliar || (!exchange?.request && (edits.length || needsPrompt)))
         return { waitingForPrompt: messages }
     }
     if (!user) exchange ??= exchanges.at(-1)
@@ -1942,10 +1991,15 @@ export const zookeeperManagerMachine = setup({
       }
       const resumeBlocked =
         event.type === ZookeeperManagerTransitions.ResumeSuperseded ||
+        !!event.completedEdit ||
         closeReason === ZOOKEEPER_PROJECT_TOO_LARGE_CLOSE_REASON
       return {
         abruptlyClosed: true,
         resumeBlocked,
+        completionBeforeRecheck:
+          event.type === ZookeeperManagerTransitions.AbruptClose
+            ? event.completedEdit
+            : undefined,
         canRetryResume: !resumeBlocked && context.canRetryResume,
         replayNextCursor: undefined,
         replayPageRequestId: undefined,
@@ -2074,6 +2128,10 @@ export const zookeeperManagerMachine = setup({
         setupFailed: false,
         setupAttempt: 1,
         waitingForPrompt: undefined,
+        completionBeforeRecheck:
+          event.conversationId === context.conversationId
+            ? context.completionBeforeRecheck
+            : undefined,
         setupEdits: undefined,
         setupFailureReason: undefined,
         accessDeniedCode: undefined,
@@ -2623,6 +2681,11 @@ export const zookeeperManagerMachine = setup({
                 activeExchange.startedAt =
                   args.input.context.cachedSetup?.activeExchangeStartedAt
               }
+              const completionBeforeRecheck = restoreRecheckedCompletion(
+                maybeReplayedExchanges,
+                args.input.context.completionBeforeRecheck,
+                !!replayNextCursor
+              )
 
               setupResolved = true
               args.signal.removeEventListener('abort', cancelSetupAttempt)
@@ -2633,6 +2696,7 @@ export const zookeeperManagerMachine = setup({
                   !!replayNextCursor,
                   args.input.context
                 ),
+                completionBeforeRecheck,
                 abruptlyClosed: false,
                 lastMessageId: undefined,
                 lastMessageType: undefined,
@@ -3305,7 +3369,20 @@ export const zookeeperManagerMachine = setup({
             context.conversation.exchanges,
             event.page.messages
           )
+          const completionBeforeRecheck = restoreRecheckedCompletion(
+            exchanges,
+            context.completionBeforeRecheck,
+            !!event.page.next_cursor
+          )
+          const previous = context.conversation.exchanges.at(-1)
+          if (previous?.liveProgress && !exchanges.includes(previous)) {
+            enqueue.assign({
+              awaitingResponse: false,
+              replyTo: undefined,
+            })
+          }
           enqueue.assign({
+            completionBeforeRecheck,
             conversation: {
               ...context.conversation,
               exchanges,
@@ -3999,6 +4076,7 @@ export const zookeeperManagerMachine = setup({
             return {
               waitingForPrompt: undefined,
               replyTo: undefined,
+              completionBeforeRecheck: undefined,
               setupEdits: undefined,
               abruptlyClosed: false,
               setupFailed: false,

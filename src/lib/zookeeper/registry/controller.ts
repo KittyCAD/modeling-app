@@ -2533,18 +2533,19 @@ class SessionController implements ZookeeperSessionController {
       ) {
         // A replayed migration has no prompt ID. Its run ID can bound
         // reconnects, but ownership still requires the exact replayed edit.
-        const key =
-          promptId ??
-          batch?.reduce<string | undefined>(
-            (run, frame) =>
-              run ??
-              ('response' in frame ? editRunId(frame.response) : undefined),
-            undefined
-          )
+        const edit = batch?.findLast(
+          (frame) => 'response' in frame && editRunId(frame.response)
+        )
+        const runId =
+          edit && 'response' in edit ? editRunId(edit.response) : undefined
+        const key = promptId ?? runId
         if (key && key !== this.lastEditRecheck) {
           this.lastEditRecheck = key
           this.legacyFileRequestProcessor.recheckLatestEdits(snapshot, promptId)
-          this.actor.send({ type: ZookeeperManagerTransitions.AbruptClose })
+          this.actor.send({
+            type: ZookeeperManagerTransitions.AbruptClose,
+            completedEdit: { promptId, runId, response: last.response },
+          })
           this.reconnect()
           return
         }

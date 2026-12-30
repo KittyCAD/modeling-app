@@ -82,6 +82,15 @@ const recoveryCases = [
   'buffered fresh local prompt with long history unconfirmed',
   'buffered fresh local prompt with long history without a prompt ID',
   'buffered fresh local prompt with long history without a prompt ID or project ID',
+  'buffered fresh local prompt with long history newer page',
+  'buffered fresh local prompt with long history newer page echo',
+  'buffered fresh local prompt with long history newer page split',
+  'buffered fresh local prompt with long history delayed completion',
+  'buffered fresh local prompt with long history delayed completion echo',
+  'buffered fresh local prompt with long history delayed completion split',
+  'buffered fresh live text in paged history',
+  'buffered fresh live text in paged history before setup',
+  'buffered fresh live text in paged history cancel',
   'buffered recovered baseline across prompts',
   'buffered recovered baseline across prompts saved again',
   'buffered recovered baseline across runs',
@@ -794,6 +803,44 @@ async function exerciseEdit(
         expect(controller.hasPendingWork.peek()).toBe(false)
         return
       }
+      if (scenario.includes('live text in paged history')) {
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            messages: [request, end].map(encodeReplayMessage),
+            next_cursor: 'many-more-pages',
+          },
+        })
+        const setup = async () => {
+          finishSetup()
+          await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        }
+        const early = scenario.endsWith('before setup')
+        if (!early) await setup()
+        peer.receive(secondRequest)
+        peer.receive({ delta: { delta: 'Checking the jaw.' } })
+        if (early) await setup()
+        const { conversation, awaitingResponse, replayPageRequestId } =
+          controller.actor.getSnapshot().context
+        expect(conversation?.exchanges.at(-1)).toMatchObject({
+          request: secondRequest,
+          deltasAggregated: 'Checking the jaw.',
+        })
+        expect(awaitingResponse).toBe(true)
+        expect(replayPageRequestId).toBeUndefined()
+        if (scenario.endsWith('cancel')) {
+          controller.cancel()
+          expect(send).toHaveBeenCalledWith(
+            JSON.stringify({ type: 'system', command: 'cancel' })
+          )
+        }
+        peer.receive(end)
+        expect(controller.actor.getSnapshot().context.awaitingResponse).toBe(
+          false
+        )
+        expect(controller.hasPendingWork.peek()).toBe(false)
+        return
+      }
       if (scenario.includes('fresh local prompt')) {
         const unidentified = scenario.endsWith('or project ID')
         const replayed = scenario.includes('without a prompt ID')
@@ -879,16 +926,26 @@ async function exerciseEdit(
           peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
         )
         const unconfirmed = scenario.endsWith('unconfirmed')
+        const newerPage = scenario.includes('newer page')
+        const split = scenario.endsWith('split')
+        const delayedEnd = scenario.includes('delayed completion')
+        const latest = { ...secondRequest, correlation_id: 'newer-page' }
+        const confirmed = [
+          request,
+          end,
+          current,
+          ...(unconfirmed ? [] : [secondEdit]),
+          ...(delayedEnd ? [] : [end]),
+        ]
         peer.receive({
           replay_page: {
             conversation_id: conversationId,
-            messages: [
-              request,
-              end,
-              current,
-              ...(unconfirmed ? [] : [secondEdit]),
-              end,
-            ].map(encodeReplayMessage),
+            messages: (delayedEnd && split
+              ? [secondEdit]
+              : newerPage
+                ? [...(split ? [secondEdit, end] : []), latest, end]
+                : confirmed
+            ).map(encodeReplayMessage),
             next_cursor: 'unavailable',
           },
         })
@@ -896,7 +953,37 @@ async function exerciseEdit(
         await vi.waitFor(() =>
           expect(controller.actor.getSnapshot().context.ws).toBe(peer)
         )
+        if (newerPage || split) {
+          const request_id =
+            controller.actor.getSnapshot().context.replayPageRequestId
+          expect(request_id).toBeTruthy()
+          expect(writes).toBe(0)
+          peer.receive({
+            replay_page: {
+              conversation_id: conversationId,
+              request_id,
+              messages: (split ? confirmed.slice(0, 3) : confirmed).map(
+                encodeReplayMessage
+              ),
+              next_cursor: 'more-unrelated-history',
+            },
+          })
+        }
         await controller.waitForProjectEdits()
+        if (delayedEnd) {
+          await vi.waitUntil(() =>
+            controller.actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
+          )
+          expect(peer.sentPayloads).not.toContain(
+            JSON.stringify({ type: 'system', command: 'continue' })
+          )
+          expect(
+            controller.actor
+              .getSnapshot()
+              .context.conversation?.exchanges.at(-1)
+              ?.responses.at(-1)
+          ).toEqual(end)
+        }
         expect(
           controller.actor.getSnapshot().context.replayPageRequestId
         ).toBeUndefined()
