@@ -74,31 +74,36 @@ export async function openProjectSession(
   const retained = projects.findRetained(source)
   if (retained) return withRetainedSession(retained, resumeSession)
 
+  async function refreshLocalContents(opening: OpenProjectSession) {
+    const previous = opening.project.peek().contents
+    const scan = () => getProjectContents(inputs.files, previous.path, signal)
+    const contents = await scan().catch((error: unknown) => {
+      signal.throwIfAborted()
+      if (!isPathNotFoundError(error)) return Promise.reject(error)
+      // A reply can replace a file between readDirectory and stat.
+      // Prefer its published tree, otherwise repeat the interrupted scan once.
+      const latest = opening.project.peek().contents
+      if (latest !== previous || !ownsServices() || opening.signal.aborted)
+        return latest
+      return scan()
+    })
+    signal.throwIfAborted()
+    if (!ownsServices() || opening.signal.aborted) return 'superseded'
+    const latest = opening.project.peek()
+    if (latest.contents === previous) {
+      const error = projects.updateProject(opening, { ...latest, contents })
+      if (isErr(error)) return Promise.reject(error)
+    }
+  }
+
   async function resumeSession(
     opening: OpenProjectSession
   ): Promise<Preparation> {
     // Inactive local openings miss filesystem events. Refresh the tree before
     // resolving the entrypoint or a link, preserving edits made during the read.
     if (source.type === 'local' && projects.currentSession.peek() !== opening) {
-      const previous = opening.project.peek().contents
-      const scan = () => getProjectContents(inputs.files, previous.path, signal)
-      const contents = await scan().catch((error: unknown) => {
-        signal.throwIfAborted()
-        if (!isPathNotFoundError(error)) return Promise.reject(error)
-        // A reply can replace a file between readDirectory and stat.
-        // Prefer its published tree, otherwise repeat the interrupted scan once.
-        const latest = opening.project.peek().contents
-        if (latest !== previous || !ownsServices() || opening.signal.aborted)
-          return latest
-        return scan()
-      })
-      signal.throwIfAborted()
-      if (!ownsServices() || opening.signal.aborted) return 'superseded'
-      const latest = opening.project.peek()
-      if (latest.contents === previous) {
-        const error = projects.updateProject(opening, { ...latest, contents })
-        if (isErr(error)) return Promise.reject(error)
-      }
+      if ((await refreshLocalContents(opening)) === 'superseded')
+        return 'superseded'
     }
     const settings =
       projects.currentSession.peek() === opening
@@ -268,11 +273,25 @@ export async function openProjectSession(
     file: { path: string } | undefined,
     prepared?: PreparedProjectSettings
   ): Promise<Preparation> {
+    let rescanned = false
     while (file) {
       const before = session.project.peek()
       const error = await inputs.openEditor(session, file)
       signal.throwIfAborted()
       if (!ownsServices() || session.signal.aborted) return 'superseded'
+      // The write lock can release before the reply publishes its new tree.
+      // Only a missing local entrypoint permits one extra directory read.
+      if (
+        !rescanned &&
+        target.kind === 'entrypoint' &&
+        source.type === 'local' &&
+        isPathNotFoundError(error) &&
+        session.project.peek().contents === before.contents
+      ) {
+        rescanned = true
+        if ((await refreshLocalContents(session)) === 'superseded')
+          return 'superseded'
+      }
       // Recheck the choice if a background edit raced the editor read.
       // A failure for the same path still belongs to this visit.
       const latest = session.project.peek()

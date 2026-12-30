@@ -345,6 +345,71 @@ describe('local directory loader', () => {
     }
   )
 
+  it.each(['return', 'link', 'cancel', 'denied'])(
+    'handles a deleted editor before the replacement tree is published (%s)',
+    async (outcome) => {
+      const { app, data, sessions, operations, editors } = await setup(true)
+      const { path } = data.contents
+      const part = {
+        name: 'part.kcl',
+        path: path + '/part.kcl',
+        children: null,
+      }
+      const main = {
+        name: 'main.kcl',
+        path: path + '/main.kcl',
+        children: null,
+      }
+      data.contents.children = [part]
+      const retained = sessions.openProject(data)
+      const release = sessions.retain(retained)
+      if (release instanceof Error) throw release
+      onTestFinished(release)
+      sessions.suspend()
+      const controller = new AbortController()
+      vi.mocked(getProjectContents).mockResolvedValueOnce(data.contents)
+      if (outcome === 'return' || outcome === 'cancel') {
+        vi.mocked(getProjectContents).mockImplementationOnce(async () => {
+          if (outcome === 'cancel') controller.abort()
+          return { ...data.contents, children: [main] }
+        })
+      }
+      onTestFinished(() => {
+        vi.mocked(getProjectContents).mockReset()
+      })
+      const error = new Error(
+        outcome === 'denied' ? 'EACCES' : 'ENOENT: part.kcl'
+      )
+      prepareSettings.mockImplementationOnce(async () => {
+        // The disk mutation has finished. The reply's directory refresh hasn't.
+        operations.readFile.mockRejectedValueOnce(error)
+        return { applyToSession: vi.fn(() => undefined) }
+      })
+      const visit = openProject(app, {
+        source: { type: 'local', path },
+        target:
+          outcome === 'link'
+            ? { kind: 'file', path: part.name }
+            : { kind: 'entrypoint', preferredFile: part.name },
+        signal: controller.signal,
+      })
+      if (outcome === 'return') {
+        await expect(visit).resolves.toBe(retained)
+        expect(editors.editors.peek()[0].src.peek()).toBe(main.path)
+        expect(getProjectContents).toHaveBeenCalledTimes(2)
+      } else {
+        if (outcome === 'cancel')
+          await expect(visit).rejects.toMatchObject({ name: 'AbortError' })
+        else await expect(visit).rejects.toBe(error)
+        expect(getProjectContents).toHaveBeenCalledTimes(
+          outcome === 'cancel' ? 2 : 1
+        )
+        expect(sessions.currentSession.peek()).not.toBe(retained)
+        expect(editors.editors.peek()).toHaveLength(0)
+      }
+    }
+  )
+
   it('preserves background edits when the last owner releases a project during the directory read', async () => {
     const { app, data, sessions } = await setup()
     const retained = sessions.openProject(data)
