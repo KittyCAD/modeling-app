@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { expect, it, vi } from 'vitest'
 import { assign, createActor, setup } from 'xstate'
 import { MachineManager } from '@src/lib/MachineManager'
@@ -42,19 +43,19 @@ function fixture(forceDisable = false) {
   return { actor, commands, unregister }
 }
 
-it('routes the same command to its owning actor and removes only that view’s registration', () => {
+it('routes the same command to its owning actor and removes only that view’s registration', async () => {
   const first = fixture(),
     second = fixture()
   try {
     const command = first.commands.getSnapshot().context.commands[0]
-    command.onSubmit?.()
+    await runCommand(command)
     expect(first.actor.getSnapshot().context.completed).toBe(1)
     expect(second.actor.getSnapshot().context.completed).toBe(0)
     expect(command.useModelingDialog).toBe(true)
     first.unregister()
     expect(first.commands.getSnapshot().context.commands).toEqual([])
     const siblingCommand = second.commands.getSnapshot().context.commands[0]
-    siblingCommand.onSubmit?.()
+    await runCommand(siblingCommand)
     expect(second.actor.getSnapshot().context.completed).toBe(1)
   } finally {
     for (const view of [first, second]) {

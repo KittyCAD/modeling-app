@@ -1,3 +1,4 @@
+import { cloudProjectId } from '@src/lib/projectSession/next/types'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import usePlatform from '@src/hooks/usePlatform'
@@ -7,13 +8,16 @@ import {
   PROJECT_ARCHIVE_COMMAND,
 } from '@src/lib/projectSession/registry/menuCommands'
 import { EXPORT_PROJECT_ARCHIVE_LABEL } from '@src/lib/constants'
-import type { ProjectMenuItemProps } from '@src/lib/projectSession/next/projectMenu'
-import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
+import {
+  openProjectMenuCommand,
+  type ProjectMenuItemProps,
+} from '@src/lib/projectSession/next/projectMenu'
+import { selectedShell } from '@src/lib/navigation/selection'
 import { revealInFileExplorer } from '@src/lib/revealInFileExplorer'
-import { buildDialogUrl, PATHS } from '@src/lib/routePaths'
+import { openSettingsFromMenu } from '@src/lib/settings/menu'
 import type { CommandSystemService } from '@src/registry/contracts/commands'
 import { keymapKeystrokesDisplay } from '@src/registry/contracts/keymap'
-import type { RouterRegistryService } from '@src/registry/contracts/router'
+import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 import {
   GetDesktopAppLink,
   OpenInDesktopAppLink,
@@ -38,16 +42,13 @@ export function ProjectSettingsMenuItem({
     <li className="contents">
       <ActionButton
         Element="button"
+        tabIndex={0}
         className={className}
         onClick={() => {
           if (session.signal.aborted) return
           const navigation = router()
-          const location = navigation.location.peek()
-          const base = getProjectShellBasePath(location.pathname)
-          if (!base) return
-          void navigation.navigate(
-            buildDialogUrl(base, PATHS.SETTINGS, location.search, 'project')
-          )
+          if (!selectedShell(navigation)?.project) return
+          openSettingsFromMenu(navigation, { tab: 'project' })
           close()
         }}
       >
@@ -74,7 +75,7 @@ function SessionCommandMenuItem({
   label,
   disabled = false,
 }: CommandMenuProps & {
-  command: typeof PROJECT_IMPORT_COMMAND | typeof PROJECT_ARCHIVE_COMMAND
+  command: Parameters<typeof selectCommand>[1]
   label: string
   disabled?: boolean
 }) {
@@ -82,12 +83,13 @@ function SessionCommandMenuItem({
     <li className="contents">
       <ActionButton
         Element="button"
+        tabIndex={0}
         className={className}
         disabled={disabled}
         onClick={() => {
-          if (session.signal.aborted) return
-          selectCommand(commands(), command)
-          close()
+          openProjectMenuCommand({ session, close }, () =>
+            selectCommand(commands(), command)
+          )
         }}
       >
         {label}
@@ -96,6 +98,23 @@ function SessionCommandMenuItem({
     </li>
   )
 }
+export function RenameProjectMenuItem({
+  projectId,
+  ...props
+}: CommandMenuProps & { projectId: string }) {
+  return (
+    <SessionCommandMenuItem
+      {...props}
+      command={{
+        groupId: 'projects',
+        name: 'Rename project',
+        argDefaultValues: { oldName: projectId },
+      }}
+      label="Rename project"
+    />
+  )
+}
+
 export function ImportProjectMenuItem(props: CommandMenuProps) {
   useSignals()
   return (
@@ -126,6 +145,7 @@ export function RevealProjectMenuItem({
     <li className="contents">
       <ActionButton
         Element="button"
+        tabIndex={0}
         className={className}
         onClick={() => {
           if (session.signal.aborted) return
@@ -157,9 +177,11 @@ export function OpenDesktopMenuItem({
   className,
   close,
 }: ProjectMenuItemProps) {
+  const project = session.project.value
   return (
     <OpenInDesktopAppLink
-      id={session.project.value.storage?.projectId}
+      id={cloudProjectId(project)}
+      versionId={project.version?.versionId}
       className={className}
       close={close}
     />

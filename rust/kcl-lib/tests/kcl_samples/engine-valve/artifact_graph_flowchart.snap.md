@@ -102,7 +102,7 @@ flowchart LR
   end
   1["Plane<br>[548, 4971, 0]"]
     %% [ProgramBodyItem { index: 9 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-  50["Sweep Revolve<br>[5065, 5115, 0]<br>Consumed: false"]
+  50["Sweep Revolve<br>[5065, 5118, 0]<br>Consumed: false"]
     %% [ProgramBodyItem { index: 11 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   51[Wall]
     %% face_code_ref=Missing NodePath

@@ -2,9 +2,11 @@ import { incrementMapCounter } from '@src/lib/utils'
 import { signal } from '@preact/signals-core'
 import toast from 'react-hot-toast'
 
-import { MAX_TEXT_FILE_BYTES } from '@src/lib/constants'
+import {
+  EDITOR_SAVE_DEBOUNCE_MS,
+  MAX_EDITOR_TEXT_FILE_BYTES,
+} from '@src/lib/constants'
 import { isPathNotFoundError } from '@src/lib/desktop'
-import { EDITOR_SAVE_DEBOUNCE_MS } from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
 import { decodeTextFile } from '@src/lib/textFiles'
 import { isErr, reportRejection } from '@src/lib/trap'
@@ -22,30 +24,32 @@ import type { FileOperationsRegistryService } from '@src/registry/contracts/file
  * change the signal identity and force the editor to be recreated. The pending
  * write buffer below carries the live text instead.
  */
-export type ActiveTextFile =
+export type ActiveTextFile = {
+  path: string
+  name: string
+  approvedBytes?: number
+} & (
   | {
-      path: string
-      name: string
       text: string
       status: 'ready'
     }
   | {
-      path: string
-      name: string
       text: ''
       status: 'loading'
     }
   | {
-      path: string
-      name: string
+      text: ''
+      status: 'too-large'
+      size: number
+    }
+  | {
       text: ''
       status: 'error'
       error: string
     }
+)
 
 export const activeTextFileSignal = signal<ActiveTextFile | null>(null)
-
-const FILE_TOO_LARGE_MESSAGE = 'Text files larger than 1 MiB cannot be edited.'
 
 /**
  * Guards the async read in `openActiveTextFile` against races: if a newer open
@@ -170,6 +174,15 @@ export function adoptStorageTextSnapshot(
     activeTextFileSignal.value = null
     return
   }
+  if (
+    contents.byteLength > (active.approvedBytes ?? MAX_EDITOR_TEXT_FILE_BYTES)
+  ) {
+    return setActiveTextFileTooLarge(
+      active.path,
+      active.name,
+      contents.byteLength
+    )
+  }
   const text = decodeTextFile(contents)
   if (isErr(text)) {
     setActiveTextFileError(active.path, active.name, text.message)
@@ -196,6 +209,19 @@ export async function flushActiveTextFileWrite(): Promise<void> {
   pendingWrite = null
   if (write) {
     await performWrite(write.fileOperations, write.path, write.text)
+  }
+}
+
+/** Wait for the selected source's saves before reading it for import. */
+export async function flushActiveTextFileWritesForPath(
+  path: string
+): Promise<void> {
+  while (pendingWrite?.path === path || outgoingWrites.has(path)) {
+    if (pendingWrite?.path === path) {
+      await flushActiveTextFileWrite()
+    } else {
+      await outgoingWrites.get(path)?.promise
+    }
   }
 }
 
@@ -242,7 +268,8 @@ export function clearActiveTextFile(): void {
  */
 export async function openActiveTextFile(
   fileOperations: FileOperationsRegistryService,
-  path: string
+  path: string,
+  options?: { approvedBytes: number }
 ): Promise<void> {
   const requestId = ++latestOpenRequestId
   // The outgoing write owns its path and buffer; display the next file immediately.
@@ -250,10 +277,19 @@ export async function openActiveTextFile(
   if (requestId !== latestOpenRequestId) return
 
   const name = fsZds.basename(path)
-
-  activeTextFileSignal.value = {
+  const active = activeTextFileSignal.peek()
+  const approvedBytes =
+    options?.approvedBytes ??
+    (active?.path === path ? active.approvedBytes : undefined)
+  const maxBytes = approvedBytes ?? MAX_EDITOR_TEXT_FILE_BYTES
+  const selection = {
     path,
     name,
+    ...(approvedBytes !== undefined && { approvedBytes }),
+  }
+
+  activeTextFileSignal.value = {
+    ...selection,
     text: '',
     status: 'loading',
   }
@@ -261,8 +297,8 @@ export async function openActiveTextFile(
   try {
     const stat = await fileOperations.stat(path)
     if (requestId !== latestOpenRequestId) return
-    if (stat.size > MAX_TEXT_FILE_BYTES) {
-      return setActiveTextFileError(path, name, FILE_TOO_LARGE_MESSAGE)
+    if (stat.size > maxBytes) {
+      return setActiveTextFileTooLarge(path, name, stat.size)
     }
 
     const outgoing = outgoingWrites.get(path)
@@ -271,8 +307,8 @@ export async function openActiveTextFile(
       return
     }
     // Recheck the snapshot in case the file grew after stat.
-    if (bytes.byteLength > MAX_TEXT_FILE_BYTES) {
-      return setActiveTextFileError(path, name, FILE_TOO_LARGE_MESSAGE)
+    if (bytes.byteLength > maxBytes) {
+      return setActiveTextFileTooLarge(path, name, bytes.byteLength)
     }
 
     const text = decodeTextFile(bytes)
@@ -280,8 +316,7 @@ export async function openActiveTextFile(
       return setActiveTextFileError(path, name, text.message)
     }
     activeTextFileSignal.value = {
-      path,
-      name,
+      ...selection,
       text: outgoingWrites.get(path)?.text ?? outgoing?.text ?? text,
       status: 'ready',
     }
@@ -294,6 +329,20 @@ export async function openActiveTextFile(
       name,
       error instanceof Error ? error.message : String(error)
     )
+  }
+}
+
+function setActiveTextFileTooLarge(
+  path: string,
+  name: string,
+  size: number
+): void {
+  activeTextFileSignal.value = {
+    path,
+    name,
+    text: '',
+    status: 'too-large',
+    size,
   }
 }
 

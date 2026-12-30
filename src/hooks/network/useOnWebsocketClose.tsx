@@ -9,16 +9,20 @@ import {
   EngineConnectionManagerEvents,
   WebSocketCloseCode,
 } from '@src/lib/engineConnection/utils'
-import { useEffect } from 'react'
+import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
+import type { ReadonlySignal } from '@preact/signals-core'
+import { useEffect, useRef } from 'react'
 
 export interface IUseOnWebsocketClose {
   callback: (code: string | undefined, reconnectRequested: boolean) => void
+  onUnexpectedClose?: (code: string | undefined) => void
   infiniteDetectionLoopCallback: (code: string | undefined) => void
   terminalErrorCallback?: (
     error: EngineConnectionError,
     code: string | undefined
   ) => void
   engineCommandManager: ConnectionManager
+  hasPendingEditorExecution: ReadonlySignal<boolean>
   abnormalCloseRetries: React.RefObject<number>
 }
 
@@ -29,15 +33,45 @@ export interface IUseOnWebsocketClose {
  */
 export function useOnWebsocketClose({
   callback,
+  onUnexpectedClose,
   infiniteDetectionLoopCallback,
   terminalErrorCallback,
   engineCommandManager,
+  hasPendingEditorExecution,
   abnormalCloseRetries,
 }: IUseOnWebsocketClose) {
+  const deferred = useRef<{ code: string | undefined } | null>(null)
+
+  useEffect(
+    () => () => {
+      deferred.current = null
+    },
+    [engineCommandManager]
+  )
+
   useEffect(() => {
+    const resumeDeferredReconnect = () => {
+      if (!deferred.current) return
+      if (
+        document.visibilityState !== 'visible' &&
+        !hasPendingEditorExecution.peek()
+      )
+        return
+      const { code } = deferred.current
+      deferred.current = null
+      if (
+        navigator.onLine &&
+        !engineCommandManager.started &&
+        !engineCommandManager.lastConnectionError?.terminal
+      ) {
+        callback(code, false)
+      }
+    }
+
     const onWebsocketClose = (
       event: CustomEvent<EngineDisconnectEventDetail>
     ) => {
+      deferred.current = null
       if (event.detail?.connectionError?.terminal) {
         EngineDebugger.addLog({
           label: 'useOnWebsocketClose',
@@ -68,15 +102,37 @@ export function useOnWebsocketClose({
         return
       }
 
+      if (!reconnectRequested) {
+        onUnexpectedClose?.(code)
+        // A hidden tab can throttle heartbeat timers on every replacement socket.
+        if (
+          document.visibilityState === 'hidden' &&
+          engineCommandManager.geometryOnly &&
+          engineCommandManager.connection?.connected &&
+          !engineCommandManager.hasPendingWork &&
+          !hasPendingEditorExecution.peek() &&
+          !zookeeperPromptRunningSignal.value
+        ) {
+          deferred.current = { code }
+          return
+        }
+      }
+
       callback(code, reconnectRequested)
     }
 
+    const unsubscribe = hasPendingEditorExecution.subscribe(
+      resumeDeferredReconnect
+    )
+    document.addEventListener('visibilitychange', resumeDeferredReconnect)
     engineCommandManager.addEventListener(
       EngineConnectionManagerEvents.WebsocketClosed,
       onWebsocketClose as EventListener
     )
 
     return () => {
+      unsubscribe()
+      document.removeEventListener('visibilitychange', resumeDeferredReconnect)
       engineCommandManager.removeEventListener(
         EngineConnectionManagerEvents.WebsocketClosed,
         onWebsocketClose as EventListener
@@ -84,9 +140,11 @@ export function useOnWebsocketClose({
     }
   }, [
     callback,
+    onUnexpectedClose,
     infiniteDetectionLoopCallback,
     terminalErrorCallback,
     engineCommandManager,
+    hasPendingEditorExecution,
     abnormalCloseRetries,
   ])
 }

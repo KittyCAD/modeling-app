@@ -133,7 +133,7 @@ export function getProjectDefaultFileFromProjectTomlContents(contents: string) {
 /** Parse descriptive metadata without creating configuration or applying app settings. */
 export function readProjectMetadataFromToml(
   contents: string
-): { title?: string; defaultFile?: string } | Error {
+): { title?: string; defaultFile?: string; hasSettings?: true } | Error {
   const table = parseProjectToml(contents)
   if (!table) return new Error('Unable to parse project.toml')
   if (table.title !== undefined && typeof table.title !== 'string') {
@@ -142,6 +142,9 @@ export function readProjectMetadataFromToml(
   const defaultFile = getNonEmptyString(table.default_file)
   return {
     title: getNonEmptyString(table.title),
+    ...(isTomlTable(table.settings) && !isEmptyTomlTable(table.settings)
+      ? { hasSettings: true as const }
+      : {}),
     ...(defaultFile
       ? { defaultFile: normalizeProjectTomlPath(defaultFile) }
       : {}),
@@ -194,6 +197,7 @@ export function setProjectIdInProjectTomlContents(
 
 interface ConversationMetadata {
   table: TomlTable
+  startFresh?: boolean
   conversationIds: string[]
   canMigrateLegacyConversation: boolean
 }
@@ -234,6 +238,7 @@ function readConversationMetadata(
   return {
     table,
     conversationIds,
+    startFresh: environment.start_new_chat === true,
     // Keep an empty list so another device cannot restore the cleared legacy mapping.
     canMigrateLegacyConversation:
       environment.conversation_ids === undefined &&
@@ -244,11 +249,11 @@ function readConversationMetadata(
 export function setZookeeperConversationInProjectTomlContents(
   contents: string,
   environmentName: string,
-  conversationId: string
+  conversationId: string | null
 ): string | Error {
   const current = readConversationMetadata(contents, environmentName)
   if (isErr(current)) return current
-  if (!REGEXP_UUIDV4.test(conversationId)) {
+  if (conversationId !== null && !REGEXP_UUIDV4.test(conversationId)) {
     return new Error('Invalid Zookeeper conversation ID')
   }
   const { table, conversationIds } = current
@@ -260,8 +265,18 @@ export function setZookeeperConversationInProjectTomlContents(
     zookeeper[environmentName] = {}
   }
   const environment = zookeeper[environmentName]
-  if (conversationIds.includes(conversationId)) return contents
-  environment.conversation_ids = [...conversationIds, conversationId]
+  if (conversationId === null) {
+    if (current.startFresh) {
+      return contents
+    }
+    environment.start_new_chat = true
+  } else {
+    if (conversationIds.includes(conversationId)) {
+      return contents
+    }
+    delete environment.start_new_chat
+    environment.conversation_ids = [...conversationIds, conversationId]
+  }
   return stringifyProjectToml(table)
 }
 
@@ -272,6 +287,7 @@ export function getZookeeperConversationMetadataFromProjectTomlContents(
   const metadata = readConversationMetadata(contents, environmentName)
   if (isErr(metadata)) return metadata
   return {
+    startFresh: metadata.startFresh,
     conversationIds: metadata.conversationIds,
     canMigrateLegacyConversation: metadata.canMigrateLegacyConversation,
   }
@@ -289,7 +305,8 @@ export function setProjectTitleInProjectTomlContents(
 export function prepareProjectTomlForDuplication(
   contents: string,
   title: string,
-  projectId: string
+  projectId: string,
+  defaultFile?: string
 ) {
   const table = parseProjectToml(contents)
   if (!table) {
@@ -297,6 +314,7 @@ export function prepareProjectTomlForDuplication(
   }
 
   table.title = title
+  if (defaultFile) table.default_file = normalizeProjectTomlPath(defaultFile)
   delete table.cloud
 
   if (!isTomlTable(table.settings)) {

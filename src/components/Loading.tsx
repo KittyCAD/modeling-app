@@ -20,6 +20,7 @@ interface LoadingProps extends React.PropsWithChildren {
   retryAttemptCountdown?: number
   isRetrying?: boolean
   showManualConnect?: boolean
+  slowConnectionAction?: ReactNode
   callback?: () => void
 }
 
@@ -76,6 +77,7 @@ const Loading = ({
   retryAttemptCountdown,
   isRetrying,
   showManualConnect,
+  slowConnectionAction,
   callback,
 }: LoadingProps) => {
   const [error, setError] = useState<IErrorType>({
@@ -198,7 +200,7 @@ const Loading = ({
                 diagnosing network connection issues
               </span>
             </a>
-            .
+            .{slowConnectionAction}
           </div>
         </div>
       )}

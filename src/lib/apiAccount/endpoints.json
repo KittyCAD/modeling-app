@@ -1,0 +1,942 @@
+{
+  "POST /execution/inputs": [
+    "/docs/developer-tools/api/executor/upload-one-input-as-binary-data-or-multiple-named-files-as-multipart-form-data",
+    "Upload one input as binary data or multiple named files as multipart form data."
+  ],
+  "POST /file/bounding-box": [
+    "/docs/developer-tools/api/file/get-cad-file-bounding-box",
+    "Get CAD file bounding box."
+  ],
+  "POST /file/center-of-mass": [
+    "/docs/developer-tools/api/file/get-cad-file-center-of-mass",
+    "Get CAD file center of mass."
+  ],
+  "POST /file/conversion": [
+    "/docs/developer-tools/api/file/convert-cad-file-from-one-format-to-another",
+    "Convert CAD file from one format to another."
+  ],
+  "POST /file/conversion/{src_format}/{output_format}": [
+    "/docs/developer-tools/api/file/convert-cad-file-with-defaults",
+    "Convert CAD file with defaults."
+  ],
+  "POST /file/density": [
+    "/docs/developer-tools/api/file/get-cad-file-density",
+    "Get CAD file density."
+  ],
+  "POST /file/mass": [
+    "/docs/developer-tools/api/file/get-cad-file-mass",
+    "Get CAD file mass."
+  ],
+  "POST /file/surface-area": [
+    "/docs/developer-tools/api/file/get-cad-file-surface-area",
+    "Get CAD file surface area."
+  ],
+  "POST /file/volume": [
+    "/docs/developer-tools/api/file/get-cad-file-volume",
+    "Get CAD file volume."
+  ],
+  "GET /ws/ml/copilot": [
+    "/docs/developer-tools/api/ml/open-a-websocket-to-a-zookeeper-agent-instance",
+    "Open a websocket to a Zookeeper agent instance."
+  ],
+  "GET /ws/modeling/commands": [
+    "/docs/developer-tools/api/modeling/opens-a-websocket-to-a-zoo-kittycad-engine-instance",
+    "Opens a WebSocket to a Zoo KittyCAD engine instance."
+  ],
+  "GET /": [
+    "/docs/developer-tools/api/meta/get-openapi-schema",
+    "Get OpenAPI schema."
+  ],
+  "GET /announcements": [
+    "/docs/developer-tools/api/meta/list-all-active-announcements",
+    "List all active announcements."
+  ],
+  "GET /async/operations/{id}": [
+    "/docs/developer-tools/api/api-calls/get-an-async-operation",
+    "Get an async operation."
+  ],
+  "GET /billing/credit-bundles": [
+    "/docs/developer-tools/api/payments/list-credit-bundles-currently-available-for-sale",
+    "List credit bundles currently available for sale."
+  ],
+  "GET /execution/jobs": [
+    "/docs/developer-tools/api/executor/list-execution-jobs-owned-by-the-active-user-or-organization",
+    "List execution jobs owned by the active user or organization."
+  ],
+  "POST /execution/jobs": [
+    "/docs/developer-tools/api/executor/submit-an-execution-job",
+    "Submit an execution job."
+  ],
+  "GET /execution/jobs/{id}": [
+    "/docs/developer-tools/api/executor/get-one-execution-job-owned-by-the-active-user-or-organization",
+    "Get one execution job owned by the active user or organization."
+  ],
+  "GET /execution/jobs/{id}/artifacts": [
+    "/docs/developer-tools/api/executor/list-verified-durable-outputs-owned-by-the-active-user-or-organization",
+    "List verified durable outputs owned by the active user or organization."
+  ],
+  "GET /execution/jobs/{id}/artifacts/{artifact_id}": [
+    "/docs/developer-tools/api/executor/download-a-verified-private-execution-artifact-with-bounded-streaming",
+    "Download a verified private execution artifact with bounded streaming."
+  ],
+  "POST /execution/jobs/{id}/cancel": [
+    "/docs/developer-tools/api/executor/idempotently-request-cancellation-of-an-execution-job",
+    "IDempotently request cancellation of an execution job."
+  ],
+  "GET /execution/jobs/{id}/logs": [
+    "/docs/developer-tools/api/executor/read-a-bounded-binary-safe-page-from-a-verified-execution-log-archive",
+    "Read a bounded binary-safe page from a verified execution log archive."
+  ],
+  "GET /execution/jobs/{id}/specification": [
+    "/docs/developer-tools/api/executor/get-immutable-execution-inputs.-lifecycle-polling-does-not-require-this-object",
+    "Get immutable execution inputs. Lifecycle polling does not require this object."
+  ],
+  "GET /ml/conversations": [
+    "/docs/developer-tools/api/ml/list-conversations",
+    "List conversations"
+  ],
+  "POST /ml/custom/models": [
+    "/docs/developer-tools/api/ml/create-a-custom-ml-model-that-is-backed-by-one-or-more-org-datasets",
+    "Create a custom ML model that is backed by one or more org datasets."
+  ],
+  "GET /ml/custom/models/{id}": [
+    "/docs/developer-tools/api/ml/retrieve-the-details-of-a-single-custom-ml-model-so-long-as-it-belongs-to-the-caller’s-organization",
+    "Retrieve the details of a single custom ML model so long as it belongs to the caller’s organization."
+  ],
+  "PUT /ml/custom/models/{id}": [
+    "/docs/developer-tools/api/ml/update-mutable-metadata-(name,-system-prompt)-for-a-custom-ml-model-owned-by-the-caller's-organization",
+    "Update mutable metadata (name, system prompt) for a custom ML model owned by the caller's organization."
+  ],
+  "GET /ml/kcl/migrations/{operation_id}/original": [
+    "/docs/developer-tools/api/ml/get-the-original-files-for-a-kcl-migration",
+    "Get the original files for a KCL migration."
+  ],
+  "GET /oauth2/verify-account-linking": [
+    "/docs/developer-tools/api/oauth2/verify-oauth-account-linking-and-complete-the-authentication",
+    "Verify OAuth account linking and complete the authentication."
+  ],
+  "GET /org": [
+    "/docs/developer-tools/api/orgs/get-an-org",
+    "Get an org."
+  ],
+  "POST /org": [
+    "/docs/developer-tools/api/orgs/create-an-org",
+    "Create an org."
+  ],
+  "PUT /org": [
+    "/docs/developer-tools/api/orgs/update-an-org",
+    "Update an org."
+  ],
+  "GET /org/addresses": [
+    "/docs/developer-tools/api/addresses/list-saved-addresses-belonging-to-your-active-organization",
+    "List saved addresses belonging to your active organization."
+  ],
+  "POST /org/addresses": [
+    "/docs/developer-tools/api/addresses/create-a-saved-or-one-off-destination-belonging-to-your-organization",
+    "Create a saved or one-off destination belonging to your organization."
+  ],
+  "DELETE /org/addresses/{id}": [
+    "/docs/developer-tools/api/addresses/remove-an-organization-delivery-address-from-future-selection",
+    "Remove an organization delivery address from future selection."
+  ],
+  "GET /org/addresses/{id}": [
+    "/docs/developer-tools/api/addresses/get-an-address-from-your-active-organization's-address-book",
+    "Get an address from your active organization's address book."
+  ],
+  "PUT /org/addresses/{id}": [
+    "/docs/developer-tools/api/addresses/replace-an-organization-delivery-address-and-its-shipping-default-selection",
+    "Replace an organization delivery address and its shipping-default selection."
+  ],
+  "GET /org/api-calls": [
+    "/docs/developer-tools/api/api-calls/list-api-calls-for-your-org",
+    "List API calls for your org."
+  ],
+  "GET /org/api-calls/{id}": [
+    "/docs/developer-tools/api/api-calls/get-an-api-call-for-an-org",
+    "Get an API call for an org."
+  ],
+  "DELETE /org/billing/usage-collection-threshold": [
+    "/docs/developer-tools/api/orgs/restore-the-default-for-the-authenticated-organization's-aggregate-usage-collection-threshold",
+    "Restore the default for the authenticated organization's aggregate-usage collection threshold."
+  ],
+  "GET /org/billing/usage-collection-threshold": [
+    "/docs/developer-tools/api/orgs/get-the-authenticated-organization's-aggregate-usage-collection-threshold",
+    "Get the authenticated organization's aggregate-usage collection threshold."
+  ],
+  "PUT /org/billing/usage-collection-threshold": [
+    "/docs/developer-tools/api/orgs/set-the-authenticated-organization's-aggregate-usage-collection-threshold",
+    "Set the authenticated organization's aggregate-usage collection threshold."
+  ],
+  "GET /org/dataset/s3/policies": [
+    "/docs/developer-tools/api/orgs/return-the-iam-policies-customers-should-apply-when-onboarding-an-s3-dataset",
+    "Return the IAM policies customers should apply when onboarding an S3 dataset."
+  ],
+  "GET /org/datasets": [
+    "/docs/developer-tools/api/orgs/list-every-dataset-that-belongs-to-the-caller's-organization",
+    "List every dataset that belongs to the caller's organization."
+  ],
+  "POST /org/datasets": [
+    "/docs/developer-tools/api/orgs/register-a-new-org-dataset",
+    "Register a new org dataset."
+  ],
+  "DELETE /org/datasets/{id}": [
+    "/docs/developer-tools/api/orgs/delete-a-dataset-owned-by-the-caller's-organization",
+    "Delete a dataset owned by the caller's organization."
+  ],
+  "GET /org/datasets/{id}": [
+    "/docs/developer-tools/api/orgs/fetch-a-single-dataset-by-id-so-long-as-it-belongs-to-the-authenticated-org",
+    "Fetch a single dataset by ID so long as it belongs to the authenticated org."
+  ],
+  "PUT /org/datasets/{id}": [
+    "/docs/developer-tools/api/orgs/update-dataset-metadata-or-storage-credentials-for-the-caller's-organization",
+    "Update dataset metadata or storage credentials for the caller's organization."
+  ],
+  "GET /org/datasets/{id}/bulk-download/kcl": [
+    "/docs/developer-tools/api/orgs/bulk-download-kcl-outputs-for-successful-dataset-conversions",
+    "Bulk-download KCL outputs for successful dataset conversions."
+  ],
+  "GET /org/datasets/{id}/conversions": [
+    "/docs/developer-tools/api/orgs/list-the-file-conversions-that-have-been-processed-for-a-given-dataset-owned-by-the-caller's-org",
+    "List the file conversions that have been processed for a given dataset owned by the caller's org."
+  ],
+  "GET /org/datasets/{id}/conversions/{conversion_id}": [
+    "/docs/developer-tools/api/orgs/fetch-the-metadata-and-converted-output-for-a-single-dataset-conversion",
+    "Fetch the metadata and converted output for a single dataset conversion."
+  ],
+  "GET /org/datasets/{id}/conversions/{conversion_id}/original": [
+    "/docs/developer-tools/api/orgs/download-the-original-source-file-for-a-specific-dataset-conversion",
+    "Download the original source file for a specific dataset conversion."
+  ],
+  "POST /org/datasets/{id}/conversions/{conversion_id}/retrigger": [
+    "/docs/developer-tools/api/orgs/retrigger-a-specific-dataset-conversion-for-the-caller's-org",
+    "Retrigger a specific dataset conversion for the caller's org."
+  ],
+  "POST /org/datasets/{id}/retrigger": [
+    "/docs/developer-tools/api/orgs/request-a-retrigger-of-conversions-for-a-dataset-that-belongs-to-the-caller's-org",
+    "Request a retrigger of conversions for a dataset that belongs to the caller's org."
+  ],
+  "GET /org/datasets/{id}/search/conversions": [
+    "/docs/developer-tools/api/orgs/search-dataset-conversions-by-conversion-id-or-file-path",
+    "Search dataset conversions by conversion ID or file path."
+  ],
+  "GET /org/datasets/{id}/search/semantic": [
+    "/docs/developer-tools/api/orgs/run-semantic-search-across-chunked-conversion-outputs-for-a-dataset",
+    "Run semantic search across chunked conversion outputs for a dataset."
+  ],
+  "GET /org/datasets/{id}/stats": [
+    "/docs/developer-tools/api/orgs/return-aggregate-conversion-stats-for-a-dataset-owned-by-the-caller's-org",
+    "Return aggregate conversion stats for a dataset owned by the caller's org."
+  ],
+  "POST /org/datasets/{id}/uploads": [
+    "/docs/developer-tools/api/orgs/upload-source-files-into-a-zoo-managed-dataset",
+    "Upload source files into a Zoo-managed dataset."
+  ],
+  "GET /org/factory/invoices": [
+    "/docs/developer-tools/api/factory/list-paid-factory-invoices-for-your-organization",
+    "List paID Factory invoices for your organization."
+  ],
+  "GET /org/factory/jobs": [
+    "/docs/developer-tools/api/factory/list-factory-jobs-owned-by-your-organization",
+    "List Factory jobs owned by your organization."
+  ],
+  "GET /org/factory/jobs/{job_id}": [
+    "/docs/developer-tools/api/factory/get-an-organization-owned-factory-job-for-any-current-member",
+    "Get an organization-owned Factory job for any current member."
+  ],
+  "POST /org/factory/jobs/{job_id}/cancel": [
+    "/docs/developer-tools/api/factory/cancel-your-organization's-factory-job-before-payment-starts.-requires-organization-membership",
+    "Cancel your organization's Factory job before payment starts. Requires organization membership."
+  ],
+  "GET /org/factory/jobs/{job_id}/files/{file_id}": [
+    "/docs/developer-tools/api/factory/download-an-exact-submitted-manufacturing-input-for-a-current-organization-member",
+    "Download an exact submitted manufacturing input for a current organization member."
+  ],
+  "GET /org/factory/jobs/{job_id}/invoice": [
+    "/docs/developer-tools/api/factory/get-an-itemized-paid-factory-invoice-for-your-organization",
+    "Get an itemized paID Factory invoice for your organization."
+  ],
+  "GET /org/factory/jobs/{job_id}/quotes/{quote_id}": [
+    "/docs/developer-tools/api/factory/get-your-organization's-published-factory-quote-and-current-checkout-amounts.-requires-organization-membership",
+    "Get your organization's published Factory quote and current checkout amounts. Requires organization membership."
+  ],
+  "POST /org/factory/jobs/{job_id}/quotes/{quote_id}/accept": [
+    "/docs/developer-tools/api/factory/recover-an-already-paid-legacy-factory-invoice-for-your-organization",
+    "Recover an already-paID legacy Factory invoice for your organization."
+  ],
+  "POST /org/factory/jobs/{job_id}/quotes/{quote_id}/decline": [
+    "/docs/developer-tools/api/factory/decline-your-organization's-current-factory-quote-and-close-the-job.-requires-organization-membership",
+    "Decline your organization's current Factory quote and close the job. Requires organization membership."
+  ],
+  "POST /org/factory/jobs/{job_id}/quotes/{quote_id}/pay": [
+    "/docs/developer-tools/api/factory/pay-for-an-organization-factory-order-at-its-reviewed-total",
+    "Pay for an organization Factory order at its reviewed total."
+  ],
+  "GET /org/factory/jobs/{job_id}/versions": [
+    "/docs/developer-tools/api/factory/list-an-organization's-submitted-revision-history-for-a-current-member",
+    "List an organization's submitted revision history for a current member."
+  ],
+  "POST /org/factory/jobs/{job_id}/versions": [
+    "/docs/developer-tools/api/factory/submit-a-complete-new-revision-as-a-current-human-member-of-the-owning-organization",
+    "Submit a complete new revision as a current human member of the owning organization."
+  ],
+  "GET /org/factory/jobs/{job_id}/versions/{version_id}/thumbnail": [
+    "/docs/developer-tools/api/factory/fetch-the-private-thumbnail-pinned-by-an-organization-factory-revision",
+    "Fetch the private thumbnail pinned by an organization Factory revision."
+  ],
+  "GET /org/members": [
+    "/docs/developer-tools/api/orgs/list-members-of-your-org",
+    "List members of your org."
+  ],
+  "POST /org/members": [
+    "/docs/developer-tools/api/orgs/add-a-member-to-your-org",
+    "Add a member to your org."
+  ],
+  "DELETE /org/members/{user_id}": [
+    "/docs/developer-tools/api/orgs/remove-a-member-from-your-org",
+    "Remove a member from your org."
+  ],
+  "GET /org/members/{user_id}": [
+    "/docs/developer-tools/api/orgs/get-a-member-of-your-org",
+    "Get a member of your org."
+  ],
+  "PUT /org/members/{user_id}": [
+    "/docs/developer-tools/api/orgs/update-a-member-of-your-org",
+    "Update a member of your org."
+  ],
+  "GET /org/oauth2/apps": [
+    "/docs/developer-tools/api/oauth2/list-org-oauth-apps",
+    "List org OAuth apps."
+  ],
+  "POST /org/oauth2/apps": [
+    "/docs/developer-tools/api/oauth2/create-an-org-oauth-app",
+    "Create an org OAuth app."
+  ],
+  "DELETE /org/oauth2/apps/{client_id}": [
+    "/docs/developer-tools/api/oauth2/delete-an-org-oauth-app",
+    "Delete an org OAuth app."
+  ],
+  "GET /org/oauth2/apps/{client_id}": [
+    "/docs/developer-tools/api/oauth2/get-an-org-oauth-app",
+    "Get an org OAuth app."
+  ],
+  "PUT /org/oauth2/apps/{client_id}": [
+    "/docs/developer-tools/api/oauth2/update-an-org-oauth-app",
+    "Update an org OAuth app."
+  ],
+  "DELETE /org/payment": [
+    "/docs/developer-tools/api/payments/delete-payment-info-for-your-org",
+    "Delete payment info for your org."
+  ],
+  "GET /org/payment": [
+    "/docs/developer-tools/api/payments/get-payment-info-about-your-org",
+    "Get payment info about your org."
+  ],
+  "POST /org/payment": [
+    "/docs/developer-tools/api/payments/create-payment-info-for-your-org",
+    "Create payment info for your org."
+  ],
+  "PUT /org/payment": [
+    "/docs/developer-tools/api/payments/update-payment-info-for-your-org",
+    "Update payment info for your org."
+  ],
+  "GET /org/payment/balance": [
+    "/docs/developer-tools/api/payments/get-balance-for-your-org",
+    "Get balance for your org."
+  ],
+  "GET /org/payment/invoices": [
+    "/docs/developer-tools/api/payments/list-invoices-for-your-org",
+    "List invoices for your org."
+  ],
+  "GET /org/payment/method-portal-link": [
+    "/docs/developer-tools/api/payments/redirect-to-a-fresh-stripe-hosted-payment-method-update-link-for-your-org",
+    "Redirect to a fresh Stripe-hosted payment-method update link for your org."
+  ],
+  "GET /org/payment/methods": [
+    "/docs/developer-tools/api/payments/list-payment-methods-for-your-org",
+    "List payment methods for your org."
+  ],
+  "POST /org/payment/methods/{id}/default": [
+    "/docs/developer-tools/api/payments/set-the-default-payment-method-for-your-org",
+    "Set the default payment method for your org."
+  ],
+  "GET /org/payment/subscriptions": [
+    "/docs/developer-tools/api/payments/get-the-subscription-for-an-org",
+    "Get the subscription for an org."
+  ],
+  "POST /org/payment/subscriptions": [
+    "/docs/developer-tools/api/payments/create-the-subscription-for-an-org",
+    "Create the subscription for an org."
+  ],
+  "PUT /org/payment/subscriptions": [
+    "/docs/developer-tools/api/payments/update-the-subscription-for-an-org",
+    "Update the subscription for an org."
+  ],
+  "GET /org/privacy": [
+    "/docs/developer-tools/api/orgs/get-the-privacy-settings-for-an-org",
+    "Get the privacy settings for an org."
+  ],
+  "PUT /org/privacy": [
+    "/docs/developer-tools/api/orgs/update-the-privacy-settings-for-an-org",
+    "Update the privacy settings for an org."
+  ],
+  "POST /org/projects/search/semantic": [
+    "/docs/developer-tools/api/projects/search-current-projects-shared-with-the-authenticated-user's-organization",
+    "Search current projects shared with the authenticated user's organization."
+  ],
+  "DELETE /org/saml/idp": [
+    "/docs/developer-tools/api/orgs/delete-an-saml-identity-provider",
+    "Delete an SAML identity provider."
+  ],
+  "GET /org/saml/idp": [
+    "/docs/developer-tools/api/orgs/get-the-saml-identity-provider",
+    "Get the SAML identity provider."
+  ],
+  "POST /org/saml/idp": [
+    "/docs/developer-tools/api/orgs/create-a-saml-identity-provider",
+    "Create a SAML identity provider."
+  ],
+  "PUT /org/saml/idp": [
+    "/docs/developer-tools/api/orgs/update-the-saml-identity-provider",
+    "Update the SAML identity provider."
+  ],
+  "GET /org/service-accounts": [
+    "/docs/developer-tools/api/service-accounts/list-service-accounts-for-your-org",
+    "List service accounts for your org."
+  ],
+  "POST /org/service-accounts": [
+    "/docs/developer-tools/api/service-accounts/create-a-new-service-account-for-your-org",
+    "Create a new service account for your org."
+  ],
+  "DELETE /org/service-accounts/{token}": [
+    "/docs/developer-tools/api/service-accounts/delete-an-service-account-for-your-org",
+    "Delete an service account for your org."
+  ],
+  "GET /org/service-accounts/{token}": [
+    "/docs/developer-tools/api/service-accounts/get-an-service-account-for-your-org",
+    "Get an service account for your org."
+  ],
+  "GET /org/shortlinks": [
+    "/docs/developer-tools/api/orgs/get-the-shortlinks-for-an-org",
+    "Get the shortlinks for an org."
+  ],
+  "GET /org/skills": [
+    "/docs/developer-tools/api/orgs/list-every-skill-that-belongs-to-the-caller's-organization,-ordered-by-name",
+    "List every skill that belongs to the caller's organization, ordered by name."
+  ],
+  "GET /ping": [
+    "/docs/developer-tools/api/meta/return-pong",
+    "Return pong."
+  ],
+  "GET /projects/categories": [
+    "/docs/developer-tools/api/projects/list-the-active-categories-available-for-project-submissions",
+    "List the active categories available for project submissions."
+  ],
+  "GET /projects/public": [
+    "/docs/developer-tools/api/projects/list-publicly-visible-community-projects-for-the-website-gallery",
+    "List publicly visible community projects for the website/gallery."
+  ],
+  "GET /projects/public/{id}": [
+    "/docs/developer-tools/api/projects/get-one-publicly-visible-community-project",
+    "Get one publicly visible community project."
+  ],
+  "GET /projects/public/{id}/download": [
+    "/docs/developer-tools/api/projects/download-all-or-selected-files-from-a-published-public-project",
+    "Download all or selected files from a published public project."
+  ],
+  "GET /projects/public/{id}/thumbnail": [
+    "/docs/developer-tools/api/projects/fetch-the-public-thumbnail-for-a-published-project",
+    "Fetch the public thumbnail for a published project."
+  ],
+  "DELETE /projects/public/{id}/vote": [
+    "/docs/developer-tools/api/projects/remove-the-authenticated-user's-upvote-from-a-published-community-project",
+    "Remove the authenticated user's upvote from a published community project."
+  ],
+  "POST /projects/public/{id}/vote": [
+    "/docs/developer-tools/api/projects/add-the-authenticated-user's-upvote-to-a-published-community-project",
+    "Add the authenticated user's upvote to a published community project."
+  ],
+  "GET /unit/conversion/angle/{input_unit}/{output_unit}": [
+    "/docs/developer-tools/api/unit/convert-angle-units",
+    "Convert angle units."
+  ],
+  "GET /unit/conversion/area/{input_unit}/{output_unit}": [
+    "/docs/developer-tools/api/unit/convert-area-units",
+    "Convert area units."
+  ],
+  "GET /unit/conversion/current/{input_unit}/{output_unit}": [
+    "/docs/developer-tools/api/unit/convert-current-units",
+    "Convert current units."
+  ],
+  "GET /unit/conversion/energy/{input_unit}/{output_unit}": [
+    "/docs/developer-tools/api/unit/convert-energy-units",
+    "Convert energy units."
+  ],
+  "GET /unit/conversion/force/{input_unit}/{output_unit}": [
+    "/docs/developer-tools/api/unit/convert-force-units",
+    "Convert force units."
+  ],
+  "GET /unit/conversion/frequency/{input_unit}/{output_unit}": [
+    "/docs/developer-tools/api/unit/convert-frequency-units",
+    "Convert frequency units."
+  ],
+  "GET /unit/conversion/length/{input_unit}/{output_unit}": [
+    "/docs/developer-tools/api/unit/convert-length-units",
+    "Convert length units."
+  ],
+  "GET /unit/conversion/mass/{input_unit}/{output_unit}": [
+    "/docs/developer-tools/api/unit/convert-mass-units",
+    "Convert mass units."
+  ],
+  "GET /unit/conversion/power/{input_unit}/{output_unit}": [
+    "/docs/developer-tools/api/unit/convert-power-units",
+    "Convert power units."
+  ],
+  "GET /unit/conversion/pressure/{input_unit}/{output_unit}": [
+    "/docs/developer-tools/api/unit/convert-pressure-units",
+    "Convert pressure units."
+  ],
+  "GET /unit/conversion/temperature/{input_unit}/{output_unit}": [
+    "/docs/developer-tools/api/unit/convert-temperature-units",
+    "Convert temperature units."
+  ],
+  "GET /unit/conversion/torque/{input_unit}/{output_unit}": [
+    "/docs/developer-tools/api/unit/convert-torque-units",
+    "Convert torque units."
+  ],
+  "GET /unit/conversion/volume/{input_unit}/{output_unit}": [
+    "/docs/developer-tools/api/unit/convert-volume-units",
+    "Convert volume units."
+  ],
+  "DELETE /user": [
+    "/docs/developer-tools/api/users/delete-your-user",
+    "Delete your user."
+  ],
+  "GET /user": [
+    "/docs/developer-tools/api/users/get-your-user",
+    "Get your user."
+  ],
+  "PUT /user": [
+    "/docs/developer-tools/api/users/update-your-user",
+    "Update your user."
+  ],
+  "POST /user/address-verifications": [
+    "/docs/developer-tools/api/addresses/check-a-us-delivery-address-through-easypost-without-saving-it",
+    "Check a US delivery address through EasyPost without saving it."
+  ],
+  "GET /user/addresses": [
+    "/docs/developer-tools/api/addresses/list-your-saved-addresses,-including-the-current-billing-address",
+    "List your saved addresses, including the current billing address."
+  ],
+  "POST /user/addresses": [
+    "/docs/developer-tools/api/addresses/create-a-personal-delivery-address",
+    "Create a personal delivery address."
+  ],
+  "DELETE /user/addresses/{id}": [
+    "/docs/developer-tools/api/addresses/remove-a-personal-address-from-future-selection",
+    "Remove a personal address from future selection."
+  ],
+  "GET /user/addresses/{id}": [
+    "/docs/developer-tools/api/addresses/get-a-personal-address-and-its-current-immutable-revision",
+    "Get a personal address and its current immutable revision."
+  ],
+  "PUT /user/addresses/{id}": [
+    "/docs/developer-tools/api/addresses/replace-a-personal-delivery-address-and-its-shipping-default-selection",
+    "Replace a personal delivery address and its shipping-default selection."
+  ],
+  "GET /user/api-calls": [
+    "/docs/developer-tools/api/api-calls/list-api-calls-for-your-user",
+    "List API calls for your user."
+  ],
+  "GET /user/api-calls/{id}": [
+    "/docs/developer-tools/api/api-calls/get-an-api-call-for-a-user",
+    "Get an API call for a user."
+  ],
+  "GET /user/api-tokens": [
+    "/docs/developer-tools/api/api-tokens/list-api-tokens-for-your-user",
+    "List API tokens for your user."
+  ],
+  "POST /user/api-tokens": [
+    "/docs/developer-tools/api/api-tokens/create-a-new-api-token-for-your-user",
+    "Create a new API token for your user."
+  ],
+  "DELETE /user/api-tokens/{token}": [
+    "/docs/developer-tools/api/api-tokens/delete-an-api-token-for-your-user",
+    "Delete an API token for your user."
+  ],
+  "GET /user/api-tokens/{token}": [
+    "/docs/developer-tools/api/api-tokens/get-an-api-token-for-your-user",
+    "Get an API token for your user."
+  ],
+  "DELETE /user/avatar": [
+    "/docs/developer-tools/api/users/remove-the-profile-photo-and-prevent-future-sign-ins-from-importing-it-again",
+    "Remove the profile photo and prevent future sign-ins from importing it again."
+  ],
+  "DELETE /user/billing/auto-repurchase": [
+    "/docs/developer-tools/api/payments/revoke-permission-for-future-repurchases.-a-payment-already-in-progress-may-finish",
+    "Revoke permission for future repurchases. A payment already in progress may finish."
+  ],
+  "PUT /user/billing/auto-repurchase": [
+    "/docs/developer-tools/api/payments/authorize-automatic-repurchase-after-a-successful-manual-bundle-purchase",
+    "Authorize automatic repurchase after a successful manual bundle purchase."
+  ],
+  "POST /user/billing/bundle-purchases": [
+    "/docs/developer-tools/api/payments/pay-for-a-personal-bundle-or-resume-the-same-payment",
+    "Pay for a personal bundle or resume the same payment."
+  ],
+  "POST /user/billing/bundle-quotes": [
+    "/docs/developer-tools/api/payments/quote-a-personal-credit-bundle,-including-tax-and-the-saved-card-to-charge",
+    "Quote a personal credit bundle, including tax and the saved card to charge."
+  ],
+  "GET /user/billing/bundles": [
+    "/docs/developer-tools/api/payments/get-your-personal-credit-bundle-offers,-recent-purchases-and-repurchase-settings",
+    "Get your personal credit bundle offers, recent purchases and repurchase settings."
+  ],
+  "DELETE /user/billing/usage-collection-threshold": [
+    "/docs/developer-tools/api/payments/restore-the-default-for-your-personal-aggregate-usage-collection-threshold",
+    "Restore the default for your personal aggregate-usage collection threshold."
+  ],
+  "GET /user/billing/usage-collection-threshold": [
+    "/docs/developer-tools/api/payments/get-your-personal-aggregate-usage-collection-threshold",
+    "Get your personal aggregate-usage collection threshold."
+  ],
+  "PUT /user/billing/usage-collection-threshold": [
+    "/docs/developer-tools/api/payments/set-your-personal-aggregate-usage-collection-threshold",
+    "Set your personal aggregate-usage collection threshold."
+  ],
+  "GET /user/cad-user-info": [
+    "/docs/developer-tools/api/users/gets-authenticated-cad-user-info-form-data-for-the-current-user",
+    "Gets authenticated CAD user info form data for the current user."
+  ],
+  "POST /user/client-errors": [
+    "/docs/developer-tools/api/users/report-a-client-originated-error",
+    "Report a CLIent-originated error."
+  ],
+  "GET /user/email-marketing-consent": [
+    "/docs/developer-tools/api/users/get-email-marketing-consent-state-for-the-authenticated-user",
+    "Get email marketing consent state for the authenticated user."
+  ],
+  "POST /user/email-marketing-consent/decline": [
+    "/docs/developer-tools/api/users/record-explicit-decline-for-email-marketing-consent",
+    "Record explicit decline for email marketing consent."
+  ],
+  "POST /user/email-marketing-consent/request": [
+    "/docs/developer-tools/api/users/request-email-marketing-opt-in-and-send-a-confirmation-email",
+    "Request email marketing opt-in and send a confirmation email."
+  ],
+  "POST /user/email-marketing-consent/seen": [
+    "/docs/developer-tools/api/users/mark-the-email-marketing-modal-as-seen-dismissed-for-the-authenticated-user",
+    "Mark the email-marketing modal as seen/dismissed for the authenticated user."
+  ],
+  "GET /user/events": [
+    "/docs/developer-tools/api/events/listen-for-project-changes",
+    "Listen for project changes."
+  ],
+  "GET /user/extended": [
+    "/docs/developer-tools/api/users/get-extended-information-about-your-user",
+    "Get extended information about your user."
+  ],
+  "GET /user/factory/finishes": [
+    "/docs/developer-tools/api/factory/list-finishes-currently-available-for-customer-factory-submissions",
+    "List finishes currently available for customer Factory submissions."
+  ],
+  "GET /user/factory/invoices": [
+    "/docs/developer-tools/api/factory/list-paid-factory-invoices-for-your-account",
+    "List paID Factory invoices for your account."
+  ],
+  "GET /user/factory/jobs": [
+    "/docs/developer-tools/api/factory/list-your-personal-factory-jobs",
+    "List your personal Factory jobs."
+  ],
+  "GET /user/factory/jobs/{job_id}": [
+    "/docs/developer-tools/api/factory/get-a-personal-factory-job-and-its-current-customer-visible-specifications",
+    "Get a personal Factory job and its current customer-visible specifications."
+  ],
+  "POST /user/factory/jobs/{job_id}/cancel": [
+    "/docs/developer-tools/api/factory/cancel-your-factory-job-before-payment-starts,-even-if-no-quote-exists",
+    "Cancel your Factory job before payment starts, even if no quote exists."
+  ],
+  "GET /user/factory/jobs/{job_id}/files/{file_id}": [
+    "/docs/developer-tools/api/factory/download-an-exact-submitted-manufacturing-input-of-a-personal-factory-job",
+    "Download an exact submitted manufacturing input of a personal Factory job."
+  ],
+  "GET /user/factory/jobs/{job_id}/invoice": [
+    "/docs/developer-tools/api/factory/get-an-itemized-paid-factory-invoice-for-your-account",
+    "Get an itemized paID Factory invoice for your account."
+  ],
+  "GET /user/factory/jobs/{job_id}/quotes/{quote_id}": [
+    "/docs/developer-tools/api/factory/get-your-published-factory-quote-with-shipping,-tax,-and-the-checkout-total",
+    "Get your published Factory quote with shipping, tax, and the checkout total."
+  ],
+  "POST /user/factory/jobs/{job_id}/quotes/{quote_id}/accept": [
+    "/docs/developer-tools/api/factory/recover-an-already-paid-legacy-factory-invoice.-for-new-payments,-use-the-quote-payment-endpoint",
+    "Recover an already-paID legacy Factory invoice. For new payments, use the quote payment endpoint."
+  ],
+  "POST /user/factory/jobs/{job_id}/quotes/{quote_id}/decline": [
+    "/docs/developer-tools/api/factory/decline-your-current-factory-quote-and-close-the-job.-no-payment-is-created",
+    "Decline your current Factory quote and close the job. No payment is created."
+  ],
+  "POST /user/factory/jobs/{job_id}/quotes/{quote_id}/pay": [
+    "/docs/developer-tools/api/factory/pay-for-a-personal-factory-order-at-its-reviewed-total",
+    "Pay for a personal Factory order at its reviewed total."
+  ],
+  "GET /user/factory/jobs/{job_id}/versions": [
+    "/docs/developer-tools/api/factory/list-a-personal-factory-job's-submitted-revision-history,-newest-first-by-default",
+    "List a personal Factory job's submitted revision history, newest first by default."
+  ],
+  "POST /user/factory/jobs/{job_id}/versions": [
+    "/docs/developer-tools/api/factory/submit-a-complete-new-revision-of-a-personal-factory-job",
+    "Submit a complete new revision of a personal Factory job."
+  ],
+  "GET /user/factory/jobs/{job_id}/versions/{version_id}/thumbnail": [
+    "/docs/developer-tools/api/factory/fetch-the-private-thumbnail-pinned-by-a-personal-factory-revision",
+    "Fetch the private thumbnail pinned by a personal Factory revision."
+  ],
+  "GET /user/factory/materials": [
+    "/docs/developer-tools/api/factory/list-materials-currently-available-for-customer-factory-submissions",
+    "List materials currently available for customer Factory submissions."
+  ],
+  "GET /user/features": [
+    "/docs/developer-tools/api/users/list-user-visible-feature-flags-enabled-for-the-authenticated-user",
+    "List user-visible feature flags enabled for the authenticated user."
+  ],
+  "GET /user/oauth2/apps": [
+    "/docs/developer-tools/api/oauth2/list-personal-oauth-apps",
+    "List personal OAuth apps."
+  ],
+  "POST /user/oauth2/apps": [
+    "/docs/developer-tools/api/oauth2/create-a-personal-oauth-app",
+    "Create a personal OAuth app."
+  ],
+  "DELETE /user/oauth2/apps/{client_id}": [
+    "/docs/developer-tools/api/oauth2/delete-a-personal-oauth-app",
+    "Delete a personal OAuth app."
+  ],
+  "GET /user/oauth2/apps/{client_id}": [
+    "/docs/developer-tools/api/oauth2/get-a-personal-oauth-app",
+    "Get a personal OAuth app."
+  ],
+  "PUT /user/oauth2/apps/{client_id}": [
+    "/docs/developer-tools/api/oauth2/update-a-personal-oauth-app",
+    "Update a personal OAuth app."
+  ],
+  "GET /user/oauth2/providers": [
+    "/docs/developer-tools/api/users/get-the-oauth2-providers-for-your-user",
+    "Get the OAuth2 providers for your user."
+  ],
+  "GET /user/org": [
+    "/docs/developer-tools/api/orgs/get-a-user's-org",
+    "Get a user's org."
+  ],
+  "DELETE /user/payment": [
+    "/docs/developer-tools/api/payments/delete-payment-info-for-your-user",
+    "Delete payment info for your user."
+  ],
+  "GET /user/payment": [
+    "/docs/developer-tools/api/payments/get-payment-info-about-your-user",
+    "Get payment info about your user."
+  ],
+  "POST /user/payment": [
+    "/docs/developer-tools/api/payments/create-payment-info-for-your-user",
+    "Create payment info for your user."
+  ],
+  "PUT /user/payment": [
+    "/docs/developer-tools/api/payments/update-payment-info-for-your-user",
+    "Update payment info for your user."
+  ],
+  "GET /user/payment/balance": [
+    "/docs/developer-tools/api/payments/get-balance-for-your-user",
+    "Get balance for your user."
+  ],
+  "GET /user/payment/invoices": [
+    "/docs/developer-tools/api/payments/list-invoices-for-your-user",
+    "List invoices for your user."
+  ],
+  "GET /user/payment/method-portal-link": [
+    "/docs/developer-tools/api/payments/redirect-to-a-fresh-stripe-hosted-payment-method-update-link-for-your-user",
+    "Redirect to a fresh Stripe-hosted payment-method update link for your user."
+  ],
+  "GET /user/payment/methods": [
+    "/docs/developer-tools/api/payments/list-payment-methods-for-your-user",
+    "List payment methods for your user."
+  ],
+  "POST /user/payment/methods/{id}/default": [
+    "/docs/developer-tools/api/payments/set-the-default-payment-method-for-your-user",
+    "Set the default payment method for your user."
+  ],
+  "GET /user/payment/subscriptions": [
+    "/docs/developer-tools/api/payments/get-the-subscription-for-a-user",
+    "Get the subscription for a user."
+  ],
+  "POST /user/payment/subscriptions": [
+    "/docs/developer-tools/api/payments/create-the-subscription-for-a-user",
+    "Create the subscription for a user."
+  ],
+  "PUT /user/payment/subscriptions": [
+    "/docs/developer-tools/api/payments/update-the-user's-subscription",
+    "Update the user's subscription."
+  ],
+  "GET /user/privacy": [
+    "/docs/developer-tools/api/users/get-the-privacy-settings-for-a-user",
+    "Get the privacy settings for a user."
+  ],
+  "PUT /user/privacy": [
+    "/docs/developer-tools/api/users/update-the-user's-privacy-settings",
+    "Update the user's privacy settings."
+  ],
+  "GET /user/project-libraries": [
+    "/docs/developer-tools/api/projects/list-personal-libraries-and-libraries-belonging-to-the-active-organization",
+    "List personal libraries and libraries belonging to the active organization."
+  ],
+  "POST /user/project-libraries": [
+    "/docs/developer-tools/api/projects/create-a-personal-library-or-a-library-owned-by-the-active-organization",
+    "Create a personal library or a library owned by the active organization."
+  ],
+  "DELETE /user/project-libraries/{id}": [
+    "/docs/developer-tools/api/projects/delete-an-empty-cloud-project-library",
+    "Delete an empty cloud project library."
+  ],
+  "PATCH /user/project-libraries/{id}": [
+    "/docs/developer-tools/api/projects/update-a-library-owned-by-the-user-or-their-active-organization",
+    "Update a library owned by the user or their active organization."
+  ],
+  "GET /user/project-libraries/{id}/projects": [
+    "/docs/developer-tools/api/projects/list-projects-in-a-cloud-library,-newest-first",
+    "List projects in a cloud library, newest first."
+  ],
+  "GET /user/projects": [
+    "/docs/developer-tools/api/projects/list-the-authenticated-user's-projects",
+    "List the authenticated user's projects."
+  ],
+  "POST /user/projects": [
+    "/docs/developer-tools/api/projects/create-a-project-for-the-authenticated-user",
+    "Create a project for the authenticated user."
+  ],
+  "DELETE /user/projects/{id}": [
+    "/docs/developer-tools/api/projects/delete-one-of-the-authenticated-user's-projects",
+    "Delete one of the authenticated user's projects."
+  ],
+  "GET /user/projects/{id}": [
+    "/docs/developer-tools/api/projects/get-one-of-the-authenticated-user's-projects",
+    "Get one of the authenticated user's projects."
+  ],
+  "PUT /user/projects/{id}": [
+    "/docs/developer-tools/api/projects/replace-one-of-the-authenticated-user's-projects",
+    "Replace one of the authenticated user's projects."
+  ],
+  "GET /user/projects/{id}/download": [
+    "/docs/developer-tools/api/projects/download-all-or-selected-files-from-the-current-version-of-a-project",
+    "Download all or selected files from the current version of a project."
+  ],
+  "PUT /user/projects/{id}/library": [
+    "/docs/developer-tools/api/projects/move-a-project-to-a-named-library-or-leave-it-unassigned",
+    "Move a project to a named library or leave it unassigned."
+  ],
+  "DELETE /user/projects/{id}/organization": [
+    "/docs/developer-tools/api/projects/transfer-an-organization-project-back-to-its-creator's-personal-ownership",
+    "Transfer an organization project back to its creator's personal ownership."
+  ],
+  "PUT /user/projects/{id}/organization": [
+    "/docs/developer-tools/api/projects/transfer-one-of-the-authenticated-user's-projects-to-their-active-organization",
+    "Transfer one of the authenticated user's projects to their active organization."
+  ],
+  "POST /user/projects/{id}/publish": [
+    "/docs/developer-tools/api/projects/submit-one-of-the-authenticated-user's-projects-for-public-review",
+    "Submit one of the authenticated user's projects for public review."
+  ],
+  "GET /user/projects/{id}/share-links": [
+    "/docs/developer-tools/api/projects/list-share-links-for-one-of-the-authenticated-user's-projects",
+    "List share links for one of the authenticated user's projects."
+  ],
+  "POST /user/projects/{id}/share-links": [
+    "/docs/developer-tools/api/projects/create-a-share-link-for-one-of-the-authenticated-user's-projects",
+    "Create a share link for one of the authenticated user's projects."
+  ],
+  "DELETE /user/projects/{id}/share-links/{key}": [
+    "/docs/developer-tools/api/projects/delete-one-share-link-for-one-of-the-authenticated-user's-projects",
+    "Delete one share link for one of the authenticated user's projects."
+  ],
+  "GET /user/projects/{id}/thumbnail": [
+    "/docs/developer-tools/api/projects/fetch-the-authenticated-owner's-current-project-thumbnail",
+    "Fetch the authenticated owner's current project thumbnail."
+  ],
+  "GET /user/projects/{id}/versions": [
+    "/docs/developer-tools/api/projects/list-a-project's-saved-versions,-newest-first",
+    "List a project's saved versions, newest first."
+  ],
+  "POST /user/projects/{id}/versions": [
+    "/docs/developer-tools/api/projects/save-an-alternate-project-version-without-changing-the-current-version",
+    "Save an alternate project version without changing the current version."
+  ],
+  "GET /user/projects/{id}/versions/{version_id}": [
+    "/docs/developer-tools/api/projects/get-metadata-and-files-for-a-single-saved-project-version",
+    "Get metadata and files for a single saved project version."
+  ],
+  "GET /user/projects/{id}/versions/{version_id}/artifacts": [
+    "/docs/developer-tools/api/projects/list-artifacts-belonging-to-one-saved-project-version.-results-are-ordered-newest-first",
+    "List artifacts belonging to one saved project version. Results are ordered newest first."
+  ],
+  "POST /user/projects/{id}/versions/{version_id}/artifacts": [
+    "/docs/developer-tools/api/projects/upload-one-or-more-immutable-artifacts-for-a-saved-project-version",
+    "Upload one or more immutable artifacts for a saved project version."
+  ],
+  "GET /user/projects/{id}/versions/{version_id}/artifacts/{artifact_id}": [
+    "/docs/developer-tools/api/projects/get-metadata-for-one-artifact-belonging-to-a-saved-project-version",
+    "Get metadata for one artifact belonging to a saved project version."
+  ],
+  "GET /user/projects/{id}/versions/{version_id}/artifacts/{artifact_id}/contents": [
+    "/docs/developer-tools/api/projects/download-the-exact-contents-of-an-artifact-belonging-to-a-saved-project-version",
+    "Download the exact contents of an artifact belonging to a saved project version."
+  ],
+  "GET /user/projects/{id}/versions/{version_id}/download": [
+    "/docs/developer-tools/api/projects/download-all-or-selected-files-saved-in-one-project-version",
+    "Download all or selected files saved in one project version."
+  ],
+  "GET /user/projects/{id}/versions/{version_id}/thumbnail": [
+    "/docs/developer-tools/api/projects/fetch-the-thumbnail-for-a-single-saved-project-version",
+    "Fetch the thumbnail for a single saved project version."
+  ],
+  "GET /user/session/{token}": [
+    "/docs/developer-tools/api/users/get-a-session-for-your-user",
+    "Get a session for your user."
+  ],
+  "GET /user/shortlinks": [
+    "/docs/developer-tools/api/shortlinks/get-the-shortlinks-for-a-user",
+    "Get the shortlinks for a user."
+  ],
+  "POST /user/shortlinks": [
+    "/docs/developer-tools/api/shortlinks/create-a-shortlink-for-a-user",
+    "Create a shortlink for a user."
+  ],
+  "DELETE /user/shortlinks/{key}": [
+    "/docs/developer-tools/api/shortlinks/delete-a-shortlink-for-a-user",
+    "Delete a shortlink for a user."
+  ],
+  "PUT /user/shortlinks/{key}": [
+    "/docs/developer-tools/api/shortlinks/update-a-shortlink-for-a-user",
+    "Update a shortlink for a user."
+  ],
+  "GET /user/text-to-cad": [
+    "/docs/developer-tools/api/ml/list-text-to-cad-parts-you've-generated",
+    "List text-to-CAD parts you've generated."
+  ],
+  "GET /user/text-to-cad/{id}": [
+    "/docs/developer-tools/api/ml/get-a-text-to-cad-response",
+    "Get a text-to-CAD response."
+  ],
+  "POST /user/text-to-cad/{id}": [
+    "/docs/developer-tools/api/ml/give-feedback-to-a-specific-ml-response",
+    "Give feedback to a specific ML response."
+  ],
+  "GET /ws/ml/reasoning/{id}": [
+    "/docs/developer-tools/api/ml/open-a-websocket-to-prompt-the-ml-copilot",
+    "Open a websocket to prompt the ML copilot."
+  ],
+  "GET /user/zookeeper/simulation-permission": [
+    null,
+    "Get the signed-in user's simulation permission."
+  ],
+  "PUT /user/zookeeper/simulation-permission": [
+    null,
+    "Set the signed-in user's simulation permission."
+  ]
+}

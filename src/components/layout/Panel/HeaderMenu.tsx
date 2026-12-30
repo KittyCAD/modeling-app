@@ -15,6 +15,7 @@ export const HeaderMenu = ({
     <Menu>
       <div className="relative">
         <Menu.Button
+          data-header-menu=""
           aria-label={buttonLabel}
           className="!p-0 !bg-transparent hover:text-primary border-transparent dark:!border-transparent hover:!border-primary dark:hover:!border-chalkboard-70 ui-open:!border-primary dark:ui-open:!border-chalkboard-70 !outline-none focus-visible:ring-2 focus-visible:ring-primary"
           onClick={(e) => e.stopPropagation()}
@@ -31,7 +32,7 @@ export const HeaderMenu = ({
         <Portal>
           <Menu.Items
             popover="manual"
-            className="fixed z-50 m-0 w-72 max-w-[calc(100vw-1rem)] max-h-[calc(100vh-1rem)] overflow-y-auto flex flex-col gap-1 divide-y divide-chalkboard-20 dark:divide-chalkboard-70 align-stretch px-0 py-1 bg-chalkboard-10 dark:bg-chalkboard-100 rounded-sm shadow-lg border border-solid border-chalkboard-20/50 dark:border-chalkboard-80/50"
+            className="fixed z-50 m-0 w-72 max-w-[calc(100vw-1rem)] max-h-[calc(100vh-1rem)] overflow-y-auto flex flex-col gap-1 divide-y divide-bg-3 align-stretch px-0 py-1 studio-menu"
             style={{
               positionAnchor: anchorName,
               right: `anchor(${anchorName} right)`,

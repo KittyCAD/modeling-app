@@ -230,7 +230,7 @@ export class SelectionHighlightRenderer {
     this.updateSceneMembership()
   }
 
-  render(camera: Camera) {
+  render(camera: Camera, showHighlights: boolean) {
     this.ensureTargetSize()
     this.renderer.setRenderTarget(this.frameTarget)
     this.renderer.autoClear = true
@@ -238,24 +238,26 @@ export class SelectionHighlightRenderer {
 
     this.renderer.setClearColor(0x000000, 0)
 
-    if (this.hoverMaskScene.children.length > 0) {
-      this.renderSceneOverlay(
-        this.hoverMaskScene,
-        camera,
-        this.frameTarget,
-        this.hoverCompositeMaterial
-      )
+    if (showHighlights) {
+      if (this.hoverMaskScene.children.length > 0) {
+        this.renderSceneOverlay(
+          this.hoverMaskScene,
+          camera,
+          this.frameTarget,
+          this.hoverCompositeMaterial
+        )
+      }
+      this.renderLines(this.hoverLineScene, camera, this.frameTarget)
+      if (this.selectionMaskScene.children.length > 0) {
+        this.renderSceneOverlay(
+          this.selectionMaskScene,
+          camera,
+          this.frameTarget,
+          this.selectionCompositeMaterial
+        )
+      }
+      this.renderLines(this.selectionLineScene, camera, this.frameTarget)
     }
-    this.renderLines(this.hoverLineScene, camera, this.frameTarget)
-    if (this.selectionMaskScene.children.length > 0) {
-      this.renderSceneOverlay(
-        this.selectionMaskScene,
-        camera,
-        this.frameTarget,
-        this.selectionCompositeMaterial
-      )
-    }
-    this.renderLines(this.selectionLineScene, camera, this.frameTarget)
 
     this.renderer.setClearColor(this.savedClearColor, this.savedClearAlpha)
     this.renderer.setRenderTarget(this.frameOutputTarget)

@@ -183,12 +183,19 @@ mod tests {
     }
 
     #[test]
+    fn a_single_argument_completion_tabs_past_the_closing_parenthesis() {
+        let docs = kcl_doc::walk_prelude();
+        let item = docs.find_by_name("extrude").unwrap().to_completion_item().unwrap();
+        assert_eq!(item.insert_text.as_deref(), Some("extrude(length = ${1:10})${0}"));
+    }
+
+    #[test]
     fn get_autocomplete_snippet_shell() {
         let docs = kcl_doc::walk_prelude();
         let item = docs.find_by_name("shell").unwrap().to_completion_item().unwrap();
         assert_eq!(
             item.insert_text.as_deref(),
-            Some("shell(${1:extrude001}, thickness = ${2:0.5mm}, faces = [${3:END}])")
+            Some("shell(${1:extrude001}, thickness = ${2:0.5mm}, faces = [${3:END}])${0}")
         );
     }
 

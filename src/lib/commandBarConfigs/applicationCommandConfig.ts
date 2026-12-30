@@ -1,9 +1,13 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createAddFileToProjectCommand } from '@src/lib/projectSession/addFileToProject'
-import { getFileRoute } from '@src/lib/paths'
+import { projectRoute } from '@src/lib/navigation/paths'
 import { selectCommand } from '@src/lib/commandUtils'
 import { createProjectLibraryArgument } from '@src/lib/homeProjects/commands'
-import env from '@src/env'
+import env, {
+  getBrowserApiOverrideDomain,
+  getApiSubdomainOverride,
+} from '@src/env'
 import type { App } from '@src/lib/app'
 import type { Command } from '@src/lib/commandTypes'
 import {
@@ -13,6 +17,7 @@ import {
 } from '@src/lib/constants'
 import {
   isPathNotFoundError,
+  applyApiSubdomainOverride,
   writeEnvironmentConfigurationKittycadWebSocketUrl,
   writeEnvironmentConfigurationZookeeperWebSocketUrl,
   writeEnvironmentFile,
@@ -40,7 +45,7 @@ import {
   GLOBAL_COMMAND_SCOPES,
   HOME_COMMAND_SCOPE,
 } from '@src/registry/contracts/commands'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import toast from 'react-hot-toast'
 
 // A missing library folder counts as empty; creating the project creates it.
@@ -152,7 +157,7 @@ export function createApplicationCommands({
     !!app.registry.optional(projectSessionService)?.currentSession.value
   const addKCLFileToProject = createAddFileToProjectCommand({
     isAvailable: () => !usesProjectSession(),
-    async onSubmit(data) {
+    operation: deferOperation(async (data) => {
       if (data) {
         const error = "The command couldn't be submitted, check the arguments."
         const isProjectNew = !!data.newProjectName
@@ -213,7 +218,7 @@ export function createApplicationCommands({
           toast.error(error)
         }
       }
-    },
+    }),
     description:
       'Add KCL file, Zoo sample, or 3D model to new or existing project.',
     destinationArgs: {
@@ -268,7 +273,7 @@ export function createApplicationCommands({
     needsReview: false,
     icon: 'importFile',
     groupId: 'application',
-    onSubmit: (data) => {
+    operation: deferOperation((data) => {
       if (data) {
         const kclSample = findKclSample(data.sample)
         if (!kclSample) {
@@ -306,7 +311,7 @@ export function createApplicationCommands({
 
             void app.registry
               .required(routerService)
-              .navigate(getFileRoute(project.default_file))
+              .navigate(projectRoute(project.address))
           })
           .catch((error: unknown) => {
             trap(
@@ -316,7 +321,7 @@ export function createApplicationCommands({
             )
           })
       }
-    },
+    }),
     args: {
       source: {
         inputType: 'string',
@@ -359,7 +364,7 @@ export function createApplicationCommands({
     needsReview: false,
     icon: 'gear',
     groupId: 'application',
-    onSubmit: (data) => {
+    operation: deferOperation((data) => {
       if (data) {
         const requestedEnvironmentFormatted = returnSelfOrGetHostNameFromURL(
           data.environment
@@ -371,7 +376,7 @@ export function createApplicationCommands({
           })
           .catch(reportRejection)
       }
-    },
+    }),
     args: {
       environment: {
         inputType: 'string',
@@ -400,7 +405,7 @@ export function createApplicationCommands({
         }
       }
     },
-    onSubmit: (data) => {
+    operation: deferOperation((data) => {
       const environmentName = env().VITE_ZOO_BASE_DOMAIN
       if (environmentName) {
         writeEnvironmentConfigurationKittycadWebSocketUrl(
@@ -413,7 +418,7 @@ export function createApplicationCommands({
           })
           .catch(reportRejection)
       }
-    },
+    }),
     args: {
       url: {
         inputType: 'string',
@@ -425,6 +430,31 @@ export function createApplicationCommands({
           Other variants: **wss://api.dev.zoo.dev/ws/modeling/commands?pool=LABEL**
         `.trim(),
         defaultValue: () => env().VITE_KITTYCAD_WEBSOCKET_URL ?? '',
+      },
+    },
+  }
+
+  const overrideApiCommand: Command = {
+    scopes: GLOBAL_COMMAND_SCOPES,
+    name: 'override-api',
+    displayName: 'Override API',
+    description: 'Route API requests to a custom API subdomain',
+    icon: 'gear',
+    groupId: 'application',
+    needsReview: false,
+    operation: deferOperation((data) =>
+      applyApiSubdomainOverride(app.fileOperations, data?.subdomain ?? '')
+    ),
+    args: {
+      subdomain: {
+        inputType: 'text',
+        allowEmpty: true,
+        hideInputLabel: true,
+        required: true,
+        displayName: 'API hostname or subdomain',
+        description:
+          'Use a hostname or a subdomain like api-pr-1234. Leave blank for the default API.',
+        defaultValue: getApiSubdomainOverride,
       },
     },
   }
@@ -447,7 +477,7 @@ export function createApplicationCommands({
         }
       }
     },
-    onSubmit: (data) => {
+    operation: deferOperation((data) => {
       const environmentName = env().VITE_ZOO_BASE_DOMAIN
       if (environmentName) {
         writeEnvironmentConfigurationZookeeperWebSocketUrl(
@@ -460,7 +490,7 @@ export function createApplicationCommands({
           })
           .catch(reportRejection)
       }
-    },
+    }),
     args: {
       url: {
         inputType: 'string',
@@ -483,7 +513,7 @@ export function createApplicationCommands({
     needsReview: false,
     icon: 'layout',
     groupId: 'application',
-    onSubmit: app.layout.reset,
+    operation: deferOperation(app.layout.reset),
   }
 
   const setLayoutCommand: Command = {
@@ -495,7 +525,7 @@ export function createApplicationCommands({
     needsReview: false,
     icon: 'layout',
     groupId: 'application',
-    onSubmit: (data) => {
+    operation: deferOperation((data) => {
       if (isUserLoadableLayoutKey(data?.layoutId)) {
         app.layout.set(userLoadableLayouts[data.layoutId])
         // This command is silent, we don't toast success, because
@@ -504,7 +534,7 @@ export function createApplicationCommands({
       } else {
         toast.error(`No layout found with ID "${data?.layoutId}".`)
       }
-    },
+    }),
     args: {
       layoutId: {
         inputType: 'options',
@@ -538,7 +568,7 @@ export function createApplicationCommands({
     needsReview: false,
     icon: 'download',
     groupId: 'application',
-    onSubmit: () => {
+    operation: deferOperation(() => {
       if (!window.electron) {
         return new Error(
           'Checking for updates is only available in the desktop app.'
@@ -546,7 +576,7 @@ export function createApplicationCommands({
       }
 
       return window.electron.appCheckForUpdates()
-    },
+    }),
   }
 
   const exportProjectZipCommand: Command = {
@@ -562,7 +592,7 @@ export function createApplicationCommands({
     description: 'Save the entire project as a ZIP archive.',
     needsReview: false,
     icon: EXPORT_PROJECT_ARCHIVE_ICON,
-    onSubmit: () => {
+    operation: deferOperation(() => {
       const project = app.project
       return exportProjectZip({
         fileOperations: app.fileOperations,
@@ -571,7 +601,7 @@ export function createApplicationCommands({
         currentFileContents: project?.executingEditor.value?.code,
         wasmInstance,
       })
-    },
+    }),
   }
 
   return [
@@ -582,6 +612,9 @@ export function createApplicationCommands({
     setLayoutCommand,
     createASample,
     switchEnvironmentsCommand,
+    ...(isDesktop() || getBrowserApiOverrideDomain()
+      ? [overrideApiCommand]
+      : []),
     overrideEngineCommand,
     overrideZookeeperCommand,
   ]
