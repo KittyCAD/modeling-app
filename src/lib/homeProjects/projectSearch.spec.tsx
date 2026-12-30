@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ListSearch } from '@src/lib/designAreas/ListSearch'
@@ -63,9 +64,9 @@ it('routes both default Home shortcuts and a user override through the search co
     if (match.type !== 'full') throw new Error('Missing shortcut ' + chord)
     expect(match.item.command).toBe(command)
     await act(async () => {
-      await commands
-        .find((item) => item.id === match.item.command)
-        ?.onSubmit?.({})
+      const action = commands.find((item) => item.id === match.item.command)
+      if (!action) throw new Error('Missing search command')
+      await runCommand(action)
     })
     expect(field).toHaveFocus()
   }

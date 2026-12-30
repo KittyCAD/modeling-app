@@ -4,10 +4,17 @@ import {
 } from '@src/lib/projectSession/next/headerContext'
 import { computed, effect } from '@preact/signals-core'
 import { Spinner } from '@src/components/Spinner'
+import { CustomIcon } from '@src/components/CustomIcon'
+import { AQUARIUM_VERSION } from '@src/lib/constants'
+import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
+import { withSiteBaseURL } from '@src/lib/withBaseURL'
+import type { Project } from '@src/lib/projectSession/next/types'
+import { statusBarTextClasses } from '@src/lib/statusBar/statusBarStyles'
+import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import { createEditorSelection } from '@src/lib/editors/useEditorSelection'
 import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { Suspense } from 'react'
+import { type ReactNode, Suspense } from 'react'
 import { projectViewForOpening } from '@src/lib/projectSession/next/projectViewLoader'
 import { createProjectWorkspace } from '@src/lib/workspaces/projectWorkspace'
 import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
@@ -23,6 +30,61 @@ function LoadingProject() {
       <span>Loading Design Studio...</span>
     </div>
   )
+}
+
+function versionBadge({ version }: Project, inputs: WorkspaceShellInputs) {
+  if (!version) return null
+  const { origin } = version
+  const label = `@${version.label}`
+  const badge = 'ml-1 rounded px-1.5 py-0.5 text-[11px] leading-4'
+  const action = `${badge} cursor-pointer hover:underline underline-offset-2 focus-visible:outline focus-visible:outline-primary`
+  const plain = <span className={`${badge} status-slate`}>{label}</span>
+  if (origin.type !== 'cloud') return plain
+  if (version.versionId === AQUARIUM_VERSION) {
+    const id = encodeURIComponent(origin.projectId)
+    return (
+      <a
+        className={`${action} status-mint`}
+        href={withSiteBaseURL(`/aquarium/${id}`)}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={openExternalBrowserIfDesktop()}
+        title="Open on Aquarium"
+      >
+        {label}
+      </a>
+    )
+  }
+
+  const history = inputs.areas.value.find(
+    ({ id }) => id === 'versionControl.history'
+  )
+  const visibility = inputs.visibility.value
+  if (!history || !visibility?.active.value) return plain
+  return (
+    <button
+      type="button"
+      className={`${action} status-slate m-0 border-0`}
+      onClick={() => visibility.setOpen(history, true)}
+      title="Show version history"
+    >
+      {label}
+    </button>
+  )
+}
+
+function viewOnlyStatus(badge: ReactNode): StatusBarItemType {
+  return {
+    id: 'read-only',
+    arrangement: { label: 'View-only', icon: 'lockClosed' },
+    component: () => (
+      <span className={`${statusBarTextClasses} text-default`}>
+        <CustomIcon name="lockClosed" className="size-5" aria-hidden />
+        <span>View-only</span>
+        {badge}
+      </span>
+    ),
+  }
 }
 
 export function projectWorkspaceController(
@@ -64,6 +126,7 @@ export function projectWorkspaceController(
       }
     },
     read() {
+      const current = session?.project.value
       const selected = project?.selection.value
       const active = activeView.value
       const modeling = modelingStatusBarItems(model.value, 'project')
@@ -99,8 +162,8 @@ export function projectWorkspaceController(
               : undefined,
           scopes: session ? ['project'] : [],
           trailing:
-            session && !session.project.value.metadata.readWriteAccess
-              ? [{ id: 'read-only', element: 'text', label: 'View-only' }]
+            current && !current.metadata.readWriteAccess
+              ? [viewOnlyStatus(versionBadge(current, inputs))]
               : [],
           start: modeling.start,
           end: modeling.end,
