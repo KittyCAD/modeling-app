@@ -1,4 +1,5 @@
 import { validate, version } from 'uuid'
+import { computed, signal } from '@preact/signals-core'
 import {
   loadSimulationPreference,
   onSimulationPreference,
@@ -39,17 +40,21 @@ export function createSimulationConsent(
   getApiToken: () => string
 ) {
   const seen = new Set<string>()
+  const pendingId = signal<string>()
   const savingRequest = new WeakMap<ActivityTurn, string>()
   let active: { turn: ActivityTurn; projectId: string } | undefined
   function endTurn() {
     active?.turn.simulation.peek()?.cancel()
+    pendingId.value = undefined
     active = undefined
   }
   return {
     endTurn,
+    pending: computed(() => !!pendingId.value),
     detach() {
       if (!active) return
       active.turn.simulation.peek()?.cancel()
+      pendingId.value = undefined
       // Invalidate choices still waiting on a preference write. A fresh
       // request can be presented when the same turn is attached again.
       active = { ...active }
@@ -170,13 +175,18 @@ export function createSimulationConsent(
       }
       savingRequest.delete(turn)
       turn.notice.value = ''
+      // Leaving before a permission read or write finishes also cancels
+      // the choice, even though its buttons have already disappeared.
+      pendingId.value = requestId
       turn.simulation.value = {
         requestId,
         summary: args.summary,
         choose: finish,
         cancel: () => finish(),
       }
-      return reply.promise
+      return reply.promise.finally(() => {
+        if (pendingId.peek() === requestId) pendingId.value = undefined
+      })
     },
   }
 }

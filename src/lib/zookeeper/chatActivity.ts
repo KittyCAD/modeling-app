@@ -9,6 +9,7 @@ export interface ChatActivity {
   queue: ReadonlySignal<readonly unknown[]>
   hasPendingWork: ReadonlySignal<boolean>
   savingResults?: ReadonlySignal<boolean>
+  pendingConsent?: ReadonlySignal<boolean>
 }
 
 export function chatBlocker(
@@ -17,6 +18,8 @@ export function chatBlocker(
 ) {
   if (controller?.queue.value.length)
     return 'Finish or remove queued messages before starting a new chat.'
+  if (controller?.pendingConsent?.value)
+    return 'Finish the simulation permission request before switching chats.'
   if (controller?.savingResults?.value)
     return 'Finish or cancel the simulation before switching chats.'
   if (savedChatProjectPath && savedChatProjectPath !== controller?.projectPath)

@@ -28,7 +28,7 @@ afterEach(() => {
   ControllableSetupWebSocket.instances.length = 0
 })
 
-async function setup() {
+async function setup(cloud = false) {
   const put = vi.fn(async (_permission: string) => {})
   const preferences = new Map<string, { permission: string; version: number }>()
   const api = vi.fn(async (_url: string, init: RequestInit) => {
@@ -50,6 +50,7 @@ async function setup() {
   vi.stubGlobal('fetch', api)
   const projects = createProjectSessionService(testFileOperations)
   const opening = projects.openProject({
+    storage: cloud ? { type: 'cloud', projectId: 'manifold' } : undefined,
     metadata: { title: 'Manifold', readWriteAccess: true },
     contents: { path: '/manifold', name: 'Manifold', children: [] },
   })
@@ -90,7 +91,7 @@ async function setup() {
   server.open()
   transport.advertise(socket)
   const catalog = JSON.parse(server.sentPayloads[0])
-  const projectId = 'local:/manifold'
+  const projectId = cloud ? 'cloud:manifold' : 'local:/manifold'
   const start = (id: string) => transport.prepareTurn?.(id, 'chat', projectId)
   onTestFinished(() => transport.endTurn?.())
   await start('turn')
@@ -167,6 +168,21 @@ it.each(['allow_once', 'always_allow', 'never'] as const)(
     }
     transport.endTurn?.()
     expect(blocked()).toBeUndefined()
+  }
+)
+
+it.each(['allow_once', 'always_allow', 'never'] as const)(
+  'protects a cloud simulation choice through the permission check (%s)',
+  async (decision) => {
+    const { turn, request, response, transport } = await setup(true)
+    const id = request()
+    expect(transport.savingResults?.peek()).toBe(false)
+    expect(transport.pendingConsent?.peek()).toBe(true)
+    turn.simulation.peek()?.choose(decision)
+    expect(transport.pendingConsent?.peek()).toBe(true)
+    expect(await response(id)).toMatchObject({ result: { decision } })
+    expect(transport.pendingConsent?.peek()).toBe(false)
+    expect(transport.savingResults?.peek()).toBe(false)
   }
 )
 

@@ -451,6 +451,7 @@ export function connectApplication(
       if (preparing && preparing.conversation === selected) return preparing.tab
       return conversation && conversation === selected ? origin : undefined
     },
+    pendingConsent: consent.pending,
     savingResults: computed(() => results.value?.saving.value ?? false),
     detach: () => consent.detach(),
     endTurn() {

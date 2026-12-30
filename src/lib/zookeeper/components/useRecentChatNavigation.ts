@@ -173,8 +173,8 @@ export function useRecentChatNavigation() {
     return opened
   }
   // The outgoing composer stays interactive while Home or a project loads.
-  // Only saved chats can open during a reply, and local result writes must
-  // finish in the selected project.
+  // Only saved chats can open during a reply. Switching must not cancel a
+  // simulation decision or interrupt a local result write.
   async function visit(
     outgoing: ReadonlySignal<ChatActivity | undefined> | undefined,
     destination: 'saved' | 'draft' | 'home',
@@ -194,6 +194,7 @@ export function useRecentChatNavigation() {
       const targetReason = destinationBlocker?.()
       const blocked =
         source?.queue.value.length ||
+        source?.pendingConsent?.value ||
         source?.savingResults?.value ||
         (destination !== 'saved' && source?.hasPendingWork.value)
       if (

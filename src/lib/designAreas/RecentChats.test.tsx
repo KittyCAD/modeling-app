@@ -45,6 +45,7 @@ import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { createTabActions } from '@src/lib/workspaces/tabActions'
+import * as tabTransition from '@src/lib/workspaces/tabTransition'
 import { createNavigationService } from '@src/lib/navigation/registry/service'
 import type { Navigate } from '@src/lib/navigation/entry'
 import { testNavigation } from '@src/test-setup/navigation'
@@ -112,7 +113,7 @@ vi.mock('@src/lib/boot', () => ({
             selection,
             items: tabs,
             activeId: store.activeId,
-            requestArea: vi.fn(),
+            requestArea: store.requestArea.bind(store),
           }
         if (service === projectConnectionsService)
           return { forPath, originTabId }
@@ -455,6 +456,7 @@ function gearChat(
             queue,
             hasPendingWork,
             savingResults: signal(false),
+            pendingConsent: signal(false),
             awaitingHistorySelection,
             isClearingChat: signal(false),
             currentConversationId: signal(
@@ -677,39 +679,43 @@ it('does not count a typed first prompt as a loaded conversation', () => {
   expect(screen.getByText(draft.label)).toBeVisible()
 })
 
-it.each(['Home', 'Design'])(
-  'keeps %s on a local project between simulation result chunks',
-  async (workspace) => {
-    const { controller, hasPendingWork, queue } = gearChat()
-    queue.value = []
-    hasPendingWork.value = true
-    const { savingResults } = controller.peek()!
-    savingResults.value = true
-    const { result } = renderHook(useRecentChatNavigation, {
-      wrapper: ({ children }) => (
-        <AreaPresentationContext.Provider
-          value={{
-            config: workspace === 'Home' ? { conversation: 'home' } : undefined,
-          }}
-        >
-          {children}
-        </AreaPresentationContext.Provider>
-      ),
-    })
-    const project: HomeProjectEntry = {
-      id: 'plate',
-      name: 'Plate',
-      source: 'local',
-      status: 'local',
-      localProjectPath: '/Plate',
-      readWriteAccess: true,
-    }
-    expect(await result.current.openChat(project, 'holes')).toBe(false)
-    expect(navigate).not.toHaveBeenCalled()
-    savingResults.value = false
-    expect(await result.current.openChat(project, 'holes')).toBe(true)
+it.each([
+  ['Home', 'result transfer'],
+  ['Design', 'result transfer'],
+  ['Home', 'cloud consent'],
+  ['Design', 'cloud consent'],
+])('keeps %s on the project during a pending %s', async (workspace, reason) => {
+  const cloud = reason === 'cloud consent'
+  const { controller, hasPendingWork, queue } = gearChat(cloud)
+  queue.value = []
+  hasPendingWork.value = true
+  const current = controller.peek()!
+  const blocked = cloud ? current.pendingConsent : current.savingResults
+  blocked.value = true
+  const { result } = renderHook(useRecentChatNavigation, {
+    wrapper: ({ children }) => (
+      <AreaPresentationContext.Provider
+        value={{
+          config: workspace === 'Home' ? { conversation: 'home' } : undefined,
+        }}
+      >
+        {children}
+      </AreaPresentationContext.Provider>
+    ),
+  })
+  const project: HomeProjectEntry = {
+    id: 'plate',
+    name: 'Plate',
+    source: 'local',
+    status: 'local',
+    localProjectPath: '/Plate',
+    readWriteAccess: true,
   }
-)
+  expect(await result.current.openChat(project, 'holes')).toBe(false)
+  expect(navigate).not.toHaveBeenCalled()
+  blocked.value = false
+  expect(await result.current.openChat(project, 'holes')).toBe(true)
+})
 
 it.each(['Home', 'Design'])(
   'reveals the current chat in %s without disconnecting a pending consent prompt',
@@ -972,6 +978,66 @@ it('ignores a delayed Home transition after a newer saved chat starts opening', 
   }
 })
 
+it('keeps the saved chat reveal when an older Design draft transition runs late', async () => {
+  const { queue } = gearChat()
+  queue.value = []
+  tabs.value = [
+    {
+      id: 'home:draft',
+      scope: 'global',
+      label: 'Design',
+      href: '/home?workspace=design',
+      query: signal(''),
+      designDraft: true,
+    },
+  ]
+  const delay = Promise.withResolvers<undefined>()
+  const transition = vi
+    .spyOn(tabTransition, 'transitionTab')
+    .mockImplementationOnce(async (_, __, open) => {
+      await delay.promise
+      await open()
+    })
+  const request = vi.spyOn(store, 'requestArea')
+  const load = Promise.withResolvers<undefined>()
+  navigate.mockImplementationOnce(async (_, options) => {
+    await load.promise
+    options?.onCommit?.()
+  })
+  try {
+    const { result } = renderHook(useRecentChatNavigation)
+    const draft = result.current.openChat()
+    expect(transition).toHaveBeenCalledOnce()
+    const saved = result.current.openChat(
+      {
+        id: 'plate',
+        name: 'Plate',
+        source: 'local',
+        status: 'local',
+        localProjectPath: '/Plate',
+        readWriteAccess: true,
+      },
+      'holes'
+    )
+    delay.resolve(undefined)
+    await draft
+    expect(navigate).toHaveBeenCalledOnce()
+    const reveal = navigate.mock.calls[0][1]?.state?.revealArea
+    expect(reveal).toMatchObject({
+      areaId: 'zookeeper.recent',
+      alsoReveal: 'ttc',
+    })
+    expect(request.mock.results.at(-1)?.value).toBe(reveal)
+    load.resolve(undefined)
+    expect(await saved).toBe(true)
+    expect(sessions.selection.peek()?.conversationId).toBe('holes')
+  } finally {
+    load.resolve(undefined)
+    request.mockRestore()
+    transition.mockRestore()
+  }
+})
+
 it('keeps an unassigned Home draft selected while a saved chat is loading', async () => {
   const pending = Promise.withResolvers<undefined>()
   const visit = testNavigation(
@@ -1055,6 +1121,8 @@ it.each([
   { workspace: 'Design', action: 'queued follow-up', destination: 'saved' },
   { workspace: 'Home', action: 'result transfer', destination: 'saved' },
   { workspace: 'Design', action: 'result transfer', destination: 'saved' },
+  { workspace: 'Home', action: 'cloud consent', destination: 'saved' },
+  { workspace: 'Design', action: 'cloud consent', destination: 'saved' },
   { workspace: 'Home', action: 'queued follow-up', destination: 'unassigned' },
   { workspace: 'Home', action: 'new draft', destination: 'unassigned' },
   { workspace: 'Home', action: 'resume', destination: 'unassigned' },
@@ -1076,7 +1144,9 @@ it.each([
 ])(
   'stays in $workspace after a $action while another chat loads ($destination)',
   async ({ workspace, action, destination }) => {
-    const { path, queue, hasPendingWork, controller } = gearChat()
+    const { path, queue, hasPendingWork, controller } = gearChat(
+      action === 'cloud consent'
+    )
     const initial = controller.peek()
     if (action === 'late connection') controller.value = undefined
     queue.value = []
@@ -1134,6 +1204,8 @@ it.each([
         act(() => result.current.newChat())
       } else if (action === 'result transfer') {
         controller.peek()!.savingResults.value = true
+      } else if (action === 'cloud consent') {
+        controller.peek()!.pendingConsent.value = true
       } else if (action === 'resume') {
         hasPendingWork.value = true
       } else if (initial && action.endsWith('connection')) {

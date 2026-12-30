@@ -222,6 +222,7 @@ export interface ZookeeperSessionController {
   /** An explicit choice before history loads, or null for a fresh draft. */
   readonly unsavedSelection?: string | null
   readonly savingResults?: ReadonlySignal<boolean>
+  readonly pendingConsent?: ReadonlySignal<boolean>
   readonly originTabId?: string
   readonly quickPromptPreview: ReadonlySignal<QuickPromptPreview | undefined>
   readonly conversationDetails: ReadonlySignal<
@@ -469,6 +470,11 @@ class SessionController implements ZookeeperSessionController {
   get originTabId() {
     if ('projectHost' in this.deps)
       return this.deps.clientCommands?.originTabId?.()
+  }
+
+  get pendingConsent() {
+    if ('projectHost' in this.deps)
+      return this.deps.clientCommands?.pendingConsent
   }
 
   constructor(private readonly deps: ZookeeperSessionControllerDependencies) {

@@ -238,9 +238,12 @@ export function createTabActions(
         search.set(key, value)
       const href = `${PATHS.HOME}?${search}`
       const id = existing?.id ?? 'home:' + crypto.randomUUID()
+      // Reserve the reveal in click order. A delayed transition must not
+      // replace the reveal for a newer visit to a saved chat.
       const state = {
         ...workspaceTabHistory(id),
         ...(draft ? { designDraft: true } : {}),
+        ...(areaId ? { revealArea: store.requestArea(href, areaId) } : {}),
       }
       return transitionTab(store, existing ?? 'new', () => {
         if (
@@ -250,11 +253,7 @@ export function createTabActions(
           return
         const navigate =
           draft && target.navigate ? target.navigate : router.navigate
-        return navigate(href, {
-          state: areaId
-            ? { ...state, revealArea: store.requestArea(href, areaId) }
-            : state,
-        })
+        return navigate(href, { state })
       })
     },
     // Opening and selecting have different destinations regardless of which Areas are visible.
