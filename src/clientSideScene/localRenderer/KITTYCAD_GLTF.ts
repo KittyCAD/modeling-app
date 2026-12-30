@@ -1,6 +1,8 @@
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader'
 
-export type KITTYCAD_GLTF = GLTF & {
+export type KITTYCAD_GLTF = GLTF & KittyCadGltfMetadata
+
+export type KittyCadGltfMetadata = {
   userData: {
     // Absent when the engine exports a model without B-rep data.
     gltfExtensions?: {
@@ -137,3 +139,22 @@ export type KITTYCAD_GLTF_CURVE3D =
         weights?: number[]
       }
     }
+
+/** The engine omits empty B-rep arrays, e.g. solids in a sketch-only model. */
+export function fillEmptyBrepArrays(gltf: KittyCadGltfMetadata) {
+  const extensions = gltf.userData.gltfExtensions
+  const brep: Partial<KITTYCAD_GLTF_BREP> | undefined =
+    extensions?.KITTYCAD_boundary_representation
+  if (!extensions || !brep) return
+  extensions.KITTYCAD_boundary_representation = {
+    solids: [],
+    shells: [],
+    faces: [],
+    loops: [],
+    edges: [],
+    vertices: [],
+    surfaces: [],
+    curves3D: [],
+    ...brep,
+  }
+}

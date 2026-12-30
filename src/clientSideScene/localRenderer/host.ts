@@ -60,3 +60,13 @@ export interface LocalRendererHost {
   readonly framingCamera?: Signal<boolean>
   captureThumbnail?: (canvas?: HTMLCanvasElement) => void
 }
+
+export const localModelFormat: Parameters<LocalRendererHost['exportModel']>[0] =
+  {
+    type: 'gltf',
+    storage: 'binary',
+    presentation: 'compact',
+    tessellation: { mode: 'visual' },
+    // UUIDs link the exported geometry to the artifact graph.
+    extras: ['geometry_uuids', 'sketches', 'regions'],
+  }
