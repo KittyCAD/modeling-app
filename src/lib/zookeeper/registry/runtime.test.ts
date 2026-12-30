@@ -869,13 +869,18 @@ it('lists a new project in Recent Chats while its turn continues away from the t
   const opening = {}
   const { controller, hasPendingWork } = createController(path)
   hasPendingWork.value = true
-  const details = signal(
+  const details = signal<
+    ReadonlyMap<
+      string,
+      { status: 'working' | 'complete'; summary: string; updatedAt: number }
+    >
+  >(
     new Map([
       [
         'turn',
         {
-          status: 'working' as const,
-          summary: 'Sketch a bracket',
+          status: 'complete',
+          summary: 'Previous sketch',
           updatedAt: 1,
         },
       ],
@@ -904,6 +909,11 @@ it('lists a new project in Recent Chats while its turn continues away from the t
     lifetime.signal,
     () => () => {}
   )
+  expect(chats.rows.value).toMatchObject([{ status: 'complete' }])
+  // A new send can still be encoding, with the previous exchange's timestamp.
+  details.value = new Map([
+    ['turn', { status: 'working', summary: 'Sketch a bracket', updatedAt: 1 }],
+  ])
   lifetime.abort()
   await Promise.resolve()
   expect(chats.rows.value).toMatchObject([

@@ -109,9 +109,17 @@ export const recentChatsArea = factory({
         if (!path) continue
         const chats = home.current.value?.conversationsFor(project) ?? []
         summaries.set(path, [...chats])
-        if (!connections.current.value?.forPath(path)) continue
+        const controller = connections.current.value?.forPath(path)
+        if (!controller) continue
         for (const chat of chats) {
-          if (chat.status === 'working' || chat.status === 'unknown') continue
+          if (chat.status === 'working') {
+            // While encoding or reconnecting, the live prompt can still have
+            // the previous answer's timestamp. That answer is no longer current.
+            if (controller.currentConversationId.value === chat.id)
+              recent.get(path)?.delete(chat.id)
+            continue
+          }
+          if (chat.status === 'unknown') continue
           const finished =
             recent.get(path) ?? new Map<string, ProjectConversationSummary>()
           const previous = finished.get(chat.id)
