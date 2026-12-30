@@ -7,12 +7,10 @@ import type { ConnectionManager } from '@src/lib/engineConnection/connectionMana
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { CommandBarActorType } from '@src/machines/commandBarMachine'
 import type { ModelingMachineEvent } from '@src/machines/modelingMachine'
-import { findOperationForArtifact } from '@src/lang/queryAst'
 import {
   getArtifactOfTypes,
   getSketchBlockForArtifact,
 } from '@src/lang/std/artifactGraph'
-import { getAllOperations } from '@src/lang/wasm'
 import {
   getEngineRegionSelectionFromPoint,
   normalizeEntityReference,
@@ -60,6 +58,7 @@ export async function activateSceneEntityAtPoint(
   // was replaced, or if the caller no longer permits editing in this view.
   const graph = kclManager.artifactGraph
   const code = kclManager.code
+  const operations = kclManager.operationsByModule
   const isCurrent = () =>
     acceptsInput() &&
     kclManager.artifactGraph === graph &&
@@ -114,21 +113,30 @@ export async function activateSceneEntityAtPoint(
   const directArtifact = kclManager.artifactGraph.get(entityId)
   // Annotation editing uses the command dialog for its generating operation.
   if (directArtifact?.type === 'gdtAnnotation') {
-    const operation = findOperationForArtifact({
-      artifact: directArtifact,
-      operations: getAllOperations(kclManager.operationsByModule),
-    })
-    if (!operation) return
+    const isCurrentAnnotation = () =>
+      isCurrent() && kclManager.operationsByModule === operations
+    if (!isCurrentAnnotation()) {
+      return
+    }
+    const operation = operations.featureTree?.getOperationForSourceRange(
+      directArtifact.codeRef.range
+    )
+    if (!operation) {
+      return
+    }
 
     const { prepareEditCommand } = await import('@src/lib/kcl/featureTree')
-    if (!isCurrent()) return
+    if (!isCurrentAnnotation()) {
+      return
+    }
     await prepareEditCommand({
-      artifactGraph: kclManager.artifactGraph,
-      code: kclManager.code,
-      commandBarActor: commandBarActor,
+      artifactGraph: graph,
+      code,
+      commandBarActor,
       operation,
       rustContext: kclManager.rustContext,
       artifact: directArtifact,
+      activateEditSource: isCurrentAnnotation,
     })
     return
   }

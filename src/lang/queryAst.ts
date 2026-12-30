@@ -1869,49 +1869,6 @@ export function findOperationArtifact(
   return nearest.artifact
 }
 
-export function findOperationForArtifact({
-  artifact,
-  operations,
-}: {
-  artifact: Artifact
-  operations: Operation[]
-}): Operation | undefined {
-  const codeRef = getFaceCodeRef(artifact)
-  const artifactRange = codeRef?.range
-  if (!artifactRange) {
-    return undefined
-  }
-
-  return operations.find((operation) => {
-    if (!('sourceRange' in operation)) {
-      return false
-    }
-
-    const stdlibEntrySourceRange =
-      operation.type === 'StdLibCall'
-        ? operation.stdlibEntrySourceRange
-        : undefined
-
-    return (
-      rangeContains(
-        stdlibEntrySourceRange ?? operation.sourceRange,
-        artifactRange
-      ) || rangeContains(operation.sourceRange, artifactRange)
-    )
-  })
-}
-
-function rangeContains(
-  container: SourceRange,
-  contained: SourceRange
-): boolean {
-  return (
-    container[2] === contained[2] &&
-    container[0] <= contained[0] &&
-    container[1] >= contained[1]
-  )
-}
-
 export function findOperationPlaneArtifact(
   operation: Pick<StdLibCallOp, 'nodePath'>,
   artifactGraph: ArtifactGraph
