@@ -350,7 +350,10 @@ export function bindEngineConnectionSubscriptions({
     const vis = visibility.peek()
     for (const key of ['xy', 'xz', 'yz'] as const) {
       const id = rustContext.defaultPlanes?.[key]
-      if (id) void engineCommandManager.setPlaneHidden(id, !vis[key])
+      if (id)
+        engineCommandManager
+          .setPlaneHidden(id, !vis[key])
+          .catch(reportRejection)
     }
   })
   return () => {

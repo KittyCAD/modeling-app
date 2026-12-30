@@ -100,7 +100,18 @@ function findSceneObjectForPlaneSelection(
  * The engine does this itself when streaming; with the local renderer we have to.
  */
 export async function positionLocalSketchSolveCamera(
-  kclManager: SketchCamera,
+  kclManager: {
+    sceneEntitiesManager: Pick<
+      SketchCamera['sceneEntitiesManager'],
+      'initSketchSolveEntityOrientation' | 'sketchSolveGroup'
+    >
+    sceneInfra: {
+      camControls: Pick<
+        SketchCamera['sceneInfra']['camControls'],
+        'transitionToSketch'
+      >
+    }
+  },
   plane: SketchPlane,
   signal?: AbortSignal
 ) {
@@ -297,6 +308,22 @@ export const exitSketch = async (args: {
   }
 }
 
+/** Forking switches the view's live graph before the promise resolves.
+ * Keep the graph that supplied the pick so its old ID can still be resolved. */
+export async function forkSketchSupport(
+  view: Pick<SketchModel, 'artifactGraph'>,
+  rust: {
+    forkForSketch?: () => Promise<
+      Pick<SketchModel, 'artifactGraph'> | undefined
+    >
+  },
+  id: ArtifactId | undefined
+) {
+  const original = view.artifactGraph
+  const fork = await rust.forkForSketch?.()
+  return fork && id ? sketchArtifactId(id, original, fork.artifactGraph) : id
+}
+
 export const beginSketch = async ({
   input,
   signal,
@@ -441,27 +468,17 @@ export const beginSketch = async ({
 
   // Construct SketchCtor based on the result
   let sketchArgs: SketchCtor
-  const fork = await rustContext.forkForSketch?.()
-  // A fresh engine assigns its own IDs. Faces with a source path
-  // already have a fallback in findSceneObjectForPlaneSelection.
-  if (fork && (result.type === 'offsetPlane' || primitiveFace)) {
-    const previous =
-      result.type === 'offsetPlane' ? result.planeId : primitiveFace?.solidId
-    if (previous) {
-      const id = sketchArtifactId(
-        previous,
-        kclManager.artifactGraph,
-        fork.artifactGraph
-      )
-      if (!id)
-        return reject(
-          new Error(
-            'Could not identify the selected geometry in the sketch model.'
-          )
-        )
-      if (result.type === 'offsetPlane') result = { ...result, planeId: id }
-      else if (primitiveFace) primitiveFace.solidId = id
-    }
+  // Faces with a source path are resolved by findSceneObjectForPlaneSelection.
+  const previous =
+    result.type === 'offsetPlane' ? result.planeId : primitiveFace?.solidId
+  const support = await forkSketchSupport(kclManager, rustContext, previous)
+  if (previous && !support)
+    return reject(
+      new Error('Could not identify the selected geometry in the sketch model.')
+    )
+  if (support) {
+    if (result.type === 'offsetPlane') result = { ...result, planeId: support }
+    else if (primitiveFace) primitiveFace.solidId = support
   }
   const setProgramOutcome = await rustContext.hackSetProgram(
     kclManager.ast,
