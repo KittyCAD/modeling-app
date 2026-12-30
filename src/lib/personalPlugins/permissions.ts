@@ -21,8 +21,9 @@ export type RequestedPermissions =
       permissions: readonly string[]
     }
 
-// Keep unfamiliar names for the user. A partial list of recognized requests
-// would make an unsupported build look safe to approve.
+// Plugin Builder writes the full permission list back to the source when
+// the author toggles a checkbox. Keep unfamiliar names through that edit
+// and list them separately so review can explain why approval is blocked.
 export function parsePermissions(
   names: readonly string[]
 ): RequestedPermissions {
