@@ -42,10 +42,13 @@ import {
 } from '@src/lib/zookeeper/conversationStatus'
 import { ZookeeperFileRequestProcessor } from '@src/lib/zookeeper/registry/legacy/ZookeeperFileRequestProcessor'
 import { EditReceipts } from '@src/lib/zookeeper/registry/editReceipts'
+import { readLatestReplayPage } from '@src/lib/zookeeper/conversationReplay'
 import type { ZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
 import {
+  appendReplayMessages,
   createZookeeperManagerActor,
   editRunId,
+  type Exchange,
   hasBeenInterruptedOnLast,
   isMlCopilotUserRequest,
   isResponseComplete,
@@ -460,6 +463,7 @@ class SessionController implements ZookeeperSessionController {
   private readonly resumePageCursors = new Set<string>()
   private replayFetchQueued = false
   private lastEditRecheck?: string
+  private liveEditCheck?: { socket: WebSocket; cancel: () => void }
   private resumeInterruptedTurnPending = false
   private requestedResumeId?: string
   private userStoppedTurn = false
@@ -941,7 +945,24 @@ class SessionController implements ZookeeperSessionController {
       : this.editor?.path
   }
   editWarning(conversationId: string) {
-    return this.editReceipts.warnings.forChat(this.projectPath, conversationId)
+    const dismiss = this.editReceipts.warnings.forChat(
+      this.projectPath,
+      conversationId
+    )
+    if (!dismiss) return
+    return () => {
+      if (
+        !this.active ||
+        this.currentConversationIdSignal.peek() !== conversationId
+      )
+        return
+      dismiss()
+      this.flushQueue(this.actor.getSnapshot())
+    }
+  }
+  private queuePaused() {
+    const id = this.currentConversationIdSignal.peek()
+    return !!id && !!this.editReceipts.warnings.forChat(this.projectPath, id)
   }
   waitForProjectEdits() {
     return this.legacyFileRequestProcessor.waitForQueuedRequests()
@@ -997,6 +1018,7 @@ class SessionController implements ZookeeperSessionController {
     const conversation = snapshot.context.conversation
     if (
       queue.length === 0 &&
+      !this.queuePaused() &&
       !this.pendingTurn.peek() &&
       conversation &&
       this.snapshotConversationState(snapshot, conversation).status !==
@@ -1159,6 +1181,7 @@ class SessionController implements ZookeeperSessionController {
     const snapshot = this.actor.getSnapshot()
     if (
       !this.active ||
+      this.queuePaused() ||
       this.showManualConnect.peek() ||
       !snapshot.matches(ZookeeperManagerStates.Ready) ||
       snapshot.context.abruptlyClosed ||
@@ -1478,6 +1501,7 @@ class SessionController implements ZookeeperSessionController {
     this.thumbnailRender?.abort()
     this.active = false
     this.lifetime.abort()
+    this.liveEditCheck?.cancel()
     this.clearOperationGeneration += 1
     this.continueCheckGeneration += 1
     this.clearReconnectTimer()
@@ -1801,7 +1825,8 @@ class SessionController implements ZookeeperSessionController {
     const writeRevision = this.projectWriteRevision
     const lastReady = this.lastReadyProjectContext
     const isValidContext = () => {
-      if (!this.writesSettledAt(writeRevision)) return false
+      if (this.queuePaused() || !this.writesSettledAt(writeRevision))
+        return false
       if (original) {
         const latest = this.turnInputs(original, false)
         return (
@@ -1916,7 +1941,7 @@ class SessionController implements ZookeeperSessionController {
       originTabId: message.originTabId,
       canSend: retryConversationId
         ? isValidContext
-        : () => this.writesSettledAt(writeRevision),
+        : () => !this.queuePaused() && this.writesSettledAt(writeRevision),
       prompt,
       projectForPromptOutput: project,
       savedCloudRevision: revision,
@@ -2122,6 +2147,20 @@ class SessionController implements ZookeeperSessionController {
   }
 
   private updatePendingWrites(snapshot: ZookeeperSnapshot, waitForPeer = true) {
+    if (
+      this.liveEditCheck &&
+      (this.liveEditCheck.socket !== snapshot.context.ws ||
+        snapshot.context.abruptlyClosed ||
+        !snapshot.context.waitingForPrompt ||
+        !snapshot.context.awaitingResponse ||
+        this.userStoppedTurn ||
+        snapshot.context.waitingForPrompt.some(
+          (frame) => 'response' in frame && isResponseComplete(frame.response)
+        ))
+    ) {
+      this.liveEditCheck.cancel()
+      this.liveEditCheck = undefined
+    }
     const edits = snapshot.context.replyTo?.unconfirmedEdits
     // Keep the socket long enough for the first delta or edit to arrive.
     // An echo alone must never keep a detached project alive indefinitely.
@@ -2531,6 +2570,56 @@ class SessionController implements ZookeeperSessionController {
     })
   }
 
+  // An older page cannot confirm a brand new run. For a sustained local
+  // reply, check the newest saved page once without interrupting the stream.
+  private checkLiveEdits(snapshot: ZookeeperSnapshot) {
+    const { conversationId, ws, submittedFiles, conversation } =
+      snapshot.context
+    const current = conversation?.exchanges.at(-1)
+    if (
+      this.liveEditCheck ||
+      ws?.readyState !== WebSocket.OPEN ||
+      snapshot.context.abruptlyClosed ||
+      !conversationId ||
+      !submittedFiles ||
+      !current?.liveProgress ||
+      !isMlCopilotUserRequest(current.request) ||
+      current.request.correlation_id !== submittedFiles.requestId ||
+      current.request.project_id !== submittedFiles.projectId ||
+      current.responses.some(editRunId) ||
+      current.compactedEditRuns?.size ||
+      this.userStoppedTurn ||
+      !snapshot.context.awaitingResponse
+    )
+      return
+    const abort = new AbortController()
+    const timer = setTimeout(() => {
+      void readLatestReplayPage(this.apiToken, conversationId, abort.signal)
+        .then((messages) => {
+          if (!messages || abort.signal.aborted) return
+          const exchanges: Exchange[] = []
+          appendReplayMessages(exchanges, messages)
+          const latest = exchanges.at(-1)
+          if (latest)
+            this.actor.send({
+              type: ZookeeperManagerTransitions.CheckLiveEdits,
+              webSocket: ws,
+              latest,
+            })
+        })
+        .catch(() => {
+          // A failed preview leaves completion-time verification in place.
+        })
+    }, 500)
+    this.liveEditCheck = {
+      socket: ws,
+      cancel: () => {
+        clearTimeout(timer)
+        abort.abort()
+      },
+    }
+  }
+
   private continueCheck(
     snapshot: ZookeeperSnapshot,
     resumeInterruptedTurn = false
@@ -2634,6 +2723,8 @@ class SessionController implements ZookeeperSessionController {
       const promptId =
         prompt?.request.correlation_id ??
         (isMlCopilotUserRequest(current) ? current.correlation_id : undefined)
+      if (last && 'response' in last && editRunId(last.response))
+        this.checkLiveEdits(snapshot)
       if (
         current &&
         last &&
@@ -2912,7 +3003,8 @@ class SessionController implements ZookeeperSessionController {
       !this.isReadyForPrompt(snapshot) ||
       this.isClearingChatSignal.peek() ||
       this.activeSubmission !== undefined ||
-      this.queueSignal.peek().length === 0
+      this.queueSignal.peek().length === 0 ||
+      this.queuePaused()
     ) {
       return
     }

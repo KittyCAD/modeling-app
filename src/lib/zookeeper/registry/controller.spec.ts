@@ -418,6 +418,13 @@ const recoveryGroups = [
       ['long history', 'no diff', 'unconfirmed'],
       ['long history', 'progress'],
       ['long history', 'progress', 'echo'],
+      ['long history', 'progress', 'verify live'],
+      ['long history', 'progress', 'verify live', 'echo'],
+      ['long history', 'progress', 'verify live', 'other project'],
+      ['long history', 'progress', 'verify live', 'different prompt'],
+      ['long history', 'progress', 'verify live', 'different edit'],
+      ['long history', 'progress', 'verify live', 'name only'],
+      ['long history', 'progress', 'verify live', 'disconnect'],
     ],
   },
   {
@@ -2457,6 +2464,67 @@ async function exerciseEdit(
               activity
             )
             expect(writes).toBe(0)
+            if (has('verify live')) {
+              const lookup = await vi.waitUntil(
+                () => ControllableSetupWebSocket.instances[1],
+                { timeout: 2500 }
+              )
+              lookup.open()
+              await Promise.resolve()
+              if (has('disconnect')) {
+                peer.closeWithCode(1006)
+                await vi.waitUntil(
+                  () => lookup.readyState === ControllableSetupWebSocket.CLOSED
+                )
+                expect(writes).toBe(0)
+                return
+              }
+              const otherPrompt = has('different prompt')
+              const otherEdit = has('different edit')
+              const sent = conversation?.exchanges.at(-1)?.request
+              const verified = {
+                ...current,
+                ...(otherPrompt && { correlation_id: 'unrelated' }),
+                ...(unidentified && { project_id: 'local:other' }),
+                ...(has('name only') &&
+                  isMlCopilotUserRequest(sent) && {
+                    project_id: undefined,
+                    project_name: sent.project_name,
+                  }),
+              }
+              lookup.receive({
+                replay_page: {
+                  conversation_id: conversationId,
+                  messages: [
+                    verified,
+                    otherEdit ? edit(initialCode, savedCode) : secondEdit,
+                  ].map(encodeReplayMessage),
+                  next_cursor: 'many-more-pages',
+                },
+              })
+              await vi.waitUntil(
+                () => lookup.readyState === ControllableSetupWebSocket.CLOSED
+              )
+              await controller.waitForProjectEdits()
+              expect(lookup.sentPayloads).toHaveLength(1)
+              expect(peer.readyState).toBe(ControllableSetupWebSocket.OPEN)
+              expect(
+                controller.actor.getSnapshot().context.awaitingResponse
+              ).toBe(true)
+              const confirmed = !unidentified && !otherPrompt && !otherEdit
+              expect(writes).toBe(confirmed ? 1 : 0)
+              expect(fs.peekText(mainFile.path)).toBe(
+                confirmed ? typed : initialCode
+              )
+              if (confirmed) {
+                peer.receive(end)
+                await controller.waitForProjectEdits()
+                expect(writes).toBe(1)
+                expect(ControllableSetupWebSocket.instances).toHaveLength(2)
+                expect(controller.hasPendingWork.peek()).toBe(false)
+              }
+              return
+            }
           }
           if (!replayed && !duplicate && !lateEcho)
             peer.receive(foundOnReconnect ? oldEnd : end)
@@ -2541,13 +2609,24 @@ async function exerciseEdit(
           ).toBeUndefined()
           expect(ControllableSetupWebSocket.instances).toHaveLength(2)
           if (queued) {
-            await vi.waitUntil(() =>
+            await controller.waitForProjectEdits()
+            const sent = () =>
               peer.sentPayloads.some(
                 (value: unknown) =>
                   value instanceof Uint8Array &&
                   isMlCopilotUserRequest(decode(value))
               )
-            )
+            const queuedMessage = controller.queue.peek()[0]
+            if (queuedMessage) controller.steer(queuedMessage.id)
+            await new Promise((resolve) => setTimeout(resolve, 0))
+            expect(sent()).toBe(false)
+            expect(controller.queue.peek().map(({ text }) => text)).toEqual([
+              'Check the new file',
+            ])
+            const acknowledge = controller.editWarning?.(conversationId)
+            expect(acknowledge).toBeDefined()
+            acknowledge?.()
+            await vi.waitUntil(sent)
             peer.receive(end)
           }
         }
@@ -2600,7 +2679,7 @@ async function exerciseEdit(
         expect(await readTextFile(operations, mainFile.path)).toBe(
           manual ? savedCode : canSave ? typed : initialCode
         )
-        if (unconfirmed) {
+        if (unconfirmed && !has('queued')) {
           activeProject.value = originalProject
           expect(controller.editWarning?.('other')).toBeUndefined()
           const dismiss = controller.editWarning?.(conversationId)

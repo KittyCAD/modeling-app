@@ -727,6 +727,25 @@ describe('ZookeeperConversation', () => {
     expect(screen.queryByText('Some edits could not be applied')).toBeNull()
   })
 
+  test('keeps queued prompts removable while waiting for edit acknowledgement', () => {
+    const acknowledge = vi.fn()
+    renderComposer([], {
+      onDismissEditWarning: acknowledge,
+      queue: [{ id: 'later', text: 'Fillet those holes', attachments: [] }],
+    })
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Queued prompts are paused'
+    )
+    expect(
+      screen.getByRole('button', { name: 'Send queued message 1 now' })
+    ).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Remove queued message 1' })
+    ).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Resume queue' }))
+    expect(acknowledge).toHaveBeenCalledOnce()
+  })
+
   test('offers reconnection when older history cannot be retried', () => {
     const onReconnect = vi.fn()
     render(

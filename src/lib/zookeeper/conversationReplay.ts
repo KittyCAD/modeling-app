@@ -136,6 +136,27 @@ export async function readConversationReplay(
   id: string,
   canceled: AbortSignal
 ): Promise<ConversationReplay | undefined> {
+  return readReplayPages(token, id, canceled, summarizeReplay, {
+    status: 'idle',
+  })
+}
+
+/** Read only the newest, conversation-scoped page. Never send a prompt or Continue. */
+export function readLatestReplayPage(
+  token: string,
+  id: string,
+  canceled: AbortSignal
+) {
+  return readReplayPages(token, id, canceled, (messages) => messages)
+}
+
+async function readReplayPages<T>(
+  token: string,
+  id: string,
+  canceled: AbortSignal,
+  read: (messages: readonly unknown[]) => T | undefined,
+  legacyFallback?: T
+): Promise<T | undefined> {
   const lifetime = new AbortController()
   const signal = AbortSignal.any([
     canceled,
@@ -150,7 +171,7 @@ export async function readConversationReplay(
   )
   socket.binaryType = 'arraybuffer'
   try {
-    return await new Promise<ConversationReplay | undefined>((resolve) => {
+    return await new Promise<T | undefined>((resolve) => {
       let requestId: string | undefined
       const requestedCursors = new Set<string>()
       const finish = () => resolve(undefined)
@@ -174,7 +195,11 @@ export async function readConversationReplay(
             }
             if (replay?.type === 'legacy') {
               if (requestId === undefined)
-                resolve(summarizeReplay(replay.messages) ?? { status: 'idle' })
+                resolve(
+                  legacyFallback === undefined
+                    ? undefined
+                    : (read(replay.messages) ?? legacyFallback)
+                )
               return
             }
             if (replay?.type !== 'page') return
@@ -182,10 +207,10 @@ export async function readConversationReplay(
             if (page.conversation_id !== id || page.request_id !== requestId)
               return
 
-            const result = summarizeReplay(page.messages)
+            const result = read(page.messages)
             const nextCursor = page.next_cursor
-            if (result || nextCursor === undefined) {
-              resolve(result ?? { status: 'idle' })
+            if (result !== undefined || nextCursor === undefined) {
+              resolve(result ?? legacyFallback)
               return
             }
             if (!nextCursor || requestedCursors.has(nextCursor)) {

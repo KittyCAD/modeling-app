@@ -1566,6 +1566,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   // the queue controls available if setup stalls, or a follow-up is queued.
   const firstQueued =
     home &&
+    !props.onDismissEditWarning &&
     !hasMessages &&
     props.queue.length === 1 &&
     !props.queue[0].preparationFailed &&
@@ -1743,7 +1744,11 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                       role="alert"
                       error
                       title="Some edits could not be applied"
-                      description="Check the project files and ask Zookeeper to retry any missing changes."
+                      description={
+                        props.queue.length
+                          ? 'Queued prompts are paused. Check the project files before resuming.'
+                          : 'Check the project files and ask Zookeeper to retry any missing changes.'
+                      }
                     >
                       <ActionButton
                         Element="button"
@@ -1753,7 +1758,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                         className="w-fit"
                         onClick={props.onDismissEditWarning}
                       >
-                        Dismiss
+                        {props.queue.length ? 'Resume queue' : 'Dismiss'}
                       </ActionButton>
                     </ZookeeperNotice>
                   )}
@@ -1812,6 +1817,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                             props.disabled ||
                             props.needsReconnect ||
                             props.isResumingInterruptedTurn ||
+                            !!props.onDismissEditWarning ||
                             props.canSteer === false
                           }
                           onClick={() => props.onSteer(msg.id)}

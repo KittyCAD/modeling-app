@@ -210,6 +210,7 @@ export enum ZookeeperManagerTransitions {
   SetupProgress = 'setup-progress',
   ReplayEditsDelivered = 'replay-edits-delivered',
   DiscardLateEdits = 'discard-late-edits',
+  CheckLiveEdits = 'check-live-edits',
   AttachmentFetch = 'attachment-fetch',
   AttachmentByIdReceive = 'attachment-by-id-receive',
   ReplayPageFetch = 'replay-page-fetch',
@@ -433,6 +434,11 @@ export type ZookeeperManagerEvents =
     }
   | { type: ZookeeperManagerTransitions.ReplayEditsDelivered }
   | { type: ZookeeperManagerTransitions.DiscardLateEdits; batch: LiveMessage[] }
+  | {
+      type: ZookeeperManagerTransitions.CheckLiveEdits
+      webSocket: WebSocket
+      latest: Exchange
+    }
   | { type: ZookeeperManagerTransitions.ReplayPageFetch }
   | { type: ZookeeperManagerTransitions.ReplayPageTimeout; requestId: string }
   | {
@@ -3437,6 +3443,64 @@ export const zookeeperManagerMachine = setup({
     },
     [ZookeeperManagerTransitions.ReplayEditsDelivered]: {
       actions: assign({ replayedEdits: undefined }),
+    },
+    [ZookeeperManagerTransitions.CheckLiveEdits]: {
+      actions: enqueueActions(({ context, event, enqueue, self }) => {
+        const { waitingForPrompt: batch, submittedFiles: sent } = context
+        const current = context.conversation?.exchanges.at(-1)
+        const request = event.latest.request
+        // A replay can omit project_id. Only the exact locally submitted
+        // correlation ID and matching project can identify this open turn.
+        if (
+          !batch ||
+          !sent ||
+          context.ws !== event.webSocket ||
+          context.abruptlyClosed ||
+          event.webSocket.readyState !== WebSocket.OPEN ||
+          !context.awaitingResponse ||
+          !current?.liveProgress ||
+          !isMlCopilotUserRequest(current.request) ||
+          current.request.correlation_id !== sent.requestId ||
+          current.request.project_id !== sent.projectId ||
+          !isMlCopilotUserRequest(request) ||
+          request.correlation_id !== sent.requestId ||
+          (request.project_id !== undefined
+            ? request.project_id !== sent.projectId
+            : request.project_name !== current.request.project_name) ||
+          event.latest.responses.some(isResponseComplete)
+        )
+          return
+        const frames: LiveResponse[] = []
+        for (const frame of batch) {
+          if ('request' in frame) {
+            if (
+              frame.request.correlation_id !== sent.requestId ||
+              (frame.request.project_id &&
+                frame.request.project_id !== sent.projectId)
+            )
+              return
+          } else frames.push(frame)
+        }
+        // Confirm the first live edit in order. Later frames still go
+        // through the normal socket checks, including unfamiliar runs.
+        const [first, ...rest] = frames
+        if (
+          !first ||
+          !editRunId(first.response) ||
+          !isEqual(event.latest.responses.find(isEdit), first.response) ||
+          current.responses.some(isEdit) ||
+          current.compactedEditRuns?.size
+        )
+          return
+        enqueue.assign({ waitingForPrompt: undefined, replyTo: undefined })
+        enqueue.raise(first)
+        for (const frame of rest)
+          enqueue.sendTo(self, {
+            type: ZookeeperManagerTransitions.SocketFrame,
+            webSocket: event.webSocket,
+            frame,
+          })
+      }),
     },
     [ZookeeperManagerTransitions.DiscardLateEdits]: {
       guard: ({ context, event }) => context.waitingForPrompt === event.batch,
