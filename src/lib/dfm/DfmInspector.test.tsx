@@ -25,7 +25,10 @@ it('reports both hole types for the only solid and keeps the full Engine respons
   }
   const send = vi
     .fn()
-    .mockResolvedValueOnce([list('plate')])
+    .mockResolvedValueOnce([list('surface', 'plate')])
+    .mockResolvedValueOnce(
+      reply('solid3d_get_body_type', { body_type: 'surface' })
+    )
     .mockResolvedValueOnce(solid)
     .mockResolvedValueOnce(reply('feature_report', { report_json: report }))
   expect(await reviewModel(send)).toEqual({
@@ -41,9 +44,14 @@ it('reports both hole types for the only solid and keeps the full Engine respons
 })
 
 it('does not pick a solid from an ambiguous scene', async () => {
-  const send = vi.fn().mockResolvedValue(list('left', 'right'))
+  const send = vi
+    .fn()
+    .mockResolvedValueOnce(list('left', 'right'))
+    .mockResolvedValue(solid)
   expect(await reviewModel(send)).toBeInstanceOf(Error)
-  expect(send).toHaveBeenCalledTimes(1)
+  expect(send).not.toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'feature_report' })
+  )
 })
 
 it('discards a pending report when the editor changes', async () => {
@@ -63,9 +71,9 @@ it('discards a pending report when the editor changes', async () => {
     const button = pane.getByRole('button', { name: 'Review Model' })
     fireEvent.click(button)
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(3))
-    act(() =>
-      view.editor.dispatch({ changes: { from: 0, insert: '// changed\n' } })
-    )
+    act(() => {
+      view.areaState.value = { ...view.areaState.peek(), stale: true }
+    })
     await act(async () =>
       pending.resolve(
         reply('feature_report', { report_json: { features: { holes: {} } } })
@@ -79,4 +87,17 @@ it('discards a pending report when the editor changes', async () => {
     pane.unmount()
     view.dispose()
   }
+})
+
+it('stops querying the scene when the pane closes', async () => {
+  const pending = Promise.withResolvers<unknown>()
+  const send = vi
+    .fn()
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValue(solid)
+  const pane = render(<DfmInspector context={computed(() => send)} />)
+  fireEvent.click(pane.getByRole('button', { name: 'Review Model' }))
+  pane.unmount()
+  await act(async () => pending.resolve(list('part')))
+  expect(send).toHaveBeenCalledTimes(1)
 })

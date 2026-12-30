@@ -1,8 +1,9 @@
 import type { ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
+import styles from '@src/lib/dfm/DfmInspector.module.css'
 import { type ReviewTarget, reviewModel } from '@src/lib/dfm/featureReport'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 
 type Review = {
@@ -20,20 +21,31 @@ export function DfmInspector({
   const [review, setReview] = useState<Review>()
   const current = review?.target === target ? review : undefined
   const result = current?.result
-  const busy = current && !result
+  const busy = !!current && !result
 
-  async function run() {
-    if (typeof target === 'string') {
+  useEffect(() => {
+    if (!busy || typeof target === 'string') {
       return
     }
-    setReview({ target })
-    const result = await reviewModel(target).catch((error: unknown) =>
-      error instanceof Error ? error : new Error('Unable to review this model.')
+    let disposed = false
+    const active = () => !disposed && context.peek() === target
+    void reviewModel(async (command) =>
+      active() ? target(command) : new Error('Review cancelled.')
     )
-    if (context.peek() === target) {
-      setReview({ target, result })
+      .catch((error: unknown) =>
+        error instanceof Error
+          ? error
+          : new Error('Unable to review this model.')
+      )
+      .then((result) => {
+        if (active()) {
+          setReview({ target, result })
+        }
+      })
+    return () => {
+      disposed = true
     }
-  }
+  }, [busy, target, context])
 
   async function copy(json: string) {
     try {
@@ -45,14 +57,16 @@ export function DfmInspector({
   }
 
   return (
-    <section className="h-full overflow-auto p-3 text-sm space-y-3">
+    <section
+      className={`${styles.inspector} h-full w-full overflow-auto text-sm space-y-3`}
+    >
       <ActionButton
         Element="button"
         type="button"
         variant="accent"
-        size="sm"
+        size="md"
         disabled={typeof target === 'string' || busy}
-        onClick={() => void run()}
+        onClick={() => setReview({ target })}
       >
         {busy ? 'Reviewing...' : 'Review Model'}
       </ActionButton>
@@ -65,7 +79,7 @@ export function DfmInspector({
           <p className="select-text break-all font-mono text-xs text-2">
             Solid {result.id}
           </p>
-          <dl className="grid grid-cols-[1fr_auto] gap-2 border-y b-4 py-3 tabular-nums">
+          <dl className="grid gap-2 border-y b-4 py-3 tabular-nums">
             <dt>Blind holes</dt>
             <dd className="font-semibold">{result.blind}</dd>
             <dt>Through holes</dt>

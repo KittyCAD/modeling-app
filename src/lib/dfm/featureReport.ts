@@ -9,7 +9,6 @@ export function reviewTarget(view: ModelingViewContext | undefined) {
     return 'Open Modeling for this file to inspect a solid.'
   }
   const execution = view.viewExecution.state.value
-  const { editor, output } = view.executor
   const model = scene.selection.model.value
   if (
     !model ||
@@ -17,9 +16,6 @@ export function reviewTarget(view: ModelingViewContext | undefined) {
     execution.stale ||
     execution.running ||
     execution.error ||
-    output.value.running ||
-    editor.contents.value !== output.value.contents ||
-    (editor.src.value ?? '') !== output.value.src ||
     scene.runtime.executing.value ||
     scene.runtime.failed.value
   ) {
@@ -35,7 +31,11 @@ function response(reply: unknown) {
     return reply
   }
   const message = isArray(reply) ? reply[0] : reply
-  if (isModelingResponse(message) && message.success) {
+  if (
+    isModelingResponse(message) &&
+    message.success &&
+    message.resp.data?.modeling_response
+  ) {
     return message.resp.data.modeling_response
   }
   const error =
@@ -48,41 +48,60 @@ function response(reply: unknown) {
 }
 
 export async function reviewModel(send: ReturnType<typeof boundSceneCommands>) {
-  const list = response(
-    await send({
-      type: 'scene_get_entity_ids',
-      filter: ['solid3d'],
-      skip: 0,
-      take: 2,
-    })
-  )
-  if (list instanceof Error) {
-    return list
+  // Engine also lists construction surfaces under solid3d.
+  let solidId: string | undefined
+  const take = 32
+  for (let skip = 0; ; skip += take) {
+    const list = response(
+      await send({
+        type: 'scene_get_entity_ids',
+        filter: ['solid3d'],
+        skip,
+        take,
+      })
+    )
+    if (list instanceof Error) {
+      return list
+    }
+    const ids =
+      list.type === 'scene_get_entity_ids' && list.data?.entity_ids?.[0]
+    if (!isArray(ids)) {
+      return new Error('Engine could not list the model bodies.')
+    }
+    for (const id of ids) {
+      const body = response(
+        await send({ type: 'solid3d_get_body_type', object_id: id })
+      )
+      if (body instanceof Error) {
+        return body
+      }
+      if (body.type !== 'solid3d_get_body_type' || !body.data?.body_type) {
+        return new Error('Engine could not identify a model body.')
+      }
+      if (body.data.body_type === 'surface') {
+        continue
+      }
+      if (body.data.body_type !== 'solid') {
+        return new Error('Review requires a solid B-rep.')
+      }
+      if (solidId) {
+        return new Error(
+          'DfM Inspector currently supports one solid at a time.'
+        )
+      }
+      solidId = id
+    }
+    if (ids.length < take) {
+      break
+    }
   }
-  const ids = list.type === 'scene_get_entity_ids' && list.data.entity_ids[0]
-  if (!ids || !ids.length) {
+  if (!solidId) {
     return new Error('Render a model with one solid to review it.')
-  }
-  if (ids.length > 1) {
-    return new Error('DfM Inspector currently supports one solid at a time.')
-  }
-  const object_id = ids[0]
-  const body = response(
-    await send({ type: 'solid3d_get_body_type', object_id })
-  )
-  if (body instanceof Error) {
-    return body
-  }
-  if (
-    body.type !== 'solid3d_get_body_type' ||
-    body.data.body_type !== 'solid'
-  ) {
-    return new Error('Review requires a solid B-rep.')
   }
 
   const result: unknown = response(
     // @ts-expect-error Modeling API #1522 is newer than the SDK command union.
-    await send({ type: 'feature_report', object_id })
+    await send({ type: 'feature_report', object_id: solidId })
   )
   if (result instanceof Error) {
     return result
@@ -104,10 +123,12 @@ export async function reviewModel(send: ReturnType<typeof boundSceneCommands>) {
       blind++
     } else if (isRecord(hole) && 'through' in hole) {
       through++
+    } else {
+      return new Error('Engine reported an unknown hole type.')
     }
   }
   return {
-    id: object_id,
+    id: solidId,
     blind,
     through,
     json: JSON.stringify(report, null, 2),

@@ -1,0 +1,18 @@
+.inspector {
+  padding: 0.75rem;
+}
+
+.inspector dl {
+  grid-template-columns: 1fr auto;
+}
+
+@container workspaceArea (inline-size < 14rem) {
+  .inspector {
+    padding: 0.5rem;
+  }
+
+  .inspector dl {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
