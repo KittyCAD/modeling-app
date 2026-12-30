@@ -1,5 +1,6 @@
 // The read-only tree first renders when the scene disconnects, often offline.
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
+import { featureTreeOperationCount } from '@src/lib/kcl/featureTree/rows'
 import { FeatureTreeRows } from '@src/lib/kcl/featureTree/FeatureTreeRows'
 import { featureTreeParseNotice } from '@src/lib/kcl/featureTree/modelingDiagnostics'
 import { ParseFailureNotice } from '@src/lib/kcl/featureTree/ParseFailureNotice'
@@ -39,13 +40,19 @@ export function FeatureTreeEditorView({
   return (
     <section
       aria-label="Feature Tree"
+      aria-busy={state?.running}
       className="min-h-0 min-w-0 flex-1 overflow-auto p-3"
     >
-      {parse && <ParseFailureNotice {...parse} />}
       {state?.running && (
         <p role="status" className="mb-2 text-sm">
           Updating feature tree…
         </p>
+      )}
+      {parse && operations && (
+        <ParseFailureNotice
+          {...parse}
+          hasReference={featureTreeOperationCount(operations) > 0}
+        />
       )}
       {operations && (
         <FeatureTreeRows

@@ -6,11 +6,11 @@ import {
 } from '@preact/signals-core'
 import { KCLError, KclParseFailure } from '@src/lang/errors'
 import {
-  countOperations,
   emptyOperationsByModule,
   type ExecState,
   type Program,
 } from '@src/lang/wasm'
+import { featureTreeOperationCount } from '@src/lib/kcl/featureTree/rows'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
 import type { KclViewExecutionState } from '@src/lib/kcl/modeling/viewExecution'
@@ -70,7 +70,7 @@ export function observeFeatureTreeExecution({
         : undefined
     const partial =
       failure?.error instanceof KCLError &&
-      countOperations(failure.error.operations) > 0
+      featureTreeOperationCount(failure.error.operations) > 0
         ? { sources: failure.sources, operations: failure.error.operations }
         : undefined
     const rows =

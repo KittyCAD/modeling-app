@@ -411,21 +411,17 @@ class RustContext {
     node: Node<Program>,
     settings: DeepPartial<Configuration>,
     path?: string,
-    usePrevMemory?: boolean,
-    callbacks?: ExecCallbacks
+    usePrevMemory?: boolean
   ): Promise<ExecState> {
     return await this.withContext(async (instance) => {
       const planeOwner = this.#capturePlaneOwner(instance)
-      const executionContext = callbacks
-        ? instance.cloneWithExecuteCallbacks(callbacks)
-        : instance
 
       if (usePrevMemory === undefined) {
         usePrevMemory = true
       }
 
       try {
-        const result = await executionContext.executeMock(
+        const result = await instance.executeMock(
           JSON.stringify(node),
           path,
           JSON.stringify(settings),

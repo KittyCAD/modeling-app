@@ -1,4 +1,4 @@
-import type { Operation } from '@rust/kcl-lib/bindings/Operation'
+import { countedExecution } from '@src/lib/kcl/featureTree/testFixtures'
 import type { HideOperation } from '@src/lib/operations'
 import type { Artifact } from '@src/lang/wasm'
 import {
@@ -7,29 +7,12 @@ import {
 } from '@src/lib/kcl/featureTree/model'
 import { expect, it } from 'vitest'
 
-function parameter(name: string): Operation {
-  return {
-    type: 'VariableDeclaration',
-    name,
-    value: { type: 'String', value: name },
-    visibility: 'default',
-    nodePath: { steps: [] },
-    sourceRange: [0, 10, 0],
-  }
-}
-
-it('uses live rows while building, partial rows on an execution failure, and the last successful source on a parse failure', () => {
-  const live = parameter('live')
-  const first = parameter('partial')
-  const second = parameter('second')
-  const completed = parameter('last good')
+it('pairs read-only rows with their successful source and shows partial results after execution', () => {
+  const longest = countedExecution(2)
   const input = {
-    operations: { map: { 0: [live] } },
-    failedOperations: [
-      { map: { 0: [first, second] } },
-      { map: { 0: [first] } },
-    ],
-    lastSuccessfulOperations: { map: { 0: [completed] } },
+    operations: countedExecution(1),
+    failedOperations: [countedExecution(1), longest, countedExecution(2)],
+    lastSuccessfulOperations: countedExecution(3),
     code: 'current code',
     lastSuccessfulCode: 'executed code',
     running: false,
@@ -37,32 +20,27 @@ it('uses live rows while building, partial rows on an execution failure, and the
     hasUnrenderedChanges: false,
   }
 
-  expect(buildFeatureTreeModel({ ...input, running: true })).toEqual({
-    operations: { map: { 0: [live] } },
+  expect(buildFeatureTreeModel({ ...input, failedOperations: [] })).toEqual({
+    operations: input.operations,
     code: 'current code',
     readOnly: false,
   })
   expect(buildFeatureTreeModel(input)).toEqual({
-    operations: { map: { 0: [first, second] } },
+    operations: longest,
     code: 'current code',
     readOnly: false,
   })
-  expect(buildFeatureTreeModel({ ...input, hasParseErrors: true })).toEqual({
-    operations: { map: { 0: [completed] } },
-    code: 'executed code',
-    readOnly: true,
-  })
-  expect(
-    buildFeatureTreeModel({
-      ...input,
-      failedOperations: [],
-      hasUnrenderedChanges: true,
-    })
-  ).toEqual({
-    operations: { map: { 0: [live] } },
-    code: 'executed code',
-    readOnly: true,
-  })
+  expect(longest.featureTree.getRoots).not.toHaveBeenCalled()
+  for (const state of [
+    { running: true },
+    { hasParseErrors: true },
+    { hasUnrenderedChanges: true },
+  ]) {
+    const model = buildFeatureTreeModel({ ...input, ...state })
+    expect(model.operations).toBe(input.lastSuccessfulOperations)
+    expect(model.code).toBe('executed code')
+    expect(model.readOnly).toBe(true)
+  }
 })
 
 it('identifies and hides individual pattern copies without hiding their siblings', () => {
