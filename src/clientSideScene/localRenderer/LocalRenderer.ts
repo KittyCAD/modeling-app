@@ -622,6 +622,7 @@ export class LocalRenderer {
     // The picker draws batched faces from their batches, not one by one.
     // Before they're merged, it has none: picking waits for the merge.
     const faceTargets: Mesh[] = []
+    const regionsBySketch = new Map<string, Mesh[]>()
     this.currentModel?.traverse((object) => {
       if (
         object.visible &&
@@ -633,6 +634,9 @@ export class LocalRenderer {
           LOCAL_WEBGPU_BATCH_FACES && !object.userData.isSketchRegion
         ;(batched ? faceTargets : targets).push(mesh)
         addToGroup(this.targetsByEntityId, object.userData.faceUuid, mesh)
+        if (object.userData.isSketchRegion) {
+          addToGroup(regionsBySketch, object.userData.sketchId, mesh)
+        }
         if (object.userData.bodyMeshIndex !== undefined) {
           addToGroup(this.facesByBodyMesh, object.userData.bodyMeshIndex, mesh)
         }
@@ -646,7 +650,8 @@ export class LocalRenderer {
 
     // Pass filtered targets to picker
     const filter = this.host.selectionFilter.peek()
-    const isSelectable = (target: Mesh) => this.isSelectable(target, filter)
+    const isSelectable = (target: Mesh) =>
+      this.isSelectable(target, filter, regionsBySketch)
     gpu.integerIdPicker.setTargets(
       [...targets, ...gpu.mbdRenderer.getPickTargets()].filter(isSelectable),
       // Batched faces block picks behind them on their own.
@@ -680,7 +685,11 @@ export class LocalRenderer {
 
   // Decides if the target can be selected by the currently set filter.
   // Edges and sketch lines are handled in rebuildSelectionTargets.
-  private isSelectable(target: Mesh, filter: readonly EntityType[]) {
+  private isSelectable(
+    target: Mesh,
+    filter: readonly EntityType[],
+    regionsBySketch: ReadonlyMap<string, Mesh[]>
+  ) {
     if (annotationIdOf(target)) {
       // Like the object filter of named views, which lists annotations.
       return filter.includes('object') || filter.includes('annotation')
@@ -691,6 +700,26 @@ export class LocalRenderer {
     }
     const bodyType = getBodySelectionType(filter)
     if (target.userData.isSketchRegion) {
+      // An unused region can mask the sketch that supplies the pick reference.
+      // Skip only an exact copy of a single visible source region.
+      const path = this.host.artifacts().get(target.userData.sketchId)
+      const sources =
+        path?.type === 'path' &&
+        path.subType === 'region' &&
+        !path.consumed &&
+        path.originPathId
+          ? regionsBySketch.get(path.originPathId)
+          : undefined
+      if (
+        sources?.length === 1 &&
+        isEqual(
+          sources[0].geometry.attributes.position.array,
+          target.geometry.attributes.position.array
+        ) &&
+        isEqual(sources[0].geometry.index?.array, target.geometry.index?.array)
+      ) {
+        return false
+      }
       // A region filter, or object on its own
       return filter.includes('region') || bodyType === 'object'
     }
