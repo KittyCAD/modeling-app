@@ -558,6 +558,9 @@ export type EditReceipts = Map<string, readonly string[] | undefined>
 
 export interface ZookeeperManagerContext {
   replyTo?: LivePrompt
+  /** A live prompt matched this socket's history. Later prompts cannot
+   * belong to pages older than that match. */
+  matchedLivePrompt?: boolean
   editReceipts?: Pick<EditReceipts, 'has'>
   promptInputsChanged?: boolean
   migrationOriginals?: MigrationOriginal[]
@@ -1345,6 +1348,7 @@ function joinLiveEdits(
   return {
     liveMessages,
     replyTo,
+    matchedLivePrompt: lastAnchor >= 0,
     replayedEdits: replayedEdits.length ? replayedEdits : undefined,
     waitingForPrompt: undefined,
   }
@@ -1893,6 +1897,7 @@ export const zookeeperManagerMachine = setup({
       return {
         ws: undefined,
         replyTo: undefined,
+        matchedLivePrompt: false,
         abruptlyClosed: false,
         resumeBlocked: false,
         setupFailed: false,
@@ -2935,13 +2940,19 @@ export const zookeeperManagerMachine = setup({
           if (
             morePages &&
             !last?.liveProgress &&
+            !context.matchedLivePrompt &&
             joinLiveEdits(exchanges, [frame], morePages, context)
               .waitingForPrompt
           ) {
             enqueue.assign({ waitingForPrompt: [frame] })
             return
           }
-          enqueue.assign({ replyTo: frame })
+          enqueue.assign({
+            replyTo: frame,
+            matchedLivePrompt:
+              context.matchedLivePrompt ||
+              alreadyReceived(exchanges, frame.request),
+          })
           enqueue.raise(frame)
           return
         }
@@ -3105,6 +3116,8 @@ export const zookeeperManagerMachine = setup({
                 waitingForPrompt: undefined,
                 replayedEdits,
                 replyTo: joined.replyTo,
+                matchedLivePrompt:
+                  context.matchedLivePrompt || joined.matchedLivePrompt,
               })
               if (replayedEdits)
                 enqueue.sendTo(self, {
@@ -3754,6 +3767,7 @@ export const zookeeperManagerMachine = setup({
             return {
               waitingForPrompt: undefined,
               replyTo: undefined,
+              matchedLivePrompt: false,
               setupEdits: undefined,
               abruptlyClosed: false,
               setupFailed: false,

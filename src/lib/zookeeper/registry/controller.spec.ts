@@ -156,6 +156,11 @@ const recoveryCases = [
   'buffered return with older run in history after resume',
   'buffered newer prompt after replay',
   'buffered newer prompt after replay mismatch',
+  'buffered newer prompt after replay split after user',
+  'buffered newer prompt after replay split after completion',
+  'buffered newer prompt after replay split before user',
+  'buffered newer prompt after replay split after completion mismatch',
+  'buffered newer prompt after replay split after completion unavailable',
   'buffered dual replay anonymous no echo local first',
   'buffered retry overlap completed',
   'buffered retry overlap echo',
@@ -739,16 +744,42 @@ async function exerciseEdit(
             next_cursor: 'unrelated-history',
           },
         })
-        for (const frame of [
+        const frames = [
           earlier,
           end,
           current,
           edit(initialCode, savedCode),
           end,
-        ])
-          peer.receive(frame)
+        ]
+        const cut = scenario.includes('before user')
+          ? 0
+          : scenario.includes('after user')
+            ? 1
+            : scenario.includes('after completion')
+              ? 2
+              : frames.length
+        for (const frame of frames.slice(0, cut)) peer.receive(frame)
         finishSetup()
         await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        if (scenario.endsWith('unavailable')) {
+          controller.actor.send({
+            type: ZookeeperManagerTransitions.ReplayPageFetch,
+          })
+          const request_id = await vi.waitUntil(
+            () => controller.actor.getSnapshot().context.replayPageRequestId
+          )
+          peer.receive({
+            replay_page_error: {
+              request_id,
+              code: 'load_failed',
+              detail: 'History unavailable',
+            },
+          })
+          expect(
+            controller.actor.getSnapshot().context.replayPageError
+          ).toBeTruthy()
+        }
+        for (const frame of frames.slice(cut)) peer.receive(frame)
         await controller.waitForProjectEdits()
         const { replayPageRequestId, conversation, awaitingResponse } =
           controller.actor.getSnapshot().context
@@ -756,6 +787,7 @@ async function exerciseEdit(
         expect(conversation?.exchanges).toHaveLength(2)
         expect(conversation?.exchanges.at(-1)?.request).toMatchObject(current)
         expect(awaitingResponse).toBe(false)
+        expect(controller.hasPendingWork.peek()).toBe(false)
         expect(writes).toBe(mismatch ? 0 : 1)
         expect(await readTextFile(operations, mainFile.path)).toBe(
           mismatch ? initialCode : savedCode
