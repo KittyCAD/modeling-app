@@ -92,31 +92,6 @@ async function renderInput(
 }
 
 describe('CommandKclInput', () => {
-  it('edits a Boolean parameter with the switch', async () => {
-    const onChange = vi.fn<(change: CommandKclChange) => void>()
-    await act(async () => {
-      render(
-        <CommandKclInput
-          {...dependencies}
-          name="value"
-          arg={{ inputType: 'kcl', required: true, allowBooleans: true }}
-          label="Value"
-          value="true"
-          selectionRanges={{ graphSelections: [], otherSelections: [] }}
-          onChange={onChange}
-          onValidationChange={vi.fn()}
-        />
-      )
-    })
-    const toggle = screen.getByRole('switch', { name: 'Boolean value' })
-    expect(toggle).toHaveAttribute('aria-checked', 'true')
-    fireEvent.click(toggle)
-    expect(onChange).toHaveBeenLastCalledWith({
-      source: 'edit',
-      value: 'false',
-    })
-  })
-
   it('reports toggling variable creation as a user edit before recalculation', async () => {
     const onChange = await renderInput()
     onChange.mockClear()
@@ -196,5 +171,30 @@ describe('CommandKclInput', () => {
     expect(angle).toHaveTextContent('90')
     expect(onLengthChange).toHaveBeenCalledWith({ source: 'edit', value: '8' })
     expect(onAngleChange).not.toHaveBeenCalled()
+  })
+
+  it('edits a Boolean parameter with the switch', async () => {
+    const onChange = vi.fn<(change: CommandKclChange) => void>()
+    await act(async () => {
+      render(
+        <CommandKclInput
+          {...dependencies}
+          name="value"
+          arg={{ inputType: 'kcl', required: true, allowBooleans: true }}
+          label="Value"
+          value="true"
+          selectionRanges={{ graphSelections: [], otherSelections: [] }}
+          onChange={onChange}
+          onValidationChange={vi.fn()}
+        />
+      )
+    })
+    const toggle = screen.getByRole('switch', { name: 'Boolean value' })
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(toggle)
+    expect(onChange).toHaveBeenLastCalledWith({
+      source: 'edit',
+      value: 'false',
+    })
   })
 })

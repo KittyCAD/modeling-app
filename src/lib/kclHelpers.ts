@@ -24,6 +24,13 @@ export type KclExpressionRuntime = Pick<
   | 'waitForAllEngineModelingCommands'
 >
 
+export type KclExpressionOptions = {
+  allowBooleans?: boolean
+  allowArrays?: boolean
+  allowStringArrays?: boolean
+  explicitAngleUnits?: boolean
+}
+
 // Type guard for number value items
 type KclNumber<T = KclValueView> = T extends { type: 'Number' } ? T : never
 function isNumberValueItem(item: KclValueView): item is KclNumber {
@@ -45,11 +52,7 @@ function isStringValueItem(item: KclValueView): item is KclString {
 export async function getCalculatedKclExpressionValue(
   value: string,
   rustContext: KclExpressionRuntime,
-  options?: {
-    allowBooleans?: boolean
-    allowArrays?: boolean
-    allowStringArrays?: boolean
-  }
+  options?: KclExpressionOptions
 ) {
   // Create a one-line program that assigns the value to a variable
   const dummyProgramCode = `${DUMMY_VARIABLE_NAME} = ${value}`
@@ -74,6 +77,39 @@ export async function getCalculatedKclExpressionValue(
     resultDeclaration?.type === 'VariableDeclaration' &&
     resultDeclaration?.declaration.init
   const varValue = execState.variables[DUMMY_VARIABLE_NAME]
+
+  if (
+    options?.explicitAngleUnits &&
+    varValue?.type === 'Number' &&
+    varValue.ty.type === 'Default' &&
+    variableDeclaratorAstNode
+  ) {
+    const unit = varValue.ty.value.angle === 'radians' ? 'rad' : 'deg'
+    const node = variableDeclaratorAstNode
+    const literal =
+      node.type === 'UnaryExpression' && node.operator === '-'
+        ? node.argument
+        : node
+    const explicitValue =
+      literal.type === 'Literal' &&
+      typeof literal.value === 'object' &&
+      literal.value.suffix === 'None'
+        ? `${node.type === 'UnaryExpression' ? '-' : ''}${literal.raw}${unit}`
+        : `(${value}) * 1${unit}`
+    const parsed = parse(
+      `${DUMMY_VARIABLE_NAME} = ${explicitValue}`,
+      wasmInstance
+    )
+    if (err(parsed) || !resultIsOk(parsed)) return parsed
+    const declaration = parsed.program.body[0]
+    if (declaration?.type !== 'VariableDeclaration') {
+      return new Error('Could not apply the angle unit')
+    }
+    return {
+      astNode: declaration.declaration.init,
+      valueAsString: `${varValue.value}${unit}`,
+    }
+  }
 
   // Handle array values when allowArrays is true
   if (
@@ -162,11 +198,7 @@ export async function getCalculatedKclExpressionValue(
 export async function stringToKclExpression(
   value: string,
   providedRustContext: KclExpressionRuntime,
-  options?: {
-    allowBooleans?: boolean
-    allowArrays?: boolean
-    allowStringArrays?: boolean
-  }
+  options?: KclExpressionOptions
 ) {
   const calculatedResult = await getCalculatedKclExpressionValue(
     value,

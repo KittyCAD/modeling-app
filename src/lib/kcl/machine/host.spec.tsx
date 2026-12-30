@@ -903,6 +903,65 @@ it.each([
     }
   }
 )
+it('exports the view selected when the local Modeling tab submitted its request', async () => {
+  let selected: Record<string, boolean> | undefined
+  const view = await openMachineTestView(
+    'local',
+    `@settings(kclVersion = 3.0)
+plane = offsetPlane(XY, offset = 10mm)
+hide(plane)
+front = view::named(
+  "Front",
+  camera = view::oriented(view::Orientation::Front),
+  baseline = view::Visibility::Show,
+)
+`,
+    { linked: true, activeViewVisibility: () => selected }
+  )
+  const { owner, native, setObjectsHidden } = view
+  const blocked = Promise.withResolvers<undefined>()
+  try {
+    const state = native.state.peek()
+    const plane = state.variables.plane
+    assert(plane?.type === 'Plane')
+    view.getObjectsHidden.mockResolvedValue(new Map([[plane.value.id, true]]))
+    selected = state.namedViews?.batch.namedViews[0]?.visibility
+    assert(selected)
+    const context = await native.nativeContextHost.create()
+    const write = vi
+      .spyOn(context, 'export')
+      .mockResolvedValue([
+        { name: 'model.step', contents: new Uint8Array([1, 2, 3]) },
+      ])
+    const previous = native.nativeContextHost.run(() => blocked.promise)
+    vi.mocked(browserSaveFile).mockClear()
+    owner.actor.send({
+      type: 'Export',
+      data: { type: 'step', up: 'y', scale: 'mm' },
+    })
+    selected = undefined
+    expect(setObjectsHidden).not.toHaveBeenCalled()
+    blocked.resolve(undefined)
+    await previous
+    await vi.waitFor(() => expect(browserSaveFile).toHaveBeenCalledOnce())
+    expect(setObjectsHidden.mock.calls).toEqual([
+      [new Map([[plane.value.id, false]])],
+      [new Map([[plane.value.id, true]])],
+    ])
+    expect(write).toHaveBeenCalledOnce()
+    expect(JSON.parse(write.mock.calls[0][0]).views).toHaveProperty('Front')
+    expect(write.mock.invocationCallOrder[0]).toBeGreaterThan(
+      setObjectsHidden.mock.invocationCallOrder[0]
+    )
+    expect(write.mock.invocationCallOrder[0]).toBeLessThan(
+      setObjectsHidden.mock.invocationCallOrder[1]
+    )
+  } finally {
+    blocked.resolve(undefined)
+    await view.dispose()
+  }
+})
+
 it('includes only reachable KCL imports when exporting an executor-owned project', async () => {
   const source =
     '@settings(kclVersion = 3.0)\nimport depth from "depth.kcl"\nanswer = depth\n'

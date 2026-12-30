@@ -267,6 +267,7 @@ export type CommandArgumentConfig<
       inputType: 'kcl'
       allowArrays?: boolean
       allowStringArrays?: boolean
+      explicitAngleUnits?: boolean
       allowUncalculated?: boolean
       inputToKclValue?: (value: string) => string
       kclValueToInput?: (value: string) => string
@@ -466,6 +467,7 @@ export type CommandArgument<
       allowBooleans?: boolean
       allowArrays?: boolean
       allowStringArrays?: boolean
+      explicitAngleUnits?: boolean
       allowUncalculated?: boolean
       inputToKclValue?: (value: string) => string
       kclValueToInput?: (value: string) => string

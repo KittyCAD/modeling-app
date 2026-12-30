@@ -210,9 +210,15 @@ export function CommandKclInput({
   const allowArrays = arg.allowArrays ?? false
   const allowStringArrays = arg.allowStringArrays ?? false
   const allowBooleans = arg.allowBooleans ?? false
+  const explicitAngleUnits = arg.explicitAngleUnits ?? false
   const options = useMemo(
-    () => ({ allowArrays, allowStringArrays, allowBooleans }),
-    [allowArrays, allowStringArrays, allowBooleans]
+    () => ({
+      allowArrays,
+      allowStringArrays,
+      allowBooleans,
+      explicitAngleUnits,
+    }),
+    [allowArrays, allowStringArrays, allowBooleans, explicitAngleUnits]
   )
 
   const {
