@@ -35,8 +35,15 @@ function callbacks(
   selection: Selections = { graphSelections: [], otherSelections: [] }
 ): ToolbarItemCallbackProps {
   return {
-    actions: toolbarActions(send, (id) =>
-      send({ type: 'Select sketch solve plane', data: id })
+    actions: toolbarActions(
+      {
+        cancel: send,
+        exitSketch: send,
+        editSketch: send,
+        enterSketch: (data) => send({ type: 'Enter sketch', data }),
+        sketch: { peek: () => ({ send }) },
+      },
+      (id) => send({ type: 'Select sketch solve plane', data: id })
     ),
     sketch: sketchButton(selection, new Map(), false, false),
     isActive: false,

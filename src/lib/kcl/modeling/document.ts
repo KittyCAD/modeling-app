@@ -71,9 +71,9 @@ export function createModelingEditor(
         })
     },
     clearModelSelection() {
-      view.controller?.send({
-        type: 'Set selection',
-        data: { selection: {}, selectionType: 'singleCodeCursor' },
+      view.controller?.select({
+        selection: {},
+        selectionType: 'singleCodeCursor',
       })
     },
   }

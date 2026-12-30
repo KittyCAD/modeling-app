@@ -1,8 +1,9 @@
+import type { SketchHandle } from '@src/lib/kcl/sketch/session'
 import type { ModelingSession } from '@src/lib/kcl/modeling/sessionController'
 import type { ModelingMachineInput } from '@src/machines/modelingSharedTypes'
 import { getCursorSketchPathId } from '@src/lang/queryAst'
 import { sketchButton } from '@src/lib/toolbar'
-import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/interactionSession'
+
 import type {
   ToolbarActions,
   ToolbarInputs,
@@ -21,39 +22,42 @@ export function toolbarMode(
       return 'modeling'
   }
 }
-type Send = (event: ModelingMachineEvent) => void
 
 /** Commands stay bound to the originating view, including guarded plane input. */
 export function toolbarActions(
-  send: Send,
+  view: Pick<
+    ModelingSession,
+    'cancel' | 'exitSketch' | 'editSketch' | 'enterSketch'
+  > & {
+    sketch: {
+      peek(): Pick<SketchHandle, 'send'> | undefined
+    }
+  },
   pickPlane: (id: string) => void
 ): ToolbarActions {
   return {
-    cancel: () => send({ type: 'Cancel' }),
-    exitSketch: () => send({ type: 'Exit sketch' }),
-    editSketch: (artifactId) =>
-      send({ type: 'Edit sketch solve', data: { artifactId } }),
-    enterSketch: () => send({ type: 'Enter sketch' }),
+    cancel: view.cancel,
+    exitSketch: () => void view.exitSketch(),
+    editSketch: view.editSketch,
+    enterSketch: () => view.enterSketch(),
     startSketch: (plane) => {
-      send({
-        type: 'Enter sketch',
-        data: {
-          forceNewSketch: true,
-          ...(plane ? { keepDefaultPlaneVisibility: true } : {}),
-        },
+      view.enterSketch({
+        forceNewSketch: true,
+        ...(plane ? { keepDefaultPlaneVisibility: true } : {}),
       })
       if (plane) pickPlane(plane)
     },
-    unequip: () => send({ type: 'unequip tool' }),
+    unequip: () => view.sketch.peek()?.send({ type: 'unequip tool' }),
     equip: (tool, keepSelection) =>
-      send({
+      view.sketch.peek()?.send({
         type: 'equip tool',
         data: { tool },
         ...(keepSelection ? { keepSelection } : {}),
       }),
-    dimension: (keepSelection) => send({ type: 'Dimension', keepSelection }),
+    dimension: (keepSelection) =>
+      view.sketch.peek()?.send({ type: 'Dimension', keepSelection }),
     construction: (keepSelection) =>
-      send({ type: 'construction', keepSelection }),
+      view.sketch.peek()?.send({ type: 'construction', keepSelection }),
   }
 }
 

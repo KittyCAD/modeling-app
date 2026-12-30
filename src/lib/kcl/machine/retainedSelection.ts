@@ -31,7 +31,7 @@ interface SelectionOwner {
     'selectionFilter' | 'engineCommandManager'
   >
   scene: Pick<MachineModelingOwner['scene'], 'runtime'>
-  actor: Pick<MachineModelingOwner['actor'], 'idle' | 'selection' | 'send'>
+  actor: Pick<MachineModelingOwner['actor'], 'idle' | 'selection' | 'select'>
 }
 
 interface RetainedSelection {
@@ -156,11 +156,8 @@ export function restoreModelingSelection(
     if (id) otherSelections.push({ name, id })
   }
   if (!graphSelections.length && !otherSelections.length) return
-  owner.actor.send({
-    type: 'Set selection',
-    data: {
-      selectionType: 'completeSelection',
-      selection: { graphSelections, otherSelections },
-    },
+  owner.actor.select({
+    selectionType: 'completeSelection',
+    selection: { graphSelections, otherSelections },
   })
 }

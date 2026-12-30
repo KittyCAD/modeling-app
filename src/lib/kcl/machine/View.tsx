@@ -39,7 +39,7 @@ export function MachineModelingView({
   const placementToolbar = useContext(ModelingToolbarContext)
   useMenuListener(({ menuLabel }) => {
     if (!placementToolbar && menuLabel === 'Design.Start sketch') {
-      owner.actor.send({ type: 'Enter sketch', data: { forceNewSketch: true } })
+      owner.actor.enterSketch({ forceNewSketch: true })
     }
   })
   const { results, fields, actor } = owner
@@ -171,7 +171,7 @@ export function MachineModelingView({
             settings={context.settings}
             wasmPromise={context.wasm}
             selectionRanges={actor.selection.value}
-            modelingSend={(event) => owner.actor.send(event)}
+            modelingSend={owner.send}
           />
         </div>
       )}

@@ -70,7 +70,7 @@ async function fixture() {
           actor,
           input.results,
           input.wasmInstance,
-          toolbarActions(actor.send, vi.fn()),
+          toolbarActions(actor, vi.fn()),
           false
         )}
         isExecuting={disabled}

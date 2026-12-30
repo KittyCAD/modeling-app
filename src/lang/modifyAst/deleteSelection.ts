@@ -25,12 +25,9 @@ export const deletionErrorMessage =
   'Unable to delete selection. Please edit manually in code pane.'
 
 function clearSelectionAfterDelete(kclManager: DeletionModel) {
-  kclManager.controller?.send({
-    type: 'Set selection',
-    data: {
-      selectionType: 'completeSelection',
-      selection: { graphSelections: [], otherSelections: [] },
-    },
+  kclManager.controller?.select({
+    selectionType: 'completeSelection',
+    selection: { graphSelections: [], otherSelections: [] },
   })
 }
 

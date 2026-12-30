@@ -79,7 +79,7 @@ function TestFeatureTree() {
 
       keymapTree,
       keymapScopes: scopes,
-      tree: treeActions(actor, actor.send, actor.send, vi.fn()),
+      tree: treeActions(actor, vi.fn(), actor, vi.fn()),
       signal: new AbortController().signal,
       attachCommandFocus: vi.fn(),
     },
@@ -224,7 +224,7 @@ it.each([
           environment.actor,
           environment.input.results,
           environment.input.wasmInstance,
-          toolbarActions(environment.actor.send, vi.fn()),
+          toolbarActions(environment.actor, vi.fn()),
           false
         )}
         hasEdits={

@@ -1,5 +1,8 @@
 import type { FeatureTreeActions } from '@src/lib/kcl/featureTree/actions'
-import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/interactionSession'
+import type {
+  SceneInput,
+  ModelingController,
+} from '@src/lib/kcl/modeling/interaction'
 
 /** Scene picks obey the view's input guard. Edits use the originating session. */
 export function treeActions(
@@ -7,8 +10,8 @@ export function treeActions(
     FeatureTreeActions,
     'selection' | 'pickingPlane' | 'visibility'
   >,
-  input: (event: ModelingMachineEvent) => void,
-  send: (event: ModelingMachineEvent) => void,
+  input: (event: SceneInput) => void,
+  view: Pick<ModelingController, 'runCommand' | 'editSketch'>,
   deleteOperation: FeatureTreeActions['deleteOperation']
 ): FeatureTreeActions {
   const pickPlane = (id: string) =>
@@ -18,16 +21,16 @@ export function treeActions(
     deleteOperation,
     select: (data) => input({ type: 'Set selection', data }),
     hide: (objects = signals.selection.peek()) =>
-      send({ type: 'Hide', data: { objects } }),
-    deleteObjects: (objects) => send({ type: 'Delete', data: { objects } }),
+      void view.runCommand({ type: 'Hide', data: { objects } }),
+    deleteObjects: (objects) =>
+      void view.runCommand({ type: 'Delete', data: { objects } }),
     pickingPlane: signals.pickingPlane,
     pickPlane,
     startSketch: (id) => {
       input({ type: 'Enter sketch', data: { forceNewSketch: true } })
       pickPlane(id)
     },
-    editSketch: (artifactId) =>
-      send({ type: 'Edit sketch solve', data: { artifactId } }),
+    editSketch: (artifactId) => view.editSketch(artifactId),
     visibility: signals.visibility,
     togglePlane: (planeId, planeKey) =>
       input({ type: 'Toggle default plane visibility', planeId, planeKey }),

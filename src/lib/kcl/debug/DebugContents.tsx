@@ -1,5 +1,5 @@
 import type { SourceRange } from '@src/lang/wasm'
-import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/interactionSession'
+import type { SceneInput } from '@src/lib/kcl/modeling/interaction'
 import { CamDebugSettingsView } from '@src/clientSideScene/ClientSideSceneView'
 import { AstExplorer } from '@src/components/AstExplorer'
 import { DebugArtifactGraph } from '@src/components/DebugArtifactGraph'
@@ -7,7 +7,7 @@ import { DebugSelections } from '@src/components/DebugSelections'
 import { EngineCommands } from '@src/components/EngineCommands'
 import { LocalPickingDebug } from '@src/components/LocalPickingDebug'
 import type { ModelingResults } from '@src/lib/kcl/execution/results'
-import type { SceneInput } from '@src/lib/kcl/scene/controls'
+import type { SceneInput as SceneControls } from '@src/lib/kcl/scene/controls'
 import { defaultSourceRange } from '@src/lang/sourceRange'
 import type { AppCommandSystem } from '@src/lib/app'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -23,11 +23,11 @@ export function DebugContents({
 }: {
   model: Parameters<typeof AstExplorer>[0]['model'] &
     Parameters<typeof DebugSelections>[0]['kclManager'] &
-    Pick<SceneInput, 'sceneInfra'> &
+    Pick<SceneControls, 'sceneInfra'> &
     Pick<ModelingResults, 'execStateSignal'>
   commands: AppCommandSystem
   selection: SourceRange | undefined
-  send: (event: ModelingMachineEvent) => void
+  send: (event: SceneInput) => void
   ready?: boolean
 }) {
   useSignals()

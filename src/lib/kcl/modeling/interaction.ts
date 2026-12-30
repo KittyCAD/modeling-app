@@ -1,16 +1,43 @@
-import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/interactionSession'
-import type { createModelingSession } from '@src/lib/kcl/modeling/sessionController'
+import type {
+  SetSelections,
+  PlaneVisibilityMap,
+} from '@src/machines/modelingSharedTypes'
+import type { SketchOptions } from '@src/lib/kcl/modeling/interactionSession'
+import type { ModelingSession } from '@src/lib/kcl/modeling/sessionController'
 
-/** Pointer input obeys the view's picking guard. Commands target their originating view. */
+// Only pointer input crosses the scene's picking guard. Dialogs and previews
+// can temporarily claim these clicks without blocking unrelated commands.
+export type SceneInput =
+  | { type: 'Center camera on selection' }
+  | { type: 'toggle non-visual constraints' }
+  | { type: 'Set selection'; data: SetSelections }
+  | { type: 'Enter sketch'; data?: SketchOptions }
+  | { type: 'Select sketch solve plane'; data: string }
+  | { type: 'Edit sketch solve'; data: { artifactId: string } }
+  | {
+      type: 'Toggle default plane visibility'
+      planeId: string
+      planeKey: keyof PlaneVisibilityMap
+    }
+
 export interface ModelingController
   extends Pick<
-    ReturnType<typeof createModelingSession>,
-    'selection' | 'idle' | 'sketching' | 'sketch' | 'activeTool'
+    ModelingSession,
+    | 'selection'
+    | 'idle'
+    | 'sketching'
+    | 'sketch'
+    | 'activeTool'
+    | 'cancel'
+    | 'enterSketch'
+    | 'editSketch'
+    | 'exitSketch'
+    | 'select'
+    | 'centerOnSelection'
+    | 'runCommand'
   > {
-  send: (event: ModelingMachineEvent) => void
-  input: (event: ModelingMachineEvent) => void
+  input: (pick: SceneInput) => void
 }
-
 export interface ControllerTarget {
   readonly controller?: ModelingController
 }

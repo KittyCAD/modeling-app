@@ -621,16 +621,13 @@ describe('modelingMachine.test.ts', () => {
               .spyOn(workflows, 'updateModelingState')
               .mockResolvedValue()
             const actor = createModelingSession(input).start()
-            actor.send({
-              type: 'Set selection',
-              data: {
-                selectionType: 'mirrorCodeMirrorSelections',
-                selection: before,
-              },
+            actor.select({
+              selectionType: 'mirrorCodeMirrorSelections',
+              selection: before,
             })
             try {
               const nodeToEdit = scenario === 'edited' ? [] : undefined
-              actor.send(
+              const completion = actor.runCommand(
                 command === 'Fillet'
                   ? {
                       type: command,
@@ -644,14 +641,13 @@ describe('modelingMachine.test.ts', () => {
               expect(actor.idle.peek()).toBe(false)
               const fresh = structuredClone(selection)
               if (scenario === 'reselected') {
-                actor.send({
-                  type: 'Set selection',
-                  data: {
-                    selectionType: 'mirrorCodeMirrorSelections',
-                    selection: fresh,
-                  },
+                actor.select({
+                  selectionType: 'mirrorCodeMirrorSelections',
+                  selection: fresh,
                 })
               }
+              await completion
+              expect(actor.idle.peek()).toBe(true)
               await actor.settle()
               expect(run).toHaveBeenCalledOnce()
               expect(apply).toHaveBeenCalledTimes(
@@ -727,19 +723,13 @@ describe('modelingMachine.test.ts', () => {
           machineManager: {},
         } as any
         const actor = createModelingSession(context).start()
-        actor.send({
-          type: 'Set selection',
-          data: {
-            selectionType: 'mirrorCodeMirrorSelections',
-            selection: context.selectionRanges,
-          },
+        actor.select({
+          selectionType: 'mirrorCodeMirrorSelections',
+          selection: context.selectionRanges,
         })
-        actor.send({
-          type: 'Set selection',
-          data: {
-            selectionType: 'defaultPlaneSelection',
-            selection: { name: 'XY', id: 'xy-plane-id' },
-          },
+        actor.select({
+          selectionType: 'defaultPlaneSelection',
+          selection: { name: 'XY', id: 'xy-plane-id' },
         })
 
         expect(actor.selection.peek()).toEqual({
@@ -761,16 +751,13 @@ describe('modelingMachine.test.ts', () => {
         expect(revealCodeSelection).not.toHaveBeenCalled()
         sendSceneCommand.mockClear()
 
-        actor.send({
-          type: 'Set selection',
-          data: {
-            selectionType: 'singleCodeCursor',
-            selection: {
-              entityRef: { type: 'solid3d', solid3d_id: 'body-id' },
-              codeRef: {
-                range: [0, body.length, 0],
-                pathToNode: [],
-              },
+        actor.select({
+          selectionType: 'singleCodeCursor',
+          selection: {
+            entityRef: { type: 'solid3d', solid3d_id: 'body-id' },
+            codeRef: {
+              range: [0, body.length, 0],
+              pathToNode: [],
             },
           },
         })
@@ -807,10 +794,7 @@ describe('modelingMachine.test.ts', () => {
           expect.objectContaining({ scrollIntoView: true })
         )
 
-        actor.send({
-          type: 'Set selection',
-          data: { selectionType: 'singleCodeCursor', selection: {} },
-        })
+        actor.select({ selectionType: 'singleCodeCursor', selection: {} })
         expect(dispatch).toHaveBeenLastCalledWith(
           expect.objectContaining({ scrollIntoView: false })
         )
@@ -856,11 +840,8 @@ sketch001 = sketch(on = YZ) {
 
         const actor = createModelingSession(context).start()
 
-        actor.send({ type: 'Enter sketch' })
-        actor.send({
-          type: 'Select sketch solve plane',
-          data: 'test-plane-id',
-        })
+        actor.enterSketch()
+        actor.choosePlane('test-plane-id')
 
         await waitForCondition(() => toastErrorSpy.mock.calls.length > 0)
         await waitForCondition(() => actor.pickingPlane.peek())
@@ -966,14 +947,11 @@ sketch001 = sketch(on = YZ) {
         }
 
         const actor = createModelingSession(context, machine).start()
-        actor.send({
-          type: 'Set selection',
-          data: {
-            selectionType: 'mirrorCodeMirrorSelections',
-            selection: context.selectionRanges,
-          },
+        actor.select({
+          selectionType: 'mirrorCodeMirrorSelections',
+          selection: context.selectionRanges,
         })
-        actor.send({ type: 'Enter sketch' })
+        actor.enterSketch()
 
         await waitForCondition(() => actorStarted)
 
@@ -1048,12 +1026,12 @@ sketch001 = sketch(on = YZ) {
           logic
         ).start()
         function enter() {
-          actor.send({ type: 'Enter sketch', data: { forceNewSketch: true } })
-          actor.send({ type: 'Select sketch solve plane', data: 'plane' })
+          actor.enterSketch({ forceNewSketch: true })
+          actor.choosePlane('plane')
         }
         try {
           enter()
-          actor.send({ type: 'Cancel' })
+          actor.cancel()
           enter()
           expect(requests[0].aborted).toBe(true)
           first.resolve({
@@ -1083,14 +1061,11 @@ sketch001 = sketch(on = YZ) {
 
         const actor = createModelingSession(context as any).start()
 
-        actor.send({
-          type: 'Enter sketch',
-          data: { forceNewSketch: true },
-        })
+        actor.enterSketch({ forceNewSketch: true })
 
         await waitForCondition(() => actor.pickingPlane.peek())
 
-        actor.send({ type: 'Cancel' })
+        actor.cancel()
 
         await waitForCondition(() => {
           return actor.phase.peek() === 'showingPlanes'
@@ -1111,14 +1086,11 @@ sketch001 = sketch(on = YZ) {
 
         const actor = createModelingSession(context as any).start()
 
-        actor.send({
-          type: 'Enter sketch',
-          data: { forceNewSketch: true },
-        })
+        actor.enterSketch({ forceNewSketch: true })
 
         await waitForCondition(() => actor.pickingPlane.peek())
 
-        actor.send({ type: 'Cancel' })
+        actor.cancel()
 
         await waitForCondition(() => {
           return actor.phase.peek() === 'idle'
@@ -1185,11 +1157,8 @@ sketch001 = sketch(on = YZ) {
         context.isSceneCurrent = () => current
         const actor = createModelingSession(context, machine).start()
         try {
-          actor.send({ type: 'Enter sketch' })
-          actor.send({
-            type: 'Select sketch solve plane',
-            data: 'test-plane-id',
-          })
+          actor.enterSketch()
+          actor.choosePlane('test-plane-id')
           await actor.until((phase) => phase === 'sketching')
           current = !retired
           const controls = kclManager.sceneInfra.camControls
@@ -1201,7 +1170,7 @@ sketch001 = sketch(on = YZ) {
           )
           const execute = vi.spyOn(kclManager, 'executeCode')
           toastErrorSpy.mockClear()
-          actor.send({ type: 'Exit sketch' })
+          void actor.exitSketch()
           await actor.until(
             () =>
               actor.idle.peek() ||
@@ -1271,11 +1240,8 @@ sketch001 = sketch(on = YZ) {
 
       const actor = createModelingSession(context, machine).start()
 
-      actor.send({ type: 'Enter sketch' })
-      actor.send({
-        type: 'Select sketch solve plane',
-        data: 'test-plane-id',
-      })
+      actor.enterSketch()
+      actor.choosePlane('test-plane-id')
 
       await waitForCondition(() => {
         return actor.phase.peek() === 'sketching'

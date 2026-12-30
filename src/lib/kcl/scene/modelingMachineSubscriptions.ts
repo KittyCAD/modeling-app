@@ -3,7 +3,7 @@ import type { ModelingResults } from '@src/lib/kcl/execution/results'
 import type { ModelingSource } from '@src/lib/kcl/modeling/source'
 import type { ModelingSession } from '@src/lib/kcl/modeling/sessionController'
 import type { ModelingMachineInput } from '@src/machines/modelingSharedTypes'
-import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/interactionSession'
+import type { SceneInput } from '@src/lib/kcl/modeling/interaction'
 import type { Subscription } from '@src/lib/engineConnection/utils'
 import { defaultSourceRange } from '@src/lang/sourceRange'
 import type { SourceRange } from '@src/lang/wasm'
@@ -39,7 +39,7 @@ export function bindEngineConnectionSubscriptions({
         source: Pick<ModelingSource, 'highlightRange' | 'setHighlightRange'>
       }
   }
-  send: (event: ModelingMachineEvent) => void
+  send: (event: SceneInput) => void
   pickingPlane: ModelingSession['pickingPlane']
   sketching: ModelingSession['sketching']
   visibility: ModelingSession['visibility']

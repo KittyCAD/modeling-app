@@ -1,13 +1,13 @@
 import { getPrimitiveEdgeSelections } from '@src/lang/modifyAst/edges'
 import { removeEnginePrimitiveSelectionFromSelections } from '@src/lib/selections'
 import { selectionV2Equals } from '@src/lang/queryAst'
-import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/interactionSession'
+import type { ModelingCommand } from '@src/lib/kcl/modeling/commands'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 
 /** A new Fillet or Chamfer consumes only the edges it used. Keep any
  * selection the user made while the command was running. */
 export function selectionAfterCut(
-  event: ModelingMachineEvent,
+  event: ModelingCommand,
   before: Selections,
   current: Selections
 ) {

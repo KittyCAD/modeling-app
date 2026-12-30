@@ -1,4 +1,4 @@
-import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/interactionSession'
+import type { SceneInput } from '@src/lib/kcl/modeling/interaction'
 import type {
   OnClickCallbackArgs,
   SceneInfra,
@@ -54,7 +54,7 @@ export async function activateSceneEntityAtPoint(
     engineCommandManager: ConnectionManager
     commandBarActor: CommandBarActorType
     wasmInstance: ModuleType
-    send: (event: ModelingMachineEvent) => void
+    send: (event: SceneInput) => void
     acceptsInput: () => boolean
   }
 ) {

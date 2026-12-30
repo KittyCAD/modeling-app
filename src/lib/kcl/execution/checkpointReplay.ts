@@ -102,11 +102,11 @@ export function bindSketchReplay(
         if (!current() || data === undefined) return
         if (id === null) sketchExecuted(data !== 'exit')
         if (data === 'exit') {
-          controller.send({ type: 'Exit sketch' })
+          void controller.exitSketch()
           return
         }
         document.checkpointId = data.checkpointId
-        controller.send({ type: 'update sketch outcome', data })
+        controller.sketch.peek()?.send({ type: 'update sketch outcome', data })
       })
       .catch(reportRejection)
   })

@@ -3,7 +3,7 @@ import type {
   ModelingMachineInput,
   Selections,
 } from '@src/machines/modelingSharedTypes'
-import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/interactionSession'
+import type { SceneInput } from '@src/lib/kcl/modeling/interaction'
 import { contract, Facet, slot } from 'plankton'
 import type { ComponentType, Dispatch, SetStateAction } from 'react'
 import { twMerge } from 'tailwind-merge'
@@ -27,7 +27,7 @@ export type EngineSceneExtensionContext = {
   sketching: boolean
   showNonVisualConstraints: boolean
   toolbar: SceneProps
-  modelingSend: (event: ModelingMachineEvent) => void
+  modelingSend: (event: SceneInput) => void
   sketchSolveDimming: number
   setSketchSolveDimming: Dispatch<SetStateAction<number>>
 }

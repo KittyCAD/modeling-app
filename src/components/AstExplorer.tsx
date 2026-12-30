@@ -1,4 +1,4 @@
-import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/interactionSession'
+import type { SceneInput } from '@src/lib/kcl/modeling/interaction'
 import { use, useEffect, useRef, useState } from 'react'
 
 import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
@@ -30,7 +30,7 @@ export function AstExplorer({
       source: Pick<ModelingSource, 'setHighlightRange'>
     }
   range: SourceRange
-  send: (event: ModelingMachineEvent) => void
+  send: (event: SceneInput) => void
   allowSceneActions?: boolean
 }) {
   const wasmInstance = use(model.wasmInstancePromise)

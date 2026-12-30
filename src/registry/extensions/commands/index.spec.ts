@@ -412,17 +412,27 @@ describe('commands extension', () => {
     )
   })
 
-  it('runs toolbar commands against the resolved executing editor', async () => {
+  function activeSketch(activeTool: 'lineTool' | null = null) {
     const sentEvents: unknown[] = []
-    const kclManager = {
+    const exitSketch = vi.fn(async () => {})
+    const sketch = signal({
+      send: (event: unknown) => {
+        sentEvents.push(event)
+      },
+    })
+    const editor = {
       controller: {
         sketching: signal(true),
-        activeTool: signal(null),
-        send: (event: unknown) => {
-          sentEvents.push(event)
-        },
+        activeTool: signal(activeTool),
+        sketch,
+        exitSketch,
       },
     } as unknown as ToolbarTarget
+    return { editor, sentEvents, exitSketch }
+  }
+
+  it('runs toolbar commands against the resolved executing editor', async () => {
+    const { editor: kclManager, sentEvents } = activeSketch()
 
     const command = createToolbarCommands(() => kclManager).find(
       (candidate) => candidate.id === TOOLBAR_COMMAND_IDS.sketchSolve.line
@@ -435,16 +445,7 @@ describe('commands extension', () => {
   })
 
   it('runs the hovered sketch tool picker command', async () => {
-    const sentEvents: unknown[] = []
-    const kclManager = {
-      controller: {
-        sketching: signal(true),
-        activeTool: signal(null),
-        send: (event: unknown) => {
-          sentEvents.push(event)
-        },
-      },
-    } as unknown as ToolbarTarget
+    const { editor: kclManager, sentEvents } = activeSketch()
 
     const command = createToolbarCommands(() => kclManager).find(
       (candidate) => candidate.id === TOOLBAR_COMMAND_IDS.sketchSolve.toolPicker
@@ -455,16 +456,7 @@ describe('commands extension', () => {
   })
 
   it('does not run experimental toolbar commands without the user feature flag', async () => {
-    const sentEvents: unknown[] = []
-    const kclManager = {
-      controller: {
-        sketching: signal(true),
-        activeTool: signal(null),
-        send: (event: unknown) => {
-          sentEvents.push(event)
-        },
-      },
-    } as unknown as ToolbarTarget
+    const { editor: kclManager, sentEvents } = activeSketch()
 
     const command = createToolbarCommands(() => kclManager).find(
       (candidate) => candidate.id === TOOLBAR_COMMAND_IDS.sketchSolve.spline
@@ -476,16 +468,7 @@ describe('commands extension', () => {
   })
 
   it('runs experimental toolbar commands with the user feature flag', async () => {
-    const sentEvents: unknown[] = []
-    const kclManager = {
-      controller: {
-        sketching: signal(true),
-        activeTool: signal(null),
-        send: (event: unknown) => {
-          sentEvents.push(event)
-        },
-      },
-    } as unknown as ToolbarTarget
+    const { editor: kclManager, sentEvents } = activeSketch()
     const userFeatures = {
       has: vi.fn(() => true),
     } satisfies UserFeaturesService
@@ -505,35 +488,17 @@ describe('commands extension', () => {
   })
 
   it('exits sketch solve mode while a sketch solve tool is equipped', async () => {
-    const sentEvents: unknown[] = []
-    const kclManager = {
-      controller: {
-        sketching: signal(true),
-        activeTool: signal('lineTool'),
-        send: (event: unknown) => {
-          sentEvents.push(event)
-        },
-      },
-    } as unknown as ToolbarTarget
+    const { editor: kclManager, exitSketch } = activeSketch('lineTool')
 
     const command = createToolbarCommands(() => kclManager).find(
       (candidate) => candidate.id === TOOLBAR_COMMAND_IDS.sketchSolve.exit
     )
 
     expect(await runCommand(command!, {})).toBe(true)
-    expect(sentEvents).toEqual([{ type: 'Exit sketch' }])
+    expect(exitSketch).toHaveBeenCalledOnce()
   })
   it('runs toolbar commands selected by keymaps against the resolved editor', async () => {
-    const sentEvents: unknown[] = []
-    const kclManager = {
-      controller: {
-        sketching: signal(true),
-        activeTool: signal(null),
-        send: (event: unknown) => {
-          sentEvents.push(event)
-        },
-      },
-    } as unknown as ToolbarTarget
+    const { editor: kclManager, sentEvents } = activeSketch()
     const command = createToolbarCommands(() => kclManager).find(
       (candidate) => candidate.id === TOOLBAR_COMMAND_IDS.sketchSolve.line
     )
@@ -617,10 +582,10 @@ describe('commands extension', () => {
     const wasm = new Promise<ModuleType>((resolve) => {
       finish = resolve
     })
-    const sendModelingEvent = vi.fn()
+    const enterSketch = vi.fn()
     const editor = {
       path: '/project/first.kcl',
-      controller: { send: sendModelingEvent },
+      controller: { enterSketch },
       wasmInstancePromise: wasm,
     } as unknown as ToolbarTarget
     const command = createToolbarCommands(() => editor).find(
@@ -630,6 +595,6 @@ describe('commands extension', () => {
     editor.path = '/project/second.kcl'
     finish({} as ModuleType)
     await pending
-    expect(sendModelingEvent).not.toHaveBeenCalled()
+    expect(enterSketch).not.toHaveBeenCalled()
   })
 })

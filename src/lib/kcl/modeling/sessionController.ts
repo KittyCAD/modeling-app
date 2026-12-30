@@ -1,4 +1,6 @@
-import { modelingCommands } from '@src/lib/kcl/modeling/commands'
+import type { ArtifactId } from '@src/lang/wasm'
+import { selectionAfterCut } from '@src/lib/kcl/machine/selectionAfterCut'
+import type { ModelingCommand } from '@src/lib/kcl/modeling/commands'
 import { isLegacySketchSelected, resolveToCodeRef } from '@src/lang/queryAst'
 import { getSketchBlockForArtifact } from '@src/lang/std/artifactGraph'
 import { PROJECT_ENTRYPOINT } from '@src/lib/constants'
@@ -25,10 +27,7 @@ import type {
 } from '@src/machines/modelingSharedTypes'
 import { isSketchBlockSelected } from '@src/machines/sketchSolve/sketchSolveImpl'
 import { createInteractionSession } from '@src/lib/kcl/modeling/interactionSession'
-import type {
-  SessionActions,
-  ModelingMachineEvent,
-} from '@src/lib/kcl/modeling/interactionSession'
+import type { SessionActions } from '@src/lib/kcl/modeling/interactionSession'
 import { reportRejection } from '@src/lib/trap'
 import {
   exportModel,
@@ -103,16 +102,16 @@ export function createModelingSession(
   }
 
   const { geometry: model, rustContext, wasmInstance } = input
-  return createInteractionSession(
+  const interaction = createInteractionSession(
     {
       controls: services.controls,
       hasGeometry: () => model.artifactGraph.size > 0,
-      select: (selectionRanges, event) =>
+      select: (selectionRanges, setSelections) =>
         changeSelection({
           selectionRanges,
           engineCommandManager: input.engineCommandManager,
           selectionEditor: input.selectionEditor,
-          event,
+          setSelections,
         }),
       sketchTarget(selection) {
         if (isSketchBlockSelected(selection, model.artifactGraph))
@@ -126,19 +125,19 @@ export function createModelingSession(
           ? 'legacy'
           : 'new'
       },
-      editSketch: (selection, event, signal) =>
+      editSketch: (selection, id, signal) =>
         services.editSketch({
           input: existingSketchRequest(
             input,
             model.artifactGraph,
             selection,
-            event
+            id
           ),
           signal,
         }),
-      beginSketch: (selection, event, signal) =>
+      beginSketch: (selection, id, signal) =>
         services.beginSketch({
-          input: newSketchRequest(input, selection, event),
+          input: newSketchRequest(input, selection, id),
           signal,
         }),
       openSketch: (result, finished) =>
@@ -153,47 +152,103 @@ export function createModelingSession(
         ),
       exitSketch: (newSketchSource) =>
         exitSketch({ input: { context: input }, newSketchSource }),
-      commands: modelingCommands({
-        canExport: () =>
-          !input.results.hasErrors() && input.results.ast.body.length > 0,
-        isCommandOpen: () => input.isCommandOpen?.() ?? false,
-        isCodemod: isLegacyCodemod,
-        applyCodemod: (event) =>
-          applyLegacyCodemod({
-            input: { event, kclManager: model, rustContext, wasmInstance },
-          }),
-        exportModel: (event, signal) =>
-          services.exportModel(exportRequest(input, event), signal),
-        makeModel: (data, signal) =>
-          makeModel({
-            signal,
-            current: captureOutput(),
-            input: {
-              ...data,
-              rustContext,
-              machineManager: input.machineManager,
-            },
-          }),
-        hideGeometry: (objects) =>
-          hideGeometry({
-            input: {
-              data: { objects },
-              kclManager: model,
-              rustContext,
-              wasmInstance,
-            },
-          }),
-        deleteSelection: (selectionRanges) =>
-          deleteSelection({
-            input: {
-              selectionRanges,
-              systemDeps: { kclManager: model, rustContext },
-            },
-          }),
-      }),
     },
     reportError
   )
+
+  function canRun(type: string) {
+    if (!interaction.idle.peek()) return false
+    switch (type) {
+      case 'Make':
+      case 'Export':
+        return !input.results.hasErrors() && input.results.ast.body.length > 0
+      case 'Delete selection':
+        return (
+          !input.isCommandOpen?.() &&
+          interaction.selection.peek().graphSelections.length > 0
+        )
+      default:
+        return (
+          type === 'Enter sketch' || type === 'Hide' || isLegacyCodemod(type)
+        )
+    }
+  }
+
+  // Dialog submissions carry the command name and its arguments together.
+  // Capture the selection before starting work. A later pick belongs to
+  // the next command, even if this one is still editing the source.
+  async function runCommand(command: ModelingCommand) {
+    if (!canRun(command.type)) return
+    const selectionRanges = interaction.selection.peek()
+
+    if (command.type === 'Enter sketch')
+      return interaction.enterSketch(command.data)
+    if (command.type === 'Export')
+      return interaction.perform('output', (signal) =>
+        services.exportModel(exportRequest(input, command), signal)
+      )
+    if (command.type === 'Make')
+      return interaction.perform('output', (signal) =>
+        makeModel({
+          signal,
+          current: captureOutput(),
+          input: {
+            ...command.data,
+            rustContext,
+            machineManager: input.machineManager,
+          },
+        })
+      )
+    if (command.type === 'Hide')
+      return interaction.perform('editing', () =>
+        hideGeometry({
+          input: {
+            data: command.data,
+            kclManager: model,
+            rustContext,
+            wasmInstance,
+          },
+        })
+      )
+    if (command.type === 'Delete selection')
+      return interaction.perform('editing', () =>
+        deleteSelection({
+          input: {
+            selectionRanges,
+            systemDeps: { kclManager: model, rustContext },
+          },
+        })
+      )
+
+    return interaction.perform('editing', async (signal) => {
+      await applyLegacyCodemod({
+        input: {
+          event: command,
+          kclManager: model,
+          rustContext,
+          wasmInstance,
+        },
+      })
+      if (signal.aborted) return
+      const current = interaction.selection.peek()
+      const next = selectionAfterCut(command, selectionRanges, current)
+      if (next !== current)
+        interaction.select({
+          selectionType: 'mirrorCodeMirrorSelections',
+          selection: next,
+        })
+    })
+  }
+  const session = {
+    ...interaction,
+    canRun,
+    runCommand,
+    start() {
+      interaction.start()
+      return session
+    },
+  }
+  return session
 }
 export type ModelingSession = ReturnType<typeof createModelingSession>
 
@@ -204,7 +259,7 @@ function exportRequest(
   > & {
     results: Pick<ModelingMachineInput['results'], 'path' | 'currentFileName'>
   },
-  event: Extract<ModelingMachineEvent, { type: 'Export' }>
+  event: Extract<ModelingCommand, { type: 'Export' }>
 ) {
   const project = context.projectRef?.current
   const currentFileName = context.results.currentFileName ?? ''
@@ -252,13 +307,13 @@ type SketchResources = Pick<
 function newSketchRequest(
   context: SketchResources & Pick<ModelingMachineInput, 'wasmInstance'>,
   selectionRanges: Selections,
-  event: Extract<ModelingMachineEvent, { type: 'Select sketch solve plane' }>
+  plane: ArtifactId
 ) {
   const graphFaceSelection = selectionRanges.graphSelections.find(
     (candidate) =>
-      candidate.engineEntityId === event.data ||
+      candidate.engineEntityId === plane ||
       (candidate.entityRef?.type === 'face' &&
-        candidate.entityRef.face_id === event.data)
+        candidate.entityRef.face_id === plane)
   )
   const graphFaceTopology = graphFaceSelection
     ? getEngineTopologyFallbackNormalized(graphFaceSelection)
@@ -279,12 +334,12 @@ function newSketchRequest(
     primitiveFaceReference = selectionRanges.otherSelections.find(
       (selection): selection is EnginePrimitiveSelection =>
         isEnginePrimitiveSelection(selection) &&
-        selection.entityId === event.data &&
+        selection.entityId === plane &&
         selection.primitiveType === 'face'
     )
   }
   return {
-    artifactOrPlaneId: event.data,
+    artifactOrPlaneId: plane,
     primitiveFaceSelection: primitiveFaceReference,
     kclManager: context.sketchModel,
     rustContext: context.rustContext,
@@ -297,36 +352,24 @@ function existingSketchRequest(
   context: SketchResources,
   graph: ModelingMachineInput['geometry']['artifactGraph'],
   selectionRanges: Selections,
-  event: Extract<
-    ModelingMachineEvent,
-    { type: 'Enter sketch' | 'Edit sketch solve' }
-  >
+  id: ArtifactId | undefined
 ) {
-  if (event.type === 'Edit sketch solve') {
-    return {
-      artifactId: event.data.artifactId,
-      kclManager: context.sketchModel,
-      rustContext: context.rustContext,
-      engineCommandManager: context.engineCommandManager,
-      projectRef: context.projectRef,
-    }
+  // The feature tree identifies a sketch directly. The toolbar starts from
+  // a selected entity, which may belong to a sketch that cannot be edited.
+  let artifactId = id
+  if (artifactId === undefined) {
+    const first = selectionRanges.graphSelections[0]
+    if (!first) return
+    const resolved = resolveToCodeRef(first, graph)
+    const block = getSketchBlockForArtifact(resolved?.artifact, graph)
+    if (!block?.id || block.visualEditingDisabled) return
+    artifactId = block.id
   }
-  if (event.type === 'Enter sketch') {
-    // Get artifact ID from selection
-    const firstResolved = selectionRanges.graphSelections[0]
-      ? resolveToCodeRef(selectionRanges.graphSelections[0], graph)
-      : null
-    const artifact = firstResolved?.artifact
-    const sketchBlock = getSketchBlockForArtifact(artifact, graph)
-    if (sketchBlock?.id && !sketchBlock.visualEditingDisabled) {
-      return {
-        artifactId: sketchBlock.id,
-        kclManager: context.sketchModel,
-        rustContext: context.rustContext,
-        engineCommandManager: context.engineCommandManager,
-        projectRef: context.projectRef,
-      }
-    }
+  return {
+    artifactId,
+    kclManager: context.sketchModel,
+    rustContext: context.rustContext,
+    engineCommandManager: context.engineCommandManager,
+    projectRef: context.projectRef,
   }
-  return undefined
 }

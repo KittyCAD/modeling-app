@@ -7,14 +7,14 @@ import {
 } from '@preact/signals-core'
 import type { Subscription } from '@src/lib/engineConnection/utils'
 import type { ModelingResults } from '@src/lib/kcl/execution/results'
-import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/interactionSession'
+import type { SceneInput } from '@src/lib/kcl/modeling/interaction'
 import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
 import type {
   ActiveSelectionItem,
   SelectionSource,
 } from '@src/lib/kcl/modeling/selection'
 import type { ModelingSession } from '@src/lib/kcl/modeling/sessionController'
-import type { SceneInput } from '@src/lib/kcl/scene/controls'
+import type { SceneInput as SceneControls } from '@src/lib/kcl/scene/controls'
 import type { MachineSceneResource } from '@src/lib/kcl/scene/open'
 import { sendQueryEntityTypeWithPointFromSceneClick } from '@src/lib/kcl/scene/picking'
 import type { PickingArgument } from '@src/lib/kcl/scene/selection'
@@ -71,11 +71,20 @@ export function bindMachinePicking({
 }: {
   scene: MachineSceneResource
   model: Pick<InteractionInputs, 'engineCommandManager'> &
-    Pick<SceneInput, 'selectionFilter'> &
+    Pick<SceneControls, 'selectionFilter'> &
     Pick<ModelingResults, 'artifactGraph' | 'ast'>
   actor: Pick<
     ModelingSession,
-    'selection' | 'idle' | 'sketching' | 'sketch' | 'send'
+    | 'selection'
+    | 'idle'
+    | 'sketching'
+    | 'centerOnSelection'
+    | 'sketch'
+    | 'select'
+    | 'togglePlane'
+    | 'editSketch'
+    | 'choosePlane'
+    | 'enterSketch'
   >
   dialogOpen: ReadonlySignal<boolean>
   readOnly: ReadonlySignal<boolean>
@@ -86,12 +95,9 @@ export function bindMachinePicking({
   const argument = signal<PickingArgument | undefined>(undefined)
   const clear = () => {
     if (!isInputBlocked())
-      actor.send({
-        type: 'Set selection',
-        data: {
-          selectionType: 'completeSelection',
-          selection: { graphSelections: [], otherSelections: [] },
-        },
+      actor.select({
+        selectionType: 'completeSelection',
+        selection: { graphSelections: [], otherSelections: [] },
       })
   }
   const picking = scene.machineInput.handoffPicking({
@@ -115,7 +121,7 @@ export function bindMachinePicking({
   const stopFocus = attachSceneKeyboardFocus(
     scene.sceneInfra.renderer.domElement
   )
-  const send = (event: ModelingMachineEvent) => {
+  const send = (event: SceneInput) => {
     if (isInputBlocked()) return
     if (preview?.peek() && event.type !== 'Set selection') return
     if (
@@ -128,7 +134,22 @@ export function bindMachinePicking({
       ].includes(event.type)
     )
       return
-    actor.send(event)
+    switch (event.type) {
+      case 'Center camera on selection':
+        return actor.centerOnSelection()
+      case 'toggle non-visual constraints':
+        return actor.sketch.peek()?.send(event)
+      case 'Set selection':
+        return actor.select(event.data)
+      case 'Enter sketch':
+        return actor.enterSketch(event.data)
+      case 'Select sketch solve plane':
+        return actor.choosePlane(event.data)
+      case 'Edit sketch solve':
+        return actor.editSketch(event.data.artifactId)
+      case 'Toggle default plane visibility':
+        return actor.togglePlane(event.planeId, event.planeKey)
+    }
   }
   const stopSelection = effect(() => {
     const selection = actor.selection.value
@@ -236,10 +257,7 @@ export function bindMachinePicking({
         return
       }
       pointQueryRevision++
-      actor.send({
-        type: 'Set selection',
-        data: { selectionType: 'completeSelection', selection },
-      })
+      actor.select({ selectionType: 'completeSelection', selection })
     },
     send,
     sketch,

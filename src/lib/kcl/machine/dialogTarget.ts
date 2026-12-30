@@ -9,16 +9,16 @@ import type { ModelingSession } from '@src/lib/kcl/modeling/sessionController'
 /** Only the shared command bar needs an external store. Keep its identity
  * stable for the lifetime of the view and refresh arguments on selection. */
 export function modelingDialogTarget(
-  session: Pick<ModelingSession, 'selection' | 'send' | 'can'>,
+  session: Pick<ModelingSession, 'selection' | 'runCommand' | 'canRun'>,
   inputs: Omit<ModelingDialogContext, 'selectionRanges'>
 ): CommandTarget<ModelingCommands> {
   const argumentsStore = computed(() => ({
     context: { ...inputs, selectionRanges: session.selection.value },
-    can: session.can,
+    can: ({ type }: { type: string }) => session.canRun(type),
   }))
   return {
     getSnapshot: () => argumentsStore.peek(),
-    send: session.send,
+    send: (command) => void session.runCommand(command),
     subscribe(observer) {
       const unsubscribe = argumentsStore.subscribe((value) => {
         if (typeof observer === 'function') observer(value)

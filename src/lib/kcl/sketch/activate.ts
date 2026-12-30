@@ -27,7 +27,14 @@ export function bindSketchActivation({
   commands: ReadonlySignal<readonly Command[]>
   actor: Pick<
     ModelingSession,
-    'send' | 'until' | 'sketching' | 'sketch' | 'pickingPlane' | 'activeTool'
+    | 'cancel'
+    | 'enterSketch'
+    | 'editSketch'
+    | 'until'
+    | 'sketching'
+    | 'sketch'
+    | 'pickingPlane'
+    | 'activeTool'
   >
   results: Pick<ModelingResults, 'ast' | 'artifactGraph'>
   wasm: ModuleType
@@ -73,7 +80,7 @@ export function bindSketchActivation({
   async function enterSketch(name: string) {
     const sketch = findSketch(name)
     if (sketch instanceof Error) return sketch
-    actor.send({ type: 'Edit sketch solve', data: { artifactId: sketch.id } })
+    actor.editSketch(sketch.id)
     try {
       await actor.until(
         (phase) => phase !== 'animating to existing sketch solve'
@@ -102,7 +109,7 @@ export function bindSketchActivation({
       return new Error('This sketch is no longer editable.')
 
     if (actor.pickingPlane.peek() && tool === 'cancel') {
-      actor.send({ type: 'Cancel' })
+      actor.cancel()
       return
     }
     const editing = actor.sketching.peek()
@@ -110,7 +117,7 @@ export function bindSketchActivation({
       const disabled = sketchDisabledReason()
       if (disabled) return new Error(disabled)
       if (tool === 'start' && !name) {
-        actor.send({ type: 'Enter sketch', data: { forceNewSketch: true } })
+        actor.enterSketch({ forceNewSketch: true })
         return
       }
     } else if (name) {
@@ -122,9 +129,8 @@ export function bindSketchActivation({
     if (tool === 'edit') return editing ? undefined : enterSketch(name)
     if (tool === 'cancel' || tool === 'toolPicker') {
       if (!editing) return new Error('Open a sketch first.')
-      actor.send(
-        tool === 'cancel' ? { type: 'Cancel' } : { type: 'pick hovered tool' }
-      )
+      if (tool === 'cancel') actor.cancel()
+      else actor.sketch.peek()?.send({ type: 'pick hovered tool' })
       return
     }
     const request = resolve(tool)

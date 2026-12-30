@@ -75,16 +75,13 @@ export function machinePresentation(
         results.artifactGraph,
         results.artifactIndex
       )
-      actor.send({
-        type: 'Set selection',
-        data: {
-          selectionType: 'mirrorCodeMirrorSelections',
-          selection: {
-            graphSelections,
-            otherSelections: owner.isShiftDown
-              ? actor.selection.peek().otherSelections
-              : [],
-          },
+      actor.select({
+        selectionType: 'mirrorCodeMirrorSelections',
+        selection: {
+          graphSelections,
+          otherSelections: owner.isShiftDown
+            ? actor.selection.peek().otherSelections
+            : [],
         },
       })
     },

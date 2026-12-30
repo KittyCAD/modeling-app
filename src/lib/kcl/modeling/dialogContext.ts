@@ -3,7 +3,7 @@ import type {
   Store,
   Selections,
 } from '@src/machines/modelingSharedTypes'
-import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/interactionSession'
+import type { ModelingCommand } from '@src/lib/kcl/modeling/commands'
 
 /** Dialog arguments read the selected geometry and the document they will edit. */
 export type ModelingDialogContext = Pick<
@@ -14,6 +14,6 @@ export type ModelingCommands = {
   id: string
   transition: (
     state: never,
-    event: ModelingMachineEvent
+    event: ModelingCommand
   ) => { context: ModelingDialogContext; can(event: { type: string }): boolean }
 }

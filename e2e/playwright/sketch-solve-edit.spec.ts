@@ -1214,8 +1214,10 @@ dragSketch = sketch(on = XY) {
 
         const controller = kclManager.controller
         if (!controller) throw new Error('No active controller')
-        const originalSendModelingEvent = controller.send.bind(controller)
-        controller.send = ((...args: Parameters<typeof controller.send>) => {
+        const sketch = controller.sketch.peek()
+        if (!sketch) throw new Error('No active sketch')
+        const originalSend = sketch.send.bind(sketch)
+        sketch.send = ((...args: Parameters<typeof sketch.send>) => {
           const [event] = args
           if (event.type === 'update sketch outcome') {
             directEditorOutcomes.push({
@@ -1226,8 +1228,8 @@ dragSketch = sketch(on = XY) {
             })
           }
 
-          return originalSendModelingEvent(...args)
-        }) satisfies typeof controller.send
+          return originalSend(...args)
+        }) satisfies typeof sketch.send
 
         const originalUpdateCodeEditor =
           kclManager.source.updateCodeEditor.bind(kclManager.source)

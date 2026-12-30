@@ -1,5 +1,5 @@
 import type { ModelingServices } from '@src/lib/kcl/modeling/sessionController'
-import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/interactionSession'
+import type { SceneInput } from '@src/lib/kcl/modeling/interaction'
 import { createModelingSession } from '@src/lib/kcl/modeling/sessionController'
 import { expect, it, vi } from 'vitest'
 vi.mock('@src/lib/boot', () => ({
@@ -28,11 +28,7 @@ it('isolates plane changes from sibling views and selection subscribers', async 
     const selectionChanged = vi.fn()
     const stop = first.selection.subscribe(selectionChanged)
     selectionChanged.mockClear()
-    first.send({
-      type: 'Toggle default plane visibility',
-      planeKey: 'xy',
-      planeId: 'first',
-    })
+    first.togglePlane('first', 'xy')
     expect(first.visibility.peek().xy).toBe(true)
     expect(second.visibility.peek().xy).toBe(false)
     expect(selectionChanged).not.toHaveBeenCalled()
@@ -52,12 +48,12 @@ it('keeps selection local and ignores editor input after the session stops', asy
         selectionType: 'mirrorCodeMirrorSelections',
         selection: { graphSelections: [], otherSelections: ['x-axis'] },
       },
-    } satisfies ModelingMachineEvent
-    first.send(mirror)
+    } satisfies SceneInput
+    first.select(mirror.data)
     expect(first.selection.peek().otherSelections).toEqual(['x-axis'])
     expect(second.selection.peek().otherSelections).toEqual([])
     second.stop()
-    second.send(mirror)
+    second.select(mirror.data)
     expect(second.selection.peek().otherSelections).toEqual([])
   } finally {
     first.stop()

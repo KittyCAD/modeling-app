@@ -55,16 +55,13 @@ it.each([
         })
       }
       if (change === 'clear selection') {
-        view.owner.actor.send({
-          type: 'Set selection',
-          data: {
-            selectionType: 'enginePrimitiveSelection',
-            selection: {
-              type: 'enginePrimitive',
-              entityId: 'native-edge',
-              primitiveIndex: 0,
-              primitiveType: 'edge',
-            },
+        view.owner.actor.select({
+          selectionType: 'enginePrimitiveSelection',
+          selection: {
+            type: 'enginePrimitive',
+            entityId: 'native-edge',
+            primitiveIndex: 0,
+            primitiveType: 'edge',
           },
         })
         expect(view.view.context.selection.items.peek()).toHaveLength(1)

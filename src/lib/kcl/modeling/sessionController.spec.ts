@@ -47,10 +47,9 @@ function setup() {
 
 it('finishes publishing each phase before handling a command from a subscriber', async () => {
   const { session } = setup()
-  session.send({ type: 'Artifact graph emptied' })
+  session.geometryChanged(false)
   session.phase.subscribe((phase) => {
-    if (phase === 'showingPlanes')
-      session.send({ type: 'Artifact graph populated' })
+    if (phase === 'showingPlanes') session.geometryChanged(true)
   })
   const seen: string[] = []
   session.phase.subscribe((phase) => seen.push(phase))
@@ -62,11 +61,11 @@ it('finishes publishing each phase before handling a command from a subscriber',
 })
 it('discards queued and late input and releases pending waits when setup is cancelled', async () => {
   const { session, setPlanes } = setup()
-  session.send({ type: 'Artifact graph emptied' })
+  session.geometryChanged(false)
   const closed = session.until((phase) => phase === 'sketching')
   session.stop()
   session.start()
-  session.send({ type: 'Artifact graph populated' })
+  session.geometryChanged(true)
   session.stop()
   await closed
   expect(session.phase.peek()).toBe('stopped')

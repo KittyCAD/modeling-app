@@ -113,10 +113,7 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
     })
 
     const actor = createModelingSession(context).start()
-    actor.send({
-      type: 'Set selection',
-      data: selection,
-    })
+    actor.select(selection)
 
     const modelingSelections = actor.selection.peek()
     actor.stop()

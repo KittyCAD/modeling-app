@@ -116,12 +116,9 @@ function CommandBarSelectionInput({
   // Clear selection if needed
   useEffect(() => {
     if (arg.clearSelectionFirst) {
-      kclManager.controller?.send({
-        type: 'Set selection',
-        data: {
-          selectionType: 'singleCodeCursor',
-          selection: {},
-        },
+      kclManager.controller?.select({
+        selectionType: 'singleCodeCursor',
+        selection: {},
       })
     }
   }, [arg, kclManager])

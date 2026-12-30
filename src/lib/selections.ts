@@ -1,4 +1,4 @@
-import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/interactionSession'
+import type { SceneInput } from '@src/lib/kcl/modeling/interaction'
 import { sendQueryEntityTypeWithPointFromSceneClick } from '@src/lib/kcl/scene/picking'
 export { sendQueryEntityTypeWithPointFromSceneClick } from '@src/lib/kcl/scene/picking'
 import type { SelectionRange } from '@codemirror/state'
@@ -1730,7 +1730,7 @@ export async function getEventForQueryEntityTypeWithPoint(
     rustContext: RustContext
     wasmInstance: ModuleType
   }
-): Promise<ModelingMachineEvent | null> {
+): Promise<SceneInput | null> {
   // Engine may return reference under data (e.g. { type, data: { reference } }) or at top level (e.g. { type, reference })
   const data = getQueryEntityTypeWithPointEventData(engineEvent)
   const { ast, artifactGraph } = kclManager
@@ -2271,7 +2271,7 @@ export function processCodeMirrorRanges({
     wasmInstance: ModuleType
   }
 }): null | {
-  modelingEvent: ModelingMachineEvent
+  modelingEvent: SceneInput
   engineEvents: WebSocketRequest[]
 } {
   const isChange =

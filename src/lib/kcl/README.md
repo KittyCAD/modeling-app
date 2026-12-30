@@ -113,9 +113,10 @@ explains why a tool must check its proposed edit against the document and
 the model it used.
 
 Each [Modeling session](modeling/interactionSession.ts) owns one Area's
-selection and decides when the view can start another operation. A
-[command](modeling/commands.ts) owns the work it requests. Closing a view
-waits for that work to settle before releasing its native model.
+selection and decides when the view can start another operation. The
+[view’s commands](modeling/sessionController.ts) use the selection at the
+time of submission. Closing a view waits for that work to settle before
+releasing its native model.
 
 The [Sketch session](sketch/session.ts) lasts only while editing one sketch.
 Its tool and draft geometry belong to that sketch. Leaving Sketch keeps

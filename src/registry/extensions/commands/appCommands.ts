@@ -1,5 +1,5 @@
 import { deferOperation } from '@src/lib/commands/operation'
-import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/interactionSession'
+import type { ModelingController } from '@src/lib/kcl/modeling/interaction'
 import type { ProjectHistory } from '@src/lib/projectSession/next/history'
 import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
 import type { ModelingResults } from '@src/lib/kcl/execution/results'
@@ -54,13 +54,13 @@ export function createAppCommands(
   getProjectHistory: () => ProjectHistory | undefined = () => undefined,
   selectAllInCurrentSketch?: () => void
 ): readonly Command[] {
-  function sendModelingEvent(event: ModelingMachineEvent): true | Error {
+  function withView(apply: (view: ModelingController) => void): true | Error {
     const kclManager = getExecutingEditor()
     if (!kclManager?.controller) {
       return new Error('No active modeling context')
     }
 
-    kclManager.controller.send(event)
+    apply(kclManager.controller)
     return true
   }
 
@@ -103,12 +103,12 @@ export function createAppCommands(
     }
 
     if (state.sketching.value) {
-      kclManager.controller?.send({ type: 'delete selected' })
+      kclManager.controller?.sketch.peek()?.send({ type: 'delete selected' })
       return
     }
 
     if (state.selection.value.graphSelections.length > 0) {
-      kclManager.controller?.send({ type: 'Delete selection' })
+      return state.runCommand({ type: 'Delete selection' })
     }
   }
 
@@ -216,7 +216,7 @@ export function createAppCommands(
       hideFromSearch: false,
       scopes: FILE_COMMAND_SCOPES,
       operation: deferOperation(() =>
-        sendModelingEvent({ type: 'Center camera on selection' })
+        withView((view) => view.centerOnSelection())
       ),
     }),
     createAppCommand({

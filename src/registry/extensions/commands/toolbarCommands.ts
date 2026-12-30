@@ -1,5 +1,5 @@
 import { deferOperation } from '@src/lib/commands/operation'
-import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/interactionSession'
+import type { ModelingController } from '@src/lib/kcl/modeling/interaction'
 import type { SketchTool } from '@src/lib/kcl/sketch/workflow'
 import { builtInSketchTools } from '@src/lib/kcl/registry/sketchTools'
 import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
@@ -52,12 +52,7 @@ type SketchSolveActionCommand = {
   displayName: string
   description: string
   icon?: Command['icon']
-  event: Extract<
-    ModelingMachineEvent,
-    {
-      type: 'Dimension' | 'construction'
-    }
-  >['type']
+  event: 'Dimension' | 'construction'
 }
 
 const createToolbarCommand = ({
@@ -92,14 +87,14 @@ export function createToolbarCommands(
     )
   }
 
-  function sendModelingEvent(event: ModelingMachineEvent): true | Error {
+  function withView(apply: (view: ModelingController) => void): true | Error {
     const kclManager = getExecutingEditor()
 
     if (!kclManager?.controller) {
       return new Error('No active modeling context')
     }
 
-    kclManager.controller.send(event)
+    apply(kclManager.controller)
     return true
   }
 
@@ -133,10 +128,14 @@ export function createToolbarCommands(
       return
     }
 
-    return sendModelingEvent(
-      state.activeTool.value === tool
-        ? { type: 'unequip tool' }
-        : { type: 'equip tool', data: { tool } }
+    return withView((view) =>
+      view.sketch
+        .peek()
+        ?.send(
+          state.activeTool.value === tool
+            ? { type: 'unequip tool' }
+            : { type: 'equip tool', data: { tool } }
+        )
     )
   }
 
@@ -153,7 +152,9 @@ export function createToolbarCommands(
       description,
       icon,
       scopes: [MODE_SKETCH_SOLVE_COMMAND_SCOPE],
-      operation: deferOperation(() => sendModelingEvent({ type: event })),
+      operation: deferOperation(() =>
+        withView((view) => view.sketch.peek()?.send({ type: event }))
+      ),
     })
   }
 
@@ -189,32 +190,16 @@ export function createToolbarCommands(
     ) {
       return
     }
-    if (isSketchBlock) {
-      return sendModelingEvent({ type: 'Enter sketch' })
-    }
-
-    if (!selectedSketchTarget) {
-      return sendModelingEvent({
-        type: 'Enter sketch',
-        data: { forceNewSketch: true },
-      })
-    }
-
-    const result = sendModelingEvent({
-      type: 'Enter sketch',
-      data: {
+    if (isSketchBlock) state.enterSketch()
+    else if (!selectedSketchTarget) state.enterSketch({ forceNewSketch: true })
+    else {
+      state.enterSketch({
         forceNewSketch: true,
         keepDefaultPlaneVisibility: true,
-      },
-    })
-
-    if (result instanceof Error) {
-      return result
+      })
+      void selectSketchPlane(selectedSketchTarget, kclManager)
     }
-
-    void selectSketchPlane(selectedSketchTarget, kclManager)
-
-    return result
+    return true
   }
 
   return [
@@ -232,16 +217,19 @@ export function createToolbarCommands(
       description: 'Exit the current sketch.',
       icon: 'arrowShortLeft',
       scopes: [MODE_SKETCH_SOLVE_COMMAND_SCOPE],
-      operation: deferOperation(() =>
-        sendModelingEvent({ type: 'Exit sketch' })
-      ),
+      operation: deferOperation(async () => {
+        const view = getExecutingEditor()?.controller
+        if (!view) return new Error('No active modeling context')
+        await view.exitSketch()
+        return true
+      }),
     }),
     createToolbarCommand({
       id: TOOLBAR_COMMAND_IDS.sketchSolve.cancel,
       displayName: 'Cancel sketch solve action',
       description: 'Cancel the active sketch solve action.',
       scopes: [MODE_SKETCH_SOLVE_COMMAND_SCOPE],
-      operation: deferOperation(() => sendModelingEvent({ type: 'Cancel' })),
+      operation: deferOperation(() => withView((view) => view.cancel())),
     }),
     createToolbarCommand({
       id: TOOLBAR_COMMAND_IDS.sketchSolve.toolPicker,
@@ -250,7 +238,9 @@ export function createToolbarCommands(
         'Equip the sketch tool matching the object under the cursor.',
       scopes: [MODE_SKETCH_SOLVE_COMMAND_SCOPE],
       operation: deferOperation(() =>
-        sendModelingEvent({ type: 'pick hovered tool' })
+        withView((view) =>
+          view.sketch.peek()?.send({ type: 'pick hovered tool' })
+        )
       ),
     }),
     ...sketchTools.map(({ command, id }) =>

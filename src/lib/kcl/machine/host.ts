@@ -538,7 +538,14 @@ export async function openMachineModelingOwner(
       sketching: actor.sketching,
       sketch: actor.sketch,
       activeTool: actor.activeTool,
-      send: actor.send,
+      cancel: actor.cancel,
+      enterSketch: actor.enterSketch,
+      editSketch: actor.editSketch,
+      exitSketch: actor.exitSketch,
+      select: actor.select,
+      centerOnSelection: actor.centerOnSelection,
+      runCommand: actor.runCommand,
+
       input: picking.send,
     }
     rollback.push(() => {
@@ -565,8 +572,7 @@ export async function openMachineModelingOwner(
     rollback.push(stopGrid)
     actor.start()
     // The scene executed before this session could observe the empty graph.
-    if (results.artifactGraph.size === 0)
-      actor.send({ type: 'Artifact graph emptied' })
+    if (results.artifactGraph.size === 0) actor.geometryChanged(false)
     const stopEngine = bindEngineConnectionSubscriptions({
       context: {
         engineCommandManager: manager,
@@ -590,7 +596,7 @@ export async function openMachineModelingOwner(
         rustContext: rust,
         wasmInstance: wasm,
       },
-      send: (event) => actor.send(event),
+      send: picking.send,
       pickingPlane: actor.pickingPlane,
       sketching: actor.sketching,
       visibility: actor.visibility,
@@ -703,8 +709,8 @@ export async function openMachineModelingOwner(
           type: action,
           groupId: 'modeling',
           state: dialogTarget.getSnapshot(),
-          send: (event: Parameters<typeof actor.send>[0]) => {
-            if (!exportDisabledReason(action)) actor.send(event)
+          send: (event: Parameters<typeof actor.runCommand>[0]) => {
+            if (!exportDisabledReason(action)) void actor.runCommand(event)
           },
           actor: dialogTarget,
           commandBarConfig: modelingMachineCommandConfig,
@@ -789,7 +795,7 @@ export async function openMachineModelingOwner(
           actor: dialogTarget,
           state: dialogTarget.getSnapshot(),
           send: (event) => {
-            if (!isGeometrySubmission(event)) return actor.send(event)
+            if (!isGeometrySubmission(event)) return actor.runCommand(event)
             const id = geometryToolId(event.type)
             const ast = scene.runtime.ast.peek()
             const sources = scene.runtime.sources.peek()
@@ -838,12 +844,9 @@ export async function openMachineModelingOwner(
               const current = actor.selection.peek()
               const selection = selectionAfterCut(event, before, current)
               if (selection !== current)
-                actor.send({
-                  type: 'Set selection',
-                  data: {
-                    selectionType: 'mirrorCodeMirrorSelections',
-                    selection,
-                  },
+                actor.select({
+                  selectionType: 'mirrorCodeMirrorSelections',
+                  selection,
                 })
               return result
             })
@@ -1006,14 +1009,14 @@ export async function openMachineModelingOwner(
         picking.release()
       }
     }
-    const tree = treeActions(actor, picking.send, actor.send, (range) =>
+    const tree = treeActions(actor, picking.send, actor, (range) =>
       deleteOperation(
         geometry,
         range,
         getArtifactFromRange(range, results.artifactGraph) ?? undefined
       )
     )
-    const actions = toolbarActions(actor.send, tree.pickPlane)
+    const actions = toolbarActions(actor, tree.pickPlane)
     const toolbar = computed(() => {
       const cursor =
         context.view.codeView.value?.plugin(codeCursor)?.offset.value
@@ -1214,10 +1217,7 @@ export function createMachineModelingHost(
           restoreModelingSelection(createdOwner, selection)
         if (choosingPlaneIn === scene) {
           choosingPlaneIn = undefined
-          createdOwner.actor.send({
-            type: 'Enter sketch',
-            data: { forceNewSketch: true },
-          })
+          createdOwner.actor.enterSketch({ forceNewSketch: true })
         }
       })
       .catch((cause) => {
