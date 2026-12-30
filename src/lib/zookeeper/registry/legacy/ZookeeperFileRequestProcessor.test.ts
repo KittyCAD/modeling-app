@@ -164,13 +164,18 @@ function setupProcessor(
   ) => {
     const snapshot = {
       context: {
+        conversationId: 'demo-chat',
         lastMessageId: id,
         lastMessageType: 'tool_output',
         projectNameCurrentlyOpened: 'demo',
         conversation: {
           exchanges: [
             {
-              request: { type: 'user', correlation_id: 'prompt' },
+              request: {
+                type: 'user',
+                content: 'Edit',
+                correlation_id: 'prompt',
+              },
               responses: [{ tool_output: { result: toolOutput } }],
             },
           ],
@@ -242,6 +247,22 @@ it('reveals only committed writes to the current cloud project without applying 
 
 describe('local project edits', () => {
   const setup = () => setupProcessor('local')
+
+  it('lets a failed write retry once when its receipt is redelivered', async () => {
+    const s = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    s.applyEdits.mockRejectedValueOnce(new Error('Write unavailable'))
+    const change = s.requestFor(1).toolOutput
+    s.receive(1, change)
+    await s.idle()
+    expect(s.onApplied).not.toHaveBeenCalled()
+    s.receive(2, change)
+    await s.idle()
+    s.receive(3, change)
+    await s.idle()
+    expect(s.applyEdits).toHaveBeenCalledTimes(2)
+    expect(s.onApplied).toHaveBeenCalledOnce()
+  })
 
   it('applies streamed content once even when actor snapshots repeat', async () => {
     const s = setup()

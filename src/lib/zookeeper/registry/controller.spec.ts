@@ -93,6 +93,8 @@ const recoveryCases = [
   'buffered acknowledged edit paged after setup during active turn',
   'buffered acknowledged edit paged without echo during active turn',
   'buffered acknowledged edit without echo during active turn',
+  'buffered acknowledged edit pending without echo during active turn',
+  'buffered acknowledged edit pending paged without echo during active turn',
   'buffered acknowledged edit split during active turn',
   'buffered acknowledged edit paged split during active turn',
   'buffered acknowledged edit across prompts',
@@ -122,6 +124,10 @@ const recoveryCases = [
   'buffered dual replay resumed split after user foreign first',
   'buffered dual replay resumed anonymous split before user foreign first',
   'buffered dual replay resumed paged anonymous older split before user foreign first',
+  'buffered dual replay resumed paged anonymous older split before user early completion foreign first',
+  'buffered dual replay resumed paged anonymous older split before user early completion reconnect foreign first',
+  'buffered fresh queued history',
+  'buffered fresh queued history during encoding',
   'buffered return to earlier contents after resume',
   'buffered newer prompt after replay',
   'buffered newer prompt after replay mismatch',
@@ -183,6 +189,7 @@ async function exerciseEdit(
   const unrelated = scenario.endsWith('unrelated')
   const paged = scenario.includes('paged')
   const earlierWrite = scenario.includes('earlier write')
+  const pendingWrite = scenario.includes('acknowledged edit pending')
   const repeat =
     scenario.endsWith('repeated replay') || scenario.endsWith('repeated live')
   const twoPrompts = scenario.includes('two prompts')
@@ -309,6 +316,8 @@ async function exerciseEdit(
       }
       if (buffered && ++writes === 2 && !mismatch && !unrelated)
         return finishWrites.promise.then(() => write(operations))
+      if (pendingWrite && writes === 1)
+        return previous.promise.then(() => write(operations))
       if (typing) {
         document.dispatch({
           changes: { from: 0, to: document.state.doc.length, insert: typed },
@@ -418,7 +427,8 @@ async function exerciseEdit(
     }
     if (scoped && !cloud && !buffered)
       controller.sendOrQueue('Add one more cube', undefined, [])
-    if (background) activeProject.value = undefined
+    if (background && !scenario.includes('queued history'))
+      activeProject.value = undefined
     if (scenario === 'opening') model.value = kclManager
     const edit = (before: string, after: string, file = 'main.kcl') => ({
       tool_output: {
@@ -489,6 +499,52 @@ async function exerciseEdit(
       const end = { end_of_stream: { whole_response: 'Updated.' } }
       const finishSetup = () =>
         peer.receive({ conversation_id: { conversation_id: conversationId } })
+      if (scenario.includes('queued history')) {
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            messages: [secondRequest, end].map(encodeReplayMessage),
+            next_cursor: 'first',
+          },
+        })
+        finishSetup()
+        await vi.waitUntil(() =>
+          controller.actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
+        )
+        const text = 'Add one more cube'
+        const encoding = scenario.endsWith('during encoding')
+        const bytes = Promise.withResolvers<ArrayBuffer>()
+        const file = new File(['abc'], 'notes.txt')
+        const read = vi
+          .spyOn(file, 'arrayBuffer')
+          .mockReturnValue(bytes.promise)
+        if (encoding) {
+          controller.sendOrQueue(text, undefined, [file])
+          await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
+        }
+        const change = edit(initialCode, savedCode)
+        peer.receive(change)
+        const request_id = await vi.waitUntil(
+          () => controller.actor.getSnapshot().context.replayPageRequestId
+        )
+        if (!encoding) controller.sendOrQueue(text, undefined, [file])
+        bytes.resolve(new ArrayBuffer(3))
+        await new Promise((resolve) => setTimeout(resolve, 0))
+        expect(sentPrompts).toEqual([])
+        if (!encoding) expect(read).not.toHaveBeenCalled()
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            request_id,
+            messages: [request, change, end].map(encodeReplayMessage),
+          },
+        })
+        await expect
+          .poll(() => sentPrompts)
+          .toEqual([{ text, mainFile: savedCode }])
+        expect(writes).toBe(1)
+        return
+      }
       if (scenario.endsWith('after resume')) {
         const original = {
           ...request,
@@ -618,7 +674,32 @@ async function exerciseEdit(
             () => controller.actor.getSnapshot().context.awaitingResponse
           )
         for (const frame of delivery.slice(cut)) peer.receive(frame)
-        if (paged) {
+        const earlyCompletion = scenario.includes('early completion')
+        if (earlyCompletion) {
+          peer.receive(edit(initialCode, typed))
+          peer.receive(end)
+        }
+        if (scenario.includes('reconnect')) {
+          peer.closeWithCode(1006)
+          controller.reconnect()
+          peer = await vi.waitUntil(
+            () => ControllableSetupWebSocket.instances[2]
+          )
+          peer.open()
+          await vi.waitUntil(() =>
+            peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+          )
+          peer.receive({
+            replay_page: {
+              conversation_id: conversationId,
+              messages: [...frames, edit(initialCode, typed), end].map(
+                encodeReplayMessage
+              ),
+            },
+          })
+          finishSetup()
+          await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        } else if (paged) {
           let request_id = await vi.waitUntil(
             () => controller.actor.getSnapshot().context.replayPageRequestId
           )
@@ -651,12 +732,20 @@ async function exerciseEdit(
           })
         }
         await controller.waitForProjectEdits()
-        expect(await readTextFile(operations, mainFile.path)).toBe(
-          foreign ? initialCode : savedCode
-        )
         const { conversation, awaitingResponse } =
           controller.actor.getSnapshot().context
         expect(conversation?.exchanges).toHaveLength(between.length ? 3 : 2)
+        if (earlyCompletion) {
+          expect(writes).toBe(1)
+          expect(await readTextFile(operations, mainFile.path)).toBe(typed)
+          expect(conversation?.exchanges.at(-1)?.responses.at(-1)).toEqual(end)
+          expect(awaitingResponse).toBe(false)
+          expect(controller.hasPendingWork.peek()).toBe(false)
+          return
+        }
+        expect(await readTextFile(operations, mainFile.path)).toBe(
+          foreign ? initialCode : savedCode
+        )
         expect(conversation?.exchanges.at(-1)?.responses).toEqual([])
         expect(writes).toBe(foreign ? 0 : 1)
         if (!noEcho || resumed) expect(awaitingResponse).toBe(true)
@@ -690,9 +779,12 @@ async function exerciseEdit(
         }
         for (const frame of frames.slice(1)) peer.receive(frame)
         if (!active) peer.receive(end)
-        await controller.waitForProjectEdits()
-        expect(writes).toBe(2)
-        expect(await readTextFile(operations, mainFile.path)).toBe(typed)
+        if (pendingWrite) await vi.waitUntil(() => writes === 1)
+        else {
+          await controller.waitForProjectEdits()
+          expect(writes).toBe(2)
+          expect(await readTextFile(operations, mainFile.path)).toBe(typed)
+        }
 
         peer.closeWithCode(1006)
         controller.reconnect()
@@ -736,7 +828,7 @@ async function exerciseEdit(
           const request_id = await vi.waitUntil(
             () => controller.actor.getSnapshot().context.replayPageRequestId
           )
-          expect(writes).toBe(2)
+          expect(writes).toBe(pendingWrite ? 1 : 2)
           peer.receive({
             replay_page: {
               conversation_id: conversationId,
@@ -745,6 +837,7 @@ async function exerciseEdit(
             },
           })
         }
+        previous.resolve(undefined)
         await controller.waitForProjectEdits()
         expect(await readTextFile(operations, mainFile.path)).toBe(
           intentional ? savedCode : typed

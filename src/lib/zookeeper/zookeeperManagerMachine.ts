@@ -451,8 +451,8 @@ export interface Exchange {
   // The end of a response is signaled by 'end_of_stream'.
   // NOTE: THIS WILL *NOT* INCLUDE `delta` RESPONSES! SEE BELOW.
   responses: MlCopilotServerMessage[]
-  /** A fresh prompt or edit ends the overlap with replay for this turn. */
-  liveEditsStarted?: boolean
+  /** A fresh prompt, edit or completion ends the overlap with replay. */
+  liveProgress?: boolean
 
   // Local acknowledgements only; replayed edits must never be applied again.
   // Keep these references only until a later final answer allows cleanup.
@@ -543,7 +543,7 @@ function collectReplayAttachmentIds(value: unknown): Record<string, string> {
 
 export interface ZookeeperManagerContext {
   replyTo?: LivePrompt
-  appliedEditIds?: ReadonlySet<string>
+  submittedEditIds?: ReadonlySet<string>
   promptInputsChanged?: boolean
   migrationOriginals?: MigrationOriginal[]
   isSendingMigration?: boolean
@@ -592,14 +592,14 @@ export interface ZookeeperManagerContext {
 
 export const zookeeperDefaultContext = (args: {
   input?: {
-    appliedEditIds?: ReadonlySet<string>
+    submittedEditIds?: ReadonlySet<string>
     apiToken?: string
     projectPath?: string
     clientCommands?: ClientCommandTransport
     reasoningModes?: ReasoningModes
   } | null
 }): ZookeeperManagerContext => ({
-  appliedEditIds: args.input?.appliedEditIds,
+  submittedEditIds: args.input?.submittedEditIds,
   apiToken: args.input?.apiToken ?? '',
   projectPath: args.input?.projectPath,
   clientCommands: args.input?.clientCommands,
@@ -1047,7 +1047,7 @@ function appendReceivedUser(
     ...exchanges,
     {
       request: visibleRequest(request),
-      liveEditsStarted: true,
+      liveProgress: true,
       responses: [],
       deltasAggregated: '',
       startedAt: new Date(),
@@ -1124,6 +1124,32 @@ export function editReceiptId(
   return JSON.stringify([conversationId, promptId, runId, ordinal])
 }
 
+// The server may omit a prompt echo, including between two replies.
+// Preserve the same boundaries if we disconnect before history arrives.
+export function* liveTurns(messages: LiveMessage[]) {
+  for (let start = 0; start < messages.length; ) {
+    const first = messages[start]
+    const user = 'request' in first ? first : undefined
+    const responses: LiveResponse[] = []
+    const edits: MlCopilotServerMessage[] = []
+    let end = user ? start + 1 : start
+    let closed = false
+    while (end < messages.length) {
+      const frame = messages[end]
+      if ('request' in frame) break
+      responses.push(frame)
+      if (isEdit(frame.response)) edits.push(frame.response)
+      end++
+      if (isResponseComplete(frame.response)) {
+        closed = true
+        break
+      }
+    }
+    yield { user, responses, edits, closed, end }
+    start = end
+  }
+}
+
 // A setup batch can span several prompts already present in replay.
 // Only the active prompt can still receive live replies. Forward matching
 // edits to the writer with their original prompt, without replaying older
@@ -1132,7 +1158,7 @@ function joinLiveEdits(
   exchanges: Exchange[],
   messages: LiveMessage[],
   morePages: boolean,
-  { conversationId, appliedEditIds }: ZookeeperManagerContext
+  { conversationId, submittedEditIds }: ZookeeperManagerContext
 ) {
   const liveMessages: LiveMessage[] = []
   const replayedEdits: LiveMessage[] = []
@@ -1150,18 +1176,9 @@ function joinLiveEdits(
       !!frame.request.correlation_id &&
       prompts.has(frame.request.correlation_id)
   )
-  for (let start = 0; start < messages.length; ) {
-    const first = messages[start]
-    const user = 'request' in first ? first : undefined
+  for (const { user, responses, edits, closed, end } of liveTurns(messages)) {
     const id = user?.request.correlation_id
     const echo = user?.interruptedEcho
-    let end = start + 1
-    while (end < messages.length && !('request' in messages[end])) end++
-    const responses = messages.slice(user ? start + 1 : start, end)
-    start = end
-    const closed = responses.some(
-      (frame) => 'response' in frame && isResponseComplete(frame.response)
-    )
     replyTo = closed ? undefined : user
     const index = id ? prompts.get(id) : undefined
     if (
@@ -1171,14 +1188,10 @@ function joinLiveEdits(
       if (user) replayedEdits.push(user)
       replayedEdits.push(...responses)
       // Keep the following boundary even if that turn has no edits.
-      if (!user && end <= lastAnchor) replayedEdits.push(messages[end])
+      if (!user && end <= lastAnchor && 'request' in messages[end])
+        replayedEdits.push(messages[end])
       continue
     }
-    const edits = responses.flatMap((message) =>
-      'response' in message && isEdit(message.response)
-        ? [message.response]
-        : []
-    )
     let exchange = index === undefined ? undefined : exchanges[index]
     if (!user) {
       // A late edit can also arrive without any echo of the next prompt.
@@ -1223,7 +1236,7 @@ function joinLiveEdits(
         if (!isEqual(response, edits[0])) return false
         if (user && i === 0) return true
         const id = editReceiptId(conversationId, exchange, response)
-        return !!id && !!appliedEditIds?.has(id)
+        return !!id && !!submittedEditIds?.has(id)
       })
       if (position >= 0) {
         offset = position
@@ -1254,8 +1267,7 @@ function joinLiveEdits(
     if (user && !echo) liveMessages.push(user)
     const repeated = new Set(edits.slice(0, overlap))
     for (const frame of responses) {
-      if ('response' in frame && !repeated.has(frame.response))
-        liveMessages.push(frame)
+      if (!repeated.has(frame.response)) liveMessages.push(frame)
     }
   }
   return {
@@ -1299,7 +1311,7 @@ export const zookeeperManagerMachine = setup({
       | 'clientCommands'
       | 'projectPath'
       | 'reasoningModes'
-      | 'appliedEditIds'
+      | 'submittedEditIds'
     >,
     events: {} as ZookeeperManagerEvents,
   },
@@ -1516,7 +1528,8 @@ export const zookeeperManagerMachine = setup({
       } else {
         if (migrationRequestId)
           lastExchange.migrationRequestId = migrationRequestId
-        if (isEdit(event.response)) lastExchange.liveEditsStarted = true
+        if (responseComplete || isEdit(event.response))
+          lastExchange.liveProgress = true
         lastExchange.responses.push(event.response)
       }
 
@@ -2612,7 +2625,7 @@ export const zookeeperManagerMachine = setup({
 
       const exchange: Exchange = {
         request,
-        liveEditsStarted: true,
+        liveProgress: true,
         ...(event.migration && {
           migrationRequestId: event.migration.request_id,
         }),
@@ -2842,7 +2855,7 @@ export const zookeeperManagerMachine = setup({
             last?.responses.some(isResponseComplete))
         // Setup can split a prompt from its edit, or an anonymous edit
         // from its completion. Apply the same matching rules on either side.
-        if (isEdit(response) && (previousPrompt || !last?.liveEditsStarted)) {
+        if (isEdit(response) && (previousPrompt || !last?.liveProgress)) {
           const joined = joinLiveEdits(
             exchanges,
             prompt ? [prompt, frame] : [frame],
@@ -3661,7 +3674,7 @@ export function createZookeeperManagerActor(
   clientCommands?: ClientCommandTransport,
   projectPath?: string,
   reasoningModes?: ReasoningModes,
-  appliedEditIds?: ReadonlySet<string>
+  submittedEditIds?: ReadonlySet<string>
 ): ZookeeperManagerActor {
   return createActor(zookeeperManagerMachine, {
     input: {
@@ -3669,7 +3682,7 @@ export function createZookeeperManagerActor(
       clientCommands,
       projectPath,
       reasoningModes,
-      appliedEditIds,
+      submittedEditIds,
     },
   }).start()
 }

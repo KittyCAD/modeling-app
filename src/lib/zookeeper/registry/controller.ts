@@ -106,7 +106,7 @@ interface PendingTurn extends QuickPromptPreview {
 }
 
 export interface LegacyZookeeperSessionControllerDependencies {
-  appliedEditIds?: Set<string>
+  submittedEditIds?: Set<string>
   accountId?: ReadonlySignal<string | undefined>
   canResumeConversation?: (
     id: string,
@@ -462,7 +462,7 @@ class SessionController implements ZookeeperSessionController {
   private thumbnailRender?: AbortController
   private readonly writingFiles = signal(false)
   private projectWriteRevision = 0
-  private readonly appliedEditIds: Set<string>
+  private readonly submittedEditIds: Set<string>
   readonly hasPendingWork = computed(
     () =>
       this.promptRunning.value ||
@@ -500,7 +500,7 @@ class SessionController implements ZookeeperSessionController {
   }
 
   constructor(private readonly deps: ZookeeperSessionControllerDependencies) {
-    this.appliedEditIds = deps.appliedEditIds ?? new Set()
+    this.submittedEditIds = deps.submittedEditIds ?? new Set()
     this.editor =
       'projectHost' in deps
         ? (deps.projectHost.activeEditor() ?? undefined)
@@ -543,7 +543,7 @@ class SessionController implements ZookeeperSessionController {
       clientCommands,
       this.projectPath,
       deps.reasoningModes,
-      this.appliedEditIds
+      this.submittedEditIds
     )
     this.legacyHistory = this.createEditHistory()
     this.legacyFileRequestProcessor = this.createFileRequestProcessor()
@@ -639,7 +639,7 @@ class SessionController implements ZookeeperSessionController {
     const deps = this.deps
     return new ZookeeperFileRequestProcessor({
       initialLastMessageId,
-      appliedEditIds: this.appliedEditIds,
+      submittedEditIds: this.submittedEditIds,
       getProject: () => this.getProject(),
       history: this.legacyHistory,
       isEditorCurrent: () => {
@@ -798,6 +798,7 @@ class SessionController implements ZookeeperSessionController {
     // Returning to the editor must not replace it before those edits queue.
     const canRebind = (snapshot: ZookeeperSnapshot) =>
       !snapshot.context.awaitingResponse &&
+      !snapshot.context.waitingForPrompt &&
       !this.legacyFileRequestProcessor.awaitingEditHistory
     if (!canRebind(this.actor.getSnapshot())) {
       await waitFor(this.actor, canRebind, {
@@ -1685,6 +1686,7 @@ class SessionController implements ZookeeperSessionController {
   // A clean file can change on disk without a draft or path change.
   private writesSettledAt(revision: number) {
     return (
+      !this.actor.getSnapshot().context.waitingForPrompt &&
       !this.legacyFileRequestProcessor.hasPendingRequests &&
       !this.legacyFileRequestProcessor.awaitingEditHistory &&
       this.projectWriteRevision === revision
@@ -2685,6 +2687,7 @@ class SessionController implements ZookeeperSessionController {
   private isReadyForPrompt(snapshot: ZookeeperSnapshot) {
     return (
       !this.rebindInFlight &&
+      !snapshot.context.waitingForPrompt &&
       !this.legacyFileRequestProcessor.hasPendingRequests &&
       !this.legacyFileRequestProcessor.awaitingEditHistory &&
       snapshot.matches({

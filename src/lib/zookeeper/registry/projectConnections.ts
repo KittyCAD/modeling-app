@@ -75,7 +75,7 @@ export function createProjectConnections(
   const draining = new Map<string, Promise<void>>()
   let selections = new WeakMap<object, string | null>()
   let origins = new WeakMap<object, Map<string, string>>()
-  let appliedEdits = new WeakMap<object, Set<string>>()
+  let submittedEdits = new WeakMap<object, Set<string>>()
   let disposed = false
   let generation = 0
   function close(path: string) {
@@ -90,7 +90,7 @@ export function createProjectConnections(
     generation++
     selections = new WeakMap()
     origins = new WeakMap()
-    appliedEdits = new WeakMap()
+    submittedEdits = new WeakMap()
     for (const path of entries.peek().keys()) close(path)
   }
   function start(
@@ -128,11 +128,11 @@ export function createProjectConnections(
         () => entries.peek().get(path)?.binding === binding
       )
       // Returning to a retained opening may create a new controller.
-      const appliedEditIds = appliedEdits.get(opening) ?? new Set<string>()
-      appliedEdits.set(opening, appliedEditIds)
+      const submittedEditIds = submittedEdits.get(opening) ?? new Set<string>()
+      submittedEdits.set(opening, submittedEditIds)
       controller = create({
         ...persistent,
-        appliedEditIds,
+        submittedEditIds,
         resumeConversationId: selections.get(opening),
         reasoningModes: reasoningModes?.peek(),
         notifications,

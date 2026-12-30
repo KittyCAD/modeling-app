@@ -16,6 +16,7 @@ import {
   editOverlap,
   editReceiptId,
   isResponseComplete,
+  liveTurns,
   type ZookeeperManagerActor,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { zookeeperProjectId } from '@src/lib/zookeeper/zookeeperPromptRequest'
@@ -29,7 +30,7 @@ import {
 } from '@src/lib/zookeeper/projectFiles'
 
 interface ZookeeperFileRequestProcessorDependencies {
-  appliedEditIds?: Set<string>
+  submittedEditIds?: Set<string>
   initialLastMessageId?: number
   history?: ZookeeperEditPatchHistory
   getProject: () => Project | undefined
@@ -88,7 +89,7 @@ export class ZookeeperFileRequestProcessor {
     needsOlderPage: boolean
   }
   private readonly recoveredEdits = new WeakSet<MlCopilotServerMessage>()
-  private readonly appliedEditIds: Set<string>
+  private readonly submittedEditIds: Set<string>
   private readonly receivedBatches = new WeakSet<BufferedMessages>()
 
   get needsOlderEditPage() {
@@ -124,7 +125,7 @@ export class ZookeeperFileRequestProcessor {
     private readonly deps: ZookeeperFileRequestProcessorDependencies
   ) {
     this.lastMessageId = deps.initialLastMessageId
-    this.appliedEditIds = deps.appliedEditIds ?? new Set()
+    this.submittedEditIds = deps.submittedEditIds ?? new Set()
   }
 
   dispose() {
@@ -181,41 +182,35 @@ export class ZookeeperFileRequestProcessor {
   ) {
     if (this.receivedBatches.has(messages)) return
     this.receivedBatches.add(messages)
-    // Each user frame starts a separate exchange, potentially for a different
-    // project. Only the first prompt can be missing from the live buffer.
-    const turns: InterruptedTurn[] = []
-    let turn: InterruptedTurn = { edits: [] }
-    for (const frame of messages) {
-      if ('request' in frame) {
-        if (turn.edits.length && !turn.requestId)
-          turn.beforeRequestId = frame.request.correlation_id
-        turn = {
-          requestId: frame.request.correlation_id,
-          projectId: frame.request.project_id,
-          edits: [],
-        }
-      } else if (
-        'tool_output' in frame.response &&
-        isSuccessfulKclEdit(frame.response.tool_output.result)
-      ) {
-        if (!turn.edits.length) turns.push(turn)
-        turn.edits.push(frame.response)
-      }
-    }
-    if (!turns.length) return
     const pending = this.interrupted?.turns ?? []
-    for (const next of turns) {
-      // Separate drops may straddle a new prompt. Only coalesce a known
-      // overlap, and let replay identify each batch independently.
-      const previous = pending.at(-1)
+    let previous = pending.at(-1)
+    for (const { user, edits, end } of liveTurns(messages)) {
+      if (!edits.length) continue
+      const following = messages[end]
+      const next: InterruptedTurn = {
+        requestId: user?.request.correlation_id,
+        projectId: user?.request.project_id,
+        beforeRequestId:
+          !user && following && 'request' in following
+            ? following.request.correlation_id
+            : undefined,
+        edits,
+      }
+      // Only the first group can overlap the tail of a prior connection.
       if (
         previous &&
         (!next.requestId || previous.requestId === next.requestId)
       )
-        next.edits.splice(0, editOverlap(previous.edits, next.edits))
-      if (next.edits.length) pending.push(next)
+        edits.splice(0, editOverlap(previous.edits, edits))
+      previous = undefined
+      if (edits.length) pending.push(next)
     }
-    this.interrupted = { conversationId, turns: pending, needsOlderPage: false }
+    if (pending.length)
+      this.interrupted = {
+        conversationId,
+        turns: pending,
+        needsOlderPage: false,
+      }
   }
 
   private recoverInterruptedEdits(snapshot: ZookeeperSnapshot) {
@@ -362,7 +357,7 @@ export class ZookeeperFileRequestProcessor {
       exchange,
       lastResponse
     )
-    if (editId && this.appliedEditIds.has(editId)) return
+    if (editId && this.submittedEditIds.has(editId)) return
     this.nextOrderedId += 1
     this.enqueue(
       {
@@ -528,11 +523,15 @@ export class ZookeeperFileRequestProcessor {
 
     const { promise: completed, resolve: finish } =
       Promise.withResolvers<undefined>()
+    // Reserve the replay position now. A reconnect may redeliver the edit
+    // while it is queued or before its disk write settles.
+    if (request.editId) this.submittedEditIds.add(request.editId)
     this.queue.push({
       request,
       completed,
       run: async () => {
         let dispatched = false
+        let committed = false
         let releaseWrite: (() => void) | undefined
         const canFinish = () =>
           dispatched
@@ -544,11 +543,7 @@ export class ZookeeperFileRequestProcessor {
             this.deps.history?.cancel({ exchangeId: request.exchangeId })
         }
         try {
-          if (
-            !requestIsCurrent() ||
-            !requestProjectPath ||
-            (request.editId && this.appliedEditIds.has(request.editId))
-          ) {
+          if (!requestIsCurrent() || !requestProjectPath) {
             cancelHistory()
             return
           }
@@ -590,7 +585,7 @@ export class ZookeeperFileRequestProcessor {
             edits,
             ({ written }) => updateWriteProgress(written)
           )
-          if (request.editId) this.appliedEditIds.add(request.editId)
+          committed = true
           updateWriteProgress(payload.files.length)
           const modelPath = kclManager?.path
           const currentFile = edits.find((edit) => edit.path === modelPath)
@@ -696,6 +691,8 @@ export class ZookeeperFileRequestProcessor {
           cancelHistory()
           console.error('Failed to apply Zookeeper file edits.', error)
         } finally {
+          if (!committed && request.editId)
+            this.submittedEditIds.delete(request.editId)
           releaseWrite?.()
           finish(undefined)
         }
