@@ -1394,7 +1394,7 @@ export function htmlHelper(
   strings: TemplateStringsArray,
   ...values: Array<{ key: string; value: string } | string>
 ): Array<HTMLElement> {
-  const template = document.createElement('template')
+  const container = document.createElement('div')
   let result = ''
   const queryStrings: Array<string> = []
   strings.forEach((str, i) => {
@@ -1412,10 +1412,10 @@ export function htmlHelper(
       }
     }
   })
-  template.innerHTML = result
+  container.innerHTML = result
   const elements: Array<HTMLElement> = []
   queryStrings.forEach((qs) => {
-    const el = template.content.querySelector(qs)
+    const el = container.querySelector(qs)
     if (el instanceof HTMLElement) {
       elements.push(el)
     }
