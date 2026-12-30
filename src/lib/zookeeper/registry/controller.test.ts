@@ -2869,7 +2869,6 @@ conversation_ids = ["${id}"]
             selectedFileContents: editor.contents.peek(),
           })
         )
-        returning.abort()
       }
       expect(send).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -2882,6 +2881,16 @@ conversation_ids = ["${id}"]
       )
       expect(controller.hasPendingWork.peek()).toBe(true)
       socket.receive({ end_of_stream: { whole_response: 'Finished.' } })
+      if ((edit || changeFile || secondTab) && !leaveAgain) {
+        await vi.waitFor(() =>
+          expect(controller.hasPendingWork.peek()).toBe(false)
+        )
+        // Selecting another chat can reuse the connection without detaching.
+        expect(connections.originTabId(opening, 'bracket')).toBe(
+          'independent-tab:part'
+        )
+        returning.abort()
+      }
       await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce())
       expect(connections.forPath(projectPath)).toBeUndefined()
       expect(connections.originTabId(opening, 'bracket')).toBe(

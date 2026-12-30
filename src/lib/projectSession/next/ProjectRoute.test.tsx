@@ -4756,6 +4756,83 @@ describe('project screen', () => {
     }
   )
 
+  it('shows the renamed tab file on Back even when main.kcl also exists', async ({
+    onTestFinished,
+  }) => {
+    await services.replace(menuEntries, [modelingArea])
+    const root = '/projects/Bracket/'
+    const projects = services.required(projectSessionService)
+    const editors = services.required(editorsService)
+    const tabs = services.required(workspaceTabsService)
+    const opening = openProject(
+      'Bracket',
+      ['part.kcl', 'main.kcl'].map((name) => ({
+        name,
+        path: root + name,
+        children: null,
+      }))
+    )
+    for (const name of ['part.kcl', 'main.kcl']) {
+      const editor = requireSuccess(editors.openEditor(root + name, name))
+      requireSuccess(editors.createAreaGroup(editor))
+    }
+    const pathname = '/local/%2Fprojects%2FBracket'
+    const router = testNavigation(
+      [
+        {
+          scope: projectScope,
+          element: <ProjectShell inputs={inputs()} session={opening} />,
+        },
+      ],
+      {
+        initialEntries: [
+          {
+            pathname,
+            search: '?file=part.kcl&workspace=modeling',
+            state: workspaceTabHistory('tab:part'),
+          },
+        ],
+      }
+    )
+    onTestFinished(() => router.dispose())
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
+    await screen.findByRole('button', {
+      name: 'Reveal part.kcl in Project Files',
+    })
+    await act(() =>
+      router.navigate(pathname + '?file=main.kcl&workspace=modeling', {
+        state: workspaceTabHistory('independent-tab:main'),
+      })
+    )
+    await screen.findByRole('button', {
+      name: 'Reveal main.kcl in Project Files',
+    })
+    act(() => {
+      const editor = editors.editors
+        .peek()
+        .find((item) => item.src.peek() === root + 'part.kcl')!
+      editors.setSource(editor.id, root + 'mount.kcl')
+      requireSuccess(
+        projects.applyFileMutation(opening, {
+          type: 'renamed',
+          source: root + 'part.kcl',
+          destination: root + 'mount.kcl',
+        })
+      )
+    })
+    expect(
+      tabs.items.peek().find((tab) => tab.id === 'tab:part')
+    ).toMatchObject({ file: 'mount.kcl' })
+    await act(() => router.navigate(-1))
+    expect(tabs.activeId.peek()).toBe('tab:part')
+    expect(router.entry.search).toContain('file=mount.kcl')
+    expect(
+      screen.getByRole('button', { name: 'Reveal mount.kcl in Project Files' })
+    ).toBeVisible()
+  })
+
   it('keeps the original file if a rename is undone before a switch is canceled', async ({
     onTestFinished,
   }) => {

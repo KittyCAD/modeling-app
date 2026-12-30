@@ -1,12 +1,41 @@
 import type { InputOf } from 'plankton'
+import type { ReadonlySignal } from '@preact/signals-core'
+import type { Entry } from '@src/lib/navigation/entry'
 import type { ProjectTarget } from '@src/lib/projectSession/address'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { navigationFacet } from '@src/lib/workspaces/registry/contract'
 import {
   projectWorkspaceHref,
+  type WorkspaceTab,
   workspaceIdFromSearch,
 } from '@src/lib/workspaces/tabs'
 
 type Navigation = InputOf<typeof navigationFacet>
+
+// Use the original URL while its file exists. If it disappeared, a retained
+// tab can follow a rename even while settings or the editor are loading.
+export function tabFileTarget(
+  target: ProjectTarget,
+  state: Entry['state'],
+  items: ReadonlySignal<readonly WorkspaceTab[]> | undefined,
+  opening: OpenProjectSession | undefined
+): ProjectTarget {
+  if (target.kind !== 'file') return target
+  const retainedTab = () => {
+    const current = items
+      ?.peek()
+      .find((tab) => tab.id === state?.workspaceTabId)
+    if (current?.scope === 'project' && current.opening === opening)
+      return current
+  }
+  if (state?.resumeTabFile !== true && !retainedTab()) return target
+  return {
+    kind: 'entrypoint',
+    preferredFile: target.path,
+    retainedFile: () => retainedTab()?.file,
+  }
+}
+
 // An explicit file takes precedence over a workspace's project-only default.
 function projectTarget(
   file: string | null,

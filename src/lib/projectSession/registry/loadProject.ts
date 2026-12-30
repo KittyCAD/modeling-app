@@ -4,10 +4,12 @@ import type { App } from '@src/lib/app'
 import type {
   ProjectAddress,
   ProjectSource,
-  ProjectTarget,
 } from '@src/lib/projectSession/address'
 import { openProject } from '@src/lib/projectSession/registry/openProject'
-import { resolveNavigation } from '@src/lib/workspaces/navigation'
+import {
+  resolveNavigation,
+  tabFileTarget,
+} from '@src/lib/workspaces/navigation'
 import {
   navigationFacet,
   workspaceTabsService,
@@ -50,22 +52,15 @@ export async function loadProject(
   if (problem) return Promise.reject(new Error(problem))
   // Only a live tab for this project and revision can resume a stale file
   // during Back or Forward. Pasted URLs remain strict.
-  function returningToTab() {
-    if (state?.resumeTabFile === true) return true
-    if (!traversal || !state?.workspaceTabId) return false
-    const tab = app.registry
-      .optional(workspaceTabsService)
-      ?.items.peek()
-      .find((item) => item.id === state.workspaceTabId)
-    return (
-      tab?.scope === 'project' &&
-      tab.opening ===
-        app.registry.required(projectSessionService).findRetained(source)
-    )
-  }
-  const target: ProjectTarget =
-    requested.kind === 'file' && returningToTab()
-      ? { kind: 'entrypoint', preferredFile: requested.path }
+  const target =
+    requested.kind === 'file' &&
+    (state?.resumeTabFile === true || (traversal && state?.workspaceTabId))
+      ? tabFileTarget(
+          requested,
+          state,
+          app.registry.optional(workspaceTabsService)?.items,
+          app.registry.required(projectSessionService).findRetained(source)
+        )
       : requested
   // Opening the session publishes project settings and selection. Keep the
   // outgoing view in charge if the canvas import fails or the user cancels.

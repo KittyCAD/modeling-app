@@ -1097,6 +1097,87 @@ describe('cloud project loader', () => {
     }
   )
 
+  it.each(['before Back', 'during settings', 'still present'])(
+    'prefers the renamed tab file over main.kcl on Back (%s)',
+    async (timing) => {
+      const { app, registry, projects, project, readFile } = await setupCloud()
+      onTestFinished(() => registry.dispose())
+      const tabs = registry.required(workspaceTabsService)
+      const opening = projects.openProject({
+        contents: project.contents,
+        metadata: project.metadata,
+        storage: { type: 'cloud', projectId: 'api-id' },
+      })
+      const root = project.contents.path
+      const source = signal(root + '/part.kcl')
+      projects.applyFileMutation(opening, {
+        type: 'created',
+        path: source.peek(),
+      })
+      const ref = { kind: 'cloud' as const, id: 'api-id' }
+      const binding = {
+        scope: 'project' as const,
+        project: ref,
+        file: 'part.kcl',
+      }
+      tabs.visitProject(
+        binding,
+        opening,
+        projects.retain,
+        'modeling',
+        'tab:part',
+        undefined,
+        undefined,
+        { source }
+      )
+      tabs.visitProject(
+        { ...binding, file: 'main.kcl' },
+        opening,
+        projects.retain,
+        'modeling',
+        'independent-tab:main'
+      )
+      projects.suspend()
+      const changeFile = () => {
+        const destination = root + '/mount.kcl'
+        projects.applyFileMutation(
+          opening,
+          timing === 'still present'
+            ? { type: 'created', path: destination }
+            : { type: 'renamed', source: source.peek(), destination }
+        )
+        source.value = destination
+        expect(
+          tabs.items.peek().find((tab) => tab.id === 'tab:part')
+        ).toMatchObject({ file: 'mount.kcl' })
+      }
+      if (timing === 'during settings') {
+        prepareSettings.mockImplementationOnce(async () => {
+          changeFile()
+          return {
+            applyToSession: vi.fn((_lifetime: AbortSignal) => undefined),
+          }
+        })
+      } else changeFile()
+      await loadProject(
+        app,
+        { type: 'cloud', projectId: ref.id },
+        {
+          url: new URL(
+            projectWorkspaceHref(binding, 'modeling'),
+            'https://app.zoo.dev'
+          ),
+          state: { workspaceTabId: 'tab:part' },
+          traversal: true,
+          signal: new AbortController().signal,
+        }
+      )
+      expect(readFile).toHaveBeenLastCalledWith(
+        root + (timing === 'still present' ? '/part.kcl' : '/mount.kcl')
+      )
+    }
+  )
+
   it.each(['entrypoint', 'file'])(
     'handles replacement during the editor read (%s)',
     async (kind) => {

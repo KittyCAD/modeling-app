@@ -338,10 +338,7 @@ export function useRecentChatNavigation() {
     const target = destinationController()
     return openProject(ref, action, {
       destinationBlocker,
-      originTabId:
-        target && sameChat(target) && target.hasPendingWork.peek()
-          ? target.originTabId
-          : undefined,
+      originTabId: target && sameChat(target) ? target.originTabId : undefined,
       outgoing:
         chat?.project.peek().contents.path !== path
           ? chat?.controller

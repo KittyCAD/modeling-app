@@ -3,6 +3,7 @@ import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import {
   effect,
   signal,
+  untracked,
   type Signal,
   type ReadonlySignal,
 } from '@preact/signals-core'
@@ -136,9 +137,25 @@ export function createProjectConnections(
       return error instanceof Error ? error : new Error(String(error))
     }
     const stopWatching = effect(() => {
+      const busy = controller.hasPendingWork.value
+      // Another chat can reuse this connection immediately after a reply.
+      // Remember the tab while the prompt still belongs to the selected chat.
+      const selected = controller.currentConversationId.value
+      if (
+        !busy &&
+        selected &&
+        controller.conversationIds.value.includes(selected)
+      ) {
+        const tab = untracked(() => controller.originTabId)
+        if (tab) {
+          const chats = origins.get(opening) ?? new Map<string, string>()
+          chats.set(selected, tab)
+          origins.set(opening, chats)
+        }
+      }
       if (binding.value) return
       clientCommands?.detach?.()
-      if (controller.hasPendingWork.value) return
+      if (busy) return
       // A turn can finish and dispatch a queued prompt in the same update.
       queueMicrotask(() => {
         if (
@@ -151,17 +168,8 @@ export function createProjectConnections(
           const pending = controller.unsavedSelection
           // A fresh socket has an ID before its first prompt. Only a saved
           // conversation can replace the explicit draft on return.
-          if (id && history.includes(id)) {
-            selections.set(opening, id)
-            // The tab outlives a background connection and still owns the
-            // file that the next follow-up should use.
-            const tab = controller.originTabId
-            if (tab) {
-              const chats = origins.get(opening) ?? new Map<string, string>()
-              chats.set(id, tab)
-              origins.set(opening, chats)
-            }
-          } else if (pending !== undefined) selections.set(opening, pending)
+          if (id && history.includes(id)) selections.set(opening, id)
+          else if (pending !== undefined) selections.set(opening, pending)
           // An ID shown while returning is provisional until history loads.
           else if (
             !controller.awaitingHistorySelection &&

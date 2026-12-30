@@ -1206,7 +1206,7 @@ it.each(['queued', 'running', 'busy destination'])(
   }
 )
 
-it.each(['running', 'completed'])(
+it.each(['running', 'completed', 'finished follow-up'])(
   'returns from Home to the Code tab that started the %s chat',
   async (status) => {
     const project = { localProjectPath: '/Plate' }
@@ -1235,6 +1235,8 @@ it.each(['running', 'completed'])(
           file: 'part.kcl',
         },
       ]
+      if (status === 'finished follow-up')
+        originTabId.mockReturnValue('tab:model')
       if (status === 'completed')
         originTabId.mockReturnValue('independent-tab:part')
       else
@@ -1244,7 +1246,7 @@ it.each(['running', 'completed'])(
           awaitingHistorySelection: false,
           isClearingChat: signal(false),
           currentConversationId: signal('holes'),
-          hasPendingWork: signal(true),
+          hasPendingWork: signal(status === 'running'),
           queue: signal([]),
         })
       const row = {

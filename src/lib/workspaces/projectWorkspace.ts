@@ -13,7 +13,10 @@ import {
   workspaceChoices,
 } from '@src/lib/workspaces/matching'
 import { homePreview, newProjectHome } from '@src/lib/workspaces/presets'
-import { resolveNavigation } from '@src/lib/workspaces/navigation'
+import {
+  resolveNavigation,
+  tabFileTarget,
+} from '@src/lib/workspaces/navigation'
 import {
   arrangementKey,
   createArrangement,
@@ -104,8 +107,12 @@ export function createProjectWorkspace(
       previous?.editor && !previous.editor.signal.aborted
         ? previous.editor.src.value
         : undefined
+    const tabTarget =
+      !source && tabs && location.state?.workspaceTabId
+        ? tabFileTarget(target, location.state, tabs.items, opening)
+        : target
     const file = tabs
-      ? projectRouteFile(target, project, 'refresh', source)
+      ? projectRouteFile(tabTarget, project, 'refresh', source)
       : undefined
     const resolved = file instanceof Error ? undefined : file
     const filePath = resolved?.relative
