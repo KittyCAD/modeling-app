@@ -726,8 +726,13 @@ answer = post(height = 10mm)`
     })
   })
 
-  it('rejects a face index that only the engine can verify', async () => {
-    const source = `@settings(kclVersion = 3.0)
+  it.each([
+    'faces = [faceId(body, index = faceIndex)]',
+    'faceIndices = [faceIndex]',
+  ])(
+    'rejects a face index that only the engine can verify via %s',
+    async (faces) => {
+      const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
   circle1 = circle(center = [0mm, 0mm], start = [5mm, 0mm])
 }
@@ -735,30 +740,31 @@ profile = region(segments = [base.circle1])
 body = extrude(profile, length = 10mm)
 @(feature_tree = true)
 fn cut(faceIndex) {
-  return deleteFace(body, faces = [faceId(body, index = faceIndex)])
+  return deleteFace(body, ${faces})
 }
 answer = cut(faceIndex = 2)`
-    const { world, operation } = await loadFunctionCall(source)
-    const edit = await prepareToEditFunctionCall({
-      operation,
-      kclManager: world.kclManager,
-    })
-    if (isErr(edit)) throw edit
-    const invalidIndex = await getKclCommandValue(
-      '999',
-      world.instance,
-      world.rustContext
-    )
-    expect(
-      await edit.command.reviewValidation?.({
-        ...world.commandBarActor.getSnapshot().context,
-        argumentsToSubmit: { argument0: invalidIndex },
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
       })
-    ).toMatchObject({
-      message: expect.stringContaining('geometry measurements are estimated'),
-    })
-    expect(world.kclManager.code).toBe(source)
-  })
+      if (isErr(edit)) throw edit
+      const invalidIndex = await getKclCommandValue(
+        '999',
+        world.instance,
+        world.rustContext
+      )
+      expect(
+        await edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: { argument0: invalidIndex },
+        })
+      ).toMatchObject({
+        message: expect.stringContaining('geometry measurements are estimated'),
+      })
+      expect(world.kclManager.code).toBe(source)
+    }
+  )
 
   it('allows a call edit alongside fillet refactor metadata', async () => {
     const source = `@settings(kclVersion = 3.0)

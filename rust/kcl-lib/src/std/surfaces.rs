@@ -182,6 +182,9 @@ async fn inner_delete_face(
     // If we tracked faces, we would remove some faces... but we don't really.
     let no_engine_commands = args.ctx.no_engine_commands().await;
     if no_engine_commands {
+        if face_indices.is_some() {
+            exec_state.mark_unverified_geometry();
+        }
         return Ok(body);
     }
 
