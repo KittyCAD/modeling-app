@@ -10,10 +10,8 @@ import type { Project } from '@src/lib/project'
 import type { ProjectLibrary } from '@src/lib/projectLibraries'
 import type { BaseUnit } from '@src/lib/settings/settingsTypes'
 import type { commandBarMachine } from '@src/machines/commandBarMachine'
-import type {
-  HomeProjectActionsService,
-  HomeProjectEntry,
-} from '@src/registry/contracts/homeProjects'
+import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { ContextFrom } from 'xstate'
@@ -96,7 +94,7 @@ function createHomeProject({
   localProjectName: string
   localProjectPath: string
   libraryIds: readonly string[]
-}): HomeProjectEntry {
+}): ProjectCatalogEntry {
   return {
     id,
     source: 'local',
@@ -613,7 +611,7 @@ describe('project command config', () => {
       ]),
       getCurrentProjectDirectoryName: () => 'bracket',
       getHomeProjectActions: () => createHomeProjectActions(),
-      getHomeProjectEntries: () => [homeProject],
+      getProjectCatalogEntries: () => [homeProject],
     })
     const openCommand = commands.find(
       (command) => command.name === 'Open project'
@@ -676,7 +674,7 @@ describe('project command config', () => {
         localProjectPath: '/client-projects/bracket',
         libraryIds: ['client', 'shared'],
       })
-      const cloudProject: HomeProjectEntry = {
+      const cloudProject: ProjectCatalogEntry = {
         id: 'remote:bracket',
         name: 'bracket',
         title: 'Bracket',
@@ -695,7 +693,7 @@ describe('project command config', () => {
           createHomeProjectActions({
             canDuplicateToLibrary: () => true,
           }),
-        getHomeProjectEntries: () => [
+        getProjectCatalogEntries: () => [
           localProject,
           clientProject,
           cloudProject,
@@ -750,7 +748,7 @@ describe('project command config', () => {
     const commands = createProjectCommands({
       ...deps,
       getHomeProjectActions: () => actions,
-      getHomeProjectEntries: () => [project],
+      getProjectCatalogEntries: () => [project],
       workspaceNavigation: () => (enabled ? navigate : undefined),
     })
     const command = commands.find((command) => command.name === 'Open project')
@@ -782,7 +780,7 @@ describe('project command config', () => {
     const commands = createProjectCommands({
       ...dependencies,
       getHomeProjectActions: () => homeProjectActions,
-      getHomeProjectEntries: () => [homeProject],
+      getProjectCatalogEntries: () => [homeProject],
     })
     const openCommand = commands.find(
       (command) => command.name === 'Open project'
@@ -831,11 +829,11 @@ describe('project command config', () => {
       status: 'synced',
       remoteProjectId: 'remote-123',
       deleteRemoteOnDelete: false,
-    } satisfies HomeProjectEntry
+    } satisfies ProjectCatalogEntry
     const commands = createProjectCommands({
       ...createCommandDependencies(),
       getHomeProjectActions: () => createHomeProjectActions(),
-      getHomeProjectEntries: () => [homeProject],
+      getProjectCatalogEntries: () => [homeProject],
     })
     const deleteCommand = commands.find(
       (command) => command.name === 'Delete project'
@@ -893,7 +891,7 @@ describe('project command config', () => {
         personalDesigns,
       ],
       getHomeProjectActions: () => homeProjectActions,
-      getHomeProjectEntries: () => [homeProject],
+      getProjectCatalogEntries: () => [homeProject],
     })
     const duplicateCommand = commands.find(
       (command) => command.name === 'Duplicate project'
@@ -997,7 +995,7 @@ describe('project command config', () => {
     const command = createProjectCommands({
       ...createCommandDependencies(),
       getHomeProjectActions: () => actions,
-      getHomeProjectEntries: () => [project],
+      getProjectCatalogEntries: () => [project],
     }).find((command) => command.name === 'Duplicate project')!
     const libraryArg = command.args!.library
     if (libraryArg.inputType !== 'options')
@@ -1019,7 +1017,7 @@ describe('project command config', () => {
       'Personal Cloud',
       'cloud'
     )
-    const project: HomeProjectEntry = {
+    const project: ProjectCatalogEntry = {
       id: 'remote:model',
       name: 'model',
       title: 'Model',
@@ -1046,7 +1044,7 @@ describe('project command config', () => {
       getCurrentProjectPath: () => project.projectPath,
       getProjectLibraries: () => [sourceLibrary, targetLibrary],
       getHomeProjectActions: () => actions,
-      getHomeProjectEntries: () => [project],
+      getProjectCatalogEntries: () => [project],
     })
     const duplicate = commands.find(
       (command) => command.name === 'Duplicate project'
@@ -1074,7 +1072,7 @@ describe('project command config', () => {
     const commands = createProjectCommands({
       ...createCommandDependencies(),
       getHomeProjectActions: () => createHomeProjectActions(),
-      getHomeProjectEntries: () => [homeProject],
+      getProjectCatalogEntries: () => [homeProject],
     })
     const renameCommand = commands.find(
       (command) => command.name === 'Rename project'
@@ -1129,7 +1127,7 @@ describe('project command config', () => {
 
   it('rejects renaming a cloud project removed after selection', async () => {
     const id = 'cloud:cloud-id'
-    const entries = signal<HomeProjectEntry[]>([
+    const entries = signal<ProjectCatalogEntry[]>([
       {
         id,
         name: 'cloud-id',
@@ -1144,7 +1142,7 @@ describe('project command config', () => {
     const rename = createProjectCommands({
       ...dependencies,
       getHomeProjectActions: () => actions,
-      getHomeProjectEntries: () => entries.value,
+      getProjectCatalogEntries: () => entries.value,
     }).find((command) => command.name === 'Rename project')!
 
     expect(projectOptions(rename, 'oldName')[0].value).toBe(id)

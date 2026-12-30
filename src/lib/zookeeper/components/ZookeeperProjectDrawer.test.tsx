@@ -2,7 +2,7 @@ import { signal } from '@preact/signals-core'
 import type { Project } from '@src/lib/project'
 import { ZookeeperProjectDrawer } from '@src/lib/zookeeper/components/ZookeeperProjectDrawer'
 import type { ZookeeperHomeService } from '@src/lib/zookeeper/registry/contract'
-import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import {
   act,
   fireEvent,
@@ -38,7 +38,7 @@ const project: Project = {
   readWriteAccess: true,
 }
 
-const entry: HomeProjectEntry = {
+const entry: ProjectCatalogEntry = {
   id: 'bracket',
   name: project.name,
   title: project.title,
@@ -49,7 +49,7 @@ const entry: HomeProjectEntry = {
   thumbnail: { type: 'remote', url: 'https://example.com/bracket.png' },
 }
 
-const historyProject: HomeProjectEntry = {
+const historyProject: ProjectCatalogEntry = {
   ...entry,
   id: 'history',
   name: 'History',
@@ -330,7 +330,7 @@ it('shows project More at the bottom only when another project has conversations
   registry.required.mockReturnValue({})
   const eligible = Array.from(
     { length: 21 },
-    (_, index): HomeProjectEntry => ({
+    (_, index): ProjectCatalogEntry => ({
       ...historyProject,
       id: `project-${index}`,
       title: `Project ${index}`,

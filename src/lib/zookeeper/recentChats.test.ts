@@ -6,10 +6,10 @@ import {
   trackUnread,
   filterChats,
 } from '@src/lib/zookeeper/recentChats'
-import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import type { ProjectConversationSummary } from '@src/lib/zookeeper/registry/projectConversations'
 
-function project(name: string): HomeProjectEntry {
+function project(name: string): ProjectCatalogEntry {
   return {
     id: name,
     name,

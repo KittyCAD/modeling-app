@@ -9,7 +9,7 @@ import {
   fileOperationsGitignoreFs,
   isPathIgnoredByGitignore,
 } from '@src/lib/gitignore'
-import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import { getCatalogProjectDisplayName } from '@src/lib/projectLibraries/catalog'
 import { projectFilePathParts, webSafePathSplit } from '@src/lib/pathUtils'
 import {
   ProjectFileWalkLimitError,
@@ -24,7 +24,7 @@ import {
   type ClientRequest,
 } from '@src/lib/zookeeper/clientCommands'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 
 const MAX_PROJECTS = 20
 const MAX_FILES = 2_000
@@ -236,7 +236,7 @@ function projectIdForRequest(
 }
 
 export function createProjectReferenceCommands(deps: {
-  entries: ReadonlySignal<readonly HomeProjectEntry[]>
+  entries: ReadonlySignal<readonly ProjectCatalogEntry[]>
   fileOperations: FileOperationsRegistryService
   getApiToken: () => string
 }): ClientCommandTransport {
@@ -254,7 +254,7 @@ export function createProjectReferenceCommands(deps: {
     ignoreReadError: (error: unknown) => error instanceof FileNotFound,
   }
 
-  function resolveProject(projectId: string): HomeProjectEntry | undefined {
+  function resolveProject(projectId: string): ProjectCatalogEntry | undefined {
     const key = projectKeys.get(projectId)
     if (!key) {
       return undefined
@@ -271,7 +271,9 @@ export function createProjectReferenceCommands(deps: {
       (entry) =>
         entry.localProjectPath &&
         (!query ||
-          getHomeProjectDisplayName(entry).toLocaleLowerCase().includes(query))
+          getCatalogProjectDisplayName(entry)
+            .toLocaleLowerCase()
+            .includes(query))
     )
     const page = matches.slice(offset, offset + MAX_PROJECTS + 1)
     const projects = page.slice(0, MAX_PROJECTS).map((entry) => {
@@ -281,7 +283,7 @@ export function createProjectReferenceCommands(deps: {
         projectIds.set(entry.id, projectId)
         projectKeys.set(projectId, entry.id)
       }
-      const displayName = getHomeProjectDisplayName(entry)
+      const displayName = getCatalogProjectDisplayName(entry)
       const nameLimit = 300
       const splitsCharacter =
         isHighSurrogate(displayName.charCodeAt(nameLimit - 1)) &&

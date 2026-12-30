@@ -69,8 +69,8 @@ import {
 import type {
   HomeProjectActionsService,
   HomeProjectDuplicateToLibraryTarget,
-  HomeProjectEntry,
-} from '@src/registry/contracts/homeProjects'
+} from '@src/lib/homeProjects/registry/contract'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 
 const defaultProject = {
   cloudProjectId: 'remote-123',
@@ -85,7 +85,7 @@ const homeProject = {
   localProjectPath: localProject.path,
   name: 'example',
   title: 'Old Example',
-} as HomeProjectEntry
+} as ProjectCatalogEntry
 const cloudLibraryTarget = {
   library: {
     id: 'personal-cloud',

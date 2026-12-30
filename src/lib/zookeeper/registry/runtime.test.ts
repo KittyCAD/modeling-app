@@ -71,13 +71,15 @@ import {
   projectOperationsService,
 } from '@src/registry/contracts/fileOperations'
 import {
-  type HomeProjectEntry,
-  type HomeProjectEntryContribution,
   type HomeProjectOpenResult,
   type HomeProjectActionsService,
   homeProjectActionsService,
-  homeProjectEntriesFacet,
-} from '@src/registry/contracts/homeProjects'
+} from '@src/lib/homeProjects/registry/contract'
+import {
+  type ProjectCatalogEntry,
+  type ProjectCatalogEntryContribution,
+  projectCatalogEntriesFacet,
+} from '@src/lib/projectLibraries/registry/catalog'
 import {
   type ProjectSessionService,
   projectSession,
@@ -986,7 +988,7 @@ it('keeps Home prompts running independently and reconnects the original project
   }
 })
 
-const first: HomeProjectEntry = {
+const first: ProjectCatalogEntry = {
   id: 'bracket',
   name: 'Bracket',
   source: 'local',
@@ -995,7 +997,7 @@ const first: HomeProjectEntry = {
   thumbnail: { type: 'remote', url: 'https://example.com/bracket.png' },
   readWriteAccess: true,
 }
-const second: HomeProjectEntry = {
+const second: ProjectCatalogEntry = {
   ...first,
   id: 'housing',
   name: 'Housing',
@@ -1136,7 +1138,7 @@ it.each([5, 50])(
           user: signal({ id: 'account' }),
         } as AuthRegistryService),
         provide(fileOperationsService, services.fileOperations.value),
-        contribute(homeProjectEntriesFacet, () => projects),
+        contribute(projectCatalogEntriesFacet, () => projects),
       ])
       const history = registry.required(zookeeperHomeService).history!
       expect(read).not.toHaveBeenCalled()
@@ -1185,7 +1187,7 @@ it('reads saved chat metadata for other projects when the drawer requests it in 
         user: signal({ id: 'account' }),
       } as AuthRegistryService),
       provide(fileOperationsService, services.fileOperations.value),
-      contribute(homeProjectEntriesFacet, () => [
+      contribute(projectCatalogEntriesFacet, () => [
         { ...second, readProjectSettings },
       ]),
     ])
@@ -1400,7 +1402,7 @@ describe('Zookeeper runtime', () => {
         },
       ],
     })
-    const entries = signal<HomeProjectEntryContribution[]>([])
+    const entries = signal<ProjectCatalogEntryContribution[]>([])
     const { createZookeeperSessionController } = createControllerLoader()
     const registry = new Registry()
     vi.doMock('@src/lib/zookeeper/registry/controller', () => ({
@@ -1410,7 +1412,7 @@ describe('Zookeeper runtime', () => {
     try {
       await registry.configure([
         zookeeperRuntimeRegistryItem,
-        contribute(homeProjectEntriesFacet, () => entries.value),
+        contribute(projectCatalogEntriesFacet, () => entries.value),
         provide(authService, services.auth.value),
         provide(billingService, services.billing.value),
         provide(fileOperationsService, services.fileOperations.value),
@@ -1432,7 +1434,7 @@ describe('Zookeeper runtime', () => {
         localProjectPath: '/library/reference',
         libraryIds: [DEFAULT_PROJECT_LIBRARY_ID],
         readWriteAccess: true,
-      } satisfies HomeProjectEntryContribution
+      } satisfies ProjectCatalogEntryContribution
       const cloudRealization = {
         source: 'local',
         status: 'local',
@@ -1440,7 +1442,7 @@ describe('Zookeeper runtime', () => {
         localProjectPath: '/cloud/reference',
         libraryIds: [PERSONAL_CLOUD_PROJECT_LIBRARY_ID],
         readWriteAccess: true,
-      } satisfies HomeProjectEntryContribution
+      } satisfies ProjectCatalogEntryContribution
       entries.value = [localProject, cloudRealization]
 
       expect(libraryProjects?.value).toEqual([

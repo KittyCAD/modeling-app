@@ -54,10 +54,8 @@ import {
   fileOperationsService,
   projectOperationsService,
 } from '@src/registry/contracts/fileOperations'
-import {
-  homeProjectActionsService,
-  homeProjectEntriesFacet,
-} from '@src/registry/contracts/homeProjects'
+import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import { projectCatalogEntriesFacet } from '@src/lib/projectLibraries/registry/catalog'
 import {
   type InteractionPerformanceService,
   interactionPerformanceService,
@@ -583,8 +581,8 @@ export class App implements AppSubsystems {
                 : undefined,
             getHomeProjectActions: () =>
               this.registry.required(homeProjectActionsService),
-            getHomeProjectEntries: () =>
-              this.registry.get(homeProjectEntriesFacet),
+            getProjectCatalogEntries: () =>
+              this.registry.get(projectCatalogEntriesFacet),
           }).map(provideCommand),
         ],
       ])

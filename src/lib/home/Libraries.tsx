@@ -3,7 +3,11 @@ import type { settingsLink } from '@src/lib/settings/navigation'
 import styles from './LibrariesArea.module.css'
 import { libraryView } from '@src/lib/workspaces/presets'
 import { refreshProjectLibraries } from '@src/lib/homeProjects/RefreshProjectsButton'
-import { homeLibraries as filterVisibleLibraries } from '@src/lib/homeProjects/visibility'
+import {
+  homeLibraries as filterVisibleLibraries,
+  projectsInLibraries,
+  projectsByLibrary,
+} from '@src/lib/homeProjects/visibility'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { useProjectSearch } from '@src/components/ProjectSearchBar'
@@ -33,22 +37,21 @@ import { HOME_COMMAND_SCOPE } from '@src/registry/contracts/commands'
 import { type FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import {
   type HomeProjectActionsService,
-  type HomeProjectEntry,
   homeProjectActionsService,
-  homeProjectEntriesFacet,
-  homeProjectLoadingLibraryIdsFacet,
-  homeProjectSettledLibraryIdsFacet,
-} from '@src/registry/contracts/homeProjects'
+} from '@src/lib/homeProjects/registry/contract'
+import {
+  type ProjectCatalogEntry,
+  projectCatalogEntriesFacet,
+  loadingProjectLibraryIdsFacet,
+  settledProjectLibraryIdsFacet,
+} from '@src/lib/projectLibraries/registry/catalog'
 import {
   findKeymapItemForCommand,
   keymapKeystrokesDisplay,
   keymapScopesFacet,
   keymapService,
 } from '@src/registry/contracts/keymap'
-import {
-  getHomeProjectEntriesForLibrary,
-  type ProjectLibraryTypeContribution,
-} from '@src/lib/projectLibraries/registry/contract'
+import { type ProjectLibraryTypeContribution } from '@src/lib/projectLibraries/registry/contract'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { HomeHeader } from '@src/routes/HomeHeader'
 import {
@@ -121,10 +124,10 @@ export default function Libraries() {
     }
   }, [app, directory])
   const apiToken = auth.useToken()
-  const homeProjectEntries = registry.observe(homeProjectEntriesFacet).value
+  const catalogEntries = registry.observe(projectCatalogEntriesFacet).value
   const projectStatuses = useProjectStatuses(
     registry.required(cloudStorageService),
-    homeProjectEntries,
+    catalogEntries,
     apiToken
   )
   const homeProjectActions = registry.required(homeProjectActionsService)
@@ -151,10 +154,10 @@ export default function Libraries() {
     selectedProjectLibrary &&
     projectLibraryTypes.get(selectedProjectLibrary.type)?.homeDetails
   const loadingLibraryIds = registry.observe(
-    homeProjectLoadingLibraryIdsFacet
+    loadingProjectLibraryIdsFacet
   ).value
   const settledLibraryIds = registry.observe(
-    homeProjectSettledLibraryIdsFacet
+    settledProjectLibraryIdsFacet
   ).value
   const visibleLibraries = selectedProjectLibrary
     ? [selectedProjectLibrary]
@@ -172,16 +175,15 @@ export default function Libraries() {
       reportRejection
     )
   }
-  const scopedHomeProjectEntries =
+  const scopedProjects =
     libraryId && !selectedProjectLibrary
       ? []
-      : homeProjectEntries.filter((project) =>
-          project.libraryIds?.some((id) =>
-            visibleLibraries.some((library) => library.id === id)
-          )
+      : projectsInLibraries(
+          catalogEntries,
+          new Set(visibleLibraries.map(({ id }) => id))
         )
   const { query, setQuery } = useMemo(() => librarySearch(registry), [registry])
-  const searchResults = useProjectSearch(scopedHomeProjectEntries, query)
+  const searchResults = useProjectSearch(scopedProjects, query)
   const projectSearchKeybinding = keymapKeystrokesDisplay(
     keymap
       ? findKeymapItemForCommand(
@@ -202,7 +204,7 @@ export default function Libraries() {
     else setLocalSort(sort_by)
   }
   const duplicateProjectToLibrary = useCallback(
-    (project: HomeProjectEntry, libraryId?: string) => {
+    (project: ProjectCatalogEntry, libraryId?: string) => {
       if (!homeProjectActions.canDuplicateToLibrary(project)) {
         return
       }
@@ -233,7 +235,7 @@ export default function Libraries() {
     [commands]
   )
   const projectLibraryDrag = useProjectLibraryDrag({
-    projects: homeProjectEntries,
+    projects: catalogEntries,
     projectActions: homeProjectActions,
     onDuplicateToLibrary: duplicateProjectToLibrary,
     canImportToLibrary: canCreateInLibrary,
@@ -345,7 +347,7 @@ export default function Libraries() {
                 !onHome || query ? undefined : navigation.focusProjectId
               }
               searchResults={searchResults ?? []}
-              projects={scopedHomeProjectEntries}
+              projects={scopedProjects}
               projectsLoaded={projectsInitiallyLoaded}
               query={query}
               sort={sort}
@@ -360,7 +362,7 @@ export default function Libraries() {
               selectLibrary={selectLibrary}
               libraries={visibleLibraries}
               searchResults={searchResults ?? []}
-              projects={scopedHomeProjectEntries}
+              projects={scopedProjects}
               projectsLoaded={projectsInitiallyLoaded}
               settledLibraryIds={settledLibraryIds}
               query={query}
@@ -395,8 +397,8 @@ function ProjectsLoading() {
 interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
   selectLibrary?: (id?: string) => void
   libraries: ProjectLibrary[]
-  searchResults: HomeProjectEntry[]
-  projects: HomeProjectEntry[]
+  searchResults: ProjectCatalogEntry[]
+  projects: ProjectCatalogEntry[]
   projectsLoaded: boolean
   settledLibraryIds: readonly string[]
   query: string
@@ -404,7 +406,7 @@ interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
   projectStatuses: Map<string, ProjectStatus>
   projectActions: HomeProjectActionsService
   fileOperations: FileOperationsRegistryService
-  onDuplicateToLibrary: (project: HomeProjectEntry) => void
+  onDuplicateToLibrary: (project: ProjectCatalogEntry) => void
   projectLibraryDrag?: ProjectLibraryDragController
   projectLibraryTypes: ReadonlyMap<string, ProjectLibraryTypeContribution>
   directorySettings: ReturnType<typeof settingsLink>
@@ -443,13 +445,11 @@ function ProjectLibraryOverview({
 
   const displayedProjects = query.length > 0 ? searchResults : projects
   const sortProjects = getSortFunction(sort)
+  const rows = projectsByLibrary(displayedProjects)
   const libraryRows = libraries
     .map((library) => ({
       library,
-      projects: getHomeProjectEntriesForLibrary(
-        displayedProjects,
-        library.id
-      ).toSorted(sortProjects),
+      projects: (rows.get(library.id) ?? []).toSorted(sortProjects),
     }))
     .filter(
       ({ library, projects }) =>
@@ -552,15 +552,15 @@ function ProjectLibraryOverview({
 }
 interface ProjectGridProps extends HTMLProps<HTMLDivElement> {
   focusProjectId?: string
-  searchResults: HomeProjectEntry[]
-  projects: HomeProjectEntry[]
+  searchResults: ProjectCatalogEntry[]
+  projects: ProjectCatalogEntry[]
   projectsLoaded: boolean
   query: string
   sort: string
   projectStatuses: Map<string, ProjectStatus>
   projectActions: HomeProjectActionsService
   fileOperations: FileOperationsRegistryService
-  onDuplicateToLibrary: (project: HomeProjectEntry) => void
+  onDuplicateToLibrary: (project: ProjectCatalogEntry) => void
   projectLibraryEmptyTestId?: string
 }
 function ProjectGrid({

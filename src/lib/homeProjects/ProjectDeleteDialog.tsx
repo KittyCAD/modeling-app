@@ -2,13 +2,11 @@ import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
 import {
   getHomeProjectDeleteWarningMessage,
   shouldPreserveRemoteOnHomeProjectDelete,
-} from '@src/lib/homeProjects'
+} from '@src/lib/homeProjects/deletion'
 import { trap } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
-import type {
-  HomeProjectActionsService,
-  HomeProjectEntry,
-} from '@src/registry/contracts/homeProjects'
+import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 
 export function ProjectDeleteDialog({
   project,
@@ -17,7 +15,7 @@ export function ProjectDeleteDialog({
   busy,
   onDismiss,
 }: {
-  project: HomeProjectEntry
+  project: ProjectCatalogEntry
   projectName: string
   actions: HomeProjectActionsService
   busy: boolean

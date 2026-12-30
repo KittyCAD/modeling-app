@@ -17,14 +17,14 @@ import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
 import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPicker'
 import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
 import {
-  type HomeProjectEntry,
-  homeProjectEntriesFacet,
-  homeProjectLoadingLibraryIdsFacet,
-  homeProjectSettledLibraryIdsFacet,
-} from '@src/registry/contracts/homeProjects'
+  type ProjectCatalogEntry,
+  projectCatalogEntriesFacet,
+  loadingProjectLibraryIdsFacet,
+  settledProjectLibraryIdsFacet,
+} from '@src/lib/projectLibraries/registry/catalog'
 
 const open = vi.fn()
-const entries: HomeProjectEntry[] = [
+const entries: ProjectCatalogEntry[] = [
   {
     id: 'pin',
     libraryIds: ['hidden', 'personal'],
@@ -71,9 +71,9 @@ beforeEach(async () => {
   await registry.configure([
     composerDrafts,
     homeComposerHandoff,
-    contribute(homeProjectEntriesFacet, () => projects.value),
-    contribute(homeProjectLoadingLibraryIdsFacet, () => loading.value),
-    contribute(homeProjectSettledLibraryIdsFacet, () => settled.value),
+    contribute(projectCatalogEntriesFacet, () => projects.value),
+    contribute(loadingProjectLibraryIdsFacet, () => loading.value),
+    contribute(settledProjectLibraryIdsFacet, () => settled.value),
   ])
 })
 afterEach(() => registry.dispose())
@@ -109,7 +109,7 @@ it('keeps the chooser during discovery and hides it when the library is empty', 
 })
 
 it('identifies same-named cloud projects before choosing a draft destination', async () => {
-  const cloud = (id: string, title: string): HomeProjectEntry => ({
+  const cloud = (id: string, title: string): ProjectCatalogEntry => ({
     id,
     title,
     name: id,

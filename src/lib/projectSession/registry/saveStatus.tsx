@@ -4,13 +4,11 @@ import {
   getEditableCopyAction,
 } from '@src/lib/cloudProjects/EditableCopyButton'
 import { FileSaveStatus } from '@src/lib/projectSession/FileSaveStatus'
-import { findHomeProjectByPath } from '@src/lib/homeProjects'
+import { findCatalogProjectByPath } from '@src/lib/projectLibraries/catalog'
 import { appHeaderStartItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { commandSystemService } from '@src/registry/contracts/commands'
-import {
-  homeProjectActionsService,
-  homeProjectEntriesFacet,
-} from '@src/registry/contracts/homeProjects'
+import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import { projectCatalogEntriesFacet } from '@src/lib/projectLibraries/registry/catalog'
 import { projectSession } from '@src/registry/contracts/projectSession'
 import { observe, observeService } from '@src/registry/inputs'
 import { contribute, factory } from 'plankton'
@@ -19,7 +17,7 @@ export default factory({
   key: 'project-session.save-status',
   dependencies: {
     session: observeService(projectSession),
-    entries: observe(homeProjectEntriesFacet),
+    entries: observe(projectCatalogEntriesFacet),
     actions: observeService(homeProjectActionsService),
     commands: observeService(commandSystemService),
   },
@@ -31,7 +29,7 @@ export default factory({
       if (!current || !path) return null
 
       const onCopy = getEditableCopyAction(
-        findHomeProjectByPath(entries.value, path),
+        findCatalogProjectByPath(entries.value, path),
         commands.current.value,
         actions.current.value
       )

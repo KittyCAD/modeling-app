@@ -26,9 +26,9 @@ import {
   type ProjectConversationSummary,
 } from '@src/lib/zookeeper/registry/projectConversations'
 import {
-  homeProjectEntriesFacet,
-  type HomeProjectEntry,
-} from '@src/registry/contracts/homeProjects'
+  projectCatalogEntriesFacet,
+  type ProjectCatalogEntry,
+} from '@src/lib/projectLibraries/registry/catalog'
 import { observe, observeService } from '@src/registry/inputs'
 
 const RecentChats = lazy(async () => ({
@@ -36,7 +36,7 @@ const RecentChats = lazy(async () => ({
 }))
 
 export const recentChatsService = service<{
-  projects: ReadonlySignal<readonly HomeProjectEntry[]>
+  projects: ReadonlySignal<readonly ProjectCatalogEntry[]>
   rows: ReadonlySignal<readonly RecentChat[]>
   unread: ReadonlySignal<ReadonlySet<string>>
   viewPreference: ReadonlySignal<ReturnType<typeof createChatViewPreference>>
@@ -46,7 +46,7 @@ export const recentChatsArea = factory({
   dependencies: {
     collection: personalStorage,
     auth: observeService(authService),
-    projects: observe(homeProjectEntriesFacet),
+    projects: observe(projectCatalogEntriesFacet),
     home: observeService(zookeeperHomeService),
     connections: observeService(projectConnectionsService),
     composer: observeService(homeComposerPrompts),
@@ -56,7 +56,7 @@ export const recentChatsArea = factory({
     const unread = signal<ReadonlySet<string>>(new Set())
     const inbox = trackUnread()
     const availableProjects = computed(() => {
-      const entries = new Map<string, HomeProjectEntry>()
+      const entries = new Map<string, ProjectCatalogEntry>()
       for (const project of projects.value) {
         const path = conversationProjectPath(project)
         if (path) entries.set(path, project)

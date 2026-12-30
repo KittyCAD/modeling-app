@@ -11,7 +11,7 @@ import {
   navigationFacet,
 } from '@src/lib/workspaces/registry/contract'
 import { authService } from '@src/lib/auth/registry/contract'
-import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
+import { projectCatalogEntriesFacet } from '@src/lib/projectLibraries/registry/catalog'
 import {
   statusBarGlobalItemsFacet,
   statusBarLocalItemsFacet,
@@ -45,7 +45,7 @@ export function workspaceShellInputs(registry: Registry) {
     definitions: registry.observe(workspaceDefinitionsFacet),
     visibility: computed(() => registry.optional(workspaceVisibilityService)),
     auth: computed(() => registry.optional(authService)),
-    homeProjects: registry.observe(homeProjectEntriesFacet),
+    projectCatalogEntries: registry.observe(projectCatalogEntriesFacet),
     projectMenu: registry.observe(projectMenuItemsFacet),
     session: computed(
       () => registry.optional(projectSessionService)?.currentSession.value

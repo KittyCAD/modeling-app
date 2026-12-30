@@ -26,7 +26,7 @@ import {
   recentChatsArea,
   recentChatsService,
 } from '@src/lib/zookeeper/registry/recentChats'
-import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
+import { projectCatalogEntriesFacet } from '@src/lib/projectLibraries/registry/catalog'
 import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
 import {
   composerDraftService,
@@ -49,7 +49,7 @@ it('tracks completion and read state while no chat list is mounted and releases 
     area,
     homeComposerHandoff,
     workspaceVisibility,
-    contribute(homeProjectEntriesFacet, () => ({
+    contribute(projectCatalogEntriesFacet, () => ({
       source: 'local' as const,
       status: 'local' as const,
       name: 'Pin',
@@ -143,7 +143,7 @@ it('leaves a project draft behind when switching tabs directly to Home', async (
     composerDrafts,
     homeComposerHandoff,
     workspaces,
-    contribute(homeProjectEntriesFacet, () => ({
+    contribute(projectCatalogEntriesFacet, () => ({
       source: 'local' as const,
       status: 'local' as const,
       name: 'Gear',

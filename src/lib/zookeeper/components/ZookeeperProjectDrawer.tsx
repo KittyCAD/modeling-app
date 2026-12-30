@@ -3,10 +3,8 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
 import { useApp } from '@src/lib/boot'
-import {
-  getHomeProjectDisplayName,
-  homeProjectEntryFromProject,
-} from '@src/lib/homeProjects'
+import { getCatalogProjectDisplayName } from '@src/lib/projectLibraries/catalog'
+import { drawerProject } from '@src/lib/zookeeper/drawerProject'
 import type { Project } from '@src/lib/project'
 import { getSortFunction } from '@src/lib/sorting'
 import {
@@ -26,11 +24,11 @@ import {
   type ProjectConversationRow,
 } from '@src/lib/zookeeper/components/ProjectConversationList'
 import type { ConversationAction } from '@src/lib/zookeeper/registry/contract'
+import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
 import {
-  homeProjectActionsService,
-  homeProjectEntriesFacet,
-  type HomeProjectEntry,
-} from '@src/registry/contracts/homeProjects'
+  projectCatalogEntriesFacet,
+  type ProjectCatalogEntry,
+} from '@src/lib/projectLibraries/registry/catalog'
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import styles from './ZookeeperProjectDrawer.module.css'
 
@@ -45,7 +43,7 @@ type DrawerProps = {
   home: ZookeeperHomeService
   open: ReadonlySignal<boolean>
   openProject: (
-    project: HomeProjectEntry,
+    project: ProjectCatalogEntry,
     conversationId?: string
   ) => Promise<void>
   selectedKey: ReadonlySignal<string | undefined>
@@ -59,7 +57,7 @@ export function ZookeeperProjectDrawer(props: DrawerProps) {
     <ProjectDrawerView
       {...props}
       activeId={props.activeId.value}
-      projects={app.registry.observe(homeProjectEntriesFacet).value}
+      projects={app.registry.observe(projectCatalogEntriesFacet).value}
       fileOperations={app.fileOperations}
       watchRemoteThumbnail={projectActions.watchRemoteThumbnail}
       runAction={(project, id, action) =>
@@ -97,9 +95,9 @@ function ProjectDrawerView({
       ZookeeperHomeService,
       'conversationsFor' | 'cancelConversation' | 'setPaneOpen' | 'history'
     >
-    projects: readonly HomeProjectEntry[]
+    projects: readonly ProjectCatalogEntry[]
     runAction: (
-      project: HomeProjectEntry,
+      project: ProjectCatalogEntry,
       id: string,
       action: ConversationAction
     ) => Promise<Error | undefined>
@@ -140,21 +138,16 @@ function ProjectDrawerView({
   const activeProject = currentProject.value
   const activePath = activeProject?.path
   const drawerProjects =
+    showProjectChats &&
     activeProject &&
     !projects.some((entry) => conversationProjectPath(entry) === activePath)
-      ? [
-          ...projects,
-          {
-            ...homeProjectEntryFromProject(activeProject),
-            id: activeProject.path,
-          },
-        ]
+      ? [...projects, drawerProject(activeProject)]
       : projects
-  const sortByModified = getSortFunction<HomeProjectEntry>('modified:desc')
+  const sortByModified = getSortFunction<ProjectCatalogEntry>('modified:desc')
   const modificationTimes = projectModificationTimes.value
   const rows = (showProjectChats ? drawerProjects : [])
     .toSorted((a, b) => {
-      const modified = (project: HomeProjectEntry) =>
+      const modified = (project: ProjectCatalogEntry) =>
         Math.max(
           project.modified ?? Number.NEGATIVE_INFINITY,
           modificationTimes.get(conversationProjectPath(project) ?? '') ??
@@ -382,7 +375,7 @@ function ProjectDrawerView({
           {question && preview?.anchor && (
             <ConversationQuestionPreview
               side="left"
-              projectName={getHomeProjectDisplayName(question.project)}
+              projectName={getCatalogProjectDisplayName(question.project)}
               key={question.key}
               question={composing ? undefined : question.question}
               anchor={preview.anchor}

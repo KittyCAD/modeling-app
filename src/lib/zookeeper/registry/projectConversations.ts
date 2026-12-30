@@ -16,9 +16,9 @@ import {
 } from '@src/lib/zookeeper/registry/contract'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 
-export function conversationProjectPath(project: HomeProjectEntry) {
+export function conversationProjectPath(project: ProjectCatalogEntry) {
   return project.localProjectPath ?? project.projectPath
 }
 
@@ -204,7 +204,7 @@ export function createProjectConversationOverviews() {
     account,
   }: {
     directory?: ChatDirectory
-    projects: readonly HomeProjectEntry[]
+    projects: readonly ProjectCatalogEntry[]
     files: FileOperationsRegistryService | undefined
     environment: string
     account: string | undefined

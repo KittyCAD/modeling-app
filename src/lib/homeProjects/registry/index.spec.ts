@@ -11,10 +11,10 @@ import {
   PERSONAL_CLOUD_PROJECT_LIBRARY_TITLE,
 } from '@src/lib/projectLibraries'
 import {
-  type HomeProjectEntry,
-  homeProjectActionsService,
-  homeProjectEntriesFacet,
-} from '@src/registry/contracts/homeProjects'
+  type ProjectCatalogEntry,
+  projectCatalogEntriesFacet,
+} from '@src/lib/projectLibraries/registry/catalog'
+import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
 import { projectLibraryTypesFacet } from '@src/lib/projectLibraries/registry/contract'
 import {
   type SettingsRegistryService,
@@ -24,7 +24,7 @@ import {
   projectSession,
   type ProjectSessionService,
 } from '@src/registry/contracts/projectSession'
-import homeProjectsExtension from '@src/registry/extensions/homeProjects'
+import homeProjectsExtension from '@src/lib/homeProjects/registry'
 import { createFileOperationsExtension } from '@src/registry/extensions/fileOperations'
 import { contribute, type InputOf, provide, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
@@ -45,23 +45,23 @@ const project = {
   title: 'Bracket',
   remoteProjectId: 'remote-project-123',
   readWriteAccess: true,
-} satisfies HomeProjectEntry
+} satisfies ProjectCatalogEntry
 describe('home project actions', () => {
   it('connects visible Home cards to their provider thumbnail watcher', async () => {
     const stop = vi.fn()
     const watchThumbnail = vi.fn(() => stop)
     const registry = new Registry()
     const _homeProjectEntriesContribution: InputOf<
-      typeof homeProjectEntriesFacet
+      typeof projectCatalogEntriesFacet
     > = {
       ...project,
       watchThumbnail,
-    } satisfies InputOf<typeof homeProjectEntriesFacet>
+    } satisfies InputOf<typeof projectCatalogEntriesFacet>
     await registry.configure([
       homeProjectsExtension,
       [
         contribute(
-          homeProjectEntriesFacet,
+          projectCatalogEntriesFacet,
           () => _homeProjectEntriesContribution
         ),
       ],

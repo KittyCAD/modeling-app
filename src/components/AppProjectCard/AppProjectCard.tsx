@@ -33,16 +33,14 @@ import { ProjectThumbnailProgress } from '@src/components/ProjectThumbnailProgre
 import { activeProjectEntry } from '@src/lib/homeProjects/projectRowState'
 import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
 import { useApp } from '@src/lib/boot'
-import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import { getCatalogProjectDisplayName } from '@src/lib/projectLibraries/catalog'
 import { getProjectDisplayName } from '@src/lib/projectDisplayName'
 import { ProjectDeleteDialog } from '@src/lib/homeProjects/ProjectDeleteDialog'
 import { reportRejection, trap } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type {
-  HomeProjectActionsService,
-  HomeProjectEntry,
-} from '@src/registry/contracts/homeProjects'
+import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import type { FormEvent, HTMLAttributes } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
@@ -51,12 +49,12 @@ import { Link, useNavigation } from '@src/lib/navigation/NavigationView'
 type AppProjectCardProps = HTMLAttributes<HTMLLIElement> & {
   list?: boolean
   projectWorkspace?: string
-  project: HomeProjectEntry
+  project: ProjectCatalogEntry
   projectActions: HomeProjectActionsService
   fileOperations: Pick<FileOperationsRegistryService, 'readFile'>
   projectStatus?: ProjectStatus
   density?: 'default' | 'compact'
-  onDuplicateToLibrary?: (project: HomeProjectEntry) => void
+  onDuplicateToLibrary?: (project: ProjectCatalogEntry) => void
 }
 
 const compactProjectCardClassNames: ProjectCardClassNames = {
@@ -66,7 +64,7 @@ const compactProjectCardClassNames: ProjectCardClassNames = {
   title: 'font-sans relative z-0 p-2 text-sm truncate',
 }
 
-function getCloudSyncFailureTooltip(project: HomeProjectEntry) {
+function getCloudSyncFailureTooltip(project: ProjectCatalogEntry) {
   return (
     project.syncFailure?.message ||
     'Cloud sync cannot upload local changes right now.'
@@ -251,7 +249,7 @@ function AppProjectCard({
     })
   }, [project.id, savedTitle])
 
-  const projectName = getHomeProjectDisplayName(displayedProject)
+  const projectName = getCatalogProjectDisplayName(displayedProject)
   const canRename = projectActions.canRename(project)
   const canDelete = projectActions.canDelete(project)
   const canReviewDuplicateRealizations =

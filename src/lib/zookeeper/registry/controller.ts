@@ -74,7 +74,7 @@ import type { ConversationAction } from '@src/lib/zookeeper/registry/contract'
 import type { ReasoningModes } from '@src/lib/zookeeper/reasoningModes'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import toast from 'react-hot-toast'
 import { NIL as uuidNIL } from 'uuid'
 import { waitFor, type SnapshotFrom, type Subscription } from 'xstate'
@@ -115,7 +115,7 @@ export interface LegacyZookeeperSessionControllerDependencies {
   billing: BillingRegistryService
   conversationStore: ZookeeperConversationStore
   fileOperations: FileOperationsRegistryService
-  libraryProjects?: ReadonlySignal<readonly HomeProjectEntry[]>
+  libraryProjects?: ReadonlySignal<readonly ProjectCatalogEntry[]>
   kclManager: ModelingEditor
   project: ReadonlySignal<ZDSProject | undefined>
   projectId: string | undefined

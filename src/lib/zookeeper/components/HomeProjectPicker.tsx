@@ -4,15 +4,15 @@ import { useApp } from '@src/lib/boot'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { visibleHomeLibraries } from '@src/lib/homeProjects/visibility'
 import { projectLabels } from '@src/lib/projectDisplayName'
-import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import { getCatalogProjectDisplayName } from '@src/lib/projectLibraries/catalog'
 import type { Project } from '@src/lib/projectSession/next/types'
 import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
 import { recentChatsService } from '@src/lib/zookeeper/registry/recentChats'
 import {
-  homeProjectEntriesFacet,
-  homeProjectLoadingLibraryIdsFacet,
-  homeProjectSettledLibraryIdsFacet,
-} from '@src/registry/contracts/homeProjects'
+  projectCatalogEntriesFacet,
+  loadingProjectLibraryIdsFacet,
+  settledProjectLibraryIdsFacet,
+} from '@src/lib/projectLibraries/registry/catalog'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
 import { conversationProjectPath } from '@src/lib/zookeeper/registry/projectConversations'
 import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
@@ -50,10 +50,10 @@ export function HomeProjectPicker({
   const { ids } = visibleHomeLibraries(registry)
   const entries =
     registry.optional(recentChatsService)?.projects.value ??
-    registry.observe(homeProjectEntriesFacet).value
+    registry.observe(projectCatalogEntriesFacet).value
   if (!project && !entries.length && ids.size) {
-    const loading = registry.observe(homeProjectLoadingLibraryIdsFacet).value
-    const settled = registry.observe(homeProjectSettledLibraryIdsFacet).value
+    const loading = registry.observe(loadingProjectLibraryIdsFacet).value
+    const settled = registry.observe(settledProjectLibraryIdsFacet).value
     if (
       registry.optional(cloudStorageService)?.projectListStatus.value !==
         'failed' &&
@@ -71,7 +71,7 @@ export function HomeProjectPicker({
     { id: 'new', label: 'New project', icon: 'plus' as const },
     ...projects.map((entry) => ({
       id: entry.id,
-      label: getHomeProjectDisplayName(entry),
+      label: getCatalogProjectDisplayName(entry),
       cloudId: entry.remoteProjectId,
     })),
   ]

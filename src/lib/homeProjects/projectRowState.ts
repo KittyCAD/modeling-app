@@ -1,14 +1,14 @@
-import { findHomeProjectByPath } from '@src/lib/homeProjects'
+import { findCatalogProjectByPath } from '@src/lib/projectLibraries/catalog'
 import type { Project } from '@src/lib/projectSession/next/types'
-import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 
 export function activeProjectEntry(
-  entries: readonly HomeProjectEntry[],
+  entries: readonly ProjectCatalogEntry[],
   current: Project | undefined
 ) {
   return current?.storage
     ? entries.find(
         (entry) => entry.remoteProjectId === current.storage?.projectId
       )
-    : current && findHomeProjectByPath(entries, current.contents.path)
+    : current && findCatalogProjectByPath(entries, current.contents.path)
 }

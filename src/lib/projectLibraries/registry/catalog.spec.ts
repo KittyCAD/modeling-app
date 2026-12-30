@@ -1,10 +1,10 @@
-import { combineHomeProjectEntryContributions } from '@src/registry/contracts/homeProjects'
+import { combineProjectCatalogEntries } from '@src/lib/projectLibraries/registry/catalog'
 import { describe, expect, test } from 'vitest'
 
-describe('combineHomeProjectEntryContributions', () => {
+describe('combineProjectCatalogEntries', () => {
   test('keeps local-only projects as local entries', () => {
     expect(
-      combineHomeProjectEntryContributions([
+      combineProjectCatalogEntries([
         {
           source: 'local',
           status: 'local',
@@ -27,7 +27,7 @@ describe('combineHomeProjectEntryContributions', () => {
 
   test('keeps cloud-only projects as remote entries', () => {
     expect(
-      combineHomeProjectEntryContributions([
+      combineProjectCatalogEntries([
         {
           source: 'remote',
           status: 'cloud-only',
@@ -50,7 +50,7 @@ describe('combineHomeProjectEntryContributions', () => {
 
   test('keeps cloud-linked local projects keyed by local path', () => {
     expect(
-      combineHomeProjectEntryContributions([
+      combineProjectCatalogEntries([
         {
           source: 'local',
           status: 'synced',
@@ -74,7 +74,7 @@ describe('combineHomeProjectEntryContributions', () => {
 
   test('does not merge local and remote entries with the same cloud project id', () => {
     expect(
-      combineHomeProjectEntryContributions([
+      combineProjectCatalogEntries([
         {
           source: 'remote',
           status: 'cloud-only',
@@ -120,7 +120,7 @@ describe('combineHomeProjectEntryContributions', () => {
 
   test('keeps stale remote conflict metadata as its own explicit entry', () => {
     expect(
-      combineHomeProjectEntryContributions([
+      combineProjectCatalogEntries([
         {
           source: 'remote',
           status: 'conflicted',
@@ -173,7 +173,7 @@ describe('combineHomeProjectEntryContributions', () => {
 
   test('does not collapse local-only projects with the same path', () => {
     expect(
-      combineHomeProjectEntryContributions([
+      combineProjectCatalogEntries([
         {
           source: 'local',
           status: 'local',
@@ -207,7 +207,7 @@ describe('combineHomeProjectEntryContributions', () => {
 
   test('does not deduplicate local entries with the same cloud project id', () => {
     expect(
-      combineHomeProjectEntryContributions([
+      combineProjectCatalogEntries([
         {
           source: 'local',
           status: 'synced',

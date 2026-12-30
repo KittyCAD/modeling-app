@@ -1,7 +1,7 @@
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { useMenuListener } from '@src/hooks/useMenu'
 import { selectCommand } from '@src/lib/commandUtils'
-import { findHomeProjectByPath } from '@src/lib/homeProjects'
+import { findCatalogProjectByPath } from '@src/lib/projectLibraries/catalog'
 import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
 import toast from 'react-hot-toast'
 import {
@@ -72,8 +72,8 @@ export function useProjectNativeMenu(
     }
     const items: Partial<Record<MenuLabels, () => void>> = {
       'File.Duplicate project': () => {
-        const project = findHomeProjectByPath(
-          inputs.homeProjects.peek(),
+        const project = findCatalogProjectByPath(
+          inputs.projectCatalogEntries.peek(),
           session.project.peek().contents.path
         )
         selectCommand(commands.actor, {

@@ -7,11 +7,9 @@ import { authService } from '@src/lib/auth/registry/contract'
 import { billingService } from '@src/lib/billing/registry/contract'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import { getEditableCopyAction } from '@src/lib/cloudProjects/EditableCopyButton'
-import { findHomeProjectByPath } from '@src/lib/homeProjects'
-import {
-  homeProjectActionsService,
-  homeProjectEntriesFacet,
-} from '@src/registry/contracts/homeProjects'
+import { findCatalogProjectByPath } from '@src/lib/projectLibraries/catalog'
+import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import { projectCatalogEntriesFacet } from '@src/lib/projectLibraries/registry/catalog'
 import type { Registry } from 'plankton'
 import { computed } from '@preact/signals-core'
 import { editorSaveService } from '@src/lib/save/registry/contract'
@@ -39,8 +37,8 @@ export function projectConversationInputs(registry: Registry) {
     auth: computed(() => registry.optional(authService)),
     editableCopy: (path: string) =>
       getEditableCopyAction(
-        findHomeProjectByPath(
-          registry.observe(homeProjectEntriesFacet).value,
+        findCatalogProjectByPath(
+          registry.observe(projectCatalogEntriesFacet).value,
           path
         ),
         registry.optional(commandSystemService),

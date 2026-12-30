@@ -7,10 +7,8 @@ import {
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type {
-  HomeProjectEntry,
-  HomeProjectDuplicateToLibraryTarget,
-} from '@src/registry/contracts/homeProjects'
+import type { HomeProjectDuplicateToLibraryTarget } from '@src/lib/homeProjects/registry/contract'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import type { PublishCurrentProjectArgs } from '@src/lib/publishing/publication'
 import { loadWasm } from '@src/unitTestUtils'
 import { beforeAll, expect, it, vi } from 'vitest'
@@ -36,7 +34,7 @@ function setup(local = false) {
         : CLOUD_PROJECT_LIBRARY_TYPE,
     })
   )
-  const entry: HomeProjectEntry = {
+  const entry: ProjectCatalogEntry = {
     id: 'source',
     name: 'bracket',
     title: 'Original bracket',

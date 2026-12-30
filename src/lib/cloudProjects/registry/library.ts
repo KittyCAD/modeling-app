@@ -62,7 +62,7 @@ import {
 } from '@src/lib/constants'
 import { getProjectInfo, readAppSettingsFile } from '@src/lib/desktop'
 import fsZds from '@src/lib/fs-zds'
-import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import { getCatalogProjectDisplayName } from '@src/lib/projectLibraries/catalog'
 import { isOffline } from '@src/lib/networkStatus'
 import { PATHS } from '@src/lib/navigation/paths'
 import {
@@ -83,11 +83,11 @@ import {
 } from '@src/registry/contracts/commands'
 import { observations as fileOperationsObservations } from '@src/registry/contracts/fileOperations'
 import {
-  type HomeProjectEntryContribution,
-  homeProjectEntriesFacet,
-  homeProjectLoadingLibraryIdsFacet,
-  homeProjectSettledLibraryIdsFacet,
-} from '@src/registry/contracts/homeProjects'
+  type ProjectCatalogEntryContribution,
+  projectCatalogEntriesFacet,
+  loadingProjectLibraryIdsFacet,
+  settledProjectLibraryIdsFacet,
+} from '@src/lib/projectLibraries/registry/catalog'
 import {
   projectLibrarySettingDefaultPoliciesFacet,
   projectLibraryTypesFacet,
@@ -263,7 +263,7 @@ export default defineFactory({
       const thumbnails = cloud().thumbnails.value
       const mounted = cloud().saves.value
       const destinations = moveDestinations.value
-      return cloud().projects.value.map<HomeProjectEntryContribution>(
+      return cloud().projects.value.map<ProjectCatalogEntryContribution>(
         (project) => ({
           id: `cloud:${project.id}`,
           source: 'remote',
@@ -439,7 +439,7 @@ export default defineFactory({
         duplicateProject: {
           run: async ({ project }) => {
             if (!project.remoteProjectId) return undefined
-            const title = `${getHomeProjectDisplayName(project)}-copy`
+            const title = `${getCatalogProjectDisplayName(project)}-copy`
             const created = await cloud().duplicateProject(
               project.remoteProjectId,
               title
@@ -447,7 +447,7 @@ export default defineFactory({
             return {
               name: created.id,
               title,
-              message: `Successfully duplicated "${getHomeProjectDisplayName(project)}"`,
+              message: `Successfully duplicated "${getCatalogProjectDisplayName(project)}"`,
             }
           },
         },
@@ -458,7 +458,7 @@ export default defineFactory({
             const info = await projectInfo(project.remoteProjectId)
             return {
               localProjectPath: info.path,
-              localProjectName: getHomeProjectDisplayName(project),
+              localProjectName: getCatalogProjectDisplayName(project),
               defaultFile: info.default_file,
             }
           },
@@ -474,7 +474,7 @@ export default defineFactory({
                 includeIgnored: true,
               }))
             const created = await cloud().createProject(
-              requestedProjectTitle ?? getHomeProjectDisplayName(project),
+              requestedProjectTitle ?? getCatalogProjectDisplayName(project),
               withoutProjectArtifacts(archive),
               { libraryId: getApiProjectLibraryId(library) }
             )
@@ -733,7 +733,7 @@ export default defineFactory({
         ),
         shareProject(getMoveAction),
         contribute(
-          homeProjectSettledLibraryIdsFacet,
+          settledProjectLibraryIdsFacet,
           () => {
             return auth.value?.isLoggedIn.value &&
               cloud().projectListStatus.value !== 'unloaded'
@@ -745,7 +745,7 @@ export default defineFactory({
           }
         ),
         contribute(
-          homeProjectLoadingLibraryIdsFacet,
+          loadingProjectLibraryIdsFacet,
           () =>
             auth.value?.isLoggedIn.value && cloud().projectsLoading.value
               ? libraryIds.value
@@ -754,7 +754,7 @@ export default defineFactory({
             key: 'cloud-projects.loading',
           }
         ),
-        contribute(homeProjectEntriesFacet, () => entries.value, {
+        contribute(projectCatalogEntriesFacet, () => entries.value, {
           key: 'cloud-projects.entries',
         }),
         contribute(

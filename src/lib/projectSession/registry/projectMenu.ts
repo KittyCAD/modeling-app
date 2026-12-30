@@ -1,6 +1,7 @@
+import { observations as catalog } from '@src/lib/projectLibraries/registry/catalog'
 import { cloudProjectId } from '@src/lib/projectSession/next/types'
-import { findHomeProjectByPath } from '@src/lib/homeProjects'
-import { observations as homeProjects } from '@src/registry/contracts/homeProjects'
+import { findCatalogProjectByPath } from '@src/lib/projectLibraries/catalog'
+import { observations as homeProjects } from '@src/lib/homeProjects/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import { createElement } from 'react'
@@ -41,6 +42,7 @@ import {
 export const projectMenuActions = factory({
   dependencies: {
     homeProjects,
+    catalog,
     files,
     cloud,
     commands: observeService(commandSystemService),
@@ -50,6 +52,7 @@ export const projectMenuActions = factory({
   },
   create: ({
     homeProjects,
+    catalog,
     files,
     cloud,
     commands,
@@ -70,8 +73,8 @@ export const projectMenuActions = factory({
       )
     }
     function renameTarget(session: OpenProjectSession) {
-      const project = findHomeProjectByPath(
-        homeProjects.homeProjectEntriesFacet.value,
+      const project = findCatalogProjectByPath(
+        catalog.projectCatalogEntriesFacet.value,
         session.project.value.contents.path
       )
       return project &&
