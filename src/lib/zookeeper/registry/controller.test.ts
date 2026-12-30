@@ -2528,6 +2528,96 @@ conversation_ids = ["${id}"]
     ).toHaveLength(2)
   })
 
+  it('keeps the STEP prompt out of the previous chat summary', async () => {
+    const { controller, actor, executingEditor, kclManager } = createHarness({
+      scoped: true,
+      actorState: 'ready-await',
+      actorContext: { conversationId: 'previous' },
+    })
+    executingEditor.value = kclManager
+    await flushPromises()
+    actor.emit('ready-await', { conversationId: 'previous' })
+    await flushPromises()
+    expect(controller.currentConversationId.value).toBe('previous')
+    const seen: string[] = []
+    const stop = controller.conversationDetails.subscribe((details) => {
+      const summary = details.get('previous')?.summary
+      if (summary) seen.push(summary)
+    })
+    const first = {
+      text: 'Reconstruct the attached STEP file',
+      attachments: [new File(['part'], 'cube.stp', { type: 'model/step' })],
+    }
+    await controller.startConversation(first)
+    actor.emit('await')
+    await flushPromises()
+    actor.emit('ready-await', { conversationId: 'new' })
+    await vi.waitFor(() =>
+      expect(
+        sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+      ).toHaveLength(1)
+    )
+    stop()
+    expect(seen).not.toContain(first.text)
+  })
+
+  it.each(['stay', 'switch projects'])(
+    'sends the STEP only once the new project chat is ready (%s)',
+    async (action) => {
+      let tab: string | undefined = 'bracket-tab'
+      const { controller, actor, executingEditor, kclManager, projectSignal } =
+        createHarness({
+          scoped: true,
+          actorState: 'ready-await',
+          actorContext: { conversationId: 'previous' },
+          clientCommands: {
+            advertise: vi.fn(),
+            handleRequest: vi.fn(),
+            currentTabId: () => tab,
+          },
+        })
+      executingEditor.value = kclManager
+      await flushPromises()
+      const file = new File(['part'], 'part.step', { type: 'model/step' })
+      const first = { text: 'Reconstruct this part', attachments: [file] }
+      await controller.startConversation(first)
+      expect(controller.hasPendingWork.value).toBe(true)
+      await expect(controller.startConversation(first)).rejects.toThrow()
+      if (action === 'switch projects') {
+        tab = undefined
+        projectSignal.value = undefined
+      }
+      actor.emit('await')
+      await flushPromises()
+      const sent = () =>
+        sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+      expect(sent()).toHaveLength(0)
+      actor.emit('ready-await', { conversationId: 'new' })
+      await vi.waitFor(() => expect(sent()).toHaveLength(1))
+      expect(sent()[0]).toMatchObject({
+        prompt: first.text,
+        additionalFiles: [file],
+        originTabId: 'bracket-tab',
+        fileSelectedDuringPrompting: {
+          entry: { path: kclManager.path },
+        },
+      })
+    }
+  )
+
+  it('leaves a running chat alone when asked to start a conversion', async () => {
+    const { controller, actor } = createHarness({
+      actorState: 'ready-await',
+      actorContext: { awaitingResponse: true },
+    })
+    await expect(
+      controller.startConversation({ text: 'Convert to KCL', attachments: [] })
+    ).rejects.toThrow('Wait for Zookeeper')
+    expect(
+      sentEvents(actor, ZookeeperManagerTransitions.ConversationClose)
+    ).toHaveLength(0)
+  })
+
   it('starts fresh on reload even when the previous chat is still in history', async () => {
     const { actor, controller } = createHarness({
       actorState: 'await',

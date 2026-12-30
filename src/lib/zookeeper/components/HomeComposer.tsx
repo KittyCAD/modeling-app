@@ -5,11 +5,6 @@ import {
   useReducedMotion,
 } from '@src/lib/settings/ReduceMotionContext'
 import {
-  createProjectForm,
-  createProjectInLibrary,
-  type ProjectDetails,
-} from '@src/lib/homeProjects/createProject'
-import {
   useCallback,
   useContext,
   useEffect,
@@ -20,16 +15,12 @@ import {
 import { useSignals } from '@preact/signals-react/runtime'
 import { Spinner } from '@src/components/Spinner'
 import { useApp } from '@src/lib/boot'
-import { DEFAULT_PROJECT_NAME } from '@src/lib/constants'
-import { getProjectDisplayName } from '@src/lib/projectDisplayName'
-import { err } from '@src/lib/trap'
-import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
+import { useNewProjectChat } from '@src/lib/zookeeper/components/useNewProjectChat'
 import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPicker'
 import {
   ZookeeperAnnouncements,
   ZookeeperGreeting,
 } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
-import { loadProjectChat } from '@src/lib/zookeeper/components/ProjectChat'
 import styles from './Composer.module.css'
 import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
 import { useComposerPrompt } from '@src/lib/zookeeper/components/composerDraft'
@@ -42,7 +33,6 @@ import {
   composerLauncherService,
   homeComposerPrompts,
 } from '@src/lib/zookeeper/registry/composer'
-import { routerService } from '@src/lib/navigation/registry/contract'
 
 export function HomeComposer() {
   // Choose the static or animated entrance before the composer's first paint.
@@ -68,7 +58,13 @@ function HomeComposerContent() {
     if (launcher?.takeIntro() && !reducedMotion) setIntro(true)
     if (reducedMotion) skipIntro()
   }, [launcher, reducedMotion, skipIntro])
-  const navigation = useRecentChatNavigation()
+  const container = useRef<HTMLDivElement>(null)
+  const prompt = useComposerPrompt(firstPromptKey())
+  const activity = prompt.draft.projectActivity.value
+  const { navigation, start } = useNewProjectChat({
+    projectActivity: prompt.draft.projectActivity,
+    commandBarAnchor: container,
+  })
   const sessions = app.registry.optional(homeComposerPrompts)
   useLayoutEffect(() => {
     if (!sessions) return
@@ -80,8 +76,9 @@ function HomeComposerContent() {
     }
     return leave
   }, [sessions, navigation.inDesignDraft])
-  const tabs = app.registry.optional(workspaceTabsService)
-  const layout = tabs?.selection.value?.arrangement.get()
+  const layout = app.registry
+    .optional(workspaceTabsService)
+    ?.selection.value?.arrangement.get()
   const collapsed =
     layout &&
     !leaves(layout).some(
@@ -93,11 +90,7 @@ function HomeComposerContent() {
   const signedIn = app.auth.isLoggedIn.value
   const heading = useRef<HTMLHeadingElement>(null)
   const column = useRef<HTMLDivElement>(null)
-  const container = useRef<HTMLDivElement>(null)
-  const prompt = useComposerPrompt(firstPromptKey())
   const homeChat = sessions?.homeChat.value
-  const { projectActivity } = prompt.draft
-  const activity = projectActivity.value
   const busy = activity?.kind === 'working'
   useEffect(() => {
     if (!sessions || !homeChat?.focus || collapsed || !signedIn || busy) return
@@ -125,121 +118,6 @@ function HomeComposerContent() {
   function handleInteraction() {
     skipIntro()
     if (signedIn) discovery?.loadFromHome(app.auth.token.peek() ?? '')
-  }
-
-  function defaultUnits() {
-    return app.settings.current
-      .peek()
-      .modeling.defaultUnit.getFallback('project')
-  }
-
-  function askForProject() {
-    const commands = app.commands
-    if (!commands.actor.getSnapshot().matches('Closed')) return
-    const details = Promise.withResolvers<ProjectDetails | undefined>()
-    const command = createProjectForm({
-      getTargets: app.getCreateProjectLibraryTargets,
-      getCurrentLibraryId: () => app.currentProjectLibraryIdSignal.peek(),
-      getDefaultUnits: defaultUnits,
-      commandBarAnchor: container,
-      onSubmit: details.resolve,
-    })
-    commands.send({ type: 'Open' })
-    const subscription = commands.actor.subscribe((snapshot) => {
-      if (snapshot.matches('Closed')) {
-        subscription.unsubscribe()
-        details.resolve(undefined)
-      }
-    })
-    commands.send({ type: 'Select command', data: { command } })
-    return details.promise
-  }
-
-  async function start(
-    text: string,
-    mode: string | undefined,
-    attachments: File[]
-  ): Promise<boolean> {
-    const handoff = app.registry.required(homeComposerPrompts)
-    const { revision } = handoff.homeChat.peek()
-    let owner = projectActivity.peek()
-    if (owner?.kind === 'working' || !app.auth.isLoggedIn.peek()) return false
-    const router = app.registry.required(routerService)
-    const from = router.selection.peek()
-    const token = app.auth.token.peek()
-    // A newer visit can be loading while Home is still the visible route.
-    const latest = tabs?.beginVisit()
-    router.cancelPending()
-    const sameDraft = () =>
-      projectActivity.peek() === owner &&
-      app.auth.token.peek() === token &&
-      app.auth.isLoggedIn.peek()
-    const isCurrent = () =>
-      latest?.() !== false &&
-      handoff.homeChat.peek().revision === revision &&
-      router.selection.peek() === from &&
-      sameDraft()
-    const showError = (message: string) => {
-      if (isCurrent()) projectActivity.value = { kind: 'error', message }
-    }
-    if (!app.getCreateProjectLibraryTargets().length) {
-      showError('Add a writable project library before starting a design.')
-      return false
-    }
-    const details = await askForProject()
-    if (!details || !isCurrent()) return false
-
-    owner = { kind: 'working', message: 'Creating project…' }
-    projectActivity.value = owner
-    let opened = false
-    let createdName: string | undefined
-    try {
-      await loadProjectChat()
-      if (!isCurrent()) return false
-      const project = await createProjectInLibrary(
-        details,
-        app.getCreateProjectLibraryTargets(),
-        DEFAULT_PROJECT_NAME,
-        defaultUnits()
-      )
-      if (project instanceof Error) {
-        showError(project.message)
-        return false
-      }
-      if (!project?.default_file) {
-        showError('Could not create the project. Your prompt is still here.')
-        return false
-      }
-      createdName = getProjectDisplayName(project)
-      if (!isCurrent()) return false
-      const ref =
-        project.address.type === 'cloud'
-          ? { kind: 'cloud' as const, id: project.address.projectId }
-          : { kind: 'local' as const, path: project.address.path }
-      opened = await navigation.openNewProject(ref, {
-        projectPath: project.path,
-        text,
-        mode,
-        attachments,
-      })
-      return opened
-    } catch (cause) {
-      err(cause)
-      if (!createdName)
-        showError('Could not open the new project. Your prompt is still here.')
-      return false
-    } finally {
-      // Another visit can interrupt either creation or the subsequent
-      // open. Don't leave the composer suggesting a second project.
-      if (!opened && createdName && sameDraft()) {
-        projectActivity.value = {
-          kind: 'error',
-          message: `Created ${createdName}. Open it from Projects to send your prompt.`,
-        }
-      } else if (projectActivity.peek() === owner) {
-        projectActivity.value = undefined
-      }
-    }
   }
 
   return (
