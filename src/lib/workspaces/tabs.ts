@@ -259,6 +259,7 @@ export function createWorkspaceTabs(
   const initialHome = homeTab('home', PATHS.HOME)
   const items = signal<readonly WorkspaceTab[]>([initialHome])
   const activeId = signal<string>()
+  const visit = signal<symbol>()
   const projectMenu = signal<ProjectMenuPosition>()
   // Resolving a route can create an Arrangement. Publish it before any Facet
   // reads the selection, since combining contributions must be side-effect free.
@@ -358,6 +359,13 @@ export function createWorkspaceTabs(
 
   return {
     items,
+    // Reserve visits in click order. A view transition can delay a tab
+    // callback until after a newer saved chat or file has been selected.
+    beginVisit() {
+      const id = Symbol()
+      visit.value = id
+      return () => visit.value === id
+    },
     projectMenu,
     setProjectMenu(request?: ProjectMenuPosition) {
       projectMenu.value = request

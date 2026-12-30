@@ -116,7 +116,7 @@ export function useRecentChatNavigation() {
         conversationId || prompt ? 'chat' : 'welcome'
       )
     if (prompt) {
-      sessions.beginVisit()
+      tabs.beginVisit()
       sessions.select(project)
       const request = sessions.selection.peek()
       const source = tabs.selection.peek()?.arrangement.get()
@@ -177,8 +177,8 @@ export function useRecentChatNavigation() {
     run: (navigate: Navigate) => void | Promise<void>,
     destinationBlocker?: () => string | undefined
   ) {
-    if (!router || !sessions) return
-    const isLatest = sessions.beginVisit()
+    if (!router || !sessions || !tabs) return
+    const isLatest = tabs.beginVisit()
     const existingDraft = sessions.draftRequest.peek()
     const homeRevision = sessions.homeChat.peek().revision
     let superseded = false
@@ -259,7 +259,7 @@ export function useRecentChatNavigation() {
       !source.isClearingChat.peek() &&
       (!source.originTabId || source.originTabId === tabs.activeId.peek())
     ) {
-      sessions.beginVisit()
+      tabs.beginVisit()
       router.cancelPending()
       const active = tabs.selection.peek()?.arrangement
       if (!active || active.arranging.peek()) return false
@@ -304,7 +304,10 @@ export function useRecentChatNavigation() {
           })
         )
         if (!opened) return false
-      } else sessions.startHomeChat()
+      } else {
+        tabs.beginVisit()
+        sessions.startHomeChat()
+      }
       const error = reveal('home.composer')
       if (error) {
         reportRejection(error)
@@ -401,6 +404,7 @@ export function useRecentChatNavigation() {
       return
     }
     if (!chat && !auth.isLoggedIn.peek()) return
+    tabs?.beginVisit()
     if (chat) {
       const project = chat.project.peek()
       if (

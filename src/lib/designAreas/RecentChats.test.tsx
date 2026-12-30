@@ -113,6 +113,7 @@ vi.mock('@src/lib/boot', () => ({
             selection,
             items: tabs,
             activeId: store.activeId,
+            beginVisit: store.beginVisit.bind(store),
             requestArea: store.requestArea.bind(store),
           }
         if (service === projectConnectionsService)
@@ -978,65 +979,71 @@ it('ignores a delayed Home transition after a newer saved chat starts opening', 
   }
 })
 
-it('keeps the saved chat reveal when an older Design draft transition runs late', async () => {
-  const { queue } = gearChat()
-  queue.value = []
-  tabs.value = [
-    {
-      id: 'home:draft',
-      scope: 'global',
-      label: 'Design',
-      href: '/home?workspace=design',
-      query: signal(''),
-      designDraft: true,
-    },
-  ]
-  const delay = Promise.withResolvers<undefined>()
-  const transition = vi
-    .spyOn(tabTransition, 'transitionTab')
-    .mockImplementationOnce(async (_, __, open) => {
-      await delay.promise
-      await open()
-    })
-  const request = vi.spyOn(store, 'requestArea')
-  const load = Promise.withResolvers<undefined>()
-  navigate.mockImplementationOnce(async (_, options) => {
-    await load.promise
-    options?.onCommit?.()
-  })
-  try {
-    const { result } = renderHook(useRecentChatNavigation)
-    const draft = result.current.openChat()
-    expect(transition).toHaveBeenCalledOnce()
-    const saved = result.current.openChat(
-      {
-        id: 'plate',
-        name: 'Plate',
-        source: 'local',
-        status: 'local',
-        localProjectPath: '/Plate',
-        readWriteAccess: true,
-      },
-      'holes'
+it.each(['tab', 'new tab', 'Design draft'])(
+  'keeps the saved chat reveal when an older %s transition runs late',
+  async (earlier) => {
+    const { queue } = gearChat()
+    queue.value = []
+    store.visitHome(
+      '/home?workspace=design',
+      'home:draft',
+      'draft',
+      'Design',
+      true
     )
-    delay.resolve(undefined)
-    await draft
-    expect(navigate).toHaveBeenCalledOnce()
-    const reveal = navigate.mock.calls[0][1]?.state?.revealArea
-    expect(reveal).toMatchObject({
-      areaId: 'zookeeper.recent',
-      alsoReveal: 'ttc',
+    store.visitHome('/home', 'home')
+    const delay = Promise.withResolvers<undefined>()
+    const transition = vi
+      .spyOn(tabTransition, 'transitionTab')
+      .mockImplementationOnce(async (_, __, open) => {
+        await delay.promise
+        await open()
+      })
+    const request = vi.spyOn(store, 'requestArea')
+    const load = Promise.withResolvers<undefined>()
+    navigate.mockImplementationOnce(async (_, options) => {
+      await load.promise
+      options?.onCommit?.()
     })
-    expect(request.mock.results.at(-1)?.value).toBe(reveal)
-    load.resolve(undefined)
-    expect(await saved).toBe(true)
-    expect(sessions.selection.peek()?.conversationId).toBe('holes')
-  } finally {
-    load.resolve(undefined)
-    request.mockRestore()
-    transition.mockRestore()
+    try {
+      const { result } = renderHook(useRecentChatNavigation)
+      const previous =
+        earlier === 'tab'
+          ? actions.selectTab(tabs.peek()[0])
+          : earlier === 'new tab'
+            ? actions.newTab()
+            : result.current.openChat()
+      expect(transition).toHaveBeenCalledOnce()
+      const saved = result.current.openChat(
+        {
+          id: 'plate',
+          name: 'Plate',
+          source: 'local',
+          status: 'local',
+          localProjectPath: '/Plate',
+          readWriteAccess: true,
+        },
+        'holes'
+      )
+      delay.resolve(undefined)
+      await previous
+      expect(navigate).toHaveBeenCalledOnce()
+      const reveal = navigate.mock.calls[0][1]?.state?.revealArea
+      expect(reveal).toMatchObject({
+        areaId: 'zookeeper.recent',
+        alsoReveal: 'ttc',
+      })
+      expect(request.mock.results.at(-1)?.value).toBe(reveal)
+      load.resolve(undefined)
+      expect(await saved).toBe(true)
+      expect(sessions.selection.peek()?.conversationId).toBe('holes')
+    } finally {
+      load.resolve(undefined)
+      request.mockRestore()
+      transition.mockRestore()
+    }
   }
-})
+)
 
 it('keeps an unassigned Home draft selected while a saved chat is loading', async () => {
   const pending = Promise.withResolvers<undefined>()
