@@ -136,6 +136,8 @@ const recoveryCases = [
   'buffered dual replay resumed paged anonymous older split before user early completion reconnect foreign first',
   'buffered fresh queued history',
   'buffered fresh queued history during encoding',
+  'buffered settled replay edits',
+  'buffered settled replay edits reversed',
   'buffered return to earlier contents after resume',
   'buffered newer prompt after replay',
   'buffered newer prompt after replay mismatch',
@@ -510,6 +512,34 @@ async function exerciseEdit(
       const end = { end_of_stream: { whole_response: 'Updated.' } }
       const finishSetup = () =>
         peer.receive({ conversation_id: { conversation_id: conversationId } })
+      if (scenario.includes('settled replay edits')) {
+        const changes = [
+          edit(initialCode, savedCode),
+          edit(initialCode, typed, part.name),
+        ]
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            messages: [request, ...changes, end].map(encodeReplayMessage),
+          },
+        })
+        finishSetup()
+        await vi.waitUntil(() =>
+          controller.actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
+        )
+        finishWrites.resolve(undefined)
+        if (scenario.endsWith('reversed')) changes.reverse()
+        peer.receive(request)
+        for (const change of changes) {
+          peer.receive(change)
+          await controller.waitForProjectEdits()
+        }
+        peer.receive(end)
+        expect(writes).toBe(2)
+        expect(await readTextFile(operations, mainFile.path)).toBe(savedCode)
+        expect(await readTextFile(operations, part.path)).toBe(typed)
+        return
+      }
       if (scenario.includes('queued history')) {
         peer.receive({
           replay_page: {

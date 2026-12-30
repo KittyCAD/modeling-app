@@ -457,6 +457,8 @@ export interface Exchange {
   // Local acknowledgements only; replayed edits must never be applied again.
   // Keep these references only until a later final answer allows cleanup.
   appliedEditResponses?: MlCopilotServerMessage[]
+  /** Keep replay positions after releasing large applied tool outputs. */
+  compactedEditPositions?: ReadonlySet<number>
 
   // BELOW:
   // An optimization. `delta` messages will be appended here.
@@ -481,8 +483,10 @@ function compactAppliedEdits(exchange: Exchange): Exchange {
       'end_of_stream' in response &&
       Boolean(response.end_of_stream.whole_response?.trim())
   )
+  const compactedEditPositions = new Set(exchange.compactedEditPositions)
   const responses = exchange.responses.filter((response, index) => {
     if (index < finalAnswerIndex && applied.delete(response)) {
+      compactedEditPositions.add(editOrdinal(exchange, response))
       return false
     }
     return true
@@ -493,6 +497,7 @@ function compactAppliedEdits(exchange: Exchange): Exchange {
   return {
     ...exchange,
     responses,
+    compactedEditPositions,
     appliedEditResponses: applied.size ? Array.from(applied) : undefined,
   }
 }
@@ -1100,6 +1105,23 @@ function isEdit(response: MlCopilotServerMessage) {
   )
 }
 
+function editOrdinal(exchange: Exchange, response: MlCopilotServerMessage) {
+  let ordinal = 0
+  for (const candidate of exchange.responses) {
+    if (!isEdit(candidate)) continue
+    // A later file can finish before an earlier one. Skip only the exact
+    // positions that were removed, regardless of acknowledgement order.
+    while (exchange.compactedEditPositions?.has(ordinal)) ordinal++
+    if (candidate === response) break
+    ordinal++
+  }
+  return ordinal
+}
+
+function isAttachmentResponse(response: MlCopilotServerMessage) {
+  return 'attachments' in response || 'attachments_error' in response
+}
+
 // Socket retries decode fresh objects. Identify a write by its position
 // within the original prompt, without keeping the file contents alive.
 export function editReceiptId(
@@ -1119,9 +1141,7 @@ export function editReceiptId(
       ? exchange.request.correlation_id
       : undefined
   if (!promptId && !runId) return
-  const ordinal = exchange.responses
-    .slice(0, exchange.responses.indexOf(response))
-    .filter(isEdit).length
+  const ordinal = editOrdinal(exchange, response)
   return JSON.stringify([conversationId, promptId, runId, ordinal])
 }
 
@@ -2849,6 +2869,12 @@ export const zookeeperManagerMachine = setup({
       actions: enqueueActions(({ context, event, enqueue, self }) => {
         if (context.ws !== event.webSocket) return
         const { frame } = event
+        // Downloads are keyed by attachment reference, independent of the
+        // active prompt or any reply still waiting on an older page.
+        if ('response' in frame && isAttachmentResponse(frame.response)) {
+          enqueue.raise(frame)
+          return
+        }
         if (context.waitingForPrompt) {
           enqueue.assign({
             waitingForPrompt: [...context.waitingForPrompt, frame],
@@ -3343,7 +3369,8 @@ export const zookeeperManagerMachine = setup({
           // Keep the following frames in order too. A completion must not
           // release the opening or drain the queue ahead of these writes.
           guard: ({ context, event }) =>
-            !!context.waitingForPrompt ||
+            (!!context.waitingForPrompt &&
+              !isAttachmentResponse(event.response)) ||
             (!!(context.replayNextCursor || context.replayPageError) &&
               !context.conversation?.exchanges.at(-1)?.request &&
               'tool_output' in event.response &&

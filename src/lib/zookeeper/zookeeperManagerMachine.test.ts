@@ -2893,6 +2893,86 @@ describe('zookeeperManagerMachine', () => {
       }
     })
 
+    it.each([false, true])(
+      'handles attachment responses independently of a delayed prompt (waiting for history: %s)',
+      async (waiting) => {
+        const request = {
+          type: 'user',
+          content: 'Old',
+          correlation_id: 'old',
+        } as const
+        const { actor, ws } = await createReadyActor(
+          {
+            conversation: {
+              exchanges: [{ ...completedConversation.exchanges[0], request }],
+            },
+            waitingForPrompt: waiting ? [] : undefined,
+          },
+          waiting
+        )
+        try {
+          const fetch = () =>
+            actor.send({
+              type: ZookeeperManagerTransitions.AttachmentFetch,
+              attachmentRef,
+            })
+          const key = getZookeeperAttachmentKey(attachmentRef)
+          fetch()
+          actor.send({
+            type: ZookeeperManagerTransitions.SocketFrame,
+            webSocket: ws,
+            frame: { type: ZookeeperManagerTransitions.UserReceive, request },
+          })
+          const before = actor.getSnapshot().context
+          actor.send({
+            type: ZookeeperManagerTransitions.SocketFrame,
+            webSocket: ws,
+            frame: {
+              type: ZookeeperManagerTransitions.ResponseReceive,
+              response: {
+                attachments_error: {
+                  prompt_id: attachmentRef.prompt_id,
+                  seq: attachmentRef.seq,
+                  indices: [attachmentRef.index],
+                  detail: 'Try again.',
+                },
+              },
+            },
+          })
+          expect(
+            actor.getSnapshot().context.attachmentFetches[key]?.status
+          ).toBe('error')
+          fetch()
+          expect(ws.sentPayloads).toHaveLength(2)
+          actor.send({
+            type: ZookeeperManagerTransitions.SocketFrame,
+            webSocket: ws,
+            frame: {
+              type: ZookeeperManagerTransitions.ResponseReceive,
+              response: {
+                attachments: {
+                  prompt_id: attachmentRef.prompt_id,
+                  seq: attachmentRef.seq,
+                  role: 'client',
+                  files: [loadedFile],
+                },
+              },
+            },
+          })
+          const after = actor.getSnapshot().context
+          expect(after.attachmentFetches[key]).toEqual({
+            status: 'loaded',
+            file: loadedFile,
+          })
+          expect(after.conversation).toBe(before.conversation)
+          expect(after.replyTo).toBe(before.replyTo)
+          expect(after.waitingForPrompt).toBe(before.waitingForPrompt)
+        } finally {
+          actor.stop()
+        }
+      }
+    )
+
     it('retries a failed attachment and does not overwrite loaded bytes with an error', async () => {
       const { actor, ws } = await createReadyActor()
       try {
