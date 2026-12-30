@@ -43,7 +43,10 @@ import { EXPORT_TOAST_MESSAGES } from '@src/lib/constants'
 import type ModelingAppFile from '@src/lib/modelingAppFile'
 import type { DefaultPlaneStr } from '@src/lib/planes'
 import { defaultPlaneStrToKey } from '@src/lib/planes'
-import { jsAppSettings } from '@src/lib/settings/settingsUtils'
+import {
+  executeKclOnEngine,
+  jsAppSettings,
+} from '@src/lib/settings/settingsUtils'
 import { Signal as LegacySignal } from '@src/lib/signal'
 import { err, reportRejection } from '@src/lib/trap'
 import type { DeepPartial } from '@src/lib/types'
@@ -368,7 +371,8 @@ class RustContext {
     node: Node<Program>,
     settings: DeepPartial<Configuration>,
     path?: string,
-    callbacks?: ExecCallbacks
+    callbacks?: ExecCallbacks,
+    source?: string
   ): Promise<ExecState> {
     return await this.withContext(async (instance) => {
       const planeOwner = this.#capturePlaneOwner(instance)
@@ -380,7 +384,8 @@ class RustContext {
         const result: SceneGraphDelta = await executionContext.execute(
           JSON.stringify(node),
           path,
-          JSON.stringify(settings)
+          JSON.stringify(settings),
+          executeKclOnEngine(settings) ? source : undefined
         )
         const outcome = execStateFromRust(result.exec_outcome)
 
