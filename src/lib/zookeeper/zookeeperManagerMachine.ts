@@ -1098,6 +1098,8 @@ type LivePrompt = {
   type: ZookeeperManagerTransitions.UserReceive
   request: MlCopilotUserRequest
   interruptedEcho?: boolean
+  /** An earlier user echo alone cannot take over a running reply. */
+  earlierEcho?: boolean
 }
 
 type LiveResponse = {
@@ -2943,18 +2945,62 @@ export const zookeeperManagerMachine = setup({
             enqueue.assign({ waitingForPrompt: [frame] })
             return
           }
+          const seen = alreadyReceived(exchanges, frame.request)
+          const earlierEcho =
+            context.awaitingResponse &&
+            seen &&
+            isMlCopilotUserRequest(last?.request) &&
+            last.request.correlation_id !== frame.request.correlation_id
           enqueue.assign({
-            replyTo: frame,
-            matchedLivePrompt:
-              context.matchedLivePrompt ||
-              alreadyReceived(exchanges, frame.request),
+            replyTo: earlierEcho ? { ...frame, earlierEcho } : frame,
+            matchedLivePrompt: context.matchedLivePrompt || seen,
           })
           enqueue.raise(frame)
           return
         }
         const { response } = frame
-        const prompt = context.replyTo
         if (isResponseComplete(response)) enqueue.assign({ replyTo: undefined })
+        // A replayed completion with a known ID must not finish the active
+        // prompt or release its queue, even if its user echo arrived alone.
+        if (context.awaitingResponse && 'end_of_stream' in response) {
+          const id = response.end_of_stream.id
+          if (
+            id &&
+            exchanges.some(
+              (exchange) =>
+                exchange !== last &&
+                exchange.responses.some(
+                  (item) =>
+                    'end_of_stream' in item &&
+                    isEqual(item.end_of_stream.id, id)
+                )
+            )
+          )
+            return
+        }
+        let prompt = context.replyTo
+        const run = editRunId(response)
+        if (prompt?.earlierEcho) {
+          // A delayed echo may be followed by the current reply, even its
+          // first edit or just its final answer. Only an edit from the older
+          // run establishes that its own completion is still due.
+          const id = prompt.request.correlation_id
+          const earlier =
+            run &&
+            exchanges.find(
+              ({ request }) =>
+                isMlCopilotUserRequest(request) && request.correlation_id === id
+            )
+          if (
+            earlier &&
+            earlier.responses.some((item) => editRunId(item) === run)
+          )
+            prompt = { ...prompt, earlierEcho: false }
+          else {
+            prompt = undefined
+            if (isEdit(response)) enqueue.assign({ replyTo: undefined })
+          }
+        }
         const request = last?.request
         const previousPrompt =
           prompt?.request.correlation_id &&
@@ -2969,20 +3015,16 @@ export const zookeeperManagerMachine = setup({
         if (isEdit(response) && (previousPrompt || !last?.liveProgress)) {
           // A resumed edit can arrive without another prompt echo. Its run
           // identifies the current turn even when older history is unavailable.
-          const run = editRunId(response)
           const continuingRun =
+            !prompt &&
             context.awaitingResponse &&
             isMlCopilotUserRequest(request) &&
             request.correlation_id &&
-            request.correlation_id !== prompt?.request.correlation_id &&
             run &&
             last?.responses.some((item) => editRunId(item) === run)
-          // A delayed echo of an older prompt can follow Continue. The
-          // current run identifies its own edits without a fresh user echo.
-          const owner = continuingRun ? undefined : prompt
           const joined = joinLiveEdits(
             exchanges,
-            owner ? [owner, frame] : [frame],
+            prompt ? [prompt, frame] : [frame],
             morePages && !continuingRun,
             context
           )
@@ -2998,11 +3040,6 @@ export const zookeeperManagerMachine = setup({
             enqueue.sendTo(self, {
               type: ZookeeperManagerTransitions.ReplayEditsDelivered,
             })
-            return
-          }
-          if (previousPrompt && continuingRun) {
-            enqueue.assign({ replyTo: undefined })
-            enqueue.raise(frame)
             return
           }
         }

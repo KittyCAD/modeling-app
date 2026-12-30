@@ -172,6 +172,13 @@ const recoveryCases = [
   'buffered return with stale echo after resume',
   'buffered return with stale echo and unrelated history after resume',
   'buffered return with late stale echo after resume',
+  'buffered return with late stale echo before completion after resume',
+  'buffered return with late stale echo before completion and queue after resume',
+  'buffered return with late stale echo and old completion after resume',
+  'buffered return with late stale echo and new run after resume',
+  'buffered return with late stale echo and first edit in new run after resume',
+  'buffered return with late stale echo and foreign edit after resume',
+  'buffered return with late stale echo and foreign edit after progress after resume',
   'buffered return with stale echo before completion after resume',
   'buffered newer prompt after replay',
   'buffered newer prompt after replay mismatch',
@@ -691,6 +698,7 @@ async function exerciseEdit(
       }
       if (scenario.endsWith('after resume')) {
         const history = scenario.includes('history')
+        const firstEdit = scenario.includes('first edit')
         const original = {
           ...request,
           correlation_id: originalId,
@@ -698,9 +706,11 @@ async function exerciseEdit(
         }
         const old = edit(initialCode, savedCode)
         finishWrites.resolve(undefined)
-        peer.receive(old)
-        await controller.waitForProjectEdits()
-        expect(writes).toBe(1)
+        if (!firstEdit) {
+          peer.receive(old)
+          await controller.waitForProjectEdits()
+          expect(writes).toBe(1)
+        }
         peer.closeWithCode(1006)
         controller.reconnect()
         peer = await vi.waitUntil(() => ControllableSetupWebSocket.instances[1])
@@ -712,13 +722,26 @@ async function exerciseEdit(
         const previous = { ...request, project_id: 'local:other' }
         const lateEcho = scenario.includes('late stale echo')
         const completionOnly = scenario.includes('before completion')
+        const foreignEdit = scenario.includes('foreign edit')
+        const oldCompletion = scenario.includes('old completion')
+        const previousEnd = {
+          end_of_stream: {
+            id: crypto.randomUUID(),
+            whole_response: 'Earlier reply.',
+          },
+        }
+        const earlier = edit(initialCode, 'foreign = 42\n')
+        earlier.tool_output.result.zookeeper_edit_patch.run_id =
+          crypto.randomUUID()
         peer.receive({
           replay_page: {
             conversation_id: conversationId,
             messages: [
-              ...(staleEcho ? [previous, end] : []),
+              ...(staleEcho
+                ? [previous, ...(foreignEdit ? [earlier] : []), previousEnd]
+                : []),
               original,
-              old,
+              ...(firstEdit ? [] : [old]),
             ].map(encodeReplayMessage),
             next_cursor: history ? 'unrelated' : undefined,
           },
@@ -728,9 +751,35 @@ async function exerciseEdit(
         await vi.waitUntil(
           () => controller.actor.getSnapshot().context.awaitingResponse
         )
+        const afterProgress = scenario.includes('after progress')
+        if (afterProgress) {
+          peer.receive(edit(savedCode, typed))
+          await controller.waitForProjectEdits()
+        }
         if (lateEcho) peer.receive(previous)
+        if (foreignEdit || oldCompletion) {
+          if (foreignEdit) peer.receive(earlier)
+          peer.receive(previousEnd)
+          await controller.waitForProjectEdits()
+          expect(writes).toBe(afterProgress ? 2 : 1)
+          expect(controller.actor.getSnapshot().context.awaitingResponse).toBe(
+            true
+          )
+        }
         if (completionOnly) {
+          const queued = scenario.includes('and queue')
+          if (queued) controller.sendOrQueue('Check my reply', undefined, [])
           peer.receive(end)
+          if (queued) {
+            await vi.waitUntil(() =>
+              peer.sentPayloads.some(
+                (value: unknown) =>
+                  value instanceof Uint8Array &&
+                  isMlCopilotUserRequest(decode(value))
+              )
+            )
+            peer.receive(end)
+          }
           expect(controller.hasPendingWork.peek()).toBe(false)
           expect(writes).toBe(1)
           return
@@ -778,7 +827,11 @@ async function exerciseEdit(
           expect(writes).toBe(1)
           expect(await readTextFile(operations, mainFile.path)).toBe(savedCode)
         }
-        peer.receive(edit(savedCode, typed))
+        const current = edit(firstEdit ? initialCode : savedCode, typed)
+        if (scenario.includes('new run'))
+          current.tool_output.result.zookeeper_edit_patch.run_id =
+            crypto.randomUUID()
+        if (!afterProgress) peer.receive(current)
         await controller.waitForProjectEdits()
         expect(await readTextFile(operations, mainFile.path)).toBe(typed)
         expect(
@@ -787,7 +840,7 @@ async function exerciseEdit(
         peer.receive(old)
         peer.receive(end)
         await controller.waitForProjectEdits()
-        expect(writes).toBe(3)
+        expect(writes).toBe(firstEdit ? 2 : 3)
         expect(await readTextFile(operations, mainFile.path)).toBe(savedCode)
         expect(controller.hasPendingWork.peek()).toBe(false)
         return
