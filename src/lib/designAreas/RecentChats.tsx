@@ -33,21 +33,18 @@ import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
 import { recentChatsService } from '@src/lib/zookeeper/registry/recentChats'
 import chatStyles from './RecentChats.module.css'
 
-const statusLabels = {
-  working: 'Working',
-  question: 'Waiting for input',
-  complete: 'Finished',
-  error: 'Error',
-  interrupted: 'Interrupted',
-  idle: 'Idle',
-  unknown: 'Status unavailable',
-}
-
-function statusColor(status: RecentChat['status']) {
-  if (status === 'error') return 'text-destroy-80 dark:text-destroy-40'
-  if (status === 'question') return `text-chat ${chatStyles.question}`
-  return 'text-2'
-}
+const statusPresentation = {
+  working: { label: 'Working', mark: 'text-2' },
+  question: {
+    label: 'Waiting for input',
+    mark: `text-chat ${chatStyles.question}`,
+  },
+  complete: { label: 'Finished', mark: null },
+  error: { label: 'Error', mark: 'text-destroy-80 dark:text-destroy-40' },
+  interrupted: { label: 'Interrupted', mark: 'text-2' },
+  idle: { label: 'Idle', mark: null },
+  unknown: { label: 'Status unavailable', mark: null },
+} satisfies Record<RecentChat['status'], { label: string; mark: string | null }>
 
 function UnreadDot() {
   return (
@@ -76,12 +73,8 @@ function ChatRow({
 }) {
   const { text, attachments } = useComposerDraft(row.key)
   const draft = !row.id || !!text || attachments.length > 0
-  const status = row.id && statusLabels[row.status]
-  const showMark =
-    row.status === 'working' ||
-    row.status === 'question' ||
-    row.status === 'error' ||
-    row.status === 'interrupted'
+  const { label, mark } = statusPresentation[row.status]
+  const status = row.id && label
   const queued = row.status === 'working' ? (row.queuedPromptCount ?? 0) : 0
   const queueLabel = queued > 0 ? `${queued} queued` : undefined
   const updated = row.updatedAt > 0 ? new Date(row.updatedAt) : undefined
@@ -98,7 +91,7 @@ function ChatRow({
     metadata = <span>Draft</span>
   } else if (!grouped && queueLabel) {
     metadata = <span className="shrink-0 tabular-nums">{queueLabel}</span>
-  } else if (updated && (!grouped || (!showMark && !unread))) {
+  } else if (updated && (!grouped || (!mark && !unread))) {
     metadata = (
       <time
         className={`${chatStyles.age} tabular-nums`}
@@ -124,11 +117,11 @@ function ChatRow({
           {row.label}
         </span>
         {grouped && metadata}
-        {showMark ? (
+        {mark ? (
           <span
             role="img"
             aria-label={status}
-            className={`grid size-4 shrink-0 place-items-center text-sm ${statusColor(row.status)}`}
+            className={`grid size-4 shrink-0 place-items-center text-sm ${mark}`}
           >
             <ConversationStatusMark
               status={row.status}

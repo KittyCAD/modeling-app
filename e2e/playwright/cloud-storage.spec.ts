@@ -1,4 +1,8 @@
-import { openPane, paneRegion } from '@e2e/playwright/lib/paneSupport'
+import {
+  chatProjectTabAction,
+  openPane,
+  paneRegion,
+} from '@e2e/playwright/lib/paneSupport'
 import { applyTestSceneMode } from '@e2e/playwright/fixtures/fixtureSetup'
 import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import {
@@ -162,16 +166,12 @@ test.describe(
     }, testInfo) => {
       await openProject(context, page, testInfo, 'mock')
       await page.getByRole('button', { name: 'By project' }).click()
-      const open = page
-        .getByRole('dialog')
-        .getByRole('button', { name: 'Open project in new design tab' })
-      await savedChat(page).click({ button: 'right' })
+      const open = await chatProjectTabAction(savedChat(page))
       await expect(open).toBeFocused()
       await page.keyboard.press('Escape')
       await expect(open).toBeHidden()
       await expect(activeProject(page)).toHaveAttribute('aria-current', 'page')
-      await savedChat(page).click({ button: 'right' })
-      await open.click()
+      await (await chatProjectTabAction(savedChat(page))).click()
       await expect(activeProject(page, 'Gear rack / main.kcl')).toHaveAttribute(
         'aria-current',
         'page'

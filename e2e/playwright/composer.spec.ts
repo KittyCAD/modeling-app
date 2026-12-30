@@ -1,6 +1,9 @@
 import { expectWorkspaceVisit } from '@e2e/playwright/lib/appTestUtils'
 import type { Page } from '@playwright/test'
-import { expandChats } from '@e2e/playwright/lib/paneSupport'
+import {
+  chatProjectTabAction,
+  expandChats,
+} from '@e2e/playwright/lib/paneSupport'
 import { openUserSettings } from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/base-test'
 import { setup } from '@e2e/playwright/lib/appSetup'
@@ -591,9 +594,6 @@ test(
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     await prompt.fill('Make a bracket')
     const draft = chats.getByRole('button', { name: /Make a bracket/ })
-    const open = page
-      .getByRole('dialog')
-      .getByRole('button', { name: 'Open project in new design tab' })
     const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
     const workspace = tabs.getByRole('combobox', { name: 'Workspace' })
     const designs = tabs.getByRole('link', {
@@ -602,8 +602,7 @@ test(
     })
     const home = tabs.getByRole('link', { name: 'Home', exact: true })
 
-    await draft.click({ button: 'right' })
-    await open.click()
+    await (await chatProjectTabAction(draft)).click()
     await expect(workspace).toHaveValue('Design')
     await expect(designs).toHaveAttribute('aria-current', 'page')
     await home.click()
@@ -614,8 +613,7 @@ test(
     const group = chats.getByRole('button', { name: /^Cloud memory model/ })
     await group.click()
     await expect(draft).toBeHidden()
-    await group.click({ button: 'right' })
-    await open.click()
+    await (await chatProjectTabAction(group)).click()
     await expect(workspace).toHaveValue('Design')
     await expect(designs).toHaveCount(2)
     await expect(home).toBeVisible()
