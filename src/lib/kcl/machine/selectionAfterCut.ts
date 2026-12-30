@@ -1,3 +1,5 @@
+import { getPrimitiveEdgeSelections } from '@src/lang/modifyAst/edges'
+import { removeEnginePrimitiveSelectionFromSelections } from '@src/lib/selections'
 import { selectionV2Equals } from '@src/lang/queryAst'
 import type { ModelingMachineEvent } from '@src/machines/modelingMachine'
 import type { Selections } from '@src/machines/modelingSharedTypes'
@@ -21,5 +23,8 @@ export function selectionAfterCut(
       pick.entityRef?.type !== 'edge' ||
       !used.graphSelections.some((edge) => selectionV2Equals(pick, edge))
   )
-  return { ...before, graphSelections }
+  return getPrimitiveEdgeSelections(used).reduce(
+    removeEnginePrimitiveSelectionFromSelections,
+    { ...before, graphSelections }
+  )
 }
