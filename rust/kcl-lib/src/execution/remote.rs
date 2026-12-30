@@ -80,7 +80,8 @@ impl ExecutorContext {
         Ok(Some(outcome))
     }
 
-    /// Preflight the sketch state without publishing it or replacing a warm scene.
+    /// Engine owns the full build. Local replay can supplement the response
+    /// with editor state, but must never replace it with another build.
     #[cfg(any(target_arch = "wasm32", test))]
     pub async fn execute_editor_project(
         &self,
@@ -88,65 +89,36 @@ impl ExecutorContext {
         mock: &ExecutorContext,
     ) -> Result<ExecOutcome, KclErrorWithOutputs> {
         let ctx = self.for_project_execution().await?;
-        // Once a local build has populated the incremental cache, keep using it
-        // for the same file and session. Remote builds cannot seed that cache.
-        if ctx.cache.has_cached_execution().await || program.ast.body.is_empty() {
-            return ctx.run_with_caching(program.clone()).await;
-        }
         if let Some(outcome) = ctx.reuse_remote(program).await? {
             return Ok(outcome);
         }
-        let Ok(project) = UploadedProject::collect(&ctx, program).await else {
-            return ctx.run_with_caching(program.clone()).await;
-        };
-        let mut local = mock.clone();
-        local.settings = ctx.settings.clone();
-        local.execution_callbacks = None;
-        let Some((mut metadata, mut memory, edges)) = local.replay_editor_project(program, Default::default()).await
-        else {
-            return ctx.run_with_caching(program.clone()).await;
-        };
+        let project = UploadedProject::collect(&ctx, program)
+            .await
+            .map_err(KclErrorWithOutputs::no_outputs)?;
         ctx.engine
             .validate_session(&ctx.engine_batch, SourceRange::default())
             .map_err(KclErrorWithOutputs::no_outputs)?;
         ctx.bust_cache().await;
         ctx.cache.clear_mem_cache().await;
         let mut state = ExecState::new(&ctx);
-        let Some((mut outcome, _)) = ctx.execute_uploaded_project(program, &mut state, project).await? else {
-            return ctx.run_with_caching(program.clone()).await;
-        };
-        let Some(resolved) = edges.resolve(&metadata, &outcome) else {
-            return ctx.run_with_caching(program.clone()).await;
-        };
-        if !resolved.answers.is_empty() {
-            // Helpers can be stored in variables, closures and solids. Rebuild only
-            // the editor stack with Engine's answers before publishing any memory.
-            let Some((confirmed, stack, edges)) = local.replay_editor_project(program, resolved.answers.clone()).await
-            else {
-                return ctx.run_with_caching(program.clone()).await;
-            };
-            if edges.resolve(&confirmed, &outcome).as_ref() != Some(&resolved) {
-                return ctx.run_with_caching(program.clone()).await;
-            }
-            metadata = confirmed;
-            memory = stack;
-        }
-        restore_sketch_argument_paths(&mut outcome.scene_objects, &metadata.scene_objects);
-        // Sketch entry indexes the local stack by remote object ID. Never mix
-        // results when the two executions assigned different objects to an ID.
-        if !matching_scene(&outcome.scene_objects, &metadata.scene_objects) {
-            return ctx.run_with_caching(program.clone()).await;
-        }
-        outcome.refactor_metadata = metadata.refactor_metadata;
-        outcome.refactor_metadata.extend(resolved.metadata);
-        ctx.cache.write_old_memory(memory.clone()).await;
+        let (mut outcome, _) = ctx.execute_uploaded_project(program, &mut state, project).await?;
         outcome.named_views = Some(crate::named_views::resolve_all(
             &outcome.artifact_graph,
             &outcome.operations.map,
             &outcome.filenames,
         ));
-        outcome.source_range_to_object = metadata.source_range_to_object;
-        outcome.var_solutions = metadata.var_solutions;
+        let mut local = mock.clone();
+        local.settings = ctx.settings.clone();
+        local.execution_callbacks = None;
+        let memory = local.restore_editor_state(program, &mut outcome).await;
+        // Resolving imported modules can yield to a reconnect during replay.
+        ctx.engine
+            .validate_session(&ctx.engine_batch, SourceRange::default())
+            .map_err(KclErrorWithOutputs::no_outputs)?;
+        let Some(memory) = memory else {
+            return Ok(outcome);
+        };
+        ctx.cache.write_old_memory(memory.clone()).await;
         if !program.ast.has_import_statements() {
             ctx.cache
                 .store_remote(super::cache::RemoteExecution {
@@ -158,6 +130,38 @@ impl ExecutorContext {
                 .await;
         }
         Ok(outcome)
+    }
+
+    // Leave the Engine result usable even when a face plane or ambiguous
+    // edge prevents us from safely restoring local sketch memory.
+    #[cfg(any(target_arch = "wasm32", test))]
+    async fn restore_editor_state(
+        &self,
+        program: &Program,
+        outcome: &mut ExecOutcome,
+    ) -> Option<super::cache::SketchModeState> {
+        let (mut metadata, mut memory, edges) = self.replay_editor_project(program, Default::default()).await?;
+        let resolved = edges.resolve(&metadata, outcome)?;
+        if !resolved.answers.is_empty() {
+            // Helpers can be stored in variables, closures and solids. Rebuild only
+            // the editor stack with Engine's answers before publishing any memory.
+            let (confirmed, stack, edges) = self.replay_editor_project(program, resolved.answers.clone()).await?;
+            if edges.resolve(&confirmed, outcome)? != resolved {
+                return None;
+            }
+            metadata = confirmed;
+            memory = stack;
+        }
+        restore_sketch_argument_paths(&mut outcome.scene_objects, &metadata.scene_objects);
+        // Sketch entry indexes the local stack by remote object ID.
+        if !matching_scene(&outcome.scene_objects, &metadata.scene_objects) {
+            return None;
+        }
+        outcome.refactor_metadata = metadata.refactor_metadata;
+        outcome.refactor_metadata.extend(resolved.metadata);
+        outcome.source_range_to_object = metadata.source_range_to_object;
+        outcome.var_solutions = metadata.var_solutions;
+        Some(memory)
     }
 
     #[cfg(any(target_arch = "wasm32", test))]
@@ -208,21 +212,15 @@ impl ExecutorContext {
         let project = UploadedProject::collect(self, program)
             .await
             .map_err(KclErrorWithOutputs::no_outputs)?;
-        self.execute_uploaded_project(program, state, project).await?.ok_or_else(|| {
-            KclErrorWithOutputs::no_outputs(remote_error(
-                "Engine did not return an ExecKclProject response; update the engine to support remote KCL execution.",
-            ))
-        })
+        self.execute_uploaded_project(program, state, project).await
     }
 
-    // None means the peer does not speak the project protocol. Actual KCL
-    // diagnostics and transport failures must not trigger a second execution.
     async fn execute_uploaded_project(
         &self,
         program: &Program,
         state: &mut ExecState,
         project: UploadedProject,
-    ) -> Result<Option<(ExecOutcome, KclProject)>, KclErrorWithOutputs> {
+    ) -> Result<(ExecOutcome, KclProject), KclErrorWithOutputs> {
         self.engine
             .validate_session(&self.engine_batch, SourceRange::default())
             .map_err(KclErrorWithOutputs::no_outputs)?;
@@ -253,7 +251,9 @@ impl ExecutorContext {
             .parse_websocket_response(response, range)
             .map_err(KclErrorWithOutputs::no_outputs)?;
         let OkWebSocketResponseData::ExecKclProject { result } = response else {
-            return Ok(None);
+            return Err(KclErrorWithOutputs::no_outputs(remote_error(
+                "Engine did not return an ExecKclProject response. Update Engine to support remote KCL execution.",
+            )));
         };
         let outcome = project.outcome(*result, engine_scene_generation)?;
 
@@ -295,7 +295,7 @@ impl ExecutorContext {
                 .await
                 .map_err(|err| KclErrorWithOutputs::from_error_outcome(err, outcome.clone()))?;
         }
-        Ok(Some((outcome, project.request)))
+        Ok((outcome, project.request))
     }
 }
 
@@ -938,6 +938,30 @@ mod tests {
             requests.lock().await.first(),
             Some(WebSocketRequest::ExecKclProject { .. })
         ));
+
+        requests.lock().await.clear();
+        assert!(ctx.cache.read_old_memory_var("width").await.is_some());
+        // The recording peer omits the edge arguments and scene objects.
+        let tagged = Program::parse_no_errs(&format!(
+            "{TAGGED_PLATE}result = fillet(body, radius = 1mm, tags = [r.tags.left])"
+        ))
+        .unwrap();
+        let outcome = ctx.execute_editor_project(&tagged, &mock).await.unwrap();
+        assert!(outcome.named_views.is_some());
+        assert!(outcome.refactor_metadata.is_empty());
+        assert!(ctx.cache.read_old_memory().await.is_none());
+        assert!(ctx.reuse_remote(&tagged).await.unwrap().is_none());
+        ctx.execute_editor_project(&Program::empty(), &mock).await.unwrap();
+        assert!(!ctx.cache.has_cached_execution().await);
+        assert_eq!(
+            requests
+                .lock()
+                .await
+                .iter()
+                .filter(|r| matches!(r, WebSocketRequest::ExecKclProject { .. }))
+                .count(),
+            2
+        );
     }
 
     const TAGGED_PLATE: &str = r#"@settings(kclVersion = 3.0)
@@ -987,6 +1011,18 @@ body = extrude(r, length = 12mm, tagEnd = $topCap)
         let ctx = crate::test_server::new_context(true, None, true, direct.language_version().unwrap())
             .await
             .unwrap();
+        // A previous opt-out build must not pin subsequent edits to local execution.
+        ctx.run_with_caching(direct.clone()).await.unwrap();
+        assert!(ctx.cache.has_cached_execution().await);
+        let plane = Program::parse_no_errs(&format!("{TAGGED_PLATE}p = planeOf(body, face = END)")).unwrap();
+        let outcome = ctx.execute_editor_project(&plane, &mock).await.unwrap();
+        assert!(matches!(outcome.variables["p"], KclValueView::Plane { .. }));
+        assert!(ctx.cache.read_old_memory().await.is_none());
+        assert!(!ctx.cache.has_cached_execution().await);
+        let blank = ctx.execute_editor_project(&Program::empty(), &mock).await.unwrap();
+        assert!(blank.scene_objects.is_empty());
+        assert!(!blank.variables.contains_key("body"));
+
         let outcome = ctx.execute_editor_project(&direct, &mock).await.unwrap();
         assert!(ctx.reuse_remote(&direct).await.unwrap().is_some());
         let [RefactorMetadata::DirectTagFillet(meta)] = outcome.refactor_metadata.as_slice() else {

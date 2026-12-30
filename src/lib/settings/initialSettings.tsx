@@ -318,7 +318,7 @@ function createCoreSettings() {
         defaultValue: true,
         hideOnLevel: 'project',
         description:
-          'Send KCL source and imported files to Engine for supported full builds with Local Renderer. Sketch editing stays local.',
+          'Send KCL source and imported files to Engine for full builds with Local Renderer. Sketch editing stays local.',
         validate: (v) => typeof v === 'boolean',
         isEnabled: (context) => context.modeling.useLocalRenderer.current,
         commandConfig: { inputType: 'boolean' },

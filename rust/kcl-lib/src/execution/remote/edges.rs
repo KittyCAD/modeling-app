@@ -1,4 +1,4 @@
-//! Editor preflight can defer edge identities until Engine returns the project.
+//! Resolve provisional editor edge identities from the Engine response.
 //! Never publish the provisional helper IDs in sketch memory or code actions.
 
 use std::collections::HashMap;

@@ -120,7 +120,7 @@ async function runtime(
   runtimes.push(model)
   return model
 }
-it('uploads only the entry and imports by default, then caches local fallback for an unsupported peer', async () => {
+it('uploads only the entry and imports and never switches modes for an unsupported peer', async () => {
   const settings = createSettings()
   const requests: EngineCommand[] = []
   const model = await runtime(wasm, settings, requests, { geometryOnly: true })
@@ -131,8 +131,9 @@ it('uploads only the entry and imports by default, then caches local fallback fo
     '/model/unused.kcl': 'private = 1',
   })
   // This test peer only speaks modeling commands.
-  const result = await model.execute(project)
-  expect(result.variables.answer).toMatchObject({ value: 42 })
+  const unsupported = { msg: expect.stringContaining('ExecKclProject') }
+  await expect(model.execute(project)).rejects.toMatchObject(unsupported)
+  expect(requests).toHaveLength(1)
   expect(requests[0]).toMatchObject({
     type: 'exec_kcl_project',
     project: {
@@ -144,15 +145,11 @@ it('uploads only the entry and imports by default, then caches local fallback fo
     },
   })
   requests.length = 0
-  const updated = await model.execute(
-    snapshot(code + ' + 1', {
-      '/model/size.kcl': '@settings(kclVersion = 3.0)\nexport width = 42',
-    })
-  )
-  expect(updated.variables.answer).toMatchObject({ value: 43 })
-  expect(requests).not.toContainEqual(
-    expect.objectContaining({ type: 'exec_kcl_project' })
-  )
+  const updated = snapshot(`${code} + 1`, {
+    '/model/size.kcl': '@settings(kclVersion = 3.0)\nexport width = 42',
+  })
+  await expect(model.execute(updated)).rejects.toMatchObject(unsupported)
+  expect(requests.map((request) => request.type)).toEqual(['exec_kcl_project'])
 })
 
 it('does not retry a disconnected project upload as modeling commands', async () => {
@@ -170,7 +167,7 @@ it('does not retry a disconnected project upload as modeling commands', async ()
   expect(commands).toEqual(['exec_kcl_project'])
 })
 
-it('routes planeOf to normal execution before uploading a project', async () => {
+it('uploads planeOf even though the editor cannot replay the face geometry', async () => {
   const requests: EngineCommand[] = []
   const model = await runtime(wasm, createSettings(), requests, {
     geometryOnly: true,
@@ -182,15 +179,10 @@ s = sketch(on = XY) {
 body = extrude(region(point = s.c.center, sketch = s), length = 5mm)
 p = planeOf(body, face = END)
 `)
-  // The recording peer cannot answer geometry queries. Only check routing.
-  await model.execute(project).catch(() => undefined)
-  expect(requests[0]).toMatchObject({
-    type: 'modeling_cmd_req',
-    cmd: { type: 'begin_execution' },
+  await expect(model.execute(project)).rejects.toMatchObject({
+    msg: expect.stringContaining('ExecKclProject'),
   })
-  expect(requests).not.toContainEqual(
-    expect.objectContaining({ type: 'exec_kcl_project' })
-  )
+  expect(requests.map((request) => request.type)).toEqual(['exec_kcl_project'])
 })
 
 it.each([
@@ -400,6 +392,13 @@ const planeView = `front = view::named(
 )
 `
 
+// These fixtures only emulate per-command replies.
+function localSettings() {
+  const settings = createSettings()
+  settings.modeling.executeKclOnEngine.user = false
+  return settings
+}
+
 async function setupGlbExport(
   code = hiddenPlane + planeView,
   geometryOnly = true
@@ -410,7 +409,7 @@ async function setupGlbExport(
     .mockResolvedValue(undefined)
   const tearDown = vi.fn()
   const connection = { id: 'original' }
-  const model = await runtime(wasm, createSettings(), [], {
+  const model = await runtime(wasm, localSettings(), [], {
     connection,
     geometryOnly,
     getObjectsHidden: readVisibility,
@@ -1349,7 +1348,7 @@ function linkedAreas() {
         attachVideo: vi.fn(),
         dispose: vi.fn(),
       },
-      runtime: await runtime(wasm, createSettings(), [], {
+      runtime: await runtime(wasm, localSettings(), [], {
         geometryOnly: true,
       }),
       release: async (cleanup: Promise<void>) => {
