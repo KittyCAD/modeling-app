@@ -2806,6 +2806,7 @@ conversation_ids = ["${id}"]
       'second tab unsent',
       'second tab unsent read failure',
       'second tab unsent attachment failure',
+      'second tab unsent peer during retry',
     ].map((resume) => ({
       resume,
       dirty: !resume.endsWith('failure'),
@@ -2845,6 +2846,7 @@ conversation_ids = ["${id}"]
       'superseded during collection',
       'too large during collection',
       'different replay',
+      'completion before replay',
       'unidentified replay',
       'paged match',
       'paged echo',
@@ -3100,6 +3102,10 @@ conversation_ids = ["${id}"]
             socket.receive({ delta: { delta: 'Checking the file' } })
           }
         } else if (replay) {
+          if (resume === 'completion before replay')
+            socket.receive({
+              end_of_stream: { whole_response: 'Already finished.' },
+            })
           const prompt =
             resume === 'different replay'
               ? newPrompt
@@ -3154,6 +3160,9 @@ conversation_ids = ["${id}"]
         }
         const fail = resume.endsWith('failure')
         const encodingFailure = resume.endsWith('attachment failure')
+        const peer = resume.endsWith('peer during retry')
+        const retryBytes = Promise.withResolvers<ArrayBuffer>()
+        if (peer) read.mockReturnValueOnce(retryBytes.promise)
         if (fail) {
           vi.spyOn(console, 'error').mockImplementation(() => {})
           if (encodingFailure)
@@ -3165,6 +3174,30 @@ conversation_ids = ["${id}"]
         } else await reattach()
         controller.reconnect()
         const retry = await connect(false)
+        if (peer) {
+          await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+          const before = [...retry.sentPayloads]
+          retry.receive({ ...newPrompt, active_file: other.name })
+          retryBytes.resolve(new ArrayBuffer(4))
+          await new Promise((resolve) => setTimeout(resolve, 0))
+          expect(retry.sentPayloads).toEqual(before)
+          expect(controller.queue.peek()).toMatchObject([
+            { text: prompt, attachments: [attachment] },
+          ])
+          expect(
+            actor.getSnapshot().context.conversation?.exchanges
+          ).toHaveLength(1)
+          retry.receive({
+            end_of_stream: { whole_response: 'Finished the peer turn.' },
+          })
+          await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(3))
+          expect(
+            actor.getSnapshot().context.conversation?.exchanges[0]
+          ).toMatchObject({
+            request: newPrompt,
+            deltasAggregated: 'Finished the peer turn.',
+          })
+        }
         if (fail) {
           await vi.waitFor(() => {
             if (encodingFailure) expect(read).toHaveBeenCalledTimes(2)
@@ -3198,7 +3231,7 @@ conversation_ids = ["${id}"]
           'independent-tab:part'
         )
         expect(controller.queue.peek()).toHaveLength(0)
-        expect(read).toHaveBeenCalledTimes(encodingFailure ? 3 : 2)
+        expect(read).toHaveBeenCalledTimes(encodingFailure || peer ? 3 : 2)
         return
       }
       if (resume === 'manual') {
@@ -3522,6 +3555,16 @@ conversation_ids = ["${id}"]
               projectFilesMocks.collect.mock.calls.length
           )
           expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+          if (resume === 'completion before replay') {
+            expect(socket.sentPayloads).not.toContain(
+              JSON.stringify({ type: 'system', command: 'continue' })
+            )
+            expect(
+              actor.getSnapshot().context.conversation?.exchanges
+            ).toMatchObject([
+              { request: user, deltasAggregated: 'Already finished.' },
+            ])
+          }
           expect(dispose).toHaveBeenCalledOnce()
           return
         }

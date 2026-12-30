@@ -52,7 +52,10 @@ import {
   ZookeeperManagerStates,
   ZookeeperManagerTransitions,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
-import { activeFileRelativeToProject } from '@src/lib/zookeeper/zookeeperPromptRequest'
+import {
+  activeFileRelativeToProject,
+  zookeeperProjectId,
+} from '@src/lib/zookeeper/zookeeperPromptRequest'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import { projectBuffersAreSaved } from '@src/lib/projectSession/projectBuffersAreSaved'
 import { isSavedResult } from '@src/lib/zookeeper/simulation/run'
@@ -1812,11 +1815,12 @@ class SessionController implements ZookeeperSessionController {
       )
     }
     this.markPendingTurn(snapshot, message)
-    this.rememberTurnFile(context)
+    this.rememberTurnFile(context, message.id)
     this.userStoppedTurn = false
     this.autoResumeAttemptsForTurn = 0
     this.actor.send({
       type: ZookeeperManagerTransitions.MessageSend,
+      promptId: migration ? undefined : message.id,
       retryTabId: retry?.tabId,
       prompt,
       projectForPromptOutput: project,
@@ -1876,8 +1880,13 @@ class SessionController implements ZookeeperSessionController {
             ZookeeperManagerTransitions.MessageSend,
         },
       })
-      // Only a successful send enters the transcript. A disconnect can retry
-      // automatically, but a failed file or attachment needs a user decision.
+      // Another accepted prompt can interrupt encoding. Keep this one at the
+      // front of the queue until the peer finishes and its writes drain.
+      const peerStarted =
+        pending.sending &&
+        !sending &&
+        snapshot.context.awaitingResponse &&
+        this.interruptedRequestId(snapshot) !== pending.message.id
       const failed =
         !snapshot.context.awaitingResponse &&
         snapshot.matches({
@@ -1887,7 +1896,7 @@ class SessionController implements ZookeeperSessionController {
         })
       if (
         pending.sending &&
-        (abruptlyClosed || (failed && pending.message.retry)) &&
+        (abruptlyClosed || peerStarted || (failed && pending.message.retry)) &&
         !snapshot.context.resumeBlocked &&
         !setupFailed &&
         id === pending.conversationId
@@ -1899,9 +1908,8 @@ class SessionController implements ZookeeperSessionController {
           message,
           ...this.queueSignal.peek().filter((item) => item.id !== message.id),
         ]
-        this.pendingTurn.value = failed
-          ? undefined
-          : { ...pending, sending: false }
+        this.pendingTurn.value =
+          failed || peerStarted ? undefined : { ...pending, sending: false }
       } else if (sending && !pending.sending) {
         // A retry can reattach to another tab before the socket is ready.
         // Bind it to the file and workspace that started this send.
@@ -2463,9 +2471,7 @@ class SessionController implements ZookeeperSessionController {
       this.actor.send({
         type: ZookeeperManagerStates.ContinueCheck,
         projectName: project.name,
-        projectId: project.cloudProjectId
-          ? `cloud:${project.cloudProjectId}`
-          : `local:${project.projectId ?? project.path}`,
+        projectId: zookeeperProjectId(project),
         projectFiles: [],
       })
       return
@@ -2564,9 +2570,7 @@ class SessionController implements ZookeeperSessionController {
             return false
           },
           projectName: project.name,
-          projectId: project.cloudProjectId
-            ? `cloud:${project.cloudProjectId}`
-            : `local:${project.projectId ?? project.path}`,
+          projectId: zookeeperProjectId(project),
           projectFiles,
           engineApiCallId:
             zdsProject || context.shell ? editor?.engineApiCallId : undefined,

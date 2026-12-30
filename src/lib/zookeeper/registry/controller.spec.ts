@@ -22,7 +22,10 @@ import { createProjectOperations } from '@src/lib/projectSession/projectOperatio
 import { createProjectForTest } from '@src/lib/projectTestUtils'
 import { openingEdits } from '@src/lib/zookeeper/openingEdits'
 import { createZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
-import { ControllableSetupWebSocket } from '@src/lib/zookeeper/testUtils'
+import {
+  ControllableSetupWebSocket,
+  encodeReplayMessage,
+} from '@src/lib/zookeeper/testUtils'
 import {
   isMlCopilotUserRequest,
   ZookeeperManagerStates,
@@ -43,6 +46,13 @@ it.each([
   'applies both files in order after reconnect with %s while detached',
   exerciseEdit
 )
+
+it.each([
+  'buffered live mismatch',
+  'buffered replay mismatch',
+  'buffered fresh live',
+  'buffered fresh replay',
+] as const)('checks the project of edits received during %s', exerciseEdit)
 
 it('shows edits and sends the saved KCL when Modeling opens mid-response', () =>
   exerciseEdit('opening'))
@@ -76,6 +86,10 @@ async function exerciseEdit(
     | 'buffered edits'
     | 'buffered edits and completion'
     | 'buffered original completion'
+    | 'buffered live mismatch'
+    | 'buffered replay mismatch'
+    | 'buffered fresh live'
+    | 'buffered fresh replay'
     | 'opening'
     | 'source'
     | 'typing'
@@ -86,6 +100,9 @@ async function exerciseEdit(
   const scoped = scenario !== 'projects' && scenario !== 'cloud'
   const cloud = scenario === 'cloud' || scenario === 'cloud-workspace'
   const buffered = scenario.startsWith('buffered ')
+  const fresh = scenario.startsWith('buffered fresh')
+  const mismatch = scenario.endsWith('mismatch')
+  const conversationId = '12902000-0000-4000-8000-000000000092'
   const background =
     scenario === 'projects' || scenario === 'detached' || buffered
   const typing = scenario === 'typing' || scenario === 'model-typing'
@@ -185,7 +202,7 @@ async function exerciseEdit(
     operations,
     wasm: async () => wasmInstance,
     batch: (_, write) => {
-      if (buffered && ++writes === 2)
+      if (buffered && ++writes === 2 && !mismatch)
         return finishWrites.promise.then(() => write(operations))
       if (typing) {
         document.dispatch({
@@ -205,12 +222,15 @@ async function exerciseEdit(
     apiToken: 'test-token',
     billing: billing as BillingRegistryService,
     conversationStore: {
-      readHistory: async () => ({ ids: [], resumeId: undefined }),
+      readHistory: async () =>
+        fresh
+          ? { ids: [conversationId], resumeId: conversationId }
+          : { ids: [], resumeId: undefined },
       clearActiveConversation: async () => undefined,
       saveProjectConversationId: async () => undefined,
     },
     fileOperations: operations,
-    projectId: undefined,
+    projectId: fresh ? 'bracket' : undefined,
     projectReference: project,
     ...(scoped
       ? {
@@ -249,8 +269,7 @@ async function exerciseEdit(
   })
 
   try {
-    const conversationId = '12902000-0000-4000-8000-000000000092'
-    controller.sendOrQueue('Make 20 cubes', undefined, [])
+    if (!fresh) controller.sendOrQueue('Make 20 cubes', undefined, [])
     await vi.waitFor(() =>
       expect(ControllableSetupWebSocket.instances).toHaveLength(1)
     )
@@ -275,15 +294,21 @@ async function exerciseEdit(
         })
       }
     )
-    socket.receive({
-      conversation_id: {
-        conversation_id: conversationId,
-        cloud_project_save: true,
-      },
-    })
-    await waitFor(controller.actor, (state) => state.context.awaitingResponse, {
-      timeout: 5_000,
-    })
+    if (!fresh) {
+      socket.receive({
+        conversation_id: {
+          conversation_id: conversationId,
+          cloud_project_save: true,
+        },
+      })
+      await waitFor(
+        controller.actor,
+        (state) => state.context.awaitingResponse,
+        {
+          timeout: 5_000,
+        }
+      )
+    }
     if (scoped && !cloud && !buffered)
       controller.sendOrQueue('Add one more cube', undefined, [])
     if (background) activeProject.value = undefined
@@ -319,29 +344,51 @@ async function exerciseEdit(
         },
       })
     if (buffered) {
-      socket.closeWithCode(1006)
-      controller.reconnect()
-      const peer = await vi.waitUntil(
-        () => ControllableSetupWebSocket.instances[1]
-      )
-      peer.open()
-      await vi.waitUntil(() =>
-        peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
-      )
-      if (scenario !== 'buffered original completion')
-        peer.receive({
+      let peer = socket
+      if (!fresh) {
+        socket.closeWithCode(1006)
+        controller.reconnect()
+        peer = await vi.waitUntil(() => ControllableSetupWebSocket.instances[1])
+        peer.open()
+        await vi.waitUntil(() =>
+          peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+        )
+      }
+      if (scenario !== 'buffered original completion') {
+        const request = {
           type: 'user',
           content: 'Update both files',
           correlation_id: 'peer-turn',
-        })
+          project_id: mismatch
+            ? 'local:other'
+            : fresh
+              ? 'local:' + path
+              : undefined,
+        }
+        if (scenario.includes('replay'))
+          peer.receive({
+            replay_page: {
+              conversation_id: conversationId,
+              messages: [encodeReplayMessage(request)],
+            },
+          })
+        else peer.receive(request)
+      }
       receiveEdit(initialCode, savedCode, peer)
       receiveEdit(initialCode, typed, peer, part.name)
       const end = { end_of_stream: { whole_response: 'Updated both files.' } }
-      const completed = scenario.endsWith('completion')
+      const completed = scenario.endsWith('completion') || mismatch || fresh
       if (completed) peer.receive(end)
       peer.receive({ conversation_id: { conversation_id: conversationId } })
       await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
       if (!completed) peer.receive(end)
+      if (mismatch) {
+        await controller.waitForProjectEdits()
+        expect(writes).toBe(0)
+        expect(await readTextFile(operations, mainFile.path)).toBe(initialCode)
+        expect(await readTextFile(operations, part.path)).toBe(initialCode)
+        return
+      }
       await vi.waitFor(() => expect(writes).toBe(2))
       expect(await readTextFile(operations, mainFile.path)).toBe(savedCode)
       expect(controller.hasPendingWork.peek()).toBe(true)

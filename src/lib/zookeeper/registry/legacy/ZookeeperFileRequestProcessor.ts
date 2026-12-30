@@ -13,6 +13,7 @@ import fsZds from '@src/lib/fs-zds'
 import type { FileEntry, Project } from '@src/lib/project'
 import type { ZookeeperEditPatchHistory } from '@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory'
 import type { ZookeeperManagerActor } from '@src/lib/zookeeper/zookeeperManagerMachine'
+import { zookeeperProjectId } from '@src/lib/zookeeper/zookeeperPromptRequest'
 import { normalizeKCLFileDeletePath } from '@src/lib/projectSession/projectFiles'
 import {
   prepareZookeeperNewFileRequest,
@@ -127,11 +128,20 @@ export class ZookeeperFileRequestProcessor {
       return
     }
 
-    const projectName = snapshot.context.projectNameCurrentlyOpened
-    if (!projectName) {
+    const project = this.deps.getProject()
+    if (!project) return
+    // A peer can send edits before the first local prompt or during replay.
+    // A retained project name alone cannot authorize a different project's edit.
+    const projectId =
+      lastExchange.request?.type === 'user'
+        ? lastExchange.request.project_id
+        : undefined
+    if (projectId !== undefined && projectId !== zookeeperProjectId(project))
       return
-    }
-
+    const projectName = projectId
+      ? project.name
+      : snapshot.context.projectNameCurrentlyOpened
+    if (!projectName) return
     const requestId =
       lastExchange.request?.type === 'user' && !lastExchange.migrationRequestId
         ? lastExchange.request.correlation_id
@@ -140,8 +150,7 @@ export class ZookeeperFileRequestProcessor {
       ? this.deps.prepareModelReveal?.(requestId)
       : undefined
     const result = lastResponse.tool_output.result
-    const project = this.deps.getProject()
-    if (project?.cloudProjectId) {
+    if (project.cloudProjectId) {
       if (!reveal || !this.deps.isSessionCurrent() || this.deps.isBackground())
         return
       const edit = committedCloudModel(project, result)

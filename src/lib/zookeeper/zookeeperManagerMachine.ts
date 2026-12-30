@@ -65,6 +65,7 @@ import type { FileMeta } from '@src/lib/types'
 import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
 import {
   constructZookeeperUserPromptRequest,
+  zookeeperProjectId,
   type PromptSelection,
 } from '@src/lib/zookeeper/zookeeperPromptRequest'
 import {
@@ -139,9 +140,10 @@ type MlCopilotUserRequest = Omit<
 }
 
 export const createZookeeperCorrelation = (
-  engineApiCallId: string | undefined
+  engineApiCallId: string | undefined,
+  promptId: string = uuidv4()
 ) => ({
-  correlation_id: uuidv4(),
+  correlation_id: promptId,
   ...(engineApiCallId ? { engine_api_call_id: engineApiCallId } : {}),
 })
 
@@ -336,6 +338,7 @@ export type ZookeeperManagerEvents =
     }
   | ({
       type: ZookeeperManagerTransitions.MessageSend
+      promptId?: string
       retryTabId?: string
       projectForPromptOutput: Project
       savedCloudRevision?: string
@@ -2085,30 +2088,12 @@ export const zookeeperManagerMachine = setup({
               !('conversation_id' in response) &&
               !('replay' in response)
             ) {
-              // A reconnected socket can deliver live edits for the original
-              // request without repeating its user frame.
-              if (liveMessages.length || 'tool_output' in response) {
-                liveMessages.push({
-                  type: ZookeeperManagerTransitions.ResponseReceive,
-                  response,
-                })
-                return
-              }
-              let exchange = maybeReplayedExchanges.at(-1)
-              if (!exchange) {
-                exchange = { responses: [], deltasAggregated: '' }
-                maybeReplayedExchanges.push(exchange)
-              }
-              if ('delta' in response) {
-                exchange.deltasAggregated += response.delta.delta
-              } else {
-                exchange.responses.push(response)
-                if ('end_of_stream' in response) {
-                  exchange.deltasAggregated =
-                    response.end_of_stream.whole_response ??
-                    exchange.deltasAggregated
-                }
-              }
+              // Even a completion can precede the replay page containing its
+              // prompt. Keep live frames in order and apply them to the replay.
+              liveMessages.push({
+                type: ZookeeperManagerTransitions.ResponseReceive,
+                response,
+              })
               return
             }
 
@@ -2247,9 +2232,7 @@ export const zookeeperManagerMachine = setup({
       if (!isPresent<Conversation>(context.conversation))
         return Promise.reject(new Error('Conversation not present'))
 
-      const projectId = event.projectForPromptOutput.cloudProjectId
-        ? `cloud:${event.projectForPromptOutput.cloudProjectId}`
-        : `local:${event.projectForPromptOutput.projectId ?? event.projectForPromptOutput.path}`
+      const projectId = zookeeperProjectId(event.projectForPromptOutput)
       const cloudProject =
         !event.migration &&
         context.cloudProjectSave &&
@@ -2260,7 +2243,10 @@ export const zookeeperManagerMachine = setup({
               expected_revision: event.savedCloudRevision,
             }
           : undefined
-      const correlation = createZookeeperCorrelation(event.engineApiCallId)
+      const correlation = createZookeeperCorrelation(
+        event.engineApiCallId,
+        event.promptId
+      )
       if (!event.migration && context.conversationId)
         context.clientCommands?.capturePromptOrigin?.(
           correlation.correlation_id,
@@ -3105,6 +3091,11 @@ export const zookeeperManagerMachine = setup({
             },
             [ZookeeperManagerTransitions.MessageSend]: {
               on: {
+                [ZookeeperManagerTransitions.UserReceive]: {
+                  guard: 'newUserRequest',
+                  target: S.Await,
+                  actions: 'receiveUser',
+                },
                 ...transitions([
                   ZookeeperManagerTransitions.AbruptClose,
                   ZookeeperManagerTransitions.ConversationClose,
