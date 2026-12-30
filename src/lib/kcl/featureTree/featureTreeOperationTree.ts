@@ -1,6 +1,11 @@
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
 
-import { getOperationsForModule, type OperationsByModule } from '@src/lang/wasm'
+import {
+  getOperationsForModule,
+  type OperationsByModule,
+  type Program,
+  type SourceRange,
+} from '@src/lang/wasm'
 import {
   filterOperations,
   groupNestedOperations,
@@ -16,7 +21,17 @@ export type OperationTreeBranch = {
   children: OperationTreeNode[]
 }
 
-export type OperationTreeNode = Operation | Operation[] | OperationTreeBranch
+export type FunctionDefinition = {
+  type: 'FunctionDefinition'
+  name: string
+  sourceRange: SourceRange
+}
+
+export type OperationTreeNode =
+  | Operation
+  | Operation[]
+  | OperationTreeBranch
+  | FunctionDefinition
 
 export function isOperationTreeBranch(
   node: OperationTreeNode
@@ -50,7 +65,9 @@ function getOperationTreeNodeSourceKey(node: OperationTreeNode): string {
   return getOperationKey(node)
 }
 
-export function getOperationKey(operation: Operation): string {
+export function getOperationKey(
+  operation: Operation | FunctionDefinition
+): string {
   return `${operation.type}-${
     'name' in operation ? operation.name : 'anonymous'
   }-${'sourceRange' in operation ? operation.sourceRange.join('-') : 'start'}`
@@ -141,26 +158,93 @@ function isSameSourceOperation(left: Operation, right: Operation): boolean {
   )
 }
 
-function buildModuleOperationList(operations: Operation[]) {
-  return groupNestedOperations(
-    groupOperationTypeStreaks(filterOperations(operations), [
-      'VariableDeclaration',
-    ]),
+// Calls come from execution, but a function can be defined without ever running.
+function functionDefinitions(program?: Program | null): FunctionDefinition[] {
+  const definitions: FunctionDefinition[] = []
+  for (const statement of program?.body ?? []) {
+    if (
+      statement.type !== 'VariableDeclaration' ||
+      statement.declaration.init.type !== 'FunctionExpression'
+    )
+      continue
+
+    const hidden = statement.outerAttrs?.some((attribute) =>
+      attribute.properties?.some(
+        ({ key, value }) =>
+          key.name === 'feature_tree' &&
+          value.type === 'Literal' &&
+          value.value === false
+      )
+    )
+    if (!hidden) {
+      definitions.push({
+        type: 'FunctionDefinition',
+        name: statement.declaration.id.name,
+        sourceRange: [statement.start, statement.end, statement.moduleId],
+      })
+    }
+  }
+  return definitions
+}
+
+function buildModuleOperationList(
+  operations: Operation[],
+  program?: Program | null
+) {
+  const items = groupNestedOperations(
+    filterOperations(operations),
     operations,
     (groupBegin) => groupBegin.group.type === 'SketchBlock'
   )
+  const definitions = functionDefinitions(program)
+  const nodes: (Operation | Operation[] | FunctionDefinition)[] = []
+  let next = 0
+
+  // Keep each definition in source order, outside any parameter or sketch group.
+  let pending: Operation[] = []
+  function flush() {
+    if (!pending.length) return
+    for (const row of groupOperationTypeStreaks(pending, [
+      'VariableDeclaration',
+    ])) {
+      nodes.push(row)
+    }
+    pending = []
+  }
+  for (const item of items) {
+    const first = isArray(item) ? item[0] : item
+    if ('sourceRange' in first) {
+      while (
+        next < definitions.length &&
+        definitions[next].sourceRange[0] < first.sourceRange[0]
+      ) {
+        flush()
+        nodes.push(definitions[next++])
+      }
+    }
+    if (isArray(item)) {
+      flush()
+      nodes.push(item)
+    } else {
+      pending.push(item)
+    }
+  }
+  flush()
+  return nodes.concat(definitions.slice(next))
 }
 
 export function buildOperationTree(
   operationsByModule: OperationsByModule,
-  moduleId: number
+  moduleId: number,
+  program?: Program | null
 ): OperationTreeNode[] {
   const expandedModules = new Set<number>()
   const nodes = buildModuleOperationTree(
     operationsByModule,
     moduleId,
     new Set(),
-    expandedModules
+    expandedModules,
+    program
   )
   const displayedModuleInstances = new Set<string>()
   collectModuleInstanceKeys(nodes, displayedModuleInstances)
@@ -232,7 +316,8 @@ function buildModuleOperationTree(
   operationsByModule: OperationsByModule,
   moduleId: number,
   path: Set<number>,
-  expandedModules: Set<number>
+  expandedModules: Set<number>,
+  program?: Program | null
 ): OperationTreeNode[] {
   if (path.has(moduleId)) {
     return []
@@ -242,7 +327,8 @@ function buildModuleOperationTree(
   nextPath.add(moduleId)
 
   return buildModuleOperationList(
-    getOperationsForModule(operationsByModule, moduleId)
+    getOperationsForModule(operationsByModule, moduleId),
+    program
   ).map((item) => {
     if (isArray(item) || item.type !== 'ModuleInstance') {
       return item
