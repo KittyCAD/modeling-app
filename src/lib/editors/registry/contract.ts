@@ -240,9 +240,11 @@ export interface EditorsService {
   /** The opening captured at creation, independent of project selection. */
   openingFor: (editor: Editor) => OpenProjectSession | undefined
   areaGroups: ReadonlySignal<readonly EditorAreaGroup[]>
-  /** Live Area groups owned by this opening. Defaults to the current project opening. */
+  /** Facets can read the active project's views without invoking a service method. */
+  currentProjectAreaGroups: ReadonlySignal<readonly EditorAreaGroup[]>
+  /** Live Area groups owned by a specific project opening. */
   areaGroupsForProject: (
-    opening?: OpenProjectSession
+    opening: OpenProjectSession
   ) => readonly EditorAreaGroup[]
   /** A request to select a particular presentation in the pane showing it. */
   /** A visible duplicate can receive commands while document selection stays on the original group. */

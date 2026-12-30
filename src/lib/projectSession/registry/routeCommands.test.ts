@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { projectRouteCommands } from '@src/lib/projectSession/registry/routeCommands'
@@ -64,7 +65,7 @@ it.each(['/project/cloud-id', '/local/%2Fprojects%2Fpart'])(
         state: null,
       })
       expect(command(name).disabled).toBe(false)
-      command(name).onSubmit()
+      await runCommand(command(name))
       expect(navigate).toHaveBeenLastCalledWith(
         base + suffix,
         suffix === '?settings='
@@ -82,7 +83,7 @@ it('rejects a palette command captured before switching projects', async () => {
   openProject('First')
   const pendingCommand = command('Go to Settings')
   openProject('Second')
-  expect(pendingCommand.onSubmit()).toBeInstanceOf(Error)
+  expect(await runCommand(pendingCommand)).toBeInstanceOf(Error)
   expect(navigate).not.toHaveBeenCalled()
 })
 
@@ -101,6 +102,6 @@ it.each([
     key: 'dialog',
     state: null,
   })
-  expect(command(name).onSubmit()).not.toBeInstanceOf(Error)
+  expect(await runCommand(command(name))).not.toBeInstanceOf(Error)
   expect(navigate).not.toHaveBeenCalled()
 })
