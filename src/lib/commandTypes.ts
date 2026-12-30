@@ -16,6 +16,7 @@ import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { Artifact } from '@src/lang/std/artifactGraph'
 import type { Expr, Name, VariableDeclaration } from '@src/lang/wasm'
+import type { MachineManager } from '@src/lib/MachineManager'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type {
   CommandBarContext,
@@ -134,7 +135,6 @@ export type Command<
   name: CommandName
   groupId: T['id']
   needsReview: boolean
-  operation?: Operation
   /** Action label for a command with a single form submission. */
   submitLabel?: string
   reviewMessage?:
@@ -149,7 +149,7 @@ export type Command<
   prepare?: () => Command | undefined
   /** Place this invocation's argument and review panels next to its launcher. */
   commandBarAnchor?: RefObject<HTMLElement | null>
-  onSubmit: (data?: CommandSchema, wasmInstance?: ModuleType) => unknown
+  operation: Operation<CommandSchema | undefined>
   onCancel?: () => void
   args?: {
     [ArgName in keyof CommandSchema]: CommandArgument<CommandSchema[ArgName], T>
@@ -178,7 +178,7 @@ export type CommandConfig<
   Command<T, CommandName, CommandSchema>,
   | 'name'
   | 'groupId'
-  | 'onSubmit'
+  | 'operation'
   | 'onCancel'
   | 'args'
   | 'needsReview'
@@ -236,6 +236,7 @@ export type CommandArgumentConfig<
         | ((
             commandBarContext: {
               argumentsToSubmit: Record<string, unknown>
+              machineManager?: MachineManager
             }, // Should be the commandbarMachine's context, but it creates a circular dependency
             machineContext?: C
           ) => ReadonlyArray<CommandArgumentOption<OutputType>>)

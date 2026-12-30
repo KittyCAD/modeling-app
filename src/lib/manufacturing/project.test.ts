@@ -12,7 +12,7 @@ function quote(parts: ConfiguredPart[], expedited = false): NewOrder {
       parts,
       delivery: {
         recipient: 'Test',
-        phone: '123',
+        phone: '2025550100',
         street1: 'Street',
         city: 'City',
         state: 'CA',
@@ -28,12 +28,20 @@ function quote(parts: ConfiguredPart[], expedited = false): NewOrder {
 }
 
 import {
+  cloudProjectLabel,
   resolveCloudOrder,
   resolveLocalOrder,
   reviewCopy,
   saveCopy,
   savedPart,
 } from '@src/lib/manufacturing/project'
+
+it('identifies a cloud project by its title or the last eight ID characters', () => {
+  const id = 'project-12345678'
+  expect(cloudProjectLabel(id, 'Bracket')).toBe('Bracket')
+  expect(cloudProjectLabel(id, '')).toBe('Cloud project · 12345678')
+  expect(cloudProjectLabel(id)).toBe('Cloud project · 12345678')
+})
 
 const { collect, create } = vi.hoisted(() => ({
   collect: vi.fn(),
@@ -70,7 +78,7 @@ it('compares all saved files before a single organization copy and uses its ackn
     },
   } as unknown as App
   const client = new Client({ baseUrl: 'https://test.invalid' })
-  const parts = ['plate.kcl', 'pin.kcl'].map((entry) => ({
+  const parts = ['plate.kcl', 'pin.StEp'].map((entry) => ({
     specs: { material: 'Steel', finish: 'Plain', quantity: 1, notes: '' },
     entry,
     source: 'Assembly',
@@ -84,7 +92,7 @@ it('compares all saved files before a single organization copy and uses its ackn
         : [],
     drawings: entry === 'plate.kcl' ? [{ path: 'drawing.pdf' }] : [],
   }))
-  const files = ['plate.kcl', 'pin.kcl', 'drawing.pdf', 'other.txt'].map(
+  const files = ['plate.kcl', 'pin.StEp', 'drawing.pdf', 'other.txt'].map(
     (relativePath) => ({
       relativePath,
       data: new TextEncoder().encode(relativePath),
@@ -122,7 +130,7 @@ it('compares all saved files before a single organization copy and uses its ackn
         Promise.all(part.files.map(({ data }) => data.text()))
       )
     )
-  ).toEqual([['plate.kcl'], ['pin.kcl']])
+  ).toEqual([['plate.kcl'], ['pin.StEp']])
   collect.mockResolvedValueOnce(files.slice(0, 3))
   await expect(
     saveCopy(app, client, 'company', order, copy, opening, () => true)
@@ -182,11 +190,11 @@ it('compares all saved files before a single organization copy and uses its ackn
   })
 })
 
-it('does not fetch a STEP model from a cloud project or prepare it for transfer', async () => {
+it('does not fetch an unsupported model from a cloud project or prepare it for transfer', async () => {
   const request = vi.fn<typeof fetch>()
   const client = new Client({ baseUrl: 'https://test.invalid', fetch: request })
   await expect(
-    savedPart(client, 'org', 'project', '/root', 'arm.STP', false)
+    savedPart(client, 'org', 'project', '/root', 'arm.stl', false)
   ).resolves.toBeInstanceOf(Error)
   expect(request).not.toHaveBeenCalled()
 })
@@ -210,6 +218,11 @@ it('reads the exact saved model from the active organization and never uses a fo
             byte_size: 24,
             file_role: 'project_file',
           },
+          {
+            relative_path: 'parts/arm.STP',
+            byte_size: 42,
+            file_role: 'project_file',
+          },
         ],
       }),
   })
@@ -221,6 +234,13 @@ it('reads the exact saved model from the active organization and never uses a fo
   ).resolves.toMatchObject({
     files: [],
     project: { id: 'project', version: 'save', size: 24 },
+  })
+  await expect(
+    savedPart(client, 'org', 'project', '/root', 'parts/arm.STP', false)
+  ).resolves.toMatchObject({
+    entry: 'parts/arm.STP',
+    files: [],
+    project: { id: 'project', version: 'save', size: 42 },
   })
 })
 

@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useAppState } from '@src/AppState'
 import { useNetworkContext } from '@src/hooks/useNetworkContext'
@@ -101,7 +102,7 @@ function createExportToSlicerCommand({
           getSlicerExportDefinition(value)?.slicerName ?? String(value),
       },
     },
-    onSubmit: (data) => {
+    operation: deferOperation((data) => {
       const definition = getSlicerExportDefinition(getSubmittedSlicerId(data))
       if (!definition) {
         return new Error('Select a slicer to export to.')
@@ -114,7 +115,7 @@ function createExportToSlicerCommand({
         kclManager,
         fileOperations: getFileOperations(),
       })
-    },
+    }),
   }
 }
 const exportToSlicerSidebarItem: Factory = defineFactory({
@@ -194,6 +195,14 @@ const slicer = createZdsPlugin({
     'Adds an Export to Slicer command that exports the current part as STL and opens it in the selected slicer.',
   items: [exportToSlicerSidebarItem],
   defaultSetting: 'off',
+  activationSetting: {
+    category: 'plugins',
+    settingName: SLICER_PLUGIN_ID,
+    description: 'Whether the Slicer export plugin is enabled.',
+    hideOnLevel: 'project',
+    hideOnPlatform: 'web',
+    userToml: { sectionKey: 'plugins', tomlKey: SLICER_PLUGIN_ID },
+  },
 })
 export const order = 30
 export default slicer

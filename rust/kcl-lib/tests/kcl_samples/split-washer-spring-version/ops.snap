@@ -200,10 +200,10 @@ description: Operations executed split-washer-spring-version.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "mm",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },

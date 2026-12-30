@@ -1,4 +1,6 @@
 import { mockMicrophone } from '@src/lib/composer/mockMicrophone'
+import { deferOperation } from '@src/lib/commands/operation'
+import { activateZoodleRuntimeExtension } from '@src/lib/zoodle/registry/runtime'
 import { OUT_OF_CREDITS_BILLING_GUIDANCE } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
 import type { Command } from '@src/lib/commandTypes'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -74,6 +76,7 @@ vi.mock('@src/lib/boot', () => ({
 }))
 
 import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
+import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ExchangeCard } from '@src/components/ExchangeCard'
 import { MAKEATHON_ANNOUNCEMENT_DISMISSED_STORAGE_KEY } from '@src/components/MakeathonAnnouncement'
@@ -95,15 +98,28 @@ import {
 } from '@src/registry/contracts/engineScene'
 import { viewportScreenshotService } from '@src/registry/contracts/viewportScreenshot'
 import { ZOODLE_BRUSH_SIZE_DEFAULT_PX } from '@src/registry/contracts/zoodle'
-import { factory as defineFactory, provide, Registry } from 'plankton'
+import {
+  type CapabilityOf,
+  factory as defineFactory,
+  provide,
+  Registry,
+} from 'plankton'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 
 const captureViewportScreenshot = vi.fn<() => string>()
+const openGlobal = vi.fn(async () => {})
 
 const configureTestRegistry = async () => {
   const registry = new Registry()
   await registry.configure([
     composerDrafts,
     provide(viewportScreenshotService, { capture: captureViewportScreenshot }),
+    provide(workspaceTabsService, {
+      openGlobal,
+      items: signal([]),
+      activeId: signal(undefined),
+      selection: signal(undefined),
+    } as unknown as CapabilityOf<typeof workspaceTabsService>),
     defineFactory({
       ...engineSceneRuntimeExtensionsSlot,
       create: () => ({
@@ -155,6 +171,7 @@ const SERVER_MODE_OPTIONS: MlCopilotModeOption[] = [
 
 describe('ZookeeperConversation', () => {
   beforeEach(async () => {
+    openGlobal.mockClear()
     await configureTestRegistry()
     window.localStorage.removeItem(MAKEATHON_ANNOUNCEMENT_DISMISSED_STORAGE_KEY)
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:image-preview')
@@ -184,7 +201,9 @@ describe('ZookeeperConversation', () => {
       useState: () => actor.getSnapshot(),
     }
     const onProcess = vi.fn()
-    render(
+    const conversation = (
+      overrides: Partial<ZookeeperConversationProps> = {}
+    ) => (
       <ZookeeperConversation
         composer={{ autoFocus: true }}
         isLoading={false}
@@ -200,9 +219,13 @@ describe('ZookeeperConversation', () => {
         onRemoveFromQueue={vi.fn()}
         onSteer={vi.fn()}
         {...props}
+        {...overrides}
       />
     )
+    const mounted = render(conversation())
     return {
+      update: (overrides: Partial<ZookeeperConversationProps>) =>
+        mounted.rerender(conversation(overrides)),
       onProcess,
       prompt: screen.getByRole('textbox', { name: 'Ask Zookeeper' }),
     }
@@ -222,6 +245,43 @@ describe('ZookeeperConversation', () => {
     expect(onProcess.mock.calls[0][2]).toHaveLength(1)
     expect(prompt).toHaveValue('Trace this bracket')
     expect(preview).toBeVisible()
+  })
+
+  test('waits for another Send when a file is replaced while dictation finishes', async () => {
+    const audio = mockMicrophone()
+    try {
+      const { prompt, onProcess } = renderComposer([])
+      const original = new File(['old'], 'old.txt')
+      const replacement = new File(['new'], 'new.txt')
+      fireEvent.paste(prompt, { clipboardData: { files: [original] } })
+      fireEvent.click(screen.getByRole('button', { name: 'Start dictation' }))
+      await screen.findByText('Listening for dictation')
+
+      const send = screen.getByRole('button', { name: 'Send' })
+      fireEvent.click(send)
+      await screen.findByText('Finishing dictation')
+      fireEvent.click(screen.getByRole('button', { name: 'Remove old.txt' }))
+      fireEvent.paste(prompt, { clipboardData: { files: [replacement] } })
+      await act(async () => {
+        audio.recognition.onresult?.({
+          resultIndex: 0,
+          results: [{ isFinal: true, 0: { transcript: 'Trace this bracket' } }],
+        })
+        audio.recognition.onend?.()
+      })
+
+      expect(onProcess).not.toHaveBeenCalled()
+      expect(prompt).toHaveValue('Trace this bracket')
+      fireEvent.click(send)
+      expect(onProcess).toHaveBeenCalledOnce()
+      expect(onProcess).toHaveBeenCalledWith('Trace this bracket', undefined, [
+        expect.objectContaining({ name: replacement.name }),
+      ])
+    } finally {
+      discardDictation()
+      audio.restore()
+      vi.unstubAllGlobals()
+    }
   })
 
   test('leaving dictation keeps the original chat’s prompt and screenshot and ignores late transcripts', async () => {
@@ -256,7 +316,7 @@ describe('ZookeeperConversation', () => {
     }
   })
 
-  test('the project announcement only offers dismissal and leaves the draft intact', () => {
+  test('the project announcement opens Billing and dismisses without losing the draft', () => {
     const { prompt, onProcess } = renderComposer([], {
       composer: { autoFocus: false },
       welcomeMessage: <ZookeeperConversationWelcome />,
@@ -265,7 +325,13 @@ describe('ZookeeperConversation', () => {
     const announcement = screen.getByRole('region', {
       name: 'New Simulations on Pro and up',
     })
-    expect(within(announcement).getAllByRole('button')).toHaveLength(1)
+    fireEvent.click(
+      within(announcement).getByRole('button', { name: 'Pro and up' })
+    )
+    expect(openGlobal).toHaveBeenCalledExactlyOnceWith(
+      'account',
+      'account.billing'
+    )
     fireEvent.change(prompt, { target: { value: 'Use aluminum.' } })
     fireEvent.click(
       within(announcement).getByRole('button', {
@@ -275,6 +341,61 @@ describe('ZookeeperConversation', () => {
     expect(announcement).toHaveAttribute('aria-hidden', 'true')
     expect(prompt).toHaveValue('Use aluminum.')
     expect(onProcess).not.toHaveBeenCalled()
+  })
+
+  test('offers billing once for a completed simulation upgrade, never from chat text', () => {
+    const { update } = renderComposer([])
+    const answer =
+      'Compare the outlet flows. [Manage plan](https://zoo.dev/account?updatePlan=true)'
+    const activity = {
+      kind: 'tool',
+      call_id: 'a',
+      name: 'show_simulation_upgrade',
+      status: 'completed',
+      ok: true,
+    }
+    const end = { end_of_stream: { whole_response: answer } }
+    const show = (responses: Conversation['exchanges'][number]['responses']) =>
+      update({
+        conversation: {
+          exchanges: [
+            {
+              request: { type: 'user', content: 'Does the water flow evenly?' },
+              responses,
+              deltasAggregated: answer,
+            },
+          ],
+        },
+      })
+    const upgrade = () =>
+      screen.queryByRole('button', { name: 'Upgrade to Pro' })
+    show([end])
+    expect(upgrade()).toBeNull()
+    show([{ activity }])
+    expect(upgrade()).toBeNull()
+    show([{ activity }, { error: { detail: 'Interrupted' } }])
+    expect(upgrade()).toBeNull()
+    for (const change of [
+      { ok: false },
+      { status: 'started' },
+      { name: 'inspect' },
+    ]) {
+      show([{ activity: { ...activity, ...change } }, end])
+      expect(upgrade()).toBeNull()
+    }
+    show([{ activity }, { activity }, end])
+    expect(screen.getByRole('link', { name: 'Manage plan' })).toBeVisible()
+    expect(screen.getByText('Simulations on Pro and up')).toBeVisible()
+    expect(screen.getByText('Example heatmap')).toBeVisible()
+    const button = screen.getByRole('button', { name: 'Upgrade to Pro' })
+    expect(button).toAppearBefore(
+      screen.getByRole('button', { name: 'Copy to clipboard' })
+    )
+    fireEvent.click(button)
+    expect(openGlobal).toHaveBeenCalledExactlyOnceWith(
+      'account',
+      'account.billing'
+    )
   })
 
   test('the live feed remains available as an alternative to the simulation announcement', () => {
@@ -289,7 +410,7 @@ describe('ZookeeperConversation', () => {
       })
     ).toBeVisible()
     expect(screen.getByText('No announcements right now.')).toBeVisible()
-    expect(screen.queryByText(/Simulations on Pro/)).toBeNull()
+    expect(screen.queryByText(/Simulations on/)).toBeNull()
   })
 
   test('Home skips a brief queue flash but lets you remove a stalled first message', async () => {
@@ -368,7 +489,7 @@ describe('ZookeeperConversation', () => {
           groupId: 'workspaces',
           scopes: GLOBAL_COMMAND_SCOPES,
           needsReview: false,
-          onSubmit: arrange,
+          operation: deferOperation(arrange),
         },
       ])
       expect(prompt).toHaveFocus()
@@ -411,7 +532,7 @@ describe('ZookeeperConversation', () => {
           groupId: 'projects',
           scopes: GLOBAL_COMMAND_SCOPES,
           needsReview: false,
-          onSubmit: () => creation.promise,
+          operation: deferOperation(() => creation.promise),
         },
       ])
       fireEvent.change(prompt, { target: { value: 'create project' } })
@@ -1095,16 +1216,11 @@ describe('ZookeeperConversation', () => {
     expect(
       screen.queryByRole('button', { name: 'New chat' })
     ).not.toBeInTheDocument()
-    const billingLink = screen.getByRole('link', { name: 'Update payment' })
-    expect(billingLink).toHaveAttribute(
-      'href',
-      withSiteBaseURL('/account/billing')
+    fireEvent.click(screen.getByRole('button', { name: 'Update payment' }))
+    expect(openGlobal).toHaveBeenCalledExactlyOnceWith(
+      'account',
+      'account.billing'
     )
-    expect(
-      billingLink.querySelector('svg[aria-label="link"]')?.parentElement
-    ).toHaveClass('!bg-transparent', 'ml-1')
-    billingLink.addEventListener('click', (event) => event.preventDefault())
-    fireEvent.click(billingLink)
     expect(onOpenBilling).toHaveBeenCalledOnce()
 
     const reconnectButton = screen.getByRole('button', {
@@ -1168,12 +1284,12 @@ describe('ZookeeperConversation', () => {
         ? OUT_OF_CREDITS_BILLING_GUIDANCE
         : title
     )
-    expect(screen.getByRole('link', { name: actionLabel })).toHaveAttribute(
-      'href',
-      actionLabel === 'Contact support'
-        ? 'https://community.zoo.dev/'
-        : withSiteBaseURL('/account/billing')
-    )
+    if (actionLabel === 'Contact support')
+      expect(screen.getByRole('link', { name: actionLabel })).toHaveAttribute(
+        'href',
+        'https://community.zoo.dev/'
+      )
+    else expect(screen.getByRole('button', { name: actionLabel })).toBeVisible()
   })
 
   test('allows migration while busy and follows ordinary input availability', () => {
@@ -2572,6 +2688,105 @@ describe('ZookeeperConversation', () => {
       vi.stubGlobal('Image', MockImage)
     }
 
+    test('Design annotates the mounted Modeling viewport', () => {
+      const target = document.createElement('div')
+      const capture = vi.fn(() => 'data:image/png;base64,aGVsbG8=')
+      renderComposer([], {
+        composer: {
+          autoFocus: false,
+          previewCapture: { target, capture },
+        },
+      })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Zoodle' }))
+
+      expect(capture).toHaveBeenCalledOnce()
+      expect(
+        within(target).getByTestId('viewport-annotation-overlay')
+      ).toBeTruthy()
+      expect(captureViewportScreenshot).not.toHaveBeenCalled()
+    })
+
+    test('Home cancels only its own annotation when the preview changes', async () => {
+      const registry = bootMockState.registry!
+      const release = await activateZoodleRuntimeExtension(registry, {
+        imageDataUrl: 'engine',
+        captureImageRef: null,
+        onCancel: vi.fn(),
+        onAttach: vi.fn(),
+      })
+      const layers = registry.get(engineSceneStreamLayersFacet)
+      const target = document.createElement('div')
+      const capture = vi.fn(() => 'data:image/png;base64,aGVsbG8=')
+      const composer = {
+        home: true,
+        autoFocus: false,
+        previewCapture: { target, capture },
+      }
+      const { update } = renderComposer([], { composer })
+      const button = screen.getByRole('button', { name: 'Zoodle' })
+      fireEvent.click(button)
+      expect(
+        within(target).getByTestId('viewport-annotation-overlay')
+      ).toBeTruthy()
+      fireEvent.click(button)
+      fireEvent.click(button)
+      update({
+        composer: { ...composer, previewCapture: { target, capture: vi.fn() } },
+      })
+      await waitFor(() =>
+        expect(button).toHaveAttribute('aria-pressed', 'false')
+      )
+      expect(target.childElementCount).toBe(0)
+      expect(registry.get(engineSceneStreamLayersFacet)).toEqual(layers)
+      expect(captureViewportScreenshot).not.toHaveBeenCalled()
+      await release()
+    })
+
+    test('Home attaches the annotated preview to the originating draft', async () => {
+      mockZoodleImage()
+      const target = document.createElement('div')
+      document.body.append(target)
+      try {
+        const capture = vi.fn(() => 'data:image/png;base64,aGVsbG8=')
+        const composer = {
+          home: true,
+          autoFocus: false,
+          previewCapture: { target, capture },
+        }
+        const { prompt, update, onProcess } = renderComposer([], {
+          composer,
+          draftKey: 'first',
+        })
+        fireEvent.change(prompt, { target: { value: 'First' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Zoodle' }))
+        const attach = await within(target).findByRole('button', {
+          name: 'Attach to chat',
+        })
+        await waitFor(() => expect(attach).toBeEnabled())
+        fireEvent.click(attach)
+        expect(capture).toHaveBeenCalledOnce()
+        expect(
+          screen.getByRole('img', { name: 'Attachment preview' })
+        ).toBeVisible()
+        update({ draftKey: 'second' })
+        expect(
+          screen.queryByRole('img', { name: 'Attachment preview' })
+        ).toBeNull()
+        update({ draftKey: 'first' })
+        fireEvent.keyDown(
+          screen.getByRole('textbox', { name: 'Ask Zookeeper' }),
+          { key: 'Enter' }
+        )
+        expect(onProcess.mock.calls[0][2][0].name).toMatch(
+          /^annotated-viewport-screenshot-/
+        )
+      } finally {
+        target.remove()
+        vi.unstubAllGlobals()
+      }
+    })
+
     test('stages multiple Zoodles with Attach to chat', async () => {
       const handleProcess = vi.fn()
       mockZoodleImage()
@@ -2932,6 +3147,38 @@ describe('ZookeeperConversation', () => {
       ).not.toBeInTheDocument()
     })
 
+    test.each([
+      { activation: 'keyboard', detail: 0 },
+      { activation: 'pointer', detail: 1 },
+    ])(
+      'restores prompt focus only for keyboard removal ($activation)',
+      async ({ detail }) => {
+        const onProcess = vi.fn()
+        renderConversation(onProcess)
+        const prompt = screen.getByTestId<HTMLTextAreaElement>(
+          'ml-ephant-conversation-input'
+        )
+        fireEvent.change(prompt, { target: { value: 'Set the width here' } })
+        prompt.setSelectionRange(14, 18)
+        fireEvent.paste(prompt, {
+          clipboardData: { files: [createMockFile('width.txt', 'text/plain')] },
+        })
+
+        const remove = await screen.findByRole('button', {
+          name: 'Remove width.txt',
+        })
+        remove.focus()
+        fireEvent.click(remove, { detail })
+
+        expect(remove).not.toBeInTheDocument()
+        if (detail === 0) expect(prompt).toHaveFocus()
+        else expect(prompt).not.toHaveFocus()
+        expect(prompt).toHaveValue('Set the width here')
+        expect([prompt.selectionStart, prompt.selectionEnd]).toEqual([14, 18])
+        expect(onProcess).not.toHaveBeenCalled()
+      }
+    )
+
     test('sends dropped and picked attachments with their original filenames', async () => {
       const handleProcess = vi.fn()
       const { container } = renderConversation(handleProcess)
@@ -3065,6 +3312,18 @@ describe('ZookeeperConversation', () => {
       // Should still only have one instance
       const attachments = screen.getAllByText('duplicate.pdf')
       expect(attachments).toHaveLength(1)
+    })
+
+    test('numbers duplicate dotfiles after the full name', async () => {
+      renderConversation()
+      const files = [1, 2].map((size) =>
+        createMockFile('.notes', 'text/plain', size)
+      )
+      fireEvent.drop(screen.getByTestId('ml-ephant-conversation-input'), {
+        dataTransfer: { files, types: ['Files'] },
+      })
+
+      expect(await screen.findByText('.notes-1')).toBeInTheDocument()
     })
 
     test('accepts multiple files at once', async () => {

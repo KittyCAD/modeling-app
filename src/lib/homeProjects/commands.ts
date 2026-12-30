@@ -1,5 +1,6 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
-import { projectRoute } from '@src/lib/routePaths'
+import { projectRoute } from '@src/lib/navigation/paths'
 import { homeProjectOpenTarget } from '@src/lib/homeProjects/openTarget'
 import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
@@ -14,7 +15,6 @@ import {
   homeProjectDisplayNameExists,
 } from '@src/lib/homeProjects'
 import { isDesktop } from '@src/lib/isDesktop'
-import { PATHS } from '@src/lib/paths'
 import {
   getProjectDirectoryOptions,
   getProjectDisplayName,
@@ -78,6 +78,7 @@ export function createProjectCommands({
   getDefaultProjectUnits,
   getProjectLibraries,
   getCreateProjectLibraryTargets,
+  navigateToProject,
   workspaceNavigation,
   getHomeProjectActions,
   getHomeProjectEntries,
@@ -98,6 +99,7 @@ export function createProjectCommands({
   getDefaultProjectUnits: () => BaseUnit
   getProjectLibraries?: () => readonly ProjectLibrary[]
   getCreateProjectLibraryTargets?: () => readonly CreateProjectLibraryTarget[]
+  navigateToProject: (address: ProjectAddress) => void | Promise<void>
   workspaceNavigation?: () =>
     | ((href: string) => void | Promise<void>)
     | undefined
@@ -219,21 +221,6 @@ export function createProjectCommands({
     })
   }
 
-  const navigateToProject = (address: ProjectAddress) => {
-    if (typeof window === 'undefined') {
-      return
-    }
-
-    const targetPath = projectRoute(address)
-    if (window.location.hash) {
-      window.location.hash = targetPath
-      return
-    }
-
-    window.history.pushState(null, '', targetPath)
-    window.dispatchEvent(new PopStateEvent('popstate'))
-  }
-
   const duplicateToLibraryTargets = (projectId: unknown) => {
     const target = selectedHomeProjectTarget(projectId, 'duplicateToLibrary')
     if (!target) {
@@ -297,7 +284,7 @@ export function createProjectCommands({
     description: 'Open a project',
     groupId: 'projects',
     needsReview: false,
-    onSubmit: (record) => {
+    operation: deferOperation((record) => {
       if (record) {
         const targets = homeProjectCommandTargets('open')
         if (targets) {
@@ -315,7 +302,7 @@ export function createProjectCommands({
           if (destination.kind === 'workspace') return destination.open()
           return target.actions.open(target.project).then((result) => {
             if (result?.defaultFile) {
-              navigateToProject(result.address)
+              return navigateToProject(result.address)
             }
           })
         }
@@ -326,7 +313,7 @@ export function createProjectCommands({
           )
           .catch(reportRejection)
       }
-    },
+    }),
     args: {
       name: {
         required: true,
@@ -358,7 +345,7 @@ export function createProjectCommands({
         if (!project) return
         const navigate = workspaceNavigation?.()
         if (navigate) return navigate(projectRoute(project.address))
-        if (project.default_file) navigateToProject(project.address)
+        if (project.default_file) return navigateToProject(project.address)
         return
       }
 
@@ -391,7 +378,7 @@ export function createProjectCommands({
     description: 'Create an independent project in a selected library',
     groupId: 'projects',
     needsReview: true,
-    onSubmit: (record) => {
+    operation: deferOperation((record) => {
       if (!record) {
         return
       }
@@ -409,10 +396,10 @@ export function createProjectCommands({
         .duplicateToLibrary(target.project, target.duplicateTarget.library.id)
         .then((result) => {
           if (isCurrentHomeProject(target.project) && result?.defaultFile) {
-            navigateToProject(result.address)
+            return navigateToProject(result.address)
           }
         })
-    },
+    }),
     reviewMessage: ({ argumentsToSubmit }) => {
       const target = selectedDuplicateToLibraryTarget({
         projectId: argumentsToSubmit.project,
@@ -470,7 +457,7 @@ export function createProjectCommands({
     description: 'Delete a project',
     groupId: 'projects',
     needsReview: true,
-    onSubmit: (record) => {
+    operation: deferOperation((record) => {
       if (record) {
         const target = selectedHomeProjectTarget(record.name, 'delete')
         if (target) {
@@ -484,7 +471,7 @@ export function createProjectCommands({
           .then(() => projectLibraries.refreshProjects())
           .catch(reportRejection)
       }
-    },
+    }),
     reviewMessage: ({ argumentsToSubmit }) => {
       const target = selectedHomeProjectTarget(argumentsToSubmit.name, 'delete')
       const projectDisplayName = projectDisplayNameFromCommandValue(
@@ -519,7 +506,7 @@ export function createProjectCommands({
     description: 'Rename a project',
     groupId: 'projects',
     needsReview: true,
-    onSubmit: (record) => {
+    operation: deferOperation((record) => {
       if (record) {
         const target = selectedHomeProjectTarget(record.oldName, 'rename')
         if (target) {
@@ -529,12 +516,6 @@ export function createProjectCommands({
           return new Error('This project is no longer available to rename.')
         }
 
-        // Only redirect back to the project when not on the home page
-        const hash = window.location.hash
-        const pathname = hash
-          ? hash.replace(/^#/, '')
-          : window.location.pathname
-        const isOnHomePage = pathname.startsWith(PATHS.HOME)
         const path = fsZds.join(
           projectLibraries.projectDirectoryPath,
           record.oldName
@@ -543,12 +524,12 @@ export function createProjectCommands({
           .renameProject(path, record.newName)
           .then(async () => {
             await projectLibraries.refreshProjects()
-            if (!isOnHomePage)
+            if (getCurrentProjectPath?.() === path)
               await projectSession.openFile(path, { projectPath: path })
           })
           .catch(reportRejection)
       }
-    },
+    }),
     args: {
       oldName: {
         displayName: 'Project',
@@ -566,6 +547,9 @@ export function createProjectCommands({
         validation: async ({ context, data }) => {
           const projectName = context.argumentsToSubmit.oldName
           const requestedName = data.newName
+          if (!requestedName?.trim()) {
+            return 'Enter a project name.'
+          }
           const target = selectedHomeProjectTarget(projectName, 'rename')
           const titleExists = target
             ? homeProjectDisplayNameExists({
@@ -614,7 +598,7 @@ export function createProjectCommands({
     icon: 'file',
     description: 'Create a file',
     needsReview: true,
-    onSubmit: (record) => {
+    operation: deferOperation((record) => {
       if (record) {
         const root = fsZds.join(
           projectLibraries.projectDirectoryPath,
@@ -630,7 +614,7 @@ export function createProjectCommands({
           })
           .catch(reportRejection)
       }
-    },
+    }),
     args: {
       method: {
         inputType: 'options',

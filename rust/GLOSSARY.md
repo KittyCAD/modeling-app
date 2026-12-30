@@ -9,7 +9,6 @@ modeling operations.
 
 **Code block**:
 A group of KCL statements supplied to a function without immediate evaluation.
-The receiving function determines how those statements are used.
 
 **Block value**:
 A **code block** together with the bindings it captures from its surrounding
@@ -23,7 +22,24 @@ A function parameter declared to accept a **block value**.
 A **code block** written after a function call's arguments and supplied to that
 function's **block parameter**.
 
+**Block language**:
+The vocabulary and rules specific to a kind of **code block**, such as a
+**sketch block** or an **assembly block**.
+
+**Block consumer**:
+A function that selects the **block language** and controls evaluation of a
+**block value**. When a wrapper forwards a **block value** to `sketch()`,
+`sketch()` is the **block consumer**.
+
 ### Assemblies
+
+**Part**:
+An immutable component defined from a **solid body** for reuse in
+**assembly definitions**.
+
+**Part instance**:
+A distinct occurrence of a **part** in an **assembly definition**. Using one
+spacer **part** twice gives two **part instances**.
 
 **Assembly definition**:
 A reusable description of the components of an assembly and how they fit
@@ -34,7 +50,8 @@ An individual occurrence of an **assembly definition** whose topology is fixed
 but can be translated or rotated.
 
 **Assembly block**:
-A **code block** supplied to `assembly()` to describe an **assembly definition**.
+A **code block** that the assembly constructor evaluates to produce an
+**assembly definition**.
 
 ### Sketching
 
@@ -44,7 +61,7 @@ contain open curves, closed boundaries, and **construction geometry**.
 _Avoid_: Profile or region for the entire sketch
 
 **Sketch block**:
-A KCL construct that declares the **segments** and **constraints** of a
+A **code block** that declares the **segments** and **constraints** of a
 **sketch** on a **plane** or **face**.
 
 **Segment**:

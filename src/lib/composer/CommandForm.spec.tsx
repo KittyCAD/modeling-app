@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { pathInput } from '@src/lib/homeProjects/PathControl'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { inputs } from '@src/lib/composer/Inputs'
@@ -18,7 +19,7 @@ async function openForm(args: Command['args'], review = true) {
     name: 'Example',
     groupId: 'test',
     needsReview: review,
-    onSubmit,
+    operation: deferOperation(onSubmit),
     scopes: GLOBAL_COMMAND_SCOPES,
     args,
   }

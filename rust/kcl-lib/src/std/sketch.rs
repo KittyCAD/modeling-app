@@ -138,7 +138,7 @@ impl FaceTag {
     ) -> Result<uuid::Uuid, KclError> {
         match self {
             FaceTag::Tag(t) => args.get_adjacent_face_to_tag(exec_state, t, must_be_planar).await,
-            _ => Err(KclError::new_type(KclErrorDetails::new(
+            FaceTag::StartOrEnd(_) => Err(KclError::new_type(KclErrorDetails::new(
                 "Could not find the face corresponding to this tag".to_string(),
                 vec![args.source_range],
             ))),
@@ -148,7 +148,7 @@ impl FaceTag {
     pub fn geometry(&self) -> Option<Geometry> {
         match self {
             FaceTag::Tag(t) => t.geometry(),
-            _ => None,
+            FaceTag::StartOrEnd(_) => None,
         }
     }
 }
@@ -1222,6 +1222,17 @@ pub async fn start_profile(exec_state: &mut ExecState, args: Args) -> Result<Kcl
     let start: [TyF64; 2] = args.get_kw_arg("at", &RuntimeType::point2d(), exec_state)?;
     let tag = args.get_kw_arg_opt("tag", &RuntimeType::tag_decl(), exec_state)?;
 
+    if let SketchSurface::Plane(plane) = &sketch_surface
+        && plane.is_uninitialized()
+        && let Some(meta) = plane.meta.first()
+        && let Some(module) = exec_state.get_module(meta.source_range.module_id())
+        && matches!(&module.path, crate::modules::ModulePath::Std { value } if value == "prelude")
+    {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            "Wrap the plane in `startSketchOn` before calling `startProfile`, e.g. `startSketchOn(XY)`.".to_owned(),
+            vec![args.source_range],
+        )));
+    }
     let sketch = inner_start_profile(sketch_surface, start, tag, exec_state, &args.ctx, args.source_range).await?;
     Ok(KclValue::Sketch {
         value: Box::new(sketch),
@@ -1272,7 +1283,7 @@ pub(crate) async fn create_sketch(
                 )
                 .await?;
         }
-        _ => {}
+        SketchSurface::Plane(_) => {}
     }
 
     let path_id = id;
@@ -3420,6 +3431,29 @@ startSketchOn(XY)
 
     fn engine_error_details(message: &str) -> KclErrorDetails {
         KclErrorDetails::new(message.to_owned(), Vec::new())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn start_profile_requires_a_sketch_on_a_standard_plane() {
+        use crate::execution::parse_execute;
+
+        let code = "startProfile(XY, at = [0, 0])";
+        let err = parse_execute(code).await.unwrap_err();
+        assert!(matches!(err, KclError::Semantic { .. }));
+        assert!(err.message().contains("startSketchOn(XY)"), "{err:?}");
+        assert_eq!(err.source_ranges()[0], crate::SourceRange::from([0, code.len(), 0]));
+
+        parse_execute("startProfile(startSketchOn(XY), at = [0, 0])")
+            .await
+            .unwrap();
+
+        // In mock execution, planeOf also returns an uninitialized plane.
+        parse_execute(
+            r#"block = startSketchOn(XY) |> polygon(radius = 3, numSides = 3, center = [0, 0]) |> extrude(length = 2)
+startProfile(planeOf(block, face = END), at = [0, 0])"#,
+        )
+        .await
+        .unwrap();
     }
 
     #[test]

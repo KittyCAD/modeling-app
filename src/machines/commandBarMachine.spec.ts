@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { describe, expect, it, vi } from 'vitest'
 import { validateGdtText } from '@src/lib/gdtTextValidation'
 import { createActor } from 'xstate'
@@ -24,7 +25,7 @@ describe('commandBarMachine', () => {
     const onSubmit = vi.fn()
     const actor = createActor(commandBarMachine, {
       input: {
-        commands: [{ ...command, onSubmit }],
+        commands: [{ ...command, operation: deferOperation(onSubmit) }],
         wasmInstancePromise: Promise.resolve(wasmInstance),
       },
     }).start()
@@ -54,7 +55,7 @@ describe('commandBarMachine', () => {
         name: 'Test GDT Note',
         groupId: 'test',
         needsReview: true,
-        onSubmit,
+        operation: deferOperation(onSubmit),
         args: {
           note: {
             inputType: 'text',
@@ -113,12 +114,13 @@ describe('commandBarMachine', () => {
     }
   )
   it('validates an existing datum name when only its frame plane changes', async () => {
+    const submit = vi.fn()
     const command = {
       scopes: GLOBAL_COMMAND_SCOPES,
       name: 'Test GDT Datum',
       groupId: 'test',
       needsReview: true,
-      onSubmit: vi.fn(),
+      operation: deferOperation(submit),
       args: {
         name: {
           inputType: 'string',
@@ -164,12 +166,13 @@ describe('commandBarMachine', () => {
 
   it('does not validate annotation text before the user reaches that input', async () => {
     const errorToast = vi.spyOn(toast, 'error')
+    const submit = vi.fn()
     const command = {
       scopes: GLOBAL_COMMAND_SCOPES,
       name: 'Test GDT Annotation',
       groupId: 'test',
       needsReview: true,
-      onSubmit: vi.fn(),
+      operation: deferOperation(submit),
       args: {
         objects: {
           inputType: 'selection',
@@ -226,12 +229,13 @@ describe('commandBarMachine', () => {
     }
   })
   it('retains text drafts across argument switches without submitting stale values', async () => {
+    const submit = vi.fn()
     const command = {
       scopes: GLOBAL_COMMAND_SCOPES,
       name: 'Test command',
       groupId: 'test',
       needsReview: false,
-      onSubmit: vi.fn(),
+      operation: deferOperation(submit),
       args: {
         name: { inputType: 'string', required: true, defaultValue: 'untitled' },
         units: {
@@ -276,11 +280,11 @@ describe('commandBarMachine', () => {
       )
       expect(actor.getSnapshot().context.argumentDrafts.name).toBe('my-project')
       expect(actor.getSnapshot().context.argumentsToSubmit.name).toBeUndefined()
-      expect(command.onSubmit).not.toHaveBeenCalled()
+      expect(submit).not.toHaveBeenCalled()
 
       actor.send({ type: 'Submit argument', data: { name: 'my-project' } })
       await vi.waitFor(() =>
-        expect(command.onSubmit).toHaveBeenCalledExactlyOnceWith({
+        expect(submit).toHaveBeenCalledExactlyOnceWith({
           name: 'my-project',
           units: 'mm',
         })
@@ -299,12 +303,13 @@ describe('commandBarMachine', () => {
   })
 
   it('preserves hidden default values that are not declared command args', () => {
+    const submit = vi.fn()
     const command = {
       scopes: GLOBAL_COMMAND_SCOPES,
       name: 'Test command',
       groupId: 'test',
       needsReview: false,
-      onSubmit: vi.fn(),
+      operation: deferOperation(submit),
       args: {
         visible: {
           inputType: 'string',
@@ -342,6 +347,7 @@ describe('commandBarMachine', () => {
   })
 
   it('shows an error when review validation throws after Continue', async () => {
+    const submit = vi.fn()
     const command = {
       scopes: GLOBAL_COMMAND_SCOPES,
       name: 'Fillet',
@@ -350,7 +356,7 @@ describe('commandBarMachine', () => {
       reviewValidation: vi
         .fn()
         .mockRejectedValue(new TypeError('Missing node')),
-      onSubmit: vi.fn(),
+      operation: deferOperation(submit),
       args: {
         radius: { inputType: 'string', required: true },
       },
@@ -373,7 +379,7 @@ describe('commandBarMachine', () => {
       expect(actor.getSnapshot().context.reviewValidationError).toBe(
         'Unable to validate Fillet. Check your selection and inputs, then try again.'
       )
-      expect(command.onSubmit).not.toHaveBeenCalled()
+      expect(submit).not.toHaveBeenCalled()
     } finally {
       actor.stop()
     }
@@ -388,13 +394,14 @@ describe('commandBarMachine', () => {
     const reviewError = Object.assign(new Error('Mock execution failed'), {
       reviewDetails,
     })
+    const submit = vi.fn()
     const command = {
       scopes: GLOBAL_COMMAND_SCOPES,
       name: 'Test codemod',
       groupId: 'test',
       needsReview: true,
       reviewValidation: vi.fn().mockResolvedValue(reviewError),
-      onSubmit: vi.fn(),
+      operation: deferOperation(submit),
       args: {
         optional: {
           inputType: 'string',
@@ -451,19 +458,19 @@ describe('commandBarMachine', () => {
     })
     expect(actor.getSnapshot().context.reviewValidationError).toBeUndefined()
     expect(actor.getSnapshot().context.reviewValidationDetails).toBeUndefined()
-    expect(command.onSubmit).toHaveBeenCalledOnce()
+    expect(submit).toHaveBeenCalledOnce()
 
     actor.stop()
   })
   describe('dialog submission', () => {
-    function createDialogCommand(name: string): Command {
+    function createDialogCommand(name: string, submit: () => void): Command {
       return {
         scopes: GLOBAL_COMMAND_SCOPES,
         name,
         groupId: 'modeling',
         useModelingDialog: true,
         needsReview: false,
-        onSubmit: vi.fn(),
+        operation: deferOperation(submit),
         args: {
           name: { inputType: 'string', required: true },
         },
@@ -484,8 +491,9 @@ describe('commandBarMachine', () => {
       const validation = vi.fn(async ({ data }: { data: unknown }) =>
         data === 'duplicate' ? 'This variable name is already in use.' : true
       )
+      const submit = vi.fn()
       const command = {
-        ...createDialogCommand('Clone'),
+        ...createDialogCommand('Clone', submit),
         needsReview: true,
         reviewValidation: async (context: CommandBarContext) =>
           context.argumentsToSubmit.name === 'invalid geometry'
@@ -499,17 +507,17 @@ describe('commandBarMachine', () => {
           type: 'Find and select command',
           data: { name: command.name, groupId: command.groupId },
         })
-        const submit = (name: string) =>
+        const submitDraft = (name: string) =>
           actor.send({
             type: 'Submit command from dialog',
             data: { argumentsToSubmit: { name } },
           })
-        submit('duplicate')
+        submitDraft('duplicate')
         await vi.waitFor(() => {
           expect(validation).toHaveBeenCalledOnce()
           expect(actor.getSnapshot().matches('Gathering arguments')).toBe(true)
         })
-        expect(command.onSubmit).not.toHaveBeenCalled()
+        expect(submit).not.toHaveBeenCalled()
         expect(validation).toHaveBeenCalledWith(
           expect.objectContaining({ data: 'duplicate' })
         )
@@ -517,14 +525,14 @@ describe('commandBarMachine', () => {
           'This variable name is already in use.'
         )
 
-        submit('invalid geometry')
+        submitDraft('invalid geometry')
         await vi.waitFor(() => {
           expect(actor.getSnapshot().matches('Gathering arguments')).toBe(true)
           expect(actor.getSnapshot().context.reviewValidationError).toBe(
             'The codemod could not execute.'
           )
         })
-        expect(command.onSubmit).not.toHaveBeenCalled()
+        expect(submit).not.toHaveBeenCalled()
         expect(toastError).not.toHaveBeenCalled()
 
         actor.send({ type: 'Dialog draft changed' })
@@ -535,9 +543,9 @@ describe('commandBarMachine', () => {
           actor.getSnapshot().context.reviewValidationDetails
         ).toBeUndefined()
 
-        submit('unique')
+        submitDraft('unique')
         await vi.waitFor(() =>
-          expect(command.onSubmit).toHaveBeenCalledExactlyOnceWith({
+          expect(submit).toHaveBeenCalledExactlyOnceWith({
             name: 'unique',
           })
         )
@@ -548,8 +556,9 @@ describe('commandBarMachine', () => {
     })
 
     it('keeps flag-off commands on the command palette submission path', () => {
+      const submit = vi.fn()
       const command = {
-        ...createDialogCommand('Legacy'),
+        ...createDialogCommand('Legacy', submit),
         useModelingDialog: false,
       }
       const actor = startActor([command])
@@ -566,7 +575,7 @@ describe('commandBarMachine', () => {
 
       expect(actor.getSnapshot().matches('Gathering arguments')).toBe(true)
       expect(actor.getSnapshot().context.argumentsToSubmit.name).toBeUndefined()
-      expect(command.onSubmit).not.toHaveBeenCalled()
+      expect(submit).not.toHaveBeenCalled()
       actor.stop()
     })
 
@@ -575,8 +584,9 @@ describe('commandBarMachine', () => {
       const validation = new Promise<true>((resolve) => {
         finishValidation = resolve
       })
+      const submit = vi.fn()
       const command = {
-        ...createDialogCommand('Extrude'),
+        ...createDialogCommand('Extrude', submit),
         args: {
           name: {
             inputType: 'string',
@@ -612,7 +622,7 @@ describe('commandBarMachine', () => {
         finishValidation(true)
         await validation
         await Promise.resolve()
-        expect(command.onSubmit).not.toHaveBeenCalled()
+        expect(submit).not.toHaveBeenCalled()
         expect(actor.getSnapshot().context.argumentsToSubmit.name).toBe(
           'current'
         )
@@ -623,7 +633,7 @@ describe('commandBarMachine', () => {
           },
         })
         await vi.waitFor(() =>
-          expect(command.onSubmit).toHaveBeenCalledExactlyOnceWith({
+          expect(submit).toHaveBeenCalledExactlyOnceWith({
             name: 'updated',
           })
         )

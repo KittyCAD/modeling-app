@@ -565,6 +565,9 @@ fn expected(what: &'static str) -> StrContext {
 fn program(i: &mut TokenSlice) -> ModalResult<Node<Program>> {
     let shebang = opt(shebang).parse_next(i)?;
     let mut out: Node<Program> = function_body.parse_next(i)?.into();
+    if let Some(header) = &shebang {
+        out.start = header.start;
+    }
     out.shebang = shebang;
 
     // Match original parser behaviour, for now.
@@ -1339,11 +1342,9 @@ pub(crate) fn array_elem_by_elem(i: &mut TokenSlice) -> ModalResult<Node<ArrayEx
             one_of(|term: Token| term.value == "]"),
         ))
         .parse_next(i);
-        let has_closing_bracket = maybe_closing_bracket.is_ok();
-        if has_closing_bracket {
+        if let Ok(((), closing_bracket)) = maybe_closing_bracket {
             let start_range = i.as_source_range();
-            // safe to unwrap here because we checked it was Ok above
-            let end_range = maybe_closing_bracket.unwrap().1.as_source_range();
+            let end_range = closing_bracket.as_source_range();
             let e = ContextError {
                 context: vec![],
                 cause: Some(CompilationIssue::fatal(
@@ -1589,11 +1590,9 @@ pub(crate) fn object(i: &mut TokenSlice) -> ModalResult<Node<ObjectExpression>> 
             one_of(|c: Token| c.value == "}"),
         ))
         .parse_next(i);
-        let has_closing_brace = maybe_closing_brace.is_ok();
-        if has_closing_brace {
+        if let Ok(((), closing_brace)) = maybe_closing_brace {
             let start_range = i.as_source_range();
-            // okay to unwrap here because we checked it was Ok above
-            let end_range = maybe_closing_brace.unwrap().1.as_source_range();
+            let end_range = closing_brace.as_source_range();
 
             let e = ContextError {
                 context: vec![],
@@ -2365,6 +2364,7 @@ fn function_body(i: &mut TokenSlice) -> ModalResult<Node<Block>> {
                             "Named attributes should appear before any declarations or expressions.\n\nBecause named attributes apply to the whole function or module, including code written before them, it can be confusing for readers to not have these attributes at the top of code blocks.",
                         ));
                     }
+                    end = attr.end;
                     inner_attrs.push(attr);
                 } else {
                     pending_attrs.push(attr);
@@ -2434,7 +2434,7 @@ fn function_body(i: &mut TokenSlice) -> ModalResult<Node<Block>> {
         end = end.max(end_ws);
     }
     end += 1;
-    Ok(Node::new(
+    let block = Node::new(
         Block {
             is_being_edited: false,
             static_context: Default::default(),
@@ -2446,7 +2446,18 @@ fn function_body(i: &mut TokenSlice) -> ModalResult<Node<Block>> {
         start.0,
         end,
         start.1,
-    ))
+    );
+    if let Ok(open) = peek(open_paren).parse_next(i)
+        && let Some(Expr::CallExpressionKw(call)) = block.get_expr_for_position(open.start.saturating_sub(1))
+        && call.end == open.start
+        && call.block.is_none()
+    {
+        let message = "KCL cannot chain calls. If the result is a function, assign it to a variable before calling it.";
+        let err = CompilationIssue::fatal(open.as_source_range(), message);
+        return Err(ErrMode::Cut(err.into()));
+    }
+
+    Ok(block)
 }
 
 fn import_items(i: &mut TokenSlice) -> ModalResult<NodeList<ImportItem>> {
@@ -6215,6 +6226,21 @@ mySk1 = startSketchOn(XY)
     }
 
     #[test]
+    fn test_chained_call_diagnostic() {
+        let message = "KCL cannot chain calls. If the result is a function, assign it to a variable before calling it.";
+        assert_single_fatal("x = ok(1)(2)", message, 9, 10);
+        assert_single_fatal("ok(1)(2)", message, 5, 6);
+        assert_single_fatal("x = ok(1)(2)\ny = 0", message, 9, 10);
+        assert_single_fatal("fn f() {\n    x = ok(1)(2)\n    return x\n}", message, 22, 23);
+        assert_single_fatal("fn f() {\n    a = 1\n    ok(a)(2)\n    return a\n}", message, 28, 29);
+        assert_single_fatal("fn f() { return ok(1)(2) }", message, 21, 22);
+        assert_err_contains("x = [ok(1)(2)]", "missing a comma");
+        assert_single_fatal("x = (ok(1))(2)", "Unexpected token: (", 11, 12);
+        assert_no_err("f = ok(1)\nx = f(2)");
+        assert_no_err("x = ok(1)\n(2)");
+    }
+
+    #[test]
     fn test_stray_token_in_sketch_block() {
         // A stray token after a statement in a sketch block used to be reported at `sketch(`.
         for version in ["2.0", "3.0"] {
@@ -6447,6 +6473,18 @@ height = [obj["a"] -1, 0]"#;
     #[test]
     fn test_annotation_settings() {
         crate::parsing::top_level_parse("@settings(units = mm)").unwrap();
+    }
+
+    #[test]
+    fn test_program_end_includes_final_settings_annotation() {
+        for source in [
+            "@settings(kclVersion = 3.0)",
+            "@settings(kclVersion = 3.0)\n",
+            "// π\n@settings(kclVersion = 3.0)",
+        ] {
+            let (program, _) = assert_no_err(source);
+            assert_eq!(program.end, source.len(), "{source:?}");
+        }
     }
 
     #[test]

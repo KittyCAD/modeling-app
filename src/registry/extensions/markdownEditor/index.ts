@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type {
   MarkdownEditorActionName,
   MarkdownEditorActions,
@@ -178,7 +179,7 @@ const markdownEditorCommands: readonly Command[] = Object.values(
     description: 'Run an action in the focused Markdown editor.',
     hideFromSearch: true,
     needsReview: false,
-    onSubmit: () => false,
+    operation: deferOperation(() => false),
   }
 })
 const markdownEditorExtension = defineFactory({
@@ -220,7 +221,9 @@ const markdownEditorExtension = defineFactory({
 
         return {
           ...command,
-          onSubmit: () => (keymap ? runEditorAction(keymap.action) : false),
+          operation: deferOperation(() =>
+            keymap ? runEditorAction(keymap.action) : false
+          ),
         }
       }
     )

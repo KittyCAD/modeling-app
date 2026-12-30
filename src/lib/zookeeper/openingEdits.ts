@@ -47,6 +47,13 @@ export function openingEdits(
                 editors.closeEditor(editor.id)
                 continue
               }
+              if (editor.binary) {
+                editor.binary.value =
+                  typeof contents === 'string'
+                    ? new TextEncoder().encode(contents)
+                    : contents
+                continue
+              }
               const text =
                 typeof contents === 'string'
                   ? contents
