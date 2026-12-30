@@ -3,11 +3,6 @@
   "revision": "751bff37182d3f1213fa05d7196b954e230abad9",
   "files": [
     {
-      "path": "config.json",
-      "sha256": "7135149f7cffa1a573466c6e4d8423ed73b62fd2332c575bf738a0d033f70df7",
-      "sizeBytes": 650
-    },
-    {
       "path": "tokenizer_config.json",
       "sha256": "9261e7d79b44c8195c1cada2b453e55b00aeb81e907a6664974b4d7776172ab3",
       "sizeBytes": 366
