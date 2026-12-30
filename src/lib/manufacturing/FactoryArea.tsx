@@ -142,7 +142,7 @@ export function Request({
               The request may have succeeded. Check your recent jobs to avoid a
               duplicate.
             </span>
-            <Portal variant="secondary" />
+            <Portal kind="jobs" variant="secondary" />
             <ActionButton
               Element="button"
               type="button"
@@ -246,7 +246,7 @@ export function Request({
                 >
                   Change part
                 </ActionButton>
-                <Portal variant="secondary" />
+                <Portal kind="jobs" variant="secondary" />
               </div>
             )}
           </>

@@ -73,12 +73,13 @@ it('shares a preview across panes without caching the website purchase ID', asyn
   const { service, request } = setup()
   const load = () => service.load(job, new AbortController().signal)
   const [a, b] = await Promise.all([load(), load()])
-  expect(a).toMatchObject({ detail: preview, attemptId: expect.any(String) })
+  expect(a).toEqual(preview)
   expect(b).toEqual(a)
   expect(request.mock.calls[0][0]).toEqual(request.mock.calls[1][0])
   const url = new URL(String(request.mock.calls[0][0]))
   expect(url.pathname).toBe('/user/factory/jobs/job/quotes/offer')
   expect(url.searchParams.get('use_credits')).toBe('false')
+  expect(url.searchParams.get('payment_attempt_id')).toBeTruthy()
   const id = crypto.randomUUID()
   request.mockResolvedValueOnce(
     Response.json({
@@ -86,7 +87,9 @@ it('shares a preview across panes without caching the website purchase ID', asyn
       payment_attempt: { payment_attempt_id: id, authorized_amount_cents: 100 },
     })
   )
-  expect(await load()).toMatchObject({ attemptId: id })
+  expect(await load()).toMatchObject({
+    payment_attempt: { payment_attempt_id: id },
+  })
   await load()
   expect(request.mock.calls[3][0]).toEqual(request.mock.calls[0][0])
 })
@@ -97,10 +100,10 @@ it('rechecks the job and allows one org decline across panes', async () => {
     .mockResolvedValueOnce(Response.json(preview))
     .mockResolvedValueOnce(Response.json({ id: 'job', status: 'canceled' }))
   const declining = service.decline(job)
-  expect(service.busy.value).toBe(true)
+  expect(service.isDeclining(job.job.id)).toBe(true)
   expect(await service.decline(job)).toBeInstanceOf(Error)
   expect(await declining).toBeUndefined()
-  expect(service.busy.value).toBe(false)
+  expect(service.isDeclining(job.job.id)).toBe(false)
   expect(detail).toHaveBeenCalledOnce()
   expect(
     request.mock.calls.map(([url]) => new URL(String(url)).pathname)
@@ -108,6 +111,25 @@ it('rechecks the job and allows one org decline across panes', async () => {
     '/org/factory/jobs/job/quotes/offer',
     '/org/factory/jobs/job/quotes/offer/decline',
   ])
+})
+
+it('declines other jobs while one job is still being checked', async () => {
+  const { service, request, detail } = setup()
+  const pending = Promise.withResolvers<FactoryCustomerJobDetail>()
+  const other = { ...job, job: { ...job.job, id: 'other' } }
+  detail.mockReturnValueOnce(pending.promise).mockResolvedValueOnce(other)
+  request
+    .mockResolvedValueOnce(Response.json(preview))
+    .mockResolvedValueOnce(Response.json({ id: 'other', status: 'canceled' }))
+
+  const declining = service.decline(job)
+  expect(await service.decline(other)).toBeUndefined()
+  expect(service.isDeclining(other.job.id)).toBe(false)
+  expect(await service.decline(job)).toBeInstanceOf(Error)
+  expect(detail).toHaveBeenCalledTimes(2)
+  pending.reject(new Error('Unavailable'))
+  expect(await declining).toBeInstanceOf(Error)
+  expect(service.isDeclining(job.job.id)).toBe(false)
 })
 
 it('stops if the quoted revision changes or the account is unverified', async () => {
@@ -125,7 +147,46 @@ it('stops if the quoted revision changes or the account is unverified', async ()
 })
 
 it.each([
-  { quote: { ...quote, expires_at: '2001-01-01T00:00:00Z' } },
+  [409, 'This quote has expired. Request a renewed quote before paying.'],
+  [402, 'Set up billing before checking out this quote.'],
+])(
+  'can decline an expired current quote when checkout returns %i',
+  async (status, message) => {
+    const { service, request, detail } = setup()
+    const expired = {
+      ...job,
+      quote: { ...quote, expires_at: '2001-01-01T00:00:00Z' },
+    }
+    detail.mockResolvedValue(expired)
+    request
+      .mockResolvedValueOnce(Response.json({ message }, { status }))
+      .mockResolvedValueOnce(
+        Response.json({ id: job.job.id, status: 'canceled' })
+      )
+    expect(await service.decline(expired)).toBeUndefined()
+    expect(request.mock.calls[1][0]).toContain('/quotes/offer/decline')
+  }
+)
+
+it('does not bypass other checkout conflicts after expiry', async () => {
+  const { service, request, detail } = setup()
+  const expired = {
+    ...job,
+    quote: { ...quote, expires_at: '2001-01-01T00:00:00Z' },
+  }
+  detail.mockResolvedValue(expired)
+  request.mockResolvedValueOnce(
+    Response.json(
+      { message: 'This quote is no longer available.' },
+      { status: 409 }
+    )
+  )
+  expect(await service.decline(expired)).toBeInstanceOf(Error)
+  expect(request).toHaveBeenCalledOnce()
+})
+
+it.each([
+  { quote: { ...quote, expires_at: 'invalid' } },
   { payment_status: 'paid' },
   { payment_status: 'processing' },
   { legacy_invoice: { status: 'open' } },

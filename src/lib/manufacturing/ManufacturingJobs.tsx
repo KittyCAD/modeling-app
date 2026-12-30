@@ -184,7 +184,7 @@ function detailSummary(detail: FactoryCustomerJobDetail): RecentJob {
 }
 
 function JobDetail({
-  initialQuote = false,
+  showQuote = false,
   placement,
   id,
   account,
@@ -192,13 +192,12 @@ function JobDetail({
   submitted,
 }: {
   id: string
-  initialQuote?: boolean
+  showQuote?: boolean
   submitted?: FactoryDraft
   account: FactoryAccount
   back: () => void
 } & GlobalAreaProps) {
   useSignals()
-  const [showQuote, setShowQuote] = useState(initialQuote)
   const [notice, setNotice] = useState('')
   const open = useOpenManufacture()
   const [loaded, setLoaded] = useState<{
@@ -275,20 +274,21 @@ function JobDetail({
         .view.open(active.tabId, placement?.id)
     back()
   }
+  function reloadJob() {
+    setLoaded(undefined)
+    retry((n) => n + 1)
+  }
   if (showQuote && detail?.quote && !failed) {
     return (
       <QuotePanel
         key={detail.quote.id}
         account={account}
         job={detail}
+        reloadJob={reloadJob}
         back={(message) => {
-          if (message) {
-            setNotice(message)
-            setLoaded(undefined)
-            retry(attempt + 1)
-          }
-          if (initialQuote && !message) open({ job: id })
-          else setShowQuote(false)
+          setNotice(message ?? '')
+          reloadJob()
+          open({ job: id })
         }}
       />
     )
@@ -320,7 +320,7 @@ function JobDetail({
               type="button"
               variant="primary"
               className="self-start"
-              onClick={() => setShowQuote(true)}
+              onClick={() => open({ job: id, quote: true })}
             >
               View quote
             </ActionButton>
@@ -426,7 +426,7 @@ function JobDetail({
       ) : (
         <span role="status">Loading job…</span>
       )}
-      <Portal job={id} />
+      <Portal kind="job" job={id} />
     </div>
   )
   return (
@@ -440,11 +440,11 @@ function History({
   placement,
   account,
   selected,
-  initialQuote,
+  showQuote,
   inWorkspace,
 }: {
   account: FactoryAccount
-  initialQuote?: boolean
+  showQuote?: boolean
   selected?: string | null
   inWorkspace: boolean
 } & GlobalAreaProps) {
@@ -477,7 +477,7 @@ function History({
         placement={placement}
         key={jobs.find((job) => job.id === selected)?.jobVersionId}
         id={selected}
-        initialQuote={initialQuote}
+        showQuote={showQuote}
         account={account}
         back={() => open({ action: 'all-jobs' })}
       />
@@ -553,7 +553,7 @@ function History({
                 Load more
               </ActionButton>
             ) : null}
-            <Portal variant="ghost" />
+            <Portal kind="jobs" variant="ghost" />
           </div>
         ),
       }}
@@ -677,10 +677,10 @@ export default function ManufacturingJobs({ placement }: GlobalAreaProps) {
   return 'account' in state ? (
     <History
       placement={placement}
-      key={JSON.stringify([state.generation, selected])}
+      key={JSON.stringify([state.generation, selected?.id])}
       account={state.account}
       selected={selected?.id}
-      initialQuote={selected?.kind === 'manufacturing.quote'}
+      showQuote={selected?.kind === 'manufacturing.quote'}
       inWorkspace={inWorkspace}
     />
   ) : (

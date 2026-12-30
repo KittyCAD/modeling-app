@@ -19,6 +19,11 @@ const jobAddress = globalNavigation('job', (id) => {
 
 export const jobNavigation = {
   ...jobAddress,
+  publish(id: string, quote = false) {
+    const params = jobAddress.publish(id)
+    if (quote) params.quote = 'true'
+    return params
+  },
   read(params: URLSearchParams) {
     const job = jobAddress.read(params)
     return job && params.get('quote') === 'true'

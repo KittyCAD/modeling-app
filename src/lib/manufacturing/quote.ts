@@ -5,7 +5,7 @@ import {
   type FactoryCustomerJobDetail,
   type FactoryQuoteDetail,
 } from '@kittycad/lib'
-import { signal, type ReadonlySignal } from '@preact/signals-core'
+import { signal } from '@preact/signals-core'
 import { isErr } from '@src/lib/trap'
 
 interface QuoteAccount {
@@ -35,24 +35,53 @@ function currentQuote({
     : undefined
 }
 
-export function canDeclineQuote(
+export type QuotePreview = FactoryQuoteDetail | 'expired'
+
+export function quoteActions(
   job: FactoryCustomerJobDetail,
-  detail: FactoryQuoteDetail
+  preview: QuotePreview | undefined,
+  now = Date.now()
 ) {
   const quote = currentQuote(job)
-  return (
-    !!quote &&
-    Date.parse(quote.expires_at) > Date.now() &&
-    Date.parse(detail.quote.expires_at) > Date.now() &&
-    job.job.status === 'waiting_on_customer' &&
-    quote.id === detail.quote.id &&
-    quote.job_version_id === detail.quote.job_version_id &&
-    !detail.legacy_invoice &&
-    !detail.payment_attempt &&
-    (detail.payment_status == null ||
-      detail.payment_status === 'declined' ||
-      detail.payment_status === 'requires_review')
+  const checkout = preview === 'expired' ? undefined : preview
+  const expires = Math.min(
+    Date.parse(job.quote?.expires_at ?? ''),
+    Date.parse(checkout?.quote.expires_at ?? job.quote?.expires_at ?? '')
   )
+  const expired =
+    preview === 'expired' || !Number.isFinite(expires) || now >= expires
+  const paid =
+    checkout?.payment_status === 'paid' ||
+    checkout?.legacy_invoice?.status === 'paid'
+  const awaitingDecision =
+    !!quote &&
+    job.job.status === 'waiting_on_customer' &&
+    Number.isFinite(expires) &&
+    (preview === 'expired' ||
+      (quote.id === checkout?.quote.id &&
+        quote.job_version_id === checkout.quote.job_version_id &&
+        !checkout.legacy_invoice &&
+        !checkout.payment_attempt &&
+        (checkout.payment_status == null ||
+          checkout.payment_status === 'declined' ||
+          checkout.payment_status === 'requires_review')))
+  let handoff: 'pay' | 'continue' | undefined
+  if (
+    job.job.status !== 'canceled' &&
+    !paid &&
+    checkout?.payment_attempt &&
+    !checkout.legacy_invoice
+  )
+    handoff = 'continue'
+  else if (awaitingDecision && !expired) handoff = 'pay'
+  return {
+    checkout,
+    expires,
+    expired,
+    paid,
+    handoff,
+    canDecline: awaitingDecision,
+  }
 }
 
 const changed =
@@ -62,7 +91,8 @@ const uncertain =
 
 export function createQuoteService(account: QuoteAccount) {
   const { org, orgId, userId, lifetime } = account
-  const busy = signal(false)
+  const declining = signal<readonly string[]>([])
+  const isDeclining = (jobId: string) => declining.value.includes(jobId)
   // All panes for this account must preview the same attempt.
   const attempts = new Map<string, string>()
   const verified = () =>
@@ -74,7 +104,7 @@ export function createQuoteService(account: QuoteAccount) {
   async function load(
     job: FactoryCustomerJobDetail,
     cancellation: AbortSignal
-  ) {
+  ): Promise<QuotePreview | Error> {
     const quote = currentQuote(job)
     if (!quote || cancellation.aborted || !verified()) return new Error(changed)
     const signal = AbortSignal.any([
@@ -119,13 +149,28 @@ export function createQuoteService(account: QuoteAccount) {
             !Number.isSafeInteger(payment_attempt.authorized_amount_cents)))
       )
         return new Error(changed)
-      // Website checkout owns its payment attempt. A later preview must not
-      // reuse that ID after the bank declines it and the invoice is voided.
-      return {
-        detail,
-        attemptId: payment_attempt?.payment_attempt_id ?? attemptId,
+      return detail
+    } catch (error) {
+      // Billing setup can block the preview before the API checks expiry.
+      // Only a current, expired offer can bypass that billing requirement.
+      if (!signal.aborted && verified() && error instanceof ApiError) {
+        if (
+          error.status === 409 &&
+          error.message ===
+            'This quote has expired. Request a renewed quote before paying.'
+        )
+          return 'expired'
+        if (
+          error.status === 402 &&
+          Date.parse(quote.expires_at) <= Date.now() &&
+          [
+            'Set up billing before checking out this quote.',
+            'Set up organization billing before checking out this quote.',
+            "This organization's billing does not support Factory checkout.",
+          ].includes(error.message)
+        )
+          return 'expired'
       }
-    } catch {
       return new Error(
         'Could not load the quote. Refresh the job and try again.'
       )
@@ -135,16 +180,18 @@ export function createQuoteService(account: QuoteAccount) {
   async function decline(
     job: FactoryCustomerJobDetail
   ): Promise<Error | undefined> {
-    if (busy.peek()) return new Error('A quote action is already in progress.')
+    const jobId = job.job.id
+    if (isDeclining(jobId))
+      return new Error('This job is already being canceled.')
     const quote = currentQuote(job)
     if (!quote || job.job.status !== 'waiting_on_customer' || !verified())
       return new Error(changed)
-    busy.value = true
+    declining.value = [...declining.peek(), jobId]
     let submitted = false
     try {
-      const fresh = await account.detail(job.job.id, lifetime)
+      const fresh = await account.detail(jobId, lifetime)
       if (
-        fresh.job.id !== job.job.id ||
+        fresh.job.id !== jobId ||
         fresh.job.status !== 'waiting_on_customer' ||
         fresh.quote?.id !== quote.id ||
         fresh.quote.job_version_id !== quote.job_version_id
@@ -152,22 +199,18 @@ export function createQuoteService(account: QuoteAccount) {
         return new Error(changed)
       const preview = await load(fresh, lifetime)
       if (isErr(preview)) return preview
-      if (!verified() || !canDeclineQuote(fresh, preview.detail))
+      if (!verified() || !quoteActions(fresh, preview).canDecline)
         return new Error(changed)
       const params = {
         client: account.clientFor(lifetime),
-        job_id: encodeURIComponent(job.job.id),
+        job_id: encodeURIComponent(jobId),
         quote_id: encodeURIComponent(quote.id),
       }
       submitted = true
       const result = await (org
         ? factory.decline_org_factory_quote(params)
         : factory.decline_user_factory_quote(params))
-      if (
-        !verified() ||
-        result.id !== job.job.id ||
-        result.status !== 'canceled'
-      )
+      if (!verified() || result.id !== jobId || result.status !== 'canceled')
         return new Error(uncertain)
     } catch (error) {
       if (!submitted)
@@ -185,9 +228,9 @@ export function createQuoteService(account: QuoteAccount) {
         )
       return new Error(uncertain)
     } finally {
-      busy.value = false
+      declining.value = declining.peek().filter((id) => id !== jobId)
     }
   }
 
-  return { load, decline, busy: busy as ReadonlySignal<boolean> }
+  return { load, decline, isDeclining }
 }

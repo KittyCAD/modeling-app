@@ -1,16 +1,13 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import type {
-  FactoryCustomerJobDetail,
-  FactoryQuoteDetail,
-} from '@kittycad/lib'
+import type { FactoryCustomerJobDetail } from '@kittycad/lib'
 import { useEffect, useRef, useState } from 'react'
 import { ActionButton } from '@src/components/ActionButton'
 import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
-import { isErr } from '@src/lib/trap'
+import { isErr, report } from '@src/lib/trap'
 import type { FactoryAccount, RecentJob } from '@src/lib/manufacturing/account'
 import { useOpenManufacture } from '@src/lib/manufacturing/openWorkspace'
 import { Portal } from '@src/lib/manufacturing/Portal'
-import { canDeclineQuote } from '@src/lib/manufacturing/quote'
+import { quoteActions, type QuotePreview } from '@src/lib/manufacturing/quote'
 import { QuoteSummary } from '@src/lib/manufacturing/QuoteSummary'
 import styles from './Factory.module.css'
 
@@ -38,8 +35,14 @@ export function QuoteRowAction({
         )
           setAvailable(!!detail.quote)
       })
-      .catch(() => {
-        /* Job details still offers a fresh read. */
+      .catch((error: unknown) => {
+        if (
+          controller.signal.aborted ||
+          account.lifetime.aborted ||
+          (error instanceof Error && error.name === 'AbortError')
+        )
+          return
+        report('Could not check whether a Manufacturing quote is available.')
       })
     return () => controller.abort()
   }, [
@@ -64,26 +67,26 @@ export function QuoteRowAction({
 export function QuotePanel({
   account,
   job,
+  reloadJob,
   back,
 }: {
   account: FactoryAccount
   job: FactoryCustomerJobDetail
+  reloadJob: () => void
   back: (message?: string) => void
 }) {
   useSignals()
-  const [checkout, setCheckout] = useState<FactoryQuoteDetail>()
+  const [preview, setPreview] = useState<QuotePreview>()
   const [message, setMessage] = useState('')
   const [confirming, setConfirming] = useState(false)
-  const [attempt, refresh] = useState(0)
   const [now, setNow] = useState(Date.now)
   const heading = useRef<HTMLHeadingElement>(null)
   const mounted = useRef(false)
-  const busy = account.quotes.busy.value
+  const jobId = job.job.id
+  const busy = account.quotes.isDeclining(jobId)
   const canceled = job.job.status === 'canceled'
-  const expires = Date.parse(
-    checkout?.quote.expires_at ?? job.quote?.expires_at ?? ''
-  )
-  const expired = !Number.isFinite(expires) || now >= expires
+  const { checkout, expires, expired, paid, handoff, canDecline } =
+    quoteActions(job, preview, now)
   useEffect(() => {
     mounted.current = true
     heading.current?.focus()
@@ -102,53 +105,40 @@ export function QuotePanel({
   useEffect(() => {
     const controller = new AbortController()
     setMessage('')
-    setCheckout(undefined)
+    setPreview(undefined)
     setConfirming(false)
     if (canceled) return
     void account.quotes.load(job, controller.signal).then((result) => {
       if (controller.signal.aborted || account.lifetime.aborted) return
       if (isErr(result)) setMessage(result.message)
-      else setCheckout(result.detail)
+      else setPreview(result)
     })
     return () => controller.abort()
-  }, [account, job, attempt, canceled])
+  }, [account, job, canceled])
   // The customer can finish checkout in a browser while this pane stays open.
   useEffect(() => {
     if (canceled || confirming) return
     function onFocus() {
-      if (account.quotes.busy.peek()) return
-      refresh((n) => n + 1)
+      if (account.quotes.isDeclining(jobId)) return
+      reloadJob()
       if (!account.loading.peek()) void account.refresh()
     }
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
-  }, [account, canceled, confirming])
+  }, [account, canceled, confirming, jobId, reloadJob])
 
   async function decline() {
-    if (account.quotes.busy.peek()) return
+    if (account.quotes.isDeclining(jobId)) return
     setConfirming(false)
     const result = await account.quotes.decline(job)
     if (account.lifetime.aborted) return
     void account.refresh()
     if (!mounted.current) return
     if (result) {
-      setCheckout(undefined)
+      setPreview(undefined)
       setMessage(result.message)
     } else back('Quote declined. This job is canceled.')
   }
-  const paid =
-    checkout?.payment_status === 'paid' ||
-    checkout?.legacy_invoice?.status === 'paid'
-  const handoff =
-    !canceled &&
-    !paid &&
-    checkout &&
-    !checkout.legacy_invoice &&
-    (checkout.payment_attempt
-      ? 'continue'
-      : !expired && canDeclineQuote(job, checkout)
-        ? 'pay'
-        : undefined)
   return (
     <div className={styles.area}>
       <div className={styles.history}>
@@ -185,7 +175,7 @@ export function QuotePanel({
                   ? 'A payment is already in progress. Continue on the Zoo website to check its status or verify your card.'
                   : 'On the Zoo website, check the current quote and select Review Payment. Confirm the total and card before choosing Accept quote and pay.'}
               </p>
-              <Portal job={job.job.id} quote={handoff} variant="primary" />
+              <Portal kind={handoff} job={jobId} variant="primary" />
             </div>
           )}
           <QuoteSummary
@@ -195,24 +185,26 @@ export function QuotePanel({
             expired={expired}
           />
           {message && <div role="alert">{message}</div>}
-          {!canceled && !checkout && !message && (
-            <p role="status">Checking quote…</p>
+          {!canceled && !preview && !message && (
+            <p role="status">{busy ? 'Canceling job…' : 'Checking quote…'}</p>
           )}
-          {checkout && !expired && canDeclineQuote(job, checkout) && (
+          {canDecline && (
             <ActionButton
               Element="button"
               variant="secondary"
               disabled={busy}
               onClick={() => setConfirming(true)}
             >
-              Decline quote
+              {busy ? 'Canceling job…' : 'Decline quote'}
             </ActionButton>
           )}
-          {confirming && checkout && !expired && (
+          {confirming && canDecline && (
             <DeleteConfirmationDialog
               title="Decline quote and cancel job?"
               dismissButtonText="Keep job"
-              confirmButtonText="Decline quote and cancel job"
+              confirmButtonText={
+                busy ? 'Canceling job…' : 'Decline quote and cancel job'
+              }
               confirmDisabled={busy}
               onDismiss={() => setConfirming(false)}
               onConfirm={() => void decline()}
@@ -226,12 +218,12 @@ export function QuotePanel({
               Element="button"
               variant="secondary"
               disabled={busy}
-              onClick={() => refresh(attempt + 1)}
+              onClick={reloadJob}
             >
               Retry
             </ActionButton>
           )}
-          {!handoff && <Portal job={job.job.id} quote />}
+          {!handoff && <Portal kind="quote" job={jobId} />}
         </section>
       </div>
     </div>

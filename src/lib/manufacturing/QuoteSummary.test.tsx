@@ -8,11 +8,15 @@ import {
   jobExtensions,
   manufacturingList,
   projectQuote,
+  registry,
 } from '@src/lib/manufacturing/FactoryAreaFixtures'
+import { createFactoryAccount } from '@src/lib/manufacturing/account'
+import { factoryService } from '@src/lib/manufacturing/registry/contract'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { QuotePanel } from '@src/lib/manufacturing/QuotePanel'
 import { QuoteSummary } from '@src/lib/manufacturing/QuoteSummary'
-import { fireEvent, render, screen } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { expect, it, onTestFinished, vi } from 'vitest'
 
 const quote = {
   id: 'offer',
@@ -157,8 +161,8 @@ it('opens an offer from a waiting job and declines only after explicit confirmat
   vi.spyOn(account, 'refresh').mockResolvedValue(undefined)
   const read = vi.spyOn(account, 'detail').mockResolvedValue(waiting)
   const load = vi.spyOn(account.quotes, 'load').mockResolvedValue({
-    detail: { ...checkout, quote: offer },
-    attemptId: 'preview',
+    ...checkout,
+    quote: offer,
   })
   const decline = vi
     .spyOn(account.quotes, 'decline')
@@ -177,6 +181,20 @@ it('opens an offer from a waiting job and declines only after explicit confirmat
   ).toContain(
     '/account/manufacturing?job=' + job.id + '&quote=true#manufacturing-quote'
   )
+  const router = registry.required(routerService)
+  const params = () => new URLSearchParams(router.selection.peek().options)
+  const quoteLink = params()
+  expect(quoteLink.get('quote')).toBe('true')
+  clickButton('Back to job')
+  await screen.findByRole('button', { name: 'View quote' })
+  expect(params().has('quote')).toBe(false)
+  const { view } = registry.required(factoryService).peek()
+  view.open('other-tab')
+  clickButton('View quote')
+  await screen.findByRole('button', { name: 'Decline quote' })
+  expect(params().toString()).toBe(quoteLink.toString())
+  expect(view.target.peek()?.tabId).toBe('other-tab')
+
   clickButton('Decline quote')
   await screen.findByRole('dialog', { name: 'Decline quote and cancel job?' })
   clickButton('Keep job')
@@ -191,26 +209,136 @@ it('opens an offer from a waiting job and declines only after explicit confirmat
   })
   clickButton('Decline quote and cancel job')
   await screen.findByText('Quote declined. This job is canceled.')
+  expect(params().has('quote')).toBe(false)
+  expect(view.target.peek()?.tabId).toBe('other-tab')
   expect(decline).toHaveBeenCalledExactlyOnceWith(waiting)
 })
 
-it('keeps an expired quote readable without letting the customer decline it', async () => {
-  const account = await projectQuote()
-  vi.stubGlobal('fetch', vi.fn())
+it('shows cancellation progress only for the affected job and refreshes other quotes on focus', async () => {
+  const account = createFactoryAccount(
+    'test',
+    false,
+    'Personal',
+    undefined,
+    undefined,
+    'user'
+  )
+  onTestFinished(() => account.dispose())
+  const offer = { ...checkout.quote, expires_at: '2099-01-01T00:00:00Z' }
+  const waiting = { ...detail, quote: offer }
+  const other = { ...waiting, job: { ...waiting.job, id: 'other' } }
+  const pending = Promise.withResolvers<Response>()
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => pending.promise)
+  )
+  vi.spyOn(account, 'refresh').mockResolvedValue(undefined)
+  const reloadJob = vi.fn()
+  const reloadOther = vi.fn()
   vi.spyOn(account.quotes, 'load').mockResolvedValue({
-    detail: checkout,
-    attemptId: 'preview',
+    ...checkout,
+    quote: offer,
   })
-  render(<QuotePanel account={account} job={detail} back={vi.fn()} />)
-  await screen.findByText('Amount due')
+  render(
+    <QuotePanel
+      account={account}
+      job={waiting}
+      reloadJob={reloadJob}
+      back={vi.fn()}
+    />
+  )
+  await screen.findByRole('button', { name: 'Decline quote' })
+  clickButton('Decline quote')
+  clickButton('Decline quote and cancel job')
+  expect(
+    await screen.findByRole('button', { name: 'Canceling job…' })
+  ).toBeDisabled()
+
+  const sibling = render(
+    <QuotePanel
+      account={account}
+      job={waiting}
+      reloadJob={reloadJob}
+      back={vi.fn()}
+    />
+  )
+  expect(sibling.container).toHaveTextContent('Canceling job…')
+
+  render(
+    <QuotePanel
+      account={account}
+      job={other}
+      reloadJob={reloadOther}
+      back={vi.fn()}
+    />
+  )
+  expect(
+    await screen.findByRole('button', { name: 'Decline quote' })
+  ).toBeEnabled()
+  fireEvent.focus(window)
+  expect(reloadJob).not.toHaveBeenCalled()
+  expect(reloadOther).toHaveBeenCalledOnce()
+  pending.reject(new Error('Unavailable'))
+  await screen.findByText(/Could not verify this job/)
+})
+
+it('allows closing an expired job without starting payment', async () => {
+  const account = await projectQuote()
+  vi.spyOn(account.quotes, 'load').mockResolvedValue('expired')
+  render(
+    <QuotePanel
+      account={account}
+      job={detail}
+      reloadJob={vi.fn()}
+      back={vi.fn()}
+    />
+  )
+  await screen.findByRole('button', { name: 'Decline quote' })
   expect(screen.getByText(/This quote has expired/)).toBeVisible()
   expect(screen.getByRole('link', { name: 'View on website' })).toBeVisible()
   expect(
     screen.queryByRole('link', { name: 'Review and pay on website' })
   ).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Decline quote' })).toBeNull()
+  expect(screen.queryByText(/Checking quote/)).toBeNull()
   expect(screen.queryByText(/4242/)).toBeNull()
-  expect(fetch).not.toHaveBeenCalled()
+})
+
+it('keeps the decline dialog usable when the quote expires', async () => {
+  const account = await projectQuote()
+  vi.useFakeTimers()
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const offer = {
+    ...quote,
+    expires_at: new Date(Date.now() + 1000).toISOString(),
+  }
+  const waiting = { ...detail, quote: offer }
+  vi.spyOn(account.quotes, 'load').mockResolvedValue({
+    ...checkout,
+    quote: offer,
+  })
+  await act(async () => {
+    render(
+      <QuotePanel
+        account={account}
+        job={waiting}
+        reloadJob={vi.fn()}
+        back={vi.fn()}
+      />
+    )
+  })
+  clickButton('Decline quote')
+  act(() => {
+    vi.advanceTimersByTime(1000)
+  })
+  expect(screen.getByRole('dialog')).toBeVisible()
+  clickButton('Keep job')
+  expect(screen.getByText(/This quote has expired/)).toBeVisible()
+  expect(
+    screen.queryByRole('link', { name: 'Review and pay on website' })
+  ).toBeNull()
+  expect(screen.getByRole('button', { name: 'Decline quote' })).toBeEnabled()
 })
 
 it.each(['canceled', 'in_production'])(
@@ -224,6 +352,7 @@ it.each(['canceled', 'in_production'])(
       <QuotePanel
         account={account}
         job={{ ...detail, job: { ...detail.job, status } }}
+        reloadJob={vi.fn()}
         back={vi.fn()}
       />
     )
@@ -236,26 +365,26 @@ it.each(['canceled', 'in_production'])(
   }
 )
 
-it('hands an active payment back to the same job on the website without offering a second checkout', async () => {
+it('continues an active payment on the website even after quote expiry', async () => {
   const account = await projectQuote()
-  const waiting = {
-    ...detail,
-    quote: { ...detail.quote, expires_at: '2099-01-01T00:00:00Z' },
-  }
+  const waiting = { ...detail, job: { ...detail.job, status: 'blocked' } }
   vi.spyOn(account.quotes, 'load').mockResolvedValue({
-    attemptId: 'pending',
-    detail: {
-      ...checkout,
-      quote: waiting.quote,
-      payment_status: 'processing',
-      payment_attempt: {
-        payment_attempt_id: 'pending',
-        authorized_amount_cents: 1350,
-        use_credits: false,
-      },
+    ...checkout,
+    payment_status: 'processing',
+    payment_attempt: {
+      payment_attempt_id: 'pending',
+      authorized_amount_cents: 1350,
+      use_credits: false,
     },
   })
-  render(<QuotePanel account={account} job={waiting} back={vi.fn()} />)
+  render(
+    <QuotePanel
+      account={account}
+      job={waiting}
+      reloadJob={vi.fn()}
+      back={vi.fn()}
+    />
+  )
   const link = await screen.findByRole('link', {
     name: 'Continue payment on website',
   })
@@ -291,25 +420,66 @@ it('explains the next step while a submitted job is being quoted', async () => {
   ).toBeNull()
 })
 
-it('checks the quote again after website checkout and stops offering payment and decline', async () => {
-  const account = await projectQuote()
+it('keeps job details available after a failed quote lookup without logging the response', async () => {
+  const account = await projectQuote(undefined, undefined, jobExtensions)
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ items: [detail.job] }))
+  )
+  await account.refresh()
+  vi.spyOn(account, 'detail')
+    .mockRejectedValueOnce(new Error('Private billing details'))
+    .mockResolvedValue(detail)
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  onTestFinished(() => {
+    log.mockRestore()
+  })
+  render(manufacturingList())
+  await act(async () => clickButton(/Job c2965d7f/))
+  expect(log).toHaveBeenCalledExactlyOnceWith(
+    'Could not check whether a Manufacturing quote is available.'
+  )
+  clickButton('View Job Details')
+  await screen.findByRole('button', { name: 'View quote' })
+})
+
+it('refreshes the selected job before previewing its current offer on return from checkout', async () => {
+  const account = await projectQuote(undefined, undefined, jobExtensions)
   const offer = { ...checkout.quote, expires_at: '2099-01-01T00:00:00Z' }
   const waiting = { ...detail, quote: offer }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(Response.json({ items: [waiting.job] }))
+  )
+  await account.refresh()
   vi.spyOn(account, 'refresh').mockResolvedValue(undefined)
+  const read = vi.spyOn(account, 'detail').mockResolvedValue(waiting)
   const load = vi.spyOn(account.quotes, 'load').mockResolvedValue({
-    detail: { ...checkout, quote: offer },
-    attemptId: 'preview',
+    ...checkout,
+    quote: offer,
   })
-  render(<QuotePanel account={account} job={waiting} back={vi.fn()} />)
+  render(manufacturingList())
+  clickButton(/Job c2965d7f/)
+  await screen.findByRole('button', { name: 'View quote' })
+  clickButton('View quote')
   await screen.findByRole('link', { name: 'Review and pay on website' })
-  load.mockResolvedValue({
-    detail: { ...checkout, quote: offer, payment_status: 'paid' },
-    attemptId: 'preview',
+  const paid = {
+    ...waiting,
+    job: { ...waiting.job, status: 'in_production' as const },
+  }
+  read.mockResolvedValue(paid)
+  load.mockClear().mockResolvedValue({
+    ...checkout,
+    quote: offer,
+    payment_status: 'paid',
   })
   fireEvent.focus(window)
   await screen.findByText('Quote accepted')
+  expect(load).toHaveBeenCalledExactlyOnceWith(paid, expect.anything())
   expect(
     screen.queryByRole('link', { name: 'Review and pay on website' })
   ).toBeNull()
   expect(screen.queryByRole('button', { name: 'Decline quote' })).toBeNull()
+  clickButton('Back to job')
+  await screen.findByText('In production')
 })
