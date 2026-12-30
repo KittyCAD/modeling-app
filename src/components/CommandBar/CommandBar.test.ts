@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { describe, expect, it } from 'vitest'
 
 import { isCommandVisibleInSearch } from '@src/components/CommandBar/commandSearchVisibility'
@@ -9,7 +10,7 @@ function command(overrides: Partial<Command> = {}): Command {
     name: 'Test command',
     groupId: 'test',
     needsReview: false,
-    onSubmit: () => undefined,
+    operation: deferOperation(() => undefined),
     ...overrides,
     scopes: overrides.scopes ?? GLOBAL_COMMAND_SCOPES,
   }

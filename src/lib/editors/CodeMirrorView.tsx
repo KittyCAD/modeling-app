@@ -27,8 +27,22 @@ export function CodeMirrorView({
     const container = parent.current
     if (!container) return
     container.appendChild(view.dom)
+    // CodeMirror reads Find on keyup or change. A drop can precede both.
+    function commitDroppedSearch(event: Event) {
+      const input = event.target
+      if (
+        event instanceof InputEvent &&
+        event.inputType === 'insertFromDrop' &&
+        input instanceof HTMLInputElement &&
+        input.matches('.cm-search input[name=search]')
+      ) {
+        input.dispatchEvent(new Event('change'))
+      }
+    }
+    container.addEventListener('input', commitDroppedSearch)
     if (mounted) mounted.value = true
     return () => {
+      container.removeEventListener('input', commitDroppedSearch)
       if (view.dom.parentElement === container) {
         if (mounted) mounted.value = false
         container.removeChild(view.dom)
