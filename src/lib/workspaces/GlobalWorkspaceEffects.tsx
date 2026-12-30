@@ -1,3 +1,8 @@
+import { useSelector } from '@xstate/react'
+import { LatestAnnouncementPopup } from '@src/components/Announcements'
+import { librarySearch } from '@src/lib/home/librarySearch'
+import { libraryView } from '@src/lib/workspaces/presets'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { StartupPrompt } from '@src/lib/home/HomeInvitation'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useMenuListener } from '@src/hooks/useMenu'
@@ -14,7 +19,7 @@ import type { WebContentSendPayload } from '@src/menu/channels'
 import { HOME_COMMAND_SCOPE } from '@src/registry/contracts/commands'
 import { keymapService } from '@src/registry/contracts/keymap'
 import { projectSession } from '@src/registry/contracts/projectSession'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import { useHomeLibraries } from '@src/lib/home/useHomeLibraries'
@@ -37,10 +42,23 @@ export function GlobalWorkspaceEffects() {
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
   const session = registry.required(projectSession)
   const {
+    navigation,
     selectedProjectLibrary,
     openCreateProjectCommand,
     openImportProjectCommand,
   } = useHomeLibraries()
+  const workspace =
+    registry.required(workspaceTabsService).selection.value?.workspace.id
+  const search = useMemo(() => librarySearch(registry), [registry])
+  const commandsClosed = useSelector(commands.actor, (state) =>
+    state.matches('Closed')
+  )
+  const userId = auth.useUser()?.id
+  const showPopup =
+    navigation.dashboard &&
+    commandsClosed &&
+    (workspace === 'home.dashboard' ||
+      (workspace === libraryView.id && !search.query))
   const selectedProjectLibraryId = selectedProjectLibrary?.id
   useEffect(() => {
     session.setCurrentProjectLibraryId(selectedProjectLibraryId)
@@ -153,6 +171,12 @@ export function GlobalWorkspaceEffects() {
       data-native-file-menu={nativeFileMenuCreated}
     >
       <StartupPrompt />
+      {showPopup && userId && (
+        <LatestAnnouncementPopup
+          userId={userId}
+          suspendShortcuts={keymap?.suspendListening}
+        />
+      )}
     </div>
   )
 }
