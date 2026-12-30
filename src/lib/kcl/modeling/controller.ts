@@ -79,11 +79,10 @@ export function interactionKind(phase: ModelingPhase) {
 }
 
 /**
- * Operations the view supplies to the session. The session decides when to
- * start a sketch. The view knows how to move its camera, call the solver
- * and open the sketch with the result.
+ * The controller decides when a sketch can start. The view supplies the
+ * camera, solver and sketch operations needed to open it.
  */
-export interface SessionActions {
+export interface ControllerActions {
   controls: {
     restoreScene(): void
     setPlanes(visible: boolean): void
@@ -116,8 +115,8 @@ export interface SessionActions {
 
 /** Each view can pick a plane, edit a sketch or run a command independently.
  * The Editor still owns the source shared by all views of the file. */
-export function createInteractionSession(
-  services: SessionActions,
+export function createModelingController(
+  services: ControllerActions,
   reportError: (error: unknown) => void = reportRejection
 ) {
   const phase = signal<ModelingPhase>('idle')
@@ -187,7 +186,7 @@ export function createInteractionSession(
         batch(() => idle())
       })
     }
-    return session
+    return controller
   }
 
   function finishSketch(
@@ -359,7 +358,7 @@ export function createInteractionSession(
     )
     await exitSketch()
   }
-  const session = {
+  const controller = {
     exitSketch,
     settle,
 
@@ -399,6 +398,6 @@ export function createInteractionSession(
     activeTool: computed(() => sketch.value?.activeTool.value ?? null),
     sketch: sketch as ReadonlySignal<SketchHandle | undefined>,
   }
-  return session
+  return controller
 }
-export type ModelingSession = ReturnType<typeof createInteractionSession>
+export type ModelingController = ReturnType<typeof createModelingController>
