@@ -69,7 +69,7 @@ export function createProjectConnections(
   const draining = new Map<string, Promise<void>>()
   let selections = new WeakMap<object, string>()
   let disposed = false
-  let generation = 0
+  const generation = signal(0)
   function close(path: string) {
     const entry = entries.peek().get(path)
     if (!entry) return
@@ -79,7 +79,7 @@ export function createProjectConnections(
     entry.stop()
   }
   function clear() {
-    generation++
+    generation.value = generation.peek() + 1
     selections = new WeakMap()
     for (const path of entries.peek().keys()) close(path)
   }
@@ -178,6 +178,10 @@ export function createProjectConnections(
     return entry
   }
   return {
+    // A reset can retire the controller while its project and account stay mounted.
+    get generation() {
+      return generation.value
+    },
     projects: () =>
       Array.from(entries.value.values(), ({ project }) => project),
     forPath: (path: string) => entries.value.get(path)?.controller,
@@ -193,7 +197,7 @@ export function createProjectConnections(
       lifetime: AbortSignal,
       retain: () => (() => void) | Error
     ) {
-      const current = generation
+      const current = generation.peek()
       if (disposed || lifetime.aborted || !deps.projectHost.identity()) return
       const { path, cloudProjectId } = deps.projectReference
       const existing = entries.peek().get(path)
@@ -211,7 +215,7 @@ export function createProjectConnections(
       // A Home-card prompt owns the write lease until its last turn drains.
       if (!entries.peek().has(path)) await locks.whenAvailable(path)
       if (
-        current !== generation ||
+        current !== generation.peek() ||
         lifetime.aborted ||
         !deps.projectHost.identity()
       )

@@ -77,6 +77,7 @@ export function ProjectZookeeperConnection({
   const document = chat?.document
   const commands = inputs.projectClientCommands?.value
   const connections = inputs.connections.value
+  const connectionGeneration = connections?.generation
   const projects = inputs.projects.value
   const editors = inputs.editors.value
   const saving = inputs.saving.value
@@ -288,6 +289,7 @@ export function ProjectZookeeperConnection({
     saving,
     files,
     connections,
+    connectionGeneration,
     accountId,
     activeGroup,
     commands,
