@@ -20,7 +20,7 @@ import { errFromErrWithOutputs, recast } from '@src/lang/wasm'
 import { EXECUTION_TYPE_REAL } from '@src/lib/constants'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import type { ModelingResults } from '@src/lib/kcl/execution/results'
-import { sketchArtifactId } from '@src/lib/kcl/selection/artifactMatch'
+import { forkSketchSupport } from '@src/lib/kcl/modeling/sketchSupport'
 import type { SceneInput } from '@src/lib/kcl/scene/controls'
 import { toPlaneName } from '@src/lib/planes'
 import type { LegacyProjectMetadata } from '@src/lib/project'
@@ -306,22 +306,6 @@ export const exitSketch = async (args: {
     camControls.syncDirection = 'engineToClient'
     kclManager.sceneInfra.stop()
   }
-}
-
-/** Forking switches the view's live graph before the promise resolves.
- * Keep the graph that supplied the pick so its old ID can still be resolved. */
-export async function forkSketchSupport(
-  view: Pick<SketchModel, 'artifactGraph'>,
-  rust: {
-    forkForSketch?: () => Promise<
-      Pick<SketchModel, 'artifactGraph'> | undefined
-    >
-  },
-  id: ArtifactId | undefined
-) {
-  const original = view.artifactGraph
-  const fork = await rust.forkForSketch?.()
-  return fork && id ? sketchArtifactId(id, original, fork.artifactGraph) : id
 }
 
 export const beginSketch = async ({

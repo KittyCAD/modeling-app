@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Artifact, ArtifactGraph } from '@src/lang/wasm'
-import { forkSketchSupport } from '@src/lib/kcl/modeling/sketchLifecycle'
+import { forkSketchSupport } from '@src/lib/kcl/modeling/sketchSupport'
 
 it.each(['plane', 'compositeSolid'] as const)(
   'finds the selected %s after sketch entry switches the live graph',
