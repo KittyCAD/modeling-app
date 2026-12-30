@@ -105,7 +105,10 @@ export function PdfDocument({
   }, [page, bytes])
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-2 text-1" aria-label={name}>
+    <div
+      className="flex h-full min-w-0 flex-1 flex-col text-1"
+      aria-label={name}
+    >
       {pdf && (
         <div
           className="flex flex-wrap items-center gap-3 border-b b-4 p-2 text-sm"
