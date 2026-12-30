@@ -784,6 +784,7 @@ const prepareToEditLoft: PrepareToEditCallback = async ({
     sketches,
     vDegree,
     bezApproximateRational,
+    bezApproximateRationalOnOpen: bezApproximateRational,
     baseCurveIndex,
     tolerance,
     tagStart,

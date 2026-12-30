@@ -2,6 +2,7 @@ import { join } from 'path'
 import type { NodePath } from '@rust/kcl-lib/bindings/NodePath'
 import type { OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
+import { addLoft } from '@src/lang/modifyAst/sweeps'
 import { defaultSourceRange } from '@src/lang/sourceRange'
 import { topLevelRange } from '@src/lang/util'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
@@ -35,9 +36,12 @@ import {
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
-import { enginelessExecutor } from '@src/lib/testHelpers'
+import { enginelessExecutor, getKclCommandValue } from '@src/lib/testHelpers'
 import { isErr } from '@src/lib/trap'
-import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
+import {
+  assertNotErr,
+  buildTheWorldAndNoEngineConnection,
+} from '@src/unitTestUtils'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
 function stdlib(name: string): Operation {
@@ -612,6 +616,61 @@ copies = patternLinear3d(body, instances = 4, distance = 4cm / 2, axis = Y, useO
       axis: 'Y',
       useOriginal: true,
     })
+  })
+
+  it('keeps the Loft approximation parameter until the switch changes', async () => {
+    const { instance: wasmInstance, rustContext } =
+      await buildTheWorldAndNoEngineConnection()
+    const code = `@settings(kclVersion = 3.0)
+active = false
+profile = sketch(on = XY) {
+  circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+base = region(point = [0mm, 0mm], sketch = profile)
+top = sketch(on = offsetPlane(XY, offset = 12mm)) {
+  circle(center = [0mm, 0mm], start = [3mm, 0mm])
+}
+cap = region(point = [0mm, 0mm], sketch = top)
+part = loft([base, cap], tolerance = 0.01mm, bezApproximateRational = active)`
+    const ast = assertParse(code, wasmInstance)
+    const { operations, artifactGraph } = await enginelessExecutor(
+      ast,
+      rustContext
+    )
+    const operation = getAllOperations(operations).find(
+      (op) => op.type === 'StdLibCall' && op.name === 'loft'
+    )
+    if (!operation) {
+      throw new Error('Missing loft operation')
+    }
+    const edit = await enterEditFlow({
+      operation,
+      code,
+      artifactGraph,
+      rustContext,
+    })
+    assertNotErr(edit)
+    if (edit.type !== 'Find and select command') {
+      throw new Error('Expected edit command')
+    }
+    const args = {
+      ...(edit.data.argDefaultValues as ModelingCommandSchema['Loft']),
+      ast,
+      artifactGraph,
+      wasmInstance,
+      tolerance: await getKclCommandValue('0.02mm', wasmInstance, rustContext),
+    }
+    const edited = addLoft(args)
+    assertNotErr(edited)
+    const output = recast(edited.modifiedAst, wasmInstance)
+    expect(output).toContain('tolerance = 0.02mm')
+    expect(output).toContain('bezApproximateRational = active')
+
+    const toggled = addLoft({ ...args, bezApproximateRational: true })
+    assertNotErr(toggled)
+    expect(recast(toggled.modifiedAst, wasmInstance)).toContain(
+      'bezApproximateRational = true'
+    )
   })
 
   describe('tagged treatment edit flow', () => {
