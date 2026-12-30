@@ -39,12 +39,17 @@ function loading(document = documentWithPages()) {
   return { document, task }
 }
 
+let resize: () => void
+
 beforeEach(() => {
   getDocument.mockReset()
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800)
   vi.stubGlobal(
     'ResizeObserver',
     class {
+      constructor(callback: () => void) {
+        resize = callback
+      }
       observe() {}
       disconnect() {}
     }
@@ -88,6 +93,10 @@ it('renders page navigation and zoom, transfers only a copy, and releases the wo
       expect.objectContaining({ viewport: { width: 1200, height: 1600 } })
     )
   )
+  document.renderPage.mockClear()
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600)
+  await act(async () => resize())
+  expect(document.renderPage).not.toHaveBeenCalled()
   view.unmount()
   expect(task.destroy).toHaveBeenCalledOnce()
   expect(document.cancel).toHaveBeenCalled()

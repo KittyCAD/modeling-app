@@ -1,0 +1,25 @@
+.navigation {
+  @apply flex shrink-0 items-center gap-3 overflow-x-auto whitespace-nowrap border-b b-4 p-2 text-sm;
+}
+
+.navigation svg {
+  display: none;
+}
+
+@container workspaceArea (width < 28rem) or (height < 12rem) {
+  .navigation {
+    @apply gap-1 p-1 text-xs;
+  }
+
+  .navigation button {
+    @apply w-7 shrink-0 p-0;
+  }
+
+  .navigation svg {
+    display: block;
+  }
+
+  .label {
+    @apply sr-only;
+  }
+}

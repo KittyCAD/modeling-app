@@ -9,10 +9,12 @@ import {
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { useEffect, useRef, useState } from 'react'
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
+import { CustomIcon } from '@src/components/CustomIcon'
 import type { EditorSurfaceProps } from '@src/lib/editors/registry/contract'
 import fsZds from '@src/lib/fs-zds'
 import { PdfBinaryDataFactory } from '@src/lib/pdf/assets'
 import { isErr, reportRejection } from '@src/lib/trap'
+import styles from './PdfView.module.css'
 
 GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -111,7 +113,7 @@ export function PdfDocument({
     >
       {pdf && (
         <div
-          className="flex flex-wrap items-center gap-3 border-b b-4 p-2 text-sm"
+          className={styles.navigation}
           role="group"
           aria-label="PDF navigation"
         >
@@ -121,7 +123,8 @@ export function PdfDocument({
             disabled={page <= 1}
             onClick={() => setPage(page - 1)}
           >
-            Previous page
+            <CustomIcon name="arrowLeft" aria-hidden />
+            <span className={styles.label}>Previous page</span>
           </button>
           <span role="status">
             Page {page} of {pdf.numPages}
@@ -132,10 +135,11 @@ export function PdfDocument({
             disabled={page >= pdf.numPages}
             onClick={() => setPage(page + 1)}
           >
-            Next page
+            <span className={styles.label}>Next page</span>
+            <CustomIcon name="arrowRight" aria-hidden />
           </button>
           <label>
-            Zoom{' '}
+            <span className={styles.label}>Zoom </span>
             <select
               className="rounded border b-4 bg-2 p-1"
               value={zoom}
@@ -161,7 +165,12 @@ export function PdfDocument({
         {current?.error ? (
           <p role="alert">{current.error}</p>
         ) : pdf ? (
-          <PdfPage pdf={pdf} page={page} zoom={zoom} width={width} />
+          <PdfPage
+            pdf={pdf}
+            page={page}
+            zoom={zoom}
+            width={zoom === 'fit' ? width : 0}
+          />
         ) : (
           <p role="status">Loading PDF...</p>
         )}
