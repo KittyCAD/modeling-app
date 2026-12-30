@@ -10,7 +10,9 @@ and `onnxruntime-web` directly. It does not install a Node inference backend.
 The request enters the existing Zookeeper panel. MiniLM embeds the request and
 chooses the command whose labeled development example has the highest cosine
 similarity. The existing command catalog extracts the explicit number, color,
-axis, named target, and scope. The existing guard checks the complete proposal
+axis, requested parameter name, and scope. For a parameter edit, MiniLM can
+also rank that name against executed numeric parameters in the current file;
+an uncertain or tied match is rejected. The existing guard checks the complete proposal
 against the request. Studio then resolves current geometry and calls the native
 modeling command, which updates KCL and supports undo. MiniLM neither emits KCL
 nor parses `2 mm` itself.
@@ -47,12 +49,19 @@ MiniLM labeled only 8/24 held-out unsupported requests as unsupported.
 
 Qwen uses two constrained generative calls per supported request and about
 577 input / 38 output tokens at the median of the held-out set. MiniLM creates
-one embedding and emits no text tokens. Both run locally with zero provider API
+one embedding for command selection and emits no text tokens. Both run locally with zero provider API
 cost. Browser MiniLM readiness took about 1.5 seconds in fresh local Chrome
 context on this machine, including a model fetch from Hugging Face. That time
 depends on network and hardware. A Vercel preview preloads after sign-in, so
 deployment readiness does not preload each visitor's browser. Desktop packages
 the pinned files and makes no model-weight request at first use.
+
+A semantic parameter-name edit uses a second MiniLM embedding batch after
+command selection; the latency table above does not include that extra step.
+In a local Chrome probe, `Change height to 30 mm` selected `blockHeight` from
+`blockHeight`, `blockWidth`, and `blockDepth`. With `frontHeight` and
+`backHeight`, the match was ambiguous and no parameter was selected. This
+matches names, not the full KCL dependency graph.
 
 An arm64 macOS package served the pinned model through the local protocol and
 returned Fillet and Appearance proposals with zero Hugging Face requests. The

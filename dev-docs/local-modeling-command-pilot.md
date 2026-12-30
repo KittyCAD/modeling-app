@@ -6,8 +6,10 @@ It expands the [four-command core](https://github.com/KittyCAD/modeling-app/pull
 which is stacked on [model delivery](https://github.com/KittyCAD/modeling-app/pull/17198).
 The request guard narrows eligible native commands from the explicit target and
 value type. MiniLM selects a command by embedding similarity; the catalog
-extracts its argument, value, and target scope. Studio checks the proposal, resolves the current
-selection, and runs the existing modeling command. The native command updates
+extracts its argument, value, and target scope. For a numeric parameter edit,
+MiniLM also ranks the executed parameter names in the current file when the
+request does not use an exact name. Studio checks the proposal, resolves the
+current selection, and runs the existing modeling command. The native command updates
 KCL and provides undo. The mini model does not write KCL or choose geometry IDs.
 Each command's argument types, target evidence, and selection
 requirements live in one catalog. Shared validation covers common commands;
@@ -33,6 +35,7 @@ distinct native edit flows.
 | `Set metalness of this body to 75%` | Face or edge on the body, or the only visible body | Appearance, `metalness = 75` | Edits an existing feature or creates one for a plain solid |
 | `Set backface color of this body to blue` | Face or edge on the body, or the only visible body | Appearance, `backfaceColor = #0000FF` | Edits an existing feature or creates one for a plain solid |
 | `Change blockHeight to 25 mm` | One executed numeric parameter with that exact name in the active file | parameter.edit, `value = 25mm`, `targetName = blockHeight` | Edits the parameter through the native code command |
+| `Change height to 30 mm` | One clearly matching executed numeric parameter, such as `blockHeight` | parameter.edit, `value = 30mm`, `targetName = height`; MiniLM resolves `blockHeight` | Edits the resolved parameter |
 
 A selected face or edge can identify its owning solid for body commands.
 Face-only color requests are outside this pilot and go to Zookeeper.
@@ -43,7 +46,8 @@ An unprefixed request enters Mini only when all of these criteria hold:
   local model has reached `Mini ready`.
 - The request is text only, at most 160 characters, and describes exactly one
   supported action with an explicit value. Transforms require a stated axis or
-  scale factor. Named parameter edits require an exact existing identifier.
+  scale factor. Parameter edits require a name or property that clearly matches
+  one executed numeric parameter in the current file.
 - Edge, face, sketch, and plane commands need a current compatible selection.
   Body commands can infer the target when exactly one visible body exists, and
   whole-model color can target all visible bodies. A named parameter edit does
