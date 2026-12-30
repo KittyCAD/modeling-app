@@ -5,8 +5,11 @@ even when the user wrote it, installed it before, or recognizes its name.
 The author can choose a command title and request access. ZDS decides which
 operations the command can perform.
 
-Sign in and enable **Personal Plugins** in **Settings > Plugins** to manage
-installed plugins. Each account has its own installations and grants in each
+On web or desktop, sign in and enable **Personal Plugins** in **Settings > Plugins**.
+Installed plugins appear above the built-in list. Use the switch to turn one
+on or off. Expand **Manage access and installation** to review permissions or
+uninstall a plugin. Snapshot files stay in the current browser profile or
+desktop app. Each account has its own installations and grants in each
 environment. Opening a project gives its files no permission to run.
 
 ## Follow one command
@@ -82,9 +85,9 @@ the document in place. A missing or damaged snapshot affects just that
 installation. It stays visible in Settings so the user can retry or remove it.
 
 Other windows use change notifications to reload the account's saved decisions.
-An external editor sends no notification. Use **Reload installed plugins**
-after an external change. If ZDS reports that another window saved first,
-reload before retrying the change.
+If an external editor changes a saved file, reload the tab or restart the
+desktop app to read it again. If another window saved first, choose **Retry**
+to refresh the list before making the change again.
 
 ## Limits of the sandbox
 

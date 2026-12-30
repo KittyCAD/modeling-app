@@ -107,6 +107,9 @@ it('lets Settings revoke and approve the saved snapshot without exposing its run
   expect(settings).not.toHaveProperty('install')
   expect(settings.entries.value[0]).not.toHaveProperty('session')
   render(<InstalledPluginsSection registry={host} />)
+  expect(screen.getByRole('checkbox', { name: 'Hello' })).toBeChecked()
+  expect(screen.getByText('Revoke permissions')).not.toBeVisible()
+  fireEvent.click(screen.getByText('Manage access and installation'))
   fireEvent.click(screen.getByRole('button', { name: 'Revoke permissions' }))
   const approve = await screen.findByRole('button', {
     name: 'Approve requested permissions',
