@@ -2688,6 +2688,9 @@ conversation_ids = ["${id}"]
       'paged delta Resume',
       'paged delta changed',
       'paged delta match',
+      'paged delta return after timeout',
+      'paged cancel then Resume',
+      'paged cancel then Reconnect',
       'paged reconnect',
       'paged different replay',
       'paged failure',
@@ -2871,6 +2874,12 @@ conversation_ids = ["${id}"]
         )
       const controller = await attach(lifetime)
       assert.isDefined(controller)
+      if (resume === 'paged delta return after timeout') {
+        // The Home tab outlives the background controller and its write lease.
+        const release = projects.retain(opening)
+        if (release instanceof Error) throw release
+        onTestFinished(release)
+      }
       const dispose = vi.spyOn(controller, 'dispose')
       const send = vi.spyOn(actor, 'send')
       const user = {
@@ -3008,6 +3017,97 @@ conversation_ids = ["${id}"]
           const request_id = await nextRequest()
           expect(request_id).not.toBe(first)
           if (resume === 'paged echo') socket.receive(user)
+          if (resume === 'paged delta return after timeout') {
+            actor.send({
+              type: ZookeeperManagerTransitions.ReplayPageTimeout,
+              requestId: request_id,
+            })
+            await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce())
+            const fresh = createActor(zookeeperManagerMachine, {
+              input: { apiToken: 'test' },
+            }).start()
+            onTestFinished(() => {
+              fresh.stop()
+            })
+            managerMocks.create.mockReturnValueOnce(fresh)
+            const view = new AbortController()
+            onTestFinished(() => view.abort())
+            projects.openProject(opening.project.peek(), { reuse: true })
+            const reopened = await attach(view)
+            assert.isDefined(reopened)
+            expect(reopened).not.toBe(controller)
+            socket = await connect(true)
+            await vi.waitUntil(() => fresh.getSnapshot().context.conversation)
+            expect(hasStartedConversation(reopened)).toBe(true)
+            const retry = fresh.getSnapshot().context.replayPageRequestId
+            assert.isDefined(retry)
+            reopened.resumeInterruptedTurn()
+            expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+            socket.receive({
+              replay_page: {
+                conversation_id: 'bracket',
+                request_id: retry,
+                messages: [encodeReplayMessage(user)],
+              },
+            })
+            expect(
+              fresh.getSnapshot().context.conversation?.exchanges.at(-1)
+                ?.request
+            ).toMatchObject(user)
+            expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+            reopened.resumeInterruptedTurn()
+            files.resolve([])
+            await vi.waitFor(() =>
+              expect(socket.sentPayloads).toContain(
+                JSON.stringify({ type: 'system', command: 'continue' })
+              )
+            )
+            expect(projectFilesMocks.collect).toHaveBeenCalledOnce()
+            return
+          }
+          if (resume.startsWith('paged cancel then')) {
+            projects.openProject(opening.project.peek(), { reuse: true })
+            const view = new AbortController()
+            onTestFinished(() => view.abort())
+            expect(await attach(view)).toBe(controller)
+            controller.cancel()
+            expect(controller.isResumingInterruptedTurn.peek()).toBe(false)
+            let id = request_id
+            if (resume.endsWith('Reconnect')) {
+              socket.closeWithCode(1006)
+              controller.reconnect()
+              socket = await connect(true)
+              await vi.waitUntil(() => actor.getSnapshot().context.conversation)
+              const retry = actor.getSnapshot().context.replayPageRequestId
+              assert.isDefined(retry)
+              id = retry
+            }
+            controller.resumeInterruptedTurn()
+            files.resolve([])
+            await flushPromises()
+            const command = JSON.stringify({
+              type: 'system',
+              command: 'continue',
+            })
+            expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+            expect(socket.sentPayloads).not.toContain(command)
+            socket.receive({
+              replay_page: {
+                conversation_id: 'bracket',
+                request_id: id,
+                messages: [encodeReplayMessage(user)],
+              },
+            })
+            await flushPromises()
+            expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+            expect(controller.isResumingInterruptedTurn.peek()).toBe(false)
+            controller.resumeInterruptedTurn()
+            await vi.waitFor(() =>
+              expect(socket.sentPayloads).toContain(command)
+            )
+            expect(projectFilesMocks.collect).toHaveBeenCalledOnce()
+            return
+          }
           if (
             resume.startsWith('paged delta') &&
             resume !== 'paged delta match'

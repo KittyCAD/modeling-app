@@ -1157,6 +1157,20 @@ describe('ZookeeperConversation', () => {
       <ZookeeperConversation {...conversationProps} />
     )
 
+    rerender(
+      <ZookeeperConversation
+        {...conversationProps}
+        conversation={{ exchanges: [{ responses: [], deltasAggregated: '' }] }}
+        canLoadOlderMessages
+        isLoadingOlderMessages
+      />
+    )
+    expect(screen.getByText('Loading older messages...')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Resume interrupted request' })
+    ).not.toBeInTheDocument()
+    rerender(<ZookeeperConversation {...conversationProps} />)
+
     expect(screen.getByRole('status')).toHaveTextContent(
       'This request was interrupted before it finished.'
     )

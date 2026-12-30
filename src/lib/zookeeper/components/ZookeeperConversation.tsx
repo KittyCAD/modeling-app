@@ -1700,7 +1700,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                   {hasMessages ? (
                     <>
                       {exchangeCards}
-                      {lastExchange &&
+                      {lastExchange?.request &&
                       !isEndOfStream &&
                       props.interruptedTurnAwaitingResume ? (
                         <ZookeeperNotice

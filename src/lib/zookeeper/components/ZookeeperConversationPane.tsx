@@ -177,6 +177,8 @@ export const ZookeeperConversationPane = (props: {
   const hasPromptCompleted = !isPromptRunning && !interruptedTurnAwaitingResume
   const exchanges = conversation?.exchanges ?? []
   const lastExchange = exchanges.at(-1)
+  const missingPrompt =
+    interruptedTurnAwaitingResume && !lastExchange?.request && !replayNextCursor
   const migrationPending =
     isSendingMigration ||
     queue.some((message) => message.migration !== undefined) ||
@@ -237,7 +239,12 @@ export const ZookeeperConversationPane = (props: {
         conversation={conversation}
         canLoadOlderMessages={replayNextCursor !== undefined}
         isLoadingOlderMessages={replayPageRequestId !== undefined}
-        olderMessagesError={replayPageError}
+        olderMessagesError={
+          replayPageError ??
+          (missingPrompt
+            ? 'Unable to load the interrupted request. Please reconnect.'
+            : undefined)
+        }
         onLoadOlderMessages={() =>
           actor.send({ type: ZookeeperManagerTransitions.ReplayPageFetch })
         }
@@ -265,7 +272,7 @@ export const ZookeeperConversationPane = (props: {
         }}
         onReconnect={() => {
           if (
-            actor.getSnapshot().context.replayPageError &&
+            (actor.getSnapshot().context.replayPageError || missingPrompt) &&
             !actor.getSnapshot().context.abruptlyClosed
           ) {
             actor.send({ type: ZookeeperManagerTransitions.AbruptClose })

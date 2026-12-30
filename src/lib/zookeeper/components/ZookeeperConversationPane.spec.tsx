@@ -338,6 +338,28 @@ describe('ZookeeperConversationPane', () => {
     expect(fake.startConversation).not.toHaveBeenCalled()
   })
 
+  test('offers Reconnect if history ended without the interrupted prompt', () => {
+    const fake = createFakeController({
+      actorContext: {
+        conversation: { exchanges: [{ responses: [], deltasAggregated: '' }] },
+      },
+      actorValue: ZookeeperManagerStates.WaitForContinueCheck,
+    })
+    render(
+      <TestNavigation>
+        <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+      </TestNavigation>
+    )
+    const props = latestConversationProps()
+    expect(props.disabled).toBe(true)
+    expect(props.olderMessagesError).toContain('Please reconnect')
+    act(() => props.onReconnect())
+    expect(fake.actor.send).toHaveBeenCalledWith({
+      type: ZookeeperManagerTransitions.AbruptClose,
+    })
+    expect(fake.reconnect).toHaveBeenCalledOnce()
+  })
+
   test('reconnects a terminal history error without clearing the conversation', () => {
     const fake = createFakeController({
       actorContext: {

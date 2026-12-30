@@ -2089,13 +2089,9 @@ export const zookeeperManagerMachine = setup({
             // We're only considered setup when a conversation_id is assigned
             // to us. That means data is being stored and the system is ready.
             if ('conversation_id' in response) {
-              // Replay omits individual deltas. An empty newest page is not
-              // proof of completion while the interrupted prompt is older.
-              if (
-                args.input.context.cachedSetup?.interruptedRequestId &&
-                replayNextCursor &&
-                !maybeReplayedExchanges.length
-              ) {
+              // Replay skips deltas. Even a fresh connection needs the older
+              // prompt before it can treat this saved chat as empty or ready.
+              if (replayNextCursor && !maybeReplayedExchanges.length) {
                 maybeReplayedExchanges.push({
                   responses: [],
                   deltasAggregated: '',
