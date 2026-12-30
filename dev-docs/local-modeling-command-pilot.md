@@ -25,9 +25,9 @@ distinct native edit flows.
 | `Change the colour of this model to green` | At least one visible, non-pattern solid; selection optional | Appearance, `color = #00FF00`, model scope | Colors the visible solids |
 | `Bevel these edges by 2 mm` | Selected compatible edges | Chamfer, `length = 2mm` | Adds a symmetric chamfer |
 | `Offset this plane by -10 mm` | Selected plane or planar face | Offset plane, `offset = -10mm` | Creates a parallel construction plane |
-| `Move this body 5 mm along X` | Selected compatible solid | Translate, `x = 5mm` | Moves the solid along X |
-| `Rotate this body 30 degrees around Z` | Selected compatible solid | Rotate, `axis = Z`, `angle = 30deg` | Rotates the solid around Z |
-| `Scale this body by 1.2` | Selected compatible solid | Scale, `factor = 1.2` | Uniformly scales the solid |
+| `Move this body 5 mm along X` | Selected body, or the only visible body | Translate, `x = 5mm` | Moves the solid along X |
+| `Rotate this body 30 degrees around Z` | Selected body, or the only visible body | Rotate, `axis = Z`, `angle = 30deg` | Rotates the solid around Z |
+| `Scale this body by 1.2` | Selected body, or the only visible body | Scale, `factor = 1.2` | Uniformly scales the solid |
 | `Set opacity of this body to 40%` | Selected solid, or the only visible body | Appearance, `opacity = 40` | Edits an existing feature or creates one for a plain solid |
 | `Set roughness of this body to 60%` | Selected solid, or the only visible body | Appearance, `roughness = 60` | Edits an existing feature or creates one for a plain solid |
 | `Set metalness of this body to 75%` | Selected solid, or the only visible body | Appearance, `metalness = 75` | Edits an existing feature or creates one for a plain solid |
@@ -35,8 +35,8 @@ distinct native edit flows.
 | `Change blockHeight to 25 mm` | One executed numeric parameter with that exact name in the active file | parameter.edit, `value = 25mm`, `targetName = blockHeight` | Edits the parameter through the native code command |
 | `Change Height to 10 mm` | One clearly matching executed numeric parameter, such as `blockHeight` | parameter.edit, `value = 10mm`, `targetName = blockHeight` | Qwen chooses from the current numeric names; the native edit uses that exact name |
 
-A selected face can identify its owning solid for Appearance. Face-only color
-requests are outside this pilot and go to Zookeeper.
+A selected face or edge can identify its owning solid for body commands.
+Face-only color requests are outside this pilot and go to Zookeeper.
 
 An unprefixed request enters Mini only when all of these criteria hold:
 
@@ -46,10 +46,10 @@ An unprefixed request enters Mini only when all of these criteria hold:
   supported action with an explicit value. Transforms require a stated axis or
   scale factor. Parameter edits require one identifiable numeric variable in the
   active file.
-- Geometry commands need a current compatible selection. Appearance can infer
-  the target when exactly one visible body exists, and whole-model color can
-  target all visible bodies. A named parameter edit does not need a geometry
-  selection.
+- Edge, face, sketch, and plane commands need a current compatible selection.
+  Body commands can infer the target when exactly one visible body exists, and
+  whole-model color can target all visible bodies. A named parameter edit does
+  not need a geometry selection.
 - The request is an instruction, not a question, negation, relative change, or
   sequence of actions. The pilot rejects other modeling operations even when
   they appear beside a supported one.
@@ -63,8 +63,8 @@ file, KCL, and selection must remain unchanged during inference.
 Requests outside this contract go to Zookeeper. If the model returns
 `unsupported`, an unprefixed request falls back to Zookeeper without applying
 anything. `mini:` is an isolated test route with no fallback; it also waits for
-`Mini ready` before accepting a request. A selection is still needed for
-selected commands other than Appearance on a single visible body. Whole-model
+`Mini ready` before accepting a request. A body selection is needed when more
+than one visible body exists. Whole-model
 color skips hidden bodies, requires a visible body, and declines models
 containing a visible pattern body. A request that says
 only `this` stays on the current selection even if the model proposes whole-model
