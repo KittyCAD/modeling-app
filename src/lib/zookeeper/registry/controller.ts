@@ -386,13 +386,17 @@ class SessionController implements ZookeeperSessionController {
   private readonly autoResumeAfterDisconnect = signal<{
     conversationId?: string
     requestId: string
+    activeFile?: string
+    waitingForHistoryRetry?: boolean
   }>()
   // Cancel must stay available during setup, before replay can start.
-  readonly isResumingInterruptedTurn = computed(
-    () =>
-      !!this.autoResumeAfterDisconnect.value ||
+  readonly isResumingInterruptedTurn = computed(() => {
+    const pending = this.autoResumeAfterDisconnect.value
+    return (
+      (!!pending && !pending.waitingForHistoryRetry) ||
       this.isResumingInterruptedTurnSignal.value
-  )
+    )
+  })
 
   private readonly showManualConnectSignal = signal(
     typeof navigator !== 'undefined' && navigator.onLine === false
@@ -1160,6 +1164,11 @@ class SessionController implements ZookeeperSessionController {
     }
 
     const interrupted = this.autoResumeAfterDisconnect.peek()
+    if (interrupted?.waitingForHistoryRetry)
+      this.autoResumeAfterDisconnect.value = {
+        ...interrupted,
+        waitingForHistoryRetry: false,
+      }
     this.actor.send({
       type: ZookeeperManagerTransitions.CacheSetupAndConnect,
       refParentSend: this.actor.send,
@@ -1180,6 +1189,19 @@ class SessionController implements ZookeeperSessionController {
       !snapshot.matches(ZookeeperManagerStates.WaitForContinueCheck) ||
       !hasBeenInterruptedOnLast(snapshot.context.conversation?.exchanges ?? [])
     ) {
+      return
+    }
+    const pending = this.autoResumeAfterDisconnect.peek()
+    if (pending) {
+      // Resume also has to recover the prompt before collecting its files.
+      if (pending.waitingForHistoryRetry) {
+        if (snapshot.context.replayNextCursor)
+          this.actor.send({ type: ZookeeperManagerTransitions.ReplayPageFetch })
+        else {
+          this.actor.send({ type: ZookeeperManagerTransitions.AbruptClose })
+          this.reconnect()
+        }
+      }
       return
     }
     if (
@@ -1927,6 +1949,7 @@ class SessionController implements ZookeeperSessionController {
       hasBeenInterruptedOnLast(snapshot.context.conversation?.exchanges ?? [])
     ) {
       const requestId = this.interruptedRequestId(snapshot)
+      const request = snapshot.context.conversation?.exchanges.at(-1)?.request
       if (
         requestId &&
         (!('projectHost' in this.deps) ||
@@ -1935,6 +1958,9 @@ class SessionController implements ZookeeperSessionController {
         this.autoResumeAfterDisconnect.value = {
           requestId,
           conversationId: snapshot.context.conversationId,
+          activeFile: isMlCopilotUserRequest(request)
+            ? request.active_file
+            : undefined,
         }
     }
 
@@ -2264,6 +2290,21 @@ class SessionController implements ZookeeperSessionController {
     const previous = this.autoResumeAfterDisconnect.peek()
     const { replayNextCursor, replayPageRequestId, replayPageError } =
       snapshot.context
+    // A failed history read says nothing about whether the original turn
+    // finished. Preserve its identity for both Retry and Reconnect.
+    if (
+      previous &&
+      interrupted &&
+      !exchanges.at(-1)?.request &&
+      replayPageError
+    ) {
+      if (!previous.waitingForHistoryRetry)
+        this.autoResumeAfterDisconnect.value = {
+          ...previous,
+          waitingForHistoryRetry: true,
+        }
+      return
+    }
     // The latest replay page can start halfway through a long answer.
     // Keep this turn alive until its prompt is identified. Count the socket
     // once against the retry limit, regardless of how many pages it needs.
@@ -2276,7 +2317,14 @@ class SessionController implements ZookeeperSessionController {
       !replayPageError &&
       snapshot.context.ws?.readyState === WebSocket.OPEN
     ) {
-      if (replayPageRequestId) return
+      if (replayPageRequestId) {
+        if (previous.waitingForHistoryRetry)
+          this.autoResumeAfterDisconnect.value = {
+            ...previous,
+            waitingForHistoryRetry: false,
+          }
+        return
+      }
       if (!this.resumePageCursors.has(replayNextCursor)) {
         if (!this.resumePageCursors.size) this.autoResumeAttemptsForTurn += 1
         this.resumePageCursors.add(replayNextCursor)
@@ -2287,9 +2335,15 @@ class SessionController implements ZookeeperSessionController {
     if (interrupted && previous && !this.userStoppedTurn) {
       // Another client can advance the same conversation while offline.
       // Only a positively identified replay can reuse the outgoing files.
+      const replay = exchanges.at(-1)?.request
       if (
         previous.requestId !== this.interruptedRequestId(snapshot) ||
-        previous.conversationId !== snapshot.context.conversationId
+        previous.conversationId !== snapshot.context.conversationId ||
+        // Two migrations can share a project and prompt text. A replay
+        // without a correlation ID must agree on the original entrypoint.
+        (isMlCopilotUserRequest(replay) &&
+          !replay.correlation_id &&
+          previous.activeFile !== replay.active_file)
       ) {
         this.autoResumeAfterDisconnect.value = undefined
         this.turnFile = undefined

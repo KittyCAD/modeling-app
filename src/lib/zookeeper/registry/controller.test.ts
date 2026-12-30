@@ -1759,7 +1759,13 @@ describe('Zookeeper session controller', () => {
     }
   )
 
-  it.for(['current', 'other project', 'superseded', 'ordinary prompt'])(
+  it.for([
+    'current',
+    'other project',
+    'other file',
+    'superseded',
+    'ordinary prompt',
+  ])(
     'matches a migration after reconnect without a replay correlation ID (%s)',
     async (replay, { onTestFinished }) => {
       await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
@@ -1838,7 +1844,7 @@ describe('Zookeeper session controller', () => {
                 replay === 'other project'
                   ? 'local:other'
                   : 'local:' + projectId,
-              active_file: 'main.kcl',
+              active_file: replay === 'other file' ? 'second.kcl' : 'main.kcl',
               ...(replay === 'ordinary prompt'
                 ? { correlation_id: 'unrelated' }
                 : {}),
@@ -2679,6 +2685,8 @@ conversation_ids = ["${id}"]
       'paged setup echo',
       'paged delta failure',
       'paged delta timeout',
+      'paged delta Resume',
+      'paged delta changed',
       'paged delta match',
       'paged reconnect',
       'paged different replay',
@@ -3001,8 +3009,8 @@ conversation_ids = ["${id}"]
           expect(request_id).not.toBe(first)
           if (resume === 'paged echo') socket.receive(user)
           if (
-            resume === 'paged delta failure' ||
-            resume === 'paged delta timeout'
+            resume.startsWith('paged delta') &&
+            resume !== 'paged delta match'
           ) {
             projects.openProject(opening.project.peek(), { reuse: true })
             const view = new AbortController()
@@ -3010,7 +3018,7 @@ conversation_ids = ["${id}"]
             expect(await attach(view)).toBe(controller)
             controller.sendOrQueue('Check the corners', undefined, [])
             send.mockClear()
-            if (resume === 'paged delta timeout')
+            if (resume !== 'paged delta failure')
               actor.send({
                 type: ZookeeperManagerTransitions.ReplayPageTimeout,
                 requestId: request_id,
@@ -3037,6 +3045,41 @@ conversation_ids = ["${id}"]
             expect(controller.queue.peek()).toHaveLength(1)
             expect(controller.isResumingInterruptedTurn.peek()).toBe(false)
             expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+            if (resume === 'paged delta failure') {
+              actor.send({ type: ZookeeperManagerTransitions.ReplayPageFetch })
+            } else {
+              if (resume === 'paged delta Resume')
+                controller.resumeInterruptedTurn()
+              else {
+                actor.send({ type: ZookeeperManagerTransitions.AbruptClose })
+                controller.reconnect()
+              }
+              socket = await connect(true)
+            }
+            const retry = await nextRequest()
+            expect(retry).not.toBe(request_id)
+            expect(controller.queue.peek()).toHaveLength(1)
+            const changed = resume === 'paged delta changed'
+            socket.receive({
+              replay_page: {
+                request_id: retry,
+                conversation_id: 'bracket',
+                messages: [encodeReplayMessage(changed ? newPrompt : user)],
+              },
+            })
+            files.resolve([])
+            await vi.waitUntil(
+              () => !controller.isResumingInterruptedTurn.peek()
+            )
+            const command = JSON.stringify({
+              type: 'system',
+              command: 'continue',
+            })
+            expect(socket.sentPayloads.includes(command)).toBe(!changed)
+            expect(projectFilesMocks.collect).toHaveBeenCalledTimes(
+              changed ? 0 : 1
+            )
+            expect(controller.queue.peek()).toHaveLength(1)
             return
           }
           if (resume === 'paged cancel') controller.cancel()
