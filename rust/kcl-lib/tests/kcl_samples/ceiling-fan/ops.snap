@@ -7132,10 +7132,10 @@ description: Operations executed ceiling-fan.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "mm",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -7146,10 +7146,10 @@ description: Operations executed ceiling-fan.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "mm",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -7253,10 +7253,10 @@ description: Operations executed ceiling-fan.kcl
             "type": "Number",
             "value": 180.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "mm",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -7267,10 +7267,10 @@ description: Operations executed ceiling-fan.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "mm",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -7281,10 +7281,10 @@ description: Operations executed ceiling-fan.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "mm",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },

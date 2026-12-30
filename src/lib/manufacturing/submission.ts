@@ -3,8 +3,12 @@ import type { App } from '@src/lib/app'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import type { FactoryAccount } from '@src/lib/manufacturing/account'
-import type { Catalog } from '@src/lib/manufacturing/api'
-import { checkBodies } from '@src/lib/manufacturing/bodyCheck'
+import {
+  type Catalog,
+  type Delivery,
+  verifyDelivery,
+} from '@src/lib/manufacturing/api'
+import { type BodyCheck, checkBodies } from '@src/lib/manufacturing/bodyCheck'
 import {
   type FactoryDraft,
   type NewOrder,
@@ -16,6 +20,8 @@ import { needsCloudLibrary } from '@src/lib/manufacturing/part'
 import {
   type LibraryChoice,
   type LocalCopy,
+  MissingDrawingError,
+  mapParts,
   moveReviewedProject,
   resolveCloudOrder,
   resolveLocalOrder,
@@ -42,11 +48,28 @@ export type CloudReview = {
   tab?: WorkspaceTab
 }
 
+export interface AddressSuggestion {
+  draft: FactoryDraft
+  entered: Delivery
+  suggested: Delivery
+  choose: (choice: 'edit' | 'suggested') => void
+}
+
 type SubmissionResult = CloudReview | Error | { openCopy: string } | undefined
 export interface Submission {
-  review(catalog: Catalog): Promise<Error | undefined>
+  review(catalog: Catalog): Promise<AddressSuggestion | Error | undefined>
   confirm(): Promise<SubmissionResult>
   approve(quote: CloudReview, libraryId?: string): Promise<SubmissionResult>
+}
+
+function checkedParts(
+  parts: ReviewedOrder['parts'],
+  checks: ReadonlyMap<string, BodyCheck>
+) {
+  return mapParts(parts, (part) => {
+    const modelWarning = checks.get(part.entry)?.modelWarning
+    return modelWarning || part.modelWarning ? { ...part, modelWarning } : part
+  })
 }
 
 // Each action belongs to the exact draft the user reviewed. An Area may unmount
@@ -102,21 +125,64 @@ export function createSubmission(
     if (!ready()) return
     const result = reviewOrder(draft, catalog)
     if (isErr(result)) return result
-    if (!result.jobId) {
-      state.value = reviewedDraft(draft, result)
-      return
-    }
     account.pending.value = true
     try {
-      const helpers = await checkBodies(
+      if (result.jobId === undefined) {
+        const signal = AbortSignal.any([
+          account.lifetime,
+          AbortSignal.timeout(15000),
+        ])
+        const entered = result.delivery
+        const verified = await verifyDelivery(
+          account.clientFor(signal),
+          entered
+        )
+        if (!current()) return
+        if (isErr(verified)) return verified
+        if (verified === entered) {
+          state.value = reviewedDraft(draft, result)
+          return
+        }
+        return {
+          draft,
+          entered,
+          suggested: verified,
+          choose(choice: 'edit' | 'suggested') {
+            if (!ready()) return
+            const delivery = choice === 'edit' ? entered : verified
+            // Editing a saved suggestion starts a one-off delivery, never an address book edit.
+            const editable = {
+              ...draft,
+              delivery: {
+                ...delivery.contact,
+                ...delivery.postal,
+                revision: '',
+                saveAddress: delivery.saveAddress ? 'on' : '',
+                expedited: result.expedited ? 'on' : '',
+              },
+            }
+            state.value =
+              choice === 'edit'
+                ? editable
+                : reviewedDraft(editable, { ...result, delivery })
+          },
+        }
+      }
+      const checks = await checkBodies(
         app,
         account.clientFor(account.lifetime),
         result.parts,
         account.lifetime
       )
       if (!current()) return
-      if (isErr(helpers)) return helpers
-      state.value = reviewedDraft(draft, { ...result, helpers })
+      if (isErr(checks)) return checks
+      state.value = reviewedDraft(draft, {
+        ...result,
+        parts: checkedParts(result.parts, checks),
+        helpers: new Map(
+          Array.from(checks, ([entry, check]) => [entry, check.helpers])
+        ),
+      })
     } finally {
       account.pending.value = false
     }
@@ -175,9 +241,12 @@ export function createSubmission(
         ? resolveLocalOrder(order, copy)
         : await resolveCloudOrder(client, account.orgId, order)
       if (!current()) return
+      if (saved instanceof MissingDrawingError && sourceMatches()) {
+        state.value = reviewedDraft(draft, { ...order, parts: saved.parts })
+      }
       if (isErr(saved)) return saved
       if (!sourceMatches()) return new Error(originalProject)
-      const helpers = await checkBodies(
+      const checks = await checkBodies(
         app,
         client,
         saved.parts,
@@ -185,8 +254,29 @@ export function createSubmission(
         copy?.files
       )
       if (!current()) return
-      if (isErr(helpers)) return helpers
-      snapshot = { ...saved, helpers }
+      if (isErr(checks)) return checks
+      if (!sourceMatches()) return new Error(originalProject)
+      // New quotes follow the latest save. Pause before any write if that save
+      // raises a warning the customer hasn't seen for these exact bytes.
+      const reviewWarnings = order.parts.flatMap((part) => {
+        const warning = checks.get(part.entry)?.modelWarning
+        return warning && warning.fingerprint !== part.modelWarning?.fingerprint
+          ? [part.entry]
+          : []
+      })
+      if (reviewWarnings.length) {
+        state.value = reviewedDraft(draft, {
+          ...order,
+          parts: checkedParts(order.parts, checks),
+          reviewWarnings,
+        })
+        return
+      }
+      snapshot = {
+        ...saved,
+        parts: checkedParts(saved.parts, checks),
+        reviewWarnings: undefined,
+      }
       const first = snapshot.parts[0]
       const choice =
         copy ??
@@ -337,15 +427,23 @@ export function createSubmission(
         return { openCopy: id }
     }
     if (result.kind === 'rejected') {
-      if (result.revision && snapshot.delivery)
-        state.value = {
-          ...base,
-          order: {
-            ...snapshot,
-            delivery: { ...snapshot.delivery, revision_id: result.revision },
-          },
-        }
-      return new Error(result.message)
+      // Keep the server's response available even if the submitting pane closed.
+      const rejection = new Error(result.message)
+      state.value = {
+        ...base,
+        rejection,
+        order:
+          result.revision && snapshot.delivery
+            ? {
+                ...snapshot,
+                delivery: {
+                  ...snapshot.delivery,
+                  revision_id: result.revision,
+                },
+              }
+            : snapshot,
+      }
+      return rejection
     }
   }
   return { review, confirm, approve }

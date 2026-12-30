@@ -11,10 +11,10 @@ description: Operations executed pipe-elbow-90deg.kcl
         "type": "Number",
         "value": 90.0,
         "ty": {
-          "type": "Default",
+          "type": "Known",
           "value": {
-            "len": "mm",
-            "angle": "degrees"
+            "type": "Angle",
+            "value": "degrees"
           }
         }
       },
@@ -1031,10 +1031,10 @@ description: Operations executed pipe-elbow-90deg.kcl
             "type": "Number",
             "value": -90.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "mm",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },

@@ -13,8 +13,8 @@ description: Lints linear_pattern3d_filleted_sketch.kcl
     },
     "description": "fillet uses 'tags'; prefer edges",
     "pos": [
-      280,
-      332,
+      308,
+      360,
       0
     ],
     "overridden": false,

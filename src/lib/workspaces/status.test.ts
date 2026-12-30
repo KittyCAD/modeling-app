@@ -4,7 +4,7 @@ import {
   leaves,
   type Workspace,
 } from '@src/lib/workspaces/layout'
-import { area, statusBar } from '@src/lib/workspaces/presets'
+import { area } from '@src/lib/workspaces/presets'
 import {
   moveArea,
   changeType,
@@ -116,24 +116,42 @@ it('moves a contributed item between groups once and keeps hidden items hidden w
   ])
 })
 
-it('defaults Activity to the start and remembers when a user moves it to the end', () => {
+it('removes old Activity launchers while preserving Activity Area links and other placements', () => {
+  const pin = linked(first, 'activity.unread')
+  const launcher = {
+    kind: 'launcher',
+    areaType: 'activity',
+    companionId: 'activity.unread',
+  } as const
+  for (const side of ['start', 'end'] as const) {
+    const statusBar = {
+      ...emptyStatus,
+      [side]: [launcher, pin],
+      hidden: ['units'],
+    }
+    const current = createArrangement(
+      { ...definition, statusBar },
+      undefined,
+      memory()
+    )
+    expect(current.statusBar.value).toEqual({ ...statusBar, [side]: [pin] })
+  }
+})
+
+it('allows a status bar change alone to be reset and undone in Arrange', () => {
+  const statusBar = placeStatus(emptyStatus, linked(first, 'activity.unread'), {
+    side: 'start',
+  })
   const workspace = { ...definition, statusBar }
-  const storage = memory()
-  const open = () => createArrangement(workspace, undefined, storage)
-  const current = open()
-  const bar = populate(
-    current.statusBar.value,
-    ['version', 'environment'],
-    ['help']
-  )
-  expect(bar.start).toEqual([
-    { kind: 'item', itemId: 'version' },
-    { kind: 'item', itemId: 'environment' },
-    { kind: 'launcher', areaType: 'activity', companionId: 'activity.unread' },
-  ])
-  const moved = { start: [], end: statusBar.start, hidden: [] }
-  current.setStatus(moved)
-  expect(open().statusBar.value).toEqual(moved)
+  const current = createArrangement(workspace, undefined, memory())
+  current.begin()
+  current.setStatus(emptyStatus)
+  expect(current.canReset(workspace)).toBe(true)
+  current.reset(workspace)
+  expect(current.statusBar.value).toEqual(statusBar)
+  expect(current.canReset(workspace)).toBe(false)
+  current.undo()
+  expect(current.statusBar.value).toEqual(emptyStatus)
 })
 
 it('reveals a collapsed placement in the saved layout', () => {
