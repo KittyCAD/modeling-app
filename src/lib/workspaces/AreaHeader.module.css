@@ -629,7 +629,8 @@
 :root:active-view-transition-type(workspace-switch)::view-transition-old(*),
 :root:active-view-transition-type(workspace-switch)::view-transition-new(*) {
   height: 100%;
-  object-fit: cover;
+  object-fit: none;
+  object-position: top left;
 }
 
 :root:active-view-transition-type(workspace-switch)::view-transition-old(
@@ -647,13 +648,13 @@
 @keyframes areaExit {
   to {
     opacity: 0;
-    transform: scale(0.96);
+    clip-path: inset(0 0 100% 0);
   }
 }
 
 @keyframes areaEnter {
   from {
     opacity: 0;
-    transform: scale(0.96);
+    clip-path: inset(0 0 100% 0);
   }
 }
