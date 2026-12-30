@@ -53,6 +53,7 @@ import {
   getHideOperations,
   onHide,
   onUnhide,
+  staleEditMessage,
   stdLibMap,
 } from '@src/lib/operations'
 import { projectRoute } from '@src/lib/navigation/paths'
@@ -706,7 +707,18 @@ async function prepareFeatureTreeEditCommand({
   selectOperation: () => Promise<void>
   systemDeps: SystemDeps
 }) {
+  const { kclManager } = systemDeps
+  const isCurrent = (graph: typeof kclManager.artifactGraph) =>
+    !kclManager.isExecuting &&
+    kclManager.code === kclManager.lastSuccessfulCode &&
+    kclManager.artifactGraph === graph
+
+  const selectedGraph = kclManager.artifactGraph
   await selectOperation()
+  if (!isCurrent(selectedGraph)) {
+    toast.error(staleEditMessage)
+    return
+  }
 
   let operationToEdit: Operation | undefined = operation
   if (
@@ -736,12 +748,14 @@ async function prepareFeatureTreeEditCommand({
           systemDeps.kclManager.artifactGraph
         )
 
+  const { ast, artifactGraph, code } = kclManager
   return prepareEditCommand({
-    ast: systemDeps.kclManager.ast,
-    artifactGraph: systemDeps.kclManager.artifactGraph,
-    code: systemDeps.kclManager.code,
+    ast,
+    artifactGraph,
+    code,
     commandBarActor,
-    activateEditSource: systemDeps.activateEditSource,
+    activateEditSource: () =>
+      isCurrent(artifactGraph) && (systemDeps.activateEditSource?.() ?? true),
     operation: operationToEdit,
     rustContext: systemDeps.rustContext,
     artifact: artifactForEdit,

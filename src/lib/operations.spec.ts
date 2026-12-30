@@ -658,6 +658,40 @@ copies = patternLinear3d(body, instances = 4, distance = 4cm / 2, axis = Y, useO
     })
   })
 
+  it('uses the current offset even when formatting leaves the call range unchanged', async () => {
+    const { instance, rustContext } = await buildTheWorldAndNoEngineConnection()
+    const original =
+      '@settings(kclVersion = 3.0)\nbase = offsetPlane(XY, offset =  12mm)'
+    const { operations, artifactGraph } = await enginelessExecutor(
+      assertParse(original, instance),
+      rustContext
+    )
+    const operation = getAllOperations(operations).find(
+      (op) => op.type === 'StdLibCall' && op.name === 'offsetPlane'
+    )
+    if (!operation) throw new Error('Missing offset plane')
+    const edit = (code: string) =>
+      enterEditFlow({
+        operation,
+        code,
+        ast: assertParse(code, instance),
+        artifactGraph,
+        rustContext,
+      })
+
+    // The old range still parses successfully as 2mm.
+    await expect(
+      edit(original.replace('  12mm)', ' 12mm )'))
+    ).resolves.toMatchObject({
+      data: { argDefaultValues: { offset: { valueText: '12mm' } } },
+    })
+    await expect(
+      edit(original.replace('offsetPlane', 'offsetPlate'))
+    ).resolves.toMatchObject({
+      message: expect.stringContaining('out of date'),
+    })
+  })
+
   describe('tagged treatment edit flow', () => {
     it.each(['Fillet', 'Chamfer'] as const)(
       'edits a tagged %s with a downstream annotation',

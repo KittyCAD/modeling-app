@@ -46,12 +46,14 @@ import {
   getArtifactOfTypes,
   getCodeRefsByArtifactId,
 } from '@src/lang/std/artifactGraph'
-import { findKwArg, isTopLevelModule } from '@src/lang/util'
+import { isTopLevelModule, topLevelRange } from '@src/lang/util'
 import {
   type ArtifactGraph,
   type CallExpressionKw,
   type OperationsByModule,
   type Program,
+  type Expr,
+  type VariableDeclarator,
   pathToNodeFromRustNodePath,
 } from '@src/lang/wasm'
 import type {
@@ -2011,58 +2013,31 @@ const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
  * to be used in the command bar edit flow.
  */
 const prepareToEditPatternLinear3d: PrepareToEditCallback = async ({
-  ast,
   operation,
   rustContext,
   code,
   artifactGraph,
 }) => {
-  if (
-    !ast ||
-    operation.type !== 'StdLibCall' ||
-    !isTopLevelModule(operation.sourceRange)
-  ) {
-    return { reason: 'Missing linear pattern in the current file' }
+  if (operation.type !== 'StdLibCall') {
+    return { reason: 'Wrong operation type' }
   }
 
-  // A cached operation can predate formatting. Its path still identifies the
-  // call, but each argument can move independently within it.
-  const nodeToEdit = pathToNodeFromRustNodePath(operation.nodePath)
-  const call = getNodeFromPath<CallExpressionKw>(
-    ast,
-    nodeToEdit,
-    await rustContext.wasmInstancePromise
+  const instances = await extractKclArgument(
+    code,
+    operation,
+    'instances',
+    rustContext
   )
-  if (
-    isErr(call) ||
-    call.node.type !== 'CallExpressionKw' ||
-    call.node.callee.name.name !== operation.name
-  ) {
-    return { reason: 'Could not find the linear pattern to edit' }
-  }
-
-  const argumentText = (label: string) => {
-    const arg = findKwArg(label, call.node)
-    if (!arg) {
-      return undefined
-    }
-    return code.slice(toUtf16(arg.start, code), toUtf16(arg.end, code))
-  }
-  const instancesText = argumentText('instances')
-  const distanceText = argumentText('distance')
-  const axis = argumentText('axis')
-  if (!instancesText || !distanceText || !axis) {
-    return { reason: 'Missing required linear pattern argument' }
-  }
-
-  const instances = await stringToKclExpression(instancesText, rustContext)
-  if (err(instances) || 'errors' in instances) {
-    return { reason: "Couldn't retrieve instances argument" }
-  }
-  const distance = await stringToKclExpression(distanceText, rustContext)
-  if (err(distance) || 'errors' in distance) {
-    return { reason: "Couldn't retrieve distance argument" }
-  }
+  if ('error' in instances) return { reason: instances.error }
+  const distance = await extractKclArgument(
+    code,
+    operation,
+    'distance',
+    rustContext
+  )
+  if ('error' in distance) return { reason: distance.error }
+  const axis = extractRequiredStringArgument(code, operation, 'axis')
+  if (typeof axis !== 'string') return { reason: axis.error }
 
   const argDefaultValues: ModelingCommandSchema['Pattern Linear 3D'] = {
     solids: retrieveUnlabeledSelectionsForEdit(operation, artifactGraph),
@@ -2070,7 +2045,7 @@ const prepareToEditPatternLinear3d: PrepareToEditCallback = async ({
     distance,
     axis,
     useOriginal: extractBooleanArgument(operation, 'useOriginal'),
-    nodeToEdit,
+    nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
   return {
     name: 'Pattern Linear 3D',
@@ -3833,6 +3808,69 @@ export interface EnterEditFlowProps {
   rustContext: RustContext
 }
 
+export const staleEditMessage =
+  'This feature is out of date. Render the model and try again.'
+
+// Cached operations keep their node path across formatting, but even an
+// unchanged call range can contain arguments that moved independently.
+function operationForEdit(
+  operation: Operation,
+  ast: Node<Program>,
+  wasm: ModuleType
+): Operation | undefined {
+  const isParameter = operation.type === 'VariableDeclaration'
+  if (!isParameter && operation.type !== 'StdLibCall') {
+    return operation
+  }
+  if (!isTopLevelModule(operation.sourceRange)) return
+
+  const path = pathToNodeFromRustNodePath(operation.nodePath)
+  const result = getNodeFromPath<Expr | VariableDeclarator>(
+    ast,
+    isParameter ? path.slice(0, -1) : path,
+    wasm
+  )
+  if (isErr(result)) return
+  const { node } = result
+  const range = (expr: Expr) => topLevelRange(expr.start, expr.end)
+  if (isParameter) {
+    if (node.type !== 'VariableDeclarator' || node.id.name !== operation.name)
+      return
+    return { ...operation, sourceRange: range(node.init) }
+  }
+
+  if (node.type !== 'CallExpressionKw') return
+  const { path: namespace, name } = node.callee
+  const callee = [...namespace, name].map((part) => part.name).join('::')
+  if (callee !== operation.name) return
+
+  // A bare name can be shorthand for a keyword argument, even in first position.
+  const args =
+    node.unlabeled && !operation.unlabeledArg
+      ? [{ label: null, arg: node.unlabeled }, ...node.arguments]
+      : node.arguments
+  if (args.length !== Object.keys(operation.labeledArgs).length) return
+  const labeledArgs: StdLibCallOp['labeledArgs'] = {}
+  for (const { label, arg } of args) {
+    const key = label?.name ?? (arg.type === 'Name' ? arg.name.name : undefined)
+    if (!key || !operation.labeledArgs[key] || labeledArgs[key]) return
+    labeledArgs[key] = {
+      ...operation.labeledArgs[key],
+      sourceRange: range(arg),
+    }
+  }
+
+  return {
+    ...operation,
+    sourceRange: range(node),
+    labeledArgs,
+    unlabeledArg: operation.unlabeledArg && {
+      ...operation.unlabeledArg,
+      sourceRange: range(node.unlabeled ?? node),
+    },
+  }
+}
+
 export async function enterEditFlow({
   ast,
   operation,
@@ -3841,6 +3879,16 @@ export async function enterEditFlow({
   rustContext,
   artifactGraph,
 }: EnterEditFlowProps): Promise<Error | CommandBarMachineEvent> {
+  if (ast) {
+    const current = operationForEdit(
+      operation,
+      ast,
+      await rustContext.wasmInstancePromise
+    )
+    if (!current) return new Error(staleEditMessage)
+    operation = current
+  }
+
   // Operate on VariableDeclarations differently from StdLibCall's
   if (operation.type === 'VariableDeclaration') {
     const eventPayload = await prepareToEditParameter({
@@ -3871,7 +3919,6 @@ export async function enterEditFlow({
   if (stdLibInfo && stdLibInfo.prepareToEdit) {
     if (typeof stdLibInfo.prepareToEdit === 'function') {
       const eventPayload = await stdLibInfo.prepareToEdit({
-        ast,
         operation,
         code,
         artifact,
