@@ -135,7 +135,7 @@ describe('personal plugin settings', () => {
     ).toEqual([second])
   })
 
-  it('renders a host-owned greeting editor with explicit save and reset', async () => {
+  it('saves a changed greeting on blur and restores the default on reset', async () => {
     const h = await open()
     const id = await install(h)
     render(
@@ -151,7 +151,9 @@ describe('personal plugin settings', () => {
     fireEvent.change(screen.getByLabelText('Greeting'), {
       target: { value: 'Edited in settings' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Save Greeting' }))
+    expect(screen.queryByRole('button', { name: 'Save Greeting' })).toBeNull()
+    expect(h.manager.settings.entries.value[0].settingsValues.value).toEqual({})
+    fireEvent.blur(screen.getByLabelText('Greeting'))
     await vi.waitFor(() =>
       expect(
         h.manager.settings.entries.value[0].settingsValues.value.greeting
@@ -168,13 +170,47 @@ describe('personal plugin settings', () => {
     )
   })
 
+  it('flushes a pending edit once when navigation removes the field without blur', async () => {
+    const h = await open()
+    const id = await install(h)
+    const manager = h.manager.settings
+    const write = vi.spyOn(manager, 'setSetting')
+    const view = render(
+      <PluginSettings
+        entry={manager.entries.value[0]}
+        manager={manager}
+        busy={false}
+      />
+    )
+    const input = screen.getByLabelText('Greeting')
+    fireEvent.change(input, { target: { value: 'First' } })
+    fireEvent.change(input, { target: { value: 'Last' } })
+    view.unmount()
+    await h.manager.settled()
+    expect(write).toHaveBeenCalledTimes(1)
+    expect(write).toHaveBeenCalledWith(id, 'greeting', 'Last')
+    await runCommand(command(h.registry, id))
+    expect(toast).toHaveBeenLastCalledWith('Last')
+  })
+
   it('keeps guest values unchanged when persisting an edit fails', async () => {
     const h = await open()
     const id = await install(h)
+    const manager = h.manager.settings
+    render(
+      <PluginSettings
+        entry={manager.entries.value[0]}
+        manager={manager}
+        busy={false}
+      />
+    )
+    const input = screen.getByLabelText('Greeting')
     h.fixture.failWrites(new Error('Disk full'))
-    expect(
-      await h.manager.settings.setSetting(id, 'greeting', 'Not saved')
-    ).toBeInstanceOf(Error)
+    input.focus()
+    fireEvent.change(input, { target: { value: 'Not saved' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(await screen.findByRole('alert')).toHaveTextContent('Disk full')
+    expect(input).toHaveValue('Not saved')
     await runCommand(command(h.registry, id))
     expect(toast).toHaveBeenLastCalledWith('Hello from a local plugin!')
     expect(h.manager.settings.entries.value[0].settingsValues.value).toEqual({})
@@ -195,7 +231,6 @@ describe('personal plugin settings', () => {
       />
     )
     fireEvent.click(screen.getByLabelText('Enabled flag'))
-    fireEvent.click(screen.getByRole('button', { name: 'Save Enabled flag' }))
     await vi.waitFor(() =>
       expect(
         h.manager.settings.entries.value[0].settingsValues.value.enabled
@@ -203,7 +238,7 @@ describe('personal plugin settings', () => {
     )
     await h.manager.settled()
     fireEvent.change(screen.getByLabelText('Count'), { target: { value: '0' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save Count' }))
+    fireEvent.blur(screen.getByLabelText('Count'))
     await vi.waitFor(() =>
       expect(
         h.manager.settings.entries.value[0].settingsValues.value.count
@@ -211,7 +246,7 @@ describe('personal plugin settings', () => {
     )
     await h.manager.settled()
     fireEvent.change(screen.getByLabelText('Count'), { target: { value: '6' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save Count' }))
+    fireEvent.blur(screen.getByLabelText('Count'))
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Enter a value matching this setting'
     )
