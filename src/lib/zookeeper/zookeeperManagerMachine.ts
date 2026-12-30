@@ -493,9 +493,19 @@ function compactAppliedEdits(
   const compactedEditPositions = new Map(exchange.compactedEditPositions)
   const compactedEditRuns = new Set(exchange.compactedEditRuns)
   const compactedCreations = new Map(exchange.compactedCreations)
+  // Later cumulative diffs still need the last acknowledged output of
+  // their run. Release it once the pending write or its retry succeeds.
+  const pendingByRun = new Map<string, number>()
+  for (let index = 0; index < finalAnswerIndex; index++) {
+    const response = exchange.responses[index]
+    const run = editRunId(response)
+    if (run && !applied.has(response)) pendingByRun.set(run, index)
+  }
   const responses = exchange.responses.filter((response, index) => {
-    if (index < finalAnswerIndex && applied.delete(response)) {
+    if (index < finalAnswerIndex && applied.has(response)) {
       const run = editRunId(response)
+      if (run && (pendingByRun.get(run) ?? -1) > index) return true
+      applied.delete(response)
       if (run) compactedEditRuns.add(run)
       const position = editOrdinal(exchange, response)
       const id = editReceiptId(conversationId, exchange, response, position)
@@ -1229,6 +1239,25 @@ function editOrdinal(exchange: Exchange, response: MlCopilotServerMessage) {
 
 function isAttachmentResponse(response: MlCopilotServerMessage) {
   return 'attachments' in response || 'attachments_error' in response
+}
+
+// Redelivery after a terminal frame must not reopen an edit that is
+// already waiting for verification. Keep repeats within a live turn.
+function repeatedAfterCompletion(
+  messages: LiveMessage[],
+  response: MlCopilotServerMessage
+) {
+  if (!isEdit(response)) return false
+  const end = messages.findLastIndex(
+    (frame) => 'response' in frame && isResponseComplete(frame.response)
+  )
+  return (
+    end > 0 &&
+    messages.some(
+      (frame, i) =>
+        i < end && 'response' in frame && isEqual(frame.response, response)
+    )
+  )
 }
 
 // Socket retries decode fresh objects. Identify a write by its position
@@ -2645,6 +2674,7 @@ export const zookeeperManagerMachine = setup({
             ) {
               // Even a completion can precede the replay page containing its
               // prompt. Keep live frames in order and apply them to the replay.
+              if (repeatedAfterCompletion(liveMessages, response)) return
               liveMessages.push({
                 type: ZookeeperManagerTransitions.ResponseReceive,
                 response,
@@ -3163,8 +3193,32 @@ export const zookeeperManagerMachine = setup({
         const exchanges = context.conversation?.exchanges ?? []
         const last = exchanges.at(-1)
         if (context.waitingForPrompt) {
+          const batch = context.waitingForPrompt
+          if ('response' in frame) {
+            const { response } = frame
+            if (repeatedAfterCompletion(batch, response)) return
+            // Text and activity don't authorize file writes. Show them
+            // while this prompt's edits wait for project verification.
+            const request = last?.request
+            if (
+              context.awaitingResponse &&
+              isMlCopilotUserRequest(request) &&
+              ('delta' in response ||
+                'activity' in response ||
+                'reasoning' in response) &&
+              batch.every((item) =>
+                'request' in item
+                  ? !!request.correlation_id &&
+                    item.request.correlation_id === request.correlation_id
+                  : !isResponseComplete(item.response)
+              )
+            ) {
+              enqueue.raise(frame)
+              return
+            }
+          }
           enqueue.assign({
-            waitingForPrompt: [...context.waitingForPrompt, frame],
+            waitingForPrompt: [...batch, frame],
           })
           return
         }

@@ -27,6 +27,7 @@ import {
   getZookeeperChangedFilePreviousCode,
   getZookeeperEditPatchFromToolOutput,
   isSuccessfulKclEdit,
+  normalizeZookeeperPatchPath,
 } from '@src/lib/zookeeper/zookeeperEditPatch'
 import isEqual from 'react-fast-compare'
 import toast from 'react-hot-toast'
@@ -409,7 +410,7 @@ export class ZookeeperFileRequestProcessor {
         if (creation?.run !== run || !id) continue
         const written = this.editReceipts.get(id)
         for (const file of creation.paths) {
-          const path = fsZds.join(root, file)
+          const path = fsZds.join(root, normalizeZookeeperPatchPath(file))
           if (written && !written.includes(path)) saved.set(path, null)
         }
       }
@@ -431,13 +432,13 @@ export class ZookeeperFileRequestProcessor {
       // A newer version can supersede an unapplied creation. Its full
       // output can still create the file without writing a stale version.
       for (const file of patch.changed_files ?? []) {
-        const path = fsZds.join(root, file.path)
+        const path = fsZds.join(root, normalizeZookeeperPatchPath(file.path))
         if (file.status === 'created' && !saved.has(path)) saved.set(path, null)
       }
       const paths = id && this.editReceipts.get(id)
       if (!paths?.length) continue
       for (const [file, contents] of Object.entries(result.outputs ?? {})) {
-        const path = fsZds.join(root, file)
+        const path = fsZds.join(root, normalizeZookeeperPatchPath(file))
         if (paths.includes(path)) saved.set(path, contents)
       }
     }
@@ -709,7 +710,12 @@ export class ZookeeperFileRequestProcessor {
               for (const path of this.editReceipts.get(id) ?? [])
                 superseded.add(path)
             const keep = (path: string) =>
-              !superseded.has(fsZds.join(requestProjectPath, path))
+              !superseded.has(
+                fsZds.join(
+                  requestProjectPath,
+                  normalizeZookeeperPatchPath(path)
+                )
+              )
             payload.files = payload.files.filter((file) =>
               keep(file.requestedFileName)
             )
@@ -786,7 +792,10 @@ export class ZookeeperFileRequestProcessor {
             const previous = request.recovery.previousWrites(requestProjectPath)
             const changes = new Map(
               payload.zookeeperEditPatch?.changed_files?.map((file) => [
-                fsZds.join(requestProjectPath, file.path),
+                fsZds.join(
+                  requestProjectPath,
+                  normalizeZookeeperPatchPath(file.path)
+                ),
                 file,
               ])
             )

@@ -88,6 +88,16 @@ const recoveryCases = [
   'buffered fresh local prompt with long history delayed completion',
   'buffered fresh local prompt with long history delayed completion echo',
   'buffered fresh local prompt with long history delayed completion split',
+  'buffered fresh local prompt with long history trailing duplicate',
+  'buffered fresh local prompt with long history trailing duplicate echo',
+  'buffered fresh local prompt with long history progress',
+  'buffered fresh local prompt with long history progress echo',
+  'buffered fresh retry cumulative edit',
+  'buffered fresh retry cumulative edit after manual save',
+  'buffered fresh retry cumulative edit after manual restore',
+  'buffered fresh retry nested file',
+  'buffered fresh retry nested file with mixed separators',
+  'buffered fresh retry nested file after manual save',
   'buffered fresh live text in paged history',
   'buffered fresh live text in paged history before setup',
   'buffered fresh live text in paged history cancel',
@@ -677,6 +687,56 @@ async function exerciseEdit(
       const end = { end_of_stream: { whole_response: 'Updated.' } }
       const finishSetup = () =>
         peer.receive({ conversation_id: { conversation_id: conversationId } })
+      if (scenario.includes('fresh retry')) {
+        const nested = scenario.includes('nested file')
+        const restore = scenario.endsWith('manual restore')
+        const manual = scenario.endsWith('manual save')
+        const file = nested ? 'parts/jaw.kcl' : mainFile.name
+        const target = fs.join(path, file)
+        if (nested) {
+          await fs.mkdir(fs.join(path, 'parts'), { recursive: true })
+          await fs.writeFile(target, new TextEncoder().encode(initialCode))
+        }
+        const first = edit(initialCode, savedCode, file)
+        const second = edit(initialCode, typed, file)
+        if (nested) {
+          for (const change of [first, second]) {
+            const result = change.tool_output.result
+            result.zookeeper_edit_patch.changed_files[0].path = 'parts\\jaw.kcl'
+            if (!scenario.endsWith('mixed separators')) {
+              result.outputs = { ['parts\\jaw.kcl']: result.outputs[file] }
+            }
+          }
+        }
+        finishSetup()
+        await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        peer.receive(request)
+        finishWrites.resolve(undefined)
+        peer.receive(first)
+        await controller.waitForProjectEdits()
+        expect(await readTextFile(operations, target)).toBe(savedCode)
+        const fail = vi
+          .spyOn(projectOperations, 'applyEdits')
+          .mockRejectedValueOnce(new Error('Could not save this edit'))
+        peer.receive(second)
+        await controller.waitForProjectEdits()
+        expect(fail).toHaveBeenCalledOnce()
+        peer.receive(end)
+        const version = restore
+          ? initialCode
+          : manual
+            ? 'width = 13\n'
+            : savedCode
+        if (restore || manual)
+          await fs.writeFile(target, new TextEncoder().encode(version))
+        peer.receive(second)
+        await controller.waitForProjectEdits()
+        expect(await readTextFile(operations, target)).toBe(
+          manual || restore ? version : typed
+        )
+        expect(controller.hasPendingWork.peek()).toBe(false)
+        return
+      }
       if (scenario.includes('recovered baseline')) {
         finishSetup()
         await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
@@ -892,6 +952,11 @@ async function exerciseEdit(
         expect(writes).toBe(0)
         if (long) {
           if (cancel) controller.cancel()
+          const duplicate = scenario.includes('trailing duplicate')
+          if (duplicate) {
+            peer.receive(end)
+            peer.receive(secondEdit)
+          }
           peer.receive({
             replay_page: {
               conversation_id: conversationId,
@@ -906,7 +971,24 @@ async function exerciseEdit(
             controller.actor.getSnapshot().context.replayPageRequestId
           ).toBeUndefined()
           expect(writes).toBe(0)
-          if (!replayed) peer.receive(end)
+          if (scenario.includes('progress')) {
+            const activity = {
+              activity: { kind: 'commentary', text: 'Almost done.' },
+            }
+            peer.receive({ delta: { delta: 'Checking dimensions.' } })
+            peer.receive(activity)
+            const { conversation, awaitingResponse } =
+              controller.actor.getSnapshot().context
+            expect(awaitingResponse).toBe(true)
+            expect(conversation?.exchanges.at(-1)?.deltasAggregated).toBe(
+              'Checking dimensions.'
+            )
+            expect(conversation?.exchanges.at(-1)?.responses).toContainEqual(
+              activity
+            )
+            expect(writes).toBe(0)
+          }
+          if (!replayed && !duplicate) peer.receive(end)
         } else if (scenario.endsWith('timeout'))
           controller.actor.send({
             type: ZookeeperManagerTransitions.ReplayPageTimeout,
