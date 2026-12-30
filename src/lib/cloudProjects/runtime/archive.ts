@@ -9,6 +9,7 @@ import type {
   Revision,
 } from '@src/lib/cloudProjects/runtime/types'
 import {
+  PROJECT_ARTIFACTS_DIRECTORY,
   PROJECT_ENTRYPOINT,
   PROJECT_SETTINGS_FILE_NAME,
 } from '@src/lib/constants'
@@ -77,6 +78,13 @@ export function prepareProjectFilesForCloudUpload(
     body,
     files: normalizedFiles,
   }
+}
+
+export function withoutProjectArtifacts(files: readonly ProjectArchiveFile[]) {
+  return files.filter(
+    ({ relativePath }) =>
+      !relativePath.startsWith(`${PROJECT_ARTIFACTS_DIRECTORY}/`)
+  )
 }
 
 export function normalizeProjectArchiveFiles(files: ProjectArchiveFile[]) {

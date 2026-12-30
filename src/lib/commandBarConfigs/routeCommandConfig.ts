@@ -1,5 +1,5 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
-import { reportRejection } from '@src/lib/trap'
 import { openTelemetry } from '@src/lib/navigation/selection'
 import { openSettings } from '@src/lib/settings/navigation'
 
@@ -18,9 +18,7 @@ export function createRouteCommands(
     groupId: 'routes',
     icon: 'settings',
     needsReview: false,
-    onSubmit: (_data) => {
-      void Promise.resolve(openTelemetry(router)).catch(reportRejection)
-    },
+    operation: deferOperation(() => openTelemetry(router)),
   }
 
   const RouteHomeCommand: Command = {
@@ -31,9 +29,7 @@ export function createRouteCommands(
     groupId: 'routes',
     icon: 'settings',
     needsReview: false,
-    onSubmit: (_data) => {
-      void Promise.resolve(router.navigate(PATHS.HOME)).catch(reportRejection)
-    },
+    operation: deferOperation(() => router.navigate(PATHS.HOME)),
   }
 
   const RouteSettingsCommand: Command = {
@@ -44,9 +40,7 @@ export function createRouteCommands(
     groupId: 'routes',
     icon: 'settings',
     needsReview: false,
-    onSubmit: (_data) => {
-      void Promise.resolve(openSettings(router)).catch(reportRejection)
-    },
+    operation: deferOperation(() => openSettings(router)),
   }
 
   return {
