@@ -98,13 +98,18 @@ import type {
 import type { CommandSystemService } from '@src/registry/contracts/commands'
 import { MODE_MODELING_COMMAND_SCOPE } from '@src/registry/contracts/commands'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type { KeymapScope, KeymapTree } from '@src/registry/contracts/keymap'
+import type {
+  KeymapScope,
+  KeymapTree,
+  ReadClickBindings,
+} from '@src/registry/contracts/keymap'
 import { createAppCommands } from '@src/registry/extensions/commands/appCommands'
 import { createToolbarCommands } from '@src/registry/extensions/commands/toolbarCommands'
 
 interface Dependencies {
   commands: CommandSystemService
   contextualCommands: ContextualCommandsService
+  selectionKeymap?: ReadClickBindings
   keymapTree: ReadonlySignal<KeymapTree>
   keymapScopes: ReadonlySignal<readonly KeymapScope[]>
   fileOperations: FileOperationsRegistryService
@@ -461,6 +466,7 @@ export async function openMachineModelingOwner(
           rustContext: rust,
           fileOperations: deps.fileOperations,
         },
+        selectionKeymap: deps.selectionKeymap,
         sketchTools: context.sketchTools,
         isSceneCurrent: () => context.scene.peek() === scene,
         rebuildAfterSketch: rebuild,
@@ -528,6 +534,9 @@ export async function openMachineModelingOwner(
       scene,
       model: fields,
       actor,
+      rustContext: rust,
+      wasmInstance: wasm,
+      selectionKeymap: deps.selectionKeymap,
       dialogOpen: computed(() => !!activeDialog.value),
       readOnly: context.editor.readOnly,
       preview,
@@ -659,7 +668,8 @@ export async function openMachineModelingOwner(
       ...createAppCommands(
         () => appTarget,
         undefined,
-        picking.sketch.selectAll
+        picking.sketch.selectAll,
+        scene.presentation === 'local' ? picking.modeling.selectAll : undefined
       ),
     ])
     const {

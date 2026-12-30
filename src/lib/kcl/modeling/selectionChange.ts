@@ -1,8 +1,10 @@
+import type { SelectionClickIntent } from '@src/lib/selectionClickBindings'
 import type { EditorSelection, TransactionSpec } from '@codemirror/state'
 import { selectionV2Equals } from '@src/lang/queryAst'
 import type { ArtifactGraph } from '@src/lang/wasm'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import {
+  isDefaultPlaneSelection,
   isEnginePrimitiveSelection,
   isEngineRegionSelection,
   planSelectionBatch,
@@ -36,10 +38,12 @@ export function changeSelection({
   engineCommandManager,
   selectionEditor,
   setSelections,
+  click,
 }: {
   engineCommandManager: ConnectionManager
   selectionEditor: SelectionEditor
   selectionRanges: Selections
+  click?: SelectionClickIntent
   setSelections: SetSelections
 }): Selections {
   // Code already resolved the selection. Only viewport picks need to
@@ -50,7 +54,8 @@ export function changeSelection({
   const selections = nextSelection(
     selectionRanges,
     setSelections,
-    selectionEditor.isShiftDown
+    selectionEditor.isShiftDown,
+    click
   )
   if (setSelections.selectionType === 'axisSelection') {
     return selections
@@ -109,18 +114,22 @@ function nextSelection(
     SetSelections,
     { selectionType: 'mirrorCodeMirrorSelections' }
   >,
-  shift: boolean
+  shift: boolean,
+  click?: SelectionClickIntent
 ): Selections {
+  const additive = click?.additive ?? shift
   switch (request.selectionType) {
     case 'completeSelection':
       return request.selection
     case 'singleCodeCursor': {
       const pick = request.selection
-      // Missing the target while holding Shift should keep earlier picks.
+      // A plain click toggles hits but still clears the selection on a miss.
       if (!pick?.entityRef && !pick?.codeRef) {
-        return shift ? current : { graphSelections: [], otherSelections: [] }
+        return (click?.clearOnMiss ?? !additive)
+          ? { graphSelections: [], otherSelections: [] }
+          : current
       }
-      if (!shift) {
+      if (!additive) {
         return { graphSelections: [pick], otherSelections: [] }
       }
       return {
@@ -131,15 +140,23 @@ function nextSelection(
       }
     }
     case 'axisSelection':
-    case 'defaultPlaneSelection':
+    case 'defaultPlaneSelection': {
+      const pick = request.selection
       return {
-        graphSelections: shift ? current.graphSelections : [],
-        otherSelections: [request.selection],
+        graphSelections: additive ? current.graphSelections : [],
+        otherSelections: click?.additive
+          ? toggle(current.otherSelections, pick, (item) =>
+              typeof pick === 'string'
+                ? item === pick
+                : isDefaultPlaneSelection(item) && item.id === pick.id
+            )
+          : [pick],
       }
+    }
     case 'enginePrimitiveSelection':
     case 'engineRegionSelection': {
       const pick = request.selection
-      if (!shift) {
+      if (!additive) {
         return { graphSelections: [], otherSelections: [pick] }
       }
       return {

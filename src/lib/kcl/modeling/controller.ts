@@ -1,3 +1,4 @@
+import type { SelectionClickIntent } from '@src/lib/selectionClickBindings'
 import { serializeTransitions } from '@src/lib/kcl/serializeTransitions'
 import {
   batch,
@@ -94,7 +95,11 @@ export interface ControllerActions {
     centerOnSelection(): void
   }
   hasGeometry(): boolean
-  select(current: Selections, change: SetSelections): Selections
+  select(
+    current: Selections,
+    change: SetSelections,
+    click?: SelectionClickIntent
+  ): Selections
   sketchTarget(selection: Selections): 'existing' | 'legacy' | 'new'
   beginSketch(
     selection: Selections,
@@ -371,9 +376,9 @@ export function createModelingController(
     geometryChanged,
     perform,
     centerOnSelection: () => change(() => controls.centerOnSelection()),
-    select: (data: SetSelections) =>
+    select: (data: SetSelections, click?: SelectionClickIntent) =>
       change(() => {
-        selection.value = services.select(selection.peek(), data)
+        selection.value = services.select(selection.peek(), data, click)
       }),
     stop,
     until,

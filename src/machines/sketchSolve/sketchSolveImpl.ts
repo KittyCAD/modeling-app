@@ -1,3 +1,4 @@
+import type { ReadClickBindings } from '@src/registry/contracts/keymap'
 import type { SketchCatalog, SketchTool } from '@src/lib/kcl/sketch/workflow'
 import type {
   ApiObject,
@@ -186,6 +187,7 @@ export type UpdateSketchOutcomeEvent = {
 }
 
 export type SketchSolveContext = {
+  selectionKeymap?: ReadClickBindings
   sketchTools?: SketchCatalog
   sketchSolveToolName: EquipTool | null
   activeTool?: ActiveSketchTool

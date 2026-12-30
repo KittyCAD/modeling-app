@@ -1,3 +1,4 @@
+import type { SelectionClickIntent } from '@src/lib/selectionClickBindings'
 import { EditorSelection } from '@codemirror/state'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import {
@@ -50,11 +51,13 @@ function setup() {
   })
   function pick(
     setSelections: SetSelections,
-    selectionRanges: Selections = { graphSelections: [], otherSelections: [] }
+    selectionRanges: Selections = { graphSelections: [], otherSelections: [] },
+    click?: SelectionClickIntent
   ) {
     return changeSelection({
       setSelections,
       selectionRanges,
+      click,
       selectionEditor: editor,
       engineCommandManager,
     })
@@ -162,4 +165,36 @@ it('keeps an axis pick and a mirrored editor selection local', () => {
   ).toEqual({ graphSelections: [], otherSelections: ['x-axis'] })
   expect(plan).not.toHaveBeenCalled()
   expect(source.dispatch).not.toHaveBeenCalled()
+})
+
+it('lets a click binding replace a selection even when Shift is held', () => {
+  const { pick, editor } = setup()
+  editor.isShiftDown = true
+  expect(
+    pick(primitive, complete.selection, { additive: false, clearOnMiss: true })
+  ).toEqual({
+    graphSelections: [],
+    otherSelections: [primitive.selection],
+  })
+})
+
+it('toggles a plane independently of other selections and clears on a plain miss', () => {
+  const { pick } = setup()
+  const click = { additive: true, clearOnMiss: true }
+  const current = {
+    graphSelections: [code.selection],
+    otherSelections: [primitive.selection],
+  }
+  const added = pick(plane, current, click)
+  expect(added.otherSelections).toEqual([primitive.selection, plane.selection])
+  expect(pick(plane, added, click)).toEqual(current)
+  const miss = {
+    selectionType: 'singleCodeCursor',
+    selection: {},
+  } satisfies SetSelections
+  expect(pick(miss, current, click)).toEqual({
+    graphSelections: [],
+    otherSelections: [],
+  })
+  expect(pick(miss, current, { ...click, clearOnMiss: false })).toEqual(current)
 })

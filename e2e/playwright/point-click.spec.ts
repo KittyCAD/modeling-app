@@ -292,7 +292,7 @@ openSketch = sketch(on = XY) {
     })
   })
 
-  test(`Shift-click to select and deselect faces`, async ({
+  test(`Click to select and deselect faces`, async ({
     editor,
     toolbar,
     page,
@@ -325,25 +325,21 @@ sketch001 = extrude(region001, length = -12)`
 
     // Click helpers
 
-    await test.step('Select the face (Shift-click)', async () => {
-      await page.keyboard.down('Shift')
+    await test.step('Select the face', async () => {
       const [clickOnFace] = await scene.makeSelectionHelpers({
         kind: 'face',
         index: 1,
       })
       await clickOnFace()
       await expect(toolbar.selectionStatus).toContainText('1 face')
-      await page.keyboard.up('Shift')
     })
-    await test.step('Deselect the face (Shift-click)', async () => {
-      await page.keyboard.down('Shift')
+    await test.step('Deselect the face', async () => {
       const [clickOnFace] = await scene.makeSelectionHelpers({
         kind: 'face',
         index: 1,
       })
       await clickOnFace()
       await expect(toolbar.selectionStatus).not.toContainText('1 face')
-      await page.keyboard.up('Shift')
     })
   })
 

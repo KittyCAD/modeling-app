@@ -1,3 +1,4 @@
+import type { SelectionClickIntent } from '@src/lib/selectionClickBindings'
 import type {
   SetSelections,
   PlaneVisibilityMap,
@@ -10,7 +11,7 @@ import type { ModelingSession } from '@src/lib/kcl/modeling/sessionController'
 export type SceneInput =
   | { type: 'Center camera on selection' }
   | { type: 'toggle non-visual constraints' }
-  | { type: 'Set selection'; data: SetSelections }
+  | { type: 'Set selection'; data: SetSelections; click?: SelectionClickIntent }
   | { type: 'Enter sketch'; data?: SketchOptions }
   | { type: 'Select sketch solve plane'; data: string }
   | { type: 'Edit sketch solve'; data: { artifactId: string } }

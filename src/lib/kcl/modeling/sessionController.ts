@@ -62,6 +62,7 @@ export interface ModelingServices {
   openSketch(
     input: Pick<
       SketchSolveInput,
+      | 'selectionKeymap'
       | 'sketchTools'
       | 'initialSketchSolvePlane'
       | 'sketchId'
@@ -106,12 +107,13 @@ export function createModelingSession(
     {
       controls: services.controls,
       hasGeometry: () => model.artifactGraph.size > 0,
-      select: (selectionRanges, setSelections) =>
+      select: (selectionRanges, setSelections, click) =>
         changeSelection({
           selectionRanges,
           engineCommandManager: input.engineCommandManager,
           selectionEditor: input.selectionEditor,
           setSelections,
+          click,
         }),
       sketchTarget(selection) {
         if (isSketchBlockSelected(selection, model.artifactGraph))
@@ -143,6 +145,8 @@ export function createModelingSession(
       openSketch: (result, finished) =>
         services.openSketch(
           {
+            selectionKeymap: input.selectionKeymap,
+
             sketchTools: input.sketchTools,
             initialSketchSolvePlane: result.plane,
             sketchId: result.sketchSolveId,

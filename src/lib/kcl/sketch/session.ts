@@ -1,3 +1,4 @@
+import type { ReadClickBindings } from '@src/registry/contracts/keymap'
 import { hoveredConstraintBadge } from '@src/machines/sketchSolve/constraints/invisibleConstraintSpriteUtils'
 import { serializeTransitions } from '@src/lib/kcl/serializeTransitions'
 import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
@@ -68,6 +69,7 @@ export type SketchSolveInput = Pick<
   'sceneInfra' | 'sceneEntitiesManager'
 > &
   Pick<InteractionInputs, 'rustContext'> & {
+    selectionKeymap?: ReadClickBindings
     sketchTools?: SketchCatalog
     document: SketchDocument
     initialSketchSolvePlane?:
@@ -130,6 +132,7 @@ function initialContext(input: SketchSolveInput): SketchSolveContext {
     duringAreaSelectIds: [],
     hoveredId: null,
     constraintHoverPopups: [],
+    selectionKeymap: input.selectionKeymap,
     sketchTools: input.sketchTools,
     initialPlane: input?.initialSketchSolvePlane ?? undefined,
     sketchExecOutcome: {

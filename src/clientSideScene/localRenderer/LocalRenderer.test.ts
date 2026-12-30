@@ -148,6 +148,7 @@ function fakeGpu() {
     sketchLineRenderer: lines(),
     planeRenderer: new PlaneRenderer(Themes.Light),
     integerIdPicker: {
+      pickMany: vi.fn<() => Promise<Mesh[]>>(),
       pick: vi.fn<() => Promise<{ target: Mesh | null; stale: boolean }>>(),
       invalidate: vi.fn(),
       setTargets: vi.fn(),
@@ -921,6 +922,17 @@ describe('local GLB loading', () => {
         type: 'solid3d',
         solid3d_id: 'body',
       })
+      f.picker.pickMany.mockResolvedValue([f.face, f.face])
+      const controller = new AbortController()
+      expect(
+        await f.renderer.pickMany({ kind: 'all' }, controller.signal)
+      ).toEqual([{ type: 'solid3d', solid3d_id: 'body' }])
+      expect(
+        f.manager.engineCommandManager.sendSceneCommand
+      ).toHaveBeenCalledTimes(1)
+      const stale = f.renderer.pickMany({ kind: 'all' }, controller.signal)
+      f.manager.selectionFilter.value = ['edge']
+      expect(await stale).toBeUndefined()
       f.renderer.dispose()
     }
   )
@@ -1029,7 +1041,16 @@ describe('local GLB loading', () => {
       const pick = Promise.withResolvers<{ target: Mesh; stale: boolean }>()
       f.picker.pick.mockReturnValueOnce(pick.promise)
       const pending = f.pick(true)
+      const hits = Promise.withResolvers<Mesh[]>()
+      f.picker.pickMany.mockReturnValueOnce(hits.promise)
+      const pendingBox = f.renderer.pickMany(
+        { kind: 'all' },
+        new AbortController().signal
+      )
+      expect(f.picker.pickMany).toHaveBeenCalledOnce()
       await f.renderer.setViewVisibility(hidden)
+      hits.resolve([face])
+      expect(await pendingBox).toBeUndefined()
       pick.resolve({ target: face, stale: false })
       expect(await pending).toEqual({})
       expect(
