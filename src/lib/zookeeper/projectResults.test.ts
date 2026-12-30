@@ -574,6 +574,8 @@ it.for([
   'before',
   'between',
   'token refresh between chunks',
+  'token refresh during write',
+  'token refresh during verification',
   'token refresh offline',
   'account change between chunks',
   'sign out between chunks',
@@ -596,6 +598,7 @@ it.for([
       projects,
       accountId,
       rotateToken,
+      files,
     } = await setup(ctx)
     vi.stubGlobal('fetch', async () =>
       Response.json({ permission: 'ask', version: 0 })
@@ -708,6 +711,7 @@ it.for([
     const started =
       when === 'between' ||
       when.endsWith('between chunks') ||
+      when.startsWith('token refresh during') ||
       when === 'token refresh offline' ||
       when === 'disconnect during preparation' ||
       when === 'cancel during preparation'
@@ -719,6 +723,32 @@ it.for([
         type: ZookeeperManagerTransitions.AuthTokenChanged,
         apiToken: when === 'sign out between chunks' ? '' : 'another',
       })
+    }
+    if (when.startsWith('token refresh during')) {
+      const create = files.createFile
+      const read = files.readFile
+      const write = vi
+        .spyOn(files, 'createFile')
+        .mockImplementationOnce(async (...args) => {
+          const result = await create(...args)
+          if (when === 'token refresh during write') refreshToken()
+          return result
+        })
+      const verify = vi
+        .spyOn(files, 'readFile')
+        .mockImplementationOnce(async (...args) => {
+          const result = await read(...args)
+          if (when === 'token refresh during verification') refreshToken()
+          return result
+        })
+      await command({ ...file, data: btoa('b'), offset: 1 })
+      expect(write).toHaveBeenCalledOnce()
+      expect(verify).toHaveBeenCalledOnce()
+      expect(await readFile(join(root, run, file.path), 'utf8')).toBe('ab')
+      await command(chunk('summary.json', '{}'))
+      await command(chunk('report.md', '# Flow'))
+      expect(transport.savingResults?.peek()).toBe(false)
+      return
     }
     if (when.endsWith('between chunks')) {
       refreshToken()

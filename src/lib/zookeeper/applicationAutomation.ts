@@ -215,7 +215,12 @@ export function connectApplication(
       origin = inputs.tabId()
     },
     isCurrent: current,
-    sameAccount: () => !!accountId && accountId === deps.accountId.peek(),
+    // Only the result receiver retains its in-flight request across a
+    // same-account refresh. Other commands still require the original token.
+    canRefreshToken: (request) =>
+      !!accountId &&
+      accountId === deps.accountId.peek() &&
+      (!request || request.command_id === saveResultsCommand.id),
     record(action) {
       turn.peek()?.record(action)
     },

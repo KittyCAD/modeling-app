@@ -32,7 +32,7 @@ export type ApplicationAction = {
 
 export interface ApplicationAutomation {
   conversation(): string
-  sameAccount?(): boolean
+  canRefreshToken?(request?: ClientRequest): boolean
   proactive(): boolean
   isCurrent(): boolean
   acceptTab(): void
@@ -93,7 +93,7 @@ export function createClientCommands(
   let advertisedToken: string | undefined
   return {
     refreshToken() {
-      if (!automation?.sameAccount?.()) return false
+      if (!automation?.canRefreshToken?.()) return false
       const token = getApiToken()
       if (!token.trim()) return false
       advertisedToken = token
@@ -150,15 +150,23 @@ export function createClientCommands(
           return new ClientCommandError('The command catalog changed.')
         if (advertisedToken !== undefined && advertisedToken !== token)
           return new ClientCommandError('The account changed. Reconnect.')
+        const tokenIsCurrent = () => {
+          const current = getApiToken()
+          return (
+            token === current ||
+            (advertisedToken === current &&
+              !!automation?.canRefreshToken?.(request))
+          )
+        }
         const result = automation?.execute
           ? await automation.execute(
               request,
               () => execute(request),
-              () => connected() && token === getApiToken(),
+              () => connected() && tokenIsCurrent(),
               requestId
             )
           : await execute(request)
-        if (token !== getApiToken())
+        if (!tokenIsCurrent())
           return new ClientCommandError('The account changed. Search again.')
         return result
       }
