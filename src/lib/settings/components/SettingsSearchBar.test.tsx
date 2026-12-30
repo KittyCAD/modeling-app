@@ -215,6 +215,31 @@ it('links a registered plugin search result to its actual toggle row', async () 
 })
 
 it.each([
+  ['App version', 'user', 'about'],
+  ['Reset Layout', 'user', 'resets'],
+  ['Reset Project-Level Settings', 'project', 'resets'],
+])('opens the page for %s', async (query, level, id) => {
+  registry = new Registry()
+  router = testNavigation([
+    {
+      path: '*',
+      element: (
+        <SettingsNavigation>
+          <SettingsSearchBar hasOpenProject={level === 'project'} />
+        </SettingsNavigation>
+      ),
+    },
+  ])
+  render(<TestView router={router} />)
+  const user = userEvent.setup()
+  await user.type(screen.getByRole('combobox'), query)
+  await user.keyboard('{Enter}')
+  expect(router.entry.search).toBe('?settings=' + level)
+  expect(router.entry.hash).toBe('#settings-' + id)
+  expect(send).not.toHaveBeenCalled()
+})
+
+it.each([
   ['System prompt', 'zookeeperInstructions'],
   ['Allow proactive Workspace changes', 'zookeeperWorkspaces'],
 ])('only offers %s when the editor has an account', async (title, id) => {
