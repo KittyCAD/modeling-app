@@ -140,10 +140,7 @@ export const AllKeybindingsFields = forwardRef(
                 type="button"
                 className="px-2 py-1 text-sm flex gap-1 pl-0.5 pr-2"
                 onClick={() => {
-                  if (list.current) {
-                    list.current.scrollTop = 0
-                    list.current.scrollLeft = 0
-                  }
+                  list.current?.scrollTo(0, 0)
                   setIsAdding(true)
                 }}
               >
