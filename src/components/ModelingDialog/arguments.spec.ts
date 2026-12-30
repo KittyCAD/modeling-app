@@ -46,6 +46,11 @@ describe('modeling dialog arguments', () => {
   })
 
   it.each([
+    [
+      'Extrude',
+      { length: undefined, to: faceSelection('capEnd001') },
+      { length: '5' },
+    ],
     ['Translate', { x: undefined, z: '5' }, { x: '5' }],
     [
       'Rotate',
@@ -57,7 +62,7 @@ describe('modeling dialog arguments', () => {
     async (name, edited, defaults) => {
       const config = modelingMachineCommandConfig[name]
       if (!config || isArray(config))
-        throw new Error('Expected a transform command')
+        throw new Error('Expected a modeling command')
       const initialize = (argumentsToSubmit: Record<string, unknown>) =>
         initializeArguments({
           ...world.commandBarActor.getSnapshot().context,

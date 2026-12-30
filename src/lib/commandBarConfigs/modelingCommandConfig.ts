@@ -753,7 +753,11 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
             hidden: isEditingNodeSelection,
           },
           length: {
-            defaultValue: KCL_DEFAULT_LENGTH,
+            defaultValue: (context) =>
+              isEditingNode(context) &&
+              isSelections(context.argumentsToSubmit.to)
+                ? undefined
+                : KCL_DEFAULT_LENGTH,
             prepopulate: true,
           },
           to: {
