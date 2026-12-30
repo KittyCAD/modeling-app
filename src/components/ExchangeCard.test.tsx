@@ -541,6 +541,31 @@ describe('ExchangeCard replay attachments', () => {
     )
   })
 
+  test('keeps the context-loss warning after structured activity arrives', () => {
+    const warning =
+      'OpenAI compaction failed. Trying a summary of recent history; some older context may be lost.'
+    render(
+      <ExchangeCard
+        {...exchangeProps}
+        responses={[
+          { reasoning: { type: 'text', content: warning } },
+          {
+            activity: {
+              kind: 'commentary',
+              text: 'Summarizing recent history.',
+            },
+          },
+        ]}
+      />
+    )
+
+    expect(screen.getByTestId('zookeeper-activity-card')).toHaveTextContent(
+      warning
+    )
+    fireEvent.click(screen.getByRole('button', { name: /View activity/ }))
+    expect(screen.getByRole('note')).toHaveTextContent(warning)
+  })
+
   test('shows commentary after a tool starts in the same card', () => {
     render(
       <ExchangeCard

@@ -115,7 +115,7 @@ export function Divider({
           },
           clear: () => {
             track()
-            panel.setLayout(initial)
+            if (group.current === panel) panel.setLayout(initial)
           },
           commit,
         })
