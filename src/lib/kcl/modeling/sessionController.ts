@@ -26,8 +26,8 @@ import type {
   Selections,
 } from '@src/machines/modelingSharedTypes'
 import { isSketchBlockSelected } from '@src/machines/sketchSolve/sketchSolveImpl'
-import { createInteractionSession } from '@src/lib/kcl/modeling/interactionSession'
-import type { SessionActions } from '@src/lib/kcl/modeling/interactionSession'
+import { createModelingController } from '@src/lib/kcl/modeling/controller'
+import type { ControllerActions } from '@src/lib/kcl/modeling/controller'
 import { reportRejection } from '@src/lib/trap'
 import {
   exportModel,
@@ -52,7 +52,7 @@ export type ModelingSessionInput = ModelingMachineInput & {
 }
 
 export interface ModelingServices {
-  controls: SessionActions['controls']
+  controls: ControllerActions['controls']
   exportModel(
     request: ReturnType<typeof exportRequest>,
     signal: AbortSignal
@@ -102,7 +102,7 @@ export function createModelingSession(
   }
 
   const { geometry: model, rustContext, wasmInstance } = input
-  const interaction = createInteractionSession(
+  const interaction = createModelingController(
     {
       controls: services.controls,
       hasGeometry: () => model.artifactGraph.size > 0,

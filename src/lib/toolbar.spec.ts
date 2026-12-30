@@ -3,7 +3,7 @@ import { deferOperation } from '@src/lib/commands/operation'
 import {
   interactionKind,
   isSketchTransition,
-} from '@src/lib/kcl/modeling/interactionSession'
+} from '@src/lib/kcl/modeling/controller'
 import { toolbarActions, toolbarMode } from '@src/lib/kcl/machine/toolbar'
 import { defaultNodePath, type Artifact } from '@src/lang/wasm'
 import type { Selections } from '@src/machines/modelingSharedTypes'

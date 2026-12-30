@@ -112,7 +112,7 @@ its undo history. [ADR 0003](../../dev-docs/adr/0003-modeling-edits-and-interact
 explains why a tool must check its proposed edit against the document and
 the model it used.
 
-Each [Modeling session](modeling/interactionSession.ts) owns one Area's
+Each [Modeling controller](modeling/controller.ts) owns one Area's
 selection and decides when the view can start another operation. The
 [view’s commands](modeling/sessionController.ts) use the selection at the
 time of submission. Closing a view waits for that work to settle before
@@ -166,7 +166,7 @@ program. The viewport and Editor stay open. If the view closes or another
 edit takes precedence, the runtime discards the late result.
 
 When the Area closes, the host stops accepting input and waits for the
-[session](modeling/interactionSession.ts) to finish pending work before
+[controller](modeling/controller.ts) to finish pending work before
 releasing the model. The Editor keeps the text history, so undo and redo
 still work after the sketch closes.
 

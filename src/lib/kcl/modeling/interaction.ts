@@ -2,7 +2,7 @@ import type {
   SetSelections,
   PlaneVisibilityMap,
 } from '@src/machines/modelingSharedTypes'
-import type { SketchOptions } from '@src/lib/kcl/modeling/interactionSession'
+import type { SketchOptions } from '@src/lib/kcl/modeling/controller'
 import type { ModelingSession } from '@src/lib/kcl/modeling/sessionController'
 
 // Only pointer input crosses the scene's picking guard. Dialogs and previews
