@@ -12,7 +12,6 @@ import {
   topics,
   type Page,
 } from '@src/lib/docs/catalog'
-import { DocsResult } from '@src/lib/docs/DocsResult'
 import styles from './Docs.module.css'
 
 import { navigate, pageSize, type View } from '@src/lib/docs/navigation'
@@ -237,11 +236,21 @@ export default function Docs({
                   <ul className={styles.list}>
                     {hits.slice(0, limit).map((hit) => (
                       <li key={hit.path}>
-                        <DocsResult
-                          hit={hit}
-                          showTopic={!topic}
+                        <button
+                          type="button"
+                          className={`${styles.row} ${styles.result}`}
+                          aria-label={hit.title}
+                          title={hit.excerpt}
                           onClick={() => show(hit.path)}
-                        />
+                        >
+                          <span className="font-medium">{hit.title}</span>
+                          {!topic && (
+                            <span className="text-2 text-xs">{hit.topic}</span>
+                          )}
+                          <span className="line-clamp-2 text-2 text-xs leading-relaxed">
+                            {hit.excerpt}
+                          </span>
+                        </button>
                       </li>
                     ))}
                     {hits.length > limit && (
