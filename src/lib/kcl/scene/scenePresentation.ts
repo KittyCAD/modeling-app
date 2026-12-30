@@ -1,7 +1,10 @@
 import { DEFAULT_DEFAULT_LENGTH_UNIT } from '@src/lib/constants'
 import type { SceneSelectionController } from '@src/lib/kcl/scene/selection'
 import { computed, effect, signal, untracked } from '@preact/signals-core'
-import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
+import type {
+  LocalRendererHost,
+  LocalViewRenderer,
+} from '@src/clientSideScene/localRenderer/host'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import {
   createCameraInputApplier,
@@ -88,6 +91,7 @@ function createLocalPresentation({
   return {
     localHost: {
       framingCamera: signal(false),
+      viewRenderer: signal<LocalViewRenderer>(),
       claimInitialCameraFrame: () => {
         const pending = initialCameraFramePending
         initialCameraFramePending = false
@@ -104,6 +108,8 @@ function createLocalPresentation({
       settingsActor: settings.actor,
       artifacts: () => model.state.peek().artifactGraph,
       defaultView: () => model.state.peek().namedViews?.batch.defaultView ?? {},
+      hasNamedViews: () =>
+        !!model.state.peek().namedViews?.batch.namedViews.length,
       defaultPlanes: () => model.state.peek().defaultPlanes,
       hasErrors: () => model.failed.peek(),
       exportModel: model.exportModel,

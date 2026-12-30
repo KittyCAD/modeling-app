@@ -54,8 +54,8 @@ type KITTYCAD_GLTF_SOLID = {
   mesh: number
   extras: {
     KITTYCAD: {
-      uuid?: string
       material: number
+      uuid?: string
     }
   }
 }
