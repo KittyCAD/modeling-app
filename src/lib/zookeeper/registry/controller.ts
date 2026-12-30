@@ -429,7 +429,7 @@ class SessionController implements ZookeeperSessionController {
 
   private apiToken: string
   private active = true
-  private readonly projectId: string | undefined
+  private projectId: string | undefined
   private projectReference: Project
   private actorSubscription: Subscription | undefined
   private clearSubscription: Subscription | undefined
@@ -2351,7 +2351,6 @@ class SessionController implements ZookeeperSessionController {
   }
 
   private loadConversationId(requested?: string) {
-    const projectId = this.projectId
     this.lookupLoaded = false
     const initial =
       requested ??
@@ -2383,12 +2382,20 @@ class SessionController implements ZookeeperSessionController {
       this.tryConnectWhenIdle(this.actor.getSnapshot())
     }
 
-    if (projectId === undefined || projectId === uuidNIL) {
-      finish(undefined)
-      return
-    }
-
     const readHistory = () => {
+      const projectId = this.projectId
+      if (!projectId || projectId === uuidNIL) {
+        // A path alone can't prove that a saved chat belongs to this project.
+        // Retry against the same opening once its settings provide an ID.
+        if (this.savedConversationId && 'projectHost' in this.deps) {
+          const host = this.deps.projectHost
+          this.retryLookup.value = () => {
+            this.projectId = host.project()?.projectId
+            readHistory()
+          }
+        } else finish(undefined)
+        return
+      }
       void this.trackPersistence(
         this.deps.conversationStore.readHistory(projectId).then(
           ({ ids, resumeId }) => applyHistory(ids, resumeId),
@@ -2459,7 +2466,7 @@ class SessionController implements ZookeeperSessionController {
       }
       void verify()
     }
-    if (this.deps.background) {
+    if (this.deps.background && this.projectId && this.projectId !== uuidNIL) {
       applyHistory(
         this.deps.background.history,
         this.deps.background.conversationId

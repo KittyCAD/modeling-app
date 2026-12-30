@@ -278,7 +278,7 @@ function createHarness({
   actorState?: TestState
   actorContext?: Partial<SnapshotContext>
   apiToken?: string
-  initialProjectId?: string | undefined
+  initialProjectId?: string | null
   initialConversationId?: string | null
   resumeConversationId?: string
   storeGet?: Promise<string | undefined>
@@ -318,7 +318,7 @@ function createHarness({
     default_file: `${projectPath}/main.kcl`,
     kcl_file_count: 1,
     name: 'bracket',
-    projectId: initialProjectId,
+    projectId: initialProjectId ?? undefined,
     cloudProjectId,
   })
   const loaderFile = {
@@ -385,7 +385,7 @@ function createHarness({
     },
     kclManager,
     project: projectSignal,
-    projectId: initialProjectId,
+    projectId: initialProjectId ?? undefined,
     projectReference: project,
     session: {
       refreshProject: vi.fn(),
@@ -903,6 +903,52 @@ describe('Zookeeper session controller', () => {
     expect(
       sentEvents(actor, ZookeeperManagerTransitions.ConversationClose)
     ).toHaveLength(0)
+  })
+
+  it.each([null, uuidNIL])(
+    'waits for a project ID before connecting a saved chat (%s)',
+    async (initialProjectId) => {
+      const { controller, actor, conversationStore, zdsProject, project } =
+        createHarness({
+          actorState: 'await',
+          scoped: true,
+          initialProjectId,
+          initialConversationId: 'older',
+          savedHistory: ['older', 'newest'],
+        })
+      const connects = () =>
+        sentEvents(actor, ZookeeperManagerTransitions.CacheSetupAndConnect)
+      controller.reconnect()
+      expect(connects()).toEqual([])
+      expect(conversationStore.readHistory).not.toHaveBeenCalled()
+      expect(controller.conversationLookupFailed.peek()).toBe(true)
+      expect(controller.currentConversationId.peek()).toBe('older')
+
+      zdsProject.projectIORefSignal.value = { ...project, projectId }
+      controller.reconnect()
+      expect(connects()).toEqual([])
+      await flushPromises()
+      expect(conversationStore.readHistory).toHaveBeenCalledWith(projectId)
+      expect(connects()).toEqual([
+        expect.objectContaining({ conversationId: 'older' }),
+      ])
+      expect(controller.conversationLookupFailed.peek()).toBe(false)
+    }
+  )
+
+  it('lets New chat replace an unverified selection without a project ID', async () => {
+    const { controller, actor } = createHarness({
+      actorState: 'await',
+      scoped: true,
+      initialProjectId: null,
+      initialConversationId: 'older',
+    })
+    await controller.startConversation()
+    expect(controller.conversationLookupFailed.peek()).toBe(false)
+    expect(controller.currentConversationId.peek()).toBeUndefined()
+    expect(
+      sentEvents(actor, ZookeeperManagerTransitions.CacheSetupAndConnect)
+    ).toEqual([expect.objectContaining({ conversationId: undefined })])
   })
 
   it.each(['missing', 'identity mismatch', 'initial missing'])(
