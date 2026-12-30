@@ -61,15 +61,16 @@ in the current file. The dialog checks syntax as you type. **Submit** evaluates
 the draft in the call's scope and regenerates the model. **Cancel** leaves the
 code alone.
 
-Use the code editor for omitted arguments, geometry, arrays, and objects.
-If several rows come from one call inside a function or loop, edit that call
-in the code editor. Changing it affects every instance.
+Use the code editor for omitted arguments, geometry, arrays, objects, and calls
+inside function bodies. A call inside a function can run more than once, even
+when the tree shows one row.
 
 The feature tree hides calls with no visible operations. If an edit turns
 off the last operation in a call, use **Undo** or change the argument in
 the code editor to bring the row back.
 
-The dialog checks the whole file without running the geometry engine.
+The dialog checks the whole file without running the geometry engine. If that
+check must estimate geometry, use the code editor for the call.
 Some geometry errors only appear when the model regenerates. If that
 happens, use **Undo** to restore the previous arguments.
 

@@ -15,6 +15,8 @@ import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
 import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
 import fsZds from '@src/lib/fs-zds'
 import { isOverlap } from '@src/lib/utils'
+import { isFunctionCallOperation } from '@src/lib/operations'
+import type { Selections } from '@src/machines/modelingSharedTypes'
 
 /** The machine adapter lends row actions and selection from the view that owns the execution. */
 export function ModelingFeatureTree({
@@ -38,6 +40,7 @@ export function ModelingFeatureTree({
   const [selectedSource, setSelectedSource] = useState<{
     range: SourceRange
     code: string
+    selection: Selections
   } | null>(null)
   const operations = state.operations
   const parse = featureTreeParseNotice(execution, navigate)
@@ -45,9 +48,7 @@ export function ModelingFeatureTree({
     (sourceRange: SourceRange, sourceOnly = false) => {
       if (execution.peek().readOnly || context.scene.peek() !== owner.scene)
         return
-      setSelectedSource(
-        sourceOnly ? { range: sourceRange, code: execution.peek().code } : null
-      )
+      if (sourceOnly && model.isShiftDown) return
       if (sourceOnly) {
         owner.actor.send({
           type: 'Set selection',
@@ -56,7 +57,13 @@ export function ModelingFeatureTree({
             selection: { graphSelections: [], otherSelections: [] },
           },
         })
+        setSelectedSource({
+          range: sourceRange,
+          code: execution.peek().code,
+          selection: owner.actor.getSnapshot().context.selectionRanges,
+        })
       } else {
+        setSelectedSource(null)
         sendSelectionEvent({
           sourceRange,
           kclManager: model,
@@ -133,8 +140,13 @@ export function ModelingFeatureTree({
             isOverlap(ref.range, item.sourceRange)
           )
         })
+      if (modelingState.context.selectionRanges.otherSelections.length)
+        return false
       return (
+        item.type === 'GroupBegin' &&
+        isFunctionCallOperation(item) &&
         selectedSource?.code === state.code &&
+        selectedSource.selection === modelingState.context.selectionRanges &&
         selectedSource.range.every(
           (value, index) => value === item.sourceRange[index]
         )
@@ -157,8 +169,16 @@ export function ModelingFeatureTree({
         owner.commandSource.activate()
         return true
       },
+      owningView: {
+        editor: context.editor,
+        render: context.render,
+        isCurrent: () =>
+          !execution.peek().readOnly &&
+          context.scene.peek() === owner.scene &&
+          owner.actor.getSnapshot().status === 'active',
+      },
     }),
-    [context.scene, model, owner]
+    [context.editor, context.render, context.scene, execution, model, owner]
   )
 
   const element = useRef<HTMLDivElement>(null)

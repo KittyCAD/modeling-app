@@ -1,12 +1,21 @@
 import { runCommand } from '@src/lib/commands/operation'
 import { getAllOperations, type Artifact } from '@src/lang/wasm'
 import { isFunctionCallOperation } from '@src/lib/operations'
+import { prepareToEditFunctionCall } from '@src/lib/operations'
+import { getKclCommandValue } from '@src/lib/testHelpers'
+import { createCodeSurface } from '@src/lib/editors/codeSurface'
+import { undoDepth } from '@codemirror/commands'
 import { StateEffect } from '@codemirror/state'
 import { correspondenceCodeExtension } from '@src/lib/kcl/correspondence/codeExtension'
 import { gatherKclProjectSource } from '@src/lib/kclProjectSource'
 import { createProjectForTest } from '@src/unitTestUtils'
 import { ModelingFeatureTree } from '@src/lib/kcl/featureTree/ModelingFeatureTree'
 import { EditorView } from '@codemirror/view'
+import {
+  closeCompletion,
+  currentCompletions,
+  startCompletion,
+} from '@codemirror/autocomplete'
 import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import type {
   EditorAreaGroup,
@@ -24,7 +33,6 @@ import {
 } from '@src/lib/kcl/registry/renderCommands'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { Suspense } from 'react'
-import toast from 'react-hot-toast'
 
 import type { WebSocketResponse } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
@@ -57,6 +65,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react'
 import { Sprite, Vector2, Vector3 } from 'three'
@@ -319,6 +328,10 @@ second = post(height = 40mm)
     expect(code.state.selection.main.head).toBe(
       doc.indexOf('post(height = 40mm)')
     )
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Edit post' })).toBeNull()
+    )
     // A cached graph can still have a sketch at the call's current byte range.
     // Removing the call must not use that unrelated sketch as its artifact.
     const firstCall = 'post(height = 10mm)'
@@ -335,6 +348,26 @@ second = post(height = 40mm)
     }
     owner.model.artifactGraph.set(unrelatedSketch.id, unrelatedSketch)
     const deleteSketch = vi.spyOn(owner.model.rustContext, 'deleteSketch')
+    const shiftPlaneId = owner.rust.defaultPlanes?.xy
+    assert(shiftPlaneId)
+    await act(async () => {
+      owner.actor.send({
+        type: 'Set selection',
+        data: {
+          selectionType: 'defaultPlaneSelection',
+          selection: { name: 'XY', id: shiftPlaneId },
+        },
+      })
+    })
+    const beforeShiftClick = owner.actor.getSnapshot().context.selectionRanges
+    owner.model.setIsShiftDown(true)
+    fireEvent.click(
+      screen.getByRole('button', { name: /pillar Function call/ })
+    )
+    expect(owner.actor.getSnapshot().context.selectionRanges).toBe(
+      beforeShiftClick
+    )
+    owner.model.setIsShiftDown(false)
     await act(async () => {
       fireEvent.click(
         screen.getByRole('button', { name: /pillar Function call/ })
@@ -350,25 +383,754 @@ second = post(height = 40mm)
         .getByRole('button', { name: /pillar Function call/ })
         .closest('[data-testid="feature-tree-operation-item"]')?.className
     ).toContain('bg-primary/25')
+    fireEvent.contextMenu(
+      screen.getByRole('button', { name: /pillar Function call/ })
+    )
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'View KCL source code' })
+    )
+    expect(owner.actor.getSnapshot().context.selectionRanges).toEqual({
+      graphSelections: [],
+      otherSelections: [],
+    })
     await act(async () => {
       owner.actor.send({ type: 'Delete selection' })
     })
     expect(owner.actor.getSnapshot().matches('idle')).toBe(true)
     expect(deleteSketch).not.toHaveBeenCalled()
     expect(view.editor.state.doc.toString()).toBe(doc)
-    const toastError = vi.spyOn(toast, 'error')
+    const planeId = owner.rust.defaultPlanes?.xy
+    assert(planeId)
+    await act(async () => {
+      owner.actor.send({
+        type: 'Set selection',
+        data: {
+          selectionType: 'defaultPlaneSelection',
+          selection: { name: 'XY', id: planeId },
+        },
+      })
+    })
+    await act(async () => {
+      owner.actor.send({
+        type: 'Set selection',
+        data: {
+          selectionType: 'completeSelection',
+          selection: { graphSelections: [], otherSelections: [] },
+        },
+      })
+    })
+    expect(
+      screen
+        .getByRole('button', { name: /pillar Function call/ })
+        .closest('[data-testid="feature-tree-operation-item"]')?.className
+    ).not.toContain('bg-primary/25')
+    fireEvent.click(
+      screen.getByRole('button', { name: /pillar Function call/ })
+    )
+    expect(
+      screen
+        .getByRole('button', { name: /pillar Function call/ })
+        .closest('[data-testid="feature-tree-operation-item"]')?.className
+    ).toContain('bg-primary/25')
+    await act(async () => {
+      owner.actor.send({
+        type: 'Set selection',
+        data: { selectionType: 'singleCodeCursor', selection: {} },
+      })
+    })
+    expect(
+      screen
+        .getByRole('button', { name: /pillar Function call/ })
+        .closest('[data-testid="feature-tree-operation-item"]')?.className
+    ).not.toContain('bg-primary/25')
     fireEvent.contextMenu(
       screen.getByRole('button', { name: /pillar Function call/ })
     )
-    fireEvent.click(await screen.findByTestId('context-menu-delete'))
-    expect(toastError).toHaveBeenCalledWith(
-      'Render the model before removing this function call.'
-    )
+    expect(await screen.findByTestId('context-menu-delete')).toBeDisabled()
     expect(deleteSketch).not.toHaveBeenCalled()
     expect(view.editor.state.doc.toString()).toBe(doc)
   } finally {
     cleanupReact()
     code.destroy()
+    execution.dispose()
+    await opened.dispose()
+  }
+})
+
+it('keeps a rejected call draft open without changing code or undo history', async () => {
+  const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeSolid(instances) {
+  length = instances * 2
+  return length
+}
+answer = makeSolid(instances = 3)`
+  const opened = await openMachineTestView('local', source)
+  const { owner, view, behavior, deps, native } = opened
+  const execution = observeFeatureTreeExecution({
+    editor: view.editor,
+    scene: view.context.session.resource,
+    execution: view.context.viewExecution.state,
+  })
+  try {
+    await act(async () =>
+      render(
+        <Suspense fallback={<p>Loading</p>}>
+          <ModelingFeatureTree
+            owner={owner}
+            context={behavior}
+            execution={execution.state}
+            revealSource={vi.fn()}
+            fileOperations={deps.fileOperations}
+            openModeling={vi.fn()}
+          />
+          <MachineModelingView owner={owner} context={behavior} />
+        </Suspense>
+      )
+    )
+    fireEvent.doubleClick(
+      await screen.findByRole('button', { name: /answer Function call/ })
+    )
+    const dialog = await screen.findByRole('region', { name: 'Edit makeSolid' })
+    const field = await screen.findByRole('textbox', { name: /instances/i })
+    const input = EditorView.findFromDOM(field)
+    assert(input)
+    const history = undoDepth(view.editor.state)
+    const revision = native.executionRevision.peek()
+    const validate = vi
+      .spyOn(owner.model.rustContext, 'validateProgram')
+      .mockResolvedValue(new Error('geometry measurements are estimated'))
+    await act(async () => {
+      input.dispatch({
+        changes: { from: 0, to: input.state.doc.length, insert: '2' },
+      })
+    })
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled()
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+    await waitFor(() =>
+      expect(within(dialog).getByRole('alert')).toHaveTextContent(
+        'geometry measurements are estimated'
+      )
+    )
+    expect(dialog).toBeInTheDocument()
+    expect(validate).toHaveBeenCalledOnce()
+    expect(view.editor.contents.peek()).toBe(source)
+    expect(undoDepth(view.editor.state)).toBe(history)
+    expect(native.executionRevision.peek()).toBe(revision)
+  } finally {
+    cleanupReact()
+    execution.dispose()
+    await opened.dispose()
+  }
+})
+
+it('selects the owning callback call and blocks Remove when its cached range points at another row', async () => {
+  const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn post(@height) {
+  return helix(revolutions = 5, angleStart = 0, radius = 3mm, length = height, axis = Z)
+}
+a = map([5mm], f = post)
+b = map([6mm], f = post)`
+  const opened = await openMachineTestView('local', source)
+  const { owner, view, behavior, deps } = opened
+  const execution = observeFeatureTreeExecution({
+    editor: view.editor,
+    scene: view.context.session.resource,
+    execution: view.context.viewExecution.state,
+  })
+  const code = new EditorView({ doc: source, parent: document.body })
+  Object.assign(behavior.view, { codeView: signal(code) })
+  try {
+    const calls = getAllOperations(execution.state.peek().operations).filter(
+      isFunctionCallOperation
+    )
+    expect(calls).toHaveLength(2)
+    const [first, second] = calls
+    first.sourceRange = second.sourceRange
+    await act(async () =>
+      render(
+        <Suspense fallback={<p>Loading</p>}>
+          <ModelingFeatureTree
+            owner={owner}
+            context={behavior}
+            execution={execution.state}
+            revealSource={vi.fn()}
+            fileOperations={deps.fileOperations}
+            openModeling={vi.fn()}
+          />
+          <MachineModelingView owner={owner} context={behavior} />
+        </Suspense>
+      )
+    )
+    const firstRow = await screen.findByRole('button', {
+      name: /a Function call/,
+    })
+    await act(async () => fireEvent.doubleClick(firstRow))
+    expect(code.state.selection.main.head).toBe(source.indexOf('map([5mm]'))
+    expect(screen.queryByRole('region', { name: /Edit post/ })).toBeNull()
+    fireEvent.contextMenu(firstRow)
+    expect(await screen.findByTestId('context-menu-delete')).toBeDisabled()
+    await act(async () => owner.actor.send({ type: 'Delete selection' }))
+    expect(view.editor.contents.peek()).toBe(source)
+  } finally {
+    cleanupReact()
+    code.destroy()
+    execution.dispose()
+    await opened.dispose()
+  }
+})
+
+it('removes a Unicode-prefixed call from its menu without touching an earlier sketch', async () => {
+  const source = `@settings(kclVersion = 3.0)
+fn post(height) {
+  h = height * 2
+  return h
+}
+// ééééééééééééééééééééééé
+s = sketch(on = XY) {}
+a = post(height = 100)
+keep = 1`
+  const opened = await openMachineTestView('local', source)
+  const { owner, view, behavior, deps } = opened
+  const execution = observeFeatureTreeExecution({
+    editor: view.editor,
+    scene: view.context.session.resource,
+    execution: view.context.viewExecution.state,
+  })
+  try {
+    const call = 'post(height = 100)'
+    const byteStart = new TextEncoder().encode(
+      source.slice(0, source.indexOf(call))
+    ).length
+    const operation = getAllOperations(execution.state.peek().operations).find(
+      isFunctionCallOperation
+    )
+    assert(operation)
+    expect(operation.sourceRange[0]).toBe(byteStart)
+    expect(byteStart).toBeGreaterThan(source.indexOf(call))
+    await act(async () =>
+      render(
+        <Suspense fallback={<p>Loading</p>}>
+          <ModelingFeatureTree
+            owner={owner}
+            context={behavior}
+            execution={execution.state}
+            revealSource={vi.fn()}
+            fileOperations={deps.fileOperations}
+            openModeling={vi.fn()}
+          />
+          <MachineModelingView owner={owner} context={behavior} />
+        </Suspense>
+      )
+    )
+    const deleteSketch = vi.spyOn(owner.model.rustContext, 'deleteSketch')
+    const callRow = await screen.findByRole('button', {
+      name: /a Function call/,
+    })
+    owner.model.setIsShiftDown(true)
+    fireEvent.click(callRow)
+    owner.model.setIsShiftDown(false)
+    fireEvent.click(callRow)
+    expect(owner.actor.getSnapshot().context.selectionRanges).toEqual({
+      graphSelections: [],
+      otherSelections: [],
+    })
+    fireEvent.contextMenu(
+      screen.getByRole('button', { name: /a Function call/ })
+    )
+    expect(await screen.findByTestId('context-menu-delete')).toBeEnabled()
+    await act(async () => owner.actor.send({ type: 'Delete selection' }))
+    expect(deleteSketch).not.toHaveBeenCalled()
+    expect(view.editor.contents.peek()).toBe(source)
+    fireEvent.click(screen.getByTestId('context-menu-delete'))
+    await waitFor(() =>
+      expect(view.editor.contents.peek()).not.toContain(
+        'a = post(height = 100)'
+      )
+    )
+    expect(view.editor.contents.peek()).toContain('s = sketch(on = XY) {')
+    expect(view.editor.contents.peek()).toContain('keep = 1')
+  } finally {
+    cleanupReact()
+    execution.dispose()
+    await opened.dispose()
+  }
+})
+
+it('clears a selected sketch when an unresolved function row is clicked', async () => {
+  const source = `@settings(kclVersion = 3.0)
+fn makeCoil(height) {
+  return helix(revolutions = 5, angleStart = 0, radius = 3mm, length = height, axis = Z)
+}
+s = sketch(on = XY) { circle(center = [0mm, 0mm], start = [5mm, 0mm]) }
+a = makeCoil(height = 10mm)`
+  const opened = await openMachineTestView('local', source)
+  const { owner, view, behavior, deps } = opened
+  const execution = observeFeatureTreeExecution({
+    editor: view.editor,
+    scene: view.context.session.resource,
+    execution: view.context.viewExecution.state,
+  })
+  try {
+    const operation = getAllOperations(execution.state.peek().operations).find(
+      isFunctionCallOperation
+    )
+    assert(operation)
+    operation.nodePath.steps = []
+    await act(async () =>
+      render(
+        <Suspense fallback={<p>Loading</p>}>
+          <ModelingFeatureTree
+            owner={owner}
+            context={behavior}
+            execution={execution.state}
+            revealSource={vi.fn()}
+            fileOperations={deps.fileOperations}
+            openModeling={vi.fn()}
+          />
+          <MachineModelingView owner={owner} context={behavior} />
+        </Suspense>
+      )
+    )
+    const sketch = [...owner.model.artifactGraph.values()].find(
+      (artifact) => artifact.type === 'sketchBlock'
+    )
+    assert(sketch)
+    await act(async () => {
+      owner.actor.send({
+        type: 'Set selection',
+        data: {
+          selectionType: 'completeSelection',
+          selection: {
+            graphSelections: [{ artifact: sketch, codeRef: sketch.codeRef }],
+            otherSelections: [],
+          },
+        },
+      })
+    })
+    expect(
+      owner.actor.getSnapshot().context.selectionRanges.graphSelections.length
+    ).toBeGreaterThan(0)
+    const deleteSketch = vi.spyOn(owner.model.rustContext, 'deleteSketch')
+    fireEvent.click(
+      screen.getByRole('button', { name: /makeCoil Function call/ })
+    )
+    expect(owner.actor.getSnapshot().context.selectionRanges).toEqual({
+      graphSelections: [],
+      otherSelections: [],
+    })
+    await act(async () => owner.actor.send({ type: 'Delete selection' }))
+    expect(deleteSketch).not.toHaveBeenCalled()
+    expect(view.editor.contents.peek()).toBe(source)
+  } finally {
+    cleanupReact()
+    execution.dispose()
+    await opened.dispose()
+  }
+})
+
+it.each([
+  ['without a final newline', ''],
+  ['with a final newline', '\n'],
+])('suggests only earlier variables for a moved call %s', async (_, end) => {
+  const opened = await openMachineTestView(
+    'local',
+    `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn post(height) {
+  length = height * 2
+  return length
+}
+earlier = 3mm
+pillar = post(height = 10mm)
+later = 50mm
+second = post(height = 40mm)${end}`
+  )
+  const { owner, view, behavior, deps } = opened
+  const execution = observeFeatureTreeExecution({
+    editor: view.editor,
+    scene: view.context.session.resource,
+    execution: view.context.viewExecution.state,
+  })
+  try {
+    const [first, second] = getAllOperations(
+      execution.state.peek().operations
+    ).filter(isFunctionCallOperation)
+    first.sourceRange = second.sourceRange
+    await act(async () =>
+      render(
+        <Suspense fallback={<p>Loading</p>}>
+          <ModelingFeatureTree
+            owner={owner}
+            context={behavior}
+            execution={execution.state}
+            revealSource={vi.fn()}
+            fileOperations={deps.fileOperations}
+            openModeling={vi.fn()}
+          />
+          <MachineModelingView owner={owner} context={behavior} />
+        </Suspense>
+      )
+    )
+    fireEvent.doubleClick(
+      await screen.findByRole('button', { name: /pillar Function call/ })
+    )
+    const field = await screen.findByRole('textbox', { name: /height/i })
+    const input = EditorView.findFromDOM(field)
+    assert(input)
+    await act(async () => {
+      input.dispatch({
+        changes: { from: 0, to: input.state.doc.length, insert: '' },
+      })
+    })
+    input.focus()
+    startCompletion(input)
+    await waitFor(() =>
+      expect(
+        currentCompletions(input.state).map(({ label }) => label)
+      ).toContain('earlier')
+    )
+    expect(
+      currentCompletions(input.state).map(({ label }) => label)
+    ).not.toContain('later')
+  } finally {
+    cleanupReact()
+    execution.dispose()
+    await opened.dispose()
+  }
+})
+
+it('blocks object commands when a call has moved beyond its cached range', async () => {
+  const opened = await openMachineTestView(
+    'local',
+    `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeCoil(height) {
+  return helix(revolutions = 5, angleStart = 0, radius = 3mm, length = height, axis = Z)
+}
+coil = makeCoil( height = 10mm)`
+  )
+  const { owner, view, behavior, deps } = opened
+  const execution = observeFeatureTreeExecution({
+    editor: view.editor,
+    scene: view.context.session.resource,
+    execution: view.context.viewExecution.state,
+  })
+  try {
+    const operation = getAllOperations(execution.state.peek().operations).find(
+      isFunctionCallOperation
+    )
+    assert(operation)
+    // The operation may retain the range from before the space was inserted.
+    operation.sourceRange = [
+      operation.sourceRange[0],
+      operation.sourceRange[1] - 1,
+      operation.sourceRange[2],
+    ]
+    await act(async () =>
+      render(
+        <Suspense fallback={<p>Loading</p>}>
+          <ModelingFeatureTree
+            owner={owner}
+            context={behavior}
+            execution={execution.state}
+            revealSource={vi.fn()}
+            fileOperations={deps.fileOperations}
+            openModeling={vi.fn()}
+          />
+          <MachineModelingView owner={owner} context={behavior} />
+        </Suspense>
+      )
+    )
+    fireEvent.contextMenu(
+      await screen.findByRole('button', { name: /coil Function call/ })
+    )
+    expect(
+      await screen.findByTestId('context-menu-set-appearance')
+    ).toBeDisabled()
+    expect(screen.getByTestId('context-menu-set-translate')).toBeDisabled()
+    expect(screen.getByTestId('context-menu-set-rotate')).toBeDisabled()
+    expect(screen.getByTestId('context-menu-set-scale')).toBeDisabled()
+    expect(screen.getByTestId('context-menu-clone')).toBeDisabled()
+    expect(screen.getByTestId('context-menu-delete')).toBeDisabled()
+    expect(
+      deps.commands.actor.getSnapshot().context.selectedCommand
+    ).toBeUndefined()
+  } finally {
+    cleanupReact()
+    execution.dispose()
+    await opened.dispose()
+  }
+})
+
+it('does not show a global value for a shadowed function argument suggestion', async () => {
+  const code = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn post(height) {
+  h = height
+  return h
+}
+width = 50mm
+result = if true {
+  width = 2mm
+  post(height = 10mm)
+} else { 0mm }`
+  const opened = await openMachineTestView('local', code)
+  const { owner, view, behavior, deps, native } = opened
+  view.context.render = vi.fn(async () => {
+    await native.execute({
+      src: '/main.kcl',
+      files: new Map([
+        ['/main.kcl', new TextEncoder().encode(view.editor.contents.peek())],
+      ]),
+    })
+  })
+  const execution = observeFeatureTreeExecution({
+    editor: view.editor,
+    scene: view.context.session.resource,
+    execution: view.context.viewExecution.state,
+  })
+  try {
+    await act(async () =>
+      render(
+        <Suspense fallback={<p>Loading</p>}>
+          <ModelingFeatureTree
+            owner={owner}
+            context={behavior}
+            execution={execution.state}
+            revealSource={vi.fn()}
+            fileOperations={deps.fileOperations}
+            openModeling={vi.fn()}
+          />
+          <MachineModelingView owner={owner} context={behavior} />
+        </Suspense>
+      )
+    )
+    fireEvent.doubleClick(
+      await screen.findByRole('button', { name: /Function call/ })
+    )
+    const field = await screen.findByRole('textbox', { name: /height/i })
+    const input = EditorView.findFromDOM(field)
+    assert(input)
+    await act(async () => {
+      input.dispatch({
+        changes: { from: 0, to: input.state.doc.length, insert: '' },
+      })
+    })
+    input.focus()
+    startCompletion(input)
+    await waitFor(() =>
+      expect(
+        currentCompletions(input.state).map(({ label }) => label)
+      ).toContain('width')
+    )
+    expect(
+      currentCompletions(input.state).find(({ label }) => label === 'width')
+        ?.detail
+    ).toBeUndefined()
+    closeCompletion(input)
+    await act(async () => {
+      input.dispatch({ changes: { from: 0, to: 0, insert: 'width' } })
+    })
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled()
+    )
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+    })
+    await waitFor(() =>
+      expect(view.editor.contents.peek()).toContain('post(height = width)')
+    )
+    await waitFor(() =>
+      expect(native.state.peek().variables.result).toMatchObject({ value: 2 })
+    )
+  } finally {
+    cleanupReact()
+    execution.dispose()
+    await opened.dispose()
+  }
+})
+
+it('renders a submitted function edit from the shared document and reopens it', async () => {
+  const code = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn post(height) { return height }
+pillar = post(height = 10mm)
+last = 30mm`
+  const opened = await openMachineTestView('local', code)
+  const { owner, view, native, behavior, scene, deps, invalidated } = opened
+  let replacement: MachineModelingOwner | undefined
+  const disposers: Array<() => void> = []
+  try {
+    const makeCodeView = () =>
+      createCodeSurface(
+        {
+          editor: view.editor,
+          instance: behavior.view,
+          onDispose: (dispose) => disposers.push(dispose),
+        },
+        signal([]),
+        (run) => run()
+      ).view
+    const firstCode = makeCodeView()
+    const secondCode = makeCodeView()
+    const lastStart = code.indexOf('last')
+    firstCode.dispatch({ selection: { anchor: code.indexOf('pillar') } })
+    secondCode.dispatch({
+      selection: { anchor: lastStart, head: lastStart + 4 },
+    })
+    Object.assign(behavior.settings.current.value.textEditor, {
+      automaticallyRender: { current: false },
+    })
+    const operation = getAllOperations(
+      owner.model.lastSuccessfulOperations
+    ).find(isFunctionCallOperation)
+    assert(operation)
+    const revision = native.executionRevision.peek()
+    const renderModel = vi.fn(async () => {
+      await owner.dispose()
+      await native.execute({
+        src: '/main.kcl',
+        files: new Map([
+          ['/main.kcl', new TextEncoder().encode(view.editor.contents.peek())],
+        ]),
+      })
+    })
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: owner.model,
+      owningView: {
+        editor: view.editor,
+        render: renderModel,
+        isCurrent: () => true,
+      },
+    })
+    if (edit instanceof Error) throw edit
+    const value = await getKclCommandValue(
+      '120mm',
+      await owner.model.wasmInstancePromise,
+      owner.rust
+    )
+    const values = { argument0: value }
+    expect(
+      await edit.command.reviewValidation?.({
+        ...deps.commands.actor.getSnapshot().context,
+        argumentsToSubmit: values,
+      })
+    ).toBeUndefined()
+    expect(await runCommand(edit.command, values)).toBeUndefined()
+    const edited = code.replace('post(height = 10mm)', 'post(height = 120mm)')
+    expect(view.editor.contents.peek()).toBe(edited)
+    expect(firstCode.state.selection.main.head).toBe(code.indexOf('pillar'))
+    expect(secondCode.state.selection.main.from).toBe(edited.indexOf('last'))
+    expect(secondCode.state.selection.main.to).toBe(edited.indexOf('last') + 4)
+    expect(renderModel).toHaveBeenCalledOnce()
+    expect(native.executionRevision.peek()).toBe(revision + 1)
+    expect(native.state.peek().variables.pillar).toMatchObject({ value: 120 })
+    const next = await openMachineModelingOwner(
+      behavior,
+      scene,
+      deps,
+      invalidated
+    )
+    if (next instanceof Error) throw next
+    replacement = next
+    const nextOperation = getAllOperations(
+      next.model.lastSuccessfulOperations
+    ).find(isFunctionCallOperation)
+    assert(nextOperation)
+    const reopened = await prepareToEditFunctionCall({
+      operation: nextOperation,
+      kclManager: next.model,
+      owningView: {
+        editor: view.editor,
+        render: renderModel,
+        isCurrent: () => true,
+      },
+    })
+    if (reopened instanceof Error) throw reopened
+    expect(reopened.argDefaultValues).toEqual({ argument0: '120mm' })
+    expect(view.editor.undo()).toBe(true)
+    expect(view.editor.contents.peek()).toBe(code)
+    expect(secondCode.state.selection.main.from).toBe(lastStart)
+    expect(view.editor.redo()).toBe(true)
+    expect(view.editor.contents.peek()).toBe(edited)
+    expect(secondCode.state.selection.main.from).toBe(edited.indexOf('last'))
+  } finally {
+    for (const dispose of disposers.toReversed()) dispose()
+    await replacement?.dispose()
+    await opened.dispose()
+  }
+})
+
+it('rejects a prepared function edit when an imported source makes the view stale', async () => {
+  const code = `@settings(kclVersion = 3.0)
+import post from "post.kcl"
+pillar = post(height = 10mm)`
+  const definition = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+export fn post(height) { return height }`
+  const opened = await openMachineTestView('local', code, {
+    imports: { '/post.kcl': definition },
+  })
+  const { owner, view, native, behavior, scene } = opened
+  const execution = observeFeatureTreeExecution({
+    editor: view.editor,
+    scene: view.context.session.resource,
+    execution: view.context.viewExecution.state,
+  })
+  try {
+    const operation = getAllOperations(
+      owner.model.lastSuccessfulOperations
+    ).find(isFunctionCallOperation)
+    assert(operation)
+    expect(execution.state.peek().readOnly).toBe(false)
+    const renderModel = vi.fn(async () => {})
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: owner.model,
+      owningView: {
+        editor: view.editor,
+        render: renderModel,
+        isCurrent: () =>
+          !execution.state.peek().readOnly &&
+          behavior.scene.peek() === scene &&
+          owner.actor.getSnapshot().status === 'active',
+      },
+    })
+    if (edit instanceof Error) throw edit
+    const value = await getKclCommandValue(
+      '20mm',
+      await owner.model.wasmInstancePromise,
+      owner.rust
+    )
+    const values = { argument0: value }
+    expect(
+      await edit.command.reviewValidation?.({
+        ...opened.deps.commands.actor.getSnapshot().context,
+        argumentsToSubmit: values,
+      })
+    ).toBeUndefined()
+    const history = undoDepth(view.editor.state)
+    const revision = native.executionRevision.peek()
+    // An imported-file change marks this view stale even if main.kcl is untouched.
+    view.areaState.value = { ...view.areaState.peek(), stale: true }
+    expect(execution.state.peek().readOnly).toBe(true)
+    expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
+    expect(view.editor.contents.peek()).toBe(code)
+    expect(undoDepth(view.editor.state)).toBe(history)
+    expect(native.executionRevision.peek()).toBe(revision)
+    expect(renderModel).not.toHaveBeenCalled()
+    expect(
+      await edit.command.reviewValidation?.({
+        ...opened.deps.commands.actor.getSnapshot().context,
+        argumentsToSubmit: values,
+      })
+    ).toBeInstanceOf(Error)
+  } finally {
     execution.dispose()
     await opened.dispose()
   }

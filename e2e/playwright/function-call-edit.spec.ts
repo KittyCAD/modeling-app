@@ -92,7 +92,6 @@ later = 50mm
       modelingDialog.locator.getByText("Can't calculate")
     ).toHaveCount(0)
     await scene.waitForExecutionDoneAfter(() => modelingDialog.submit())
-    await setAutoRender(true)
     const edited = code.replace(
       'makePost(height, doubled  = false, caption)',
       'makePost(height = 24mm / (1 + 1), doubled  = true, caption = "XY")'
@@ -105,6 +104,7 @@ later = 50mm
     await operation.dblclick()
     await expect(modelingDialog.input('height')).toHaveText('24mm / (1 + 1)')
     await expect(modelingDialog.input('caption')).toHaveText('"XY"')
+    await setAutoRender(true)
     await modelingDialog.fillInput('caption', '[1, 2]')
     await modelingDialog.submitButton.click()
     await expect(modelingDialog.locator.getByRole('alert')).toContainText(
