@@ -470,7 +470,14 @@ const recoveryGroups = [
   {
     kind: 'queued history',
     common: ['fresh'],
-    variants: [[], ['during encoding']],
+    variants: [
+      [],
+      ['during encoding'],
+      ['during encoding', 'older echo'],
+      ['during encoding', 'older echo', 'timeout'],
+      ['during encoding', 'older echo', 'long history'],
+      ['during encoding', 'live peer'],
+    ],
   },
   {
     kind: 'duplicate after completion',
@@ -2520,8 +2527,17 @@ async function exerciseEdit(
         finishWrites.resolve(undefined)
         document.dispatch({ changes: { from: 0, insert: '// typing\n' } })
         expect(saving.state(document).peek().dirty).toBe(true)
-        peer.receive(change)
-        await controller.waitForProjectEdits()
+        const warning = vi.spyOn(toast, 'error').mockReturnValue('notice')
+        try {
+          peer.receive(change)
+          await controller.waitForProjectEdits()
+          expect(warning).toHaveBeenCalledWith(
+            expect.stringMatching(/bracket.*unsaved edits/i),
+            expect.objectContaining({ id: expect.any(String) })
+          )
+        } finally {
+          warning.mockRestore()
+        }
         expect(writes).toBe(0)
         saving.adopt(document, document.contents.peek())
         const superseded = has('superseded')
@@ -2737,7 +2753,8 @@ async function exerciseEdit(
           await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
         }
         const change = edit(initialCode, savedCode)
-        peer.receive(change)
+        const echo = has('older echo') || has('live peer')
+        peer.receive(echo ? request : change)
         const request_id = await vi.waitUntil(
           () => controller.actor.getSnapshot().context.replayPageRequestId
         )
@@ -2746,17 +2763,52 @@ async function exerciseEdit(
         await new Promise((resolve) => setTimeout(resolve, 0))
         expect(sentPrompts).toEqual([])
         if (!encoding) expect(read).not.toHaveBeenCalled()
-        peer.receive({
-          replay_page: {
-            conversation_id: conversationId,
-            request_id,
-            messages: [request, change, end].map(encodeReplayMessage),
-          },
-        })
+        if (has('timeout')) {
+          controller.actor.send({
+            type: ZookeeperManagerTransitions.ReplayPageTimeout,
+            requestId: request_id,
+          })
+        } else if (has('long history')) {
+          for (const id of ['older', 'oldest']) {
+            peer.receive({
+              replay_page: {
+                conversation_id: conversationId,
+                request_id:
+                  controller.actor.getSnapshot().context.replayPageRequestId,
+                messages: [{ ...request, correlation_id: id }, end].map(
+                  encodeReplayMessage
+                ),
+                next_cursor: id,
+              },
+            })
+          }
+        } else if (has('live peer')) {
+          peer.receive({ delta: { delta: 'Checking this part.' } })
+          peer.receive({
+            replay_page: {
+              conversation_id: conversationId,
+              request_id,
+              messages: [],
+            },
+          })
+          expect(controller.actor.getSnapshot().context.awaitingResponse).toBe(
+            true
+          )
+          expect(sentPrompts).toEqual([])
+          peer.receive(end)
+        } else
+          peer.receive({
+            replay_page: {
+              conversation_id: conversationId,
+              request_id,
+              messages: [request, change, end].map(encodeReplayMessage),
+            },
+          })
         await expect
           .poll(() => sentPrompts)
-          .toEqual([{ text, mainFile: savedCode }])
-        expect(writes).toBe(1)
+          .toEqual([{ text, mainFile: echo ? initialCode : savedCode }])
+        expect(writes).toBe(echo ? 0 : 1)
+        expect(controller.queue.peek()).toHaveLength(0)
       }
 
       async function checkDuplicateAfterCompletion() {

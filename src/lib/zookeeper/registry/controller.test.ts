@@ -1915,6 +1915,26 @@ describe('Zookeeper session controller', () => {
       expect(projectFilesMocks.collect).toHaveBeenCalledTimes(
         replay === 'current' ? 2 : 1
       )
+      if (replay === 'other project') {
+        const warning = vi.spyOn(toast, 'error').mockReturnValue('notice')
+        const before = [...next.sentPayloads]
+        const transcript = actor.getSnapshot().context.conversation
+        controller.resumeInterruptedTurn()
+        await vi.waitFor(() =>
+          expect(warning).toHaveBeenCalledWith(
+            expect.stringContaining('another project')
+          )
+        )
+        expect(next.sentPayloads).toEqual(before)
+        expect(actor.getSnapshot().context.conversation).toBe(transcript)
+        expect(
+          actor
+            .getSnapshot()
+            .matches(ZookeeperManagerStates.WaitForContinueCheck)
+        ).toBe(true)
+        expect(controller.isResumingInterruptedTurn.peek()).toBe(false)
+        expect(controller.hasPendingWork.peek()).toBe(false)
+      }
     }
   )
 

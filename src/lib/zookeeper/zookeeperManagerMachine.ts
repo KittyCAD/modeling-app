@@ -1181,6 +1181,8 @@ type LivePrompt = {
   interruptedEcho?: boolean
   /** An earlier user echo alone cannot take over a running reply. */
   earlierEcho?: boolean
+  /** Replay must distinguish an older echo from a peer interrupting a send. */
+  duringEncoding?: boolean
 }
 
 type LiveResponse = {
@@ -1704,7 +1706,10 @@ function joinLiveEdits(
       // still needs verification, as does an echo of an interrupted turn.
       const needsPrompt =
         id &&
-        (echo || !latest?.request || !latest.responses.some(isResponseComplete))
+        (echo ||
+          user?.duringEncoding ||
+          !latest?.request ||
+          !latest.responses.some(isResponseComplete))
       if (unfamiliar || (!exchange?.request && (edits.length || needsPrompt)))
         return {
           waitingForPrompt: messages.filter(
@@ -3525,6 +3530,16 @@ export const zookeeperManagerMachine = setup({
           frame = reconcileInterruptedEcho(frame, exchanges, morePages)
           if (
             morePages &&
+            self.getSnapshot().matches({
+              [ZookeeperManagerStates.Ready]: {
+                [ZookeeperManagerStates.Request]:
+                  ZookeeperManagerTransitions.MessageSend,
+              },
+            })
+          )
+            frame = { ...frame, duringEncoding: true }
+          if (
+            morePages &&
             joinLiveEdits(exchanges, [frame], morePages, context)
               .waitingForPrompt
           ) {
@@ -4245,9 +4260,12 @@ export const zookeeperManagerMachine = setup({
             guard: ({ event }) => event.error instanceof ProjectInputsChanged,
             target: ZookeeperManagerStates.WaitForContinueCheck,
           },
+          // A failed Continue leaves the transcript and socket intact.
+          // Keep the interrupted reply visible so the user can recover.
           {
-            guard: ({ event }) =>
-              event.error instanceof ZookeeperProjectTooLargeError,
+            guard: ({ context }) =>
+              !!context.ws &&
+              hasBeenInterruptedOnLast(context.conversation?.exchanges ?? []),
             target: ZookeeperManagerStates.WaitForContinueCheck,
             actions: ['toastError'],
           },

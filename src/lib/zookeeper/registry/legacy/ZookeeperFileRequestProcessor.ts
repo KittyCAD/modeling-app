@@ -12,6 +12,8 @@ import type { ZookeeperFileEditEditor } from '@src/lib/zookeeper/editorCapabilit
 import { isCodeTheSame } from '@src/lib/codeEditor'
 import fsZds from '@src/lib/fs-zds'
 import type { FileEntry, Project } from '@src/lib/project'
+import { getProjectDisplayName } from '@src/lib/projectDisplayName'
+import { UnsavedEditorChanges } from '@src/lib/zookeeper/openingEdits'
 import type { ZookeeperEditPatchHistory } from '@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory'
 import {
   editOrdinal,
@@ -1086,6 +1088,13 @@ export class ZookeeperFileRequestProcessor {
           }
         } catch (error) {
           cancelHistory()
+          if (error instanceof UnsavedEditorChanges) {
+            toast.error(
+              `Zookeeper couldn't update ${getProjectDisplayName(project)} because it has unsaved edits. Save your changes and ask Zookeeper to try again.`,
+              { id: 'zookeeper-unsaved-edits:' + requestProjectPath }
+            )
+            return
+          }
           if (error instanceof ProjectEditConflict) {
             const id = request.editId
             const notice = toast.error(

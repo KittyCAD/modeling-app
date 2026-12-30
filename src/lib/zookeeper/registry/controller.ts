@@ -2560,6 +2560,7 @@ class SessionController implements ZookeeperSessionController {
       last &&
       ('request' in last || !isResponseComplete(last.response)) &&
       ((checking && current && !previous) ||
+        batch?.some((frame) => 'request' in frame && frame.duringEncoding) ||
         (!interrupted &&
           batch?.every(
             (frame) =>
