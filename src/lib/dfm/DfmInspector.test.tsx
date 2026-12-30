@@ -158,8 +158,8 @@ it('groups holes by kind and shows the reported sections in millimeters', async 
         },
         2: {
           through: {
-            start_opening: 'counter_sink',
-            end_opening: 'straight',
+            start_opening: 'unclassified',
+            end_opening: 'unclassified',
             profile: [
               {
                 cone: {
