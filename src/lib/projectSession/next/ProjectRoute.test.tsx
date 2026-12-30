@@ -13,7 +13,6 @@ import {
   TestView,
   testNavigation,
 } from '@src/test-setup/navigation'
-import { chatDestination } from '@src/lib/zookeeper/registry/chatNavigation'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import { modelingPreview } from '@src/lib/kcl/modeling/preview'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
@@ -2971,11 +2970,8 @@ describe('project screen', () => {
     )
     const tabs = services.required(workspaceTabsService)
     tabs.visitHome('/home', 'home:prompt')
-    const { href, state } = chatDestination(
-      tabs,
-      { kind: 'local', path: '/projects/Bracket' },
-      true
-    )
+    const href = '/local/%2Fprojects%2FBracket?workspace=home.preview'
+    const state = { workspaceTabId: 'home:prompt' }
     await act(() => router.navigate(href, { state }))
     expect(await screen.findByText('Modeling preview')).toBeVisible()
     const header = within(screen.getByTestId('app-header-end'))
