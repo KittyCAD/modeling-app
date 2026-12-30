@@ -260,6 +260,9 @@ const recoveryGroups = [
       ['returned'],
       ['unchanged on disk', 'no diff'],
       ['no diff'],
+      ['second', 'empty diff run', 'unchanged on disk'],
+      ['second', 'empty diff run', 'restored'],
+      ['second', 'empty diff run'],
     ],
   },
   {
@@ -375,6 +378,13 @@ const recoveryGroups = [
       ],
       ['long history', 'trailing duplicate'],
       ['long history', 'trailing duplicate', 'echo'],
+      ['older echo after reply'],
+      ['older echo after reply', 'echo'],
+      ['older echo after reply', 'long history'],
+      ['older echo after reply', 'long history', 'echo'],
+      ['older echo before completion'],
+      ['current echo before completion'],
+      ['current echo before completion', 'long history'],
       ['long history', 'repeated prompt', 'echo'],
       ['long history', 'repeated prompt', 'cancel'],
       ['long history', 'repeated prompt', 'anonymous'],
@@ -1825,29 +1835,30 @@ async function exerciseEdit(
         expect(sentPrompts[0].mainFile).toBe(initialCode)
         const second = has('second')
         const unchanged = has('unchanged on disk')
+        const manual = has('restored') ? initialCode : typed
         if (second) {
           receiveEdit(initialCode, savedCode)
           await controller.waitForProjectEdits()
+          expect(fs.peekText(mainFile.path)).toBe(savedCode)
         }
         if (!unchanged) {
           document.dispatch({
-            changes: { from: 0, to: document.state.doc.length, insert: typed },
+            changes: { from: 0, to: document.state.doc.length, insert: manual },
           })
-          await fs.writeFile(mainFile.path, new TextEncoder().encode(typed))
-          saving.adopt(document, typed)
+          await fs.writeFile(mainFile.path, new TextEncoder().encode(manual))
+          saving.adopt(document, manual)
           expect(saving.state(document).peek().dirty).toBe(false)
         }
         if (has('returned')) activeProject.value = originalProject
         const deleting = has('delete')
         const target = deleting ? part : mainFile
-        const change = edit(
-          initialCode,
-          second ? 'width = 14\n' : savedCode,
-          target.name
-        )
+        const output = second ? 'width = 14\n' : savedCode
+        const change = edit(initialCode, output, target.name)
         const result = change.tool_output.result
         const file = result.zookeeper_edit_patch.changed_files[0]
-        if (has('no diff')) file.diff = ''
+        if (has('empty diff run'))
+          result.zookeeper_edit_patch.run_id = crypto.randomUUID()
+        if (has('no diff') || has('empty diff run')) file.diff = ''
         if (deleting) {
           await fs.writeFile(target.path, new TextEncoder().encode(typed))
           Object.assign(file, {
@@ -1860,7 +1871,7 @@ async function exerciseEdit(
         socket.receive(change)
         socket.receive(end)
         await controller.waitForProjectEdits()
-        const expected = unchanged ? savedCode : typed
+        const expected = unchanged ? output : manual
         expect(await readTextFile(operations, target.path)).toBe(expected)
         expect(document.contents.peek()).toBe(expected)
       }
@@ -2184,11 +2195,40 @@ async function exerciseEdit(
         if (!replayed) peer.receive(secondEdit)
         const long = has('long history')
         const cancel = has('cancel')
-        if (!long) peer.receive(end)
+        const older = { ...request, correlation_id: 'older' }
+        const lateEcho =
+          has('older echo after reply') ||
+          has('older echo before completion') ||
+          has('current echo before completion')
+        if (has('older echo before completion')) peer.receive(older)
+        if (has('current echo before completion')) peer.receive(current)
+        if (!long || lateEcho) peer.receive(end)
+        if (has('older echo after reply')) peer.receive(older)
         const request_id = await vi.waitUntil(
           () => controller.actor.getSnapshot().context.replayPageRequestId
         )
         expect(writes).toBe(0)
+        if (lateEcho && !long) {
+          peer.receive({
+            replay_page: {
+              conversation_id: conversationId,
+              request_id,
+              messages: [older, end].map(encodeReplayMessage),
+            },
+          })
+          await controller.waitForProjectEdits()
+          expect(writes).toBe(1)
+          expect(fs.peekText(mainFile.path)).toBe(typed)
+          expect(controller.actor.getSnapshot().context.awaitingResponse).toBe(
+            false
+          )
+          activeProject.value = originalProject
+          controller.sendOrQueue('Check the new file', undefined, [])
+          await vi.waitUntil(() => sentPrompts.length === 2)
+          expect(sentPrompts[1].text).toBe('Check the new file')
+          peer.receive(end)
+          return
+        }
         if (long) {
           if (cancel) controller.cancel()
           const duplicate = has('trailing duplicate') || repeated
@@ -2210,9 +2250,7 @@ async function exerciseEdit(
               conversation_id: conversationId,
               request_id,
               messages: [
-                ...(has('partial')
-                  ? []
-                  : [{ ...request, correlation_id: 'older' }]),
+                ...(has('partial') ? [] : [older]),
                 olderPage ? oldEnd : end,
               ].map(encodeReplayMessage),
               next_cursor: has('partial')
@@ -2270,7 +2308,7 @@ async function exerciseEdit(
             )
             expect(writes).toBe(0)
           }
-          if (!replayed && !duplicate)
+          if (!replayed && !duplicate && !lateEcho)
             peer.receive(foundOnReconnect ? oldEnd : end)
         } else if (has('lookup timeout'))
           controller.actor.send({

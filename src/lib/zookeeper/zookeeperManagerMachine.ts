@@ -1618,7 +1618,7 @@ function joinLiveEdits(
   exchanges: Exchange[],
   messages: LiveMessage[],
   morePages: boolean,
-  { conversationId, editReceipts }: ZookeeperManagerContext
+  { conversationId, editReceipts, awaitingResponse }: ZookeeperManagerContext
 ) {
   const liveMessages: LiveMessage[] = []
   const replayedEdits: LiveMessage[] = []
@@ -1628,6 +1628,32 @@ function joinLiveEdits(
     if (isMlCopilotUserRequest(request) && request.correlation_id)
       prompts.set(request.correlation_id, index)
   }
+  const latest = exchanges.at(-1)
+  // Replay can identify a delayed echo of the active or an older prompt.
+  // Neither starts another turn after a live edit. Keep the edit and its
+  // completion together, including while we wait for another page.
+  if (
+    awaitingResponse &&
+    isMlCopilotUserRequest(latest?.request) &&
+    !latest.responses.some(isResponseComplete)
+  ) {
+    const active = latest.request
+    const firstEdit = messages.findIndex(
+      (frame) => 'response' in frame && isEdit(frame.response)
+    )
+    if (firstEdit >= 0)
+      messages = messages.filter((frame, index) => {
+        if (index <= firstEdit || !('request' in frame)) return true
+        const { correlation_id: id, project_id: project } = frame.request
+        if (!id || !prompts.has(id)) return true
+        return (
+          id === active.correlation_id &&
+          !!project &&
+          !!active.project_id &&
+          project !== active.project_id
+        )
+      })
+  }
   // Several whole turns may precede the first prompt on this replay page.
   // No response before a known prompt can belong to that prompt.
   const lastAnchor = messages.findLastIndex(
@@ -1636,7 +1662,6 @@ function joinLiveEdits(
       !!frame.request.correlation_id &&
       prompts.has(frame.request.correlation_id)
   )
-  const latest = exchanges.at(-1)
   for (const turn of liveTurns(messages)) {
     const { closed, end } = turn
     let { user } = turn
