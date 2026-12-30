@@ -70,16 +70,12 @@ const MAX_INLINE_PASTE_LENGTH = 5_000
 
 export type { QueuedMessage }
 
-export type ZoodleViewport = AreaCapture & { id: string; label: string }
-
 export interface ZookeeperConversationProps {
   draftKey?: string
   composer?: {
     autoFocus: boolean
     onNewChat?: (event?: { currentTarget: HTMLButtonElement }) => void
     home?: boolean
-    previewCapture?: AreaCapture
-    zoodleViewports?: readonly ZoodleViewport[]
     onIntroSweepEnd?: () => void
     existingChat?: boolean
     onFirstPrompt?: () => void

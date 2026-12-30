@@ -74,7 +74,7 @@ function HomeProjectPicker({
       (entry.localProjectPath || entry.remoteProjectId) &&
       (!entry.libraryIds?.length || entry.libraryIds.some((id) => ids.has(id)))
   )
-  const options = [
+  const names = [
     { id: 'new', label: 'New project', icon: 'plus' as const },
     ...projects.map((entry) => ({
       id: entry.id,
@@ -82,13 +82,13 @@ function HomeProjectPicker({
       cloudId: entry.remoteProjectId,
     })),
   ]
-  const labels = projectLabels(options)
+  const labels = projectLabels(names)
   const path = project?.contents.path
   const options = [
     ...(project ? [{ label: 'New project', entry: undefined }] : []),
     ...projects
-      .filter((entry) => conversationProjectPath(entry) !== path)
-      .map((entry) => ({ label: getHomeProjectDisplayName(entry), entry })),
+      .map((entry, index) => ({ label: labels[index + 1], entry }))
+      .filter(({ entry }) => conversationProjectPath(entry) !== path),
   ].filter((option) => option.label.toLowerCase().includes(search))
 
   async function choose({ entry }: (typeof options)[number]) {

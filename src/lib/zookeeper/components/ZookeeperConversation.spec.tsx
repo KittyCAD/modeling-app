@@ -5,7 +5,10 @@ import Inline from '@src/lib/composer/Inline'
 import { inlineComposerService } from '@src/lib/composer/registry/contract'
 import { mockMicrophone } from '@src/lib/composer/mockMicrophone'
 import { deferOperation } from '@src/lib/commands/operation'
-import { activateZoodleRuntimeExtension } from '@src/lib/zoodle/registry/runtime'
+import { signal } from '@preact/signals-core'
+import type { CapabilityOf } from 'plankton'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+const openGlobal = vi.fn(async () => {})
 import { OUT_OF_CREDITS_BILLING_GUIDANCE } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
 import type { Command } from '@src/lib/commandTypes'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -127,10 +130,17 @@ const SERVER_MODE_OPTIONS: MlCopilotModeOption[] = [
 
 describe('ZookeeperConversation', () => {
   beforeEach(async () => {
+    openGlobal.mockClear()
     const registry = new Registry()
     await registry.configure([
       composerDrafts,
       chatBehavior,
+      provide(workspaceTabsService, {
+        openGlobal,
+        items: signal([]),
+        activeId: signal(undefined),
+        selection: signal(undefined),
+      } as unknown as CapabilityOf<typeof workspaceTabsService>),
       provide(inlineComposerService, {
         Input: Inline,
         hasOpenForm: () => false,
@@ -497,7 +507,7 @@ describe('ZookeeperConversation', () => {
             groupId: 'projects',
             scopes: GLOBAL_COMMAND_SCOPES,
             needsReview: false,
-            onSubmit: () => creation.promise,
+            operation: deferOperation(() => creation.promise),
           },
         ],
         { composer: { autoFocus: false } }
