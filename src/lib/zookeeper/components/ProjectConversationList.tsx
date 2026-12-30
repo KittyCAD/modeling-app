@@ -125,7 +125,7 @@ function ProjectRow({
     >
       <h3
         className="col-start-2 row-start-1 h-4 self-center truncate text-xs font-semibold leading-4"
-        title={title}
+        title={project.title || project.name}
       >
         {title}
       </h3>
