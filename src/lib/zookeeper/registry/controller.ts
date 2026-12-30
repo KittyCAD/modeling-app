@@ -980,10 +980,12 @@ class SessionController implements ZookeeperSessionController {
         source: this.detachedFile(context.path)?.source,
       },
     }
-    this.queueSignal.value = [...this.queueSignal.peek(), message]
+    const queue = this.queueSignal.peek()
+    this.queueSignal.value = [...queue, message]
     const snapshot = this.actor.getSnapshot()
     const conversation = snapshot.context.conversation
     if (
+      queue.length === 0 &&
       !this.pendingTurn.peek() &&
       conversation &&
       this.snapshotConversationState(snapshot, conversation).status !==
@@ -2390,7 +2392,12 @@ class SessionController implements ZookeeperSessionController {
         if (this.savedConversationId && 'projectHost' in this.deps) {
           const host = this.deps.projectHost
           this.retryLookup.value = () => {
-            this.projectId = host.project()?.projectId
+            const project = host.project()
+            if (project) {
+              // Detached edits use the retained project after a switch.
+              this.projectReference = project
+              this.projectId = project.projectId
+            }
             readHistory()
           }
         } else finish(undefined)

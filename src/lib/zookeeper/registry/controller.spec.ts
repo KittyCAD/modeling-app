@@ -43,6 +43,9 @@ it('sends saved KCL with a Projects follow-up after leaving the editor', () =>
 it('sends updated KCL with a queued follow-up when another Workspace chat is open', () =>
   exerciseEdit('detached'))
 
+it('saves a detached edit after retrying a chat with a delayed project ID', () =>
+  exerciseEdit('delayed ID'))
+
 // Each group uses one socket sequence. Set the shared setup once, then
 // vary the order of events explicitly. Test titles only describe the inputs.
 const recoveryGroups = [
@@ -850,6 +853,7 @@ async function exerciseEdit(
     | 'cloud-workspace'
     | 'projects'
     | 'detached'
+    | 'delayed ID'
     | Recovery
     | 'opening'
     | 'source'
@@ -883,8 +887,9 @@ async function exerciseEdit(
   const newer = has('newer write')
   const three = has('three redelivery')
   const conversationId = '12902000-0000-4000-8000-000000000092'
+  const delayedId = scenario === 'delayed ID'
   const background =
-    scenario === 'projects' || scenario === 'detached' || buffered
+    scenario === 'projects' || scenario === 'detached' || delayedId || buffered
   const typing = scenario === 'typing' || scenario === 'model-typing'
   const bound =
     scenario === 'closing' ||
@@ -1019,7 +1024,7 @@ async function exerciseEdit(
     billing: billing as BillingRegistryService,
     conversationStore: {
       readHistory: async () =>
-        fresh
+        fresh || delayedId
           ? { ids: [conversationId], resumeId: conversationId }
           : { ids: [], resumeId: undefined },
       clearActiveConversation: async () => undefined,
@@ -1030,6 +1035,7 @@ async function exerciseEdit(
     projectReference: project,
     ...(scoped
       ? {
+          initialConversationId: delayedId ? conversationId : undefined,
           projectOperations: openingEdits(
             opening,
             projectOperations,
@@ -1065,6 +1071,14 @@ async function exerciseEdit(
   })
 
   try {
+    if (delayedId) {
+      expect(controller.conversationLookupFailed.peek()).toBe(true)
+      openProject.projectIORefSignal.value = {
+        ...project,
+        projectId: 'bracket',
+      }
+      controller.reconnect()
+    }
     if (migration) controller.migrateKcl()
     else if (!fresh) controller.sendOrQueue('Make 20 cubes', undefined, [])
     await vi.waitFor(() =>
@@ -1094,6 +1108,10 @@ async function exerciseEdit(
         })
       })
     if (!fresh) {
+      if (delayedId)
+        socket.receive({
+          replay_page: { conversation_id: conversationId, messages: [] },
+        })
       socket.receive({
         conversation_id: {
           conversation_id: conversationId,

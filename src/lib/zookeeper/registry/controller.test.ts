@@ -1650,6 +1650,45 @@ describe('Zookeeper session controller', () => {
     }
   )
 
+  it('keeps a failed prompt visible while a follow-up waits in the queue', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(toast, 'error').mockReturnValue('error')
+    const { controller, actor, executingEditor, kclManager } = createHarness({
+      scoped: true,
+      actorState: 'await',
+      clientCommands: {
+        advertise: vi.fn(),
+        handleRequest: vi.fn(),
+        currentTabId: () => 'bracket-tab',
+      },
+    })
+    executingEditor.value = kclManager
+    actor.emit('ready-await', {
+      conversationId: 'new-chat',
+      conversation: { exchanges: [] },
+    })
+    projectFilesMocks.collect.mockRejectedValueOnce(
+      new Error('File unavailable')
+    )
+    controller.sendOrQueue('Make a bracket', undefined, [])
+    await vi.waitUntil(() => controller.queue.peek()[0]?.preparationFailed)
+    controller.sendOrQueue('Add a fillet', undefined, [])
+    expect(controller.conversationDetails.peek().get('new-chat')).toMatchObject(
+      {
+        summary: 'Make a bracket',
+        status: 'error',
+      }
+    )
+    expect(controller.queuedPromptCounts.peek().get('new-chat')).toBe(1)
+    const sent = () =>
+      sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+    expect(sent()).toEqual([])
+    controller.removeQueued(controller.queue.peek()[0].id)
+    await vi.waitFor(() =>
+      expect(sent()).toMatchObject([{ prompt: 'Add a fillet' }])
+    )
+  })
+
   it('reports a failed cloud chat save and retries the queued prompt', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const showError = vi.spyOn(toast, 'error').mockReturnValue('error')
