@@ -57,17 +57,15 @@ it.each([
   'dispatches File > Convert to KCL once from the %s menu',
   (_, fileRole) => {
     const owner = new BrowserWindow()
+    const send = vi.spyOn(owner.webContents, 'send')
     const menu = fileRole(owner, { openNewWindow: vi.fn() })
     if (!menu.submenu || 'items' in menu.submenu)
       throw new Error('Expected file menu items')
     const items = menu.submenu.filter((item) => item.label === 'Convert to KCL')
     expect(items).toHaveLength(1)
     items[0].click!(new MenuItem(items[0]), owner, {})
-    expect(owner.webContents.send).toHaveBeenCalledExactlyOnceWith(
-      'menu-action-clicked',
-      {
-        menuLabel: 'File.Convert',
-      }
-    )
+    expect(send).toHaveBeenCalledExactlyOnceWith('menu-action-clicked', {
+      menuLabel: 'File.Convert',
+    })
   }
 )
