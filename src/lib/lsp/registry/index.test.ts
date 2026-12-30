@@ -48,24 +48,25 @@ function server() {
       }
       messages.push(request)
       if (request.id === undefined) return
-      if (request.method === 'textDocument/rename') {
-        queueMicrotask(() => receive({ id: request.id, result: null }))
-        return
-      }
       const result =
         request.method === 'initialize'
           ? {
               capabilities: {
+                renameProvider: true,
                 textDocumentSync: 1,
                 completionProvider: {},
                 foldingRangeProvider: true,
-                renameProvider: true,
               },
             }
           : request.method === 'textDocument/foldingRange'
             ? [{ startLine: 22, endLine: 36 }]
             : [{ label: 'extrude' }]
-      queueMicrotask(() => receive({ id: request.id, result }))
+      queueMicrotask(() =>
+        receive({
+          id: request.id,
+          result: request.method === 'textDocument/rename' ? null : result,
+        })
+      )
     },
   }
   return {
@@ -251,40 +252,6 @@ it('shares completions, edits and versioned diagnostics across Code surfaces', a
   }
 })
 
-it('explains a refused rename in the requesting Code surface', async () => {
-  const { registry, workers, editors } = await setup()
-  try {
-    const code = 'width = 3\nlength = width * 2'
-    const editor = requireSuccess(editors.openEditor('/one/main.kcl', code))
-    const first = requireSuccess(
-      editors.createAreaGroup(editor)
-    ).codeView.peek()!
-    const second = requireSuccess(
-      editors.createAreaGroup(editor)
-    ).codeView.peek()!
-    const client = server()
-    workers[0].publish(client)
-    await vi.waitFor(() =>
-      expect(
-        LSPPlugin.get(second)?.client.serverCapabilities?.renameProvider
-      ).toBe(true)
-    )
-    second.dispatch({ selection: { anchor: code.lastIndexOf('width') } })
-    expect(renameSymbol(second)).toBe(true)
-    const form = within(second.dom)
-    const input = form.getByRole('textbox', { name: /New name/ })
-    fireEvent.change(input, { target: { value: 'panelWidth' } })
-    fireEvent.keyDown(input, { key: 'Enter', keyCode: 13 })
-    await vi.waitFor(() => expect(client.messages('rename')).toHaveLength(1))
-    const hint = /Try an unused name at the symbol’s declaration/
-    await form.findByText(hint)
-    expect(within(first.dom).queryByText(hint)).toBeNull()
-    expect(editor.state.doc.toString()).toBe(code)
-  } finally {
-    await registry.dispose()
-  }
-})
-
 it('shares analysis across Code surfaces and refreshes only the reported version', async () => {
   const { registry, workers, editors } = await setup()
   try {
@@ -414,6 +381,42 @@ vi.mock('@src/lib/json/worker.ts?worker', () => ({
     }
   },
 }))
+
+it('explains a refused rename in the requesting Code surface', async () => {
+  const { registry, workers, editors } = await setup()
+  try {
+    const code = 'width = 3\nlength = width * 2'
+    const editor = requireSuccess(editors.openEditor('/one/main.kcl', code))
+    const first = requireSuccess(
+      editors.createAreaGroup(editor)
+    ).codeView.peek()!
+    const second = requireSuccess(
+      editors.createAreaGroup(editor)
+    ).codeView.peek()!
+    const client = server()
+    workers[0].publish({ ...client, extensions: kclExtensions() })
+    await vi.waitFor(() =>
+      expect(
+        LSPPlugin.get(second)?.client.serverCapabilities?.renameProvider
+      ).toBe(true)
+    )
+    second.dispatch({ selection: { anchor: code.lastIndexOf('width') } })
+    expect(renameSymbol(second)).toBe(true)
+    const form = within(second.dom)
+    const input = form.getByRole('textbox', {
+      name: /New name \(start at the declaration\)/,
+    })
+    fireEvent.change(input, { target: { value: 'panelWidth' } })
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 13 })
+    await vi.waitFor(() => expect(client.messages('rename')).toHaveLength(1))
+    const hint = /Try an unused name at the symbol’s declaration/
+    await form.findByText(hint)
+    expect(within(first.dom).queryByText(hint)).toBeNull()
+    expect(editor.state.doc.toString()).toBe(code)
+  } finally {
+    await registry.dispose()
+  }
+})
 
 it('starts a real JSON server only for JSON and clears its diagnostics after an edit', async () => {
   const { registry, editors, workers } = await setup()

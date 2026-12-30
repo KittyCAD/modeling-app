@@ -171,14 +171,13 @@ class EditorLanguageClient extends LSPClient {
   override request<Result>(method: string, params: unknown): Promise<Result> {
     const reply = super.request<unknown, Result>(method, params)
     if (method !== 'textDocument/rename') return reply
-    return reply.then((edit) => {
-      if (edit === null) {
-        return Promise.reject(
-          new Error('Try an unused name at the symbol’s declaration.')
-        )
-      }
-      return edit
-    })
+    return reply.then((edit) =>
+      edit === null
+        ? Promise.reject(
+            new Error('Try an unused name at the symbol’s declaration.')
+          )
+        : edit
+    )
   }
 }
 
