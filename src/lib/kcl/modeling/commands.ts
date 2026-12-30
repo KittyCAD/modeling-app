@@ -84,7 +84,10 @@ export function modelingCommands(actions: {
     event: Extract<ModelingCommand, { type: 'Export' }>,
     signal: AbortSignal
   ): Promise<unknown>
-  makeModel(data: ModelingCommandSchema['Make']): Promise<unknown>
+  makeModel(
+    data: ModelingCommandSchema['Make'],
+    signal: AbortSignal
+  ): Promise<unknown>
   hideGeometry(objects: Selections): Promise<unknown>
   deleteSelection(selection: Selections): Promise<unknown>
 }): ModelingCommands {
@@ -131,7 +134,10 @@ export function modelingCommands(actions: {
             run: (signal) => actions.exportModel(event, signal),
           }
         case 'Make':
-          return { phase: 'output', run: () => actions.makeModel(event.data) }
+          return {
+            phase: 'output',
+            run: (signal) => actions.makeModel(event.data, signal),
+          }
         case 'Hide':
           return {
             phase: 'editing',

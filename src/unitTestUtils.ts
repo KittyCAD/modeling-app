@@ -325,6 +325,7 @@ export async function buildTheWorldAndNoEngineConnection(mockWasm = false) {
     fields: kclManager,
     selectionEditor: kclManager,
     results: kclManager,
+    captureOutput: () => () => true,
     output: kclManager,
     sketchDocument: kclManager,
     sceneEntitiesManager: kclManager.sceneEntitiesManager,

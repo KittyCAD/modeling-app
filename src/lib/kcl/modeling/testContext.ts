@@ -213,6 +213,7 @@ export function modelingBehaviorTestContext(context: ModelingViewContext) {
       codeView: signal<undefined>(),
     },
     scene: context.session.resource,
+    execution: context.viewExecution.state,
     sourceRunning: computed(() => context.executor.output.value.running),
     settings: context.settings,
     wasm: context.wasm,

@@ -49,6 +49,7 @@ import type { ModelingMachineInput } from '@src/machines/modelingSharedTypes'
 export type ModelingSessionInput = ModelingMachineInput & {
   sketchDocument: SketchDocument
   output: ExportSource
+  captureOutput: () => () => boolean
 }
 
 export interface ModelingServices {
@@ -73,7 +74,7 @@ export interface ModelingServices {
 
 /** Bind one interaction session to the document, engine and scene owned by this view. */
 export function createModelingSession(
-  { sketchDocument, output, ...input }: ModelingSessionInput,
+  { sketchDocument, output, captureOutput, ...input }: ModelingSessionInput,
   overrides: Partial<ModelingServices> = {},
   reportError: (error: unknown) => void = reportRejection
 ) {
@@ -82,7 +83,11 @@ export function createModelingSession(
     editSketch,
     controls: sceneControls(input),
     exportModel: (request, signal) =>
-      exportModel({ signal, input: { ...request, kclManager: output } }),
+      exportModel({
+        signal,
+        current: captureOutput(),
+        input: { ...request, kclManager: output },
+      }),
     openSketch: (request, finished) =>
       startSketchSession(
         {
@@ -159,8 +164,10 @@ export function createModelingSession(
           }),
         exportModel: (event, signal) =>
           services.exportModel(exportRequest(input, event), signal),
-        makeModel: (data) =>
+        makeModel: (data, signal) =>
           makeModel({
+            signal,
+            current: captureOutput(),
             input: {
               ...data,
               rustContext,

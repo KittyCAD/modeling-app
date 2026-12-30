@@ -23,6 +23,7 @@ export function createTestModelingContext(
     selectionEditor: kclManager,
     results: kclManager,
     sketchDocument: kclManager,
+    captureOutput: () => () => true,
     output: kclManager,
     isCommandOpen: () => !commandBarActor.getSnapshot().matches('Closed'),
   }

@@ -50,6 +50,10 @@ import {
   toolbarMode,
 } from '@src/lib/kcl/machine/toolbar'
 import { treeActions } from '@src/lib/kcl/machine/treeActions'
+import {
+  type KclEvaluation,
+  trackLiveEvaluation,
+} from '@src/lib/kcl/execution/evaluation'
 import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
 import type { ModelingCommands } from '@src/lib/kcl/modeling/dialogContext'
 import { createExperimentalFeaturesCommand } from '@src/lib/kcl/modeling/experimentalFeaturesCommand'
@@ -416,6 +420,28 @@ export async function openMachineModelingOwner(
           syncSketchSolveOutcome: (text, delta) =>
             lease.publish(text, execStateFromRust(delta.exec_outcome)),
         }),
+        captureOutput() {
+          const sources = scene.runtime.sources.peek()
+          if (!sources) return () => false
+          const evaluation: KclEvaluation = {
+            model: results.execState,
+            sources,
+          }
+          const document = context.editor.state.doc
+          return trackLiveEvaluation(scene, evaluation.model, () => {
+            const execution = context.execution.value
+            return (
+              !closed &&
+              !context.editor.signal.aborted &&
+              context.scene.value === scene &&
+              context.editor.state.doc === document &&
+              scene.runtime.sources.value === evaluation.sources &&
+              !execution.running &&
+              !execution.stale &&
+              !execution.error
+            )
+          })
+        },
         output: {
           path: results.path,
           get code() {

@@ -5,6 +5,8 @@ import {
   positionLocalSketchSolveCamera,
   beginSketch,
 } from '@src/lib/kcl/modeling/sketchLifecycle'
+import * as downloads from '@src/lib/exportSave'
+import * as prints from '@src/lib/exportMake'
 import { exportModel, makeModel } from '@src/lib/kcl/modeling/outputCommands'
 import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
@@ -250,6 +252,81 @@ describe('sketch entry on default planes', () => {
 })
 
 describe('model export requests', () => {
+  it('discards a completed STEP export if the originating view changed during export', async () => {
+    const { kclManager, instance, rustContext } = worldWithoutEngine
+    const files =
+      Promise.withResolvers<Awaited<ReturnType<RustContext['export']>>>()
+    const request = vi
+      .spyOn(rustContext, 'export')
+      .mockReturnValue(files.promise)
+    const save = vi.spyOn(downloads, 'exportSave').mockResolvedValue(undefined)
+    const ast = vi
+      .spyOn(kclManager, 'ast', 'get')
+      .mockReturnValue(
+        assertParse('@settings(kclVersion = 3.0)\nwidth = 2', instance)
+      )
+    const clean = vi.spyOn(kclManager, 'hasErrors').mockReturnValue(false)
+    let current = true
+    try {
+      const pending = exportModel({
+        input: {
+          data: { type: 'step' },
+          kclManager,
+          rustContext,
+          fileName: 'model.step',
+        },
+        signal: new AbortController().signal,
+        current: () => current,
+      })
+      expect(request).toHaveBeenCalledOnce()
+      current = false
+      files.resolve([{ name: 'model.step', contents: new Uint8Array() }])
+      await pending
+      expect(save).not.toHaveBeenCalled()
+    } finally {
+      request.mockRestore()
+      save.mockRestore()
+      ast.mockRestore()
+      clean.mockRestore()
+    }
+  })
+
+  it('discards the STL when the session cancels Make during export', async () => {
+    const { machineManager, rustContext } = worldWithoutEngine
+    const previous = machineManager.currentMachine
+    const owner = new AbortController()
+    const print = vi.spyOn(prints, 'exportMake').mockResolvedValue(null)
+    const request = vi
+      .spyOn(rustContext, 'export')
+      .mockImplementation(async () => {
+        owner.abort()
+        return [{ name: 'model.stl', contents: new Uint8Array() }]
+      })
+    try {
+      await makeModel({
+        signal: owner.signal,
+        current: () => true,
+        input: {
+          machineManager,
+          rustContext,
+          machine: {
+            id: 'printer',
+            hardware_configuration: { type: 'none' },
+            machine_type: 'fused_deposition',
+            make_model: {},
+            state: { state: 'idle' },
+          },
+        },
+      })
+      expect(request).toHaveBeenCalledOnce()
+      expect(print).not.toHaveBeenCalled()
+    } finally {
+      request.mockRestore()
+      print.mockRestore()
+      machineManager.currentMachine = previous
+    }
+  })
+
   it('selects the printer and requests a binary STL in millimeters for Make', async () => {
     const { machineManager, rustContext } = worldWithoutEngine
     const previous = machineManager.currentMachine
@@ -268,7 +345,11 @@ describe('model export requests', () => {
         return undefined
       })
     try {
-      await makeModel({ input: { machine, machineManager, rustContext } })
+      await makeModel({
+        current: () => true,
+        signal: new AbortController().signal,
+        input: { machine, machineManager, rustContext },
+      })
       expect(request).toHaveBeenCalledOnce()
       expect(request.mock.calls[0]?.[0]).toMatchObject({
         type: 'stl',
@@ -311,6 +392,7 @@ describe('model export requests', () => {
       .mockReturnValue('schema-export-test')
     try {
       await exportModel({
+        current: () => true,
         input: {
           data,
           kclManager: world.kclManager,

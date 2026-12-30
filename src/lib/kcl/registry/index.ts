@@ -469,6 +469,7 @@ export const kclEditorsExtension = factory({
           previewTools,
           scene: session.resource,
           isSceneParked: session.isParked,
+          execution: viewExecution.state,
           sourceRunning: computed(() => executor.output.value.running),
           settings,
           get wasm() {

@@ -26,6 +26,7 @@ function setup() {
       selectionEditor: kclManager,
       results: kclManager,
       sketchDocument: kclManager,
+      captureOutput: () => () => true,
       output: kclManager,
       engineCommandManager,
       rustContext,
