@@ -81,7 +81,17 @@ export const ZookeeperConversationPane = (props: {
     return snapshot.matches(S.Await)
   })
   const isPromptRunning = useSelector(actor, (snapshot) => {
-    return snapshot.context.awaitingResponse
+    // The prompt has already left the queue while its files are encoding.
+    // Keep Cancel available until the request reaches the socket.
+    return (
+      snapshot.context.awaitingResponse ||
+      snapshot.matches({
+        [ZookeeperManagerStates.Ready]: {
+          [ZookeeperManagerStates.Request]:
+            ZookeeperManagerTransitions.MessageSend,
+        },
+      })
+    )
   })
   const isSendingMigration = useSelector(
     actor,

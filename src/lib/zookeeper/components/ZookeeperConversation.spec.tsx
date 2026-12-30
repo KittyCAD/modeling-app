@@ -18,6 +18,16 @@ import {
   mockMicrophone,
 } from '@src/lib/zookeeper/testUtils'
 import { composerDrafts } from '@src/lib/zookeeper/registry/drafts'
+import { createZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
+import { ZookeeperConversationPane } from '@src/lib/zookeeper/components/ZookeeperConversationPane'
+import { TestNavigation } from '@src/test-setup/navigation'
+import { createSettings } from '@src/lib/settings/initialSettings'
+import type { BillingRegistryService } from '@src/lib/billing/registry/contract'
+import { createProjectForTest } from '@src/lib/projectTestUtils'
+import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
+import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
+import nodefs from '@src/lib/fs-zds/nodefs'
 import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
 import {
   zookeeperManagerMachine,
@@ -725,6 +735,97 @@ describe('ZookeeperConversation', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }))
     expect(onReconnect).toHaveBeenCalledOnce()
+  })
+
+  test('cancels a retrying prompt while its attachment is still encoding', async () => {
+    await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+    const fs = createMemoryFileSystem(nodefs.impl)
+    const path = fs.resolve('/projects/bracket')
+    const file = {
+      path: fs.join(path, 'main.kcl'),
+      name: 'main.kcl',
+      children: null,
+    }
+    await fs.mkdir(path, { recursive: true })
+    await fs.writeFile(file.path, new Uint8Array())
+    const project = createProjectForTest(path, { children: [file] })
+    const scheduler = createFileOperationsScheduler(fs)
+    ControllableSetupWebSocket.instances = []
+    vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
+    const billing: Pick<BillingRegistryService, 'send'> = { send: vi.fn() }
+    const controller = createZookeeperSessionController({
+      apiToken: 'test',
+      billing: billing as BillingRegistryService,
+      conversationStore: {
+        readHistory: async () => ({ ids: [], resumeId: undefined }),
+        clearActiveConversation: vi.fn(),
+        saveProjectConversationId: vi.fn(),
+      },
+      fileOperations: scheduler.operations,
+      projectId: undefined,
+      projectReference: project,
+      projectOperations: { applyEdits: vi.fn() },
+      projectHost: {
+        identity: () => project,
+        project: () => project,
+        activeEditor: () => undefined,
+        activeFile: () => file,
+        activeSource: () => ({ file, code: '' }),
+      },
+      savedRevision: () => undefined,
+      refreshOpening: vi.fn(),
+    })
+    const connect = async () => {
+      const socket = await vi.waitUntil(() =>
+        ControllableSetupWebSocket.instances.shift()
+      )
+      socket.open()
+      await vi.waitUntil(() =>
+        socket.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+      )
+      socket.receive({ conversation_id: { conversation_id: 'bracket' } })
+      return socket
+    }
+    const first = Promise.withResolvers<ArrayBuffer>()
+    const retry = Promise.withResolvers<ArrayBuffer>()
+    try {
+      const attachment = new File(['part'], 'part.txt')
+      const read = vi
+        .spyOn(attachment, 'arrayBuffer')
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(retry.promise)
+      controller.sendOrQueue('Check this part', undefined, [attachment])
+      const socket = await connect()
+      await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
+      socket.closeWithCode(1006)
+      first.resolve(new ArrayBuffer(4))
+      controller.reconnect()
+      const reconnected = await connect()
+      await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+      const before = [...reconnected.sentPayloads]
+      expect(controller.queue.peek()).toHaveLength(0)
+      render(
+        <TestNavigation>
+          <ZookeeperConversationPane
+            controller={controller}
+            selectionRanges={null}
+            zookeeperMode={createSettings().app.zookeeperMode}
+          />
+        </TestNavigation>
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      await act(async () => retry.resolve(new ArrayBuffer(4)))
+      expect(reconnected.sentPayloads).toEqual(before)
+      expect(controller.hasPendingWork.peek()).toBe(false)
+      expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
+    } finally {
+      first.resolve(new ArrayBuffer(4))
+      retry.resolve(new ArrayBuffer(4))
+      await controller.dispose()
+      await scheduler.dispose()
+      vi.unstubAllGlobals()
+      ControllableSetupWebSocket.instances = []
+    }
   })
 
   test('connects with pagination, loads older history from the UI, and replaces cursors on reconnect', async () => {
