@@ -22,6 +22,9 @@ import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { App } from '@src/lib/app'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
+import { saveExtension } from '@src/lib/save/registry'
+import { editorSaveService } from '@src/lib/save/registry/contract'
+import { openingEdits } from '@src/lib/zookeeper/openingEdits'
 import type * as FsZdsModule from '@src/lib/fs-zds'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { PATHS } from '@src/lib/navigation/paths'
@@ -118,11 +121,12 @@ describe('local directory loader', () => {
   })
   beforeEach(() => vi.clearAllMocks())
   afterEach(() => registry?.dispose())
-  async function setup() {
+  async function setup(withSaving = false) {
     const app = new App(App.getDefaultSystems())
     registry = new Registry()
     await registry.configure([
       editorsExtension,
+      ...(withSaving ? [saveExtension] : []),
       projectSessionExtension,
       provide(projectSettingsService, { prepare: prepareSettings }),
     ])
@@ -166,6 +170,55 @@ describe('local directory loader', () => {
       editors: registry.required(editorsService),
     }
   }
+  it('adopts a background edit at the same path while returning to a saved chat', async () => {
+    const { app, data, sessions, operations, editors } = await setup(true)
+    const { path } = data.contents
+    const file = { name: 'main.kcl', path: path + '/main.kcl', children: null }
+    data.contents.children = [file]
+    const retained = sessions.openProject(data)
+    const release = sessions.retain(retained)
+    if (release instanceof Error) throw release
+    onTestFinished(release)
+    sessions.suspend()
+    vi.mocked(getProjectContents).mockResolvedValueOnce(data.contents)
+    const saving = registry.required(editorSaveService)
+    let disk = 'width = 1'
+    const background = openingEdits(
+      retained,
+      {
+        applyEdits: async () => {
+          disk = 'width = 2'
+        },
+      },
+      editors,
+      saving
+    )
+    const reading = Promise.withResolvers<undefined>()
+    const resume = Promise.withResolvers<undefined>()
+    operations.readFile.mockImplementationOnce(async () => {
+      const contents = new TextEncoder().encode(disk)
+      reading.resolve(undefined)
+      await resume.promise
+      return contents
+    })
+    const returning = openProject(app, {
+      source: { type: 'local', path },
+      target: { kind: 'entrypoint' },
+      signal: new AbortController().signal,
+    })
+    await reading.promise
+    const write = background.applyEdits(path, [
+      { path: file.path, contents: 'width = 2' },
+    ])
+    // Let an independent writer finish before releasing the stale read.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    resume.resolve(undefined)
+    await Promise.all([returning, write])
+    const editor = editors.editors.peek()[0]
+    expect(disk).toBe('width = 2')
+    expect(editor.contents.peek()).toBe(disk)
+    expect(saving.state(editor).peek().dirty).toBe(false)
+  })
   it.each([
     { kind: 'entrypoint' },
     { kind: 'file', path: 'main.kcl' },

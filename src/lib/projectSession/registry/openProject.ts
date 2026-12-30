@@ -8,6 +8,7 @@ import type {
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { openProjectSession } from '@src/lib/projectSession/next/openProjectSession'
 import { openProjectRouteEditor } from '@src/lib/projectSession/next/routeEditor'
+import { editorSaveService } from '@src/lib/save/registry/contract'
 import { projectSettingsService } from '@src/lib/settings/registry/contract'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 
@@ -44,7 +45,14 @@ export function openProject(
     prepare: (settings, lifetime) =>
       app.registry.required(projectSettingsService).prepare(settings, lifetime),
     closeLegacyProject: () => app.closeLegacyProject?.(),
-    openEditor: (session, file) =>
-      openProjectRouteEditor(app, session, file, signal, files),
+    openEditor: (session, file) => {
+      const open = () =>
+        openProjectRouteEditor(app, session, file, signal, files)
+      // Register the buffer before a background writer can finish and
+      // publish its changes, or read the result of an earlier write.
+      const saving =
+        origin.type === 'local' && app.registry.optional(editorSaveService)
+      return saving ? saving.withSourceLock([file.path], open) : open()
+    },
   })
 }
