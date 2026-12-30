@@ -44,6 +44,7 @@ import {
   forwardRef,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 import { useSettingsNavigation } from '@src/lib/settings/SettingsNavigation'
@@ -99,6 +100,13 @@ export const AllKeybindingsFields = forwardRef(
       contributedKeymap.items,
       persistedKeymap.bindings
     )
+    const { current: keys } = useRef(new WeakMap<readonly string[], number>())
+    const nextKey = useRef(0)
+    function rowKey({ id, state, keystrokes }: KeybindingRow) {
+      if (state !== 'user') return id
+      if (!keys.has(keystrokes)) keys.set(keystrokes, nextKey.current++)
+      return `user:${keys.get(keystrokes)}`
+    }
     const [isAdding, setIsAdding] = useState(false)
 
     const saveBindings = (bindings: readonly KeymapBinding[]) => {
@@ -173,7 +181,7 @@ export const AllKeybindingsFields = forwardRef(
                 )}
                 {rows.map((row) => (
                   <KeybindingTableRow
-                    key={row.id}
+                    key={rowKey(row)}
                     row={row}
                     rows={rows}
                     keymap={keymap}
@@ -234,6 +242,7 @@ function KeybindingTableRow({
   const [draftKeystrokes, setDraftKeystrokes] = useState<
     readonly string[] | null
   >(null)
+  const [isListening, setIsListening] = useState(false)
   const isEditing = draftKeystrokes !== null
   const visibleKeystrokes = draftKeystrokes ?? row.keystrokes
   const isUnbound = row.state === 'unbound'
@@ -325,8 +334,12 @@ function KeybindingTableRow({
             <KeystrokesField
               keymap={keymap}
               value={visibleKeystrokes}
-              isListening={isEditing}
-              onStartListening={() => setDraftKeystrokes([])}
+              isListening={isEditing && isListening}
+              onStartListening={() => {
+                setDraftKeystrokes([])
+                setIsListening(true)
+              }}
+              onStopListening={() => setIsListening(false)}
               onChange={setDraftKeystrokes}
             />
             {isEditing && (
@@ -837,7 +850,9 @@ function KeystrokesField({
       event.preventDefault()
       event.stopPropagation()
       event.stopImmediatePropagation()
-      onChange([...value, chord])
+      if (!event.repeat) {
+        onChange([...value, chord])
+      }
     }
 
     window.addEventListener('keydown', handleKeyDown, { capture: true })

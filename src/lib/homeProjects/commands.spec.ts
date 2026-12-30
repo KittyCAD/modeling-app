@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { signal } from '@preact/signals-core'
 import { isCommandVisibleInSearch } from '@src/components/CommandBar/commandSearchVisibility'
 import { apiProjectLibraries } from '@src/lib/cloudProjects/apiProjectLibraries'
@@ -161,7 +162,7 @@ describe('project command config', () => {
     expect(isCommandVisibleInSearch(importCommand, true)).toBe(false)
   })
 
-  it('creates project directories from project titles', () => {
+  it('creates project directories from project titles', async () => {
     const dependencies = createCommandDependencies()
     const commands = createProjectCommands({
       ...dependencies,
@@ -171,7 +172,7 @@ describe('project command config', () => {
       (command) => command.name === 'Create project'
     )
 
-    createCommand?.onSubmit({
+    await runCommand(createCommand!, {
       name: ' My Cool Project! ',
     })
 
@@ -193,7 +194,7 @@ describe('project command config', () => {
     })
   })
 
-  it('creates projects with explicit units through the selected library target', () => {
+  it('creates projects with explicit units through the selected library target', async () => {
     const dependencies = createCommandDependencies()
     const library = createLibrary('client-projects', 'Client Projects')
     const createProject = {
@@ -213,7 +214,7 @@ describe('project command config', () => {
       (command) => command.name === 'Create project'
     )
 
-    createCommand?.onSubmit({
+    await runCommand(createCommand!, {
       name: ' Client Gear! ',
       libraryId: library.id,
       units: 'mm',
@@ -258,7 +259,7 @@ describe('project command config', () => {
       expect.objectContaining({ value: shared.library.id })
     )
     targets.pop()
-    await command.onSubmit({ name: 'Bracket', libraryId: shared.library.id })
+    await runCommand(command, { name: 'Bracket', libraryId: shared.library.id })
     expect(personal.createProject.run).not.toHaveBeenCalled()
     expect(shared.createProject.run).not.toHaveBeenCalled()
     expect(dependencies.projectOperations.createProject).not.toHaveBeenCalled()
@@ -302,9 +303,11 @@ describe('project command config', () => {
         ],
         workspaceNavigation: () => navigate,
       })
-      await commands
-        .find((command) => command.name === 'Create project')
-        ?.onSubmit({ name: 'Bracket', libraryId: library.id })
+      const create = commands.find(
+        (command) => command.name === 'Create project'
+      )
+      if (!create) throw new Error('Missing create project command')
+      await runCommand(create, { name: 'Bracket', libraryId: library.id })
       expect(navigate).toHaveBeenCalledWith(href)
     }
   )
@@ -357,7 +360,7 @@ describe('project command config', () => {
     expect(libraryArg.hidden()).toBe(true)
     expect(libraryArg.required()).toBe(false)
 
-    await createCommand?.onSubmit({
+    await runCommand(createCommand!, {
       name: ' Client Gear! ',
     })
 
@@ -498,7 +501,28 @@ describe('project command config', () => {
     ])
   })
 
-  it('renames project titles without replacing the project directory identifier', () => {
+  it('rejects a blank project title on rename and accepts a correction', async () => {
+    const commands = createProjectCommands(
+      createCommandDependencies([createProject({ name: 'pinion' })])
+    )
+    const arg = commands.find((command) => command.name === 'Rename project')
+      ?.args?.newName
+    if (arg?.inputType !== 'string' || !arg.validation) {
+      throw new Error('Missing project title validation')
+    }
+    const context = {
+      argumentsToSubmit: { oldName: 'pinion' },
+    } as unknown as ContextFrom<typeof commandBarMachine>
+
+    expect(await arg.validation({ context, data: { newName: '   ' } })).toBe(
+      'Enter a project name.'
+    )
+    expect(
+      await arg.validation({ context, data: { newName: 'Pinion 2' } })
+    ).toBe(true)
+  })
+
+  it('renames project titles without replacing the project directory identifier', async () => {
     const dependencies = createCommandDependencies([
       createProject({
         name: 'bracket-directory',
@@ -526,7 +550,7 @@ describe('project command config', () => {
       } as unknown as ContextFrom<typeof commandBarMachine>)
     ).toBe('Display Bracket')
 
-    renameCommand?.onSubmit({
+    await runCommand(renameCommand!, {
       oldName: 'bracket-directory',
       newName: 'Retitled Bracket',
     })
@@ -699,13 +723,13 @@ describe('project command config', () => {
     expect(
       projectOptions(command, 'name').map((option) => option.value)
     ).toEqual([project.id])
-    await command.onSubmit({ name: project.id })
+    await runCommand(command, { name: project.id })
     expect(navigate).toHaveBeenCalledExactlyOnceWith(
       '/local/%2Fprojects%2Fempty'
     )
     enabled = false
     expect(projectOptions(command, 'name')).toEqual([])
-    await command.onSubmit({ name: project.id })
+    await runCommand(command, { name: project.id })
     expect(deps.projectSession.openFile).not.toHaveBeenCalled()
     expect(navigate).toHaveBeenCalledOnce()
     expect(actions.open).not.toHaveBeenCalled()
@@ -735,14 +759,14 @@ describe('project command config', () => {
       (command) => command.name === 'Rename project'
     )
 
-    await openCommand?.onSubmit({
+    await runCommand(openCommand!, {
       name: homeProject.id,
     })
-    await renameCommand?.onSubmit({
+    await runCommand(renameCommand!, {
       oldName: homeProject.id,
       newName: 'Updated Client Bracket',
     })
-    await deleteCommand?.onSubmit({
+    await runCommand(deleteCommand!, {
       name: homeProject.id,
     })
 
@@ -906,7 +930,7 @@ describe('project command config', () => {
       'Designs (Organization)'
     )
 
-    await duplicateCommand?.onSubmit({
+    await runCommand(duplicateCommand!, {
       project: homeProject.id,
       library: targetLibrary.id,
     })
@@ -994,7 +1018,7 @@ describe('project command config', () => {
     )
     if (!duplicate) throw new Error('Duplicate project command is missing')
 
-    await duplicate.onSubmit({
+    await runCommand(duplicate, {
       project: project.id,
       library: targetLibrary.id,
     })
@@ -1068,7 +1092,7 @@ describe('project command config', () => {
     ])
   })
 
-  it('rejects renaming a cloud project removed after selection', () => {
+  it('rejects renaming a cloud project removed after selection', async () => {
     const id = 'cloud:cloud-id'
     const entries = signal<HomeProjectEntry[]>([
       {
@@ -1091,7 +1115,10 @@ describe('project command config', () => {
     expect(projectOptions(rename, 'oldName')[0].value).toBe(id)
     entries.value = []
 
-    const result = rename.onSubmit({ oldName: id, newName: 'New title' })
+    const result = await runCommand(rename, {
+      oldName: id,
+      newName: 'New title',
+    })
     expect(dependencies.projectOperations.renameProject).not.toHaveBeenCalled()
     expect(result).toEqual(
       new Error('This project is no longer available to rename.')

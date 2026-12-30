@@ -165,7 +165,7 @@ impl<'tree> Visitable<'tree> for Node<'tree> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Mutex;
+    use std::cell::Cell;
 
     use super::*;
 
@@ -189,7 +189,7 @@ fn crow3() {
 
         #[derive(Debug, Default)]
         struct CountCrows {
-            n: Box<Mutex<usize>>,
+            n: Cell<usize>,
         }
 
         impl<'tree> Visitor<'tree> for &CountCrows {
@@ -199,7 +199,7 @@ fn crow3() {
                 if let Node::VariableDeclarator(vd) = node
                     && vd.id.name.starts_with("crow")
                 {
-                    *self.n.lock().unwrap() += 1;
+                    self.n.set(self.n.get() + 1);
                 }
 
                 for child in node.children().iter() {
@@ -215,7 +215,7 @@ fn crow3() {
         let prog: Node = (&program).into();
         let count_crows: CountCrows = Default::default();
         Visitable::visit(&prog, &count_crows).unwrap();
-        assert_eq!(*count_crows.n.lock().unwrap(), 4);
+        assert_eq!(count_crows.n.get(), 4);
     }
 
     /// All if-expression branches are visited, including the then branch.
@@ -236,16 +236,16 @@ x = if true {
 "
         );
 
-        let count = Mutex::new(0usize);
+        let count = Cell::new(0usize);
         crate::walk::walk(&program, |node| {
             if let Node::VariableDeclarator(vd) = node
                 && vd.id.name.starts_with("crow")
             {
-                *count.lock().unwrap() += 1;
+                count.set(count.get() + 1);
             }
             Ok::<bool, anyhow::Error>(true)
         })
         .unwrap();
-        assert_eq!(*count.lock().unwrap(), 3);
+        assert_eq!(count.get(), 3);
     }
 }
