@@ -1,4 +1,3 @@
-import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import { createHomeModelReveal } from '@src/lib/zookeeper/registry/homeModelReveal'
 import { applicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
 import { connectApplication } from '@src/lib/zookeeper/applicationAutomation'
@@ -25,8 +24,7 @@ import {
   type ZookeeperSessionController,
 } from '@src/lib/zookeeper/registry/controller'
 import { makeProjectZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
-import { useContext, useLayoutEffect, useState } from 'react'
-import { AreaCaptureContext } from '@src/lib/workspaces/AreaCaptureContext'
+import { useContext, useLayoutEffect } from 'react'
 import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import { matchesChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
