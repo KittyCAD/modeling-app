@@ -1,36 +1,39 @@
-import type { KclGeometryService } from '@src/lib/kcl/execution/inspectGeometry'
-import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
+import type { ReadonlySignal } from '@preact/signals-core'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { ExecState, Program } from '@src/lang/wasm'
-import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
-import { inputs, observe, observeService } from '@src/registry/inputs'
+import type { CameraShortcutHints } from '@src/lib/cameraViewCommands'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import type { Executor } from '@src/lib/executors/registry/contract'
+import type { createLiveEditorGeometry } from '@src/lib/kcl/execution/editorGeometry'
+import type { KclGeometryService } from '@src/lib/kcl/execution/inspectGeometry'
 import type {
   ModelingBehaviorFactory,
   ModelingBehaviorHost,
 } from '@src/lib/kcl/modeling/behavior'
+import type { AttachCameraViewport } from '@src/lib/kcl/modeling/cameraCommands'
 import type {
   createModelingInteractions,
   ModelingInteractionAccess,
 } from '@src/lib/kcl/modeling/interactions'
 import type { ModelingInteractionViewDefinition } from '@src/lib/kcl/modeling/interactionViews'
 import type { SelectionSource } from '@src/lib/kcl/modeling/selection'
-import type { SettingsRegistryService } from '@src/registry/contracts/settings'
-import type { KclSceneResource } from '@src/lib/kcl/scene/open'
-import { Facet, contract, service } from 'plankton'
-import type { ReadonlySignal } from '@preact/signals-core'
-import type { ComponentType } from 'react'
-import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
-import type { Executor } from '@src/lib/executors/registry/contract'
-import type { KclViewExecution } from '@src/lib/kcl/modeling/viewExecution'
-import type { CameraShortcutHints } from '@src/lib/cameraViewCommands'
-import type { AttachCameraViewport } from '@src/lib/kcl/modeling/cameraCommands'
 import type { KclSession } from '@src/lib/kcl/modeling/session'
+import type { KclViewExecution } from '@src/lib/kcl/modeling/viewExecution'
+import type { KclSceneResource } from '@src/lib/kcl/scene/open'
+import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
+import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 import type { createMeasurementToolService } from '@src/registry/extensions/engineScene/measurementToolService'
 import type { createPhysicalAnalysisService } from '@src/registry/extensions/engineScene/physicalAnalysis/physicalAnalysisService'
+import { inputs, observe, observeService } from '@src/registry/inputs'
+import { contract, Facet, service } from 'plankton'
+import type { ComponentType } from 'react'
 
-export const { kclGeometryService } = contract({
+export type LiveEditorGeometry = ReturnType<typeof createLiveEditorGeometry>
+export const { kclGeometryService, editorGeometryService } = contract({
+  editorGeometryService: service<LiveEditorGeometry>('kcl.editor-geometry'),
   kclGeometryService: service<KclGeometryService>('kcl.geometry'),
 })
 

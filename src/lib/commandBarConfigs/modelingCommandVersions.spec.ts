@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { createActor, type Actor } from 'xstate'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -82,7 +83,7 @@ describe('modeling command KCL versions', () => {
       },
     })
     const values = world.commandBarActor.getSnapshot().context.argumentsToSubmit
-    sweep.onSubmit(values)
+    await runCommand(sweep, values)
     expect(send).toHaveBeenCalledWith({
       type: 'Sweep',
       data: expect.objectContaining({
