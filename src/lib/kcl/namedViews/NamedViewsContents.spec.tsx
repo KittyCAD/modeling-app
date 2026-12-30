@@ -1,4 +1,3 @@
-import { signal } from '@preact/signals-core'
 import type { ModulePath } from '@rust/kcl-lib/bindings/ModulePath'
 import type { NamedViewResolutionFailure } from '@rust/kcl-lib/bindings/NamedViewResolutionFailure'
 import type { ResolvedNamedView } from '@rust/kcl-lib/bindings/ResolvedNamedView'
@@ -6,35 +5,15 @@ import { act, render, screen, within } from '@testing-library/react'
 
 import {
   canManageNamedView,
-  KclNamedViewsPane,
+  NamedViewsContents,
   viewRows,
-} from '@src/components/layout/areas/KclNamedViewsPane'
+} from '@src/lib/kcl/namedViews/NamedViewsContents'
 import type { KclNamedView } from '@src/lang/std/kclNamedViews'
 import { emptyExecState } from '@src/lang/wasm'
-import { useSingletons } from '@src/lib/boot'
-import {
-  activeViewSignal,
-  resetNamedViewSession,
-} from '@src/lib/kcl/namedViews/legacyActivation'
-import { namedViewsPaneConfig } from '@src/lib/layout/configs/default'
+
 import { initialiseWasmNode } from '@src/lang/wasmUtilsNode'
 import { getKclDefaultViewName } from '@src/lib/wasm_lib_wrapper'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-
-vi.mock('@src/lib/boot', () => ({
-  useApp: () => ({
-    commands: {
-      useState: () => ({ context: { commands: [] } }),
-    },
-  }),
-  useSingletons: vi.fn(),
-}))
-vi.mock('@src/hooks/useModelingContext', () => ({
-  useModelingContext: () => ({ state: null }),
-}))
-vi.mock('@src/hooks/useReliesOnEngine', () => ({
-  useReliesOnEngine: () => false,
-}))
 
 beforeAll(async () => {
   await initialiseWasmNode()
@@ -42,7 +21,6 @@ beforeAll(async () => {
 
 afterEach(() => {
   vi.clearAllMocks()
-  resetNamedViewSession()
 })
 
 const CODE_REF = {
@@ -148,23 +126,19 @@ it('renders numbered rows with Default View first and module-qualified duplicate
       result(item, item.moduleId === 1 ? panel : LOCAL_MAIN)
     ),
   })
-  vi.mocked(useSingletons).mockReturnValue({
-    kclManager: {
-      isExecutingSignal: signal(false),
-      execStateSignal: signal({
-        ...emptyExecState(),
-        artifactGraph: new Map(actual.artifacts),
-        filenames: actual.filenames,
-        namedViews: actual,
-      }),
-    },
-  } as unknown as ReturnType<typeof useSingletons>)
-  activeViewSignal.value = 'kclDefault'
+  const execState = {
+    ...emptyExecState(),
+    artifactGraph: new Map(actual.artifacts),
+    filenames: actual.filenames,
+    namedViews: actual,
+  }
 
   render(
-    <KclNamedViewsPane
-      layout={namedViewsPaneConfig}
-      areaConfig={{ hide: () => false }}
+    <NamedViewsContents
+      active="kclDefault"
+      actionsDisabled={false}
+      activate={vi.fn()}
+      execState={execState}
     />
   )
 
@@ -344,23 +318,22 @@ it('renders a disabled pending row, a failed row with its diagnostic, and an ena
     ...pending.artifact,
     type: 'namedView',
   })
-  const execStateSignal = signal({
+  let execState = {
     ...emptyExecState(),
     artifactGraph,
     filenames: actual.filenames,
     namedViews: actual,
-  })
+  }
 
-  vi.mocked(useSingletons).mockReturnValue({
-    kclManager: { execStateSignal, isExecutingSignal: signal(false) },
-  } as unknown as ReturnType<typeof useSingletons>)
-
-  const { unmount } = render(
-    <KclNamedViewsPane
-      layout={namedViewsPaneConfig}
-      areaConfig={{ hide: () => false }}
+  const renderViews = () => (
+    <NamedViewsContents
+      active="kclDefault"
+      actionsDisabled={false}
+      activate={vi.fn()}
+      execState={execState}
     />
   )
+  const { unmount, rerender } = render(renderViews())
   expect(screen.getByText('Waiting for execution')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Apply Preview' })).toHaveProperty(
     'disabled',
@@ -383,12 +356,13 @@ it('renders a disabled pending row, a failed row with its diagnostic, and an ena
     resolved: [result(pending, LOCAL_MAIN)],
   })
   act(() => {
-    execStateSignal.value = {
-      ...execStateSignal.value,
+    execState = {
+      ...execState,
       artifactGraph: next.artifacts,
       filenames: next.filenames,
       namedViews: next,
     }
+    rerender(renderViews())
   })
   expect(screen.queryByText('Waiting for execution')).toBeNull()
   expect(screen.getByRole('button', { name: 'Apply Preview' })).toHaveProperty(
