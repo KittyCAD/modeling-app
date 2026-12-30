@@ -49,6 +49,7 @@ different checks.
 ## User settings
 
 Search Settings for **Greeting** to change what the Hello command displays.
+Text and number fields save when you leave the field. Switches save immediately.
 A plugin declares fields and defaults. ZDS renders the controls and stores
 overrides under the installation ID. A plugin can read only its own declared
 keys. A checkbox in a plugin's settings cannot grant it permission to do
