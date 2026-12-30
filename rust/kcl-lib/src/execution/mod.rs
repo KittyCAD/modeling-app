@@ -725,6 +725,8 @@ pub struct MockConfig {
     pub use_prev_memory: bool,
     /// Reject edits where shorthand would silently replace another argument.
     pub reject_duplicate_arguments: bool,
+    /// During draft validation, require this root-module call site to run once.
+    pub unique_call_start: Option<usize>,
     /// The `ObjectId` of the sketch block to execute for sketch mode. Only the
     /// specified sketch block will be executed. All other code is ignored.
     pub sketch_block_id: Option<ObjectId>,
@@ -751,6 +753,7 @@ impl Default for MockConfig {
             // By default, use previous memory. This is usually what you want.
             use_prev_memory: true,
             reject_duplicate_arguments: false,
+            unique_call_start: None,
             sketch_block_id: None,
             freedom_analysis: true,
             segment_ids_edited: AhashIndexSet::default(),

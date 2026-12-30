@@ -246,6 +246,18 @@ impl FunctionSource {
         args: Args<Sugary>,
         callsite: SourceRange,
     ) -> Result<(CallState, Args), KclError> {
+        if !self.is_std()
+            && callsite.module_id().is_top_level()
+            && exec_state.global.unique_call_start == Some(callsite.start())
+        {
+            exec_state.global.unique_call_count += 1;
+            if exec_state.global.unique_call_count > 1 {
+                return Err(KclError::new_argument(KclErrorDetails::new(
+                    "This call runs multiple times. Edit it in the code editor to change all instances.".to_owned(),
+                    vec![callsite],
+                )));
+            }
+        }
         // The KCL stdlib is allowed to use deprecated sketch1 functions inside.
         let warn_on_deprecated_usage = !exec_state.mod_local.inside_stdlib;
         if warn_on_deprecated_usage {

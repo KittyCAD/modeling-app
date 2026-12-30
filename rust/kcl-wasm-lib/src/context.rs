@@ -68,9 +68,10 @@ struct DraftCall {
     editable: Vec<Option<String>>,
 }
 
+#[derive(Clone, Copy)]
 enum MockMode {
     Shared { use_prev_memory: bool },
-    Validate,
+    Validate { call_start: Option<usize> },
 }
 
 #[wasm_bindgen]
@@ -352,17 +353,27 @@ impl Context {
         settings: &str,
         call_json: Option<String>,
     ) -> Result<(), JsError> {
+        let call = call_json
+            .as_deref()
+            .map(serde_json::from_str::<DraftCall>)
+            .transpose()?;
         let outcome = self
-            .execute_mock_typed(program_ast_json, None, settings, MockMode::Validate)
+            .execute_mock_typed(
+                program_ast_json,
+                None,
+                settings,
+                MockMode::Validate {
+                    call_start: call.as_ref().map(|call| call.start),
+                },
+            )
             .await
             .map_err(|err| JsError::new(&err.error.get_message()))?;
         if let Some(issue) = outcome.errors().next() {
             return Err(JsError::new(&issue.message));
         }
-        let Some(call_json) = call_json else {
+        let Some(call) = call else {
             return Ok(());
         };
-        let call: DraftCall = serde_json::from_str(&call_json)?;
         let calls = outcome.operations.get(&kcl_lib::ModuleId::default());
         let Some((source_range, labeled_args, unlabeled_arg)) = calls.into_iter().flatten().find_map(|op| match op {
             kcl_api::Operation::GroupBegin {
@@ -433,11 +444,15 @@ impl Context {
             .await?;
         let (ctx, use_prev_memory) = match mode {
             MockMode::Shared { use_prev_memory } => (ctx, use_prev_memory),
-            MockMode::Validate => (ctx.with_cache(kcl_lib::Cache::default()), false),
+            MockMode::Validate { .. } => (ctx.with_cache(kcl_lib::Cache::default()), false),
         };
         let mock_config = MockConfig {
             use_prev_memory,
-            reject_duplicate_arguments: matches!(mode, MockMode::Validate),
+            reject_duplicate_arguments: matches!(mode, MockMode::Validate { .. }),
+            unique_call_start: match mode {
+                MockMode::Validate { call_start } => call_start,
+                MockMode::Shared { .. } => None,
+            },
             ..Default::default()
         };
         ctx.run_mock(&program, &mock_config).await

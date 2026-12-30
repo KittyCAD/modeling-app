@@ -354,6 +354,34 @@ b = wrapper(20mm)`)
     })
   })
 
+  it('rejects a shared call when one execution is hidden from the feature tree', async () => {
+    const { world, operation } =
+      await loadFunctionCall(`@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn visible(height) { return height }
+@(feature_tree = false)
+fn hidden(height) { return height }
+@(feature_tree = false)
+fn wrapper(f) { return f(height = 10mm) }
+a = wrapper(f = visible)
+b = wrapper(f = hidden)`)
+    const { kclManager, instance, rustContext } = world
+    expect(
+      getAllOperations(kclManager.lastSuccessfulOperations).filter(
+        isFunctionCallOperation
+      )
+    ).toHaveLength(1)
+    const edit = await prepareToEditFunctionCall({ operation, kclManager })
+    if (isErr(edit)) throw edit
+    const height = await getKclCommandValue('20mm', instance, rustContext)
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: height },
+      })
+    ).toMatchObject({ message: expect.stringContaining('multiple') })
+  })
+
   it('directs a single map callback to the code editor', async () => {
     const { world, operation } =
       await loadFunctionCall(`@settings(kclVersion = 3.0)
