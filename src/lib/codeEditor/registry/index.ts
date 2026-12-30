@@ -16,7 +16,6 @@ import {
   MODE_MODELING_KEYMAP_SCOPE,
   MODE_SKETCH_NO_FACE_KEYMAP_SCOPE,
   MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
-  MODE_SKETCHING_KEYMAP_SCOPE,
 } from '@src/registry/contracts/keymap'
 import {
   projectSession,
@@ -44,7 +43,6 @@ const codeEditorKeymap: KeymapDocument = {
       title: 'Render code',
       when: [
         MODE_MODELING_KEYMAP_SCOPE,
-        MODE_SKETCHING_KEYMAP_SCOPE,
         MODE_SKETCH_NO_FACE_KEYMAP_SCOPE,
         MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
       ],

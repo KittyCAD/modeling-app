@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { posix } from '@chainner/node-path'
 import { readProjectImport } from '@src/lib/homeProjects/importProject'
 import { createImportProjectCommand } from '@src/lib/homeProjects/importProjectCommand'
@@ -126,12 +127,19 @@ test('imports to a library using its create project operation', async () => {
     path: '/local',
   }
   const createProject = vi.fn(async () => undefined)
+  const progress = {
+    success: vi.fn(),
+    error: vi.fn(),
+    update: vi.fn(),
+    dismiss: vi.fn(),
+  }
   const command = createImportProjectCommand({
+    notifications: { loading: () => progress },
     cloudAccount: () => undefined,
     getTargets: () => [{ library, createProject: { run: createProject } }],
   })
 
-  await command.onSubmit({
+  await runCommand(command, {
     libraryId: library.id,
     source: {
       kind: 'folder',
@@ -140,6 +148,9 @@ test('imports to a library using its create project operation', async () => {
     },
   })
 
+  expect(progress.success).toHaveBeenCalledExactlyOnceWith(
+    'Imported "Bracket".'
+  )
   expect(createProject).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ library })
   )

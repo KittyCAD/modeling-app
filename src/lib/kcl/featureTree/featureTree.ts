@@ -146,17 +146,21 @@ export function sendDeleteCommand(input: {
 export function prepareEditCommand(
   input: EnterEditFlowProps & {
     commandBarActor: CommandBarActorType
+    activateEditSource?: () => boolean
   }
 ) {
   return new Promise((resolve, reject) => {
-    const { commandBarActor, ...editFlowProps } = input
+    const { commandBarActor, activateEditSource, ...editFlowProps } = input
     enterEditFlow(editFlowProps)
       .then((result) => {
         if (err(result)) {
           reject(result)
           return
         }
-        commandBarActor.send(result)
+        // Migrating an axis rebuilds the tree and moves focus off the row.
+        // Restore its Modeling commands only if that view is still alive.
+        if (!activateEditSource || activateEditSource())
+          commandBarActor.send(result)
         resolve(result)
       })
       .catch(reject)
@@ -167,17 +171,21 @@ export function sendSelectionEvent(input: {
   sourceRange: SourceRange
   kclManager: KclManager
   modelingSend: ActorRefFrom<typeof modelingMachine>['send']
+  /** A Bodies row already identifies its artifact, even when multiple outputs share a range. */
+  targetArtifact?: Artifact
   /** When clicking an operation in the feature tree, pass e.g. 'helix' so we resolve that artifact type */
   preferredArtifactType?: Artifact['type']
   /** The current selection, which Shift adds to or removes from */
   currentSelection?: Selections
 }) {
   const artifact =
+    input.targetArtifact ??
     getArtifactFromRange(
       input.sourceRange,
       input.kclManager.artifactGraph,
       input.preferredArtifactType
-    ) ?? undefined
+    ) ??
+    undefined
   // Artifact graph uses byte-offset ranges; editor/codeRef use UTF-16. Use raw range for artifact lookup, UTF-16 for codeRef.
   const codeRef = codeRefFromRange(
     sourceRangeToUtf16(input.sourceRange, input.kclManager.code),

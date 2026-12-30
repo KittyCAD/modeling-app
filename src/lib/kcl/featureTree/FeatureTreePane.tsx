@@ -1,3 +1,5 @@
+import { addressForProjectDirectory } from '@src/lib/cloudProjects/runtime/paths'
+import fsZds from '@src/lib/fs-zds'
 import {
   FeatureTreeRows,
   OperationItemWrapper,
@@ -33,6 +35,7 @@ import {
   ROOT_MODULE_ID,
   type SourceRange,
   type OperationsByModule,
+  type Program,
 } from '@src/lang/wasm'
 import { useApp, useSingletons } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
@@ -41,6 +44,7 @@ import {
   buildOperationTree,
   findSameVisibleStdLibOperationAfterSourceChange,
   getOperationKey,
+  type FunctionDefinition,
 } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 import {
   getOperationCalculatedDisplay,
@@ -51,7 +55,7 @@ import {
   onUnhide,
   stdLibMap,
 } from '@src/lib/operations'
-import { getFileRoute } from '@src/lib/paths'
+import { projectRoute } from '@src/lib/navigation/paths'
 import { defaultPlaneNameToKcl } from '@src/lib/planes'
 import { err, isErr, reportRejection } from '@src/lib/trap'
 import { isArray, isOverlap, uuidv4 } from '@src/lib/utils'
@@ -97,12 +101,12 @@ import {
 } from '@src/registry/contracts/keymap'
 import { projectSession } from '@src/registry/contracts/projectSession'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 
 export interface FeatureTreeRowHost {
   fileOperations: FileOperationsRegistryService
   revealSource: (range: SourceRange) => Promise<void>
-  isOperationSelected?: (operation: Operation) => boolean
+  isOperationSelected?: (operation: Operation | FunctionDefinition) => boolean
   openModeling?: () => void
 }
 
@@ -114,6 +118,7 @@ type StdLibCallOperation = Extract<
   }
 >
 export type SystemDeps = Pick<Singletons, 'kclManager'> & {
+  activateEditSource?: () => boolean
   commandBarActor: CommandBarActorType
   sceneInfra: SceneInfra
   sceneEntitiesManager: SceneEntities
@@ -265,7 +270,13 @@ export const FeatureTreePaneContents = memo(() => {
           path: importedPath,
           range,
         }
-        await router.navigate(getFileRoute(importedPath))
+        if (!project) return
+        const file = fsZds.relative(project.path, importedPath)
+        await router.navigate(
+          projectRoute(addressForProjectDirectory(project.path)) +
+            '?' +
+            new URLSearchParams({ file }).toString()
+        )
         return
       }
       selectOperation(range)
@@ -304,6 +315,9 @@ export const FeatureTreePaneContents = memo(() => {
 
   return (
     <FeatureTreeContents
+      program={
+        hasParseErrors ? kclManager.lastGoodAst : kclManager.astSignal.value
+      }
       model={model}
       operations={operations}
       running={running}
@@ -346,6 +360,7 @@ export const FeatureTreePaneContents = memo(() => {
 })
 
 export interface FeatureTreeContentProps {
+  program?: Program | null
   model: ReturnType<typeof buildFeatureTreeModel>
   operations: OperationsByModule
   running: boolean
@@ -370,6 +385,7 @@ export interface FeatureTreeContentProps {
 }
 
 export function FeatureTreeContents({
+  program,
   model,
   operations,
   running,
@@ -396,8 +412,8 @@ export function FeatureTreeContents({
   const hasReference = useMemo(
     () =>
       hasParseErrors &&
-      buildOperationTree(model.operations, ROOT_MODULE_ID).length > 0,
-    [hasParseErrors, model.operations]
+      buildOperationTree(model.operations, ROOT_MODULE_ID, program).length > 0,
+    [hasParseErrors, model.operations, program]
   )
   const visibilityOperations = useMemo(
     () => getHideOperations(getAllOperations(operations)),
@@ -407,7 +423,7 @@ export function FeatureTreeContents({
   return (
     <div className="relative">
       <section
-        data-testid="debug-panel"
+        data-testid="feature-tree-scroller"
         className="absolute inset-0 p-1 box-border overflow-auto mr-1"
       >
         <>
@@ -416,15 +432,13 @@ export function FeatureTreeContents({
               Updating feature tree...
             </div>
           )}
-          {!modelingState.matches('Sketch') && (
-            <DefaultPlanes
-              systemDeps={systemDeps}
-              state={modelingState}
-              send={modelingSend}
-              openModeling={rowHost.openModeling}
-              disabled={disablePlanes}
-            />
-          )}
+          <DefaultPlanes
+            systemDeps={systemDeps}
+            state={modelingState}
+            send={modelingSend}
+            openModeling={rowHost.openModeling}
+            disabled={disablePlanes}
+          />
           {hasUnrenderedChanges && !hasParseErrors && (
             <div className="text-sm bg-2 text-2 py-2 px-2 rounded flex flex-col gap-2 flex-none mb-2 border b-4">
               <p className="font-medium">Feature tree actions are disabled.</p>
@@ -459,6 +473,17 @@ export function FeatureTreeContents({
           )}
           <FeatureTreeRows
             operations={model.operations}
+            program={program}
+            renderDefinition={(definition) => (
+              <FunctionDefinitionItem
+                definition={definition}
+                rowHost={rowHost}
+                code={model.code}
+                disabled={model.readOnly || sketchNoFace}
+                onSelect={selectOperation}
+                editorSelection={editorSelection}
+              />
+            )}
             code={model.code}
             liveActiveModuleId={liveActiveModuleId}
             renderRow={(row) => (
@@ -481,6 +506,60 @@ export function FeatureTreeContents({
         </>
       </section>
     </div>
+  )
+}
+
+function FunctionDefinitionItem({
+  definition,
+  rowHost,
+  code,
+  disabled,
+  onSelect,
+  editorSelection,
+}: Pick<OperationProps, 'rowHost' | 'code' | 'onSelect' | 'editorSelection'> & {
+  definition: FunctionDefinition
+  disabled: boolean
+}) {
+  const { name, sourceRange } = definition
+  const [start, , moduleId] = sourceRange
+  const cursor: SourceRange = [start, start, moduleId]
+  const range = sourceRangeToUtf16(sourceRange, code)
+  const selected =
+    rowHost.isOperationSelected?.(definition) ??
+    editorSelection.ranges.some(({ from, to }) =>
+      isOverlap(range, topLevelRange(from, to))
+    )
+  function viewDefinition() {
+    rowHost.revealSource(cursor).catch(reportRejection)
+  }
+  return (
+    <OperationItemWrapper
+      name={name}
+      type="FunctionDefinition"
+      icon="function"
+      disabled={disabled}
+      isSelected={selected}
+      onClick={() => onSelect(cursor)}
+      onDoubleClick={viewDefinition}
+      menuItems={
+        disabled
+          ? undefined
+          : [
+              <ContextMenuItem onClick={viewDefinition} hotkey="Double click">
+                View KCL source code
+              </ContextMenuItem>,
+            ]
+      }
+      Tooltip={
+        <Tooltip
+          position="bottom-left"
+          wrapperClassName="left-0 right-0"
+          contentClassName="text-sm max-w-full"
+        >
+          Function definition for {name}. Double-click to view the KCL.
+        </Tooltip>
+      }
+    />
   )
 }
 
@@ -526,8 +605,11 @@ export function VariableTooltipContents({
         <span>{valueDetail.display}</span>
       </p>
     </div>
-  ) : type === 'GroupBegin' ? (
-    <>{`Function call of ${name} named ${variableName}`}</>
+  ) : type === 'FunctionCall' ? (
+    <>
+      Function call to {name}()
+      {variableName ? ' assigned to ' + variableName : ''}
+    </>
   ) : (
     <>{`${variableName ? '' : 'Unnamed '}${name}${variableName ? ` named ${variableName}` : ''}`}</>
   )
@@ -655,9 +737,11 @@ async function prepareFeatureTreeEditCommand({
         )
 
   return prepareEditCommand({
+    ast: systemDeps.kclManager.ast,
     artifactGraph: systemDeps.kclManager.artifactGraph,
     code: systemDeps.kclManager.code,
     commandBarActor,
+    activateEditSource: systemDeps.activateEditSource,
     operation: operationToEdit,
     rustContext: systemDeps.rustContext,
     artifact: artifactForEdit,
@@ -717,12 +801,11 @@ export const OperationItem = ({
   const isNamedView = item.type === 'StdLibCall' && item.name === 'view::named'
 
   const variableName = useMemo(() => {
-    // Module-owned ModuleInstance operations have a nodePath relative to their
-    // own module's AST, not the currently open file.  Looking up the import
-    // alias in the wrong AST would return a bogus result (e.g. the parent
-    // module's alias).  Other operation types (VariableDeclaration, etc.)
-    // derive their name from the operation data directly, so they're safe.
-    if (isModuleOwned && item.type === 'ModuleInstance') return undefined
+    // Imported paths belong to a different AST. Only declarations carry
+    // their variable name directly on the operation.
+    if (isModuleOwned && item.type !== 'VariableDeclaration') {
+      return undefined
+    }
     return getOperationVariableName(item, ast, wasmInstance)
   }, [item, ast, wasmInstance, isModuleOwned])
 
@@ -1010,11 +1093,10 @@ export const OperationItem = ({
                     // TODO: Add module instance support.
                     return
                   }
-                  const functionRange = item.group.functionSourceRange
-                  // For some reason, the cursor goes to the end of the source
-                  // range we select.  So set the end equal to the beginning.
-                  functionRange[1] = functionRange[0]
-                  viewOperationSource(functionRange).catch(reportRejection)
+                  const [start, , moduleId] = item.group.functionSourceRange
+                  viewOperationSource([start, start, moduleId]).catch(
+                    reportRejection
+                  )
                 }}
               >
                 View function definition
@@ -1169,7 +1251,7 @@ export const OperationItem = ({
               variableName={variableName}
               valueDetail={valueDetail}
               name={name}
-              type={item.type}
+              type={item.type === 'GroupBegin' ? item.group.type : item.type}
               isNamedView={isNamedView}
             />
           </Tooltip>
@@ -1314,21 +1396,29 @@ const DefaultPlanes = ({
       id: defaultPlanes.xz,
       key: 'xz',
       customSuffix: (
-        <div className="text-blue-500/50 font-bold text-xs">XZ</div>
+        <div className="text-[color:var(--plane-label-xz)] font-bold text-xs">
+          XZ
+        </div>
       ),
     },
     {
       name: 'Top plane',
       id: defaultPlanes.xy,
       key: 'xy',
-      customSuffix: <div className="text-red-500/50 font-bold text-xs">XY</div>,
+      customSuffix: (
+        <div className="text-[color:var(--plane-label-xy)] font-bold text-xs">
+          XY
+        </div>
+      ),
     },
     {
       name: 'Side plane',
       id: defaultPlanes.yz,
       key: 'yz',
       customSuffix: (
-        <div className="text-green-500/50 font-bold text-xs">YZ</div>
+        <div className="text-[color:var(--plane-label-yz)] font-bold text-xs">
+          YZ
+        </div>
       ),
     },
   ] as const

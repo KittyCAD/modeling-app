@@ -17,10 +17,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1244,
-            "end": 1250,
+            "commentStart": 1272,
+            "end": 1278,
             "moduleId": 0,
-            "start": 1244,
+            "start": 1272,
             "type": "TagDeclarator",
             "value": "edge1"
           },
@@ -31,10 +31,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1301,
-            "end": 1307,
+            "commentStart": 1329,
+            "end": 1335,
             "moduleId": 0,
-            "start": 1301,
+            "start": 1329,
             "type": "TagDeclarator",
             "value": "edge2"
           },
@@ -45,10 +45,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1361,
-            "end": 1367,
+            "commentStart": 1389,
+            "end": 1395,
             "moduleId": 0,
-            "start": 1361,
+            "start": 1389,
             "type": "TagDeclarator",
             "value": "edge3"
           },
@@ -59,10 +59,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1417,
-            "end": 1423,
+            "commentStart": 1445,
+            "end": 1451,
             "moduleId": 0,
-            "start": 1417,
+            "start": 1445,
             "type": "TagDeclarator",
             "value": "edge4"
           },
@@ -73,10 +73,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1469,
-            "end": 1475,
+            "commentStart": 1497,
+            "end": 1503,
             "moduleId": 0,
-            "start": 1469,
+            "start": 1497,
             "type": "TagDeclarator",
             "value": "edge5"
           },
@@ -87,10 +87,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1522,
-            "end": 1528,
+            "commentStart": 1550,
+            "end": 1556,
             "moduleId": 0,
-            "start": 1522,
+            "start": 1550,
             "type": "TagDeclarator",
             "value": "edge6"
           },
@@ -101,10 +101,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1579,
-            "end": 1585,
+            "commentStart": 1607,
+            "end": 1613,
             "moduleId": 0,
-            "start": 1579,
+            "start": 1607,
             "type": "TagDeclarator",
             "value": "edge7"
           },
@@ -115,10 +115,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1606,
-            "end": 1612,
+            "commentStart": 1634,
+            "end": 1640,
             "moduleId": 0,
-            "start": 1606,
+            "start": 1634,
             "type": "TagDeclarator",
             "value": "edge8"
           },
@@ -140,10 +140,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
               49.0
             ],
             "tag": {
-              "commentStart": 1244,
-              "end": 1250,
+              "commentStart": 1272,
+              "end": 1278,
               "moduleId": 0,
-              "start": 1244,
+              "start": 1272,
               "type": "TagDeclarator",
               "value": "edge1"
             },
@@ -164,10 +164,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
               -4.0
             ],
             "tag": {
-              "commentStart": 1301,
-              "end": 1307,
+              "commentStart": 1329,
+              "end": 1335,
               "moduleId": 0,
-              "start": 1301,
+              "start": 1329,
               "type": "TagDeclarator",
               "value": "edge2"
             },
@@ -188,10 +188,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
               -4.0
             ],
             "tag": {
-              "commentStart": 1361,
-              "end": 1367,
+              "commentStart": 1389,
+              "end": 1395,
               "moduleId": 0,
-              "start": 1361,
+              "start": 1389,
               "type": "TagDeclarator",
               "value": "edge3"
             },
@@ -212,10 +212,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
               49.0
             ],
             "tag": {
-              "commentStart": 1417,
-              "end": 1423,
+              "commentStart": 1445,
+              "end": 1451,
               "moduleId": 0,
-              "start": 1417,
+              "start": 1445,
               "type": "TagDeclarator",
               "value": "edge4"
             },
@@ -236,10 +236,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
               49.0
             ],
             "tag": {
-              "commentStart": 1469,
-              "end": 1475,
+              "commentStart": 1497,
+              "end": 1503,
               "moduleId": 0,
-              "start": 1469,
+              "start": 1497,
               "type": "TagDeclarator",
               "value": "edge5"
             },
@@ -260,10 +260,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
               0.0
             ],
             "tag": {
-              "commentStart": 1522,
-              "end": 1528,
+              "commentStart": 1550,
+              "end": 1556,
               "moduleId": 0,
-              "start": 1522,
+              "start": 1550,
               "type": "TagDeclarator",
               "value": "edge6"
             },
@@ -284,10 +284,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
               0.0
             ],
             "tag": {
-              "commentStart": 1579,
-              "end": 1585,
+              "commentStart": 1607,
+              "end": 1613,
               "moduleId": 0,
-              "start": 1579,
+              "start": 1607,
               "type": "TagDeclarator",
               "value": "edge7"
             },
@@ -308,10 +308,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
               49.0
             ],
             "tag": {
-              "commentStart": 1606,
-              "end": 1612,
+              "commentStart": 1634,
+              "end": 1640,
               "moduleId": 0,
-              "start": 1606,
+              "start": 1634,
               "type": "TagDeclarator",
               "value": "edge8"
             },
@@ -621,10 +621,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1244,
-            "end": 1250,
+            "commentStart": 1272,
+            "end": 1278,
             "moduleId": 0,
-            "start": 1244,
+            "start": 1272,
             "type": "TagDeclarator",
             "value": "edge1"
           },
@@ -635,10 +635,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1301,
-            "end": 1307,
+            "commentStart": 1329,
+            "end": 1335,
             "moduleId": 0,
-            "start": 1301,
+            "start": 1329,
             "type": "TagDeclarator",
             "value": "edge2"
           },
@@ -649,10 +649,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1361,
-            "end": 1367,
+            "commentStart": 1389,
+            "end": 1395,
             "moduleId": 0,
-            "start": 1361,
+            "start": 1389,
             "type": "TagDeclarator",
             "value": "edge3"
           },
@@ -663,10 +663,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1417,
-            "end": 1423,
+            "commentStart": 1445,
+            "end": 1451,
             "moduleId": 0,
-            "start": 1417,
+            "start": 1445,
             "type": "TagDeclarator",
             "value": "edge4"
           },
@@ -677,10 +677,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1469,
-            "end": 1475,
+            "commentStart": 1497,
+            "end": 1503,
             "moduleId": 0,
-            "start": 1469,
+            "start": 1497,
             "type": "TagDeclarator",
             "value": "edge5"
           },
@@ -691,10 +691,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1522,
-            "end": 1528,
+            "commentStart": 1550,
+            "end": 1556,
             "moduleId": 0,
-            "start": 1522,
+            "start": 1550,
             "type": "TagDeclarator",
             "value": "edge6"
           },
@@ -705,10 +705,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1579,
-            "end": 1585,
+            "commentStart": 1607,
+            "end": 1613,
             "moduleId": 0,
-            "start": 1579,
+            "start": 1607,
             "type": "TagDeclarator",
             "value": "edge7"
           },
@@ -719,10 +719,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1606,
-            "end": 1612,
+            "commentStart": 1634,
+            "end": 1640,
             "moduleId": 0,
-            "start": 1606,
+            "start": 1634,
             "type": "TagDeclarator",
             "value": "edge8"
           },
@@ -744,10 +744,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
               49.0
             ],
             "tag": {
-              "commentStart": 1244,
-              "end": 1250,
+              "commentStart": 1272,
+              "end": 1278,
               "moduleId": 0,
-              "start": 1244,
+              "start": 1272,
               "type": "TagDeclarator",
               "value": "edge1"
             },
@@ -768,10 +768,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
               -4.0
             ],
             "tag": {
-              "commentStart": 1301,
-              "end": 1307,
+              "commentStart": 1329,
+              "end": 1335,
               "moduleId": 0,
-              "start": 1301,
+              "start": 1329,
               "type": "TagDeclarator",
               "value": "edge2"
             },
@@ -792,10 +792,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
               -4.0
             ],
             "tag": {
-              "commentStart": 1361,
-              "end": 1367,
+              "commentStart": 1389,
+              "end": 1395,
               "moduleId": 0,
-              "start": 1361,
+              "start": 1389,
               "type": "TagDeclarator",
               "value": "edge3"
             },
@@ -816,10 +816,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
               49.0
             ],
             "tag": {
-              "commentStart": 1417,
-              "end": 1423,
+              "commentStart": 1445,
+              "end": 1451,
               "moduleId": 0,
-              "start": 1417,
+              "start": 1445,
               "type": "TagDeclarator",
               "value": "edge4"
             },
@@ -840,10 +840,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
               49.0
             ],
             "tag": {
-              "commentStart": 1469,
-              "end": 1475,
+              "commentStart": 1497,
+              "end": 1503,
               "moduleId": 0,
-              "start": 1469,
+              "start": 1497,
               "type": "TagDeclarator",
               "value": "edge5"
             },
@@ -864,10 +864,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
               0.0
             ],
             "tag": {
-              "commentStart": 1522,
-              "end": 1528,
+              "commentStart": 1550,
+              "end": 1556,
               "moduleId": 0,
-              "start": 1522,
+              "start": 1550,
               "type": "TagDeclarator",
               "value": "edge6"
             },
@@ -888,10 +888,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
               0.0
             ],
             "tag": {
-              "commentStart": 1579,
-              "end": 1585,
+              "commentStart": 1607,
+              "end": 1613,
               "moduleId": 0,
-              "start": 1579,
+              "start": 1607,
               "type": "TagDeclarator",
               "value": "edge7"
             },
@@ -912,10 +912,10 @@ description: Variables in memory after executing extrude_inside_fn_with_tags.kcl
               49.0
             ],
             "tag": {
-              "commentStart": 1606,
-              "end": 1612,
+              "commentStart": 1634,
+              "end": 1640,
               "moduleId": 0,
-              "start": 1606,
+              "start": 1634,
               "type": "TagDeclarator",
               "value": "edge8"
             },

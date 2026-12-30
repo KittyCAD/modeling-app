@@ -1,5 +1,6 @@
 import {
   ToolbarView,
+  type ToolbarExpansion,
   type ToolbarViewEntry,
   type ToolbarViewItem,
 } from '@src/components/Toolbar/ToolbarView'
@@ -9,8 +10,7 @@ import type { useAppState } from '@src/AppState'
 import type { useModelingContext } from '@src/hooks/useModelingContext'
 import type { useNetworkContext } from '@src/hooks/useNetworkContext'
 import { NetworkHealthState } from '@src/hooks/useNetworkStatus'
-import { isCursorInFunctionDefinition } from '@src/lang/queryAst'
-import { isCursorInSketchCommandRange } from '@src/lang/util'
+import { getCursorSketchPathId } from '@src/lang/queryAst'
 import type { ArtifactGraph, Program } from '@src/lang/wasm'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import { getUnrenderedChangesDisabledReason } from '@src/lib/automaticRendering'
@@ -32,6 +32,12 @@ import {
 } from '@src/lib/toolbar'
 import type { ToolbarToast } from '@src/lib/toolbarToast'
 import type { Command } from '@src/lib/commandTypes'
+import { commandKey } from '@src/lib/commandUtils'
+import {
+  canSubmitSelectionArg,
+  getSelectionCountByType,
+} from '@src/lib/selections'
+import { coerceSelectionsForBodyOnlySelectionTypes } from '@src/lang/std/selectionCoercion'
 import { reportRejection } from '@src/lib/trap'
 import { isArray, type Platform } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -44,11 +50,12 @@ import {
   type KeymapScope,
 } from '@src/registry/contracts/keymap'
 import { useSelector } from '@xstate/react'
-import { memo, useMemo, type ComponentType, type ComponentProps } from 'react'
+import { memo, useMemo } from 'react'
 import type { SnapshotFrom } from 'xstate'
 
 export type ModelingMachineToolbarProps = {
   isExecuting: boolean
+  readOnly?: boolean
   disableModelingForUnrenderedChanges: boolean
 } & Omit<ReturnType<typeof useModelingContext>, 'theProject'> &
   Pick<
@@ -62,7 +69,7 @@ export type ModelingMachineToolbarProps = {
 
 /** Per-view inputs for the existing machine-state toolbar resolver. Legacy app lookup stays in `Toolbar`. */
 export interface ModelingMachineToolbarHost {
-  ToolbarComponent?: ComponentType<ComponentProps<typeof ToolbarView>>
+  previewToolbar?: ToolbarExpansion & { openCommand: (id: string) => void }
   toolbarConfig: ToolbarConfig
   registeredCommands: readonly Command[]
   activeDialogCommandKey: string | undefined
@@ -73,6 +80,7 @@ export interface ModelingMachineToolbarHost {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   editorHasFocus: boolean
+  cursorSketch?: string
   /** The host chooses the execution target and resolves its current keybinding. */
   execute:
     | {
@@ -97,30 +105,22 @@ export function ModelingMachineToolbar(
     platform,
     wasmInstance,
   } = host
-  const sketchPathId = useMemo(() => {
-    if (
-      isCursorInFunctionDefinition(
+  const sketchPathId = useMemo(
+    () =>
+      getCursorSketchPathId(
+        props.context.selectionRanges,
         host.ast,
-        props.context.selectionRanges.graphSelections[0],
+        host.artifactGraph,
         wasmInstance
-      )
-    )
-      return false
-    return isCursorInSketchCommandRange(
-      host.artifactGraph,
-      props.context.selectionRanges
-    )
-  }, [
-    host.ast,
-    host.artifactGraph,
-    props.context.selectionRanges,
-    wasmInstance,
-  ])
+      ),
+    [host.ast, host.artifactGraph, props.context.selectionRanges, wasmInstance]
+  )
 
   const disableAllButtons =
     (props.overallState !== NetworkHealthState.Ok &&
       props.overallState !== NetworkHealthState.Weak) ||
     props.isExecuting ||
+    props.readOnly ||
     props.disableModelingForUnrenderedChanges ||
     props.immediateState.type !==
       EngineConnectionStateType.ConnectionEstablished ||
@@ -147,8 +147,7 @@ export function ModelingMachineToolbar(
   )
   const disableSketchToolbar =
     (isSketchToolbarTransitioning(props.state) || sketchSolveIsExiting) &&
-    (toolbarConfigurationName === 'sketching' ||
-      toolbarConfigurationName === 'sketchSolve')
+    toolbarConfigurationName === 'sketchSolve'
 
   const showNonVisualConstraints = props.state.context.showNonVisualConstraints
   const sketchSolveSelectedIdsKey = useSelector(
@@ -206,6 +205,7 @@ export function ModelingMachineToolbar(
       modelingSend: props.send,
       sketchPathId,
       editorHasFocus: host.editorHasFocus,
+      cursorSketch: host.cursorSketch,
       isActive: false, // Default value - individual items will override this
       keepSelection: false,
     }),
@@ -216,6 +216,7 @@ export function ModelingMachineToolbar(
       sketchPathId,
 
       host.editorHasFocus,
+      host.cursorSketch,
     ]
   )
 
@@ -344,32 +345,120 @@ export function ModelingMachineToolbar(
     activeDialogCommandKey,
   ])
 
+  const expansion = host.previewToolbar
+  // Sketch tools send events to the active sketch, not modeling commands.
+  const previewToolbar =
+    toolbarConfigurationName === 'modeling' ? expansion : undefined
+  const previewCommands =
+    previewToolbar &&
+    new Map(registeredCommands.map((command) => [commandKey(command), command]))
   const adaptItem = (item: ToolbarItemResolved): ToolbarViewItem => {
     const { callbackProps, onClick, disabledReason, ...presentation } = item
-    return {
+    const tool = {
       ...presentation,
       disabledReason:
         typeof disabledReason === 'function'
           ? disabledReason(props.state, callbackProps)
           : disabledReason,
-      onClick: (event) =>
+      onClick: (event: Pick<MouseEvent, 'metaKey' | 'ctrlKey'>) =>
         onClick({
           ...callbackProps,
           keepSelection: event.metaKey || event.ctrlKey,
         }),
     }
+    const id = item.command
+    if (!previewToolbar || !id || item.id === 'sketch') return tool
+    const command = previewCommands?.get(id)
+    const available = command?.groupId === 'modeling'
+    return {
+      ...tool,
+      disabled: item.disabled || !available || command.disabled,
+      disabledReason: available
+        ? tool.disabledReason
+        : 'Use the Modeling Workspace to run this tool.',
+      onClick: () => previewToolbar.openCommand(id),
+    }
   }
-  const items: ToolbarViewEntry[] = currentModeItems.map((item) =>
-    item === 'break'
-      ? item
-      : isToolbarItemResolvedDropdown(item)
-        ? { ...item, array: item.array.map(adaptItem) }
-        : adaptItem(item)
-  )
-  const View = host.ToolbarComponent ?? ToolbarView
+  const flatTools = () =>
+    currentModeItems.flatMap((item) =>
+      item === 'break'
+        ? []
+        : isToolbarItemResolvedDropdown(item)
+          ? item.array
+          : [item]
+    )
+  const compact: (ToolbarViewItem | 'break')[] = []
+  if (previewToolbar) {
+    const contextualTools: ToolbarViewItem[] = []
+    const selection = props.context.selectionRanges
+    const selectionCounts = getSelectionCountByType(
+      host.ast,
+      selection,
+      host.artifactGraph
+    )
+    for (const item of flatTools()) {
+      if (item.id === 'sketch') {
+        compact.push(adaptItem(item), 'break')
+        continue
+      }
+      const id = item.command
+      const command = id ? previewCommands?.get(id) : undefined
+      if (command?.groupId !== 'modeling') continue
+      const tool = adaptItem(item)
+      const argument =
+        selectionCounts !== 'none' &&
+        !tool.disabled &&
+        contextualTools.length < 3 &&
+        Object.values(command.args ?? {}).find(
+          (arg) => arg.inputType === 'selection'
+        )
+      if (argument) {
+        const coerced = coerceSelectionsForBodyOnlySelectionTypes(
+          selection,
+          argument.selectionTypes,
+          host.artifactGraph
+        )
+        const counts = coerced
+          ? getSelectionCountByType(host.ast, coerced, host.artifactGraph)
+          : selectionCounts
+        if (canSubmitSelectionArg(counts, argument, coerced ?? selection)) {
+          contextualTools.push(tool)
+        }
+      }
+    }
+    compact.push(...contextualTools)
+  } else if (expansion && toolbarConfigurationName === 'sketchSolve') {
+    const shortcuts = [
+      'sketch-exit',
+      'line',
+      'corner-rectangle',
+      'circle-center',
+    ]
+    const tools = flatTools()
+    for (const id of shortcuts) {
+      const tool = tools.find((item) => item.id === id)
+      if (tool) compact.push(adaptItem(tool))
+      if (id === 'sketch-exit') compact.push('break')
+    }
+    for (const tool of tools) {
+      if (tool.isActive && !shortcuts.includes(tool.id))
+        compact.push(adaptItem(tool))
+    }
+  }
+  let items: ToolbarViewEntry[] = []
+  if (!expansion || expansion.expanded) {
+    items = currentModeItems.map((item) =>
+      item === 'break'
+        ? item
+        : isToolbarItemResolvedDropdown(item)
+          ? { ...item, array: item.array.map(adaptItem) }
+          : adaptItem(item)
+    )
+  }
   return (
-    <View
+    <ToolbarView
       items={items}
+      expansion={expansion && { ...expansion, compact }}
       mode={toolbarConfigurationName}
       platform={platform}
       disabled={disableSketchToolbar}
@@ -407,7 +496,7 @@ export function ModelingMachineToolbar(
           <p className="text-xs">{symmetricToolPrompt}</p>
         </div>
       )}
-    </View>
+    </ToolbarView>
   )
 }
 
