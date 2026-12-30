@@ -26,3 +26,17 @@ export function publishedSources(
   captures.set(copy, sourceCapture(snapshot))
   return copy
 }
+
+export function sameSource(a: KclSourceSnapshot, b: KclSourceSnapshot) {
+  if (a.src !== b.src || a.files.size !== b.files.size) return false
+  for (const [path, bytes] of a.files) {
+    const other = b.files.get(path)
+    if (
+      !other ||
+      other.length !== bytes.length ||
+      !bytes.every((byte, i) => byte === other[i])
+    )
+      return false
+  }
+  return true
+}

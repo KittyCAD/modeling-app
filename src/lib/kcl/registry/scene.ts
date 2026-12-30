@@ -46,7 +46,7 @@ export const sceneFactory = factory({
     settingsInput: settingsInputs,
     wasmInput: wasmInputs,
     camera: cameraCommands,
-    bindGeometry: kclGeometryExtension,
+    geometry: kclGeometryExtension,
     nativeSettings: kclExecutionSettingsFactory,
   },
   create: ({
@@ -55,7 +55,7 @@ export const sceneFactory = factory({
     settingsInput,
     wasmInput,
     camera,
-    bindGeometry,
+    geometry,
     nativeSettings,
   }) => {
     const localExecutions = createLocalExecutions()
@@ -156,7 +156,7 @@ export const sceneFactory = factory({
       viewExecution = createKclViewExecution(
         executor,
         capability,
-        bindGeometry(session, 'interactive'),
+        geometry.bind(session, 'interactive'),
         () => settingsRevision.value,
         () => nativeSettings.configuration.peek(),
         () => session.resource.value?.runtime.machineFailure.value

@@ -1,16 +1,18 @@
 import {
   computed,
   effect,
-  type Signal,
-  signal,
   untracked,
+  type ReadonlySignal,
 } from '@preact/signals-core'
 import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
-import { createEditorCleanup } from '@src/lib/editors/lifecycle'
+import type { ExecState } from '@src/lang/wasm'
+import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
 import type { Editor } from '@src/lib/editors/registry/contract'
-import type {
-  Executor,
-  ExecutorsService,
+import {
+  defineExecutorCapability,
+  type ExecutorRunContext,
+  type Executor,
+  type ExecutorsService,
 } from '@src/lib/executors/registry/contract'
 import type { KclExecutionCapability } from '@src/lib/kcl/execution/executor'
 import type { BindGeometry } from '@src/lib/kcl/execution/geometry'
@@ -20,6 +22,7 @@ import { createKclSession } from '@src/lib/kcl/modeling/session'
 import {
   createKclViewExecution,
   type KclViewExecution,
+  type KclViewExecutionState,
 } from '@src/lib/kcl/modeling/viewExecution'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
 import { openKclGeometryExecution } from '@src/lib/kcl/scene/open'
@@ -51,14 +54,18 @@ export function createReadOnlyGeometry({
   return (
     editor: Editor,
     onDispose: (dispose: () => void) => void,
-    mode: 'read-only' | 'live' = 'read-only'
+    liveExecutor?: Executor
   ) => {
-    const lease = getExecutors().acquireExecutor(editor, capability)
-    if (isErr(lease)) {
-      return lease
+    let executor: Executor
+    if (liveExecutor) {
+      executor = liveExecutor
+    } else {
+      const lease = getExecutors().acquireExecutor(editor, capability)
+      if (isErr(lease)) return lease
+      onDispose(lease.release)
+      executor = lease.executor
     }
-    onDispose(lease.release)
-    const { executor } = lease
+    const mode = liveExecutor ? 'live' : 'read-only'
     const revision = nativeSettings.revision(() => true)
     const available = () => !!getSettings() && !!getWasm()
     const readRevision = () => (available() ? revision.value : undefined)
@@ -172,21 +179,46 @@ export function createReadOnlyGeometry({
     }
     const render = () => executor.run(capability)
     onDispose(attachRender(editor, render))
+    const currentResult = computed(() => {
+      const state = viewExecution.state.value
+      return !state.running &&
+        !state.stale &&
+        !state.error &&
+        state.result &&
+        geometry.runtimeFor(state.result)
+        ? state.result
+        : undefined
+    })
     return {
       execution: viewExecution.state,
-      currentResult: computed(() => {
-        const state = viewExecution.state.value
-        return !state.running &&
-          !state.stale &&
-          !state.error &&
-          state.result &&
-          geometry.runtimeFor(state.result)
-          ? state.result
-          : undefined
-      }),
+      currentResult,
       session,
       executor,
-      runtimeFor: geometry.runtimeFor,
+      // Only the owner of this exact evaluation can supply its AST and solids.
+      access(model: ExecState) {
+        const runtime = geometry.runtimeFor(model)
+        if (!runtime || currentResult.value !== model) return
+        const current = () =>
+          currentResult.value === model &&
+          geometry.runtimeFor(model) === runtime
+        const exportModel: typeof runtime.exportModel = async (format) => {
+          if (!current())
+            return Promise.reject(
+              new Error('The current scene could not be exported.')
+            )
+          const files = await runtime.exportModel(format)
+          if (!current())
+            return Promise.reject(
+              new Error('The current scene could not be exported.')
+            )
+          return files
+        }
+        return {
+          program: runtime.ast.peek() ?? undefined,
+          exportModel,
+          current,
+        }
+      },
       render,
     }
   }
@@ -194,65 +226,118 @@ export function createReadOnlyGeometry({
 
 export function createLiveEditorGeometry(
   acquire: ReturnType<typeof createReadOnlyGeometry>,
-  capability: KclExecutionCapability
+  capability: KclExecutionCapability,
+  getExecutors: () => ExecutorsService,
+  detached: (sources: KclSourceSnapshot) => ExecState | undefined,
+  inputs: ReadonlySignal<unknown>
 ) {
   type View = Exclude<ReturnType<typeof acquire>, Error>
-  type Lease = {
-    view: View
-    signal: AbortSignal
-    release: () => void
-    consumers: number
-  }
-  const editors = new WeakMap<Editor, Signal<Lease | undefined>>()
-  function slot(editor: Editor) {
-    let entry = editors.get(editor)
-    if (!entry) {
-      entry = signal<Lease>()
-      editors.set(editor, entry)
+  // An explicit executor request can also come from outside a mounted Area.
+  async function waitForEvaluation(view: View, signal: AbortSignal) {
+    const ready = Promise.withResolvers<KclViewExecutionState>()
+    const cancel = () => ready.reject(signal.reason)
+    signal.throwIfAborted()
+    signal.addEventListener('abort', cancel, { once: true })
+    const stop = effect(() => {
+      const state = view.execution.value
+      if (!state.running && (state.error || state.result)) {
+        ready.resolve(state)
+      }
+    })
+    try {
+      return await ready.promise
+    } finally {
+      signal.removeEventListener('abort', cancel)
+      stop()
     }
-    return entry
   }
-  return {
-    revision: (executor: Executor) => {
-      const current = slot(executor.editor).value
-      return current
-        ? current.view.currentResult.value
-        : executor.input(capability).value?.revision
+
+  function ready(view: View, signal: AbortSignal) {
+    const previous = view.execution.peek()
+    if ((previous.stale || previous.error) && !previous.running) {
+      void view.render()
+    }
+    return waitForEvaluation(view, signal)
+  }
+
+  // A live operation borrows from its own executor, even if no Area is mounted.
+  function borrowView(context: ExecutorRunContext): View | Error {
+    return context.borrow(evaluation)
+  }
+  function revision(executor: Executor): unknown {
+    const view = executor.currentResource(evaluation)
+    // Until a live model exists the request describes the captured sources.
+    // Closing the last Area mid-evaluation must preserve that same input.
+    return view?.currentResult.value ?? inputs.value
+  }
+  const evaluation = defineExecutorCapability({
+    id: 'kcl.evaluation',
+    matches: capability.matches,
+    revision,
+    acquire: (executor: Executor, onDispose: Parameters<typeof acquire>[1]) =>
+      acquire(executor.editor, onDispose, executor),
+    async execute(contents: string, context: ExecutorRunContext) {
+      const { editor, signal, src } = context
+      if (!context.executor.currentResource(evaluation)) {
+        const before = inputs.peek()
+        const capture = await context.requireResult(capability)
+        signal.throwIfAborted()
+        if (isErr(capture)) return capture
+        if (inputs.peek() !== before)
+          return new Error('KCL inputs changed during capture.')
+        const model = detached(capture.sources)
+        if (model) return { model, sources: capture.sources }
+      }
+      const view = borrowView(context)
+      if (isErr(view)) return view
+      const state = await ready(view, signal)
+      signal.throwIfAborted()
+      if (state.error) return state.error
+      const model = state.result
+      if (
+        !model ||
+        state.stale ||
+        view.currentResult.peek() !== model ||
+        editor.contents.peek() !== contents ||
+        (editor.src.peek() ?? '') !== src
+      ) {
+        return new Error('KCL changed during evaluation.')
+      }
+      return { model, sources: state.successfulSources }
     },
-    current(editor: Editor): Pick<Lease, 'view' | 'signal'> | undefined {
-      return slot(editor).peek()
+  })
+  return {
+    evaluation,
+    // An operation starting without an Area must retain the scene before
+    // requesting the snapshot. Its first live model establishes the revision.
+    async requireLive(context: ExecutorRunContext) {
+      const view = context.borrow(evaluation)
+      if (isErr(view)) return view
+      const state = await ready(view, context.signal)
+      context.signal.throwIfAborted()
+      if (state.error) return state.error
+      if (state.stale || !view.currentResult.peek())
+        return new Error('No current KCL model.')
+      const result = await context.requireResult(evaluation)
+      if (isErr(result)) return result
+      const access = view.access(result.model)
+      return access
+        ? { ...result, ...access }
+        : new Error('The KCL model was replaced.')
     },
     acquire(editor: Editor, onDispose: Parameters<typeof acquire>[1]) {
-      const entry = slot(editor)
-      let lease = entry.peek()
-      if (!lease) {
-        const cleanup = createEditorCleanup()
-        const view = acquire(editor, cleanup.onDispose, 'live')
-        if (isErr(view)) {
-          cleanup.dispose()
-          return view
-        }
-        const lifetime = new AbortController()
-        cleanup.onDispose(() =>
-          lifetime.abort(new Error('Live KCL geometry closed.'))
-        )
-        lease = {
-          view,
-          signal: lifetime.signal,
-          consumers: 0,
-          release: cleanup.dispose,
-        }
-        entry.value = lease
-      }
-      const owner = lease
-      owner.consumers++
-      onDispose(() => {
-        if (--owner.consumers === 0) {
-          entry.value = undefined
-          owner.release()
-        }
-      })
-      return owner.view
+      // Grant both source capture and evaluation eligibility to untitled Areas.
+      const executors = getExecutors()
+      const source = executors.acquireExecutor(editor, capability)
+      if (isErr(source)) return source
+      onDispose(source.release)
+      const lease = executors.acquireExecutor(editor, evaluation)
+      if (isErr(lease)) return lease
+      onDispose(lease.release)
+      const live = lease.executor.retain(evaluation)
+      if (isErr(live)) return live
+      onDispose(live.release)
+      return live.resource
     },
   }
 }

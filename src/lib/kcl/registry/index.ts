@@ -120,7 +120,7 @@ export const kclEditorsExtension = factory({
     sceneSources: observe(sceneSourcesFacet),
     camera: cameraCommands,
     render: renderCommands,
-    bindGeometry: kclGeometryExtension,
+    geometry: kclGeometryExtension,
     nativeSettings: kclExecutionSettingsFactory,
     sources: projectSourcesExtension,
     projectsInput,
@@ -142,7 +142,7 @@ export const kclEditorsExtension = factory({
     sceneSources,
     camera,
     render,
-    bindGeometry,
+    geometry,
     nativeSettings,
     sources,
     projectsInput,
@@ -211,15 +211,25 @@ export const kclEditorsExtension = factory({
       readTheme,
     })
     const acquireGeometry = createReadOnlyGeometry({
-      bind: bindGeometry,
+      bind: geometry.bind,
       capability: execution.capability,
-      getExecutors: () => executorsInput.executorsService.required(),
+      getExecutors,
       getSettings: () => settingsInput.settingsService.current.value,
       getWasm: () => wasmInput.wasmPromiseFacet.value,
       getToken: () => auth.authService.current.value?.token.value,
       nativeSettings,
       attachRender: render.attach,
     })
+    const liveGeometry = createLiveEditorGeometry(
+      acquireGeometry,
+      execution.capability,
+      getExecutors,
+      geometry.detached,
+      computed(() => ({
+        sources: sources.revision.value,
+        geometry: geometry.revision.value,
+      }))
+    )
     const drawingsView = defineDrawingsArea(acquireGeometry)
     function openModeling(instance: EditorAreaGroup) {
       const editors = editorsInput.editorsService.required()
@@ -579,10 +589,8 @@ export const kclEditorsExtension = factory({
       dispose: handoffs.dispose,
       items: [
         provide(modelingViewContextsService, contexts),
-        provide(
-          editorGeometryService,
-          createLiveEditorGeometry(acquireGeometry, execution.capability)
-        ),
+        provide(editorGeometryService, liveGeometry),
+        contribute(executorCapabilityFacet, () => liveGeometry.evaluation),
         contribute(diagnosticSources, () => ({
           kind: 'execution' as const,
           read: (group) =>

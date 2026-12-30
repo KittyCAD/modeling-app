@@ -103,3 +103,27 @@ The menu remembers the last active Modeling view in the project when keyboard
 focus moves elsewhere. If that view is unavailable, the command uses the sole
 eligible view or asks which one to use. Closing a view clears its remembered
 target, and changing focus leaves an open command bound to its original view.
+
+## Reading evaluations and using live geometry
+
+The KCL extension contributes two computations. `kcl.execution` captures the
+entrypoint and working files. `kcl.evaluation` evaluates them under the KCL
+execution policy. Access the latter through `editorGeometryService.evaluation`
+so the dependency follows the installed KCL provider.
+
+- For variables, await `context.requireResult(geometry.evaluation)` and handle
+  the error case. A matching detached snapshot can satisfy the request.
+  Neither the snapshot nor its solid IDs keep a connection alive.
+- For edits and export, an Area calls `geometry.acquire(editor, onDispose)`.
+  Use `view.access(result.model)` to obtain the matching program and guarded
+  export operation. A computation without a pane can instead await
+  `geometry.requireLive(context)`. This borrows the resource for the attempt,
+  waits for the live revision and reads the same evaluation dependency.
+  Keep live access local to the operation. Check `access.current()` again after
+  asynchronous processing and before applying edits or downloading a file.
+
+Both paths share the existing source and render policy. Opening another Area
+does not request a stale model when automatic rendering is disabled. Render
+code requests a fresh capture and can retry a failed run. Modeling retains
+control of interactive sketch state. A scene with an editable draft cannot
+serve other readers.
