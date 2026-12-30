@@ -3,6 +3,7 @@ import { selectionEntry } from '@src/lib/navigation/selection'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import { createNavigationService } from '@src/lib/navigation/registry/service'
 import type { Command } from '@src/lib/commandTypes'
+import composerExtension from '@src/lib/composer/registry'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
@@ -1007,6 +1008,44 @@ describe('keymap extension', () => {
       })
     ).toBe(false)
     await registry.dispose()
+  })
+  it('leaves Composer undo and redo to its own editor', async () => {
+    const send = vi.fn()
+    const registry = await createRegistryWithKeymapItems([], {
+      commands: ['zds.editor.undo', 'zds.editor.redo'].map((id) =>
+        createTestCommand(id, [CODE_EDITOR_FOCUSED_KEYMAP_SCOPE])
+      ),
+      extraItems: [composerExtension],
+      send,
+    })
+    const keymap = registry.required(keymapService)
+    const editor = document.createElement('div')
+    const input = document.createElement('div')
+    editor.className = 'cm-editor'
+    input.className = 'cm-content'
+    input.contentEditable = 'true'
+    editor.append(input)
+    const press = (shiftKey: boolean) =>
+      keymap.handleKeyDown(
+        createKeyboardEventWithTarget('z', input, {
+          ctrlKey: true,
+          metaKey: true,
+          shiftKey,
+          cancelable: true,
+        }),
+        { source: 'global' }
+      )
+    try {
+      input.dataset.composerEditor = ''
+      expect(press(false)).toBe(false)
+      expect(press(true)).toBe(false)
+      expect(send).not.toHaveBeenCalled()
+      delete input.dataset.composerEditor
+      expect(press(false)).toBe(true)
+      expect(press(true)).toBe(true)
+    } finally {
+      await registry.dispose()
+    }
   })
   it('handles default undo and redo keybindings from CodeMirror while the editor is focused', async () => {
     const registry = await createRegistryWithKeymapItems([], {
