@@ -313,8 +313,8 @@ description: Artifact commands hex-nut-with-chamfer.kcl
         },
         "y_axis": {
           "x": 0.0,
-          "y": 1.0,
-          "z": 0.0
+          "y": 0.0,
+          "z": 1.0
         },
         "size": 60.0,
         "clobber": false,
@@ -341,8 +341,8 @@ description: Artifact commands hex-nut-with-chamfer.kcl
         "adjust_camera": false,
         "planar_normal": {
           "x": 0.0,
-          "y": 0.0,
-          "z": 1.0
+          "y": -1.0,
+          "z": 0.0
         }
       }
     },
@@ -360,8 +360,8 @@ description: Artifact commands hex-nut-with-chamfer.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 9.668746134821982,
-          "y": 2.9198198869160468,
+          "x": 0.0,
+          "y": 0.0,
           "z": 0.0
         }
       }
@@ -380,19 +380,96 @@ description: Artifact commands hex-nut-with-chamfer.kcl
         "type": "extend_path",
         "path": "[uuid]",
         "segment": {
-          "type": "arc",
-          "center": {
-            "x": -0.0000000000987461335740125,
-            "y": -0.00000000002981988687053093
-          },
-          "radius": 10.099999999690548,
-          "start": {
-            "unit": "radians",
-            "value": 0.29327723883797024
-          },
+          "type": "line",
           "end": {
-            "unit": "radians",
-            "value": 6.576462546017557
+            "x": 7.6,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 10.1,
+            "y": 2.5,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 10.1,
+            "y": 7.5,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 7.6,
+            "y": 10.0,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 0.0,
+            "y": 10.0,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
           },
           "relative": false
         }
@@ -415,36 +492,26 @@ description: Artifact commands hex-nut-with-chamfer.kcl
       "cmdId": "[uuid]",
       "range": [],
       "command": {
-        "type": "enable_sketch_mode",
-        "entity_id": "[uuid]",
-        "ortho": false,
-        "animated": false,
-        "adjust_camera": false,
-        "planar_normal": {
+        "type": "revolve",
+        "target": "[uuid]",
+        "origin": {
           "x": 0.0,
           "y": 0.0,
-          "z": 1.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extrude",
-        "target": "[uuid]",
-        "distance": 10.0,
-        "faces": null,
+          "z": 0.0
+        },
+        "axis": {
+          "x": 0.0,
+          "y": 1.0,
+          "z": 0.0
+        },
+        "axis_is_2d": true,
+        "angle": {
+          "unit": "degrees",
+          "value": 360.0
+        },
+        "tolerance": 0.0000001,
         "opposite": "None",
-        "extrude_method": "merge",
         "body_type": "solid"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "sketch_mode_disable"
       }
     },
     {
@@ -471,41 +538,6 @@ description: Artifact commands hex-nut-with-chamfer.kcl
         "type": "solid3d_get_adjacency_info",
         "object_id": "[uuid]",
         "edge_id": "[uuid]"
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "solid3d_cut_edge_references",
-        "object_id": "[uuid]",
-        "edges_references": [
-          {
-            "side_faces": [
-              "[uuid]",
-              "[uuid]"
-            ]
-          },
-          {
-            "side_faces": [
-              "[uuid]",
-              "[uuid]"
-            ]
-          }
-        ],
-        "cut_type": {
-          "chamfer": {
-            "distance": 2.5,
-            "second_distance": null,
-            "angle": null,
-            "swap": false
-          }
-        },
-        "tolerance": 0.0000001,
-        "strategy": "automatic",
-        "extra_face_ids": [
-          "[uuid]"
-        ]
       }
     },
     {

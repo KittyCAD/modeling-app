@@ -45,6 +45,7 @@ use crate::execution::ProgramLookup;
 use crate::execution::SketchVarId;
 use crate::execution::UnsolvedSegment;
 use crate::execution::annotations;
+use crate::execution::block::BlockLanguage;
 use crate::execution::cad_op::Operation;
 use crate::execution::gdt_transforms::GdtEdgeOwners;
 use crate::execution::gdt_transforms::GdtTransforms;
@@ -127,6 +128,8 @@ pub(super) struct GlobalState {
     pub segment_ids_edited: AhashIndexSet<ObjectId>,
     /// Segment-body drag anchors that temporarily pull a point on a segment toward the cursor.
     pub drag_anchors: Vec<SegmentDragAnchor>,
+    pub(super) preview_sketch: Option<ObjectId>,
+    pub(super) prepared_sketch_input: Option<super::sketch_solve::SketchSolveInput>,
     /// True if this execution is sketch mode execution, executing a single
     /// sketch block. Unlike [`ModuleState::sketch_mode`], this is constant for
     /// the entire execution, including while executing the body of the sketch
@@ -353,7 +356,7 @@ pub(super) enum EngineRestriction {
     #[default]
     None,
     Stdlib,
-    Block(&'static str),
+    Block(BlockLanguage),
 }
 
 #[derive(Debug, Clone)]
@@ -382,8 +385,8 @@ pub(super) struct ModuleState {
     pub being_declared: Option<String>,
     /// Present if we're currently executing inside a sketch block.
     pub sketch_block: Option<SketchBlockState>,
-    /// Diagnostic for engine communication while executing a restricted block.
-    pub engine_restriction: Option<&'static str>,
+    /// Keep outer restrictions active when different block languages nest.
+    pub active_blocks: Vec<BlockLanguage>,
     /// Tracks if KCL being executed is currently inside a stdlib function or not.
     /// This matters because e.g. we shouldn't emit artifacts from declarations declared inside a stdlib function.
     pub inside_stdlib: bool,
@@ -568,6 +571,7 @@ pub(crate) struct SketchBlockState {
     pub sketch_constraints: Vec<ObjectId>,
     pub solver_constraints: Vec<ezpz::Constraint>,
     pub solver_optional_constraints: Vec<ezpz::Constraint>,
+    pub temporary_drag_variables: Vec<ezpz::Id>,
     pub needed_by_engine: Vec<UnsolvedSegment>,
     pub segment_tags: IndexMap<ObjectId, TagNode>,
     pub pending_legacy_angle_refactor_metadata: Vec<PendingLegacyAngleRefactorMeta>,
@@ -1069,13 +1073,17 @@ impl ExecState {
             .map(|anchor| &anchor.target)
     }
 
+    pub(super) fn in_assembly(&self) -> bool {
+        self.mod_local.active_blocks.contains(&BlockLanguage::Assembly)
+    }
+
     pub(super) fn engine_restriction(&self) -> EngineRestriction {
         // The module path changes for initialization and stays with the caller
         // when it invokes a standard library function.
         if matches!(self.mod_local.path, ModulePath::Std { .. }) {
             EngineRestriction::Stdlib
-        } else if let Some(message) = self.mod_local.engine_restriction {
-            EngineRestriction::Block(message)
+        } else if let Some(&language) = self.mod_local.active_blocks.last() {
+            EngineRestriction::Block(language)
         } else {
             EngineRestriction::None
         }
@@ -1816,6 +1824,8 @@ impl GlobalState {
             id_to_source: Default::default(),
             segment_ids_edited,
             drag_anchors: Vec::new(),
+            preview_sketch: None,
+            prepared_sketch_input: None,
             sketch_mode: false,
             geometry_only: settings.geometry_only,
             std_not_yet_added: Default::default(),
@@ -1995,7 +2005,7 @@ impl ModuleState {
             pipe_value: Default::default(),
             being_declared: Default::default(),
             sketch_block: Default::default(),
-            engine_restriction: None,
+            active_blocks: Vec::new(),
             stdlib_entry_source_range: Default::default(),
             module_exports: Default::default(),
             not_yet_added: Default::default(),
