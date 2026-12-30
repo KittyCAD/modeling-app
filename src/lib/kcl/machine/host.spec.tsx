@@ -142,6 +142,7 @@ it.each(['standalone', 'project'])(
       openingFor: (editor: typeof view.editor) =>
         editor === view.editor ? opening : undefined,
       areaGroups: tabs,
+      currentProjectAreaGroups: tabs,
       areaTarget,
       areaGroupsForProject: () => tabs.value,
       bindArea,
