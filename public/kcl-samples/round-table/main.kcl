@@ -2,7 +2,7 @@
 // Simple round table with a base, single leg, and tabletop
 // Categories: Home & Lifestyle
 
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 // Parameters
 tableTopHeight = 750

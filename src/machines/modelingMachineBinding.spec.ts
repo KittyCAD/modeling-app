@@ -34,7 +34,7 @@ function host(): ModelingMachineStateHost {
   }
 }
 
-it('allocates mutable selection, visibility, overlays and native sketch defaults separately for each actor', async () => {
+it('allocates mutable selection, visibility and native sketch defaults separately for each actor', async () => {
   const first = await start(),
     second = await start()
   try {
@@ -42,11 +42,9 @@ it('allocates mutable selection, visibility, overlays and native sketch defaults
       b = second.getSnapshot().context
     a.selectionRanges.otherSelections.push('x-axis')
     a.savedDefaultPlaneVisibility.xy = false
-    a.segmentHoverMap.segment = 1
     a.initialSceneGraphDelta.new_graph.settings.show_grid = true
     expect(b.selectionRanges.otherSelections).toEqual([])
     expect(b.savedDefaultPlaneVisibility.xy).toBe(true)
-    expect(b.segmentHoverMap).toEqual({})
     expect(b.initialSceneGraphDelta.new_graph.settings.show_grid).toBe(false)
     const third = await start()
     expect(third.getSnapshot().context.selectionRanges.otherSelections).toEqual(

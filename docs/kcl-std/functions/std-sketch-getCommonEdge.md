@@ -11,7 +11,10 @@ Get the shared edge between two faces.
 getCommonEdge(faces: [TaggedFace; 2]): Edge
 ```
 
-
+Use two adjacent faces from the same sketch. Name an extrusion cap with
+`tagStart` or `tagEnd` because `START` and `END` cannot be used here.
+The result is an [`Edge`](/docs/kcl-std/types/std-types-Edge). [getOppositeEdge](/docs/kcl-std/functions/std-sketch-getOppositeEdge)
+takes the original segment tag (a [`TaggedEdge`](/docs/kcl-std/types/std-types-TaggedEdge)) instead.
 
 ### Arguments
 
@@ -57,6 +60,39 @@ commonEdge = { sideFaces = [chamfer0, end0] }
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-getCommonEdge0.png"
+  shadow-intensity="1"
+  camera-controls
+  touch-action="pan-y"
+>
+</model-viewer>
+
+```kcl
+@settings(kclVersion = 3.0)
+
+profile = sketch(on = XY) {
+  front = line(start = [0mm, 0mm], end = [20mm, 0mm])
+  right = line(start = [20mm, 0mm], end = [20mm, 20mm])
+  back = line(start = [20mm, 20mm], end = [0mm, 20mm])
+  left = line(start = [0mm, 20mm], end = [0mm, 0mm])
+}
+base = region(segments = [profile.front, profile.right])
+block = extrude(base, length = 20mm, tagEnd = $top)
+
+common = getCommonEdge(faces = [base.tags.front, top])
+
+// Chamfer the same edge using its two adjacent faces.
+beveled = chamfer(block, edges = [{ sideFaces = [base.tags.front, top] }], length = 3mm)
+
+```
+
+
+<model-viewer
+  class="kcl-example"
+  alt="Example showing a rendered KCL program that uses the getCommonEdge function"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-getCommonEdge1_output.glb"
+  ar
+  environment-image="/moon_1k.hdr"
+  poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-getCommonEdge1.png"
   shadow-intensity="1"
   camera-controls
   touch-action="pan-y"

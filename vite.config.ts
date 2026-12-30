@@ -1,6 +1,7 @@
 // @ts-ignore: No types available
 import { lezer } from '@lezer/generator/rollup'
 import react from '@vitejs/plugin-react'
+import { loadEnv } from 'vite'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
 import version from 'vite-plugin-package-version'
 import topLevelAwait from 'vite-plugin-top-level-await'
@@ -10,6 +11,11 @@ import { createCustomLogger, indexHtmlCsp } from './vite.base.config'
 import { wasmFactory } from './vite.wasm-factory'
 
 export default defineConfig(({ command, mode }) => {
+  const zookeeperProxyTarget =
+    command === 'serve' && mode === 'development'
+      ? loadEnv(mode, process.cwd(), 'ZOO_DEV_').ZOO_DEV_ZOOKEEPER_PROXY_TARGET
+      : undefined
+
   return {
     customLogger: createCustomLogger(),
     define: {
@@ -22,6 +28,24 @@ export default defineConfig(({ command, mode }) => {
     server: {
       open: true,
       port: 3000,
+      proxy: zookeeperProxyTarget
+        ? {
+            '^/ws/ml/copilot(?:\\?|$)': {
+              target: zookeeperProxyTarget,
+              ws: true,
+              changeOrigin: true,
+              bypass: (_request, response) => (response ? false : undefined),
+              configure(proxy) {
+                // A Zoo session cookie can authenticate the upgrade before
+                // the client sends the dev token in its first message.
+                proxy.on('proxyReqWs', (request) => {
+                  request.removeHeader('cookie')
+                  request.removeHeader('authorization')
+                })
+              },
+            },
+          }
+        : undefined,
       watch: {
         ignored: [
           '**/target/**',

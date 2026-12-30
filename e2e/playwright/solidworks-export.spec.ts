@@ -1,3 +1,4 @@
+import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
 import fsp from 'fs/promises'
 
 import { expect, test } from '@e2e/playwright/zoo-test'
@@ -60,7 +61,7 @@ part = extrude(region(segments = [profile.a, profile.b]), length = -5mm)
         await toolbar.getFeatureTreeOperation('part', 0)
       ).toBeVisible()
       await scene.settled()
-      await page.getByTestId('export-pane-button').click()
+      await selectProjectAction(page, 'Export 3D model')
       const formats = modelingDialog.options('Format')
       await expect(formats.locator('option', { hasText: 'STEP' })).toHaveCount(
         1
@@ -127,7 +128,7 @@ part = extrude(region(segments = [profile.a, profile.b]), length = -5mm)
         await expect(
           await toolbar.getFeatureTreeOperation('exportedPart', 0)
         ).toBeVisible()
-        await page.getByTestId('export-pane-button').click()
+        await selectProjectAction(page, 'Export 3D model')
         await modelingDialog.options('Format').selectOption({ label: format })
 
         const [file] = await Promise.all([
@@ -179,7 +180,7 @@ part = extrude(region(segments = [profile.a, profile.b]), length = -5mm)
         ).toBeVisible()
         await scene.settled()
 
-        await page.getByTestId('export-pane-button').click()
+        await selectProjectAction(page, 'Export 3D model')
         await modelingDialog.options('Format').selectOption({ label: format })
         await modelingDialog.submit()
         await expect(

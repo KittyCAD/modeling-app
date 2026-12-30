@@ -20,6 +20,17 @@ export function getCommandArgumentKclValuesOnly(args: Record<string, unknown>) {
   )
 }
 
+export function isCommandSubmitPromise(
+  result: unknown
+): result is PromiseLike<unknown> {
+  return (
+    typeof result === 'object' &&
+    result !== null &&
+    'then' in result &&
+    typeof result.then === 'function'
+  )
+}
+
 export interface CommandWithDisabledState {
   command: Command
   disabled: boolean
@@ -27,6 +38,26 @@ export interface CommandWithDisabledState {
 
 export function isModelingDialogCommand(command: Command | undefined): boolean {
   return command?.groupId === 'modeling' && command.useModelingDialog === true
+}
+
+/**
+ * Hiding a body can re-run the model while a creation dialog stays open.
+ * Validate and run the command from that same view's current execution.
+ * Keep the original dialog mounted so its draft and active field survive.
+ * Edit dialogs still refer to the original AST node.
+ */
+export function dialogSubmissionCommand(
+  selected: Command | undefined,
+  commands: readonly Command[]
+) {
+  if (!selected?.machineActor) return selected
+  return (
+    commands.find(
+      (candidate) =>
+        candidate.machineActor === selected.machineActor &&
+        commandKey(candidate) === commandKey(selected)
+    ) ?? selected
+  )
 }
 
 export const commandKey = (command: Pick<Command, 'id' | 'groupId' | 'name'>) =>

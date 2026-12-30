@@ -1,3 +1,7 @@
+import { modelingToolAccess } from '@src/lib/kcl/modeling/preview'
+import { geometryTools } from '@src/lib/kcl/registry/geometryTools'
+import { createAreaTools } from '@src/lib/editors/tools/tools'
+import { fileTools } from '@src/lib/kcl/registry/fileTools'
 import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
@@ -67,6 +71,8 @@ export function modelingTestContext(
     element: globalThis.document.createElement('div'),
     resource: signal<KclSceneResource | undefined>(resource),
     state: signal<KclSession['state']['value']>({ type: 'ready' }),
+    isParked: () => false,
+    restoreViewportFocus: vi.fn(),
     replaceScene: vi.fn(),
     reconnect: vi.fn(),
     execute: vi.fn<KclSession['execute']>(
@@ -78,7 +84,7 @@ export function modelingTestContext(
     },
     dispose: vi.fn(),
   } satisfies KclSession
-  const viewState = signal<
+  const areaState = signal<
     ModelingViewContext['viewExecution']['state']['value']
   >({
     revision: undefined,
@@ -87,7 +93,36 @@ export function modelingTestContext(
     stale: false,
     result: resource.runtime.state.peek(),
   })
+  const preview = signal(false)
+  const config = signal<unknown>(undefined)
+  const { previewTools, previewOnly } = modelingToolAccess(preview, config)
+  const areaId = Symbol('modeling')
+  const catalog = fileTools(() => context.wasm)
   const context: ModelingViewContext = {
+    preview,
+    tools: createAreaTools(
+      {
+        tools: signal([
+          ...catalog.tools,
+          ...geometryTools.map((item) => item.tool),
+        ]),
+        refactorings: signal([
+          ...catalog.refactorings,
+          ...geometryTools.map((item) => item.refactoring),
+        ]),
+      },
+      {
+        area: 'kcl.modeling',
+        areaId,
+        previewOnly,
+        editor,
+        selection: computed(() => context.selection.items.value),
+        execution: computed(
+          () => session.resource.value?.selection.model.value
+        ),
+        afterEdit: () => context.render(),
+      }
+    ),
     settings,
     behavior: { presentation: signal(undefined), error: signal(undefined) },
     get behaviorError() {
@@ -99,8 +134,10 @@ export function modelingTestContext(
     interactions: createModelingInteractions(() => context, signal([])),
     executor: execution.executor,
     session,
+    attachScene: session.attach,
     viewExecution: {
-      state: viewState,
+      state: areaState,
+      cancelPending: vi.fn(() => false),
       run: vi.fn(),
       refresh: vi.fn(),
       dispose: vi.fn(),
@@ -138,10 +175,14 @@ export function modelingTestContext(
   })
   return {
     context,
+    config,
+    previewTools,
+    preview,
     resource,
     editor,
-    viewState,
+    areaState,
     dispose: () => {
+      context.tools.dispose()
       stopContext()
       preferences.dispose()
       context.interactions.dispose()
@@ -157,8 +198,10 @@ export function modelingTestContext(
 export function modelingBehaviorTestContext(context: ModelingViewContext) {
   return {
     editor: context.executor.editor,
+    preview: context.preview,
+    tools: context.tools,
     view: {
-      id: Symbol(),
+      id: context.tools.areaId,
       editor: context.executor.editor,
       element: signal<HTMLElement | undefined>(),
       codeView: signal<undefined>(),

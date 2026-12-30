@@ -33,8 +33,5 @@ management belong in that provider's extension.
 **Refresh** next to Search reloads the visible libraries on the overview or the
 selected library on its detail page.
 
-**Legacy browser default.** The cloud extension still defaults browser settings
-to Personal Cloud. This keeps fresh browser profiles from falling back to a
-directory library and lets the [legacy `/file/…` loader](../routeLoaders.ts)
-resolve the project root for nested cloud files. The settings entry and the
+**Browser default.** Personal Cloud is the default library for new browser profiles. The settings entry and the
 registry contribution share `cloud-personal`, so Home shows one library.

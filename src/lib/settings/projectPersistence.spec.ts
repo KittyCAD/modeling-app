@@ -21,6 +21,49 @@ beforeAll(async () => {
 })
 afterEach(() => vi.restoreAllMocks())
 
+it('inherits later user unit changes after saving and reloading a project reset', async () => {
+  const path = '/projects/first'
+  vi.spyOn(desktop, 'getInitialDefaultDir').mockResolvedValue('/projects')
+  vi.spyOn(desktop, 'readAppSettingsFile').mockResolvedValue({
+    settings: { modeling: { base_unit: 'in' } },
+  })
+  vi.spyOn(desktop, 'writeAppSettingsFile').mockResolvedValue(undefined)
+  const read = vi.spyOn(desktop, 'readProjectSettingsFile').mockResolvedValue({
+    settings: { modeling: { base_unit: 'in' } },
+  })
+  const write = vi
+    .spyOn(desktop, 'overwriteProjectTomlWithNewSettings')
+    .mockResolvedValue(undefined)
+  const load = async () =>
+    (await readAndValidateSettings(testFileOperations, wasm, path)).settings
+  const settings = await load()
+  const unit = settings.modeling.defaultUnit
+  expect(unit.user).toBe('in')
+  expect(unit.project).toBe('in')
+  unit.project = undefined
+  await saveSettings(
+    testFileOperations,
+    Promise.resolve(wasm),
+    settings,
+    {},
+    path
+  )
+  const saved = parseProjectSettings(write.mock.calls[0][2], wasm)
+  if (saved instanceof Error) throw saved
+  expect(saved.settings?.modeling?.base_unit).toBeUndefined()
+
+  read.mockResolvedValue(saved)
+  const reopened = (await load()).modeling.defaultUnit
+  expect(reopened.current).toBe('in')
+  reopened.user = 'mm'
+  expect(reopened.current).toBe('mm')
+
+  read.mockResolvedValue({ settings: { modeling: { base_unit: 'cm' } } })
+  const overridden = (await load()).modeling.defaultUnit
+  overridden.user = 'mm'
+  expect(overridden.current).toBe('cm')
+})
+
 it('does not write settings after the project session closes during a TOML read', async () => {
   vi.spyOn(desktop, 'writeAppSettingsFile').mockResolvedValue(undefined)
   let finishRead!: (value: DeepPartial<ProjectConfiguration>) => void

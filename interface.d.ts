@@ -6,6 +6,7 @@ import type fs from 'node:fs/promises'
 import type path from 'path'
 import type { AutoUpdateDownloadProgress } from '@src/lib/autoUpdate'
 import type { ElectronLifecycleReport } from '@src/lib/electronLifecycle'
+import type { DesktopNotification } from '@src/lib/notifications/registry/contract'
 import type { PluginIpcChannel } from '@src/registry/pluginIpc'
 import type { dialog, shell } from 'electron'
 import type { WebContentSendPayload } from 'menu/channels'
@@ -26,13 +27,14 @@ export type DeviceFlowAuthorization = {
 }
 
 export interface IElectronAPI {
+  showDesktopNotification: (notification: DesktopNotification) => Promise<void>
   drainElectronLifecycleReports: () => Promise<ElectronLifecycleReport[]>
   onElectronLifecycleReportAvailable: (callback: () => void) => () => void
   resizeWindow: (width: number, height: number) => Promise<void>
   open: typeof dialog.showOpenDialog
   save: typeof dialog.showSaveDialog
   openExternal: typeof shell.openExternal
-  openInNewWindow: (name: string) => void
+  openInNewWindow: (href: string) => Promise<void>
   showInFolder: typeof shell.showItemInFolder
   pluginIpc: {
     invoke: <T>(channel: PluginIpcChannel, payload?: unknown) => Promise<T>
@@ -43,6 +45,7 @@ export interface IElectronAPI {
   /** Registered by first calling {@link startDeviceFlow}, which sets up the device flow handle */
   loginWithDeviceFlow: () => Promise<string>
   cancelDeviceFlow: () => Promise<void>
+  isFirstWindow: boolean
   platform: typeof process.env.platform
   arch: typeof process.env.arch
   version: typeof process.env.version
@@ -68,8 +71,8 @@ export interface IElectronAPI {
     path: string
   ) => Promise<{ value: boolean; error: unknown }>
   path: path
-  mkdir: typeof fs.mkdir
   path: typeof path
+  mkdir: typeof fs.mkdir
   cp: typeof fs.cp
   // No such thing as fs.mv, but our function will use fs.cp as a fallback
   move: (
@@ -119,7 +122,7 @@ export interface IElectronAPI {
 
   // Helper functions to create application Menus
   createEditorPageMenu: () => Promise<void>
-  createHomePageMenu: () => Promise<any>
+  createHomePageMenu: () => Promise<void>
   createModelingPageMenu: () => Promise<any>
   createFallbackMenu: () => Promise<any>
   enableMenu(menuId: string): Promise<any>

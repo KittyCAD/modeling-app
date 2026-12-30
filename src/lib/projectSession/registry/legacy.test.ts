@@ -7,7 +7,7 @@ import {
 import { projectSession } from '@src/registry/contracts/projectSession'
 import projectSessionRegistryItem from '@src/lib/projectSession/registry/legacy'
 import { appHeaderStartItemsFacet } from '@src/lib/appHeader/registry/contract'
-import { statusBarLocalItemsFacet } from '@src/registry/contracts/statusBar'
+import { statusBarLocalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import {
   factory as defineFactory,
   provide,

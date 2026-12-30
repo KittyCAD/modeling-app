@@ -19,7 +19,6 @@ import {
   MODE_MODELING_COMMAND_SCOPE,
   MODE_SKETCH_NO_FACE_COMMAND_SCOPE,
   MODE_SKETCH_SOLVE_COMMAND_SCOPE,
-  MODE_SKETCHING_COMMAND_SCOPE,
   MODELING_DIALOG_FOCUSED_COMMAND_SCOPE,
   PROJECT_EXPLORER_FOCUSED_COMMAND_SCOPE,
   PROJECT_EXPLORER_RENAMING_COMMAND_SCOPE,
@@ -37,7 +36,6 @@ export const EDITABLE_FOCUSED_KEYMAP_SCOPE = EDITABLE_FOCUSED_COMMAND_SCOPE
 export const MODELING_DIALOG_FOCUSED_KEYMAP_SCOPE =
   MODELING_DIALOG_FOCUSED_COMMAND_SCOPE
 export const MODE_MODELING_KEYMAP_SCOPE = MODE_MODELING_COMMAND_SCOPE
-export const MODE_SKETCHING_KEYMAP_SCOPE = MODE_SKETCHING_COMMAND_SCOPE
 export const MODE_SKETCH_NO_FACE_KEYMAP_SCOPE =
   MODE_SKETCH_NO_FACE_COMMAND_SCOPE
 export const MODE_SKETCH_SOLVE_KEYMAP_SCOPE = MODE_SKETCH_SOLVE_COMMAND_SCOPE
@@ -198,6 +196,13 @@ export function keymapKeystrokesDisplay(
   return display || undefined
 }
 
+function splitKeymapChord(chord: string) {
+  const parts = chord.split('+')
+  return parts.at(-2)?.trim() === '' && parts.at(-1)?.trim() === ''
+    ? [...parts.slice(0, -2), '+']
+    : parts
+}
+
 export function keymapChordDisplay(
   chord: string | undefined,
   platform: Platform
@@ -211,8 +216,7 @@ export function keymapChordDisplay(
   const meta = isWindows ? 'Win' : 'Super'
   const outputSeparator = isMac ? '' : '+'
 
-  return chord
-    .split('+')
+  return splitKeymapChord(chord)
     .map((word) => word.trim().toLocaleLowerCase())
     .map((word) => {
       if (word === 'escape' || word === 'esc') {
@@ -233,8 +237,7 @@ export function keymapChordDisplay(
 }
 
 export function normalizeKeymapChord(chord: string) {
-  return chord
-    .split('+')
+  return splitKeymapChord(chord)
     .map((part) => part.trim().toLowerCase())
     .filter(Boolean)
     .join('+')
@@ -339,7 +342,9 @@ const nonTextKeymapKeyNames = new Set([
 ])
 
 export function keymapChordProducesText(chord: string) {
-  const chordParts = normalizeKeymapChord(chord).split('+').filter(Boolean)
+  const chordParts = splitKeymapChord(normalizeKeymapChord(chord)).filter(
+    Boolean
+  )
 
   if (chordParts.some((part) => nonTextKeymapModifiers.has(part))) {
     return false

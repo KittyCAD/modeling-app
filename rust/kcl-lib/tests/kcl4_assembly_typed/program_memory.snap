@@ -1,0 +1,15 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Variables in memory after executing kcl4_assembly_typed.kcl
+---
+{
+  "empty": {
+    "type": "AssemblyDefinition"
+  },
+  "passThrough": {
+    "type": "Function"
+  },
+  "result": {
+    "type": "AssemblyDefinition"
+  }
+}

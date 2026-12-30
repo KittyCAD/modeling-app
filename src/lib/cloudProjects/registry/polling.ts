@@ -3,7 +3,7 @@ import { watchCloudProject } from '@src/lib/cloudProjects/polling'
 import { observations as cloudProjectsObservations } from '@src/lib/cloudProjects/registry/contract'
 import { observations as fileOperationsObservations } from '@src/registry/contracts/fileOperations'
 import { observations as projectSessionObservations } from '@src/registry/contracts/projectSession'
-import { observations as routerObservations } from '@src/registry/contracts/router'
+import { observations as routerObservations } from '@src/lib/navigation/registry/contract'
 import { factory as defineFactory, type Factory } from 'plankton'
 export const cloudProjectPollingExtension: Factory = defineFactory({
   dependencies: {

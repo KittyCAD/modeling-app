@@ -1,3 +1,4 @@
+import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
 import path from 'path'
 import fsp from 'fs/promises'
 
@@ -65,7 +66,7 @@ test.describe('Export on desktop', { tag: '@desktop' }, () => {
     await scene.settled()
     await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
 
-    await page.getByTestId('export-pane-button').click()
+    await selectProjectAction(page, 'Export 3D model')
     await expect(
       modelingDialog.options('Format').locator('option:checked')
     ).toHaveText('glTF')
@@ -106,7 +107,7 @@ test.describe('Export', { tag: '@web' }, () => {
     await scene.settled()
     await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
 
-    await page.getByTestId('export-pane-button').click()
+    await selectProjectAction(page, 'Export 3D model')
     const format = modelingDialog.options('Format')
     const storage = modelingDialog.options('Storage')
     await expect(format.locator('option:checked')).toHaveText('glTF')

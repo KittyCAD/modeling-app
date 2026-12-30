@@ -6,6 +6,7 @@ import {
   waitForSample,
 } from '@e2e/performance/capture'
 import { expect, test } from '@e2e/performance/test'
+import { panes } from '@src/lib/interactionPerformance/outcomes'
 import { interactions } from '@src/lib/interactionPerformance/definitions'
 import type { InteractionReport } from '@src/lib/interactionPerformance/report'
 
@@ -17,29 +18,27 @@ test('harness waits for usable modeling content', async ({
   page,
   tronApp,
 }, testInfo) => {
-  await page.getByTestId(interactions.codePaneClose.testId).click()
-  await expect(page.locator('#code-pane')).toHaveCount(0)
+  await page.locator(panes.code.close).click()
+  await expect(page.locator(panes.code.panel)).toHaveCount(0)
   const delayedContent = [
     {
       definition: interactions.codePaneOpen,
-      selector: '#code-pane .cm-content',
-      control: page.getByTestId(interactions.codePaneOpen.testId),
+      selector: `${panes.code.panel} .cm-content`,
+      control: page.locator(panes.code.open),
     },
     {
       definition: interactions.filesPaneOpen,
-      selector: '#files-pane [role="treeitem"]',
-      control: page.getByTestId(interactions.filesPaneOpen.testId),
+      selector: `${panes.files.panel} [role="treeitem"]`,
+      control: page.locator(panes.files.open),
     },
     {
       definition: interactions.featureTreeOpen,
-      selector:
-        '#operations-list-pane [data-testid="feature-tree-operation-item"] > button',
-      control: page.getByTestId(interactions.featureTreeOpen.testId),
+      selector: `${panes.tree.panel} [data-testid="feature-tree-operation-item"] > button`,
+      control: page.locator(panes.tree.open),
     },
     {
       definition: interactions.sketchGroupExpand,
-      selector:
-        '#operations-list-pane [id^="headlessui-disclosure-panel-"] [data-testid="feature-tree-operation-item"] > button',
+      selector: `${panes.tree.panel} [id^="headlessui-disclosure-panel-"] [data-testid="feature-tree-operation-item"] > button`,
       control: page.getByTestId('operation-group-caret').first(),
     },
     {
