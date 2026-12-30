@@ -713,6 +713,72 @@ copies = patternLinear3d(body, instances = 4, distance = 4cm / 2, axis = Y, useO
     })
   })
 
+  it.each([
+    ['instances', '5'],
+    ['distance', '6mm'],
+  ] as const)(
+    'keeps the linear pattern Use Original parameter when editing %s',
+    async (field, text) => {
+      const { instance, rustContext, kclManager } =
+        await buildTheWorldAndNoEngineConnection()
+      const code = `@settings(kclVersion = 3.0)
+keepOriginal = false
+profile = sketch(on = XY) {
+  circle(center = [5mm, 0mm], start = [6mm, 0mm])
+}
+body = extrude(region(point = [5mm, 0mm], sketch = profile), length = 2mm)
+copies = patternLinear3d(body, instances = 3, distance = 4mm, axis = Y, useOriginal = keepOriginal)`
+
+      type Args = ModelingCommandSchema['Pattern Linear 3D']
+      async function editPattern(code: string, changes: Partial<Args>) {
+        const ast = assertParse(code, instance)
+        const { operations, artifactGraph } = await enginelessExecutor(
+          ast,
+          rustContext
+        )
+        const operation = getAllOperations(operations).find(
+          (op) => op.type === 'StdLibCall' && op.name === 'patternLinear3d'
+        )
+        if (!operation) throw new Error('Missing linear pattern operation')
+        const edit = await enterEditFlow({
+          operation,
+          code,
+          ast,
+          artifactGraph,
+          rustContext,
+        })
+        if (isErr(edit)) throw edit
+        if (edit.type !== 'Find and select command')
+          throw new Error('Expected edit command')
+        const defaults = edit.data.argDefaultValues as Args
+        const result = await modelingCommandCodemods['Pattern Linear 3D'].run({
+          ast,
+          model: kclManager,
+          wasmInstance: instance,
+          args: { ...defaults, ...changes },
+        })
+        if (isErr(result)) throw result
+        const output = recast(result.modifiedAst, instance)
+        if (isErr(output)) throw output
+        return output
+      }
+
+      const value = await stringToKclExpression(text, rustContext)
+      if (isErr(value) || 'errors' in value)
+        throw new Error('Invalid pattern value')
+      const edited = await editPattern(code, { [field]: value })
+      expect(edited).toContain(`${field} = ${text}`)
+      expect(edited).toContain('useOriginal = keepOriginal')
+
+      const updated = edited.replace(
+        'keepOriginal = false',
+        'keepOriginal = true'
+      )
+      const overridden = await editPattern(updated, { useOriginal: false })
+      expect(overridden).toContain('useOriginal = false')
+    }
+  )
+
   describe('tagged treatment edit flow', () => {
     it.each(['Fillet', 'Chamfer'] as const)(
       'edits a tagged %s with a downstream annotation',
