@@ -14,6 +14,9 @@ import type { FileEntry, Project } from '@src/lib/project'
 import type { ZookeeperEditPatchHistory } from '@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory'
 import type { ZookeeperManagerActor } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { zookeeperProjectId } from '@src/lib/zookeeper/zookeeperPromptRequest'
+import { isSuccessfulKclEdit } from '@src/lib/zookeeper/zookeeperEditPatch'
+import isEqual from 'react-fast-compare'
+import toast from 'react-hot-toast'
 import { normalizeKCLFileDeletePath } from '@src/lib/projectSession/projectFiles'
 import {
   prepareZookeeperNewFileRequest,
@@ -50,6 +53,8 @@ export type ZookeeperNewFileRequest = {
   reveal?: (edits: readonly ProjectFileEdit[]) => void
 }
 
+type ZookeeperSnapshot = ReturnType<ZookeeperManagerActor['getSnapshot']>
+
 type QueuedZookeeperFileRequest = {
   request: ZookeeperNewFileRequest
   run: () => Promise<void>
@@ -58,6 +63,16 @@ type QueuedZookeeperFileRequest = {
 
 /** Applies live edit_kcl_code patches to local projects in the order they arrive. */
 export class ZookeeperFileRequestProcessor {
+  // Only edits received live but never submitted to the writer can be
+  // recovered. Replaying a conversation alone must never change files.
+  private interrupted?: {
+    conversationId: string
+    edits: MlCopilotServerMessage[]
+  }
+  get awaitingEditHistory() {
+    return !!this.interrupted
+  }
+
   private disposed = false
   private generation = 0
   private lastMessageId: number | undefined
@@ -98,33 +113,85 @@ export class ZookeeperFileRequestProcessor {
       return this.waitForQueuedRequests()
     }
     this.generation += 1
+    this.interrupted = undefined
     this.fileWriteProgressSignal.value = undefined
     this.lastMessageId = undefined
     return this.waitForQueuedRequests()
   }
 
-  handleActorSnapshot(
-    snapshot: ReturnType<ZookeeperManagerActor['getSnapshot']>
+  handleActorSnapshot(snapshot: ZookeeperSnapshot) {
+    if (this.disposed) return
+    const { lastMessageId, lastMessageType, conversation } = snapshot.context
+    const live =
+      lastMessageId !== this.lastMessageId && lastMessageType === 'tool_output'
+        ? conversation?.exchanges.at(-1)?.responses.at(-1)
+        : undefined
+    this.lastMessageId = lastMessageId
+    const recovered = this.recoverInterruptedEdits(snapshot)
+    for (const response of recovered) this.applyEdit(snapshot, response)
+    // The final confirmation can itself arrive live during socket setup.
+    if (live && !recovered.includes(live)) this.applyEdit(snapshot, live)
+  }
+
+  private recoverInterruptedEdits(
+    snapshot: ZookeeperSnapshot
+  ): MlCopilotServerMessage[] {
+    const {
+      conversationId,
+      waitingForPrompt,
+      abruptlyClosed,
+      setupFailed,
+      conversation,
+      replayPageError,
+      replayNextCursor,
+    } = snapshot.context
+    if (setupFailed || !conversationId) {
+      this.interrupted = undefined
+      return []
+    }
+    if (this.interrupted?.conversationId !== conversationId)
+      this.interrupted = undefined
+    if (abruptlyClosed && waitingForPrompt && this.localProject()) {
+      const edits = waitingForPrompt.flatMap((message) =>
+        'response' in message &&
+        'tool_output' in message.response &&
+        isSuccessfulKclEdit(message.response.tool_output.result)
+          ? [message.response]
+          : []
+      )
+      if (edits.length) this.interrupted = { conversationId, edits }
+    }
+    if (!this.interrupted || abruptlyClosed || !conversation) return []
+    const last = conversation.exchanges.at(-1)
+    if (!last?.request && (replayNextCursor || replayPageError)) return []
+
+    // Another client may have advanced the conversation. Verify the edits
+    // in order on the same turn before trusting the replayed project ID.
+    const { edits } = this.interrupted
+    this.interrupted = undefined
+    const confirmed: MlCopilotServerMessage[] = []
+    if (last?.request) {
+      for (const response of last.responses) {
+        if (isEqual(response, edits[confirmed.length])) confirmed.push(response)
+        if (confirmed.length === edits.length) return confirmed
+      }
+    }
+    toast.error(
+      'Could not verify the interrupted edits. Check your project before continuing.'
+    )
+    return []
+  }
+
+  private applyEdit(
+    snapshot: ZookeeperSnapshot,
+    lastResponse: MlCopilotServerMessage
   ) {
-    if (
-      this.disposed ||
-      snapshot.context.lastMessageId === this.lastMessageId
-    ) {
-      return
-    }
-    this.lastMessageId = snapshot.context.lastMessageId
-
-    if (snapshot.context.lastMessageType !== 'tool_output') {
-      return
-    }
-
     const exchanges = snapshot.context.conversation?.exchanges ?? []
     const lastExchange = exchanges.at(-1)
     if (!lastExchange) {
       return
     }
-    const lastResponse = lastExchange.responses?.at(-1)
-    if (!lastResponse || !('tool_output' in lastResponse)) {
+    if (!('tool_output' in lastResponse)) {
       return
     }
 

@@ -2061,7 +2061,8 @@ class SessionController implements ZookeeperSessionController {
     this.handleLegacyContentUpdates(snapshot)
     this.writingFiles.value =
       this.legacyFileRequestProcessor.hasPendingRequests ||
-      (!!snapshot.context.waitingForPrompt && !snapshot.context.replayPageError)
+      this.legacyFileRequestProcessor.awaitingEditHistory ||
+      (!!snapshot.context.waitingForPrompt && !snapshot.context.setupFailed)
     this.refreshDetachedThumbnail(snapshot)
     this.updateBilling(snapshot.context.awaitingResponse)
     void this.saveConversationId(snapshot)?.catch(reportRejection)
@@ -2388,15 +2389,17 @@ class SessionController implements ZookeeperSessionController {
     const previous = this.autoResumeAfterDisconnect.peek()
     const { replayNextCursor, replayPageRequestId, replayPageError } =
       snapshot.context
+    const waitingForEdit =
+      !!snapshot.context.waitingForPrompt ||
+      this.legacyFileRequestProcessor.awaitingEditHistory
     // A failed history read says nothing about whether the original turn
     // finished. Preserve its identity for both Retry and Reconnect.
     if (
-      previous &&
-      interrupted &&
+      (interrupted || waitingForEdit) &&
       !exchanges.at(-1)?.request &&
       replayPageError
     ) {
-      if (!previous.paused)
+      if (previous && !previous.paused)
         this.autoResumeAfterDisconnect.value = {
           ...previous,
           paused: true,
@@ -2408,7 +2411,7 @@ class SessionController implements ZookeeperSessionController {
     if (
       (!previous ||
         previous.conversationId === snapshot.context.conversationId) &&
-      (interrupted || !exchanges.length) &&
+      (interrupted || !exchanges.length || waitingForEdit) &&
       !exchanges.at(-1)?.request &&
       replayNextCursor &&
       !replayPageError &&
@@ -2430,6 +2433,9 @@ class SessionController implements ZookeeperSessionController {
         return
       }
     }
+    // Setup can publish several buffered frames before the queued fetch
+    // starts. None of those frames can identify the interrupted prompt.
+    if (waitingForEdit && replayNextCursor && !exchanges.at(-1)?.request) return
     if (interrupted && previous && this.userStoppedTurn) {
       this.autoResumeAfterDisconnect.value = undefined
       return

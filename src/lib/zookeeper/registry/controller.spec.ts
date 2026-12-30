@@ -29,6 +29,7 @@ import {
 import {
   isMlCopilotUserRequest,
   ZookeeperManagerStates,
+  ZookeeperManagerTransitions,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { buildModelingMachineInput } from '@src/unitTestUtils'
 
@@ -56,6 +57,12 @@ it.each([
   'buffered paged mismatch',
   'buffered paged cancel',
   'buffered paged after setup',
+  'buffered paged timeout',
+  'buffered paged load failure',
+  'buffered paged reconnect',
+  'buffered paged reconnect mismatch',
+  'buffered paged reconnect redelivery',
+  'buffered paged reconnect unrelated',
 ] as const)('checks the project of edits received during %s', exerciseEdit)
 
 it('shows edits and sends the saved KCL when Modeling opens mid-response', () =>
@@ -98,6 +105,12 @@ async function exerciseEdit(
     | 'buffered paged mismatch'
     | 'buffered paged cancel'
     | 'buffered paged after setup'
+    | 'buffered paged timeout'
+    | 'buffered paged load failure'
+    | 'buffered paged reconnect'
+    | 'buffered paged reconnect mismatch'
+    | 'buffered paged reconnect redelivery'
+    | 'buffered paged reconnect unrelated'
     | 'opening'
     | 'source'
     | 'typing'
@@ -110,6 +123,7 @@ async function exerciseEdit(
   const buffered = scenario.startsWith('buffered ')
   const fresh = scenario.startsWith('buffered fresh')
   const mismatch = scenario.endsWith('mismatch')
+  const unrelated = scenario.endsWith('unrelated')
   const paged = scenario.includes('paged')
   const conversationId = '12902000-0000-4000-8000-000000000092'
   const background =
@@ -211,7 +225,7 @@ async function exerciseEdit(
     operations,
     wasm: async () => wasmInstance,
     batch: (_, write) => {
-      if (buffered && ++writes === 2 && !mismatch)
+      if (buffered && ++writes === 2 && !mismatch && !unrelated)
         return finishWrites.promise.then(() => write(operations))
       if (typing) {
         document.dispatch({
@@ -322,36 +336,36 @@ async function exerciseEdit(
       controller.sendOrQueue('Add one more cube', undefined, [])
     if (background) activeProject.value = undefined
     if (scenario === 'opening') model.value = kclManager
+    const edit = (before: string, after: string, file = 'main.kcl') => ({
+      tool_output: {
+        result: {
+          type: 'edit_kcl_code',
+          status_code: 200,
+          outputs: { [file]: after },
+          zookeeper_edit_patch: {
+            run_id: '12902000-0000-4000-8000-000000000093',
+            changed_files: [
+              {
+                path: file,
+                status: 'modified',
+                diff: createTwoFilesPatch(
+                  'a/' + file,
+                  'b/' + file,
+                  before,
+                  after
+                ),
+              },
+            ],
+          },
+        },
+      },
+    })
     const receiveEdit = (
       before: string,
       after: string,
       target = socket,
       file = 'main.kcl'
-    ) =>
-      target.receive({
-        tool_output: {
-          result: {
-            type: 'edit_kcl_code',
-            status_code: 200,
-            outputs: { [file]: after },
-            zookeeper_edit_patch: {
-              run_id: '12902000-0000-4000-8000-000000000093',
-              changed_files: [
-                {
-                  path: file,
-                  status: 'modified',
-                  diff: createTwoFilesPatch(
-                    'a/' + file,
-                    'b/' + file,
-                    before,
-                    after
-                  ),
-                },
-              ],
-            },
-          },
-        },
-      })
+    ) => target.receive(edit(before, after, file))
     if (buffered) {
       let peer = socket
       if (!fresh) {
@@ -410,10 +424,83 @@ async function exerciseEdit(
       if (!completed) peer.receive(end)
       if (paged) {
         expect(writes).toBe(0)
-        const request_id = await vi.waitUntil(
+        let request_id = await vi.waitUntil(
           () => controller.actor.getSnapshot().context.replayPageRequestId
         )
-        if (scenario.endsWith('cancel')) controller.cancel()
+        if (scenario.endsWith('cancel')) {
+          expect(controller.isResumingInterruptedTurn.peek()).toBe(true)
+          controller.cancel()
+        }
+        const reconnect = scenario.includes('reconnect')
+        if (
+          scenario.endsWith('timeout') ||
+          scenario.endsWith('load failure') ||
+          reconnect
+        ) {
+          if (scenario.endsWith('load failure')) {
+            peer.receive({
+              replay_page_error: {
+                request_id,
+                code: 'load_failed',
+                detail: 'Try again',
+              },
+            })
+          } else
+            controller.actor.send({
+              type: ZookeeperManagerTransitions.ReplayPageTimeout,
+              requestId: request_id,
+            })
+          await Promise.resolve()
+          expect(controller.hasPendingWork.peek()).toBe(true)
+          expect(writes).toBe(0)
+          if (reconnect) {
+            peer.closeWithCode(1006)
+            expect(controller.hasPendingWork.peek()).toBe(true)
+            controller.reconnect()
+            peer = await vi.waitUntil(
+              () => ControllableSetupWebSocket.instances[2]
+            )
+            peer.open()
+            await vi.waitUntil(() =>
+              peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+            )
+            const redelivery = scenario.endsWith('redelivery')
+            const records = [edit(initialCode, unrelated ? 'other' : savedCode)]
+            if (!redelivery) records.push(edit(initialCode, typed, part.name))
+            peer.receive({
+              replay_page: {
+                conversation_id: conversationId,
+                messages: (redelivery ? records : [...records, end]).map(
+                  encodeReplayMessage
+                ),
+                next_cursor: 'retry-prompt',
+              },
+            })
+            if (redelivery) {
+              receiveEdit(initialCode, typed, peer, part.name)
+              peer.receive(end)
+            }
+            finishSetup()
+          } else {
+            const stale = { ...request, project_id: 'local:other' }
+            peer.receive({
+              replay_page: {
+                conversation_id: conversationId,
+                request_id,
+                messages: [encodeReplayMessage(stale)],
+              },
+            })
+            controller.actor.send({
+              type: ZookeeperManagerTransitions.ReplayPageFetch,
+            })
+          }
+          const next = await vi.waitUntil(
+            () => controller.actor.getSnapshot().context.replayPageRequestId
+          )
+          expect(next).not.toBe(request_id)
+          request_id = next
+          expect(writes).toBe(0)
+        }
         expect(controller.hasPendingWork.peek()).toBe(true)
         const page = {
           replay_page: {
@@ -425,8 +512,9 @@ async function exerciseEdit(
         peer.receive(page)
         peer.receive(page)
       }
-      if (mismatch) {
+      if (mismatch || unrelated) {
         await controller.waitForProjectEdits()
+        expect(controller.hasPendingWork.peek()).toBe(false)
         expect(writes).toBe(0)
         expect(await readTextFile(operations, mainFile.path)).toBe(initialCode)
         expect(await readTextFile(operations, part.path)).toBe(initialCode)
@@ -441,6 +529,7 @@ async function exerciseEdit(
         controller.actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
       )
       expect(await readTextFile(operations, part.path)).toBe(typed)
+      expect(writes).toBe(2)
       expect(controller.hasPendingWork.peek()).toBe(false)
       expect(peer.sentPayloads).not.toContain(
         JSON.stringify({ type: 'system', command: 'continue' })

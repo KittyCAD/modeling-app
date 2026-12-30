@@ -1459,7 +1459,6 @@ export const zookeeperManagerMachine = setup({
       return {
         abruptlyClosed: true,
         resumeBlocked,
-        waitingForPrompt: undefined,
         canRetryResume: !resumeBlocked && context.canRetryResume,
         replayNextCursor: undefined,
         replayPageRequestId: undefined,
@@ -1476,7 +1475,6 @@ export const zookeeperManagerMachine = setup({
       })
       return {
         abruptlyClosed: true,
-        waitingForPrompt: undefined,
         replayNextCursor: undefined,
         replayPageRequestId: undefined,
         replayPageError: undefined,
@@ -2714,6 +2712,15 @@ export const zookeeperManagerMachine = setup({
     [ZookeeperManagerTransitions.ReplayPageTimeout]: {
       actions: assign(({ context, event }) => {
         if (event.requestId !== context.replayPageRequestId) return {}
+        // A timeout doesn't invalidate the cursor. Retry on this socket so
+        // live edits are still tied to the exact page that preceded them.
+        if (context.waitingForPrompt) {
+          return {
+            replayPageRequestId: undefined,
+            replayPageError:
+              'Loading older messages timed out. Load them again to finish saving edits.',
+          }
+        }
         return {
           replayNextCursor: undefined,
           replayPageRequestId: undefined,
