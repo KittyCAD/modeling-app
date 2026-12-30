@@ -6,10 +6,10 @@ import {
   acceptsSettingValue,
   settingValue,
 } from '@src/lib/personalPlugins/settings/schema'
-import {
-  pluginButton,
-  pluginQuietButton,
-} from '@src/lib/personalPlugins/presentation'
+import { Toggle } from '@src/components/Toggle/Toggle'
+import { noAutofillInputProps } from '@src/lib/autofill'
+import { CommitInput } from '@src/lib/settings/components/SettingsFieldInput'
+import { pluginQuietButton } from '@src/lib/personalPlugins/presentation'
 import { reportRejection } from '@src/lib/trap'
 import { SettingsSection } from '@src/lib/settings/components/SettingsSection'
 import { settingsPageFieldId } from '@src/registry/contracts/settingsPages'
@@ -94,22 +94,13 @@ function SettingField({
   save: (value: SettingValue) => Promise<Error | undefined>
   reset: () => Promise<Error | undefined>
 }) {
-  const [draft, setDraft] = useState<string | boolean>(
-    field.type === 'boolean' ? value === true : String(value)
-  )
   const [error, setError] = useState<Error>()
-  const commit = async () => {
-    const parsed =
-      field.type === 'number'
-        ? typeof draft === 'string' && draft.trim()
-          ? Number(draft)
-          : NaN
-        : draft
+  const commit = async (parsed: SettingValue) => {
     if (!acceptsSettingValue(field, parsed)) {
       setError(new Error('Enter a value matching this setting and its limits.'))
       return
     }
-    setError(await save(parsed))
+    setError(parsed === value ? undefined : await save(parsed))
   }
   return (
     <SettingsSection
@@ -117,15 +108,7 @@ function SettingField({
       title={field.title}
       description={field.description}
     >
-      <form
-        className="flex flex-col gap-2"
-        aria-label={`${field.title} setting`}
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault()
-          void commit().catch(reportRejection)
-        }}
-      >
+      <div className="flex flex-col gap-2">
         <label htmlFor={id} className="sr-only">
           {field.title}
         </label>
@@ -135,18 +118,17 @@ function SettingField({
           </span>
         )}
         {field.type === 'boolean' ? (
-          <input
-            id={id}
-            type="checkbox"
-            checked={draft === true}
+          <Toggle
+            name={id}
+            checked={value === true}
             disabled={busy}
-            aria-describedby={
-              field.description ? `${id}.description` : undefined
+            onChange={(event) =>
+              void commit(event.target.checked).catch(reportRejection)
             }
-            onChange={(event) => setDraft(event.target.checked)}
           />
         ) : (
-          <input
+          <CommitInput
+            {...noAutofillInputProps}
             id={id}
             type={field.type === 'number' ? 'number' : 'text'}
             step={field.type === 'number' ? 'any' : undefined}
@@ -155,13 +137,20 @@ function SettingField({
             maxLength={
               field.type === 'string' ? (field.maxLength ?? 4000) : undefined
             }
-            value={typeof draft === 'string' ? draft : ''}
-            disabled={busy}
+            defaultValue={String(value)}
             aria-describedby={
               field.description ? `${id}.description` : undefined
             }
-            className="min-h-9 w-full rounded-md border b-4 bg-default px-3 py-2 text-sm text-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
-            onChange={(event) => setDraft(event.target.value)}
+            className="studio-field h-7 px-2 text-xs border w-full max-w-sm"
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing)
+                event.currentTarget.blur()
+            }}
+            onCommit={(input) => {
+              const next =
+                field.type === 'number' ? input.valueAsNumber : input.value
+              void commit(next).catch(reportRejection)
+            }}
           />
         )}
         {incompatible && (
@@ -171,22 +160,17 @@ function SettingField({
           </p>
         )}
         {error && <p role="alert">{error.message}</p>}
-        <div className="flex flex-wrap gap-2">
-          <button className={pluginButton} type="submit" disabled={busy}>
-            Save {field.title}
-          </button>
-          <button
-            className={pluginQuietButton}
-            type="button"
-            disabled={busy || !overridden}
-            onClick={() => {
-              void reset().then(setError).catch(reportRejection)
-            }}
-          >
-            Reset {field.title}
-          </button>
-        </div>
-      </form>
+        <button
+          className={`${pluginQuietButton} self-start`}
+          type="button"
+          disabled={busy || !overridden}
+          onClick={() => {
+            void reset().then(setError).catch(reportRejection)
+          }}
+        >
+          Reset {field.title}
+        </button>
+      </div>
     </SettingsSection>
   )
 }
