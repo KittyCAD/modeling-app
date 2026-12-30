@@ -146,12 +146,7 @@ checks that the original scene and selection target still own the result.
 
 ### View lifetime
 
-The [project menu](registry/projectMenu.tsx) targets the last active Modeling
-view in the project for Export and Make. If that view has closed, the menu
-uses the only eligible view or asks the user to choose. Moving focus after
-opening a command leaves its target unchanged.
-
-Export and Make capture [the evaluation](execution/evaluation.ts) of that
+Export and Make capture [the evaluation](execution/evaluation.ts) of the initiating
 view when the command runs. Before saving files or handing an STL to the
 slicer, they check the same scene, execution revision and source files.
 A sibling view with identical code cannot take over an export.
@@ -226,3 +221,11 @@ A remote planner would need the synchronized workspace URI and version,
 plus a pick resolved to a source location and execution identity. An engine
 entity ID alone cannot identify a call site. A shared Rust planner could
 consume the same resolved facts in Wasm and on the server.
+
+## Project menu
+
+The project menu uses each Modeling view’s existing Export and Make commands.
+The menu remembers the last active Modeling view in the project when keyboard
+focus moves elsewhere. If that view is unavailable, the command uses the sole
+eligible view or asks which one to use. Closing a view clears its remembered
+target, and changing focus leaves an open command bound to its original view.
