@@ -317,6 +317,25 @@ second = post(height = 40mm)
     expect(code.state.selection.main.head).toBe(
       doc.indexOf('post(height = 40mm)')
     )
+    // A cached graph can still have a sketch at the call's current byte range.
+    // Removing the call must not use that unrelated sketch as its artifact.
+    const firstCall = 'post(height = 10mm)'
+    const firstStart = doc.indexOf(firstCall)
+    owner.model.artifactGraph.set('unrelated-sketch', {
+      type: 'sketchBlock',
+      sketchId: 1,
+      codeRef: {
+        range: [firstStart, firstStart + firstCall.length, 0],
+        pathToNode: [],
+      },
+    } as never)
+    const deleteSketch = vi.spyOn(owner.model.rustContext, 'deleteSketch')
+    fireEvent.contextMenu(
+      screen.getByRole('button', { name: /pillar Function call/ })
+    )
+    fireEvent.click(await screen.findByTestId('context-menu-delete'))
+    expect(deleteSketch).not.toHaveBeenCalled()
+    expect(code.state.doc.toString()).toBe(doc)
   } finally {
     cleanupReact()
     code.destroy()

@@ -1040,11 +1040,22 @@ export const OperationItem = ({
       item.type === 'GroupBegin' ||
       item.type === 'VariableDeclaration'
     ) {
-      const maybeArtifact =
-        getArtifactFromRange(item.sourceRange, kclManager.artifactGraph) ??
-        undefined
+      // The call's source range can move while cached artifacts still use the
+      // range from the last execution. Keep those two identities separate.
+      const isCall = isFunctionCallOperation(operation)
+      const cachedArtifact = isCall
+        ? getArtifactFromRange(operation.sourceRange, kclManager.artifactGraph)
+        : null
+      const currentArtifact = getArtifactFromRange(
+        item.sourceRange,
+        kclManager.artifactGraph
+      )
+      if (isCall && !cachedArtifact && currentArtifact) {
+        toast.error('Render the model before removing this function call.')
+        return
+      }
       sendDeleteCommand({
-        artifact: maybeArtifact,
+        artifact: (isCall ? cachedArtifact : currentArtifact) ?? undefined,
         targetSourceRange: item.sourceRange,
         systemDeps,
       }).catch((e) => {
