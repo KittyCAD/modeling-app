@@ -47,12 +47,55 @@ vi.mock('chokidar', () => ({
 
 import { move, openExternal } from '@src/preload'
 
-describe('filesystem bridge', () => {
-  // Capture the exposed API before other suites clear mock call history.
-  const api = exposeInMainWorldMock.mock.calls.find(
-    ([name]) => name === 'electron'
-  )![1] as NonNullable<typeof window.electron>
+// Capture the exposed API before other suites clear mock call history.
+const api = exposeInMainWorldMock.mock.calls.find(
+  ([name]) => name === 'electron'
+)![1] as NonNullable<typeof window.electron>
 
+describe('Playground bridge', () => {
+  it('scopes progress to the turn and removes the listener when the request fails', async () => {
+    const report = vi.fn()
+    ipcRendererMock.invoke.mockRejectedValueOnce(new Error('Closed'))
+    const turn = api.playgroundCodex(
+      {
+        type: 'project',
+        projectRoot: '/lake',
+        request: {
+          type: 'design',
+          id: 'local',
+          version: 1,
+          history: [],
+          prompt: 'Edit',
+          context: '{}',
+        },
+      },
+      report
+    )
+    const [channel, listener] = ipcRendererMock.on.mock.calls.at(-1)!
+    listener({}, { id: 'other', status: 'Private' })
+    const update = { id: 'local', status: 'Checking…' }
+    listener({}, update)
+    await expect(turn).rejects.toThrow('Closed')
+    expect(report).toHaveBeenCalledExactlyOnceWith(update)
+    expect(ipcRendererMock.removeListener).toHaveBeenCalledWith(
+      channel,
+      listener
+    )
+  })
+
+  it('forwards a single request on the fixed plugin channel', async () => {
+    ipcRendererMock.invoke.mockClear()
+    const result = { ok: false, error: 'Sign in to Codex.' }
+    ipcRendererMock.invoke.mockResolvedValueOnce(result)
+    await expect(api.playgroundCodex({ type: 'status' })).resolves.toBe(result)
+    expect(ipcRendererMock.invoke).toHaveBeenCalledExactlyOnceWith(
+      'plugin:playground:codex',
+      { type: 'status' }
+    )
+  })
+})
+
+describe('filesystem bridge', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })

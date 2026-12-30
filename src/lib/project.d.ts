@@ -52,6 +52,8 @@ export type FileEntry = {
 export type Project = {
   metadata: FileMetadata | null
   kcl_file_count: number
+  /** A local Play world with no KCL files or implicit main.kcl. */
+  playOnly?: boolean
   directory_count: number
   /**
    * Human-facing project title from project.toml.

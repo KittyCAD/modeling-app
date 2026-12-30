@@ -1,0 +1,80 @@
+.history {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  color: var(--ink);
+}
+
+.toolbar,
+.tabs,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.toolbar {
+  padding: 8px;
+  border-bottom: 1px solid var(--stroke);
+}
+
+.tabs button[aria-selected="true"] {
+  background: var(--hover);
+  font-weight: 550;
+}
+
+.tabs button[aria-selected="false"],
+.row time,
+.row > button:last-child,
+.status {
+  color: var(--muted);
+}
+
+.list {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 8px;
+}
+
+.status {
+  padding: 14px 10px;
+  line-height: 1.5;
+}
+
+.row + .row {
+  margin-top: 2px;
+}
+
+.history .row .details {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 10px;
+  line-height: 1.45;
+  text-align: left;
+}
+
+.details[aria-current="true"] {
+  background: var(--hover);
+  box-shadow: inset 2px 0 var(--accent);
+}
+
+.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row time {
+  font-size: 12px;
+}
+
+.row > button:last-child:hover {
+  color: var(--ink);
+}

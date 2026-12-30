@@ -685,6 +685,29 @@ const directoryCount = (file: FileEntry) => {
   return count
 }
 
+// The normal file tree omits .zoo. Probe only the bare repository marker,
+// without following links or enumerating the game's Git objects.
+async function hasPlayWorld(
+  fileOperations: FileOperationsRegistryService,
+  projectPath: string
+) {
+  let path = projectPath
+  const folders = [PROJECT_ARTIFACTS_DIRECTORY, 'playground', 'world.git']
+  const options = { followSymlinks: false }
+  try {
+    for (const name of folders) {
+      path = fsZds.join(path, name)
+      if ((await fileOperations.stat(path, options)).kind !== 'directory') {
+        return false
+      }
+    }
+    const head = await fileOperations.stat(fsZds.join(path, 'HEAD'), options)
+    return head.kind === 'file'
+  } catch {
+    return false
+  }
+}
+
 export async function getProjectInfo(
   fileOperations: FileOperationsRegistryService,
   projectPath: string,
@@ -739,7 +762,13 @@ export async function getProjectInfo(
       ? await readProjectTomlMetadata(fileOperations, projectPath)
       : {}
 
-  // If the projectPath does not have read write permissions, the default_file is empty string
+  const kclFiles = kclFileCount(walked)
+  const playOnly =
+    canReadWriteProjectPath &&
+    kclFiles === 0 &&
+    (await hasPlayWorld(fileOperations, projectPath))
+
+  // Play-only projects can open without creating or pointing at a missing main.kcl.
   let default_file = ''
   if (canReadWriteProjectPath) {
     if (configuredDefault) {
@@ -751,7 +780,7 @@ export async function getProjectInfo(
         if (configuredStat?.kind === 'file') default_file = configuredPath
       }
     }
-    if (!default_file) {
+    if (!default_file && !playOnly) {
       default_file = await getDefaultKclFileForDir(
         fileOperations,
         projectPath,
@@ -762,23 +791,16 @@ export async function getProjectInfo(
     }
   }
 
-  const project = {
+  return {
     ...walked,
     ...projectTomlMetadata,
     metadata: convertFileStatToFileMetadata(stats ?? null),
-    kcl_file_count: 0,
-    directory_count: 0,
+    kcl_file_count: kclFiles,
+    ...(playOnly && { playOnly }),
+    directory_count: directoryCount(walked),
     default_file,
     readWriteAccess: canReadWriteProjectPath && !options.readOnly,
   }
-
-  // Populate the number of KCL files in the project.
-  project.kcl_file_count = kclFileCount(project)
-
-  //Populate the number of directories in the project.
-  project.directory_count = directoryCount(project)
-
-  return project
 }
 
 // Write project settings file.

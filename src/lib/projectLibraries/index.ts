@@ -19,6 +19,7 @@ export function shouldHideEmptyProject(
 ) {
   return (
     project.kcl_file_count === 0 &&
+    !project.playOnly &&
     !project.title &&
     !project.projectId &&
     project.readWriteAccess &&

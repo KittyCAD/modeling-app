@@ -18,6 +18,10 @@ import {
   type ElectronLifecycleReport,
 } from '@src/lib/electronLifecycle'
 import { getAllowedExternalURL } from '@src/lib/externalUrls'
+import {
+  PLAYGROUND_CODEX_CHANNEL,
+  playgroundClient,
+} from '@src/lib/playground/desktop'
 import type { WebContentSendPayload } from '@src/menu/channels'
 import {
   PLUGIN_IPC_SYNC_ACTIVE_PLUGINS_CHANNEL,
@@ -64,6 +68,10 @@ const pluginIpc = {
   syncActivePlugins: (pluginIds: readonly string[]): Promise<void> =>
     ipcRenderer.invoke(PLUGIN_IPC_SYNC_ACTIVE_PLUGINS_CHANNEL, pluginIds),
 }
+const playgroundCodex: IElectronAPI['playgroundCodex'] = playgroundClient(
+  ipcRenderer,
+  (input) => pluginIpc.invoke(PLAYGROUND_CODEX_CHANNEL, input)
+)
 const startDeviceFlow = (host: string): Promise<DeviceFlowAuthorization> =>
   ipcRenderer.invoke('startDeviceFlow', host)
 const loginWithDeviceFlow = (): Promise<string> =>
@@ -384,6 +392,7 @@ contextBridge.exposeInMainWorld('electron', {
   openExternal,
   openInNewWindow,
   showInFolder,
+  playgroundCodex,
   pluginIpc,
   getPath,
   packageJson,

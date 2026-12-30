@@ -6,6 +6,7 @@ import { nodePolyfills } from 'vite-plugin-node-polyfills'
 import topLevelAwait from 'vite-plugin-top-level-await'
 import viteTsconfigPaths from 'vite-tsconfig-paths'
 
+import { playgroundAssets } from './scripts/playground-assets.mjs'
 import {
   createCustomLogger,
   indexHtmlCsp,
@@ -56,6 +57,7 @@ export default defineConfig((env) => {
       rolldownOptions: { platform: 'browser', transform: { target: 'es2022' } },
     },
     plugins: [
+      playgroundAssets(),
       wasmFactory(),
       nodePolyfills({
         include: ['path'],

@@ -97,3 +97,6 @@ $RECYCLE.BIN/
 # Generated 3DM preview reader
 /public/preview-rhino/reader.mjs
 /public/preview-rhino/reader.wasm
+
+# Local Play project backups, chat history and recordings
+/local-archive/

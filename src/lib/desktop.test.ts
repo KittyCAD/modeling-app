@@ -2,10 +2,14 @@ import { tmpdir } from 'node:os'
 import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import {
   createNewProjectDirectory,
+  getProjectInfo,
   overwriteProjectTomlWithNewSettings,
 } from '@src/lib/desktop'
+import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
+import { readProjectsFromProjectDirectory } from '@src/lib/projectLibraries/directoryScanner'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
@@ -30,6 +34,43 @@ beforeAll(async () => {
 
 const createTempDirectoryPath = () =>
   fsZds.join(tmpdir(), `create-project-${crypto.randomUUID()}`)
+
+it('discovers a Play-only project without inventing a KCL entrypoint', async () => {
+  const memory = createMemoryFileSystem(fsZds)
+  const scheduler = createFileOperationsScheduler(memory)
+  const library = fsZds.resolve('projects')
+  const repo = (name: string) =>
+    fsZds.join(library, name, '.zoo', 'playground', 'world.git')
+  const wasm = { default_app_settings: () => ({}) } as unknown as ModuleType
+  try {
+    await memory.mkdir(repo('lake'), { recursive: true })
+    await memory.writeFile(
+      fsZds.join(repo('lake'), 'HEAD'),
+      new TextEncoder().encode('ref: refs/heads/main\n')
+    )
+    await memory.mkdir(repo('incomplete'), { recursive: true })
+    await memory.mkdir(fsZds.join(repo('folder'), 'HEAD'), { recursive: true })
+    await memory.mkdir(fsZds.join(library, 'empty'))
+    const projects = await readProjectsFromProjectDirectory({
+      fileOperations: scheduler.operations,
+      projectDirectoryPath: library,
+      wasmInstancePromise: Promise.resolve(wasm),
+    })
+    expect(projects).toMatchObject([
+      { name: 'lake', kcl_file_count: 0, default_file: '', children: [] },
+    ])
+    const opened = await getProjectInfo(
+      scheduler.operations,
+      projects[0].path,
+      wasm,
+      { createMissingEntrypoint: true }
+    )
+    expect(opened.default_file).toBe('')
+    expect(await memory.readdir(opened.path)).toEqual(['.zoo'])
+  } finally {
+    await scheduler.dispose()
+  }
+})
 
 describe('createNewProjectDirectory', () => {
   afterEach(async () => {

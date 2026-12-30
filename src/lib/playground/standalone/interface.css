@@ -1,0 +1,6 @@
+/* Style the outer interface here. The root is [data-playground].
+   [data-hud="toolbar"] contains project navigation and tools.
+   [data-hud="desk"] holds the transcript, notifications, controls and composer.
+   [data-hud="menu"] is the open tools menu. Use aria-labels to target specific buttons.
+   Keep chat, the version history and recovery accessible.
+   Embedded Play protects the ZDS shell and uses only game.css in-game. */
