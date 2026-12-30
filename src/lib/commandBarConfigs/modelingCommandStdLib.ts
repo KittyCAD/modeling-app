@@ -133,6 +133,7 @@ const stdLibArgBaseConfig = (
 ) => ({
   inputType: stdLibArgInputType(arg.ty),
   required: arg.required,
+  ...(arg.ty === 'number(Angle)' && { explicitAngleUnits: true }),
   ...((arg.addedIn || arg.removedIn) && {
     available: (context: ModelingMachineContext) =>
       isKclVersionAvailable(

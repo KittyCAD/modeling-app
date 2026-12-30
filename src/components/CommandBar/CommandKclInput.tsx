@@ -206,9 +206,23 @@ export function CommandKclInput({
 
   const allowArrays = arg.allowArrays ?? false
   const allowStringArrays = arg.allowStringArrays ?? false
+  const allowBooleans = arg.allowBooleans ?? false
+  const explicitAngleUnits = arg.explicitAngleUnits ?? false
   const options = useMemo(
-    () => ({ allowArrays, allowStringArrays, choiceType }),
-    [allowArrays, allowStringArrays, choiceType]
+    () => ({
+      allowArrays,
+      allowStringArrays,
+      allowBooleans,
+      explicitAngleUnits,
+      choiceType,
+    }),
+    [
+      allowArrays,
+      allowStringArrays,
+      allowBooleans,
+      explicitAngleUnits,
+      choiceType,
+    ]
   )
 
   const {
@@ -416,7 +430,12 @@ export function CommandKclInput({
     setNewVariableName,
   ])
 
-  const isEmpty = value.trim() === ''
+  const trimmedValue = value.trim()
+  const isEmpty = trimmedValue === ''
+  const booleanValue =
+    trimmedValue === 'true' || trimmedValue === 'false'
+      ? trimmedValue
+      : calcResult
   const canUseUncalculatedValue =
     Boolean(arg.allowUncalculated) && valueNode !== null
   const canSubmitKclValue =
@@ -576,6 +595,24 @@ export function CommandKclInput({
           </span>
         )}
       </FieldContainer>
+      {allowBooleans &&
+        (booleanValue === 'true' || booleanValue === 'false') && (
+          <button
+            type="button"
+            role="switch"
+            aria-label="Boolean value"
+            aria-checked={booleanValue === 'true'}
+            className="rounded-sm border border-3 bg-transparent px-2 py-1 text-xs aria-checked:border-primary aria-checked:text-primary"
+            onClick={() =>
+              onChange({
+                source: 'edit',
+                value: booleanValue === 'true' ? 'false' : 'true',
+              })
+            }
+          >
+            {booleanValue === 'true' ? 'On' : 'Off'}
+          </button>
+        )}
       {description}
       {arg.createVariable !== 'disallow' && (
         <div

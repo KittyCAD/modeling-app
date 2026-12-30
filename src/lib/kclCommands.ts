@@ -432,7 +432,8 @@ export function editParameterCommand(
             commandProps.kclManager.execState.operations
           ).flatMap((op) => {
             if (op.type !== 'VariableDeclaration') return []
-            if (op.value.type !== 'Number') return []
+            if (op.value.type !== 'Number' && op.value.type !== 'Bool')
+              return []
             const value = pathToNodeFromRustNodePath(op.nodePath).slice(0, -1)
             return { name: op.name, value }
           })
@@ -440,6 +441,7 @@ export function editParameterCommand(
       },
       value: {
         inputType: 'kcl',
+        allowBooleans: true,
         expressionContext,
         required: true,
         defaultValue(commandBarContext) {
