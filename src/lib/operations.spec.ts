@@ -1091,7 +1091,7 @@ coil = helix(axis = ${original}, radius = 5mm, length = 25mm, revolutions = 5, a
           throw new Error('Invalid turn count')
         const result = await modelingCommandCodemods.Helix.run({
           ast,
-          kclManager: world.kclManager,
+          model: world.kclManager,
           wasmInstance: world.instance,
           args: {
             ...args,
