@@ -1270,10 +1270,10 @@ function hasEditRun(exchange: Exchange, run: string) {
   )
 }
 
-function isFinishedRun(exchanges: Exchange[], run: string) {
+function finishedRun(exchanges: Exchange[], run: string) {
   // An exchange without a prompt can hold unrelated response streams.
   // Only a final answer *after* an edit closes that prompt's run.
-  return exchanges.some((exchange) => {
+  return exchanges.findLast((exchange) => {
     if (!exchange.liveProgress || !isMlCopilotUserRequest(exchange.request))
       return false
     if (exchange.compactedEditRuns?.has(run)) return true
@@ -1629,7 +1629,7 @@ export const zookeeperManagerMachine = setup({
       // Buffered frames are delivered one at a time after setup. An earlier
       // frame may have already finished this run and released its outputs.
       const run = editRunId(event.response)
-      if (run && isFinishedRun(context.conversation?.exchanges ?? [], run))
+      if (run && finishedRun(context.conversation?.exchanges ?? [], run))
         return {}
 
       if ('kcl_migration_operation' in event.response) {
@@ -3134,7 +3134,7 @@ export const zookeeperManagerMachine = setup({
         if ('request' in frame) {
           if (
             morePages &&
-            !last?.liveProgress &&
+            (!last?.liveProgress || last.responses.some(isResponseComplete)) &&
             !context.matchedLivePrompt &&
             joinLiveEdits(exchanges, [frame], morePages, context)
               .waitingForPrompt
@@ -3157,7 +3157,30 @@ export const zookeeperManagerMachine = setup({
         }
         const { response } = frame
         const run = editRunId(response)
-        if (run && isFinishedRun(exchanges, run)) return
+        const finished = run && finishedRun(exchanges, run)
+        if (finished && isMlCopilotUserRequest(finished.request)) {
+          // A failed save keeps the exact response. Retry at its original
+          // position, where receipts protect pending and superseding writes.
+          // Never append it to the active reply as a new edit.
+          const original = finished.responses.findLast(
+            (item) => editRunId(item) === run && isEqual(item, response)
+          )
+          if (original) {
+            enqueue.assign({
+              replayedEdits: [
+                {
+                  type: ZookeeperManagerTransitions.UserReceive,
+                  request: finished.request,
+                },
+                { ...frame, response: original },
+              ],
+            })
+            enqueue.sendTo(self, {
+              type: ZookeeperManagerTransitions.ReplayEditsDelivered,
+            })
+          }
+          return
+        }
         if (isResponseComplete(response)) enqueue.assign({ replyTo: undefined })
         const earlier = earlierReply(exchanges, response, context.replyTo)
         if (earlier) {
@@ -3188,14 +3211,18 @@ export const zookeeperManagerMachine = setup({
             last?.responses.some(isResponseComplete))
         // Setup can split a prompt from its edit, or an anonymous edit
         // from its completion. Apply the same matching rules on either side.
-        const changedRun =
+        // A live completion (including a duplicate) says nothing about
+        // which project owns the first edit that follows it.
+        const unknownRun =
           morePages &&
           run &&
-          last?.responses.some(isEdit) &&
+          last?.responses.some(
+            (item) => isEdit(item) || isResponseComplete(item)
+          ) &&
           !hasEditRun(last, run)
         if (
           isEdit(response) &&
-          (previousPrompt || !last?.liveProgress || changedRun)
+          (previousPrompt || !last?.liveProgress || unknownRun)
         ) {
           // A resumed edit can arrive without another prompt echo. Its run
           // identifies the current turn even when older history is unavailable.

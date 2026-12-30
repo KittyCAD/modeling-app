@@ -175,6 +175,11 @@ const recoveryCases = [
   'buffered unfinished replay edits same file anonymous split after resume reversed',
   'buffered unfinished replay edits reversed',
   'buffered retry failed replay on same socket',
+  'buffered failed live write after completion',
+  'buffered failed live write after completion with echo',
+  'buffered failed live write after completion after new user',
+  'buffered failed live write after completion superseded',
+  'buffered failed live write after completion other file',
   'buffered return to earlier contents after resume',
   'buffered return with unrelated history after resume',
   'buffered return with failed history after resume',
@@ -210,6 +215,11 @@ const recoveryCases = [
   'buffered stale prompt on older page after setup',
   'buffered stale prompt on older page split',
   'buffered stale prompt on older page during lookup',
+  'buffered delayed edit after duplicate completion',
+  'buffered delayed edit after duplicate completion split',
+  'buffered delayed edit after duplicate completion with echo',
+  'buffered delayed edit after duplicate completion during lookup',
+  'buffered delayed edit after duplicate completion before setup',
   'buffered answered during setup',
   'buffered answered during setup distinct text',
   'buffered answered during setup new run',
@@ -618,6 +628,49 @@ async function exerciseEdit(
       const end = { end_of_stream: { whole_response: 'Updated.' } }
       const finishSetup = () =>
         peer.receive({ conversation_id: { conversation_id: conversationId } })
+      if (scenario.includes('failed live write after completion')) {
+        const change = edit(initialCode, savedCode)
+        const active = { ...request, project_id: 'local:' + path }
+        peer.receive(active)
+        finishSetup()
+        await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        finishWrites.resolve(undefined)
+        document.dispatch({ changes: { from: 0, insert: '// typing\n' } })
+        expect(saving.state(document).peek().dirty).toBe(true)
+        peer.receive(change)
+        await controller.waitForProjectEdits()
+        expect(writes).toBe(0)
+        saving.adopt(document, document.contents.peek())
+        const superseded = scenario.endsWith('superseded')
+        const other = scenario.endsWith('other file')
+        if (superseded || other) {
+          peer.receive(
+            edit(initialCode, typed, other ? part.name : mainFile.name)
+          )
+          await controller.waitForProjectEdits()
+        }
+        peer.receive(end)
+        const next = scenario.endsWith('after new user')
+        if (next) peer.receive(secondRequest)
+        if (scenario.endsWith('with echo')) peer.receive(active)
+        peer.receive(change)
+        await controller.waitForProjectEdits()
+        peer.receive(change)
+        if (next) peer.receive(end)
+        await controller.waitForProjectEdits()
+        expect(await readTextFile(operations, mainFile.path)).toBe(
+          superseded ? typed : savedCode
+        )
+        if (other) expect(await readTextFile(operations, part.path)).toBe(typed)
+        expect(writes).toBe(other ? 2 : 1)
+        expect(
+          controller.actor
+            .getSnapshot()
+            .context.conversation?.exchanges[0]?.responses.at(-1)
+        ).toEqual(end)
+        expect(controller.hasPendingWork.peek()).toBe(false)
+        return
+      }
       if (scenario.includes('failed replay on same socket')) {
         const change = edit(initialCode, savedCode)
         const original = { ...request, project_id: 'local:' + path }
@@ -868,6 +921,56 @@ async function exerciseEdit(
         expect(await readTextFile(operations, mainFile.path)).toBe(typed)
         expect(writes).toBe(2)
         expect(conversation?.exchanges.at(-1)?.responses.at(-1)).toEqual(end)
+        expect(controller.hasPendingWork.peek()).toBe(false)
+        return
+      }
+      if (scenario.includes('delayed edit after duplicate completion')) {
+        const earlier = { ...request, project_id: 'local:other' }
+        const foreign = edit(initialCode, savedCode)
+        const completed = {
+          end_of_stream: {
+            id: crypto.randomUUID(),
+            whole_response: 'No changes.',
+          },
+        }
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            messages: [secondRequest, completed].map(encodeReplayMessage),
+            next_cursor: 'earlier',
+          },
+        })
+        const setup = async () => {
+          finishSetup()
+          await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        }
+        const split = scenario.endsWith('split')
+        const before = scenario.endsWith('before setup')
+        if (!split && !before) await setup()
+        if (scenario.endsWith('during lookup'))
+          controller.actor.send({
+            type: ZookeeperManagerTransitions.ReplayPageFetch,
+          })
+        if (scenario.endsWith('with echo')) peer.receive(secondRequest)
+        peer.receive(completed)
+        if (split) await setup()
+        peer.receive(foreign)
+        if (before) await setup()
+        await controller.waitForProjectEdits()
+        expect(writes).toBe(0)
+        const request_id =
+          controller.actor.getSnapshot().context.replayPageRequestId
+        expect(request_id).toBeTruthy()
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            request_id,
+            messages: [earlier, foreign, end].map(encodeReplayMessage),
+          },
+        })
+        await controller.waitForProjectEdits()
+        expect(writes).toBe(0)
+        expect(await readTextFile(operations, mainFile.path)).toBe(initialCode)
         expect(controller.hasPendingWork.peek()).toBe(false)
         return
       }
