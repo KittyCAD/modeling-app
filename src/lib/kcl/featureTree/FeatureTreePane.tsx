@@ -868,12 +868,15 @@ export const OperationItem = ({
     !isModuleOwned &&
     'sourceRange' in item &&
     sourceRangeToUtf16(sourceRangeFromRust(item.sourceRange), kclManager.code)
-  const callOverlapsSketch =
-    isFunctionCallOperation(item) &&
-    ['sketchBlock', 'sketchBlockConstraint'].includes(
-      getArtifactFromRange(item.sourceRange, kclManager.artifactGraph)?.type ??
-        ''
-    )
+  const artifactGraph = kclManager.artifactGraph
+  const callOverlapsSketch = useMemo(
+    () =>
+      isFunctionCallOperation(item) &&
+      ['sketchBlock', 'sketchBlockConstraint'].includes(
+        getArtifactFromRange(item.sourceRange, artifactGraph)?.type ?? ''
+      ),
+    [item, artifactGraph]
+  )
   const unicodeBeforeCall =
     isFunctionCallOperation(item) &&
     sourceRange &&
