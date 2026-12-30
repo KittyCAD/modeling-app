@@ -85,9 +85,8 @@ function HomeComposerContent() {
     }
     return leave
   }, [sessions, navigation.inDesignDraft])
-  const layout = app.registry
-    .optional(workspaceTabsService)
-    ?.selection.value?.arrangement.get()
+  const tabs = app.registry.optional(workspaceTabsService)
+  const layout = tabs?.selection.value?.arrangement.get()
   const collapsed =
     layout &&
     !leaves(layout).some(
@@ -177,7 +176,10 @@ function HomeComposerContent() {
     const router = app.registry.required(routerService)
     const from = router.selection.peek()
     const token = app.auth.token.peek()
+    // A newer visit can be loading while Home is still the visible route.
+    const latest = tabs?.beginVisit()
     const isCurrent = () =>
+      latest?.() !== false &&
       handoff.homeChat.peek().revision === revision &&
       router.selection.peek() === from &&
       app.auth.token.peek() === token &&

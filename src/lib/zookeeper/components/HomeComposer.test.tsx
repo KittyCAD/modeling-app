@@ -1,0 +1,167 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react'
+import { signal } from '@preact/signals-core'
+import { afterEach, expect, it, vi } from 'vitest'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import {
+  createComposerSessions,
+  homeComposerPrompts,
+} from '@src/lib/zookeeper/registry/composer'
+import { zookeeperQuickPromptService } from '@src/lib/zookeeper/registry/contract'
+import { HomeComposer } from '@src/lib/zookeeper/components/HomeComposer'
+import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
+import { TestView, testNavigation } from '@src/test-setup/navigation'
+
+const router = createNavigationService()
+const tabs = { ...createWorkspaceTabs(), selection: signal(undefined) }
+const sessions = createComposerSessions()
+const openWithDraft = vi.fn(async () => true)
+const create = vi.fn()
+const registry = {
+  optional(service: unknown) {
+    if (service === routerService) return router
+    if (service === workspaceTabsService) return tabs
+    if (service === homeComposerPrompts) return sessions
+    if (service === zookeeperQuickPromptService) return { openWithDraft }
+  },
+  required(service: unknown) {
+    return this.optional(service)
+  },
+}
+vi.mock('@src/lib/boot', () => ({
+  useApp: () => ({
+    registry,
+    auth: {
+      token: signal('test'),
+      user: signal(undefined),
+      isLoggedIn: signal(true),
+    },
+    getCreateProjectLibraryTargets: () => [{}],
+    settings: {
+      current: signal({
+        app: { zookeeperMode: {} },
+        modeling: { defaultUnit: { getFallback: () => 'mm' } },
+      }),
+    },
+    commands: {
+      actor: {
+        getSnapshot: () => ({ matches: () => true }),
+        subscribe: vi.fn(),
+      },
+      send: vi.fn(),
+    },
+  }),
+}))
+vi.mock('@src/lib/homeProjects/createProject', () => ({
+  createProjectForm: ({
+    onSubmit,
+  }: {
+    onSubmit: (details: { name: string }) => void
+  }) => onSubmit({ name: 'Gear' }),
+  createProjectInLibrary: () => create(),
+}))
+vi.mock('@src/lib/zookeeper/components/ProjectChat', () => ({
+  ProjectChatArea: () => null,
+  loadProjectChat: async () => {},
+}))
+vi.mock('@src/lib/zookeeper/components/composerDraft', () => ({
+  useComposerPrompt: () => ({ field: { current: null } }),
+}))
+vi.mock('@src/lib/zookeeper/components/ZookeeperConversationWelcome', () => ({
+  ZookeeperGreeting: () => null,
+  ZookeeperAnnouncements: () => null,
+}))
+vi.mock('@src/lib/zookeeper/components/ZookeeperConversation', () => ({
+  ZookeeperConversationInput: ({
+    onProcess,
+  }: {
+    onProcess: (
+      text: string,
+      mode: undefined,
+      files: File[]
+    ) => Promise<boolean>
+  }) => (
+    <button onClick={() => void onProcess('Make a gear', undefined, [])}>
+      Send
+    </button>
+  ),
+}))
+
+afterEach(() => {
+  cleanup()
+  sessions.reset()
+  vi.clearAllMocks()
+})
+
+it.each(['project first', 'chat first', 'no switch'])(
+  'respects a newer saved chat while creating a Home project (%s)',
+  async (order) => {
+    const creation = Promise.withResolvers<unknown>()
+    create.mockReturnValueOnce(creation.promise)
+    const load = Promise.withResolvers<undefined>()
+    const loading = vi.fn(() => load.promise)
+    const visit = testNavigation([{ path: '/local/*', loader: loading }], {
+      initialEntries: ['/home'],
+    })
+    try {
+      render(
+        <TestView router={visit} service={router}>
+          <HomeComposer />
+        </TestView>
+      )
+      const { result } = renderHook(useRecentChatNavigation)
+      fireEvent.click(screen.getByText('Send'))
+      await waitFor(() => expect(create).toHaveBeenCalledOnce())
+      const saved =
+        order === 'no switch'
+          ? undefined
+          : result.current.openChat(
+              {
+                id: 'plate',
+                name: 'Plate',
+                source: 'local',
+                status: 'local',
+                localProjectPath: '/Plate',
+                readWriteAccess: true,
+              },
+              'holes'
+            )
+      if (saved) expect(loading).toHaveBeenCalledOnce()
+      if (order === 'chat first') {
+        load.resolve(undefined)
+        await saved
+      }
+      await act(async () => {
+        creation.resolve({
+          path: '/Gear',
+          default_file: '/Gear/main.kcl',
+          address: { type: 'local', path: '/Gear' },
+        })
+      })
+      if (!saved) {
+        expect(openWithDraft).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ text: 'Make a gear', projectPath: '/Gear' })
+        )
+        return
+      }
+      expect(openWithDraft).not.toHaveBeenCalled()
+      load.resolve(undefined)
+      expect(await saved).toBe(true)
+      expect(sessions.selection.peek()?.conversationId).toBe('holes')
+    } finally {
+      load.resolve(undefined)
+      visit.dispose()
+    }
+  }
+)

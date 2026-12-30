@@ -116,7 +116,6 @@ export function useRecentChatNavigation() {
         conversationId || prompt ? 'chat' : 'welcome'
       )
     if (prompt) {
-      tabs.beginVisit()
       sessions.select(project)
       const request = sessions.selection.peek()
       const source = tabs.selection.peek()?.arrangement.get()
