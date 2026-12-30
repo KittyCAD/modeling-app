@@ -9,7 +9,7 @@ import {
   reapplyActiveViewAfterReconnect,
   startTrackingActiveViewCamera,
   stopTrackingActiveViewCamera,
-} from '@src/lib/kclNamedViewActivation'
+} from '@src/lib/kcl/namedViews/legacyActivation'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import {
@@ -28,7 +28,7 @@ vi.mock('@src/lib/engineConnection/videoCodecSupport', () => ({
 vi.mock('@src/lang/kclLanguageVersion', () => ({
   getKclLanguageVersion: vi.fn(),
 }))
-vi.mock('@src/lib/kclNamedViewActivation', () => ({
+vi.mock('@src/lib/kcl/namedViews/legacyActivation', () => ({
   reapplyActiveViewAfterReconnect: vi.fn(),
   stopTrackingActiveViewCamera: vi.fn(),
   startTrackingActiveViewCamera: vi.fn(),

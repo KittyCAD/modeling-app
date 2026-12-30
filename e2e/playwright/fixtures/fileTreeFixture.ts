@@ -1,13 +1,16 @@
+import { areaFileName } from '@e2e/playwright/lib/editorTestUtils'
 import { editorSelector } from '@e2e/playwright/lib/editorSupport'
-import { closeFilePanel, openFilePanel } from '@e2e/playwright/lib/paneSupport'
+import {
+  paneRegion,
+  closeFilePanel,
+  openFilePanel,
+} from '@e2e/playwright/lib/paneSupport'
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 export class FileTreeFixture {
-  createFileBtn: Locator
   treeInputField: Locator
   fileCreateToast: Locator
   constructor(private readonly page: Page) {
-    this.createFileBtn = page.getByTestId('create-file-button')
     this.treeInputField = page.getByTestId('file-rename-field')
     this.fileCreateToast = page.getByText('Successfully created')
   }
@@ -15,27 +18,34 @@ export class FileTreeFixture {
 
   closePane = () => closeFilePanel(this.page)
 
+  openMenu = () =>
+    this.page
+      .getByRole('button', { name: 'Project Files menu', exact: true })
+      .click()
+
+  creationAction = (entry: 'file' | 'folder') =>
+    this.page.getByRole('menuitem', { name: `New ${entry}`, exact: true })
+
+  startCreate = async (entry: 'file' | 'folder') => {
+    await this.openMenu()
+    await this.creationAction(entry).click()
+  }
+
   createFileAndWaitForNavigation = async (name: string) => {
     return test?.step(`Create a file named ${name}`, async () => {
-      await this.page.getByTestId('create-file-button').click()
+      await this.startCreate('file')
       await this.page.getByTestId('file-rename-field').fill(name)
       await this.page.keyboard.press('Enter')
-      await expect
-        .poll(() =>
-          this.page.evaluate((name) => {
-            const current = window.app.project?.executingPath
-            const basename = current ? window.fsZds.basename(current) : ''
-            return basename === name || basename === `${name}.kcl`
-          }, name)
-        )
-        .toBe(true)
+      await expect(areaFileName(this.page)).toHaveText(
+        name.endsWith('.kcl') ? name : `${name}.kcl`
+      )
       await expect(this.page.locator(editorSelector)).toBeEditable()
     })
   }
 
   createFolder = async (name: string) => {
     return test?.step(`Create a folder named ${name}`, async () => {
-      await this.page.getByTestId('create-folder-button').click()
+      await this.startCreate('folder')
       await this.page.getByTestId('file-rename-field').fill(name)
       await this.page.keyboard.press('Enter')
     })
@@ -47,9 +57,7 @@ export class FileTreeFixture {
         .locator('[data-testid="file-pane-scroll-container"] [role=treeitem]')
         .filter({ hasText: name })
         .click()
-      await expect(
-        this.page.getByTestId('project-sidebar-toggle')
-      ).toContainText(name)
+      await expect(areaFileName(this.page)).toContainText(name)
     })
   }
 
@@ -93,8 +101,7 @@ export class FileTreeFixture {
   }
 
   private _serialiseFileTree = async () => {
-    return this.page
-      .locator('#files-pane')
+    return paneRegion(this.page, 'files')
       .getByTestId('file-tree-item')
       .allInnerTexts()
   }
@@ -110,7 +117,7 @@ export class FileTreeFixture {
     fileName: string
     waitForToastToDisappear: boolean
   }) => {
-    await this.createFileBtn.click()
+    await this.startCreate('file')
     await this.treeInputField.fill(args.fileName)
     await this.treeInputField.press('Enter')
     await expect(this.fileCreateToast).toBeVisible()

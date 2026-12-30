@@ -1,5 +1,4 @@
 import { useApp, useSingletons } from '@src/lib/boot'
-import { useModelingContext } from '@src/hooks/useModelingContext'
 import { GizmoView } from '@src/components/gizmo/GizmoView'
 import { useViewControlMenuItems } from '@src/components/ViewControlMenu'
 import { useResolvedTheme } from '@src/hooks/useResolvedTheme'
@@ -14,7 +13,6 @@ export default function Gizmo() {
   const sceneKey = kclManager.sceneInfra.scene.uuid
 
   const theme = useResolvedTheme()
-  const { state } = useModelingContext()
   return (
     <GizmoView
       key={sceneKey}
@@ -22,10 +20,6 @@ export default function Gizmo() {
       gizmoType={gizmoType}
       theme={theme}
       menuItems={menuItems}
-      disabled={
-        state.matches('Sketch') &&
-        !settingsValues.app.allowOrbitInSketchMode.current
-      }
     />
   )
 }

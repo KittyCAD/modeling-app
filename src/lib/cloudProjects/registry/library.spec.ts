@@ -1,3 +1,5 @@
+import { runCommand } from '@src/lib/commands/operation'
+import { shellAddress } from '@src/lib/navigation/selection'
 import {
   homeProjectActionsService,
   type HomeProjectActionsService,
@@ -52,8 +54,8 @@ import { MOVE_PROJECT_COMMAND } from '@src/lib/cloudProjects/projectLibraryChang
 import {
   routerService,
   type RouterRegistryService,
-} from '@src/registry/contracts/router'
-import { PATHS } from '@src/lib/paths'
+} from '@src/lib/navigation/registry/contract'
+import { PATHS } from '@src/lib/navigation/paths'
 import { PERSONAL_CLOUD_PROJECT_LIBRARY_ID } from '@src/lib/projectLibraries'
 import type { RemoteProjectSummary } from '@src/lib/cloudProjects/runtime/types'
 import type { MachineManager } from '@src/lib/MachineManager'
@@ -70,6 +72,62 @@ afterEach(async () => {
   await registry?.dispose()
   vi.unstubAllGlobals()
   clearSessionExpiredNotice()
+})
+
+it('omits root .zoo artifacts from the cloud duplicate archive', async () => {
+  const stop = new Error('Stop after checking the upload')
+  const createProject = vi.fn().mockRejectedValue(stop)
+  registry = new Registry()
+  await registry.configure([
+    cloudProjects,
+    provide(cloudStorageService, {
+      createProject,
+    } as unknown as CloudStorageService),
+  ])
+  const type = registry.get(projectLibraryTypesFacet).get('cloud')
+  const library = type?.libraries?.find(
+    ({ id }) => id === PERSONAL_CLOUD_PROJECT_LIBRARY_ID
+  )
+  if (!library) throw new Error('Expected the Personal Cloud library')
+  const duplicate = getProjectLibraryOperation(type, library, 'cloneProjectTo')
+  if (!duplicate) throw new Error('Expected the cloud clone operation')
+  const encoder = new TextEncoder()
+  const files = [
+    ['main.kcl', '// project'],
+    ['.gitignore', 'ignored.kcl\n'],
+    ['ignored.kcl', '// project dependency'],
+    ['parts/.zoo/notes.txt', 'user file'],
+  ].map(([relativePath, text]) => ({
+    relativePath,
+    data: encoder.encode(text),
+  }))
+  await expect(
+    duplicate.run({
+      library,
+      sourceLibrary: library,
+      project: {
+        id: 'cloud:original',
+        name: 'Original',
+        source: 'remote',
+        status: 'cloud-only',
+        remoteProjectId: 'original',
+        libraryIds: [library.id],
+        readWriteAccess: true,
+      },
+      source: {
+        localProjectPath: '/__zoo_cloud__/original',
+        localProjectName: 'Original',
+        files: [
+          ...files,
+          { relativePath: '.zoo/.gitignore', data: encoder.encode('*\n') },
+          { relativePath: '.zoo/thumbnail.png', data: new Uint8Array([1]) },
+        ],
+      },
+    })
+  ).rejects.toBe(stop)
+  expect(createProject).toHaveBeenCalledExactlyOnceWith('Original', files, {
+    libraryId: undefined,
+  })
 })
 
 it.each(['success', 'failure', 'superseded success'] as const)(
@@ -169,7 +227,10 @@ it.each(['success', 'failure', 'superseded success'] as const)(
         current: signal({ apiBaseUrl: 'https://api.test' }),
       } as unknown as RuntimeRegistryService),
       provide(routerService, {
-        location: signal({ pathname: `${PATHS.LIBRARY}/cloud-library-empty` }),
+        selection: signal({
+          options: [['library', 'cloud-library-empty']],
+          shell: shellAddress(PATHS.HOME),
+        }),
         navigate,
       } as unknown as RouterRegistryService),
       provide(cloudStorageService, {
@@ -376,8 +437,8 @@ it.each(['success', 'failure', 'superseded success'] as const)(
       projects.value = []
     })
     await expect(
-      command().onSubmit({ library: 'empty' })
-    ).rejects.toMatchObject({
+      runCommand(command(), { library: 'empty' })
+    ).resolves.toMatchObject({
       status: 409,
     })
     expect(libraries()).toContainEqual(
@@ -385,7 +446,7 @@ it.each(['success', 'failure', 'superseded success'] as const)(
     )
     expect(navigate).not.toHaveBeenCalled()
     conflict = false
-    await command().onSubmit({ library: 'empty' })
+    await runCommand(command(), { library: 'empty' })
     await vi.waitFor(() => expect(libraries()).toHaveLength(1))
     expect(navigate).toHaveBeenCalledExactlyOnceWith(PATHS.HOME)
     view.unmount()
@@ -652,19 +713,21 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
     'workshop',
   ])
   const moveToTeam = { ...selection, destination: 'team' }
-  await expect(moveCommand().onSubmit(moveToTeam)).resolves.toMatchObject({
+  await expect(runCommand(moveCommand(), moveToTeam)).resolves.toMatchObject({
     message: expect.stringContaining('Switch to the destination organization'),
   })
 
   organization.value = activeOrganization
   const transferError = new Error('Ownership transfer was rejected')
   transferProjectToOrganization.mockRejectedValueOnce(transferError)
-  await expect(moveCommand().onSubmit(moveToTeam)).resolves.toBe(transferError)
+  await expect(runCommand(moveCommand(), moveToTeam)).resolves.toBe(
+    transferError
+  )
 
   changeProjectLibrary.mockRejectedValueOnce(
     new Error('Library assignment was rejected')
   )
-  await expect(moveCommand().onSubmit(moveToTeam)).resolves.toMatchObject({
+  await expect(runCommand(moveCommand(), moveToTeam)).resolves.toMatchObject({
     message: expect.stringContaining('Unassigned projects'),
   })
   expect(changeProjectLibrary).toHaveBeenCalledExactlyOnceWith(
@@ -684,7 +747,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
   })
 
   transferProjectToOrganization.mockClear()
-  await expect(moveCommand().onSubmit(moveToTeam)).resolves.toBeUndefined()
+  await expect(runCommand(moveCommand(), moveToTeam)).resolves.toBeUndefined()
   expect(transferProjectToOrganization).not.toHaveBeenCalled()
   expect(destinationIds()).toEqual([
     PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
@@ -693,7 +756,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
     'workshop',
   ])
   await expect(
-    moveCommand().onSubmit({ ...selection, destination: 'workshop' })
+    runCommand(moveCommand(), { ...selection, destination: 'workshop' })
   ).resolves.toBeUndefined()
   expect(changeProjectLibrary).toHaveBeenLastCalledWith(
     'personal-model',
@@ -702,10 +765,10 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
   )
   expect(projectOnHome()?.libraryIds).toEqual(['cloud-library-workshop'])
 
-  await expect(moveCommand().onSubmit(moveToTeam)).resolves.toBeUndefined()
+  await expect(runCommand(moveCommand(), moveToTeam)).resolves.toBeUndefined()
   changeProjectLibrary.mockClear()
   await expect(
-    moveCommand().onSubmit({
+    runCommand(moveCommand(), {
       ...selection,
       destination: PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
     })
@@ -745,7 +808,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
     .mockResolvedValueOnce(Response.json(created, { status: 201 }))
     .mockReturnValueOnce(refreshedCatalog.promise)
   try {
-    await createLibrary!.onSubmit({ name: 'Designs' })
+    await runCommand(createLibrary!, { name: 'Designs' })
     expect(libraries().map((library) => library.id)).toEqual([
       'cloud-personal',
       'cloud-library-designs',

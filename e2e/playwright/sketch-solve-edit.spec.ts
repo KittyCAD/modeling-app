@@ -1,3 +1,4 @@
+import { holdEditorWrites } from '@e2e/playwright/lib/editorTestUtils'
 import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import { resetView } from '@e2e/playwright/lib/sceneSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
@@ -141,6 +142,229 @@ ${code}`
 test.use({ useTestSettings: true })
 
 test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
+  test(
+    'previews sketch drags locally and executes only on release',
+    {
+      tag: '@localRenderer',
+    },
+    async ({ page, homePage, scene, editor, toolbar }) => {
+      await page.setBodyDimensions({ width: 1200, height: 720 })
+      await homePage.goToModelingScene()
+      await scene.settled()
+      const source = `@settings(kclVersion = 3.0, defaultLengthUnit = mm, experimentalFeatures = allow)
+dragSketch = sketch(on = XY) {
+  p = point(at = [-18mm, var 1.2cm])
+  edge = line(start = [var -14mm, var -6mm], end = [var -5mm, var -6mm])
+  horizontal(edge)
+  curve = arc(start = [var -3mm, var 5mm], end = [var -8mm, var 0mm], center = [var -8mm, var 5mm], direction = CW)
+  ring = circle(start = [var 13mm, var 5mm], center = [var 8mm, var 5mm])
+  spline = controlPointSpline(points = [[var 12mm, var -7mm], [var 18mm, var -12mm], [var 23mm, var -7mm]])
+}`
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', source)
+      )
+      await resetView(scene)
+      await toolbar.openFeatureTreePane()
+      await (await toolbar.getFeatureTreeOperation('dragSketch', 0)).dblclick()
+      await expect(toolbar.exitSketchBtn).toBeEnabled()
+      const handles = page.locator('[data-handle="sketch-point-handle"]')
+      await expect(handles).toHaveCount(11)
+
+      // Mock sketch evaluation can run without sending an Engine command.
+      // Count local interpreter entry points rather than WebSocket traffic.
+      const instrumentSketchDrag = () =>
+        page.getByTestId('stream').evaluate((element) => {
+          const model =
+            element.playwrightModeling?.behavior.presentation.value
+              ?.playwrightModel
+          if (!model) throw new Error('No active sketch model')
+          const rust = model.rustContext
+          const instrumented = Symbol.for('test-sketch-drag-instrumented')
+          if (Reflect.get(rust, instrumented)) return
+          Reflect.set(rust, instrumented, true)
+          const preview = rust.previewSketchDrag.bind(rust)
+          rust.previewSketchDrag = async (...args) => {
+            performance.mark('test-sketch-drag-preview-called')
+            const result = await preview(...args)
+            if (result) performance.mark('test-sketch-drag-preview')
+            return result
+          }
+          const edit = rust.editSegments.bind(rust)
+          rust.editSegments = async (...args) => {
+            performance.mark('test-sketch-drag-execution')
+            const result = await edit(...args)
+            performance.mark('test-sketch-drag-commit-finished')
+            return result
+          }
+          const execute = rust.sketchExecuteMock.bind(rust)
+          rust.sketchExecuteMock = (...args) => {
+            performance.mark('test-sketch-drag-execution')
+            return execute(...args)
+          }
+        })
+      const markCount = (name: string) =>
+        page.evaluate((mark) => performance.getEntriesByName(mark).length, name)
+      const handle = async (index: number) => {
+        const box = await handles.nth(index).boundingBox()
+        if (!box) throw new Error('The sketch handle is not visible')
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+      }
+      const positions = () =>
+        handles.evaluateAll((elements) =>
+          elements.map((element) => {
+            const { x, y } = element.getBoundingClientRect()
+            return { x, y }
+          })
+        )
+      const checkpoint = () =>
+        page.getByTestId('stream').evaluate((element) => {
+          const model =
+            element.playwrightModeling?.behavior.presentation.value
+              ?.playwrightModel
+          if (!model) throw new Error('No active sketch model')
+          return model.currentSketchCheckpointId
+        })
+      const midpoint = (
+        a: Awaited<ReturnType<typeof handle>>,
+        b: Awaited<ReturnType<typeof handle>>
+      ) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+      const drag = async (x: number, y: number, dx: number, dy: number) => {
+        await instrumentSketchDrag()
+        const previousCode = await editor.getCurrentCode()
+        const executionMark = 'test-sketch-drag-execution'
+        const previewMark = 'test-sketch-drag-preview'
+        const previewCallMark = 'test-sketch-drag-preview-called'
+        const previousCheckpoint = await checkpoint()
+        const executionsBefore = await markCount(executionMark)
+        const previewsBefore = await markCount(previewMark)
+        const previewCallsBefore = await markCount(previewCallMark)
+        await page.mouse.move(x, y)
+        await page.mouse.down()
+        await page.keyboard.down('Shift')
+        let previewPositions: Awaited<ReturnType<typeof positions>> = []
+        try {
+          await page.mouse.move(x + dx, y + dy, { steps: 12 })
+          await expect
+            .poll(() => markCount(previewCallMark))
+            .toBeGreaterThan(previewCallsBefore)
+          await expect
+            .poll(() => markCount(previewMark))
+            .toBeGreaterThan(previewsBefore)
+          await expect(page.locator('.cm-content')).not.toHaveText(
+            previousCode,
+            { useInnerText: true }
+          )
+          expect(await markCount(executionMark)).toBe(executionsBefore)
+          previewPositions = await positions()
+        } finally {
+          await page.mouse.up()
+          await page.keyboard.up('Shift')
+        }
+        await expect
+          .poll(() => markCount('test-sketch-drag-commit-finished'))
+          .toBe(executionsBefore + 1)
+        expect(await markCount(executionMark)).toBe(executionsBefore + 1)
+        await expect.poll(checkpoint).not.toBe(previousCheckpoint)
+        const committedPositions = await positions()
+        expect(committedPositions).toHaveLength(previewPositions.length)
+        for (const [index, previewPosition] of previewPositions.entries()) {
+          const committed = committedPositions[index]
+          expect(
+            Math.hypot(
+              committed.x - previewPosition.x,
+              committed.y - previewPosition.y
+            )
+          ).toBeLessThan(1)
+        }
+      }
+
+      const point = await handle(0)
+      await drag(point.x, point.y, 23, -11)
+      expect((await handle(0)).x).toBeCloseTo(point.x)
+      await editor.expectEditor.toContain('point(at = [-18mm, var')
+
+      // A direct edit and its history checkpoint must restore preview inputs
+      // without requiring the user to leave and re-enter the sketch.
+      const previousCheckpoint = await checkpoint()
+      const marker = '  marker = point(at = [var 18mm, var 17mm])'
+      await editor.replaceCodeByTyping('\n}', '\n' + marker + '\n}')
+      await editor.expectEditor.toContain(marker)
+      await expect.poll(checkpoint).not.toBe(previousCheckpoint)
+      await expect(handles).toHaveCount(12)
+      const pointAfterTyping = await handle(0)
+      await drag(pointAfterTyping.x, pointAfterTyping.y, 20, -11)
+      const checkpointAfterDrag = await checkpoint()
+      await page.locator('.cm-content').focus()
+      await page.keyboard.press('ControlOrMeta+z')
+      await expect.poll(checkpoint).not.toBe(checkpointAfterDrag)
+      await editor.expectEditor.toContain(marker)
+      const pointAfterUndo = await handle(0)
+      await drag(pointAfterUndo.x, pointAfterUndo.y, 20, -11)
+
+      // Moving into snap range should preview the endpoint before the
+      // constraint is added. A rejected snap should still commit that pose.
+      const axisY = (await handle(4)).y
+      const snapToAxis = async (index: number, constraint: string) => {
+        const pointBeforeSnap = await handle(index)
+        const snapCheckpoint = await checkpoint()
+        await page.mouse.move(pointBeforeSnap.x, pointBeforeSnap.y)
+        await page.mouse.down()
+        let previewPosition = pointBeforeSnap
+        try {
+          await page.mouse.move(pointBeforeSnap.x, axisY + 3, { steps: 12 })
+          await expect
+            .poll(async () => Math.abs((await handle(index)).y - axisY))
+            .toBeLessThan(1)
+          expect(await editor.getCurrentCode()).not.toContain(constraint)
+          previewPosition = await handle(index)
+        } finally {
+          await page.mouse.up()
+        }
+        await expect.poll(checkpoint).not.toBe(snapCheckpoint)
+        expect(Math.abs((await handle(index)).y - axisY)).toBeLessThan(1)
+        expect(
+          Math.abs((await handle(index)).x - previewPosition.x)
+        ).toBeLessThan(1)
+      }
+      await snapToAxis(11, 'horizontal([marker, ORIGIN])')
+      await editor.expectEditor.toContain('horizontal([marker, ORIGIN])')
+      // KCL's horizontal constraint rejects a fixed X and variable Y.
+      await snapToAxis(0, 'horizontal([p, ORIGIN])')
+      expect(await editor.getCurrentCode()).not.toContain(
+        'horizontal([p, ORIGIN])'
+      )
+      await editor.expectEditor.toContain('p = point(at = [-18mm, var')
+
+      // The next gesture uses solver inputs captured at the previous release.
+      for (const dy of [24, -16]) {
+        const line = midpoint(await handle(1), await handle(2))
+        await drag(line.x, line.y, 0, dy)
+      }
+      const arcStart = await handle(3)
+      const arcEnd = await handle(4)
+      const arcCenter = await handle(5)
+      await drag(
+        arcCenter.x + (arcStart.x + arcEnd.x - 2 * arcCenter.x) / Math.SQRT2,
+        arcCenter.y + (arcStart.y + arcEnd.y - 2 * arcCenter.y) / Math.SQRT2,
+        19,
+        -18
+      )
+      const circleStart = await handle(6)
+      const circleCenter = await handle(7)
+      await drag(
+        2 * circleCenter.x - circleStart.x,
+        2 * circleCenter.y - circleStart.y,
+        18,
+        20
+      )
+      const spline = midpoint(
+        midpoint(await handle(8), await handle(9)),
+        midpoint(await handle(9), await handle(10))
+      )
+      await drag(spline.x, spline.y, 18, 21)
+    }
+  )
+
   test("can edit an existing sketch and edit it's segments", async ({
     page,
     homePage,
@@ -153,7 +377,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
 
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', TEST_CODE)
       )
@@ -243,7 +466,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
         await page.setBodyDimensions({ width: 1200, height: 500 })
 
         await homePage.goToModelingScene()
-        await scene.settled()
       })
 
       await test.step('Start a new sketch and select a plane', async () => {
@@ -412,7 +634,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       await test.step('Set up the app and enter sketch solve mode', async () => {
         await page.setBodyDimensions({ width: 1200, height: 500 })
         await homePage.goToModelingScene()
-        await scene.settled()
 
         await toolbar.startSketchOnDefaultPlane('Top plane')
       })
@@ -499,9 +720,9 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
           format: 'ratio',
         })
         const getPlanePointerKey = () =>
-          page.evaluate(() => {
+          page.getByTestId('stream').evaluate((element) => {
             const point =
-              window.app.singletons.kclManager.sceneInfra.getPlaneIntersectPoint()
+              element.playwrightScene!.sceneInfra!.getPlaneIntersectPoint()
             return point?.twoD ? `${point.twoD.x}:${point.twoD.y}` : null
           })
         const moveAndWaitForScenePointer = async (
@@ -559,7 +780,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       await test.step('Set up the app and enter sketch solve mode', async () => {
         await page.setBodyDimensions({ width: 1200, height: 500 })
         await homePage.goToModelingScene()
-        await scene.settled()
 
         await toolbar.startSketchOnDefaultPlane('Top plane')
       })
@@ -640,7 +860,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       await test.step('Set up the app with initial code and enable sketch solve mode', async () => {
         await page.setBodyDimensions({ width: 1200, height: 500 })
         await homePage.goToModelingScene()
-        await scene.settled()
       })
 
       await test.step('Start a new sketch and equip line tool', async () => {
@@ -760,7 +979,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     await test.step('Set up the app with initial sketch code and enable sketch solve mode', async () => {
       await page.setBodyDimensions({ width: 1200, height: 600 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', INITIAL_CODE)
       )
@@ -963,7 +1181,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     await test.step('Set up a sketch and enter sketch edit mode', async () => {
       await page.setBodyDimensions({ width: 1200, height: 600 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', INITIAL_CODE)
       )
@@ -991,7 +1208,9 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
           addToHistory: unknown
         }> = []
         const updateCodeEditorCalls: string[] = []
-        const { kclManager } = window.app.singletons
+        const kclManager = document.querySelector('[data-testid="stream"]')
+          ?.playwrightModeling?.behavior.presentation.value?.playwrightModel
+        if (!kclManager) throw new Error('No active sketch model')
 
         const originalSendModelingEvent =
           kclManager.sendModelingEvent.bind(kclManager)
@@ -1067,18 +1286,9 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       '  line2 = line(start = [var 10mm, var 0mm], end = [var 10mm, var 5mm])'
     const editedLine =
       '  line2 = line(start = [var 10mm, var 0mm], end = [var 10mm, var 8mm])'
-    const getWriteToFileCalls = async () => {
-      const calls = await page.evaluate(() =>
-        Reflect.get(window, 'kclWriteToFileCallsForTest')
-      )
-      if (!isArray(calls)) return []
-      return calls.filter((call): call is string => typeof call === 'string')
-    }
-
     await test.step('Set up a sketch and enter sketch edit mode', async () => {
       await page.setBodyDimensions({ width: 1200, height: 600 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', INITIAL_CODE)
       )
@@ -1097,30 +1307,24 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       await expect(toolbar.exitSketchBtn).toBeEnabled()
     })
 
+    const path = await page.getByTestId('stream').evaluate((element) => {
+      const model =
+        element.playwrightModeling?.behavior.presentation.value?.playwrightModel
+      if (!model?.path) throw new Error('No active sketch file')
+      return model.path
+    })
+    const writes = await holdEditorWrites(page, path)
+    await writes.evaluate((gate) => gate.release())
+    const getWriteToFileCalls = () => writes.evaluate((gate) => gate.contents())
+
     await test.step('Delay the next sketch execution and observe editor saves', async () => {
       await page.evaluate(() => {
-        const writeToFileCalls: string[] = []
-        const { kclManager } = window.app.singletons
-        const originalWriteToFile = kclManager.writeToFile.bind(kclManager)
-        /*
-         * This is only a spy on the save path. The test still edits through
-         * CodeMirror with editor.replaceCodeByTyping, so CodeMirror decides when
-         * to write. Recording writeToFile calls here proves raw typing still
-         * reaches the normal save listener, and that the delayed execution does
-         * not add a stale out-of-band save afterward.
-         */
-        kclManager.writeToFile = (async (
-          ...args: Parameters<typeof kclManager.writeToFile>
-        ) => {
-          const [newCode = kclManager.code] = args
-          writeToFileCalls.push(newCode)
-          return originalWriteToFile(...args)
-        }) satisfies typeof kclManager.writeToFile
-        Reflect.set(window, 'kclWriteToFileCallsForTest', writeToFileCalls)
-
-        const originalHackSetProgram = window.rustContext.hackSetProgram.bind(
-          window.rustContext
-        )
+        const kclManager = document.querySelector('[data-testid="stream"]')
+          ?.playwrightModeling?.behavior.presentation.value?.playwrightModel
+        if (!kclManager) throw new Error('No active sketch model')
+        const { rustContext } = kclManager
+        const originalHackSetProgram =
+          rustContext.hackSetProgram.bind(rustContext)
         let shouldDelayNextHackSetProgram = true
         let releaseDelayedHackSetProgram: (() => void) | undefined
 
@@ -1128,22 +1332,21 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
           releaseDelayedHackSetProgram?.()
         })
 
-        const delayedHackSetProgram: typeof window.rustContext.hackSetProgram =
-          async (...args) => {
-            if (shouldDelayNextHackSetProgram) {
-              shouldDelayNextHackSetProgram = false
-              window.dispatchEvent(
-                new Event('delayed-sketch-execution-started')
-              )
-              await new Promise<void>((resolve) => {
-                releaseDelayedHackSetProgram = resolve
-              })
-            }
-
-            return originalHackSetProgram(...args)
+        const delayedHackSetProgram: typeof rustContext.hackSetProgram = async (
+          ...args
+        ) => {
+          if (shouldDelayNextHackSetProgram) {
+            shouldDelayNextHackSetProgram = false
+            window.dispatchEvent(new Event('delayed-sketch-execution-started'))
+            await new Promise<void>((resolve) => {
+              releaseDelayedHackSetProgram = resolve
+            })
           }
 
-        window.rustContext.hackSetProgram = delayedHackSetProgram
+          return originalHackSetProgram(...args)
+        }
+
+        rustContext.hackSetProgram = delayedHackSetProgram
       })
     })
 
@@ -1194,6 +1397,9 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       )
     })
 
+    await writes.evaluate((gate) => {
+      gate.restore()
+    })
     await test.step('The newer endpoint value should still be in the editor', async () => {
       const currentCode = await editor.getCurrentCode()
 
@@ -1215,7 +1421,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     await test.step('Set up app with sketch solve mode enabled', async () => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
     })
 
     await test.step('Start a new sketch and equip center arc', async () => {
@@ -1657,7 +1862,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     await test.step('Set up app with existing sketch code in sketch solve mode', async () => {
       await page.setBodyDimensions({ width: 1400, height: 900 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', CONSTRAINT_TEST_CODE)
       )
@@ -1954,7 +2158,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     await test.step('Set up app with trim fixture in sketch solve mode', async () => {
       await page.setBodyDimensions({ width: 1400, height: 900 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', TRIM_TEST_CODE)
       )
@@ -2060,7 +2263,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     await test.step('Set up scene with a closed sketch block', async () => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', square)
       )
@@ -2070,11 +2272,12 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     await test.step('Extrude region by clicking center', async () => {
       // Keep the region clear of the modeling dialog on narrow scene panes.
       await editor.closePane()
+      // The 4 mm square can occupy just a few pixels after framing the default planes.
+      await scene.moveCameraTo({ x: 0, y: -12, z: 0 })
       await toolbar.extrudeButton.click()
       const [clickCenter] = await scene.makeSelectionHelpers({
         kind: 'face',
         index: 0,
-        stream: { x: 0.5, y: 0.5, format: 'ratio' },
       })
       await clickCenter()
       await expect(modelingDialog.selection('Profiles')).toHaveText('1 region')
@@ -2136,7 +2339,6 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     await test.step('Set up scene with a closed sketch block in inches', async () => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', squareInches)
       )
@@ -2147,11 +2349,12 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     await test.step('Extrude region by clicking center', async () => {
       // Keep the region clear of the modeling dialog on narrow scene panes.
       await editor.closePane()
+      // The 4 mm square can occupy just a few pixels after framing the default planes.
+      await scene.moveCameraTo({ x: 0, y: -12, z: 0 })
       await toolbar.extrudeButton.click()
       const [clickCenter] = await scene.makeSelectionHelpers({
         kind: 'face',
         index: 0,
-        stream: { x: 0.5, y: 0.5, format: 'ratio' },
       })
       await clickCenter()
       await expect(modelingDialog.selection('Profiles')).toHaveText('1 region')
@@ -2196,9 +2399,14 @@ extrude001 = extrude(region001, length = 5)`
       await page.setBodyDimensions({ width: 1200, height: 1000 })
 
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
-      if (await page.evaluate(() => window.engineCommandManager.geometryOnly)) {
+      if (
+        await page
+          .getByTestId('stream')
+          .evaluate(
+            (element) => element.playwrightScene!.presentation === 'local'
+          )
+      ) {
         // Frame the small body from its end-cap/top side before showing planes.
         await scene.moveCameraTo(
           { x: 7, y: -12, z: 7 },
@@ -2212,12 +2420,12 @@ extrude001 = extrude(region001, length = 5)`
       }
     })
 
+    const before = await editor.getCurrentCode()
     await test.step('Start sketch and click center face', async () => {
       await toolbar.startSketchPlaneSelection()
       const [clickCenter] = await scene.makeSelectionHelpers({
         kind: 'face',
         index: 2,
-        stream: { x: 0.5, y: 0.5, format: 'ratio' },
       })
       await clickCenter()
     })
@@ -2231,6 +2439,11 @@ extrude001 = extrude(region001, length = 5)`
         }`,
         { shouldNormalise: true }
       )
+    })
+
+    await test.step('Exiting without drawing removes the sketch and its face reference', async () => {
+      await toolbar.exitSketch()
+      await expect.poll(() => editor.getCurrentCode()).toBe(before)
     })
   })
 
@@ -2254,9 +2467,14 @@ extrude001 = extrude(profile001, length = 5)`
       await page.setBodyDimensions({ width: 1200, height: 1000 })
 
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
-      if (await page.evaluate(() => window.engineCommandManager.geometryOnly)) {
+      if (
+        await page
+          .getByTestId('stream')
+          .evaluate(
+            (element) => element.playwrightScene!.presentation === 'local'
+          )
+      ) {
         // Frame the small body from its end-cap/top side before showing planes.
         await scene.moveCameraTo(
           { x: 7, y: -12, z: 7 },
@@ -2275,7 +2493,6 @@ extrude001 = extrude(profile001, length = 5)`
       const [clickAboveCenter] = await scene.makeSelectionHelpers({
         kind: 'face',
         index: 1,
-        stream: { x: 0.5, y: 0.5, format: 'ratio' },
       })
       await clickAboveCenter()
     })
@@ -2313,7 +2530,6 @@ hide(sketch001)`
 
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
     await editor.expectEditor.toContain('body001 = extrude')
     await scene.moveCameraTo(
@@ -2361,7 +2577,6 @@ detail = sketch(on = endPlane) {
 }`
 
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
       await page.getByText('detail = sketch(on = endPlane)').click()
       await page.getByRole('button', { name: 'Edit Sketch' }).click()
@@ -2370,6 +2585,23 @@ detail = sketch(on = endPlane) {
       await expect(
         page.locator('[data-handle="sketch-point-handle"]')
       ).toHaveCount(1)
+    }
+  )
+
+  test(
+    'keeps an existing empty sketch when leaving edit mode',
+    { tag: '@browsers' },
+    async ({ homePage, scene, editor, toolbar }) => {
+      const code = `@settings(kclVersion = 3.0)
+
+sketch001 = sketch(on = XY) {
+}`
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
+      await toolbar.editSketch()
+      await toolbar.exitSketch()
+      await editor.expectEditor.toContain('sketch001 = sketch(on = XY)')
     }
   )
 
@@ -2400,7 +2632,6 @@ hide(sketch001)`
 
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
     await editor.closePane()
     await scene.moveCameraTo(
@@ -2430,6 +2661,10 @@ hide(sketch001)`
     await editor.expectEditor.toContain(
       'sketch002 = sketch(on = faceOf(chamfer001, face = chamferFace01))'
     )
+    await page.getByTestId('point').click()
+    const [placePoint] = scene.makeMouseHelpers(0.7, 0.6, { format: 'ratio' })
+    await placePoint()
+    await editor.expectEditor.toContain('point(at =')
     await toolbar.exitSketch()
     await toolbar.editSketch(1)
   })

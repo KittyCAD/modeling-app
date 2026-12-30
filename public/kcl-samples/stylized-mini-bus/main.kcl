@@ -15,7 +15,7 @@
 // making it suitable for stylized games, educational demos, or design mockups.
 
 // Set units and version
-@settings(defaultLengthUnit = m, kclVersion = 2.0)
+@settings(defaultLengthUnit = m, kclVersion = 3.0)
 
 // Chassis dimensions
 chassisLength = 3.7 // total vehicle length
@@ -328,9 +328,9 @@ wheelRearLeft = clone([wheelTireBody, diskBody])
 wheelFrontRight = clone([wheelTireBody, diskBody])
   |> rotate(
        %,
-       roll = 0,
-       pitch = 0,
-       yaw = 180,
+       roll = 0deg,
+       pitch = 0deg,
+       yaw = 180deg,
        global = false,
      )
   |> translate(
@@ -342,9 +342,9 @@ wheelFrontRight = clone([wheelTireBody, diskBody])
 wheelRearRight = [wheelTireBody, diskBody]
   |> rotate(
        %,
-       roll = 0,
-       pitch = 0,
-       yaw = 180,
+       roll = 0deg,
+       pitch = 0deg,
+       yaw = 180deg,
        global = false,
      )
   |> translate(

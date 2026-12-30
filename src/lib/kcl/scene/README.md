@@ -81,8 +81,7 @@ setting with an equivalent value does not. Project overrides keep their normal
 precedence.
 
 `kclExecutionSettingsService` publishes these settings to both KCL consumers. The
-core contributions remain installed when the project-shell feature is disabled
-because the legacy file route needs them too.
+project shell and the legacy file route share the same core contributions.
 
 For that route,
 [`observeLegacySceneExecutionSettings`](legacyExecutionSettings.ts) watches the

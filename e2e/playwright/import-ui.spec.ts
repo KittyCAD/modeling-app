@@ -75,7 +75,6 @@ sketch002 = startSketchOn(extrude001, face = seg01)`)
       const [, hoverOverNonImport] = await scene.makeSelectionHelpers({
         kind: 'bodyFace',
         id: await getEndCapId(page, 'extrude001'),
-        stream: { x: 611, y: 364, format: 'pixels' },
       })
       await hoverOverNonImport()
       await editor.expectState({
@@ -91,7 +90,6 @@ sketch002 = startSketchOn(extrude001, face = seg01)`)
       scene.makeSelectionHelpers({
         kind: 'bodyFace',
         id: await getImportedEndCapId(page, 'toBeImported.kcl'),
-        stream: { x: 940, y: 150, format: 'pixels' },
       })
     await test.step('check code does nothing when geometry is defined in an import', async () => {
       const [, hoverOverImported] = await importedEndCap()

@@ -32,6 +32,7 @@ import {
   groupOperationTypeStreaks,
   indexHideOperations,
 } from '@src/lib/operations'
+import { buildOperationTree } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
@@ -238,6 +239,49 @@ function moduleBegin(name: string): Operation {
 }
 
 describe('operations.test.ts', () => {
+  it('shows one top-level definition in source order before repeated calls', async () => {
+    const { instance, rustContext, engineCommandManager } =
+      await buildTheWorldAndNoEngineConnection()
+    onTestFinished(() => {
+      engineCommandManager.tearDown({
+        route: 'user-requested',
+        initiatedBy: 'client',
+      })
+    })
+    const code = `@settings(kclVersion = 3.0)
+height = 2mm
+export fn makePlane(size) {
+  fn inner(value) { return offsetPlane(XY, offset = value) }
+  return inner(value = size)
+}
+first = makePlane(size = height)
+second = makePlane(size = 5mm)
+@(feature_tree = false)
+fn hidden(value) { return value }
+fn unused(value) { return value }
+`
+    const program = assertParse(code, instance)
+    const { operations } = await enginelessExecutor(program, rustContext)
+    const rows = buildOperationTree(operations, 0, program)
+    const call = {
+      type: 'GroupBegin',
+      group: { type: 'FunctionCall', name: 'makePlane' },
+    }
+    expect(rows).toMatchObject([
+      { type: 'VariableDeclaration', name: 'height' },
+      {
+        type: 'FunctionDefinition',
+        name: 'makePlane',
+        sourceRange: [code.indexOf('export fn'), code.indexOf('\nfirst'), 0],
+      },
+      call,
+      call,
+      { type: 'FunctionDefinition', name: 'unused' },
+    ])
+    expect(getOperationIcon(userCall('makePlane'))).toBe('functionCall')
+    expect(getOperationIcon(sketchBlockBegin())).toBe('sketch')
+  })
+
   describe('body visibility operations', () => {
     it('finds a hide operation by direct artifact id', () => {
       const artifact = compositeSolidArtifact('body-artifact', [0, 10, 0])
@@ -567,6 +611,108 @@ describe('operations.test.ts', () => {
     )
   }
 
+  it.each([
+    [true, true],
+    [true, false],
+    [false, true],
+  ])(
+    'keeps circular pattern options (rotateDuplicates = %s, useOriginal = %s) when editing instances',
+    async (rotateDuplicates, useOriginal) => {
+      const { instance, rustContext, kclManager } =
+        await buildTheWorldAndNoEngineConnection()
+      const code = `@settings(kclVersion = 3.0)
+rotateCopies = ${rotateDuplicates}
+keepOriginal = ${useOriginal}
+profile = sketch(on = XY) {
+  circle(center = [5mm, 0mm], start = [6mm, 0mm])
+}
+body = extrude(region(point = [5mm, 0mm], sketch = profile), length = 2mm)
+copies = patternCircular3d(body, instances = 3, axis = Z, center = [0mm, 0mm, 0mm], rotateDuplicates = rotateCopies, useOriginal = keepOriginal)`
+      const ast = assertParse(code, instance)
+      const { operations, artifactGraph } = await enginelessExecutor(
+        ast,
+        rustContext
+      )
+      const operation = getAllOperations(operations).find(
+        (op) => op.type === 'StdLibCall' && op.name === 'patternCircular3d'
+      )
+      if (!operation) throw new Error('Missing circular pattern operation')
+      const edit = await enterEditFlow({
+        operation,
+        code,
+        ast,
+        artifactGraph,
+        rustContext,
+      })
+      if (isErr(edit)) throw edit
+      if (edit.type !== 'Find and select command')
+        throw new Error('Expected edit command')
+      const defaults = edit.data
+        .argDefaultValues as ModelingCommandSchema['Pattern Circular 3D']
+      const instances = await stringToKclExpression('5', rustContext)
+      if (isErr(instances) || 'errors' in instances)
+        throw new Error('Invalid instance count')
+      const result = await modelingCommandCodemods['Pattern Circular 3D'].run({
+        ast,
+        model: kclManager,
+        wasmInstance: instance,
+        args: { ...defaults, instances },
+      })
+      if (isErr(result)) throw result
+      const output = recast(result.modifiedAst, instance)
+      expect(output).toContain('instances = 5')
+      expect(output).toContain(`rotateDuplicates = ${rotateDuplicates}`)
+      expect(output).toContain(`useOriginal = ${useOriginal}`)
+    }
+  )
+
+  it('reads linear pattern arguments from the current call after an appearance edit', async () => {
+    const world = await buildTheWorldAndNoEngineConnection()
+    const original = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+profile = sketch(on = XY) {
+  circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+body = extrude(region(point = [0mm, 0mm], sketch = profile), length = 5mm)
+copies = patternLinear3d(body, instances = 4, distance = 4cm / 2, axis = Y, useOriginal = true)`
+    const { operations } = await enginelessExecutor(
+      assertParse(original, world.instance),
+      world.rustContext
+    )
+    const operation = getAllOperations(operations).find(
+      (op) => op.type === 'StdLibCall' && op.name === 'patternLinear3d'
+    )
+    if (!operation) {
+      throw new Error('Missing pattern operation')
+    }
+
+    // Appending Appearance can reuse an operation whose byte offsets predate formatting.
+    const code =
+      original
+        .replace('copies =', '// pièces\ncopies =')
+        .replace('body, instances', 'body,\n  instances')
+        .replace('4, distance', '4,\n  distance') +
+      '\nappearance(copies[1], color = "#00ffff")'
+    const edit = await enterEditFlow({
+      operation,
+      code,
+      ast: assertParse(code, world.instance),
+      artifactGraph: new Map(),
+      rustContext: world.rustContext,
+    })
+    if (isErr(edit)) {
+      throw edit
+    }
+    if (edit.type !== 'Find and select command') {
+      throw new Error('Expected edit command')
+    }
+    expect(edit.data.argDefaultValues).toMatchObject({
+      instances: { valueText: '4' },
+      distance: { valueText: '4cm / 2' },
+      axis: 'Y',
+      useOriginal: true,
+    })
+  })
+
   describe('tagged treatment edit flow', () => {
     it.each(['Fillet', 'Chamfer'] as const)(
       'edits a tagged %s with a downstream annotation',
@@ -609,7 +755,7 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
         if (isErr(size) || 'errors' in size) throw new Error('Invalid size')
         const context = {
           ast,
-          kclManager: world.kclManager,
+          model: world.kclManager,
           wasmInstance: world.instance,
         }
         const result =
@@ -1104,6 +1250,50 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
     })
   })
 
+  it.each([
+    ['[0, 0, 0]', ''],
+    ['[3mm, 4mm, 0mm]', ', center = [3mm, 4mm, 0mm]'],
+    ['pivot', ', center = pivot'],
+  ])(
+    'opens the circular pattern editor with center %s',
+    async (expected, center) => {
+      const { instance, rustContext } =
+        await buildTheWorldAndNoEngineConnection()
+      const code = `@settings(kclVersion = 3.0)
+pivot = [2mm, 3mm, 0mm]
+profile = sketch(on = XY) {
+  circle(center = [5mm, 0mm], start = [6mm, 0mm])
+}
+body = extrude(region(point = [5mm, 0mm], sketch = profile), length = 2mm)
+copies = patternCircular3d(body, axis = Z, instances = 3${center})`
+      const ast = assertParse(code, instance)
+      const { operations, artifactGraph } = await enginelessExecutor(
+        ast,
+        rustContext
+      )
+      const operation = getAllOperations(operations).find(
+        (op) => op.type === 'StdLibCall' && op.name === 'patternCircular3d'
+      )
+      if (!operation) throw new Error('Missing circular pattern operation')
+
+      const edit = await enterEditFlow({
+        ast,
+        operation,
+        code,
+        artifactGraph,
+        rustContext,
+      })
+      if (isErr(edit)) throw edit
+      expect(edit).toMatchObject({
+        type: 'Find and select command',
+        data: {
+          name: 'Pattern Circular 3D',
+          argDefaultValues: { center: { valueText: expected } },
+        },
+      })
+    }
+  )
+
   describe('GDT edit flow', () => {
     it.each([undefined, '0mm', '0.1mm'])(
       'opens Distance editing with tolerance %s',
@@ -1179,7 +1369,7 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
         }
         const result = await modelingCommandCodemods['GDT Distance'].run({
           ast: assertParse(code, instance),
-          kclManager,
+          model: kclManager,
           wasmInstance: instance,
           args: {
             objects: { graphSelections: [], otherSelections: [] },
@@ -1680,6 +1870,55 @@ ${operationName}(${targetLabel} = ${targetExpression}, tolerance = 0.1mm, datums
       expect(argDefaultValues.note).toBe('Note on XY')
       expect(argDefaultValues.framePlane).toBe('XZ')
     })
+
+    async function editGdtText(
+      name: string,
+      arg: string,
+      source: string,
+      value: string
+    ) {
+      const { rustContext } = await buildTheWorldAndNoEngineConnection()
+      const code = `${name}(${arg} = ${source}, fontSize = 2mm)`
+      const operation = stdlib(name)
+      if (operation.type !== 'StdLibCall') {
+        throw new Error('Expected operation to be a StdLibCall')
+      }
+      operation.labeledArgs[arg] = {
+        value: { type: 'String', value },
+        sourceRange: rangeOfText(code, source),
+      }
+      return enterEditFlow({
+        operation,
+        code,
+        artifactGraph: new Map(),
+        rustContext,
+      })
+    }
+
+    it.each([
+      ['gdt::note', 'note', 'labelText', 'Label'],
+      ['gdt::note', 'note', '"X" + "Y"', 'XY'],
+      ['gdt::annotation', 'annotation', "'X' + 'Y'", 'XY'],
+      ['gdt::datum', 'name', 'D', 'Z'],
+    ])(
+      'directs %s edits with %s = %s to the code editor',
+      async (name, arg, source, value) => {
+        const result = await editGdtText(name, arg, source, value)
+        expect(result).toBeInstanceOf(Error)
+        expect(result).toMatchObject({
+          message: expect.stringContaining('code editor'),
+        })
+      }
+    )
+
+    it.each([`"part's size"`, `'3" datum'`, String.raw`'part\'s size'`])(
+      'opens a note with the literal %s',
+      async (source) => {
+        const note = source.slice(1, -1)
+        const result = await editGdtText('gdt::note', 'note', source, note)
+        expect(result).toMatchObject({ data: { argDefaultValues: { note } } })
+      }
+    )
   })
 
   describe('Clone edit flow', () => {
@@ -1736,6 +1975,46 @@ clone001 = clone(extrude001)`
   })
 
   describe('getOperationCalculatedDisplay', () => {
+    it('shows known units on parameters and calculated dimensions', async () => {
+      const { instance, rustContext, engineCommandManager } =
+        await buildTheWorldAndNoEngineConnection()
+      onTestFinished(() => {
+        engineCommandManager.tearDown({
+          route: 'user-requested',
+          initiatedBy: 'client',
+        })
+      })
+      const code = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+stockGauge = 0.5in
+foilGauge = 0.5mm
+pieces = 2
+spacerDepth = stockGauge / pieces
+tilt = 30deg
+twist = 0.5rad`
+      const { operations } = await enginelessExecutor(
+        assertParse(code, instance),
+        rustContext
+      )
+      const parameters = getAllOperations(operations).filter(
+        (op) => op.type === 'VariableDeclaration'
+      )
+      expect(
+        Object.fromEntries(
+          parameters.map((op) => [
+            op.name,
+            getOperationCalculatedDisplay(op.value),
+          ])
+        )
+      ).toMatchObject({
+        stockGauge: '0.50000in',
+        foilGauge: '0.50000mm',
+        pieces: '2.0000',
+        spacerDepth: '0.25000in',
+        tilt: '30.000deg',
+        twist: '0.50000rad',
+      })
+    })
+
     const red: OpKclValue = { type: 'Enum', enum_name: 'Color', variant: 'Red' }
     const green: OpKclValue = {
       type: 'Enum',

@@ -4,24 +4,24 @@ import {
   getEnvironmentLabel,
   isNonStandardEnvironment,
 } from '@src/components/environment/utils'
-import env from '@src/env'
+import env, {
+  getApiSubdomainOverride,
+  getBrowserApiOverrideDomain,
+} from '@src/env'
 import { useApp } from '@src/lib/boot'
 import { IS_STAGING_OR_DEBUG } from '@src/routes/utils'
 
 export function EnvironmentChip() {
-  const label = getEnvironmentLabel(env().VITE_ZOO_BASE_DOMAIN, [
+  let label = getEnvironmentLabel(env().VITE_ZOO_BASE_DOMAIN, [
     new URL(env().VITE_KITTYCAD_WEBSOCKET_URL ?? ''),
     new URL(env().VITE_ZOOKEEPER_WEBSOCKET_URL ?? ''),
   ])
-  const textClassName = isNonStandardEnvironment(label, !IS_STAGING_OR_DEBUG)
-    ? 'text-destroy-80 dark:text-destroy-20 hover:text-destroy-90 dark:hover:text-destroy-10 focus:text-destroy-90 dark:focus:text-destroy-10'
-    : 'text-chalkboard-80 dark:text-chalkboard-30 hover:text-chalkboard-100 dark:hover:text-chalkboard-10 focus:text-chalkboard-100 dark:focus:text-chalkboard-10'
-  return (
-    <div
-      className={`flex items-center px-2 py-1 text-xs rounded-none border-none hover:bg-chalkboard-30 dark:hover:bg-chalkboard-80 focus:bg-chalkboard-30 dark:focus:bg-chalkboard-80 focus:outline-none focus-visible:ring-2 focus:ring-primary focus:ring-opacity-50 ${textClassName}`}
-    >
-      <span className="">{label}</span>
-    </div>
+  const apiSubdomain = getApiSubdomainOverride()
+  if (apiSubdomain) label += ` + ${apiSubdomain}`
+  return isNonStandardEnvironment(label, !IS_STAGING_OR_DEBUG) ? (
+    <span className="text-destroy-80 dark:text-destroy-20">{label}</span>
+  ) : (
+    <span>{label}</span>
   )
 }
 
@@ -29,7 +29,7 @@ export function EnvironmentDescription() {
   const { commands } = useApp()
   const fullEnvironmentName = env().VITE_ZOO_BASE_DOMAIN
   return (
-    <div className="absolute left-2 bottom-full mb-1 flex-col gap-1 align-stretch bg-chalkboard-10 dark:bg-chalkboard-90 rounded shadow-lg border border-solid border-chalkboard-20/50 dark:border-chalkboard-80/50 text-sm">
+    <div className="bg-chalkboard-10 dark:bg-chalkboard-90 rounded shadow-lg border border-solid border-chalkboard-20/50 dark:border-chalkboard-80/50 text-sm">
       <div
         className={`flex flex-col p-2 mb-2 rounded-t-sm bg-chalkboard-20 text-chalkboard-100 dark:bg-chalkboard-80 dark:text-chalkboard-10`}
       >
@@ -63,9 +63,25 @@ export function EnvironmentDescription() {
       </div>
       <ul>
         <li className="flex flex-col px-2 py-2 gap-1 last:mb-0 ">
-          <p className="text-chalkboard-100 dark:text-chalkboard-10">Account</p>{' '}
-          <p className="text-chalkboard-60 dark:text-chalkboard-40">
-            {env().VITE_ZOO_API_BASE_URL}
+          <p className="text-default">API</p>{' '}
+          <p className="text-2 flex flex-row justify-between items-center">
+            <span className="flex-1 min-w-0 truncate">
+              {env().VITE_ZOO_API_BASE_URL}
+            </span>
+            {(window.electron || getBrowserApiOverrideDomain()) && (
+              <ActionButton
+                Element="button"
+                aria-label="Override API"
+                onClick={() => {
+                  selectCommand(commands, {
+                    groupId: 'application',
+                    name: 'override-api',
+                  })
+                }}
+                iconEnd={{ icon: 'sketch', bgClassName: '!bg-transparent' }}
+                className="ml-3 p-0.5 pr-2 flex-shrink-0"
+              />
+            )}
           </p>
         </li>
         <li className="flex flex-col px-2 py-2 gap-1 last:mb-0 ">

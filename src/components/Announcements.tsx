@@ -1,50 +1,31 @@
-import { type Announcement, meta } from '@kittycad/lib'
+import type { Announcement } from '@kittycad/lib'
 import { MarkdownText } from '@src/components/MarkdownText'
-import { collectApiPages } from '@src/lib/apiPagination'
-import { createKCClient } from '@src/lib/kcClient'
-import { useEffect, useState } from 'react'
+import { AnnouncementPopup } from '@src/lib/announcements/AnnouncementPopup'
+import { useAnnouncements } from '@src/lib/announcements/useAnnouncements'
 
-export function Announcements({ token }: { token?: string }) {
-  const [announcements, setAnnouncements] = useState<Announcement[]>([])
+export function LatestAnnouncementPopup({
+  userId,
+  suspendShortcuts,
+}: {
+  userId: string
+  suspendShortcuts?: () => () => void
+}) {
+  const { popup } = useAnnouncements()
+  return popup ? (
+    <AnnouncementPopup
+      key={userId + '.' + popup.id}
+      announcement={popup}
+      userId={userId}
+      suspendShortcuts={suspendShortcuts}
+    />
+  ) : null
+}
 
-  useEffect(() => {
-    const controller = new AbortController()
-
-    async function fetchAnnouncements() {
-      try {
-        const client = createKCClient(token, undefined, {
-          signal: controller.signal,
-        })
-        const result = await collectApiPages(
-          meta.get_announcements_pager({ client })
-        )
-        if (!controller.signal.aborted) {
-          setAnnouncements(result)
-        }
-      } catch (e) {
-        if (controller.signal.aborted) return
-        console.error('Error fetching announcements:', e)
-      }
-    }
-
-    void fetchAnnouncements()
-
-    return () => {
-      controller.abort()
-    }
-  }, [token])
-
-  if (announcements.length === 0) {
-    return null
-  }
-
-  return (
-    <>
-      {announcements.map((announcement) => (
-        <AnnouncementBanner key={announcement.id} announcement={announcement} />
-      ))}
-    </>
-  )
+export function Announcements() {
+  const { banners } = useAnnouncements()
+  return banners.map((announcement) => (
+    <AnnouncementBanner key={announcement.id} announcement={announcement} />
+  ))
 }
 
 function AnnouncementBanner({ announcement }: { announcement: Announcement }) {

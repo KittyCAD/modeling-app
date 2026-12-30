@@ -7,10 +7,10 @@ description: Physical properties gridfinity-bins.kcl
     "center": {
       "x": 42.0,
       "y": 63.0,
-      "z": 9.737500023841855
+      "z": 9.737500023841857
     },
     "dimensions": {
-      "x": 100.8,
+      "x": 100.80000000000001,
       "y": 151.2,
       "z": 20.425000047683717
     },
