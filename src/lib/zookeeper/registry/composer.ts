@@ -117,7 +117,7 @@ const connectionTimeoutMs = 15_000
 export function createComposerSessions(isPaneOpen = () => true) {
   const activity = createApplicationActivity()
   let homeCount = 0
-  const projectKey = signal<string>()
+  const projectKey = signal<{ key: string }>()
   const homeKey = signal<string>()
   const dialogOpen = signal(false)
   const homeChat = signal({ revision: 0, focus: false })
@@ -144,10 +144,10 @@ export function createComposerSessions(isPaneOpen = () => true) {
   let lastSelection: ChatSelection | undefined
   return {
     activity,
-    projectKey: computed(() => projectKey.value),
+    projectKey: computed(() => projectKey.value?.key),
     activeKey: computed(() =>
       dialogOpen.value || isPaneOpen()
-        ? (projectKey.value ?? homeKey.value)
+        ? (projectKey.value?.key ?? homeKey.value)
         : homeKey.value
     ),
     attachDialog() {
@@ -201,9 +201,14 @@ export function createComposerSessions(isPaneOpen = () => true) {
     },
     setActiveKey(key?: string) {
       const draft = draftRequest.peek()
-      if (draft && draft.key === projectKey.peek() && draft.key !== key)
+      if (draft && draft.key === projectKey.peek()?.key && draft.key !== key)
         draftRequest.value = undefined
-      projectKey.value = key
+      // A replacement pane can already be showing the very same chat.
+      const owner = key === undefined ? undefined : { key }
+      projectKey.value = owner
+      return () => {
+        if (projectKey.peek() === owner) projectKey.value = undefined
+      }
     },
     select(project: ChatProject, conversationId?: string) {
       draftRequest.value = undefined

@@ -258,18 +258,19 @@ export function ProjectZookeeperConnection({
       }
       output.value = controller
       const stopPreview = preview.watchPreview(controller.hasPendingWork)
+      let releaseKey: (() => void) | undefined
       const stopKey = effect(() => {
         if (!homePrompts) return
         const started = hasStartedConversation(controller)
         const id = started ? controller.currentConversationId.value : undefined
-        homePrompts.setActiveKey(conversationKey(path, id))
+        releaseKey = homePrompts.setActiveKey(conversationKey(path, id))
       })
       lifetime.signal.addEventListener(
         'abort',
         () => {
           stopPreview?.()
           stopKey()
-          if (!output.peek()) homePrompts?.setActiveKey(undefined)
+          releaseKey?.()
         },
         { once: true }
       )

@@ -177,7 +177,13 @@ it.each(['Back', 'Send'])(
   }
 )
 
-it.each(['project first', 'chat first', 'no switch'])(
+it.each([
+  'project first',
+  'chat first',
+  'no switch',
+  'failed chat',
+  'failed after creation',
+])(
   'respects a newer saved chat while creating a Home project (%s)',
   async (order) => {
     const creation = Promise.withResolvers<unknown>()
@@ -211,6 +217,10 @@ it.each(['project first', 'chat first', 'no switch'])(
               'holes'
             )
       if (saved) expect(loading).toHaveBeenCalledOnce()
+      if (order === 'failed chat') {
+        load.reject(new Error('Plate is unavailable'))
+        expect(await saved).toBe(false)
+      }
       if (order === 'chat first') {
         load.resolve(undefined)
         await saved
@@ -218,6 +228,8 @@ it.each(['project first', 'chat first', 'no switch'])(
       await act(async () => {
         creation.resolve({
           path: '/Gear',
+          name: 'Gear',
+          title: 'Pinion gear',
           default_file: '/Gear/main.kcl',
           address: { type: 'local', path: '/Gear' },
         })
@@ -230,6 +242,16 @@ it.each(['project first', 'chat first', 'no switch'])(
         return
       }
       expect(openWithDraft).not.toHaveBeenCalled()
+      if (order.startsWith('failed')) {
+        if (order === 'failed after creation') {
+          load.reject(new Error('Plate is unavailable'))
+          expect(await saved).toBe(false)
+        }
+        expect(screen.getByRole('alert')).toHaveTextContent(
+          'Created Pinion gear. Open it from Projects to send your prompt.'
+        )
+        return
+      }
       load.resolve(undefined)
       expect(await saved).toBe(true)
       expect(sessions.selection.peek()?.conversationId).toBe('holes')

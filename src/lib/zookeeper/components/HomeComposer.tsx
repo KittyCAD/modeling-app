@@ -21,6 +21,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { Spinner } from '@src/components/Spinner'
 import { useApp } from '@src/lib/boot'
 import { DEFAULT_PROJECT_NAME } from '@src/lib/constants'
+import { getProjectDisplayName } from '@src/lib/projectDisplayName'
 import { err } from '@src/lib/trap'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
 import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPicker'
@@ -179,12 +180,12 @@ function HomeComposerContent() {
     // A newer visit can be loading while Home is still the visible route.
     const latest = tabs?.beginVisit()
     router.cancelPending()
-    const isCurrent = () =>
-      latest?.() !== false &&
+    const sameComposer = () =>
       handoff.homeChat.peek().revision === revision &&
       router.selection.peek() === from &&
       app.auth.token.peek() === token &&
       app.auth.isLoggedIn.peek()
+    const isCurrent = () => latest?.() !== false && sameComposer()
     const showError = (message: string) => {
       if (isCurrent()) setProjectActivity({ revision, kind: 'error', message })
     }
@@ -219,7 +220,17 @@ function HomeComposerContent() {
         showError('Could not create the project. Your prompt is still here.')
         return false
       }
-      if (!isCurrent()) return false
+      // Creation may finish even if the newer visit fails and leaves
+      // this composer on screen. Point back to the existing project.
+      if (!isCurrent()) {
+        if (sameComposer())
+          setProjectActivity({
+            revision,
+            kind: 'error',
+            message: `Created ${getProjectDisplayName(project)}. Open it from Projects to send your prompt.`,
+          })
+        return false
+      }
       const ref =
         project.address.type === 'cloud'
           ? { kind: 'cloud' as const, id: project.address.projectId }

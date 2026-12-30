@@ -99,12 +99,24 @@ it('tracks completion and read state while no chat list is mounted and releases 
   expect(contribution.badge?.value).toBe(1)
   visibility.setOpen(pane, true)
   expect(contribution.badge?.value).toBe(0)
+  // A new project can still be connecting when this reply finishes.
+  const release = sessions.setActiveKey(conversationKey('/pin', 'reply'))
+  release()
+  chat.value = { ...chat.value, status: 'working', updatedAt: 5 }
+  chat.value = { ...chat.value, status: 'complete', updatedAt: 6 }
+  expect(contribution.badge?.value).toBe(1)
+  const previous = sessions.setActiveKey(conversationKey('/pin', 'reply'))
+  const next = sessions.setActiveKey(conversationKey('/pin', 'reply'))
+  previous()
+  expect(sessions.activeKey.peek()).toBe(conversationKey('/pin', 'reply'))
+  next()
+  expect(sessions.activeKey.peek()).toBeUndefined()
   await registry.replace(area, [])
   expect(registry.get(workspaceAreasFacet)).toHaveLength(0)
   expect(registry.optional(recentChatsService)).toBeUndefined()
   await registry.replace(area, [recentChatsArea])
   expect(registry.required(recentChatsService).rows.value).toMatchObject([
-    { label: 'Draw a pin', status: 'error' },
+    { label: 'Draw a pin', status: 'complete' },
   ])
 })
 
