@@ -1,3 +1,4 @@
+import { isDesktop } from '@src/lib/isDesktop'
 import { languageServersFacet } from '@src/lib/lsp/registry/contract'
 import { pluginLanguageServer } from '@src/lib/personalPlugins/registry/language'
 import type { Signal } from '@preact/signals-core'
@@ -412,7 +413,7 @@ export const createPersonalPluginsExtension = (
         exports: installations,
         items: [
           content,
-          ...(import.meta.env.VITE_PLUGIN_PACKAGES === '1'
+          ...(isDesktop()
             ? [
                 contribute(languageServersFacet, () =>
                   pluginLanguageServer(
