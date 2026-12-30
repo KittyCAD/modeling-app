@@ -10,3 +10,14 @@
 .toolbarHost > [role="toolbar"] > ul {
   justify-content: center;
 }
+
+/* Keep the user's tool selection and expansion state when a column shrinks. */
+@container workspaceArea (inline-size < 18rem) {
+  .toolbarHost > [role="toolbar"] > ul {
+    gap: 0.125rem;
+  }
+
+  .toolbarHost [data-expansion-label] {
+    display: none;
+  }
+}

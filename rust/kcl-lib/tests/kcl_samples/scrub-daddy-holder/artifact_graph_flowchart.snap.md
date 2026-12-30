@@ -102,7 +102,7 @@ flowchart LR
   50["SweepEdge Adjacent"]
   51["EdgeCut Fillet<br>[2680, 2821, 0]"]
     %% [ProgramBodyItem { index: 14 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 1 }]
-  52["Pattern Circular<br>[2827, 2889, 0]<br>Copies: 1<br>Faces: 4<br>Edges: 5"]
+  52["Pattern Circular<br>[2827, 2889, 0]<br>Copies: 1<br>Faces: 6<br>Edges: 14"]
     %% [ProgramBodyItem { index: 14 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 2 }]
   53["EdgeCut Fillet<br>[2903, 3358, 0]"]
     %% [ProgramBodyItem { index: 15 }, VariableDeclarationDeclaration, VariableDeclarationInit]

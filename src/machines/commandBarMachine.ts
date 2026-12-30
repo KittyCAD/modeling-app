@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import type {
   Command,
   CommandArgument,
@@ -7,6 +8,7 @@ import type {
 import {
   getCommandArgumentKclValuesOnly,
   isCommandSubmitPromise,
+  dialogSubmissionCommand,
   isModelingDialogCommand,
 } from '@src/lib/commandUtils'
 import { isDesktop } from '@src/lib/isDesktop'
@@ -112,6 +114,7 @@ export type CommandBarMachineEvent =
   | {
       type: 'xstate.done.actor.validateArguments'
       output: {
+        command?: Command
         argumentsToSubmit: { [x: string]: unknown }
         reviewValidationError?: string
         reviewValidationDetails?: CommandReviewValidationDetails
@@ -162,7 +165,10 @@ export const commandBarMachine = setup({
       },
     }),
     'Execute command': ({ context, event }) => {
-      const { selectedCommand } = context
+      const selectedCommand =
+        event.type === 'xstate.done.actor.validateArguments'
+          ? event.output.command
+          : context.selectedCommand
       if (!selectedCommand) return
       if (
         (selectedCommand?.args && event.type === 'Submit command') ||
@@ -175,15 +181,15 @@ export const commandBarMachine = setup({
           resolvedArgs[argName] =
             typeof argValue === 'function' ? argValue(context) : argValue
         }
-        const result = selectedCommand?.onSubmit(resolvedArgs)
-        if (result) {
-          handleCommandSubmitResult(selectedCommand.name, result)
-        }
+        handleCommandSubmitResult(
+          selectedCommand.name,
+          runCommand(selectedCommand, resolvedArgs)
+        )
       } else {
-        const result = selectedCommand?.onSubmit({ context, event })
-        if (result) {
-          handleCommandSubmitResult(selectedCommand.name, result)
-        }
+        handleCommandSubmitResult(
+          selectedCommand.name,
+          runCommand(selectedCommand, { context, event })
+        )
       }
     },
     'Set review validation error': assign({
@@ -684,7 +690,15 @@ export const commandBarMachine = setup({
       invoke: {
         src: 'Validate all arguments',
         id: 'validateArguments',
-        input: ({ context }) => context,
+        input: ({ context }) => ({
+          ...context,
+          selectedCommand: context.argumentsToSubmit.nodeToEdit
+            ? context.selectedCommand
+            : dialogSubmissionCommand(
+                context.selectedCommand,
+                context.commands
+              ),
+        }),
         onDone: [
           {
             target: 'Gathering arguments',

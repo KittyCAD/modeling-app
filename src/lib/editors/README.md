@@ -5,10 +5,24 @@ share that Editor while keeping independent CodeMirror selections, scroll
 positions, and Modeling actors. An Area binding survives a React remount.
 Closing the project releases its Editors and their capabilities.
 
+[Editor tools](#previewing-an-editor-tool) prepare changes against the document version
+that an Area displayed when the tool started.
+
 Code, Modeling, and Feature Tree contribute to `workspaceAreasFacet`.
 Each file Area receives the same Editor and group as its siblings.
 The group exposes a primary focus target and a CodeMirror
 surface so Save, Undo, and Redo can resolve the document that received the event.
+
+Contribute a known file extension, media type, and representation through
+`editorFileFormatsFacet`. The editor checks extensions case-insensitively in
+Plankton precedence order before decoding storage bytes. Unknown files still
+go through the text reader and its size and encoding checks.
+
+A binary document keeps its bytes and media type until close, even after a
+rename or provider removal. Text documents retain live language inference
+and use the text format's media type when no language matches. File Areas
+use `matches` to select documents by representation, media type, or other
+editor metadata. Withdrawing an Area only releases its view resources.
 
 Use `defineEditorArea({ id, label, matches, Component })` for a plain file Area.
 Use `defineEditorArea(provider)({ id, label, matches, Component })` to acquire
@@ -23,6 +37,53 @@ surface. Edits update all surfaces and map their selections through the change.
 
 See [classification and ownership](../../../docs/editor-contributions.md) for
 matching, language descriptors, and explicit language choices.
+
+## Previewing an editor tool
+
+An Area can preview an edit without changing the shared Editor. In the
+[tool tests](tools/tools.test.ts), Markdown and Presentation show the same
+document. Markdown previews a bulleted list while Presentation previews
+a new slide. Applying the list changes the document for both Areas. Undo
+restores the text, but the slide preview still belongs to an earlier
+revision. Presentation must prepare a fresh preview.
+
+### Adding a tool
+
+1. Contribute a tool to [`editorTools`](tools/registry/contract.ts). Set
+   `area` to the kind of Area that offers it. Use `collect` to turn the
+   caller's input into arguments for the edit.
+2. Contribute a planner to `editorRefactorings`. Its ID must match the
+   tool's `refactoring`. The planner reads the snapshot and returns the
+   proposed text, optionally with a selection in the new text. Use the
+   snapshot's abort signal to stop expensive work when the target changes.
+3. Declare [`toolInputs`](tools/registry/contract.ts) as a dependency of
+   the Area's factory. Pass the signals it supplies to
+   [`createAreaTools`](tools/tools.ts) when the Area opens. Dispose the
+   tools when the Area closes.
+
+Set `needsExecution` when a tool relies on a particular execution result.
+Replacing that result invalidates the preview. A tool that works from
+source alone can run while the model is still loading.
+
+### Reviewing an edit
+
+Use `preview(id, input)` to inspect the proposed text. Check for an Error
+before showing `before` and `after`. On confirmation, call
+`runOperation(preview.apply)`. On dismissal, call `preview.cancel()`.
+Starting a new preview in the same Area cancels the previous one.
+
+By default, changing the Area's selection invalidates the preview. Set
+`selectionSource: 'input'` when the submitted arguments already contain
+the selections. For example, closing the Extrude dialog clears the live
+selection while the tool still needs the submitted profile.
+
+A file rename, loss of write access or replacement of
+the tool or planner can invalidate a preview during review. Ask for a new
+preview if the apply step reports a stale target.
+
+Use `operation(id)` to expose the same edit as a
+[command operation](../commands/README.md). Use `run(id, input)` when the
+caller can apply the change immediately.
 
 ## Atomic document updates
 

@@ -548,6 +548,7 @@ export interface ZookeeperManagerContext {
   lastMessageId?: number
   cloudProjectSave?: boolean
   lastMessageType?: TypeVariant<MlCopilotServerMessage>
+  canRetryResume?: boolean
   fileFocusedOnInEditor?: FileEntry
   projectNameCurrentlyOpened?: string
   awaitingResponse: boolean
@@ -1096,6 +1097,7 @@ export const zookeeperManagerMachine = setup({
     },
   },
   actions: {
+    endClientTurn: ({ context }) => context.clientCommands?.endTurn?.(),
     receiveResponse: assign(({ event, context }) => {
       assertEvent(event, [ZookeeperManagerTransitions.ResponseReceive])
 
@@ -1180,6 +1182,7 @@ export const zookeeperManagerMachine = setup({
       )
       const responseComplete =
         isResponseComplete(event.response) && migrationRequestId === undefined
+      if (responseComplete) context.clientCommands?.endTurn?.()
 
       const conversation: Conversation = {
         exchanges: Array.from(context.conversation?.exchanges ?? []),
@@ -1302,10 +1305,18 @@ export const zookeeperManagerMachine = setup({
         return context
       }
 
+      // Only live results count. Replay can contain successes from earlier attempts.
+      const activity = parseZookeeperActivity(event.response)
       return {
         conversation,
         lastMessageId,
         lastMessageType,
+        canRetryResume:
+          context.canRetryResume ||
+          (context.awaitingResponse &&
+            activity?.kind === 'tool' &&
+            activity.status === 'completed' &&
+            activity.ok === true),
         migrationOriginals,
         awaitingResponse: responseComplete ? false : context.awaitingResponse,
         attachmentsLoadedForCurrentPrompt: responseComplete
@@ -1388,6 +1399,10 @@ export const zookeeperManagerMachine = setup({
       }
       return {
         abruptlyClosed: true,
+        canRetryResume:
+          context.canRetryResume &&
+          event.type !== ZookeeperManagerTransitions.ResumeSuperseded &&
+          closeReason !== ZOOKEEPER_PROJECT_TOO_LARGE_CLOSE_REASON,
         replayNextCursor: undefined,
         replayPageRequestId: undefined,
         replayPageError: undefined,
@@ -2313,6 +2328,20 @@ export const zookeeperManagerMachine = setup({
         }
       }
 
+      const commands = context.clientCommands
+      const accountId = commands?.accountId?.peek()
+      const exchange = context.conversation.exchanges.at(-1)
+      const request = exchange?.request
+      if (
+        isMlCopilotUserRequest(request) &&
+        request.project_id &&
+        event.projectId &&
+        request.project_id !== event.projectId
+      )
+        return Promise.reject(
+          new Error('The interrupted turn belongs to another project.')
+        )
+
       const filesAsByteArrays = await encodeLegacyProjectFiles(
         event.projectFiles
       )
@@ -2339,6 +2368,43 @@ export const zookeeperManagerMachine = setup({
       })
       if (encodedRequest.byteLength > ZOOKEEPER_MAX_MESSAGE_BYTES) {
         return Promise.reject(new ZookeeperProjectTooLargeError())
+      }
+      const cancelled = () =>
+        args.signal.aborted ||
+        (commands?.accountId &&
+          (!accountId || accountId !== commands.accountId.peek()))
+      if (cancelled()) return Promise.reject(new Error('Resume cancelled'))
+      // Activity is rendered under the original user request. The new
+      // project_context correlation only identifies the transport message.
+      if (
+        commands?.prepareTurn &&
+        !exchange?.migrationRequestId &&
+        isMlCopilotUserRequest(request) &&
+        request.correlation_id &&
+        context.conversationId &&
+        event.projectId &&
+        request.project_id === event.projectId
+      ) {
+        // End this binding at cancellation time. A late preparation may
+        // finish after the transport has already started another turn.
+        const end = () => commands.endTurn?.()
+        args.signal.addEventListener('abort', end, { once: true })
+        try {
+          await commands.prepareTurn(
+            request.correlation_id,
+            context.conversationId,
+            event.projectId
+          )
+        } catch (error) {
+          if (!args.signal.aborted) end()
+          return Promise.reject(error)
+        } finally {
+          args.signal.removeEventListener('abort', end)
+        }
+        if (cancelled()) {
+          if (!args.signal.aborted) end()
+          return Promise.reject(new Error('Resume cancelled'))
+        }
       }
       context.ws.send(JSON.stringify(requestContinue))
       context.ws.send(encodedRequest)
@@ -2550,6 +2616,7 @@ export const zookeeperManagerMachine = setup({
         const previous = context.conversation?.exchanges ?? []
         const exchanges = appendReceivedUser(previous, event.request)
         if (exchanges === previous) return {}
+        context.clientCommands?.endTurn?.()
         return {
           conversation: { ...context.conversation, exchanges },
           awaitingResponse: true,
@@ -2593,7 +2660,7 @@ export const zookeeperManagerMachine = setup({
       }),
     },
     [ZookeeperManagerTransitions.AuthTokenChanged]: {
-      actions: ['assignApiToken'],
+      actions: ['endClientTurn', 'assignApiToken'],
     },
     [ZookeeperManagerTransitions.ModesReceive]: {
       actions: ['assignModeOptions'],
@@ -2629,10 +2696,10 @@ export const zookeeperManagerMachine = setup({
           {
             guard: 'canResumeSetupWithApiToken',
             target: ZookeeperManagerStates.Setup,
-            actions: ['assignApiToken'],
+            actions: ['endClientTurn', 'assignApiToken'],
           },
           {
-            actions: ['assignApiToken'],
+            actions: ['endClientTurn', 'assignApiToken'],
           },
         ],
         ...transitions([ZookeeperManagerStates.Setup]),
@@ -2733,12 +2800,12 @@ export const zookeeperManagerMachine = setup({
           {
             guard: 'apiTokenCleared',
             target: S.Await,
-            actions: ['assignApiToken'],
+            actions: ['endClientTurn', 'assignApiToken'],
           },
           {
             guard: 'apiTokenChanged',
             target: ZookeeperManagerStates.Setup,
-            actions: ['assignApiToken'],
+            actions: ['endClientTurn', 'assignApiToken'],
             reenter: true,
           },
         ],
@@ -2783,6 +2850,7 @@ export const zookeeperManagerMachine = setup({
           target: ZookeeperManagerStates.Ready,
           actions: [
             assign({
+              canRetryResume: false,
               awaitingResponse({ event }) {
                 return event.output.awaitingResponse ?? false
               },
@@ -2808,6 +2876,7 @@ export const zookeeperManagerMachine = setup({
     },
     [ZookeeperManagerStates.Ready]: {
       type: 'parallel',
+      exit: 'endClientTurn',
       on: {
         [ZookeeperManagerTransitions.BackendShutdown]: {
           actions: ['handleBackendShutdown', 'disconnectIfIdle'],
@@ -2911,6 +2980,7 @@ export const zookeeperManagerMachine = setup({
               },
             },
             [ZookeeperManagerTransitions.Cancel]: {
+              entry: 'endClientTurn',
               invoke: {
                 input: (args) => {
                   assertEvent(args.event, [ZookeeperManagerTransitions.Cancel])
@@ -2928,6 +2998,7 @@ export const zookeeperManagerMachine = setup({
               },
             },
             [ZookeeperManagerTransitions.Interrupt]: {
+              entry: 'endClientTurn',
               invoke: {
                 input: (args) => {
                   assertEvent(args.event, [

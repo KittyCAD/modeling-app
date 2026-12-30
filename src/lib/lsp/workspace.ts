@@ -1,3 +1,4 @@
+import type { Signal } from '@preact/signals-core'
 import {
   LSPClient,
   LSPPlugin,
@@ -10,7 +11,6 @@ import {
 } from '@codemirror/lsp-client'
 import { acceptCompletion } from '@codemirror/autocomplete'
 import { formatterFor } from '@src/lib/editors/format'
-import { publishDiagnostics } from '@src/lib/editors/diagnostics'
 import { ChangeSet, Prec, type Extension, type Text } from '@codemirror/state'
 import { keymap, type EditorView } from '@codemirror/view'
 import type { Diagnostic } from '@codemirror/lint'
@@ -26,7 +26,7 @@ interface Document extends WorkspaceFile {
   editor: Editor
   views: Set<EditorView>
   changes: ChangeSet
-  diagnostics?: PublishDiagnosticsParams
+  diagnostics: Signal<readonly Diagnostic[]>
 }
 
 function diagnosticOffset(doc: Text, { line, character }: Position) {
@@ -51,10 +51,16 @@ class EditorWorkspace extends Workspace {
     return version
   }
 
-  bind(editor: Editor, uri: string, languageId: string) {
+  bind(
+    editor: Editor,
+    uri: string,
+    languageId: string,
+    diagnostics: Signal<readonly Diagnostic[]>
+  ) {
     const views = new Set<EditorView>()
     const file: Document = {
       editor,
+      diagnostics,
       uri,
       languageId,
       views,
@@ -70,6 +76,7 @@ class EditorWorkspace extends Workspace {
     this.client.didOpen(file)
     const stop = editor.subscribe((update) => {
       if (!update.docChanged) return
+      diagnostics.value = []
       file.changes = file.changes.compose(update.changes)
       // Code surfaces finish applying the shared transaction before the plugin resets its changes.
       queueMicrotask(() => {
@@ -78,6 +85,7 @@ class EditorWorkspace extends Workspace {
     })
     return () => {
       stop()
+      diagnostics.value = []
       this.files = this.files.filter((candidate) => candidate !== file)
       this.client.didClose(uri)
     }
@@ -90,7 +98,6 @@ class EditorWorkspace extends Workspace {
       file.doc = file.editor.state.doc
       file.changes = ChangeSet.empty(file.doc.length)
       file.version = this.nextVersion(file.uri)
-      file.diagnostics = undefined
       for (const view of file.views) LSPPlugin.get(view)?.clear()
       return [update]
     })
@@ -106,7 +113,6 @@ class EditorWorkspace extends Workspace {
         ?.documentFormattingProvider
         ? formatDocument
         : undefined
-      this.render(file, view)
     })
   }
   closeFile(uri: string, view: EditorView) {
@@ -114,7 +120,6 @@ class EditorWorkspace extends Workspace {
     queueMicrotask(() => {
       if (!LSPPlugin.get(view)) {
         formatterFor(view).value = undefined
-        publishDiagnostics(view, 'language', [])
       }
     })
   }
@@ -128,22 +133,13 @@ class EditorWorkspace extends Workspace {
         : params.version !== file.version)
     )
       return
-    file.diagnostics = params
-    for (const view of file.views) this.render(file, view)
+    file.diagnostics.value = this.convert(file, params)
   }
-  private render(file: Document, view: EditorView) {
-    const plugin = LSPPlugin.get(view)
-    if (
-      !plugin ||
-      plugin.client !== this.client ||
-      !view.state.doc.eq(file.doc)
-    ) {
-      return
-    }
+  private convert(file: Document, params: PublishDiagnosticsParams) {
     const diagnostics: Diagnostic[] = []
-    for (const item of file.diagnostics?.diagnostics ?? []) {
-      const from = diagnosticOffset(view.state.doc, item.range.start)
-      const to = diagnosticOffset(view.state.doc, item.range.end)
+    for (const item of params.diagnostics) {
+      const from = diagnosticOffset(file.doc, item.range.start)
+      const to = diagnosticOffset(file.doc, item.range.end)
       if (from === undefined || to === undefined || from > to) {
         continue
       }
@@ -165,7 +161,7 @@ class EditorWorkspace extends Workspace {
         this.diagnostic?.(diagnostic, item.data, file.doc) ?? diagnostic
       )
     }
-    publishDiagnostics(view, 'language', diagnostics)
+    return diagnostics
   }
 }
 
@@ -235,9 +231,10 @@ export function startClient(
       editor: Editor,
       uri: string,
       languageId: string,
-      publish: (extension: Extension) => void
+      publish: (extension: Extension) => void,
+      diagnostics: Signal<readonly Diagnostic[]>
     ) {
-      const stop = workspace.bind(editor, uri, languageId)
+      const stop = workspace.bind(editor, uri, languageId, diagnostics)
       publish(client.plugin(uri, languageId))
       return stop
     },

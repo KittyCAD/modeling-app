@@ -2,12 +2,11 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { useEffect, useRef } from 'react'
 import toast from 'react-hot-toast'
 import { useApp } from '@src/lib/boot'
-import { PATHS } from '@src/lib/routePaths'
+import { PATHS } from '@src/lib/navigation/paths'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { isDesignDraft, workspaceTabHistory } from '@src/lib/workspaces/tabs'
 import { focusAreaControl, placeArea } from '@src/lib/workspaces/areaFocus'
-import { openHomeTab } from '@src/lib/workspaces/tabTransition'
 import { openAndRevealArea } from '@src/lib/workspaces/automation'
 import { revealArea } from '@src/lib/workspaces/layout'
 import { recentChats } from '@src/lib/workspaces/presets'
@@ -29,7 +28,7 @@ import {
   newProjectDestination,
   type ChatProject,
 } from '@src/lib/zookeeper/registry/chatNavigation'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 
 type ChatRequest =
@@ -100,10 +99,7 @@ export function useRecentChatNavigation() {
       revealArea: tabs.requestArea(
         destination.href,
         action.kind === 'picker' ? 'ttc' : recentChats.areaId,
-        {
-          workspace: 'modeling',
-          policy: action.kind === 'picker' ? 'reveal' : 'preserve',
-        }
+        action.kind === 'picker' ? undefined : { keepVisibleIn: 'modeling' }
       ),
     }
     await router.navigate(destination.href, { state })
@@ -112,10 +108,9 @@ export function useRecentChatNavigation() {
     return true
   }
   async function openDesignDraft() {
-    if (!tabs || !router || !sessions || !auth.isLoggedIn.peek()) return false
-    await openHomeTab(
-      tabs,
-      router.navigate,
+    if (!tabs?.canNavigate.peek() || !sessions || !auth.isLoggedIn.peek())
+      return false
+    await tabs.openGlobal(
       { kind: 'designDraft' },
       draftTab ? 'home.composer' : undefined
     )
@@ -147,8 +142,7 @@ export function useRecentChatNavigation() {
             revealArea:
               action.kind !== 'picker'
                 ? tabs.requestArea(href, recentChats.areaId, {
-                    workspace: 'home.dashboard',
-                    policy: 'preserve',
+                    keepVisibleIn: 'home.dashboard',
                   })
                 : undefined,
           },

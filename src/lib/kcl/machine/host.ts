@@ -1,3 +1,7 @@
+import { selectionAfterCut } from '@src/lib/kcl/machine/selectionAfterCut'
+import { isGeometrySubmission } from '@src/lib/kcl/registry/geometryTools'
+import { GeometryRequest, geometryToolId } from '@src/lib/kcl/tools/geometry'
+import { mockExecAstAndReportErrors } from '@src/lang/modelingWorkflows'
 import { createModelingCommandFocus } from '@src/lib/kcl/machine/commandFocus'
 import {
   addLineHighlight,
@@ -242,6 +246,7 @@ export async function openMachineModelingOwner(
       return new Error('The document changed while its machine was opening')
     const actor = createActor(modelingMachine, {
       input: {
+        sketchTools: context.sketchTools,
         isSceneCurrent: () => context.scene.peek() === scene,
         kclManager: model,
         canExportSolidWorks: deps.canExportSolidWorks,
@@ -301,6 +306,8 @@ export async function openMachineModelingOwner(
     const subscription = actor.subscribe({
       next: (next) => {
         modelingSnapshot.value = next
+        if (!closed && (next.matches('idle') || next.matches('Sketch no face')))
+          scene.machineInput?.rejoin?.()?.catch(reportRejection)
         const ref = next.children.sketchSolveMachine
         if (ref !== sketchActor) {
           // Sketch entry positions the camera even when the first geometry only loads on undo.
@@ -343,7 +350,12 @@ export async function openMachineModelingOwner(
     })
     rollback.push(stopGrid)
     const done = (event: Event) =>
-      lease.completed((event as CustomEvent).detail)
+      lease.completed(
+        (event as CustomEvent).detail,
+        model.hasEditsSinceLastExecutionSignal.peek()
+          ? undefined
+          : model.errors[0]
+      )
     model.addEventListener(KclManagerEvents.ExecutionDone, done)
     actor.start()
     // The scene executed before this actor could observe the empty graph.
@@ -357,13 +369,14 @@ export async function openMachineModelingOwner(
       subscribeToPointQueries: picking.subscribeToPointQueries,
     })
     rollback.push(() => stopEngine?.())
-    const commonCommands = [
+    const commonCommands = computed(() => [
       ...createToolbarCommands(
         () => model,
-        () => deps.userFeatures
+        () => deps.userFeatures,
+        context.sketchTools?.value
       ),
       ...createAppCommands(() => model),
-    ]
+    ])
     const {
       Export: _export,
       Make: _make,
@@ -442,8 +455,11 @@ export async function openMachineModelingOwner(
     )
     const toolbarCommands = computed(() => {
       void model.kclProgramVersionSignal.value
+      // An open dialog can retain its command after a replacement model has published.
+      const dialogModel = scene.selection.model.value
+      const dialogSource = context.editor.src.value
       const actorCommands = [
-        ...commonCommands,
+        ...commonCommands.value,
         ...Object.values(projectNamedViews),
         createExperimentalFeaturesCommand({
           scopes: [MODE_MODELING_COMMAND_SCOPE],
@@ -452,7 +468,7 @@ export async function openMachineModelingOwner(
           setLevel: async (level) => {
             if (!isCurrentEditor())
               return new Error('The selected editor is no longer available.')
-            return setViewExperimentalFeatures(context.editor, context, level)
+            return setViewExperimentalFeatures(context, level)
           },
         }),
         {
@@ -479,7 +495,66 @@ export async function openMachineModelingOwner(
           machineId: 'modeling',
           actor,
           state: modelingSnapshot.value,
-          send: (event) => actor.send(event),
+          send: (event) => {
+            if (!isGeometrySubmission(event)) return actor.send(event)
+            const id = geometryToolId(event.type)
+            const ast = scene.runtime.ast.peek()
+            const sources = scene.runtime.sources.peek()
+            const bytes = sources?.files.get(sources.src)
+            if (
+              !event.data ||
+              !dialogModel ||
+              scene.selection.model.peek() !== dialogModel ||
+              context.editor.src.peek() !== dialogSource ||
+              !ast ||
+              !bytes ||
+              !isCurrentEditor() ||
+              !actor.getSnapshot().matches('idle')
+            ) {
+              return new Error('Wait for the current model before editing.')
+            }
+            const state = scene.runtime.state.peek()
+            const request = new GeometryRequest(event, {
+              areaId: context.view.id,
+              editorId: context.editor.id,
+              ast,
+              execution: {
+                code: new TextDecoder().decode(bytes),
+                artifactGraph: state.artifactGraph,
+                variables: state.variables,
+                fileSettings: scene.runtime.fileSettings.peek(),
+                engineCommandManager: manager,
+                rustContext: rust,
+              },
+              wasmInstance: wasm,
+              check: async (program) => {
+                const error = await mockExecAstAndReportErrors(program, rust)
+                if (error) return error
+                // Closing the dialog restores highlights on the old model.
+                // Finish those requests before the edit replaces its geometry.
+                await scene.selection.finishPendingHighlights()
+              },
+              current: () =>
+                isCurrentEditor() &&
+                scene.selection.model.peek() === dialogModel &&
+                !modelingDisabledReason(),
+            })
+            const before = actor.getSnapshot().context.selectionRanges
+            return context.tools.run(id, request).then((result) => {
+              if (result instanceof Error) return result
+              const current = actor.getSnapshot().context.selectionRanges
+              const selection = selectionAfterCut(event, before, current)
+              if (selection !== current)
+                actor.send({
+                  type: 'Set selection',
+                  data: {
+                    selectionType: 'mirrorCodeMirrorSelections',
+                    selection,
+                  },
+                })
+              return result
+            })
+          },
           commandBarConfig: editingCommands,
           getDefaultDescription: modelingStdLibCommandSummary,
           scopes: [MODE_MODELING_COMMAND_SCOPE],
@@ -494,8 +569,9 @@ export async function openMachineModelingOwner(
         ? actorCommands.map((command) => ({ ...command, disabled: true }))
         : actorCommands
     })
+    // Interactive previews also serve commands from companion Areas.
     const commandDefinitions = computed(() =>
-      preview.value ? [] : toolbarCommands.value
+      preview.value && !context.previewTools?.value ? [] : toolbarCommands.value
     )
     const commandScope = computed(
       () =>
@@ -555,7 +631,7 @@ export async function openMachineModelingOwner(
       exit: async () => {
         if (closed) return
         // Finish entry before asking the existing machine to leave. Its sketch
-        // exit flow owns native draft cleanup; this does not retire the owner.
+        // exit flow owns native draft cleanup before a local viewport rejoins.
         await waitFor(
           actor,
           (snapshot) =>
@@ -738,8 +814,7 @@ export async function openMachineModelingOwner(
         context.editor.readOnly.peek() ||
         !state.matches({ sketchSolveMode: 'active' }) ||
         !sketch ||
-        sketch.matches('switching tool') ||
-        sketch.matches('unequipping tool') ||
+        sketch.matches('releasing tool') ||
         sketch.matches('exiting') ||
         sketch.matches('exiting with cleanup') ||
         scene.selection.dialogOpen.peek()
@@ -763,7 +838,7 @@ export async function openMachineModelingOwner(
       button.onClick(props)
       // The previous tool can still be disposing of its preview geometry.
       // Don't acknowledge the switch until the next tool owns the canvas.
-      if (sketchSnapshot.peek()?.matches('switching tool')) {
+      if (sketchSnapshot.peek()?.matches('releasing tool')) {
         try {
           await waitFor(actor, (next) => !!button.isActive?.(next), {
             signal: lifetime.signal,

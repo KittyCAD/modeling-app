@@ -1,7 +1,7 @@
 // Global constants for the multi-axis robot
 
 // Define Units
-@settings(defaultLengthUnit = in, kclVersion = 1.0)
+@settings(defaultLengthUnit = in, kclVersion = 3.0)
 
 // Export constants
 export axisJ4 = 25deg

@@ -5,17 +5,21 @@ import manufacture from '@src/lib/manufacturing/registry'
 import home from '@src/lib/home/registry'
 import { Registry } from 'plankton'
 import { expect, it } from 'vitest'
-import { areaChoices } from '@src/lib/workspaces/matching'
+import { areaChoices, workspaceAreas } from '@src/lib/workspaces/matching'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import designAreas from '@src/lib/designAreas/registry'
 
-it('offers the design Areas on Home, project and file tabs', async () => {
+it('offers the design Areas on Home and project tabs', async () => {
   const registry = new Registry()
   try {
     await registry.configure([designAreas, files, viewer])
     const areas = registry.get(workspaceAreasFacet)
-    for (const scope of ['global', 'project', 'file'] as const) {
-      const { choices } = areaChoices(areas, scope, [])
+    for (const scope of ['global', 'project'] as const) {
+      const { choices } = areaChoices(
+        workspaceAreas(areas, { id: 'design' }),
+        scope,
+        []
+      )
       expect(choices.map((area) => area.label)).toEqual([
         '3D Viewer',
         'Project Files',
@@ -33,8 +37,12 @@ it('keeps one Projects and Manufacturing choice in each workspace when both plug
   const areas = registry.get(workspaceAreasFacet)
   expect(areas.filter((area) => area.id === 'interface')).toHaveLength(1)
   expect(new Set(areas.map((area) => area.id)).size).toBe(areas.length)
-  {
-    const { choices } = areaChoices(areas, 'global', [])
+  for (const workspace of ['home.dashboard', 'manufacture']) {
+    const { choices } = areaChoices(
+      workspaceAreas(areas, { id: workspace }),
+      'global',
+      []
+    )
     for (const label of [
       'Projects',
       'Manufacturing',

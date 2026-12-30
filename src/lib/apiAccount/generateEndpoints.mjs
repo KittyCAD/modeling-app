@@ -22,6 +22,21 @@ for (const { method, path, title, href } of [...usageBased, ...noUsageCharge]) {
   endpoints[method + ' ' + path] = [href, title]
 }
 if (!Object.keys(endpoints).length) throw new Error('No matching endpoints')
+// An operation can be public before the website publishes its reference page.
+// Keep it searchable, then pick up the canonical link on the next regeneration.
+for (const [path, methods] of Object.entries(spec.paths)) {
+  for (const [method, operation] of Object.entries(methods)) {
+    const call = method.toUpperCase() + ' ' + path
+    if (
+      !/^(get|post|put|patch|delete|head|options|trace)$/.test(method) ||
+      !operation.summary ||
+      !operation.tags?.length ||
+      operation.tags.some((tag) => tag === 'hidden' || tag === 'beta')
+    )
+      continue
+    endpoints[call] ??= [null, operation.summary]
+  }
+}
 writeFileSync(
   new URL('./endpoints.json', import.meta.url),
   JSON.stringify(endpoints, null, 2) + '\n'

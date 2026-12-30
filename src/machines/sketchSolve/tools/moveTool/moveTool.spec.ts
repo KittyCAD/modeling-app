@@ -91,11 +91,12 @@ describe('constraint popup pointer ownership', () => {
   })
 })
 
-function createTestMouseEvent(detail = 1): MouseEvent {
+function createTestMouseEvent(detail = 1, shiftKey = false): MouseEvent {
   return new MouseEvent('click', {
     bubbles: true,
     cancelable: true,
     detail,
+    shiftKey,
   })
 }
 
@@ -365,6 +366,8 @@ function setUpMoveToolCallbacks({
   const context = {
     sceneInfra,
     rustContext: {
+      previewSketchDrag: vi.fn(),
+      previewConstraintLabelDrag: vi.fn().mockResolvedValue(null),
       editSegments: vi.fn(),
       editDistanceConstraintLabelPosition: vi.fn(),
       addConstraint: vi.fn(),
@@ -563,8 +566,7 @@ function createControlPointSplineSegmentGroup({
 }
 
 describe('createOnDragStartCallback', () => {
-  it('should track the drag start position and dismiss constraint hover popup', () => {
-    const setLastSuccessfulDragFromPoint = vi.fn()
+  it('captures the sketch and checkpoint and dismisses the constraint hover popup', () => {
     const setLastGoodPreview = vi.fn()
     const setDragStartOutcome = vi.fn()
     const setPreDragCheckpointId = vi.fn()
@@ -579,7 +581,6 @@ describe('createOnDragStartCallback', () => {
     const onUpdateHoveredId = vi.fn()
 
     const callback = createOnDragStartCallback({
-      setLastSuccessfulDragFromPoint,
       setLastGoodPreview,
       setDragStartOutcome,
       setPreDragCheckpointId,
@@ -591,29 +592,10 @@ describe('createOnDragStartCallback', () => {
       onUpdateHoveredId,
     })
 
-    const intersectionPoint = {
-      twoD: new Vector2(10, 20),
-      threeD: new Vector3(10, 20, 0),
-    }
-
-    void callback({
-      intersectionPoint,
-      selected: undefined,
-      mouseEvent: createTestMouseEvent(),
-      intersects: [],
-    })
+    callback()
 
     expect(dismissConstraintHoverPopup).toHaveBeenCalledOnce()
     expect(beginDragSession).toHaveBeenCalledOnce()
-    expect(setLastSuccessfulDragFromPoint).toHaveBeenCalledOnce()
-    expect(setLastSuccessfulDragFromPoint).toHaveBeenCalledWith(
-      expect.objectContaining({ x: 10, y: 20 })
-    )
-    // Verify it's a clone (new object)
-    const callArg = setLastSuccessfulDragFromPoint.mock.calls[0][0]
-    expect(callArg).not.toBe(intersectionPoint.twoD)
-    expect(callArg.x).toBe(10)
-    expect(callArg.y).toBe(20)
     expect(setLastGoodPreview).toHaveBeenCalledWith(null)
     expect(setDragStartOutcome).toHaveBeenCalledWith({
       kclSource: { text: 'baseline' },
@@ -1725,7 +1707,7 @@ describe('createOnDragCallback', () => {
       hoveredId: 3,
       selectedIds: [3],
     })
-    ;(rustContext.editSegments as any)
+    ;(rustContext.previewSketchDrag as any)
       .mockResolvedValueOnce({
         kclSource: { text: 'preview geometry' },
         sceneGraphDelta: previewDelta,
@@ -1741,11 +1723,11 @@ describe('createOnDragCallback', () => {
         sceneGraphDelta: slowPreviewDelta,
         checkpointId: null,
       })
-      .mockResolvedValueOnce({
-        kclSource: { text: 'committed geometry and label' },
-        sceneGraphDelta: committedDelta,
-        checkpointId: 123,
-      })
+    ;(rustContext.editSegments as any).mockResolvedValueOnce({
+      kclSource: { text: 'committed geometry and label' },
+      sceneGraphDelta: committedDelta,
+      checkpointId: 123,
+    })
 
     vi.spyOn(sceneInfra, 'getClientSceneScaleFactor').mockReturnValue(0.1)
     setPlaneIntersectPoint(new Vector2(5, 0))
@@ -1791,16 +1773,11 @@ describe('createOnDragCallback', () => {
       intersects: [],
     })
 
-    expect(rustContext.editSegments).toHaveBeenCalledTimes(4)
-    expect(rustContext.editSegments.mock.calls[0]?.[4]).toBe(false)
-    expect(rustContext.editSegments.mock.calls[0]?.[6]).toBe(false)
-    expect(rustContext.editSegments.mock.calls[1]?.[4]).toBe(false)
-    expect(rustContext.editSegments.mock.calls[1]?.[6]).toBe(false)
-    expect(rustContext.editSegments.mock.calls[2]?.[4]).toBe(false)
-    expect(rustContext.editSegments.mock.calls[2]?.[6]).toBe(false)
-    expect(rustContext.editSegments.mock.calls[3]?.[4]).toBe(true)
-    expect(rustContext.editSegments.mock.calls[3]?.[6]).toBe(true)
-    expect(rustContext.editSegments.mock.calls[3]?.[8]).toEqual([
+    expect(rustContext.previewSketchDrag).toHaveBeenCalledTimes(3)
+    expect(rustContext.editSegments).toHaveBeenCalledOnce()
+    expect(rustContext.editSegments.mock.calls[0]?.[4]).toBe(true)
+    expect(rustContext.editSegments.mock.calls[0]?.[6]).toBe(true)
+    expect(rustContext.editSegments.mock.calls[0]?.[8]).toEqual([
       {
         constraintId: 8,
         labelPosition: {
@@ -1866,7 +1843,7 @@ describe('createOnDragCallback', () => {
       sceneGraphDelta: validPreviewDelta,
       checkpointId: 123,
     }
-    ;(rustContext.editSegments as any)
+    ;(rustContext.previewSketchDrag as any)
       .mockResolvedValueOnce({
         kclSource: { text: 'valid preview' },
         sceneGraphDelta: validPreviewDelta,
@@ -1877,7 +1854,7 @@ describe('createOnDragCallback', () => {
         sceneGraphDelta: invalidPreviewDelta,
         checkpointId: null,
       })
-      .mockResolvedValueOnce(committedResult)
+    ;(rustContext.editSegments as any).mockResolvedValueOnce(committedResult)
     ;(rustContext.restoreSketchCheckpoint as any).mockResolvedValue(
       restoreResult
     )
@@ -1923,16 +1900,13 @@ describe('createOnDragCallback', () => {
     })
 
     expect(rustContext.restoreSketchCheckpoint).toHaveBeenCalledWith(99)
-    expect(rustContext.editSegments).toHaveBeenCalledTimes(3)
-    expect(rustContext.editSegments.mock.calls[0]?.[4]).toBe(false)
-    expect(rustContext.editSegments.mock.calls[0]?.[6]).toBe(false)
-    expect(rustContext.editSegments.mock.calls[1]?.[4]).toBe(false)
-    expect(rustContext.editSegments.mock.calls[1]?.[6]).toBe(false)
-    expect(rustContext.editSegments.mock.calls[2]?.[2]).toEqual(
-      rustContext.editSegments.mock.calls[0]?.[2]
+    expect(rustContext.previewSketchDrag).toHaveBeenCalledTimes(2)
+    expect(rustContext.editSegments).toHaveBeenCalledOnce()
+    expect(rustContext.editSegments.mock.calls[0]?.[2]).toEqual(
+      rustContext.previewSketchDrag.mock.calls[0]?.[1]
     )
-    expect(rustContext.editSegments.mock.calls[2]?.[4]).toBe(true)
-    expect(rustContext.editSegments.mock.calls[2]?.[6]).toBe(true)
+    expect(rustContext.editSegments.mock.calls[0]?.[4]).toBe(true)
+    expect(rustContext.editSegments.mock.calls[0]?.[6]).toBe(true)
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'update sketch outcome',
@@ -1987,7 +1961,7 @@ describe('createOnDragCallback', () => {
         draggedLine,
       ]),
     }
-    ;(rustContext.editSegments as any).mockResolvedValueOnce({
+    ;(rustContext.previewSketchDrag as any).mockResolvedValueOnce({
       kclSource: { text: 'invalid preview' },
       sceneGraphDelta: invalidPreviewDelta,
       checkpointId: null,
@@ -2027,7 +2001,8 @@ describe('createOnDragCallback', () => {
     })
 
     expect(rustContext.restoreSketchCheckpoint).toHaveBeenCalledWith(99)
-    expect(rustContext.editSegments).toHaveBeenCalledTimes(1)
+    expect(rustContext.previewSketchDrag).toHaveBeenCalledOnce()
+    expect(rustContext.editSegments).not.toHaveBeenCalled()
     expect(rustContext.addConstraint).not.toHaveBeenCalled()
     expect(send).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -2093,12 +2068,12 @@ describe('createOnDragCallback', () => {
       sceneGraphDelta: validPreviewDelta,
       checkpointId: 123,
     }
+    ;(rustContext.previewSketchDrag as any).mockResolvedValueOnce({
+      kclSource: { text: 'valid preview' },
+      sceneGraphDelta: validPreviewDelta,
+      checkpointId: null,
+    })
     ;(rustContext.editSegments as any)
-      .mockResolvedValueOnce({
-        kclSource: { text: 'valid preview' },
-        sceneGraphDelta: validPreviewDelta,
-        checkpointId: null,
-      })
       .mockResolvedValueOnce({
         kclSource: { text: 'invalid final' },
         sceneGraphDelta: invalidCommittedDelta,
@@ -2140,7 +2115,8 @@ describe('createOnDragCallback', () => {
     })
 
     expect(rustContext.restoreSketchCheckpoint).toHaveBeenCalledWith(99)
-    expect(rustContext.editSegments).toHaveBeenCalledTimes(3)
+    expect(rustContext.previewSketchDrag).toHaveBeenCalledOnce()
+    expect(rustContext.editSegments).toHaveBeenCalledTimes(2)
     expect(send).toHaveBeenLastCalledWith(
       expect.objectContaining({
         type: 'update sketch outcome',
@@ -2193,12 +2169,12 @@ describe('createOnDragCallback', () => {
       sceneGraphDelta: validPreviewDelta,
       checkpointId: 123,
     }
+    ;(rustContext.previewSketchDrag as any).mockResolvedValueOnce({
+      kclSource: { text: 'valid preview' },
+      sceneGraphDelta: validPreviewDelta,
+      checkpointId: null,
+    })
     ;(rustContext.editSegments as any)
-      .mockResolvedValueOnce({
-        kclSource: { text: 'valid preview' },
-        sceneGraphDelta: validPreviewDelta,
-        checkpointId: null,
-      })
       .mockResolvedValueOnce({
         kclSource: { text: 'missing checkpoint final' },
         sceneGraphDelta: validPreviewDelta,
@@ -2240,7 +2216,8 @@ describe('createOnDragCallback', () => {
     })
 
     expect(rustContext.restoreSketchCheckpoint).toHaveBeenCalledWith(99)
-    expect(rustContext.editSegments).toHaveBeenCalledTimes(3)
+    expect(rustContext.previewSketchDrag).toHaveBeenCalledOnce()
+    expect(rustContext.editSegments).toHaveBeenCalledTimes(2)
     expect(send).toHaveBeenLastCalledWith(
       expect.objectContaining({
         type: 'update sketch outcome',
@@ -2302,14 +2279,14 @@ describe('createOnDragCallback', () => {
       sceneGraphDelta: validPreviewDelta,
       checkpointId: 123,
     }
-    ;(rustContext.editSegments as any)
+    ;(rustContext.previewSketchDrag as any)
       .mockResolvedValueOnce({
         kclSource: { text: 'valid preview' },
         sceneGraphDelta: validPreviewDelta,
         checkpointId: null,
       })
       .mockImplementationOnce(() => deferredInvalidPreview.promise)
-      .mockResolvedValueOnce(committedResult)
+    ;(rustContext.editSegments as any).mockResolvedValueOnce(committedResult)
 
     onDragStart({
       intersectionPoint: {
@@ -2342,7 +2319,8 @@ describe('createOnDragCallback', () => {
     })
 
     await Promise.resolve()
-    expect(rustContext.editSegments).toHaveBeenCalledTimes(2)
+    expect(rustContext.previewSketchDrag).toHaveBeenCalledTimes(2)
+    expect(rustContext.editSegments).not.toHaveBeenCalled()
 
     const pendingDragEnd = onDragEnd({
       intersectionPoint: {
@@ -2374,7 +2352,7 @@ describe('createOnDragCallback', () => {
     await pendingInvalidDrag
     await pendingDragEnd
 
-    expect(rustContext.editSegments).toHaveBeenCalledTimes(3)
+    expect(rustContext.editSegments).toHaveBeenCalledOnce()
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'update sketch outcome',
@@ -2385,6 +2363,189 @@ describe('createOnDragCallback', () => {
         }),
       })
     )
+  })
+
+  describe('releasing a point drag', () => {
+    function pointer(x: number, y: number, shiftKey = false) {
+      return {
+        intersectionPoint: {
+          twoD: new Vector2(x, y),
+          threeD: new Vector3(x, y, 0),
+        },
+        mouseEvent: createTestMouseEvent(1, shiftKey),
+        intersects: [],
+      }
+    }
+
+    function startDrag(snapTarget?: ApiObject) {
+      const start = createPointApiObject({ id: 3, x: 10, y: 0, owner: 11 })
+      const line = createLineApiObject({ id: 11, start: 3, end: 4 })
+      const objectsAt = (x: number, y: number) => [
+        start,
+        createPointApiObject({ id: 4, x, y, owner: 11 }),
+        line,
+        ...(snapTarget ? [snapTarget] : []),
+      ]
+      const callbacks = setUpMoveToolCallbacks({
+        apiObjects: objectsAt(20, 10),
+        hoveredId: 4,
+        selectedIds: [4],
+        snapToGrid: true,
+      })
+      const { rustContext, onDrag, onDragEnd } = callbacks
+      const baseline = {
+        kclSource: { text: 'baseline' },
+        sceneGraphDelta: createSceneGraphDelta(objectsAt(20, 10)),
+      }
+      const visible = {
+        kclSource: { text: 'visible preview' },
+        sceneGraphDelta: createSceneGraphDelta(objectsAt(30, 10)),
+      }
+      rustContext.restoreSketchCheckpoint.mockResolvedValue(baseline)
+      rustContext.editSegments.mockResolvedValue({
+        ...visible,
+        checkpointId: 123,
+      })
+      callbacks.setPlaneIntersectPoint(new Vector2(20, 10))
+      expect(callbacks.onMouseDownSelection()).toBe(true)
+      callbacks.onDragStart(pointer(20, 10))
+
+      async function showPreview() {
+        rustContext.previewSketchDrag.mockResolvedValueOnce(visible)
+        await onDrag(pointer(30, 10, !snapTarget))
+      }
+
+      async function releaseDuringPreview(event: ReturnType<typeof pointer>) {
+        const pending = createDeferred<typeof visible>()
+        const started = createDeferred<undefined>()
+        rustContext.previewSketchDrag.mockImplementationOnce(() => {
+          started.resolve(undefined)
+          return pending.promise
+        })
+        const drag = onDrag(event)
+        await started.promise
+        const release = onDragEnd(event)
+        pending.resolve({
+          kclSource: { text: 'late preview' },
+          sceneGraphDelta: createSceneGraphDelta(objectsAt(40, 10)),
+        })
+        await Promise.all([drag, release])
+      }
+
+      return {
+        ...callbacks,
+        baseline,
+        visible,
+        showPreview,
+        releaseDuringPreview,
+      }
+    }
+
+    const visibleEdit = {
+      id: 4,
+      ctor: {
+        type: 'Point',
+        position: {
+          x: { type: 'Var', value: 30, units: 'Mm' },
+          y: { type: 'Var', value: 10, units: 'Mm' },
+        },
+      },
+    }
+
+    it('restores the checkpoint before retrying the visible pose after a commit error', async () => {
+      const { onDragEnd, rustContext, send, visible, showPreview } = startDrag()
+      await showPreview()
+      const { editSegments, restoreSketchCheckpoint } = rustContext
+      editSegments.mockRejectedValueOnce(new Error('commit failed'))
+
+      await onDragEnd(pointer(30, 10, true))
+
+      expect(restoreSketchCheckpoint).toHaveBeenCalledWith(99)
+      expect(editSegments).toHaveBeenCalledTimes(2)
+      const [commit, retry] = editSegments.mock.invocationCallOrder
+      const [restore] = restoreSketchCheckpoint.mock.invocationCallOrder
+      expect(commit).toBeLessThan(restore)
+      expect(restore).toBeLessThan(retry)
+      expect(editSegments.mock.calls[1]?.[2]).toEqual([visibleEdit])
+      expect(send).toHaveBeenLastCalledWith({
+        type: 'update sketch outcome',
+        data: {
+          sourceDelta: visible.kclSource,
+          sceneGraphDelta: visible.sceneGraphDelta,
+          checkpointId: 123,
+        },
+      })
+    })
+
+    it('shows the restored baseline when retrying a failed commit also fails', async () => {
+      const { onDragEnd, rustContext, send, baseline, showPreview } =
+        startDrag()
+      await showPreview()
+      rustContext.editSegments.mockRejectedValue(new Error('commit failed'))
+
+      await onDragEnd(pointer(30, 10, true))
+
+      expect(rustContext.restoreSketchCheckpoint).toHaveBeenCalledWith(99)
+      expect(rustContext.editSegments).toHaveBeenCalledTimes(2)
+      expect(
+        rustContext.restoreSketchCheckpoint.mock.invocationCallOrder.at(-1)
+      ).toBeGreaterThan(rustContext.editSegments.mock.invocationCallOrder[1])
+      expect(send).toHaveBeenLastCalledWith({
+        type: 'update sketch outcome',
+        data: {
+          sourceDelta: baseline.kclSource,
+          sceneGraphDelta: baseline.sceneGraphDelta,
+          checkpointId: 99,
+        },
+      })
+    })
+
+    it('commits the visible pose when a later grid snap is pending on release', async () => {
+      const { rustContext, send, visible, showPreview, releaseDuringPreview } =
+        startDrag()
+      await showPreview()
+      await releaseDuringPreview(pointer(40.37, 10.62))
+
+      expect(rustContext.editSegments).toHaveBeenCalledOnce()
+      expect(rustContext.editSegments.mock.calls[0]?.[2]).toEqual([visibleEdit])
+      expect(send).toHaveBeenLastCalledWith({
+        type: 'update sketch outcome',
+        data: {
+          sourceDelta: visible.kclSource,
+          sceneGraphDelta: visible.sceneGraphDelta,
+          checkpointId: 123,
+        },
+      })
+    })
+
+    it('keeps the visible point snap when a later preview is pending on release', async () => {
+      const target = createPointApiObject({ id: 8, x: 30, y: 10 })
+      const { rustContext, visible, showPreview, releaseDuringPreview } =
+        startDrag(target)
+      rustContext.addConstraint.mockResolvedValue({
+        ...visible,
+        checkpointId: 124,
+      })
+      await showPreview()
+      await releaseDuringPreview(pointer(40, 10, true))
+
+      expect(rustContext.editSegments.mock.calls[0]?.[2]).toEqual([visibleEdit])
+      expect(rustContext.addConstraint.mock.calls[0]?.[2]).toEqual({
+        type: 'Coincident',
+        segments: [4, 8],
+      })
+    })
+
+    it('keeps the baseline when the first snapped preview finishes after release', async () => {
+      const { rustContext, send, releaseDuringPreview } = startDrag()
+      await releaseDuringPreview(pointer(40.37, 10.62))
+
+      expect(rustContext.editSegments).not.toHaveBeenCalled()
+      expect(rustContext.addConstraint).not.toHaveBeenCalled()
+      expect(send).not.toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'update sketch outcome' })
+      )
+    })
   })
 
   it('commits a dragged point at the snapped grid position without adding a constraint', async () => {
@@ -2611,12 +2772,12 @@ describe('createOnDragCallback', () => {
       selectedIds: [4],
     })
 
+    ;(rustContext.previewSketchDrag as any).mockResolvedValueOnce({
+      kclSource: { text: 'preview' },
+      sceneGraphDelta: previewDelta,
+      checkpointId: null,
+    })
     ;(rustContext.editSegments as any)
-      .mockResolvedValueOnce({
-        kclSource: { text: 'preview' },
-        sceneGraphDelta: previewDelta,
-        checkpointId: null,
-      })
       .mockResolvedValueOnce({
         kclSource: { text: 'snapped point and label' },
         sceneGraphDelta: snappedDelta,
@@ -2670,15 +2831,16 @@ describe('createOnDragCallback', () => {
         y: { value: 9, units: 'Mm' },
       },
     }
-    expect(rustContext.editSegments).toHaveBeenCalledTimes(3)
-    expect(rustContext.editSegments.mock.calls[1]?.[4]).toBe(false)
-    expect(rustContext.editSegments.mock.calls[1]?.[8]).toEqual([
+    expect(rustContext.previewSketchDrag).toHaveBeenCalledOnce()
+    expect(rustContext.editSegments).toHaveBeenCalledTimes(2)
+    expect(rustContext.editSegments.mock.calls[0]?.[4]).toBe(false)
+    expect(rustContext.editSegments.mock.calls[0]?.[8]).toEqual([
       expectedLabelEdit,
     ])
     expect(rustContext.addConstraint.mock.calls[0]?.[4]).toBe(false)
-    expect(rustContext.editSegments.mock.calls[2]?.[2]).toEqual([])
-    expect(rustContext.editSegments.mock.calls[2]?.[4]).toBe(true)
-    expect(rustContext.editSegments.mock.calls[2]?.[8]).toEqual([
+    expect(rustContext.editSegments.mock.calls[1]?.[2]).toEqual([])
+    expect(rustContext.editSegments.mock.calls[1]?.[4]).toBe(true)
+    expect(rustContext.editSegments.mock.calls[1]?.[8]).toEqual([
       expectedLabelEdit,
     ])
     expect(
@@ -2706,16 +2868,17 @@ describe('createOnDragCallback', () => {
       points: [4, 'ORIGIN'],
     })
 
-    const { onDragStart, onDragEnd, rustContext } = setUpMoveToolCallbacks({
-      apiObjects: [
-        draggedStart,
-        draggedPoint,
-        draggedLine,
-        horizontalConstraint,
-      ],
-      hoveredId: 4,
-      selectedIds: [4],
-    })
+    const { onDragStart, onDrag, onDragEnd, rustContext } =
+      setUpMoveToolCallbacks({
+        apiObjects: [
+          draggedStart,
+          draggedPoint,
+          draggedLine,
+          horizontalConstraint,
+        ],
+        hoveredId: 4,
+        selectedIds: [4],
+      })
 
     const editResult = {
       kclSource: { text: 'edited' },
@@ -2739,6 +2902,16 @@ describe('createOnDragCallback', () => {
       intersects: [],
     })
 
+    rustContext.previewSketchDrag.mockResolvedValue(editResult)
+    await onDrag({
+      intersectionPoint: {
+        twoD: new Vector2(20, 1),
+        threeD: new Vector3(20, 1, 0),
+      },
+      selected: undefined,
+      mouseEvent: createTestMouseEvent(),
+      intersects: [],
+    })
     await onDragEnd({
       intersectionPoint: {
         twoD: new Vector2(20, 1),
@@ -3151,7 +3324,32 @@ describe('createOnDragCallback', () => {
     ])
   })
 
-  it('should anchor a dragged line body with a segment drag anchor instead of fixed endpoints', async () => {
+  it.each([
+    {
+      name: 'anchors a single selected line at the cursor',
+      selectedIds: [5],
+      anchorIds: [],
+      cursorIds: [5],
+    },
+    {
+      name: 'anchors both selected lines at their translated endpoints',
+      selectedIds: [5, 6],
+      anchorIds: [5, 6],
+      cursorIds: [],
+    },
+    {
+      name: 'translates the dragged line together with another selected line',
+      selectedIds: [6],
+      anchorIds: [5, 6],
+      cursorIds: [],
+    },
+    {
+      name: 'keeps the cursor anchor when a dimension and one line are selected',
+      selectedIds: [7, 5],
+      anchorIds: [],
+      cursorIds: [5],
+    },
+  ])('$name', async ({ selectedIds, anchorIds, cursorIds }) => {
     const getIsSolveInProgress = vi.fn(() => false)
     const setIsSolveInProgress = vi.fn()
     const getLastSuccessfulDragFromPoint = vi.fn(() => new Vector2(0, 0))
@@ -3160,9 +3358,17 @@ describe('createOnDragCallback', () => {
     const start = createPointApiObject({ id: 1, x: 0, y: 0, owner: 5 })
     const end = createPointApiObject({ id: 2, x: 10, y: 0, owner: 5 })
     const line = createLineApiObject({ id: 5, start: 1, end: 2 })
-    const sceneGraphDelta = createSceneGraphDelta([start, end, line])
+    const sceneGraphDelta = createSceneGraphDelta([
+      start,
+      end,
+      line,
+      createPointApiObject({ id: 3, x: 10, y: 0, owner: 6 }),
+      createPointApiObject({ id: 4, x: 10, y: 8, owner: 6 }),
+      createLineApiObject({ id: 6, start: 3, end: 4 }),
+      createConstraintApiObject({ id: 7, type: 'Distance' }),
+    ])
     const getContextData = vi.fn(() => ({
-      selectedIds: [5],
+      selectedIds,
       sketchId: 0,
       sketchExecOutcome: { sceneGraphDelta },
     }))
@@ -3217,16 +3423,16 @@ describe('createOnDragCallback', () => {
           }>,
         ]
       | undefined
-    expect(editCall?.[4]).toEqual([])
-    expect(editCall?.[5]).toEqual([
-      {
-        segmentId: 5,
+    expect(editCall?.[4]).toEqual(anchorIds)
+    expect(editCall?.[5]).toEqual(
+      cursorIds.map((segmentId) => ({
+        segmentId,
         target: {
           x: { value: 4, units: 'Mm' },
           y: { value: 1, units: 'Mm' },
         },
-      },
-    ])
+      }))
+    )
   })
 
   it('should prevent race conditions and only update drag point after successful edit resolves', async () => {
@@ -3286,7 +3492,7 @@ describe('createOnDragCallback', () => {
         threeD: new Vector3(10, 20, 0),
       },
       selected: undefined,
-      mouseEvent: createTestMouseEvent(),
+      mouseEvent: createTestMouseEvent(1, true),
       intersects: [],
     })
 
@@ -3310,7 +3516,7 @@ describe('createOnDragCallback', () => {
         threeD: new Vector3(15, 25, 0),
       },
       selected: undefined,
-      mouseEvent: createTestMouseEvent(),
+      mouseEvent: createTestMouseEvent(1, true),
       intersects: [],
     })
 
@@ -3386,7 +3592,7 @@ describe('createOnDragCallback', () => {
         threeD: new Vector3(10, 20, 0),
       },
       selected: undefined,
-      mouseEvent: createTestMouseEvent(),
+      mouseEvent: createTestMouseEvent(1, true),
       intersects: [],
     })
 
@@ -3536,11 +3742,13 @@ describe('createOnDragCallback', () => {
           })
         )
       }
-      rustContext.editSegments.mockResolvedValue({
+      const snappedOutcome = {
         kclSource: { text: 'snapped owner and point' },
         sceneGraphDelta: createSceneGraphDelta(snappedObjects),
         checkpointId: 123,
-      })
+      }
+      rustContext.previewSketchDrag.mockResolvedValue(snappedOutcome)
+      rustContext.editSegments.mockResolvedValue(snappedOutcome)
 
       setPlaneIntersectPoint(new Vector2(30, 10))
       expect(onMouseDownSelection()).toBe(true)
@@ -3565,7 +3773,7 @@ describe('createOnDragCallback', () => {
       await onDrag(dragArgs)
 
       const previewEdits: ExistingSegmentCtor[] =
-        rustContext.editSegments.mock.calls[0]?.[2]
+        rustContext.previewSketchDrag.mock.calls[0]?.[1]
       const pointEdit = previewEdits.find(({ id }) => id === 2)
       const ownerEdit = previewEdits.find(({ id }) => id === 4)
       expect(pointEdit?.ctor).toMatchObject({
@@ -3586,8 +3794,13 @@ describe('createOnDragCallback', () => {
       }
 
       await onDragEnd(dragArgs)
-      expect(rustContext.editSegments).toHaveBeenCalledTimes(2)
-      expect(rustContext.editSegments.mock.calls[1]?.[2]).toEqual([pointEdit])
+      expect(rustContext.previewSketchDrag).toHaveBeenCalledOnce()
+      expect(rustContext.editSegments).toHaveBeenCalledOnce()
+      expect(rustContext.editSegments.mock.calls[0]?.[2]).toEqual([
+        ownerEdit,
+        pointEdit,
+      ])
+      expect(rustContext.editSegments.mock.calls[0]?.[9]).toBe(true)
       expect(rustContext.addConstraint).not.toHaveBeenCalled()
     }
   )
@@ -4747,6 +4960,78 @@ describe('createOnClickCallback', () => {
 })
 
 describe('setUpOnDragAndSelectionClickCallbacks mouse-down target', () => {
+  it.each([12, 20, 0])(
+    'translates both selected lines from mouse-down through release at y = %i',
+    async (releaseY) => {
+      const linesAt = (y: number) => [
+        createSketchApiObject({ id: 0 }),
+        createPointApiObject({ id: 1, x: 0, y, owner: 3 }),
+        createPointApiObject({ id: 2, x: 40, y, owner: 3 }),
+        createLineApiObject({ id: 3, start: 1, end: 2 }),
+        createPointApiObject({ id: 4, x: 40, y, owner: 6 }),
+        createPointApiObject({ id: 5, x: 40, y: y + 30, owner: 6 }),
+        createLineApiObject({ id: 6, start: 4, end: 5 }),
+      ]
+      const move = setUpMoveToolCallbacks({
+        apiObjects: linesAt(0),
+        selectedIds: [3, 6],
+      })
+      const edit = move.rustContext.editSegments
+      const preview = move.rustContext.previewSketchDrag
+      const dragAt = (y: number) => ({
+        intersectionPoint: {
+          twoD: new Vector2(20, y),
+          threeD: new Vector3(20, y, 0),
+        },
+        mouseEvent: createTestMouseEvent(),
+        intersects: [],
+      })
+      const expectedLines = (y: number) => {
+        const point = (x: number, y: number) => ({
+          x: { value: x },
+          y: { value: y },
+        })
+        return [
+          { id: 3, ctor: { start: point(0, y), end: point(40, y) } },
+          { id: 6, ctor: { start: point(40, y), end: point(40, y + 30) } },
+        ]
+      }
+
+      move.setPlaneIntersectPoint(new Vector2(20, 0))
+      expect(move.onMouseDownSelection()).toBe(true)
+      // SceneInfra dispatches drag start and the first move at the same position.
+      const firstMove = dragAt(12)
+      move.onDragStart(firstMove)
+      preview.mockResolvedValueOnce({
+        kclSource: { text: 'preview' },
+        sceneGraphDelta: createSceneGraphDelta(linesAt(12)),
+      })
+      await move.onDrag(firstMove)
+      expect(preview.mock.lastCall?.[1]).toMatchObject(expectedLines(12))
+      expect(edit).not.toHaveBeenCalled()
+
+      const release = dragAt(releaseY)
+      edit.mockResolvedValue({
+        kclSource: { text: 'moved' },
+        sceneGraphDelta: createSceneGraphDelta(linesAt(releaseY)),
+        checkpointId: 123,
+      })
+      if (releaseY !== 12) {
+        preview.mockResolvedValueOnce({
+          kclSource: { text: 'preview' },
+          sceneGraphDelta: createSceneGraphDelta(linesAt(releaseY)),
+        })
+        await move.onDrag(release)
+        expect(preview.mock.lastCall?.[1]).toMatchObject(
+          expectedLines(releaseY)
+        )
+      }
+      await move.onDragEnd(release)
+      expect(edit.mock.lastCall?.[4]).toBe(true)
+      expect(edit.mock.lastCall?.[2]).toMatchObject(expectedLines(releaseY))
+    }
+  )
+
   it('drags the point when an overlapping constraint badge wins hover', async () => {
     const badge = new Group()
     badge.userData.hitObjects = [
@@ -4785,10 +5070,11 @@ describe('setUpOnDragAndSelectionClickCallbacks mouse-down target', () => {
       },
     })
 
-    expect(move.rustContext.editSegments).toHaveBeenCalledTimes(1)
-    expect(move.rustContext.editSegments.mock.lastCall?.[2]).toMatchObject([
-      { id: 2, ctor: { type: 'Point' } },
-    ])
+    expect(move.rustContext.previewSketchDrag).toHaveBeenCalledTimes(1)
+    expect(move.rustContext.previewSketchDrag.mock.lastCall?.[1]).toMatchObject(
+      [{ id: 2, ctor: { type: 'Point' } }]
+    )
+    expect(move.rustContext.editSegments).not.toHaveBeenCalled()
   })
 
   it.each([null, 4])(
@@ -4819,9 +5105,11 @@ describe('setUpOnDragAndSelectionClickCallbacks mouse-down target', () => {
           objects[4],
         ]),
       }
-      rustContext.editSegments
-        .mockResolvedValueOnce({ ...edited, checkpointId: null })
-        .mockResolvedValueOnce({ ...edited, checkpointId: 123 })
+      rustContext.previewSketchDrag.mockResolvedValueOnce(edited)
+      rustContext.editSegments.mockResolvedValueOnce({
+        ...edited,
+        checkpointId: 123,
+      })
 
       // SceneInfra updates the current pointer before mouse-down, even when
       // asynchronous move processing has not published a new hover target.
@@ -4853,7 +5141,8 @@ describe('setUpOnDragAndSelectionClickCallbacks mouse-down target', () => {
         intersects: [],
       })
 
-      expect(rustContext.editSegments).toHaveBeenCalledTimes(2)
+      expect(rustContext.previewSketchDrag).toHaveBeenCalledOnce()
+      expect(rustContext.editSegments).toHaveBeenCalledOnce()
       expect(rustContext.editSegments.mock.lastCall?.[2]).toEqual([
         {
           id: 3,
@@ -4961,21 +5250,17 @@ describe('setUpOnDragAndSelectionClickCallbacks constraint label dragging', () =
         intersects: [],
       })
 
-      expect(
-        rustContext.editDistanceConstraintLabelPosition
-      ).toHaveBeenCalledWith(
-        0,
+      expect(rustContext.previewConstraintLabelDrag).toHaveBeenCalledWith(
         0,
         constraint.id,
         {
           x: { value: 1, units: 'Mm' },
           y: { value: 31, units: 'Mm' },
-        },
-        expect.any(Object),
-        false,
-        undefined,
-        false
+        }
       )
+      expect(
+        rustContext.editDistanceConstraintLabelPosition
+      ).not.toHaveBeenCalled()
 
       expect(send).not.toHaveBeenCalledWith({
         type: 'update hovered id',

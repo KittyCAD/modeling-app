@@ -1,5 +1,5 @@
 import type { ProjectAddress } from '@src/lib/projectSession/address'
-import { projectRoute } from '@src/lib/routePaths'
+import { projectRoute } from '@src/lib/navigation/paths'
 import {
   installPausedClock,
   navigateToAppRoute,
@@ -384,9 +384,7 @@ test(
       release.resolve(undefined)
       await page.clock.resume()
       await expect(
-        page
-          .getByRole('status')
-          .filter({ hasText: 'Failed to execute command: Duplicate project' })
+        page.getByRole('status').filter({ hasText: 'Destination unavailable' })
       ).toBeVisible()
       expect(storage.remote.projects).toHaveLength(0)
       expect(await storage.readSource('main.kcl')).toBe(editedCode)

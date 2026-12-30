@@ -1,7 +1,7 @@
 // We do use all the classes in this file currently, but we
 // index into them with styles[position], which CSS Modules doesn't pick up.
 
-import { forwardRef, useEffect, useRef } from 'react'
+import { createContext, forwardRef, useContext, useEffect, useRef } from 'react'
 import styles from './Tooltip.module.css'
 
 export const RICH_TOOLTIP_SURFACE_CLASS_NAME =
@@ -104,18 +104,25 @@ function positionTooltipFromTrigger(
   })
 }
 
+export const TooltipBelowContext = createContext(false)
+
 export default function Tooltip({
   children,
-  position = 'top',
+  position: preferred = 'top',
   wrapperClassName: className,
   contentClassName,
   wrapperStyle = {},
   hoverOnly = false,
   hoverDelayMs = 0,
-  keepInViewport = false,
+  keepInViewport: clamp,
   inert = true,
   ...rest
 }: TooltipProps) {
+  const below = useContext(TooltipBelowContext)
+  const position = below
+    ? (preferred.replace(/^top/, 'bottom') as TooltipPosition)
+    : preferred
+  const keepInViewport = clamp ?? below
   const tooltip = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (tooltip.current === null) {

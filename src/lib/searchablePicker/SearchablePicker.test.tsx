@@ -93,6 +93,32 @@ it('reselects only the typed search from the trigger and clears the filter on Es
   expect(select).not.toHaveBeenCalled()
 })
 
+it.each([
+  ['Café', '  CAFE\u0301  '],
+  ['Cafe\u0301', 'CAFÉ'],
+])('selects an equivalent spelling of %s', async (label, query) => {
+  const user = userEvent.setup()
+  const select = vi.fn()
+  render(
+    <SearchablePicker
+      label="Project"
+      buttonLabel="Choose project"
+      placement="inline"
+      value="plain"
+      options={[
+        { id: 'plain', label: 'Cafe' },
+        { id: 'accented', label },
+      ]}
+      onChange={select}
+    />
+  )
+  await user.click(screen.getByRole('combobox'))
+  await user.paste(query)
+  expect(screen.queryByRole('option', { name: 'Cafe' })).toBeNull()
+  await user.click(screen.getByRole('option', { name: label }))
+  expect(select).toHaveBeenCalledWith('accented')
+})
+
 it('distinguishes same-name Areas by scope in the menu only', async () => {
   const user = userEvent.setup()
   const select = vi.fn()
