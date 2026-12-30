@@ -501,8 +501,9 @@ describe('commandBarMachine', () => {
       const validation = () => {
         throw error
       }
+      const submit = vi.fn()
       const command = {
-        ...createDialogCommand('Valve'),
+        ...createDialogCommand('Valve', submit),
         args: { diameter: { inputType: 'string', required: true, validation } },
       } satisfies Command
       const actor = startActor([command])
@@ -522,7 +523,7 @@ describe('commandBarMachine', () => {
         expect(actor.getSnapshot().context.reviewValidationError).toBe(
           error.message
         )
-        expect(command.onSubmit).not.toHaveBeenCalled()
+        expect(submit).not.toHaveBeenCalled()
       } finally {
         actor.stop()
       }
