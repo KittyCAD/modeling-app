@@ -430,7 +430,7 @@ export function MeasurementToolView({ host }: { host: SceneToolsHost }) {
   useSignals()
   const measurementToolService = host.measurement
   const [distanceModePreference, setDistanceModePreference] = useState<{
-    selectionKey: string
+    entities: MeasurementEntity[]
     mode: DistanceMode
   } | null>(null)
   const [status, setStatus] = useState<MeasurementStatus>('idle')
@@ -469,7 +469,7 @@ export function MeasurementToolView({ host }: { host: SceneToolsHost }) {
   )
   const serviceDistanceMode = measurementToolService.lastDistanceMode.value
   const distanceMode =
-    distanceModePreference?.selectionKey === selectedEntityIdsKey
+    distanceModePreference?.entities === selectedEntities
       ? distanceModePreference.mode
       : getDefaultDistanceModeForTarget(measurementTarget, serviceDistanceMode)
   const measurementTargetKey =
@@ -589,7 +589,7 @@ export function MeasurementToolView({ host }: { host: SceneToolsHost }) {
                 onClick={() => {
                   measurementToolService.setDistanceMode(mode.value)
                   setDistanceModePreference({
-                    selectionKey: selectedEntityIdsKey,
+                    entities: selectedEntities,
                     mode: mode.value,
                   })
                 }}

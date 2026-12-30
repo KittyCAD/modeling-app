@@ -140,6 +140,23 @@ describe('Face API measurement wiring', () => {
     ])
   })
 
+  it('returns to X distance after clearing and reselecting the same edges', async () => {
+    setup(2)
+    const { rerender } = render(<MeasurementTool />)
+    await screen.findByText('X distance')
+    fireEvent.click(screen.getByRole('button', { name: '3D' }))
+    await screen.findByText(/3D distance .*not supported/)
+
+    setup(0)
+    rerender(<MeasurementTool />)
+    await screen.findByText('No selection.')
+
+    setup(2)
+    rerender(<MeasurementTool />)
+    expect(await screen.findByText('X distance')).toBeVisible()
+    expect(screen.getByText('5')).toBeVisible()
+  })
+
   it('shows a resolution failure without measuring the remaining edge', async () => {
     const commands = setup(2, true)
     render(<MeasurementTool />)
