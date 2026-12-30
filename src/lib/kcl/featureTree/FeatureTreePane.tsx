@@ -715,10 +715,8 @@ async function prepareFeatureTreeEditCommand({
 
   const selectedGraph = kclManager.artifactGraph
   await selectOperation()
-  if (!isCurrent(selectedGraph)) {
-    toast.error(staleEditMessage)
-    return
-  }
+  if (!isCurrent(selectedGraph))
+    return Promise.reject(new Error(staleEditMessage))
 
   let operationToEdit: Operation | undefined = operation
   if (
@@ -738,17 +736,12 @@ async function prepareFeatureTreeEditCommand({
     return
   }
 
-  const artifactForEdit:
-    | NonNullable<ReturnType<typeof getArtifactFromRange>>
-    | undefined =
+  const { ast, artifactGraph, code } = kclManager
+  const artifactForEdit =
     operationToEdit === operation
       ? (artifact ?? undefined)
-      : getFeatureTreeArtifactForEditOperation(
-          operationToEdit,
-          systemDeps.kclManager.artifactGraph
-        )
+      : getFeatureTreeArtifactForEditOperation(operationToEdit, artifactGraph)
 
-  const { ast, artifactGraph, code } = kclManager
   return prepareEditCommand({
     ast,
     artifactGraph,
