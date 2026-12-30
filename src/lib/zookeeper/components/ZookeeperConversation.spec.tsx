@@ -22,6 +22,7 @@ import { createZookeeperSessionController } from '@src/lib/zookeeper/registry/co
 import { ZookeeperConversationPane } from '@src/lib/zookeeper/components/ZookeeperConversationPane'
 import { TestNavigation } from '@src/test-setup/navigation'
 import { createSettings } from '@src/lib/settings/initialSettings'
+import { ReduceMotionContext } from '@src/lib/settings/ReduceMotionContext'
 import type { BillingRegistryService } from '@src/lib/billing/registry/contract'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
 import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
@@ -748,6 +749,8 @@ describe('ZookeeperConversation', () => {
     { home: false, stage: 'remount after ID' },
     { home: true, stage: 'failed attachment' },
     { home: false, stage: 'failed attachment' },
+    { home: true, stage: 'steer during encoding' },
+    { home: false, stage: 'steer during encoding' },
     { home: true, stage: 'remove queued' },
     { home: false, stage: 'remove queued' },
   ])(
@@ -816,12 +819,16 @@ describe('ZookeeperConversation', () => {
         const mount = () =>
           render(
             <TestNavigation>
-              <ZookeeperConversationPane
-                controller={controller}
-                composer={{ autoFocus: false, home }}
-                selectionRanges={null}
-                zookeeperMode={createSettings().app.zookeeperMode}
-              />
+              <ReduceMotionContext.Provider
+                value={stage === 'steer during encoding'}
+              >
+                <ZookeeperConversationPane
+                  controller={controller}
+                  composer={{ autoFocus: false, home }}
+                  selectionRanges={null}
+                  zookeeperMode={createSettings().app.zookeeperMode}
+                />
+              </ReduceMotionContext.Provider>
             </TestNavigation>
           )
         const typeFollowUp = async () => {
@@ -857,6 +864,22 @@ describe('ZookeeperConversation', () => {
         const retrying = stage === 'retry'
         let socket = await connect()
         await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
+        if (stage === 'steer during encoding') {
+          await typeFollowUp()
+          fireEvent.click(screen.getByRole('button', { name: 'Queue' }))
+          const steer = () =>
+            screen.getByRole('button', {
+              name: 'Send queued message 1 now',
+            })
+          await waitFor(() => expect(steer()).toBeDisabled())
+          await act(async () => first.resolve(new ArrayBuffer(4)))
+          await vi.waitUntil(
+            () => controller.actor.getSnapshot().context.awaitingResponse
+          )
+          await waitFor(() => expect(steer()).toBeEnabled())
+          expect(controller.queue.peek()[0].text).toBe('Adjust the part')
+          return
+        }
         if (stage === 'failed attachment') {
           vi.spyOn(console, 'error').mockImplementation(() => {})
           first.reject(new Error('Cannot read attachment'))

@@ -108,19 +108,20 @@ export const ZookeeperConversationPane = (props: {
   const isAwaitingConnection = useSelector(actor, (snapshot) => {
     return snapshot.matches(S.Await)
   })
-  const isPromptRunning = useSelector(actor, (snapshot) => {
-    // The prompt has already left the queue while its files are encoding.
-    // Keep Cancel available until the request reaches the socket.
-    return (
-      snapshot.context.awaitingResponse ||
-      snapshot.matches({
-        [ZookeeperManagerStates.Ready]: {
-          [ZookeeperManagerStates.Request]:
-            ZookeeperManagerTransitions.MessageSend,
-        },
-      })
-    )
-  })
+  const awaitingResponse = useSelector(
+    actor,
+    (snapshot) => snapshot.context.awaitingResponse
+  )
+  const encoding = useSelector(actor, (snapshot) =>
+    snapshot.matches({
+      [ZookeeperManagerStates.Ready]: {
+        [ZookeeperManagerStates.Request]:
+          ZookeeperManagerTransitions.MessageSend,
+      },
+    })
+  )
+  // An unsent request can be canceled, but there's no reply to interrupt yet.
+  const isPromptRunning = awaitingResponse || encoding
   const isSendingMigration = useSelector(
     actor,
     (snapshot) => snapshot.context.isSendingMigration
@@ -368,6 +369,7 @@ export const ZookeeperConversationPane = (props: {
         needsReconnect={needsReconnect}
         hasPromptCompleted={hasPromptCompleted}
         isProcessing={isPromptRunning || !!controller.savingResults?.value}
+        isEncodingPrompt={encoding}
         interruptedTurnAwaitingResume={interruptedTurnAwaitingResume}
         isResumingInterruptedTurn={isResumingInterruptedTurn}
         onResumeInterruptedTurn={() => controller.resumeInterruptedTurn()}
