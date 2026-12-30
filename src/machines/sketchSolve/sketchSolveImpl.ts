@@ -1,3 +1,5 @@
+import { sketchWorkflow } from '@src/lib/kcl/machine/sketchWorkflow'
+import type { SketchCatalog, SketchInput } from '@src/lib/kcl/sketch/workflow'
 import type {
   ApiObject,
   Expr,
@@ -71,7 +73,6 @@ import {
   toastSketchSolveExecOutcomeErrors,
 } from '@src/machines/sketchSolve/sketchSolveErrors'
 import { machine as centerArcTool } from '@src/machines/sketchSolve/tools/centerArcToolDiagram'
-import { machine as circleTool } from '@src/machines/sketchSolve/tools/circleToolDiagram'
 import { constraintToolMachines } from '@src/machines/sketchSolve/tools/constraintToolMachine'
 import { machine as dimensionTool } from '@src/machines/sketchSolve/tools/dimensionTool'
 import { machine as lineTool } from '@src/machines/sketchSolve/tools/lineToolDiagram'
@@ -83,6 +84,7 @@ import { machine as threePointArcTool } from '@src/machines/sketchSolve/tools/th
 import { machine as trimTool } from '@src/machines/sketchSolve/tools/trimToolDiagram'
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer'
 import {
+  fromCallback,
   type ActionArgs,
   type ActorRefFrom,
   type AnyActorRef,
@@ -215,6 +217,48 @@ export type UpdateSketchOutcomeEvent = {
   }
 }
 
+// Temporary XState adapter. The existing machine expects every tool to be
+// a child actor. Once the last tool moves, the controller calls sketchWorkflow
+// directly and takes over selection reads, draft cleanup and event delivery.
+const workflowActor = fromCallback<SketchInput, ToolInput>(
+  ({ input, receive, sendBack }) => {
+    const { parent } = input
+    if (!parent) {
+      toastSketchSolveError(new Error('A sketch workflow needs a parent'))
+      sendBack({ type: CHILD_TOOL_DONE_EVENT })
+      return
+    }
+    const current = () => parent.getSnapshot().context
+    const session = sketchWorkflow(
+      {
+        input,
+        snapping: parent,
+        publish: (event) => sendToActorIfActive(parent, event),
+        read: () => {
+          const context = current()
+          return {
+            selectedIds: context.selectedIds,
+            objects:
+              context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects ??
+              [],
+            sketchId: context.sketchId,
+          }
+        },
+        deleteDraft: () => {
+          const context = current()
+          parent.send({ type: 'clear draft entities' })
+          return deleteDraftEntities({ self: parent, context })
+        },
+      },
+      () => sendBack({ type: CHILD_TOOL_DONE_EVENT })
+    )
+    receive((event) => session?.send(event))
+    return () => {
+      void session?.dispose()
+    }
+  }
+)
+
 export const equipTools = Object.freeze({
   trimTool,
   // both use the same tool, opened with a different flag
@@ -226,7 +270,8 @@ export const equipTools = Object.freeze({
   lineTool,
   splineTool,
   centerArcTool,
-  circleTool,
+  // Temporary while the machine dispatches tools. The catalog owns Circle.
+  circleTool: workflowActor,
   tangentialArcTool,
   threePointArcTool,
   ...constraintToolMachines,
@@ -235,6 +280,7 @@ export const equipTools = Object.freeze({
 type ToolActorRef = ActorRefFrom<(typeof equipTools)[EquipTool]>
 
 export type SketchSolveContext = {
+  sketchTools?: SketchCatalog
   sketchSolveToolName: EquipTool | null
   childTool?: ToolActorRef
   pendingToolName?: EquipTool
@@ -1467,7 +1513,7 @@ export function clearDraftEntities(): Partial<SketchSolveContext> {
 export async function deleteDraftEntities({
   context,
   self,
-}: SolveActionArgs): Promise<void> {
+}: Pick<SolveActionArgs, 'context' | 'self'>): Promise<void> {
   if (!context.draftEntities) {
     // No draft entities to delete, the always guard will handle the transition
     return
@@ -1571,7 +1617,7 @@ export function isSketchBlockSelected(
 }
 
 export function spawnTool(
-  { event, context }: SolveAssignArgs,
+  { self, event, context }: SolveAssignArgs,
   spawn: SpawnToolActor
 ): Partial<SketchSolveContext> {
   // Determine which tool to spawn based on event type
@@ -1592,8 +1638,10 @@ export function spawnTool(
   // It's not an type assertion. TS still checks that _spawn is assignable to SpawnToolActor.
   const childTool = spawn(nameOfToolToSpawn, {
     id: CHILD_TOOL_ID,
-    // id: 'child tool',
     input: {
+      parent: self,
+      toolId: nameOfToolToSpawn,
+      sketchTools: context.sketchTools,
       sceneInfra: context.sceneInfra,
       rustContext: context.rustContext,
       kclManager: context.kclManager,
@@ -1634,6 +1682,11 @@ export const tearDownSketchSolve = fromPromise(
 )
 
 export type ToolInput = {
+  // Only the temporary workflowActor needs the parent reference.
+  parent?: SolveActionArgs['self']
+  // The controller keeps the catalog and requires a tool ID once all tools use it.
+  toolId?: EquipTool
+  sketchTools?: SketchCatalog
   sceneInfra: SceneInfra
   rustContext: RustContext
   kclManager: KclManager
