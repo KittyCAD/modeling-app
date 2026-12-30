@@ -102,10 +102,7 @@ impl ExecState {
                 ),
                 vec![range],
             ))),
-            EngineRestriction::Block(message) => Err(KclError::new_invalid_expression(KclErrorDetails::new(
-                message.to_owned(),
-                vec![range],
-            ))),
+            EngineRestriction::Block(language) => Err(language.engine_error(range)),
         }
     }
 

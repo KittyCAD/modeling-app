@@ -544,6 +544,7 @@ export interface ZookeeperManagerContext {
   lastMessageId?: number
   cloudProjectSave?: boolean
   lastMessageType?: TypeVariant<MlCopilotServerMessage>
+  canRetryResume?: boolean
   fileFocusedOnInEditor?: FileEntry
   projectNameCurrentlyOpened?: string
   awaitingResponse: boolean
@@ -1300,10 +1301,18 @@ export const zookeeperManagerMachine = setup({
         return context
       }
 
+      // Only live results count. Replay can contain successes from earlier attempts.
+      const activity = parseZookeeperActivity(event.response)
       return {
         conversation,
         lastMessageId,
         lastMessageType,
+        canRetryResume:
+          context.canRetryResume ||
+          (context.awaitingResponse &&
+            activity?.kind === 'tool' &&
+            activity.status === 'completed' &&
+            activity.ok === true),
         migrationOriginals,
         awaitingResponse: responseComplete ? false : context.awaitingResponse,
         attachmentsLoadedForCurrentPrompt: responseComplete
@@ -1386,6 +1395,10 @@ export const zookeeperManagerMachine = setup({
       }
       return {
         abruptlyClosed: true,
+        canRetryResume:
+          context.canRetryResume &&
+          event.type !== ZookeeperManagerTransitions.ResumeSuperseded &&
+          closeReason !== ZOOKEEPER_PROJECT_TOO_LARGE_CLOSE_REASON,
         replayNextCursor: undefined,
         replayPageRequestId: undefined,
         replayPageError: undefined,
@@ -2832,6 +2845,7 @@ export const zookeeperManagerMachine = setup({
           target: ZookeeperManagerStates.Ready,
           actions: [
             assign({
+              canRetryResume: false,
               awaitingResponse({ event }) {
                 return event.output.awaitingResponse ?? false
               },

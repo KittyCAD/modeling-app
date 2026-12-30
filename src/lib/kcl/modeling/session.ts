@@ -86,6 +86,7 @@ export function createKclSession<
   let retired: Promise<void> | undefined
   let connectionPolicy: SceneConnectionPolicy | undefined
   let parked = false
+  let handoffPending = false
   let stopSettings: (() => void) | undefined
   // Renderer swaps preserve the full camera. Recovery continues to honor a
   // projection preference changed while the connection was unavailable.
@@ -268,6 +269,14 @@ export function createKclSession<
     started = false
     state.value = { type: parked ? 'preparing' : 'connecting' }
   }
+  const finishHandoff = () => {
+    if (!handoffPending || disposed) return
+    handoffPending = false
+    rememberCamera('snapshot')
+    parked = true
+    resetAttempt('handoff')
+    retryCount = 0
+  }
   // A renderer change needs a new connection even when the old one is healthy.
   // Keep the session and camera, and settle calls waiting on the retired attempt.
   const replaceScene = (
@@ -275,6 +284,7 @@ export function createKclSession<
     replayRetainedModel = true
   ) => {
     if (disposed) return
+    finishHandoff()
     cancelRetry()
     rememberCamera(projection)
     resetAttempt('drop')
@@ -365,6 +375,15 @@ export function createKclSession<
     resource,
     element,
     isParked: () => parked,
+    // Closing a tool dialog can leave focus on the body. Give shortcuts back
+    // to this viewport unless the user has already focused something else.
+    restoreViewportFocus() {
+      const doc = element.ownerDocument
+      if (element.isConnected && doc.activeElement === doc.body)
+        element
+          .closest<HTMLElement>('[data-modeling-viewport]')
+          ?.focus({ preventScroll: true })
+    },
     /** Replace renderer-bound resources while retaining this view's camera and executor input. */
     replaceScene: () => {
       retryCount = 0
@@ -381,6 +400,8 @@ export function createKclSession<
     },
     /** Attach the viewport and its listeners, optionally lending its transport back on detach. */
     attach: (container: HTMLElement, policy?: SceneConnectionPolicy) => {
+      if (policy !== connectionPolicy) finishHandoff()
+      handoffPending = false
       connectionPolicy = policy
       container.appendChild(element)
       const active = resource.peek()
@@ -462,10 +483,10 @@ export function createKclSession<
         if (element.parentElement !== container) return
         element.remove()
         if (!policy || disposed || !started) return
-        rememberCamera('snapshot')
-        parked = true
-        resetAttempt('handoff')
-        retryCount = 0
+        // React can reattach this session under the same policy in one commit.
+        // Keep the native scene in that case instead of clearing and replaying it.
+        handoffPending = true
+        queueMicrotask(finishHandoff)
       }
       detachments.add(detach)
       return detach

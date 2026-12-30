@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import * as settingsUtils from '@src/lib/settings/settingsUtils'
 import settingsExtension from '@src/lib/settings/registry'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
@@ -229,7 +230,7 @@ it('offers Arrange immediately after returning Home, before any Area reads the s
       .find((command) => command.id === 'workspaces.arrange')
   const command = arrange()
   if (!command) throw new Error('No Arrange command on Home')
-  await command.onSubmit({})
+  await runCommand(command, {})
   expect(
     registry
       .required(workspaceTabsService)
