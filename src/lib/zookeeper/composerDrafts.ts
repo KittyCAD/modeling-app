@@ -99,17 +99,30 @@ export function createComposerDrafts(userId?: string) {
     return draft
   }
 
-  function moveFirstPrompt(from: string | undefined, to: string | undefined) {
+  function moveDraft(from: string, to: string) {
     if (!store.active || from === to) return
-    const source = get(firstPromptKey(from))
+    const source = get(from)
     if (!source.text().trim() && !source.attachments().length) return
-    const destination = get(firstPromptKey(to))
+    const destination = get(to)
     batch(() => {
-      destination.setText(source.text())
+      destination.setText(source.text(), source.cursor())
       destination.setAttachments(source.attachments())
       source.setText('')
       source.setAttachments([])
     })
+  }
+
+  function moveFirstPrompt(from: string | undefined, to: string | undefined) {
+    moveDraft(firstPromptKey(from), firstPromptKey(to))
+  }
+
+  function restoreFollowUp(projectPath: string, conversationId: string) {
+    const first = get(firstPromptKey(projectPath))
+    if (first.text() || first.attachments().length) return
+    moveDraft(
+      conversationKey(projectPath, conversationId),
+      firstPromptKey(projectPath)
+    )
   }
 
   function restoreHomePrompt({ projectPath, text, attachments }: HomePrompt) {
@@ -136,7 +149,13 @@ export function createComposerDrafts(userId?: string) {
   }
 
   return {
-    drafts: { get, firstPrompts, moveFirstPrompt, restoreHomePrompt },
+    drafts: {
+      get,
+      firstPrompts,
+      moveFirstPrompt,
+      restoreHomePrompt,
+      restoreFollowUp,
+    },
     dispose(stopDictation: (owner: object) => void) {
       store.active = false
       for (const draft of drafts.values()) stopDictation(draft)

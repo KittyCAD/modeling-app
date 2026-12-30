@@ -7,6 +7,8 @@ import { useLaunchRequest } from '@src/lib/navigation/routeInputs'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { reportRejection } from '@src/lib/trap'
 import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
+import { useApp } from '@src/lib/boot'
+import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
 import {
   ZookeeperConversation,
   type ZookeeperConversationProps,
@@ -67,6 +69,18 @@ export const ZookeeperConversationPane = (props: {
   // The selected chat owns typed text even before its socket finishes setup.
   const draftConversationId =
     controller.currentConversationId.value ?? conversationId
+  const drafts = useApp().registry.optional(composerDraftService)?.current.value
+  // Canceling the first send returns to the project draft. Carry anything
+  // typed while the attachment was encoding back to that composer too.
+  const restoreFollowUp = () => {
+    if (
+      props.composer &&
+      draftConversationId &&
+      !conversation?.exchanges.length &&
+      !hasStartedConversation(controller)
+    )
+      drafts?.restoreFollowUp(controller.projectPath, draftConversationId)
+  }
   useEffect(() => {
     setRestoreRequestId(undefined)
   }, [controller, conversationId])
@@ -316,7 +330,10 @@ export const ZookeeperConversationPane = (props: {
               ? 'Reconnecting...'
               : undefined
         }
-        onCancel={() => controller.cancel()}
+        onCancel={() => {
+          controller.cancel()
+          restoreFollowUp()
+        }}
         onRestoreMigration={
           restorableOriginal
             ? () => setRestoreRequestId(restorableOriginal.requestId)
@@ -341,7 +358,10 @@ export const ZookeeperConversationPane = (props: {
         isResumingInterruptedTurn={isResumingInterruptedTurn}
         onResumeInterruptedTurn={() => controller.resumeInterruptedTurn()}
         queue={[...queue]}
-        onRemoveFromQueue={(id) => controller.removeQueued(id)}
+        onRemoveFromQueue={(id) => {
+          controller.removeQueued(id)
+          restoreFollowUp()
+        }}
         onSteer={(id) => controller.steer(id)}
         defaultPrompt={defaultPrompt}
         initialMlCopilotMode={initialMlCopilotMode}
