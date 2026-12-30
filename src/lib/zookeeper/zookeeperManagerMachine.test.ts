@@ -3921,13 +3921,17 @@ describe('mirrored conversation messages', () => {
   it.each(['json', 'msgpack'] as const)(
     'buffers reflected user messages, reasoning, and activity during %s setup',
     async (format) => {
-      const { actor, receive, finishSetup } = await connect(format)
+      const { actor, receive } = await connect(format)
       receive(user('Make it brown'))
       receive(reasoning)
       receive(activity)
       receive({ delta: { delta: 'Finished.' } })
       receive(final)
-      await finishSetup()
+      receive({ conversation_id: { conversation_id: 'conversation-id' } })
+      await waitFor(actor, (state) =>
+        state.matches(ZookeeperManagerStates.Ready)
+      )
+      expect(actor.getSnapshot().context.awaitingResponse).toBe(false)
       expect(actor.getSnapshot().context.conversation?.exchanges).toMatchObject(
         [
           {

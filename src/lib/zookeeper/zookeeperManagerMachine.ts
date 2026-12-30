@@ -1050,6 +1050,19 @@ type XSInput<T> = {
   signal: AbortSignal
 }
 
+type LiveMessage = Extract<
+  ZookeeperManagerEvents,
+  {
+    type:
+      | ZookeeperManagerTransitions.UserReceive
+      | ZookeeperManagerTransitions.ResponseReceive
+  }
+>
+
+type ZookeeperConnectionSetupResult = Partial<ZookeeperManagerContext> & {
+  liveMessages?: LiveMessage[]
+}
+
 const fetchAttachmentTransition = {
   guard: 'canFetchAttachment',
   actions: ['markAttachmentLoading', 'sendAttachmentFetch'],
@@ -1646,7 +1659,7 @@ export const zookeeperManagerMachine = setup({
   actors: {
     [ZookeeperManagerStates.Setup]: fromPromise(async function (
       args: XSInput<ZookeeperManagerStates.Setup>
-    ): Promise<Partial<ZookeeperManagerContext>> {
+    ): Promise<ZookeeperConnectionSetupResult> {
       assertEvent(args.input.event, ZookeeperManagerStates.Setup)
 
       // On future reenters of this actor it will not have args.input.event
@@ -1685,14 +1698,15 @@ export const zookeeperManagerMachine = setup({
         readyState: getWebSocketReadyStateLabel(ws.readyState),
       })
 
-      let maybeReplayedExchanges: Exchange[] = []
+      const maybeReplayedExchanges: Exchange[] = []
+      const liveMessages: LiveMessage[] = []
       let replayNextCursor: string | undefined
       let replayAttachmentIds: Record<string, string> = {}
       const reasoningModes =
         args.input.context.reasoningModes ?? createReasoningModes()
       let setupResolved = false
 
-      return await new Promise<Partial<ZookeeperManagerContext>>(
+      return await new Promise<ZookeeperConnectionSetupResult>(
         (onFulfilled, onRejected) => {
           let devCalledClose = false
           let attemptCanceled = false
@@ -1854,10 +1868,10 @@ export const zookeeperManagerMachine = setup({
               )
                 return
               if (!setupResolved) {
-                maybeReplayedExchanges = appendReceivedUser(
-                  maybeReplayedExchanges,
-                  response
-                )
+                liveMessages.push({
+                  type: ZookeeperManagerTransitions.UserReceive,
+                  request: response,
+                })
               } else {
                 theRefParentSend({
                   type: ZookeeperManagerTransitions.UserReceive,
@@ -2068,6 +2082,13 @@ export const zookeeperManagerMachine = setup({
               !('conversation_id' in response) &&
               !('replay' in response)
             ) {
+              if (liveMessages.length) {
+                liveMessages.push({
+                  type: ZookeeperManagerTransitions.ResponseReceive,
+                  response,
+                })
+                return
+              }
               let exchange = maybeReplayedExchanges.at(-1)
               if (!exchange) {
                 exchange = { responses: [], deltasAggregated: '' }
@@ -2108,6 +2129,7 @@ export const zookeeperManagerMachine = setup({
               setupResolved = true
               args.signal.removeEventListener('abort', cancelSetupAttempt)
               onFulfilled({
+                liveMessages,
                 abruptlyClosed: false,
                 lastMessageId: undefined,
                 lastMessageType: undefined,
@@ -2286,15 +2308,15 @@ export const zookeeperManagerMachine = setup({
       }
 
       let wireRequest: MlCopilotClientMessageWithDiscoveredMode = request
+      const cancelled = () =>
+        args.signal.aborted ||
+        accountId !== context.clientCommands?.accountId?.peek()
+      if (cancelled()) return Promise.reject(new Error('Prompt cancelled'))
       if (
         !event.migration &&
         context.clientCommands?.prepareTurn &&
         request.correlation_id
       ) {
-        const cancelled = () =>
-          args.signal.aborted ||
-          accountId !== context.clientCommands?.accountId?.peek()
-        if (cancelled()) return Promise.reject(new Error('Prompt cancelled'))
         const settings = await context.clientCommands.prepareTurn(
           request.correlation_id,
           context.conversationId ?? '',
@@ -2817,14 +2839,15 @@ export const zookeeperManagerMachine = setup({
         src: ZookeeperManagerStates.Setup,
         onDone: {
           target: ZookeeperManagerStates.WaitForContinueCheck,
-          actions: [
-            assign(({ event, context }) => ({
-              ...event.output,
-              migrationOriginals: event.output.conversationId
-                ? readMigrationOriginals(event.output.conversationId)
+          actions: enqueueActions(({ event, context, enqueue }) => {
+            const { liveMessages, ...output } = event.output
+            enqueue.assign({
+              ...output,
+              migrationOriginals: output.conversationId
+                ? readMigrationOriginals(output.conversationId)
                 : undefined,
-              defaultMode: event.output.defaultMode ?? context.defaultMode,
-              modeOptions: event.output.modeOptions ?? context.modeOptions,
+              defaultMode: output.defaultMode ?? context.defaultMode,
+              modeOptions: output.modeOptions ?? context.modeOptions,
               setupFailed: false,
               setupAttempt: 0,
               setupFailureReason: undefined,
@@ -2832,9 +2855,12 @@ export const zookeeperManagerMachine = setup({
               awaitingResponse: false,
               attachmentsLoadedForCurrentPrompt: true,
               pendingBackendShutdown: false,
-            })),
-            'clearCacheSetup',
-          ],
+            })
+            enqueue('clearCacheSetup')
+            // Handle accepted prompts after replay, before subscribers can
+            // mistake a live reply for an interruption and release its project.
+            for (const message of liveMessages ?? []) enqueue.raise(message)
+          }),
         },
         onError: [
           {
@@ -3040,6 +3066,12 @@ export const zookeeperManagerMachine = setup({
               type: 'final',
             },
             [ZookeeperManagerTransitions.MessageSend]: {
+              on: {
+                [ZookeeperManagerTransitions.Cancel]: {
+                  target: S.Await,
+                  actions: 'endClientTurn',
+                },
+              },
               entry: assign({
                 isSendingMigration: ({ event }) => {
                   assertEvent(event, ZookeeperManagerTransitions.MessageSend)

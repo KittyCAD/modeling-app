@@ -2614,6 +2614,105 @@ conversation_ids = ["${id}"]
     )
   })
 
+  it.for(['before setup', 'during paging'])(
+    'explains how to retry drawer Resume %s without sending for an unknown prompt',
+    async (timing) => {
+      const notice = vi.spyOn(toast, 'error').mockReturnValue('notice')
+      const conversationId = 'bracket'
+      const { controller, actor } = createHarness({
+        actorContext: { conversationId },
+      })
+      const resume = () =>
+        controller.runConversationAction(conversationId, { type: 'resume' })
+      if (timing === 'before setup') resume()
+      actor.emit('wait-for-continue-check', {
+        conversationId,
+        conversation: { exchanges: [{ responses: [], deltasAggregated: '' }] },
+        replayNextCursor: 'older',
+        replayPageRequestId: 'loading',
+      })
+      if (timing === 'during paging') resume()
+      expect(notice).toHaveBeenCalledWith(
+        expect.stringContaining('Resume'),
+        expect.anything()
+      )
+      actor.emit('wait-for-continue-check', {
+        conversationId,
+        conversation: interruptedConversation,
+      })
+      expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+      resume()
+      await vi.waitFor(() =>
+        expect(
+          sentEvents(actor, ZookeeperManagerStates.ContinueCheck)
+        ).toHaveLength(1)
+      )
+    }
+  )
+
+  it('cancels a drawer prompt during encoding before sending it', async () => {
+    await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+    vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
+    const actor = createActor(zookeeperManagerMachine, {
+      input: { apiToken: 'test' },
+    }).start()
+    onTestFinished(() => {
+      actor.stop()
+      vi.unstubAllGlobals()
+      ControllableSetupWebSocket.instances.length = 0
+      localStorage.removeItem(
+        `zookeeper.migrationRestoreCandidate.${projectPath}`
+      )
+    })
+    managerMocks.create.mockReturnValueOnce(actor)
+    const { controller } = createHarness()
+    const socket = await vi.waitUntil(() =>
+      ControllableSetupWebSocket.instances.shift()
+    )
+    socket.open()
+    await vi.waitUntil(() =>
+      socket.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+    )
+    socket.receive({ conversation_id: { conversation_id: 'bracket' } })
+    await vi.waitUntil(() =>
+      actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
+    )
+    const before = [...socket.sentPayloads]
+    const bytes = Promise.withResolvers<ArrayBuffer>()
+    const data = new Blob(['test'])
+    const read = vi.spyOn(data, 'arrayBuffer').mockReturnValue(bytes.promise)
+    projectFilesMocks.collect.mockResolvedValueOnce([
+      { type: 'other', relPath: 'notes.md', data },
+    ])
+    controller.runConversationAction('bracket', {
+      type: 'prompt',
+      prompt: 'Change the width',
+    })
+    await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
+    expect(controller.hasPendingWork.peek()).toBe(true)
+    controller.cancel()
+    bytes.resolve(new ArrayBuffer(4))
+    await vi.waitUntil(() =>
+      actor.getSnapshot().matches({
+        [ZookeeperManagerStates.Ready]: {
+          [ZookeeperManagerStates.Request]: S.Await,
+        },
+      })
+    )
+    expect(socket.sentPayloads).toEqual(before)
+    expect(controller.hasPendingWork.peek()).toBe(false)
+    expect(actor.getSnapshot().context.conversation?.exchanges).toHaveLength(0)
+    controller.runConversationAction('bracket', {
+      type: 'prompt',
+      prompt: 'Next prompt',
+    })
+    await vi.waitUntil(() => actor.getSnapshot().context.awaitingResponse)
+    expect(socket.sentPayloads).toHaveLength(before.length + 1)
+    expect(
+      actor.getSnapshot().context.conversation?.exchanges.at(-1)?.request
+    ).toMatchObject({ content: 'Next prompt' })
+  })
+
   it('keeps manual resume for a turn interrupted before this session', async () => {
     const collectedFiles = Promise.withResolvers<[]>()
     projectFilesMocks.collect.mockReturnValueOnce(collectedFiles.promise)
@@ -2683,6 +2782,8 @@ conversation_ids = ["${id}"]
       'paged match',
       'paged echo',
       'paged setup echo',
+      'paged setup live prompt',
+      'paged setup live prompt before replay',
       'paged delta failure',
       'paged delta timeout',
       'paged delta Resume',
@@ -2904,6 +3005,8 @@ conversation_ids = ["${id}"]
           socket.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
         )
         if (replay && resume.startsWith('paged ')) {
+          if (resume === 'paged setup live prompt before replay')
+            socket.receive(newPrompt)
           socket.receive({
             replay_page: {
               conversation_id: 'bracket',
@@ -2912,6 +3015,7 @@ conversation_ids = ["${id}"]
             },
           })
           if (resume === 'paged setup echo') socket.receive(user)
+          if (resume === 'paged setup live prompt') socket.receive(newPrompt)
         } else if (replay) {
           const prompt =
             resume === 'different replay'
@@ -2985,6 +3089,24 @@ conversation_ids = ["${id}"]
         expect(dispose).not.toHaveBeenCalled()
         socket = await connect(true)
         expect(capturePromptOrigin).not.toHaveBeenCalled()
+        if (resume.startsWith('paged setup live prompt')) {
+          await vi.waitUntil(
+            () => !actor.getSnapshot().matches(ZookeeperManagerStates.Setup)
+          )
+          expect(actor.getSnapshot().context.awaitingResponse).toBe(true)
+          expect(
+            actor.getSnapshot().context.conversation?.exchanges.at(-1)?.request
+          ).toMatchObject(newPrompt)
+          expect(controller.hasPendingWork.peek()).toBe(true)
+          expect(dispose).not.toHaveBeenCalled()
+          expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+          expect(socket.sentPayloads).not.toContain(
+            JSON.stringify({ type: 'system', command: 'continue' })
+          )
+          socket.receive({ end_of_stream: { whole_response: 'Finished.' } })
+          await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce())
+          return
+        }
         if (resume.startsWith('paged ')) {
           const nextRequest = async () => {
             await vi.waitUntil(

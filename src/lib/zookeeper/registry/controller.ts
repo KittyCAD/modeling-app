@@ -1196,9 +1196,9 @@ class SessionController implements ZookeeperSessionController {
       return
     }
     const pending = this.autoResumeAfterDisconnect.peek()
-    if (pending) {
+    if (pending && !this.userStoppedTurn) {
       // Resume also has to recover the prompt before collecting its files.
-      if (pending.paused && !this.userStoppedTurn) {
+      if (pending.paused) {
         if (snapshot.context.replayNextCursor)
           this.actor.send({ type: ZookeeperManagerTransitions.ReplayPageFetch })
         else {
@@ -1208,9 +1208,15 @@ class SessionController implements ZookeeperSessionController {
       }
       return
     }
-    // A click before the prompt is visible cannot authorize sending the
-    // current file for whichever request arrives on the next page.
-    if (!snapshot.context.conversation?.exchanges.at(-1)?.request) return
+    // The drawer can request Resume even before the chat has loaded.
+    // Never send the current file for a prompt the user hasn't seen yet.
+    if (!snapshot.context.conversation?.exchanges.at(-1)?.request) {
+      toast.error(
+        'Open the chat and click Resume again once the original prompt loads.',
+        { id: 'zookeeper-resume-history' }
+      )
+      return
+    }
     if (
       'projectHost' in this.deps &&
       !this.projectInputs(this.lastReadyProjectContext)
@@ -1976,7 +1982,9 @@ class SessionController implements ZookeeperSessionController {
     this.refreshDetachedThumbnail(snapshot)
     this.updateBilling(snapshot.context.awaitingResponse)
     void this.saveConversationId(snapshot)?.catch(reportRejection)
-    if (
+    if (snapshot.matches(ZookeeperManagerStates.Ready))
+      this.requestedResumeId = undefined
+    else if (
       this.requestedResumeId &&
       snapshot.context.conversationId === this.requestedResumeId &&
       snapshot.matches(ZookeeperManagerStates.WaitForContinueCheck)
