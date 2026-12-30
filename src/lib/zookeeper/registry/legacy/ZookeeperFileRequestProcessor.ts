@@ -16,7 +16,7 @@ import {
   editOverlap,
   editReceiptId,
   isResponseComplete,
-  laterEditIds,
+  laterEdits,
   liveTurns,
   type EditReceipts,
   type ZookeeperManagerActor,
@@ -54,7 +54,7 @@ interface ZookeeperFileRequestProcessorDependencies {
 
 export type ZookeeperNewFileRequest = {
   editId?: string
-  laterEdits?: readonly string[]
+  laterEdits?: Iterable<string | MlToolResult>
   // This only ensures the order of the edits received; there is no guarantee the server is sending us edits in-order.
   orderedId: number
   toolOutput: MlToolResult
@@ -101,6 +101,17 @@ export class ZookeeperFileRequestProcessor {
 
   get awaitingEditHistory() {
     return !!this.interrupted
+  }
+
+  hasBufferedEdit(
+    requestId: string | undefined,
+    response: MlCopilotServerMessage
+  ) {
+    return !!this.interrupted?.turns.some(
+      (turn) =>
+        (!turn.requestId || turn.requestId === requestId) &&
+        turn.edits.some((edit) => edit !== response && isEqual(edit, response))
+    )
   }
 
   private disposed = false
@@ -388,7 +399,12 @@ export class ZookeeperFileRequestProcessor {
         orderedId: this.nextOrderedId,
         editId,
         laterEdits: this.recoveredEdits.has(lastResponse)
-          ? laterEditIds(snapshot.context, exchangeId, lastResponse)
+          ? laterEdits(
+              snapshot.context,
+              exchangeId,
+              lastResponse,
+              zookeeperProjectId(project)
+            )
           : undefined,
         toolOutput: result,
         projectNameCurrentlyOpened: projectName,
@@ -497,6 +513,24 @@ export class ZookeeperFileRequestProcessor {
       return
     }
 
+    // Snapshot replay-only paths before the transcript can be compacted.
+    // For queued writes, wait for the writer to report which paths succeeded.
+    const laterIds: string[] = []
+    const superseded = new Set<string>()
+    for (const later of request.laterEdits ?? []) {
+      if (typeof later === 'string') {
+        laterIds.push(later)
+        continue
+      }
+      const change = prepareZookeeperNewFileRequest({
+        toolOutput: later,
+        projectNameCurrentlyOpened: project.name,
+      })
+      if (change && requestProjectPath)
+        for (const file of [...change.files, ...change.filesToDelete])
+          superseded.add(fsZds.join(requestProjectPath, file.requestedFileName))
+    }
+
     if (this.deps.isEditorCurrent()) kclManager?.clearModelSelection()
 
     const activeRelativePath =
@@ -565,16 +599,12 @@ export class ZookeeperFileRequestProcessor {
             cancelHistory()
             return
           }
-          // A newer edit may have been queued when this retry arrived.
-          // Only its successful paths supersede files in this older batch.
-          if (request.laterEdits?.length) {
-            const written = new Set(
-              request.laterEdits.flatMap(
-                (id) => this.editReceipts.get(id) ?? []
-              )
-            )
+          if (laterIds.length || superseded.size) {
+            for (const id of laterIds)
+              for (const path of this.editReceipts.get(id) ?? [])
+                superseded.add(path)
             const keep = (path: string) =>
-              !written.has(fsZds.join(requestProjectPath, path))
+              !superseded.has(fsZds.join(requestProjectPath, path))
             payload.files = payload.files.filter((file) =>
               keep(file.requestedFileName)
             )

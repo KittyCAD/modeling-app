@@ -556,12 +556,20 @@ function collectReplayAttachmentIds(value: unknown): Record<string, string> {
  * A failed attempt is still recognizable on replay, but can be retried. */
 export type EditReceipts = Map<string, readonly string[] | undefined>
 
+type EditProgress = Pick<EditReceipts, 'has'> & {
+  /** Live edits buffered on the previous socket, before they had positions. */
+  pending?: (
+    requestId: string | undefined,
+    edit: MlCopilotServerMessage
+  ) => boolean
+}
+
 export interface ZookeeperManagerContext {
   replyTo?: LivePrompt
   /** A live prompt matched this socket's history. Later prompts cannot
    * belong to pages older than that match. */
   matchedLivePrompt?: boolean
-  editReceipts?: Pick<EditReceipts, 'has'>
+  editReceipts?: EditProgress
   promptInputsChanged?: boolean
   migrationOriginals?: MigrationOriginal[]
   isSendingMigration?: boolean
@@ -610,7 +618,7 @@ export interface ZookeeperManagerContext {
 
 export const zookeeperDefaultContext = (args: {
   input?: {
-    editReceipts?: Pick<EditReceipts, 'has'>
+    editReceipts?: EditProgress
     apiToken?: string
     projectPath?: string
     clientCommands?: ClientCommandTransport
@@ -976,6 +984,10 @@ function visibleRequest(request: MlCopilotUserRequest): MlCopilotUserRequest {
   return { ...request, content: visiblePrompt(request.content) }
 }
 
+// A live edit can extend this same exchange before the writer sees it.
+// Only the replayed portion can supersede an edit without a local receipt.
+const historyEdits = new WeakSet<MlCopilotServerMessage>()
+
 export function appendReplayMessages(
   exchanges: Exchange[],
   messages: readonly unknown[]
@@ -1017,6 +1029,7 @@ export function appendReplayMessages(
         responseReplay.end_of_stream.whole_response ?? ''
     }
 
+    if (isEdit(responseReplay)) historyEdits.add(responseReplay)
     lastExchange.responses.push(responseReplay)
   }
 }
@@ -1166,20 +1179,26 @@ export function editReceiptId(
 }
 
 /** Original transcript order survives redelivery, paging and compaction. */
-export function laterEditIds(
+export function* laterEdits(
   context: ZookeeperManagerContext,
   index: number,
-  response: MlCopilotServerMessage
+  response: MlCopilotServerMessage,
+  projectId: string
 ) {
-  const ids: string[] = []
   const exchanges = context.conversation?.exchanges ?? []
   for (let i = index; i < exchanges.length; i++) {
     const exchange = exchanges[i]
+    const request = exchange.request
+    if (
+      isMlCopilotUserRequest(request) &&
+      request.project_id !== undefined &&
+      request.project_id !== projectId
+    )
+      continue
     const current = i === index
     const position = current ? editOrdinal(exchange, response) : -1
     for (const [ordinal, id] of exchange.compactedEditPositions ?? []) {
-      if (id && ordinal > position && context.editReceipts?.has(id))
-        ids.push(id)
+      if (id && ordinal > position && context.editReceipts?.has(id)) yield id
     }
     const start = current ? exchange.responses.indexOf(response) + 1 : 0
     let ordinal = position + 1
@@ -1193,10 +1212,24 @@ export function laterEditIds(
         later,
         ordinal++
       )
-      if (id && context.editReceipts?.has(id)) ids.push(id)
+      if (id && context.editReceipts?.has(id)) {
+        yield id
+        continue
+      }
+      // On a fresh opening there's no local receipt. History establishes
+      // which paths became stale, but never authorizes another write.
+      // Keep the original order of live edits still awaiting verification.
+      const requestId = isMlCopilotUserRequest(request)
+        ? request.correlation_id
+        : undefined
+      if (
+        'tool_output' in later &&
+        historyEdits.has(later) &&
+        !context.editReceipts?.pending?.(requestId, later)
+      )
+        yield later.tool_output.result
     }
   }
-  return ids
 }
 
 // The server may omit a prompt echo, including between two replies.
@@ -1276,10 +1309,17 @@ function joinLiveEdits(
           responses.some((response) => isEqual(response, edits[0]))
         )
     }
-    // The entire edit, not just its prompt, may be on an older page.
-    // Keep prompt boundaries and completions together until the match is known.
-    // A user frame following a known prompt is newer than every older page.
-    const newerPrompt = user && lastAnchor >= 0 && end > lastAnchor && !echo
+    // A live prompt after a known prompt, or an identified project prompt
+    // after a completed reply, doesn't need any older history.
+    const latest = exchanges.at(-1)
+    const newerPrompt =
+      user &&
+      !echo &&
+      ((lastAnchor >= 0 && end > lastAnchor) ||
+        (id &&
+          user.request.project_id &&
+          latest?.request &&
+          latest.responses.some(isResponseComplete)))
     // Even if this page only has progress, a delayed user frame can
     // belong to an older reply. Wait for its identity before promoting it.
     if (morePages && !exchange?.request && !newerPrompt && (edits.length || id))
@@ -1313,8 +1353,17 @@ function joinLiveEdits(
         next = history.findLastIndex((response) => {
           if (!isEqual(response, edit)) return false
           if (user || matched.length) return true
+          // An anonymous repeat after a pending live sequence can be an
+          // intentional undo. Otherwise respect the earlier replay position
+          // even on a fresh opening, where receipts are empty.
           const id = editReceiptId(conversationId, exchange, response)
-          return !!id && !!editReceipts?.has(id)
+          return (
+            (!!id && editReceipts?.has(id)) ||
+            !editReceipts?.pending?.(
+              request.correlation_id,
+              history[history.length - 1]
+            )
+          )
         })
         if (next < 0) break
       }
@@ -3859,7 +3908,7 @@ export function createZookeeperManagerActor(
   clientCommands?: ClientCommandTransport,
   projectPath?: string,
   reasoningModes?: ReasoningModes,
-  editReceipts?: Pick<EditReceipts, 'has'>
+  editReceipts?: EditProgress
 ): ZookeeperManagerActor {
   return createActor(zookeeperManagerMachine, {
     input: {

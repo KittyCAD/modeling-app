@@ -155,6 +155,16 @@ const recoveryCases = [
   'buffered settled replay edits pending reversed',
   'buffered settled replay edits same file reversed',
   'buffered settled replay edits same file pending reversed',
+  'buffered superseded edit at setup',
+  'buffered superseded edit after setup',
+  'buffered superseded edit anonymous',
+  'buffered superseded edit different prompt',
+  'buffered superseded edit other project',
+  'buffered superseded edit multiple files',
+  'buffered superseded edit deleted file',
+  'buffered superseded edit unfinished',
+  'buffered superseded edit unfinished anonymous',
+  'buffered superseded edit unfinished anonymous after setup',
   'buffered unfinished replay edits same file reversed',
   'buffered unfinished replay edits same file anonymous reversed',
   'buffered unfinished replay edits same file split reversed',
@@ -187,6 +197,12 @@ const recoveryCases = [
   'buffered newer prompt after replay split before user',
   'buffered newer prompt after replay split after completion mismatch',
   'buffered newer prompt after replay split after completion unavailable',
+  'buffered newer prompt after replay without echo',
+  'buffered newer prompt after replay without echo before user',
+  'buffered newer prompt after replay without echo before user unavailable',
+  'buffered newer prompt after replay without echo before user queued unavailable',
+  'buffered newer prompt after replay without echo before user mismatch',
+  'buffered newer prompt after replay without echo after user',
   'buffered dual replay anonymous no echo local first',
   'buffered retry overlap completed',
   'buffered retry overlap echo',
@@ -591,6 +607,77 @@ async function exerciseEdit(
         expect(writes).toBe(1)
         return
       }
+      if (scenario.includes('superseded edit')) {
+        const foreign = scenario.endsWith('other project')
+        const multiple = scenario.endsWith('multiple files')
+        const deleted = scenario.endsWith('deleted file')
+        const original = { ...request, project_id: 'local:' + path }
+        const older = edit(
+          initialCode,
+          savedCode,
+          deleted ? part.name : mainFile.name
+        )
+        if (multiple) {
+          const extra = edit(initialCode, savedCode, part.name).tool_output
+            .result
+          Object.assign(older.tool_output.result.outputs, extra.outputs)
+          older.tool_output.result.zookeeper_edit_patch.changed_files.push(
+            ...extra.zookeeper_edit_patch.changed_files
+          )
+        }
+        const newer = edit(
+          savedCode,
+          typed,
+          deleted ? part.name : mainFile.name
+        )
+        if (deleted) {
+          newer.tool_output.result.zookeeper_edit_patch.changed_files[0].status =
+            'deleted'
+          await fs.rm(part.path)
+        } else
+          await fs.writeFile(mainFile.path, new TextEncoder().encode(typed))
+        const between =
+          foreign || scenario.endsWith('different prompt')
+            ? [
+                end,
+                {
+                  ...secondRequest,
+                  project_id: foreign ? 'local:other' : original.project_id,
+                },
+              ]
+            : []
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            messages: [
+              original,
+              older,
+              ...between,
+              newer,
+              ...(scenario.includes('unfinished') ? [] : [end]),
+            ].map(encodeReplayMessage),
+          },
+        })
+        const setup = async () => {
+          finishSetup()
+          await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        }
+        if (scenario.endsWith('after setup')) await setup()
+        if (!scenario.includes('anonymous')) peer.receive(original)
+        peer.receive(older)
+        peer.receive(end)
+        if (!scenario.endsWith('after setup')) await setup()
+        await controller.waitForProjectEdits()
+        expect(writes).toBe(multiple || foreign ? 1 : 0)
+        if (deleted) expect(fs.peekText(part.path)).toBeUndefined()
+        if (!deleted)
+          expect(await readTextFile(operations, mainFile.path)).toBe(
+            foreign ? savedCode : typed
+          )
+        if (multiple)
+          expect(await readTextFile(operations, part.path)).toBe(savedCode)
+        return
+      }
       if (
         scenario.includes('settled replay edits') ||
         scenario.includes('unfinished replay edits')
@@ -859,8 +946,7 @@ async function exerciseEdit(
           },
         })
         const frames = [
-          earlier,
-          end,
+          ...(scenario.includes('without echo') ? [] : [earlier, end]),
           current,
           edit(initialCode, savedCode),
           end,
@@ -893,13 +979,33 @@ async function exerciseEdit(
             controller.actor.getSnapshot().context.replayPageError
           ).toBeTruthy()
         }
-        for (const frame of frames.slice(cut)) peer.receive(frame)
+        const queued = scenario.includes('queued')
+        for (const frame of frames.slice(cut)) {
+          peer.receive(frame)
+          if (queued && frame === current) {
+            expect(controller.hasPendingWork.peek()).toBe(true)
+            controller.sendOrQueue('Check the new file', undefined, [])
+          }
+        }
         await controller.waitForProjectEdits()
+        if (queued) {
+          await vi.waitUntil(() =>
+            peer.sentPayloads.some((value: unknown) => {
+              if (!(value instanceof Uint8Array)) return false
+              const message = decode(value)
+              return (
+                isMlCopilotUserRequest(message) &&
+                message.content === 'Check the new file'
+              )
+            })
+          )
+          peer.receive(end)
+        }
         const { replayPageRequestId, conversation, awaitingResponse } =
           controller.actor.getSnapshot().context
         expect(replayPageRequestId).toBeUndefined()
-        expect(conversation?.exchanges).toHaveLength(2)
-        expect(conversation?.exchanges.at(-1)?.request).toMatchObject(current)
+        expect(conversation?.exchanges).toHaveLength(queued ? 3 : 2)
+        expect(conversation?.exchanges[1]?.request).toMatchObject(current)
         expect(awaitingResponse).toBe(false)
         expect(controller.hasPendingWork.peek()).toBe(false)
         expect(writes).toBe(mismatch ? 0 : 1)

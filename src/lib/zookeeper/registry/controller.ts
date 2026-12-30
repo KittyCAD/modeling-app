@@ -548,7 +548,11 @@ class SessionController implements ZookeeperSessionController {
       clientCommands,
       this.projectPath,
       deps.reasoningModes,
-      this.editReceipts
+      {
+        has: (id) => this.editReceipts.has(id),
+        pending: (requestId, edit) =>
+          this.legacyFileRequestProcessor.hasBufferedEdit(requestId, edit),
+      }
     )
     this.legacyHistory = this.createEditHistory()
     this.legacyFileRequestProcessor = this.createFileRequestProcessor()
