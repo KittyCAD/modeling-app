@@ -5,6 +5,7 @@ import type { CreateProjectLibraryTarget } from '@src/lib/homeProjects/commands'
 import {
   IMPORT_PROJECT_COMMAND,
   type ProjectImportSource,
+  readCloudProjectImport,
   readProjectImport,
 } from '@src/lib/homeProjects/importProject'
 import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
@@ -94,7 +95,10 @@ export function createImportProjectCommand({
           : undefined
       const progress = notifications.loading('Importing project...')
       try {
-        const imported = await readProjectImport(data.source)
+        const imported =
+          destination.type === CLOUD_PROJECT_LIBRARY_TYPE
+            ? await readCloudProjectImport(data.source)
+            : await readProjectImport(data.source)
         if (imported instanceof Error) {
           progress.error(imported.message)
           return

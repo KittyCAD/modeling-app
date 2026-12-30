@@ -112,7 +112,7 @@ ${treatment}001 = ${treatment}(
     for (const kind of ['annotation', 'profile'] as const) {
       const context = {
         ast,
-        kclManager: world.kclManager,
+        model: world.kclManager,
         wasmInstance: world.instance,
       }
       const result =
@@ -206,7 +206,7 @@ extrude001 = extrude(region001, length = ${length})`
     )) as KclCommandValue
     const context = {
       ast,
-      kclManager: world.kclManager,
+      model: world.kclManager,
       wasmInstance: world.instance,
     }
     const originalCode = recast(ast, world.instance)
@@ -287,7 +287,7 @@ gdt::${annotation}(
         throw new Error('Could not parse tolerance')
       const context = {
         ast,
-        kclManager: world.kclManager,
+        model: world.kclManager,
         wasmInstance: world.instance,
         args: { ...defaults, tolerance },
       }
@@ -334,7 +334,7 @@ hide(sketch002)`
   expect(segments).toHaveLength(2)
   const result = await modelingCommandCodemods.Blend.run({
     ast,
-    kclManager: world.kclManager,
+    model: world.kclManager,
     wasmInstance: world.instance,
     args: {
       edges: {
@@ -479,7 +479,7 @@ ${functionName}001 = ${functionName}(extrude001, tags = [seg01], ${parameter} = 
     if (isErr(originalCode)) throw originalCode
     const context = {
       ast,
-      kclManager: world.kclManager,
+      model: world.kclManager,
       wasmInstance: world.instance,
     }
     const result =
@@ -545,7 +545,7 @@ hide(sketch001)`
     if (isErr(x) || 'errors' in x) throw new Error('Could not parse distance')
     const result = await modelingCommandCodemods.Translate.run({
       ast,
-      kclManager: world.kclManager,
+      model: world.kclManager,
       wasmInstance: world.instance,
       args: {
         objects: {
@@ -611,7 +611,7 @@ hide(sketch001)`
     if (isErr(size) || 'errors' in size) throw new Error('Could not parse size')
     const context = {
       ast,
-      kclManager: world.kclManager,
+      model: world.kclManager,
       wasmInstance: world.instance,
     }
     const result =
@@ -687,7 +687,7 @@ it('translates a treatment body without selecting a nested sketch segment', asyn
   if (isErr(x) || 'errors' in x) throw new Error('Invalid distance')
   const result = await modelingCommandCodemods.Translate.run({
     ast,
-    kclManager: world.kclManager,
+    model: world.kclManager,
     wasmInstance: world.instance,
     args: {
       objects: {
