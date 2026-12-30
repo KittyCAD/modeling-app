@@ -86,6 +86,13 @@ const recoveryCases = [
   'buffered paged reconnect newer write unrelated',
   'buffered paged reconnect separate drops',
   'buffered paged dropped setup',
+  'buffered dual replay local first',
+  'buffered dual replay foreign first',
+  'buffered dual replay anonymous foreign first',
+  'buffered dual replay paged local first',
+  'buffered dual replay paged anonymous foreign first',
+  'buffered retry overlap completed',
+  'buffered retry overlap echo',
 ] as const
 
 it.each(recoveryCases)(
@@ -442,6 +449,89 @@ async function exerciseEdit(
         project_id: secondForeign ? 'local:other' : 'local:' + path,
       }
       const end = { end_of_stream: { whole_response: 'Updated.' } }
+      const finishSetup = () =>
+        peer.receive({ conversation_id: { conversation_id: conversationId } })
+      if (scenario.includes('dual replay')) {
+        const foreign = scenario.endsWith('foreign first')
+        const anonymous = scenario.includes('anonymous')
+        const first = {
+          ...request,
+          project_id: foreign ? 'local:other' : 'local:' + path,
+        }
+        const second = {
+          ...secondRequest,
+          project_id: foreign ? 'local:' + path : 'local:other',
+        }
+        const frames = [first, edit(initialCode, savedCode), end, second]
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            messages: (paged ? frames.slice(1) : frames).map(
+              encodeReplayMessage
+            ),
+            next_cursor: paged ? 'first' : undefined,
+          },
+        })
+        for (const frame of anonymous ? frames.slice(1) : frames)
+          peer.receive(frame)
+        finishSetup()
+        await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        if (paged) {
+          const request_id = await vi.waitUntil(
+            () => controller.actor.getSnapshot().context.replayPageRequestId
+          )
+          expect(writes).toBe(0)
+          peer.receive({
+            replay_page: {
+              conversation_id: conversationId,
+              request_id,
+              messages: [encodeReplayMessage(first)],
+            },
+          })
+        }
+        await controller.waitForProjectEdits()
+        expect(await readTextFile(operations, mainFile.path)).toBe(
+          foreign ? initialCode : savedCode
+        )
+        const { conversation, awaitingResponse } =
+          controller.actor.getSnapshot().context
+        expect(conversation?.exchanges).toHaveLength(2)
+        expect(conversation?.exchanges.at(-1)?.responses).toEqual([])
+        expect(awaitingResponse).toBe(true)
+        peer.receive(end)
+        return
+      }
+      if (scenario.includes('retry overlap')) {
+        const change = edit(initialCode, savedCode)
+        const original = { ...request, project_id: 'local:' + path }
+        peer.receive(original)
+        peer.receive(change)
+        peer.closeWithCode(1006)
+        peer = await vi.waitUntil(() => ControllableSetupWebSocket.instances[2])
+        peer.open()
+        await vi.waitUntil(() =>
+          peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+        )
+        const echo = scenario.endsWith('echo')
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            messages: (echo ? [original, change] : [original, change, end]).map(
+              encodeReplayMessage
+            ),
+          },
+        })
+        if (echo) peer.receive(original)
+        peer.receive(change)
+        peer.receive(end)
+        finishSetup()
+        await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        finishWrites.resolve(undefined)
+        await controller.waitForProjectEdits()
+        expect(await readTextFile(operations, mainFile.path)).toBe(savedCode)
+        expect(writes).toBe(1)
+        return
+      }
       if (paged) {
         peer.receive({
           replay_page: {
@@ -460,8 +550,6 @@ async function exerciseEdit(
           })
         else peer.receive(request)
       }
-      const finishSetup = () =>
-        peer.receive({ conversation_id: { conversation_id: conversationId } })
       if (scenario.endsWith('after setup')) {
         finishSetup()
         await vi.waitUntil(

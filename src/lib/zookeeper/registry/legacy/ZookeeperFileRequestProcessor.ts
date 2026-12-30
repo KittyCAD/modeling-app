@@ -214,6 +214,7 @@ export class ZookeeperFileRequestProcessor {
     const {
       conversationId,
       waitingForPrompt,
+      replayedEdits,
       abruptlyClosed,
       accessDeniedCode,
       conversation,
@@ -230,6 +231,8 @@ export class ZookeeperFileRequestProcessor {
     }
     if (this.interrupted?.conversationId !== conversationId)
       this.interrupted = undefined
+    if (replayedEdits && this.localProject())
+      this.rememberInterruptedEdits(conversationId, replayedEdits)
     if (
       (abruptlyClosed || !conversation) &&
       waitingForPrompt &&
@@ -251,7 +254,8 @@ export class ZookeeperFileRequestProcessor {
     while (turns.length) {
       const { requestId, projectId, edits } = turns[0]
       if (this.recoveredEdits.has(edits[0])) {
-        turns.shift()
+        edits.shift()
+        if (!edits.length) turns.shift()
         continue
       }
       const index = exchanges.findLastIndex(({ request, responses }) =>
