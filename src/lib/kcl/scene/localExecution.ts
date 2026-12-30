@@ -1,19 +1,19 @@
+import { reportRejection } from '@src/lib/trap'
 import { signal as createSignal } from '@preact/signals-core'
-import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
-import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
-import { sameSource } from '@src/lib/kcl/execution/inspectGeometry'
 import type { KclRuntime } from '@src/lib/kcl/execution/runtime'
 import {
-  type KclSourceSnapshot,
+  sameSource,
   sourceCapture,
+  type KclSourceSnapshot,
 } from '@src/lib/kcl/execution/sources'
+import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import type {
   ConnectionDisposition,
   SceneTransportLease,
 } from '@src/lib/kcl/scene/connectionHandoff'
 import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
-import { reportRejection } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
 
 type Model = SceneTransportLease & { runtime: KclRuntime }
 type Open = (signal: AbortSignal) => Promise<Model | Error>

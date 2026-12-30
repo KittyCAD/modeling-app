@@ -151,6 +151,15 @@ view in the project for Export and Make. If that view has closed, the menu
 uses the only eligible view or asks the user to choose. Moving focus after
 opening a command leaves its target unchanged.
 
+Export and Make capture [the evaluation](execution/evaluation.ts) of that
+view when the command runs. Before saving files or handing an STL to the
+slicer, they check the same scene, execution revision and source files.
+A sibling view with identical code cannot take over an export.
+
+Linked views can switch between a shared runtime and a private sketch.
+[Modeling results](execution/results.ts) follow the active runtime through
+both transitions. Other readers can use the shared model during the edit.
+
 An edit in Code, an import change or a change to execution settings can close
 a sketch or dialog. The view waits for outstanding native edits to finish
 before releasing the old model.
