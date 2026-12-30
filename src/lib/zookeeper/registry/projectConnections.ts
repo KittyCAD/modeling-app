@@ -62,7 +62,8 @@ interface Connection {
 export function createProjectConnections(
   locks: ProjectWriteLocks,
   reasoningModes?: ReadonlySignal<Dependencies['reasoningModes']>,
-  notifications?: Dependencies['notifications']
+  notifications?: Dependencies['notifications'],
+  canResumeConversation?: Dependencies['canResumeConversation']
 ) {
   const entries = signal(new Map<string, Connection>())
   const draining = new Map<string, Promise<void>>()
@@ -118,6 +119,7 @@ export function createProjectConnections(
         resumeConversationId: selections.get(opening),
         reasoningModes: reasoningModes?.peek(),
         notifications,
+        canResumeConversation,
         // The socket can outlive a Tab. Commands resolve the attached host on each request.
         clientCommands,
         ...followPresentation(binding),

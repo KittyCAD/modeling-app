@@ -160,7 +160,8 @@ pub enum AppTheme {
 impl From<AppTheme> for kittycad::types::Color {
     fn from(theme: AppTheme) -> Self {
         match theme {
-            AppTheme::Light => kittycad::types::Color {
+            // Match getSystemTheme in src/lib/theme.ts when the host has no theme preference available.
+            AppTheme::Light | AppTheme::System => kittycad::types::Color {
                 r: 249.0 / 255.0,
                 g: 249.0 / 255.0,
                 b: 249.0 / 255.0,
@@ -172,10 +173,6 @@ impl From<AppTheme> for kittycad::types::Color {
                 b: 28.0 / 255.0,
                 a: 1.0,
             },
-            AppTheme::System => {
-                // TODO: Check the system setting for the user.
-                todo!()
-            }
         }
     }
 }
@@ -352,6 +349,14 @@ mod tests {
     use super::Settings;
     use super::UnitLength;
     use super::default_backface_color;
+
+    #[test]
+    fn unresolved_system_theme_uses_light_color() {
+        assert_eq!(
+            kittycad::types::Color::from(AppTheme::System),
+            kittycad::types::Color::from(AppTheme::Light)
+        );
+    }
 
     #[test]
     fn float_or_int_conversion() {

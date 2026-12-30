@@ -185,11 +185,13 @@ describe('editors extension', () => {
     requireSuccess(service.createAreaGroup(standalone))
     const owned = requireSuccess(service.createEditor())
     const view = requireSuccess(service.createAreaGroup(owned))
+    expect(service.currentProjectAreaGroups.value).toEqual([view])
     expect(service.areaGroupsForProject(first)).toEqual([view])
     registry.required(projectSessionService).closeProject()
     const reopened = selectProject()
     expect(service.areaGroupsForProject(first)).toEqual([])
     expect(service.areaGroupsForProject(reopened)).toEqual([])
+    expect(service.currentProjectAreaGroups.value).toEqual([])
   })
   it('creates a fully populated view synchronously without reading storage', () => {
     const service = registry.required(editorsService)
