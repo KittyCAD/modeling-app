@@ -1,51 +1,26 @@
-import { readCommandContribution } from '@src/lib/personalPlugins/registry/contributions'
-import { slot } from 'plankton'
+import type { ResourceDirectory } from '@src/lib/resources/directory'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { personalStorage } from '@src/lib/resources/registry/personal'
 import { registryReplacements } from '@src/lib/registryReplacements/registry/coordination'
-import type { ResourceDirectory } from '@src/lib/resources/directory'
-import { createFilePluginStorage } from '@src/lib/personalPlugins/persistence'
-import { deferOperation } from '@src/lib/commands/operation'
+import {
+  createFilePluginStorage,
+  type PluginStorage,
+} from '@src/lib/personalPlugins/persistence'
 import toast from 'react-hot-toast'
 import { effect } from '@preact/signals-core'
 import { settingsPagesFacet } from '@src/registry/contracts/settingsPages'
 import { settingsContributionAdapter } from '@src/lib/personalPlugins/settings/adapter'
 import { createPluginInstallations } from '@src/lib/personalPlugins/installations'
-import { type PluginStorage } from '@src/lib/personalPlugins/persistence'
 import { personalPluginsService } from '@src/lib/personalPlugins/registry/contract'
 import type { PluginRuntime } from '@src/lib/personalPlugins/runtime'
 import {
   prepareContributions,
-  type PersonalContributionAdapter,
+  commandAdapter,
   type PersonalContributionOwner,
 } from '@src/lib/personalPlugins/registry/contributions'
 import { isErr, reportRejection } from '@src/lib/trap'
-import {
-  GLOBAL_COMMAND_SCOPES,
-  provideCommand,
-} from '@src/registry/contracts/commands'
-import { factory, provide } from 'plankton'
+import { factory, provide, slot } from 'plankton'
 import { createPluginPublication } from '@src/lib/personalPlugins/registry/publication'
-
-const commandAdapter: PersonalContributionAdapter = {
-  contract: 'command@1',
-  requiredPermissions: [],
-  prepare: (value, { namespace, manifest }) => {
-    const command = readCommandContribution(value)
-    if (isErr(command)) return command
-    const { id, title, run } = command
-    return provideCommand({
-      id: `${namespace}.${id}`,
-      name: `${namespace}.${id}`,
-      displayName: `${manifest.name}: ${title}`,
-      icon: 'function',
-      groupId: namespace,
-      scopes: GLOBAL_COMMAND_SCOPES,
-      needsReview: false,
-      operation: deferOperation(run),
-    })
-  },
-}
 
 // Use the same directory key for storage locks and change notifications.
 export function resourcePluginStorage({ managed }: ResourceDirectory) {
@@ -68,12 +43,15 @@ export const createPersonalPluginsExtension = (
     create: ({ enqueue }, scope) => {
       const { content, replace } = createPluginPublication(scope)
       const settingsPages = scope.observe(settingsPagesFacet)
-      const adapters = [commandAdapter, settingsContributionAdapter]
+      const adapters = {
+        'command@1': commandAdapter,
+        'settings@1': settingsContributionAdapter,
+      }
       const lifetime = new AbortController()
       const publish = (
         namespace: string,
         runtime: PluginRuntime | undefined,
-        owner: PersonalContributionOwner = { kind: 'preview' }
+        owner: PersonalContributionOwner
       ) => {
         return enqueue(
           async () => {
@@ -130,15 +108,15 @@ export const createPersonalPluginsExtension = (
           content,
           provide(personalPluginsService, installations.settings),
         ],
-        dispose: async () => {
+        dispose: () => {
           account?.removeEventListener('abort', revoke)
-          await close()
+          return close()
         },
       }
     },
   })
 
-// A fresh host owns each account's grants, callbacks and development sessions.
+// A fresh host owns each account's grants and callbacks.
 // Removing its slot withdraws the entire publication before another owner starts.
 export const accountPlugins = factory({
   dependencies: { collection: personalStorage, enqueue: registryReplacements },
@@ -152,6 +130,7 @@ export const accountPlugins = factory({
           const owner = current.value
           const account = new AbortController()
           void enqueue(async () => {
+            // A sign-out or a second account switch can overtake this request.
             if (account.signal.aborted || current.peek() !== owner) return
             await scope.replace(
               active,
@@ -166,6 +145,7 @@ export const accountPlugins = factory({
             )
           }).catch(reportRejection)
           return () => {
+            // A retained command must stop working even if removal has to wait.
             account.abort()
           }
         }),

@@ -5,16 +5,15 @@ import { isErr } from '@src/lib/trap'
 import { contribute } from 'plankton'
 
 export const settingsContributionAdapter: PersonalContributionAdapter = {
-  contract: 'settings@1',
   requiredPermissions: [],
-  prepare: (_value, { namespace, manifest, owner, contributions }) => {
+  prepare: (_value, { namespace, pluginName, owner, contributions }) => {
     const definition = declaredSettings(contributions)
     if (isErr(definition)) return definition
     if (!definition) return new Error('Missing settings declaration.')
     if (owner.kind === 'preview') return []
     return contribute(settingsPagesFacet, () => ({
       id: `${namespace}.settings`,
-      title: manifest.name,
+      title: pluginName,
       owner,
       fields: definition.fields,
     }))

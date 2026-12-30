@@ -19,7 +19,7 @@ describe('personal settings schemas', () => {
       count: { type: 'number', title: 'Count', default: 2, min: 0, max: 10 },
     },
   }
-  const contributions = [{ kind: 'settings' as const, definition }]
+  const contributions = [{ contract: 'settings@1' as const, definition }]
 
   it('reads defaults and preserves explicit false, zero, and empty string overrides', () => {
     expect(readPluginSetting(contributions, 'greeting')).toBe('Hello')

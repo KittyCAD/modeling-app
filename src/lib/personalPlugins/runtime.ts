@@ -1,45 +1,55 @@
 import type { PluginAccess } from '@src/lib/personalPlugins/permissions'
-/** The host binds a guest function to its owning runtime while reading a
- * contribution. Plain JSON cannot supply an instance of this class. */
-export class PluginCallback {
-  constructor(readonly invoke: () => Error | undefined) {}
-}
-
-const v1Contracts = {
-  command: 'command@1',
-  settings: 'settings@1',
-} as const
-function isContributionKind(value: string): value is keyof typeof v1Contracts {
-  return Object.hasOwn(v1Contracts, value)
-}
-
+import type { ContributionVersions } from '@zoo/zds-plugin'
 import variant from '@jitl/quickjs-singlefile-cjs-release-sync'
 import {
   newQuickJSWASMModuleFromVariant,
   type QuickJSContext,
   type QuickJSHandle,
 } from 'quickjs-emscripten-core'
-import type { PluginSource } from '@src/lib/personalPlugins/source'
 import { isErr } from '@src/lib/trap'
 import {
   readPluginSetting,
   type ReadPluginSetting,
 } from '@src/lib/personalPlugins/settings/schema'
 
-/** JSON messages are inspected by host adapters before any application contribution is installed. */
+/**
+ * Only the host can construct this wrapper. A plugin can send an object with
+ * an invoke property over JSON, but it cannot give that object this prototype.
+ */
+export class PluginCallback {
+  constructor(readonly invoke: () => Error | undefined) {}
+}
+
+// Pin each public shorthand to its API v1 contract before storing the message.
+type Contract = {
+  [K in keyof ContributionVersions]: `${K}@${ContributionVersions[K]}`
+}
+const contracts = {
+  command: 'command@1',
+  settings: 'settings@1',
+} satisfies Contract
+function isContributionKind(kind: string): kind is keyof Contract {
+  return Object.hasOwn(contracts, kind)
+}
+
+/** The host knows how to route this message. Each adapter still has to parse its definition. */
 export interface GuestContribution {
-  kind: keyof typeof v1Contracts
+  contract: Contract[keyof Contract]
   definition: unknown
 }
 
+// The sandbox checks effective access even when exercised without the
+// installation manager. Sessions accept fully approved builds only.
 export interface PluginRuntime {
-  readonly source: PluginSource
   readonly pluginName: string
-  readonly allows: (permission: string) => boolean
+  readonly allows: PluginAccess['allows']
   contributions: readonly GuestContribution[]
   dispose: () => void
 }
 
+// This string runs inside QuickJS before the plugin module. The closure keeps
+// the host functions and callback table private. The plugin gets the frozen
+// zds object and can call its methods with arbitrary JavaScript values.
 const bootstrap = `
 ((publish, notify, readSetting) => {
   const stringify = JSON.stringify;
@@ -108,14 +118,19 @@ const bootstrap = `
 })
 `
 
-/** Each generation owns a separate Wasm module, bounded heap, and guest handles. No browser or Node globals are injected. */
+/**
+ * Give each activation its own QuickJS instance. A plugin can change globals
+ * and built-ins there without changing the next activation or another plugin.
+ * The bootstrap captures the built-ins it relies on before running user code.
+ * It reads exports through own data descriptors to avoid invoking getters or
+ * accepting an activate function inherited from a modified prototype.
+ */
 export async function createPluginRuntime(
-  access: PluginAccess,
+  plugin: PluginAccess,
   notify: (message: string) => void,
   readSetting: ReadPluginSetting = (key, contributions) =>
     readPluginSetting(contributions, key)
 ): Promise<PluginRuntime | Error> {
-  const { source, allows } = access
   let vm: QuickJSContext | undefined
   let bridge: QuickJSHandle | undefined
   let active = false
@@ -134,9 +149,14 @@ export async function createPluginRuntime(
     const module = await newQuickJSWASMModuleFromVariant(variant)
     vm = module.newContext()
     const context = vm
+    // Guest code runs on the renderer thread. Limit recursion and allocation,
+    // and let QuickJS interrupt long loops. These limits apply per runtime.
+    // They do not bound the work ZDS does when it receives a message.
     context.runtime.setMemoryLimit(8 * 1024 * 1024)
     context.runtime.setMaxStackSize(256 * 1024)
     context.runtime.setInterruptHandler(() => disposed || Date.now() > deadline)
+    // A guest can throw an arbitrary value. Copy a string message if available
+    // and release the handles here so callers never retain guest objects.
     const readResult = (result: ReturnType<QuickJSContext['evalCode']>) => {
       if (result.error) {
         const message = context.getProp(result.error, 'message')
@@ -152,6 +172,9 @@ export async function createPluginRuntime(
       result.value.dispose()
       return undefined
     }
+    // Collect contributions during activation. A plugin that fails halfway
+    // through must leave no commands in the palette. Limit both the number of
+    // messages and their length before parsing them in ZDS.
     const publish = context.newFunction('publish', (message) => {
       if (active || contributions.length >= 32)
         return context.newString('Contribution limit exceeded')
@@ -162,6 +185,9 @@ export async function createPluginRuntime(
         return context.newString('Contribution is too large')
       let value: unknown
       try {
+        // The bootstrap reserves $zdsCallback for functions it stored. Bind each
+        // marker here while the owning VM is known. An adapter should never have
+        // to look up a number in whichever plugin happens to be running later.
         value = JSON.parse(json, (_key, item: unknown) => {
           if (
             item &&
@@ -186,14 +212,20 @@ export async function createPluginRuntime(
       }
       if (!isContributionKind(value.kind))
         return context.newString('Unknown API v1 contribution')
-      contributions.push({ kind: value.kind, definition: value.definition })
+      contributions.push({
+        contract: contracts[value.kind],
+        definition: value.definition,
+      })
     })
+    // Check at the point where ZDS would display a message. An activation can
+    // register a command without permission to notify. Even approved plugins
+    // must wait until activation finishes. Limit output per command invocation.
     const notifyFunction = context.newFunction('notify', (message) => {
       if (!active || disposed)
         return context.newString(
           'Notifications are available only to active commands'
         )
-      if (!allows('ui.notify'))
+      if (!plugin.allows('ui.notify'))
         return context.newString('Permission denied: ui.notify')
       if (context.typeof(message) !== 'string')
         return context.newString('Expected notification text')
@@ -257,7 +289,7 @@ export async function createPluginRuntime(
     }
     bridge = made.value
     const activate = context.getProp(bridge, 'activate')
-    const code = context.newString(source.javascript)
+    const code = context.newString(plugin.source.javascript)
     const activation = context.callFunction(activate, bridge, code)
     activate.dispose()
     code.dispose()
@@ -269,13 +301,15 @@ export async function createPluginRuntime(
     activation.value.dispose()
     active = true
     return {
-      source,
-      allows,
-      pluginName: source.manifest.name,
+      pluginName: plugin.source.manifest.name,
+      allows: plugin.allows,
       contributions,
       dispose,
     }
 
+    // A caller may still hold a command after the palette removes it. Check
+    // disposal before touching any handles, even if the replacement uses the
+    // same command ID and callback index.
     function bindCallback(callback: number) {
       const run = () => {
         if (disposed) return new Error('Plugin instance has stopped')

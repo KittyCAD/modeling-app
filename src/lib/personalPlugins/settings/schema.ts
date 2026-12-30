@@ -120,7 +120,9 @@ export function parseSettingsContribution(
 export function declaredSettings(
   contributions: readonly GuestContribution[]
 ): SettingsContribution | undefined | Error {
-  const definitions = contributions.filter((item) => item.kind === 'settings')
+  const definitions = contributions.filter(
+    (item) => item.contract === 'settings@1'
+  )
   if (definitions.length > 1)
     return new Error('Declare settings once per plugin.')
   return definitions.length === 0

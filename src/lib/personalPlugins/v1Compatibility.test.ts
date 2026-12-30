@@ -36,7 +36,7 @@ it.each([true, false])(
       expect(notify).not.toHaveBeenCalled()
       expect(runtime.contributions).toEqual([
         {
-          kind: 'command',
+          contract: 'command@1',
           definition: {
             id: 'say-hello',
             title: 'Say hello',

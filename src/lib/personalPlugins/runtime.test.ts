@@ -135,7 +135,7 @@ export default { metadata: ${metadata}, activate: ${activation} }`
     if (runtime instanceof Error) throw runtime
     runtimes.push(runtime)
     expect(runtime.contributions).toMatchObject([
-      { kind: 'command', definition: { title: 'Test' } },
+      { contract: 'command@1', definition: { title: 'Test' } },
     ])
   })
 

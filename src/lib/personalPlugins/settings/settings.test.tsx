@@ -1,14 +1,15 @@
-import { firstCommand } from '@src/lib/personalPlugins/testCommand'
+import {
+  firstCommand,
+  runtimeAccess,
+} from '@src/lib/personalPlugins/testCommand'
 import { runCommand } from '@src/lib/commands/operation'
 import { vi, afterEach, describe, expect, it } from 'vitest'
-vi.mock('react-hot-toast', () => ({ default: vi.fn(), toast: vi.fn() }))
 import toast from 'react-hot-toast'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { factory, Registry } from 'plankton'
 import helloSource from '@src/lib/personalPlugins/examples/hello.zds.ts?raw'
 import { createPersonalPluginsExtension } from '@src/lib/personalPlugins/registry'
 import type { PluginInstallations } from '@src/lib/personalPlugins/installations'
-import { runtimeAccess } from '@src/lib/personalPlugins/testCommand'
 import { PluginSettings } from '@src/lib/personalPlugins/settings/PluginSettings'
 import { pluginStorageFixture } from '@src/lib/personalPlugins/testSupport'
 import { compilePlugin } from '@src/lib/personalPlugins/source'
@@ -19,6 +20,8 @@ import {
 import { commandsFacet } from '@src/registry/contracts/commands'
 import { settingsPagesFacet } from '@src/registry/contracts/settingsPages'
 import { requireSuccess } from '@src/lib/editors/testViews'
+
+vi.mock('react-hot-toast', () => ({ default: vi.fn(), toast: vi.fn() }))
 
 describe('personal plugin settings', () => {
   const registries: Registry[] = []
@@ -57,7 +60,7 @@ describe('personal plugin settings', () => {
         new Set(['ui.notify'])
       )
     )
-    return h.manager.entries.value.at(-1)!.installation.id
+    return h.manager.settings.entries.value.at(-1)!.installation.id
   }
   const command = (registry: Registry, id: string) =>
     registry
@@ -71,19 +74,19 @@ describe('personal plugin settings', () => {
     await runCommand(original)
     expect(toast).toHaveBeenLastCalledWith('Hello from a local plugin!')
     requireSuccess(
-      await h.manager.setSetting(id, 'greeting', 'Personal greeting')
+      await h.manager.settings.setSetting(id, 'greeting', 'Personal greeting')
     )
     expect(command(h.registry, id)).toBe(original)
     await runCommand(original)
     expect(toast).toHaveBeenLastCalledWith('Personal greeting')
     const pageId = h.registry.get(settingsPagesFacet)[0].id
-    requireSuccess(await h.manager.setEnabled(id, false))
+    requireSuccess(await h.manager.settings.setEnabled(id, false))
     expect(h.registry.get(settingsPagesFacet)).toEqual([])
     await h.registry.dispose()
     registries.splice(registries.indexOf(h.registry), 1)
     const next = await open(h.fixture)
     expect(next.registry.get(settingsPagesFacet)).toEqual([])
-    requireSuccess(await next.manager.setEnabled(id, true))
+    requireSuccess(await next.manager.settings.setEnabled(id, true))
     expect(next.registry.get(settingsPagesFacet)[0].id).toBe(pageId)
     expect(next.registry.get(settingsPagesFacet)[0].owner).toEqual({
       kind: 'personal',
@@ -91,7 +94,7 @@ describe('personal plugin settings', () => {
     })
     await runCommand(command(next.registry, id))
     expect(toast).toHaveBeenLastCalledWith('Personal greeting')
-    requireSuccess(await next.manager.resetSetting(id, 'greeting'))
+    requireSuccess(await next.manager.settings.resetSetting(id, 'greeting'))
     await runCommand(command(next.registry, id))
     expect(toast).toHaveBeenLastCalledWith('Hello from a local plugin!')
   })
@@ -106,21 +109,25 @@ describe('personal plugin settings', () => {
         "metadata: {\n    id: 'other'"
       )
     )
-    requireSuccess(await h.manager.setSetting(first, 'greeting', 'First'))
-    requireSuccess(await h.manager.setSetting(second, 'greeting', 'Second'))
-    expect(
-      await h.manager.setSetting(first, `${second}.greeting`, 'Steal')
-    ).toBeInstanceOf(Error)
-    expect(await h.manager.setSetting(first, 'greeting', true)).toBeInstanceOf(
-      Error
+    requireSuccess(
+      await h.manager.settings.setSetting(first, 'greeting', 'First')
     )
+    requireSuccess(
+      await h.manager.settings.setSetting(second, 'greeting', 'Second')
+    )
+    expect(
+      await h.manager.settings.setSetting(first, `${second}.greeting`, 'Steal')
+    ).toBeInstanceOf(Error)
+    expect(
+      await h.manager.settings.setSetting(first, 'greeting', true)
+    ).toBeInstanceOf(Error)
     await runCommand(command(h.registry, first))
     await runCommand(command(h.registry, second))
     expect(vi.mocked(toast).mock.calls.map(([message]) => message)).toEqual([
       'First',
       'Second',
     ])
-    requireSuccess(await h.manager.uninstall(first))
+    requireSuccess(await h.manager.settings.uninstall(first))
     expect(
       requireSuccess(await h.fixture.storage.load()).preferences.settings.map(
         (item) => item.installationId
@@ -146,9 +153,9 @@ describe('personal plugin settings', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Save Greeting' }))
     await vi.waitFor(() =>
-      expect(h.manager.entries.value[0].settingsValues.value.greeting).toBe(
-        'Edited in settings'
-      )
+      expect(
+        h.manager.settings.entries.value[0].settingsValues.value.greeting
+      ).toBe('Edited in settings')
     )
     await runCommand(command(h.registry, id))
     expect(toast).toHaveBeenLastCalledWith('Edited in settings')
@@ -166,11 +173,11 @@ describe('personal plugin settings', () => {
     const id = await install(h)
     h.fixture.failWrites(new Error('Disk full'))
     expect(
-      await h.manager.setSetting(id, 'greeting', 'Not saved')
+      await h.manager.settings.setSetting(id, 'greeting', 'Not saved')
     ).toBeInstanceOf(Error)
     await runCommand(command(h.registry, id))
     expect(toast).toHaveBeenLastCalledWith('Hello from a local plugin!')
-    expect(h.manager.entries.value[0].settingsValues.value).toEqual({})
+    expect(h.manager.settings.entries.value[0].settingsValues.value).toEqual({})
   })
 
   it('edits boolean and numeric fields and enforces numeric limits', async () => {
@@ -190,15 +197,17 @@ describe('personal plugin settings', () => {
     fireEvent.click(screen.getByLabelText('Enabled flag'))
     fireEvent.click(screen.getByRole('button', { name: 'Save Enabled flag' }))
     await vi.waitFor(() =>
-      expect(h.manager.entries.value[0].settingsValues.value.enabled).toBe(
-        false
-      )
+      expect(
+        h.manager.settings.entries.value[0].settingsValues.value.enabled
+      ).toBe(false)
     )
     await h.manager.settled()
     fireEvent.change(screen.getByLabelText('Count'), { target: { value: '0' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save Count' }))
     await vi.waitFor(() =>
-      expect(h.manager.entries.value[0].settingsValues.value.count).toBe(0)
+      expect(
+        h.manager.settings.entries.value[0].settingsValues.value.count
+      ).toBe(0)
     )
     await h.manager.settled()
     fireEvent.change(screen.getByLabelText('Count'), { target: { value: '6' } })
@@ -206,7 +215,9 @@ describe('personal plugin settings', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Enter a value matching this setting'
     )
-    expect(h.manager.entries.value[0].settingsValues.value.count).toBe(0)
+    expect(h.manager.settings.entries.value[0].settingsValues.value.count).toBe(
+      0
+    )
   })
 
   it('supports typed reads during activation and rejects undeclared or mismatched reads', async () => {

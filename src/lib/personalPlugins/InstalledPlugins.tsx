@@ -11,6 +11,8 @@ import { useSettingsNavigation } from '@src/lib/settings/SettingsNavigation'
 import { reportRejection } from '@src/lib/trap'
 import type { Registry } from 'plankton'
 
+// Show the list only while an account owns the service. Signing out removes
+// the old account's controls even when Settings stays open.
 export function InstalledPluginsSection({ registry }: { registry: Registry }) {
   useSignals()
   const resolution = registry.observe(personalPluginsService).value
@@ -83,13 +85,11 @@ export function InstalledPlugins({
             aria-hidden="true"
             className="mt-0.5 h-5 w-5 shrink-0 text-2"
           />
-          <div>
-            <p className="text-sm font-medium">No plugins installed yet</p>
-          </div>
+          <p className="text-sm font-medium">No plugins installed yet</p>
         </div>
       )}
       {manager.entries.value.map((entry) => {
-        const { installation, review, failedAction, running } = entry
+        const { installation, failedAction, review, running } = entry
         const page = installation.enabled ? entry.settingsPage.value : undefined
         return (
           <article
