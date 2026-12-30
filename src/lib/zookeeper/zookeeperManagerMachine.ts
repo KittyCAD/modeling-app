@@ -597,7 +597,9 @@ type EditProgress = {
 }
 
 export interface ZookeeperManagerContext {
-  replyTo?: LivePrompt
+  // An unrecognized echo on an interrupted chat may be old. Retain it
+  // without blocking Resume until live activity identifies a new turn.
+  replyTo?: LivePrompt & { unconfirmedEdits?: LiveResponse[] }
   editReceipts?: EditProgress
   promptInputsChanged?: boolean
   migrationOriginals?: MigrationOriginal[]
@@ -3405,33 +3407,42 @@ export const zookeeperManagerMachine = setup({
         // A live peer can start a new reply while the saved chat is
         // interrupted. Preserve its text and send edits back through
         // the normal socket checks. An echo alone doesn't prove activity.
-        const live =
+        const unresolved =
           context.ws &&
           prompt &&
           !prompt.interruptedEcho &&
           prompt.request.correlation_id &&
           !alreadyReceived(exchanges, prompt.request) &&
-          rest.some(
-            (frame) => 'response' in frame && isReplyProgress(frame.response)
-          ) &&
           !rest.some(
             (frame) => 'response' in frame && isResponseComplete(frame.response)
           )
-        if (live && context.ws && prompt) {
-          enqueue.raise(prompt)
-          for (const frame of rest)
-            enqueue.raise({
-              type: ZookeeperManagerTransitions.SocketFrame,
-              webSocket: context.ws,
-              frame,
-            })
+        if (unresolved && context.ws && prompt) {
+          if (
+            rest.some(
+              (frame) => 'response' in frame && isReplyProgress(frame.response)
+            )
+          ) {
+            enqueue.raise(prompt)
+            for (const frame of rest)
+              enqueue.raise({
+                type: ZookeeperManagerTransitions.SocketFrame,
+                webSocket: context.ws,
+                frame,
+              })
+          } else {
+            const unconfirmedEdits = rest.filter(
+              (frame): frame is LiveResponse =>
+                'response' in frame && isEdit(frame.response)
+            )
+            enqueue.assign({ replyTo: { ...prompt, unconfirmedEdits } })
+          }
         }
         if (
           batch.some(
             (frame) =>
               'response' in frame &&
               isEdit(frame.response) &&
-              (!live || !rest.includes(frame))
+              (!unresolved || !rest.includes(frame))
           )
         )
           toast.error(
@@ -3517,6 +3528,33 @@ export const zookeeperManagerMachine = setup({
           return
         }
         const { response } = frame
+        const pending = context.replyTo
+        if (
+          pending?.unconfirmedEdits &&
+          !alreadyReceived(exchanges, pending.request)
+        ) {
+          if (earlierCompletion(exchanges, response)) return
+          if (isReplyProgress(response) || isResponseComplete(response)) {
+            // Even edits delivered before the first delta must pass the
+            // usual project and history checks for the newly active turn.
+            const { unconfirmedEdits, ...prompt } = pending
+            enqueue.assign({ replyTo: prompt })
+            enqueue.raise(prompt)
+            for (const edit of unconfirmedEdits)
+              enqueue.raise({ ...event, frame: edit })
+            enqueue.raise(event)
+            return
+          }
+          if (isEdit(response) && !earlierReply(exchanges, response)) {
+            enqueue.assign({
+              replyTo: {
+                ...pending,
+                unconfirmedEdits: [...pending.unconfirmedEdits, frame],
+              },
+            })
+            return
+          }
+        }
         const run = editRunId(response)
         const finished = run && finishedRun(exchanges, run)
         if (finished && isMlCopilotUserRequest(finished.request)) {
@@ -3548,7 +3586,7 @@ export const zookeeperManagerMachine = setup({
           if (isEdit(response)) {
             enqueue.assign({
               replayedEdits: [earlier, frame],
-              replyTo: earlier,
+              replyTo: pending?.unconfirmedEdits ? pending : earlier,
             })
             enqueue.sendTo(self, {
               type: ZookeeperManagerTransitions.ReplayEditsDelivered,

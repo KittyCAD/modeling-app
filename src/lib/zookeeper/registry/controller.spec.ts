@@ -166,6 +166,15 @@ const recoveryCases = [
   'buffered fresh stalled edit during resume live prompt timeout',
   'buffered fresh stalled edit during resume live prompt with edit',
   'buffered fresh stalled edit during resume live prompt with edit timeout',
+  'buffered fresh stalled edit during resume live prompt delayed text',
+  'buffered fresh stalled edit during resume live prompt delayed text timeout',
+  'buffered fresh stalled edit during resume live prompt delayed text with edit',
+  'buffered fresh stalled edit during resume live prompt delayed text with edit timeout',
+  'buffered fresh stalled edit during resume live prompt delayed text with edit first',
+  'buffered fresh stalled edit during resume live prompt delayed text with edit first timeout',
+  'buffered fresh stalled edit during resume live prompt delayed text with edit between',
+  'buffered fresh stalled edit during resume live prompt delayed text with edit between timeout',
+  'buffered fresh stalled edit during resume live prompt delayed text final only',
   'buffered first prompt empty replay',
   'buffered first prompt empty replay after setup',
   'buffered first prompt empty replay with edit',
@@ -1219,13 +1228,18 @@ async function exerciseEdit(
         )
         const delayed = edit(initialCode, typed, part.name)
         const live = scenario.includes('live prompt')
+        const lateText = scenario.includes('delayed text')
+        const editFirst = scenario.includes('edit first')
+        const between = scenario.includes('edit between')
+        const finalOnly = scenario.includes('final only')
+        const delta = { delta: { delta: 'Working on the new part.' } }
         const promptOnly =
           scenario.includes('prompt only') ||
           (live && !scenario.includes('with edit'))
         if (promptOnly || live || scenario.includes('prompt and edit'))
           peer.receive(request)
-        if (live) peer.receive({ delta: { delta: 'Working on the new part.' } })
-        if (!promptOnly) peer.receive(delayed)
+        if (live && !lateText) peer.receive(delta)
+        if (!promptOnly && (!lateText || editFirst)) peer.receive(delayed)
         const earlierPage = (messages: unknown[], next_cursor?: string) => {
           const request_id =
             controller.actor.getSnapshot().context.replayPageRequestId
@@ -1243,8 +1257,10 @@ async function exerciseEdit(
           [{ ...request, correlation_id: 'unrelated' }, end],
           'second'
         )
-        controller.resumeInterruptedTurn()
-        expect(controller.isResumingInterruptedTurn.peek()).toBe(true)
+        if (!lateText) {
+          controller.resumeInterruptedTurn()
+          expect(controller.isResumingInterruptedTurn.peek()).toBe(true)
+        }
         const cancel = scenario.endsWith('cancel')
         if (cancel) controller.cancel()
         const timeout = scenario.endsWith('timeout')
@@ -1266,18 +1282,37 @@ async function exerciseEdit(
         await controller.waitForProjectEdits()
         const command = JSON.stringify({ type: 'system', command: 'continue' })
         if (live) {
+          if (lateText) {
+            expect(
+              controller.actor.getSnapshot().context.awaitingResponse
+            ).toBe(false)
+            expect(writes).toBe(0)
+            if (between) peer.receive(delayed)
+            peer.receive(finalOnly ? end : delta)
+            if (!promptOnly && !editFirst && !between) peer.receive(delayed)
+          }
           const current = controller.actor.getSnapshot().context
           expect(current.conversation?.exchanges.at(-1)?.request).toMatchObject(
             request
           )
-          expect(current.conversation?.exchanges.at(-1)?.deltasAggregated).toBe(
-            'Working on the new part.'
-          )
-          expect(current.awaitingResponse).toBe(true)
+          if (finalOnly)
+            expect(
+              current.conversation?.exchanges.at(-1)?.responses
+            ).toContainEqual(end)
+          else
+            expect(
+              current.conversation?.exchanges.at(-1)?.deltasAggregated
+            ).toBe('Working on the new part.')
+          expect(current.awaitingResponse).toBe(!finalOnly)
           expect(send).not.toHaveBeenCalledWith(command)
           expect(writes).toBe(0)
-          peer.receive(end)
+          if (!finalOnly) peer.receive(end)
           if (!promptOnly) {
+            if (lateText && !editFirst && !between && !timeout)
+              earlierPage(
+                [{ ...request, correlation_id: 'unrelated-3' }, end],
+                'fourth'
+              )
             peer = await vi.waitUntil(
               () => ControllableSetupWebSocket.instances[1]
             )
