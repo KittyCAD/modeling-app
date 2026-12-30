@@ -6,34 +6,37 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
 
-import model from '../local-modeling-model.json' with { type: 'json' }
+import model from '../local-modeling-minilm.json' with { type: 'json' }
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const destination = path.join(root, 'assets', 'models', model.filename)
-const temporary = `${destination}.part`
 
-async function matchesPinnedModel(filename) {
+async function matchesPinnedFile(filename, expected) {
   const file = await stat(filename).catch(() => undefined)
-  if (!file || file.size !== model.sizeBytes) return false
+  if (!file || file.size !== expected.sizeBytes) return false
   const hash = createHash('sha256')
   for await (const chunk of createReadStream(filename)) hash.update(chunk)
-  return hash.digest('hex') === model.sha256
+  return hash.digest('hex') === expected.sha256
 }
 
-if (!(await matchesPinnedModel(destination))) {
+for (const file of model.files) {
+  const destination = path.join(root, 'assets', 'models', model.repo, file.path)
+  if (await matchesPinnedFile(destination, file)) continue
+
+  const temporary = `${destination}.part`
   await mkdir(path.dirname(destination), { recursive: true })
   await rm(temporary, { force: true })
-  const response = await fetch(model.url)
+  const url = `https://huggingface.co/${model.repo}/resolve/${model.revision}/${file.path}`
+  const response = await fetch(url)
   if (!response.ok || !response.body) {
-    throw new Error(`Unable to download the local model: HTTP ${response.status}`)
+    throw new Error(`Unable to download ${file.path}: HTTP ${response.status}`)
   }
   try {
     await pipeline(
       Readable.fromWeb(response.body),
       createWriteStream(temporary)
     )
-    if (!(await matchesPinnedModel(temporary))) {
-      throw new Error('Downloaded local model does not match its pinned checksum')
+    if (!(await matchesPinnedFile(temporary, file))) {
+      throw new Error(`${file.path} does not match its pinned checksum`)
     }
     await rm(destination, { force: true })
     await rename(temporary, destination)
@@ -43,4 +46,4 @@ if (!(await matchesPinnedModel(destination))) {
   }
 }
 
-console.log(`Prepared local model: ${destination}`)
+console.log(`Prepared local model: ${model.repo}`)

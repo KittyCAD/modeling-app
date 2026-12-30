@@ -1,0 +1,210 @@
+[
+  [
+    "Round these edges by 2 mm",
+    "Fillet"
+  ],
+  [
+    "Fillet selected edges with a 3mm radius",
+    "Fillet"
+  ],
+  [
+    "Give these edges a 0.5 cm radius",
+    "Fillet"
+  ],
+  [
+    "Smooth the selected edges with a 4 mm radius",
+    "Fillet"
+  ],
+  [
+    "Soften these corners with a 2mm fillet",
+    "Fillet"
+  ],
+  [
+    "Create a 1.5mm radius on the selected edges",
+    "Fillet"
+  ],
+  [
+    "Curve this sharp edge with 2mm radius",
+    "Fillet"
+  ],
+  [
+    "Add 2 mm fillets to these edges",
+    "Fillet"
+  ],
+  [
+    "Round off the selected edges by 3 mm",
+    "Fillet"
+  ],
+  [
+    "Make these edges rounded with a 4mm radius",
+    "Fillet"
+  ],
+  [
+    "Hollow this with 1.5 mm walls",
+    "Shell"
+  ],
+  [
+    "Shell selected face with 2mm thickness",
+    "Shell"
+  ],
+  [
+    "Make the selected part hollow with 3mm walls",
+    "Shell"
+  ],
+  [
+    "Give this body a 2 mm wall thickness",
+    "Shell"
+  ],
+  [
+    "Hollow out this body leaving 0.25in walls",
+    "Shell"
+  ],
+  [
+    "Remove the selected face and leave 3mm walls",
+    "Shell"
+  ],
+  [
+    "Turn this solid into a shell 2mm thick",
+    "Shell"
+  ],
+  [
+    "Set wall thickness to 4mm and hollow the part",
+    "Shell"
+  ],
+  [
+    "Make a 1 mm shell from selected face",
+    "Shell"
+  ],
+  [
+    "Create a hollow enclosure with 2mm walls",
+    "Shell"
+  ],
+  [
+    "Extrude this sketch 20 mm",
+    "Extrude"
+  ],
+  [
+    "Pull this profile up 5cm",
+    "Extrude"
+  ],
+  [
+    "Give the selected sketch 3 inches of depth",
+    "Extrude"
+  ],
+  [
+    "Extend this profile by 12mm",
+    "Extrude"
+  ],
+  [
+    "Raise the selected sketch 8mm into a solid",
+    "Extrude"
+  ],
+  [
+    "Turn this sketch into a 10mm extrusion",
+    "Extrude"
+  ],
+  [
+    "Pull out this region by 2cm",
+    "Extrude"
+  ],
+  [
+    "Project this profile 25 mm into a solid",
+    "Extrude"
+  ],
+  [
+    "Push this sketch out 6mm",
+    "Extrude"
+  ],
+  [
+    "Make a 4mm extrusion from selected profile",
+    "Extrude"
+  ],
+  [
+    "Change the colour of this model to green",
+    "Appearance"
+  ],
+  [
+    "change the colour of this to green",
+    "Appearance"
+  ],
+  [
+    "Paint this solid #1a2b3c",
+    "Appearance"
+  ],
+  [
+    "Make the selected body blue",
+    "Appearance"
+  ],
+  [
+    "Set this part color to orange",
+    "Appearance"
+  ],
+  [
+    "Turn this object red",
+    "Appearance"
+  ],
+  [
+    "Chamfer selected edge by 2mm",
+    "Chamfer"
+  ],
+  [
+    "Bevel this edge by 2mm",
+    "Chamfer"
+  ],
+  [
+    "Offset this face by 2mm",
+    "Offset plane"
+  ],
+  [
+    "Offset this plane by -10mm",
+    "Offset plane"
+  ],
+  [
+    "Move this body 5mm along X",
+    "Translate"
+  ],
+  [
+    "Shift the selected solid 2cm along Y",
+    "Translate"
+  ],
+  [
+    "Rotate this body 30 degrees around Z",
+    "Rotate"
+  ],
+  [
+    "Rotate the selected part -45deg around X",
+    "Rotate"
+  ],
+  [
+    "Scale this body by 1.2",
+    "Scale"
+  ],
+  [
+    "Scale the selected solid by 0.5",
+    "Scale"
+  ],
+  [
+    "Set opacity of this body to 40%",
+    "Appearance"
+  ],
+  [
+    "Set roughness of this solid to 60%",
+    "Appearance"
+  ],
+  [
+    "Set metalness of this part to 75%",
+    "Appearance"
+  ],
+  [
+    "Set backface color of this body to blue",
+    "Appearance"
+  ],
+  [
+    "Change blockHeight to 25mm",
+    "parameter.edit"
+  ],
+  [
+    "Set gearCount to 6",
+    "parameter.edit"
+  ]
+]

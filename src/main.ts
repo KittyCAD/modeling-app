@@ -30,7 +30,7 @@ import {
 } from 'openid-client'
 
 import fs from 'fs'
-import localModel from '@root/local-modeling-model.json'
+import localModel from '@root/local-modeling-minilm.json'
 import {
   argvFromYargs,
   getPathOrUrlFromArgs,
@@ -653,15 +653,23 @@ app.on('ready', (event, data) => {
 
   registerFileProtocolCsp()
   session.defaultSession.protocol.handle('zoo-mini-model', async (request) => {
-    if (
-      request.url !== `zoo-mini-model://bundled/${localModel.filename}` ||
-      request.method !== 'GET'
-    ) {
+    const file = localModel.files.find(
+      ({ path: filePath }) =>
+        request.url ===
+        `zoo-mini-model://bundled/${localModel.repo}/${filePath}`
+    )
+    if (!file || request.method !== 'GET') {
       return new Response('Not found', { status: 404 })
     }
     const modelPath = app.isPackaged
-      ? path.join(process.resourcesPath, 'models', localModel.filename)
-      : path.resolve(process.cwd(), 'assets', 'models', localModel.filename)
+      ? path.join(process.resourcesPath, 'models', localModel.repo, file.path)
+      : path.resolve(
+          process.cwd(),
+          'assets',
+          'models',
+          localModel.repo,
+          file.path
+        )
     if (!fs.existsSync(modelPath)) {
       return new Response('Bundled model unavailable', { status: 404 })
     }
@@ -670,7 +678,12 @@ app.on('ready', (event, data) => {
     })
     const headers = new Headers(fileResponse.headers)
     headers.set('Access-Control-Allow-Origin', '*')
-    headers.set('Content-Type', 'application/octet-stream')
+    headers.set(
+      'Content-Type',
+      file.path.endsWith('.json')
+        ? 'application/json'
+        : 'application/octet-stream'
+    )
     return new Response(fileResponse.body, {
       status: fileResponse.status,
       statusText: fileResponse.statusText,
