@@ -1,3 +1,4 @@
+import { runAttachment } from '@src/lib/composer/runAttachment'
 import {
   rankCommandSearchResults,
   readCommandPaletteUsage,
@@ -49,7 +50,7 @@ export function commandBehavior(
             recordCommandPaletteUsage(command)
             const attachment = attachments.find((item) => item === command)
             if (attachment && attach) {
-              return attachment.onSubmit().then((file) => {
+              return runAttachment(attachment).then((file) => {
                 if (file) {
                   attach([file])
                   insert(0, text.length, '')

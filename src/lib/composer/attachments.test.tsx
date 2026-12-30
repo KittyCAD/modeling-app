@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 import { signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen } from '@testing-library/react'
@@ -123,7 +124,7 @@ it('adds multiple captures from the plus menu without replacing the prompt', asy
             groupId: 'Capture',
             scopes: GLOBAL_COMMAND_SCOPES,
             needsReview: false,
-            onSubmit,
+            operation: deferOperation(onSubmit),
           },
         },
       ]}
