@@ -2996,9 +2996,8 @@ dependencies = [
 
 [[package]]
 name = "kittycad-modeling-cmds"
-version = "0.2.272"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cc225e8fb1c3014fd731dc7d1560f2ba0966fbd77ec95d86e72de3de1a0d6ba0"
+version = "0.2.274"
+source = "git+https://github.com/KittyCAD/modeling-api.git?branch=kurt-engine-disconnect#eec22ec533757c5d3c7a3631844aeff5403dab8e"
 dependencies = [
  "bon",
  "chrono",
@@ -3031,8 +3030,7 @@ dependencies = [
 [[package]]
 name = "kittycad-modeling-cmds-macros"
 version = "0.1.14"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "50c9f1366e47999291754861f2362774f1c98bf478819d3788e70b978381e230"
+source = "git+https://github.com/KittyCAD/modeling-api.git?branch=kurt-engine-disconnect#eec22ec533757c5d3c7a3631844aeff5403dab8e"
 dependencies = [
  "kittycad-modeling-cmds-macros-impl",
  "proc-macro2",
@@ -3043,8 +3041,7 @@ dependencies = [
 [[package]]
 name = "kittycad-modeling-cmds-macros-impl"
 version = "0.1.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "101a9b33a3af1c80223b1e34d8d4a28c7e09b61b43fa8ad643efba35bd2cc10e"
+source = "git+https://github.com/KittyCAD/modeling-api.git?branch=kurt-engine-disconnect#eec22ec533757c5d3c7a3631844aeff5403dab8e"
 dependencies = [
  "proc-macro2",
  "quote",
