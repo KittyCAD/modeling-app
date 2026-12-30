@@ -46,6 +46,7 @@ pub(crate) async fn inner_plane_of(
     let plane_id = exec_state.id_generator().next_uuid();
 
     if args.ctx.no_engine_commands().await {
+        exec_state.mark_estimated_geometry();
         exec_state.err(crate::CompilationIssue {
             source_range: args.source_range,
             message: "The editor uses a placeholder plane during analysis. The modeling engine determines the face's actual plane when the model runs.".to_owned(),

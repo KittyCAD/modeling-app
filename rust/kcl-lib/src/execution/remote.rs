@@ -104,8 +104,7 @@ impl ExecutorContext {
         };
         let replay = async {
             let (state, main) = local.run_mock_returning_state(program, &config).await.ok()?;
-            // planeOf can return a placeholder with a non-fatal error. Body
-            // type queries can guess silently. Neither is valid sketch memory.
+            // A placeholder face plane or guessed body type is not valid sketch memory.
             if state.global.estimated_geometry || state.issues().iter().any(|issue| issue.severity.is_err()) {
                 return None;
             }
