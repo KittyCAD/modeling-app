@@ -31,7 +31,13 @@ import {
 import type { ModelingMachineContext } from '@src/machines/modelingSharedTypes'
 import { S } from '@src/machines/utils'
 import { useSelector } from '@xstate/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 export const ZookeeperConversationPane = (props: {
   composer?: ZookeeperConversationProps['composer']
   controller: ZookeeperSessionController
@@ -70,16 +76,24 @@ export const ZookeeperConversationPane = (props: {
   const draftConversationId =
     controller.currentConversationId.value ?? conversationId
   const drafts = useApp().registry.optional(composerDraftService)?.current.value
+  const firstKey = firstPromptKey(controller.projectPath)
+  const chatKey = draftConversationId
+    ? conversationKey(controller.projectPath, draftConversationId)
+    : undefined
+  const draftKey =
+    props.composer && (!chatKey || !hasStartedConversation(controller))
+      ? firstKey
+      : chatKey
   // Canceling the first send returns to the project draft. Carry anything
   // typed while the attachment was encoding back to that composer too.
   const restoreFollowUp = () => {
     if (
       props.composer &&
-      draftConversationId &&
+      chatKey &&
       !conversation?.exchanges.length &&
       !hasStartedConversation(controller)
     )
-      drafts?.restoreFollowUp(controller.projectPath, draftConversationId)
+      drafts?.moveFollowUp(chatKey, firstKey)
   }
   useEffect(() => {
     setRestoreRequestId(undefined)
@@ -198,6 +212,33 @@ export const ZookeeperConversationPane = (props: {
   const initialMlCopilotMode =
     props.zookeeperMode.project ?? props.zookeeperMode.user ?? defaultMode
   const queue = controller.queue.value
+  // While the first prompt waits for a socket the composer is editable.
+  // Only that queued send can hand its follow-up to the newly assigned ID.
+  const queuedWithoutId = !!props.composer && !chatKey && queue.length > 0
+  const unassigned = useRef<{
+    controller: ZookeeperSessionController
+    drafts: typeof drafts
+  } | null>(null)
+  useLayoutEffect(() => {
+    const previous = unassigned.current
+    unassigned.current = queuedWithoutId ? { controller, drafts } : null
+    if (
+      previous?.controller === controller &&
+      previous.drafts === drafts &&
+      chatKey &&
+      draftKey === chatKey &&
+      !isClearingChat
+    )
+      drafts?.moveFollowUp(firstKey, chatKey)
+  }, [
+    controller,
+    drafts,
+    queuedWithoutId,
+    firstKey,
+    chatKey,
+    draftKey,
+    isClearingChat,
+  ])
   const hasPromptCompleted = !isPromptRunning && !interruptedTurnAwaitingResume
   const exchanges = conversation?.exchanges ?? []
   const lastExchange = exchanges.at(-1)
@@ -246,13 +287,7 @@ export const ZookeeperConversationPane = (props: {
       )}
       <ZookeeperConversation
         composer={props.composer}
-        draftKey={
-          props.composer && !hasStartedConversation(controller)
-            ? firstPromptKey(controller.projectPath)
-            : draftConversationId
-              ? conversationKey(controller.projectPath, draftConversationId)
-              : undefined
-        }
+        draftKey={draftKey}
         isLoading={conversation === undefined}
         isLoadingAttachments={isLoadingAttachments}
         contexts={

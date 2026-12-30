@@ -738,13 +738,17 @@ describe('ZookeeperConversation', () => {
   })
 
   test.each([
-    { home: true, retrying: false },
-    { home: false, retrying: false },
-    { home: true, retrying: true },
-    { home: false, retrying: true },
+    { home: true, stage: 'encoding' },
+    { home: false, stage: 'encoding' },
+    { home: true, stage: 'retry' },
+    { home: false, stage: 'retry' },
+    { home: true, stage: 'assign ID' },
+    { home: false, stage: 'assign ID' },
+    { home: true, stage: 'remove queued' },
+    { home: false, stage: 'remove queued' },
   ])(
-    'keeps the follow-up when canceling during attachment encoding (Home $home, retry $retrying)',
-    async ({ home, retrying }) => {
+    'keeps the follow-up when canceling the first prompt (Home $home, $stage)',
+    async ({ home, stage }) => {
       await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
       const fs = createMemoryFileSystem(nodefs.impl)
       const path = fs.resolve('/projects/bracket')
@@ -802,6 +806,46 @@ describe('ZookeeperConversation', () => {
           .mockReturnValueOnce(first.promise)
           .mockReturnValueOnce(retry.promise)
         controller.sendOrQueue('Check this part', undefined, [attachment])
+        const beforeId = stage === 'assign ID' || stage === 'remove queued'
+        const typeFollowUp = async () => {
+          render(
+            <TestNavigation>
+              <ZookeeperConversationPane
+                controller={controller}
+                composer={{ autoFocus: false, home }}
+                selectionRanges={null}
+                zookeeperMode={createSettings().app.zookeeperMode}
+              />
+            </TestNavigation>
+          )
+          const followUp = screen.getByRole('textbox', {
+            name: 'Ask Zookeeper',
+          })
+          fireEvent.change(followUp, { target: { value: 'Adjust the part' } })
+          // Text is editable during setup. File attachments require a socket.
+          if (beforeId) return
+          fireEvent.paste(followUp, {
+            clipboardData: {
+              files: [new File(['notes'], 'notes.txt', { type: 'text/plain' })],
+            },
+          })
+          expect(await screen.findByText('notes.txt')).toBeVisible()
+        }
+        const expectFollowUp = () => {
+          expect(
+            screen.getByRole('textbox', { name: 'Ask Zookeeper' })
+          ).toHaveValue('Adjust the part')
+          if (!beforeId) expect(screen.getByText('notes.txt')).toBeVisible()
+        }
+        if (beforeId) {
+          await typeFollowUp()
+          if (stage === 'remove queued') {
+            act(() => controller.removeQueued(controller.queue.peek()[0].id))
+            expectFollowUp()
+            return
+          }
+        }
+        const retrying = stage === 'retry'
         let socket = await connect()
         await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
         if (retrying) {
@@ -813,33 +857,14 @@ describe('ZookeeperConversation', () => {
         }
         const before = [...socket.sentPayloads]
         expect(controller.queue.peek()).toHaveLength(0)
-        render(
-          <TestNavigation>
-            <ZookeeperConversationPane
-              controller={controller}
-              composer={{ autoFocus: false, home }}
-              selectionRanges={null}
-              zookeeperMode={createSettings().app.zookeeperMode}
-            />
-          </TestNavigation>
-        )
-        const followUp = screen.getByRole('textbox', { name: 'Ask Zookeeper' })
-        fireEvent.change(followUp, { target: { value: 'Adjust the part' } })
-        fireEvent.paste(followUp, {
-          clipboardData: {
-            files: [new File(['notes'], 'notes.txt', { type: 'text/plain' })],
-          },
-        })
-        expect(await screen.findByText('notes.txt')).toBeVisible()
+        if (stage !== 'assign ID') await typeFollowUp()
+        expectFollowUp()
         fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
         const inFlight = retrying ? retry : first
         await act(async () => inFlight.resolve(new ArrayBuffer(4)))
         expect(socket.sentPayloads).toEqual(before)
         expect(controller.hasPendingWork.peek()).toBe(false)
-        expect(
-          screen.getByRole('textbox', { name: 'Ask Zookeeper' })
-        ).toHaveValue('Adjust the part')
-        expect(screen.getByText('notes.txt')).toBeVisible()
+        expectFollowUp()
         expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
       } finally {
         first.resolve(new ArrayBuffer(4))

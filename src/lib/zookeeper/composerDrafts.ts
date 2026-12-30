@@ -116,13 +116,10 @@ export function createComposerDrafts(userId?: string) {
     moveDraft(firstPromptKey(from), firstPromptKey(to))
   }
 
-  function restoreFollowUp(projectPath: string, conversationId: string) {
-    const first = get(firstPromptKey(projectPath))
-    if (first.text() || first.attachments().length) return
-    moveDraft(
-      conversationKey(projectPath, conversationId),
-      firstPromptKey(projectPath)
-    )
+  function moveFollowUp(from: string, to: string) {
+    const destination = get(to)
+    if (destination.text() || destination.attachments().length) return
+    moveDraft(from, to)
   }
 
   function restoreHomePrompt({ projectPath, text, attachments }: HomePrompt) {
@@ -154,7 +151,7 @@ export function createComposerDrafts(userId?: string) {
       firstPrompts,
       moveFirstPrompt,
       restoreHomePrompt,
-      restoreFollowUp,
+      moveFollowUp,
     },
     dispose(stopDictation: (owner: object) => void) {
       store.active = false
