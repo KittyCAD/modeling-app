@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { shellAddress } from '@src/lib/navigation/selection'
 import {
   homeProjectActionsService,
@@ -436,8 +437,8 @@ it.each(['success', 'failure', 'superseded success'] as const)(
       projects.value = []
     })
     await expect(
-      command().onSubmit({ library: 'empty' })
-    ).rejects.toMatchObject({
+      runCommand(command(), { library: 'empty' })
+    ).resolves.toMatchObject({
       status: 409,
     })
     expect(libraries()).toContainEqual(
@@ -445,7 +446,7 @@ it.each(['success', 'failure', 'superseded success'] as const)(
     )
     expect(navigate).not.toHaveBeenCalled()
     conflict = false
-    await command().onSubmit({ library: 'empty' })
+    await runCommand(command(), { library: 'empty' })
     await vi.waitFor(() => expect(libraries()).toHaveLength(1))
     expect(navigate).toHaveBeenCalledExactlyOnceWith(PATHS.HOME)
     view.unmount()
@@ -712,19 +713,21 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
     'workshop',
   ])
   const moveToTeam = { ...selection, destination: 'team' }
-  await expect(moveCommand().onSubmit(moveToTeam)).resolves.toMatchObject({
+  await expect(runCommand(moveCommand(), moveToTeam)).resolves.toMatchObject({
     message: expect.stringContaining('Switch to the destination organization'),
   })
 
   organization.value = activeOrganization
   const transferError = new Error('Ownership transfer was rejected')
   transferProjectToOrganization.mockRejectedValueOnce(transferError)
-  await expect(moveCommand().onSubmit(moveToTeam)).resolves.toBe(transferError)
+  await expect(runCommand(moveCommand(), moveToTeam)).resolves.toBe(
+    transferError
+  )
 
   changeProjectLibrary.mockRejectedValueOnce(
     new Error('Library assignment was rejected')
   )
-  await expect(moveCommand().onSubmit(moveToTeam)).resolves.toMatchObject({
+  await expect(runCommand(moveCommand(), moveToTeam)).resolves.toMatchObject({
     message: expect.stringContaining('Unassigned projects'),
   })
   expect(changeProjectLibrary).toHaveBeenCalledExactlyOnceWith(
@@ -744,7 +747,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
   })
 
   transferProjectToOrganization.mockClear()
-  await expect(moveCommand().onSubmit(moveToTeam)).resolves.toBeUndefined()
+  await expect(runCommand(moveCommand(), moveToTeam)).resolves.toBeUndefined()
   expect(transferProjectToOrganization).not.toHaveBeenCalled()
   expect(destinationIds()).toEqual([
     PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
@@ -753,7 +756,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
     'workshop',
   ])
   await expect(
-    moveCommand().onSubmit({ ...selection, destination: 'workshop' })
+    runCommand(moveCommand(), { ...selection, destination: 'workshop' })
   ).resolves.toBeUndefined()
   expect(changeProjectLibrary).toHaveBeenLastCalledWith(
     'personal-model',
@@ -762,10 +765,10 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
   )
   expect(projectOnHome()?.libraryIds).toEqual(['cloud-library-workshop'])
 
-  await expect(moveCommand().onSubmit(moveToTeam)).resolves.toBeUndefined()
+  await expect(runCommand(moveCommand(), moveToTeam)).resolves.toBeUndefined()
   changeProjectLibrary.mockClear()
   await expect(
-    moveCommand().onSubmit({
+    runCommand(moveCommand(), {
       ...selection,
       destination: PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
     })
@@ -805,7 +808,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
     .mockResolvedValueOnce(Response.json(created, { status: 201 }))
     .mockReturnValueOnce(refreshedCatalog.promise)
   try {
-    await createLibrary!.onSubmit({ name: 'Designs' })
+    await runCommand(createLibrary!, { name: 'Designs' })
     expect(libraries().map((library) => library.id)).toEqual([
       'cloud-personal',
       'cloud-library-designs',
