@@ -33,8 +33,8 @@ it('reports both hole types for the only solid and keeps the full Engine respons
     .mockResolvedValueOnce(reply('feature_report', { report_json: report }))
   expect(await reviewModel(send)).toEqual({
     id: 'plate',
-    blind: 1,
-    through: 1,
+    blind: [{ id: '0', profile: [] }],
+    through: [{ id: '1', profile: [] }],
     json: JSON.stringify(report, null, 2),
   })
   expect(send).toHaveBeenLastCalledWith({
@@ -116,6 +116,64 @@ it('distinguishes an empty report from a failed query', async () => {
       success: false,
       errors: [{ message: 'Disconnected' }],
     })
-  expect(await reviewModel(send)).toMatchObject({ blind: 0, through: 0 })
+  expect(await reviewModel(send)).toMatchObject({ blind: [], through: [] })
   expect(await reviewModel(send)).toEqual(new Error('Disconnected'))
+})
+
+it('groups holes by kind and shows the reported sections in millimeters', async () => {
+  const report = {
+    features: {
+      holes: {
+        0: {
+          blind: {
+            profile: [
+              {
+                cylinder: {
+                  radius: 0.0029999999999999983,
+                  depth: 0.008,
+                  face_ids: [8, 10],
+                },
+              },
+              { bottom: { flat: { face_id: 9 } } },
+            ],
+          },
+        },
+        2: {
+          through: {
+            profile: [
+              {
+                cone: {
+                  start_radius: 0.005,
+                  end_radius: 0.003,
+                  depth: 0.002,
+                  face_ids: [0],
+                },
+              },
+            ],
+          },
+        },
+      },
+    },
+  }
+  const send = vi
+    .fn()
+    .mockResolvedValueOnce(list('plate'))
+    .mockResolvedValueOnce(solid)
+    .mockResolvedValueOnce(reply('feature_report', { report_json: report }))
+  const pane = render(<DfmInspector context={computed(() => send)} />)
+  try {
+    fireEvent.click(pane.getByRole('button', { name: 'Review Model' }))
+    expect(await pane.findByText('2 holes')).toBeVisible()
+    const blind = pane.getByText('Blind holes').closest('details')
+    expect(blind).toHaveTextContent('Hole 0')
+    expect(blind).toHaveTextContent('Ø6 mm · Reported depth 8 mm · Faces 8, 10')
+    expect(blind).toHaveTextContent('Flat bottom · Face 9')
+    const through = pane.getByText('Through holes').closest('details')
+    expect(through).toHaveTextContent('Hole 2')
+    expect(through).toHaveTextContent(
+      'Ø10 → Ø6 mm · Reported depth 2 mm · Face 0'
+    )
+  } finally {
+    pane.unmount()
+  }
 })

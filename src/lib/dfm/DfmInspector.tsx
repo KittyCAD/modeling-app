@@ -1,10 +1,93 @@
 import type { ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
-import { type ReviewTarget, reviewModel } from '@src/lib/dfm/featureReport'
+import {
+  type Hole,
+  type ReviewTarget,
+  reviewModel,
+} from '@src/lib/dfm/featureReport'
+import { isArray, isRecord } from '@src/lib/utils'
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import styles from './DfmInspector.module.css'
+
+const millimeters = new Intl.NumberFormat('en-US', {
+  maximumSignificantDigits: 6,
+})
+
+function faceLabel(ids: readonly unknown[]) {
+  return (ids.length === 1 ? 'Face ' : 'Faces ') + ids.join(', ')
+}
+
+function sectionLabel(section: unknown) {
+  if (!isRecord(section)) {
+    return 'Unknown section'
+  }
+  const { cylinder, cone, bottom } = section
+  if (isRecord(bottom)) {
+    if (isRecord(bottom.flat) && typeof bottom.flat.face_id === 'number') {
+      return `Flat bottom · Face ${bottom.flat.face_id}`
+    }
+    if (isRecord(bottom.conical) && isArray(bottom.conical.face_ids)) {
+      return `Conical bottom · ${faceLabel(bottom.conical.face_ids)}`
+    }
+  }
+  const wall = isRecord(cylinder) ? cylinder : cone
+  if (
+    !isRecord(wall) ||
+    typeof wall.depth !== 'number' ||
+    !isArray(wall.face_ids)
+  ) {
+    return 'See raw profile in JSON'
+  }
+  // Engine serializes lengths in meters. A cylinder can extend beyond its trimmed faces.
+  const diameter = (radius: number) => `Ø${millimeters.format(radius * 2000)}`
+  const size =
+    typeof wall.radius === 'number'
+      ? diameter(wall.radius)
+      : typeof wall.start_radius === 'number' &&
+          typeof wall.end_radius === 'number'
+        ? `${diameter(wall.start_radius)} → ${diameter(wall.end_radius)}`
+        : undefined
+  if (!size) {
+    return 'See raw profile in JSON'
+  }
+  const depth = millimeters.format(wall.depth * 1000)
+  return `${size} mm · Reported depth ${depth} mm · ${faceLabel(wall.face_ids)}`
+}
+
+function HoleGroup({
+  title,
+  holes,
+  color,
+}: {
+  title: string
+  holes: Hole[]
+  color: string
+}) {
+  if (!holes.length) {
+    return null
+  }
+  return (
+    <details open className={styles.group}>
+      <summary>
+        <span className={styles.swatch} style={{ backgroundColor: color }} />
+        {title}
+        <span className="ml-2 text-2 tabular-nums">{holes.length}</span>
+      </summary>
+      <ul className="m-0 list-none p-0">
+        {holes.map(({ id, profile }) => (
+          <li key={id} className="select-text border-t b-4 px-3 py-2">
+            <div className="font-medium">Hole {id}</div>
+            <div className="whitespace-pre-line text-xs text-2 leading-5 tabular-nums">
+              {isArray(profile) && profile.map(sectionLabel).join('\n')}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
 
 type Review = {
   target: ReviewTarget
@@ -21,6 +104,10 @@ export function DfmInspector({
   const [review, setReview] = useState<Review>()
   const current = review?.target === target ? review : undefined
   const result = current?.result
+  const count =
+    result && !(result instanceof Error)
+      ? result.blind.length + result.through.length
+      : 0
   const busy = !!current && !result
 
   useEffect(() => {
@@ -76,15 +163,22 @@ export function DfmInspector({
         <p role="alert">{result.message}</p>
       ) : result ? (
         <>
+          <div className="flex flex-wrap items-baseline justify-between gap-1">
+            <h3 className="m-0 text-sm font-semibold">Recognized features</h3>
+            <span className="text-xs text-2">
+              {count} {count === 1 ? 'hole' : 'holes'}
+            </span>
+          </div>
+          {count === 0 && <p>No holes recognized.</p>}
+          <HoleGroup title="Blind holes" color="#56B4E9" holes={result.blind} />
+          <HoleGroup
+            title="Through holes"
+            color="#0072B2"
+            holes={result.through}
+          />
           <p className="select-text break-all font-mono text-xs text-2">
             Solid {result.id}
           </p>
-          <dl className="grid gap-2 border-y b-4 py-3 tabular-nums">
-            <dt>Blind holes</dt>
-            <dd className="font-semibold">{result.blind}</dd>
-            <dt>Through holes</dt>
-            <dd className="font-semibold">{result.through}</dd>
-          </dl>
           <details className="space-y-2">
             <summary className="cursor-pointer font-medium">
               Feature report JSON

@@ -1,9 +1,22 @@
 .inspector {
   padding: 0.75rem;
+  overflow-wrap: anywhere;
 }
 
-.inspector dl {
-  grid-template-columns: 1fr auto;
+.group {
+  @apply border b-4 rounded-md;
+}
+
+.group summary {
+  @apply bg-2 rounded-md px-3 py-2 font-medium cursor-pointer;
+}
+
+.swatch {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 2px;
+  margin-inline: 0.25rem 0.5rem;
 }
 
 @container workspaceArea (inline-size < 14rem) {
@@ -11,8 +24,8 @@
     padding: 0.5rem;
   }
 
-  .inspector dl {
-    grid-template-columns: 1fr;
-    gap: 0;
+  .group summary,
+  .group li {
+    padding-inline: 0.375rem;
   }
 }

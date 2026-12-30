@@ -116,21 +116,21 @@ export async function reviewModel(send: ReturnType<typeof boundSceneCommands>) {
   if (!isRecord(holes)) {
     return new Error('Engine returned an invalid feature report.')
   }
-  let blind = 0
-  let through = 0
-  for (const hole of Object.values(holes)) {
-    if (isRecord(hole) && 'blind' in hole) {
-      blind++
-    } else if (isRecord(hole) && 'through' in hole) {
-      through++
+  const blind: Hole[] = []
+  const through: Hole[] = []
+  for (const [id, hole] of Object.entries(holes)) {
+    if (isRecord(hole) && isRecord(hole.blind)) {
+      blind.push({ id, profile: hole.blind.profile })
+    } else if (isRecord(hole) && isRecord(hole.through)) {
+      through.push({ id, profile: hole.through.profile })
     } else {
       return new Error('Engine reported an unknown hole type.')
     }
   }
-  return {
-    id: solidId,
-    blind,
-    through,
-    json: JSON.stringify(report, null, 2),
-  }
+  return { id: solidId, blind, through, json: JSON.stringify(report, null, 2) }
+}
+
+export interface Hole {
+  id: string
+  profile: unknown
 }
