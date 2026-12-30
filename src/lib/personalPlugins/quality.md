@@ -27,7 +27,7 @@ A personal plugin can choose its own appearance. Reserve fixed colors for meanin
 
 ## Try the desktop prototype
 
-Use the [local desktop build](../../../scripts/laser-builder/README.md#local-build) with `VITE_PLUGIN_PACKAGES=1`. Open the planner's `.zds.ts` file first. Builder reads the dependency graph and provides the language worker with those modules. Ordinary sibling files stay outside the graph.
+Sign in to the [desktop app](../../../scripts/laser-builder/README.md#local-build) and enable **Personal Plugins** in **Settings → Plugins**. Open the planner's `.zds.ts` file first. Builder reads the dependency graph and provides the language worker with those modules. Ordinary sibling files stay outside the graph.
 
 1. Add `export function spread() { repack(12) }` to the controller. In the view type `actions.` inside a JSX expression. Completion should offer `spread` before a rebuild. Press F12 on the action name to open its definition.
 2. Add `<button style={{ color: '#222222' }} onClick={actions.spread}>Spread</button>` to the header. **Checks** flags the fixed color. In Dark mode, building the preview also flags poor contrast.
