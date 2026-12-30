@@ -17,7 +17,14 @@ import type {
   ProjectPublishSubmission,
 } from '@src/lib/publishing/publication'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  type Dispatch,
+  type SetStateAction,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react'
 
 export type PublishDialogMarkdownEditorKeymap = {
   focusScope: {
@@ -27,13 +34,17 @@ export type PublishDialogMarkdownEditorKeymap = {
   registerActions: (actions: MarkdownEditorActions) => () => void
 }
 
+export type PublishDraft = Partial<ProjectPublishSubmission>
+
 type PublishDialogProps = {
+  draft?: PublishDraft
+  onDraftChange?: Dispatch<SetStateAction<PublishDraft>>
   onSubmit: (args: ProjectPublishSubmission) => Promise<boolean>
   initialTitle?: string
   publishDisabled?: boolean
   publishRequiresUsername?: boolean
   willCloneProjectToCloud?: boolean
-  accountUrl: string
+  onOpenAccount: () => void
   publicationDetails?: CurrentProjectPublicationDetails | null
   isLoadingPublicationDetails?: boolean
   markdownEditorKeymap?: PublishDialogMarkdownEditorKeymap
@@ -47,23 +58,26 @@ type ProjectCategoryWithStatus = ProjectCategoryResponse & {
 }
 
 export function PublishDialog({
+  draft: savedDraft,
+  onDraftChange,
   onSubmit,
   initialTitle = '',
   publishDisabled = false,
   publishRequiresUsername = false,
   willCloneProjectToCloud = false,
-  accountUrl,
+  onOpenAccount,
   publicationDetails = null,
   isLoadingPublicationDetails = false,
   markdownEditorKeymap,
   projectStatus = null,
 }: PublishDialogProps) {
-  const [title, setTitle] = useState(initialTitle)
-  const [description, setDescription] = useState('')
-  const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([])
-  const [hasEditedTitle, setHasEditedTitle] = useState(false)
-  const [hasEditedDescription, setHasEditedDescription] = useState(false)
-  const [hasEditedCategories, setHasEditedCategories] = useState(false)
+  const [localDraft, setLocalDraft] = useState<PublishDraft>({})
+  const draft = savedDraft ?? localDraft
+  const setDraft = onDraftChange ?? setLocalDraft
+  const title = draft.title ?? (publicationDetails?.title || initialTitle)
+  const description = draft.description ?? publicationDetails?.description ?? ''
+  const selectedCategoryIds =
+    draft.categoryIds ?? publicationDetails?.categoryIds ?? []
   const [hasTriedSubmit, setHasTriedSubmit] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [categories, setCategories] = useState<ProjectCategoryWithStatus[]>([])
@@ -73,28 +87,6 @@ export function PublishDialog({
     useState<MarkdownEditorActions | null>(null)
   const [descriptionEditorFocused, setDescriptionEditorFocused] =
     useState(false)
-
-  useEffect(() => {
-    if (!publicationDetails) {
-      return
-    }
-
-    if (!hasEditedTitle) {
-      setTitle(publicationDetails.title || initialTitle)
-    }
-    if (!hasEditedDescription) {
-      setDescription(publicationDetails.description || '')
-    }
-    if (!hasEditedCategories) {
-      setSelectedCategoryIds(publicationDetails.categoryIds)
-    }
-  }, [
-    hasEditedCategories,
-    hasEditedDescription,
-    hasEditedTitle,
-    initialTitle,
-    publicationDetails,
-  ])
 
   const loadCategories = useCallback(async (signal?: AbortSignal) => {
     setIsLoadingCategories(true)
@@ -226,11 +218,12 @@ export function PublishDialog({
 
     setIsSubmitting(true)
     try {
-      await onSubmit({
+      const submitted = await onSubmit({
         title: title.trim(),
         description: normalizedDescription.trim(),
         categoryIds: submittedCategoryIds,
       })
+      if (submitted) setDraft({})
     } finally {
       setIsSubmitting(false)
     }
@@ -239,7 +232,7 @@ export function PublishDialog({
   return (
     <Popover.Panel
       static
-      className="fixed right-4 top-16 z-20 flex max-h-[calc(100vh-5rem)] w-[30rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded border border-chalkboard-30/80 bg-chalkboard-10/95 text-sm text-chalkboard-100 shadow-2xl backdrop-blur-sm dark:border-chalkboard-80/60 dark:bg-chalkboard-90/95 dark:text-chalkboard-10"
+      className="studio-dialog fixed right-4 top-16 z-20 flex max-h-[calc(100dvh-7rem)] w-[30rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden text-sm text-default"
     >
       <div className="shrink-0 border-b border-chalkboard-20/70 bg-chalkboard-20/70 px-4 py-4 text-chalkboard-100 dark:border-chalkboard-80/70 dark:bg-chalkboard-80/70 dark:text-chalkboard-10">
         <div className="min-w-0">
@@ -262,7 +255,7 @@ export function PublishDialog({
       >
         <AquariumStatusDetails projectStatus={projectStatus} />
 
-        <section className="flex flex-col gap-3">
+        <section className="flex shrink-0 flex-col gap-3">
           <div>
             <label
               htmlFor="publish-project-title"
@@ -277,8 +270,8 @@ export function PublishDialog({
               required
               value={title}
               onChange={(event) => {
-                setHasEditedTitle(true)
-                setTitle(event.target.value)
+                const title = event.target.value
+                setDraft((current) => ({ ...current, title }))
               }}
               placeholder="Industrial Robot Arm"
               aria-invalid={hasTriedSubmit && !titleIsValid}
@@ -308,10 +301,9 @@ export function PublishDialog({
             <MarkdownEditor
               id="publish-project-description"
               value={description}
-              onChange={(value) => {
-                setHasEditedDescription(true)
-                setDescription(value)
-              }}
+              onChange={(description) =>
+                setDraft((current) => ({ ...current, description }))
+              }
               ariaLabel="Project description"
               className="mt-2"
               describedBy={
@@ -354,7 +346,7 @@ export function PublishDialog({
                   ? 'publish-project-categories-error'
                   : undefined
               }
-              className={`max-h-[19rem] overflow-y-auto overscroll-contain rounded-lg border bg-chalkboard-10/70 p-1.5 dark:bg-chalkboard-100/40 ${
+              className={`rounded-lg border bg-chalkboard-10/70 p-1.5 dark:bg-chalkboard-100/40 ${
                 showCategoryError
                   ? 'border-destroy-60'
                   : 'border-chalkboard-20/80 dark:border-chalkboard-80/70'
@@ -369,9 +361,10 @@ export function PublishDialog({
                   <p>{categoriesError}</p>
                   <div>
                     <ActionButton
+                      variant="secondary"
+                      size="sm"
                       Element="button"
                       type="button"
-                      className="py-0.5"
                       onClick={() => {
                         void loadCategories()
                       }}
@@ -402,16 +395,20 @@ export function PublishDialog({
                           type="checkbox"
                           checked={isSelected}
                           disabled={isLoadingPublicationDetails}
-                          onChange={() => {
-                            setHasEditedCategories(true)
-                            setSelectedCategoryIds((current) =>
-                              isSelected
-                                ? current.filter(
-                                    (value) => value !== category.id
-                                  )
-                                : [...current, category.id]
-                            )
-                          }}
+                          onChange={() =>
+                            setDraft((current) => {
+                              const categoryIds =
+                                current.categoryIds ?? selectedCategoryIds
+                              return {
+                                ...current,
+                                categoryIds: categoryIds.includes(category.id)
+                                  ? categoryIds.filter(
+                                      (id) => id !== category.id
+                                    )
+                                  : [...categoryIds, category.id],
+                              }
+                            })
+                          }
                           className="absolute inset-0 z-10 m-0 h-full w-full cursor-pointer appearance-none rounded-lg border-0 bg-transparent p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-appForeground"
                         />
                         <div
@@ -450,7 +447,7 @@ export function PublishDialog({
           </div>
         </section>
 
-        <section className="sticky -bottom-4 z-10 -mx-4 -mb-4 border-t border-chalkboard-20/70 bg-chalkboard-10/95 px-4 pb-4 pt-4 backdrop-blur-sm dark:border-chalkboard-80/70 dark:bg-chalkboard-90/95">
+        <section className="-mx-4 -mb-4 border-t border-chalkboard-20/70 bg-chalkboard-10/95 px-4 pb-4 pt-4 backdrop-blur-sm dark:border-chalkboard-80/70 dark:bg-chalkboard-90/95">
           {willCloneProjectToCloud && (
             <p className="mb-3 w-full rounded border border-destroy-40 bg-destroy-10/50 px-3 py-2 text-xs leading-5 text-destroy-80 dark:border-destroy-80 dark:bg-destroy-80/20 dark:text-destroy-20">
               Publishing creates a new project in Personal Cloud. The original
@@ -483,28 +480,25 @@ export function PublishDialog({
               {publishRequiresUsername && (
                 <p className="mt-2 text-xs leading-5 text-destroy-60 dark:text-destroy-40">
                   Set a username in your{' '}
-                  <a
-                    href={accountUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={openExternalBrowserIfDesktop(accountUrl)}
-                    className="underline underline-offset-2"
+                  <button
+                    type="button"
+                    onClick={onOpenAccount}
+                    className="m-0 border-0 bg-transparent p-0 text-link underline underline-offset-2 [font:inherit] hover:bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                   >
                     account settings
-                  </a>{' '}
+                  </button>{' '}
                   before publishing to Aquarium.
                 </p>
               )}
             </div>
             <ActionButton
+              variant="primary"
+              size="md"
               Element="button"
               type="submit"
               disabled={submitDisabled || needsAdditionalCategory}
-              iconStart={{
-                icon: 'share',
-                bgClassName: '!bg-transparent',
-              }}
-              className="shrink-0 self-end whitespace-nowrap py-1 pl-0.5 pr-1.5 sm:self-auto !rounded-md"
+              iconStart={{ icon: 'share' }}
+              className="shrink-0 self-end whitespace-nowrap sm:self-auto"
             >
               {isSubmitting
                 ? 'Submitting...'

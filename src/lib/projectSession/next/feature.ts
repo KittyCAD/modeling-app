@@ -1,28 +1,18 @@
 import type { Feature } from '@kittycad/lib'
 import { effect } from '@preact/signals-core'
 import { reportRejection } from '@src/lib/trap'
-import type { UserFeaturesService } from '@src/machines/userFeaturesMachine'
 import { observations as userFeaturesObservations } from '@src/registry/contracts/userFeatures'
 import {
-  factory as defineFactory,
   contribute,
-  Facet,
+  factory as defineFactory,
   type Extension,
+  Facet,
   type Factory,
-  slot,
   provide,
-  service,
   type Registry,
+  service,
+  slot,
 } from 'plankton'
-
-export const PROJECT_SHELL_FEATURE =
-  'zds_project_shell_refactor' satisfies Feature
-
-export function hasProjectShellFeature(
-  features: UserFeaturesService | undefined
-): boolean {
-  return features?.has(PROJECT_SHELL_FEATURE, false) ?? false
-}
 
 const projectShellUpdates = service<{ settled: () => Promise<void> }>(
   'project-shell.updates'
@@ -56,11 +46,16 @@ const replacements = defineFactory({
 /** Cancellation stops the route's wait, while the registry still completes its cleanup. */
 export async function waitForProjectShellSettled(
   registry: Registry,
-  signal: AbortSignal
+  signal?: AbortSignal
 ) {
-  signal.throwIfAborted()
+  signal?.throwIfAborted()
   const updates = registry.optional(projectShellUpdates)
-  if (!updates) return
+  if (!updates) {
+    return
+  }
+  if (!signal) {
+    return updates.settled()
+  }
   let onAbort = () => {}
   const aborted = new Promise<never>((_resolve, reject) => {
     onAbort = () => reject(signal.reason)
@@ -73,11 +68,6 @@ export async function waitForProjectShellSettled(
   } finally {
     signal.removeEventListener('abort', onAbort)
   }
-}
-
-/** Install an Extension only while the default-off project-shell flag is granted. */
-export function withProjectShellFeature(item: Extension, id: string): Factory {
-  return withUserFeature(item, PROJECT_SHELL_FEATURE, id)
 }
 
 export function withUserFeature(
@@ -103,13 +93,17 @@ export function withUserFeature(
           effect(() => {
             // Publication removes this marker before child cleanup runs. Do not
             // queue a revocation for a gate that is itself being unmounted.
-            if (!mounted.value) return
+            if (!mounted.value) {
+              return
+            }
             const enabled =
               userFeaturesInputs.userFeaturesService.current.value?.has(
                 feature,
                 false
               ) ?? false
-            if (active === enabled) return
+            if (active === enabled) {
+              return
+            }
             active = enabled
             void replacements(() =>
               disposed || !mounted.value

@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { highlightingFor, language } from '@codemirror/language'
 import { tags } from '@lezer/highlight'
 import editorsExtension from '@src/lib/editors/registry'

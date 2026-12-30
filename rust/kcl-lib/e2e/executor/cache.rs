@@ -102,8 +102,10 @@ async fn cache_test(
         .then(|| tempfile::tempdir().unwrap());
 
     let first_program = kcl_lib::Program::parse_no_errs(first.code).unwrap();
+    let mut initial_settings = first.settings.clone();
+    initial_settings.geometry_only = true;
     let mut ctx = kcl_lib::ExecutorContext::new_with_client(
-        first.settings.clone(),
+        initial_settings,
         None,
         None,
         first_program.language_version().unwrap(),
@@ -112,12 +114,14 @@ async fn cache_test(
     .unwrap();
 
     ctx.bust_cache().await;
+    let mut graphics_state = crate::enable_cpu_graphics(&mut ctx).await;
     let mut img_results = Vec::new();
     let mut previous_files: &[(std::path::PathBuf, String)] = &[];
     for (index, variation) in variations.iter().enumerate() {
         let program = kcl_lib::Program::parse_no_errs(variation.code).unwrap();
 
-        // set the new settings.
+        // The CPU session is already open. Apply each variation's settings to
+        // its software renderer through normal cached execution.
         ctx.settings = variation.settings.clone();
 
         if let Some(project) = &project {
@@ -155,6 +159,7 @@ async fn cache_test(
         img_results.push((path, img, outcome));
     }
 
+    ctx.disable_engine_graphics(&mut graphics_state).await.unwrap();
     ctx.close().await;
 
     img_results

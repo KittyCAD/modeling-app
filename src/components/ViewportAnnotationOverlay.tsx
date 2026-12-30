@@ -1,3 +1,4 @@
+import { ActionButton } from '@src/components/ActionButton'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
   ZOODLE_BRUSH_SIZE_MAX_PX,
@@ -8,8 +9,12 @@ import {
   type ZoodleToolKey,
   zoodleToolKeys,
 } from '@src/registry/contracts/zoodle'
-import type { PointerEvent as ReactPointerEvent, SyntheticEvent } from 'react'
-import { useEffect, useRef, useState } from 'react'
+import type {
+  PointerEvent as ReactPointerEvent,
+  Ref,
+  SyntheticEvent,
+} from 'react'
+import { useEffect, useImperativeHandle, useRef, useState } from 'react'
 
 const loadImage = (src: string): Promise<HTMLImageElement> =>
   new Promise((resolve, reject) => {
@@ -67,34 +72,24 @@ const getDrawToolStrokeStyle = (
 const getDrawToolColorClassName = (tool: ZoodleDrawToolDefinition) =>
   tool.colorClassName || ''
 
-const toolButtonClassName = (tool: ZoodleToolDefinition, isActive: boolean) =>
-  `m-0 flex h-7 items-center justify-center rounded-sm border p-0 text-xs ${
-    tool.type === 'erase' ? 'w-auto px-2' : 'w-7'
-  } ${
-    isActive
-      ? 'border-chalkboard-50 bg-chalkboard-20 dark:border-chalkboard-60 dark:bg-chalkboard-80'
-      : 'border-transparent bg-transparent hover:bg-chalkboard-20 dark:hover:bg-chalkboard-80'
-  }`
-
-const toolbarButtonClassName =
-  'm-0 h-7 whitespace-nowrap rounded-sm border-none bg-transparent px-2 text-xs hover:bg-chalkboard-20 dark:hover:bg-chalkboard-80'
-
 interface ZoodleToolbarProps {
   activeToolKey: ZoodleToolKey
   activeTool: ZoodleToolDefinition
   brushSize: number
-  disabledSend: boolean
+  disabledAttach: boolean
   onCancel: () => void
   onClear: () => void
-  onSend: () => void
+  onAttach: () => void
   zoodle: ZoodleService
 }
 
 const ZoodleToolbar = (props: ZoodleToolbarProps) => (
-  <div className="pointer-events-none absolute top-2 left-2 right-2 flex justify-center">
+  <div className="pointer-events-none absolute inset-x-1 top-2 flex justify-center">
     <div
       data-testid="viewport-annotation-toolbar"
-      className="pointer-events-auto flex w-full max-w-max flex-wrap items-center justify-center gap-2 rounded-sm border border-chalkboard-30 bg-chalkboard-10/95 p-1 shadow-sm dark:border-chalkboard-70 dark:bg-chalkboard-90/95"
+      role="group"
+      aria-label="Screenshot annotation tools"
+      className="pointer-events-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-xl border b-4 bg-2 p-1.5 text-default shadow-sm"
     >
       <div className="flex min-w-0 max-w-full flex-wrap items-center justify-center gap-1">
         {zoodleToolKeys.map((toolKey: ZoodleToolKey) => {
@@ -102,18 +97,25 @@ const ZoodleToolbar = (props: ZoodleToolbarProps) => (
           const isActive = props.activeToolKey === toolKey
 
           return (
-            <button
+            <ActionButton
               key={toolKey}
+              Element="button"
+              variant={isActive ? 'primary' : 'ghost'}
+              size="sm"
+              iconOnly={tool.type === 'draw'}
               type="button"
               data-testid={`viewport-annotation-tool-${toolKey}`}
               aria-label={tool.label}
               aria-pressed={isActive}
-              className={toolButtonClassName(tool, isActive)}
+              className={
+                isActive ? 'ring-1 ring-inset ring-current' : undefined
+              }
               onClick={() => props.zoodle.equipTool(toolKey)}
             >
               {tool.type === 'draw' ? (
                 <span
-                  className={`h-4 w-4 rounded-full border border-chalkboard-100/40 dark:border-chalkboard-10/40 ${getDrawToolColorClassName(
+                  aria-hidden="true"
+                  className={`h-4 w-4 rounded-full border b-4 ${getDrawToolColorClassName(
                     tool
                   )}`}
                   style={{ backgroundColor: tool.color }}
@@ -121,7 +123,7 @@ const ZoodleToolbar = (props: ZoodleToolbarProps) => (
               ) : (
                 tool.label
               )}
-            </button>
+            </ActionButton>
           )
         })}
       </div>
@@ -132,7 +134,7 @@ const ZoodleToolbar = (props: ZoodleToolbarProps) => (
         >
           <span
             data-testid="viewport-annotation-brush-size-dot"
-            className={`rounded-full border border-chalkboard-100/40 dark:border-chalkboard-10/40 ${
+            className={`rounded-full border b-4 ${
               props.activeTool.type === 'draw'
                 ? getDrawToolColorClassName(props.activeTool)
                 : 'text-default'
@@ -155,45 +157,56 @@ const ZoodleToolbar = (props: ZoodleToolbarProps) => (
           value={props.brushSize}
           aria-label="Brush size"
           data-testid="viewport-annotation-brush-size-slider"
-          className="h-7 w-24 cursor-pointer accent-ml-green"
+          className="h-7 w-20 cursor-pointer accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
           onChange={(event) => {
             props.zoodle.setBrushSize(Number(event.target.value))
           }}
         />
       </div>
       <div className="flex shrink-0 items-center justify-center gap-1">
-        <button
+        <ActionButton
+          Element="button"
           type="button"
-          className={toolbarButtonClassName}
+          variant="ghost"
+          size="sm"
           onClick={props.onClear}
         >
           Clear
-        </button>
-        <button
+        </ActionButton>
+        <ActionButton
+          Element="button"
           type="button"
-          className={toolbarButtonClassName}
+          variant="ghost"
+          size="sm"
           onClick={props.onCancel}
         >
           Cancel
-        </button>
-        <button
+        </ActionButton>
+        <ActionButton
+          Element="button"
           type="button"
-          data-testid="viewport-annotation-send-button"
-          disabled={props.disabledSend}
-          className="m-0 h-7 whitespace-nowrap rounded-sm border-none bg-ml-green px-2 text-xs text-chalkboard-100 hover:bg-ml-green disabled:opacity-60"
-          onClick={props.onSend}
+          variant="zookeeper"
+          size="sm"
+          disabled={props.disabledAttach}
+          className="whitespace-nowrap"
+          onClick={props.onAttach}
         >
-          Send
-        </button>
+          Attach to chat
+        </ActionButton>
       </div>
     </div>
   </div>
 )
 
+export type CaptureZoodleImage = (
+  requireMarkup: boolean
+) => string | Error | undefined
+
 interface ViewportAnnotationOverlayProps {
   imageDataUrl: string
+  captureImageRef: Ref<CaptureZoodleImage>
   onCancel: () => void
-  onSend: (annotatedDataUrl: string) => void
+  onAttach: () => void
   zoodle: ZoodleService
 }
 
@@ -206,10 +219,8 @@ export const ViewportAnnotationOverlay = (
   const activeToolKey = props.zoodle.activeToolKey.value
   const activeTool = props.zoodle.toolDefinitions[activeToolKey]
   const brushSize = props.zoodle.brushSize.value
-  const [imageSize, setImageSize] = useState<{
-    width: number
-    height: number
-  } | null>(null)
+  const [screenshot, setScreenshot] = useState<HTMLImageElement | null>(null)
+  const hasDrawn = useRef(false)
 
   useEffect(() => {
     let cancelled = false
@@ -222,15 +233,13 @@ export const ViewportAnnotationOverlay = (
 
         const width = image.naturalWidth || image.width
         const height = image.naturalHeight || image.height
-        setImageSize({ width, height })
-
         const canvas = canvasRef.current
         if (!canvas) {
           return
         }
         canvas.width = width
         canvas.height = height
-        canvas.getContext('2d')?.clearRect(0, 0, width, height)
+        setScreenshot(image)
       })
       .catch((error) => {
         console.error('Failed to prepare viewport annotation image', error)
@@ -270,6 +279,7 @@ export const ViewportAnnotationOverlay = (
     ctx.moveTo(lastPoint.current.x, lastPoint.current.y)
     ctx.lineTo(nextPoint.x, nextPoint.y)
     ctx.stroke()
+    if (activeTool.type === 'draw') hasDrawn.current = true
     lastPoint.current = nextPoint
   }
 
@@ -279,7 +289,7 @@ export const ViewportAnnotationOverlay = (
     }
 
     const canvas = canvasRef.current
-    if (!canvas || !imageSize) {
+    if (!canvas || !screenshot) {
       return
     }
 
@@ -309,37 +319,39 @@ export const ViewportAnnotationOverlay = (
       return
     }
     canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height)
+    hasDrawn.current = false
   }
 
-  const createAnnotatedImageDataUrl = async () => {
-    const drawingCanvas = canvasRef.current
-    if (!drawingCanvas) {
-      return props.imageDataUrl
-    }
+  useImperativeHandle(
+    props.captureImageRef,
+    () => (requireMarkup) => {
+      const drawingCanvas = canvasRef.current
+      if (!drawingCanvas || !screenshot) return
 
-    const image = await loadImage(props.imageDataUrl)
-    const width = image.naturalWidth || drawingCanvas.width
-    const height = image.naturalHeight || drawingCanvas.height
-    const compositeCanvas = document.createElement('canvas')
-    compositeCanvas.width = width
-    compositeCanvas.height = height
-    const ctx = compositeCanvas.getContext('2d')
-    if (!ctx) {
-      return props.imageDataUrl
-    }
+      const { width, height } = drawingCanvas
+      if (requireMarkup) {
+        if (!hasDrawn.current) return
+        const drawing = drawingCanvas.getContext('2d')
+        if (!drawing) return new Error('Failed to read Zoodle canvas')
+        const pixels = drawing.getImageData(0, 0, width, height).data
+        let alphaIndex = 3
+        while (alphaIndex < pixels.length && pixels[alphaIndex] === 0) {
+          alphaIndex += 4
+        }
+        if (alphaIndex >= pixels.length) return
+      }
 
-    ctx.drawImage(image, 0, 0, width, height)
-    ctx.drawImage(drawingCanvas, 0, 0, width, height)
-    return compositeCanvas.toDataURL('image/png')
-  }
-
-  const onSend = () => {
-    void createAnnotatedImageDataUrl()
-      .then(props.onSend)
-      .catch((error) => {
-        console.error('Failed to create viewport annotation image', error)
-      })
-  }
+      const compositeCanvas = document.createElement('canvas')
+      compositeCanvas.width = width
+      compositeCanvas.height = height
+      const ctx = compositeCanvas.getContext('2d')
+      if (!ctx) return new Error('Failed to create Zoodle canvas')
+      ctx.drawImage(screenshot, 0, 0)
+      ctx.drawImage(drawingCanvas, 0, 0)
+      return compositeCanvas.toDataURL('image/png')
+    },
+    [screenshot]
+  )
 
   const activeDrawToolClassName =
     activeTool.type === 'draw' ? getDrawToolColorClassName(activeTool) : ''
@@ -383,10 +395,10 @@ export const ViewportAnnotationOverlay = (
         activeToolKey={activeToolKey}
         activeTool={activeTool}
         brushSize={brushSize}
-        disabledSend={!imageSize}
+        disabledAttach={!screenshot}
         onCancel={props.onCancel}
         onClear={clearDrawing}
-        onSend={onSend}
+        onAttach={props.onAttach}
         zoodle={props.zoodle}
       />
     </div>

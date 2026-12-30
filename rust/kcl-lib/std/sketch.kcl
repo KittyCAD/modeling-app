@@ -988,6 +988,13 @@ export fn extrude(
 /// dimension.
 ///
 /// Revolve occurs around a local sketch axis rather than a global axis.
+/// On the standard `XZ` plane, sketch Y points along world Z. Use `axis = Y`
+/// to revolve around world Z. Passing `axis = Z` gives a zero vector because
+/// a 2D axis ignores the Z component.
+///
+/// For an offset axis, use a coplanar line with `construction = false` or give
+/// the origin and direction in sketch coordinates. Reversing the direction
+/// reverses the sweep of a partial turn.
 ///
 /// You can provide more than one sketch to revolve, and they will all be
 /// revolved around the same axis.
@@ -1263,6 +1270,19 @@ export fn extrude(
 /// region001 = region(segments = [sketch001.line1, sketch001.line2])
 /// revolve001 = revolve(region001, angle = 36deg, axis = sketch001.line5)
 /// ```
+///
+/// ```kcl,sketchSolve
+/// @settings(kclVersion = 3.0)
+///
+/// profile = sketch(on = XZ) {
+///   rim = circle(start = [12mm, 0mm], center = [10mm, 0mm])
+/// }
+/// disk = region(segments = [profile.rim])
+///
+/// // On XZ, axis = Y turns around world Z. Offset that axis by 2 mm along X.
+/// offsetAxis = { origin = [2mm, 0mm], direction = [0, 1] }
+/// halfRing = revolve(disk, axis = offsetAxis, angle = 180deg)
+/// ```
 @(impl = std_rust, feature_tree = true)
 export fn revolve(
   /// The sketch or set of sketches that should be revolved, or solved sketch segments for a surface revolve.
@@ -1315,6 +1335,11 @@ export fn patternTransform2d(
 
 /// Get the opposite edge to the edge given.
 ///
+/// Pass the original segment tag, such as `base.tags.front`. The `Edge` returned
+/// by [getCommonEdge](/docs/kcl-std/functions/std-sketch-getCommonEdge) cannot
+/// serve as a `TaggedEdge`. For a fillet or chamfer on the opposite cap, you
+/// can also select the edge by its [adjacent faces](/docs/kcl-lang/edge-references).
+///
 /// ```kcl,legacySketch
 /// exampleSketch = startSketchOn(XZ)
 ///   |> startProfile(at = [0, 0])
@@ -1340,6 +1365,24 @@ export fn patternTransform2d(
 ///     radius = 3,
 ///     tags = [getOppositeEdge(referenceEdge)],
 ///   )
+/// ```
+///
+/// ```kcl,sketchSolve
+/// @settings(kclVersion = 3.0)
+///
+/// profile = sketch(on = XY) {
+///   front = line(start = [0mm, 0mm], end = [20mm, 0mm])
+///   right = line(start = [20mm, 0mm], end = [20mm, 20mm])
+///   back = line(start = [20mm, 20mm], end = [0mm, 20mm])
+///   left = line(start = [0mm, 20mm], end = [0mm, 0mm])
+/// }
+/// base = region(segments = [profile.front, profile.right])
+/// block = extrude(base, length = 20mm, tagEnd = $top)
+///
+/// opposite = getOppositeEdge(base.tags.front)
+///
+/// // Round the same edge using its two adjacent faces.
+/// rounded = fillet(block, edges = [{ sideFaces = [base.tags.front, top] }], radius = 3mm)
 /// ```
 @(impl = std_rust, feature_tree = false)
 export fn getOppositeEdge(
@@ -1417,6 +1460,11 @@ export fn getPreviousAdjacentEdge(
 
 /// Get the shared edge between two faces.
 ///
+/// Use two adjacent faces from the same sketch. Name an extrusion cap with
+/// `tagStart` or `tagEnd` because `START` and `END` cannot be used here.
+/// The result is an `Edge`. [getOppositeEdge](/docs/kcl-std/functions/std-sketch-getOppositeEdge)
+/// takes the original segment tag (a `TaggedEdge`) instead.
+///
 /// ```kcl,sketchSolve
 /// @settings(defaultLengthUnit = mm, kclVersion = 3.0)
 ///
@@ -1441,6 +1489,24 @@ export fn getPreviousAdjacentEdge(
 ///
 /// // Select the edge shared by the chamfer and the extrusion's end face.
 /// commonEdge = { sideFaces = [chamfer0, end0] }
+/// ```
+///
+/// ```kcl,sketchSolve
+/// @settings(kclVersion = 3.0)
+///
+/// profile = sketch(on = XY) {
+///   front = line(start = [0mm, 0mm], end = [20mm, 0mm])
+///   right = line(start = [20mm, 0mm], end = [20mm, 20mm])
+///   back = line(start = [20mm, 20mm], end = [0mm, 20mm])
+///   left = line(start = [0mm, 20mm], end = [0mm, 0mm])
+/// }
+/// base = region(segments = [profile.front, profile.right])
+/// block = extrude(base, length = 20mm, tagEnd = $top)
+///
+/// common = getCommonEdge(faces = [base.tags.front, top])
+///
+/// // Chamfer the same edge using its two adjacent faces.
+/// beveled = chamfer(block, edges = [{ sideFaces = [base.tags.front, top] }], length = 3mm)
 /// ```
 @(impl = std_rust, feature_tree = false)
 export fn getCommonEdge(
@@ -3481,6 +3547,13 @@ export fn faceOf(
 /// For a single closed segment such as a circle, pass only that segment.
 /// `intersectionIndex` and `direction` are unnecessary for one loop; use them
 /// to disambiguate a boundary traced from multiple segments.
+///
+/// The selected region includes holes automatically. Each closed,
+/// non-construction loop directly inside the selected boundary in the same
+/// sketch forms a hole, even when `segments` names only the outer edges.
+/// For example, extruding a plate outline that encloses a slot and two circles
+/// leaves three through openings. For a solid blank, put the outline in a
+/// separate sketch and cut the openings to the required depths.
 ///
 /// As a fallback, use the `point` parameter to select the closed boundary that
 /// contains a given point. When using a 2D point rather than a point from the

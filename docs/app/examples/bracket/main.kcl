@@ -1,0 +1,8 @@
+@settings(kclVersion = 3.0, defaultLengthUnit = mm)
+
+profileSketch = sketch(on = XY) {
+  outline = circle(start = [var 12mm, var 0mm], center = [var 0mm, var 0mm])
+  bore = circle(start = [var 4mm, var 0mm], center = [var 0mm, var 0mm])
+}
+profileRegion = region(segments = [profileSketch.outline])
+part = extrude(profileRegion, length = 4mm)

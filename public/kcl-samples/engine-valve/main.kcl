@@ -2,7 +2,7 @@
 // A mechanical valve used in internal combustion engines to control intake or exhaust flow
 // Categories: Automotive & Transportation; Mechanical Components
 
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 // Define parameters
 valveDiameter = 30
@@ -122,4 +122,4 @@ valveSketch = sketch(on = XZ) {
 
 valveSectionRegion = region(segments = [valveSketch.line1, valveSketch.line2])
 
-valveHead = revolve(valveSectionRegion, angle = 360, axis = Y)
+valveHead = revolve(valveSectionRegion, angle = 360deg, axis = Y)

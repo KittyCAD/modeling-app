@@ -1,12 +1,10 @@
 import type { ModelingCmd, UnitLength } from '@kittycad/lib'
-import { changeDefaultUnits } from '@src/lang/wasm'
-import { buildMinimalDocumentChange } from '@src/lib/minimalDocumentChange'
+import type { WarningLevel } from '@rust/kcl-lib/bindings/WarningLevel'
 import type {
-  ModelingViewContext,
   ModelingSceneAccess,
+  ModelingViewContext,
 } from '@src/lib/kcl/registry/contract'
 import type { SelectionModel } from '@src/lib/kcl/scene/selection'
-import { isErr } from '@src/lib/trap'
 import { uuidv4 } from '@src/lib/utils'
 
 /** Geometry queries address the displayed execution, which can remain valid after working-text edits. */
@@ -42,26 +40,16 @@ export function boundSceneCommands(
   }
 }
 
-export async function setViewFileUnits(
-  context: Pick<ModelingViewContext, 'executor' | 'wasm' | 'render'>,
+export function setViewFileUnits(
+  context: Pick<ModelingViewContext, 'tools'>,
   unit: UnitLength
-): Promise<Error | undefined> {
-  const { editor } = context.executor
-  const before = editor.contents.peek()
-  const source = editor.src.peek()
-  const wasm = await context.wasm
-  if (editor.signal.aborted || editor.readOnly.peek())
-    return new Error('The editor is closed or read-only.')
-  if (editor.contents.peek() !== before || editor.src.peek() !== source)
-    return new Error(
-      'The source changed before units could be updated. Try again.'
-    )
-  const next = changeDefaultUnits(before, unit, wasm)
-  if (isErr(next)) return next
-  const changes = buildMinimalDocumentChange(before, next)
-  if (changes) {
-    editor.dispatch({ changes })
-    await context.render()
-  }
-  return undefined
+) {
+  return context.tools.run('kcl.units', unit)
+}
+
+export function setViewExperimentalFeatures(
+  context: Pick<ModelingViewContext, 'tools'>,
+  level: WarningLevel
+) {
+  return context.tools.run('kcl.experimentalFeatures', level.type)
 }

@@ -5,7 +5,6 @@ test(
   { tag: '@web' },
   async ({ page, homePage, scene, editor, toolbar }) => {
     await homePage.goToModelingScene()
-    await scene.settled()
     await editor.openPane()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode(
