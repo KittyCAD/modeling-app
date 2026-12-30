@@ -225,6 +225,8 @@ const ZOOKEEPER_PROJECT_TOO_LARGE_CLOSE_REASON =
 
 class ResumeInputsChanged extends Error {}
 
+class SocketClosedBeforeSend extends Error {}
+
 class ZookeeperProjectTooLargeError extends Error {
   constructor() {
     super(ZOOKEEPER_PROJECT_TOO_LARGE_CLOSE_REASON)
@@ -334,6 +336,7 @@ export type ZookeeperManagerEvents =
     }
   | ({
       type: ZookeeperManagerTransitions.MessageSend
+      retryTabId?: string
       projectForPromptOutput: Project
       savedCloudRevision?: string
       prompt: string
@@ -2261,7 +2264,8 @@ export const zookeeperManagerMachine = setup({
       if (!event.migration && context.conversationId)
         context.clientCommands?.capturePromptOrigin?.(
           correlation.correlation_id,
-          context.conversationId
+          context.conversationId,
+          event.retryTabId
         )
       const requestData = await constructZookeeperUserPromptRequest({
         conversationId: context.conversationId ?? '',
@@ -2357,7 +2361,7 @@ export const zookeeperManagerMachine = setup({
       }
       // WebSocket.send silently discards data once closing has started.
       if (context.ws.readyState !== WebSocket.OPEN)
-        return Promise.reject(new Error('Connection closed before sending.'))
+        return Promise.reject(new SocketClosedBeforeSend())
       context.ws.send(encodedRequest)
       recordMigrationRestoreCandidate(
         event.projectForPromptOutput.path,
@@ -2504,6 +2508,8 @@ export const zookeeperManagerMachine = setup({
       // Preparing workspace commands can also outlive a file change.
       if (event.canContinue && !event.canContinue())
         return Promise.reject(new ResumeInputsChanged())
+      if (context.ws.readyState !== WebSocket.OPEN)
+        return Promise.reject(new SocketClosedBeforeSend())
       context.ws.send(JSON.stringify(requestContinue))
       context.ws.send(encodedRequest)
 
@@ -3005,6 +3011,10 @@ export const zookeeperManagerMachine = setup({
           ],
         },
         onError: [
+          // Wait for the close reason without declaring the resume sent.
+          {
+            guard: ({ event }) => event.error instanceof SocketClosedBeforeSend,
+          },
           {
             guard: ({ event }) => event.error instanceof ResumeInputsChanged,
             target: ZookeeperManagerStates.WaitForContinueCheck,
@@ -3147,9 +3157,8 @@ export const zookeeperManagerMachine = setup({
                   {
                     // Wait for the close event, which carries the reason and
                     // determines whether this prompt can be retried.
-                    guard: ({ context }) =>
-                      context.ws?.readyState === WebSocket.CLOSING ||
-                      context.ws?.readyState === WebSocket.CLOSED,
+                    guard: ({ event }) =>
+                      event.error instanceof SocketClosedBeforeSend,
                   },
                   { target: S.Await, actions: ['toastError'] },
                 ],

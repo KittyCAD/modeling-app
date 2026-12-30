@@ -2067,7 +2067,11 @@ describe('zookeeperManagerMachine', () => {
     reading.resolve(new ArrayBuffer(3))
     await result
     expect(capturePromptOrigin).toHaveReturnedWith('part')
-    expect(capturePromptOrigin).toHaveBeenCalledWith(expect.any(String), 'chat')
+    expect(capturePromptOrigin).toHaveBeenCalledWith(
+      expect.any(String),
+      'chat',
+      undefined
+    )
     expect(msgpack.decode(send.mock.calls[0][0])).toMatchObject({
       correlation_id: capturePromptOrigin.mock.calls[0][0],
     })
@@ -2106,6 +2110,7 @@ describe('zookeeperManagerMachine', () => {
     it('sends continue requests after rejecting oversized project context', async () => {
       stubClientErrorFetch()
       const ws: TestWebSocket = new TestSocket() as TestWebSocket
+      ws.readyState = WebSocket.OPEN
       const send = vi.fn()
       ws.send = send
       const interruptedConversation: Conversation = {
@@ -2229,6 +2234,7 @@ describe('zookeeperManagerMachine', () => {
 
     it('stores file responses in the current exchange', async () => {
       const ws: TestWebSocket = new TestSocket() as TestWebSocket
+      ws.readyState = WebSocket.OPEN
       const conversation: Conversation = {
         exchanges: [
           {

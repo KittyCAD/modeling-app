@@ -49,7 +49,11 @@ export interface ClientCommandTransport {
   readonly accountId?: ReadonlySignal<string | undefined>
   readonly savingResults?: ReadonlySignal<boolean>
   readonly pendingConsent?: ReadonlySignal<boolean>
-  capturePromptOrigin?(requestId: string, conversationId: string): void
+  capturePromptOrigin?(
+    requestId: string,
+    conversationId: string,
+    retryTabId?: string
+  ): void
   originTabId?(): string | undefined
   snapshot?(): Record<string, unknown> | undefined
   beginTurn?(): void

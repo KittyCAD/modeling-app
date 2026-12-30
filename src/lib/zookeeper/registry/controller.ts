@@ -181,8 +181,15 @@ export interface QueuedMessage {
 
 interface QueuedPrompt extends QueuedMessage {
   context?: QueuedProjectContext
+  retry?: { file: TurnFile; conversationId: string; tabId?: string }
   quickConversationId?: string
   preparationFailed?: boolean
+}
+
+interface TurnFile {
+  context: QueuedProjectContext
+  source?: Editor['src']
+  requestId?: string
 }
 
 type QueuedProjectContext = {
@@ -372,11 +379,7 @@ class SessionController implements ZookeeperSessionController {
     return this.switchingQuickPrompt.value
   })
   private lastReadyProjectContext: QueuedProjectContext | undefined
-  private turnFile?: {
-    context: QueuedProjectContext
-    source?: Editor['src']
-    requestId?: string
-  }
+  private turnFile?: TurnFile
   readonly queue: ReadonlySignal<readonly QueuedMessage[]> = this.queueSignal
 
   private readonly isClearingChatSignal = signal(false)
@@ -1583,11 +1586,15 @@ class SessionController implements ZookeeperSessionController {
   }
 
   private resumeInputs() {
-    const turn = this.turnFile
+    return this.turnInputs(this.turnFile, true)
+  }
+
+  private turnInputs(turn: TurnFile | undefined, allowReplacement: boolean) {
     const current = this.projectInputs(this.lastReadyProjectContext)
     if (!turn || !('projectHost' in this.deps)) return current
     // Follow renames of the sending document, never a second tab's editor.
     // A reply that removes the file can still supply a new entrypoint.
+    // An unsent prompt must never silently target a different file.
     const { context } = turn
     const path = turn.source?.peek() ?? context.path
     if (current?.shell && current.path === path) return current
@@ -1595,7 +1602,7 @@ class SessionController implements ZookeeperSessionController {
     const file = project
       ? (listProjectFiles(project.contents.children).find(
           (item) => item.path === path
-        ) ?? resolveProjectEntrypoint(project))
+        ) ?? (allowReplacement ? resolveProjectEntrypoint(project) : undefined))
       : context.file
     if (!file) return
     const retained = this.detachedFile(file.path)
@@ -1666,7 +1673,19 @@ class SessionController implements ZookeeperSessionController {
     message: QueuedPrompt,
     isCurrent: () => boolean
   ): Promise<boolean> {
-    const context = this.projectInputs(message.context)
+    const { retry } = message
+    const context = retry
+      ? this.turnInputs(retry.file, false)
+      : this.projectInputs(message.context)
+    if (
+      retry &&
+      (!context ||
+        retry.conversationId !==
+          this.actor.getSnapshot().context.conversationId)
+    )
+      return Promise.reject(
+        new Error('Open the original chat and file to retry this prompt.')
+      )
     if (!context) return false
     const {
       text: prompt,
@@ -1689,6 +1708,16 @@ class SessionController implements ZookeeperSessionController {
         ? kclManager.currentSelections
         : null
     const isValidContext = () => {
+      if (retry) {
+        const latest = this.turnInputs(retry.file, false)
+        return (
+          latest?.path === editorPath &&
+          latest.shell === context.shell &&
+          latest.code === capturedCode &&
+          latest.isBinary === context.isBinary &&
+          latest.editor === kclManager
+        )
+      }
       // A retained background chat can finish collecting the inputs captured
       // for its own project, without borrowing the newly active editor.
       if ('projectHost' in this.deps && this.deps.projectHost.isDetached?.())
@@ -1788,6 +1817,7 @@ class SessionController implements ZookeeperSessionController {
     this.autoResumeAttemptsForTurn = 0
     this.actor.send({
       type: ZookeeperManagerTransitions.MessageSend,
+      retryTabId: retry?.tabId,
       prompt,
       projectForPromptOutput: project,
       savedCloudRevision: revision,
@@ -1846,33 +1876,60 @@ class SessionController implements ZookeeperSessionController {
             ZookeeperManagerTransitions.MessageSend,
         },
       })
-      // Leaving MessageSend on disconnect aborts encoding before the send.
-      // Restore the unsent prompt ahead of its follow-ups for retry or Cancel.
+      // Only a successful send enters the transcript. A disconnect can retry
+      // automatically, but a failed file or attachment needs a user decision.
+      const failed =
+        !snapshot.context.awaitingResponse &&
+        snapshot.matches({
+          [ZookeeperManagerStates.Ready]: {
+            [ZookeeperManagerStates.Request]: S.Await,
+          },
+        })
       if (
         pending.sending &&
-        abruptlyClosed &&
+        (abruptlyClosed || (failed && pending.message.retry)) &&
         !snapshot.context.resumeBlocked &&
         !setupFailed &&
         id === pending.conversationId
       ) {
-        const { message } = pending
+        const message = { ...pending.message, preparationFailed: failed }
         this.activeSubmission = undefined
+        if (this.steeredId === message.id) this.steeredId = null
         this.queueSignal.value = [
           message,
           ...this.queueSignal.peek().filter((item) => item.id !== message.id),
         ]
-        this.pendingTurn.value = { ...pending, sending: false }
+        this.pendingTurn.value = failed
+          ? undefined
+          : { ...pending, sending: false }
+      } else if (sending && !pending.sending) {
+        // A retry can reattach to another tab before the socket is ready.
+        // Bind it to the file and workspace that started this send.
+        const { message, conversationId } = pending
+        this.pendingTurn.value = {
+          ...pending,
+          sending: true,
+          message: this.turnFile
+            ? {
+                ...message,
+                retry: {
+                  file: this.turnFile,
+                  conversationId,
+                  tabId: message.retry?.tabId ?? this.originTabId,
+                },
+              }
+            : message,
+        }
       } else if (
         id !== pending.conversationId ||
-        (conversation &&
+        (!sending &&
+          conversation &&
           conversation.exchanges.length > pending.exchangeCount) ||
         setupFailed ||
         abruptlyClosed ||
         (pending.sending && !sending)
       ) {
         this.pendingTurn.value = undefined
-      } else if (sending && !pending.sending) {
-        this.pendingTurn.value = { ...pending, sending: true }
       }
     }
     if (!id || !conversation) return
@@ -2588,7 +2645,8 @@ class SessionController implements ZookeeperSessionController {
         : queue.findIndex((message) => message.id === this.steeredId)
     const nextIndex = steeredIndex === -1 ? 0 : steeredIndex
     const next = queue[nextIndex]
-    if (!this.projectInputs(next.context)) return
+    if (next.retry && next.preparationFailed && steeredIndex === -1) return
+    if (!next.retry && !this.projectInputs(next.context)) return
     const submission = {
       messageId: next.id,
     }
@@ -2603,7 +2661,7 @@ class SessionController implements ZookeeperSessionController {
         this.queueSignal.peek().some((message) => message.id === next.id)
     )
       .then((result) => {
-        if (!result) {
+        if (!result || this.activeSubmission !== submission) {
           return
         }
         if (this.steeredId === next.id) {
@@ -2615,6 +2673,7 @@ class SessionController implements ZookeeperSessionController {
       })
       .catch((error: unknown) => {
         processingFailed = true
+        if (this.steeredId === next.id) this.steeredId = null
         if (next.quickConversationId) this.removeQueued(next.id)
         else {
           this.queueSignal.value = this.queueSignal

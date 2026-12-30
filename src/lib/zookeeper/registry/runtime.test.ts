@@ -218,6 +218,7 @@ function createController(
   const hasPendingWork = signal(false)
   const controller = {
     hasPendingWork,
+    queue: signal([]),
     currentConversationId: signal(undefined),
     conversationIds: signal([]),
     dispose,

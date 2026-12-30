@@ -159,12 +159,15 @@ export function createProjectConnections(
       }
       if (binding.value) return
       clientCommands?.detach?.()
-      if (busy) return
+      // Failed preparation stops work but the queue still owns the prompt
+      // and its attachments until the user can retry or remove it.
+      if (busy || controller.queue.value.length) return
       // A turn can finish and dispatch a queued prompt in the same update.
       queueMicrotask(() => {
         if (
           !binding.peek() &&
           !controller.hasPendingWork.peek() &&
+          !controller.queue.peek().length &&
           entries.peek().get(path)?.controller === controller
         ) {
           const id = controller.currentConversationId.peek()

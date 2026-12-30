@@ -2802,6 +2802,16 @@ conversation_ids = ["${id}"]
   it.each([
     { resume: 'manual', dirty: true, saving: false, expected: 'width = 6' },
     { resume: 'second tab', dirty: true, saving: false, expected: 'width = 6' },
+    ...[
+      'second tab unsent',
+      'second tab unsent read failure',
+      'second tab unsent attachment failure',
+    ].map((resume) => ({
+      resume,
+      dirty: !resume.endsWith('failure'),
+      saving: false,
+      expected: 'width = 6',
+    })),
     {
       resume: 'second tab while encoding',
       dirty: true,
@@ -2831,6 +2841,7 @@ conversation_ids = ["${id}"]
     ...[
       'disconnect during collection',
       'disconnect while encoding',
+      'disconnect closing while encoding',
       'superseded during collection',
       'too large during collection',
       'different replay',
@@ -2973,8 +2984,20 @@ conversation_ids = ["${id}"]
       }
       base.readFile.mockResolvedValue(new TextEncoder().encode('width = 2'))
       vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
+      let origin = resume.startsWith('second tab unsent')
+        ? 'previous-tab'
+        : 'independent-tab:part'
+      const capturePromptOrigin = vi.fn(() => {
+        origin = 'independent-tab:part'
+      })
+      const clientCommands = {
+        capturePromptOrigin,
+        originTabId: () => origin,
+        advertise: vi.fn(),
+        handleRequest: vi.fn(),
+      }
       const actor = createActor(zookeeperManagerMachine, {
-        input: { apiToken: 'test' },
+        input: { apiToken: 'test', clientCommands },
       }).start()
       onTestFinished(() => {
         actor.stop()
@@ -2985,7 +3008,6 @@ conversation_ids = ["${id}"]
       const connections = createProjectConnections(new ProjectWriteLocks())
       onTestFinished(() => connections.dispose())
       const lifetime = new AbortController()
-      const capturePromptOrigin = vi.fn()
       let ownsOpening = () => false
       const attach = (view: AbortController, alternate = false) =>
         connections.connect(
@@ -2995,12 +3017,7 @@ conversation_ids = ["${id}"]
             initialConversationId: 'bracket',
             connectCommands: (_, owns) => {
               ownsOpening = owns
-              return {
-                capturePromptOrigin,
-                originTabId: () => 'independent-tab:part',
-                advertise: vi.fn(),
-                handleRequest: vi.fn(),
-              }
+              return clientCommands
             },
             opening,
             refreshOpening: async () => {},
@@ -3102,6 +3119,88 @@ conversation_ids = ["${id}"]
         >()
       projectFilesMocks.collect.mockReturnValue(files.promise)
       let socket = await connect(resume === 'manual')
+      if (resume.startsWith('second tab unsent')) {
+        await vi.waitUntil(() =>
+          actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
+        )
+        onTestFinished(() =>
+          localStorage.removeItem(
+            `zookeeper.migrationRestoreCandidate.${projectPath}`
+          )
+        )
+        const attachment = new File(['part'], 'part.txt')
+        const bytes = Promise.withResolvers<ArrayBuffer>()
+        const read = vi
+          .spyOn(attachment, 'arrayBuffer')
+          .mockReturnValueOnce(bytes.promise)
+        const prompt = 'Check this part'
+        files.resolve([])
+        controller.sendOrQueue(prompt, undefined, [attachment])
+        await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
+        expect(projectFilesMocks.collect).toHaveBeenCalledWith(
+          expect.objectContaining({
+            selectedFilePath: file.path,
+            selectedFileContents: expected,
+          })
+        )
+        lifetime.abort()
+        projects.suspend()
+        socket.closeWithCode(1006)
+        bytes.resolve(new ArrayBuffer(4))
+        const returning = new AbortController()
+        const reattach = async () => {
+          projects.openProject(opening.project.peek(), { reuse: true })
+          expect(await attach(returning, true)).toBe(controller)
+        }
+        const fail = resume.endsWith('failure')
+        const encodingFailure = resume.endsWith('attachment failure')
+        if (fail) {
+          vi.spyOn(console, 'error').mockImplementation(() => {})
+          if (encodingFailure)
+            read.mockRejectedValueOnce(new Error('Cannot read attachment'))
+          else
+            base.readFile.mockRejectedValueOnce(
+              new Error('Cannot read part.kcl')
+            )
+        } else await reattach()
+        controller.reconnect()
+        const retry = await connect(false)
+        if (fail) {
+          await vi.waitFor(() => {
+            if (encodingFailure) expect(read).toHaveBeenCalledTimes(2)
+            else expect(base.readFile).toHaveBeenCalledWith(file.path)
+          })
+          await flushPromises()
+          expect(dispose).not.toHaveBeenCalled()
+          expect(controller.queue.peek()).toMatchObject([
+            { text: prompt, attachments: [attachment] },
+          ])
+          await reattach()
+          controller.steer(controller.queue.peek()[0].id)
+        }
+        await vi.waitUntil(() => actor.getSnapshot().context.awaitingResponse)
+        expect(projectFilesMocks.collect).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            selectedFilePath: file.path,
+            selectedFileContents: fail ? 'width = 2' : expected,
+          })
+        )
+        const sent: unknown = retry.sentPayloads.at(-1)
+        assert.instanceOf(sent, Uint8Array)
+        expect(decode(sent)).toMatchObject({
+          active_file: file.name,
+          content: prompt,
+          additional_files: [{ name: attachment.name }],
+        })
+        expect(capturePromptOrigin).toHaveBeenLastCalledWith(
+          expect.any(String),
+          'bracket',
+          'independent-tab:part'
+        )
+        expect(controller.queue.peek()).toHaveLength(0)
+        expect(read).toHaveBeenCalledTimes(encodingFailure ? 3 : 2)
+        return
+      }
       if (resume === 'manual') {
         await vi.waitUntil(() =>
           actor
@@ -3612,6 +3711,16 @@ conversation_ids = ["${id}"]
             ? 1009
             : 1006
         const interrupted = socket
+        if (resume === 'disconnect closing while encoding') {
+          interrupted.readyState = WebSocket.CLOSING
+          bytes.resolve(new TextEncoder().encode(expected).buffer)
+          await new Promise((resolve) => setTimeout(resolve, 0))
+          expect(interrupted.sentPayloads).not.toContain(
+            JSON.stringify({ type: 'system', command: 'continue' })
+          )
+          expect(actor.getSnapshot().context.awaitingResponse).toBe(false)
+          expect(controller.isResumingInterruptedTurn.peek()).toBe(true)
+        }
         interrupted.closeWithCode(code)
         await flushPromises()
         if (code !== 1006) {

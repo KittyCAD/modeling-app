@@ -142,6 +142,22 @@ it.each([false, true])(
   }
 )
 
+it.each([false, true])(
+  'keeps workspace commands on the sending tab when retrying an unsent prompt (attached: %s)',
+  async (reattached) => {
+    const { attached, tab, transport, automation } = await startChat()
+    attached.value = reattached
+    tab.value = 'other'
+    transport.capturePromptOrigin?.('retry', 'chat', 'part')
+    await transport.prepareTurn?.('retry', 'chat')
+    expect(transport.originTabId?.()).toBe('part')
+    expect(automation?.isCurrent()).toBe(false)
+    attached.value = true
+    tab.value = 'part'
+    expect(automation?.isCurrent()).toBe(true)
+  }
+)
+
 it('keeps workspace commands on the original tab when its reply reconnects in another project', async () => {
   const { attached, tab, transport, automation, startSketch, loaded, action } =
     await startChat()
