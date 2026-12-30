@@ -336,7 +336,7 @@ export const ZookeeperConversationPane = (props: {
         }
         needsReconnect={needsReconnect}
         hasPromptCompleted={hasPromptCompleted}
-        isProcessing={isPromptRunning}
+        isProcessing={isPromptRunning || !!controller.savingResults?.value}
         interruptedTurnAwaitingResume={interruptedTurnAwaitingResume}
         isResumingInterruptedTurn={isResumingInterruptedTurn}
         onResumeInterruptedTurn={() => controller.resumeInterruptedTurn()}

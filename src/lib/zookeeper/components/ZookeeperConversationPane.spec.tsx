@@ -763,6 +763,27 @@ describe('ZookeeperConversationPane', () => {
     expect(fake.checkBillingAccess).toHaveBeenCalledOnce()
   })
 
+  test('keeps Cancel available for a result transfer while history is paused', () => {
+    const fake = createFakeController({
+      actorContext: {
+        awaitingResponse: false,
+        conversation: interruptedConversation,
+      },
+      actorValue: ZookeeperManagerStates.WaitForContinueCheck,
+    })
+    const controller = { ...fake.controller, savingResults: signal(true) }
+    render(
+      <TestNavigation>
+        <ZookeeperConversationPane {...createPaneProps(controller)} />
+      </TestNavigation>
+    )
+    const props = latestConversationProps()
+    expect(props.isProcessing).toBe(true)
+    expect(props.isResumingInterruptedTurn).toBe(false)
+    props.onCancel()
+    expect(fake.cancel).toHaveBeenCalledOnce()
+  })
+
   test('keeps prompts disabled and wires manual fallback for an interrupted turn', () => {
     const fake = createFakeController({
       actorContext: {

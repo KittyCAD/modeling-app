@@ -2881,6 +2881,7 @@ conversation_ids = ["${id}"]
       'paged delta changed',
       'paged delta match',
       'paged delta return after timeout',
+      'paged delta result transfer after timeout',
       'paged cancel then Resume',
       'paged cancel then Reconnect',
       'paged reconnect',
@@ -3016,6 +3017,11 @@ conversation_ids = ["${id}"]
       const clientCommands = {
         capturePromptOrigin,
         originTabId: () => origin,
+        savingResults: signal(false),
+        detach: vi.fn(),
+        endTurn: () => {
+          clientCommands.savingResults.value = false
+        },
         advertise: vi.fn(),
         handleRequest: vi.fn(),
       }
@@ -3336,6 +3342,9 @@ conversation_ids = ["${id}"]
       lifetime.abort()
       projects.suspend()
       expect(ownsOpening()).toBe(true)
+      const partialResult =
+        resume === 'paged delta result transfer after timeout'
+      if (partialResult) clientCommands.savingResults.value = true
       const main = projectPath + '/' + nextFile
       if (replacement) {
         projects.applyFileMutation(opening, {
@@ -3439,6 +3448,27 @@ conversation_ids = ["${id}"]
           const request_id = await nextRequest()
           expect(request_id).not.toBe(first)
           if (resume === 'paged echo') socket.receive(user)
+          if (partialResult) {
+            actor.send({
+              type: ZookeeperManagerTransitions.ReplayPageTimeout,
+              requestId: request_id,
+            })
+            await flushPromises()
+            expect(controller.isResumingInterruptedTurn.peek()).toBe(false)
+            expect(dispose).not.toHaveBeenCalled()
+            expect(controller.savingResults?.peek()).toBe(true)
+            expect(controller.hasPendingWork.peek()).toBe(true)
+            projects.openProject(opening.project.peek(), { reuse: true })
+            const view = new AbortController()
+            onTestFinished(() => view.abort())
+            expect(await attach(view)).toBe(controller)
+            controller.cancel()
+            expect(controller.savingResults?.peek()).toBe(false)
+            expect(controller.hasPendingWork.peek()).toBe(false)
+            view.abort()
+            await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce())
+            return
+          }
           if (resume === 'paged delta return after timeout') {
             actor.send({
               type: ZookeeperManagerTransitions.ReplayPageTimeout,

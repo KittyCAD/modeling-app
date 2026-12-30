@@ -471,13 +471,13 @@ class SessionController implements ZookeeperSessionController {
         ({ preparationFailed }) => !preparationFailed
       ) ||
       this.isResumingInterruptedTurn.value ||
+      this.savingResults.value ||
       this.writingFiles.value
   )
 
   readonly savingResults = computed(
     () =>
       'projectHost' in this.deps &&
-      this.hasPendingWork.value &&
       !!this.deps.clientCommands?.savingResults?.value
   )
 
