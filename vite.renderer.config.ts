@@ -57,7 +57,7 @@ export default defineConfig((env) => {
       rolldownOptions: { platform: 'browser', transform: { target: 'es2022' } },
     },
     plugins: [
-      pluginPreview(),
+      pluginPreview('desktop'),
       wasmFactory(),
       nodePolyfills({
         include: ['path'],

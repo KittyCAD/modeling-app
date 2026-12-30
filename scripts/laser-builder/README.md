@@ -75,7 +75,7 @@ node --test scripts/laser-builder/desktop-worker.test.mjs
 cp rust/kcl-wasm-lib/pkg/kcl_wasm_lib_bg.wasm public/
 node_modules/.bin/vite build -c vite.main.config.ts --mode development
 node_modules/.bin/vite build -c vite.preload.config.ts --mode development
-VITE_PLUGIN_PACKAGES=1 VITE_ZOO_BASE_DOMAIN=dev.zoo.dev node_modules/.bin/vite build -c vite.renderer.config.ts --mode laser-desktop
+VITE_ZOO_BASE_DOMAIN=dev.zoo.dev node_modules/.bin/vite build -c vite.renderer.config.ts --mode laser-desktop
 node --env-file=.env.development.local scripts/laser-builder/try-desktop.mjs
 ```
 

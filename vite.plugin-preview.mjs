@@ -24,22 +24,20 @@ export async function bundlePreviewWorker(watch = () => {}) {
   })
 }
 
-export function pluginPreview() {
+/** @param {'desktop' | 'web'} target */
+export function pluginPreview(target) {
   const id = 'virtual:zds-preview-worker'
-  let enabled = false
   return {
     name: 'zds-preview-worker',
-    configResolved(config) {
-      enabled = config.env.VITE_PLUGIN_PACKAGES === '1'
-    },
     resolveId(source) {
       if (source === id) return '\0' + id
     },
     async load(source) {
       if (source !== '\0' + id) return
-      const code = enabled
-        ? await bundlePreviewWorker((path) => this.addWatchFile(path))
-        : ''
+      const code =
+        target === 'desktop'
+          ? await bundlePreviewWorker((path) => this.addWatchFile(path))
+          : ''
       return 'export default ' + JSON.stringify(code)
     },
   }

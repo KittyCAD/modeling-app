@@ -135,7 +135,7 @@ export default defineConfig(({ command, mode }) => {
       ],
     },
     plugins: [
-      pluginPreview(),
+      pluginPreview('web'),
       wasmFactory(),
       nodePolyfills({
         include: ['path'],

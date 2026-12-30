@@ -29,10 +29,7 @@ import {
 } from '@src/lib/personalPlugins/preview/desktop'
 import styles from './PackageBuilder.module.css'
 
-const Preview =
-  import.meta.env.VITE_PLUGIN_PACKAGES === '1' && isDesktop()
-    ? RuntimePreview
-    : undefined
+const Preview = isDesktop() ? RuntimePreview : undefined
 // Remember discovered membership only for the lifetime of this project opening.
 const sessions = new WeakMap<
   OpenProjectSession,
