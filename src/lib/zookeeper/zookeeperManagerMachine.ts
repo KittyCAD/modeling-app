@@ -1109,14 +1109,15 @@ export function editReceiptId(
 ) {
   if (!conversationId || !('tool_output' in response) || !isEdit(response))
     return
-  const promptId =
-    exchange.migrationRequestId ??
-    (isMlCopilotUserRequest(exchange.request)
-      ? exchange.request.correlation_id
-      : undefined)
   const runId = getZookeeperEditPatchFromToolOutput(
     response.tool_output.result
   )?.run_id
+  // migrate_kcl's local correlation ID and request ID aren't on replay.
+  // The patch run ID survives even when the restore candidate has changed.
+  const promptId =
+    !exchange.migrationRequestId && isMlCopilotUserRequest(exchange.request)
+      ? exchange.request.correlation_id
+      : undefined
   if (!promptId && !runId) return
   const ordinal = exchange.responses
     .slice(0, exchange.responses.indexOf(response))
@@ -1205,7 +1206,14 @@ function joinLiveEdits(
     // Keep prompt boundaries and completions together until the match is known.
     // A user frame following a known prompt is newer than every older page.
     const newerPrompt = user && lastAnchor >= 0 && end > lastAnchor && !echo
-    if (morePages && edits.length && !exchange?.request && !newerPrompt)
+    // A user frame alone can be the start of an older reply. Don't promote
+    // it to the active prompt while its identity is still on an older page.
+    if (
+      morePages &&
+      !exchange?.request &&
+      !newerPrompt &&
+      (edits.length || (id && exchanges.at(-1)?.request))
+    )
       return { waitingForPrompt: messages }
     if (!user) exchange ??= exchanges.at(-1)
     if (!isMlCopilotUserRequest(exchange?.request)) {
@@ -2847,7 +2855,22 @@ export const zookeeperManagerMachine = setup({
           })
           return
         }
+        const exchanges = context.conversation?.exchanges ?? []
+        const last = exchanges.at(-1)
+        const morePages = !!(
+          context.replayNextCursor || context.replayPageError
+        )
         if ('request' in frame) {
+          if (
+            morePages &&
+            last?.request &&
+            !last.liveProgress &&
+            joinLiveEdits(exchanges, [frame], morePages, context)
+              .waitingForPrompt
+          ) {
+            enqueue.assign({ waitingForPrompt: [frame] })
+            return
+          }
           enqueue.assign({ replyTo: frame })
           enqueue.raise(frame)
           return
@@ -2855,8 +2878,6 @@ export const zookeeperManagerMachine = setup({
         const { response } = frame
         const prompt = context.replyTo
         if (isResponseComplete(response)) enqueue.assign({ replyTo: undefined })
-        const exchanges = context.conversation?.exchanges ?? []
-        const last = exchanges.at(-1)
         const request = last?.request
         const previousPrompt =
           prompt?.request.correlation_id &&
@@ -2872,7 +2893,7 @@ export const zookeeperManagerMachine = setup({
           const joined = joinLiveEdits(
             exchanges,
             prompt ? [prompt, frame] : [frame],
-            !!(context.replayNextCursor || context.replayPageError),
+            morePages,
             context
           )
           if (joined.waitingForPrompt) {

@@ -255,7 +255,8 @@ export class ZookeeperFileRequestProcessor {
     }
     this.interrupted.needsOlderPage = false
     while (turns.length) {
-      const { requestId, projectId, beforeRequestId, edits } = turns[0]
+      const turn = turns[0]
+      const { requestId, projectId, beforeRequestId, edits } = turn
       if (this.recoveredEdits.has(edits[0])) {
         edits.shift()
         if (!edits.length) turns.shift()
@@ -301,7 +302,16 @@ export class ZookeeperFileRequestProcessor {
         if (!edits.length) break
       }
       if (edits.length) {
-        if (!exchange.responses.some(isResponseComplete)) return
+        // Live messages only extend the latest exchange. Don't wait for
+        // missing edits from a superseded prompt or hold up its successor.
+        if (
+          exchange === exchanges.at(-1) &&
+          !exchange.responses.some(isResponseComplete)
+        ) {
+          if (exchange.request.type === 'user')
+            turn.requestId ??= exchange.request.correlation_id
+          return
+        }
         discardUnverified()
         continue
       }

@@ -20,6 +20,7 @@ import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
+import { KCL_MIGRATION_PROMPT } from '@src/lib/zookeeper/kclMigrationRestore'
 import { openingEdits } from '@src/lib/zookeeper/openingEdits'
 import { createZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import {
@@ -81,6 +82,8 @@ const recoveryCases = [
   'buffered paged reconnect two prompts first foreign',
   'buffered paged reconnect two prompts second foreign',
   'buffered paged reconnect delayed edit',
+  'buffered paged reconnect superseded delayed edit',
+  'buffered paged reconnect known prompt superseded delayed edit',
   'buffered paged reconnect newer write',
   'buffered paged reconnect newer write extra page',
   'buffered paged reconnect newer write unrelated',
@@ -95,6 +98,8 @@ const recoveryCases = [
   'buffered acknowledged edit without echo during active turn',
   'buffered acknowledged edit pending without echo during active turn',
   'buffered acknowledged edit pending paged without echo during active turn',
+  'buffered acknowledged edit migration without echo during active turn',
+  'buffered acknowledged edit migration paged without echo during active turn',
   'buffered acknowledged edit split during active turn',
   'buffered acknowledged edit paged split during active turn',
   'buffered acknowledged edit across prompts',
@@ -121,6 +126,9 @@ const recoveryCases = [
   'buffered fresh dual replay anonymous split after user foreign first',
   'buffered fresh dual replay paged anonymous older split before user foreign first',
   'buffered fresh dual replay paged anonymous older split before user local first',
+  'buffered fresh dual replay paged older split after user local first',
+  'buffered fresh dual replay paged older split before user foreign first',
+  'buffered fresh dual replay paged older split before user local first',
   'buffered dual replay resumed split after user foreign first',
   'buffered dual replay resumed anonymous split before user foreign first',
   'buffered dual replay resumed paged anonymous older split before user foreign first',
@@ -190,6 +198,7 @@ async function exerciseEdit(
   const paged = scenario.includes('paged')
   const earlierWrite = scenario.includes('earlier write')
   const pendingWrite = scenario.includes('acknowledged edit pending')
+  const migration = scenario.includes('migration')
   const repeat =
     scenario.endsWith('repeated replay') || scenario.endsWith('repeated live')
   const twoPrompts = scenario.includes('two prompts')
@@ -344,7 +353,7 @@ async function exerciseEdit(
       saveProjectConversationId: async () => undefined,
     },
     fileOperations: operations,
-    projectId: fresh ? 'bracket' : undefined,
+    projectId: fresh || migration ? 'bracket' : undefined,
     projectReference: project,
     ...(scoped
       ? {
@@ -383,7 +392,8 @@ async function exerciseEdit(
   })
 
   try {
-    if (!fresh) controller.sendOrQueue('Make 20 cubes', undefined, [])
+    if (migration) controller.migrateKcl()
+    else if (!fresh) controller.sendOrQueue('Make 20 cubes', undefined, [])
     await vi.waitFor(() =>
       expect(ControllableSetupWebSocket.instances).toHaveLength(1)
     )
@@ -463,6 +473,7 @@ async function exerciseEdit(
     if (buffered) {
       let peer = socket
       const originalSocket =
+        migration ||
         (paged && scenario.includes('acknowledged')) ||
         scenario.endsWith('after resume')
       let rebound: Promise<void> | undefined
@@ -735,6 +746,7 @@ async function exerciseEdit(
         const { conversation, awaitingResponse } =
           controller.actor.getSnapshot().context
         expect(conversation?.exchanges).toHaveLength(between.length ? 3 : 2)
+        expect(conversation?.exchanges.at(-1)?.request).toMatchObject(second)
         if (earlyCompletion) {
           expect(writes).toBe(1)
           expect(await readTextFile(operations, mainFile.path)).toBe(typed)
@@ -749,21 +761,31 @@ async function exerciseEdit(
         expect(conversation?.exchanges.at(-1)?.responses).toEqual([])
         expect(writes).toBe(foreign ? 0 : 1)
         if (!noEcho || resumed) expect(awaitingResponse).toBe(true)
-        if (resumed) peer.receive(edit(initialCode, typed))
+        const lateReply = paged && split && !anonymous
+        if (resumed || lateReply) peer.receive(edit(initialCode, typed))
         peer.receive(end)
-        if (resumed) {
+        if (resumed || lateReply) {
           await controller.waitForProjectEdits()
           expect(writes).toBe(1)
-          expect(await readTextFile(operations, mainFile.path)).toBe(typed)
+          expect(await readTextFile(operations, mainFile.path)).toBe(
+            foreign ? typed : savedCode
+          )
         }
         return
       }
       if (scenario.includes('acknowledged')) {
-        const original = {
-          ...request,
-          project_id: 'local:' + path,
-          correlation_id: paged ? originalId : request.correlation_id,
-        }
+        const original = migration
+          ? {
+              type: 'user',
+              content: KCL_MIGRATION_PROMPT,
+              project_name: 'local:bracket',
+              active_file: 'main.kcl',
+            }
+          : {
+              ...request,
+              project_id: 'local:' + path,
+              correlation_id: paged ? originalId : request.correlation_id,
+            }
         const old = edit(initialCode, savedCode)
         const updated = edit(savedCode, typed)
         const between = scenario.endsWith('across prompts')
@@ -900,6 +922,7 @@ async function exerciseEdit(
           () => controller.actor.getSnapshot().context.replayPageRequestId
         )
       }
+      if (scenario.includes('known prompt')) peer.receive(request)
       receiveEdit(initialCode, savedCode, peer)
       if (twoPrompts) {
         peer.receive(end)
@@ -1152,6 +1175,18 @@ async function exerciseEdit(
             .matches(ZookeeperManagerStates.WaitForContinueCheck)
         ).toBe(true)
         expect(controller.hasPendingWork.peek()).toBe(true)
+        if (scenario.includes('superseded')) {
+          peer.receive(secondRequest)
+          receiveEdit(initialCode, typed, peer)
+          peer.receive(end)
+          finishWrites.resolve(undefined)
+          await controller.waitForProjectEdits()
+          expect(writes).toBe(2)
+          expect(await readTextFile(operations, mainFile.path)).toBe(typed)
+          expect(await readTextFile(operations, part.path)).toBe(initialCode)
+          expect(controller.hasPendingWork.peek()).toBe(false)
+          return
+        }
         receiveEdit(initialCode, typed, peer, part.name)
         peer.receive(end)
       }
@@ -1294,6 +1329,10 @@ async function exerciseEdit(
     previous.resolve(undefined)
     finishWrites.resolve(undefined)
     await controller.dispose()
+    if (migration) {
+      localStorage.removeItem(`zookeeper.migrationOriginals.${conversationId}`)
+      localStorage.removeItem(`zookeeper.migrationRestoreCandidate.${path}`)
+    }
     vi.unstubAllGlobals()
     projects.closeProject()
     await registry.dispose()
