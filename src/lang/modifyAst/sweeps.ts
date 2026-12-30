@@ -666,6 +666,7 @@ export function addLoft({
   wasmInstance,
   vDegree,
   bezApproximateRational,
+  bezApproximateRationalOnOpen,
   baseCurveIndex,
   tolerance,
   tagStart,
@@ -679,6 +680,7 @@ export function addLoft({
   wasmInstance: ModuleType
   vDegree?: KclCommandValue
   bezApproximateRational?: boolean
+  bezApproximateRationalOnOpen?: boolean
   baseCurveIndex?: KclCommandValue
   tolerance?: KclCommandValue
   tagStart?: string
@@ -800,6 +802,11 @@ export function addLoft({
     ast: modifiedAst,
     call,
     pathToEdit: mNodeToEdit,
+    labeledSelectionArgNames:
+      bezApproximateRational !== undefined &&
+      bezApproximateRational === bezApproximateRationalOnOpen
+        ? ['bezApproximateRational']
+        : [],
     pathIfNewPipe: vars.pathIfPipe,
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.LOFT,
     wasmInstance,

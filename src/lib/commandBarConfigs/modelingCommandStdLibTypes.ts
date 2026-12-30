@@ -148,6 +148,7 @@ export type LoftCommandArgs = Override<
   PointAndClickCommandArgs<'Loft'>,
   {
     bodyType?: KclPreludeBodyType
+    bezApproximateRationalOnOpen?: boolean
   }
 >
 
