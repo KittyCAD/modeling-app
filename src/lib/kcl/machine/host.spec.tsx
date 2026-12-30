@@ -536,16 +536,16 @@ function circlePlacement(owner: MachineModelingOwner) {
         intersects: [],
       })
       await vi.waitFor(() => {
-        expect(
-          owner.sketchSnapshot.peek()?.context.childTool?.getSnapshot().value
-        ).toBe(x === 10 ? 'Showing radius preview' : 'ready for center click')
+        const draft = owner.sketchSnapshot.peek()?.context.draftEntities
+        if (x === 10) expect(draft?.segmentIds.length).toBeGreaterThan(0)
+        else expect(draft).toBeUndefined()
       })
     }
   }
 }
 
 it.each(['streamed', 'local'] as const)(
-  'uses the legacy Circle child with undoable native edits in %s presentation',
+  'uses the Circle workflow with undoable native edits in %s presentation',
   async (presentation) => {
     const unit = presentation === 'local' ? 'in' : 'mm'
     const view = await openMachineTestView(
@@ -2013,9 +2013,8 @@ sketch001 = sketch(on = XY) {
         'circleTool'
       )
       const sketch = owner.sketchSnapshot.peek()?.context
-      expect(sketch?.childTool?.getSnapshot().value).toBe(
-        'ready for center click'
-      )
+      expect(sketch?.childTool).toBeDefined()
+      expect(sketch?.draftEntities).toBeUndefined()
       const target = [...owner.model.artifactGraph.values()].find(
         (item) => item.type === 'sketchBlock' && item.standardPlane === 'xy'
       )

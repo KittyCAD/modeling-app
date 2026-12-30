@@ -246,6 +246,7 @@ export async function openMachineModelingOwner(
       return new Error('The document changed while its machine was opening')
     const actor = createActor(modelingMachine, {
       input: {
+        sketchTools: context.sketchTools,
         isSceneCurrent: () => context.scene.peek() === scene,
         kclManager: model,
         canExportSolidWorks: deps.canExportSolidWorks,

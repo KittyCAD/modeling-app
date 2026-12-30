@@ -2024,6 +2024,7 @@ export const modelingMachine = setup({
             id: 'sketchSolveMachine',
             src: 'sketchSolveMachine',
             input: ({ context }) => ({
+              sketchTools: context.sketchTools,
               initialSketchSolvePlane: context.sketchSolveInit,
               sketchId: context.sketchSolveId || 0,
               initialSceneGraphDelta: context.initialSceneGraphDelta,

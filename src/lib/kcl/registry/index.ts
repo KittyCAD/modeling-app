@@ -1,3 +1,5 @@
+import { sketchToolsFacet } from '@src/lib/kcl/registry/contract'
+import { builtInSketchTools } from '@src/lib/kcl/registry/sketchTools'
 import { createAreaTools } from '@src/lib/editors/tools/tools'
 import { geometryTools } from '@src/lib/kcl/registry/geometryTools'
 import {
@@ -451,6 +453,7 @@ export const kclEditorsExtension = factory({
           view: instance,
           preview: context.preview,
           tools,
+          sketchTools: modelingInput.sketchTools,
           previewTools,
           scene: session.resource,
           isSceneParked: session.isParked,
@@ -611,6 +614,9 @@ export const kclEditorsExtension = factory({
     return {
       dispose: handoffs.dispose,
       items: [
+        ...builtInSketchTools.map((tool) =>
+          contribute(sketchToolsFacet, () => tool)
+        ),
         ...fileToolContributions(getWasm),
         ...geometryTools.map(({ tool, refactoring }) => [
           contribute(editorTools, () => tool),
