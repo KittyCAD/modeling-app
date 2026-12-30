@@ -909,7 +909,7 @@ export function pathToNodeFromRustNodePath(nodePath: NodePath): PathToNode {
   for (const step of nodePath.steps) {
     switch (step.type) {
       case 'ProgramBodyItem':
-        pathToNode.push(['body', ''])
+        pathToNode.push(['body', pathToNode.at(-1)?.[1] ?? ''])
         pathToNode.push([step.index, 'index'])
         break
       case 'CallCallee':
@@ -1009,8 +1009,8 @@ export function pathToNodeFromRustNodePath(nodePath: NodePath): PathToNode {
         pathToNode.push(['cond', 'IfExpression'])
         break
       case 'IfExpressionThen':
+      case 'IfExpressionElseIfBody':
         pathToNode.push(['then_val', 'IfExpression'])
-        pathToNode.push(['body', 'IfExpression'])
         break
       case 'IfExpressionElseIf':
         pathToNode.push(['else_ifs', 'IfExpression'])
@@ -1019,13 +1019,8 @@ export function pathToNodeFromRustNodePath(nodePath: NodePath): PathToNode {
       case 'IfExpressionElseIfCond':
         pathToNode.push(['cond', 'IfExpression'])
         break
-      case 'IfExpressionElseIfBody':
-        pathToNode.push(['then_val', 'IfExpression'])
-        pathToNode.push(['body', 'IfExpression'])
-        break
       case 'IfExpressionElse':
         pathToNode.push(['final_else', 'IfExpression'])
-        pathToNode.push(['body', 'IfExpression'])
         break
       case 'ImportStatementItem':
         pathToNode.push(['selector', 'ImportStatement'])
