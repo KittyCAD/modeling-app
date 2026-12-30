@@ -102,22 +102,32 @@ impl ExecutorContext {
         ctx.cache.clear_mem_cache().await;
         let mut state = ExecState::new(&ctx);
         let (mut outcome, _) = ctx.execute_uploaded_project(program, &mut state, project).await?;
-        outcome.named_views = Some(crate::named_views::resolve_all(
-            &outcome.artifact_graph,
-            &outcome.operations.map,
-            &outcome.filenames,
-        ));
         let mut local = mock.clone();
         local.settings = ctx.settings.clone();
         local.execution_callbacks = None;
-        let memory = local.restore_editor_state(program, &mut outcome).await;
+        let mut pairs = edges::FacePairs::default();
+        let candidate = local.replay_editor_state(program, &outcome, &mut pairs).await;
+        outcome.named_views = Some(crate::named_views::resolve_all_with_inspection(
+            &outcome.artifact_graph,
+            &outcome.operations.map,
+            &outcome.filenames,
+            |artifact| pairs.observe(artifact),
+        ));
         // Resolving imported modules can yield to a reconnect during replay.
         ctx.engine
             .validate_session(&ctx.engine_batch, SourceRange::default())
             .map_err(KclErrorWithOutputs::no_outputs)?;
-        let Some(memory) = memory else {
+        let Some((metadata, memory)) = candidate.filter(|_| pairs.unique()) else {
             return Ok(outcome);
         };
+        restore_sketch_argument_paths(&mut outcome.scene_objects, &metadata.scene_objects);
+        // Sketch entry indexes the local stack by remote object ID.
+        if !matching_scene(&outcome.scene_objects, &metadata.scene_objects) {
+            return Ok(outcome);
+        }
+        outcome.refactor_metadata = metadata.refactor_metadata;
+        outcome.source_range_to_object = metadata.source_range_to_object;
+        outcome.var_solutions = metadata.var_solutions;
         ctx.cache.write_old_memory(memory.clone()).await;
         if !program.ast.has_import_statements() {
             ctx.cache
@@ -135,33 +145,26 @@ impl ExecutorContext {
     // Leave the Engine result usable even when a face plane or ambiguous
     // edge prevents us from safely restoring local sketch memory.
     #[cfg(any(target_arch = "wasm32", test))]
-    async fn restore_editor_state(
+    async fn replay_editor_state(
         &self,
         program: &Program,
-        outcome: &mut ExecOutcome,
-    ) -> Option<super::cache::SketchModeState> {
+        outcome: &ExecOutcome,
+        pairs: &mut edges::FacePairs,
+    ) -> Option<(ExecOutcome, super::cache::SketchModeState)> {
         let (mut metadata, mut memory, edges) = self.replay_editor_project(program, Default::default()).await?;
-        let resolved = edges.resolve(&metadata, outcome)?;
+        let resolved = edges.resolve(&metadata, outcome, pairs)?;
         if !resolved.answers.is_empty() {
             // Helpers can be stored in variables, closures and solids. Rebuild only
             // the editor stack with Engine's answers before publishing any memory.
             let (confirmed, stack, edges) = self.replay_editor_project(program, resolved.answers.clone()).await?;
-            if edges.resolve(&confirmed, outcome)? != resolved {
+            if edges.resolve(&confirmed, outcome, pairs)? != resolved {
                 return None;
             }
             metadata = confirmed;
             memory = stack;
         }
-        restore_sketch_argument_paths(&mut outcome.scene_objects, &metadata.scene_objects);
-        // Sketch entry indexes the local stack by remote object ID.
-        if !matching_scene(&outcome.scene_objects, &metadata.scene_objects) {
-            return None;
-        }
-        outcome.refactor_metadata = metadata.refactor_metadata;
-        outcome.refactor_metadata.extend(resolved.metadata);
-        outcome.source_range_to_object = metadata.source_range_to_object;
-        outcome.var_solutions = metadata.var_solutions;
-        Some(memory)
+        metadata.refactor_metadata.extend(resolved.metadata);
+        Some((metadata, memory))
     }
 
     #[cfg(any(target_arch = "wasm32", test))]
@@ -1023,7 +1026,10 @@ body = extrude(r, length = 12mm, tagEnd = $topCap)
         assert!(blank.scene_objects.is_empty());
         assert!(!blank.variables.contains_key("body"));
 
+        super::edges::FACE_READS.set(0);
         let outcome = ctx.execute_editor_project(&direct, &mock).await.unwrap();
+        // One shared traversal plus a direct lookup per input.
+        assert_eq!(super::edges::FACE_READS.get(), outcome.artifact_graph.len() + 2);
         assert!(ctx.reuse_remote(&direct).await.unwrap().is_some());
         let [RefactorMetadata::DirectTagFillet(meta)] = outcome.refactor_metadata.as_slice() else {
             panic!("expected direct tag metadata");
@@ -1052,7 +1058,10 @@ result = chamfer(body, length = 1mm, tags = [
 ])"#
         ))
         .unwrap();
+        super::edges::FACE_READS.set(0);
         let outcome = ctx.execute_editor_project(&helpers, &mock).await.unwrap();
+        // Confirmation repeats the four lookups but never the traversal.
+        assert_eq!(super::edges::FACE_READS.get(), outcome.artifact_graph.len() + 2 * 4);
         let cached = ctx.reuse_remote(&helpers).await.unwrap().unwrap();
         assert_eq!(cached.refactor_metadata, outcome.refactor_metadata);
         let KclValueView::Solid { value: solid } = &outcome.variables["result"] else {
@@ -1086,10 +1095,15 @@ result = chamfer(body, length = 1mm, tags = [
                 value: uuid::Uuid::new_v4(),
             },
         );
-        assert!(edges.clone().resolve(&local, &conflicting).is_none());
+        assert!(
+            edges
+                .clone()
+                .resolve(&local, &conflicting, &mut Default::default())
+                .is_none()
+        );
         let mut missing = outcome;
         missing.artifact_graph = Default::default();
-        assert!(edges.resolve(&local, &missing).is_none());
+        assert!(edges.resolve(&local, &missing, &mut Default::default()).is_none());
     }
 
     #[tokio::test]
