@@ -784,6 +784,66 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
   })
 
   describe('tangent chain edit flow', () => {
+    it.each([
+      { override: {}, expected: 'active' },
+      { override: { tangentChain: false }, expected: 'false' },
+    ])(
+      'edits the Fillet radius with tangentChain = $expected',
+      async ({ override, expected }) => {
+        const { instance, rustContext, kclManager } =
+          await buildTheWorldAndNoEngineConnection()
+        const code = `@settings(kclVersion = 3.0)
+active = true
+profile = sketch(on = XY) {
+  bottom = line(start = [0mm, 0mm], end = [30mm, 0mm])
+  right = line(start = [30mm, 0mm], end = [30mm, 20mm])
+  top = line(start = [30mm, 20mm], end = [0mm, 20mm])
+  left = line(start = [0mm, 20mm], end = [0mm, 0mm])
+}
+region001 = region(point = [15mm, 10mm], sketch = profile)
+body = extrude(region001, length = 12mm, tagEnd = $topCap)
+fillet002 = fillet(body, edges = [{ sideFaces = [region001.tags.right, body.faces.topCap] }], radius = 2mm, tangentChain = active)`
+        const ast = assertParse(code, instance)
+        const { operations, artifactGraph } = await enginelessExecutor(
+          ast,
+          rustContext
+        )
+        const operation = getAllOperations(operations).find(
+          (op) => op.type === 'StdLibCall' && op.name === 'fillet'
+        )
+        if (!operation) throw new Error('Missing fillet operation')
+        const edit = await enterEditFlow({
+          operation,
+          code,
+          ast,
+          artifactGraph,
+          rustContext,
+        })
+        if (isErr(edit)) throw edit
+        if (edit.type !== 'Find and select command')
+          throw new Error('Expected edit command')
+        const defaults = edit.data
+          .argDefaultValues as ModelingCommandSchema['Fillet']
+        const radius = await stringToKclExpression('1mm', rustContext)
+        if (isErr(radius) || 'errors' in radius)
+          throw new Error('Invalid radius')
+        const result = await modelingCommandCodemods.Fillet.run({
+          ast,
+          model: kclManager,
+          wasmInstance: instance,
+          args: { ...defaults, radius, ...override },
+        })
+        if (isErr(result)) throw result
+        const expectedCode = code.replace(
+          'radius = 2mm, tangentChain = active',
+          `radius = 1mm, tangentChain = ${expected}`
+        )
+        expect(recast(result.modifiedAst, instance)).toBe(
+          recast(assertParse(expectedCode, instance), instance)
+        )
+      }
+    )
+
     it.each(['fillet', 'chamfer'])(
       'restores evaluated booleans for %s',
       async (name) => {

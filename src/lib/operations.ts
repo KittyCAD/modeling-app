@@ -886,8 +886,10 @@ const prepareToEditFillet: PrepareToEditCallback = async ({
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
   // to edit the node that corresponds to the StdLibCall.
+  const tangentChain = extractBooleanArgument(operation, 'tangentChain')
   const argDefaultValues: ModelingCommandSchema['Fillet'] = {
-    tangentChain: extractBooleanArgument(operation, 'tangentChain'),
+    tangentChain,
+    tangentChainOnOpen: tangentChain,
     selection,
     radius,
     tolerance,

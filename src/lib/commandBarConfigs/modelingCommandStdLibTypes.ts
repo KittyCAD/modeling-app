@@ -188,6 +188,7 @@ export type FilletCommandArgs = Override<
   {
     selection: Selections
     radius: KclCommandValue
+    tangentChainOnOpen?: boolean
     tag?: string
   }
 >
