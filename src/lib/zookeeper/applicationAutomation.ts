@@ -450,9 +450,14 @@ export function connectApplication(
   return {
     ...transport,
     accountId: deps.accountId,
-    capturePromptOrigin(request, conversation, retryTabId) {
-      if (retryTabId || deps.isCurrent())
-        preparing = { request, conversation, tab: retryTabId ?? inputs.tabId() }
+    currentTabId: () => (deps.isCurrent() ? inputs.tabId() : undefined),
+    capturePromptOrigin(request, conversation, originTabId) {
+      if (originTabId || deps.isCurrent())
+        preparing = {
+          request,
+          conversation,
+          tab: originTabId ?? inputs.tabId(),
+        }
     },
     originTabId() {
       const selected = deps.conversationId()

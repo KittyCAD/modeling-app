@@ -186,8 +186,9 @@ export interface QueuedMessage {
 }
 
 interface QueuedPrompt extends QueuedMessage {
-  context?: QueuedProjectContext
-  retry?: { file: TurnFile; conversationId: string; tabId?: string }
+  file?: TurnFile
+  originTabId?: string
+  retryConversationId?: string
   quickConversationId?: string
   preparationFailed?: boolean
 }
@@ -492,7 +493,10 @@ class SessionController implements ZookeeperSessionController {
 
   get originTabId() {
     if ('projectHost' in this.deps)
-      return this.deps.clientCommands?.originTabId?.()
+      return (
+        this.pendingTurn.peek()?.message.originTabId ??
+        this.deps.clientCommands?.originTabId?.()
+      )
   }
 
   get pendingConsent() {
@@ -933,6 +937,10 @@ class SessionController implements ZookeeperSessionController {
     }
 
     const project = this.getReadyZdsProject()
+    const context =
+      project && this.editor
+        ? projectContextFor(project, this.editor)
+        : this.lastReadyProjectContext
     const message: QueuedPrompt = {
       id: migration?.request_id ?? crypto.randomUUID(),
       text: prompt,
@@ -940,10 +948,16 @@ class SessionController implements ZookeeperSessionController {
       attachments,
       quickConversationId,
       migration,
-      context:
-        project && this.editor
-          ? projectContextFor(project, this.editor)
-          : this.lastReadyProjectContext,
+      // File collection can outlive the presentation that submitted this
+      // prompt. Keep queued prompts independent of the currently running one.
+      originTabId:
+        'projectHost' in this.deps
+          ? this.deps.clientCommands?.currentTabId?.()
+          : undefined,
+      file: context && {
+        context,
+        source: this.detachedFile(context.path)?.source,
+      },
     }
     this.queueSignal.value = [...this.queueSignal.peek(), message]
     const snapshot = this.actor.getSnapshot()
@@ -1703,15 +1717,16 @@ class SessionController implements ZookeeperSessionController {
     message: QueuedPrompt,
     isCurrent: () => boolean
   ): Promise<boolean> {
-    const { retry } = message
-    const context = retry
-      ? this.turnInputs(retry.file, false)
-      : this.projectInputs(message.context)
+    const { retryConversationId } = message
+    const original =
+      retryConversationId || message.originTabId ? message.file : undefined
+    const context = original
+      ? this.turnInputs(original, false)
+      : this.projectInputs(message.file?.context)
     if (
-      retry &&
-      (!context ||
-        retry.conversationId !==
-          this.actor.getSnapshot().context.conversationId)
+      (original && !context) ||
+      (retryConversationId &&
+        retryConversationId !== this.actor.getSnapshot().context.conversationId)
     )
       return Promise.reject(
         new Error('Open the original chat and file to retry this prompt.')
@@ -1741,8 +1756,8 @@ class SessionController implements ZookeeperSessionController {
     const lastReady = this.lastReadyProjectContext
     const isValidContext = () => {
       if (!this.writesSettledAt(writeRevision)) return false
-      if (retry) {
-        const latest = this.turnInputs(retry.file, false)
+      if (original) {
+        const latest = this.turnInputs(original, false)
         return (
           latest?.path === editorPath &&
           latest.shell === context.shell &&
@@ -1774,7 +1789,7 @@ class SessionController implements ZookeeperSessionController {
             editorPath,
             editorCode
           )) ||
-        (!this.getZdsProject() && message.context !== undefined)
+        (!this.getZdsProject() && message.file !== undefined)
       )
     }
     const savedRevision = () => {
@@ -1852,8 +1867,8 @@ class SessionController implements ZookeeperSessionController {
     this.actor.send({
       type: ZookeeperManagerTransitions.MessageSend,
       promptId: migration ? undefined : message.id,
-      retryTabId: retry?.tabId,
-      canSend: retry
+      originTabId: message.originTabId,
+      canSend: retryConversationId
         ? isValidContext
         : () => this.writesSettledAt(writeRevision),
       prompt,
@@ -1933,7 +1948,8 @@ class SessionController implements ZookeeperSessionController {
         (abruptlyClosed ||
           peerStarted ||
           (failed &&
-            (pending.message.retry || snapshot.context.promptInputsChanged))) &&
+            (pending.message.retryConversationId ||
+              snapshot.context.promptInputsChanged))) &&
         !snapshot.context.resumeBlocked &&
         !setupFailed &&
         id === pending.conversationId
@@ -1961,11 +1977,9 @@ class SessionController implements ZookeeperSessionController {
           message: this.turnFile
             ? {
                 ...message,
-                retry: {
-                  file: this.turnFile,
-                  conversationId,
-                  tabId: message.retry?.tabId ?? this.originTabId,
-                },
+                originTabId: this.originTabId,
+                file: this.turnFile,
+                retryConversationId: conversationId,
               }
             : message,
         }
@@ -2738,8 +2752,14 @@ class SessionController implements ZookeeperSessionController {
         : queue.findIndex((message) => message.id === this.steeredId)
     const nextIndex = steeredIndex === -1 ? 0 : steeredIndex
     const next = queue[nextIndex]
-    if (next.retry && next.preparationFailed && steeredIndex === -1) return
-    if (!next.retry && !this.projectInputs(next.context)) return
+    if (
+      (next.retryConversationId || next.originTabId) &&
+      next.preparationFailed &&
+      steeredIndex === -1
+    )
+      return
+    if (!next.retryConversationId && !this.projectInputs(next.file?.context))
+      return
     const submission = {
       messageId: next.id,
     }

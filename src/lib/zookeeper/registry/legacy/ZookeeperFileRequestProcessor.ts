@@ -283,7 +283,17 @@ export class ZookeeperFileRequestProcessor {
       }
       if (!exchange?.request) {
         const latest = exchanges.at(-1)
-        if (latest?.request && !latest.responses.some(isResponseComplete))
+        // After the last page, a different active prompt cannot complete
+        // this batch. Waiting for it here would also prevent its own resume.
+        const latestId =
+          latest?.request?.type === 'user'
+            ? latest.request.correlation_id
+            : undefined
+        if (
+          latest?.request &&
+          !latest.responses.some(isResponseComplete) &&
+          (!requestId || !latestId || requestId === latestId)
+        )
           return
         discardUnverified()
         continue

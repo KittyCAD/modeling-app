@@ -7,6 +7,7 @@ import { editorSaveService } from '@src/lib/save/registry/contract'
 import { signal } from '@preact/signals-core'
 import { decode } from '@msgpack/msgpack'
 import { createTwoFilesPatch } from 'diff'
+import toast from 'react-hot-toast'
 import { expect, it, vi } from 'vitest'
 import { waitFor } from 'xstate'
 import type { BillingRegistryService } from '@src/lib/billing/registry/contract'
@@ -92,6 +93,11 @@ const recoveryCases = [
   'buffered paged refreshed dropped setup',
   'buffered acknowledged edit',
   'buffered acknowledged edit during active turn',
+  'buffered acknowledged edit reversed during active turn',
+  'buffered acknowledged edit reversed without echo during active turn',
+  'buffered acknowledged edit pending reversed during active turn',
+  'buffered acknowledged edit paged reversed during active turn',
+  'buffered acknowledged edit reversed with fresh edits during active turn',
   'buffered acknowledged edit paged during active turn',
   'buffered acknowledged edit paged after setup during active turn',
   'buffered acknowledged edit paged without echo during active turn',
@@ -164,6 +170,8 @@ const recoveryCases = [
   'buffered dual replay anonymous no echo local first',
   'buffered retry overlap completed',
   'buffered retry overlap echo',
+  'buffered retry overlap missing prompt',
+  'buffered retry overlap missing prompt after paging',
 ] as const
 
 it.each(recoveryCases)(
@@ -1068,7 +1076,13 @@ async function exerciseEdit(
           finishSetup()
           await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
         }
+        if (scenario.includes('reversed')) peer.receive(updated)
         peer.receive(old)
+        const freshEdits = scenario.includes('with fresh edits')
+        if (freshEdits) {
+          peer.receive(edit(typed, initialCode))
+          peer.receive(old)
+        }
         if (failed && !scenario.includes('without echo')) {
           for (const frame of between) peer.receive(frame)
           peer.receive(updated)
@@ -1092,11 +1106,13 @@ async function exerciseEdit(
         previous.resolve(undefined)
         await controller.waitForProjectEdits()
         expect(await readTextFile(operations, mainFile.path)).toBe(
-          intentional ? savedCode : typed
+          intentional || freshEdits ? savedCode : typed
         )
         if (twoFiles)
           expect(await readTextFile(operations, part.path)).toBe(savedCode)
-        expect(writes).toBe(intentional ? 3 : failed && !twoFiles ? 1 : 2)
+        expect(writes).toBe(
+          freshEdits ? 4 : intentional ? 3 : failed && !twoFiles ? 1 : 2
+        )
         return
       }
       if (scenario.includes('retry overlap')) {
@@ -1110,6 +1126,57 @@ async function exerciseEdit(
         await vi.waitUntil(() =>
           peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
         )
+        if (scenario.includes('missing prompt')) {
+          const warning = vi.spyOn(toast, 'error').mockReturnValue('notice')
+          try {
+            const current = { ...original, correlation_id: originalId }
+            const older = scenario.endsWith('after paging')
+            peer.receive({
+              replay_page: {
+                conversation_id: conversationId,
+                messages: [encodeReplayMessage(current)],
+                next_cursor: older ? 'older' : undefined,
+              },
+            })
+            finishSetup()
+            if (older) {
+              const request_id = await vi.waitUntil(
+                () => controller.actor.getSnapshot().context.replayPageRequestId
+              )
+              expect(warning).not.toHaveBeenCalled()
+              peer.receive({
+                replay_page: {
+                  conversation_id: conversationId,
+                  request_id,
+                  messages: [],
+                },
+              })
+            }
+            await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+            expect(warning).toHaveBeenCalledWith(
+              expect.stringContaining('Could not verify'),
+              { id: 'zookeeper-unverified-edits' }
+            )
+            await vi.waitUntil(
+              () => controller.actor.getSnapshot().context.awaitingResponse
+            )
+            expect(peer.sentPayloads).toContain(
+              JSON.stringify({ type: 'system', command: 'continue' })
+            )
+            expect(writes).toBe(0)
+            expect(await readTextFile(operations, mainFile.path)).toBe(
+              initialCode
+            )
+            peer.receive(edit(initialCode, typed))
+            peer.receive(end)
+            await controller.waitForProjectEdits()
+            expect(await readTextFile(operations, mainFile.path)).toBe(typed)
+            expect(controller.hasPendingWork.peek()).toBe(false)
+          } finally {
+            warning.mockRestore()
+          }
+          return
+        }
         const echo = scenario.endsWith('echo')
         peer.receive({
           replay_page: {

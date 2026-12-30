@@ -118,6 +118,27 @@ async function startChat() {
 }
 
 it.each([false, true])(
+  'binds a follow-up to the tab that started collecting files (reattached: %s)',
+  async (reattached) => {
+    const { attached, tab, transport, automation } = await startChat()
+    tab.value = 'part'
+    const sendingTab = transport.currentTabId?.()
+    attached.value = false
+    tab.value = 'other project'
+    expect(transport.currentTabId?.()).toBeUndefined()
+    tab.value = 'original'
+    attached.value = reattached
+    transport.capturePromptOrigin?.('follow-up', 'chat', sendingTab)
+    await transport.prepareTurn?.('follow-up', 'chat')
+    attached.value = true
+    expect(transport.originTabId?.()).toBe('part')
+    expect(automation?.isCurrent()).toBe(false)
+    tab.value = 'part'
+    expect(automation?.isCurrent()).toBe(true)
+  }
+)
+
+it.each([false, true])(
   'keeps the sending tab when preparation finishes after switching away (reattached: %s)',
   async (reattached) => {
     const { attached, tab, transport, automation, startSketch, loaded } =

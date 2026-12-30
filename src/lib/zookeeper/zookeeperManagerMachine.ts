@@ -345,7 +345,7 @@ export type ZookeeperManagerEvents =
   | ({
       type: ZookeeperManagerTransitions.MessageSend
       promptId?: string
-      retryTabId?: string
+      originTabId?: string
       canSend?: () => boolean
       projectForPromptOutput: Project
       savedCloudRevision?: string
@@ -1301,27 +1301,23 @@ function joinLiveEdits(
       exchange !== exchanges.at(-1) ||
       exchange.responses.some(isResponseComplete)
     const history = exchange.responses.filter(isEdit)
-    let overlap = editOverlap(history, edits)
-    let offset = history.length - overlap
-    // Delivery can restart before the end of replay, with or without an
-    // echoed prompt. Only reuse a prior position confirmed by the writer or
-    // a matching prompt boundary. A new edit can intentionally undo another.
-    if (!overlap && edits.length) {
-      const position = history.findLastIndex((response, i) => {
-        if (!isEqual(response, edits[0])) return false
-        if (user && i === 0) return true
-        const id = editReceiptId(conversationId, exchange, response)
-        return !!id && !!editReceipts?.has(id)
-      })
-      if (position >= 0) {
-        offset = position
-        while (
-          overlap < edits.length &&
-          isEqual(history[offset + overlap], edits[overlap])
-        )
-          overlap++
+    const matched = history.slice(history.length - editOverlap(history, edits))
+    // Redelivery may restart at any acknowledged position, even in reverse
+    // order. Stop at the first new edit: a later one may intentionally undo it.
+    let next = user && !matched.length ? 0 : history.length
+    while (matched.length < edits.length) {
+      const edit = edits[matched.length]
+      if (!isEqual(history[next], edit)) {
+        next = history.findLastIndex((response) => {
+          if (!isEqual(response, edit)) return false
+          const id = editReceiptId(conversationId, exchange, response)
+          return !!id && !!editReceipts?.has(id)
+        })
+        if (next < 0) break
       }
+      matched.push(history[next++])
     }
+    const overlap = matched.length
     if (overlap || (past && edits.length)) {
       replayedEdits.push({
         type: ZookeeperManagerTransitions.UserReceive,
@@ -1329,7 +1325,6 @@ function joinLiveEdits(
       })
       // Use the replay references for acknowledgements and for deduplication
       // against any live edits still pending from a failed setup attempt.
-      const matched = history.slice(offset, offset + overlap)
       if (past) matched.push(...edits.slice(overlap))
       for (const response of matched) {
         replayedEdits.push({
@@ -2597,7 +2592,7 @@ export const zookeeperManagerMachine = setup({
         context.clientCommands?.capturePromptOrigin?.(
           correlation.correlation_id,
           context.conversationId,
-          event.retryTabId
+          event.originTabId
         )
       const requestData = await constructZookeeperUserPromptRequest({
         conversationId: context.conversationId ?? '',

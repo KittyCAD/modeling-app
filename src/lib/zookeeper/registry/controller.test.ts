@@ -269,6 +269,7 @@ function createHarness({
   projectStore,
   canResumeConversation,
   cloudProjectId,
+  clientCommands,
   scoped = false,
   source,
 }: {
@@ -283,6 +284,7 @@ function createHarness({
   projectStore?: ZookeeperConversationStore
   canResumeConversation?: LegacyZookeeperSessionControllerDependencies['canResumeConversation']
   cloudProjectId?: string
+  clientCommands?: ClientCommandTransport
   scoped?: boolean
   source?: {
     file: { path: string; name: string; children: null }
@@ -400,6 +402,7 @@ function createHarness({
           background: undefined,
           initialConversationId,
           resumeConversationId,
+          clientCommands,
           refreshOpening: reloadFiles,
           projectHost: {
             isDetached: () => !projectSignal.value,
@@ -1303,6 +1306,13 @@ describe('Zookeeper session controller', () => {
   it.each(['queued', 'collecting'])(
     'keeps a %s prompt with its original project after switching projects',
     async (phase) => {
+      let tab: string | undefined = 'part-tab'
+      const commands = {
+        advertise: vi.fn(),
+        handleRequest: vi.fn(),
+        currentTabId: () => tab,
+        originTabId: () => 'main-tab',
+      }
       const source = {
         file: {
           name: 'part.kcl',
@@ -1315,12 +1325,24 @@ describe('Zookeeper session controller', () => {
       projectFilesMocks.collect.mockReturnValueOnce(collected.promise)
       const { actor, controller, projectSignal } = createHarness({
         actorState: phase === 'queued' ? 'ready' : 'ready-await',
+        actorContext: {
+          conversationId: 'bracket',
+          conversation: { exchanges: [] },
+        },
+        clientCommands: commands,
         scoped: true,
         source,
       })
       controller.sendOrQueue('make it larger', undefined, [])
+      if (phase === 'collecting')
+        await vi.waitFor(() =>
+          expect(projectFilesMocks.collect).toHaveBeenCalled()
+        )
+      tab = undefined
       projectSignal.value = undefined
-      if (phase === 'queued') actor.emit('ready-await')
+      expect(controller.originTabId).toBe('part-tab')
+      if (phase === 'queued')
+        actor.emit('ready-await', actor.getSnapshot().context)
       collected.resolve([])
       await waitFor(() =>
         expect(
@@ -1328,6 +1350,7 @@ describe('Zookeeper session controller', () => {
         ).toEqual([
           expect.objectContaining({
             prompt: 'make it larger',
+            originTabId: 'part-tab',
             fileSelectedDuringPrompting: {
               entry: source.file,
               content: source.code,
@@ -2841,6 +2864,12 @@ conversation_ids = ["${id}"]
   it.each([
     { resume: 'manual', dirty: true, saving: false, expected: 'width = 6' },
     { resume: 'second tab', dirty: true, saving: false, expected: 'width = 6' },
+    {
+      resume: 'second tab during file collection',
+      dirty: true,
+      saving: false,
+      expected: 'width = 6',
+    },
     ...[
       'second tab unsent',
       'second tab unsent read failure',
@@ -3041,6 +3070,8 @@ conversation_ids = ["${id}"]
       const clientCommands = {
         capturePromptOrigin,
         originTabId: () => origin,
+        currentTabId: () =>
+          lifetime.signal.aborted ? 'main-tab' : 'independent-tab:part',
         savingResults: signal(false),
         detach: vi.fn(),
         endTurn: () => {
@@ -3180,6 +3211,36 @@ conversation_ids = ["${id}"]
         >()
       projectFilesMocks.collect.mockReturnValue(files.promise)
       let socket = await connect(resume === 'manual')
+      if (resume === 'second tab during file collection') {
+        await vi.waitUntil(() =>
+          actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
+        )
+        controller.sendOrQueue('Check this part', undefined, [])
+        await vi.waitFor(() =>
+          expect(projectFilesMocks.collect).toHaveBeenCalled()
+        )
+        lifetime.abort()
+        const returning = new AbortController()
+        expect(await attach(returning, true)).toBe(controller)
+        files.resolve([])
+        await vi.waitUntil(() => actor.getSnapshot().context.awaitingResponse)
+        expect(capturePromptOrigin).toHaveBeenCalledWith(
+          expect.any(String),
+          'bracket',
+          'independent-tab:part'
+        )
+        expect(projectFilesMocks.collect).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            selectedFilePath: file.path,
+            selectedFileContents: expected,
+          })
+        )
+        const sent = socket.sentPayloads.at(-1)
+        assert.instanceOf(sent, Uint8Array)
+        expect(decode(sent)).toMatchObject({ active_file: file.name })
+        returning.abort()
+        return
+      }
       if (resume.startsWith('second tab unsent')) {
         await vi.waitUntil(() =>
           actor.getSnapshot().matches(ZookeeperManagerStates.Ready)

@@ -50,10 +50,11 @@ export interface ClientCommandTransport {
   readonly accountId?: ReadonlySignal<string | undefined>
   readonly savingResults?: ReadonlySignal<boolean>
   readonly pendingConsent?: ReadonlySignal<boolean>
+  currentTabId?(): string | undefined
   capturePromptOrigin?(
     requestId: string,
     conversationId: string,
-    retryTabId?: string
+    originTabId?: string
   ): void
   originTabId?(): string | undefined
   snapshot?(): Record<string, unknown> | undefined
