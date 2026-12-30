@@ -54,6 +54,7 @@ import {
   modelingStdLibCommandName,
   stdLibCommandArgAvailable,
 } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
+import type { SweepCommandArgs } from '@src/lib/commandBarConfigs/modelingCommandStdLibTypes'
 import type { KclCommandValue } from '@src/lib/commandTypes'
 import {
   KCL_DEFAULT_CONSTANT_PREFIXES,
@@ -64,6 +65,7 @@ import {
 } from '@src/lib/constants'
 import { isEngineRegionSelection } from '@src/lib/selections'
 import { err } from '@src/lib/trap'
+import { unsafeTypedKeys } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type {
   EngineRegionSelection,
@@ -419,6 +421,7 @@ export function addSweep({
   path,
   wasmInstance,
   sectional,
+  initialOptions,
   tolerance,
   relativeTo,
   translateProfileToPath,
@@ -435,6 +438,7 @@ export function addSweep({
   path: Selections
   wasmInstance: ModuleType
   sectional?: boolean
+  initialOptions?: SweepCommandArgs['initialOptions']
   tolerance?: KclCommandValue
   relativeTo?: SweepRelativeTo
   translateProfileToPath?: boolean
@@ -638,6 +642,12 @@ export function addSweep({
     insertVariableAndOffsetPathToNode(tolerance, modifiedAst, mNodeToEdit)
   }
 
+  const options = {
+    sectional,
+    translateProfileToPath,
+    orientProfilePerpendicular,
+  }
+
   // 3. If edit, we assign the new function call declaration to the existing node,
   // otherwise just push to the end
   const pathToNode = setCallInAst({
@@ -646,7 +656,14 @@ export function addSweep({
     pathToEdit: mNodeToEdit,
     pathIfNewPipe: vars.pathIfPipe,
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.SWEEP,
-    labeledSelectionArgNames: ['path'],
+    labeledSelectionArgNames: [
+      'path',
+      ...unsafeTypedKeys(options).filter(
+        (name) =>
+          options[name] !== undefined &&
+          options[name] === initialOptions?.[name]
+      ),
+    ],
     wasmInstance,
   })
   if (err(pathToNode)) {

@@ -139,6 +139,10 @@ export type ExtrudeCommandArgs = Override<
 export type SweepCommandArgs = Override<
   PointAndClickCommandArgs<'Sweep'>,
   {
+    initialOptions?: Pick<
+      PointAndClickCommandArgs<'Sweep'>,
+      'sectional' | 'translateProfileToPath' | 'orientProfilePerpendicular'
+    >
     relativeTo?: SweepRelativeTo
     bodyType?: KclPreludeBodyType
   }
