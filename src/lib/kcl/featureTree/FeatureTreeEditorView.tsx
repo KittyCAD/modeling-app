@@ -48,7 +48,11 @@ export function FeatureTreeEditorView({
         </p>
       )}
       {operations && (
-        <FeatureTreeRows operations={operations} code={state.code} />
+        <FeatureTreeRows
+          program={state.program}
+          operations={operations}
+          code={state.code}
+        />
       )}
       {!context.modelingOpen.value && (
         <button

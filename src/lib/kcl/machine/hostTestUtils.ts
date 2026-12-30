@@ -300,7 +300,10 @@ export async function openMachineTestView(
     project: signal<LegacyProjectMetadata | undefined>(undefined),
     projectPath: signal(''),
   }
-  const behavior = modelingBehaviorTestContext(view.context)
+  const behavior = {
+    ...modelingBehaviorTestContext(view.context),
+    previewTools: view.previewTools,
+  }
   const result = await openMachineModelingOwner(
     behavior,
     scene,
