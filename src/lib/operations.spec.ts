@@ -766,6 +766,48 @@ answer = cut(faceIndex = 2)`
     }
   )
 
+  it('keeps an unavailable joined-surface cap edit out of the code and undo history', async () => {
+    const source = `@settings(kclVersion = 3.0)
+profiles = sketch(on = XY) {
+  circleA = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+  circleB = circle(center = [8mm, 0mm], start = [10mm, 0mm])
+}
+sectionA = region(segments = [profiles.circleA])
+sectionB = region(segments = [profiles.circleB])
+surfaceA = extrude(sectionA, length = 3mm, bodyType = SURFACE)
+surfaceB = extrude(sectionB, length = 3mm, bodyType = SURFACE)
+joined = joinSurfaces([surfaceA, surfaceB])
+@(feature_tree = true)
+fn makeElbow(removeCap) {
+  return if removeCap { deleteFace(joined, faces = [END]) } else { joined }
+}
+elbow = makeElbow(removeCap = false)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const removeCap = await getKclCommandValue(
+      'true',
+      world.instance,
+      world.rustContext
+    )
+    const values = { argument0: removeCap }
+    const undoDepth = world.kclManager.undoDepth.value
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: values,
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('Expected an end face'),
+    })
+    expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
+    expect(world.kclManager.code).toBe(source)
+    expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+  })
+
   it('allows a call edit alongside fillet refactor metadata', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {

@@ -185,6 +185,16 @@ async fn inner_delete_face(
         if face_indices.is_some() {
             exec_state.mark_unverified_geometry();
         }
+        if let Some(tagged_faces) = &tagged_faces {
+            for face in tagged_faces {
+                match face {
+                    FaceTag::StartOrEnd(_) => {
+                        face.get_face_id(&body, exec_state, &args, false).await?;
+                    }
+                    FaceTag::Tag(_) => exec_state.mark_unverified_geometry(),
+                }
+            }
+        }
         return Ok(body);
     }
 
