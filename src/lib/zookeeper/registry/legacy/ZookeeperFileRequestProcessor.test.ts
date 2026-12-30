@@ -276,7 +276,11 @@ describe('local project edits', () => {
     s.processor.handleActorSnapshot(snapshot)
     expect(s.applyEdits).toHaveBeenCalledOnce()
     expect(s.applyEdits.mock.calls[0][1]).toEqual([
-      { path: '/workspace/demo/main.kcl', contents: 'edit-1' },
+      {
+        path: '/workspace/demo/main.kcl',
+        contents: 'edit-1',
+        expectedContents: [null],
+      },
     ])
     expect(codeAtHistoryCommit).toBe('edit-1')
     expect(s.editor.code).toBe('edit-1')

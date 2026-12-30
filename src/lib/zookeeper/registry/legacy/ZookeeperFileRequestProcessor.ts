@@ -60,10 +60,12 @@ interface ZookeeperFileRequestProcessorDependencies {
 
 export type ZookeeperNewFileRequest = {
   editId?: string
-  recovery?: {
+  verification?: {
     laterEdits: Iterable<string | MlToolResult>
     previousWrites: (root: string) => Map<string, string | null>
-    batch: RecoveryBatch
+    submitted?: Record<string, number[]>
+    batch?: RecoveryBatch
+    stream?: Map<string, StreamedVersion>
   }
   // This only ensures the order of the edits received; there is no guarantee the server is sending us edits in-order.
   orderedId: number
@@ -79,6 +81,11 @@ type RecoveryBatch = Map<
   string,
   { before: readonly (string | null)[]; after: string | null }
 >
+type StreamedVersion = {
+  before: string | null
+  after: string | null
+  saved: boolean
+}
 type BufferedMessages = NonNullable<
   ZookeeperSnapshot['context']['waitingForPrompt']
 >
@@ -109,6 +116,12 @@ export class ZookeeperFileRequestProcessor {
   private readonly recoveredEdits = new WeakSet<MlCopilotServerMessage>()
   private readonly editReceipts: EditReceipts
   private readonly receivedBatches = new WeakSet<BufferedMessages>()
+  // Peer prompts don't carry our submitted files. Keep only the latest
+  // transition per path on this connection, never across a reconnect.
+  private readonly streamedVersions = new WeakMap<
+    WebSocket,
+    Map<string, StreamedVersion>
+  >()
 
   get needsOlderEditPage() {
     return !!this.interrupted?.needsOlderPage
@@ -441,6 +454,11 @@ export class ZookeeperFileRequestProcessor {
         const path = fsZds.join(root, normalizeZookeeperPatchPath(file))
         if (paths.includes(path)) saved.set(path, contents)
       }
+      for (const file of patch.changed_files ?? []) {
+        if (file.status !== 'deleted') continue
+        const path = fsZds.join(root, normalizeZookeeperPatchPath(file.path))
+        if (paths.includes(path)) saved.set(path, null)
+      }
     }
     return saved
   }
@@ -494,24 +512,35 @@ export class ZookeeperFileRequestProcessor {
       lastResponse
     )
     if (editId && this.editReceipts.get(editId) !== undefined) return
+    const { ws } = snapshot.context
+    let stream = ws && this.streamedVersions.get(ws)
+    if (ws && !stream) {
+      stream = new Map()
+      this.streamedVersions.set(ws, stream)
+    }
     this.nextOrderedId += 1
     this.enqueue(
       {
         orderedId: this.nextOrderedId,
         editId,
-        recovery: batch
-          ? {
-              batch,
-              previousWrites: (root) =>
-                this.previousWrites(snapshot, exchangeId, lastResponse, root),
-              laterEdits: laterEdits(
+        verification: {
+          batch,
+          stream,
+          submitted:
+            !batch && exchange.request?.type === 'user'
+              ? exchange.request.current_files
+              : undefined,
+          previousWrites: (root) =>
+            this.previousWrites(snapshot, exchangeId, lastResponse, root),
+          laterEdits: batch
+            ? laterEdits(
                 snapshot.context,
                 exchangeId,
                 lastResponse,
                 zookeeperProjectId(project)
-              ),
-            }
-          : undefined,
+              )
+            : [],
+        },
         toolOutput: result,
         projectNameCurrentlyOpened: projectName,
         fileFocusedOnInEditor: snapshot.context.fileFocusedOnInEditor,
@@ -623,7 +652,8 @@ export class ZookeeperFileRequestProcessor {
     // For queued writes, wait for the writer to report which paths succeeded.
     const laterIds: string[] = []
     const superseded = new Set<string>()
-    for (const later of request.recovery?.laterEdits ?? []) {
+    const { verification } = request
+    for (const later of verification?.laterEdits ?? []) {
       if (typeof later === 'string') {
         laterIds.push(later)
         continue
@@ -786,10 +816,11 @@ export class ZookeeperFileRequestProcessor {
               expectedContents: (string | null)[]
             }
           > = []
-          if (request.recovery) {
-            // A replay can match a completed reply even on a fresh opening.
-            // It isn't permission to replace a subsequent manual save.
-            const previous = request.recovery.previousWrites(requestProjectPath)
+          if (verification) {
+            // A user can autosave after sending the prompt, even if they
+            // return before the live edit arrives. Compare inside the same
+            // write lock for live, background and recovered edits.
+            const previous = verification.previousWrites(requestProjectPath)
             const changes = new Map(
               payload.zookeeperEditPatch?.changed_files?.map((file) => [
                 fsZds.join(
@@ -812,14 +843,44 @@ export class ZookeeperFileRequestProcessor {
                       edit.contents ?? ''
                     ))
               const expectedContents: (string | null)[] = []
-              if (prior === null) expectedContents.push(null)
+              if (prior === null && original !== null)
+                expectedContents.push(null)
               if (original !== undefined) expectedContents.push(original)
-              const earlier = request.recovery.batch.get(edit.path)
+              if (!expectedContents.length && file) {
+                const bytes =
+                  verification.submitted?.[
+                    normalizeZookeeperPatchPath(file.path)
+                  ]
+                if (bytes)
+                  expectedContents.push(
+                    new TextDecoder().decode(Uint8Array.from(bytes))
+                  )
+              }
+              const earlier = verification.batch?.get(edit.path)
               if (
                 earlier &&
                 expectedContents.some((value) => earlier.before.includes(value))
               )
                 expectedContents.push(earlier.after)
+              // A peer can build on an edit that failed locally, or send
+              // another full output against the same starting version.
+              const priorLive = verification.stream?.get(edit.path)
+              if (!verification.batch && !verification.submitted && priorLive) {
+                if (
+                  priorLive.saved &&
+                  expectedContents.includes(priorLive.before)
+                )
+                  expectedContents.splice(
+                    0,
+                    expectedContents.length,
+                    priorLive.after
+                  )
+                else if (
+                  !priorLive.saved &&
+                  expectedContents.includes(priorLive.after)
+                )
+                  expectedContents.push(priorLive.before)
+              }
               if (!expectedContents.length) {
                 cancelHistory()
                 toast.error(
@@ -830,14 +891,23 @@ export class ZookeeperFileRequestProcessor {
               checked.push({ ...edit, expectedContents })
             }
           }
-          await projectOperations.applyEdits(
-            requestProjectPath,
-            request.recovery ? checked : edits,
-            ({ written }) => updateWriteProgress(written)
-          )
-          committed = true
+          try {
+            await projectOperations.applyEdits(
+              requestProjectPath,
+              verification ? checked : edits,
+              ({ written }) => updateWriteProgress(written)
+            )
+            committed = true
+          } finally {
+            for (const edit of checked)
+              verification?.stream?.set(edit.path, {
+                before: edit.expectedContents[0],
+                after: edit.contents,
+                saved: committed,
+              })
+          }
           for (const edit of checked)
-            request.recovery?.batch.set(edit.path, {
+            verification?.batch?.set(edit.path, {
               before: edit.expectedContents,
               after: edit.contents,
             })

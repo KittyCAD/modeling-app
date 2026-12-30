@@ -2505,18 +2505,41 @@ class SessionController implements ZookeeperSessionController {
     // page instead of downloading the whole chat for every new run.
     const batch = snapshot.context.waitingForPrompt
     const current = exchanges.at(-1)?.request
+    const last = batch?.at(-1)
+    // A delayed edit after a completed reply has no terminal frame left
+    // to wait for. Check a second page, then release the queue safely.
+    const late =
+      !interrupted &&
+      !snapshot.context.awaitingResponse &&
+      last &&
+      'response' in last &&
+      !isResponseComplete(last.response) &&
+      batch?.every(
+        (frame) =>
+          'response' in frame ||
+          (isMlCopilotUserRequest(current) &&
+            !!current.correlation_id &&
+            frame.request.correlation_id === current.correlation_id)
+      )
     const checkedPreviousPage =
       batch &&
       current &&
       replayNextCursor &&
       !replayPageRequestId &&
       !this.replayFetchQueued &&
-      this.resumePageCursors.size >= (exchanges[0]?.request ? 1 : 2)
+      this.resumePageCursors.size >= (late || !exchanges[0]?.request ? 2 : 1)
     if (
       (interrupted || waitingForEdit) &&
       needsPage &&
       (replayPageError || checkedPreviousPage)
     ) {
+      if (late && batch) {
+        this.actor.send({
+          type: ZookeeperManagerTransitions.DiscardLateEdits,
+          batch,
+        })
+        return
+      }
       // Recheck the newest page once after the buffered reply finishes.
       // Our own prompt may already be visible, with no echo in the batch.
       // Reconnect keeps the edits until history confirms their ownership.
@@ -2524,7 +2547,6 @@ class SessionController implements ZookeeperSessionController {
       const promptId =
         prompt?.request.correlation_id ??
         (isMlCopilotUserRequest(current) ? current.correlation_id : undefined)
-      const last = batch?.at(-1)
       if (
         current &&
         last &&

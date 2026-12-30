@@ -98,6 +98,14 @@ const recoveryCases = [
   'buffered fresh retry nested file',
   'buffered fresh retry nested file with mixed separators',
   'buffered fresh retry nested file after manual save',
+  'buffered fresh retry recreated file',
+  'buffered fresh retry recreated file manual',
+  'buffered live edit after autosave',
+  'buffered live edit after autosave second',
+  'buffered live edit after autosave delete',
+  'buffered live edit after autosave returned',
+  'buffered live edit with no diff',
+  'buffered live edit with no diff after manual save',
   'buffered fresh live text in paged history',
   'buffered fresh live text in paged history before setup',
   'buffered fresh live text in paged history cancel',
@@ -275,6 +283,11 @@ const recoveryCases = [
   'buffered delayed edit after duplicate completion with echo',
   'buffered delayed edit after duplicate completion during lookup',
   'buffered delayed edit after duplicate completion before setup',
+  'buffered delayed edit after duplicate completion intermediate page',
+  'buffered delayed edit after duplicate completion intermediate page before setup',
+  'buffered delayed edit after duplicate completion intermediate page with echo',
+  'buffered delayed edit after duplicate completion intermediate page local',
+  'buffered delayed edit after duplicate completion intermediate page exhausted',
   'buffered answered during setup',
   'buffered answered during setup distinct text',
   'buffered answered during setup new run',
@@ -606,6 +619,7 @@ async function exerciseEdit(
     }
     if (scoped && !cloud && !buffered)
       controller.sendOrQueue('Add one more cube', undefined, [])
+    const originalProject = activeProject.peek()
     if (
       background &&
       !scenario.includes('queued history') &&
@@ -647,6 +661,7 @@ async function exerciseEdit(
       let peer = socket
       const originalSocket =
         migration ||
+        scenario.includes('buffered live edit') ||
         (paged && scenario.includes('acknowledged')) ||
         (scenario.endsWith('after resume') &&
           !scenario.includes('mixed project edits'))
@@ -687,6 +702,91 @@ async function exerciseEdit(
       const end = { end_of_stream: { whole_response: 'Updated.' } }
       const finishSetup = () =>
         peer.receive({ conversation_id: { conversation_id: conversationId } })
+      if (scenario.includes('buffered live edit')) {
+        expect(sentPrompts[0].mainFile).toBe(initialCode)
+        const second = scenario.endsWith('second')
+        const unchanged = scenario.endsWith('no diff')
+        if (second) {
+          receiveEdit(initialCode, savedCode)
+          await controller.waitForProjectEdits()
+        }
+        if (!unchanged) {
+          document.dispatch({
+            changes: { from: 0, to: document.state.doc.length, insert: typed },
+          })
+          await fs.writeFile(mainFile.path, new TextEncoder().encode(typed))
+          saving.adopt(document, typed)
+          expect(saving.state(document).peek().dirty).toBe(false)
+        }
+        if (scenario.endsWith('returned')) activeProject.value = originalProject
+        const deleting = scenario.endsWith('delete')
+        const target = deleting ? part : mainFile
+        const change = edit(
+          initialCode,
+          second ? 'width = 14\n' : savedCode,
+          target.name
+        )
+        const result = change.tool_output.result
+        const file = result.zookeeper_edit_patch.changed_files[0]
+        if (scenario.includes('no diff')) file.diff = ''
+        if (deleting) {
+          await fs.writeFile(target.path, new TextEncoder().encode(typed))
+          Object.assign(file, {
+            status: 'deleted',
+            previous_contents: initialCode,
+          })
+          result.outputs = {}
+        }
+        finishWrites.resolve(undefined)
+        socket.receive(change)
+        socket.receive(end)
+        await controller.waitForProjectEdits()
+        const expected = unchanged ? savedCode : typed
+        expect(await readTextFile(operations, target.path)).toBe(expected)
+        expect(document.contents.peek()).toBe(expected)
+        return
+      }
+      if (scenario.includes('fresh retry recreated file')) {
+        finishSetup()
+        await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        finishWrites.resolve(undefined)
+        peer.receive(request)
+        peer.receive(edit(initialCode, savedCode, part.name))
+        await controller.waitForProjectEdits()
+        expect(fs.peekText(part.path)).toBe(savedCode)
+        const removed = edit(savedCode, '', part.name)
+        const result = removed.tool_output.result
+        result.outputs = {}
+        Object.assign(result.zookeeper_edit_patch.changed_files[0], {
+          status: 'deleted',
+          previous_contents: savedCode,
+        })
+        peer.receive(removed)
+        await controller.waitForProjectEdits()
+        expect(fs.peekText(part.path)).toBeUndefined()
+        const created = edit('', typed, part.name)
+        Object.assign(
+          created.tool_output.result.zookeeper_edit_patch.changed_files[0],
+          {
+            status: 'created',
+            contents: typed,
+          }
+        )
+        vi.spyOn(projectOperations, 'applyEdits').mockRejectedValueOnce(
+          new Error('Could not recreate the file')
+        )
+        peer.receive(created)
+        await controller.waitForProjectEdits()
+        peer.receive(end)
+        const manual = scenario.endsWith('manual')
+        if (manual)
+          await fs.writeFile(part.path, new TextEncoder().encode(savedCode))
+        peer.receive(created)
+        await controller.waitForProjectEdits()
+        expect(fs.peekText(part.path)).toBe(manual ? savedCode : typed)
+        expect(controller.hasPendingWork.peek()).toBe(false)
+        return
+      }
       if (scenario.includes('fresh retry')) {
         const nested = scenario.includes('nested file')
         const restore = scenario.endsWith('manual restore')
@@ -1466,7 +1566,11 @@ async function exerciseEdit(
         return
       }
       if (scenario.includes('delayed edit after duplicate completion')) {
-        const earlier = { ...request, project_id: 'local:other' }
+        const local = scenario.endsWith('local')
+        const earlier = {
+          ...request,
+          project_id: local ? 'local:' + path : 'local:other',
+        }
         const foreign = edit(initialCode, savedCode)
         const completed = {
           end_of_stream: {
@@ -1499,6 +1603,30 @@ async function exerciseEdit(
         if (before) await setup()
         await controller.waitForProjectEdits()
         expect(writes).toBe(0)
+        if (scenario.includes('intermediate page')) {
+          const exhausted = scenario.endsWith('exhausted')
+          for (let i = 0; i < (exhausted ? 2 : 1); i++) {
+            const request_id =
+              controller.actor.getSnapshot().context.replayPageRequestId
+            expect(request_id).toBeTruthy()
+            peer.receive({
+              replay_page: {
+                conversation_id: conversationId,
+                request_id,
+                messages: [
+                  { ...request, correlation_id: crypto.randomUUID() },
+                  end,
+                ].map(encodeReplayMessage),
+                next_cursor: 'much-older-' + i,
+              },
+            })
+          }
+          if (exhausted) {
+            expect(controller.hasPendingWork.peek()).toBe(false)
+            expect(writes).toBe(0)
+            return
+          }
+        }
         const request_id =
           controller.actor.getSnapshot().context.replayPageRequestId
         expect(request_id).toBeTruthy()
@@ -1507,11 +1635,16 @@ async function exerciseEdit(
             conversation_id: conversationId,
             request_id,
             messages: [earlier, foreign, end].map(encodeReplayMessage),
+            next_cursor: scenario.includes('intermediate page')
+              ? 'more-older-pages'
+              : undefined,
           },
         })
         await controller.waitForProjectEdits()
-        expect(writes).toBe(0)
-        expect(await readTextFile(operations, mainFile.path)).toBe(initialCode)
+        expect(writes).toBe(local ? 1 : 0)
+        expect(await readTextFile(operations, mainFile.path)).toBe(
+          local ? savedCode : initialCode
+        )
         expect(controller.hasPendingWork.peek()).toBe(false)
         return
       }

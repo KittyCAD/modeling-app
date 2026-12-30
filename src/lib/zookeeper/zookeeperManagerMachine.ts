@@ -206,6 +206,7 @@ export enum ZookeeperManagerTransitions {
   BackendShutdown = 'backend-shutdown',
   SetupProgress = 'setup-progress',
   ReplayEditsDelivered = 'replay-edits-delivered',
+  DiscardLateEdits = 'discard-late-edits',
   AttachmentFetch = 'attachment-fetch',
   AttachmentByIdReceive = 'attachment-by-id-receive',
   ReplayPageFetch = 'replay-page-fetch',
@@ -427,6 +428,7 @@ export type ZookeeperManagerEvents =
       result: AttachmentByIdResult
     }
   | { type: ZookeeperManagerTransitions.ReplayEditsDelivered }
+  | { type: ZookeeperManagerTransitions.DiscardLateEdits; batch: LiveMessage[] }
   | { type: ZookeeperManagerTransitions.ReplayPageFetch }
   | { type: ZookeeperManagerTransitions.ReplayPageTimeout; requestId: string }
   | {
@@ -3179,6 +3181,16 @@ export const zookeeperManagerMachine = setup({
     },
     [ZookeeperManagerTransitions.ReplayEditsDelivered]: {
       actions: assign({ replayedEdits: undefined }),
+    },
+    [ZookeeperManagerTransitions.DiscardLateEdits]: {
+      guard: ({ context, event }) => context.waitingForPrompt === event.batch,
+      actions: [
+        assign({ waitingForPrompt: undefined, replyTo: undefined }),
+        () =>
+          toast.error(
+            'Could not verify the late edits. Your saved work was kept.'
+          ),
+      ],
     },
     [ZookeeperManagerTransitions.SocketFrame]: {
       actions: enqueueActions(({ context, event, enqueue, self }) => {

@@ -17,7 +17,7 @@ export interface ProjectFileEdit {
   readonly path: string
   /** Null removes the path; bytes and strings create or replace a file. */
   readonly contents: FileContents | null
-  /** For recovery, accept only these prior versions. Null means missing. */
+  /** Accept only these prior versions. Null means missing. */
   readonly expectedContents?: readonly (string | null)[]
 }
 
