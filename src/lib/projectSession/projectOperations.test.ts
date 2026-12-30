@@ -240,7 +240,7 @@ describe('project file operations on MemoryFS', () => {
           {
             path,
             contents: action === 'delete' ? null : 'replacement',
-            expectedContents: action === 'create' ? null : 'keep',
+            expectedContents: [action === 'create' ? null : 'keep'],
           },
         ])
       ).rejects.toThrow(/changed/)
@@ -259,9 +259,9 @@ describe('project file operations on MemoryFS', () => {
       {
         path: '/project/keep.kcl',
         contents: 'updated',
-        expectedContents: 'keep',
+        expectedContents: ['keep'],
       },
-      { path: '/project/new.kcl', contents: 'new', expectedContents: null },
+      { path: '/project/new.kcl', contents: 'new', expectedContents: [null] },
     ]
     await projects.applyEdits('/project', changes)
     await projects.applyEdits('/project', changes)

@@ -17,8 +17,8 @@ export interface ProjectFileEdit {
   readonly path: string
   /** Null removes the path; bytes and strings create or replace a file. */
   readonly contents: FileContents | null
-  /** For recovery, require the original text or a missing file (null). */
-  readonly expectedContents?: string | null
+  /** For recovery, accept only these prior versions. Null means missing. */
+  readonly expectedContents?: readonly (string | null)[]
 }
 
 export class ProjectEditConflict extends Error {
@@ -213,6 +213,7 @@ export function createProjectOperations(deps: ProjectOperationsDependencies) {
       // Snapshot inputs before queuing or yielding to asynchronous work.
       const owned = edits.map((edit) => ({
         ...edit,
+        expectedContents: edit.expectedContents?.slice(),
         contents:
           edit.contents instanceof Uint8Array
             ? new Uint8Array(edit.contents)
@@ -245,7 +246,7 @@ export function createProjectOperations(deps: ProjectOperationsDependencies) {
                   error instanceof FileNotFound ? null : Promise.reject(error)
               )
               if (current === edit.contents) continue
-              if (current !== edit.expectedContents)
+              if (!edit.expectedContents.includes(current))
                 return Promise.reject(new ProjectEditConflict())
             }
             pendingEdits.push(edit)

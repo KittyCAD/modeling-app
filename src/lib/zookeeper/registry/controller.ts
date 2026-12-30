@@ -44,6 +44,7 @@ import { ZookeeperFileRequestProcessor } from '@src/lib/zookeeper/registry/legac
 import type { ZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
 import {
   createZookeeperManagerActor,
+  editRunId,
   hasBeenInterruptedOnLast,
   isMlCopilotUserRequest,
   isResponseComplete,
@@ -446,7 +447,7 @@ class SessionController implements ZookeeperSessionController {
   private autoResumeAttemptsForTurn = 0
   private readonly resumePageCursors = new Set<string>()
   private replayFetchQueued = false
-  private lastRecheckedPrompt?: string
+  private lastEditRecheck?: string
   private resumeInterruptedTurnPending = false
   private requestedResumeId?: string
   private userStoppedTurn = false
@@ -2499,31 +2500,54 @@ class SessionController implements ZookeeperSessionController {
       !!snapshot.context.waitingForPrompt ||
       !exchanges.at(-1)?.request ||
       this.legacyFileRequestProcessor.needsOlderEditPage
-    // A failed history read says nothing about whether the original turn
-    // finished. Preserve its identity for both Retry and Reconnect.
-    if ((interrupted || waitingForEdit) && needsPage && replayPageError) {
+    // Check one older page for an unfamiliar edit, plus one more if
+    // that page starts partway through a reply. Then verify the newest
+    // page instead of downloading the whole chat for every new run.
+    const batch = snapshot.context.waitingForPrompt
+    const current = exchanges.at(-1)?.request
+    const checkedPreviousPage =
+      batch &&
+      current &&
+      replayNextCursor &&
+      !replayPageRequestId &&
+      !this.replayFetchQueued &&
+      this.resumePageCursors.size >= (exchanges[0]?.request ? 1 : 2)
+    if (
+      (interrupted || waitingForEdit) &&
+      needsPage &&
+      (replayPageError || checkedPreviousPage)
+    ) {
       // Recheck the newest page once after the buffered reply finishes.
       // Our own prompt may already be visible, with no echo in the batch.
       // Reconnect keeps the edits until history confirms their ownership.
-      const batch = snapshot.context.waitingForPrompt
       const prompt = batch?.findLast((frame) => 'request' in frame)
-      const current = exchanges.at(-1)?.request
       const promptId =
         prompt?.request.correlation_id ??
         (isMlCopilotUserRequest(current) ? current.correlation_id : undefined)
       const last = batch?.at(-1)
       if (
         current &&
-        promptId &&
-        promptId !== this.lastRecheckedPrompt &&
         last &&
         'response' in last &&
         isResponseComplete(last.response)
       ) {
-        this.lastRecheckedPrompt = promptId
-        this.actor.send({ type: ZookeeperManagerTransitions.AbruptClose })
-        this.reconnect()
-        return
+        // A replayed migration has no prompt ID. Its run ID can bound
+        // reconnects, but ownership still requires the exact replayed edit.
+        const key =
+          promptId ??
+          batch?.reduce<string | undefined>(
+            (run, frame) =>
+              run ??
+              ('response' in frame ? editRunId(frame.response) : undefined),
+            undefined
+          )
+        if (key && key !== this.lastEditRecheck) {
+          this.lastEditRecheck = key
+          this.legacyFileRequestProcessor.recheckLatestEdits(snapshot, promptId)
+          this.actor.send({ type: ZookeeperManagerTransitions.AbruptClose })
+          this.reconnect()
+          return
+        }
       }
       if (previous && !previous.paused)
         this.autoResumeAfterDisconnect.value = {

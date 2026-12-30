@@ -124,6 +124,7 @@ vi.mock(
       readonly onQueueIdle: () => void
       readonly dispose = vi.fn(async () => undefined)
       readonly handleActorSnapshot = vi.fn()
+      readonly recheckLatestEdits = vi.fn()
       readonly reset = vi.fn(async () => undefined)
 
       readonly inputs: FileProcessorInputs

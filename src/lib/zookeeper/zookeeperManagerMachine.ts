@@ -460,6 +460,8 @@ export interface Exchange {
   /** Keep replay positions after releasing large applied tool outputs. */
   compactedEditPositions?: ReadonlyMap<number, string | undefined>
   compactedEditRuns?: ReadonlySet<string>
+  /** A superseded creation may still be needed by a later full output. */
+  compactedCreations?: ReadonlyMap<number, { run: string; paths: string[] }>
 
   // BELOW:
   // An optimization. `delta` messages will be appended here.
@@ -489,14 +491,23 @@ function compactAppliedEdits(
   )
   const compactedEditPositions = new Map(exchange.compactedEditPositions)
   const compactedEditRuns = new Set(exchange.compactedEditRuns)
+  const compactedCreations = new Map(exchange.compactedCreations)
   const responses = exchange.responses.filter((response, index) => {
     if (index < finalAnswerIndex && applied.delete(response)) {
       const run = editRunId(response)
       if (run) compactedEditRuns.add(run)
-      compactedEditPositions.set(
-        editOrdinal(exchange, response),
-        editReceiptId(conversationId, exchange, response)
-      )
+      const position = editOrdinal(exchange, response)
+      const id = editReceiptId(conversationId, exchange, response, position)
+      compactedEditPositions.set(position, id)
+      if (run && 'tool_output' in response) {
+        const patch = getZookeeperEditPatchFromToolOutput(
+          response.tool_output.result
+        )
+        const paths = patch?.changed_files
+          ?.filter((file) => file.status === 'created')
+          .map((file) => file.path)
+        if (paths?.length) compactedCreations.set(position, { run, paths })
+      }
       return false
     }
     return true
@@ -509,6 +520,7 @@ function compactAppliedEdits(
     responses,
     compactedEditPositions,
     compactedEditRuns,
+    compactedCreations,
     appliedEditResponses: applied.size ? Array.from(applied) : undefined,
   }
 }
@@ -1153,7 +1165,7 @@ function isEdit(response: MlCopilotServerMessage) {
   )
 }
 
-function editRunId(response: MlCopilotServerMessage) {
+export function editRunId(response: MlCopilotServerMessage) {
   if ('tool_output' in response && isEdit(response))
     return getZookeeperEditPatchFromToolOutput(response.tool_output.result)
       ?.run_id
@@ -3918,6 +3930,10 @@ export const zookeeperManagerMachine = setup({
             },
             [ZookeeperManagerTransitions.Cancel]: {
               entry: 'endClientTurn',
+              on: transitions([
+                ZookeeperManagerTransitions.ConversationClose,
+                ZookeeperManagerTransitions.AbruptClose,
+              ]),
               invoke: {
                 input: (args) => {
                   assertEvent(args.event, [ZookeeperManagerTransitions.Cancel])

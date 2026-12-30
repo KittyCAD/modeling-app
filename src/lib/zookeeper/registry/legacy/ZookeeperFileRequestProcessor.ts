@@ -25,6 +25,7 @@ import {
 import { zookeeperProjectId } from '@src/lib/zookeeper/zookeeperPromptRequest'
 import {
   getZookeeperChangedFilePreviousCode,
+  getZookeeperEditPatchFromToolOutput,
   isSuccessfulKclEdit,
 } from '@src/lib/zookeeper/zookeeperEditPatch'
 import isEqual from 'react-fast-compare'
@@ -60,7 +61,8 @@ export type ZookeeperNewFileRequest = {
   editId?: string
   recovery?: {
     laterEdits: Iterable<string | MlToolResult>
-    previousWrites: (root: string) => Map<string, string>
+    previousWrites: (root: string) => Map<string, string | null>
+    batch: RecoveryBatch
   }
   // This only ensures the order of the edits received; there is no guarantee the server is sending us edits in-order.
   orderedId: number
@@ -72,12 +74,17 @@ export type ZookeeperNewFileRequest = {
 }
 
 type ZookeeperSnapshot = ReturnType<ZookeeperManagerActor['getSnapshot']>
+type RecoveryBatch = Map<
+  string,
+  { before: readonly (string | null)[]; after: string | null }
+>
 type BufferedMessages = NonNullable<
   ZookeeperSnapshot['context']['waitingForPrompt']
 >
 
 type InterruptedTurn = {
   requestId?: string
+  rechecking?: boolean
   beforeRequestId?: string
   projectId?: string
   edits: MlCopilotServerMessage[]
@@ -199,7 +206,8 @@ export class ZookeeperFileRequestProcessor {
 
   private rememberInterruptedEdits(
     conversationId: string,
-    messages: BufferedMessages
+    messages: BufferedMessages,
+    recheck?: { promptId?: string }
   ) {
     if (this.receivedBatches.has(messages)) return
     this.receivedBatches.add(messages)
@@ -209,7 +217,10 @@ export class ZookeeperFileRequestProcessor {
       if (!edits.length) continue
       const following = messages[end]
       const next: InterruptedTurn = {
-        requestId: user?.request.correlation_id,
+        requestId:
+          user?.request.correlation_id ??
+          (following ? undefined : recheck?.promptId),
+        rechecking: !!recheck,
         projectId: user?.request.project_id,
         beforeRequestId:
           !user && following && 'request' in following
@@ -232,6 +243,14 @@ export class ZookeeperFileRequestProcessor {
         turns: pending,
         needsOlderPage: false,
       }
+  }
+
+  recheckLatestEdits(snapshot: ZookeeperSnapshot, promptId?: string) {
+    const { conversationId, waitingForPrompt } = snapshot.context
+    if (conversationId && waitingForPrompt && this.localProject())
+      this.rememberInterruptedEdits(conversationId, waitingForPrompt, {
+        promptId,
+      })
   }
 
   private recoverInterruptedEdits(snapshot: ZookeeperSnapshot) {
@@ -266,9 +285,11 @@ export class ZookeeperFileRequestProcessor {
     if (!this.interrupted || abruptlyClosed || !conversation) return
 
     const { turns } = this.interrupted
+    // Several turns buffered on separate sockets can share a starting
+    // snapshot. Track only writes made while draining this exact batch.
+    const batch: RecoveryBatch = new Map()
     const { exchanges } = conversation
-    const discardUnverified = () => {
-      turns.shift()
+    const reportUnverified = () => {
       toast.error(
         'Could not verify the interrupted edits. Check your project before continuing.',
         { id: 'zookeeper-unverified-edits' }
@@ -295,7 +316,11 @@ export class ZookeeperFileRequestProcessor {
               : responses.some((response) => isEqual(response, edits[0]))
           )
       const exchange = exchanges[index]
-      if (!exchange?.request && (replayNextCursor || replayPageError)) {
+      if (
+        !exchange?.request &&
+        (replayNextCursor || replayPageError) &&
+        !(turn.rechecking && exchanges.at(-1)?.request)
+      ) {
         this.interrupted.needsOlderPage = true
         return
       }
@@ -313,7 +338,8 @@ export class ZookeeperFileRequestProcessor {
           (!requestId || !latestId || requestId === latestId)
         )
           return
-        discardUnverified()
+        turns.shift()
+        reportUnverified()
         continue
       }
 
@@ -327,64 +353,86 @@ export class ZookeeperFileRequestProcessor {
               (candidate) =>
                 !this.recoveredEdits.has(candidate) && isEqual(candidate, edit)
             )
-        if (!response) break
+        if (!response) {
+          // A delayed edit from another project must not hide a later
+          // verified edit in this completed reply.
+          if (
+            exchange === exchanges.at(-1) &&
+            !exchange.responses.some(isResponseComplete)
+          )
+            break
+          edits.shift()
+          reportUnverified()
+          continue
+        }
         edits.shift()
         if (this.recoveredEdits.has(response)) continue
         this.recoveredEdits.add(response)
-        this.applyEdit(snapshot, response, index, projectId)
+        this.applyEdit(snapshot, response, index, projectId, batch)
       }
       if (edits.length) {
-        // Live messages only extend the latest exchange. Don't wait for
-        // missing edits from a superseded prompt or hold up its successor.
-        if (
-          exchange === exchanges.at(-1) &&
-          !exchange.responses.some(isResponseComplete)
-        ) {
-          if (exchange.request.type === 'user')
-            turn.requestId ??= exchange.request.correlation_id
-          return
-        }
-        discardUnverified()
-        continue
+        if (exchange.request.type === 'user')
+          turn.requestId ??= exchange.request.correlation_id
+        return
       }
       turns.shift()
     }
     this.interrupted = undefined
   }
 
-  // Streamed diffs can be cumulative. For a file already written by this
-  // opening, compare against the last acknowledged output in the transcript.
-  // Read receipts when the queued write runs, after earlier writes settle.
+  // Diffs can be cumulative within a run. Another prompt or run may
+  // have started from a manual save, so never reuse its starting point.
   private previousWrites(
     { context }: ZookeeperSnapshot,
+    exchangeId: number,
     response: MlCopilotServerMessage,
     root: string
   ) {
-    const saved = new Map<string, string>()
-    for (const exchange of context.conversation?.exchanges ?? []) {
-      let ordinal = 0
-      for (const item of exchange.responses) {
-        if (item === response) return saved
-        if (
-          !('tool_output' in item) ||
-          !isSuccessfulKclEdit(item.tool_output.result)
-        )
-          continue
-        while (exchange.compactedEditPositions?.has(ordinal)) ordinal++
-        const id = editReceiptId(
-          context.conversationId,
-          exchange,
-          item,
-          ordinal++
-        )
-        const paths = id && this.editReceipts.get(id)
-        if (!paths?.length) continue
-        for (const [file, contents] of Object.entries(
-          item.tool_output.result.outputs ?? {}
-        )) {
+    const saved = new Map<string, string | null>()
+    const exchange = context.conversation?.exchanges[exchangeId]
+    if (!exchange || !('tool_output' in response)) return saved
+    const run = getZookeeperEditPatchFromToolOutput(
+      response.tool_output.result
+    )?.run_id
+    if (!run) return saved
+    let ordinal = 0
+    for (const item of exchange.responses) {
+      while (exchange.compactedEditPositions?.has(ordinal)) {
+        const creation = exchange.compactedCreations?.get(ordinal)
+        const id = exchange.compactedEditPositions.get(ordinal++)
+        if (creation?.run !== run || !id) continue
+        const written = this.editReceipts.get(id)
+        for (const file of creation.paths) {
           const path = fsZds.join(root, file)
-          if (paths.includes(path)) saved.set(path, contents)
+          if (written && !written.includes(path)) saved.set(path, null)
         }
+      }
+      if (item === response) break
+      if (
+        !('tool_output' in item) ||
+        !isSuccessfulKclEdit(item.tool_output.result)
+      )
+        continue
+      const id = editReceiptId(
+        context.conversationId,
+        exchange,
+        item,
+        ordinal++
+      )
+      const result = item.tool_output.result
+      const patch = getZookeeperEditPatchFromToolOutput(result)
+      if (patch?.run_id !== run) continue
+      // A newer version can supersede an unapplied creation. Its full
+      // output can still create the file without writing a stale version.
+      for (const file of patch.changed_files ?? []) {
+        const path = fsZds.join(root, file.path)
+        if (file.status === 'created' && !saved.has(path)) saved.set(path, null)
+      }
+      const paths = id && this.editReceipts.get(id)
+      if (!paths?.length) continue
+      for (const [file, contents] of Object.entries(result.outputs ?? {})) {
+        const path = fsZds.join(root, file)
+        if (paths.includes(path)) saved.set(path, contents)
       }
     }
     return saved
@@ -394,7 +442,8 @@ export class ZookeeperFileRequestProcessor {
     snapshot: ZookeeperSnapshot,
     lastResponse: MlCopilotServerMessage,
     exchangeId = (snapshot.context.conversation?.exchanges.length ?? 0) - 1,
-    liveProjectId?: string
+    liveProjectId?: string,
+    batch?: RecoveryBatch
   ) {
     const exchange = snapshot.context.conversation?.exchanges[exchangeId]
     if (!exchange) return
@@ -443,10 +492,11 @@ export class ZookeeperFileRequestProcessor {
       {
         orderedId: this.nextOrderedId,
         editId,
-        recovery: this.recoveredEdits.has(lastResponse)
+        recovery: batch
           ? {
+              batch,
               previousWrites: (root) =>
-                this.previousWrites(snapshot, lastResponse, root),
+                this.previousWrites(snapshot, exchangeId, lastResponse, root),
               laterEdits: laterEdits(
                 snapshot.context,
                 exchangeId,
@@ -718,7 +768,12 @@ export class ZookeeperFileRequestProcessor {
               contents: null,
             })),
           ]
-          const checked: ProjectFileEdit[] = []
+          const checked: Array<
+            ProjectFileEdit & {
+              contents: string | null
+              expectedContents: (string | null)[]
+            }
+          > = []
           if (request.recovery) {
             // A replay can match a completed reply even on a fresh opening.
             // It isn't permission to replace a subsequent manual save.
@@ -731,8 +786,9 @@ export class ZookeeperFileRequestProcessor {
             )
             for (const edit of edits) {
               const file = changes.get(edit.path)
-              const expectedContents =
-                previous.get(edit.path) ??
+              const prior = previous.get(edit.path)
+              const original =
+                prior ??
                 (file?.status === 'created'
                   ? null
                   : file &&
@@ -740,7 +796,16 @@ export class ZookeeperFileRequestProcessor {
                       file,
                       edit.contents ?? ''
                     ))
-              if (expectedContents === undefined) {
+              const expectedContents: (string | null)[] = []
+              if (prior === null) expectedContents.push(null)
+              if (original !== undefined) expectedContents.push(original)
+              const earlier = request.recovery.batch.get(edit.path)
+              if (
+                earlier &&
+                expectedContents.some((value) => earlier.before.includes(value))
+              )
+                expectedContents.push(earlier.after)
+              if (!expectedContents.length) {
                 cancelHistory()
                 toast.error(
                   'Could not verify the original file. Your saved work was kept.'
@@ -756,6 +821,11 @@ export class ZookeeperFileRequestProcessor {
             ({ written }) => updateWriteProgress(written)
           )
           committed = true
+          for (const edit of checked)
+            request.recovery?.batch.set(edit.path, {
+              before: edit.expectedContents,
+              after: edit.contents,
+            })
           if (request.editId)
             this.editReceipts.set(
               request.editId,
