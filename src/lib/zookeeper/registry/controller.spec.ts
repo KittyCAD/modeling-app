@@ -81,6 +81,11 @@ const recoveryCases = [
   'buffered paged reconnect two prompts first foreign',
   'buffered paged reconnect two prompts second foreign',
   'buffered paged reconnect delayed edit',
+  'buffered paged reconnect newer write',
+  'buffered paged reconnect newer write extra page',
+  'buffered paged reconnect newer write unrelated',
+  'buffered paged reconnect separate drops',
+  'buffered paged dropped setup',
 ] as const
 
 it.each(recoveryCases)(
@@ -143,6 +148,8 @@ async function exerciseEdit(
   const secondForeign = scenario.endsWith('second foreign')
   const separate = scenario.endsWith('separate pages')
   const delayed = scenario.endsWith('delayed edit')
+  const separateDrops = scenario.endsWith('separate drops')
+  const newer = scenario.includes('newer write')
   const three = scenario.includes('three redelivery')
   const conversationId = '12902000-0000-4000-8000-000000000092'
   const background =
@@ -473,6 +480,25 @@ async function exerciseEdit(
       const completed =
         scenario.endsWith('completion') || mismatch || fresh || paged
       if (completed && !delayed) peer.receive(end)
+      if (scenario.endsWith('dropped setup')) {
+        peer.closeWithCode(1006)
+        peer = await vi.waitUntil(() => ControllableSetupWebSocket.instances[2])
+        peer.open()
+        await vi.waitUntil(() =>
+          peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+        )
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            messages: [
+              edit(initialCode, savedCode),
+              edit(initialCode, typed, part.name),
+              end,
+            ].map(encodeReplayMessage),
+            next_cursor: 'prompt',
+          },
+        })
+      }
       if (!scenario.endsWith('after setup')) finishSetup()
       await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
       if (!completed) peer.receive(end)
@@ -561,6 +587,19 @@ async function exerciseEdit(
               peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
             )
             const records: unknown[] = []
+            if (separateDrops && attempt === 2) {
+              peer.receive({
+                replay_page: {
+                  conversation_id: conversationId,
+                  messages: [encodeReplayMessage({ delta: { delta: 'Next' } })],
+                  next_cursor: 'second-prompt',
+                },
+              })
+              receiveEdit(initialCode, typed, peer)
+              peer.receive(end)
+              finishSetup()
+              return
+            }
             if (!separate)
               records.push(edit(initialCode, unrelated ? 'other' : savedCode))
             if (twoPrompts) {
@@ -575,6 +614,8 @@ async function exerciseEdit(
               records.push(edit(initialCode, savedCode))
             if (three && scenario.includes('overlapping'))
               records.push(edit(initialCode, savedCode, cover.name))
+            if (separateDrops)
+              records.push(end, secondRequest, edit(initialCode, typed))
             peer.receive({
               replay_page: {
                 conversation_id: conversationId,
@@ -603,7 +644,7 @@ async function exerciseEdit(
           if (reconnect) {
             const twice = scenario.endsWith('twice')
             await recover(2, twice || scenario.endsWith('redelivery'))
-            if (twice) {
+            if (twice || separateDrops) {
               await vi.waitUntil(
                 () => controller.actor.getSnapshot().context.replayPageRequestId
               )
@@ -631,6 +672,25 @@ async function exerciseEdit(
           expect(writes).toBe(0)
         }
         expect(controller.hasPendingWork.peek()).toBe(true)
+        if (newer) {
+          peer.receive(secondRequest)
+          receiveEdit(initialCode, typed, peer)
+          peer.receive(end)
+          expect(writes).toBe(0)
+          if (scenario.endsWith('extra page')) {
+            peer.receive({
+              replay_page: {
+                conversation_id: conversationId,
+                request_id,
+                messages: [encodeReplayMessage({ delta: { delta: 'Older' } })],
+                next_cursor: 'earliest',
+              },
+            })
+            request_id = await vi.waitUntil(
+              () => controller.actor.getSnapshot().context.replayPageRequestId
+            )
+          }
+        }
         const page = {
           replay_page: {
             conversation_id: conversationId,
@@ -676,8 +736,11 @@ async function exerciseEdit(
       if (mismatch || unrelated) {
         await controller.waitForProjectEdits()
         expect(controller.hasPendingWork.peek()).toBe(false)
-        expect(writes).toBe(0)
-        expect(await readTextFile(operations, mainFile.path)).toBe(initialCode)
+        // An unverified earlier batch must not discard a later verified turn.
+        expect(writes).toBe(newer ? 1 : 0)
+        expect(await readTextFile(operations, mainFile.path)).toBe(
+          newer ? typed : initialCode
+        )
         expect(await readTextFile(operations, part.path)).toBe(initialCode)
         return
       }
@@ -695,7 +758,9 @@ async function exerciseEdit(
       else expect(await readTextFile(operations, part.path)).toBe(typed)
       if (three)
         expect(await readTextFile(operations, cover.path)).toBe(savedCode)
-      expect(writes).toBe(three || repeat ? 3 : 2)
+      if (newer || separateDrops)
+        expect(await readTextFile(operations, mainFile.path)).toBe(typed)
+      expect(writes).toBe(three || repeat || newer || separateDrops ? 3 : 2)
       expect(controller.hasPendingWork.peek()).toBe(false)
       expect(peer.sentPayloads).not.toContain(
         JSON.stringify({ type: 'system', command: 'continue' })

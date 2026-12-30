@@ -410,6 +410,7 @@ export type ZookeeperManagerEvents =
     }
   | {
       type: ZookeeperManagerTransitions.SetupProgress
+      edits?: LiveMessage[]
     }
   | {
       type: ZookeeperManagerTransitions.AttachmentFetch
@@ -556,6 +557,7 @@ export interface ZookeeperManagerContext {
   replayPageError?: string
   // Live edits can arrive before an older page identifies their project.
   waitingForPrompt?: LiveMessage[]
+  setupEdits?: LiveMessage[]
   lastMessageId?: number
   cloudProjectSave?: boolean
   lastMessageType?: TypeVariant<MlCopilotServerMessage>
@@ -1522,6 +1524,8 @@ export const zookeeperManagerMachine = setup({
       })
       return {
         abruptlyClosed: true,
+        waitingForPrompt: context.setupEdits ?? context.waitingForPrompt,
+        setupEdits: undefined,
         replayNextCursor: undefined,
         replayPageRequestId: undefined,
         replayPageError: undefined,
@@ -1534,6 +1538,8 @@ export const zookeeperManagerMachine = setup({
     prepareSetupRetry: assign(({ event, context }) => {
       return {
         setupAttempt: context.setupAttempt + 1,
+        waitingForPrompt: context.setupEdits,
+        setupEdits: undefined,
         useLegacyReplay:
           context.useLegacyReplay ||
           ('error' in event &&
@@ -1560,6 +1566,8 @@ export const zookeeperManagerMachine = setup({
       return {
         abruptlyClosed: true,
         setupFailed: true,
+        waitingForPrompt: context.setupEdits,
+        setupEdits: undefined,
         setupFailureReason,
         accessDeniedCode,
         closeReason,
@@ -1627,6 +1635,7 @@ export const zookeeperManagerMachine = setup({
         setupFailed: false,
         setupAttempt: 1,
         waitingForPrompt: undefined,
+        setupEdits: undefined,
         setupFailureReason: undefined,
         accessDeniedCode: undefined,
         closeReason: undefined,
@@ -2144,6 +2153,17 @@ export const zookeeperManagerMachine = setup({
                 type: ZookeeperManagerTransitions.ResponseReceive,
                 response,
               })
+              // A failed attempt never publishes liveMessages. Retain the
+              // edits and their prompt boundaries for verification on retry.
+              if (
+                'tool_output' in response &&
+                isSuccessfulKclEdit(response.tool_output.result)
+              ) {
+                theRefParentSend({
+                  type: ZookeeperManagerTransitions.SetupProgress,
+                  edits: liveMessages.slice(),
+                })
+              }
               return
             }
 
@@ -2901,6 +2921,9 @@ export const zookeeperManagerMachine = setup({
             [ZookeeperManagerTransitions.SetupProgress]: {
               target: 'waiting-for-progress',
               reenter: true,
+              actions: assign(({ event, context }) => ({
+                setupEdits: event.edits ?? context.setupEdits,
+              })),
             },
           },
         },
@@ -2926,6 +2949,8 @@ export const zookeeperManagerMachine = setup({
             const { liveMessages, ...output } = event.output
             enqueue.assign({
               ...output,
+              waitingForPrompt: undefined,
+              setupEdits: undefined,
               migrationOriginals: output.conversationId
                 ? readMigrationOriginals(output.conversationId)
                 : undefined,
@@ -3336,6 +3361,7 @@ export const zookeeperManagerMachine = setup({
             // A clean close should not leak connection state into the next chat.
             return {
               waitingForPrompt: undefined,
+              setupEdits: undefined,
               abruptlyClosed: false,
               setupFailed: false,
               setupAttempt: 0,

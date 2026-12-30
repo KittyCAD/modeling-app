@@ -58,6 +58,9 @@ export type ZookeeperNewFileRequest = {
 }
 
 type ZookeeperSnapshot = ReturnType<ZookeeperManagerActor['getSnapshot']>
+type BufferedMessages = NonNullable<
+  ZookeeperSnapshot['context']['waitingForPrompt']
+>
 
 type InterruptedTurn = {
   requestId?: string
@@ -81,6 +84,7 @@ export class ZookeeperFileRequestProcessor {
     needsOlderPage: boolean
   }
   private readonly recoveredEdits = new WeakSet<MlCopilotServerMessage>()
+  private readonly receivedBatches = new WeakSet<BufferedMessages>()
 
   get needsOlderEditPage() {
     return !!this.interrupted?.needsOlderPage
@@ -145,13 +149,32 @@ export class ZookeeperFileRequestProcessor {
         : undefined
     this.lastMessageId = lastMessageId
     this.recoverInterruptedEdits(snapshot)
-    if (live && !this.recoveredEdits.has(live)) this.applyEdit(snapshot, live)
+    if (!live || this.recoveredEdits.has(live)) return
+    // A newer turn can start before history identifies the older writes.
+    // Keep its edits behind them, even if the socket drops again.
+    const request = conversation?.exchanges.at(-1)?.request
+    if (
+      this.interrupted &&
+      request?.type === 'user' &&
+      'tool_output' in live &&
+      isSuccessfulKclEdit(live.tool_output.result)
+    ) {
+      this.interrupted.turns.push({
+        requestId: request.correlation_id,
+        projectId: request.project_id,
+        edits: [live],
+      })
+      return
+    }
+    this.applyEdit(snapshot, live)
   }
 
   private rememberInterruptedEdits(
     conversationId: string,
-    messages: NonNullable<ZookeeperSnapshot['context']['waitingForPrompt']>
+    messages: BufferedMessages
   ) {
+    if (this.receivedBatches.has(messages)) return
+    this.receivedBatches.add(messages)
     // Each user frame starts a separate exchange, potentially for a different
     // project. Only the first prompt can be missing from the live buffer.
     const turns: InterruptedTurn[] = []
@@ -174,13 +197,15 @@ export class ZookeeperFileRequestProcessor {
     if (!turns.length) return
     const pending = this.interrupted?.turns ?? []
     for (const next of turns) {
-      const previous = next.requestId
-        ? pending.find((item) => item.requestId === next.requestId)
-        : pending.at(-1)
-      if (previous) {
-        const overlap = editOverlap(previous.edits, next.edits)
-        previous.edits.push(...next.edits.slice(overlap))
-      } else pending.push(next)
+      // Separate drops may straddle a new prompt. Only coalesce a known
+      // overlap, and let replay identify each batch independently.
+      const previous = pending.at(-1)
+      if (
+        previous &&
+        (!next.requestId || previous.requestId === next.requestId)
+      )
+        next.edits.splice(0, editOverlap(previous.edits, next.edits))
+      if (next.edits.length) pending.push(next)
     }
     this.interrupted = { conversationId, turns: pending, needsOlderPage: false }
   }
@@ -205,15 +230,30 @@ export class ZookeeperFileRequestProcessor {
     }
     if (this.interrupted?.conversationId !== conversationId)
       this.interrupted = undefined
-    if (abruptlyClosed && waitingForPrompt && this.localProject())
+    if (
+      (abruptlyClosed || !conversation) &&
+      waitingForPrompt &&
+      this.localProject()
+    )
       this.rememberInterruptedEdits(conversationId, waitingForPrompt)
     if (!this.interrupted || abruptlyClosed || !conversation) return
 
     const { turns } = this.interrupted
     const { exchanges } = conversation
+    const discardUnverified = () => {
+      turns.shift()
+      toast.error(
+        'Could not verify the interrupted edits. Check your project before continuing.',
+        { id: 'zookeeper-unverified-edits' }
+      )
+    }
     this.interrupted.needsOlderPage = false
     while (turns.length) {
       const { requestId, projectId, edits } = turns[0]
+      if (this.recoveredEdits.has(edits[0])) {
+        turns.shift()
+        continue
+      }
       const index = exchanges.findLastIndex(({ request, responses }) =>
         requestId
           ? request?.type === 'user' && request.correlation_id === requestId
@@ -228,7 +268,8 @@ export class ZookeeperFileRequestProcessor {
         const latest = exchanges.at(-1)
         if (latest?.request && !latest.responses.some(isResponseComplete))
           return
-        break
+        discardUnverified()
+        continue
       }
 
       // Never match a later occurrence against an already submitted edit.
@@ -245,15 +286,12 @@ export class ZookeeperFileRequestProcessor {
       }
       if (edits.length) {
         if (!exchange.responses.some(isResponseComplete)) return
-        break
+        discardUnverified()
+        continue
       }
       turns.shift()
     }
     this.interrupted = undefined
-    if (turns.length)
-      toast.error(
-        'Could not verify the interrupted edits. Check your project before continuing.'
-      )
   }
 
   private applyEdit(

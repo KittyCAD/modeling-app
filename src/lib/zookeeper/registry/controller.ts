@@ -2048,6 +2048,7 @@ class SessionController implements ZookeeperSessionController {
     this.writingFiles.value =
       this.legacyFileRequestProcessor.hasPendingRequests ||
       this.legacyFileRequestProcessor.awaitingEditHistory ||
+      !!snapshot.context.setupEdits ||
       (!!snapshot.context.waitingForPrompt && !snapshot.context.setupFailed)
 
     // History can end midway through a batch of edits. Allow the remaining
@@ -2424,9 +2425,10 @@ class SessionController implements ZookeeperSessionController {
     if (!this.active || this.isClearingChatSignal.peek()) {
       return
     }
-    if (!snapshot.matches(ZookeeperManagerStates.WaitForContinueCheck)) {
-      this.resumePageCursors.clear()
-      this.replayFetchQueued = false
+    const checking = snapshot.matches(
+      ZookeeperManagerStates.WaitForContinueCheck
+    )
+    if (!checking) {
       // A newer live prompt can take over while history is loading.
       if (snapshot.matches(ZookeeperManagerStates.Ready))
         this.autoResumeAfterDisconnect.value = undefined
@@ -2439,7 +2441,16 @@ class SessionController implements ZookeeperSessionController {
       // A detached project must keep its connection until that work settles.
       if (!snapshot.matches(ZookeeperManagerStates.ContinueCheck))
         this.isResumingInterruptedTurnSignal.value = false
-      return
+      // A newer prompt moves to Ready, but a previous turn may still
+      // need more pages before its buffered edits can be verified.
+      if (
+        !snapshot.matches(ZookeeperManagerStates.Ready) ||
+        !this.legacyFileRequestProcessor.needsOlderEditPage
+      ) {
+        this.resumePageCursors.clear()
+        this.replayFetchQueued = false
+        return
+      }
     }
     const exchanges = snapshot.context.conversation?.exchanges ?? []
     const interrupted = hasBeenInterruptedOnLast(exchanges)
@@ -2494,7 +2505,7 @@ class SessionController implements ZookeeperSessionController {
         return
       }
     }
-    if (waitingForEdit) return
+    if (!checking || waitingForEdit) return
     if (interrupted && previous && this.userStoppedTurn) {
       this.autoResumeAfterDisconnect.value = undefined
       return
