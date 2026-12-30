@@ -950,7 +950,7 @@ describe('local modeling application', () => {
     expect(await application).toEqual({ status: 'submitted' })
   })
 
-  test('matches a saved Appearance by the native body expression when execution ids differ', async () => {
+  test('matches a saved Appearance by KCL target when the filtered selection has no artifact id', async () => {
     const { emitCommand, emitModel } = prepareAppearance()
     const body = {
       type: 'sweep',
@@ -959,7 +959,12 @@ describe('local modeling application', () => {
     }
     getBodiesFromArtifactGraph.mockReturnValue(new Map([['body-1', body]]))
     getCodeRefsByArtifactId.mockReturnValue([body.codeRef])
-    filterDialogSelection.mockImplementation((value) => value)
+    filterDialogSelection.mockImplementation((value: Selections) => ({
+      graphSelections: value.graphSelections.map(({ codeRef }) => ({
+        codeRef,
+      })),
+      otherSelections: [],
+    }))
     getVariableExprsFromSelection.mockReturnValue({
       exprs: [
         {
@@ -1012,7 +1017,9 @@ describe('local modeling application', () => {
         data: {
           argumentsToSubmit: {
             objects: expect.objectContaining({
-              graphSelections: [expect.objectContaining({ artifact: body })],
+              graphSelections: [
+                expect.objectContaining({ codeRef: body.codeRef }),
+              ],
             }),
             color: '#E6E6E6',
             roughness: '60',

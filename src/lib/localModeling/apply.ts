@@ -101,10 +101,14 @@ function appearanceToEdit(
   const targetIds = new Set<string>()
   for (const item of selection.graphSelections) {
     const id = item.artifact?.id
-    if (!id || targetIds.has(id)) return null
+    if (!id) {
+      if (selection.graphSelections.length !== 1 || !targetName) return null
+      continue
+    }
+    if (targetIds.has(id)) return null
     targetIds.add(id)
   }
-  if (!targetIds.size) return undefined
+  if (!targetIds.size && !targetName) return undefined
 
   for (let index = operations.length - 1; index >= 0; index--) {
     const operation = operations[index]
