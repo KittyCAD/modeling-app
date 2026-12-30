@@ -148,15 +148,15 @@ export function ModelingArgumentFields({
             submittedValue={submittedValues[name]}
             nodeToEdit={submittedValues.nodeToEdit}
             isVariableNameTaken={(candidate) =>
-              getDialogFields(context).some(({ name: other }) => {
-                const draft = context.argumentsToSubmit[other]
-                return (
-                  other !== name &&
-                  isKclCommandValue(draft) &&
-                  'variableName' in draft &&
-                  draft.variableName === candidate
+              getDialogFields(context)
+                .filter(({ name: other }) => other !== name)
+                .map(({ name: other }) => context.argumentsToSubmit[other])
+                .some(
+                  (draft) =>
+                    isKclCommandValue(draft) &&
+                    'variableName' in draft &&
+                    draft.variableName === candidate
                 )
-              })
             }
             variableName={
               typeof arg.variableName === 'function'

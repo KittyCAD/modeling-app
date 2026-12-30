@@ -61,6 +61,7 @@ vi.mock('@src/lib/useCalculateKclExpression', () => ({
 }))
 
 import { ModelingArgumentFields } from '@src/components/ModelingDialog/ModelingArgumentFields'
+import { deferOperation } from '@src/lib/commands/operation'
 import { CommandKclInput } from '@src/components/CommandBar/CommandKclInput'
 import { app } from '@src/lib/boot'
 import { getInVariableCase } from '@src/lib/utils'
@@ -148,7 +149,7 @@ describe('CommandKclInput', () => {
               groupId: 'modeling',
               needsReview: true,
               scopes: ['global'],
-              onSubmit: vi.fn(),
+              operation: deferOperation(() => undefined),
               args: { instances: arg, distance: arg },
             },
             argumentsToSubmit: values,

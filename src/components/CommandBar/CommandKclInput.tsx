@@ -222,7 +222,7 @@ export function CommandKclInput({
     valueNode,
     newVariableName,
     setNewVariableName,
-    isNewVariableNameUnique,
+    isNewVariableNameUnique: uniqueInFile,
     prevVariables,
     isExecuting,
   } = useCalculateKclExpression({
@@ -422,13 +422,10 @@ export function CommandKclInput({
     (!isExecuting &&
       valueNode !== null &&
       (calcResult !== 'NAN' || canUseUncalculatedValue) &&
-      (!createNewVariable || isNewVariableNameUnique))
-  // Keep reporting both declarations to the draft during a conflict so the
-  // two fields can see each other until one is renamed or unchecked.
-  const duplicateName =
-    !isEmpty && createNewVariable && isVariableNameTaken?.(newVariableName)
-  const nameAvailable = isNewVariableNameUnique && !duplicateName
-  const canSubmit = canSubmitKclValue && !duplicateName
+      (!createNewVariable || uniqueInFile))
+  const isNewVariableNameUnique =
+    uniqueInFile &&
+    (isEmpty || !createNewVariable || !isVariableNameTaken?.(newVariableName))
   const validationMessage =
     isEmpty && isRequired
       ? 'Enter a value.'
@@ -439,7 +436,7 @@ export function CommandKclInput({
             calcResult === 'NAN' &&
             !canUseUncalculatedValue
           ? "Can't calculate"
-          : createNewVariable && !nameAvailable
+          : createNewVariable && !isNewVariableNameUnique
             ? 'Variable name unavailable'
             : undefined
   const resolvedKclValue = useMemo<KclCommandValue | undefined>(() => {
@@ -493,7 +490,7 @@ export function CommandKclInput({
 
   useEffect(() => {
     const nextValidationState: CommandInputValidationState = {
-      canSubmit,
+      canSubmit: canSubmitKclValue && (isEmpty || !validationMessage),
       isChecking: !isEmpty && isExecuting,
       message: validationMessage,
     }
@@ -504,7 +501,7 @@ export function CommandKclInput({
 
     lastValidationStateRef.current = nextValidationStateKey
     onValidationChangeRef.current(nextValidationState)
-  }, [canSubmit, isEmpty, isExecuting, validationMessage])
+  }, [canSubmitKclValue, isEmpty, isExecuting, validationMessage])
 
   const FieldContainer = labelAction ? 'div' : 'label'
   const fieldLabel = (
@@ -647,12 +644,12 @@ export function CommandKclInput({
               />
               <span
                 className={
-                  nameAvailable
+                  isNewVariableNameUnique
                     ? 'text-succeed-60 dark:text-succeed-40'
                     : 'text-destroy-60 dark:text-destroy-40'
                 }
               >
-                {nameAvailable ? 'Available' : 'Unavailable'}
+                {isNewVariableNameUnique ? 'Available' : 'Unavailable'}
               </span>
             </>
           )}
