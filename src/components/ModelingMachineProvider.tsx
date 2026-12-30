@@ -207,18 +207,10 @@ export const ModelingMachineProvider = ({
     }
   }, [modelingActor])
 
-  useEffect(() => {
-    const unbind = bindModelingMachine(modelingActor, kclManager)
-    return () => {
-      if (
-        commands.actor.getSnapshot().context.selectedCommand?.machineActor ===
-        modelingActor
-      ) {
-        commands.actor.send({ type: 'Close' })
-      }
-      unbind()
-    }
-  }, [commands.actor, modelingActor, kclManager])
+  useEffect(
+    () => bindModelingMachine(modelingActor, kclManager),
+    [modelingActor, kclManager]
+  )
 
   // When changing camera modes reset the camera to the default orientation to correct
   // the up vector otherwise the conconical orientation for the camera modes will be

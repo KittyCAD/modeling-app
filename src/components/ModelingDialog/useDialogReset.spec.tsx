@@ -90,7 +90,7 @@ it('closes the owned dialog and preserves plane picking when a sketch starts', a
     machineActor: actor,
     useModelingDialog: true,
     needsReview: false,
-    onSubmit: vi.fn(),
+    operation: deferOperation(vi.fn()),
     args: {
       profiles: {
         inputType: 'selection',
