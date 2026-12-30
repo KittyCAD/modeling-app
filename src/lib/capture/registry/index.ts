@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { contribute } from 'plankton'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 import {
@@ -19,10 +20,10 @@ function captureCommand(
     groupId: 'Capture',
     scopes: GLOBAL_COMMAND_SCOPES,
     needsReview: false,
-    async onSubmit() {
+    operation: deferOperation(async () => {
       const { capture } = await import('@src/lib/capture/Capture')
       return capture(tool)
-    },
+    }),
   }
 }
 
