@@ -10,7 +10,6 @@ import {
 } from '@src/lib/kcl/namedViews/management'
 import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
 import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
-import { bindModelingCommandFocus } from '@src/lib/kcl/machine/commandFocus'
 import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
 
 export function ModelingNamedViewsPanel({
@@ -27,12 +26,7 @@ export function ModelingNamedViewsPanel({
   useSignals()
   const element = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (element.current)
-      return bindModelingCommandFocus(
-        element.current,
-        owner.commandSource,
-        () => !owner.commands.actor.getSnapshot().matches('Closed')
-      )
+    if (element.current) return owner.attachCommandFocus(element.current)
   }, [owner])
   const snapshot = owner.scene.runtime.sources.value
   const commandState = owner.commands.useState()

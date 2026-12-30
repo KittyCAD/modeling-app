@@ -79,7 +79,8 @@ export function createEditorNaming(
     const entry = entryFor(editor)
     if (entry.request) return entry.request.result
     const projects = getProjects()
-    const session = projects?.currentSession.peek()
+    const session =
+      getEditors()?.openingFor(editor) ?? projects?.currentSession.peek()
     if (!projects || !session || session.signal.aborted)
       return Promise.resolve(new Error('Open a project before naming a buffer'))
     if (
@@ -111,7 +112,7 @@ export function createEditorNaming(
     }
     const views =
       getEditors()
-        ?.views.peek()
+        ?.areaGroups.peek()
         .filter((view) => view.editor === editor) ?? []
     entry.state.value = {
       viewId:
@@ -227,7 +228,11 @@ export function createEditorNaming(
   ): Promise<undefined | Error> {
     const affected = editors.editors
       .peek()
-      .filter((candidate) => candidate.src.peek() === source)
+      .filter(
+        (candidate) =>
+          candidate.src.peek() === source &&
+          (editors.openingFor(candidate) ?? current.session) === current.session
+      )
     await files.rename(source, destination)
     // Publish the confirmed move and buffer paths in one `batch` so
     // Open Editor and the open views observe the same file location.
@@ -355,7 +360,12 @@ export function createEditorNaming(
       if (
         editors.editors
           .peek()
-          .some((other) => other !== editor && other.src.peek() === destination)
+          .some(
+            (other) =>
+              other !== editor &&
+              other.src.peek() === destination &&
+              (editors.openingFor(other) ?? current.session) === current.session
+          )
       ) {
         fail('That path is already open in another buffer')
         return

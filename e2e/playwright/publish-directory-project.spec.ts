@@ -1,3 +1,4 @@
+import { areaFileName } from '@e2e/playwright/lib/editorTestUtils'
 import * as fsp from 'node:fs/promises'
 import path from 'node:path'
 import { uploadedProject } from '@e2e/playwright/lib/cloudStorageFixture'
@@ -252,7 +253,7 @@ test.describe('Aquarium publication', { tag: ['@desktop'] }, () => {
 
     await page.reload()
     await homePage.openProject('Directory publish source')
-    await expect(page).toHaveURL(/\/file\/.*main\.kcl/, {
+    await expect(page).toHaveURL(/\/local\/[^/?#]+/, {
       timeout: FLOW_TIMEOUT,
     })
     await expect(page.getByTestId('publish-button')).toBeEnabled({
@@ -286,21 +287,17 @@ test.describe('Aquarium publication', { tag: ['@desktop'] }, () => {
     await description.fill(descriptionText)
     await page.getByRole('button', { name: 'Submit for review' }).click()
 
-    await expect
-      .poll(
-        () =>
-          page.evaluate(
-            () => window.app.project?.projectIORefSignal.value.path
-          ),
-        { timeout: FLOW_TIMEOUT }
-      )
-      .toBe(clonedProjectPath)
-    await expect(page.getByTestId('app-header-project-name')).toHaveText(
-      publicationTitle
+    await expect(page.getByTestId('project-sidebar-toggle')).toHaveAttribute(
+      'title',
+      clonedProjectPath,
+      { timeout: FLOW_TIMEOUT }
     )
-    await expect
-      .poll(() => page.url())
-      .toContain(encodeURIComponent(clonedMainFile))
+    // The previous tab and the clone's header can overlap during navigation.
+    await expect(page.getByTestId('app-header-project-name')).toHaveText([
+      publicationTitle,
+    ])
+    await expect.poll(() => page.url()).toContain(`/project/${remoteProjectId}`)
+    await expect(areaFileName(page)).toHaveText('main.kcl')
 
     await expect.poll(() => apiCalls.creates.length).toBe(1)
     await expect

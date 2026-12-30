@@ -1,34 +1,43 @@
-import type { ModelExportTarget } from '@src/lib/kcl/modeling/modelExportActions'
-import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
+import type { ReadonlySignal } from '@preact/signals-core'
+import type { SketchTool } from '@src/lib/kcl/sketch/workflow'
+import type { AreaTools } from '@src/lib/editors/tools/tools'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { ExecState, Program } from '@src/lang/wasm'
-import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
-import { inputs, observe, observeService } from '@src/registry/inputs'
+import type { CameraShortcutHints } from '@src/lib/cameraViewCommands'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import type { Executor } from '@src/lib/executors/registry/contract'
+import type { createLiveEditorGeometry } from '@src/lib/kcl/execution/editorGeometry'
+import type { KclGeometryService } from '@src/lib/kcl/execution/inspectGeometry'
 import type {
   ModelingBehaviorFactory,
   ModelingBehaviorHost,
 } from '@src/lib/kcl/modeling/behavior'
+import type { AttachCameraViewport } from '@src/lib/kcl/modeling/cameraCommands'
 import type {
   createModelingInteractions,
   ModelingInteractionAccess,
 } from '@src/lib/kcl/modeling/interactions'
 import type { ModelingInteractionViewDefinition } from '@src/lib/kcl/modeling/interactionViews'
 import type { SelectionSource } from '@src/lib/kcl/modeling/selection'
-import type { SettingsRegistryService } from '@src/registry/contracts/settings'
-import type { KclSceneResource } from '@src/lib/kcl/scene/open'
-import { Facet, contract, service } from 'plankton'
-import type { ReadonlySignal } from '@preact/signals-core'
-import type { ComponentType } from 'react'
-import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
-import type { Executor } from '@src/lib/executors/registry/contract'
-import type { KclViewExecution } from '@src/lib/kcl/modeling/viewExecution'
-import type { CameraShortcutHints } from '@src/lib/cameraViewCommands'
-import type { AttachCameraViewport } from '@src/lib/kcl/modeling/cameraCommands'
 import type { KclSession } from '@src/lib/kcl/modeling/session'
+import type { KclViewExecution } from '@src/lib/kcl/modeling/viewExecution'
+import type { KclSceneResource } from '@src/lib/kcl/scene/open'
+import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
+import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 import type { createMeasurementToolService } from '@src/registry/extensions/engineScene/measurementToolService'
 import type { createPhysicalAnalysisService } from '@src/registry/extensions/engineScene/physicalAnalysis/physicalAnalysisService'
+import { inputs, observe, observeService } from '@src/registry/inputs'
+import { contract, Facet, service } from 'plankton'
+import type { ComponentType } from 'react'
+
+export type LiveEditorGeometry = ReturnType<typeof createLiveEditorGeometry>
+export const { kclGeometryService, editorGeometryService } = contract({
+  editorGeometryService: service<LiveEditorGeometry>('kcl.editor-geometry'),
+  kclGeometryService: service<KclGeometryService>('kcl.geometry'),
+})
 
 /** Execution results and progress that view contributions can observe.
  * Signals remain owned by the runtime; executing, publishing, and disposing
@@ -69,7 +78,10 @@ export type ModelingSceneAccess = Pick<
 
 /** Contributions receive their owning view explicitly; focus never changes their target. */
 export interface ModelingViewContext {
-  modelExportTarget?: ReadonlySignal<ModelExportTarget | undefined>
+  /** This view can inspect geometry while Zookeeper still edits the shared document. */
+  preview?: ReadonlySignal<boolean>
+  tools: AreaTools
+  readonly importFile?: (projectRelativePath: string) => void
   settings: SettingsRegistryService
   behaviorError: ReadonlySignal<Error | undefined>
   selection: SelectionSource
@@ -89,7 +101,6 @@ export interface ModelingViewContext {
   measurement: ReturnType<typeof createMeasurementToolService>
   physicalAnalysis: ReturnType<typeof createPhysicalAnalysisService>
   statusItems: ReadonlySignal<readonly ModelingStatusItem[]>
-  docked?: ReadonlySignal<boolean>
   readonly document?: ModelingBehaviorHost['document']
 }
 /** The view factory retains acquisition and disposal; presentation receives projections. */
@@ -104,9 +115,16 @@ export interface ModelingViewRuntime extends ModelingViewContext {
 export type ModelingStatusItem = {
   id: string
   side: 'start' | 'end'
+  /** Standalone views use side. Workspace controls default to the same side of the project bar. */
+  workspace?: 'hidden' | { location: 'area' | 'project'; side: 'start' | 'end' }
   order: number
 } & (
-  | { Component: ComponentType<{ context: ModelingViewContext }> }
+  | {
+      Component: ComponentType<{
+        context: ModelingViewContext
+        projectBar?: boolean
+      }>
+    }
   | {
       textItem: (
         context: ModelingViewContext
@@ -114,8 +132,12 @@ export type ModelingStatusItem = {
     }
 )
 export const modelingViewContract = contract({
+  sketchToolsFacet: new Facet<SketchTool, readonly SketchTool[]>(
+    'kcl.sketch.tools',
+    (tools) => tools
+  ),
   modelingViewContextsService: service<
-    ReadonlySignal<ReadonlyMap<EditorViewInstance, ModelingViewContext>>
+    ReadonlySignal<ReadonlyMap<EditorAreaGroup, ModelingViewContext>>
   >('modeling-view.contexts'),
   modelingBehaviorService: service<ModelingBehaviorFactory>(
     'modeling-view.behavior'
@@ -130,6 +152,7 @@ export const modelingViewContract = contract({
   >('modeling-view.status-items', (values) => values),
 })
 export const {
+  sketchToolsFacet,
   modelingViewContextsService,
   modelingStatusItemsFacet,
   modelingInteractionViewsFacet,
@@ -137,6 +160,7 @@ export const {
 } = modelingViewContract
 
 export const observations = inputs({
+  sketchTools: observe(sketchToolsFacet),
   modelingBehaviorService: observeService(modelingBehaviorService),
   modelingInteractionViewsFacet: observe(modelingInteractionViewsFacet),
   modelingStatusItemsFacet: observe(modelingStatusItemsFacet),

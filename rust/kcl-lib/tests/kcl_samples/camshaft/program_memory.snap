@@ -188,10 +188,10 @@ description: Variables in memory after executing camshaft.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4682,
-            "end": 4687,
+            "commentStart": 4691,
+            "end": 4696,
             "moduleId": 0,
-            "start": 4682,
+            "start": 4691,
             "type": "TagDeclarator",
             "value": "shaft"
           },
@@ -219,10 +219,10 @@ description: Variables in memory after executing camshaft.kcl
             ],
             "radius": 0.485,
             "tag": {
-              "commentStart": 4682,
-              "end": 4687,
+              "commentStart": 4691,
+              "end": 4696,
               "moduleId": 0,
-              "start": 4682,
+              "start": 4691,
               "type": "TagDeclarator",
               "value": "shaft"
             },
@@ -326,10 +326,10 @@ description: Variables in memory after executing camshaft.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 2399,
-            "end": 2406,
+            "commentStart": 2405,
+            "end": 2412,
             "moduleId": 0,
-            "start": 2399,
+            "start": 2405,
             "type": "TagDeclarator",
             "value": "baseArc"
           },
@@ -340,10 +340,10 @@ description: Variables in memory after executing camshaft.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 2604,
-            "end": 2614,
+            "commentStart": 2610,
+            "end": 2620,
             "moduleId": 0,
-            "start": 2604,
+            "start": 2610,
             "type": "TagDeclarator",
             "value": "rightFlank"
           },
@@ -354,10 +354,10 @@ description: Variables in memory after executing camshaft.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 2903,
-            "end": 2910,
+            "commentStart": 2909,
+            "end": 2916,
             "moduleId": 0,
-            "start": 2903,
+            "start": 2909,
             "type": "TagDeclarator",
             "value": "noseArc"
           },
@@ -368,10 +368,10 @@ description: Variables in memory after executing camshaft.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 3167,
-            "end": 3176,
+            "commentStart": 3173,
+            "end": 3182,
             "moduleId": 0,
-            "start": 3167,
+            "start": 3173,
             "type": "TagDeclarator",
             "value": "leftFlank"
           },
@@ -399,10 +399,10 @@ description: Variables in memory after executing camshaft.kcl
             ],
             "radius": 0.6700000000004543,
             "tag": {
-              "commentStart": 2399,
-              "end": 2406,
+              "commentStart": 2405,
+              "end": 2412,
               "moduleId": 0,
-              "start": 2399,
+              "start": 2405,
               "type": "TagDeclarator",
               "value": "baseArc"
             },
@@ -429,10 +429,10 @@ description: Variables in memory after executing camshaft.kcl
             ],
             "radius": 1.7871475088982942,
             "tag": {
-              "commentStart": 2604,
-              "end": 2614,
+              "commentStart": 2610,
+              "end": 2620,
               "moduleId": 0,
-              "start": 2604,
+              "start": 2610,
               "type": "TagDeclarator",
               "value": "rightFlank"
             },
@@ -459,10 +459,10 @@ description: Variables in memory after executing camshaft.kcl
             ],
             "radius": 0.21533989909916185,
             "tag": {
-              "commentStart": 2903,
-              "end": 2910,
+              "commentStart": 2909,
+              "end": 2916,
               "moduleId": 0,
-              "start": 2903,
+              "start": 2909,
               "type": "TagDeclarator",
               "value": "noseArc"
             },
@@ -489,10 +489,10 @@ description: Variables in memory after executing camshaft.kcl
             ],
             "radius": 1.7871475088979398,
             "tag": {
-              "commentStart": 3167,
-              "end": 3176,
+              "commentStart": 3173,
+              "end": 3182,
               "moduleId": 0,
-              "start": 3167,
+              "start": 3173,
               "type": "TagDeclarator",
               "value": "leftFlank"
             },
@@ -958,10 +958,10 @@ description: Variables in memory after executing camshaft.kcl
                   ],
                   "radius": 0.6700000000004543,
                   "tag": {
-                    "commentStart": 2399,
-                    "end": 2406,
+                    "commentStart": 2405,
+                    "end": 2412,
                     "moduleId": 0,
-                    "start": 2399,
+                    "start": 2405,
                     "type": "TagDeclarator",
                     "value": "baseArc"
                   },
@@ -988,10 +988,10 @@ description: Variables in memory after executing camshaft.kcl
                   ],
                   "radius": 1.7871475088982942,
                   "tag": {
-                    "commentStart": 2604,
-                    "end": 2614,
+                    "commentStart": 2610,
+                    "end": 2620,
                     "moduleId": 0,
-                    "start": 2604,
+                    "start": 2610,
                     "type": "TagDeclarator",
                     "value": "rightFlank"
                   },
@@ -1018,10 +1018,10 @@ description: Variables in memory after executing camshaft.kcl
                   ],
                   "radius": 0.21533989909916185,
                   "tag": {
-                    "commentStart": 2903,
-                    "end": 2910,
+                    "commentStart": 2909,
+                    "end": 2916,
                     "moduleId": 0,
-                    "start": 2903,
+                    "start": 2909,
                     "type": "TagDeclarator",
                     "value": "noseArc"
                   },
@@ -1048,10 +1048,10 @@ description: Variables in memory after executing camshaft.kcl
                   ],
                   "radius": 1.7871475088979398,
                   "tag": {
-                    "commentStart": 3167,
-                    "end": 3176,
+                    "commentStart": 3173,
+                    "end": 3182,
                     "moduleId": 0,
-                    "start": 3167,
+                    "start": 3173,
                     "type": "TagDeclarator",
                     "value": "leftFlank"
                   },
@@ -1482,10 +1482,10 @@ description: Variables in memory after executing camshaft.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 914,
-            "end": 921,
+            "commentStart": 920,
+            "end": 927,
             "moduleId": 0,
-            "start": 914,
+            "start": 920,
             "type": "TagDeclarator",
             "value": "baseArc"
           },
@@ -1496,10 +1496,10 @@ description: Variables in memory after executing camshaft.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1119,
-            "end": 1129,
+            "commentStart": 1125,
+            "end": 1135,
             "moduleId": 0,
-            "start": 1119,
+            "start": 1125,
             "type": "TagDeclarator",
             "value": "rightFlank"
           },
@@ -1510,10 +1510,10 @@ description: Variables in memory after executing camshaft.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1418,
-            "end": 1425,
+            "commentStart": 1424,
+            "end": 1431,
             "moduleId": 0,
-            "start": 1418,
+            "start": 1424,
             "type": "TagDeclarator",
             "value": "noseArc"
           },
@@ -1524,10 +1524,10 @@ description: Variables in memory after executing camshaft.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1682,
-            "end": 1691,
+            "commentStart": 1688,
+            "end": 1697,
             "moduleId": 0,
-            "start": 1682,
+            "start": 1688,
             "type": "TagDeclarator",
             "value": "leftFlank"
           },
@@ -1555,10 +1555,10 @@ description: Variables in memory after executing camshaft.kcl
             ],
             "radius": 0.6700000000000735,
             "tag": {
-              "commentStart": 914,
-              "end": 921,
+              "commentStart": 920,
+              "end": 927,
               "moduleId": 0,
-              "start": 914,
+              "start": 920,
               "type": "TagDeclarator",
               "value": "baseArc"
             },
@@ -1585,10 +1585,10 @@ description: Variables in memory after executing camshaft.kcl
             ],
             "radius": 1.8919925250534801,
             "tag": {
-              "commentStart": 1119,
-              "end": 1129,
+              "commentStart": 1125,
+              "end": 1135,
               "moduleId": 0,
-              "start": 1119,
+              "start": 1125,
               "type": "TagDeclarator",
               "value": "rightFlank"
             },
@@ -1615,10 +1615,10 @@ description: Variables in memory after executing camshaft.kcl
             ],
             "radius": 0.2124079178300427,
             "tag": {
-              "commentStart": 1418,
-              "end": 1425,
+              "commentStart": 1424,
+              "end": 1431,
               "moduleId": 0,
-              "start": 1418,
+              "start": 1424,
               "type": "TagDeclarator",
               "value": "noseArc"
             },
@@ -1645,10 +1645,10 @@ description: Variables in memory after executing camshaft.kcl
             ],
             "radius": 1.8919925250535232,
             "tag": {
-              "commentStart": 1682,
-              "end": 1691,
+              "commentStart": 1688,
+              "end": 1697,
               "moduleId": 0,
-              "start": 1682,
+              "start": 1688,
               "type": "TagDeclarator",
               "value": "leftFlank"
             },
@@ -1740,10 +1740,10 @@ description: Variables in memory after executing camshaft.kcl
     "type": "Number",
     "value": 108.0,
     "ty": {
-      "type": "Default",
+      "type": "Known",
       "value": {
-        "len": "in",
-        "angle": "degrees"
+        "type": "Angle",
+        "value": "degrees"
       }
     }
   },
@@ -2125,10 +2125,10 @@ description: Variables in memory after executing camshaft.kcl
                   ],
                   "radius": 0.6700000000000735,
                   "tag": {
-                    "commentStart": 914,
-                    "end": 921,
+                    "commentStart": 920,
+                    "end": 927,
                     "moduleId": 0,
-                    "start": 914,
+                    "start": 920,
                     "type": "TagDeclarator",
                     "value": "baseArc"
                   },
@@ -2155,10 +2155,10 @@ description: Variables in memory after executing camshaft.kcl
                   ],
                   "radius": 1.8919925250534801,
                   "tag": {
-                    "commentStart": 1119,
-                    "end": 1129,
+                    "commentStart": 1125,
+                    "end": 1135,
                     "moduleId": 0,
-                    "start": 1119,
+                    "start": 1125,
                     "type": "TagDeclarator",
                     "value": "rightFlank"
                   },
@@ -2185,10 +2185,10 @@ description: Variables in memory after executing camshaft.kcl
                   ],
                   "radius": 0.2124079178300427,
                   "tag": {
-                    "commentStart": 1418,
-                    "end": 1425,
+                    "commentStart": 1424,
+                    "end": 1431,
                     "moduleId": 0,
-                    "start": 1418,
+                    "start": 1424,
                     "type": "TagDeclarator",
                     "value": "noseArc"
                   },
@@ -2215,10 +2215,10 @@ description: Variables in memory after executing camshaft.kcl
                   ],
                   "radius": 1.8919925250535232,
                   "tag": {
-                    "commentStart": 1682,
-                    "end": 1691,
+                    "commentStart": 1688,
+                    "end": 1697,
                     "moduleId": 0,
-                    "start": 1682,
+                    "start": 1688,
                     "type": "TagDeclarator",
                     "value": "leftFlank"
                   },
@@ -2654,10 +2654,10 @@ description: Variables in memory after executing camshaft.kcl
     "type": "Number",
     "value": 112.0,
     "ty": {
-      "type": "Default",
+      "type": "Known",
       "value": {
-        "len": "in",
-        "angle": "degrees"
+        "type": "Angle",
+        "value": "degrees"
       }
     }
   },
@@ -2716,10 +2716,10 @@ description: Variables in memory after executing camshaft.kcl
                   ],
                   "radius": 0.485,
                   "tag": {
-                    "commentStart": 4682,
-                    "end": 4687,
+                    "commentStart": 4691,
+                    "end": 4696,
                     "moduleId": 0,
-                    "start": 4682,
+                    "start": 4691,
                     "type": "TagDeclarator",
                     "value": "shaft"
                   },
@@ -3363,10 +3363,10 @@ description: Variables in memory after executing camshaft.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5023,
-            "end": 5027,
+            "commentStart": 5032,
+            "end": 5036,
             "moduleId": 0,
-            "start": 5023,
+            "start": 5032,
             "type": "TagDeclarator",
             "value": "bore"
           },
@@ -3394,10 +3394,10 @@ description: Variables in memory after executing camshaft.kcl
             ],
             "radius": 0.485,
             "tag": {
-              "commentStart": 5023,
-              "end": 5027,
+              "commentStart": 5032,
+              "end": 5036,
               "moduleId": 0,
-              "start": 5023,
+              "start": 5032,
               "type": "TagDeclarator",
               "value": "bore"
             },
@@ -3629,10 +3629,10 @@ description: Variables in memory after executing camshaft.kcl
                   ],
                   "radius": 0.485,
                   "tag": {
-                    "commentStart": 5023,
-                    "end": 5027,
+                    "commentStart": 5032,
+                    "end": 5036,
                     "moduleId": 0,
-                    "start": 5023,
+                    "start": 5032,
                     "type": "TagDeclarator",
                     "value": "bore"
                   },

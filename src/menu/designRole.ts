@@ -2,17 +2,28 @@ import { sendMenuAction } from '@src/menu/channels'
 import type { ZooMenuItemConstructorOptions } from '@src/menu/roles'
 import type { BrowserWindow } from 'electron'
 
+const startSketchMenuItem = (
+  mainWindow: BrowserWindow
+): ZooMenuItemConstructorOptions => ({
+  label: 'Start Sketch',
+  id: 'Design.Start sketch',
+  click: sendMenuAction(mainWindow, 'Design.Start sketch'),
+})
+
+export const editorDesignRole = (
+  mainWindow: BrowserWindow
+): ZooMenuItemConstructorOptions => ({
+  label: 'Design',
+  submenu: [startSketchMenuItem(mainWindow)],
+})
+
 export const modelingDesignRole = (
   mainWindow: BrowserWindow
 ): ZooMenuItemConstructorOptions => {
   return {
     label: 'Design',
     submenu: [
-      {
-        label: 'Start Sketch',
-        id: 'Design.Start sketch',
-        click: sendMenuAction(mainWindow, 'Design.Start sketch'),
-      },
+      startSketchMenuItem(mainWindow),
       { type: 'separator' },
       {
         label: 'Create an Offset Plane',

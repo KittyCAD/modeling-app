@@ -11,19 +11,19 @@ description: Physical properties truss_bridge.kcl
     },
     "dimensions": {
       "x": 5481.395068562997,
-      "y": 1720.3801,
-      "z": 1788.16
+      "y": 1720.3800999999999,
+      "z": 1788.1599999999999
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 9068498.168191582
+    "value": 9068498.182394251
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 31728.807814076277
+    "value": 31728.807642484946
   }
 }

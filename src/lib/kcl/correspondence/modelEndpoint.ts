@@ -54,6 +54,12 @@ export function modelingCorrespondenceEndpoint(
         ? selection.pickingArgument.value
         : undefined
     }),
+    selectSource: (ranges) => {
+      const selection = context.session.resource.peek()?.selection
+      if (!selection?.pickingEnabled.peek() || selection.dialogOpen.peek())
+        return
+      context.behavior.presentation.peek()?.selectSource?.(ranges)
+    },
     project: (run, references) => {
       const selection = context.session.resource.peek()?.selection
       if (run && selection?.model.peek() === run.model)

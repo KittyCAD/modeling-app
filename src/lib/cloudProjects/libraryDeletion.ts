@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type { ProjectLibraryResponse } from '@kittycad/lib'
 import {
   canManageCloudLibrary,
@@ -83,7 +84,7 @@ export function createCloudLibraryDeleteCommand({
           })),
       },
     },
-    onSubmit: async (data) => {
+    operation: deferOperation(async (data) => {
       const library = deletableLibraries().find(
         (library) => library.id === data?.library
       )
@@ -95,7 +96,7 @@ export function createCloudLibraryDeleteCommand({
         )
       await deleteLibrary(library.id, library.revision)
       toast.success(`Deleted library "${library.name}".`)
-    },
+    }),
   }
   return command
 }

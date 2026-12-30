@@ -408,7 +408,7 @@ fn generate_kcl_manifest(kcl_samples_root_dir: &Path) -> Result<()> {
 
     // Write the manifest.json
     let output_path = kcl_samples_root_dir.join(MANIFEST_FILE);
-    expectorate::assert_contents(&output_path, &serde_json::to_string_pretty(&manifest).unwrap());
+    expectorate::assert_contents(&output_path, &serde_json::to_string_pretty(&manifest)?);
 
     println!(
         "Manifest of {} items written to {}",

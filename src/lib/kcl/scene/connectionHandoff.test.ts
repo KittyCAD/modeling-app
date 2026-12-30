@@ -51,6 +51,14 @@ function fixture(presentation: 'local' | 'streamed' = 'local') {
   return {
     project,
     open,
+    acquireForExecutor: () =>
+      handoff.acquire({
+        signal: new AbortController().signal,
+        owner: 'executor',
+        token: 'token',
+        presentation,
+        open,
+      }),
     acquire: (token = 'token', signal = new AbortController().signal) =>
       handoff.acquire({ signal, token, presentation, open }),
   }
@@ -89,6 +97,35 @@ it.each(['local', 'streamed'] as const)(
     }
   }
 )
+
+it('keeps the executor alive if its first presentation closes during startup', async () => {
+  const { acquireForExecutor, project } = fixture()
+  const opening = acquireForExecutor()
+  project.abort()
+  const shared = requireSuccess(await opening)
+  expect(shared.connection.dispose).not.toHaveBeenCalled()
+  await shared.release(Promise.resolve(), 'handoff')
+  expect(shared.connection.dispose).toHaveBeenCalledOnce()
+})
+
+it('lets the first presentation switch files and close while a linked viewport keeps its model', async () => {
+  const { acquire, acquireForExecutor, project } = fixture()
+  const shared = requireSuccess(await acquireForExecutor())
+  shared.detachFromPresentation?.()
+  const next = requireSuccess(await acquire())
+  expect(next.connection).not.toBe(shared.connection)
+  await next.release(Promise.resolve(), 'handoff')
+  project.abort()
+  expect(next.connection.dispose).toHaveBeenCalledOnce()
+  expect(shared.connection.dispose).not.toHaveBeenCalled()
+  const cleanup = Promise.withResolvers<undefined>()
+  const released = shared.release(cleanup.promise, 'handoff')
+  expect(shared.connection.dispose).not.toHaveBeenCalled()
+  cleanup.resolve(undefined)
+  await released
+  expect(shared.connection.send).not.toHaveBeenCalled()
+  expect(shared.connection.dispose).toHaveBeenCalledOnce()
+})
 
 it('skips a cancelled waiter and opens a fresh connection if cleanup stalls', async () => {
   vi.useFakeTimers()
@@ -225,7 +262,7 @@ it('expires an unused connection but leaves a reclaimed connection alone', async
 it.each([
   ['video_res_width', '1234', true],
   ['video_res_height', '567', true],
-  ['kcl_version', '3.0', false],
+  ['kcl_version', '3.0', true],
   ['post_effect', 'phosphor', false],
   ['deployment_option', 'other', false],
 ] as const)(

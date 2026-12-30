@@ -1,70 +1,31 @@
-import { type Announcement, meta } from '@kittycad/lib'
+import type { Announcement } from '@kittycad/lib'
 import { MarkdownText } from '@src/components/MarkdownText'
 import { AnnouncementPopup } from '@src/lib/announcements/AnnouncementPopup'
-import { collectApiPages } from '@src/lib/apiPagination'
-import { createKCClient } from '@src/lib/kcClient'
-import { useEffect, useState } from 'react'
+import { useAnnouncements } from '@src/lib/announcements/useAnnouncements'
 
-export function Announcements({
-  token,
-  popupUserId,
+export function LatestAnnouncementPopup({
+  userId,
   suspendShortcuts,
 }: {
-  token?: string
-  popupUserId?: string
+  userId: string
   suspendShortcuts?: () => () => void
 }) {
-  const [announcements, setAnnouncements] = useState<Announcement[]>([])
+  const { popup } = useAnnouncements()
+  return popup ? (
+    <AnnouncementPopup
+      key={userId + '.' + popup.id}
+      announcement={popup}
+      userId={userId}
+      suspendShortcuts={suspendShortcuts}
+    />
+  ) : null
+}
 
-  useEffect(() => {
-    const controller = new AbortController()
-
-    async function fetchAnnouncements() {
-      try {
-        const client = createKCClient(token, undefined, {
-          signal: controller.signal,
-        })
-        const result = await collectApiPages(
-          meta.get_announcements_pager({ client })
-        )
-        if (!controller.signal.aborted) {
-          setAnnouncements(result)
-        }
-      } catch (e) {
-        if (controller.signal.aborted) return
-        console.error('Error fetching announcements:', e)
-      }
-    }
-
-    void fetchAnnouncements()
-
-    return () => {
-      controller.abort()
-    }
-  }, [token])
-
-  // The API returns active announcements newest first. Dismissal should never
-  // reveal a backlog of older popups.
-  const popup = announcements.find((item) => item.tag === 'zds_popup')
-  const banners = announcements.filter(
-    (item) => item.tag !== 'zds_popup' && item.tag !== 'zds_hotspot'
-  )
-
-  return (
-    <>
-      {popup && popupUserId && (
-        <AnnouncementPopup
-          key={popupUserId + '.' + popup.id}
-          announcement={popup}
-          userId={popupUserId}
-          suspendShortcuts={suspendShortcuts}
-        />
-      )}
-      {banners.map((announcement) => (
-        <AnnouncementBanner key={announcement.id} announcement={announcement} />
-      ))}
-    </>
-  )
+export function Announcements() {
+  const { banners } = useAnnouncements()
+  return banners.map((announcement) => (
+    <AnnouncementBanner key={announcement.id} announcement={announcement} />
+  ))
 }
 
 function AnnouncementBanner({ announcement }: { announcement: Announcement }) {

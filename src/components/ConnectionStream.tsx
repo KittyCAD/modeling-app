@@ -290,17 +290,12 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
 
   const onWebSocketCloseParams = useMemo(
     () => ({
-      callback: (code: string | undefined, reconnectRequested: boolean) => {
-        if (!reconnectRequested) {
-          reportEngineDisconnect(
-            EngineConnectionManagerEvents.WebsocketClosed,
-            {
-              websocketCloseCode: code,
-            }
-          )
-        }
-        connectToEngine()
+      onUnexpectedClose: (code: string | undefined) => {
+        reportEngineDisconnect(EngineConnectionManagerEvents.WebsocketClosed, {
+          websocketCloseCode: code,
+        })
       },
+      callback: connectToEngine,
       infiniteDetectionLoopCallback: (code: string | undefined) => {
         // Also exhaust any retry already running when the close budget is spent.
         numberOfConnectionAttempts.current = NUMBER_OF_ENGINE_RETRIES
@@ -313,6 +308,7 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
         setShowManualConnect(true)
       },
       engineCommandManager,
+      hasPendingEditorExecution: kclManager.hasPendingEditorExecution,
       abnormalCloseRetries,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -321,6 +317,7 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
       numberOfConnectionAttempts,
       props.authToken,
       reportEngineDisconnect,
+      kclManager,
       settings,
       abnormalCloseRetries,
     ]

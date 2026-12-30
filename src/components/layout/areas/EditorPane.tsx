@@ -17,7 +17,6 @@ import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
-import { RouteProviderContext } from '@src/components/RouteProvider'
 import { Spinner } from '@src/components/Spinner'
 import {
   editorMarkdownHighlight,
@@ -53,7 +52,7 @@ import {
 } from '@src/registry/contracts/keymap'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
-import { use, useContext, useEffect, useRef } from 'react'
+import { use, useEffect, useRef } from 'react'
 import toast from 'react-hot-toast'
 import styles from './KclEditorMenu.module.css'
 
@@ -95,8 +94,7 @@ export const EditorPaneContents = () => {
     : false
   const editorPath = kclManager.path
   const activeTextFile = activeTextFileSignal.value
-  const { isFileLoading } = useContext(RouteProviderContext)
-  const loading = isFileLoading || activeTextFile?.status === 'loading'
+  const loading = activeTextFile?.status === 'loading'
   const editorParent = useRef<HTMLDivElement>(null)
   useEffect(() => {
     kclManager.editorView.dispatch({

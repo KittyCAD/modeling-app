@@ -17,14 +17,14 @@ import {
 } from '@preact/signals-core'
 import type {
   CodeEditorExtension,
-  EditorViewHost,
+  EditorAreaHost,
 } from '@src/lib/editors/registry/contract'
 import { isErr, trap } from '@src/lib/trap'
 import { editorMatchContext, matchesEditor } from '@src/lib/editors/matching'
 
 /** Each Code surface owns its DOM and selection; only text changes enter document history. */
 export function createCodeSurface(
-  host: EditorViewHost,
+  host: EditorAreaHost,
   contributions: ReadonlySignal<readonly CodeEditorExtension[]>,
   run: <T>(callback: () => T) => T
 ) {

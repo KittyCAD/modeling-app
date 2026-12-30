@@ -51,7 +51,6 @@ test.describe('Point and click for boolean workflows', { tag: '@web' }, () => {
         'utf-8'
       )
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', file))
       await resetView(scene)
       await toolbar.closePane(DefaultLayoutPaneID.Code)
@@ -76,7 +75,6 @@ test.describe('Point and click for boolean workflows', { tag: '@web' }, () => {
         const [clickFirstObject] = await scene.makeSelectionHelpers({
           kind: 'bodyFace',
           id: await getEndCapId(page, 'extrude001'),
-          stream: { x: 592, y: 174, format: 'pixels' },
         })
         await clickFirstObject({ pixelDiff: 50 })
         await expect(targets).toHaveText('1 sweep')
@@ -100,7 +98,6 @@ test.describe('Point and click for boolean workflows', { tag: '@web' }, () => {
           const [clickSecondObject] = await scene.makeSelectionHelpers({
             kind: 'bodyFace',
             id: await getEndCapId(page, 'extrude002'),
-            stream: { x: 500, y: 300, format: 'pixels' },
           })
           await clickSecondObject({ pixelDiff: 50 })
 

@@ -39,8 +39,6 @@ export const PROJECT_ARTIFACTS_DIRECTORY = '.zoo'
 export const PROJECT_IMAGE_NAME = 'thumbnail.png'
 /** The default name given to new kcl files in a project */
 export const DEFAULT_FILE_NAME = 'Untitled'
-/** The default name for a tutorial project */
-export const ONBOARDING_PROJECT_NAME = 'tutorial-project'
 /**
  * The default starting constant name for various modeling operations.
  * These are used to generate unique names for new objects.
@@ -214,9 +212,6 @@ export const MAKE_TOAST_MESSAGES = {
   SUCCESS: 'Started print successfully.',
 }
 
-/** Toast id for the onboarding */
-export const ONBOARDING_TOAST_ID = 'onboarding-toast'
-
 /** Toast id for the wasm init err toast on web */
 export const WASM_INIT_FAILED_TOAST_ID = 'wasm-init-failed-toast'
 
@@ -258,12 +253,6 @@ export const SIDEBAR_BUTTON_SUFFIX = '-pane-button'
 
 /** Custom URL protocol our desktop registers */
 export const ZOO_STUDIO_PROTOCOL = 'zoo-studio'
-
-/**
- * A query parameter that triggers a modal
- * to "open in desktop app" when present in the URL
- */
-export const ASK_TO_OPEN_QUERY_PARAM = 'ask-open-desktop'
 
 /**
  * When no annotation is in the KCL file to specify the defaults, we use these
@@ -309,12 +298,6 @@ export const VERCEL_PLAYWRIGHT_TOKEN_QUERY_PARAM = 'vercel-playwright-token'
 /** Should we mark all the ML features as "beta"? */
 export const IS_ML_EXPERIMENTAL = true
 export const ML_EXPERIMENTAL_MESSAGE = 'This feature is experimental.'
-/**
- * HTML data-* attribute for tagging elements for highlighting
- * while in the onboarding flow.
- */
-export const ONBOARDING_DATA_ATTRIBUTE = 'onboarding-id'
-
 /** A query parameter that invokes a command */
 export const CMD_NAME_QUERY_PARAM = 'cmd'
 /** A query parameter that invokes a command */
@@ -323,6 +306,7 @@ export const CMD_GROUP_QUERY_PARAM = 'groupId'
 export const POOL_QUERY_PARAM = 'pool'
 /** A query parameter containing the project ID to open inside the app. */
 export const PROJECT_ID_QUERY_PARAM = 'project-id'
+export const AQUARIUM_VERSION = 'aquarium'
 /** A query parameter to create a file
  * @deprecated: supporting old share links with this. For new command URLs, use "cmd"
  */
@@ -332,7 +316,7 @@ export const CODE_QUERY_PARAM = 'code'
 /** A query parameter to skip the sign-on view if unnecessary. */
 export const IMMEDIATE_SIGN_IN_IF_NECESSARY_QUERY_PARAM =
   'immediate-sign-in-if-necessary'
-/** React Router state flag that starts desktop sign-in after accepting the session-expired dialog. */
+/** Navigation state flag that starts desktop sign-in after accepting the session-expired dialog. */
 export const SESSION_EXPIRED_SIGN_IN_ROUTE_STATE_KEY = 'sessionExpiredSignIn'
 /**
  * A query parameter to allow the app to be accessed on mobile devices.

@@ -1,6 +1,9 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
 import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
+import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
+import workspaces from '@src/lib/workspaces/registry'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { readProjectMetadataFromToml } from '@src/lib/projectTomlMetadata'
-import '@src/lib/projectSession/next/testFeature'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { EditorsPane } from '@src/lib/editors/EditorsPane'
@@ -9,8 +12,8 @@ import { editorTabIndicatorsFacet } from '@src/lib/editors/registry/contract'
 import { LayoutType } from '@src/lib/layout/types'
 import { EDITOR_SAVE_DEBOUNCE_MS } from '@src/lib/constants'
 import nextSessionExtension from '@src/lib/cloudProjects/registry/nextSession'
-import routerExtension from '@src/registry/extensions/router'
-import { routerService } from '@src/registry/contracts/router'
+import routerExtension from '@src/lib/navigation/registry'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { editorAutosavePoliciesFacet } from '@src/lib/save/registry/contract'
 import { posix } from '@chainner/node-path'
@@ -123,7 +126,7 @@ async function setup(bridge = false) {
         create: () => ({ exports: { operations: fileServices.operations } }),
       })
     ),
-    ...(bridge ? [routerExtension, nextSessionExtension] : []),
+    ...(bridge ? [routerExtension, nextSessionExtension, workspaces] : []),
     [
       provide(fileOperationsService, fileServices.operations),
       provide(projectOperationsService, fileServices.projects),
@@ -168,6 +171,212 @@ async function setup(bridge = false) {
     saving,
   }
 }
+it.each([
+  { outcome: 'clears the error for the saved document', editAgain: false },
+  { outcome: 'keeps newer edits dirty', editAgain: true },
+])('retrying a failed upload $outcome', async ({ editAgain }) => {
+  const { cloud, editor, saving } = await setup()
+  editor.dispatch({ changes: { from: 0, insert: 'saved ' } })
+  vi.mocked(api.updateRemoteProject).mockRejectedValueOnce(
+    new Error('Upload failed')
+  )
+  expect(await saving.save(editor)).toBeInstanceOf(Error)
+  expect(saving.state(editor).peek().dirty).toBe(true)
+  const retry = cloud.retry('one')
+  if (editAgain) editor.dispatch({ changes: { from: 0, insert: 'new ' } })
+  await retry
+  expect(editor.contents.peek()).toBe(
+    editAgain ? 'new saved original' : 'saved original'
+  )
+  expect(saving.state(editor).peek().dirty).toBe(editAgain)
+  if (!editAgain) expect(saving.state(editor).peek().error).toBeUndefined()
+})
+
+it.each([false, true])(
+  'rejoins a project updated behind the editor without losing local edits (dirty=%s)',
+  async (dirty) => {
+    const { cloud, projects, session, editors, editor, saving } = await setup()
+    stop()
+    if (dirty) editor.dispatch({ changes: { from: 0, insert: 'local ' } })
+    const files = archive('compact mug')
+    vi.mocked(api.getRemoteProject).mockResolvedValue(
+      remoteSnapshot('2', files)
+    )
+    vi.mocked(parseProjectArchive).mockResolvedValue(files)
+    await cloud.refreshProject('one')
+    expect(editor.contents.peek()).toBe(dirty ? 'local original' : 'original')
+
+    stop = watchCloudEditorSession({
+      cloud,
+      projects,
+      session,
+      editors,
+      saving,
+    })
+    expect(editor.contents.peek()).toBe(
+      dirty ? 'local original' : 'compact mug'
+    )
+    expect(saving.state(editor).peek().dirty).toBe(dirty)
+    expect(api.updateRemoteProject).not.toHaveBeenCalled()
+  }
+)
+
+it('reads a background write into an open editor even when storage already acknowledged the event revision', async () => {
+  vi.useFakeTimers()
+  const { cloud, editor, saving } = await setup()
+  await vi.advanceTimersByTimeAsync(1)
+  const path = cloud.pathFor('one') + '/main.kcl'
+  const files = archive('compact mug')
+  const saved = remoteSnapshot('2', files)
+  vi.mocked(api.updateRemoteProject).mockResolvedValue(saved)
+  await cloud.batch(path, (backing) => backing.writeFile(path, files[0].data))
+  vi.mocked(api.getRemoteProject).mockResolvedValue(saved)
+  cloudServices.notifyRemoteChange('one')
+  await vi.advanceTimersByTimeAsync(1)
+  expect(editor.contents.peek()).toBe('compact mug')
+  expect(saving.state(editor).peek().dirty).toBe(false)
+  expect(api.downloadRemoteProjectArchive).toHaveBeenCalledOnce()
+  expect(api.updateRemoteProject).toHaveBeenCalledOnce()
+})
+
+it('checks the notified project once and leaves local edits alone', async () => {
+  vi.useFakeTimers()
+  const { editor, saving } = await setup()
+  await vi.advanceTimersByTimeAsync(1)
+  vi.mocked(api.getRemoteProject).mockClear()
+  const files = archive('compact mug')
+  vi.mocked(api.getRemoteProject).mockResolvedValue(remoteSnapshot('2', files))
+  vi.mocked(parseProjectArchive).mockResolvedValue(files)
+  cloudServices.notifyRemoteChange('another')
+  await vi.advanceTimersByTimeAsync(1)
+  expect(api.getRemoteProject).not.toHaveBeenCalled()
+
+  cloudServices.notifyRemoteChange('one')
+  cloudServices.notifyRemoteChange('one')
+  await vi.advanceTimersByTimeAsync(1)
+  expect(api.getRemoteProject).toHaveBeenCalledOnce()
+  expect(editor.contents.peek()).toBe('compact mug')
+  expect(saving.state(editor).peek().dirty).toBe(false)
+  editor.dispatch({ changes: { from: 0, insert: 'local ' } })
+  vi.mocked(api.getRemoteProject).mockResolvedValue(remoteSnapshot('3'))
+  cloudServices.notifyRemoteChange('one')
+  await vi.advanceTimersByTimeAsync(1)
+  expect(api.getRemoteProject).toHaveBeenCalledTimes(2)
+  expect(editor.contents.peek()).toBe('local compact mug')
+  expect(saving.state(editor).peek().dirty).toBe(true)
+})
+
+it('checks on open and tab return and stays idle across prompts, typing and reconnects', async () => {
+  vi.useFakeTimers()
+  const visible = vi
+    .spyOn(document, 'visibilityState', 'get')
+    .mockReturnValue('visible')
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
+  const { editor } = await setup()
+  const get = vi.mocked(api.getRemoteProject)
+  get.mockClear()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(get).toHaveBeenCalledOnce()
+  zookeeperPromptRunningSignal.value = true
+  zookeeperPromptRunningSignal.value = false
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(get).toHaveBeenCalledOnce()
+
+  online.mockReturnValue(false)
+  window.dispatchEvent(new Event('offline'))
+  online.mockReturnValue(true)
+  window.dispatchEvent(new Event('online'))
+  await vi.advanceTimersByTimeAsync(1)
+  expect(get).toHaveBeenCalledOnce()
+  visible.mockReturnValue('hidden')
+  document.dispatchEvent(new Event('visibilitychange'))
+  const files = archive('changed while away')
+  get.mockResolvedValue(remoteSnapshot('2', files))
+  vi.mocked(parseProjectArchive).mockResolvedValue(files)
+  cloudServices.notifyRemoteChange('one')
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(get).toHaveBeenCalledOnce()
+  visible.mockReturnValue('visible')
+  document.dispatchEvent(new Event('visibilitychange'))
+  window.dispatchEvent(new Event('focus'))
+  await vi.advanceTimersByTimeAsync(1)
+  expect(editor.contents.peek()).toBe('changed while away')
+  expect(get).toHaveBeenCalledTimes(2)
+
+  editor.dispatch({ changes: { from: 0, insert: 'local ' } })
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(get).toHaveBeenCalledTimes(2)
+  stop()
+  window.dispatchEvent(new Event('focus'))
+  await vi.advanceTimersByTimeAsync(1)
+  expect(get).toHaveBeenCalledTimes(2)
+})
+
+function navigate(pathname: string) {
+  const router = registry.required(routerService)
+  router.commit({ ...selectionEntry(router.selection.peek()), pathname })
+}
+
+it('checks a retained project when returning from Home or another Tab, once per activation', async () => {
+  vi.useFakeTimers()
+  const { session } = await setup(true)
+  const tabs = registry.required(workspaceTabsService)
+  const get = vi.mocked(api.getRemoteProject)
+  get.mockClear()
+  const visit = (id: string) =>
+    tabs.visitProject(
+      { scope: 'project', project: { kind: 'cloud', id: 'one' } },
+      session,
+      () => () => {},
+      undefined,
+      'independent-tab:' + id
+    )
+  visit('first')
+  navigate('/project/one')
+  await vi.advanceTimersByTimeAsync(1)
+  expect(get).toHaveBeenCalledOnce()
+  tabs.reorder('independent-tab:first', 0)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(get).toHaveBeenCalledOnce()
+  visit('second')
+  await vi.advanceTimersByTimeAsync(1)
+  expect(get).toHaveBeenCalledTimes(2)
+  tabs.close('independent-tab:second')
+  visit('first')
+  await vi.advanceTimersByTimeAsync(1)
+  expect(get).toHaveBeenCalledTimes(3)
+  navigate('/home')
+  window.dispatchEvent(new Event('focus'))
+  await vi.advanceTimersByTimeAsync(1)
+  expect(get).toHaveBeenCalledTimes(3)
+  navigate('/project/one')
+  await vi.advanceTimersByTimeAsync(1)
+  expect(get).toHaveBeenCalledTimes(4)
+})
+
+it('checks again when a previous visit is still waiting on the server', async () => {
+  vi.useFakeTimers()
+  const { editor } = await setup(true)
+  const first = Promise.withResolvers<ReturnType<typeof remoteSnapshot>>()
+  const files = archive('saved while away')
+  const get = vi
+    .mocked(api.getRemoteProject)
+    .mockClear()
+    .mockReturnValueOnce(first.promise)
+    .mockResolvedValue(remoteSnapshot('2', files))
+  vi.mocked(parseProjectArchive).mockResolvedValue(files)
+  navigate('/project/one')
+  await vi.advanceTimersByTimeAsync(1)
+  expect(get).toHaveBeenCalledOnce()
+  navigate('/home')
+  expect(get.mock.calls[0][2]?.aborted).toBe(true)
+  navigate('/project/one')
+  await vi.advanceTimersByTimeAsync(1)
+  first.resolve(remoteSnapshot('1'))
+  await vi.advanceTimersByTimeAsync(5)
+  expect(get).toHaveBeenCalledTimes(2)
+  expect(editor.contents.peek()).toBe('saved while away')
+})
 it('updates clean buffers, baselines, and the file list together after a remote change', async () => {
   const { cloud, projects, editor, saving } = await setup()
   const files = [...archive('remote edit'), file('nested/added.md', 'new file')]
@@ -375,11 +584,32 @@ it('drops its snapshot veto and subscriptions when the project closes', async ()
   expect(editor.contents.peek()).toBe('dirty original')
   expect(projects.currentSession.peek()).toBeUndefined()
 })
+it('keeps a retained cloud editor read-only offline while a local project is selected', async () => {
+  const { projects, session, editor } = await setup(true)
+  const release = projects.retain(session)
+  if (release instanceof Error) throw release
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  try {
+    projects.openProject({
+      contents: { name: 'Local', path: '/local', children: [] },
+      metadata: { title: 'Local', readWriteAccess: true },
+    })
+    window.dispatchEvent(new Event('offline'))
+    expect(editor.readOnly.peek()).toBe(true)
+    online.mockReturnValue(true)
+    window.dispatchEvent(new Event('online'))
+    expect(editor.readOnly.peek()).toBe(false)
+  } finally {
+    online.mockRestore()
+    release()
+  }
+})
+
 it('withdraws cloud policies and the snapshot veto outside the new cloud route', async () => {
   const { cloud, editor } = await setup(true)
   const router = registry.required(routerService)
   const navigate = (pathname: string) =>
-    router.setLocation({
+    router.commit({
       pathname,
       search: '',
       hash: '',
@@ -422,7 +652,7 @@ it('withdraws cloud policies and the snapshot veto outside the new cloud route',
 })
 async function openCloudShell() {
   const opened = await setup(true)
-  registry.required(routerService).setLocation({
+  registry.required(routerService).commit({
     pathname: '/project/one',
     search: '',
     hash: '',

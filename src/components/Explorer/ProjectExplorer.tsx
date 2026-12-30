@@ -1,3 +1,5 @@
+import { deferOperation } from '@src/lib/commands/operation'
+import { attachFileTree } from '@src/lib/projectExplorer/areaAutomation'
 import type { KCLError } from '@src/lang/errors'
 import type { KclManager } from '@src/lang/KclManager'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
@@ -5,7 +7,7 @@ import type { CommandSystemService } from '@src/registry/contracts/commands'
 import type { KeymapService } from '@src/registry/contracts/keymap'
 import type { ProjectExplorerRowContextMenuItem } from '@src/registry/contracts/projectExplorer'
 import { useSignals } from '@preact/signals-react/runtime'
-import type { CustomIconName } from '@src/components/CustomIcon'
+import { projectFileIcon } from '@src/lib/projectExplorer/fileIcon'
 import {
   FileExplorer,
   StatusDot,
@@ -32,6 +34,7 @@ import {
 import { fsFileDeletion, fsMoveFile } from '@src/editor/plugins/fs'
 import { kclErrorsByFilename } from '@src/lang/errors'
 import { newKclFile } from '@src/lang/project'
+import { importFileExtensions } from '@src/lang/wasmFileExtensions'
 import type { App } from '@src/lib/app'
 import { useApp, useSingletons } from '@src/lib/boot'
 import type { Command } from '@src/lib/commandTypes'
@@ -46,11 +49,12 @@ import {
   desktopSafePathSplit,
   fileNameHasExtension,
   getParentAbsolutePath,
+  getVersionedCreoExtensionWithPeriod,
   joinOSPaths,
   normalizeFilesystemPathForComparison,
-  PATHS,
   parentPathRelativeToApplicationDirectory,
 } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import type { FileEntry, Project } from '@src/lib/project'
 import { isErr, reportRejection, trap } from '@src/lib/trap'
 import type { MaybePressOrBlur } from '@src/lib/types'
@@ -64,7 +68,7 @@ import {
   type ProjectExplorerRowContextMenuItemContext,
   projectExplorerRowContextMenuItemsFacet,
 } from '@src/registry/contracts/projectExplorer'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { PROJECT_EXPLORER_COMMAND_IDS } from '@src/registry/extensions/keymap/defaultKeymap'
 import type { FocusEvent as ReactFocusEvent } from 'react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -193,6 +197,7 @@ export interface ProjectExplorerHost {
   errors: KCLError[]
   defaultUnit: Parameters<typeof newKclFile>[1]
   isCurrent: () => boolean
+  canWrite?: () => boolean
   refresh: () => Promise<void>
   rename: (from: string, to: string) => Promise<unknown>
   open: (path: string) => Promise<unknown>
@@ -264,6 +269,10 @@ export function ProjectExplorerTree({
   host,
 }: ProjectExplorerProps & { host: ProjectExplorerHost }) {
   const { commands, fileOperations, keymap, rowContextMenuItems, errors } = host
+  const importExtensions = useMemo(
+    () => importFileExtensions(wasmInstance),
+    [wasmInstance]
+  )
   const rowContextMenuContext = useMemo<
     Omit<ProjectExplorerRowContextMenuItemContext, 'row'>
   >(
@@ -354,8 +363,10 @@ export function ProjectExplorerTree({
     isFileTreeInteractionDisabledRef.current = isPending
     setIsFileTreeMutationPending(isPending)
   }, [])
+  const canWrite = () =>
+    !readOnly && host.isCurrent() && (host.canWrite?.() ?? true)
   async function runFileTreeMutation(run: () => Promise<unknown>) {
-    if (!host.isCurrent()) return
+    if (!canWrite()) return
     setFileTreeMutationPending(true)
     try {
       await run()
@@ -494,6 +505,47 @@ export function ProjectExplorerTree({
     },
     []
   )
+  useEffect(() => {
+    const tree = fileExplorerContainer.current
+    if (!tree) return
+    return attachFileTree(tree, (path) => {
+      if (isFileTreeInteractionDisabled || isRenaming || isDeleting || fakeRow)
+        return new Error('Finish the current file operation first.')
+      const row = flattenProject(project.children ?? [], project.name).find(
+        (item) =>
+          fsZds.relative(project.path, item.path).replaceAll('\\', '/') === path
+      )
+      if (!row) return new Error('Choose an existing project file.')
+      const expanded = { ...openedRowsRef.current }
+      const parts = desktopSafePathSplit(row.parentPath)
+      while (parts.length) {
+        expanded[desktopSafePathJoin(parts)] = true
+        parts.pop()
+      }
+      setOpenedRowsWrapper(expanded)
+      setSelectedRowWrapper(row)
+      requestAnimationFrame(() => {
+        if (!tree.isConnected || selectedRowRef.current !== row) return
+        const index = rowsToRenderRef.current.findIndex(
+          (item) => item.path === row.path
+        )
+        if (index < 0) return
+        setActiveIndexWrapper(index)
+        tree
+          .querySelectorAll('[role="treeitem"]')
+          [index]?.scrollIntoView({ block: 'nearest' })
+      })
+    })
+  }, [
+    project,
+    isFileTreeInteractionDisabled,
+    isRenaming,
+    isDeleting,
+    fakeRow,
+    setActiveIndexWrapper,
+    setOpenedRowsWrapper,
+    setSelectedRowWrapper,
+  ])
   const focusProjectExplorer = useCallback(() => {
     keymap?.applyScope(PROJECT_EXPLORER_FOCUSED_COMMAND_SCOPE)
     fileExplorerContainer.current?.focus()
@@ -707,7 +759,9 @@ export function ProjectExplorerTree({
         displayName: 'Close selected project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.arrowLeft(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.arrowLeft()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.arrowRight,
@@ -717,7 +771,9 @@ export function ProjectExplorerTree({
         displayName: 'Open selected project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.arrowRight(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.arrowRight()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.arrowUp,
@@ -727,7 +783,9 @@ export function ProjectExplorerTree({
         displayName: 'Select previous project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.arrowUp(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.arrowUp()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.arrowDown,
@@ -737,7 +795,9 @@ export function ProjectExplorerTree({
         displayName: 'Select next project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.arrowDown(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.arrowDown()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.enter,
@@ -747,7 +807,9 @@ export function ProjectExplorerTree({
         displayName: 'Open selected project explorer file',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.enter(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.enter()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.rename,
@@ -757,7 +819,9 @@ export function ProjectExplorerTree({
         displayName: 'Rename selected project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.rename(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.rename()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.delete,
@@ -767,7 +831,9 @@ export function ProjectExplorerTree({
         displayName: 'Delete selected project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.delete(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.delete()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.copy,
@@ -777,7 +843,9 @@ export function ProjectExplorerTree({
         displayName: 'Copy selected project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.copy(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.copy()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.paste,
@@ -787,7 +855,9 @@ export function ProjectExplorerTree({
         displayName: 'Paste into selected project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.paste(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.paste()
+        ),
       },
     ],
     []
@@ -881,6 +951,7 @@ export function ProjectExplorerTree({
         const targetPath = getDropTargetPath(target, project.path)
         const createdDirs = new Set<string>()
         for (const { file, relativePath } of supportedFiles) {
+          if (!canWrite()) return
           try {
             const destinationDirPath = relativePath
               ? joinOSPaths(targetPath, relativePath)
@@ -897,6 +968,7 @@ export function ProjectExplorerTree({
               preserveUnknownExtension: true,
             })
             const arrayBuffer = await file.arrayBuffer()
+            if (!canWrite()) return
             await fileOperations.writeFile(
               destinationPath,
               new Uint8Array(arrayBuffer)
@@ -1035,7 +1107,6 @@ export function ProjectExplorerTree({
     const requestedRows: FileExplorerRow[] =
       flattenedData.map((child) => {
         const isFile = child.children === null
-        const isKCLFile = isFile && child.name?.endsWith(FILE_EXT)
 
         /**
          * If any parent is closed, keep the history of open children
@@ -1053,14 +1124,11 @@ export function ProjectExplorerTree({
           (openedRowsForRender[child.parentPath] ||
             project.name === child.parentPath) &&
           !isAnyParentClosed
-        let icon: CustomIconName = 'file'
-        if (isKCLFile) {
-          icon = 'kcl'
-        } else if (!isFile && !isOpen) {
-          icon = 'folder'
-        } else if (!isFile && isOpen) {
-          icon = 'folderOpen'
-        }
+        const icon = isFile
+          ? projectFileIcon(child.name, importExtensions)
+          : isOpen
+            ? 'folderOpen'
+            : 'folder'
         const errorsAsKeyValue = Array.from(runtimeErrors, ([key, value]) => ({
           key,
           value,
@@ -1075,7 +1143,7 @@ export function ProjectExplorerTree({
         const row: FileExplorerRow = {
           // copy over all the other data that was built up to the DOM render row
           ...child,
-          icon: icon,
+          icon,
           isFolder: !isFile,
           status: hasRuntimeError ? StatusDot() : <></>,
           isOpen,
@@ -1131,9 +1199,6 @@ export function ProjectExplorerTree({
               if (host.isCurrent()) toast.success('Deleted successfully')
             })
           },
-          onOpenInNewWindow: () => {
-            window.electron?.openInNewWindow(row.path)
-          },
           onCopy: () => {
             copyToClipBoard.current = {
               path: row.path,
@@ -1173,6 +1238,12 @@ export function ProjectExplorerTree({
             setIsRenaming(false)
             setFakeRow(null)
             if (!event) {
+              // Wait for the input to unmount so blur won't submit the edit.
+              queueMicrotask(() => {
+                if (document.activeElement === document.body) {
+                  fileExplorerContainer.current?.focus()
+                }
+              })
               return
             }
             const requestedName = String(
@@ -1288,12 +1359,15 @@ export function ProjectExplorerTree({
                 )
               }
             } else {
-              // Respect a user-typed extension otherwise assume the file is KCL.
+              // Keep the original extension when the user omits it.
               const fileName =
                 fileNameHasExtension(requestedName) ||
                 requestedName.startsWith('.')
                   ? requestedName
-                  : requestedName + FILE_EXT
+                  : requestedName +
+                    (getVersionedCreoExtensionWithPeriod(name) ||
+                      fsZds.extname(name) ||
+                      FILE_EXT)
               const requestedAbsoluteFilePathWithExtension = joinOSPaths(
                 getParentAbsolutePath(row.path),
                 name
@@ -1384,7 +1458,15 @@ export function ProjectExplorerTree({
     rowsToRenderRef.current = requestedRowsToRender
     previousProject.current = project
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [project, openedRows, fakeRow, activeIndex, errors, file?.path])
+  }, [
+    project,
+    openedRows,
+    fakeRow,
+    activeIndex,
+    errors,
+    file?.path,
+    importExtensions,
+  ])
   useEffect(() => {
     if (isRenaming) {
       const fileExplorerContainerElement = fileExplorerContainer.current
@@ -1467,7 +1549,7 @@ export function ProjectExplorerTree({
       ref={projectExplorerRef}
     >
       <div
-        className={`overflow-auto absolute pb-12 inset-0 ${activeIndex === -1 ? 'border-sky-500' : ''} ${isRootDragOver ? 'ring-2 ring-inset ring-primary bg-primary/10' : ''} ${isExternalDragOver && !highlightedEntry ? 'ring-2 ring-inset ring-blue-500 bg-blue-500/5' : ''}`}
+        className={`group/files overflow-auto absolute pb-12 inset-0 ${activeIndex === -1 ? 'border-primary' : ''} ${isRootDragOver ? 'ring-2 ring-inset ring-primary bg-primary/10' : ''} ${isExternalDragOver && !highlightedEntry ? 'ring-2 ring-inset ring-primary bg-primary/5' : ''}`}
         data-testid="file-pane-scroll-container"
         tabIndex={0}
         role="tree"

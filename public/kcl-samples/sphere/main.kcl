@@ -2,7 +2,7 @@
 // A sphere is a primitive shape defined by its diameter.
 // Categories: Science & Education; Parametric
 
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 // Define parameters
 sphereDiameter = 10
@@ -21,4 +21,4 @@ profile = sketch(on = XY) {
 
 region001 = region(segments = [profile.line1, profile.arc2])
 // revolve the profile to create the sphere
-sphere = revolve(region001, axis = X, angle = 360.0)
+sphere = revolve(region001, axis = X, angle = 360.0deg)

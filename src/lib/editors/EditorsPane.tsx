@@ -11,7 +11,7 @@ import type {
   EditorsService,
   EditorNaming,
 } from '@src/lib/editors/registry/contract'
-import { EditorView } from '@src/lib/editors/EditorView'
+import { EditorArea } from '@src/lib/editors/EditorArea'
 import { TabViewPicker } from '@src/components/TabViewPicker'
 import fsZds from '@src/lib/fs-zds'
 import { trap } from '@src/lib/trap'
@@ -65,7 +65,7 @@ function EditorTabs({
               onClick={() => {
                 const editor = service.createEditor()
                 if (trap(editor)) return
-                const view = service.createView(editor)
+                const view = service.createAreaGroup(editor)
                 if (trap(view)) service.closeEditor(editor.id)
               }}
             >
@@ -152,11 +152,11 @@ function EditorTabs({
                     ? fsZds.basename(editor.src.value)
                     : 'Untitled'
                 }
-                view={service.viewState(instance).value.selected}
-                views={service.viewState(instance).value.available}
+                view={service.areaState(instance).value.selected}
+                views={service.areaState(instance).value.available}
                 onFocus={() => selection.select(instance.id)}
                 onChange={(viewId) => {
-                  trap(service.setView(instance.id, viewId))
+                  trap(service.selectArea(instance.id, viewId))
                 }}
               />
             ),
@@ -164,11 +164,11 @@ function EditorTabs({
               label: `Close ${editor.src.value ?? 'Untitled'}`,
               tooltip: 'Close editor',
               onClose: () => {
-                trap(service.closeView(instance.id))
+                trap(service.closeAreaGroup(instance.id))
               },
             },
             renderPanel: (active) => (
-              <EditorView
+              <EditorArea
                 instance={instance}
                 editors={service}
                 active={active}
