@@ -130,6 +130,7 @@ export type NamedViewCommandArgs = Override<
 export type ExtrudeCommandArgs = Override<
   PointAndClickCommandArgs<'Extrude'>,
   {
+    initialOptions?: Partial<Record<'symmetric' | 'hideSeams', boolean>>
     direction?: Selections
     method?: KclPreludeExtrudeMethod
     bodyType?: KclPreludeBodyType
