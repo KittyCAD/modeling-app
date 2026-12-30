@@ -5,6 +5,10 @@ import { isProjectThumbnailGenerating } from '@src/lib/projectThumbnailRevision'
 export function ProjectThumbnailProgress({ path }: { path?: string }) {
   useSignals()
   if (!isProjectThumbnailGenerating(path)) return null
+  return <ThumbnailProgress />
+}
+
+export function ThumbnailProgress() {
   return (
     <span
       role="status"

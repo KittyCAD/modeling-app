@@ -74,6 +74,7 @@ async function setup() {
     return next
   })
   vi.mocked(openKclGeometryExecution).mockReset().mockResolvedValue({
+    commands: resource.commands,
     send: vi.fn(),
     isConnected: resource.isConnected,
     runtime: resource.runtime,

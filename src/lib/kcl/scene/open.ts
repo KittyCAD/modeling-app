@@ -8,7 +8,11 @@ import { CommandLogType } from '@src/lang/std/commandLog'
 import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
 import { base64ToBytes } from '@src/lib/base64'
 import type { KclViewControlHost } from '@src/lib/kcl/modeling/KclViewControls'
-import { engineStreamZoomToFit, uuidv4 } from '@src/lib/utils'
+import {
+  engineStreamZoomToFit,
+  engineViewIsometric,
+  uuidv4,
+} from '@src/lib/utils'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
 import { createKclSceneSelection } from '@src/lib/kcl/scene/sceneSelection'
 import type { SceneSelectionController } from '@src/lib/kcl/scene/selection'
@@ -432,6 +436,8 @@ export async function openKclScene({
 }
 
 export async function captureDetachedKclThumbnail({
+  size = PROJECT_THUMBNAIL_SIZE,
+  view = 'fit',
   settings,
   token,
   wasm,
@@ -440,6 +446,8 @@ export async function captureDetachedKclThumbnail({
   src,
   files,
 }: {
+  size?: { width: number; height: number }
+  view?: 'isometric' | 'fit'
   settings: SettingsRegistryService
   token: string
   wasm: Promise<ModuleType>
@@ -452,7 +460,7 @@ export async function captureDetachedKclThumbnail({
   const scene = await connectScene({
     manager,
     token,
-    size: PROJECT_THUMBNAIL_SIZE,
+    size,
     presentation: 'streamed',
     receiveVideo: false,
     signal,
@@ -471,10 +479,14 @@ export async function captureDetachedKclThumbnail({
     if (signal.aborted) return
     await runtime.execute({ src, files })
     if (signal.aborted) return
-    await engineStreamZoomToFit({
-      engineCommandManager: { sendSceneCommand: scene.send },
-      padding: 0.1,
-    })
+    if (view === 'isometric') {
+      await engineViewIsometric({ engineCommandManager: manager, padding: 0.1 })
+    } else {
+      await engineStreamZoomToFit({
+        engineCommandManager: { sendSceneCommand: scene.send },
+        padding: 0.1,
+      })
+    }
     if (signal.aborted) return
     const snapshot = await manager.takeSceneSnapshot(scene.send)
     if (!signal.aborted && snapshot !== null) return base64ToBytes(snapshot)
@@ -578,7 +590,13 @@ export async function openKclGeometryExecution({
   onDisconnect: (error: Error) => void
   kclVersion?: KclVersion
   onModelingVisibility?: ConnectionSystemDeps['onModelingVisibility']
-}): Promise<(KclGeometryResource & Pick<SceneConnection, 'send'>) | Error> {
+}): Promise<
+  | (KclGeometryResource &
+      Pick<SceneConnection, 'send'> & {
+        commands: Pick<ConnectionManager, 'pendingCommands'>
+      })
+  | Error
+> {
   const manager = new ConnectionManager({
     settingsActor: settings.actor,
     onModelingVisibility,
@@ -629,6 +647,7 @@ export async function openKclGeometryExecution({
     }
     return {
       presentation: 'geometry-only',
+      commands: manager,
       send: connection.send,
       runtime,
       isConnected: watch.isConnected,

@@ -16,6 +16,7 @@ const sections = {
     'ttc',
   ],
   Design: [
+    'kcl.vertical',
     'kcl.bodies',
     'editors.code',
     'kcl.debug',

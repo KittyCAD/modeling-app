@@ -1,6 +1,11 @@
 import { Registry } from 'plankton'
 import { expect, it, vi } from 'vitest'
-import { kclEditorsExtension } from '@src/lib/kcl/registry'
+import { executorCapabilityFacet } from '@src/lib/executors/registry/contract'
+import kclExtension, { kclEditorsExtension } from '@src/lib/kcl/registry'
+import {
+  layoutAreaLibraryFacet,
+  layoutContributionsFacet,
+} from '@src/lib/layout/registry/contract'
 import { workspaceAreasFacet } from '@src/lib/editors/registry/contract'
 
 // Keep the scene and renderer imports real so discovery exercises their module dependencies.
@@ -23,6 +28,7 @@ it('discovers the real Modeling presentation without starting the app or WASM', 
     expect(registry.get(workspaceAreasFacet).map((view) => view.id)).toEqual(
       expect.arrayContaining([
         'kcl.modeling',
+        'kcl.vertical',
         'kcl.variables',
         'kcl.feature-tree',
         'kcl.bodies',
@@ -30,6 +36,34 @@ it('discovers the real Modeling presentation without starting the app or WASM', 
         'kcl.named-views',
         'kcl.debug',
       ])
+    )
+    expect(
+      registry.get(executorCapabilityFacet).map((capability) => capability.id)
+    ).toContain('kcl.vertical')
+    expect(initialization).not.toHaveBeenCalled()
+  } finally {
+    await registry.dispose()
+  }
+})
+
+it('offers the classic assembly pane alongside the workspace Area', async () => {
+  const registry = new Registry()
+  try {
+    await registry.configure(kclExtension)
+    expect(registry.get(workspaceAreasFacet).map((view) => view.id)).toContain(
+      'kcl.vertical'
+    )
+    const area = registry.get(layoutAreaLibraryFacet)['assembly-explorer']
+    expect(area.hide()).toBe(false)
+    expect(registry.get(layoutContributionsFacet)).toContainEqual(
+      expect.objectContaining({
+        kind: 'area',
+        pane: expect.objectContaining({
+          label: 'Assembly Explorer',
+          areaType: 'assembly-explorer',
+        }),
+        placement: { targetPaneId: 'left-toolbar', afterId: 'files' },
+      })
     )
     expect(initialization).not.toHaveBeenCalled()
   } finally {

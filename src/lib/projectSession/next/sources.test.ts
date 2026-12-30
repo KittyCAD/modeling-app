@@ -210,3 +210,19 @@ it.each(['stored', 'different text', '\ufffd'])(
     expect(sources.revision.value).not.toBe(original)
   }
 )
+
+it('captures only open drafts without reading other project files on demand', async () => {
+  const { storage, documents, sources, request } = setup()
+  documents.value = [
+    { src: signal('/model/module.kcl'), contents: signal('draft') },
+  ]
+  const result = await sources.capture({ ...request, openOnly: true })
+  if (result instanceof Error) return expect.fail(result.message)
+  expect(result.files).toEqual(
+    new Map([
+      ['/model/main.kcl', bytes('captured main')],
+      ['/model/module.kcl', bytes('draft')],
+    ])
+  )
+  expect(storage.readFile).not.toHaveBeenCalled()
+})

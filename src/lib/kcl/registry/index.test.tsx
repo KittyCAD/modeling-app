@@ -28,6 +28,7 @@ import {
   editorsService,
   editorTabIndicatorsFacet,
 } from '@src/lib/editors/registry/contract'
+import { areaChoices } from '@src/lib/workspaces/matching'
 import { EditorsPane } from '@src/lib/editors/EditorsPane'
 import { LayoutType } from '@src/lib/layout/types'
 import { KCL_RENDER_COMMAND } from '@src/lib/kcl/registry/renderCommands'
@@ -158,6 +159,52 @@ beforeAll(async () => {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
 })
 afterEach(() => vi.restoreAllMocks())
+
+it('offers Assembly Explorer for KCL files and follows provider replacement', async () => {
+  const registry = new Registry()
+  const provider = slot([kclEditorsExtension])
+  try {
+    await registry.configure([
+      testCommands,
+      testKeymap,
+      userFeaturesExtension,
+      editorsExtension,
+      executorsExtension,
+      kclExecutionSettingsExtension,
+      provider,
+      provide(fileOperationsService, testFileOperations),
+      provide(settingsService, createTestSettings()),
+    ])
+    const editors = registry.required(editorsService)
+    const editor = requireSuccess(editors.openEditor('notes.txt', ''))
+    const group = requireSuccess(
+      editors.createAreaGroup(editor, 'editors.code')
+    )
+    const choices = () =>
+      areaChoices(
+        registry.get(workspaceAreasFacet),
+        'project',
+        editors.areaState(group).peek().available
+      ).choices.filter((area) => area.id === 'kcl.vertical')
+    expect(choices()).toHaveLength(0)
+    requireSuccess(editors.setSource(editor.id, 'main.kcl'))
+    const expected = [
+      expect.objectContaining({
+        label: 'Assembly Explorer',
+        scope: 'file',
+        independentSurface: true,
+      }),
+    ]
+    await vi.waitFor(() => expect(choices()).toEqual(expected))
+    await registry.replace(provider, [])
+    expect(choices()).toHaveLength(0)
+    await registry.replace(provider, [kclEditorsExtension])
+    await vi.waitFor(() => expect(choices()).toEqual(expected))
+    expect(editors.areaState(group).peek().selected?.id).toBe('editors.code')
+  } finally {
+    await registry.dispose()
+  }
+})
 
 async function modelingRegistry(
   settingsProvider: ReturnType<typeof createTestSettings>,
