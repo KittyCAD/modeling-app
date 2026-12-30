@@ -26,6 +26,7 @@ const sections = {
     'markdown.preview',
     'kcl.modeling',
     'viewer',
+    'play.game',
     'kcl.named-views',
     'files',
     'kcl.variables',

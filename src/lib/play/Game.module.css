@@ -1,0 +1,117 @@
+.surface {
+  container: game / size;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+  outline: none;
+  user-select: none;
+}
+.stage {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.stage canvas,
+.mask {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.stage canvas + canvas {
+  pointer-events: none;
+}
+.mask,
+.wait {
+  display: grid;
+  place-content: center;
+  text-align: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 16px;
+  height: 100%;
+  overflow-wrap: anywhere;
+}
+.mask {
+  color: white;
+  background: rgb(10 14 29 / 56%);
+  backdrop-filter: blur(4px);
+}
+.footer {
+  display: grid;
+  gap: 9px;
+  padding: 10px 12px 12px;
+}
+.status {
+  font-size: 13px;
+  font-weight: 550;
+  text-align: center;
+  text-wrap: balance;
+}
+.controls {
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.controls button,
+.wait button,
+.mask button {
+  flex: 1;
+  max-width: 164px;
+  font-weight: 650;
+  border-radius: 8px;
+  font-size: 14px;
+  padding: 9px 10px;
+  box-shadow: 0 2px 0 rgb(0 0 0 / 24%);
+}
+.mask button {
+  background: white;
+  color: #182337;
+}
+.controls button:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+.tool {
+  font-size: 12px;
+  padding: 2px 5px;
+}
+@container game (width < 400px) or (height < 395px) {
+  .footer {
+    padding: 5px;
+    gap: 4px;
+  }
+  .controls {
+    gap: 4px;
+  }
+  .controls button {
+    padding: 5px;
+    font-size: 12px;
+  }
+  .status {
+    font-size: 11px;
+  }
+}
+@container workspaceArea (inline-size < 22rem) {
+  .tool {
+    font-size: 11px;
+    padding: 2px 3px;
+  }
+}
+@container workspaceArea (inline-size < 16rem) {
+  .tool {
+    font-size: 0;
+    width: 23px;
+  }
+  .tool::before {
+    content: attr(data-glyph);
+    font-size: 13px;
+  }
+}
