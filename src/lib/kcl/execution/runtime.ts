@@ -1,4 +1,5 @@
 import type { KclValueView } from '@src/lang/wasm'
+import { executeKclOnEngine } from '@src/lib/settings/settingsUtils'
 import { isExecutionInterruption } from '@src/lang/executionInterruption'
 import type { NativeContextHost } from '@src/lib/rustContext/nativeHost'
 import * as Cause from 'effect/Cause'
@@ -57,6 +58,13 @@ type NativeEngine = Pick<
   | 'waitForAllModelingCommands'
 >
 
+function missingImport(path: string, entrypoint: string | undefined) {
+  const name = entrypoint
+    ? fsZds.relative(fsZds.dirname(entrypoint), path)
+    : path
+  return new Error(`KCL import not found: ${name}`)
+}
+
 // WASM can reject with a serialized KCL error containing partial geometry.
 // Keep that rejection intact for `executionProgram` to pass to `errFromErrWithOutputs`.
 const fromPromise = <A>(work: () => Promise<A>) =>
@@ -106,8 +114,7 @@ export async function createKclRuntime(
   const fileSystem = {
     async readFile(path: string) {
       const contents = files.get(fsZds.join(path))
-      if (!contents)
-        return Promise.reject(new Error(`KCL import not found: ${path}`))
+      if (!contents) return Promise.reject(missingImport(path, entrypoint))
       return contents.slice()
     },
     async exists(path: string) {
@@ -196,7 +203,8 @@ export async function createKclRuntime(
   }
   const executionProgram = (
     snapshot: KclSourceSnapshot,
-    configuration: string
+    configuration: string,
+    remote: boolean
   ) =>
     Effect.gen(function* () {
       machineFailure.value = undefined
@@ -245,7 +253,12 @@ export async function createKclRuntime(
       const annotation = getSettingsAnnotation(ast.program, wasm)
       if (disposed) return yield* Effect.fail(new Error('The KCL scene closed'))
       const delta: SceneGraphDelta = yield* fromPromise(() =>
-        native.execute(JSON.stringify(ast.program), snapshot.src, configuration)
+        native.execute(
+          JSON.stringify(ast.program),
+          snapshot.src,
+          configuration,
+          remote ? code : undefined
+        )
       )
       yield* fromPromise(() => engine.waitForAllModelingCommands()).pipe(
         // Unexpected command-drain rejections use the legacy Logs fallback.
@@ -310,6 +323,7 @@ export async function createKclRuntime(
     configuration: object = getSettings()
   ) => {
     const capturedSettings = JSON.stringify(configuration)
+    const remote = executeKclOnEngine(configuration)
     return enqueue(async () => {
       // The WASM Promise cannot be interrupted safely. Keep this Effect
       // uninterruptible so `enqueue` waits for native execution to settle before
@@ -331,7 +345,7 @@ export async function createKclRuntime(
             }, 100)
             return { stopTracking, started }
           }),
-          () => executionProgram(snapshot, capturedSettings),
+          () => executionProgram(snapshot, capturedSettings, remote),
           ({ stopTracking, started }, exit) =>
             Effect.sync(() => {
               const successful = Exit.isSuccess(exit)
@@ -563,8 +577,7 @@ export async function evaluateVariables(
     {
       async readFile(path: string) {
         const contents = files.get(fsZds.join(path))
-        if (!contents)
-          return Promise.reject(new Error(`KCL import not found: ${path}`))
+        if (!contents) return Promise.reject(missingImport(path, src))
         return contents.slice()
       },
       async exists(path: string) {

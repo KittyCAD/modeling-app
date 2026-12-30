@@ -1,5 +1,5 @@
 import { promptLaunch } from '@src/lib/zookeeper/registry/launch'
-import { projectLaunch } from '@src/lib/cloudProjects/registry/launch'
+import { fileLaunch } from '@src/lib/projectSession/registry/launch'
 import { testNavigation, TestView } from '@src/test-setup/navigation'
 import { act, render } from '@testing-library/react'
 import { StrictMode, useEffect } from 'react'
@@ -59,7 +59,7 @@ it.each(['pending', 'complete'])(
     const next = Promise.withResolvers<undefined>()
     const completed = Promise.withResolvers<string>()
     function Import() {
-      const launch = useLaunchRequest(projectLaunch)
+      const launch = useLaunchRequest(fileLaunch)
       useEffect(() => {
         if (launch)
           void completed.promise.then((projectId) =>
@@ -74,7 +74,7 @@ it.each(['pending', 'complete'])(
         { path: '*', element: <Import /> },
       ],
       {
-        initialEntries: ['/home?project-id=shared'],
+        initialEntries: ['/home?create-file&code=YQ%3D%3D'],
       }
     )
     render(<TestView router={router} />)

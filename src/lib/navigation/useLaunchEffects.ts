@@ -1,11 +1,9 @@
 import { commandLaunch } from '@src/lib/commandBar/registry/launch'
-import { projectLaunch } from '@src/lib/cloudProjects/registry/launch'
 import { fileLaunch } from '@src/lib/projectSession/registry/launch'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { useLaunchRequest } from '@src/lib/navigation/routeInputs'
 import { selectCommand } from '@src/lib/commandUtils'
-import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 
 import type { App } from '@src/lib/app'
 import { useApp } from '@src/lib/boot'
@@ -15,7 +13,6 @@ import fsZds from '@src/lib/fs-zds'
 import { isDesktop } from '@src/lib/isDesktop'
 import { downloadKclSample } from '@src/lib/kclSamples'
 import { PERSONAL_CLOUD_PROJECT_LIBRARY_ID } from '@src/lib/projectLibraries'
-import { getProjectDirectoryNameFromTitle } from '@src/lib/projectName'
 import { err } from '@src/lib/trap'
 import { useEffect, useRef } from 'react'
 import toast from 'react-hot-toast'
@@ -59,13 +56,11 @@ async function createFreshWebLayoutProject(app: App) {
   return project.address
 }
 
-// Wait for authentication and the desktop chooser before dispatching a launch instruction.
 export function useLaunchEffects() {
   const app = useApp()
   const { auth, commands } = app
   const loggedIn = auth.useAuthState().matches('loggedIn')
   const file = useLaunchRequest(fileLaunch)
-  const projectRequest = useLaunchRequest(projectLaunch)
   const launch = useLaunchRequest(commandLaunch)
   const pendingLayout = useRef<
     { launch: typeof launch; creation: Promise<ProjectAddress> } | undefined
@@ -110,83 +105,6 @@ export function useLaunchEffects() {
       cancelled = true
     }
   }, [app, commands, file, loggedIn])
-
-  useEffect(() => {
-    if (!loggedIn || !projectRequest) return
-    const { projectId } = projectRequest.request
-    let cancelled = false
-    void (async () => {
-      await app.projectLibraries.refreshProjects()
-      if (cancelled) {
-        return
-      }
-
-      await waitFor(app.settings.actor, (state) => state.matches('idle'))
-      if (cancelled) {
-        return
-      }
-
-      const projectLibraryTarget = app.getCreateProjectLibraryTargets()[0]
-      if (!projectLibraryTarget) {
-        return Promise.reject(
-          new Error('No writable project library is available.')
-        )
-      }
-
-      const projectName = await app.registry
-        .required(cloudStorageService)
-        .getProjectNameById(projectId)
-      if (err(projectName)) {
-        return Promise.reject(projectName)
-      }
-      if (cancelled) {
-        return
-      }
-
-      const downloadedProject = await app.registry
-        .required(cloudStorageService)
-        .downloadProjectById(projectId)
-      if (err(downloadedProject)) {
-        return Promise.reject(downloadedProject)
-      }
-      if (cancelled) {
-        return
-      }
-
-      const importedProject = await projectLibraryTarget.createProject.run({
-        library: projectLibraryTarget.library,
-        requestedProjectName: getProjectDirectoryNameFromTitle(
-          projectName,
-          'shared-project'
-        ),
-        requestedProjectTitle: projectName,
-        initialProject: {
-          files: downloadedProject.files,
-          entrypointFilePath:
-            downloadedProject.entrypointFilePath ?? PROJECT_ENTRYPOINT,
-        },
-      })
-      if (!importedProject?.default_file) {
-        return Promise.reject(new Error('Unable to create the shared project.'))
-      }
-      if (cancelled) return
-
-      projectRequest.open(importedProject.address)
-    })().catch((error) => {
-      if (cancelled) {
-        return
-      }
-
-      projectRequest.consume()
-      toast.error(
-        err(error) ? error.message : 'Failed to open the shared project.'
-      )
-    })
-
-    return () => {
-      cancelled = true
-    }
-  }, [app, projectRequest, loggedIn])
 
   useEffect(() => {
     if (!loggedIn || !launch) return

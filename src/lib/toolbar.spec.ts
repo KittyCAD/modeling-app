@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { describe, expect, test, vi } from 'vitest'
 import type { StateFrom } from 'xstate'
 
@@ -107,7 +108,7 @@ describe('toolbar state helpers', () => {
       name: 'Available',
       description: 'Command description',
       needsReview: false,
-      onSubmit: vi.fn(),
+      operation: deferOperation(vi.fn()),
       scopes: ['base'],
     }
 
