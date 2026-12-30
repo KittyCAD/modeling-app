@@ -1,3 +1,4 @@
+import { trackLiveEvaluation } from '@src/lib/kcl/execution/evaluation'
 import { effect, type ReadonlySignal } from '@preact/signals-core'
 import type { ExecState } from '@src/lang/wasm'
 import {
@@ -5,9 +6,11 @@ import {
   inspectBody,
   inspectScene,
   type KclGeometryService,
-  sameSource,
 } from '@src/lib/kcl/execution/inspectGeometry'
-import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
+import {
+  sameSource,
+  type KclSourceSnapshot,
+} from '@src/lib/kcl/execution/sources'
 import type { KclSession } from '@src/lib/kcl/modeling/session'
 import type {
   KclGeometryResource,
@@ -166,17 +169,11 @@ export function createGeometryExecution(inputs: Inputs, lifetime: AbortSignal) {
         ) {
           return outcome
         }
-        const { runtime } = scene
-        const revision = runtime.executionRevision.peek()
-        const current = () =>
-          session.resource.value === scene &&
-          scene.isConnected() &&
-          (scene.presentation === 'geometry-only' ||
-            !scene.machineInput?.isDraft?.()) &&
-          !runtime.executing.value &&
-          !runtime.failed.value &&
-          runtime.state.value === outcome.result &&
-          runtime.executionRevision.value === revision
+        const current = trackLiveEvaluation(
+          scene,
+          outcome.result,
+          () => !lifetime.aborted && session.resource.value === scene
+        )
         if (current()) {
           live.set(session, { scene, current, sources, result: outcome.result })
         }

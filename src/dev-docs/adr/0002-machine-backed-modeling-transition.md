@@ -21,3 +21,6 @@ dialog can therefore close. The legacy file route can keep a sketch open during
 some of these changes; preserving that behavior in independent views is a
 separate follow-up. Native work must still finish before the retired owner
 releases its model, regardless of whether interaction continuity is added.
+
+> [ADR 0003](0003-modeling-edits-and-interactions.md) supersedes the decision
+> to reuse `modelingMachine`. Each Modeling view now owns an interaction session.

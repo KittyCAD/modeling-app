@@ -1,3 +1,6 @@
+import { partialFixture } from '@src/test-setup/partialFixture'
+import type { SelectionReferenceHost } from '@src/hooks/useSelectionReferences'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { Suspense } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
@@ -10,7 +13,6 @@ const mocks = vi.hoisted(() => {
     primitiveIndex: 1,
     primitiveType: 'face' as const,
   }
-  const wasmInstancePromise = Promise.resolve({})
 
   return {
     getSelectionReferences: vi.fn(),
@@ -20,11 +22,9 @@ const mocks = vi.hoisted(() => {
       otherSelections: [unresolvedFace],
     },
     unresolvedFace,
-    wasmInstancePromise,
     kclManager: {
       artifactGraph: new Map(),
       engineCommandManager: {},
-      wasmInstancePromise,
     },
   }
 })
@@ -42,19 +42,6 @@ vi.mock('@src/components/CustomIcon', () => ({
 
 vi.mock('@src/components/Tooltip', () => ({
   default: () => null,
-}))
-
-vi.mock('@src/hooks/useModelingContext', () => ({
-  useModelingContext: () => ({
-    context: { selectionRanges: mocks.selectionRanges },
-    send: mocks.send,
-  }),
-}))
-
-vi.mock('@src/lib/boot', () => ({
-  useSingletons: () => ({
-    kclManager: mocks.kclManager,
-  }),
 }))
 
 vi.mock('@src/lib/selections', () => ({
@@ -88,6 +75,7 @@ vi.mock('@src/lib/selections', () => ({
 import { SelectionReferencesPopover } from '@src/components/SelectionReferencesPopover'
 
 describe('SelectionReferencesPopover', () => {
+  const wasmInstancePromise = Promise.resolve(partialFixture<ModuleType>({}))
   beforeEach(() => {
     mocks.getSelectionReferences.mockReset()
     mocks.getSelectionReferences.mockResolvedValue([])
@@ -98,10 +86,15 @@ describe('SelectionReferencesPopover', () => {
     await act(async () => {
       render(
         <Suspense fallback={<div>Loading Wasm...</div>}>
-          <SelectionReferencesPopover />
+          <SelectionReferencesPopover
+            lookup={partialFixture<SelectionReferenceHost>(mocks.kclManager)}
+            wasmPromise={wasmInstancePromise}
+            selectionRanges={mocks.selectionRanges}
+            replace={mocks.send}
+          />
         </Suspense>
       )
-      await mocks.wasmInstancePromise
+      await wasmInstancePromise
     })
 
     const removeButton = await screen.findByRole('button', {
@@ -111,15 +104,9 @@ describe('SelectionReferencesPopover', () => {
 
     fireEvent.click(removeButton)
 
-    expect(mocks.send).toHaveBeenCalledWith({
-      type: 'Set selection',
-      data: {
-        selectionType: 'completeSelection',
-        selection: {
-          graphSelections: [],
-          otherSelections: [],
-        },
-      },
+    expect(mocks.send).toHaveBeenCalledWith(mocks.selectionRanges, {
+      graphSelections: [],
+      otherSelections: [],
     })
   })
 })

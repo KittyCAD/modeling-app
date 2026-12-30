@@ -1,4 +1,4 @@
-import type { ModelingMachineEvent } from '@src/machines/modelingMachine'
+import type { ModelingCommand } from '@src/lib/kcl/modeling/commands'
 import { geometryTool } from '@src/lib/kcl/tools/geometry'
 
 export const geometryTools = [
@@ -52,10 +52,10 @@ export const geometryTools = [
   geometryTool('Blend'),
 ]
 
-export function isGeometrySubmission(
-  event: ModelingMachineEvent
-): event is Extract<
-  ModelingMachineEvent,
+export function isGeometrySubmission(event: {
+  type: string
+}): event is Extract<
+  ModelingCommand,
   { type: (typeof geometryTools)[number]['name'] }
 > {
   return geometryTools.some(({ name }) => name === event.type)

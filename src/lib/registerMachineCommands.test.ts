@@ -30,7 +30,10 @@ function fixture(forceDisable = false) {
       machineManager: new MachineManager(),
     },
   }).start()
-  const unregister = registerMachineCommands(commands, {
+  const unregister = registerMachineCommands<
+    typeof machine,
+    { Perform: Record<string, never> }
+  >(commands, {
     machineId: machine.id,
     actor,
     state: actor.getSnapshot(),

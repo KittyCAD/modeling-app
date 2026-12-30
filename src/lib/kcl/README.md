@@ -15,6 +15,19 @@ The [executor](../executors/README.md) runs the program when the text
 changes unless you turn off Automatically Render in
 [Settings](../settings/extensionSettings.ts).
 
+## React presentation
+
+The Modeling view binds Plankton services and editor capabilities when it opens.
+Pass each component the signals and actions it uses. For example, the scene
+receives its camera and sketch resources, while the Feature Tree follows the
+displayed execution and reveals source through its owning editor. A focus change
+must leave these bindings intact. Test the same views with explicit inputs.
+
+Status controls belong to the Modeling view that contributes them. Each view
+owns its measurement and physical analysis panels. Their keyboard commands use
+the project's most recently focused Modeling pane, or the sole eligible pane.
+If several panes are eligible and none has been focused, the commands stay disabled.
+
 ## Ownership and lifetime
 
 Two Areas can display the same document at different stages of execution.
@@ -35,7 +48,7 @@ Check which object owns the data you need before using it in a tool.
 The geometry extension consumes the snapshots published by the editor executor.
 [Linked local views](scene/localExecution.ts) share the geometry connection and
 native execution for a capture of the same editor. Each viewport owns its camera,
-selection handlers and modeling machine. Streamed views need separate connections
+selection handlers and interaction session. Streamed views need separate connections
 because the engine owns their cameras. Drawings can reuse the evaluated variables
 of a matching full run.
 Inspection queries the connection that produced the geometry and checks its
@@ -52,6 +65,30 @@ cancellation, they are released rather than attached to a closed view.
 The native queue lets execution and export finish before disposal frees their
 memory. Replies have a separate delivery path because a queued native operation
 may be waiting for a reply. That path also drains before native memory is freed.
+
+## Editing a shared program
+
+A Modeling view [borrows the executed model](machine/host.ts) for its Editor.
+The [runtime](execution/runtime.ts) publishes the parsed program, language
+version and diagnostics. It tracks the source of the last execution separately
+so a tool can tell when the document has changed since rendering.
+The [document adapter](machine/document.ts) keeps the view's local selection
+and submits edits to the Editor. The
+[save extension](../save/registry/contract.ts) handles persistence and the
+[project watcher](../projectSession/next/watchLocalFiles.ts) refreshes open
+documents when files change.
+
+Sketch tools can preview a gesture without adding history entries. A commit
+records the starting and final text with a pair of native checkpoint IDs.
+Plankton's [reversible history](../editors/reversibleHistory.ts) swaps the IDs
+on undo. While the sketch is open, the binding that recorded them can restore
+native geometry.
+After the view closes, [Editor history](../editors/historyReplay.ts) still restores the text.
+
+An incomplete edit in Code leaves the open sketch on its last usable program.
+When Code becomes parseable again, the interaction sends the repaired program
+to the borrowed native context. A result belongs to the sketch and source
+revision that requested it.
 
 ## Rendering
 
@@ -75,37 +112,63 @@ its undo history. [ADR 0003](../../dev-docs/adr/0003-modeling-edits-and-interact
 explains why a tool must check its proposed edit against the document and
 the model it used.
 
-The [Modeling host](machine/host.ts) sends geometry edits to the
-[editor tools](#contributing-an-editor-tool). The older file route sends events to
-`modelingMachine`, which calls the [legacy adapter](machine/legacyCodemods.ts).
-Both paths use the same KCL transforms. The machine also tells the toolbar
-which commands are available.
+Each [Modeling controller](modeling/controller.ts) owns one Area's
+selection and decides when the view can start another operation. The
+[view’s commands](modeling/sessionController.ts) use the selection at the
+time of submission. Closing a view waits for that work to settle before
+releasing its native model.
 
-Use the [active interaction](modeling/interactions.ts) to read selection and
-default-plane visibility. Sketch supplies these while picking or editing a
-sketch. Modeling supplies them otherwise. During startup and teardown there
-may be no active interaction. Calling `interactions.exit()` leaves Sketch and
-keeps the view open.
+The [Sketch session](sketch/session.ts) lasts only while editing one sketch.
+Its tool and draft geometry belong to that sketch. Leaving Sketch keeps
+the Modeling view open.
 
-The [project menu](registry/projectMenu.tsx) targets the last active Modeling
-view in the project for Export and Make. If that view has closed, the menu
-uses the only eligible view or asks the user to choose. Moving focus after
-opening a command leaves its target unchanged.
+Give a tool only the operations it needs. For example, [selection](modeling/selectionChange.ts)
+can move the editor cursor without receiving permission to rewrite the source.
+The [view host](machine/host.ts) binds those operations to the originating
+Area so switching Areas leaves an open dialog attached to its model.
+
+### Selecting geometry
+
+Modeling and Sketch share [click bindings](../selectionClickBindings.ts).
+By default, a click toggles an entity, Ctrl-click replaces the selection and
+clicking empty space clears it. These bindings can be changed in Settings.
+
+In local Modeling, drag left to right to select fully enclosed geometry or
+right to left to include geometry crossing the rectangle. Shift adds the
+results to the selection. Escape cancels the gesture. The rectangle starts
+with visible pixels. Select All (Cmd+A or Ctrl+A) also includes eligible
+geometry outside the viewport. Both respect the current selection filter
+and can supply a dialog field. Streamed Modeling lacks a bulk picker.
+
+The [shared queries](../areaSelection/picking.ts) carry normalized viewport
+coordinates and a cancellation signal. Each Area supplies its own entity
+identity and picking implementation. The [Modeling binding](machine/picking.ts)
+checks that the original scene and selection target still own the result.
+
+### View lifetime
+
+Export and Make capture [the evaluation](execution/evaluation.ts) of the initiating
+view when the command runs. Before saving files or handing an STL to the
+slicer, they check the same scene, execution revision and source files.
+A sibling view with identical code cannot take over an export.
+
+Linked views can switch between a shared runtime and a private sketch.
+[Modeling results](execution/results.ts) follow the active runtime through
+both transitions. Other readers can use the shared model during the edit.
 
 An edit in Code, an import change or a change to execution settings can close
 a sketch or dialog. The view waits for outstanding native edits to finish
 before releasing the old model.
 
-`interactions.exit()` asks Sketch to return to Modeling through the existing
-machine's exit flow. A single local area edits its loaded model in place. A view
-opened during that edit gets a complete model, which the editing area joins on
-exit. When local areas already share a model, the editing area opens a separate
-geometry connection and executes the current sources. Its partial executions
-stay private while other areas render the shared document. On exit the area
-retires the editing machine, releases the private runtime and opens a new
-machine on the completed shared model. The viewport and editor stay mounted.
-Behavior disposal retires that owner and drains its native work; disposing the
-interaction observer only withdraws its context and contributed views.
+When you leave Sketch, the [view host](machine/host.ts) asks the
+[runtime](execution/runtime.ts) to rebuild the scene from the edited
+program. The viewport and Editor stay open. If the view closes or another
+edit takes precedence, the runtime discards the late result.
+
+When the Area closes, the host stops accepting input and waits for the
+[controller](modeling/controller.ts) to finish pending work before
+releasing the model. The Editor keeps the text history, so undo and redo
+still work after the sketch closes.
 
 ## Contributing an editor tool
 
@@ -144,7 +207,7 @@ Each [sketch tool](registry/sketchTools.ts) decides what to preview and when
 to commit an edit. For example, [Line](sketch/line.ts) commits one segment at
 a time. Canceling the next segment leaves the finished ones in the sketch.
 
-The [sketch controller](sketch/controller.ts) waits for the active tool to
+The [sketch session](sketch/session.ts) waits for the active tool to
 clear its draft before starting another tool. When you switch from Line to
 Center Circle, the next click sets the circle’s center.
 
@@ -159,3 +222,11 @@ A remote planner would need the synchronized workspace URI and version,
 plus a pick resolved to a source location and execution identity. An engine
 entity ID alone cannot identify a call site. A shared Rust planner could
 consume the same resolved facts in Wasm and on the server.
+
+## Project menu
+
+The project menu uses each Modeling view’s existing Export and Make commands.
+The menu remembers the last active Modeling view in the project when keyboard
+focus moves elsewhere. If that view is unavailable, the command uses the sole
+eligible view or asks which one to use. Closing a view clears its remembered
+target, and changing focus leaves an open command bound to its original view.

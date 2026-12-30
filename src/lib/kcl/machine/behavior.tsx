@@ -1,21 +1,21 @@
-import { selectCommand } from '@src/lib/commandUtils'
-import type { SourceRange } from '@src/lang/wasm'
-import { selectionFromCodeRanges } from '@src/lib/selections'
-import { isPlaywright } from '@src/lib/isPlaywright'
-import { createModelingEditor } from '@src/lib/kcl/modeling/document'
 import { computed } from '@preact/signals-core'
-import type {
-  ModelingBehavior,
-  ModelingBehaviorContext,
-} from '@src/lib/kcl/modeling/behavior'
+import { useSignals } from '@preact/signals-react/runtime'
+import type { SourceRange } from '@src/lang/wasm'
+import { selectCommand } from '@src/lib/commandUtils'
+import { isPlaywright } from '@src/lib/isPlaywright'
 import {
   createMachineModelingHost,
   type MachineModelingHost,
   type MachineModelingOwner,
 } from '@src/lib/kcl/machine/host'
-import { lazy, Suspense } from 'react'
+import type {
+  ModelingBehavior,
+  ModelingBehaviorContext,
+} from '@src/lib/kcl/modeling/behavior'
 import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
-import { useSignals } from '@preact/signals-react/runtime'
+import { selectionFromCodeRanges } from '@src/lib/selections'
+import { lazy, Suspense } from 'react'
+
 const MachineModelingView = lazy(() =>
   import('@src/lib/kcl/machine/View').then(({ MachineModelingView }) => ({
     default: MachineModelingView,
@@ -28,7 +28,9 @@ const ModelingFeatureTree = lazy(() =>
     })
   )
 )
+
 import type { ModelingFeatureTreeProps } from '@src/lib/kcl/featureTree/editorView'
+
 const BodiesContents = lazy(() =>
   import('@src/lib/kcl/featureTree/BodiesPane').then(({ BodiesContents }) => ({
     default: BodiesContents,
@@ -66,27 +68,29 @@ export function machinePresentation(
       })
     },
     selectSource: (ranges: readonly SourceRange[]) => {
-      const { model, actor } = owner
+      const { results, actor } = owner
       const { graphSelections } = selectionFromCodeRanges(
         ranges.map(([from, to]) => ({ from, to })),
-        model.ast,
-        model.artifactGraph,
-        model.artifactIndex
+        results.ast,
+        results.artifactGraph,
+        results.artifactIndex
       )
-      actor.send({
-        type: 'Set selection',
-        data: {
-          selectionType: 'mirrorCodeMirrorSelections',
-          selection: {
-            graphSelections,
-            otherSelections: model.isShiftDown
-              ? actor.getSnapshot().context.selectionRanges.otherSelections
-              : [],
-          },
+      actor.select({
+        selectionType: 'mirrorCodeMirrorSelections',
+        selection: {
+          graphSelections,
+          otherSelections: owner.isShiftDown
+            ? actor.selection.peek().otherSelections
+            : [],
         },
       })
     },
-    ...(isPlaywright() ? { playwrightModel: owner.model } : {}),
+    ...(isPlaywright()
+      ? {
+          playwrightModel: playwrightModel(owner),
+          playwrightRefreshSource: owner.refreshSource,
+        }
+      : {}),
     activateCommands: owner.commandSource.activate,
     FeatureTree: revealSource
       ? (props: ModelingFeatureTreeProps) => (
@@ -106,10 +110,8 @@ export function machinePresentation(
       return (
         <BodiesContents
           host={{
-            kclManager: owner.model,
-            actor: owner.actor,
-            context: owner.modelingSnapshot.value.context,
-            send: owner.scene.sceneInfra.modelingSend,
+            kclManager: owner.featureTree,
+            actions: owner.tree,
             readOnly: context.editor.readOnly.value,
           }}
         />
@@ -133,18 +135,18 @@ export function machinePresentation(
       return (
         <Suspense fallback={null}>
           <DebugContents
-            model={owner.model}
+            model={debugInputs(owner)}
             commands={owner.commands}
-            state={owner.modelingSnapshot.value}
-            send={scene.sceneInfra.modelingSend}
+            selection={
+              owner.actor.selection.value.graphSelections[0]?.codeRef?.range
+            }
+            send={owner.send}
             ready={ready}
           />
         </Suspense>
       )
     },
-    pickingEnabled: computed(
-      () => !owner.modelingSnapshot.value.matches('sketchSolveMode')
-    ),
+    pickingEnabled: computed(() => !owner.actor.sketching.value),
     modelExportActions: owner.modelExportActions,
     offerCommandsInPalette: owner.commandSource.offerInPalette,
     selectionActions: computed(() => modelingSelectionActions(owner, context)),
@@ -163,15 +165,40 @@ export function machineBehavior(
       const owner = host.owner.value
       if (!owner) return
       return {
-        editor: createModelingEditor(owner.model),
-        sketchToolbar: owner.sketchToolbar,
-        sketchTool: () =>
-          owner.modelingSnapshot.peek().context.sketchSolveToolName ??
-          undefined,
+        editor: owner.editor,
+        activateSketchTool: owner.activateSketchTool,
+        sketchTool: () => owner.actor.activeTool.peek() ?? undefined,
+        output: {
+          get ast() {
+            return owner.results.ast
+          },
+          get currentFileName() {
+            return owner.results.currentFileName
+          },
+          hasErrors: owner.results.hasErrors,
+          isExecutingSignal: owner.results.isExecutingSignal,
+          captureOutput: owner.captureOutput,
+          export: (...args) => owner.rust.export(...args),
+        },
         signal: owner.signal,
-        selectionRanges: computed(
-          () => owner.modelingSnapshot.value.context.selectionRanges
-        ),
+        references: {
+          lookup: owner.fields,
+          replace: (previous, next) => {
+            if (
+              host.owner.peek() !== owner ||
+              owner.signal.aborted ||
+              !owner.actor.idle.peek() ||
+              owner.actor.selection.peek() !== previous ||
+              owner.activeDialog.peek()
+            )
+              return
+            owner.send({
+              type: 'Set selection',
+              data: { selectionType: 'completeSelection', selection: next },
+            })
+          },
+        },
+        selectionRanges: owner.actor.selection,
       }
     }),
     presentation: computed(() => {
@@ -191,4 +218,82 @@ export function createMachineBehavior(
     createMachineModelingHost(() => context, deps),
     context
   )
+}
+
+/** The browser tests observe this view and intercept writes on its real source. */
+export function playwrightModel({
+  results,
+  fields,
+  source,
+  execution,
+  rust,
+}: MachineModelingOwner) {
+  return {
+    path: results.path,
+    get diagnostics() {
+      return results.diagnostics
+    },
+    get code() {
+      return results.code
+    },
+    get isExecuting() {
+      return results.isExecuting
+    },
+    get lastSuccessfulCode() {
+      return results.lastSuccessfulCode
+    },
+    get controller() {
+      return fields.controller
+    },
+    hasErrors: results.hasErrors,
+    engineCommandManager: fields.engineCommandManager,
+    sceneInfra: fields.sceneInfra,
+    rustContext: rust,
+    source,
+    flushPendingEditorExecution: execution.flush,
+  }
+}
+
+function debugInputs(
+  owner: Pick<
+    MachineModelingOwner,
+    'results' | 'fields' | 'source' | 'entities' | 'isShiftDown'
+  >
+) {
+  const { results, fields, source, entities } = owner
+  return {
+    get ast() {
+      return results.ast
+    },
+    get artifactGraph() {
+      return results.artifactGraph
+    },
+    get artifactIndex() {
+      return results.artifactIndex
+    },
+    get errors() {
+      return results.errors
+    },
+    get execState() {
+      return results.execState
+    },
+    get operationsByModule() {
+      return results.operationsByModule
+    },
+    execStateSignal: results.execStateSignal,
+    get isShiftDown() {
+      return owner.isShiftDown
+    },
+    engineCommandManager: fields.engineCommandManager,
+    wasmInstancePromise: fields.wasmInstancePromise,
+    sceneInfra: fields.sceneInfra,
+    sceneEntitiesManager: entities,
+    source: {
+      get highlightRange() {
+        return source.highlightRange
+      },
+      selectRange: source.selectRange.bind(source),
+      setHighlightRange: source.setHighlightRange.bind(source),
+    },
+  }
 }

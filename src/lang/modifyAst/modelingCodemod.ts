@@ -1,3 +1,4 @@
+import type { ModelingEdit } from '@src/lang/modelingWorkflows'
 import {
   prepareModelingCodemodAst,
   type ModelingCodemod,
@@ -12,7 +13,8 @@ export {
 } from '@src/lang/modifyAst/modelingCodemodDefinition'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 
-import type { KclManager } from '@src/lang/KclManager'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
 import {
   mockExecAstAndReportErrors,
   updateModelingState,
@@ -46,7 +48,7 @@ export async function runModelingCodemod<CommandArgs>({
 }: {
   codemod: ModelingCodemod<CommandArgs>
   commandArgs: CommandArgs
-  kclManager: KclManager
+  kclManager: CodemodInteraction
   wasmInstance?: ModuleType
   sourceSnapshot?: {
     ast: Node<Program>
@@ -85,7 +87,7 @@ export function createModelingCodemodReviewValidation<CommandArgs>(
       getSnapshot: () => {
         context: {
           engineCommandManager: ConnectionManager
-          kclManager: KclManager
+          geometry: CodemodInteraction
           rustContext: RustContext
         }
       }
@@ -95,8 +97,11 @@ export function createModelingCodemodReviewValidation<CommandArgs>(
       return new Error('modelingMachine not found')
     }
 
-    const { engineCommandManager, kclManager, rustContext } =
-      modelingActor.getSnapshot().context
+    const {
+      engineCommandManager,
+      geometry: kclManager,
+      rustContext,
+    } = modelingActor.getSnapshot().context
     const hasConnectionRes = hasEngineConnection(engineCommandManager)
     if (err(hasConnectionRes)) {
       return hasConnectionRes
@@ -148,7 +153,7 @@ export function createModelingCodemodActor<CommandArgs>(
     input:
       | {
           data: CommandArgs | undefined
-          kclManager: KclManager
+          kclManager: CodemodInteraction
           rustContext: RustContext
           wasmInstance?: ModuleType
         }
@@ -178,3 +183,7 @@ export function createModelingCodemodActor<CommandArgs>(
     )
   }
 }
+
+export type CodemodInteraction = ModelingEdit &
+  Pick<InteractionInputs, 'engineCommandManager'> &
+  Pick<ModelingResults, 'artifactGraph' | 'ast' | 'fileSettings' | 'variables'>

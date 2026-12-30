@@ -1,8 +1,10 @@
+import { partialFixture } from '@src/test-setup/partialFixture'
 import { Suspense } from 'react'
 import type { ReactNode } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import type { KclManager } from '@src/lang/KclManager'
+import { createEmptyAst } from '@src/editor/plugins/ast'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { selectionMatchesReference } from '@src/lib/selections'
 import type { EnginePrimitiveSelection } from '@src/machines/modelingSharedTypes'
 
@@ -11,9 +13,11 @@ const mocks = vi.hoisted(() => ({
   selectionMatchesReference: vi.fn<typeof selectionMatchesReference>(),
   kclManager: {
     artifactGraph: new Map(),
-    engineCommandManager: {},
-    wasmInstancePromise: Promise.resolve({}),
-  } as unknown as KclManager,
+    get ast() {
+      return createEmptyAst()
+    },
+    engineCommandManager: { sendSceneCommand: vi.fn() },
+  },
 }))
 
 vi.mock('@src/components/CustomIcon', () => ({
@@ -35,6 +39,8 @@ vi.mock('@src/lib/selections', () => ({
 }))
 
 import { DialogSelectionList } from '@src/components/ModelingDialog/DialogSelectionList'
+
+const wasmInstancePromise = Promise.resolve(partialFixture<ModuleType>({}))
 
 const first: EnginePrimitiveSelection = {
   type: 'enginePrimitive',
@@ -60,13 +66,13 @@ describe('DialogSelectionList', () => {
         <Suspense>
           <DialogSelectionList
             kclManager={mocks.kclManager}
-            wasmPromise={mocks.kclManager.wasmInstancePromise}
+            wasmPromise={wasmInstancePromise}
             selectionRanges={{ graphSelections: [], otherSelections: [first] }}
             onChange={onChange}
           />
         </Suspense>
       )
-      await mocks.kclManager.wasmInstancePromise
+      await wasmInstancePromise
     })
 
     expect(screen.getByRole('alert')).toHaveTextContent(error.message)
@@ -103,7 +109,7 @@ describe('DialogSelectionList', () => {
         <Suspense>
           <DialogSelectionList
             kclManager={mocks.kclManager}
-            wasmPromise={mocks.kclManager.wasmInstancePromise}
+            wasmPromise={wasmInstancePromise}
             selectionRanges={{
               graphSelections: [],
               otherSelections: [first, second],
@@ -112,7 +118,7 @@ describe('DialogSelectionList', () => {
           />
         </Suspense>
       )
-      await mocks.kclManager.wasmInstancePromise
+      await wasmInstancePromise
     })
 
     const edges = screen.getAllByText('Edge')

@@ -42,7 +42,8 @@ function Harness() {
       {!resetting && !state.matches('Closed') && (
         <ModelingDialog
           containerRef={containerRef}
-          kclManager={world.kclManager}
+          model={world.kclManager}
+          cameraControls={world.kclManager.sceneInfra.camControls}
           commands={{
             actor,
             send: (event) => actor.send(event),

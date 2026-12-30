@@ -1,3 +1,4 @@
+import { partialFixture } from '@src/test-setup/partialFixture'
 import { signal } from '@preact/signals-core'
 import { createEditorDocument } from '@src/lib/editors/document'
 import type { Editor } from '@src/lib/editors/registry/contract'
@@ -6,7 +7,7 @@ import { createProjectHistory } from '@src/lib/projectSession/next/history'
 import { openingEdits } from '@src/lib/zookeeper/openingEdits'
 import type { ZookeeperManagerActor } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { posix } from '@chainner/node-path'
-import type { KclManager } from '@src/lang/KclManager'
+import type { ZookeeperFileEditEditor } from '@src/lib/zookeeper/editorCapabilities'
 import type { Project } from '@src/lib/project'
 import {
   ZookeeperFileRequestProcessor,
@@ -60,7 +61,7 @@ function setupProcessor(
     }),
     hasUnsavedLocalChanges: vi.fn(() => false),
     clearModelSelection: vi.fn(),
-    refreshAfterEdit: vi.fn(() => 'scheduled'),
+    refreshAfterEdit: vi.fn(() => 'scheduled' as const),
     holds: 0,
     deferFileReload() {
       this.holds++
@@ -93,7 +94,9 @@ function setupProcessor(
     isEditorCurrent: () => state.editorCurrent,
     isBackground: () => state.background,
     isSessionCurrent: () => state.sessionCurrent,
-    kclManager: withModel ? (editor as unknown as KclManager) : undefined,
+    kclManager: withModel
+      ? partialFixture<ZookeeperFileEditEditor>(editor)
+      : undefined,
     history: withModel
       ? (history as unknown as ZookeeperEditPatchHistory)
       : documentHistory,

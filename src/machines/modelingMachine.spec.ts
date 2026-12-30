@@ -1,7 +1,18 @@
+import { Group } from 'three'
+import { partialFixture } from '@src/test-setup/partialFixture'
+import { createTestModelingContext } from '@src/lib/kcl/machine/testContext'
+import type { ModelingServices } from '@src/lib/kcl/modeling/sessionController'
+import { createModelingSession } from '@src/lib/kcl/modeling/sessionController'
+import {
+  positionLocalSketchSolveCamera,
+  beginSketch,
+} from '@src/lib/kcl/modeling/sketchLifecycle'
+import * as downloads from '@src/lib/exportSave'
+import * as prints from '@src/lib/exportMake'
 import { exportModel, makeModel } from '@src/lib/kcl/modeling/outputCommands'
 import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
-import type { KclManager } from '@src/lang/KclManager'
+import type { EngineTestWorld } from '@src/test-setup/engineTestWorld'
 import { getWallCodeRef } from '@src/lang/std/artifactGraph'
 /** Engine-using integration tests of modelingMachine.
  * For engineless unit tests, see modelingMachine.test.ts */
@@ -10,6 +21,7 @@ import {
   type ArtifactGraph,
   assertParse,
   emptyExecState,
+  emptyOperationsByModule,
   type ExecState,
 } from '@src/lang/wasm'
 import * as workflows from '@src/lang/modelingWorkflows'
@@ -24,14 +36,8 @@ import { StepSchema } from '@src/lib/stepSchema'
 import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { CommandBarActorType } from '@src/machines/commandBarMachine'
-import { modelingMachine } from '@src/machines/modelingMachine'
-import { positionLocalSketchSolveCamera } from '@src/lib/kcl/modeling/sketchLifecycle'
-import {
-  dummyInitSketchGraphDelta,
-  generateModelingMachineDefaultContext,
-  modelingMachineInitialInternalContext,
-} from '@src/machines/modelingSharedContext'
 import type {
+  Selections,
   DefaultPlane,
   ExtrudeFacePlane,
   OffsetPlane,
@@ -44,12 +50,45 @@ import {
 import toast from 'react-hot-toast'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { vi } from 'vitest'
-import { createActor, fromPromise, toPromise, waitFor } from 'xstate'
+import { createActor, fromPromise, toPromise } from 'xstate'
 
 const GLOBAL_TIMEOUT_FOR_MODELING_MACHINE = 5000
 
+const dummyInitSketchGraphDelta: SceneGraphDelta = Object.freeze({
+  new_graph: {
+    project: 0,
+    file: 0,
+    version: 0,
+    objects: [],
+    settings: {
+      highlight_edges: false,
+      enable_ssao: false,
+      show_grid: false,
+      replay: null,
+      project_directory: null,
+      current_file: null,
+      fixed_size_grid: true,
+      geometry_only: false,
+    },
+    sketch_mode: null,
+  },
+  new_objects: [],
+  invalidates_ids: false,
+  exec_outcome: {
+    issues: [],
+    variables: {},
+    operations: emptyOperationsByModule(),
+    artifactGraph: { map: {}, itemCount: 0 },
+    namedViews: null,
+    filenames: {},
+    defaultPlanes: null,
+    refactorMetadata: [],
+    engineSceneGeneration: 0,
+  },
+})
+
 let instanceInThisFile: ModuleType = null!
-let kclManagerInThisFile: KclManager = null!
+let kclManagerInThisFile: EngineTestWorld['kclManager'] = null!
 let engineCommandManagerInThisFile: ConnectionManager = null!
 let rustContextInThisFile: RustContext = null!
 let commandBarActorInThisFile: CommandBarActorType = null!
@@ -129,10 +168,7 @@ body = profile |> sweep(path = path)
       })
       if (!wall) throw new Error(`Missing ${face} sweep face`)
 
-      const implementation =
-        modelingMachine.implementations.actors['animate-to-sketch-solve']
-      const logic =
-        'src' in implementation ? implementation.src : implementation
+      const logic = fromPromise(beginSketch)
       const actor = createActor(logic, {
         input: {
           artifactOrPlaneId: wall.id,
@@ -179,13 +215,11 @@ describe('sketch entry on default planes', () => {
     const kclManager = kclManagerInThisFile
     const rustContext = rustContextInThisFile
     const code = '@settings(kclVersion = 3.0)\nfault = missingName'
-    kclManager.updateCodeEditor(code, { shouldWriteToDisk: false })
+    kclManager.source.updateCodeEditor(code, { shouldWriteToDisk: false })
     await kclManager.executeCode(code)
     expect(kclManager.errors[0]?.kind).toBe('undefined_value')
 
-    const implementation =
-      modelingMachine.implementations.actors['animate-to-sketch-solve']
-    const logic = 'src' in implementation ? implementation.src : implementation
+    const logic = fromPromise(beginSketch)
     const actor = createActor(logic, {
       input: {
         artifactOrPlaneId: rustContext.defaultPlanes?.xy,
@@ -220,6 +254,81 @@ describe('sketch entry on default planes', () => {
 })
 
 describe('model export requests', () => {
+  it('discards a completed STEP export if the originating view changed during export', async () => {
+    const { kclManager, instance, rustContext } = worldWithoutEngine
+    const files =
+      Promise.withResolvers<Awaited<ReturnType<RustContext['export']>>>()
+    const request = vi
+      .spyOn(rustContext, 'export')
+      .mockReturnValue(files.promise)
+    const save = vi.spyOn(downloads, 'exportSave').mockResolvedValue(undefined)
+    const ast = vi
+      .spyOn(kclManager, 'ast', 'get')
+      .mockReturnValue(
+        assertParse('@settings(kclVersion = 3.0)\nwidth = 2', instance)
+      )
+    const clean = vi.spyOn(kclManager, 'hasErrors').mockReturnValue(false)
+    let current = true
+    try {
+      const pending = exportModel({
+        input: {
+          data: { type: 'step' },
+          kclManager,
+          rustContext,
+          fileName: 'model.step',
+        },
+        signal: new AbortController().signal,
+        current: () => current,
+      })
+      expect(request).toHaveBeenCalledOnce()
+      current = false
+      files.resolve([{ name: 'model.step', contents: new Uint8Array() }])
+      await pending
+      expect(save).not.toHaveBeenCalled()
+    } finally {
+      request.mockRestore()
+      save.mockRestore()
+      ast.mockRestore()
+      clean.mockRestore()
+    }
+  })
+
+  it('discards the STL when the session cancels Make during export', async () => {
+    const { machineManager, rustContext } = worldWithoutEngine
+    const previous = machineManager.currentMachine
+    const owner = new AbortController()
+    const print = vi.spyOn(prints, 'exportMake').mockResolvedValue(null)
+    const request = vi
+      .spyOn(rustContext, 'export')
+      .mockImplementation(async () => {
+        owner.abort()
+        return [{ name: 'model.stl', contents: new Uint8Array() }]
+      })
+    try {
+      await makeModel({
+        signal: owner.signal,
+        current: () => true,
+        input: {
+          machineManager,
+          rustContext,
+          machine: {
+            id: 'printer',
+            hardware_configuration: { type: 'none' },
+            machine_type: 'fused_deposition',
+            make_model: {},
+            state: { state: 'idle' },
+          },
+        },
+      })
+      expect(request).toHaveBeenCalledOnce()
+      expect(print).not.toHaveBeenCalled()
+    } finally {
+      request.mockRestore()
+      print.mockRestore()
+      machineManager.currentMachine = previous
+    }
+  })
+
   it('selects the printer and requests a binary STL in millimeters for Make', async () => {
     const { machineManager, rustContext } = worldWithoutEngine
     const previous = machineManager.currentMachine
@@ -238,7 +347,11 @@ describe('model export requests', () => {
         return undefined
       })
     try {
-      await makeModel({ input: { machine, machineManager, rustContext } })
+      await makeModel({
+        current: () => true,
+        signal: new AbortController().signal,
+        input: { machine, machineManager, rustContext },
+      })
       expect(request).toHaveBeenCalledOnce()
       expect(request.mock.calls[0]?.[0]).toMatchObject({
         type: 'stl',
@@ -272,7 +385,7 @@ describe('model export requests', () => {
       .spyOn(world.kclManager, 'execState', 'get')
       .mockReturnValue(execState)
     const previousGraph = world.kclManager.artifactGraph
-    world.kclManager.artifactGraph = execState.artifactGraph
+    world.kclManager.execState.artifactGraph = execState.artifactGraph
     const exportRequest = vi
       .spyOn(world.rustContext, 'export')
       .mockResolvedValue(undefined)
@@ -281,6 +394,7 @@ describe('model export requests', () => {
       .mockReturnValue('schema-export-test')
     try {
       await exportModel({
+        current: () => true,
         input: {
           data,
           kclManager: world.kclManager,
@@ -294,7 +408,7 @@ describe('model export requests', () => {
     } finally {
       loading.mockRestore()
       exportRequest.mockRestore()
-      world.kclManager.artifactGraph = previousGraph
+      world.kclManager.execState.artifactGraph = previousGraph
       execution.mockRestore()
       ast.mockRestore()
       hasErrors.mockRestore()
@@ -446,10 +560,10 @@ describe('modelingMachine.test.ts', () => {
     return condition()
   }
 
-  describe('modelingMachine - XState', () => {
+  describe('modeling controller', () => {
     describe('when initialized', () => {
       it('should start in the idle state', async () => {
-        const contextCopied = generateModelingMachineDefaultContext({
+        const contextCopied = createTestModelingContext({
           kclManager: kclManagerInThisFile,
           rustContext: rustContextInThisFile,
           wasmInstance: instanceInThisFile,
@@ -458,15 +572,12 @@ describe('modelingMachine.test.ts', () => {
           machineManager: machineManagerInThisFile,
         })
         contextCopied.engineCommandManager = engineCommandManagerInThisFile
-        contextCopied.commandBarActor = commandBarActorInThisFile
 
-        const actor = createActor(modelingMachine, {
-          input: contextCopied,
-        }).start()
-        const state = actor.getSnapshot().value
+        const actor = createModelingSession(contextCopied).start()
+        const state = actor.phase.peek()
 
         // The machine should start in the idle state
-        expect(state).toEqual({ idle: 'hidePlanes' })
+        expect(state).toBe('idle')
       })
     })
     describe('command selection synchronization', () => {
@@ -475,7 +586,7 @@ describe('modelingMachine.test.ts', () => {
           'drops only consumed edges after a new cut (%s)',
           async (scenario) => {
             const world = worldWithoutEngine
-            const input = generateModelingMachineDefaultContext({
+            const input = createTestModelingContext({
               ...world,
               wasmInstance: world.instance,
             })
@@ -486,7 +597,7 @@ describe('modelingMachine.test.ts', () => {
               entityId: 'used-edge',
             } as const
             const otherPrimitive = { ...primitive, entityId: 'unused-edge' }
-            const selection: typeof input.selectionRanges = {
+            const selection: Selections = {
               graphSelections: [
                 { entityRef: { type: 'edge', side_faces: ['wall', 'cap'] } },
               ],
@@ -496,9 +607,9 @@ describe('modelingMachine.test.ts', () => {
               type: 'edge' as const,
               side_faces: ['opposite', 'cap'],
             }
-            input.selectionRanges = structuredClone(selection)
-            input.selectionRanges.graphSelections.push({ entityRef: other })
-            input.selectionRanges.otherSelections.push(otherPrimitive)
+            const before = structuredClone(selection)
+            before.graphSelections.push({ entityRef: other })
+            before.otherSelections.push(otherPrimitive)
             const size = await stringToKclExpression('2', world.rustContext)
             if (!('valueAst' in size)) throw new Error('Expected a dimension')
             const run = vi
@@ -511,10 +622,14 @@ describe('modelingMachine.test.ts', () => {
             const apply = vi
               .spyOn(workflows, 'updateModelingState')
               .mockResolvedValue()
-            const actor = createActor(modelingMachine, { input }).start()
+            const actor = createModelingSession(input).start()
+            actor.select({
+              selectionType: 'mirrorCodeMirrorSelections',
+              selection: before,
+            })
             try {
               const nodeToEdit = scenario === 'edited' ? [] : undefined
-              actor.send(
+              const completion = actor.runCommand(
                 command === 'Fillet'
                   ? {
                       type: command,
@@ -525,34 +640,31 @@ describe('modelingMachine.test.ts', () => {
                       data: { selection, length: size, nodeToEdit },
                     }
               )
-              expect(actor.getSnapshot().matches('idle')).toBe(false)
+              expect(actor.idle.peek()).toBe(false)
               const fresh = structuredClone(selection)
               if (scenario === 'reselected') {
-                actor.send({
-                  type: 'Set selection',
-                  data: {
-                    selectionType: 'mirrorCodeMirrorSelections',
-                    selection: fresh,
-                  },
+                actor.select({
+                  selectionType: 'mirrorCodeMirrorSelections',
+                  selection: fresh,
                 })
               }
-              const done = await waitFor(actor, (state) =>
-                state.matches('idle')
-              )
+              await completion
+              expect(actor.idle.peek()).toBe(true)
+              await actor.settle()
               expect(run).toHaveBeenCalledOnce()
               expect(apply).toHaveBeenCalledTimes(
                 scenario === 'rejected' ? 0 : 1
               )
               if (scenario === 'submitted') {
-                expect(done.context.selectionRanges.graphSelections).toEqual([
+                expect(actor.selection.peek().graphSelections).toEqual([
                   { entityRef: other },
                 ])
-                expect(done.context.selectionRanges.otherSelections).toEqual([
+                expect(actor.selection.peek().otherSelections).toEqual([
                   otherPrimitive,
                 ])
               } else {
-                expect(done.context.selectionRanges).toBe(
-                  scenario === 'reselected' ? fresh : input.selectionRanges
+                expect(actor.selection.peek()).toBe(
+                  scenario === 'reselected' ? fresh : before
                 )
               }
             } finally {
@@ -573,7 +685,6 @@ describe('modelingMachine.test.ts', () => {
         const revealCodeSelection = vi.fn()
         const sendSceneCommand = vi.fn().mockResolvedValue(undefined)
         const context = {
-          ...modelingMachineInitialInternalContext,
           selectionRanges: {
             graphSelections: [
               {
@@ -583,12 +694,13 @@ describe('modelingMachine.test.ts', () => {
             ],
             otherSelections: [],
           },
-          kclManager: {
+          selectionEditor: {
             artifactGraph: new Map(),
-            ast: { body: [] },
             code,
-            editorView: { dispatch },
-            revealCodeSelection,
+            source: { dispatch, revealCodeSelection },
+            isShiftDown: false,
+          },
+          fields: {
             hidePlanes: vi.fn().mockResolvedValue(undefined),
             isShiftDown: false,
             sceneEntitiesManager: { activeSegments: {} },
@@ -612,17 +724,17 @@ describe('modelingMachine.test.ts', () => {
           commandBarActor: {},
           machineManager: {},
         } as any
-        const actor = createActor(modelingMachine, { input: context }).start()
-
-        actor.send({
-          type: 'Set selection',
-          data: {
-            selectionType: 'defaultPlaneSelection',
-            selection: { name: 'XY', id: 'xy-plane-id' },
-          },
+        const actor = createModelingSession(context).start()
+        actor.select({
+          selectionType: 'mirrorCodeMirrorSelections',
+          selection: context.selectionRanges,
+        })
+        actor.select({
+          selectionType: 'defaultPlaneSelection',
+          selection: { name: 'XY', id: 'xy-plane-id' },
         })
 
-        expect(actor.getSnapshot().context.selectionRanges).toEqual({
+        expect(actor.selection.peek()).toEqual({
           graphSelections: [],
           otherSelections: [{ name: 'XY', id: 'xy-plane-id' }],
         })
@@ -641,21 +753,18 @@ describe('modelingMachine.test.ts', () => {
         expect(revealCodeSelection).not.toHaveBeenCalled()
         sendSceneCommand.mockClear()
 
-        actor.send({
-          type: 'Set selection',
-          data: {
-            selectionType: 'singleCodeCursor',
-            selection: {
-              entityRef: { type: 'solid3d', solid3d_id: 'body-id' },
-              codeRef: {
-                range: [0, body.length, 0],
-                pathToNode: [],
-              },
+        actor.select({
+          selectionType: 'singleCodeCursor',
+          selection: {
+            entityRef: { type: 'solid3d', solid3d_id: 'body-id' },
+            codeRef: {
+              range: [0, body.length, 0],
+              pathToNode: [],
             },
           },
         })
 
-        expect(actor.getSnapshot().context.selectionRanges).toEqual({
+        expect(actor.selection.peek()).toEqual({
           graphSelections: [
             {
               entityRef: { type: 'solid3d', solid3d_id: 'body-id' },
@@ -687,10 +796,7 @@ describe('modelingMachine.test.ts', () => {
           expect.objectContaining({ scrollIntoView: true })
         )
 
-        actor.send({
-          type: 'Set selection',
-          data: { selectionType: 'singleCodeCursor', selection: {} },
-        })
+        actor.select({ selectionType: 'singleCodeCursor', selection: {} })
         expect(dispatch).toHaveBeenLastCalledWith(
           expect.objectContaining({ scrollIntoView: false })
         )
@@ -717,15 +823,13 @@ sketch001 = sketch(on = YZ) {
           machineManager,
         } = await buildTheWorldAndNoEngineConnection()
 
-        kclManager.updateCodeEditor(invalidCode)
-        const parseResult = await kclManager.safeParse(invalidCode)
+        kclManager.source.updateCodeEditor(invalidCode)
 
-        expect(parseResult).toBeNull()
         expect(kclManager.hasParseErrors()).toBe(true)
 
         const newSketchSpy = vi.spyOn(rustContext, 'newSketch')
 
-        const context = generateModelingMachineDefaultContext({
+        const context = createTestModelingContext({
           kclManager,
           rustContext,
           wasmInstance: instance,
@@ -736,24 +840,17 @@ sketch001 = sketch(on = YZ) {
         context.store.defaultUnit = { current: 'mm' } as any
         context.projectRef = { current: {} as any }
 
-        const actor = createActor(modelingMachine, {
-          input: context as any,
-        }).start()
+        const actor = createModelingSession(context).start()
 
-        actor.send({ type: 'Enter sketch' })
-        actor.send({
-          type: 'Select sketch solve plane',
-          data: 'test-plane-id',
-        })
+        actor.enterSketch()
+        actor.choosePlane('test-plane-id')
 
         await waitForCondition(() => toastErrorSpy.mock.calls.length > 0)
-        await waitForCondition(
-          () => actor.getSnapshot().value === 'Sketch no face'
-        )
+        await waitForCondition(() => actor.pickingPlane.peek())
 
         expect(newSketchSpy).not.toHaveBeenCalled()
         expect(kclManager.code).toBe(invalidCode)
-        expect(actor.getSnapshot().value).toBe('Sketch no face')
+        expect(actor.phase.peek()).toBe('pickingPlane')
         expect(toastErrorSpy).toHaveBeenCalledWith(
           'Unable to enter sketch while KCL has parse errors.'
         )
@@ -804,7 +901,6 @@ sketch001 = sketch(on = YZ) {
         artifactGraph.set(segment.id, segment)
 
         const context = {
-          ...modelingMachineInitialInternalContext,
           selectionRanges: {
             graphSelections: [
               {
@@ -817,7 +913,9 @@ sketch001 = sketch(on = YZ) {
             ],
             otherSelections: [],
           },
-          kclManager: {
+          geometry: { artifactGraph },
+          results: { artifactGraph },
+          fields: {
             artifactGraph,
             hidePlanes: vi.fn().mockResolvedValue(undefined),
             showPlanes: vi.fn().mockResolvedValue(undefined),
@@ -842,27 +940,24 @@ sketch001 = sketch(on = YZ) {
 
         let receivedInput: any
         let actorStarted = false
-        const machine = modelingMachine.provide({
-          actors: {
-            'animate-to-existing-sketch-solve': fromPromise(
-              async ({ input }) => {
-                receivedInput = input
-                actorStarted = true
-                return await new Promise<any>(() => {})
-              }
-            ),
+        const machine: Partial<ModelingServices> = {
+          editSketch: async ({ input }) => {
+            receivedInput = input
+            actorStarted = true
+            return await new Promise<any>(() => {})
           },
+        }
+
+        const actor = createModelingSession(context, machine).start()
+        actor.select({
+          selectionType: 'mirrorCodeMirrorSelections',
+          selection: context.selectionRanges,
         })
-
-        const actor = createActor(machine, { input: context }).start()
-
-        actor.send({ type: 'Enter sketch' })
+        actor.enterSketch()
 
         await waitForCondition(() => actorStarted)
 
-        expect(actor.getSnapshot().value).toBe(
-          'animating to existing sketch solve'
-        )
+        expect(actor.phase.peek()).toBe('animating to existing sketch solve')
         expect(receivedInput).toEqual(
           expect.objectContaining({
             artifactId: sketchBlock.id,
@@ -876,15 +971,16 @@ sketch001 = sketch(on = YZ) {
         artifactGraph = new Map(),
       }: {
         artifactGraph?: Map<unknown, unknown>
-      } = {}) => ({
-        ...modelingMachineInitialInternalContext,
-        kclManager: {
+      } = {}) => {
+        const fields = {
           artifactGraph,
           hasErrors: vi.fn(() => false),
           hidePlanes: vi.fn().mockResolvedValue(undefined),
           setCopilotEnabled: vi.fn(),
-          setSelectionFilter: vi.fn(),
-          setSelectionFilterToDefault: vi.fn(),
+          selectionFilter: { value: [] },
+          engineCommandManager: {
+            sendSceneCommand: vi.fn().mockResolvedValue(undefined),
+          },
           showPlanes: vi.fn().mockResolvedValue(undefined),
           sceneInfra: {
             animate: vi.fn(),
@@ -898,41 +994,91 @@ sketch001 = sketch(on = YZ) {
               syncDirection: 'engineToClient',
             },
           },
-        },
-        rustContext: {},
-        engineCommandManager: {},
-        wasmInstance: {},
-        commandBarActor: {},
-        machineManager: {},
+        }
+        return {
+          geometry: fields,
+          sketchModel: fields,
+          selectionEditor: fields,
+          results: fields,
+          fields,
+          rustContext: {},
+          engineCommandManager: {},
+          wasmInstance: {},
+          commandBarActor: {},
+          machineManager: {},
+        }
+      }
+
+      it('ignores an earlier sketch result after cancellation and a new plane request', async () => {
+        const first =
+          Promise.withResolvers<Awaited<ReturnType<typeof beginSketch>>>()
+        const second =
+          Promise.withResolvers<Awaited<ReturnType<typeof beginSketch>>>()
+        const requests: AbortSignal[] = []
+        const openSketch = vi.fn()
+        const logic: Partial<ModelingServices> = {
+          openSketch,
+          beginSketch: ({ signal }) => {
+            requests.push(signal)
+            return requests.length === 1 ? first.promise : second.promise
+          },
+        }
+        const actor = createModelingSession(
+          partialFixture<Parameters<typeof createModelingSession>[0]>(
+            createSketchPlaneSelectionContext()
+          ),
+          logic
+        ).start()
+        function enter() {
+          actor.enterSketch({ forceNewSketch: true })
+          actor.choosePlane('plane')
+        }
+        try {
+          enter()
+          actor.cancel()
+          enter()
+          expect(requests[0].aborted).toBe(true)
+          first.resolve({
+            plane: {
+              type: 'defaultPlane',
+              plane: 'XY',
+              planeId: 'plane',
+              zAxis: [0, 0, 1],
+              yAxis: [0, 1, 0],
+            },
+            sketchSolveId: 1,
+            initialSceneGraphDelta: dummyInitSketchGraphDelta,
+          })
+          await new Promise((resolve) => setTimeout(resolve, 0))
+          expect(openSketch).not.toHaveBeenCalled()
+          expect(actor.phase.peek() === 'animating to sketch solve mode').toBe(
+            true
+          )
+        } finally {
+          actor.stop()
+        }
+        expect(requests[1].aborted).toBe(true)
       })
 
       it('shows default planes again when canceling sketch plane selection on a blank scene', async () => {
         const context = createSketchPlaneSelectionContext()
 
-        const actor = createActor(modelingMachine, {
-          input: context as any,
-        }).start()
+        const actor = createModelingSession(
+          partialFixture<Parameters<typeof createModelingSession>[0]>(context)
+        ).start()
 
-        actor.send({
-          type: 'Enter sketch',
-          data: { forceNewSketch: true },
-        })
+        actor.enterSketch({ forceNewSketch: true })
 
-        await waitForCondition(
-          () => actor.getSnapshot().value === 'Sketch no face'
-        )
+        await waitForCondition(() => actor.pickingPlane.peek())
 
-        actor.send({ type: 'Cancel' })
+        actor.cancel()
 
         await waitForCondition(() => {
-          return (
-            JSON.stringify(actor.getSnapshot().value) ===
-            JSON.stringify({ idle: 'showPlanes' })
-          )
+          return actor.phase.peek() === 'showingPlanes'
         })
 
-        expect(context.kclManager.hidePlanes).toHaveBeenCalled()
-        expect(context.kclManager.showPlanes).toHaveBeenCalledTimes(2)
+        expect(context.fields.hidePlanes).toHaveBeenCalled()
+        expect(context.fields.showPlanes).toHaveBeenCalledTimes(2)
 
         actor.stop()
       })
@@ -944,30 +1090,22 @@ sketch001 = sketch(on = YZ) {
           }),
         }
 
-        const actor = createActor(modelingMachine, {
-          input: context as any,
-        }).start()
+        const actor = createModelingSession(
+          partialFixture<Parameters<typeof createModelingSession>[0]>(context)
+        ).start()
 
-        actor.send({
-          type: 'Enter sketch',
-          data: { forceNewSketch: true },
-        })
+        actor.enterSketch({ forceNewSketch: true })
 
-        await waitForCondition(
-          () => actor.getSnapshot().value === 'Sketch no face'
-        )
+        await waitForCondition(() => actor.pickingPlane.peek())
 
-        actor.send({ type: 'Cancel' })
+        actor.cancel()
 
         await waitForCondition(() => {
-          return (
-            JSON.stringify(actor.getSnapshot().value) ===
-            JSON.stringify({ idle: 'hidePlanes' })
-          )
+          return actor.phase.peek() === 'idle'
         })
 
-        expect(context.kclManager.hidePlanes).toHaveBeenCalled()
-        expect(context.kclManager.showPlanes).toHaveBeenCalledTimes(1)
+        expect(context.fields.hidePlanes).toHaveBeenCalled()
+        expect(context.fields.showPlanes).toHaveBeenCalledTimes(1)
 
         actor.stop()
       })
@@ -991,7 +1129,7 @@ sketch001 = sketch(on = YZ) {
         } = await buildTheWorldAndNoEngineConnection()
         kclManager.sceneInfra.renderer.clear = vi.fn()
         toastErrorSpy.mockClear()
-        const context = generateModelingMachineDefaultContext({
+        const context = createTestModelingContext({
           kclManager,
           rustContext,
           wasmInstance: instance,
@@ -999,7 +1137,8 @@ sketch001 = sketch(on = YZ) {
           commandBarActor,
           machineManager,
         })
-        const settings = kclManager.systemDeps.settings.getSnapshot().context
+        const settings =
+          kclManager.rustContext.settingsActor.getSnapshot().context
         settings.modeling.cameraProjection.user = projection
         context.store.defaultUnit = settings.modeling.defaultUnit
         context.store.cameraProjection = settings.modeling.cameraProjection
@@ -1011,33 +1150,24 @@ sketch001 = sketch(on = YZ) {
           zAxis: [0, 0, 1],
           yAxis: [0, 1, 0],
         }
-        const machine = modelingMachine.provide({
-          actors: {
-            'animate-to-sketch-solve': fromPromise(
-              async (): Promise<{
-                plane: DefaultPlane | ExtrudeFacePlane | OffsetPlane
-                sketchSolveId: number
-                initialSceneGraphDelta: SceneGraphDelta
-              }> => ({
-                plane,
-                sketchSolveId: 1,
-                initialSceneGraphDelta: dummyInitSketchGraphDelta,
-              })
-            ),
-          },
-        })
+        const machine: Partial<ModelingServices> = {
+          beginSketch: async (): Promise<{
+            plane: DefaultPlane | ExtrudeFacePlane | OffsetPlane
+            sketchSolveId: number
+            initialSceneGraphDelta: SceneGraphDelta
+          }> => ({
+            plane,
+            sketchSolveId: 1,
+            initialSceneGraphDelta: dummyInitSketchGraphDelta,
+          }),
+        }
         let current = true
         context.isSceneCurrent = () => current
-        const actor = createActor(machine, { input: context }).start()
+        const actor = createModelingSession(context, machine).start()
         try {
-          actor.send({ type: 'Enter sketch' })
-          actor.send({
-            type: 'Select sketch solve plane',
-            data: 'test-plane-id',
-          })
-          await waitFor(actor, (snapshot) =>
-            snapshot.matches({ sketchSolveMode: 'active' })
-          )
+          actor.enterSketch()
+          actor.choosePlane('test-plane-id')
+          await actor.until((phase) => phase === 'sketching')
           current = !retired
           const controls = kclManager.sceneInfra.camControls
           const restore = vi.spyOn(
@@ -1048,18 +1178,17 @@ sketch001 = sketch(on = YZ) {
           )
           const execute = vi.spyOn(kclManager, 'executeCode')
           toastErrorSpy.mockClear()
-          actor.send({ type: 'Exit sketch' })
-          await waitFor(
-            actor,
-            (snapshot) =>
-              snapshot.matches('idle') ||
+          void actor.exitSketch()
+          await actor.until(
+            () =>
+              actor.idle.peek() ||
               toastErrorSpy.mock.calls.some(
                 ([message]) =>
                   message ===
                   'Camera command sketch_mode_disable was not acknowledged'
               )
           )
-          expect(actor.getSnapshot().matches('idle')).toBe(true)
+          expect(actor.idle.peek()).toBe(true)
           expect(kclManager.sceneInfra.camControls.enableRotate).toBe(true)
           expect(kclManager.sceneInfra.camControls.enablePan).toBe(true)
           expect(kclManager.sceneInfra.camControls.syncDirection).toBe(
@@ -1073,7 +1202,7 @@ sketch001 = sketch(on = YZ) {
               'Camera command sketch_mode_disable was not acknowledged'
             )
           }
-          expect(actor.getSnapshot().context.sketchDetails).toBeNull()
+          expect(actor.sketch.peek()).toBeUndefined()
         } finally {
           actor.stop()
           kclManager.close()
@@ -1091,7 +1220,7 @@ sketch001 = sketch(on = YZ) {
         machineManager,
       } = await buildTheWorldAndNoEngineConnection()
 
-      const context = generateModelingMachineDefaultContext({
+      const context = createTestModelingContext({
         kclManager,
         rustContext,
         wasmInstance: instance,
@@ -1102,38 +1231,27 @@ sketch001 = sketch(on = YZ) {
       context.store.defaultUnit = { current: 'mm' } as any
       context.projectRef = { current: {} as any }
 
-      const machine = modelingMachine.provide({
-        actors: {
-          'animate-to-sketch-solve': fromPromise(async () => ({
-            plane: {
-              type: 'defaultPlane',
-              plane: 'XY',
-              planeId: 'test-plane-id',
-              zAxis: [0, 0, 1],
-              yAxis: [0, 1, 0],
-              origin: [0, 0, 0],
-            } as any,
-            sketchSolveId: 1,
-            initialSceneGraphDelta: dummyInitSketchGraphDelta,
-          })),
-        },
-      })
+      const machine: Partial<ModelingServices> = {
+        beginSketch: async () => ({
+          plane: {
+            type: 'defaultPlane',
+            plane: 'XY',
+            planeId: 'test-plane-id',
+            zAxis: [0, 0, 1],
+            yAxis: [0, 1, 0],
+          },
+          sketchSolveId: 1,
+          initialSceneGraphDelta: dummyInitSketchGraphDelta,
+        }),
+      }
 
-      const actor = createActor(machine, { input: context }).start()
+      const actor = createModelingSession(context, machine).start()
 
-      actor.send({ type: 'Enter sketch' })
-      actor.send({
-        type: 'Select sketch solve plane',
-        data: 'test-plane-id',
-      })
+      actor.enterSketch()
+      actor.choosePlane('test-plane-id')
 
       await waitForCondition(() => {
-        return (
-          JSON.stringify(actor.getSnapshot().value) ===
-          JSON.stringify({
-            sketchSolveMode: 'active',
-          })
-        )
+        return actor.phase.peek() === 'sketching'
       })
 
       expect(kclManager.sceneInfra.camControls.enableRotate).toBe(false)
@@ -1147,7 +1265,7 @@ sketch001 = sketch(on = YZ) {
 describe('positionLocalSketchSolveCamera', () => {
   it('orients the sketch before aiming the camera at it', async () => {
     const order: string[] = []
-    const sketchSolveGroup = {}
+    const sketchSolveGroup = new Group()
     const plane: DefaultPlane = {
       type: 'defaultPlane',
       plane: 'XZ',
@@ -1160,6 +1278,7 @@ describe('positionLocalSketchSolveCamera', () => {
     })
     const transitionToSketch = vi.fn(async () => {
       order.push('aim camera')
+      return undefined
     })
     const signal = new AbortController().signal
 
@@ -1170,7 +1289,7 @@ describe('positionLocalSketchSolveCamera', () => {
           initSketchSolveEntityOrientation,
         },
         sceneInfra: { camControls: { transitionToSketch } },
-      } as unknown as KclManager,
+      },
       plane,
       signal
     )

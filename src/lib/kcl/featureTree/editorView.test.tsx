@@ -1,7 +1,5 @@
 import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import { act, render, screen, within } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import {
   createFeatureTreeArea,
@@ -9,10 +7,12 @@ import {
 } from '@src/lib/kcl/featureTree/editorView'
 import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
+import { act, render, screen, within } from '@testing-library/react'
+import { expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/kcl/featureTree/FeatureTreeMenu', () => ({
-  FeatureTreeMenu: ({ activate }: { activate?: () => void }) => (
-    <button onClick={activate}>Feature Tree menu</button>
+  FeatureTreeMenu: ({ choose }: { choose: (name: string) => void }) => (
+    <button onClick={() => choose('Import')}>Feature Tree menu</button>
   ),
 }))
 vi.mock('@src/lib/kcl/featureTree/FeatureTreeRows', () => ({
@@ -34,8 +34,11 @@ it('keeps same-document Feature Tree tabs attached to their own Modeling executi
   const rightTarget = signal(duplicate)
   const openModeling = vi.fn()
   const modelingOpen = signal(true)
-  const mode = createFeatureTreeArea(openModeling, modelingOpen, (view) =>
-    view === right ? rightTarget.value : view
+  const mode = createFeatureTreeArea(
+    openModeling,
+    modelingOpen,
+    (view) => (view === right ? rightTarget.value : view),
+    vi.fn()
   )
   const bind = (view: EditorAreaGroup) => {
     const Bound = mode.view.bind({

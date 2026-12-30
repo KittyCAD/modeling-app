@@ -71,6 +71,30 @@ describe('browserSaveFile', () => {
     removeShowSaveFilePicker()
   })
 
+  it('aborts buffered output when the model changes before close', async () => {
+    let current = true
+    const abort = vi.fn()
+    const close = vi.fn()
+    setShowSaveFilePicker(async () => ({
+      createWritable: async () => ({
+        write: async () => {
+          current = false
+        },
+        abort,
+        close,
+      }),
+    }))
+    await browserSaveFile(
+      new Blob(['model']),
+      'model.stl',
+      'export',
+      () => current
+    )
+    expect(abort).toHaveBeenCalledOnce()
+    expect(close).not.toHaveBeenCalled()
+    expect(clickSpy).not.toHaveBeenCalled()
+  })
+
   it('uses the download fallback when showSaveFilePicker is unavailable', async () => {
     const blob = new Blob(['contents'])
 

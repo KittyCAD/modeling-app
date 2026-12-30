@@ -14,14 +14,21 @@ import { defaultSelectionFilter } from '@src/lib/selectionFilterUtils'
 
 /** Linked views offer targets through the same argument filter used by the legacy form and machine selection. */
 export function machineDialogPicking(
-  owner: MachineModelingOwner,
+  owner: Pick<MachineModelingOwner, 'applyCodeSelection'> & {
+    results: Pick<MachineModelingOwner['results'], 'artifactGraph' | 'ast'>
+    scene: Pick<MachineModelingOwner['scene'], 'selection'>
+    actor: Pick<MachineModelingOwner['actor'], 'selection'>
+  },
   field: { name: string; arg: SelectionArgument }
 ): PickingArgument {
   const { name, arg } = field
   const selection = (values: readonly SceneSelection[]) => ({
     graphSelections: values.map(({ reference }) => ({
       entityRef: reference,
-      ...resolveToCodeRef({ entityRef: reference }, owner.model.artifactGraph),
+      ...resolveToCodeRef(
+        { entityRef: reference },
+        owner.results.artifactGraph
+      ),
       engineTopologyFallback: engineTopologyFallbackFromReference(reference),
     })),
     otherSelections: [],
@@ -33,9 +40,8 @@ export function machineDialogPicking(
     value: computed(() => {
       const model = owner.scene.selection.model.value
       return model
-        ? owner.modelingSnapshot.value.context.selectionRanges.graphSelections.flatMap(
-            (item) =>
-              item.entityRef ? [{ reference: item.entityRef, model }] : []
+        ? owner.actor.selection.value.graphSelections.flatMap((item) =>
+            item.entityRef ? [{ reference: item.entityRef, model }] : []
           )
         : []
     }),
@@ -46,8 +52,8 @@ export function machineDialogPicking(
         !!filterDialogSelection(
           selection([{ model, reference }]),
           arg,
-          owner.model.ast,
-          owner.model.artifactGraph
+          owner.results.ast,
+          owner.results.artifactGraph
         ).graphSelections.length
       )
     },
@@ -61,8 +67,8 @@ export function machineDialogPicking(
       const next = filterDialogSelection(
         selection(arg.multiple ? values : values.slice(0, 1)),
         arg,
-        owner.model.ast,
-        owner.model.artifactGraph
+        owner.results.ast,
+        owner.results.artifactGraph
       )
       owner.applyCodeSelection(next)
     },

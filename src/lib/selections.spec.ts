@@ -3804,7 +3804,7 @@ bodies = patternLinear3d(body001, instances = 3, distance = 10, axis = X)`
         { entity_id: 'surface-edge', reference: { type: 'edge', side_faces } },
         {
           engineCommandManager: engineCommandManager as any,
-          kclManager: { ast, artifactGraph } as any,
+          kclManager: { ast, artifactGraph },
           rustContext: { defaultPlanes: null } as any,
           wasmInstance: instance,
         }

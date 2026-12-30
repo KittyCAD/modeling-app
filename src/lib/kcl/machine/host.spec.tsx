@@ -29,8 +29,7 @@ import {
   RAYCASTABLE_PLANE,
   SKETCH_SOLVE_GROUP,
 } from '@src/clientSideScene/sceneUtils'
-import { KclManagerEvents } from '@src/lang/KclManager'
-import { useApp, useSingletons } from '@src/lib/boot'
+import { useApp } from '@src/lib/boot'
 import {
   machineBehavior,
   machinePresentation,
@@ -64,7 +63,6 @@ vi.mock('@src/lib/browserSaveFile', () => ({
 vi.mock('@src/lib/boot', () => ({
   app: {},
   useApp: vi.fn(),
-  useSingletons: vi.fn(),
 }))
 
 vi.mock('@src/registry/extensions/keymap/persistence', () => ({
@@ -81,16 +79,11 @@ it.each(['local', 'streamed'] as const)(
     )
     try {
       const { owner } = view
-      const visibility = () =>
-        owner.modelingSnapshot.peek().context.defaultPlaneVisibility
+      const visibility = () => owner.actor.visibility.peek()
       expect(visibility()).toEqual({ xy: true, xz: true, yz: true })
       const planeId = owner.rust.defaultPlanes?.xy
       assert(planeId)
-      owner.actor.send({
-        type: 'Toggle default plane visibility',
-        planeKey: 'xy',
-        planeId,
-      })
+      owner.actor.togglePlane(planeId, 'xy')
       expect(visibility()).toEqual({ xy: false, xz: true, yz: true })
     } finally {
       await view.dispose()
@@ -254,16 +247,13 @@ it('keeps selection changes in one Modeling view separate from its sibling', asy
   const first = await openMachineTestView()
   const second = await openMachineTestView()
   try {
-    first.owner.actor.send({
-      type: 'Set selection',
-      data: {
-        selectionType: 'enginePrimitiveSelection',
-        selection: {
-          type: 'enginePrimitive',
-          entityId: 'native-edge',
-          primitiveIndex: 0,
-          primitiveType: 'edge',
-        },
+    first.owner.actor.select({
+      selectionType: 'enginePrimitiveSelection',
+      selection: {
+        type: 'enginePrimitive',
+        entityId: 'native-edge',
+        primitiveIndex: 0,
+        primitiveType: 'edge',
       },
     })
     expect(first.view.context.selection.items.peek()).toEqual([
@@ -300,14 +290,11 @@ export profile = sketch(on = XY) {
       (artifact) => artifact.type === 'segment'
     )
     assert(segment)
-    view.owner.actor.send({
-      type: 'Set selection',
-      data: {
-        selectionType: 'completeSelection',
-        selection: {
-          graphSelections: [{ codeRef: segment.codeRef }],
-          otherSelections: [],
-        },
+    view.owner.actor.select({
+      selectionType: 'completeSelection',
+      selection: {
+        graphSelections: [{ codeRef: segment.codeRef }],
+        otherSelections: [],
       },
     })
     const revealSource = vi.fn(async () => {})
@@ -332,14 +319,11 @@ it('starts a sketch from the selected plane in the originating Modeling view', a
   try {
     const plane = first.owner.rust.defaultPlanes?.xy
     assert(plane)
-    first.owner.actor.send({
-      type: 'Set selection',
-      data: {
-        selectionType: 'completeSelection',
-        selection: {
-          graphSelections: [],
-          otherSelections: [{ name: 'XY', id: plane }],
-        },
+    first.owner.actor.select({
+      selectionType: 'completeSelection',
+      selection: {
+        graphSelections: [],
+        otherSelections: [{ name: 'XY', id: plane }],
       },
     })
     const actions = machinePresentation(first.owner, first.behavior)
@@ -348,16 +332,14 @@ it('starts a sketch from the selected plane in the originating Modeling view', a
 
     first.view.editor.readOnly.value = true
     actions.startSketch()
-    expect(first.owner.actor.getSnapshot().matches('idle')).toBe(true)
+    expect(first.owner.actor.idle.peek()).toBe(true)
 
     first.view.editor.readOnly.value = false
     second.owner.commandSource.activate()
     actions.startSketch()
-    expect(first.owner.actor.getSnapshot().matches('idle')).toBe(false)
-    expect(first.owner.actor.getSnapshot().matches('Sketch no face')).toBe(
-      false
-    )
-    expect(second.owner.actor.getSnapshot().matches('idle')).toBe(true)
+    expect(first.owner.actor.idle.peek()).toBe(false)
+    expect(first.owner.actor.pickingPlane.peek()).toBe(false)
+    expect(second.owner.actor.idle.peek()).toBe(true)
   } finally {
     await first.dispose()
     await second.dispose()
@@ -370,19 +352,80 @@ it('hands scene picking to a dialog and returns it to the machine when the dialo
   try {
     const dialog = first.scene.selection.beginPicking({ arguments: [] })
     if (dialog instanceof Error) throw dialog
-    first.scene.sceneInfra.modelingSend({ type: 'Enter sketch' })
-    expect(first.owner.modelingSnapshot.peek().matches('idle')).toBe(true)
+    first.owner.send({ type: 'Enter sketch' })
+    expect(first.owner.actor.idle.peek()).toBe(true)
     dialog.close()
-    first.owner.actor.send({ type: 'Enter sketch' })
-    expect(first.owner.modelingSnapshot.peek().matches('Sketch no face')).toBe(
-      true
-    )
-    expect(second.owner.modelingSnapshot.peek().matches('idle')).toBe(true)
-    first.owner.actor.send({ type: 'Cancel' })
-    expect(first.owner.modelingSnapshot.peek().matches('idle')).toBe(true)
+    first.owner.actor.enterSketch()
+    expect(first.owner.actor.pickingPlane.peek()).toBe(true)
+    expect(second.owner.actor.idle.peek()).toBe(true)
+    first.owner.actor.cancel()
+    expect(first.owner.actor.idle.peek()).toBe(true)
   } finally {
     await first.dispose()
     await second.dispose()
+  }
+})
+
+it('runs a repaired Code edit once against the open sketch without writing the snapshot back', async () => {
+  const code = `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  circle(center = [0, 0], start = [10, 0])
+}`
+  const view = await openMachineTestView('local', code)
+  try {
+    const { owner } = view
+    const sketch = [...owner.results.artifactGraph.values()].find(
+      (item) => item.type === 'sketchBlock'
+    )
+    assert(sketch)
+    owner.actor.editSketch(sketch.id)
+    await vi.waitFor(() => expect(owner.actor.sketching.peek()).toBe(true))
+    const full = vi.spyOn(owner.execution, 'executeCode')
+    const checkpoint = vi.spyOn(owner.rust, 'hackSetProgram')
+    const editor = view.view.editor
+    const replace = (insert: string) =>
+      editor.dispatch({
+        changes: { from: 0, to: editor.state.doc.length, insert },
+      })
+    replace(code.slice(0, -1))
+    await owner.execution.flush()
+    expect(checkpoint).not.toHaveBeenCalled()
+    const repaired = code.replace('10, 0', '20, 0')
+    replace(repaired)
+    await owner.execution.flush()
+    expect(checkpoint).toHaveBeenCalledOnce()
+    expect(full).not.toHaveBeenCalled()
+    expect(editor.contents.peek()).toBe(repaired)
+    expect(owner.source.currentSketchCheckpointId).not.toBeNull()
+    expect(owner.actor.sketching.peek()).toBe(true)
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('retires the dialog and picking capabilities of a closed view', async () => {
+  const view = await openMachineTestView()
+  try {
+    const { fields: bindings, actor } = view.owner
+    const controller = bindings.controller
+    const { fields, results } = view.owner.dialogTarget.getSnapshot().context
+    expect(view.owner).not.toHaveProperty('model')
+    expect(view.owner.results).not.toHaveProperty('source')
+    expect(view.owner.results).not.toHaveProperty('controller')
+    expect(view.owner.results).not.toHaveProperty('errorsSignal')
+    expect(view.owner.results).not.toHaveProperty('setSketchSolveDiagnostics')
+    expect(view.owner.featureTree).not.toHaveProperty('controller')
+    expect(view.owner.featureTree.source).not.toHaveProperty('undo')
+    expect(fields.controller).toBe(controller)
+    expect(fields).not.toHaveProperty('source')
+    expect(results).not.toHaveProperty('executeCode')
+    await view.owner.dispose()
+    expect(bindings.controller).toBeUndefined()
+    expect(fields.controller).toBeUndefined()
+    controller?.input({ type: 'Enter sketch' })
+    expect(actor.phase.peek()).toBe('stopped')
+  } finally {
+    await view.dispose()
   }
 })
 
@@ -390,9 +433,15 @@ it('shares machine edits with its document and rejects late writes after the own
   const first = await openMachineTestView()
   const second = await openMachineTestView()
   try {
-    first.owner.model.updateCodeEditor(
+    expect(first.owner.results.execStateSignal.peek()).toBe(
+      first.scene.runtime.state.peek()
+    )
+    expect(second.owner.results.execStateSignal.peek()).not.toBe(
+      first.scene.runtime.state.peek()
+    )
+    first.owner.source.updateCodeEditor(
       '@settings(kclVersion = 3.0)\nanswer = 84',
-      { shouldWriteToDisk: false, shouldSyncRust: false }
+      { shouldWriteToDisk: false }
     )
     expect(first.view.context.executor.editor.contents.peek()).toContain(
       'answer = 84'
@@ -401,13 +450,13 @@ it('shares machine edits with its document and rejects late writes after the own
       'answer = 42'
     )
     expect(first.invalidated).not.toHaveBeenCalled()
-    first.owner.model.undo()
+    first.owner.source.undo()
     expect(first.view.context.executor.editor.contents.peek()).toContain(
       'answer = 42'
     )
     await first.owner.dispose()
     expect(first.scene.selection.pickingEnabled.peek()).toBe(true)
-    first.owner.model.updateCodeEditor('stale callback')
+    first.owner.source.updateCodeEditor('stale callback')
     expect(first.view.context.executor.editor.contents.peek()).toContain(
       'answer = 42'
     )
@@ -432,46 +481,37 @@ profile = sketch(on = XY) {
     try {
       expect(interactions.active.peek()?.id).toBe('kcl.modeling')
       expect(interactions.busy.peek()).toBe(false)
-      view.owner.actor.send({
-        type: 'Set selection',
-        data: {
-          selectionType: 'enginePrimitiveSelection',
-          selection: {
-            type: 'enginePrimitive',
-            entityId: 'model-edge',
-            primitiveIndex: 0,
-            primitiveType: 'edge',
-          },
+      view.owner.actor.select({
+        selectionType: 'enginePrimitiveSelection',
+        selection: {
+          type: 'enginePrimitive',
+          entityId: 'model-edge',
+          primitiveIndex: 0,
+          primitiveType: 'edge',
         },
       })
       expect(selection.items.peek()[0]?.kind).toBe('engine-primitive')
       await interactions.exit()
       expect(interactions.active.peek()?.id).toBe('kcl.modeling')
       expect(selection.items.peek()).toHaveLength(1)
-      view.owner.actor.send({ type: 'Enter sketch' })
+      view.owner.actor.enterSketch()
       expect(interactions.active.peek()?.id).toBe('kcl.sketch')
       // Acquiring a plane still uses ordinary model picking.
       expect(selection.items.peek()[0]?.kind).toBe('engine-primitive')
       await interactions.exit()
       expect(interactions.active.peek()?.id).toBe('kcl.modeling')
-      const sketch = [...view.owner.model.artifactGraph.values()].find(
+      const sketch = [...view.owner.results.artifactGraph.values()].find(
         (artifact) => artifact.type === 'sketchBlock'
       )
       assert(sketch)
-      view.owner.actor.send({
-        type: 'Edit sketch solve',
-        data: { artifactId: sketch.id },
-      })
+      view.owner.actor.editSketch(sketch.id)
       await vi.waitFor(() =>
-        expect(
-          view.owner.modelingSnapshot.peek().matches('sketchSolveMode')
-        ).toBe(true)
+        expect(view.owner.actor.sketching.peek()).toBe(true)
       )
-      const child = view.owner.actor.getSnapshot().children.sketchSolveMachine
+      const child = view.owner.actor.sketch.peek()
       assert(child)
-      const objects =
-        view.owner.sketchSnapshot.peek()?.context.sketchExecOutcome
-          ?.sceneGraphDelta.new_graph.objects
+      const objects = view.owner.actor.sketch.peek()?.getSnapshot().context
+        .sketchExecOutcome?.sceneGraphDelta.new_graph.objects
       const circle = objects?.find(
         (object) =>
           object.kind.type === 'Segment' &&
@@ -486,21 +526,29 @@ profile = sketch(on = XY) {
         expect.objectContaining({ kind: 'sketch', id: circle.id }),
       ])
       selection.clear()
-      expect(view.owner.sketchSnapshot.peek()?.context.selectedIds).toEqual([])
-      view.owner.actor.send({
+      expect(
+        view.owner.actor.sketch.peek()?.getSnapshot().context.selectedIds
+      ).toEqual([])
+      selection.selectAll?.()
+      expect(
+        view.owner.actor.sketch.peek()?.getSnapshot().context.selectedIds
+      ).toContain(circle.id)
+      selection.clear()
+      view.owner.actor.sketch.peek()?.send({
         type: 'equip tool',
         data: { tool: 'circleTool' },
       })
+      expect(view.owner.toolbar.peek().activeTool).toBe('circleTool')
       await interactions.exit()
+      expect(view.owner.toolbar.peek().activeTool).toBeNull()
       expect(interactions.active.peek()?.id).toBe('kcl.modeling')
-      expect(view.owner.actor.getSnapshot().status).toBe('active')
-      expect(view.owner.modelingSnapshot.peek().matches('idle')).toBe(true)
-      view.owner.model.updateCodeEditor(
-        view.owner.model.code + '\nanswer = 84',
+      expect(view.owner.actor.phase.peek()).not.toBe('stopped')
+      expect(view.owner.actor.idle.peek()).toBe(true)
+      view.owner.source.updateCodeEditor(
+        view.owner.results.code + '\nanswer = 84',
         {
           shouldExecute: false,
           shouldWriteToDisk: false,
-          shouldSyncRust: false,
         }
       )
       expect(view.view.editor.contents.peek()).toContain('answer = 84')
@@ -508,7 +556,7 @@ profile = sketch(on = XY) {
       expect(interactions.active.peek()).toBeUndefined()
       expect(selection.items.peek()).toEqual([])
       expect(selection.canClear.peek()).toBe(false)
-      expect(view.owner.actor.getSnapshot().status).toBe('stopped')
+      expect(view.owner.actor.phase.peek()).toBe('stopped')
     } finally {
       await view.dispose()
     }
@@ -532,16 +580,14 @@ it.each([
       const { sceneInfra } = owner.scene
       const { interactions, wasm } = view.view.context
       const source = () => view.view.editor.contents.peek()
-      owner.actor.send({ type: 'Enter sketch' })
+      owner.actor.enterSketch()
       const plane = owner.rust.defaultPlanes?.xy
       assert(plane)
-      owner.actor.send({ type: 'Select sketch solve plane', data: plane })
-      await vi.waitFor(() =>
-        expect(owner.modelingSnapshot.peek().matches('sketchSolveMode')).toBe(
-          true
-        )
-      )
-      owner.actor.send({ type: 'equip tool', data: { tool: 'splineTool' } })
+      owner.actor.choosePlane(plane)
+      await vi.waitFor(() => expect(owner.actor.sketching.peek()).toBe(true))
+      owner.actor.sketch
+        .peek()
+        ?.send({ type: 'equip tool', data: { tool: 'splineTool' } })
 
       async function place(x: number, y: number, preview = false) {
         const intersectionPoint = {
@@ -606,7 +652,7 @@ function circlePlacement(owner: MachineModelingOwner) {
       })
       Object.defineProperty(mouseEvent, 'which', { value: 1 })
       await click!({
-        wasmInstance: owner.modelingSnapshot.peek().context.wasmInstance,
+        wasmInstance: owner.wasm,
         mouseEvent,
         intersectionPoint: {
           twoD: new Vector2(x, 10),
@@ -615,7 +661,8 @@ function circlePlacement(owner: MachineModelingOwner) {
         intersects: [],
       })
       await vi.waitFor(() => {
-        const draft = owner.sketchSnapshot.peek()?.context.draftEntities
+        const draft = owner.actor.sketch.peek()?.getSnapshot()
+          ?.context.draftEntities
         if (x === 10) expect(draft?.segmentIds.length).toBeGreaterThan(0)
         else expect(draft).toBeUndefined()
       })
@@ -653,17 +700,13 @@ it.each(
     )
     try {
       const { owner } = view
-      owner.actor.send({ type: 'Enter sketch' })
+      owner.actor.enterSketch()
       const plane = owner.rust.defaultPlanes?.xy
       expect(plane).toBeDefined()
-      owner.actor.send({ type: 'Select sketch solve plane', data: plane! })
-      await vi.waitFor(
-        () =>
-          expect(owner.modelingSnapshot.peek().matches('sketchSolveMode')).toBe(
-            true
-          ),
-        { timeout: 10000 }
-      )
+      owner.actor.choosePlane(plane!)
+      await vi.waitFor(() => expect(owner.actor.sketching.peek()).toBe(true), {
+        timeout: 10000,
+      })
       const attached = vi.spyOn(owner.scene.sceneInfra, 'setCallbacks')
       async function pick(x: number, y: number, detail = 1) {
         const click = attached.mock.lastCall?.[0].onClick
@@ -675,7 +718,7 @@ it.each(
         })
         Object.defineProperty(mouseEvent, 'which', { value: 1 })
         await click!({
-          wasmInstance: owner.modelingSnapshot.peek().context.wasmInstance,
+          wasmInstance: owner.wasm,
           mouseEvent,
           intersectionPoint: {
             twoD: new Vector2(x, y),
@@ -687,17 +730,19 @@ it.each(
         return click
       }
       if (shape === 'tangentialArc') {
-        owner.actor.send({ type: 'equip tool', data: { tool: 'lineTool' } })
+        owner.actor.sketch
+          .peek()
+          ?.send({ type: 'equip tool', data: { tool: 'lineTool' } })
         await pick(10, 10)
         await vi.waitFor(() =>
           expect(
-            owner.sketchSnapshot.peek()?.context.draftEntities
+            owner.actor.sketch.peek()?.getSnapshot().context.draftEntities
           ).toBeDefined()
         )
         await pick(20, 10, 2)
         await vi.waitFor(() =>
           expect(
-            owner.sketchSnapshot.peek()?.context.draftEntities
+            owner.actor.sketch.peek()?.getSnapshot().context.draftEntities
           ).toBeUndefined()
         )
         expect(view.view.context.executor.editor.contents.peek()).toContain(
@@ -705,14 +750,14 @@ it.each(
         )
       }
       const before = view.view.context.executor.editor.contents.peek()
-      owner.actor.send({
+      owner.actor.sketch.peek()?.send({
         type: 'equip tool',
         data: { tool: `${shape}Tool` as const },
       })
       await vi.waitFor(() =>
-        expect(owner.sketchSnapshot.peek()?.context.sketchSolveToolName).toBe(
-          `${shape}Tool`
-        )
+        expect(
+          owner.actor.sketch.peek()?.getSnapshot().context.sketchSolveToolName
+        ).toBe(`${shape}Tool`)
       )
       const rect = shape.endsWith('Rect')
       const arc = shape.endsWith('Arc')
@@ -749,13 +794,13 @@ it.each(
           })
           await vi.waitFor(() =>
             expect(
-              owner.sketchSnapshot.peek()?.context.draftEntities
+              owner.actor.sketch.peek()?.getSnapshot().context.draftEntities
             ).toBeDefined()
           )
         }
         const click = await pick(x, y, shape === 'line' && x === 20 ? 2 : 1)
         await vi.waitFor(() => {
-          const sketch = owner.sketchSnapshot.peek()?.context
+          const sketch = owner.actor.sketch.peek()?.getSnapshot().context
           if (shape === 'spline') {
             if (x < 30) expect(sketch?.draftEntities).toBeUndefined()
             else expect(attached.mock.lastCall?.[0].onClick).not.toBe(click)
@@ -775,19 +820,19 @@ it.each(
         )
       )
       if (shape === 'spline') {
-        owner.sketchSnapshot.peek()?.context.activeTool?.escape()
+        owner.actor.sketch.peek()?.getSnapshot().context.activeTool?.escape()
         await vi.waitFor(() =>
           expect(
-            owner.sketchSnapshot.peek()?.context.draftEntities
+            owner.actor.sketch.peek()?.getSnapshot().context.draftEntities
           ).toBeUndefined()
         )
       }
       expect(view.view.editor.contents.peek()).toContain(`var 10${unit}`)
-      owner.model.undo()
+      owner.source.undo()
       await vi.waitFor(() =>
         expect(view.view.context.executor.editor.contents.peek()).toBe(before)
       )
-      owner.model.redo()
+      owner.source.redo()
       await vi.waitFor(() =>
         expect(view.view.context.executor.editor.contents.peek()).toContain(
           geometry + '('
@@ -814,15 +859,11 @@ it.each(['streamed', 'local'] as const)(
       await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
       const original = host.owner.peek()!
       const target = first.scene.selection.model.peek()
-      original.model.dispatchEvent(
-        new CustomEvent(KclManagerEvents.ExecutionDone, {
-          detail: { successful: false, isInterrupted: false, hasErrors: true },
-        })
-      )
+      original.execution.sketchExecuted(false)
       expect(first.native.failed.peek()).toBe(true)
       expect(first.scene.selection.model.peek()).toBeNull()
       expect(host.owner.peek()).toBe(original)
-      expect(original.actor.getSnapshot().status).toBe('active')
+      expect(original.actor.phase.peek()).not.toBe('stopped')
       original.commandSource.activate()
       first.commandEnv.commands.send({
         type: 'Find and select command',
@@ -832,14 +873,10 @@ it.each(['streamed', 'local'] as const)(
         expect(
           first.commandEnv.commands.actor.getSnapshot().context.selectedCommand
             ?.machineActor
-        ).toBe(original.actor)
+        ).toBe(original.dialogTarget)
       )
       first.commandEnv.commands.send({ type: 'Close' })
-      original.model.dispatchEvent(
-        new CustomEvent(KclManagerEvents.ExecutionDone, {
-          detail: { successful: true, isInterrupted: false, hasErrors: false },
-        })
-      )
+      original.execution.sketchExecuted(true)
       expect(first.scene.selection.model.peek()).not.toBeNull()
       expect(first.scene.selection.model.peek()).not.toBe(target)
       expect(host.owner.peek()).toBe(original)
@@ -891,7 +928,7 @@ it.each([
       vi.spyOn(result.rust, 'export').mockResolvedValue([
         { name: 'engine-output.step', contents: new Uint8Array([1, 2, 3]) },
       ])
-      result.actor.send({
+      void result.actor.runCommand({
         type: 'Export',
         data: { type: 'step', up: 'y', scale: 'mm' },
       })
@@ -935,7 +972,7 @@ front = view::named(
       ])
     const previous = native.nativeContextHost.run(() => blocked.promise)
     vi.mocked(browserSaveFile).mockClear()
-    owner.actor.send({
+    const exporting = owner.actor.runCommand({
       type: 'Export',
       data: { type: 'step', up: 'y', scale: 'mm' },
     })
@@ -943,7 +980,8 @@ front = view::named(
     expect(setObjectsHidden).not.toHaveBeenCalled()
     blocked.resolve(undefined)
     await previous
-    await vi.waitFor(() => expect(browserSaveFile).toHaveBeenCalledOnce())
+    await exporting
+    expect(browserSaveFile).toHaveBeenCalledOnce()
     expect(setObjectsHidden.mock.calls).toEqual([
       [new Map([[plane.value.id, false]])],
       [new Map([[plane.value.id, true]])],
@@ -974,10 +1012,12 @@ it('includes only reachable KCL imports when exporting an executor-owned project
     },
   })
   try {
-    view.owner.model.systemDeps.project = signal(
-      createProjectForTest('/project')
-    )
-    const bundle = await gatherKclProjectSource(view.owner.model)
+    const bundle = await gatherKclProjectSource({
+      project: signal(createProjectForTest('/project')),
+      path: view.owner.results.path,
+      code: view.owner.results.code,
+      rustContext: view.owner.rust,
+    })
     expect(bundle.entrypoint).toBe('main.kcl')
     expect(
       bundle.files.map(({ path, contents }) => [
@@ -1018,7 +1058,7 @@ it('uses updated project metadata on the next export without replacing the machi
       { name: 'engine-output.step', contents: new Uint8Array([1]) },
     ])
     projects.updateMetadata(opening, { title: 'Renamed project' })
-    owner.actor.send({
+    void owner.actor.runCommand({
       type: 'Export',
       data: { type: 'step', up: 'y', scale: 'mm' },
     })
@@ -1026,19 +1066,20 @@ it('uses updated project metadata on the next export without replacing the machi
     expect(vi.mocked(browserSaveFile).mock.lastCall?.[1]).toBe(
       'Renamed project.step'
     )
-    expect(owner.model.systemDeps.project.peek()?.title).toBe('Renamed project')
+    expect(owner.project.peek()?.title).toBe('Renamed project')
     owner.scene.machineInput.manager.started = true
-    const execution = vi
-      .spyOn(owner.rust, 'execute')
-      .mockResolvedValue(view.native.state.peek())
-    owner.model.updateCodeEditor('@settings(kclVersion = 3.0)\nanswer = 84', {
+    const execution = vi.spyOn(owner.rust, 'execute')
+    owner.source.updateCodeEditor('@settings(kclVersion = 3.0)\nanswer = 84', {
       shouldExecute: false,
       shouldWriteToDisk: false,
     })
-    await owner.model.executeCode()
-    expect(execution).toHaveBeenCalledOnce()
-    expect(owner.model.lastSuccessfulCode).toContain('answer = 84')
-    expect(owner.model.captureProjectThumbnail).toBeUndefined()
+    await owner.execution.executeCode()
+    expect(execution).not.toHaveBeenCalled()
+    expect(view.native.state.peek().variables.answer).toMatchObject({
+      value: 84,
+    })
+    expect(owner.results.lastSuccessfulCode).toContain('answer = 84')
+    expect(owner.results).not.toHaveProperty('captureProjectThumbnail')
   } finally {
     await owner.dispose()
     await view.dispose()
@@ -1052,8 +1093,8 @@ it('keeps waiting for a sketch plane when a newer source replaces the model', as
   try {
     await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
     const original = host.owner.peek()!
-    original.actor.send({ type: 'Enter sketch' })
-    expect(original.actor.getSnapshot().matches('Sketch no face')).toBe(true)
+    original.actor.enterSketch()
+    expect(original.actor.pickingPlane.peek()).toBe(true)
 
     const code = '@settings(kclVersion = 3.0)\nwidth = 2'
     view.view.editor.dispatch({
@@ -1063,18 +1104,13 @@ it('keeps waiting for a sketch plane when a newer source replaces the model', as
       src: '/main.kcl',
       files: new Map([['/main.kcl', new TextEncoder().encode(code)]]),
     })
-    await vi.waitFor(() => expect(host.owner.peek()?.model.code).toBe(code))
+    await vi.waitFor(() => expect(host.owner.peek()?.results.code).toBe(code))
     const replacement = host.owner.peek()!
     expect(replacement).not.toBe(original)
-    expect(replacement.actor.getSnapshot().matches('Sketch no face')).toBe(true)
-    replacement.actor.send({
-      type: 'Select sketch solve plane',
-      data: replacement.rust.defaultPlanes!.xy,
-    })
+    expect(replacement.actor.pickingPlane.peek()).toBe(true)
+    replacement.actor.choosePlane(replacement.rust.defaultPlanes!.xy)
     await vi.waitFor(() =>
-      expect(replacement.actor.getSnapshot().matches('sketchSolveMode')).toBe(
-        true
-      )
+      expect(replacement.actor.sketching.peek()).toBe(true)
     )
   } finally {
     await host.dispose()
@@ -1094,8 +1130,8 @@ it('retires the old machine before external re-execution and creates a new owner
     assert(document)
     const previous = document.peek()
     assert(previous)
-    expect(previous.editor).not.toBe(old.model)
-    expect(previous.editor.code).toBe(old.model.code)
+    expect(previous.editor).not.toBe(old.results)
+    expect(previous.editor.code).toBe(old.results.code)
     expect(document.peek()?.editor).toBe(previous.editor)
     const code = '@settings(kclVersion = 3.0)\nanswer = 84'
     first.view.editor.dispatch({
@@ -1113,14 +1149,14 @@ it('retires the old machine before external re-execution and creates a new owner
       expect(host.owner.peek()).toBeDefined()
       expect(host.owner.peek()).not.toBe(old)
     })
-    expect(old.actor.getSnapshot().status).toBe('stopped')
+    expect(old.actor.phase.peek()).toBe('stopped')
     expect(previous.signal.aborted).toBe(true)
     expect(document.peek()?.editor).not.toBe(previous.editor)
     expect(document.peek()?.editor.code).toBe(code)
-    expect(host.owner.peek()!.model.code).toBe(code)
-    old.model.updateCodeEditor('late old edit')
+    expect(host.owner.peek()!.results.code).toBe(code)
+    old.source.updateCodeEditor('late old edit')
     expect(first.view.editor.contents.peek()).toBe(code)
-    expect(second.owner.actor.getSnapshot().status).toBe('active')
+    expect(second.owner.actor.phase.peek()).not.toBe('stopped')
     expect(second.view.editor.contents.peek()).toContain('answer = 42')
   } finally {
     await host.dispose()
@@ -1129,7 +1165,7 @@ it('retires the old machine before external re-execution and creates a new owner
   }
 })
 
-it.each(['replay', 'new capture'])(
+it.each(['replay', 'ambiguous', 'new capture'])(
   'restores parked geometry only for the original source snapshot (%s)',
   async (input) => {
     const code = `@settings(kclVersion = 3.0)
@@ -1151,7 +1187,7 @@ profile = sketch(on = XY) {
       const sources = original.native.sources.peek()
       assert(sources)
       await replacement.native.execute(
-        input === 'replay'
+        input !== 'new capture'
           ? sources
           : { ...sources, files: new Map(sources.files) }
       )
@@ -1215,21 +1251,22 @@ profile = sketch(on = XY) {
       }
       replacementGraph.delete(replacementSegment.id)
       replacementGraph.set(replayed.id, replayed)
+      if (input === 'ambiguous') {
+        const duplicate = { ...replayed, id: 'another-segment' }
+        replacementGraph.set(duplicate.id, duplicate)
+      }
       replacement.native.state.value = {
         ...replacementState,
         artifactGraph: replacementGraph,
       }
-      owner.actor.send({
-        type: 'Set selection',
-        data: {
-          selectionType: 'completeSelection',
-          selection: {
-            otherSelections: [],
-            graphSelections: [
-              { artifact: segment, codeRef },
-              { artifact: cap, codeRef },
-            ],
-          },
+      owner.actor.select({
+        selectionType: 'completeSelection',
+        selection: {
+          otherSelections: [],
+          graphSelections: [
+            { artifact: segment, codeRef },
+            { artifact: cap, codeRef },
+          ],
         },
       })
       parked = true
@@ -1238,11 +1275,17 @@ profile = sketch(on = XY) {
       parked = false
       original.view.context.session.resource.value = replacement.scene
       await vi.waitFor(() => {
-        const selected = host.owner.peek()?.actor.getSnapshot().context
-          .selectionRanges.graphSelections
-        expect(selected?.map(({ artifact }) => artifact?.id)).toEqual(
-          input === 'replay' ? [replayed.id, 'new-end'] : []
-        )
+        const selected = host.owner
+          .peek()
+          ?.actor.selection.peek().graphSelections
+        if (input === 'ambiguous') {
+          expect(selected?.[0]).toEqual({ codeRef })
+          expect(selected?.[1]?.artifact?.id).toBe('new-end')
+        } else {
+          expect(selected?.map(({ artifact }) => artifact?.id)).toEqual(
+            input === 'replay' ? [replayed.id, 'new-end'] : []
+          )
+        }
       })
     } finally {
       await host.dispose()
@@ -1260,7 +1303,6 @@ it('renders the machine-backed Modeling view and cancels plane picking without l
   try {
     await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
     vi.mocked(useApp).mockClear()
-    vi.mocked(useSingletons).mockClear()
     render(<KclScene context={view.view.context} />)
     const toolbar = await screen.findByRole('toolbar', {
       name: 'Modeling tools',
@@ -1268,11 +1310,9 @@ it('renders the machine-backed Modeling view and cancels plane picking without l
     const picking = view.scene.selection.beginPicking({ arguments: [] })
     if (picking instanceof Error) throw picking
     await act(async () => {
-      view.scene.sceneInfra.modelingSend({ type: 'Enter sketch' })
+      host.owner.peek()?.send({ type: 'Enter sketch' })
     })
-    expect(host.owner.peek()?.modelingSnapshot.peek().matches('idle')).toBe(
-      true
-    )
+    expect(host.owner.peek()?.actor.idle.peek()).toBe(true)
     picking.close()
     fireEvent.pointerDown(
       within(toolbar).getByRole('button', { name: /Start Sketch/i })
@@ -1288,7 +1328,6 @@ it('renders the machine-backed Modeling view and cancels plane picking without l
       within(toolbar).getByRole('button', { name: /Start Sketch/i })
     ).toBeInTheDocument()
     expect(useApp).not.toHaveBeenCalled()
-    expect(useSingletons).not.toHaveBeenCalled()
   } finally {
     cleanupReact()
     await host.dispose()
@@ -1297,7 +1336,7 @@ it('renders the machine-backed Modeling view and cancels plane picking without l
 })
 
 it('returns to the compact Home toolbar after canceling or exiting a sketch', async () => {
-  const { view, scene, behavior, owner, dispose } = await openMachineTestView()
+  const { view, behavior, owner, dispose } = await openMachineTestView()
   view.preview.value = true
   const start = () => screen.getByRole('button', { name: 'Start Sketch' })
   try {
@@ -1320,7 +1359,7 @@ it('returns to the compact Home toolbar after canceling or exiting a sketch', as
     const planes = owner.rust.defaultPlanes
     assert(planes)
     await act(async () => {
-      scene.sceneInfra.modelingSend({
+      owner.send({
         type: 'Select sketch solve plane',
         data: planes.xy,
       })
@@ -1345,7 +1384,7 @@ it('returns to the compact Home toolbar after canceling or exiting a sketch', as
 })
 
 it('toggles the full Home toolbar and promotes matching tools when collapsed', async () => {
-  const { view, scene, behavior, owner, dispose } = await openMachineTestView()
+  const { view, behavior, owner, dispose } = await openMachineTestView()
   view.preview.value = true
   try {
     await act(async () => {
@@ -1367,14 +1406,14 @@ it('toggles the full Home toolbar and promotes matching tools when collapsed', a
     fireEvent.click(toolbar().getByRole('button', { name: 'Extrude' }))
     const selected = owner.commands.actor.getSnapshot().context.selectedCommand
     expect(selected?.name).toBe('Extrude')
-    expect(selected?.machineActor).toBe(owner.actor)
+    expect(selected?.machineActor).toBe(owner.dialogTarget)
     await act(async () => owner.commands.send({ type: 'Close' }))
     fireEvent.click(less())
     expect(more()).toHaveAttribute('aria-expanded', 'false')
     expect(toolbar().queryByRole('button', { name: 'Fillet' })).toBeNull()
 
     await act(async () => {
-      scene.sceneInfra.modelingSend({
+      owner.send({
         type: 'Set selection',
         data: {
           selectionType: 'engineRegionSelection',
@@ -1405,32 +1444,22 @@ it('refreshes existing sketch origin colors when the scene theme changes without
   const view = await openMachineTestView('local')
   try {
     view.scene.sceneInfra.theme = Themes.Light
-    view.owner.actor.send({ type: 'Enter sketch' })
-    view.owner.actor.send({
-      type: 'Select sketch solve plane',
-      data: view.owner.rust.defaultPlanes!.xy,
-    })
-    await vi.waitFor(() =>
-      expect(
-        view.owner.modelingSnapshot.peek().matches('sketchSolveMode')
-      ).toBe(true)
+    view.owner.actor.enterSketch()
+    view.owner.actor.choosePlane(view.owner.rust.defaultPlanes!.xy)
+    await vi.waitFor(() => expect(view.owner.actor.sketching.peek()).toBe(true))
+    const origin = view.owner.entities.sketchSolveGroup.getObjectByName(
+      SKETCH_SOLVE_ORIGIN_SPRITE
     )
-    const origin =
-      view.owner.model.sceneEntitiesManager.sketchSolveGroup.getObjectByName(
-        SKETCH_SOLVE_ORIGIN_SPRITE
-      )
     if (!(origin instanceof Sprite))
       throw new Error('Expected sketch origin sprite')
     const darkViewportTexture = origin.material.map
-    const execute = vi.spyOn(view.owner.model, 'executeCode')
+    const execute = vi.spyOn(view.owner.execution, 'executeCode')
     view.scene.sceneInfra.theme = Themes.Dark
     expect(origin.material.map).not.toBe(darkViewportTexture)
     expect(execute).not.toHaveBeenCalled()
     view.scene.sceneInfra.theme = Themes.Light
     expect(origin.material.map).toBe(darkViewportTexture)
-    expect(view.owner.modelingSnapshot.peek().matches('sketchSolveMode')).toBe(
-      true
-    )
+    expect(view.owner.actor.sketching.peek()).toBe(true)
   } finally {
     await view.dispose()
   }
@@ -1440,11 +1469,7 @@ it('offers hidden base planes while creating an offset and restores them on canc
   const view = await openMachineTestView('local')
   try {
     const planes = view.view.context.interactions.active.peek()!.defaultPlanes
-    view.owner.actor.send({
-      type: 'Toggle default plane visibility',
-      planeId: view.owner.rust.defaultPlanes!.xy,
-      planeKey: 'xy',
-    })
+    view.owner.actor.togglePlane(view.owner.rust.defaultPlanes!.xy, 'xy')
     const before = planes.peek()
     expect(before.xy).toBe(false)
     view.owner.commandSource.activate()
@@ -1483,7 +1508,7 @@ it('opens modeling dialogs from the toolbar, hotkey, and shared command catalogu
     )
     const shared = view.commandEnv.commands.actor
     expect(shared.getSnapshot().context.selectedCommand?.machineActor).toBe(
-      view.owner.actor
+      view.owner.dialogTarget
     )
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     await vi.waitFor(() =>
@@ -1517,7 +1542,7 @@ it('opens modeling dialogs from the toolbar, hotkey, and shared command catalogu
     )
     await screen.findByRole('region', { name: 'Loft' })
     expect(shared.getSnapshot().context.selectedCommand?.machineActor).toBe(
-      view.owner.actor
+      view.owner.dialogTarget
     )
   } finally {
     cleanupReact()
@@ -1564,7 +1589,7 @@ it('honors shortcut recording, remapped chords, and viewport availability throug
     fireEvent.keyDown(canvas, { key: 'e', bubbles: true })
     await screen.findByRole('region', { name: 'Extrude' })
     expect(shared.getSnapshot().context.selectedCommand?.machineActor).toBe(
-      view.owner.actor
+      view.owner.dialogTarget
     )
     expect(keymap.partialMatch.peek()).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -1612,7 +1637,7 @@ profile = sketch(on = XY) {
         id: Symbol('Modeling'),
         context: view.view.context,
       })
-      const segments = [...view.owner.model.artifactGraph.values()].filter(
+      const segments = [...view.owner.results.artifactGraph.values()].filter(
         (artifact) => artifact.type === 'segment'
       )
       expect(segments).toHaveLength(2)
@@ -1679,38 +1704,33 @@ profile = sketch(on = XY) {
       }
       await pick(0)
       await vi.waitFor(() =>
-        expect(
-          view.owner.modelingSnapshot.peek().context.selectionRanges
-            .graphSelections
-        ).toHaveLength(1)
+        expect(view.owner.actor.selection.peek().graphSelections).toHaveLength(
+          1
+        )
       )
       fireEvent.keyDown(window, { key: 'Shift', shiftKey: true })
       await pick(1)
       await vi.waitFor(() =>
-        expect(
-          view.owner.modelingSnapshot.peek().context.selectionRanges
-            .graphSelections
-        ).toHaveLength(2)
+        expect(view.owner.actor.selection.peek().graphSelections).toHaveLength(
+          2
+        )
       )
       expect(
         within(profiles).getAllByRole('button', { name: /Remove/ })
       ).toHaveLength(2)
       await pick(0)
       await vi.waitFor(() =>
-        expect(
-          view.owner.modelingSnapshot.peek().context.selectionRanges
-            .graphSelections
-        ).toHaveLength(1)
+        expect(view.owner.actor.selection.peek().graphSelections).toHaveLength(
+          1
+        )
       )
       fireEvent.keyUp(window, { key: 'Shift' })
       await pick(0)
       await vi.waitFor(() =>
         expect(
-          view.owner.modelingSnapshot
+          view.owner.actor.selection
             .peek()
-            .context.selectionRanges.graphSelections.map(
-              (selection) => selection.entityRef
-            )
+            .graphSelections.map((selection) => selection.entityRef)
         ).toEqual([
           {
             type: 'segment',
@@ -1731,11 +1751,9 @@ profile = sketch(on = XY) {
       expect(bridge.error.peek()).toBeUndefined()
       const expectSecondProfile = () =>
         expect(
-          view.owner.modelingSnapshot
+          view.owner.actor.selection
             .peek()
-            .context.selectionRanges.graphSelections.map(
-              (selection) => selection.entityRef
-            )
+            .graphSelections.map((selection) => selection.entityRef)
         ).toEqual([
           {
             type: 'segment',
@@ -1790,11 +1808,11 @@ it('routes commands to the focused view and preserves an open palette or dialog 
     fireEvent.keyDown(firstCanvas, { key: 'e', bubbles: true })
     await screen.findByRole('region', { name: 'Extrude' })
     expect(shared.getSnapshot().context.selectedCommand?.machineActor).toBe(
-      first.owner.actor
+      first.owner.dialogTarget
     )
     act(() => secondCanvas.focus())
     expect(shared.getSnapshot().context.selectedCommand?.machineActor).toBe(
-      first.owner.actor
+      first.owner.dialogTarget
     )
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     await vi.waitFor(() =>
@@ -1804,7 +1822,7 @@ it('routes commands to the focused view and preserves an open palette or dialog 
     fireEvent.keyDown(secondCanvas, { key: 'e', bubbles: true })
     await screen.findByRole('region', { name: 'Extrude' })
     expect(shared.getSnapshot().context.selectedCommand?.machineActor).toBe(
-      second.owner.actor
+      second.owner.dialogTarget
     )
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     await vi.waitFor(() =>
@@ -1821,11 +1839,11 @@ it('routes commands to the focused view and preserves an open palette or dialog 
     )
     await screen.findByRole('region', { name: 'Loft' })
     expect(shared.getSnapshot().context.selectedCommand?.machineActor).toBe(
-      first.owner.actor
+      first.owner.dialogTarget
     )
     await act(async () => second.owner.dispose())
     expect(shared.getSnapshot().context.selectedCommand?.machineActor).toBe(
-      first.owner.actor
+      first.owner.dialogTarget
     )
     expect(shared.getSnapshot().matches('Closed')).toBe(false)
     await act(async () => first.owner.dispose())
@@ -1850,7 +1868,7 @@ profile = sketch(on = XY) {
 }`
     )
     try {
-      const segment = [...view.owner.model.artifactGraph.values()].find(
+      const segment = [...view.owner.results.artifactGraph.values()].find(
         (artifact) => artifact.type === 'segment'
       )
       expect(segment?.type).toBe('segment')
@@ -1895,13 +1913,11 @@ profile = sketch(on = XY) {
       Object.defineProperty(mouseEvent, 'which', { value: 1 })
       await view.scene.sceneInfra.onClickCallback({
         mouseEvent,
-        wasmInstance: view.owner.modelingSnapshot.peek().context.wasmInstance,
+        wasmInstance: view.owner.wasm,
         intersects: [],
       })
       await vi.waitFor(() =>
-        expect(
-          view.owner.modelingSnapshot.peek().matches('sketchSolveMode')
-        ).toBe(true)
+        expect(view.owner.actor.sketching.peek()).toBe(true)
       )
     } finally {
       await view.dispose()
@@ -1915,22 +1931,15 @@ it.each(['streamed', 'local'] as const)(
     const view = await openMachineTestView(presentation)
     let replacement: typeof view.owner | undefined
     try {
-      view.owner.actor.send({ type: 'Enter sketch' })
-      view.owner.actor.send({
-        type: 'Select sketch solve plane',
-        data: view.owner.rust.defaultPlanes!.xy,
-      })
+      view.owner.actor.enterSketch()
+      view.owner.actor.choosePlane(view.owner.rust.defaultPlanes!.xy)
       await vi.waitFor(() =>
-        expect(
-          view.owner.modelingSnapshot.peek().matches('sketchSolveMode')
-        ).toBe(true)
+        expect(view.owner.actor.sketching.peek()).toBe(true)
       )
-      const oldEntities = view.owner.model.sceneEntitiesManager
+      const oldEntities = view.owner.entities
       const oldCamera = vi.spyOn(oldEntities, 'onCamChange')
-      view.owner.actor.send({ type: 'Exit sketch' })
-      await vi.waitFor(() =>
-        expect(view.owner.modelingSnapshot.peek().matches('idle')).toBe(true)
-      )
+      void view.owner.actor.exitSketch()
+      await vi.waitFor(() => expect(view.owner.actor.idle.peek()).toBe(true))
       await view.owner.dispose()
       expect(
         view.scene.sceneInfra.scene.getObjectByName(SKETCH_SOLVE_GROUP)
@@ -1951,19 +1960,12 @@ it.each(['streamed', 'local'] as const)(
       )
       if (next instanceof Error) throw next
       replacement = next
-      next.actor.send({ type: 'Enter sketch' })
-      next.actor.send({
-        type: 'Select sketch solve plane',
-        data: next.rust.defaultPlanes!.yz,
-      })
-      await vi.waitFor(() =>
-        expect(next.modelingSnapshot.peek().matches('sketchSolveMode')).toBe(
-          true
-        )
-      )
+      next.actor.enterSketch()
+      next.actor.choosePlane(next.rust.defaultPlanes!.yz)
+      await vi.waitFor(() => expect(next.actor.sketching.peek()).toBe(true))
       const rendered =
         view.scene.sceneInfra.scene.getObjectByName(SKETCH_SOLVE_GROUP)
-      expect(rendered).toBe(next.model.sceneEntitiesManager.sketchSolveGroup)
+      expect(rendered).toBe(next.entities.sketchSolveGroup)
       expect(rendered!.children.length).toBeGreaterThan(0)
       const normal = new Vector3(0, 0, 1).applyQuaternion(rendered!.quaternion)
       expect(Math.abs(normal.x)).toBeCloseTo(1)
@@ -2032,16 +2034,13 @@ it.each(['streamed', 'local'] as const)(
       )
       assert(!(next instanceof Error))
       replacement = next
-      next.actor.send({
-        type: 'Set selection',
-        data: {
-          selectionType: 'enginePrimitiveSelection',
-          selection: {
-            type: 'enginePrimitive',
-            entityId: 'new-owner-edge',
-            primitiveIndex: 0,
-            primitiveType: 'edge',
-          },
+      next.actor.select({
+        selectionType: 'enginePrimitiveSelection',
+        selection: {
+          type: 'enginePrimitive',
+          entityId: 'new-owner-edge',
+          primitiveIndex: 0,
+          primitiveType: 'edge',
         },
       })
       expect(view.view.context.selection.items.peek()).toHaveLength(1)
@@ -2083,7 +2082,7 @@ profile = sketch(on = XY) {
   let replacement: typeof view.owner | undefined
   const response = Promise.withResolvers<WebSocketResponse>()
   try {
-    const segment = [...view.owner.model.artifactGraph.values()].find(
+    const segment = [...view.owner.results.artifactGraph.values()].find(
       (artifact) => artifact.type === 'segment'
     )
     if (!segment || segment.type !== 'segment')
@@ -2109,7 +2108,7 @@ profile = sketch(on = XY) {
     Object.defineProperty(mouseEvent, 'which', { value: 1 })
     const activation = view.scene.sceneInfra.onClickCallback({
       mouseEvent,
-      wasmInstance: view.owner.modelingSnapshot.peek().context.wasmInstance,
+      wasmInstance: view.owner.wasm,
       intersects: [],
     })
     await vi.waitFor(() => expect(queried).toHaveBeenCalledOnce())
@@ -2141,8 +2140,8 @@ profile = sketch(on = XY) {
       },
     })
     await activation
-    expect(next.modelingSnapshot.peek().matches('idle')).toBe(true)
-    expect(next.sketchSnapshot.peek()).toBeUndefined()
+    expect(next.actor.idle.peek()).toBe(true)
+    expect(next.actor.sketch.peek()).toBeUndefined()
   } finally {
     response.resolve({ success: false, errors: [] })
     await replacement?.dispose()
@@ -2154,7 +2153,7 @@ it('uses the shared Render action and follows its remapped or unbound shortcut i
   const view = await openMachineTestView()
   const renderModel = vi.spyOn(view.view.context, 'render').mockResolvedValue()
   const legacyExecute = vi
-    .spyOn(view.owner.model, 'executeCode')
+    .spyOn(view.owner.execution, 'executeCode')
     .mockResolvedValue()
   view.view.editor.readOnly.value = true
   const keymap = view.commandEnv.keymap
@@ -2180,7 +2179,9 @@ it('uses the shared Render action and follows its remapped or unbound shortcut i
       Object.assign(view.behavior.settings.current.value.textEditor, {
         automaticallyRender: { current: false },
       })
-      view.owner.model.hasEditsSinceLastExecutionSignal.value = true
+      view.view.editor.dispatch({
+        changes: { from: 0, insert: '// changed\n' },
+      })
     })
     const execute = await screen.findByRole('button', { name: /Execute Q$/ })
     fireEvent.click(execute)
@@ -2221,7 +2222,7 @@ it('closes the palette when the prepared export loses its Modeling owner', async
     expect(
       view.commandEnv.commands.actor.getSnapshot().context.selectedCommand
         ?.machineActor
-    ).toBe(view.owner.actor)
+    ).toBe(view.owner.dialogTarget)
     await view.owner.dispose()
     expect(view.commandEnv.commands.actor.getSnapshot().matches('Closed')).toBe(
       true
@@ -2249,18 +2250,18 @@ sketch001 = sketch(on = XY) {
     )
     view.preview.value = true
     try {
-      expect(await owner.sketchToolbar('circleCenter', '')).toBeInstanceOf(
+      expect(await owner.activateSketchTool('circleCenter', '')).toBeInstanceOf(
         Error
       )
       expect(
-        await owner.sketchToolbar('circleCenter', 'missing')
+        await owner.activateSketchTool('circleCenter', 'missing')
       ).toBeInstanceOf(Error)
       view.editor.readOnly.value = true
       expect(
-        await owner.sketchToolbar('circleCenter', 'sketch001')
+        await owner.activateSketchTool('circleCenter', 'sketch001')
       ).toBeInstanceOf(Error)
       view.editor.readOnly.value = false
-      expect(owner.actor.getSnapshot().matches('idle')).toBe(true)
+      expect(owner.actor.idle.peek()).toBe(true)
       await act(async () => {
         render(
           <Suspense>
@@ -2272,27 +2273,23 @@ sketch001 = sketch(on = XY) {
       const placeCircle = circlePlacement(owner)
       await act(async () => {
         expect(
-          await owner.sketchToolbar('circleCenter', 'sketch001')
+          await owner.activateSketchTool('circleCenter', 'sketch001')
         ).toBeUndefined()
       })
       expect(view.preview.peek()).toBe(true)
-      expect(owner.actor.getSnapshot().context.sketchSolveToolName).toBe(
-        'circleTool'
-      )
-      const sketch = owner.sketchSnapshot.peek()?.context
+      expect(owner.actor.activeTool.peek()).toBe('circleTool')
+      const sketch = owner.actor.sketch.peek()?.getSnapshot()?.context
       expect(sketch?.activeTool).toBeDefined()
       expect(sketch?.draftEntities).toBeUndefined()
-      const target = [...owner.model.artifactGraph.values()].find(
+      const target = [...owner.results.artifactGraph.values()].find(
         (item) => item.type === 'sketchBlock' && item.standardPlane === 'xy'
       )
       assert(target?.type === 'sketchBlock')
-      expect(owner.actor.getSnapshot().context.sketchSolveId).toBe(
-        target.sketchId
-      )
+      expect(owner.actor.sketch.peek()?.sketchId).toBe(target.sketchId)
       expect(view.editor.contents.peek()).toBe(code)
-      expect(await owner.sketchToolbar('circleCenter', 'other')).toBeInstanceOf(
-        Error
-      )
+      expect(
+        await owner.activateSketchTool('circleCenter', 'other')
+      ).toBeInstanceOf(Error)
       expect(
         await screen.findByRole('button', { name: /Center Circle/i })
       ).toBeEnabled()
@@ -2307,7 +2304,7 @@ sketch001 = sketch(on = XY) {
       expect(
         screen.queryByRole('button', { name: /Center Circle/i })
       ).toBeNull()
-      expect(owner.actor.getSnapshot().matches('idle')).toBe(true)
+      expect(owner.actor.idle.peek()).toBe(true)
       expect(owner.commandDefinitions.peek()).toHaveLength(0)
     } finally {
       cleanupReact()
@@ -2321,11 +2318,11 @@ it('lets Zookeeper start plane picking and cancel without creating geometry', as
   view.preview.value = true
   try {
     const before = view.editor.contents.peek()
-    expect(await owner.sketchToolbar('start')).toBeUndefined()
-    expect(owner.actor.getSnapshot().matches('Sketch no face')).toBe(true)
-    expect(await owner.sketchToolbar('line')).toBeInstanceOf(Error)
-    expect(await owner.sketchToolbar('cancel')).toBeUndefined()
-    expect(owner.actor.getSnapshot().matches('idle')).toBe(true)
+    expect(await owner.activateSketchTool('start')).toBeUndefined()
+    expect(owner.actor.pickingPlane.peek()).toBe(true)
+    expect(await owner.activateSketchTool('line')).toBeInstanceOf(Error)
+    expect(await owner.activateSketchTool('cancel')).toBeUndefined()
+    expect(owner.actor.idle.peek()).toBe(true)
     expect(view.editor.contents.peek()).toBe(before)
   } finally {
     await dispose()
@@ -2333,7 +2330,7 @@ it('lets Zookeeper start plane picking and cancel without creating geometry', as
 })
 
 it.each(['streamed', 'local'] as const)(
-  'hands off rectangles and switches through the available sketch toolbar on Home (%s)',
+  'hands off rectangles and switches through the available sketch commands on Home (%s)',
   async (presentation) => {
     const code =
       '@settings(kclVersion = 3.0)\nsketch001 = sketch(on = XY) {\n  circle(center = [0, 0], start = [10, 0])\n}'
@@ -2342,21 +2339,17 @@ it.each(['streamed', 'local'] as const)(
       code
     )
     view.preview.value = true
-    const run = owner.sketchToolbar
+    const run = owner.activateSketchTool
     try {
       for (const tool of ['bogus', 'spline', 'exit', 'construction']) {
         expect(await run(tool)).toBeInstanceOf(Error)
-        expect(owner.actor.getSnapshot().matches('idle')).toBe(true)
+        expect(owner.actor.idle.peek()).toBe(true)
       }
       expect(await run('cornerRectangle', 'sketch001')).toBeUndefined()
-      expect(owner.actor.getSnapshot().context.sketchSolveToolName).toBe(
-        'cornerRectTool'
-      )
+      expect(owner.actor.activeTool.peek()).toBe('cornerRectTool')
       expect(await run('cornerRectangle')).toBeUndefined()
       expect(await run('line', 'other')).toBeInstanceOf(Error)
-      expect(owner.actor.getSnapshot().context.sketchSolveToolName).toBe(
-        'cornerRectTool'
-      )
+      expect(owner.actor.activeTool.peek()).toBe('cornerRectTool')
       expect(await run('start')).toBeInstanceOf(Error)
       const buttons = owner.toolbarConfig.sketchSolve.items.flatMap((item) =>
         item === 'break' ? [] : 'array' in item ? item.array : [item]
@@ -2367,13 +2360,14 @@ it.each(['streamed', 'local'] as const)(
         const key = button.command?.split('.').at(-1)
         assert(key)
         expect(await run(key), key).toBeUndefined()
-        expect(button.isActive?.(owner.actor.getSnapshot()), key).toBe(true)
+        expect(
+          button.sketchSolveToolName === owner.actor.activeTool.peek(),
+          key
+        ).toBe(true)
       }
       expect(view.editor.contents.peek()).toBe(code)
       expect(await run('exit')).toBeUndefined()
-      await vi.waitFor(() =>
-        expect(owner.actor.getSnapshot().matches('idle')).toBe(true)
-      )
+      await vi.waitFor(() => expect(owner.actor.idle.peek()).toBe(true))
       expect(owner.preview.peek()).toBe(true)
     } finally {
       await dispose()
@@ -2390,9 +2384,9 @@ it('keeps Home geometry selectable for Zookeeper while blocking direct modeling 
       owner.commandDefinitions.value.filter((command) => !command.disabled)
     ).toEqual([])
     expect(scene.selection.pickingEnabled.value).toBe(true)
-    scene.sceneInfra.modelingSend({ type: 'Enter sketch' })
-    expect(owner.modelingSnapshot.peek().matches('idle')).toBe(true)
-    scene.sceneInfra.modelingSend({
+    owner.send({ type: 'Enter sketch' })
+    expect(owner.actor.idle.peek()).toBe(true)
+    owner.send({
       type: 'Set selection',
       data: {
         selectionType: 'enginePrimitiveSelection',
@@ -2404,13 +2398,12 @@ it('keeps Home geometry selectable for Zookeeper while blocking direct modeling 
         },
       },
     })
-    expect(
-      owner.modelingSnapshot.peek().context.selectionRanges.otherSelections
-    ).toEqual([expect.objectContaining({ entityId: 'native-edge' })])
+    expect(owner.actor.selection.peek().otherSelections).toEqual([
+      expect.objectContaining({ entityId: 'native-edge' }),
+    ])
     expect(presentation.selectionActions.value).toEqual({})
-    owner.model.updateCodeEditor('@settings(kclVersion = 3.0)\nanswer = 84', {
+    owner.source.updateCodeEditor('@settings(kclVersion = 3.0)\nanswer = 84', {
       shouldWriteToDisk: false,
-      shouldSyncRust: false,
     })
     expect(view.editor.contents.peek()).toContain('answer = 84')
     view.preview.value = false
@@ -2447,10 +2440,10 @@ it('keeps model export available in a read-only project without enabling editing
     expect(
       view.commandEnv.commands.actor.getSnapshot().context.selectedCommand
         ?.machineActor
-    ).toBe(owner.actor)
+    ).toBe(owner.dialogTarget)
     await runCommand(command, { type: 'step', up: 'y', scale: 'mm' })
     await vi.waitFor(() => expect(exported).toHaveBeenCalled())
-    owner.model.updateCodeEditor('disallowed edit')
+    owner.source.updateCodeEditor('disallowed edit')
     expect(view.view.editor.contents.peek()).toContain('answer = 42')
   } finally {
     await host.dispose()
@@ -2466,11 +2459,9 @@ it('retires an active interaction when editing becomes read-only and reopens onl
     await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
     const editingOwner = host.owner.peek()
     assert(editingOwner)
-    editingOwner.actor.send({ type: 'Enter sketch' })
+    editingOwner.actor.enterSketch()
     await vi.waitFor(() =>
-      expect(
-        editingOwner.modelingSnapshot.peek().matches('Sketch no face')
-      ).toBe(true)
+      expect(editingOwner.actor.pickingPlane.peek()).toBe(true)
     )
     expect(editingOwner.modelExportActions.disabledReason('Export')).toMatch(
       /finish or cancel/i
@@ -2482,8 +2473,8 @@ it('retires an active interaction when editing becomes read-only and reopens onl
     })
     const exportOwner = host.owner.peek()
     assert(exportOwner)
-    expect(editingOwner.actor.getSnapshot().status).toBe('stopped')
-    expect(exportOwner.modelingSnapshot.peek().matches('idle')).toBe(true)
+    expect(editingOwner.actor.phase.peek()).toBe('stopped')
+    expect(exportOwner.actor.idle.peek()).toBe(true)
     expect(
       exportOwner.commandDefinitions.peek().every((command) => command.disabled)
     ).toBe(true)
@@ -2575,18 +2566,15 @@ it('highlights scene hover ranges in the mounted Code editor without moving its 
     const offset = source.indexOf('radius')
     const hovered = () =>
       code.dom.querySelector('[data-testid="hover-highlight"]')
-    view.owner.model.setHighlightRange([[offset, offset + 6, 0]])
+    view.owner.source.setHighlightRange([[offset, offset + 6, 0]])
     expect(hovered()?.textContent).toBe('radius')
     expect(code.state.selection.main.head).toBe(0)
-    view.owner.model.setHighlightRange([])
+    view.owner.source.setHighlightRange([])
     expect(hovered()).toBeNull()
-    view.owner.actor.send({
-      type: 'Set selection',
-      data: {
-        selectionType: 'singleCodeCursor',
-        selection: {
-          codeRef: { range: [offset, offset + 6, 0], pathToNode: [] },
-        },
+    view.owner.actor.select({
+      selectionType: 'singleCodeCursor',
+      selection: {
+        codeRef: { range: [offset, offset + 6, 0], pathToNode: [] },
       },
     })
     expect(code.state.selection.main.head).toBe(offset + 6)
@@ -2674,22 +2662,17 @@ profile = sketch(on = XY) {
     await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
     const initial = host.owner.peek()!
     const context = await view.native.nativeContextHost.create()
-    const sketch = [...initial.model.artifactGraph.values()].find(
+    const sketch = [...initial.results.artifactGraph.values()].find(
       (artifact) => artifact.type === 'sketchBlock'
     )
     assert(sketch)
-    initial.actor.send({
-      type: 'Edit sketch solve',
-      data: { artifactId: sketch.id },
-    })
-    await vi.waitFor(() =>
-      expect(initial.actor.getSnapshot().matches('sketchSolveMode')).toBe(true)
-    )
+    initial.actor.editSketch(sketch.id)
+    await vi.waitFor(() => expect(initial.actor.sketching.peek()).toBe(true))
     expect(await view.native.nativeContextHost.create()).not.toBe(context)
-    initial.actor.send({ type: 'Exit sketch' })
+    void initial.actor.exitSketch()
     await vi.waitFor(() => {
       expect(host.error.peek()).toBeUndefined()
-      expect(host.owner.peek()?.actor.getSnapshot().matches('idle')).toBe(true)
+      expect(host.owner.peek()?.actor.idle.peek()).toBe(true)
       expect(host.owner.peek()).not.toBe(initial)
     })
     expect(await view.native.nativeContextHost.create()).toBe(context)
@@ -2709,16 +2692,16 @@ it.each(['streamed', 'local'] as const)(
     try {
       owner.scene.machineInput.manager.started = true
       const run = async (value: string) => {
-        owner.model.updateCodeEditor(
+        owner.source.updateCodeEditor(
           '@settings(kclVersion = 3.0)\nanswer = ' + value,
           { shouldExecute: false, shouldWriteToDisk: false }
         )
-        await owner.model.executeCode()
+        await owner.execution.executeCode()
       }
       await run('missingValue')
       const failure = native.machineFailure.peek()
-      expect(owner.model.errors[0]?.msg).toContain('missingValue')
-      expect(failure?.error).toBe(owner.model.errors[0])
+      expect(owner.results.errors[0]?.msg).toContain('missingValue')
+      expect(failure?.error).toBe(owner.results.errors[0])
       assert(failure)
       expect(
         new TextDecoder().decode(

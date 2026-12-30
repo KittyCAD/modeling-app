@@ -1,12 +1,13 @@
+import { partialFixture } from '@src/test-setup/partialFixture'
+import { useApp } from '@src/lib/boot'
 import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { SettingRestartButton } from '@src/lib/settings/components/SettingRestartButton'
-import { useApp, useSingletons } from '@src/lib/boot'
 import { Setting } from '@src/lib/settings/Setting'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { createActor, createMachine } from 'xstate'
 
-vi.mock('@src/lib/boot', () => ({ useApp: vi.fn(), useSingletons: vi.fn() }))
+vi.mock('@src/lib/boot', () => ({ useApp: vi.fn() }))
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -35,18 +36,16 @@ function setup({ connected = true } = {}) {
   router.connect(async (to) => {
     events.push(`navigate ${to}`)
   })
-  vi.mocked(useApp).mockReturnValue({
-    settings: { actor },
-    registry: { required: () => router },
-  } as unknown as ReturnType<typeof useApp>)
-  vi.mocked(useSingletons).mockReturnValue({
-    kclManager: {
+  vi.mocked(useApp).mockReturnValue(
+    partialFixture<ReturnType<typeof useApp>>({
+      settings: { actor },
+      registry: { required: vi.fn().mockReturnValue(router) },
       engineCommandManager: {
         connection: connected ? {} : undefined,
         geometryOnly: connected,
       },
-    },
-  } as unknown as ReturnType<typeof useSingletons>)
+    })
+  )
   const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {
     events.push('reload')
   })

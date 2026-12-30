@@ -1,3 +1,4 @@
+import type { KclViewExecution } from '@src/lib/kcl/modeling/viewExecution'
 import type { SketchCatalog } from '@src/lib/kcl/sketch/workflow'
 import type { AreaTools } from '@src/lib/editors/tools/tools'
 import type { SourceRange } from '@src/lang/wasm'
@@ -27,6 +28,7 @@ export interface ModelingBehaviorContext {
   editor: Editor
   view: EditorAreaGroup
   sourceRunning: ReadonlySignal<boolean>
+  execution: KclViewExecution['state']
   scene: ReadonlySignal<KclSceneResource | undefined>
   isSceneParked?: () => boolean
   settings: SettingsRegistryService

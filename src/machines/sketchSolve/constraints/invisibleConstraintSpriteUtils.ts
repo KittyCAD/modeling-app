@@ -53,6 +53,17 @@ export type ConstraintHoverPopup = {
   position: Coords2d
 }
 
+export function hoveredConstraintBadge(
+  id: number | null,
+  objects: ApiObject[]
+) {
+  if (id === null) return null
+  const object = objects[id]
+  return isInvisibleConstraintObject(object, objects)
+    ? { id, type: object.kind.constraint.type }
+    : null
+}
+
 export function isInvisibleConstraintObject(
   obj: ApiObject | undefined | null,
   objects?: ApiObject[]

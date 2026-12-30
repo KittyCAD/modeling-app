@@ -133,5 +133,3 @@ export function createPhysicalAnalysisService() {
   }
   return service
 }
-
-export const physicalAnalysisService = createPhysicalAnalysisService()

@@ -1,9 +1,19 @@
+import { partialFixture } from '@src/test-setup/partialFixture'
 import { runCommand, deferOperation } from '@src/lib/commands/operation'
+import {
+  projectSessionService,
+  type OpenProjectSession,
+  type ProjectSessionService,
+} from '@src/lib/projectSession/next/contract'
+import {
+  projectHistoryService,
+  createProjectHistory,
+} from '@src/lib/projectSession/next/history'
 import { signal } from '@preact/signals-core'
-import type { KclManager } from '@src/lang/KclManager'
+import type { AppCommandTarget } from '@src/registry/extensions/commands/appCommands'
+import type { ToolbarTarget } from '@src/registry/extensions/commands/toolbarCommands'
 import type { Command } from '@src/lib/commandTypes'
 import { MachineManager } from '@src/lib/MachineManager'
-import type { ZDSProject } from '@src/lib/projectSession'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { UserFeaturesService } from '@src/machines/userFeaturesMachine'
 import {
@@ -24,10 +34,8 @@ import {
 } from '@src/registry/contracts/commands'
 import { getKeymapItemWhen } from '@src/registry/contracts/keymap'
 import { machineManagerService } from '@src/registry/contracts/machineManager'
-import { projectSession } from '@src/registry/contracts/projectSession'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import { defaultKeymap } from '@src/registry/extensions/keymap/defaultKeymap'
-import projectSessionRegistryItem from '@src/lib/projectSession/registry/legacy'
 import { factory as defineFactory, provide, Registry, slot } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
 import { createCommandsExtension, toolbarCommandsItem } from '.'
@@ -52,32 +60,40 @@ function commandIds(
 }
 
 describe('commands extension', () => {
-  it('resolves the executing editor at invocation and releases it when the project closes', async () => {
+  it('resolves history from the current project opening at invocation', async () => {
     const registry = new Registry()
-    await registry.configure([projectSessionRegistryItem, toolbarCommandsItem])
-    const undoFirst = vi.fn()
-    const undoSecond = vi.fn()
-    const first = { undo: undoFirst } as unknown as KclManager
-    const second = { undo: undoSecond } as unknown as KclManager
-    const executingEditor = signal<KclManager | null>(first)
-    const project = { executingEditor } as unknown as ZDSProject
+    const first = partialFixture<OpenProjectSession>({})
+    const second = partialFixture<OpenProjectSession>({})
+    const currentSession = signal<OpenProjectSession | undefined>(undefined)
+    const histories = [first, second].map(() =>
+      createProjectHistory(new AbortController().signal)
+    )
+    const targets = histories.map((h) => {
+      const target = { undo: vi.fn(() => true), redo: () => false }
+      h.record(target)
+      return target
+    })
+    await registry.configure([
+      provide(
+        projectSessionService,
+        partialFixture<ProjectSessionService>({
+          currentSession,
+        })
+      ),
+      provide(projectHistoryService, {
+        forSession: (opening) => histories[opening === first ? 0 : 1],
+      }),
+      toolbarCommandsItem,
+    ])
     try {
       const undo = registry
         .get(commandsFacet)
-        .find((command) => command.id === APP_COMMAND_IDS.editor.undo)
-      expect(undo).toBeDefined()
-      await runCommand(undo!, {})
-      expect(undoFirst).not.toHaveBeenCalled()
-      registry.required(projectSession).setProject(project)
-      await runCommand(undo!, {})
-      expect(undoFirst).toHaveBeenCalledTimes(1)
-      executingEditor.value = second
-      await runCommand(undo!, {})
-      expect(undoSecond).toHaveBeenCalledTimes(1)
-      registry.required(projectSession).clearProject()
-      await runCommand(undo!, {})
-      expect(undoFirst).toHaveBeenCalledTimes(1)
-      expect(undoSecond).toHaveBeenCalledTimes(1)
+        .find((c) => c.id === APP_COMMAND_IDS.editor.undo)!
+      for (const opening of [first, second, undefined]) {
+        currentSession.value = opening
+        await runCommand(undo, {})
+      }
+      for (const target of targets) expect(target.undo).toHaveBeenCalledTimes(1)
     } finally {
       await registry.dispose()
     }
@@ -326,10 +342,6 @@ describe('commands extension', () => {
     [APP_COMMAND_IDS.editor.undo, FILE_AND_CODE_EDITOR_COMMAND_SCOPES],
     [APP_COMMAND_IDS.editor.redo, FILE_AND_CODE_EDITOR_COMMAND_SCOPES],
     [APP_COMMAND_IDS.editor.format, FILE_AND_CODE_EDITOR_COMMAND_SCOPES],
-    [
-      APP_COMMAND_IDS.editor.convertToVariable,
-      FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
-    ],
     [APP_COMMAND_IDS.editor.render, FILE_AND_CODE_EDITOR_COMMAND_SCOPES],
     [APP_COMMAND_IDS.modeling.deleteSelection, FILE_COMMAND_SCOPES],
     [APP_COMMAND_IDS.modeling.toggleSnapToGrid, FILE_COMMAND_SCOPES],
@@ -404,18 +416,27 @@ describe('commands extension', () => {
     )
   })
 
-  it('runs toolbar commands against the resolved executing editor', async () => {
+  function activeSketch(activeTool: 'lineTool' | null = null) {
     const sentEvents: unknown[] = []
-    const kclManager = {
-      modelingState: {
-        matches: (state: unknown) => state === 'sketchSolveMode',
-        context: { sketchSolveToolName: null },
-      },
-      sendModelingEvent: (event: unknown) => {
+    const exitSketch = vi.fn(async () => {})
+    const sketch = signal({
+      send: (event: unknown) => {
         sentEvents.push(event)
-        return true
       },
-    } as unknown as KclManager
+    })
+    const editor = partialFixture<ToolbarTarget>({
+      controller: {
+        sketching: signal(true),
+        activeTool: signal(activeTool),
+        sketch,
+        exitSketch,
+      },
+    })
+    return { editor, sentEvents, exitSketch }
+  }
+
+  it('runs toolbar commands against the resolved executing editor', async () => {
+    const { editor: kclManager, sentEvents } = activeSketch()
 
     const command = createToolbarCommands(() => kclManager).find(
       (candidate) => candidate.id === TOOLBAR_COMMAND_IDS.sketchSolve.line
@@ -428,17 +449,7 @@ describe('commands extension', () => {
   })
 
   it('runs the hovered sketch tool picker command', async () => {
-    const sentEvents: unknown[] = []
-    const kclManager = {
-      modelingState: {
-        matches: (state: unknown) => state === 'sketchSolveMode',
-        context: { sketchSolveToolName: null },
-      },
-      sendModelingEvent: (event: unknown) => {
-        sentEvents.push(event)
-        return true
-      },
-    } as unknown as KclManager
+    const { editor: kclManager, sentEvents } = activeSketch()
 
     const command = createToolbarCommands(() => kclManager).find(
       (candidate) => candidate.id === TOOLBAR_COMMAND_IDS.sketchSolve.toolPicker
@@ -449,17 +460,7 @@ describe('commands extension', () => {
   })
 
   it('does not run experimental toolbar commands without the user feature flag', async () => {
-    const sentEvents: unknown[] = []
-    const kclManager = {
-      modelingState: {
-        matches: (state: unknown) => state === 'sketchSolveMode',
-        context: { sketchSolveToolName: null },
-      },
-      sendModelingEvent: (event: unknown) => {
-        sentEvents.push(event)
-        return true
-      },
-    } as unknown as KclManager
+    const { editor: kclManager, sentEvents } = activeSketch()
 
     const command = createToolbarCommands(() => kclManager).find(
       (candidate) => candidate.id === TOOLBAR_COMMAND_IDS.sketchSolve.spline
@@ -471,17 +472,7 @@ describe('commands extension', () => {
   })
 
   it('runs experimental toolbar commands with the user feature flag', async () => {
-    const sentEvents: unknown[] = []
-    const kclManager = {
-      modelingState: {
-        matches: (state: unknown) => state === 'sketchSolveMode',
-        context: { sketchSolveToolName: null },
-      },
-      sendModelingEvent: (event: unknown) => {
-        sentEvents.push(event)
-        return true
-      },
-    } as unknown as KclManager
+    const { editor: kclManager, sentEvents } = activeSketch()
     const userFeatures = {
       has: vi.fn(() => true),
     } satisfies UserFeaturesService
@@ -501,37 +492,17 @@ describe('commands extension', () => {
   })
 
   it('exits sketch solve mode while a sketch solve tool is equipped', async () => {
-    const sentEvents: unknown[] = []
-    const kclManager = {
-      modelingState: {
-        matches: (state: unknown) => state === 'sketchSolveMode',
-        context: { sketchSolveToolName: 'lineTool' },
-      },
-      sendModelingEvent: (event: unknown) => {
-        sentEvents.push(event)
-        return true
-      },
-    } as unknown as KclManager
+    const { editor: kclManager, exitSketch } = activeSketch('lineTool')
 
     const command = createToolbarCommands(() => kclManager).find(
       (candidate) => candidate.id === TOOLBAR_COMMAND_IDS.sketchSolve.exit
     )
 
     expect(await runCommand(command!, {})).toBe(true)
-    expect(sentEvents).toEqual([{ type: 'Exit sketch' }])
+    expect(exitSketch).toHaveBeenCalledOnce()
   })
   it('runs toolbar commands selected by keymaps against the resolved editor', async () => {
-    const sentEvents: unknown[] = []
-    const kclManager = {
-      modelingState: {
-        matches: (state: unknown) => state === 'sketchSolveMode',
-        context: { sketchSolveToolName: null },
-      },
-      sendModelingEvent: (event: unknown) => {
-        sentEvents.push(event)
-        return true
-      },
-    } as unknown as KclManager
+    const { editor: kclManager, sentEvents } = activeSketch()
     const command = createToolbarCommands(() => kclManager).find(
       (candidate) => candidate.id === TOOLBAR_COMMAND_IDS.sketchSolve.line
     )
@@ -560,50 +531,26 @@ describe('commands extension', () => {
     await registry.dispose()
   })
 
-  it('runs select all in current sketch from keymaps outside legacy sketch state', async () => {
-    const sentEvents: unknown[] = []
-    const kclManager = {
-      modelingState: {
-        matches: () => false,
-      },
-      artifactGraph: new Map(),
-      sceneEntitiesManager: {
-        activeSegments: {},
-      },
-      sendModelingEvent: (event: unknown) => {
-        sentEvents.push(event)
-        return true
-      },
-    } as unknown as KclManager
-    const command = createAppCommands(() => kclManager).find(
+  it('routes select all to the invoking view without looking up a global editor', async () => {
+    const selectAll = vi.fn()
+    const command = createAppCommands(
+      () => undefined,
+      undefined,
+      selectAll
+    ).find(
       (candidate) =>
         candidate.id === APP_COMMAND_IDS.modeling.selectAllInCurrentSketch
     )
-
-    expect(command).toBeDefined()
     await runCommand(command!, {})
-
-    expect(sentEvents).toEqual([
-      {
-        type: 'Set selection',
-        data: {
-          selectionType: 'completeSelection',
-          selection: {
-            graphSelections: [],
-            otherSelections: [],
-          },
-        },
-      },
-    ])
+    expect(selectAll).toHaveBeenCalledOnce()
   })
 
   it('refocuses the editor after formatting from the command palette', async () => {
     const format = vi.fn().mockResolvedValue(undefined)
     const focus = vi.fn()
-    const kclManager = {
-      format,
-      editorView: { focus },
-    } as unknown as KclManager
+    const kclManager = partialFixture<AppCommandTarget>({
+      source: { format, editorView: { focus } },
+    })
     const command = createAppCommands(() => kclManager).find(
       (candidate) => candidate.id === APP_COMMAND_IDS.editor.format
     )
@@ -620,11 +567,10 @@ describe('commands extension', () => {
       finish = resolve
     })
     const focus = vi.fn()
-    const first = {
-      format: () => formatted,
-      editorView: { focus },
-    } as unknown as KclManager
-    let current: KclManager | undefined = first
+    const first = partialFixture<AppCommandTarget>({
+      source: { format: () => formatted, editorView: { focus } },
+    })
+    let current: AppCommandTarget | undefined = first
     const command = createAppCommands(() => current).find(
       (command) => command.id === APP_COMMAND_IDS.editor.format
     )
@@ -640,13 +586,12 @@ describe('commands extension', () => {
     const wasm = new Promise<ModuleType>((resolve) => {
       finish = resolve
     })
-    const sendModelingEvent = vi.fn()
-    const editor = {
+    const enterSketch = vi.fn()
+    const editor = partialFixture<ToolbarTarget>({
       path: '/project/first.kcl',
-      modelingState: {},
+      controller: { enterSketch },
       wasmInstancePromise: wasm,
-      sendModelingEvent,
-    } as unknown as KclManager
+    })
     const command = createToolbarCommands(() => editor).find(
       (command) => command.id === TOOLBAR_COMMAND_IDS.modeling.sketch
     )
@@ -654,6 +599,6 @@ describe('commands extension', () => {
     editor.path = '/project/second.kcl'
     finish({} as ModuleType)
     await pending
-    expect(sendModelingEvent).not.toHaveBeenCalled()
+    expect(enterSketch).not.toHaveBeenCalled()
   })
 })

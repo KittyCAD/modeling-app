@@ -1,5 +1,9 @@
 import * as Effect from 'effect/Effect'
-import { SketchSession, nativeEdit } from '@src/lib/kcl/sketch/interaction'
+import {
+  sketchCapabilities,
+  nativeEdit,
+  drafting,
+} from '@src/lib/kcl/sketch/interaction'
 import type { Coords2d } from '@src/lang/util'
 import { TOOLBAR_COMMAND_IDS } from '@src/registry/extensions/commands/toolbarCommandIds'
 import type { SketchTool } from '@src/lib/kcl/sketch/workflow'
@@ -78,7 +82,7 @@ export const rectangles = [
 
 function drawRectangle(mode: RectOriginMode) {
   return Effect.gen(function* () {
-    const session = yield* SketchSession
+    const session = yield* sketchCapabilities(...drafting)
     const { rustContext, fileSettings, sketchId } = session
     const shared = { rustContext, fileSettings, sketchId }
     while (true) {

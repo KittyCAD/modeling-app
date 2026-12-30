@@ -6,7 +6,6 @@ import {
 } from '@src/lib/executors/registry/contract'
 import { editorGeometryService } from '@src/lib/kcl/registry/contract'
 import { createIfcExecutor } from '@src/lib/modelTree/executor'
-import { legacyModelTreeExtension } from '@src/lib/modelTree/registry/legacyRegistry'
 import { withUserFeature } from '@src/lib/projectSession/next/feature'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
@@ -48,7 +47,5 @@ export default createZdsPlugin({
     hideWithoutFeature: ifcFeature,
     featurePolicy: { feature: ifcFeature, disableWithoutFeature: true },
   },
-  items: [
-    withUserFeature([legacyModelTreeExtension, modelTreeExecutor], ifcFeature),
-  ],
+  items: [withUserFeature(modelTreeExecutor, ifcFeature)],
 })

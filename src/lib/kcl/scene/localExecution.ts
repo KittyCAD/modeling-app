@@ -1,8 +1,8 @@
-import { sameSource } from '@src/lib/kcl/execution/inspectGeometry'
 import { reportRejection } from '@src/lib/trap'
 import { signal as createSignal } from '@preact/signals-core'
 import type { KclRuntime } from '@src/lib/kcl/execution/runtime'
 import {
+  sameSource,
   sourceCapture,
   type KclSourceSnapshot,
 } from '@src/lib/kcl/execution/sources'
@@ -339,6 +339,15 @@ export function localView(
     get sources() {
       return active.value.sources
     },
+    get executedSource() {
+      return active.value.executedSource
+    },
+    get version() {
+      return active.value.version
+    },
+    get parseDiagnostics() {
+      return active.value.parseDiagnostics
+    },
     get fileSettings() {
       return active.value.fileSettings
     },
@@ -387,8 +396,12 @@ export function localView(
         },
         editSketchSource: (text) =>
           owner === invalidate ? lease?.editSketchSource(text) : 'defer',
-        publish: (state) => {
-          if (owner === invalidate) lease?.publish(state)
+        rebuild: (live) =>
+          owner === invalidate && lease
+            ? lease.rebuild(live)
+            : Promise.resolve(undefined),
+        publish: (text, state) => {
+          if (owner === invalidate) lease?.publish(text, state)
         },
         completed: (detail, error) => {
           if (owner === invalidate) lease?.completed(detail, error)

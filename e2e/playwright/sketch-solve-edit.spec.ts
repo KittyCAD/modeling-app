@@ -222,7 +222,7 @@ dragSketch = sketch(on = XY) {
             element.playwrightModeling?.behavior.presentation.value
               ?.playwrightModel
           if (!model) throw new Error('No active sketch model')
-          return model.currentSketchCheckpointId
+          return model.source.currentSketchCheckpointId
         })
       const midpoint = (
         a: Awaited<ReturnType<typeof handle>>,
@@ -1212,11 +1212,12 @@ dragSketch = sketch(on = XY) {
           ?.playwrightModeling?.behavior.presentation.value?.playwrightModel
         if (!kclManager) throw new Error('No active sketch model')
 
-        const originalSendModelingEvent =
-          kclManager.sendModelingEvent.bind(kclManager)
-        kclManager.sendModelingEvent = ((
-          ...args: Parameters<typeof kclManager.sendModelingEvent>
-        ) => {
+        const controller = kclManager.controller
+        if (!controller) throw new Error('No active controller')
+        const sketch = controller.sketch.peek()
+        if (!sketch) throw new Error('No active sketch')
+        const originalSend = sketch.send.bind(sketch)
+        sketch.send = ((...args: Parameters<typeof sketch.send>) => {
           const [event] = args
           if (event.type === 'update sketch outcome') {
             directEditorOutcomes.push({
@@ -1227,18 +1228,18 @@ dragSketch = sketch(on = XY) {
             })
           }
 
-          return originalSendModelingEvent(...args)
-        }) satisfies typeof kclManager.sendModelingEvent
+          return originalSend(...args)
+        }) satisfies typeof sketch.send
 
         const originalUpdateCodeEditor =
-          kclManager.updateCodeEditor.bind(kclManager)
-        kclManager.updateCodeEditor = ((
-          ...args: Parameters<typeof kclManager.updateCodeEditor>
+          kclManager.source.updateCodeEditor.bind(kclManager.source)
+        kclManager.source.updateCodeEditor = ((
+          ...args: Parameters<typeof kclManager.source.updateCodeEditor>
         ) => {
           const [code] = args
           updateCodeEditorCalls.push(code)
           return originalUpdateCodeEditor(...args)
-        }) satisfies typeof kclManager.updateCodeEditor
+        }) satisfies typeof kclManager.source.updateCodeEditor
 
         Reflect.set(window, 'directEditorOutcomesForTest', directEditorOutcomes)
         Reflect.set(

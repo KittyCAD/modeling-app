@@ -1,5 +1,9 @@
 import * as Effect from 'effect/Effect'
-import { SketchSession, nativeEdit } from '@src/lib/kcl/sketch/interaction'
+import {
+  sketchCapabilities,
+  nativeEdit,
+  drafting,
+} from '@src/lib/kcl/sketch/interaction'
 import type {
   ApiObject,
   SceneGraphDelta,
@@ -283,7 +287,7 @@ export const centerArc: SketchTool = {
     icon: 'arcCenter',
   },
   run: Effect.gen(function* () {
-    const session = yield* SketchSession
+    const session = yield* sketchCapabilities(...drafting, 'sceneInfra')
     const { sceneInfra, rustContext, fileSettings, sketchId } = session
     while (true) {
       const center = yield* session.pick({ kind: 'point' })

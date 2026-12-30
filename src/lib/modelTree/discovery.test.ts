@@ -13,10 +13,6 @@ vi.mock('@src/lib/commandBarConfigs/modelingCommandStdLibCommands', () => {
 
 import { executorCapabilityFacet } from '@src/lib/executors/registry/contract'
 import kclExtension from '@src/lib/kcl/registry'
-import {
-  layoutAreaLibraryFacet,
-  layoutContributionsFacet,
-} from '@src/lib/layout/registry/contract'
 import modelTreePlugin, { ifcFeature } from '@src/lib/modelTree/registry'
 import { ifcPlugin, setFeatures } from '@src/lib/modelTree/testFeatures'
 import { waitForProjectShellSettled } from '@src/lib/projectSession/next/feature'
@@ -25,7 +21,7 @@ import { settingsFacet } from '@src/registry/contracts/settings'
 import { zdsPluginActivationSettingsFacet } from '@src/registry/createZdsPlugin'
 import userFeaturesExtension from '@src/registry/extensions/userFeatures'
 
-it('requires IFC access and the plugin toggle for both the Area and the pane', async () => {
+it('requires IFC access and the plugin toggle for the Area and its executor', async () => {
   const registry = new Registry()
   try {
     await registry.configure([
@@ -62,12 +58,6 @@ it('requires IFC access and the plugin toggle for both the Area and the pane', a
           .get(executorCapabilityFacet)
           .filter((c) => c.id === 'kcl.model-tree')
       ).toHaveLength(executorCount)
-      expect(
-        registry.get(layoutContributionsFacet).filter((c) => c.id === plugin.id)
-      ).toHaveLength(Number(available))
-      expect(Boolean(registry.get(layoutAreaLibraryFacet)[plugin.id])).toBe(
-        available
-      )
       expect(
         registry.get(workspaceAreasFacet).some((v) => v.id === 'kcl.modeling')
       ).toBe(true)

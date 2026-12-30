@@ -5,7 +5,7 @@ import {
 import * as Effect from 'effect/Effect'
 import { expect, it, vi } from 'vitest'
 import {
-  SketchSession,
+  sketchCapabilities,
   nativeEdit,
   runInteraction,
 } from '@src/lib/kcl/sketch/interaction'
@@ -29,11 +29,13 @@ it('ignores unrelated and stale input and drains preview work before committing'
   const preview = Promise.withResolvers<undefined>()
   const done = vi.fn()
   const commit = vi.fn()
+  const received = vi.fn()
   const release = vi.fn(() => preview.promise)
   let click!: (event: SketchInput) => void
   const tool = runInteraction(
     Effect.gen(function* () {
-      const scene = yield* SketchSession
+      const scene = yield* sketchCapabilities('pick')
+      received(Object.keys(scene))
       const pick = yield* scene.pick({ kind: 'point' })
       if (pick.type === 'add point') commit(pick.data)
     }),
@@ -44,6 +46,7 @@ it('ignores unrelated and stale input and drains preview work before committing'
     },
     done
   )
+  expect(received).toHaveBeenCalledExactlyOnceWith(['pick'])
   tool.send({ type: 'confirmed' })
   click({ type: 'add point', data: [1, 2] })
   click({ type: 'add point', data: [9, 9] })
@@ -83,7 +86,7 @@ it('shares one disposal while a preview drains and refuses further picks', async
   const listen = vi.fn(() => release)
   const tool = runInteraction(
     Effect.gen(function* () {
-      const session = yield* SketchSession
+      const session = yield* sketchCapabilities('pick')
       const input = yield* session.pick({ kind: 'point' })
       if (input.type === 'unequip') rollback()
     }),
@@ -109,7 +112,7 @@ it('finishes an edit before disposal and never installs a new listener', async (
   const finished = vi.fn()
   const tool = runInteraction(
     Effect.gen(function* () {
-      const session = yield* SketchSession
+      const session = yield* sketchCapabilities('pick')
       yield* nativeEdit(() => pending.promise)
       const next = yield* session.pick({ kind: 'point' })
       finished(next.type)
@@ -131,7 +134,7 @@ it('waits for an abandoned draft before reporting completion', async () => {
   const deleteDraft = vi.fn(() => removed.promise)
   const tool = runInteraction(
     Effect.gen(function* () {
-      const session = yield* SketchSession
+      const session = yield* sketchCapabilities('pick', 'draft')
       session.draft({ segmentIds: [1], constraintIds: [] })
       yield* session.pick({ kind: 'point' })
     }),

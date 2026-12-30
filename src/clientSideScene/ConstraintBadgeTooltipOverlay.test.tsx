@@ -1,3 +1,5 @@
+import type { ApiObject } from '@rust/kcl-lib/bindings/FrontendApi'
+import { hoveredConstraintBadge } from '@src/machines/sketchSolve/constraints/invisibleConstraintSpriteUtils'
 import { ConstraintBadgeTooltipOverlay } from '@src/clientSideScene/ConstraintBadgeTooltipOverlay'
 import * as TooltipModule from '@src/components/Tooltip'
 import { fireEvent, render, screen } from '@testing-library/react'
@@ -5,51 +7,33 @@ import { useRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => {
-  const objects = Array.from({ length: 22 })
-  const firstConstraint = {
-    id: 20,
-    kind: {
-      type: 'Constraint',
-      constraint: { type: 'Parallel', lines: [1, 2] },
-    },
+  const objects: ApiObject[] = []
+  function parallel(
+    id: number,
+    lines: [number, number]
+  ): ApiObject & { kind: Extract<ApiObject['kind'], { type: 'Constraint' }> } {
+    return {
+      id,
+      label: '',
+      comments: '',
+      artifact_id: String(id),
+      source: { type: 'Simple', range: [0, 0, 0], node_path: null },
+      kind: { type: 'Constraint', constraint: { type: 'Parallel', lines } },
+    }
   }
-  const secondConstraint = {
-    id: 21,
-    kind: {
-      type: 'Constraint',
-      constraint: { type: 'Parallel', lines: [3, 4] },
-    },
-  }
+  const firstConstraint = parallel(20, [1, 2])
+  const secondConstraint = parallel(21, [3, 4])
   objects[20] = firstConstraint
   objects[21] = secondConstraint
 
-  const makeSnapshot = (hoveredId: number | null) => ({
-    context: {
-      hoveredId,
-      sketchId: 'sketch001',
-      sketchExecOutcome: {
-        sceneGraphDelta: { new_graph: { objects } },
-      },
-    },
-  })
-
+  const hover: { id: number | null } = { id: 20 }
   return {
-    snapshot: makeSnapshot(20),
+    objects,
+    hover,
     firstConstraint,
     secondConstraint,
   }
 })
-
-vi.mock('@xstate/react', () => ({
-  useSelector: (_actor: unknown, selector: (snapshot: unknown) => unknown) =>
-    selector(mocks.snapshot),
-}))
-
-vi.mock('@src/hooks/useModelingContext', () => ({
-  useModelingContext: () => ({
-    state: { children: { sketchSolveMachine: {} } },
-  }),
-}))
 
 vi.mock('@src/components/Tooltip', async (importOriginal) => {
   const actual = await importOriginal<typeof TooltipModule>()
@@ -76,7 +60,12 @@ function TestScene() {
   return (
     <>
       <div ref={containerRef} data-testid="scene" />
-      <ConstraintBadgeTooltipOverlay containerRef={containerRef} />
+      <ConstraintBadgeTooltipOverlay
+        constraint={{
+          value: hoveredConstraintBadge(mocks.hover.id, mocks.objects),
+        }}
+        containerRef={containerRef}
+      />
     </>
   )
 }
@@ -107,7 +96,7 @@ function makeRect({
 
 describe('ConstraintBadgeTooltipOverlay', () => {
   beforeEach(() => {
-    mocks.snapshot.context.hoveredId = 20
+    mocks.hover.id = 20
     mocks.firstConstraint.kind.constraint.type = 'Parallel'
     mocks.secondConstraint.kind.constraint.type = 'Parallel'
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
@@ -186,12 +175,12 @@ describe('ConstraintBadgeTooltipOverlay', () => {
     expect(screen.getByRole('tooltip')).toHaveTextContent(
       'Constrain lines or curves to be parallel.'
     )
-    mocks.snapshot.context.hoveredId = null
+    mocks.hover.id = null
     rerender(<TestScene />)
 
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
 
-    mocks.snapshot.context.hoveredId = 20
+    mocks.hover.id = 20
     rerender(<TestScene />)
     expect(screen.getByRole('tooltip')).toHaveTextContent(
       'Constrain lines or curves to be parallel.'
@@ -207,7 +196,7 @@ describe('ConstraintBadgeTooltipOverlay', () => {
       'Constrain lines or curves to be parallel.'
     )
     mocks.secondConstraint.kind.constraint.type = 'Perpendicular'
-    mocks.snapshot.context.hoveredId = 21
+    mocks.hover.id = 21
     rerender(<TestScene />)
     expect(screen.getByRole('tooltip')).not.toHaveTextContent(
       'Constrain lines or curves to be parallel.'

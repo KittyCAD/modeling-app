@@ -17,5 +17,3 @@ export function createMeasurementToolService() {
   }
   return service
 }
-
-export const measurementToolService = createMeasurementToolService()

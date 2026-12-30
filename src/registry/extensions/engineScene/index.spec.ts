@@ -1,8 +1,20 @@
-import { runCommand } from '@src/lib/commands/operation'
-import viewportScreenshot from '@src/lib/viewportScreenshot/registry'
+import { partialFixture } from '@src/test-setup/partialFixture'
 import { signal } from '@preact/signals-core'
+import { runCommand } from '@src/lib/commands/operation'
+import {
+  type EditorsService,
+  editorsService,
+} from '@src/lib/editors/registry/contract'
+import {
+  modelingBehaviorTestContext,
+  modelingTestContext,
+} from '@src/lib/kcl/modeling/testContext'
+import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import type { ZDSProject } from '@src/lib/projectSession'
-import type { modelingMachine } from '@src/machines/modelingMachine'
+import {
+  statusBarGlobalItemsFacet,
+  statusBarLocalItemsFacet,
+} from '@src/lib/statusBar/registry/contract'
 import {
   commandsFacet,
   MODE_MODELING_COMMAND_SCOPE,
@@ -19,30 +31,57 @@ import { keymapFacet } from '@src/registry/contracts/keymap'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import { projectSession } from '@src/registry/contracts/projectSession'
 import { settingsFacet } from '@src/registry/contracts/settings'
-import {
-  statusBarGlobalItemsFacet,
-  statusBarLocalItemsFacet,
-} from '@src/lib/statusBar/registry/contract'
 import { plugins, provide, Registry } from 'plankton'
-import { describe, expect, it, vi } from 'vitest'
-import type { StateFrom } from 'xstate'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import engineSceneExtension, { ENGINE_SCENE_COMMAND_IDS } from '.'
-import { measurementToolService } from './measurementToolService'
-import { physicalAnalysisService } from './physicalAnalysis/physicalAnalysisService'
 
-vi.mock('@src/components/ExperimentalFeaturesMenu', () => ({
-  ExperimentalFeaturesMenu: () => null,
-}))
-vi.mock('@src/components/SelectionReferencesPopover', () => ({
-  SelectionReferencesPopover: () => null,
-}))
-vi.mock('@src/components/SelectionStatusBarItem', () => ({
-  SelectionStatusBarItem: () => null,
-}))
-vi.mock('@src/components/UnitsMenu', () => ({
-  UnitsMenu: () => null,
-}))
-
+async function panelFixture() {
+  const first = modelingTestContext()
+  const second = modelingTestContext()
+  const left = modelingBehaviorTestContext(first.context).view
+  const right = modelingBehaviorTestContext(second.context).view
+  const views = signal(
+    new Map([
+      [left, first.context],
+      [right, second.context],
+    ])
+  )
+  const other = document.createElement('button')
+  left.element.value = other
+  document.body.append(other)
+  const element = document.createElement('button')
+  document.body.append(element)
+  right.element.value = element
+  const registry = new Registry()
+  onTestFinished(async () => {
+    await registry.dispose()
+    element.remove()
+    other.remove()
+    first.dispose()
+    second.dispose()
+  })
+  await registry.configure([
+    provide(
+      editorsService,
+      partialFixture<EditorsService>({
+        currentProjectAreaGroups: signal([left, right]),
+        areaState: vi
+          .fn()
+          .mockReturnValue(signal({ selected: { id: 'kcl.modeling' } })),
+      })
+    ),
+    provide(modelingViewContextsService, views),
+    engineSceneExtension,
+  ])
+  element.focus()
+  return {
+    registry,
+    views,
+    focusFirst: () => other.focus(),
+    first: first.context,
+    second: second.context,
+  }
+}
 function createProjectSession(
   isExecuting = signal(false),
   showExperimentalFeaturesStatusBarItem = signal(true),
@@ -52,7 +91,6 @@ function createProjectSession(
   const libraryId = signal<string | undefined>(undefined)
   return {
     storageFor: vi.fn(),
-    retrySave: vi.fn(async () => undefined),
     deleteEntry: vi.fn(async () => undefined),
     applyStorageSnapshot: vi.fn(async () => {}),
     editorChanged: vi.fn(),
@@ -60,12 +98,6 @@ function createProjectSession(
     refreshProject: vi.fn(async () => undefined),
     openFile: vi.fn(async () => undefined),
     rename: vi.fn(async () => undefined),
-    textFileIO: {
-      read: vi.fn(async () => ''),
-      write: vi.fn(async () => {}),
-      watch: vi.fn(),
-      unwatch: vi.fn(),
-    },
     project,
     currentProjectLibraryId: libraryId,
     getProject: () => project.value,
@@ -93,23 +125,15 @@ function createProjectSession(
   }
 }
 
-function createModelingState(
-  inSketchSolveMode: boolean
-): StateFrom<typeof modelingMachine> {
-  return {
-    context: {
-      showNonVisualConstraints: false,
-    },
-    matches: (state: string) =>
-      state === 'sketchSolveMode' && inSketchSolveMode,
-  } as unknown as StateFrom<typeof modelingMachine>
-}
-
 function createEngineSceneViewExtensionContext(
   inSketchSolveMode: boolean
 ): EngineSceneExtensionContext {
   return {
-    modelingState: createModelingState(inSketchSolveMode),
+    sketching: inSketchSolveMode,
+    fields: partialFixture<EngineSceneExtensionContext['fields']>({}),
+    toolbar: partialFixture<EngineSceneExtensionContext['toolbar']>({}),
+    selectionRanges: { graphSelections: [], otherSelections: [] },
+    showNonVisualConstraints: false,
     modelingSend: vi.fn(),
     sketchSolveDimming: 0.3,
     setSketchSolveDimming: vi.fn(),
@@ -129,56 +153,19 @@ describe('engineScene extension', () => {
       registry.get(settingsFacet).modeling?.executionIndicator
     ).toBeUndefined()
   })
-  it('contributes ordered engine scene status bar items', async () => {
+  it('leaves local status controls to the owning Modeling view', async () => {
     const registry = new Registry()
     await registry.configure([
       [provide(projectSession, createProjectSession())],
       engineSceneExtension,
-      viewportScreenshot,
     ])
 
-    expect(
-      registry.get(statusBarLocalItemsFacet).map((item) => item.id)
-    ).toEqual([
-      'measure',
-      'physical-analysis',
-      'selection',
-      'selection-filter',
-      'units',
-      'experimental-features',
-      'capture-screenshot',
-    ])
-    expect(
-      registry.get(statusBarLocalItemsFacet).map((item) => item.scopes)
-    ).toEqual(Array(7).fill(['file']))
+    expect(registry.get(statusBarLocalItemsFacet)).toEqual([])
     expect(registry.get(statusBarGlobalItemsFacet)).toEqual([])
   })
-  it('updates the selection status item when its label changes', async () => {
-    const registry = new Registry()
-    const selectionStatusLabel = signal('No selection')
-    const executionService = createProjectSession(
-      undefined,
-      undefined,
-      selectionStatusLabel
-    )
-    await registry.configure([
-      [provide(projectSession, executionService)],
-      engineSceneExtension,
-    ])
-
-    const before = registry.get(statusBarLocalItemsFacet)
-    selectionStatusLabel.value = '1 edge'
-    const after = registry.get(statusBarLocalItemsFacet)
-
-    expect(after).not.toBe(before)
-    expect(after.find((item) => item.id === 'selection')).not.toBe(
-      before.find((item) => item.id === 'selection')
-    )
-  })
   it('contributes a command and modeling keybinding to open the measure tool', async () => {
-    measurementToolService.close()
-    const registry = new Registry()
-    await registry.configure([engineSceneExtension])
+    const { registry, first, second, views, focusFirst } = await panelFixture()
+    const measurementToolService = second.measurement
     const command = registry
       .get(commandsFacet)
       .find(
@@ -205,12 +192,21 @@ describe('engineScene extension', () => {
     await runCommand(command!)
     expect(measurementToolService.isOpen.value).toBe(true)
 
+    expect(first.measurement.isOpen.value).toBe(false)
     measurementToolService.close()
+    focusFirst()
+    await runCommand(command!)
+    expect(first.measurement.isOpen.value).toBe(true)
+    expect(second.measurement.isOpen.value).toBe(false)
+    first.measurement.close()
+    views.value = new Map()
+    await runCommand(command!)
+    expect(first.measurement.isOpen.value).toBe(false)
+    expect(measurementToolService.isOpen.value).toBe(false)
   })
   it('contributes a command and modeling keybinding to open the physical analysis tool', async () => {
-    physicalAnalysisService.close()
-    const registry = new Registry()
-    await registry.configure([engineSceneExtension])
+    const { registry, first, second } = await panelFixture()
+    const physicalAnalysisService = second.physicalAnalysis
     const command = registry
       .get(commandsFacet)
       .find(
@@ -238,49 +234,7 @@ describe('engineScene extension', () => {
     await runCommand(command!)
     expect(physicalAnalysisService.isOpen.value).toBe(true)
 
-    physicalAnalysisService.close()
-  })
-  it('hides the experimental features item when file settings deny it', async () => {
-    const showExperimentalFeaturesStatusBarItem = signal(false)
-    const registry = new Registry()
-    await registry.configure([
-      [
-        provide(
-          projectSession,
-          createProjectSession(
-            signal(false),
-            showExperimentalFeaturesStatusBarItem
-          )
-        ),
-      ],
-      engineSceneExtension,
-      viewportScreenshot,
-    ])
-
-    expect(
-      registry.get(statusBarLocalItemsFacet).map((item) => item.id)
-    ).toEqual([
-      'measure',
-      'physical-analysis',
-      'selection',
-      'selection-filter',
-      'units',
-      'capture-screenshot',
-    ])
-
-    showExperimentalFeaturesStatusBarItem.value = true
-
-    expect(
-      registry.get(statusBarLocalItemsFacet).map((item) => item.id)
-    ).toEqual([
-      'measure',
-      'physical-analysis',
-      'selection',
-      'selection-filter',
-      'units',
-      'experimental-features',
-      'capture-screenshot',
-    ])
+    expect(first.physicalAnalysis.isOpen.value).toBe(false)
   })
   it('contributes engine scene view extensions by zone', async () => {
     const registry = new Registry()

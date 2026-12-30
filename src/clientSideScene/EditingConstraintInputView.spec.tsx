@@ -1,8 +1,9 @@
+import { dimensionToEdit } from '@src/machines/sketchSolve/constraints/constraintUtils'
 import type { ApiObject } from '@rust/kcl-lib/bindings/FrontendApi'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Suspense } from 'react'
 import { Group, OrthographicCamera, Sprite, SpriteMaterial } from 'three'
-import { createActor, fromTransition } from 'xstate'
+import { signal } from '@preact/signals-core'
 import {
   afterEach,
   assert,
@@ -16,12 +17,6 @@ import {
 vi.mock('@src/lib/boot', () => ({
   app: {},
   useApp: vi.fn(),
-  useSingletons: vi.fn(),
-}))
-vi.mock('@src/hooks/useModelingContext', () => ({
-  useModelingContext: () => ({
-    state: { children: { sketchSolveMachine: sketch } },
-  }),
 }))
 
 import { EditingConstraintInputView } from '@src/clientSideScene/EditingConstraintInputView'
@@ -33,32 +28,23 @@ import * as settingsUtils from '@src/lib/settings/settingsUtils'
 import * as constraintUtils from '@src/machines/sketchSolve/constraints/constraintUtils'
 import { buildModelingMachineInput } from '@src/unitTestUtils'
 
-interface SketchContext {
-  editingConstraintId: number | undefined
-  sketchId: number
-  sketchExecOutcome: {
-    sceneGraphDelta: { new_graph: { objects: ApiObject[] } }
-  }
-}
-type SketchEvent =
-  | { type: 'edit'; id: number | undefined }
-  | { type: 'stop editing constraint' }
-
 function createSketch(objects: ApiObject[], editingConstraintId?: number) {
-  const context: SketchContext = {
-    editingConstraintId,
+  const dimension = signal(dimensionToEdit(editingConstraintId, objects))
+  return {
     sketchId: 10,
-    sketchExecOutcome: { sceneGraphDelta: { new_graph: { objects } } },
+    dimension,
+    send(
+      event:
+        | { type: 'edit'; id: number | undefined }
+        | { type: 'stop editing constraint' | 'update sketch outcome' }
+    ) {
+      if (event.type !== 'update sketch outcome')
+        dimension.value = dimensionToEdit(
+          event.type === 'edit' ? event.id : undefined,
+          objects
+        )
+    },
   }
-  return createActor(
-    fromTransition(
-      (current: SketchContext, event: SketchEvent) => ({
-        ...current,
-        editingConstraintId: event.type === 'edit' ? event.id : undefined,
-      }),
-      context
-    )
-  ).start()
 }
 let sketch: ReturnType<typeof createSketch>
 
@@ -111,9 +97,6 @@ async function openEditor(editingConstraintId: number | undefined) {
   objects[8] = radius(8, 'radius')
   const actor = createSketch(objects, editingConstraintId)
   sketch = actor
-  onTestFinished(() => {
-    actor.stop()
-  })
   const sent = vi.spyOn(sketch, 'send')
   const { sceneInfra } = world.kclManager
   const canvas = sceneInfra.renderer.domElement
@@ -150,7 +133,10 @@ async function openEditor(editingConstraintId: number | undefined) {
     const mounted = render(
       <Suspense fallback={<p>Loading input</p>}>
         <EditingConstraintInputView
-          kclManager={world.kclManager}
+          sketch={sketch}
+          sceneInfra={sceneInfra}
+          rustContext={world.kclManager.rustContext}
+          variablesSignal={world.kclManager.variablesSignal}
           settings={settings}
         />
       </Suspense>

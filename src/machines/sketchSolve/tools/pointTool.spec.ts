@@ -4,7 +4,6 @@ import { onTestFinished } from 'vitest'
 import { point } from '@src/lib/kcl/sketch/point'
 import { activateSketchTool } from '@src/lib/kcl/sketch/activeTool'
 import {
-  createMockKclManager,
   createMockRustContext,
   createMockSceneInfra,
   createPointApiObject,
@@ -29,7 +28,6 @@ function createTestActor() {
   const setCallbacksMock = vi.fn()
   sceneInfra.setCallbacks = setCallbacksMock
   const rustContext = createMockRustContext()
-  const kclManager = createMockKclManager()
 
   const snapping = {}
   const session = activateSketchTool(
@@ -37,7 +35,7 @@ function createTestActor() {
       input: {
         sceneInfra,
         rustContext,
-        fileSettings: kclManager.fileSettings,
+        fileSettings: {},
         sketchId: 7,
       },
       snapping,

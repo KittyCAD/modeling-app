@@ -10,8 +10,10 @@ import toast from 'react-hot-toast'
 const save_ = async (
   fileOperations: FileOperationsRegistryService,
   file: ModelingAppFile,
-  toastId: string
+  toastId: string,
+  canSave: () => boolean
 ) => {
+  if (!canSave()) return
   try {
     if (window.electron) {
       const extension = file.name.split('.').pop() || null
@@ -30,6 +32,7 @@ const save_ = async (
           'downloads-during-playwright'
         )
         await ensureDirectory(fileOperations, downloadDir)
+        if (!canSave()) return
         await fileOperations.writeFile(
           fsZds.join(downloadDir, file.name),
           file.contents
@@ -60,7 +63,7 @@ const save_ = async (
         return
       }
 
-      // Write the file.
+      if (!canSave()) return
       await fileOperations.writeFile(filePathMeta.filePath, file.contents)
       toast.success(EXPORT_TOAST_MESSAGES.SUCCESS, { id: toastId })
     } else {
@@ -71,7 +74,7 @@ const save_ = async (
       // Create a new blob.
       const blob = new Blob([file.contents])
       // Save the file.
-      await browserSaveFile(blob, file.name, toastId)
+      await browserSaveFile(blob, file.name, toastId, canSave)
     }
   } catch (e) {
     // TODO: do something real with the error.
@@ -87,7 +90,9 @@ export async function exportSave({
   files,
   fileName,
   toastId,
+  canSave = () => true,
 }: {
+  canSave?: () => boolean
   fileOperations: FileOperationsRegistryService
   files: ModelingAppFile[]
   fileName: string
@@ -105,11 +110,12 @@ export async function exportSave({
           name: `${fileName || 'output'}.zip`,
           contents: new Uint8Array(buffer),
         },
-        toastId
+        toastId,
+        canSave
       )
     })
   } else {
     files[0].name = fileName || files[0].name
-    return save_(fileOperations, files[0], toastId)
+    return save_(fileOperations, files[0], toastId, canSave)
   }
 }

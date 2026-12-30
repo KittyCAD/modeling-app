@@ -1,5 +1,8 @@
-import type { KclManager } from '@src/lang/KclManager'
+import type { DeletionModel } from '@src/lang/modifyAst/deleteSelection'
+import type { ModelingEdit } from '@src/lang/modelingWorkflows'
 import type { Selections } from '@src/machines/modelingSharedTypes'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { SceneInput } from '@src/lib/kcl/scene/controls'
 import { updateModelingState } from '@src/lang/modelingWorkflows'
 import {
   deleteSelectionPromise,
@@ -21,7 +24,7 @@ export const deleteSelection = ({
   input: {
     selectionRanges: Selections
     systemDeps: {
-      kclManager: KclManager
+      kclManager: DeletionModel
       rustContext: RustContext
     }
   }
@@ -64,7 +67,9 @@ export const hideGeometry = async ({
               objects: Selections
             }
           | undefined
-        kclManager: KclManager
+        kclManager: ModelingEdit &
+          Pick<SceneInput, 'isShiftDown'> &
+          Pick<ModelingResults, 'artifactGraph' | 'ast'>
         rustContext: RustContext
         wasmInstance: ModuleType
       }

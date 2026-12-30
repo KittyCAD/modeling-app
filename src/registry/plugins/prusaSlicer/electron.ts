@@ -2,11 +2,11 @@ import os from 'node:os'
 import path from 'path'
 import type { ElectronPluginContext } from '@src/registry/pluginIpc'
 import { PRUSA_SLICER_OPEN_STL_CHANNEL } from '@src/registry/plugins/prusaSlicer/ipc'
-import { SLICER_PLUGIN_ID } from '@src/registry/plugins/slicer/constants'
+import { SLICER_PLUGIN_ID } from '@src/lib/slicer/constants'
 import {
   getPathCandidatesFromEnvironment,
   registerSlicerLauncher,
-} from '@src/registry/plugins/slicer/electronLauncher'
+} from '@src/lib/slicer/electronLauncher'
 
 function getPrusaSlicerCandidatePaths() {
   if (process.platform === 'darwin') {

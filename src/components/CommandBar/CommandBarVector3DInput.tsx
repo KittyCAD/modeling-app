@@ -1,9 +1,10 @@
-import { CoordinateInput } from '@src/lib/commandBar/CoordinateInput'
-import type { KclManager } from '@src/lang/KclManager'
 import { noAutofillFormProps } from '@src/lib/autofill'
 import { useApp } from '@src/lib/boot'
+import { CoordinateInput } from '@src/lib/commandBar/CoordinateInput'
 import type { CommandArgument, KclCommandValue } from '@src/lib/commandTypes'
 import { isKclCommandValue } from '@src/lib/commandUtils'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
 import { useCalculateKclExpression } from '@src/lib/useCalculateKclExpression'
 import { use, useEffect, useMemo, useRef, useState } from 'react'
@@ -24,7 +25,11 @@ function CommandBarVector3DInput({
   }
   stepBack: () => void
   onSubmit: (data: KclCommandValue) => void
-  executingEditor: KclManager
+  executingEditor: Pick<
+    InteractionInputs,
+    'rustContext' | 'wasmInstancePromise'
+  > &
+    Pick<ModelingResults, 'codeSignal' | 'astSignal' | 'variablesSignal'>
 }) {
   const { commands } = useApp()
   const wasmInstance = use(kclManager.wasmInstancePromise)

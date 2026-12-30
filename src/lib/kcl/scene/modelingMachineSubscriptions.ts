@@ -1,5 +1,10 @@
+import type { ControllerTarget } from '@src/lib/kcl/modeling/interaction'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { ModelingSource } from '@src/lib/kcl/modeling/source'
+import type { ModelingSession } from '@src/lib/kcl/modeling/sessionController'
+import type { ModelingMachineInput } from '@src/machines/modelingSharedTypes'
+import type { SceneInput } from '@src/lib/kcl/modeling/interaction'
 import type { Subscription } from '@src/lib/engineConnection/utils'
-import type { ModelingMachineContextValue } from '@src/machines/modelingMachineContext'
 import { defaultSourceRange } from '@src/lang/sourceRange'
 import type { SourceRange } from '@src/lang/wasm'
 import { isModelingResponse } from '@src/lib/kcSdkGuards'
@@ -18,27 +23,38 @@ import { isArray, uuidv4 } from '@src/lib/utils'
 export function bindEngineConnectionSubscriptions({
   context,
   send,
-  getState,
+  pickingPlane,
+  sketching,
+  visibility,
   acceptsPick = () => true,
   subscribeToPointQueries = (subscription) =>
     context.engineCommandManager.subscribeTo(subscription),
 }: {
-  context: ModelingMachineContextValue['context']
-  send: ModelingMachineContextValue['send']
-  getState: () => ModelingMachineContextValue['state']
+  context: Pick<
+    ModelingMachineInput,
+    'engineCommandManager' | 'rustContext' | 'wasmInstance'
+  > & {
+    selectionEditor: ControllerTarget &
+      Pick<ModelingResults, 'artifactGraph' | 'ast'> & {
+        source: Pick<ModelingSource, 'highlightRange' | 'setHighlightRange'>
+      }
+  }
+  send: (event: SceneInput) => void
+  pickingPlane: ModelingSession['pickingPlane']
+  sketching: ModelingSession['sketching']
+  visibility: ModelingSession['visibility']
   acceptsPick?: () => boolean
   /** View-owned input supplies replies from its own requests; the file route uses the connection subscription. */
   subscribeToPointQueries?: (
     subscription: Subscription<'query_entity_type_with_point'>
   ) => () => void
 }) {
-  const { engineCommandManager, kclManager, rustContext, wasmInstance } =
-    context
-  const stateRef = {
-    get current() {
-      return getState()
-    },
-  }
+  const {
+    engineCommandManager,
+    selectionEditor: kclManager,
+    rustContext,
+    wasmInstance,
+  } = context
   let disposed = false
   const hoverFrameRef = { current: null as number | null }
   const hoveredEntityIdRef = { current: null as string | null }
@@ -63,12 +79,12 @@ export function bindEngineConnectionSubscriptions({
 
   const clearHoverRanges = () => {
     if (
-      !kclManager.highlightRange ||
-      (kclManager.highlightRange[0] &&
-        kclManager.highlightRange[0][0] !== 0 &&
-        kclManager.highlightRange[0][1] !== 0)
+      !kclManager.source.highlightRange ||
+      (kclManager.source.highlightRange[0] &&
+        kclManager.source.highlightRange[0][0] !== 0 &&
+        kclManager.source.highlightRange[0][1] !== 0)
     ) {
-      kclManager.setHighlightRange([defaultSourceRange()])
+      kclManager.source.setHighlightRange([defaultSourceRange()])
     }
   }
 
@@ -87,7 +103,7 @@ export function bindEngineConnectionSubscriptions({
         const ranges = codeRefs.map(
           (codeRef: { range: SourceRange }) => codeRef.range
         )
-        kclManager.setHighlightRange(ranges)
+        kclManager.source.setHighlightRange(ranges)
       } else {
         clearHoverRanges()
       }
@@ -224,7 +240,7 @@ export function bindEngineConnectionSubscriptions({
         if (reference) {
           const refs = getCodeRefsFromEntityReference(reference, graph)
           if (refs?.length) {
-            kclManager.setHighlightRange(refs.map((ref) => ref.range))
+            kclManager.source.setHighlightRange(refs.map((ref) => ref.range))
             resolvedEntityIdRef.current = entityId
             return
           }
@@ -238,8 +254,8 @@ export function bindEngineConnectionSubscriptions({
     event: 'query_entity_type_with_point',
     callback: (engineEvent) => {
       if (disposed || !acceptsPick()) return
-      const selectingSketchPlane = stateRef.current.matches('Sketch no face')
-      const isSketchSolveMode = stateRef.current.matches('sketchSolveMode')
+      const selectingSketchPlane = pickingPlane.peek()
+      const isSketchSolveMode = sketching.peek()
 
       if (isSketchSolveMode) {
         return
@@ -261,7 +277,7 @@ export function bindEngineConnectionSubscriptions({
             rustContext,
             wasmInstance,
           })
-          if (disposed || !stateRef.current.matches('Sketch no face')) return
+          if (disposed || !pickingPlane.peek()) return
           if (disposed) return
           if (event) send(event)
 
@@ -272,7 +288,7 @@ export function bindEngineConnectionSubscriptions({
             showSketchOnImportForFace(
               topology.parentId,
               kclManager.artifactGraph,
-              kclManager.astSignal.value,
+              kclManager.ast,
               wasmInstance
             )
           ) {
@@ -302,10 +318,7 @@ export function bindEngineConnectionSubscriptions({
         })
         // Check state again, in case it changed before
         // getEventForQueryEntityTypeWithPoint returned.
-        if (
-          stateRef.current.matches('sketchSolveMode') ||
-          selectingSketchPlane !== stateRef.current.matches('Sketch no face')
-        ) {
+        if (sketching.peek() || selectingSketchPlane !== pickingPlane.peek()) {
           return
         }
         if (disposed) return
@@ -334,10 +347,14 @@ export function bindEngineConnectionSubscriptions({
   }
 
   const unsubscribe = rustContext.planesCreated.add(() => {
-    const vis = stateRef.current.context.defaultPlaneVisibility
-    void kclManager.setPlaneVisibilityByKey('xy', vis.xy)
-    void kclManager.setPlaneVisibilityByKey('xz', vis.xz)
-    void kclManager.setPlaneVisibilityByKey('yz', vis.yz)
+    const vis = visibility.peek()
+    for (const key of ['xy', 'xz', 'yz'] as const) {
+      const id = rustContext.defaultPlanes?.[key]
+      if (id)
+        engineCommandManager
+          .setPlaneHidden(id, !vis[key])
+          .catch(reportRejection)
+    }
   })
   return () => {
     disposed = true

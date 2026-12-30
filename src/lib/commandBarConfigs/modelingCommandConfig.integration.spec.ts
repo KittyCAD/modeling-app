@@ -1,4 +1,6 @@
+import { partialFixture } from '@src/test-setup/partialFixture'
 import { deferOperation } from '@src/lib/commands/operation'
+import type { ModelingDialogContext } from '@src/lib/kcl/modeling/dialogContext'
 import { geometryTools } from '@src/lib/kcl/registry/geometryTools'
 import { mockExecAstAndReportErrors } from '@src/lang/modelingWorkflows'
 import { createPathToNodeForLastVariable } from '@src/lang/modifyAst'
@@ -46,10 +48,7 @@ import {
 } from '@src/lib/selections'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
 import { isArray } from '@src/lib/utils'
-import type {
-  ModelingMachineContext,
-  Selections,
-} from '@src/machines/modelingSharedTypes'
+import type { Selections } from '@src/machines/modelingSharedTypes'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 import { describe, expect, it, vi } from 'vitest'
 import { createActor } from 'xstate'
@@ -348,13 +347,13 @@ it('distinguishes named GD&T datum lists from typed shorthand', async () => {
 
 describe('GDT tolerance defaults', () => {
   it('uses the current file unit for the tolerance input default', () => {
-    const modelingContext = {
-      kclManager: {
+    const modelingContext = partialFixture<ModelingDialogContext>({
+      results: {
         fileSettings: {
           defaultLengthUnit: 'in',
         },
       },
-    } as unknown as ModelingMachineContext
+    })
 
     expect(getDefaultGdtTolerance({}, modelingContext)).toBe('0.1in')
     expect(getDefaultGdtTolerance({})).toBe('0.1mm')
@@ -1236,7 +1235,7 @@ describe('modeling command stdlib drift', () => {
 
       const commandArgs = (commandConfig.args ?? {}) as Record<
         string,
-        CommandArgumentConfig<unknown, ModelingMachineContext>
+        CommandArgumentConfig<unknown, ModelingDialogContext>
       >
 
       for (const [argName, arg] of Object.entries(commandArgs)) {

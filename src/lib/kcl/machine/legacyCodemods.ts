@@ -1,4 +1,5 @@
-import type { KclManager } from '@src/lang/KclManager'
+import type { GeometryCommand } from '@src/lib/kcl/modeling/commands'
+import type { CodemodInteraction } from '@src/lang/modifyAst/modelingCodemod'
 import {
   createModelingCodemodActor,
   type ModelingCodemod,
@@ -7,7 +8,6 @@ import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingComm
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import type RustContext from '@src/lib/rustContext'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { ModelingMachineEvent } from '@src/machines/modelingMachine'
 
 type Name = keyof typeof modelingCommandCodemods
 type Request<K extends Name = Name> = {
@@ -17,21 +17,12 @@ type Request<K extends Name = Name> = {
 const definitions: { [K in Name]: ModelingCodemod<ModelingCommandSchema[K]> } =
   modelingCommandCodemods
 
-/** The file route still queries actor.can() and sends command events directly.
- * Keep its busy state and failure handling until that route owns an Area.
- */
-export const legacyCodemodTransitions = Object.fromEntries(
-  Object.keys(definitions).map((name) => [name, 'Applying legacy codemod'])
-)
-
-function isRequest(
-  event: ModelingMachineEvent
-): event is Extract<ModelingMachineEvent, { type: Name }> {
-  return Object.hasOwn(definitions, event.type)
+export function isLegacyCodemod(type: string): type is Name {
+  return Object.hasOwn(definitions, type)
 }
 
 interface Resources {
-  kclManager: KclManager
+  kclManager: CodemodInteraction
   rustContext: RustContext
   wasmInstance: ModuleType
 }
@@ -47,10 +38,8 @@ function run<K extends Name>(event: Request<K>, resources: Resources) {
 export function applyLegacyCodemod({
   input,
 }: {
-  input: Resources & { event: ModelingMachineEvent }
+  input: Resources & { event: GeometryCommand }
 }) {
   const { event, ...resources } = input
-  if (!isRequest(event))
-    return Promise.reject(new Error('Unknown modeling command.'))
   return run(event, resources)
 }

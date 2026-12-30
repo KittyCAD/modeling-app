@@ -45,7 +45,7 @@ it.each([
       const length = await getKclCommandValue(
         '7',
         await view.behavior.wasm,
-        view.owner.model.rustContext
+        view.owner.rust
       )
       const run = vi.spyOn(view.behavior.tools, 'run')
       if (change === 'replace before submission') {
@@ -55,16 +55,13 @@ it.each([
         })
       }
       if (change === 'clear selection') {
-        view.owner.actor.send({
-          type: 'Set selection',
-          data: {
-            selectionType: 'enginePrimitiveSelection',
-            selection: {
-              type: 'enginePrimitive',
-              entityId: 'native-edge',
-              primitiveIndex: 0,
-              primitiveType: 'edge',
-            },
+        view.owner.actor.select({
+          selectionType: 'enginePrimitiveSelection',
+          selection: {
+            type: 'enginePrimitive',
+            entityId: 'native-edge',
+            primitiveIndex: 0,
+            primitiveType: 'edge',
           },
         })
         expect(view.view.context.selection.items.peek()).toHaveLength(1)
@@ -146,7 +143,7 @@ it.each(['Fillet', 'Chamfer'])(
       const size = await getKclCommandValue(
         '1',
         await view.behavior.wasm,
-        view.owner.model.rustContext
+        view.owner.rust
       )
       const run = vi.spyOn(view.behavior.tools, 'run')
       const result = runCommand(command, {

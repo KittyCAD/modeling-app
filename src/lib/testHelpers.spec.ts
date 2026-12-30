@@ -1,8 +1,8 @@
 import { createEmptyAst } from '@src/editor/plugins/ast'
-import { createKclManagerTestHarness } from '@src/lang/testHelpers/kclManagerTestHarness'
+import { createModelingTestHarness } from '@src/lang/testHelpers/modelingTestHarness'
 import { emptyExecState } from '@src/lang/wasm'
 import type * as ClientErrors from '@src/lib/clientErrors'
-import { getAstAndArtifactGraph } from '@src/lib/testHelpers'
+import { runTestAst, getAstAndArtifactGraph } from '@src/lib/testHelpers'
 import { afterEach, expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/clientErrors', async (importOriginal) => ({
@@ -18,7 +18,7 @@ afterEach(() => {
 })
 
 it('serializes artifact helpers behind active work on the same manager', async () => {
-  const { kclManager } = createKclManagerTestHarness('x = 1')
+  const { kclManager } = createModelingTestHarness('x = 1')
   const instance = await kclManager.wasmInstancePromise
   const active = Promise.withResolvers<ReturnType<typeof emptyExecState>>()
   const first = Promise.withResolvers<ReturnType<typeof emptyExecState>>()
@@ -32,10 +32,7 @@ it('serializes artifact helpers behind active work on the same manager', async (
     .mockReturnValueOnce(first.promise)
     .mockReturnValueOnce(second.promise)
   vi.useFakeTimers()
-  const priorRender = kclManager.executeAst({
-    ast: createEmptyAst(),
-    executionId: 101,
-  })
+  const priorRender = runTestAst(kclManager, createEmptyAst())
   await vi.waitFor(() => expect(rustExecute).toHaveBeenCalledTimes(1))
   const firstRead = getAstAndArtifactGraph('x = 2', instance, kclManager)
   const secondRead = getAstAndArtifactGraph('x = 3', instance, kclManager)
@@ -57,17 +54,14 @@ it('serializes artifact helpers behind active work on the same manager', async (
 })
 
 it('releases the next artifact helper after execution fails', async () => {
-  const { kclManager } = createKclManagerTestHarness('x = 1')
+  const { kclManager } = createModelingTestHarness('x = 1')
   const instance = await kclManager.wasmInstancePromise
   const executionError = new Error('execution failed')
   kclManager.engineCommandManager.started = true
   const executeAst = vi
-    .spyOn(kclManager, 'executeAst')
-    .mockImplementationOnce(async () => {
-      kclManager.isExecuting = true
-      throw executionError
-    })
-    .mockResolvedValueOnce()
+    .spyOn(kclManager.rustContext, 'execute')
+    .mockRejectedValueOnce(executionError)
+    .mockResolvedValueOnce(emptyExecState())
   const failedRead = getAstAndArtifactGraph('x = 1', instance, kclManager)
   const nextRead = getAstAndArtifactGraph('x = 2', instance, kclManager)
   await expect(failedRead).rejects.toBe(executionError)

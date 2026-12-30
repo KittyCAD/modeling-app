@@ -1,26 +1,29 @@
-import { sketchToolsFacet } from '@src/lib/kcl/registry/contract'
-import { builtInSketchTools } from '@src/lib/kcl/registry/sketchTools'
-import { createAreaTools } from '@src/lib/editors/tools/tools'
-import { geometryTools } from '@src/lib/kcl/registry/geometryTools'
+import type { ReadonlySignal } from '@preact/signals-core'
+import { selectCommand } from '@src/lib/commandUtils'
+import type { FileDiagnostic } from '@src/lib/editorProblems/registry/contract'
 import {
-  editorTools,
   editorRefactorings,
+  editorTools,
   toolInputs,
 } from '@src/lib/editors/tools/registry/contract'
-import { fileToolContributions } from '@src/lib/kcl/registry/fileTools'
-import type { ReadonlySignal } from '@preact/signals-core'
-import type { FileDiagnostic } from '@src/lib/editorProblems/registry/contract'
 import {
   createLiveEditorGeometry,
   createReadOnlyGeometry,
 } from '@src/lib/kcl/execution/editorGeometry'
+import { createAreaTools } from '@src/lib/editors/tools/tools'
+import { sketchHistory } from '@src/lib/kcl/registry/checkpoints'
+import { sketchToolsFacet } from '@src/lib/kcl/registry/contract'
+import { fileToolContributions } from '@src/lib/kcl/registry/fileTools'
 import { kclGeometryExtension } from '@src/lib/kcl/registry/geometry'
+import { geometryTools } from '@src/lib/kcl/registry/geometryTools'
 import { sceneFactory } from '@src/lib/kcl/registry/scene'
+import { builtInSketchTools } from '@src/lib/kcl/registry/sketchTools'
 import {
   type SceneSource,
   sceneSourcesFacet,
 } from '@src/lib/viewer/registry/contract'
 import { withScenePreview } from '@src/lib/viewer/registry/inspection'
+import { observations as commandsInput } from '@src/registry/contracts/commands'
 import { observe } from '@src/registry/inputs'
 import { lazy } from 'react'
 
@@ -39,6 +42,7 @@ import {
   codeEditorsExtensionFacet,
   type EditorAreaGroup,
   type EditorAreaHost,
+  editorCapabilityFacet,
   observations as editorInputs,
   editorLanguagesFacet,
   editorTabIndicatorsFacet,
@@ -146,6 +150,7 @@ export const kclEditorsExtension = factory({
     visibility: observeService(workspaceVisibilityService),
     filesInput,
     modelingInput,
+    commandsInput,
   },
   create: ({
     toolInputs,
@@ -169,6 +174,7 @@ export const kclEditorsExtension = factory({
     visibility,
     filesInput,
     modelingInput,
+    commandsInput,
   }) => {
     const handoffs = createSceneHandoffs()
     const thumbnails = new WeakMap<OpenProjectSession, ProjectThumbnailState>()
@@ -238,7 +244,13 @@ export const kclEditorsExtension = factory({
         editorsInput.editorsService.current.value?.areaTarget(
           instance.id,
           'kcl.modeling'
-        ) ?? instance
+        ) ?? instance,
+      (name) => {
+        // Opening the palette makes the visible Modeling scene's commands available.
+        const commands = commandsInput.commandSystemService.required()
+        commands.send({ type: 'Open' })
+        selectCommand(commands, { groupId: 'code', name })
+      }
     )
     const debug = createDebugArea(showDebugPanel, openModeling)
     const contexts = signal<ReadonlyMap<EditorAreaGroup, ModelingViewContext>>(
@@ -457,6 +469,7 @@ export const kclEditorsExtension = factory({
           previewTools,
           scene: session.resource,
           isSceneParked: session.isParked,
+          execution: viewExecution.state,
           sourceRunning: computed(() => executor.output.value.running),
           settings,
           get wasm() {
@@ -551,7 +564,7 @@ export const kclEditorsExtension = factory({
         actions: [
           {
             id: 'sketchToolbar',
-            label: 'Used the sketch toolbar',
+            label: 'Activated a sketch tool',
             description:
               'Use explicit intent to start, edit, or select a sketch tool in place, including on Home. Pass a tool followed by an optional sketch variable name, e.g. "cornerRectangle sketch001". Omit the name for the current or only sketch. Available commands: start, edit, ' +
               Object.keys(TOOLBAR_COMMAND_IDS.sketchSolve).join(', ') +
@@ -564,16 +577,13 @@ export const kclEditorsExtension = factory({
             run(group, value, isCurrent) {
               const view = group && contexts.peek().get(group)
               const model = view?.document?.peek()
-              if (!model?.sketchToolbar) {
+              if (!model?.activateSketchTool) {
                 return new Error('Sketch editing is unavailable in this view.')
               }
               const [tool, name, extra] = value.trim().split(/\s+/)
-              if (!tool || extra) {
-                return new Error(
-                  'Provide a toolbar tool and optionally a sketch name.'
-                )
-              }
-              return model.sketchToolbar(tool, name, isCurrent)
+              if (!tool || extra)
+                return new Error('Provide a tool and optionally a sketch name.')
+              return model.activateSketchTool(tool, name, isCurrent)
             },
           },
           {
@@ -658,6 +668,7 @@ export const kclEditorsExtension = factory({
           matches: '.kcl' as const,
         })),
 
+        contribute(editorCapabilityFacet, () => sketchHistory.capability),
         contribute(codeEditorsExtensionFacet, () => ({
           id: 'editors.kcl',
           matches: ({ languageId }) => languageId === 'kcl',

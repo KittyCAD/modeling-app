@@ -17,7 +17,6 @@ import type { KclViewExecutionState } from '@src/lib/kcl/modeling/viewExecution'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 
 interface DisplayedExecution {
-  scene: KclSceneResource
   result: ExecState
   program: Program | null
   sources: KclSourceSnapshot
@@ -33,7 +32,9 @@ export function observeFeatureTreeExecution({
   scene: ReadonlySignal<KclSceneResource | undefined>
   execution: ReadonlySignal<KclViewExecutionState>
 }) {
-  const displayed = signal<DisplayedExecution | undefined>(undefined)
+  const displayed = signal<
+    { scene: KclSceneResource; snapshot: DisplayedExecution } | undefined
+  >(undefined)
   const dispose = effect(() => {
     const current = scene.value
     const sources = current?.runtime.sources.value
@@ -45,14 +46,16 @@ export function observeFeatureTreeExecution({
     )
       displayed.value = {
         scene: current,
-        result: current.runtime.state.value,
-        program: current.runtime.ast.value,
-        sources,
+        snapshot: {
+          result: current.runtime.state.value,
+          program: current.runtime.ast.value,
+          sources,
+        },
       }
   })
   const state = computed(() => {
     const current = scene.value
-    const last = displayed.value
+    const last = displayed.value?.snapshot
     const output = execution.value
     const document = editor.contents.value
     const running =
@@ -87,7 +90,7 @@ export function observeFeatureTreeExecution({
         : undefined
     const stale =
       !last ||
-      last.scene !== current ||
+      displayed.value?.scene !== current ||
       code !== document ||
       output.stale ||
       !!output.error ||

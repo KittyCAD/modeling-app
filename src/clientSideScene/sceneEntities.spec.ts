@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { SceneEntities } from '@src/clientSideScene/sceneEntities'
+import { setSketchAxesVisible } from '@src/clientSideScene/sceneEntities'
 import { X_AXIS, Y_AXIS } from '@src/clientSideScene/sceneUtils'
-import { createSettings } from '@src/lib/settings/initialSettings'
 import {
   BoxGeometry,
   Group,
@@ -25,15 +24,7 @@ describe('SceneEntities sketch axes', () => {
     axisGroup.add(xAxis, yAxis)
     axisGroup.updateMatrixWorld(true)
 
-    const settings = createSettings()
-    settings.modeling.showSketchGrid.project = false
-    const sceneEntities = Object.create(
-      SceneEntities.prototype
-    ) as SceneEntities
-    sceneEntities.axisGroup = axisGroup
-    sceneEntities.getSettings = () => settings
-
-    sceneEntities.updateSketchGrid()
+    setSketchAxesVisible(axisGroup, false)
 
     expect(xAxis.visible).toBe(true)
     expect(yAxis.visible).toBe(true)
@@ -51,8 +42,7 @@ describe('SceneEntities sketch axes', () => {
     expect(xAxisRaycaster.intersectObject(xAxis).length).toBeGreaterThan(0)
     expect(yAxisRaycaster.intersectObject(yAxis).length).toBeGreaterThan(0)
 
-    settings.modeling.showSketchGrid.project = true
-    sceneEntities.updateSketchGrid()
+    setSketchAxesVisible(axisGroup, true)
 
     expect(xAxisMaterial.visible).toBe(true)
     expect(yAxisMaterial.visible).toBe(true)

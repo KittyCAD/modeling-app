@@ -22,6 +22,22 @@ import {
 import { exportSave } from '@src/lib/exportSave'
 import type RustContext from '@src/lib/rustContext'
 
+/** A command retains its initiating view even when focus moves elsewhere. */
+interface OutputTarget {
+  signal: AbortSignal
+  current: () => boolean
+}
+
+function canDeliver({ signal, current }: OutputTarget, toastId?: string) {
+  if (signal.aborted) {
+    if (toastId) toast.dismiss(toastId)
+    return false
+  }
+  if (current()) return true
+  toast.error('The model changed. Render it again and retry.', { id: toastId })
+  return false
+}
+
 /** The export command borrows the source project, camera and one view's output. */
 export interface ExportSource
   extends ProjectSource,
@@ -33,8 +49,8 @@ export interface ExportSource
 
 export const exportModel = async ({
   input,
-  signal,
-}: {
+  ...target
+}: OutputTarget & {
   input?:
     | {
         data: ModelingCommandSchema['Export'] | undefined
@@ -44,11 +60,11 @@ export const exportModel = async ({
         fileName: string
       }
     | undefined
-  signal: AbortSignal
 }) => {
   if (!input || !input.data) {
     return new Error(NO_INPUT_PROVIDED_MESSAGE)
   }
+  if (!canDeliver(target)) return
   const { data, kclManager: model, rustContext, defaultUnit, fileName } = input
 
   if (model.hasErrors() || model.ast.body.length === 0) {
@@ -67,22 +83,23 @@ export const exportModel = async ({
     const toastId = toast.loading(EXPORT_TOAST_MESSAGES.START)
     try {
       const source = await gatherKclProjectSource(model)
-      signal.throwIfAborted()
+      if (!canDeliver(target, toastId)) return
       const baseUnit = defaultUnit?.current ?? DEFAULT_DEFAULT_LENGTH_UNIT
       const files = await rustContext.exportSolidWorks(
         { type: 'sldprt', default_length_unit: baseUnit },
         { settings: { modeling: { base_unit: baseUnit } } },
         source
       )
-      signal.throwIfAborted()
+      if (!canDeliver(target, toastId)) return
       await exportSave({
+        canSave: () => canDeliver(target, toastId),
         fileOperations: model.fileOperations,
         files,
         toastId,
         fileName,
       })
     } catch (error) {
-      if (signal.aborted) {
+      if (target.signal.aborted) {
         toast.dismiss(toastId)
         return
       }
@@ -184,7 +201,9 @@ export const exportModel = async ({
     return
   }
 
+  if (!canDeliver(target, toastId)) return
   await exportSave({
+    canSave: () => canDeliver(target, toastId),
     fileOperations: model.fileOperations,
     files,
     toastId,
@@ -194,7 +213,8 @@ export const exportModel = async ({
 
 export const makeModel = async ({
   input,
-}: {
+  ...target
+}: OutputTarget & {
   input?:
     | ({
         machineManager: MachineManager
@@ -207,6 +227,7 @@ export const makeModel = async ({
     return new Error(NO_INPUT_PROVIDED_MESSAGE)
   }
 
+  if (!canDeliver(target)) return
   const name = input.fileName || ''
 
   // Set the current machine.
@@ -255,6 +276,13 @@ export const makeModel = async ({
     return
   }
 
+  if (!canDeliver(target, toastId)) return
+  if (input.machineManager.currentMachine?.id !== input.machine.id) {
+    toast.error('The selected printer changed. Try Make again.', {
+      id: toastId,
+    })
+    return
+  }
   await exportMake({
     files,
     toastId,

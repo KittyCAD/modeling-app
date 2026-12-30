@@ -74,7 +74,8 @@ const saveWithDownloadLink = (
 export const browserSaveFile = async (
   blob: Blob,
   suggestedName: string,
-  toastId: string
+  toastId: string,
+  canSave: () => boolean = () => true
 ) => {
   // Feature detection. The API needs to be supported
   // and the app not run in an iframe.
@@ -91,16 +92,19 @@ export const browserSaveFile = async (
   if (
     supportsFileSystemAccess &&
     window.showSaveFilePicker &&
-    !(window as any).playwrightSkipFilePicker
+    !('playwrightSkipFilePicker' in window && window.playwrightSkipFilePicker)
   ) {
     try {
       // Show the file save dialog.
       const handle = await window.showSaveFilePicker(
         getShowSaveFilePickerOptions(suggestedName)
       )
-      // Write the blob to the file.
+      if (!canSave()) return
       const writable = await handle.createWritable()
+      if (!canSave()) return writable.abort()
       await writable.write(blob)
+      // The browser publishes buffered writes only when the stream closes.
+      if (!canSave()) return writable.abort()
       await writable.close()
       toast.success(EXPORT_TOAST_MESSAGES.SUCCESS, { id: toastId })
       return
@@ -112,7 +116,7 @@ export const browserSaveFile = async (
         toast.dismiss(toastId)
       } else if (name === 'NotAllowedError' || name === 'SecurityError') {
         // Slow exports can outlive the user activation required by the picker.
-        saveWithDownloadLink(blob, suggestedName, toastId)
+        if (canSave()) saveWithDownloadLink(blob, suggestedName, toastId)
       } else {
         console.error(name, err)
         toast.error(EXPORT_TOAST_MESSAGES.FAILED, { id: toastId })
@@ -121,5 +125,5 @@ export const browserSaveFile = async (
     }
   }
   // Fallback if the File System Access API is not supported…
-  saveWithDownloadLink(blob, suggestedName, toastId)
+  if (canSave()) saveWithDownloadLink(blob, suggestedName, toastId)
 }

@@ -10,13 +10,9 @@ import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import type { Coords2d } from '@src/lang/util'
 import { isArray, roundOff } from '@src/lib/utils'
 import { getSignedAngleBetweenVec, length2d, subVec } from '@src/lib/utils2d'
-import type { modelingMachine } from '@src/machines/modelingMachine'
-import type { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDiagram'
-import { getObjectSelectionIds } from '@src/machines/sketchSolve/sketchSolveSelection'
 import type { ConstraintSegment } from '@src/machines/sketchSolve/types'
 import type { Object3D, SpriteMaterial, Texture } from 'three'
 import { Sprite, Vector3 } from 'three'
-import type { SnapshotFrom, StateFrom } from 'xstate'
 
 export const CONSTRAINT_TYPE = 'CONSTRAINT'
 
@@ -815,15 +811,8 @@ export function isConstraintWithSource(obj: ApiObject) {
 
 export function calculateDimensionLabelScreenPosition(
   constraintId: number,
-  modelingState: StateFrom<typeof modelingMachine>,
   sceneInfra: SceneInfra
 ): [number, number] | undefined {
-  const constraintObject = getConstraintObject(constraintId, modelingState)
-  if (!constraintObject) {
-    console.warn(`Constraint object not found`)
-    return
-  }
-
   const sketchSolveGroup = sceneInfra.scene.getObjectByName('sketchSolveGroup')
   const constraintGroup = sketchSolveGroup?.getObjectByName(
     constraintId.toString()
@@ -853,78 +842,14 @@ export function calculateDimensionLabelScreenPosition(
   return [x, y]
 }
 
-export function getConstraintObject(
-  constraintId: number,
-  modelingState: StateFrom<typeof modelingMachine>
-): ApiObject | undefined {
-  const snapshot = getSketchSolveSnapshot(modelingState)
-  const objects =
-    snapshot?.context?.sketchExecOutcome?.sceneGraphDelta.new_graph.objects ||
-    []
-
-  const constraintObject = objects[constraintId]
-  return constraintObject
-}
-
-export function getSketchSolveSnapshot(
-  modelingState: StateFrom<typeof modelingMachine>
-): SnapshotFrom<typeof sketchSolveMachine> | undefined {
-  return modelingState.children.sketchSolveMachine?.getSnapshot() as
-    | SnapshotFrom<typeof sketchSolveMachine>
-    | undefined
-}
-
-export function getSelectedTangentConstraintInput(
-  modelingState: StateFrom<typeof modelingMachine>
-) {
-  const snapshot = getSketchSolveSnapshot(modelingState)
-  const selectedIds = snapshot?.context.selectedIds || []
-  const objects =
-    snapshot?.context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects || []
-
-  return buildTangentConstraintInput(
-    getObjectSelectionIds(selectedIds),
-    objects
-  )
-}
-
-export function getSelectedSymmetricConstraintInput(
-  modelingState: StateFrom<typeof modelingMachine>
-) {
-  const snapshot = getSketchSolveSnapshot(modelingState)
-  const selectedIds = snapshot?.context.selectedIds || []
-  const objects =
-    snapshot?.context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects || []
-
-  return buildSymmetricConstraintInput(
-    getObjectSelectionIds(selectedIds),
-    objects
-  )
-}
-
-export function getSelectedEqualLengthConstraintInput(
-  modelingState: StateFrom<typeof modelingMachine>
-) {
-  const snapshot = getSketchSolveSnapshot(modelingState)
-  const selectedIds = snapshot?.context.selectedIds || []
-  const objects =
-    snapshot?.context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects || []
-
-  return buildEqualLengthConstraintInput(
-    getObjectSelectionIds(selectedIds),
-    objects
-  )
-}
-
-export function getSelectedFixedConstraintInput(
-  modelingState: StateFrom<typeof modelingMachine>
-) {
-  const snapshot = getSketchSolveSnapshot(modelingState)
-  const selectedIds = snapshot?.context.selectedIds || []
-  const objects =
-    snapshot?.context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects || []
-
-  return buildFixedConstraintInput(getObjectSelectionIds(selectedIds), objects)
+export function dimensionToEdit(id: number | undefined, objects: ApiObject[]) {
+  if (id === undefined) return
+  const object = objects[id]
+  const expression =
+    object && isConstraintWithSource(object)
+      ? (object.kind.constraint.source.expr ?? '')
+      : ''
+  return { id, expression }
 }
 
 export type SpriteLabel = Sprite & {

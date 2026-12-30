@@ -1,5 +1,9 @@
 import * as Effect from 'effect/Effect'
-import { SketchSession, nativeEdit } from '@src/lib/kcl/sketch/interaction'
+import {
+  sketchCapabilities,
+  nativeEdit,
+  drafting,
+} from '@src/lib/kcl/sketch/interaction'
 import { arcCtor } from '@src/lib/kcl/sketch/arcGeometry'
 import type {
   SceneGraphDelta,
@@ -383,7 +387,7 @@ export const threePointArc: SketchTool = {
     icon: 'arc',
   },
   run: Effect.gen(function* () {
-    const session = yield* SketchSession
+    const session = yield* sketchCapabilities(...drafting)
     const { rustContext, fileSettings, sketchId } = session
     const shared = { rustContext, fileSettings, sketchId }
     while (true) {

@@ -1,5 +1,8 @@
-import type { KclManager } from '@src/lang/KclManager'
-import type { getSelectionReferences } from '@src/lib/selections'
+import type { SelectionReferenceHost } from '@src/hooks/useSelectionReferences'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { ControllerTarget } from '@src/lib/kcl/modeling/interaction'
+import { getSelectionReferences } from '@src/lib/selections'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { ReadonlySignal } from '@preact/signals-core'
 
@@ -11,8 +14,27 @@ export type ResolveSelectionReferences = (
 ) => ReturnType<typeof getSelectionReferences>
 
 /** One stable editor per machine owner. Reads stay live across edits and executions. */
-export function createModelingEditor(model: KclManager) {
+export function createModelingEditor(
+  model: Pick<
+    ModelingResults,
+    | 'kclProgramVersionSignal'
+    | 'path'
+    | 'code'
+    | 'codeSignal'
+    | 'ast'
+    | 'artifactGraph'
+    | 'execState'
+  >,
+  view: Pick<
+    InteractionInputs,
+    'engineCommandManager' | 'wasmInstancePromise'
+  > &
+    ControllerTarget
+) {
   return {
+    get kclVersion() {
+      return model.kclProgramVersionSignal.value
+    },
     get path() {
       return model.path
     },
@@ -29,38 +51,55 @@ export function createModelingEditor(model: KclManager) {
       return model.artifactGraph
     },
     get fileNames() {
-      return model.fileNames
+      return model.execState.filenames
     },
     get engineApiCallId() {
-      return model.engineApiCallId
+      return view.engineCommandManager.apiCallId
     },
     get currentSelections() {
-      return model.currentSelections
+      return view.controller?.selection.value ?? null
     },
-    prepareSelectionReferences: model.prepareSelectionReferences.bind(model),
-    hasUnsavedLocalChanges: model.hasUnsavedLocalChanges.bind(model),
-    clearModelSelection: model.clearModelSelection.bind(model),
-    refreshAfterEdit: model.refreshAfterEdit.bind(model),
-    deferFileReload: model.deferFileReload.bind(model),
-    applyProjectCode: model.applyProjectCode.bind(model),
-    captureEditorHistoryState: model.captureEditorHistoryState.bind(model),
-    restoreEditorHistoryState: model.restoreEditorHistoryState.bind(model),
-    addGlobalHistoryEvent: model.addGlobalHistoryEvent.bind(model),
-    addGlobalHistoryEventWithCodeChange:
-      model.addGlobalHistoryEventWithCodeChange.bind(model),
+    async prepareSelectionReferences(): Promise<ResolveSelectionReferences> {
+      const wasmInstance = await view.wasmInstancePromise
+      return (input) =>
+        getSelectionReferences({
+          ...input,
+          defaultPlaneSelections: [],
+          kclManager: model,
+          engineCommandManager: view.engineCommandManager,
+          wasmInstance,
+        })
+    },
+    clearModelSelection() {
+      view.controller?.select({
+        selection: {},
+        selectionType: 'singleCodeCursor',
+      })
+    },
   }
 }
 
 export type ModelingEditor = ReturnType<typeof createModelingEditor>
 
 export interface ModelingDocument {
-  readonly sketchToolbar?: (
+  readonly activateSketchTool?: (
     tool: string,
     sketchName?: string,
     isCurrent?: () => boolean
   ) => Promise<Error | undefined>
   readonly sketchTool?: () => string | undefined
+  readonly output?: Pick<
+    ModelingResults,
+    'ast' | 'currentFileName' | 'hasErrors' | 'isExecutingSignal'
+  > &
+    Pick<InteractionInputs['rustContext'], 'export'> & {
+      captureOutput(): () => boolean
+    }
   readonly editor: ModelingEditor
+  readonly references?: {
+    lookup: SelectionReferenceHost
+    replace: (previous: Selections, next: Selections) => void
+  }
   readonly selectionRanges: ReadonlySignal<Selections>
   readonly signal: AbortSignal
 }

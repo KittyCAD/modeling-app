@@ -1,36 +1,32 @@
-import type { Subscription } from '@src/lib/engineConnection/utils'
 import type { EntityReference } from '@kittycad/lib'
 import {
   computed,
   effect,
-  signal,
   type ReadonlySignal,
+  signal,
 } from '@preact/signals-core'
-import type { ActorRefFrom, SnapshotFrom } from 'xstate'
-import type { KclManager } from '@src/lang/KclManager'
-import type { Selections } from '@src/machines/modelingSharedTypes'
+import type { Subscription } from '@src/lib/engineConnection/utils'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { SceneInput } from '@src/lib/kcl/modeling/interaction'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
 import type {
-  modelingMachine,
-  ModelingMachineEvent,
-} from '@src/machines/modelingMachine'
-import type { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDiagram'
-import type { commandBarMachine } from '@src/machines/commandBarMachine'
-import type { MachineSceneResource } from '@src/lib/kcl/scene/open'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { PickingArgument } from '@src/lib/kcl/scene/selection'
-import type {
-  SelectionSource,
   ActiveSelectionItem,
+  SelectionSource,
 } from '@src/lib/kcl/modeling/selection'
+import type { ModelingSession } from '@src/lib/kcl/modeling/sessionController'
+import type { SceneInput as SceneControls } from '@src/lib/kcl/scene/controls'
+import type { MachineSceneResource } from '@src/lib/kcl/scene/open'
+import { sendQueryEntityTypeWithPointFromSceneClick } from '@src/lib/kcl/scene/picking'
+import type { PickingArgument } from '@src/lib/kcl/scene/selection'
+import { attachSceneKeyboardFocus } from '@src/lib/kcl/scene/selectionAdapter'
+import { setSelectionFilter } from '@src/lib/selectionFilterUtils'
 import {
-  isEngineRegionSelection,
   isDefaultPlaneSelection,
   isEnginePrimitiveSelection,
+  isEngineRegionSelection,
 } from '@src/lib/selections'
-import { isModelingDialogCommand } from '@src/lib/commandUtils'
-import { attachSceneKeyboardFocus } from '@src/lib/kcl/scene/selectionAdapter'
-import { sendQueryEntityTypeWithPointFromSceneClick } from '@src/lib/kcl/scene/picking'
 import { reportRejection } from '@src/lib/trap'
+import type { Selections } from '@src/machines/modelingSharedTypes'
 
 export function observedReferences(ranges: Selections): EntityReference[] {
   return [
@@ -68,85 +64,66 @@ export function bindMachinePicking({
   scene,
   model,
   actor,
-  modelingSnapshot,
-  sketchSnapshot,
-  commandState,
+  dialogOpen,
   readOnly,
   preview,
-  wasm,
   isInputBlocked,
 }: {
   scene: MachineSceneResource
-  model: KclManager
-  actor: ActorRefFrom<typeof modelingMachine>
-  modelingSnapshot: ReadonlySignal<SnapshotFrom<typeof modelingMachine>>
-  sketchSnapshot: ReadonlySignal<
-    SnapshotFrom<typeof sketchSolveMachine> | undefined
+  model: Pick<InteractionInputs, 'engineCommandManager'> &
+    Pick<SceneControls, 'selectionFilter'> &
+    Pick<ModelingResults, 'artifactGraph' | 'ast'>
+  actor: Pick<
+    ModelingSession,
+    | 'selection'
+    | 'idle'
+    | 'sketching'
+    | 'centerOnSelection'
+    | 'sketch'
+    | 'select'
+    | 'togglePlane'
+    | 'editSketch'
+    | 'choosePlane'
+    | 'enterSketch'
   >
-  commandState: ReadonlySignal<SnapshotFrom<typeof commandBarMachine>>
+  dialogOpen: ReadonlySignal<boolean>
   readOnly: ReadonlySignal<boolean>
   preview?: ReadonlySignal<boolean>
-  wasm: ModuleType
   /** Block picks after the editing owner starts shutting down. */
   isInputBlocked: () => boolean
 }) {
   const argument = signal<PickingArgument | undefined>(undefined)
   const clear = () => {
     if (!isInputBlocked())
-      actor.send({
-        type: 'Set selection',
-        data: {
-          selectionType: 'completeSelection',
-          selection: { graphSelections: [], otherSelections: [] },
-        },
+      actor.select({
+        selectionType: 'completeSelection',
+        selection: { graphSelections: [], otherSelections: [] },
       })
   }
   const picking = scene.machineInput.handoffPicking({
-    enabled: computed(
-      () =>
-        !modelingSnapshot.value.matches('sketchSolveMode') && !readOnly.value
-    ),
+    enabled: computed(() => !actor.sketching.value && !readOnly.value),
     argument,
     hasPrimitive: computed(() =>
-      modelingSnapshot.value.context.selectionRanges.otherSelections.some(
-        isEnginePrimitiveSelection
-      )
+      actor.selection.value.otherSelections.some(isEnginePrimitiveSelection)
     ),
-    dialogOpen: computed(() => {
-      const command = commandState.value.context.selectedCommand
-      return (
-        !commandState.value.matches('Closed') &&
-        !!command &&
-        command.machineActor === actor &&
-        isModelingDialogCommand(command)
-      )
-    }),
+    dialogOpen,
     clear,
     restore: () => {
       if (!isInputBlocked())
-        model.setSelectionFilter(
-          [...model.selectionFilter.peek()],
-          wasm,
-          actor.getSnapshot().context.selectionRanges
-        )
+        setSelectionFilter(model, [...model.selectionFilter.peek()])
     },
     setFilter: (filter) => {
       if (isInputBlocked()) return new Error('The picking owner closed.')
-      model.setSelectionFilter([...filter], wasm)
+      setSelectionFilter(model, [...filter])
       return undefined
     },
   })
   const stopFocus = attachSceneKeyboardFocus(
     scene.sceneInfra.renderer.domElement
   )
-  const send = (event: ModelingMachineEvent) => {
+  const send = (event: SceneInput) => {
     if (isInputBlocked()) return
-    if (
-      preview?.peek() &&
-      event.type !== 'Set selection' &&
-      event.type !== 'Set mouse state'
-    )
-      return
+    if (preview?.peek() && event.type !== 'Set selection') return
     if (
       scene.selection.internalPicking.peek() &&
       [
@@ -157,18 +134,28 @@ export function bindMachinePicking({
       ].includes(event.type)
     )
       return
-    actor.send(event)
+    switch (event.type) {
+      case 'Center camera on selection':
+        return actor.centerOnSelection()
+      case 'toggle non-visual constraints':
+        return actor.sketch.peek()?.send(event)
+      case 'Set selection':
+        return actor.select(event.data)
+      case 'Enter sketch':
+        return actor.enterSketch(event.data)
+      case 'Select sketch solve plane':
+        return actor.choosePlane(event.data)
+      case 'Edit sketch solve':
+        return actor.editSketch(event.data.artifactId)
+      case 'Toggle default plane visibility':
+        return actor.togglePlane(event.planeId, event.planeKey)
+    }
   }
-  scene.sceneInfra.setSend(send)
-  scene.machineInput.manager.modelingSend = send
   const stopSelection = effect(() => {
-    const snapshot = modelingSnapshot.value
+    const selection = actor.selection.value
     const filter = model.selectionFilter.value
     void scene.selection.model.value
-    picking.observe(
-      observedReferences(snapshot.context.selectionRanges),
-      filter
-    )
+    picking.observe(observedReferences(selection), filter)
   })
   let pointQueryRevision = 0
   let pointQueryCallback:
@@ -183,12 +170,12 @@ export function bindMachinePicking({
       readOnly.peek()
     )
       return
+    if (actor.sketching.peek()) return
+    pointQueryRevision++
     if (scene.selection.internalPicking.peek()) {
       scene.selection.pick(event, event.shiftKey).catch(reportRejection)
       return
     }
-    const current = actor.getSnapshot()
-    if (current.matches('sketchSolveMode')) return
     const revision = pointQueryRevision
     void sendQueryEntityTypeWithPointFromSceneClick(
       event,
@@ -214,23 +201,23 @@ export function bindMachinePicking({
   }
   const sessionId = Symbol('machine sketch')
   const sketch: SelectionSource = {
-    items: computed(() =>
-      (sketchSnapshot.value?.context.selectedIds ?? []).map((id) => ({
-        kind: 'sketch' as const,
-        sessionId,
-        sketchId: sketchSnapshot.value!.context.sketchId,
-        id,
-      }))
-    ),
-    canClear: computed(
-      () => !!sketchSnapshot.value?.context.selectedIds.length
-    ),
+    items: computed(() => {
+      const current = actor.sketch.value
+      return current
+        ? current.selectedIds.value.map((id) => ({
+            kind: 'sketch' as const,
+            sessionId,
+            sketchId: current.sketchId,
+            id,
+          }))
+        : []
+    }),
+    canClear: computed(() => !!actor.sketch.value?.selectedIds.value.length),
+    selectAll: () => {
+      if (!isInputBlocked()) actor.sketch.peek()?.selectAll()
+    },
     clear: () => {
-      if (!isInputBlocked())
-        actor.getSnapshot().children.sketchSolveMachine?.send({
-          type: 'update selected ids',
-          data: { selectedIds: [], replaceExistingSelection: true },
-        })
+      if (!isInputBlocked()) actor.sketch.peek()?.clearSelection()
     },
   }
   const modeling: SelectionSource = {
@@ -245,7 +232,7 @@ export function bindMachinePicking({
       // Preserve native primitive identity instead of inventing an incomplete semantic edge/vertex reference.
       return [
         ...references,
-        ...modelingSnapshot.value.context.selectionRanges.otherSelections
+        ...actor.selection.value.otherSelections
           .filter(isEnginePrimitiveSelection)
           .map((selection) => ({
             kind: 'engine-primitive' as const,
@@ -257,9 +244,8 @@ export function bindMachinePicking({
     canClear: computed(
       () =>
         !!(
-          modelingSnapshot.value.context.selectionRanges.graphSelections
-            .length ||
-          modelingSnapshot.value.context.selectionRanges.otherSelections.length
+          actor.selection.value.graphSelections.length ||
+          actor.selection.value.otherSelections.length
         )
     ),
     clear,
@@ -271,11 +257,9 @@ export function bindMachinePicking({
         return
       }
       pointQueryRevision++
-      actor.send({
-        type: 'Set selection',
-        data: { selectionType: 'completeSelection', selection },
-      })
+      actor.select({ selectionType: 'completeSelection', selection })
     },
+    send,
     sketch,
     modeling,
     subscribeToPointQueries: ({
@@ -291,10 +275,7 @@ export function bindMachinePicking({
     stopInput: () => {
       stopSelection()
       stopFocus()
-      if (scene.sceneInfra.modelingSend === send)
-        scene.sceneInfra.setSend(() => {})
-      if (scene.machineInput.manager.modelingSend === send)
-        scene.machineInput.manager.modelingSend = () => {}
+
       scene.sceneInfra.renderer.domElement.removeEventListener(
         'pointerup',
         click
