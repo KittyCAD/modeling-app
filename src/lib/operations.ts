@@ -247,21 +247,14 @@ export async function prepareToEditFunctionCall({
   const implicitInput =
     unlabeledArg?.sourceRange[0] === operation.sourceRange[0]
   const explicitInputs = expressions.filter(({ label }) => !label)
-  const matchedInput = explicitInputs.findIndex(
-    ({ arg }) =>
-      arg.start === unlabeledArg?.sourceRange[0] &&
-      arg.end === unlabeledArg?.sourceRange[1]
-  )
   const inputCandidates = explicitInputs
     .map(({ arg }, index) => ({ arg, index }))
     .filter(({ arg }) => !isShorthand(arg))
+  // Cached argument ranges may point at a different argument after formatting.
+  // Without an explicit position, only a sole non-shorthand candidate is safe.
   const inputIndex =
     operation.group.inputIndex ??
-    (matchedInput >= 0
-      ? matchedInput
-      : inputCandidates.length === 1
-        ? inputCandidates[0].index
-        : -1)
+    (inputCandidates.length === 1 ? inputCandidates[0].index : -1)
   if (
     unlabeledArg &&
     ['Number', 'Bool', 'String'].includes(unlabeledArg.value.type) &&

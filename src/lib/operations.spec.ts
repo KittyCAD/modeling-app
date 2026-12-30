@@ -449,6 +449,35 @@ answer = increment(by, 10)`)
     expect(edit.command.args?.argument1.displayName).toBe('Unlabeled input')
   })
 
+  it.each([0, undefined])(
+    'keeps the first unlabeled input after formatting with position %s',
+    async (inputIndex) => {
+      const code = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn increment(@x, by) { return x + by }
+by = 2
+answer = increment(    10, by)`
+      const { world, operation, source } = await loadFunctionCall(code)
+      const { kclManager } = world
+      if (
+        operation.type !== 'GroupBegin' ||
+        operation.group.type !== 'FunctionCall'
+      )
+        throw new Error('Expected a function call')
+      operation.group.inputIndex = inputIndex
+      const formatted = code.replace(
+        'increment(    10, by)',
+        'increment(10, by)'
+      )
+      source.mockReturnValue(formatted)
+      kclManager.lastSuccessfulCode = formatted
+      const edit = await prepareToEditFunctionCall({ operation, kclManager })
+      if (isErr(edit)) throw edit
+      expect(Object.values(edit.argDefaultValues)).toEqual(['10', 'by'])
+      expect(edit.command.args?.argument0.displayName).toBe('Unlabeled input')
+    }
+  )
+
   it.each([
     ['provided', 'by = 20\nanswer = 5 |> increment(10)', 'by + 1'],
     [
