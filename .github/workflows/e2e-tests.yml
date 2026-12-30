@@ -266,7 +266,12 @@ jobs:
       !cancelled() &&
       needs.track-setup.result == 'success' &&
       (needs.await-deploy.result == 'success' || needs.await-deploy.result == 'skipped')
-    runs-on: ${{ matrix.config.os }}
+    # Only change queue order under Namespace contention. Unset CI_PR_SHARD_PRIORITY to roll back.
+    runs-on: >-
+      ${{ matrix.config.os }}${{ github.event_name == 'pull_request' && github.repository == 'KittyCAD/modeling-app' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        matrix.config.label == 'chrome' && (vars.CI_PR_SHARD_PRIORITY == 'chrome' ||
+        vars.CI_PR_SHARD_PRIORITY == 'all') && ';job.priority=100' || '' }}
     continue-on-error: ${{ matrix.config.optional == true && github.repository != 'kittycad/modeling-app' }}
     env:
       OS_NAME: ${{ contains(matrix.config.os, 'ubuntu') && 'ubuntu' || (contains(matrix.config.os, 'windows') && 'windows' || 'macos') }}
@@ -513,7 +518,10 @@ jobs:
     name: e2e:desktop (${{ contains(matrix.os, 'ubuntu') && 'ubuntu' || (contains(matrix.os, 'windows') && 'windows' || 'macos') }}, shard ${{ matrix.shardIndex }})
     needs: build-wasm
     if: github.repository == 'kittycad/modeling-app'
-    runs-on: ${{ matrix.os }}
+    runs-on: >-
+      ${{ matrix.os }}${{ github.event_name == 'pull_request' && github.repository == 'KittyCAD/modeling-app' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        contains(matrix.os, 'ubuntu') && vars.CI_PR_SHARD_PRIORITY == 'all' && ';job.priority=100' || '' }}
     env:
       OS_NAME: ${{ contains(matrix.os, 'ubuntu') && 'ubuntu' || (contains(matrix.os, 'windows') && 'windows' || 'macos') }}
     strategy:

@@ -214,7 +214,11 @@ jobs:
                      'If this API change is intentional, run `npm run bindings:update` and commit the result.' >&2; exit 1)
   run-test-artifacts:
     name: cargo test (shard ${{ matrix.partitionIndex}})
-    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
+    runs-on: >-
+      namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2${{
+        github.event_name == 'pull_request' && github.repository == 'KittyCAD/modeling-app' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        vars.CI_PR_SHARD_PRIORITY == 'all' && ';job.priority=100' || '' }}
     needs: build-test-artifacts
     strategy:
       fail-fast: false
