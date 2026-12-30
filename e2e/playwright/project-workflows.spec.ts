@@ -2443,11 +2443,16 @@ for (const kind of storageKinds) {
           await expect(storage.home.projectCard).toHaveCount(index + 1)
         }
         expect(new Set(roots).size).toBe(3)
+        const labels = expected.map((title, index) =>
+          kind === 'cloud' && title === 'Test'
+            ? `${roots[index].slice(-8)} · ${title}`
+            : title
+        )
         await expect
           .poll(async () =>
             (await storage.home.projectCardTitle.allTextContents()).sort()
           )
-          .toEqual([...expected].sort())
+          .toEqual(labels.sort())
         for (let index = 0; index < roots.length; index++) {
           expect(await storage.read(roots[index])).toBe(
             `${blankCode}// Project ${index}\n`
@@ -2480,15 +2485,16 @@ for (const kind of storageKinds) {
           await storage.goHome()
           await expect(storage.home.projectCard).toHaveCount(index + 1)
         }
-        const titles = Array.from({ length: 12 }, (_, index) =>
-          kind === 'local' && index > 0 ? `untitled-${index}` : 'untitled'
-        )
+        expect(roots.size).toBe(12)
+        const labels = Array.from(roots, (root, index) => {
+          if (kind === 'cloud') return `${root.slice(-8)} · untitled`
+          return index > 0 ? `untitled-${index}` : 'untitled'
+        })
         await expect
           .poll(async () =>
             (await storage.home.projectCardTitle.allTextContents()).sort()
           )
-          .toEqual(titles.sort())
-        expect(roots.size).toBe(12)
+          .toEqual(labels.sort())
         for (const root of roots) await storage.assertStorage(root)
         for (const [root, code] of existing)
           expect(await storage.read(root)).toBe(code)
