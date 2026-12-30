@@ -1,4 +1,4 @@
-import { downloadKclSample } from '@src/lib/kclSamples'
+import { downloadKclSample, everyKclSample } from '@src/lib/kclSamples'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 afterEach(() => {
@@ -6,6 +6,11 @@ afterEach(() => {
 })
 
 describe('KCL samples', () => {
+  it('gives each project sample a distinct name in the picker', () => {
+    const titles = everyKclSample.map((sample) => sample.title)
+    expect(new Set(titles).size).toBe(titles.length)
+  })
+
   it.each([
     ['angle-gauge', 'Angle Gauge'],
     ['socket-head-cap-screw', 'Socket Head Cap Screw'],
