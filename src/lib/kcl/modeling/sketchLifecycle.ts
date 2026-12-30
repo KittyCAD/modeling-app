@@ -8,13 +8,13 @@ import type { Node } from '@rust/kcl-lib/bindings/Node'
 import { enterSketchModeAndSyncCamera } from '@src/clientSideScene/CameraControls'
 import { updateModelingState } from '@src/lang/modelingWorkflows'
 import { sketchBlockOnExtrudedFace } from '@src/lang/modifyAst/legacySketchFace'
-import { getNodeFromPath } from '@src/lang/queryAst'
+import { sourceRangeForPath } from '@src/lang/queryAst'
 import {
   getFaceCodeRef,
   getSketchBlockArtifactForPathToNode,
   isFaceFromLegacySketch,
 } from '@src/lang/std/artifactGraph'
-import type { Artifact, ArtifactId, PathToNode, Program } from '@src/lang/wasm'
+import type { Artifact, ArtifactId, Program, SourceRange } from '@src/lang/wasm'
 import { errFromErrWithOutputs, recast } from '@src/lang/wasm'
 import { EXECUTION_TYPE_REAL } from '@src/lib/constants'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
@@ -40,22 +40,8 @@ import type {
 } from '@src/machines/modelingSharedTypes'
 import toast from 'react-hot-toast'
 
-function sourceRangesEqual(
-  a: [number, number, number],
-  b: [number, number, number]
-) {
+function sourceRangesEqual(a: SourceRange, b: SourceRange) {
   return a[0] === b[0] && a[1] === b[1] && a[2] === b[2]
-}
-
-function sourceRangeForPath(
-  ast: Node<Program>,
-  pathToNode: PathToNode,
-  wasmInstance: ModuleType
-): [number, number, number] | Error {
-  const nodeResult = getNodeFromPath<any>(ast, pathToNode, wasmInstance)
-  if (err(nodeResult)) return nodeResult
-  const { node } = nodeResult
-  return [node.start, node.end, node.moduleId]
 }
 
 function findSceneObjectForPlaneSelection(

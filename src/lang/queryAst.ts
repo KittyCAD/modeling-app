@@ -211,6 +211,21 @@ export function getNodeFromPath<T>(
   }
 }
 
+export function sourceRangeForPath(
+  ast: Node<Program>,
+  pathToNode: PathToNode,
+  wasmInstance: ModuleType
+): SourceRange | Error {
+  const nodeResult = getNodeFromPath<Node<unknown>>(
+    ast,
+    pathToNode,
+    wasmInstance
+  )
+  if (err(nodeResult)) return nodeResult
+  const { node } = nodeResult
+  return [node.start, node.end, node.moduleId]
+}
+
 export type KCLNode = Node<
   | Program
   | Expr
