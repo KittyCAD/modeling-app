@@ -65,7 +65,9 @@ export function createCodeSurface(
                 selection: transaction.startState.selection,
                 annotations: Transaction.addToHistory.of(false),
               })
-              const isolation = transaction.annotation(isolateHistory)
+              const isolation =
+                transaction.annotation(isolateHistory) ??
+                (transaction.isUserEvent('rename') ? 'full' : undefined)
               editor.dispatch({
                 changes: transaction.changes,
                 selection: transaction.state.selection,
