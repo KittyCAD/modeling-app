@@ -454,6 +454,8 @@ export type ZookeeperManagerEvents =
 
 export interface Exchange {
   migrationRequestId?: string
+  /** A correlated live echo can identify a project omitted by replay. */
+  liveProjectId?: string
   // Technically the WebSocket could send us a response at any time, without
   // ever having requested anything - such as on WebSocket 'open'.
   request?: MlCopilotClientMessageWithDiscoveredMode
@@ -1462,10 +1464,13 @@ export type LaterEdit =
 // migrate_kcl replays as an uncorrelated user prompt. In that format
 // project_name holds the original namespaced project ID, not a label.
 export function zookeeperProjectMatch(
-  request: Exchange['request'],
+  exchange: Pick<Exchange, 'request' | 'liveProjectId'> | undefined,
   projectId: string,
+  projectName: string,
   migrationProjectId = projectId
 ) {
+  const { request, liveProjectId } = exchange ?? {}
+  if (liveProjectId && liveProjectId !== projectId) return 'mismatch'
   if (!isMlCopilotUserRequest(request)) return 'unknown'
   if (request.project_id !== undefined)
     return request.project_id === projectId ? 'confirmed' : 'mismatch'
@@ -1473,7 +1478,23 @@ export function zookeeperProjectMatch(
     return request.project_name === migrationProjectId
       ? 'confirmed'
       : 'mismatch'
-  return 'unknown'
+  // Ordinary project names are not unique, but a conflicting name on
+  // an ID-less replay rules out using this project's files.
+  if (request.project_name && request.project_name !== projectName)
+    return 'mismatch'
+  return liveProjectId ? 'confirmed' : 'unknown'
+}
+
+export function retainedSubmission(
+  { submittedFiles }: ZookeeperManagerContext,
+  requestId: string | undefined,
+  projectId: string | undefined
+) {
+  return requestId &&
+    submittedFiles?.requestId === requestId &&
+    submittedFiles.projectId === projectId
+    ? submittedFiles
+    : undefined
 }
 
 /** Original transcript order survives redelivery, paging and compaction. */
@@ -1482,6 +1503,7 @@ export function* laterEdits(
   index: number,
   response: MlCopilotServerMessage,
   projectId: string,
+  projectName: string,
   migrationProjectId?: string
 ) {
   const exchanges = context.conversation?.exchanges ?? []
@@ -1489,8 +1511,12 @@ export function* laterEdits(
     const exchange = exchanges[i]
     const request = exchange.request
     if (
-      zookeeperProjectMatch(request, projectId, migrationProjectId) ===
-      'mismatch'
+      zookeeperProjectMatch(
+        exchange,
+        projectId,
+        projectName,
+        migrationProjectId
+      ) === 'mismatch'
     )
       continue
     const current = i === index
@@ -1612,7 +1638,11 @@ function earlierReply(
     return
   return {
     type: ZookeeperManagerTransitions.UserReceive,
-    request: owner.request,
+    request:
+      hint?.request.correlation_id &&
+      hint.request.correlation_id === owner.request.correlation_id
+        ? hint.request
+        : owner.request,
     earlierEcho: true,
   }
 }
@@ -1915,7 +1945,28 @@ export const zookeeperManagerMachine = setup({
       if (event.interruptedEcho) return {}
       const previous = context.conversation?.exchanges ?? []
       const exchanges = appendReceivedUser(previous, event.request)
-      if (exchanges === previous) return {}
+      if (exchanges === previous) {
+        const active = exchanges.at(-1)
+        const liveProjectId = event.request.project_id
+        if (
+          !liveProjectId ||
+          !isMlCopilotUserRequest(active?.request) ||
+          active.request.project_id ||
+          active.liveProjectId ||
+          active.request.correlation_id !== event.request.correlation_id ||
+          active.responses.some(isResponseComplete)
+        )
+          return {}
+        return {
+          conversation: {
+            ...context.conversation,
+            exchanges: [
+              ...exchanges.slice(0, -1),
+              { ...active, liveProjectId },
+            ],
+          },
+        }
+      }
       context.clientCommands?.endTurn?.()
       return {
         conversation: { ...context.conversation, exchanges },
@@ -3264,8 +3315,9 @@ export const zookeeperManagerMachine = setup({
       if (
         event.projectId &&
         zookeeperProjectMatch(
-          request,
+          exchange,
           event.projectId,
+          event.projectName,
           event.migrationProjectId
         ) === 'mismatch'
       ) {
@@ -3311,6 +3363,11 @@ export const zookeeperManagerMachine = setup({
       if (cancelled()) return Promise.reject(new Error('Resume cancelled'))
       // Activity is rendered under the original user request. The new
       // project_context correlation only identifies the transport message.
+      const previous = retainedSubmission(
+        context,
+        isMlCopilotUserRequest(request) ? request.correlation_id : undefined,
+        event.projectId
+      )
       if (
         commands?.prepareTurn &&
         !exchange?.migrationRequestId &&
@@ -3318,7 +3375,7 @@ export const zookeeperManagerMachine = setup({
         request.correlation_id &&
         context.conversationId &&
         event.projectId &&
-        request.project_id === event.projectId
+        (request.project_id === event.projectId || previous)
       ) {
         // A retry can still need the approval, partial file or final receipt.
         // Explicit cancellation and conversation close end the turn separately.
@@ -3356,13 +3413,6 @@ export const zookeeperManagerMachine = setup({
       context.ws.send(JSON.stringify(requestContinue))
       context.ws.send(encodedRequest)
 
-      const previous =
-        isMlCopilotUserRequest(request) &&
-        request.correlation_id &&
-        context.submittedFiles?.requestId === request.correlation_id &&
-        context.submittedFiles.projectId === event.projectId
-          ? context.submittedFiles
-          : undefined
       if (previous)
         context.editReceipts?.resume?.(previous.files, filesAsByteArrays)
       return {
@@ -4278,6 +4328,7 @@ export const zookeeperManagerMachine = setup({
             target: ZookeeperManagerStates.Ready,
             actions: [
               'endClientTurn',
+              'receiveUser',
               assign({ awaitingResponse: true, canRetryResume: false }),
             ],
           },

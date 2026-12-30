@@ -577,6 +577,7 @@ it.for([
   'token refresh during write',
   'token refresh during verification',
   'token refresh offline',
+  'replay without project ID',
   'account change between chunks',
   'sign out between chunks',
   'disconnect during preparation',
@@ -631,7 +632,9 @@ it.for([
               content: 'Simulate',
               correlation_id:
                 replay === 'unidentified replay' ? undefined : 'turn',
-              project_id: projectId,
+              project_name: 'Demo',
+              project_id:
+                replay === 'replay without project ID' ? undefined : projectId,
             }),
             ...(completed
               ? [
@@ -710,6 +713,7 @@ it.for([
     const first = { ...file, data: btoa('a') }
     const started =
       when === 'between' ||
+      when === 'replay without project ID' ||
       when.endsWith('between chunks') ||
       when.startsWith('token refresh during') ||
       when === 'token refresh offline' ||

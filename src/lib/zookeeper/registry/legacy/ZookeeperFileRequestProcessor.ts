@@ -22,6 +22,7 @@ import {
   isResponseComplete,
   laterEdits,
   liveTurns,
+  retainedSubmission,
   zookeeperProjectMatch,
   type LaterEdit,
   type ZookeeperManagerActor,
@@ -108,7 +109,10 @@ type InterruptedTurn = {
   requestId?: string
   rechecking?: boolean
   beforeRequestId?: string
-  projectId?: string
+  liveRequest?: Extract<
+    BufferedMessages[number],
+    { request: unknown }
+  >['request']
   edits: MlCopilotServerMessage[]
 }
 
@@ -227,7 +231,7 @@ export class ZookeeperFileRequestProcessor {
     ) {
       this.interrupted.turns.push({
         requestId: request.correlation_id,
-        projectId: request.project_id,
+        liveRequest: request,
         edits: [live],
       })
       return
@@ -252,7 +256,7 @@ export class ZookeeperFileRequestProcessor {
           user?.request.correlation_id ??
           (following ? undefined : recheck?.promptId),
         rechecking: !!recheck,
-        projectId: user?.request.project_id,
+        liveRequest: user?.request,
         beforeRequestId:
           !user && following && 'request' in following
             ? following.request.correlation_id
@@ -282,6 +286,16 @@ export class ZookeeperFileRequestProcessor {
       this.rememberInterruptedEdits(conversationId, waitingForPrompt, {
         promptId,
       })
+  }
+
+  private reportUnverified(conversationId: string) {
+    const project = this.localProject()
+    if (!project) return
+    this.editReceipts.warnings.record(project.path, conversationId)
+    toast.error(
+      `Could not verify the interrupted edits in ${getProjectDisplayName(project)}. Check the project files before continuing.`,
+      { id: 'zookeeper-unverified-edits:' + conversationId }
+    )
   }
 
   private recoverInterruptedEdits(snapshot: ZookeeperSnapshot) {
@@ -320,19 +334,10 @@ export class ZookeeperFileRequestProcessor {
     // snapshot. Track only writes made while draining this exact batch.
     const batch: RecoveryBatch = new Map()
     const { exchanges } = conversation
-    const reportUnverified = () => {
-      const project = this.localProject()
-      if (!project) return
-      this.editReceipts.warnings.record(project.path, conversationId)
-      toast.error(
-        `Could not verify the interrupted edits in ${getProjectDisplayName(project)}. Check the project files before continuing.`,
-        { id: 'zookeeper-unverified-edits:' + conversationId }
-      )
-    }
     this.interrupted.needsOlderPage = false
     while (turns.length) {
       const turn = turns[0]
-      const { requestId, projectId, beforeRequestId, edits } = turn
+      const { requestId, liveRequest, beforeRequestId, edits } = turn
       if (this.recoveredEdits.has(edits[0])) {
         edits.shift()
         if (!edits.length) turns.shift()
@@ -379,7 +384,7 @@ export class ZookeeperFileRequestProcessor {
         )
           return
         turns.shift()
-        reportUnverified()
+        this.reportUnverified(conversationId)
         continue
       }
 
@@ -411,13 +416,13 @@ export class ZookeeperFileRequestProcessor {
           )
             break
           edits.shift()
-          reportUnverified()
+          this.reportUnverified(conversationId)
           continue
         }
         edits.shift()
         if (this.recoveredEdits.has(response)) continue
         this.recoveredEdits.add(response)
-        this.applyEdit(snapshot, response, index, projectId, batch)
+        this.applyEdit(snapshot, response, index, liveRequest, batch)
       }
       if (edits.length) {
         if (exchange.request.type === 'user')
@@ -501,7 +506,7 @@ export class ZookeeperFileRequestProcessor {
     snapshot: ZookeeperSnapshot,
     lastResponse: MlCopilotServerMessage,
     exchangeId = (snapshot.context.conversation?.exchanges.length ?? 0) - 1,
-    liveProjectId?: string,
+    liveRequest?: InterruptedTurn['liveRequest'],
     batch?: RecoveryBatch
   ) {
     const exchange = snapshot.context.conversation?.exchanges[exchangeId]
@@ -512,24 +517,55 @@ export class ZookeeperFileRequestProcessor {
 
     const project = this.deps.getProject()
     if (!project) return
-    // A peer can send edits before the first local prompt or during replay.
-    // A retained project name alone cannot authorize a different project's edit.
-    if (liveProjectId && liveProjectId !== zookeeperProjectId(project)) return
-    const match = zookeeperProjectMatch(
-      exchange.request,
-      zookeeperProjectId(project),
-      this.deps.migrationProjectId
-    )
-    if (match === 'mismatch') return
-    const projectName =
-      match === 'confirmed'
-        ? project.name
-        : snapshot.context.projectNameCurrentlyOpened
-    if (!projectName) return
+    const projectId = zookeeperProjectId(project)
     const requestId =
       exchange.request?.type === 'user' && !exchange.migrationRequestId
         ? exchange.request.correlation_id
         : undefined
+    const submission = retainedSubmission(
+      snapshot.context,
+      requestId,
+      projectId
+    )
+    const match = zookeeperProjectMatch(
+      exchange,
+      projectId,
+      project.name,
+      this.deps.migrationProjectId
+    )
+    const liveMatch = zookeeperProjectMatch(
+      { request: liveRequest },
+      projectId,
+      project.name,
+      this.deps.migrationProjectId
+    )
+    // History can omit project_id. Only borrow it from the exact prompt,
+    // never from a previous turn on the same connection.
+    const confirmed =
+      match === 'confirmed' ||
+      !!submission ||
+      (liveMatch === 'confirmed' &&
+        requestId &&
+        liveRequest?.correlation_id === requestId)
+    if (
+      match === 'mismatch' ||
+      liveMatch === 'mismatch' ||
+      (batch && !confirmed)
+    ) {
+      if (
+        batch &&
+        snapshot.context.conversationId &&
+        exchange.request?.type === 'user' &&
+        !exchange.request.project_id
+      )
+        this.reportUnverified(snapshot.context.conversationId)
+      return
+    }
+    if (
+      !confirmed &&
+      snapshot.context.projectNameCurrentlyOpened !== project.name
+    )
+      return
     const reveal = requestId
       ? this.deps.prepareModelReveal?.(requestId)
       : undefined
@@ -547,13 +583,6 @@ export class ZookeeperFileRequestProcessor {
       lastResponse
     )
     if (editId && this.editReceipts.paths.get(editId) !== undefined) return
-    const { submittedFiles } = snapshot.context
-    const submission =
-      submittedFiles &&
-      submittedFiles.requestId === requestId &&
-      submittedFiles.projectId === zookeeperProjectId(project)
-        ? submittedFiles
-        : undefined
     const earlier = submission?.earlier?.[editOrdinal(exchange, lastResponse)]
     const start = earlier?.start ?? submission?.earlier?.length ?? 0
     const run = getZookeeperEditPatchFromToolOutput(result)?.run_id
@@ -595,18 +624,25 @@ export class ZookeeperFileRequestProcessor {
                   snapshot.context,
                   exchangeId,
                   lastResponse,
-                  zookeeperProjectId(project),
+                  projectId,
+                  project.name,
                   this.deps.migrationProjectId
                 )
               )
             : [],
           retry: (response, index) => {
             this.recoveredEdits.add(response)
-            this.applyEdit(snapshot, response, index, undefined, batch)
+            this.applyEdit(
+              snapshot,
+              response,
+              index,
+              index === exchangeId ? liveRequest : undefined,
+              batch
+            )
           },
         },
         toolOutput: result,
-        projectNameCurrentlyOpened: projectName,
+        projectNameCurrentlyOpened: project.name,
         fileFocusedOnInEditor: snapshot.context.fileFocusedOnInEditor,
         exchangeId,
         reveal,

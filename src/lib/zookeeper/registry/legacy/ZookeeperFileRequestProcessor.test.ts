@@ -167,26 +167,41 @@ function setupProcessor(
   }
   const receive = (
     id: number,
-    toolOutput: unknown = requestFor(id).toolOutput
+    toolOutput: unknown = requestFor(id).toolOutput,
+    recovery?: {
+      name: string
+      liveId?: string
+      fresh?: boolean
+      submitted?: boolean
+    }
   ) => {
+    const request = {
+      type: 'user',
+      content: 'Edit',
+      correlation_id: 'prompt',
+      project_name: recovery?.name,
+    }
+    const response = { tool_output: { result: toolOutput } }
     const snapshot = {
       context: {
         conversationId: 'demo-chat',
         lastMessageId: id,
-        lastMessageType: 'tool_output',
-        projectNameCurrentlyOpened: 'demo',
-        conversation: {
-          exchanges: [
-            {
-              request: {
-                type: 'user',
-                content: 'Edit',
-                correlation_id: 'prompt',
-              },
-              responses: [{ tool_output: { result: toolOutput } }],
-            },
-          ],
-        },
+        lastMessageType: recovery ? undefined : 'tool_output',
+        projectNameCurrentlyOpened: recovery?.fresh ? undefined : 'demo',
+        submittedFiles: recovery?.submitted
+          ? {
+              requestId: 'prompt',
+              projectId: 'local:/workspace/demo',
+              files: {},
+            }
+          : undefined,
+        replayedEdits: recovery
+          ? [
+              { request: { ...request, project_id: recovery.liveId } },
+              { response },
+            ]
+          : undefined,
+        conversation: { exchanges: [{ request, responses: [response] }] },
       },
     } as unknown as ReturnType<ZookeeperManagerActor['getSnapshot']>
     processor.handleActorSnapshot(snapshot)
@@ -255,6 +270,38 @@ it('reveals only committed writes to the current cloud project without applying 
 
 describe('local project edits', () => {
   const setup = () => setupProcessor('local')
+
+  it.for([
+    { name: 'other', save: false },
+    { name: 'demo', save: false },
+    { name: 'demo', liveId: 'local:/workspace/demo', fresh: true, save: true },
+    { name: 'demo', submitted: true, fresh: true, save: true },
+    { name: 'other', submitted: true, save: false },
+  ])(
+    'checks ownership of a recovered creation without a replay project ID (%j)',
+    async (scenario) => {
+      const s = setup()
+      const notice = vi.spyOn(toast, 'error').mockReturnValue('error')
+      s.receive(
+        1,
+        s.requestFor(1, { files: { 'part.kcl': 'width = 6' } }).toolOutput,
+        scenario
+      )
+      await s.idle()
+      expect(s.processor.awaitingEditHistory).toBe(false)
+      expect(s.applyEdits).toHaveBeenCalledTimes(scenario.save ? 1 : 0)
+      if (scenario.save) {
+        expect(s.applyEdits.mock.calls[0][1][0].path).toBe(
+          '/workspace/demo/part.kcl'
+        )
+        expect(notice).not.toHaveBeenCalled()
+      } else {
+        expect(
+          s.editReceipts.warnings.forChat('/workspace/demo', 'demo-chat')
+        ).toBeDefined()
+      }
+    }
+  )
 
   it('keeps a missing baseline warning with the chat across project openings', async () => {
     const s = setup()

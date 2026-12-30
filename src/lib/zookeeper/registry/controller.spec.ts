@@ -476,6 +476,16 @@ const recoveryGroups = [
     common: [],
     variants: [
       [],
+      ['retained prompt', 'reversed'],
+      ['no ownership'],
+      [
+        'no ownership',
+        'unfinished',
+        'same file',
+        'anonymous',
+        'split',
+        'reversed',
+      ],
       ['reversed'],
       ['pending', 'reversed'],
       ['same file', 'reversed'],
@@ -764,6 +774,8 @@ const recoveryGroups = [
       ['replay', 'mismatch'],
       ['fresh'],
       ['fresh', 'replay'],
+      ['fresh', 'replay', 'known prompt', 'ID on live prompt only'],
+      ['fresh', 'replay', 'known prompt', 'ID on live prompt only', 'mismatch'],
       ['fresh', 'paged'],
       ['paged', 'mismatch'],
       ['paged', 'cancel'],
@@ -2951,13 +2963,19 @@ async function exerciseEdit(
       async function checkReplayEdits() {
         const unfinished = has('unfinished')
         const resume = has('after resume')
-        const active = resume
-          ? {
-              ...request,
-              correlation_id: originalId,
-              project_id: 'local:' + path,
-            }
-          : request
+        // A peer needs an explicit project. An ID-less replay can instead
+        // identify our own submission, even without a live prompt echo.
+        const active = {
+          ...request,
+          correlation_id:
+            resume || has('retained prompt')
+              ? originalId
+              : request.correlation_id,
+          project_id:
+            has('no ownership') || has('retained prompt')
+              ? undefined
+              : 'local:' + path,
+        }
         const sameFile = has('same file')
         const pending = has('pending')
         const changes = [
@@ -2994,6 +3012,15 @@ async function exerciseEdit(
         peer.receive(end)
         if (unfinished && !has('split')) await setup()
         await controller.waitForProjectEdits()
+        if (has('no ownership')) {
+          expect(writes).toBe(0)
+          expect(await readTextFile(operations, mainFile.path)).toBe(
+            initialCode
+          )
+          expect(await readTextFile(operations, part.path)).toBe(initialCode)
+          expect(controller.hasPendingWork.peek()).toBe(false)
+          return
+        }
         expect(await readTextFile(operations, mainFile.path)).toBe(
           sameFile ? typed : savedCode
         )
@@ -4068,7 +4095,21 @@ async function exerciseEdit(
             },
           })
         } else if (!has('without new prompt')) {
-          if (has('replay'))
+          if (has('ID on live prompt only')) {
+            peer.receive({
+              replay_page: {
+                conversation_id: conversationId,
+                messages: [
+                  {
+                    ...request,
+                    project_id: undefined,
+                    project_name: mismatch ? 'other' : 'bracket',
+                  },
+                  edit(initialCode, savedCode),
+                ].map(encodeReplayMessage),
+              },
+            })
+          } else if (has('replay'))
             peer.receive({
               replay_page: {
                 conversation_id: conversationId,
