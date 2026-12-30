@@ -2359,6 +2359,38 @@ describe('local renderer GPU failures', () => {
   })
   afterEach(() => vi.restoreAllMocks())
 
+  it('skips cold WebGL setup if the viewport closes during the layout animation', async ({
+    onTestFinished,
+  }) => {
+    const transition = Promise.withResolvers<undefined>()
+    const original = Object.getOwnPropertyDescriptor(
+      document,
+      'activeViewTransition'
+    )
+    Object.defineProperty(document, 'activeViewTransition', {
+      configurable: true,
+      value: {
+        types: new Set(['workspace-switch']),
+        finished: transition.promise,
+      },
+    })
+    onTestFinished(() => {
+      if (original)
+        Object.defineProperty(document, 'activeViewTransition', original)
+      else Reflect.deleteProperty(document, 'activeViewTransition')
+    })
+    const init = vi
+      .spyOn(WebGPURenderer.prototype, 'init')
+      .mockReturnValue(new Promise(() => {}))
+    const f = fixture()
+    await Promise.resolve()
+    expect(init).not.toHaveBeenCalled()
+    f.renderer.dispose()
+    transition.resolve(undefined)
+    await transition.promise
+    expect(init).not.toHaveBeenCalled()
+  })
+
   it('reports a renderer that cannot start', async () => {
     const error = new Error('Error creating WebGL context.')
     vi.spyOn(WebGPURenderer.prototype, 'init').mockRejectedValue(error)

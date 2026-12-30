@@ -66,6 +66,7 @@ export function Viewer({
       {resource?.localHost && preferences && (
         <LocalWebGPUSceneView
           host={resource.localHost}
+          presentationLifetime={presentationLifetime}
           theme={preferences.theme}
           enableSSAO={preferences.enableSSAO}
           viewportRendering={preferences.viewportRendering}

@@ -33,6 +33,7 @@ export const LocalWebGPUSceneView = ({
   onSwitchToStreaming?: () => void
 }) => {
   const {
+    presentationLifetime,
     theme,
     enableSSAO,
     viewportRendering,
@@ -125,7 +126,7 @@ export const LocalWebGPUSceneView = ({
       }
       renderer.dispose()
     }
-  }, [cancelThumbnail, handleModelLoadSettled, host])
+  }, [cancelThumbnail, handleModelLoadSettled, host, presentationLifetime])
 
   useEffect(() => {
     rendererRef.current?.setTheme(theme)

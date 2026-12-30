@@ -77,16 +77,25 @@ export class EnvMapLoader {
     this.applyEnvironment(scene, environmentRenderTarget)
   }
 
-  dispose() {
+  attach(scene: Scene) {
+    if (this.environmentRenderTarget)
+      this.applyEnvironment(scene, this.environmentRenderTarget)
+  }
+
+  detach() {
     if (
       this.scene &&
       this.scene.environment === this.environmentRenderTarget?.texture
     ) {
       this.scene.environment = null
     }
+    this.scene = null
+  }
+
+  dispose() {
+    this.detach()
     this.environmentRenderTarget?.dispose()
     this.environmentRenderTarget = null
-    this.scene = null
   }
 
   private applyEnvironment(

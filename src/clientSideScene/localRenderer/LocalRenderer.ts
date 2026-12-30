@@ -41,6 +41,10 @@ import {
 } from '@src/clientSideScene/localRenderer/EdgeRenderer'
 import { createRegionMeshes } from '@src/clientSideScene/localRenderer/sketchRegions'
 import { PlaneRenderer } from '@src/clientSideScene/localRenderer/PlaneRenderer'
+import {
+  offerSurface,
+  takeSurface,
+} from '@src/clientSideScene/localRenderer/webglHandoff'
 import { EnvMapLoader } from '@src/clientSideScene/localRenderer/EnvMapLoader'
 import { IntegerIdPicker } from '@src/clientSideScene/localRenderer/IntegerIdPicker'
 import { HDR_ENV_MAP_URL } from '@src/clientSideScene/localRenderer/maps'
@@ -285,6 +289,7 @@ type CameraFraming =
     }
 
 export interface LocalRendererProps {
+  presentationLifetime?: AbortSignal
   theme: ResolvedTheme
   enableSSAO: boolean
   viewportRendering: ViewportRendering
@@ -297,6 +302,7 @@ export interface LocalRendererProps {
 }
 
 export class LocalRenderer {
+  private readonly presentationLifetime?: AbortSignal
   private readonly container: HTMLDivElement
   private readonly host: LocalRendererHost
   private readonly settings: RendererSettings
@@ -406,6 +412,7 @@ export class LocalRenderer {
     host: LocalRendererHost,
     props: LocalRendererProps
   ) {
+    this.presentationLifetime = props.presentationLifetime
     this.container = container
     this.activeFilePath = host.filePath?.()
     this.previousSceneGeneration = host.currentSceneGeneration()
@@ -1072,6 +1079,7 @@ export class LocalRenderer {
     this.disposePhosphorPipeline()
     const { gpu } = this
     this.gpu = null
+    this.camera = null
     if (gpu) {
       gpu.planeRenderer.dispose()
       gpu.edgeRenderer.dispose()
@@ -1079,15 +1087,20 @@ export class LocalRenderer {
       gpu.integerIdPicker.dispose()
       gpu.selectionHighlightRenderer.dispose()
       gpu.mbdRenderer.dispose()
-      gpu.envMapLoader.dispose()
       gpu.renderer.domElement.remove()
+      if (
+        !gpu.device &&
+        this.presentationLifetime &&
+        offerSurface(this.presentationLifetime, gpu)
+      )
+        return
+      gpu.envMapLoader.dispose()
       // The renderer frees its resources asynchronously, so the device has to outlive that.
       gpu.renderer
         .dispose()
         .then(() => gpu.device?.destroy())
         .catch(reportRejection)
     }
-    this.camera = null
   }
 
   private readonly syncPlaneScale = () => {
@@ -2126,21 +2139,38 @@ export class LocalRenderer {
       return
     }
 
-    const renderer = new WebGPURenderer({
-      antialias: true,
-      alpha: false,
-      // Match the engine; Three also selects floating-point depth attachments.
-      reversedDepthBuffer: true,
-      device,
-    })
+    // Even a warm WebGL context can block compositing on the first frame.
+    // Let the panel reach its final bounds before drawing the new scene.
+    const transition = container.ownerDocument.activeViewTransition
+    if (!device && transition?.types?.has('workspace-switch')) {
+      await transition.finished
+      if (this.disposed) return
+    }
+    const warm =
+      !device && this.presentationLifetime
+        ? takeSurface(this.presentationLifetime)
+        : undefined
+    const renderer =
+      warm?.renderer ??
+      new WebGPURenderer({
+        antialias: true,
+        alpha: false,
+        // Match the engine; Three also selects floating-point depth attachments.
+        reversedDepthBuffer: true,
+        device,
+      })
     // Covers both backends: a lost WebGPU device and a lost WebGL 2 context.
     // Keep three.js's default handler, which marks the renderer as lost.
-    const defaultOnDeviceLost = renderer.onDeviceLost.bind(renderer)
+    const defaultOnDeviceLost = renderer.onDeviceLost
     renderer.onDeviceLost = (info) => {
-      defaultOnDeviceLost(info)
+      defaultOnDeviceLost.call(renderer, info)
       this.handleDeviceLost(info)
     }
-    await renderer.init()
+    this.disposers.push(() => {
+      renderer.onDeviceLost = defaultOnDeviceLost
+    })
+    if (warm) renderer.resetState()
+    else await renderer.init()
     if (this.disposed) {
       await renderer.dispose()
       device?.destroy()
@@ -2160,9 +2190,12 @@ export class LocalRenderer {
     // it loads, and render() updates the planes, which scale with zoom.
     // Anything else added to this scene must update its own matrices.
     scene.matrixWorldAutoUpdate = !LOCAL_WEBGPU_FREEZE_SCENE_MATRICES
-    const envMapLoader = new EnvMapLoader(renderer, device)
+    const envMapLoader =
+      warm?.envMapLoader ?? new EnvMapLoader(renderer, device)
     const hdrEnvMapUrl = HDR_ENV_MAP_URL?.trim()
-    if (hdrEnvMapUrl) {
+    if (warm) {
+      envMapLoader.attach(scene)
+    } else if (hdrEnvMapUrl) {
       try {
         await envMapLoader.loadHdr(scene, hdrEnvMapUrl)
       } catch {
