@@ -155,11 +155,24 @@ const recoveryCases = [
   'buffered settled replay edits pending reversed',
   'buffered settled replay edits same file reversed',
   'buffered settled replay edits same file pending reversed',
+  'buffered unfinished replay edits same file reversed',
+  'buffered unfinished replay edits same file anonymous reversed',
+  'buffered unfinished replay edits same file split reversed',
+  'buffered unfinished replay edits same file anonymous split reversed',
+  'buffered unfinished replay edits same file three split reversed',
+  'buffered unfinished replay edits same file three anonymous split reversed',
+  'buffered unfinished replay edits same file three anonymous split after resume reversed',
+  'buffered unfinished replay edits same file anonymous split after resume reversed',
+  'buffered unfinished replay edits reversed',
   'buffered retry failed replay on same socket',
   'buffered return to earlier contents after resume',
   'buffered return with unrelated history after resume',
   'buffered return with failed history after resume',
   'buffered return with older run in history after resume',
+  'buffered return with stale echo after resume',
+  'buffered return with stale echo and unrelated history after resume',
+  'buffered return with late stale echo after resume',
+  'buffered return with stale echo before completion after resume',
   'buffered newer prompt after replay',
   'buffered newer prompt after replay mismatch',
   'buffered newer prompt after replay split after user',
@@ -571,31 +584,54 @@ async function exerciseEdit(
         expect(writes).toBe(1)
         return
       }
-      if (scenario.includes('settled replay edits')) {
+      if (
+        scenario.includes('settled replay edits') ||
+        scenario.includes('unfinished replay edits')
+      ) {
+        const unfinished = scenario.includes('unfinished')
+        const resume = scenario.includes('after resume')
+        const active = resume
+          ? {
+              ...request,
+              correlation_id: originalId,
+              project_id: 'local:' + path,
+            }
+          : request
         const sameFile = scenario.includes('same file')
         const pending = scenario.includes('pending')
         const changes = [
           edit(initialCode, savedCode),
           edit(initialCode, typed, sameFile ? mainFile.name : part.name),
         ]
+        if (scenario.includes('three'))
+          changes.splice(1, 0, edit(savedCode, 'cubeCount = 4\n'))
         peer.receive({
           replay_page: {
             conversation_id: conversationId,
-            messages: [request, ...changes, end].map(encodeReplayMessage),
+            messages: [active, ...changes, ...(unfinished ? [] : [end])].map(
+              encodeReplayMessage
+            ),
           },
         })
-        finishSetup()
-        await vi.waitUntil(() =>
-          controller.actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
-        )
+        const setup = async () => {
+          finishSetup()
+          await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+          if (resume)
+            await vi.waitUntil(
+              () => controller.actor.getSnapshot().context.awaitingResponse
+            )
+        }
+        if (!unfinished) await setup()
         finishWrites.resolve(undefined)
         if (scenario.endsWith('reversed')) changes.reverse()
-        peer.receive(request)
+        if (!scenario.includes('anonymous')) peer.receive(active)
         for (const change of changes) {
           peer.receive(change)
+          if (scenario.includes('split') && change === changes[0]) await setup()
           if (!pending) await controller.waitForProjectEdits()
         }
         peer.receive(end)
+        if (unfinished && !scenario.includes('split')) await setup()
         await controller.waitForProjectEdits()
         expect(await readTextFile(operations, mainFile.path)).toBe(
           sameFile ? typed : savedCode
@@ -604,6 +640,7 @@ async function exerciseEdit(
           sameFile ? initialCode : typed
         )
         expect(writes).toBe(sameFile ? 1 : 2)
+        expect(controller.hasPendingWork.peek()).toBe(false)
         return
       }
       if (scenario.includes('queued history')) {
@@ -671,17 +708,33 @@ async function exerciseEdit(
         await vi.waitUntil(() =>
           peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
         )
+        const staleEcho = scenario.includes('stale echo')
+        const previous = { ...request, project_id: 'local:other' }
+        const lateEcho = scenario.includes('late stale echo')
+        const completionOnly = scenario.includes('before completion')
         peer.receive({
           replay_page: {
             conversation_id: conversationId,
-            messages: [original, old].map(encodeReplayMessage),
+            messages: [
+              ...(staleEcho ? [previous, end] : []),
+              original,
+              old,
+            ].map(encodeReplayMessage),
             next_cursor: history ? 'unrelated' : undefined,
           },
         })
+        if (staleEcho && !lateEcho) peer.receive(previous)
         finishSetup()
         await vi.waitUntil(
           () => controller.actor.getSnapshot().context.awaitingResponse
         )
+        if (lateEcho) peer.receive(previous)
+        if (completionOnly) {
+          peer.receive(end)
+          expect(controller.hasPendingWork.peek()).toBe(false)
+          expect(writes).toBe(1)
+          return
+        }
         if (scenario.includes('failed history')) {
           controller.actor.send({
             type: ZookeeperManagerTransitions.ReplayPageFetch,

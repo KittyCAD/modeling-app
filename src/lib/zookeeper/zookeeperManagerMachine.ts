@@ -1302,14 +1302,15 @@ function joinLiveEdits(
       exchange.responses.some(isResponseComplete)
     const history = exchange.responses.filter(isEdit)
     const matched = history.slice(history.length - editOverlap(history, edits))
-    // Redelivery may restart at any acknowledged position, even in reverse
-    // order. Stop at the first new edit: a later one may intentionally undo it.
+    // A matched prompt or batch can arrive in reverse order before the
+    // first receipt. Stop at the first new edit to allow intentional undos.
     let next = user && !matched.length ? 0 : history.length
     while (matched.length < edits.length) {
       const edit = edits[matched.length]
       if (!isEqual(history[next], edit)) {
         next = history.findLastIndex((response) => {
           if (!isEqual(response, edit)) return false
+          if (user || matched.length) return true
           const id = editReceiptId(conversationId, exchange, response)
           return !!id && !!editReceipts?.has(id)
         })
@@ -2970,15 +2971,18 @@ export const zookeeperManagerMachine = setup({
           // identifies the current turn even when older history is unavailable.
           const run = editRunId(response)
           const continuingRun =
-            !prompt &&
             context.awaitingResponse &&
             isMlCopilotUserRequest(request) &&
             request.correlation_id &&
+            request.correlation_id !== prompt?.request.correlation_id &&
             run &&
             last?.responses.some((item) => editRunId(item) === run)
+          // A delayed echo of an older prompt can follow Continue. The
+          // current run identifies its own edits without a fresh user echo.
+          const owner = continuingRun ? undefined : prompt
           const joined = joinLiveEdits(
             exchanges,
-            prompt ? [prompt, frame] : [frame],
+            owner ? [owner, frame] : [frame],
             morePages && !continuingRun,
             context
           )
@@ -2994,6 +2998,11 @@ export const zookeeperManagerMachine = setup({
             enqueue.sendTo(self, {
               type: ZookeeperManagerTransitions.ReplayEditsDelivered,
             })
+            return
+          }
+          if (previousPrompt && continuingRun) {
+            enqueue.assign({ replyTo: undefined })
+            enqueue.raise(frame)
             return
           }
         }
@@ -3513,6 +3522,18 @@ export const zookeeperManagerMachine = setup({
           actions: [
             assign({
               canRetryResume: false,
+              // Continue supersedes old prompt echoes. A partial batch for
+              // the resumed prompt can still redeliver earlier edits.
+              replyTo({ context }) {
+                const request = context.conversation?.exchanges.at(-1)?.request
+                if (
+                  isMlCopilotUserRequest(request) &&
+                  request.correlation_id &&
+                  request.correlation_id ===
+                    context.replyTo?.request.correlation_id
+                )
+                  return context.replyTo
+              },
               awaitingResponse({ event }) {
                 return event.output.awaitingResponse ?? false
               },
