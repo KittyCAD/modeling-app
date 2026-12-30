@@ -1,4 +1,5 @@
 import { MAX_PROJECT_NAME_LENGTH } from '@src/lib/constants'
+import { getProjectInfo } from '@src/lib/desktop'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
@@ -6,6 +7,7 @@ import {
   type DuplicateProjectResult,
   duplicateProjectInDirectory,
 } from '@src/lib/projectDuplication'
+import { cloneProjectIntoLocalDirectory } from '@src/lib/projectLibraries/operations'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { buildTheWorldNode } from '@src/unitTestUtils'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -88,7 +90,7 @@ async function readText(path: string) {
   return await readTextFile(fsZds, path)
 }
 
-describe('duplicateProjectInDirectory', () => {
+describe('local project duplication', () => {
   afterEach(async () => {
     await Promise.all(
       createdProjectPaths.map((projectPath) =>
@@ -97,6 +99,41 @@ describe('duplicateProjectInDirectory', () => {
     )
     createdProjectPaths.length = 0
   })
+
+  it.each([
+    { length: 254, library: 'same', stemLength: 235, suffix: '-copy' },
+    { length: 254, library: 'other', stemLength: 240, suffix: '' },
+    { length: 240, library: 'same', stemLength: 240, suffix: '-1' },
+  ])(
+    'clones a $length-character folder into the $library library',
+    async ({ length, library, stemLength, suffix }) => {
+      const source = await makeProject({ directoryName: 'a'.repeat(length) })
+      const destination =
+        library === 'same'
+          ? source.projectDirectoryPath + fsZds.sep
+          : fsZds.join(source.projectDirectoryPath, 'other')
+      await fsZds.mkdir(destination, { recursive: true })
+      const { localProjectPath } = await cloneProjectIntoLocalDirectory({
+        fileOperations: testFileOperations,
+        projectDirectoryPath: destination,
+        sourceProjectPath: source.sourcePath,
+        sourceProjectName: source.directoryName,
+        requestedProjectTitle: source.title,
+        wasmInstancePromise: wasmInstance,
+      })
+      const copy = await getProjectInfo(
+        testFileOperations,
+        localProjectPath,
+        wasmInstance
+      )
+      expect(copy.title).toBe(source.title + suffix)
+      expect(copy.name).toBe('a'.repeat(stemLength) + suffix)
+      await expect(readText(copy.default_file)).resolves.toBe('disk = true')
+      await expect(
+        readText(fsZds.join(source.sourcePath, 'main.kcl'))
+      ).resolves.toBe('disk = true')
+    }
+  )
 
   it('copies current editor contents without overwriting the source file', async () => {
     const project = await makeProject({

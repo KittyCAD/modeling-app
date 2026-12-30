@@ -83,17 +83,17 @@ export async function duplicateProjectInDirectory({
   wasmInstance: ModuleType
 }): Promise<DuplicateProjectResult> {
   const projectTitle = requestedProjectTitle.trim() || source.displayName
-  const copySuffix = '-copy'
-  const requestedCopyTitle = projectTitle + copySuffix
-  const copyName = getProjectDirectoryNameFromTitle(
+  const requestedCopyTitle = `${projectTitle}-copy`
+  const rawCopyName = getProjectDirectoryNameFromTitle(
     requestedCopyTitle,
-    source.directoryName + copySuffix
+    `${source.directoryName}-copy`
   )
-  const maxStemLength = MAX_PROJECT_NAME_LENGTH - copySuffix.length
   const requestedCopyName =
-    copyName.length > MAX_PROJECT_NAME_LENGTH
-      ? copyName.slice(0, maxStemLength).replace(/-$/, '') + copySuffix
-      : copyName
+    rawCopyName.length > MAX_PROJECT_NAME_LENGTH
+      ? rawCopyName
+          .slice(0, MAX_PROJECT_NAME_LENGTH - '-copy'.length)
+          .replace(/-$/, '') + '-copy'
+      : rawCopyName
   const name = getUniqueProjectNameFromExistingNames(
     requestedCopyName,
     await fileOperations.readDirectory(projectDirectoryPath)

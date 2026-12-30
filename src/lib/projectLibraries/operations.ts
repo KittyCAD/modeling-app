@@ -1,6 +1,9 @@
 import { createStagedProject } from '@src/lib/fileSystem/createStagedProject'
 import { getRelativePathIfContained } from '@src/lib/paths'
-import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
+import {
+  MAX_PROJECT_NAME_LENGTH,
+  PROJECT_SETTINGS_FILE_NAME,
+} from '@src/lib/constants'
 import {
   createNewProjectDirectory,
   getProjectInfo,
@@ -229,14 +232,24 @@ export async function cloneProjectIntoLocalDirectory({
       projectRoot: sourceProjectPath,
       includeIgnored: true,
     }))
+  const folderName = getProjectDirectoryNameFromTitle(
+    sourceProjectName,
+    'untitled'
+  )
+  const copySuffix =
+    folderName.length > MAX_PROJECT_NAME_LENGTH &&
+    fsZds.relative(projectDirectoryPath, fsZds.dirname(sourceProjectPath)) ===
+      ''
+      ? '-copy'
+      : ''
   const project = await createProjectInLocalDirectory({
     fileOperations,
     projectDirectoryPath,
-    requestedProjectName: getProjectDirectoryNameFromTitle(
-      sourceProjectName,
-      'untitled'
-    ),
-    requestedProjectTitle,
+    requestedProjectName:
+      folderName
+        .slice(0, MAX_PROJECT_NAME_LENGTH - copySuffix.length)
+        .replace(/-$/, '') + copySuffix,
+    requestedProjectTitle: requestedProjectTitle + copySuffix,
     wasmInstancePromise,
     initialProject: {
       files: files.map((file) => ({
