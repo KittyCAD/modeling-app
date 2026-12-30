@@ -17,7 +17,6 @@ import {
   insertKclVariables,
   literalOrExpression,
   nameOrExpression,
-  insertVariableAndOffsetPathToNode,
   setCallInAst,
 } from '@src/lang/modifyAst'
 import {
@@ -59,8 +58,6 @@ import {
 import type { KclCommandValue } from '@src/lib/commandTypes'
 import {
   KCL_DEFAULT_CONSTANT_PREFIXES,
-  KCL_PRELUDE_BODY_TYPE_SOLID,
-  KCL_PRELUDE_BODY_TYPE_SURFACE,
   type KclPreludeBodyType,
   type KclPreludeExtrudeMethod,
 } from '@src/lib/constants'
@@ -359,44 +356,19 @@ export function addExtrude({
     ...bodyTypeExpr,
   ])
 
-  // Insert variables for labeled arguments if provided
-  if (length && 'variableName' in length && length.variableName) {
-    insertVariableAndOffsetPathToNode(length, modifiedAst, mNodeToEdit)
-  }
-  if (
-    bidirectionalLength &&
-    'variableName' in bidirectionalLength &&
-    bidirectionalLength.variableName
-  ) {
-    insertVariableAndOffsetPathToNode(
-      bidirectionalLength,
-      modifiedAst,
-      mNodeToEdit
-    )
-  }
-  if (draftAngle && 'variableName' in draftAngle && draftAngle.variableName) {
-    insertVariableAndOffsetPathToNode(draftAngle, modifiedAst, mNodeToEdit)
-  }
-  if (twistAngle && 'variableName' in twistAngle && twistAngle.variableName) {
-    insertVariableAndOffsetPathToNode(twistAngle, modifiedAst, mNodeToEdit)
-  }
-  if (
-    twistAngleStep &&
-    'variableName' in twistAngleStep &&
-    twistAngleStep.variableName
-  ) {
-    insertVariableAndOffsetPathToNode(twistAngleStep, modifiedAst, mNodeToEdit)
-  }
-  if (
-    twistCenter &&
-    'variableName' in twistCenter &&
-    twistCenter.variableName
-  ) {
-    insertVariableAndOffsetPathToNode(twistCenter, modifiedAst, mNodeToEdit)
-  }
-
   insertKclVariables(
-    [symmetric, method, hideSeams, bodyType],
+    [
+      length,
+      bidirectionalLength,
+      draftAngle,
+      twistAngle,
+      twistAngleStep,
+      twistCenter,
+      symmetric,
+      method,
+      hideSeams,
+      bodyType,
+    ],
     modifiedAst,
     mNodeToEdit
   )
@@ -654,15 +626,15 @@ export function addSweep({
     ]
   )
 
-  if (version && 'variableName' in version && version.variableName) {
-    insertVariableAndOffsetPathToNode(version, modifiedAst, mNodeToEdit)
-  }
-  if (tolerance && 'variableName' in tolerance && tolerance.variableName) {
-    insertVariableAndOffsetPathToNode(tolerance, modifiedAst, mNodeToEdit)
-  }
-
   insertKclVariables(
-    [sectional, translateProfileToPath, orientProfilePerpendicular, bodyType],
+    [
+      version,
+      tolerance,
+      sectional,
+      translateProfileToPath,
+      orientProfilePerpendicular,
+      bodyType,
+    ],
     modifiedAst,
     mNodeToEdit
   )
@@ -808,23 +780,8 @@ export function addLoft({
     ]
   )
 
-  // Insert variables for labeled arguments if provided
-  if (vDegree && 'variableName' in vDegree && vDegree.variableName) {
-    insertVariableAndOffsetPathToNode(vDegree, modifiedAst, mNodeToEdit)
-  }
-  if (
-    baseCurveIndex &&
-    'variableName' in baseCurveIndex &&
-    baseCurveIndex.variableName
-  ) {
-    insertVariableAndOffsetPathToNode(baseCurveIndex, modifiedAst, mNodeToEdit)
-  }
-  if (tolerance && 'variableName' in tolerance && tolerance.variableName) {
-    insertVariableAndOffsetPathToNode(tolerance, modifiedAst, mNodeToEdit)
-  }
-
   insertKclVariables(
-    [bezApproximateRational, bodyType],
+    [vDegree, baseCurveIndex, tolerance, bezApproximateRational, bodyType],
     modifiedAst,
     mNodeToEdit
   )
@@ -995,27 +952,11 @@ export function addRevolve({
     ]
   )
 
-  // Insert variables for labeled arguments if provided
-  if ('variableName' in angle && angle.variableName) {
-    insertVariableAndOffsetPathToNode(angle, modifiedAst, mNodeToEdit)
-  }
-  if (tolerance && 'variableName' in tolerance && tolerance.variableName) {
-    insertVariableAndOffsetPathToNode(tolerance, modifiedAst, mNodeToEdit)
-  }
-
-  if (
-    bidirectionalAngle &&
-    'variableName' in bidirectionalAngle &&
-    bidirectionalAngle.variableName
-  ) {
-    insertVariableAndOffsetPathToNode(
-      bidirectionalAngle,
-      modifiedAst,
-      mNodeToEdit
-    )
-  }
-
-  insertKclVariables([symmetric, bodyType], modifiedAst, mNodeToEdit)
+  insertKclVariables(
+    [angle, tolerance, bidirectionalAngle, symmetric, bodyType],
+    modifiedAst,
+    mNodeToEdit
+  )
 
   // 3. If edit, we assign the new function call declaration to the existing node,
   // otherwise just push to the end
@@ -1277,22 +1218,4 @@ export function retrieveTagDeclaratorFromOpArg(
     toUtf16(opArg.sourceRange[0], code) + dollarSignOffset,
     toUtf16(opArg.sourceRange[1], code)
   )
-}
-
-export function retrieveBodyTypeFromOpArg(
-  opArg: OpArg,
-  code: string
-): KclPreludeBodyType | Error {
-  /** Version of `toUtf16` bound to our code, for mapping source range values. */
-  const boundToUtf16 = (n: number) => toUtf16(n, code)
-  const result = code.slice(...opArg.sourceRange.map(boundToUtf16))
-  if (result === KCL_PRELUDE_BODY_TYPE_SOLID) {
-    return KCL_PRELUDE_BODY_TYPE_SOLID
-  }
-
-  if (result === KCL_PRELUDE_BODY_TYPE_SURFACE) {
-    return KCL_PRELUDE_BODY_TYPE_SURFACE
-  }
-
-  return new Error("Couldn't retrieve bodyType argument")
 }

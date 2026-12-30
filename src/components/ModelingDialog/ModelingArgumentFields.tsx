@@ -78,19 +78,21 @@ export function ModelingArgumentFields({
 }) {
   const fieldIdPrefix = useId()
   const selectionInputs = useRef(new Map<string, HTMLButtonElement>())
-  const [modes, setModes] = useState<
-    Record<string, { kcl: boolean; picker: unknown; expression: unknown }>
-  >({})
+  const [kclModes, setKclModes] = useState<Record<string, boolean>>({})
   function renderField({ name, arg: field, required }: DialogField) {
-    const value = context.argumentsToSubmit[name]
-    const choiceType =
-      model && context.selectedCommand?.groupId === 'modeling'
-        ? kclChoiceType(name, field)
-        : undefined
-    const mode = modes[name]
+    const draft = context.argumentsToSubmit[name]
+    const choice = model && field.dialog?.kclChoice
     const kcl =
-      choiceType && (mode?.kcl ?? isKclCommandValue(submittedValues[name]))
-    const arg: DialogField['arg'] = kcl ? { inputType: 'kcl', required } : field
+      choice && (kclModes[name] ?? isKclCommandValue(submittedValues[name]))
+    const arg: DialogField['arg'] = kcl
+      ? { inputType: 'kcl', required, dialog: field.dialog }
+      : field
+    const value =
+      choice && !kcl && isKclCommandValue(draft)
+        ? choice === 'boolean'
+          ? draft.valueCalculated === 'true'
+          : draft.valueCalculated
+        : draft
     const fieldId = `${fieldIdPrefix}-${name}`
     const label =
       field.displayName || capitaliseFC(decamelize(name, { separator: ' ' }))
@@ -103,7 +105,7 @@ export function ModelingArgumentFields({
     const documentation = field.documentation && (
       <ArgumentHelp label={label} text={field.documentation} />
     )
-    const help = choiceType ? (
+    const help = choice ? (
       <div className="flex items-center gap-1">
         <button
           type="button"
@@ -111,16 +113,12 @@ export function ModelingArgumentFields({
           aria-pressed={kcl}
           className="rounded-sm border border-3 bg-transparent px-1 text-xs aria-pressed:border-primary aria-pressed:text-primary"
           onClick={() => {
-            const picker = kcl ? mode?.picker : value
-            let expression = value
-            if (!kcl) {
-              const seed =
-                field.inputType === 'options' ? value : JSON.stringify(value)
-              expression =
-                mode && mode.picker === value ? mode.expression : (seed ?? '')
+            setKclModes({ ...kclModes, [name]: !kcl })
+            if (!isKclCommandValue(draft)) {
+              if (kcl) save(name, draft ? submittedValues[name] : undefined)
+              else if (field.inputType !== 'options')
+                save(name, JSON.stringify(draft))
             }
-            setModes({ ...modes, [name]: { kcl: !kcl, picker, expression } })
-            save(name, kcl ? picker : expression)
             updateValidation(name, { canSubmit: !!kcl, isChecking: !kcl })
           }}
         >
@@ -181,7 +179,6 @@ export function ModelingArgumentFields({
             name={name}
             inputId={uniqueInputIds ? fieldId : undefined}
             arg={arg}
-            choiceType={choiceType}
             label={label}
             labelAction={help}
             description={description}
@@ -190,9 +187,7 @@ export function ModelingArgumentFields({
             inline={false}
             autoFocus={name === firstFieldName}
             value={getKclInputValue(arg, value)}
-            submittedValue={
-              kcl && mode ? mode.expression : submittedValues[name]
-            }
+            submittedValue={kcl ? draft : submittedValues[name]}
             nodeToEdit={submittedValues.nodeToEdit}
             variableName={
               typeof arg.variableName === 'function'
@@ -419,18 +414,4 @@ export function ModelingArgumentFields({
   }
 
   return <>{fields.map(renderField)}</>
-}
-
-function kclChoiceType(name: string, field: DialogField['arg']) {
-  if (field.inputType === 'boolean') return 'Bool'
-  if (
-    field.inputType === 'color' ||
-    (field.inputType === 'string' && name === 'backfaceColor')
-  )
-    return 'String'
-  if (
-    field.inputType === 'options' &&
-    (name === 'bodyType' || name === 'method')
-  )
-    return 'String'
 }

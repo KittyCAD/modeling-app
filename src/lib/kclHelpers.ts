@@ -9,7 +9,7 @@ import {
   parse,
   resultIsOk,
 } from '@src/lang/wasm'
-import type { KclExpression } from '@src/lib/commandTypes'
+import type { KclChoiceType, KclExpression } from '@src/lib/commandTypes'
 import type RustContext from '@src/lib/rustContext'
 import { err } from '@src/lib/trap'
 import type { Vector2 } from 'three'
@@ -35,7 +35,16 @@ function isStringValueItem(item: KclValueView): item is KclString {
   return item.type === 'String'
 }
 
-export type KclChoiceType = 'Bool' | 'String'
+function choiceValue(choice: KclChoiceType, result: KclValueView | undefined) {
+  if (choice === 'boolean')
+    return result?.type === 'Bool' ? String(result.value) : 'NAN'
+  if (result?.type !== 'String') return 'NAN'
+  const value = result.value
+  if (choice === 'color') return /^#[0-9a-f]{6}$/i.test(value) ? value : 'NAN'
+  return (
+    choice.find((key) => key === value || key.toLowerCase() === value) ?? 'NAN'
+  )
+}
 
 /**
  * Calculate the value of the KCL expression,
@@ -78,9 +87,10 @@ export async function getCalculatedKclExpressionValue(
   const varValue = execState.variables[DUMMY_VARIABLE_NAME]
 
   if (options?.choiceType) {
-    const valueAsString =
-      varValue?.type === options.choiceType ? String(varValue.value) : 'NAN'
-    return { astNode: variableDeclaratorAstNode, valueAsString }
+    return {
+      astNode: variableDeclaratorAstNode,
+      valueAsString: choiceValue(options.choiceType, varValue),
+    }
   }
 
   // Handle array values when allowArrays is true

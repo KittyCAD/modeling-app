@@ -794,6 +794,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           method: {
             inputType: 'options',
             required: extrudeSelectionRequiresMethod,
+            dialog: { kclChoice: KCL_PRELUDE_EXTRUDE_METHOD_VALUES },
             options: KCL_PRELUDE_EXTRUDE_METHOD_VALUES.map((value) => ({
               name: capitaliseFC(value.toLowerCase()),
               value,
@@ -802,6 +803,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           bodyType: {
             inputType: 'options',
             required: extrudeSelectionRequiresBodyType,
+            dialog: { kclChoice: KCL_PRELUDE_BODY_TYPE_VALUES },
             options: kclBodyTypeOptions,
           },
         },
@@ -856,6 +858,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
         bodyType: {
           inputType: 'options',
           required: profileSelectionRequiresBodyType,
+          dialog: { kclChoice: KCL_PRELUDE_BODY_TYPE_VALUES },
           options: kclBodyTypeOptions,
         },
         version: {
@@ -891,6 +894,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
         bodyType: {
           inputType: 'options',
           required: profileSelectionRequiresBodyType,
+          dialog: { kclChoice: KCL_PRELUDE_BODY_TYPE_VALUES },
           options: kclBodyTypeOptions,
         },
         vDegree: { dialog: { advanced: true } },
@@ -973,6 +977,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           bodyType: {
             inputType: 'options',
             required: profileSelectionRequiresBodyType,
+            dialog: { kclChoice: KCL_PRELUDE_BODY_TYPE_VALUES },
             options: kclBodyTypeOptions,
           },
         },
@@ -1528,9 +1533,8 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
             multiple: true,
             hidden: isEditingNodeSelection,
           },
-          color: {
-            inputType: 'color',
-          },
+          color: { inputType: 'color', dialog: { kclChoice: 'color' } },
+          backfaceColor: { dialog: { kclChoice: 'color' } },
         },
       }
     ),

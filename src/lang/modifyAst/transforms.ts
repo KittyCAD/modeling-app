@@ -11,7 +11,6 @@ import {
   createVariableExpressionsArray,
   getSelectionVarsForCall,
   insertKclVariables,
-  insertVariableAndOffsetPathToNode,
   literalOrExpression,
   setCallInAst,
 } from '@src/lang/modifyAst'
@@ -92,21 +91,7 @@ export function addTranslate({
     [...xExpr, ...yExpr, ...zExpr, ...globalExpr, ...xyzExpr]
   )
 
-  // Insert variables for labeled arguments if provided
-  if (x && 'variableName' in x && x.variableName) {
-    insertVariableAndOffsetPathToNode(x, modifiedAst, mNodeToEdit)
-  }
-  if (y && 'variableName' in y && y.variableName) {
-    insertVariableAndOffsetPathToNode(y, modifiedAst, mNodeToEdit)
-  }
-  if (z && 'variableName' in z && z.variableName) {
-    insertVariableAndOffsetPathToNode(z, modifiedAst, mNodeToEdit)
-  }
-  if (xyz && 'variableName' in xyz && xyz.variableName) {
-    insertVariableAndOffsetPathToNode(xyz, modifiedAst, mNodeToEdit)
-  }
-
-  insertKclVariables([global], modifiedAst, mNodeToEdit)
+  insertKclVariables([x, y, z, xyz, global], modifiedAst, mNodeToEdit)
 
   // 3. If edit, we assign the new function call declaration to the existing node,
   // otherwise just push to the end
@@ -198,21 +183,11 @@ export function addRotate({
     ]
   )
 
-  // Insert variables for labeled arguments if provided
-  if (roll && 'variableName' in roll && roll.variableName) {
-    insertVariableAndOffsetPathToNode(roll, modifiedAst, mNodeToEdit)
-  }
-  if (pitch && 'variableName' in pitch && pitch.variableName) {
-    insertVariableAndOffsetPathToNode(pitch, modifiedAst, mNodeToEdit)
-  }
-  if (yaw && 'variableName' in yaw && yaw.variableName) {
-    insertVariableAndOffsetPathToNode(yaw, modifiedAst, mNodeToEdit)
-  }
-  if (angle && 'variableName' in angle && angle.variableName) {
-    insertVariableAndOffsetPathToNode(angle, modifiedAst, mNodeToEdit)
-  }
-
-  insertKclVariables([global], modifiedAst, mNodeToEdit)
+  insertKclVariables(
+    [roll, pitch, yaw, angle, global],
+    modifiedAst,
+    mNodeToEdit
+  )
 
   // 3. If edit, we assign the new function call declaration to the existing node,
   // otherwise just push to the end
@@ -292,21 +267,7 @@ export function addScale({
     [...xExpr, ...yExpr, ...zExpr, ...factorExpr, ...globalExpr]
   )
 
-  // Insert variables for labeled arguments if provided
-  if (x && 'variableName' in x && x.variableName) {
-    insertVariableAndOffsetPathToNode(x, modifiedAst, mNodeToEdit)
-  }
-  if (y && 'variableName' in y && y.variableName) {
-    insertVariableAndOffsetPathToNode(y, modifiedAst, mNodeToEdit)
-  }
-  if (z && 'variableName' in z && z.variableName) {
-    insertVariableAndOffsetPathToNode(z, modifiedAst, mNodeToEdit)
-  }
-  if (factor && 'variableName' in factor && factor.variableName) {
-    insertVariableAndOffsetPathToNode(factor, modifiedAst, mNodeToEdit)
-  }
-
-  insertKclVariables([global], modifiedAst, mNodeToEdit)
+  insertKclVariables([x, y, z, factor, global], modifiedAst, mNodeToEdit)
 
   // 3. If edit, we assign the new function call declaration to the existing node,
   // otherwise just push to the end
@@ -468,19 +429,11 @@ export function addAppearance({
     ]
   )
 
-  if (metalness && 'variableName' in metalness && metalness.variableName) {
-    insertVariableAndOffsetPathToNode(metalness, modifiedAst, mNodeToEdit)
-  }
-
-  if (roughness && 'variableName' in roughness && roughness.variableName) {
-    insertVariableAndOffsetPathToNode(roughness, modifiedAst, mNodeToEdit)
-  }
-
-  if (opacity && 'variableName' in opacity && opacity.variableName) {
-    insertVariableAndOffsetPathToNode(opacity, modifiedAst, mNodeToEdit)
-  }
-
-  insertKclVariables([color, backfaceColor], modifiedAst, mNodeToEdit)
+  insertKclVariables(
+    [metalness, roughness, opacity, color, backfaceColor],
+    modifiedAst,
+    mNodeToEdit
+  )
 
   // 3. If edit, we assign the new function call declaration to the existing node,
   // otherwise just push to the end

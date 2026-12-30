@@ -349,9 +349,12 @@ export function insertKclVariables(
   modifiedAst: Node<Program>,
   nodeToEdit?: PathToNode
 ) {
-  for (const value of values) {
-    if (typeof value === 'object')
-      insertVariableAndOffsetPathToNode(value, modifiedAst, nodeToEdit)
+  // Insertion indices refer to the original program.
+  const variables = values
+    .filter((value) => typeof value === 'object' && 'insertIndex' in value)
+    .sort((a, b) => b.insertIndex - a.insertIndex)
+  for (const variable of variables) {
+    insertVariableAndOffsetPathToNode(variable, modifiedAst, nodeToEdit)
   }
 }
 
