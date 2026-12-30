@@ -232,6 +232,8 @@ describe('GDT dialog text validation', () => {
       )?.[1]
       if (!arg || (arg.inputType !== 'text' && arg.inputType !== 'string'))
         throw new Error('Expected GDT text argument')
+      const validate = arg.validation
+      if (!validate) throw new Error('Missing text validation')
       const onSubmit = vi.fn()
       const command = {
         name: commandName,
@@ -243,7 +245,7 @@ describe('GDT dialog text validation', () => {
         args: {
           [argName]: {
             inputType: arg.inputType,
-            validation: arg.validation,
+            validation: ({ data, context }) => validate({ data, context }),
             required: true,
             hidden: false,
           },

@@ -1,3 +1,5 @@
+import type { ModelingDialogContext } from '@src/lib/kcl/modeling/dialogContext'
+import { partialFixture } from '@src/test-setup/partialFixture'
 import { deferOperation } from '@src/lib/commands/operation'
 import { signal } from '@preact/signals-core'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -88,7 +90,10 @@ describe.each(['Fillet', 'Chamfer', 'GDT Straightness'] as const)(
             : undefined
       if (!arg || arg.inputType !== 'selection' || !arg.validation)
         throw new Error('Missing selection validation')
-      const inputs = signal({ results: world.kclManager })
+      const validate = arg.validation
+      const inputs = signal(
+        partialFixture<ModelingDialogContext>({ results: world.kclManager })
+      )
       const command: Command = {
         name: commandName,
         groupId: 'modeling',
@@ -102,7 +107,10 @@ describe.each(['Fillet', 'Chamfer', 'GDT Straightness'] as const)(
             required: true,
             multiple: true,
             selectionTypes: arg.selectionTypes,
-            validation: arg.validation,
+            validation: ({ data, context, machineContext }) => {
+              expect(machineContext).toBe(inputs.peek())
+              return validate({ data, context, machineContext: inputs.peek() })
+            },
           },
           next: { inputType: 'string', required: true },
         },

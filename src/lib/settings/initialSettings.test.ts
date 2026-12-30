@@ -63,6 +63,27 @@ it('marks the effective theme as current in Commands', () => {
   expect(current()).toEqual([Themes.System])
 })
 
+it('marks only the active mouse controls as current in Commands', () => {
+  const settings = createSettings()
+  const controls = settings.modeling.mouseControls
+  const config = controls.commandConfig
+  if (config?.inputType !== 'options' || typeof config.options !== 'function')
+    throw new Error('Missing mouse control options')
+  const options = config.options
+  const current = () =>
+    options({ argumentsToSubmit: { level: 'user' } }, settings)
+      .filter((option) => option.isCurrent)
+      .map((option) => option.value)
+  expect(current()).toEqual([controls.default])
+  const other = options(
+    { argumentsToSubmit: { level: 'user' } },
+    settings
+  ).find((option) => !option.isCurrent)
+  if (!other) throw new Error('Expected another mouse control scheme')
+  controls.user = other.value
+  expect(current()).toEqual([other.value])
+})
+
 describe('layout setting commands', () => {
   it('defaults the pane behavior command to the current preference', () => {
     const settings = createSettings()

@@ -1,3 +1,11 @@
+import { signal } from '@preact/signals-core'
+import { partialFixture } from '@src/test-setup/partialFixture'
+import { defineCommandSet } from '@src/lib/commands/defineCommandSet'
+import type {
+  ModelingCommands,
+  ModelingDialogContext,
+} from '@src/lib/kcl/modeling/dialogContext'
+import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import { deferOperation } from '@src/lib/commands/operation'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -58,18 +66,31 @@ describe('modeling dialog arguments', () => {
       const config = modelingCommandConfig[name]
       if (!config || isArray(config))
         throw new Error('Expected a transform command')
+      const [selectedCommand] = defineCommandSet<
+        ModelingCommands,
+        ModelingCommandSchema
+      >({
+        groupId: 'modeling',
+        commandBarConfig: { [name]: config },
+        scopes: GLOBAL_COMMAND_SCOPES,
+        operation: deferOperation(() => undefined),
+        target: signal(
+          partialFixture<ModelingDialogContext>({
+            results: world.kclManager,
+            wasmInstance: world.instance,
+          })
+        ),
+        reviewInputs: () => {
+          throw new Error('Initializing arguments must not start review')
+        },
+        forceDisable: false,
+        showExperimentalCommands: true,
+      })
+      if (!selectedCommand) throw new Error('Missing transform command')
       const initialize = (argumentsToSubmit: Record<string, unknown>) =>
         initializeArguments({
           ...world.commandBar.context.peek(),
-          selectedCommand: {
-            name,
-            groupId: 'modeling',
-            scopes: GLOBAL_COMMAND_SCOPES,
-            useModelingDialog: true,
-            needsReview: true,
-            operation: deferOperation(() => undefined),
-            args: config.args,
-          },
+          selectedCommand,
           argumentsToSubmit,
         })
 

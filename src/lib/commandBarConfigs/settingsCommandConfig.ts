@@ -1,12 +1,8 @@
 import { deferOperation } from '@src/lib/commands/operation'
 import { signal } from '@preact/signals-core'
 
-import type {
-  Command,
-  CommandArgument,
-  CommandArgumentConfig,
-} from '@src/lib/commandTypes'
-import { buildCommandArgument } from '@src/lib/commands/defineCommand'
+import type { CommandArgumentConfig } from '@src/lib/commandTypes'
+import { defineCommandSet } from '@src/lib/commands/defineCommandSet'
 import { isDesktop } from '@src/lib/isDesktop'
 import { getPropertyByPath } from '@src/lib/objectPropertyByPath'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
@@ -35,7 +31,7 @@ export const settingsWithCommandConfigs = (s: SettingsType) =>
 const levelArgConfig = (
   isProjectAvailable: boolean,
   hideOnLevel?: SettingsLevel
-): CommandArgument<SettingsLevel> => ({
+): CommandArgumentConfig<SettingsLevel, SettingsType> => ({
   inputType: 'options' as const,
   required: true,
   defaultValue:
@@ -91,7 +87,7 @@ export function createSettingsCommand({
   let valueArgConfig = {
     ...valueArgPartialConfig,
     required: true,
-  } as CommandArgumentConfig<S['default']>
+  } as CommandArgumentConfig<S['default'], SettingsType>
 
   // If the setting is a boolean, we coerce it into an options input type
   if (valueArgConfig.inputType === 'boolean') {
@@ -100,7 +96,7 @@ export function createSettingsCommand({
       inputType: 'options',
       options: (cmdBarContext, machineContext) => {
         const setting = getPropertyByPath(
-          machineContext,
+          machineContext ?? context,
           type
         ) as Setting<boolean>
         const level = cmdBarContext.argumentsToSubmit.level as SettingsLevel
@@ -116,48 +112,41 @@ export function createSettingsCommand({
     }
   }
 
-  // @ts-ignore - TODO figure out this typing for valueArgConfig
-  const valueArg = buildCommandArgument(
-    valueArgConfig,
-    context,
-    signal(context)
-  )
-
-  const command: Command = {
-    scopes: GLOBAL_COMMAND_SCOPES,
-    name: type,
-    displayName: `Settings · ${type
-      .split('.')
-      .map((segment, index) =>
-        index === 1 && setting.title
-          ? setting.title
-          : formatSettingsLabel(segment)
-      )
-      .join(' · ')}`,
-    description: setting.description,
+  // Bind the options and defaults to the settings that opened this command.
+  type Change = { type: string; data?: SetEventTypes['data'] }
+  const [command] = defineCommandSet<
+    { id: 'settings'; event: Change; context: SettingsType; review: undefined },
+    Record<string, { level: SettingsLevel; value: S['default'] }>
+  >({
     groupId: 'settings',
-    icon: 'settings',
-    needsReview: false,
-    operation: deferOperation((data) => {
-      if (
-        data !== undefined &&
-        data !== null &&
-        'value' in data &&
-        'level' in data
-      ) {
-        // TS would not let me get this to type properly
-        const coercedData = data as unknown as SetEventTypes['data']
-        send({ type: `set.${type}`, data: coercedData })
-      } else {
-        console.error('Invalid data submitted to settings command', data)
-        return new Error('Invalid data submitted to settings command', data)
-      }
+    scopes: GLOBAL_COMMAND_SCOPES,
+    target: signal(context),
+    reviewInputs: undefined,
+    forceDisable: false,
+    showExperimentalCommands: false,
+    operation: deferOperation(({ data }) => {
+      if (!data || !('value' in data) || !('level' in data))
+        return new Error('Invalid data submitted to settings command')
+      send({ type: `set.${type}`, data })
     }),
-    args: {
-      level: levelArgConfig(isProjectAvailable, setting.hideOnLevel),
-      value: valueArg,
+    commandBarConfig: {
+      [type]: {
+        displayName: `Settings · ${type
+          .split('.')
+          .map((segment, index) =>
+            index === 1 && setting.title
+              ? setting.title
+              : formatSettingsLabel(segment)
+          )
+          .join(' · ')}`,
+        description: setting.description,
+        icon: 'settings',
+        args: {
+          level: levelArgConfig(isProjectAvailable, setting.hideOnLevel),
+          value: valueArgConfig,
+        },
+      },
     },
-  }
-
-  return command
+  })
+  return command ?? null
 }

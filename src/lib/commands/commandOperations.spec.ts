@@ -173,15 +173,21 @@ it('resolves hidden inputs and checks current options and review details without
       },
       quality: {
         inputType: 'options',
-        required: (_, owner) => owner.required,
-        options: (_, owner) => [
-          {
-            name: 'Final',
-            value: 'final',
-            disabled: owner.mode === 'draft',
-            isCurrent: false,
-          },
-        ],
+        required: (_, owner) => {
+          expect(owner).toBe(target.peek())
+          return target.peek().required
+        },
+        options: (_, owner) => {
+          expect(owner).toBe(target.peek())
+          return [
+            {
+              name: 'Final',
+              value: 'final',
+              disabled: target.peek().mode === 'draft',
+              isCurrent: false,
+            },
+          ]
+        },
       },
     },
   }
