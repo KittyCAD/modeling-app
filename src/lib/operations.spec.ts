@@ -887,7 +887,9 @@ copies = makeCopies(instances = 3)`
         argumentsToSubmit: { argument0: zero },
       })
     ).toMatchObject({
-      message: expect.stringContaining('There must be at least 1 instance'),
+      message: expect.stringContaining(
+        'Instances must be a positive whole number'
+      ),
     })
     expect(world.kclManager.code).toBe(source)
   })

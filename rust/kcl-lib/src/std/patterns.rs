@@ -1004,12 +1004,6 @@ async fn inner_pattern_circular_2d(
     let starting_sketches = sketch_set;
 
     if args.ctx.context_type == crate::execution::ContextType::Mock {
-        if instances == 0 {
-            return Err(KclError::new_semantic(KclErrorDetails::new(
-                MUST_HAVE_ONE_INSTANCE.to_owned(),
-                vec![args.source_range],
-            )));
-        }
         if instances > 1 {
             // The mock keeps one sketch; the engine can return every copy.
             exec_state.mark_unverified_geometry();
