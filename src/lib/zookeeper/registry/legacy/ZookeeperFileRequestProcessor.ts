@@ -12,7 +12,10 @@ import { isCodeTheSame } from '@src/lib/codeEditor'
 import fsZds from '@src/lib/fs-zds'
 import type { FileEntry, Project } from '@src/lib/project'
 import type { ZookeeperEditPatchHistory } from '@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory'
-import type { ZookeeperManagerActor } from '@src/lib/zookeeper/zookeeperManagerMachine'
+import {
+  isResponseComplete,
+  type ZookeeperManagerActor,
+} from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { zookeeperProjectId } from '@src/lib/zookeeper/zookeeperPromptRequest'
 import { isSuccessfulKclEdit } from '@src/lib/zookeeper/zookeeperEditPatch'
 import isEqual from 'react-fast-compare'
@@ -69,6 +72,8 @@ export class ZookeeperFileRequestProcessor {
     conversationId: string
     edits: MlCopilotServerMessage[]
   }
+  private readonly recoveredEdits = new WeakSet<MlCopilotServerMessage>()
+
   get awaitingEditHistory() {
     return !!this.interrupted
   }
@@ -127,10 +132,22 @@ export class ZookeeperFileRequestProcessor {
         ? conversation?.exchanges.at(-1)?.responses.at(-1)
         : undefined
     this.lastMessageId = lastMessageId
-    const recovered = this.recoverInterruptedEdits(snapshot)
-    for (const response of recovered) this.applyEdit(snapshot, response)
-    // The final confirmation can itself arrive live during socket setup.
-    if (live && !recovered.includes(live)) this.applyEdit(snapshot, live)
+    for (const response of this.recoverInterruptedEdits(snapshot)) {
+      this.recoveredEdits.add(response)
+      this.applyEdit(snapshot, response)
+    }
+    if (!live) return
+    // Setup can deliver the same edit in history and again live. Only
+    // compare against edits we recovered in this particular exchange.
+    const responses = conversation?.exchanges.at(-1)?.responses
+    if (
+      responses?.some(
+        (response) =>
+          this.recoveredEdits.has(response) && isEqual(response, live)
+      )
+    )
+      return
+    this.applyEdit(snapshot, live)
   }
 
   private recoverInterruptedEdits(
@@ -140,12 +157,16 @@ export class ZookeeperFileRequestProcessor {
       conversationId,
       waitingForPrompt,
       abruptlyClosed,
-      setupFailed,
+      accessDeniedCode,
       conversation,
       replayPageError,
       replayNextCursor,
     } = snapshot.context
-    if (setupFailed || !conversationId) {
+    // Exhausting the automatic attempts still allows a manual reconnect.
+    // Never carry an edit across a change of conversation or denied access.
+    if (!conversationId || accessDeniedCode) {
+      if (this.interrupted && accessDeniedCode)
+        toast.error('Access denied. The interrupted edits could not be saved.')
       this.interrupted = undefined
       return []
     }
@@ -173,18 +194,25 @@ export class ZookeeperFileRequestProcessor {
     // Another client may have advanced the conversation. Verify the edits
     // in order on the same turn before trusting the replayed project ID.
     const { edits } = this.interrupted
-    this.interrupted = undefined
     const confirmed: MlCopilotServerMessage[] = []
     if (last?.request) {
       for (const response of last.responses) {
         if (isEqual(response, edits[confirmed.length])) confirmed.push(response)
-        if (confirmed.length === edits.length) return confirmed
+        if (confirmed.length === edits.length) break
       }
+      // The replay may confirm a prefix and live frames supply the rest.
+      // Consume only the verified prefix, exactly once, in delivery order.
+      edits.splice(0, confirmed.length)
+      if (edits.length && !last.responses.some(isResponseComplete))
+        return confirmed
     }
-    toast.error(
-      'Could not verify the interrupted edits. Check your project before continuing.'
-    )
-    return []
+    this.interrupted = undefined
+    if (edits.length) {
+      toast.error(
+        'Could not verify the interrupted edits. Check your project before continuing.'
+      )
+    }
+    return confirmed
   }
 
   private applyEdit(

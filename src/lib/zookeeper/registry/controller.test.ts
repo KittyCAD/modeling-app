@@ -2864,6 +2864,7 @@ conversation_ids = ["${id}"]
       'completion before replay',
       'unidentified replay',
       'paged match',
+      'paged setup two deltas match',
       'paged echo',
       'paged setup echo',
       'paged setup live prompt',
@@ -3109,6 +3110,10 @@ conversation_ids = ["${id}"]
             },
           })
           if (resume === 'paged setup echo') socket.receive(user)
+          if (resume === 'paged setup two deltas match') {
+            socket.receive({ delta: { delta: 'Checking ' } })
+            socket.receive({ delta: { delta: 'both files' } })
+          }
           if (
             resume === 'paged setup live prompt' ||
             resume === 'paged setup live prompt also replayed'

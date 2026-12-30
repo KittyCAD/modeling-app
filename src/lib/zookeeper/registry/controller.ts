@@ -439,6 +439,7 @@ class SessionController implements ZookeeperSessionController {
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
   private autoResumeAttemptsForTurn = 0
   private readonly resumePageCursors = new Set<string>()
+  private replayFetchQueued = false
   private resumeInterruptedTurnPending = false
   private requestedResumeId?: string
   private userStoppedTurn = false
@@ -674,8 +675,8 @@ class SessionController implements ZookeeperSessionController {
             },
       onQueueIdle: () => {
         this.projectWriteRevision += 1
-        this.writingFiles.value = false
         const snapshot = this.actor.getSnapshot()
+        this.updatePendingWrites(snapshot)
         this.refreshDetachedThumbnail(snapshot)
         this.continueCheck(snapshot, this.resumeInterruptedTurnPending)
         this.flushQueue(snapshot)
@@ -2036,6 +2037,15 @@ class SessionController implements ZookeeperSessionController {
     return state
   }
 
+  private updatePendingWrites(snapshot: ZookeeperSnapshot) {
+    // The writer can finish a previous batch while a new edit is still
+    // waiting for its prompt. Both hold the detached project open.
+    this.writingFiles.value =
+      this.legacyFileRequestProcessor.hasPendingRequests ||
+      this.legacyFileRequestProcessor.awaitingEditHistory ||
+      (!!snapshot.context.waitingForPrompt && !snapshot.context.setupFailed)
+  }
+
   private handleSnapshot(snapshot: ZookeeperSnapshot) {
     if (!this.active) {
       return
@@ -2081,10 +2091,7 @@ class SessionController implements ZookeeperSessionController {
     }
 
     this.handleLegacyContentUpdates(snapshot)
-    this.writingFiles.value =
-      this.legacyFileRequestProcessor.hasPendingRequests ||
-      this.legacyFileRequestProcessor.awaitingEditHistory ||
-      (!!snapshot.context.waitingForPrompt && !snapshot.context.setupFailed)
+    this.updatePendingWrites(snapshot)
     this.refreshDetachedThumbnail(snapshot)
     this.updateBilling(snapshot.context.awaitingResponse)
     void this.saveConversationId(snapshot)?.catch(reportRejection)
@@ -2392,6 +2399,7 @@ class SessionController implements ZookeeperSessionController {
     }
     if (!snapshot.matches(ZookeeperManagerStates.WaitForContinueCheck)) {
       this.resumePageCursors.clear()
+      this.replayFetchQueued = false
       // A newer live prompt can take over while history is loading.
       if (snapshot.matches(ZookeeperManagerStates.Ready))
         this.autoResumeAfterDisconnect.value = undefined
@@ -2411,6 +2419,7 @@ class SessionController implements ZookeeperSessionController {
     const previous = this.autoResumeAfterDisconnect.peek()
     const { replayNextCursor, replayPageRequestId, replayPageError } =
       snapshot.context
+    if (replayPageRequestId || replayPageError) this.replayFetchQueued = false
     const waitingForEdit =
       !!snapshot.context.waitingForPrompt ||
       this.legacyFileRequestProcessor.awaitingEditHistory
@@ -2447,17 +2456,18 @@ class SessionController implements ZookeeperSessionController {
           }
         return
       }
+      // The actor processes buffered live frames before our queued fetch.
+      // An absent prompt is not a mismatch until the page actually arrives.
+      if (this.replayFetchQueued) return
       if (!this.resumePageCursors.has(replayNextCursor)) {
         if (previous && !this.userStoppedTurn && !this.resumePageCursors.size)
           this.autoResumeAttemptsForTurn += 1
         this.resumePageCursors.add(replayNextCursor)
+        this.replayFetchQueued = true
         this.actor.send({ type: ZookeeperManagerTransitions.ReplayPageFetch })
         return
       }
     }
-    // Setup can publish several buffered frames before the queued fetch
-    // starts. None of those frames can identify the interrupted prompt.
-    if (waitingForEdit && replayNextCursor && !exchanges.at(-1)?.request) return
     if (interrupted && previous && this.userStoppedTurn) {
       this.autoResumeAfterDisconnect.value = undefined
       return
