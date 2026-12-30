@@ -1,5 +1,5 @@
 import type { Project as SessionProject } from '@src/lib/projectSession/next/types'
-import type { Project } from '@src/lib/project'
+import type { FileEntry, Project } from '@src/lib/project'
 import type { ProjectSessionService } from '@src/lib/projectSession/next/contract'
 import { FILE_EXT, PROJECT_ENTRYPOINT } from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
@@ -21,6 +21,12 @@ export function projectPaneData(
     ),
     kcl_file_count: entries.filter(({ path }) => path.endsWith(FILE_EXT))
       .length,
-    directory_count: entries.filter(({ children }) => children !== null).length,
+    directory_count: countDirectories(contents.children),
   }
+}
+
+function countDirectories(entries: readonly FileEntry[]): number {
+  return entries.reduce((count, { children }) => {
+    return children === null ? count : count + 1 + countDirectories(children)
+  }, 0)
 }
