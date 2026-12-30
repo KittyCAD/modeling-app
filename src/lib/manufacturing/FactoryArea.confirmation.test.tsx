@@ -258,6 +258,14 @@ it('uses the latest saved cloud version at confirmation for every selected model
       { path: 'bracket.kcl', project_version_id: revision, quantity: 1 },
     ],
   })
+  request.mockResolvedValueOnce(
+    Response.json({
+      job: { id: 'job-5', status: 'quoting', current_version_id: 'later' },
+      current_version: { id: 'later', file_names: ['updated.kcl'] },
+    })
+  )
+  act(() => account.invalidateDetails(new Set(['job-5'])))
+  expect(await screen.findByText('updated.kcl')).toBeVisible()
   expect(onBack).not.toHaveBeenCalled()
   clickButton('All jobs')
   expect(onBack).toHaveBeenCalledOnce()

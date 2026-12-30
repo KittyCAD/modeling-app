@@ -19,6 +19,7 @@ import {
   testProjects,
 } from '@src/lib/manufacturing/FactoryAreaFixtures'
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -79,6 +80,10 @@ it('keeps an unfinished manufacturing submission until the user confirms replaci
     detail: 2,
   })
   expect(account.draft.peek()).toBe(unfinished)
+  act(() => account.invalidateDetails(new Set([jobId])))
+  await screen.findByText('model-save')
+  expect(screen.queryByText('Discard this unfinished job?')).toBeNull()
+  start()
   clickButton('Go back')
   expect(account.draft.peek()).toBe(unfinished)
   start()
