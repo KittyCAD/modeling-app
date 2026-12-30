@@ -7,79 +7,8 @@ import {
   ZOO_DOMAIN_REGULATED,
   ZOO_DOMAIN_PRODUCTION,
 } from '@src/lib/constants'
-import { isDesktop } from '@src/lib/isDesktop'
+import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { useState } from 'react'
-
-interface Domain {
-  name: string
-}
-
-function SupportedDomainsRadioGroup({
-  selected,
-  setSelected,
-  onCommit,
-  domains,
-}: {
-  selected: string
-  setSelected: (environment: string) => void
-  onCommit: (environment: string) => void
-  domains: Domain[]
-}) {
-  const handleChange = (value: string) => {
-    setSelected(value)
-    onCommit(value)
-  }
-
-  return (
-    <div className="w-full py-4">
-      <div className="mx-auto w-full max-w-md">
-        <RadioGroup value={selected} onChange={handleChange}>
-          <div className="space-y-2">
-            {domains.map((domain) => (
-              <RadioGroup.Option
-                key={domain.name}
-                value={domain.name}
-                className={({ checked }) =>
-                  `${checked ? 'bg-primary' : 'text-chalkboard-70'}
-                    relative flex cursor-pointer rounded py-1 focus:outline-none`
-                }
-              >
-                {({ checked }) => (
-                  <>
-                    <div className="flex w-full items-center justify-between">
-                      <div className="flex items-center">
-                        <div className="text-sm">
-                          <RadioGroup.Label
-                            as="p"
-                            className={`text-xs px-1 ${
-                              checked
-                                ? 'text-chalkboard-30'
-                                : 'text-chalkboard-70 dark:text-chalkboard-30'
-                            }`}
-                          >
-                            {domain.name}
-                          </RadioGroup.Label>
-                        </div>
-                      </div>
-                      {checked && (
-                        <div className="shrink-0 text-white">
-                          <CustomIcon
-                            name="checkmark"
-                            className="w-4 h-4 text-chalkboard-10 dark:text-chalkboard-40"
-                          />
-                        </div>
-                      )}
-                    </div>
-                  </>
-                )}
-              </RadioGroup.Option>
-            ))}
-          </div>
-        </RadioGroup>
-      </div>
-    </div>
-  )
-}
 
 export const AdvancedSignInOptions = ({
   selectedEnvironment,
@@ -90,109 +19,99 @@ export const AdvancedSignInOptions = ({
   setSelectedEnvironment: (environment: string) => void
   onEnvironmentCommit: (environment: string) => void
 }) => {
-  const domains: Domain[] = [
-    {
-      name: ZOO_DOMAIN_PRODUCTION,
-    },
-    {
-      name: ZOO_DOMAIN_REGULATED,
-    },
-    {
-      name: ZOO_DOMAIN_STAGING,
-    },
-  ]
   const [showCustomInput, setShowCustomInput] = useState(false)
-
-  return isDesktop() ? (
-    <div className="flex flex-row items-center">
-      <span className="text-xs text-chalkboard-70 dark:text-chalkboard-30 w-64 h-8">
-        Signing into <span className="font-bold">{selectedEnvironment}</span>{' '}
-        environment
-      </span>
-      <Popover className="relative ml-8">
-        <Popover.Button
-          className="gap-1 rounded h-9 mr-auto max-h-min min-w-max border py-1 px-2 flex items-center dark:hover:bg-chalkboard-90"
-          data-testid="project-sidebar-toggle"
+  return (
+    <Popover className="w-full">
+      <Popover.Button
+        className={getActionButtonClasses({
+          variant: 'ghost',
+          size: 'sm',
+          className: 'w-full',
+        })}
+        data-testid="project-sidebar-toggle"
+        aria-label={`Choose environment, ${selectedEnvironment}`}
+      >
+        <span className="text-2">Environment</span>
+        <span className="truncate" data-testid="app-header-file-name">
+          {selectedEnvironment || 'Choose environment'}
+        </span>
+        <CustomIcon
+          name="caretDown"
+          className="ui-open:rotate-180"
+          aria-hidden="true"
+        />
+      </Popover.Button>
+      <Popover.Panel className="mt-1 rounded-lg border b-4/50 p-2 text-sm">
+        <RadioGroup
+          value={selectedEnvironment}
+          onChange={(value: string) => {
+            setSelectedEnvironment(value)
+            onEnvironmentCommit(value)
+          }}
+          aria-label="Supported domains"
         >
-          <div className="flex flex-col items-start py-0.5">
-            <span
-              className="hidden text-xs whitespace-nowrap lg:block"
-              data-testid="app-header-file-name"
+          {[
+            ZOO_DOMAIN_PRODUCTION,
+            ZOO_DOMAIN_REGULATED,
+            ZOO_DOMAIN_STAGING,
+          ].map((domain) => (
+            <RadioGroup.Option
+              key={domain}
+              value={domain}
+              className={({ checked }) =>
+                `flex cursor-pointer items-center justify-between rounded-md px-2 py-1.5 hover:bg-3 focus-visible:outline-2 ${checked ? 'bg-2' : ''}`
+              }
             >
-              Choose environment
-            </span>
-          </div>
+              {({ checked }) => (
+                <>
+                  <RadioGroup.Label>{domain}</RadioGroup.Label>
+                  {checked && (
+                    <CustomIcon
+                      name="checkmark"
+                      className="h-4 w-4 text-primary"
+                      aria-hidden="true"
+                    />
+                  )}
+                </>
+              )}
+            </RadioGroup.Option>
+          ))}
+        </RadioGroup>
+        <ActionButton
+          Element="button"
+          variant="ghost"
+          aria-expanded={showCustomInput}
+          onClick={() => setShowCustomInput((show) => !show)}
+        >
+          Advanced options{' '}
           <CustomIcon
             name="caretDown"
-            className="w-4 h-4 text-chalkboard-70 dark:text-chalkboard-40 ui-open:rotate-180"
+            className={showCustomInput ? 'rotate-180' : ''}
+            aria-hidden="true"
           />
-        </Popover.Button>
-        <Popover.Panel
-          className={`z-10 flex flex-col absolute top-full left-0 mt-1 p-2 w-52 bg-chalkboard-10 dark:bg-chalkboard-90
-          border border-solid border-chalkboard-20 dark:border-chalkboard-90 rounded
-          shadow-lg`}
-        >
-          {() => (
-            <>
-              <span className="text-xs text-chalkboard-70 dark:text-chalkboard-30">
-                Supported Domains
-              </span>
-              <SupportedDomainsRadioGroup
-                selected={selectedEnvironment}
-                setSelected={setSelectedEnvironment}
-                onCommit={onEnvironmentCommit}
-                domains={domains}
-              />
-              <ActionButton
-                Element="button"
-                className={
-                  'text-xs text-chalkboard-70 dark:text-chalkboard-30 border-none pl-0  pb-2'
-                }
-                onClick={() => setShowCustomInput((show) => !show)}
-              >
-                Advanced options
-                <CustomIcon
-                  name="caretDown"
-                  className={`w-4 h-4 ${!showCustomInput ? '' : 'ui-open:rotate-180'} `}
-                />
-              </ActionButton>
-              {showCustomInput && (
-                <div className="flex flex-col items-start py-0.5">
-                  <span className="text-xs text-chalkboard-70 dark:text-chalkboard-30">
-                    Domain
-                  </span>
-                </div>
-              )}
-
-              <Combobox
-                value={selectedEnvironment}
-                onChange={setSelectedEnvironment}
-              >
-                {showCustomInput && (
-                  <Combobox.Input
-                    {...noAutofillInputProps}
-                    className="gap-1 rounded h-6 border px-2 flex items-center dark:hover:bg-chalkboard-80 text-xs text-chalkboard-70 dark:text-chalkboard-30 dark:bg-chalkboard-90"
-                    placeholder="auto"
-                    onChange={(event) =>
-                      setSelectedEnvironment(event.target.value)
-                    }
-                    onBlur={(event) =>
-                      onEnvironmentCommit(event.currentTarget.value)
-                    }
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
-                        onEnvironmentCommit(event.currentTarget.value)
-                      }
-                    }}
-                  />
-                )}
-              </Combobox>
-            </>
-          )}
-        </Popover.Panel>
-      </Popover>
-    </div>
-  ) : (
-    <></>
+        </ActionButton>
+        {showCustomInput && (
+          <Combobox
+            value={selectedEnvironment}
+            onChange={setSelectedEnvironment}
+          >
+            <Combobox.Label className="block px-2 text-xs text-2">
+              Domain
+            </Combobox.Label>
+            <Combobox.Input
+              {...noAutofillInputProps}
+              className="mt-1 h-8 w-full rounded-md bg-2 px-2 text-sm text-default"
+              placeholder="auto"
+              onChange={(event) => setSelectedEnvironment(event.target.value)}
+              onBlur={(event) => onEnvironmentCommit(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter')
+                  onEnvironmentCommit(event.currentTarget.value)
+              }}
+            />
+          </Combobox>
+        )}
+      </Popover.Panel>
+    </Popover>
   )
 }
