@@ -1244,17 +1244,21 @@ export function ProjectExplorerTree({
                 ''
             )
             if (!event || (row.isFake && 'key' in event && !requestedName)) {
-              // Wait for the input to unmount so blur won't submit the edit.
+              // Unmount the temporary row in this update so focus can return after the commit.
+              if (row.isFake) {
+                const rows = rowsToRenderRef.current.filter(
+                  (item) => !item.isFake
+                )
+                rowsToRenderRef.current = rows
+                setRowsToRender(rows)
+                setActiveIndexWrapper(
+                  rows.findIndex(
+                    (item) => item.path === selectedRowRef.current?.path
+                  )
+                )
+              }
               queueMicrotask(() => {
                 if (document.activeElement === document.body) {
-                  if (row.isFake) {
-                    const index = rowsToRenderRef.current
-                      .filter((item) => !item.isFake)
-                      .findIndex(
-                        (item) => item.path === selectedRowRef.current?.path
-                      )
-                    if (index >= 0) setActiveIndexWrapper(index)
-                  }
                   fileExplorerContainer.current?.focus()
                 }
               })
