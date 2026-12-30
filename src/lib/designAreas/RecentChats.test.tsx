@@ -60,7 +60,9 @@ function arrangement(layout: Layout, id = 'home.dashboard') {
     { getItem: () => null, setItem: vi.fn() }
   )
 }
-const chats = [{ key: 'a', projectName: 'Gear', label: 'Adjust teeth' }]
+const chats = [
+  { key: 'a', projectName: 'Gear', label: 'Adjust teeth', status: 'idle' },
+]
 const rows = signal(chats)
 const unread = signal(new Set<string>())
 const viewPreference = signal(createChatViewPreference())
@@ -217,7 +219,12 @@ it('opens a project from the Recent menu without selecting or reading the chat',
       project: { localProjectPath: '/Gear' },
       status: 'complete',
     },
-    { key: 'draft', label: 'New chat', projectName: 'New project' },
+    {
+      key: 'draft',
+      label: 'New chat',
+      projectName: 'New project',
+      status: 'idle',
+    },
   ]
   rows.value = entries
   unread.value = new Set(['a'])
@@ -313,6 +320,7 @@ it('reveals a requested draft in a folded group without losing the search', () =
     sessions.startDraft()
     const draft = {
       key: firstPromptKey(),
+      status: 'idle',
       label: 'New chat',
       projectName: 'New project',
     }
@@ -741,6 +749,7 @@ it('does not count a typed first prompt as a loaded conversation', () => {
   const row = { ...chats[0], project, id: 'saved' }
   const draft = {
     key: firstPromptKey('/Gear'),
+    status: 'idle',
     projectName: 'Gear',
     project,
     label: 'Design a gear',
@@ -760,11 +769,13 @@ it.each(['draft', 'other project'])(
       destination === 'draft'
         ? {
             key: firstPromptKey(),
+            status: 'idle',
             projectName: 'New project',
             label: 'Start fresh',
           }
         : {
             key: 'other',
+            status: 'unknown',
             projectName: 'Other',
             label: 'Start fresh',
             id: 'other',
