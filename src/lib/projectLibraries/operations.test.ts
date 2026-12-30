@@ -2,7 +2,9 @@ import { tmpdir } from 'node:os'
 import { getProjectInfo } from '@src/lib/desktop'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { newProjectInput } from '@src/lib/homeProjects/createProject'
 import { readProjectImport } from '@src/lib/homeProjects/importProject'
+import { readProjectsFromProjectDirectory } from '@src/lib/projectLibraries/directoryScanner'
 import { createProjectInLocalDirectory } from '@src/lib/projectLibraries/operations'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
@@ -17,6 +19,48 @@ beforeAll(async () => {
 })
 
 describe('createProjectInLocalDirectory', () => {
+  const wasmInstance = {
+    default_app_settings: () => ({}),
+    parse_app_settings: () => ({}),
+  } as unknown as ModuleType
+
+  it('keeps trailing digits in repeated project titles after reopening the library', async () => {
+    const input = newProjectInput({ name: 'Bolt M8' }, 'Untitled', 'mm')
+    if (input instanceof Error) {
+      throw input
+    }
+    const projectDirectoryPath = fsZds.join(
+      tmpdir(),
+      `local-project-create-${crypto.randomUUID()}`
+    )
+    const library = {
+      fileOperations: testFileOperations,
+      projectDirectoryPath,
+      wasmInstancePromise: Promise.resolve(wasmInstance),
+    }
+    const expected = [
+      { name: 'bolt-m8', title: 'Bolt M8' },
+      { name: 'bolt-m8-1', title: 'Bolt M8-1' },
+      { name: 'bolt-m8-2', title: 'Bolt M8-2' },
+    ]
+
+    await fsZds.mkdir(projectDirectoryPath, { recursive: true })
+    try {
+      for (const project of expected) {
+        await expect(
+          createProjectInLocalDirectory({ ...library, ...input })
+        ).resolves.toMatchObject(project)
+      }
+
+      const reopened = await readProjectsFromProjectDirectory(library)
+      expect(
+        reopened.toSorted((a, b) => a.name.localeCompare(b.name))
+      ).toMatchObject(expected)
+    } finally {
+      await fsZds.rm(projectDirectoryPath, { recursive: true, force: true })
+    }
+  })
+
   it('rejects project names outside the selected library', async () => {
     const testRoot = fsZds.join(
       tmpdir(),
@@ -100,10 +144,6 @@ describe('createProjectInLocalDirectory', () => {
         `local-project-import-${crypto.randomUUID()}`
       )
       await fsZds.mkdir(libraryPath, { recursive: true })
-      const wasmInstance = {
-        default_app_settings: () => ({}),
-        parse_app_settings: () => ({}),
-      } as unknown as ModuleType
       try {
         const project = await createProjectInLocalDirectory({
           fileOperations: testFileOperations,

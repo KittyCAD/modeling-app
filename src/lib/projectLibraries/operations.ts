@@ -68,8 +68,14 @@ export async function createProjectInLocalDirectory({
     fileOperations,
     projectDirectoryPath
   )
+  // Keep digits in names like "Bolt M8" separate from the collision counter.
+  const needsSeparateSuffix =
+    /\d$/.test(requestedProjectName) &&
+    existingProjectNames.some(
+      (name) => name.toLowerCase() === requestedProjectName.toLowerCase()
+    )
   const uniqueProjectName = getUniqueProjectNameFromNames(
-    requestedProjectName,
+    needsSeparateSuffix ? `${requestedProjectName}-1` : requestedProjectName,
     existingProjectNames
   )
   const uniqueProjectTitle = getProjectTitleFromUniqueDirectoryName({
