@@ -3972,6 +3972,7 @@ async function prepareToEditTranslate({
     y,
     z,
     global,
+    globalOnOpen: global,
     xyz,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }

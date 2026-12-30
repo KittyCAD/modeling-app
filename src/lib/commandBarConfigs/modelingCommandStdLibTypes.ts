@@ -231,7 +231,9 @@ export type AppearanceCommandArgs = Override<
 
 export type DeleteCommandArgs = PointAndClickCommandArgs<'Delete'>
 
-export type TranslateCommandArgs = PointAndClickCommandArgs<'Translate'>
+export type TranslateCommandArgs = PointAndClickCommandArgs<'Translate'> & {
+  globalOnOpen?: boolean
+}
 
 export type RotateCommandArgs = Override<
   PointAndClickCommandArgs<'Rotate'>,

@@ -44,6 +44,7 @@ export function addTranslate({
   y,
   z,
   global,
+  globalOnOpen,
   xyz,
   nodeToEdit,
 }: {
@@ -55,6 +56,7 @@ export function addTranslate({
   y?: KclCommandValue
   z?: KclCommandValue
   global?: boolean
+  globalOnOpen?: boolean
   xyz?: KclCommandValue
   nodeToEdit?: PathToNode
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
@@ -111,6 +113,7 @@ export function addTranslate({
     ast: modifiedAst,
     call,
     pathToEdit: mNodeToEdit,
+    labeledSelectionArgNames: global === globalOnOpen ? ['global'] : [],
     pathIfNewPipe: vars.pathIfPipe,
     variableIfNewDecl: undefined, // No variable declaration for translate
     wasmInstance,
