@@ -245,7 +245,17 @@ export const FeatureTreePaneContents = memo(() => {
   )
 
   const selectOperation = useCallback(
-    (sourceRange: SourceRange) => {
+    (sourceRange: SourceRange, sourceOnly = false) => {
+      if (sourceOnly) {
+        modelingSend({
+          type: 'Set selection',
+          data: {
+            selectionType: 'completeSelection',
+            selection: { graphSelections: [], otherSelections: [] },
+          },
+        })
+        return
+      }
       sendSelectionEvent({
         sourceRange,
         kclManager,
@@ -383,7 +393,7 @@ export interface FeatureTreeContentProps {
   modelingState: ReturnType<typeof useModelingContext>['state']
   modelingSend: ReturnType<typeof useModelingContext>['send']
   engineCommandManager: ConnectionManager
-  selectOperation: (sourceRange: SourceRange) => void
+  selectOperation: (sourceRange: SourceRange, sourceOnly?: boolean) => void
   editorSelection: EditorSelection
 }
 
@@ -627,7 +637,7 @@ interface OperationProps {
   systemDeps: SystemDeps
   engineCommandManager: ConnectionManager
   modelingActor: ReturnType<typeof useModelingContext>['actor']
-  onSelect: (sourceRange: SourceRange) => void
+  onSelect: (sourceRange: SourceRange, sourceOnly?: boolean) => void
   visibilityOperations: Operation[]
   editorSelection: EditorSelection
   size?: 'default' | 'sm'
@@ -883,10 +893,15 @@ export const OperationItem = ({
         if (item.type === 'GroupEnd') {
           return
         }
-        onSelect(sourceRangeFromRust(item.sourceRange))
+        const movedCall =
+          isFunctionCallOperation(operation) &&
+          item.sourceRange.some(
+            (value, index) => value !== operation.sourceRange[index]
+          )
+        onSelect(sourceRangeFromRust(item.sourceRange), movedCall)
       }
     },
-    [isModuleOwned, modelingActor, onSelect, item, kclManager]
+    [isModuleOwned, modelingActor, onSelect, item, operation, kclManager]
   )
 
   const viewOperationSource = useCallback(

@@ -38,15 +38,25 @@ export function ModelingFeatureTree({
   const operations = state.operations
   const parse = featureTreeParseNotice(execution, navigate)
   const selectOperation = useCallback(
-    (sourceRange: SourceRange) => {
+    (sourceRange: SourceRange, sourceOnly = false) => {
       if (execution.peek().readOnly || context.scene.peek() !== owner.scene)
         return
-      sendSelectionEvent({
-        sourceRange,
-        kclManager: model,
-        modelingSend: owner.scene.sceneInfra.modelingSend,
-        currentSelection: owner.actor.getSnapshot().context.selectionRanges,
-      })
+      if (sourceOnly) {
+        owner.actor.send({
+          type: 'Set selection',
+          data: {
+            selectionType: 'completeSelection',
+            selection: { graphSelections: [], otherSelections: [] },
+          },
+        })
+      } else {
+        sendSelectionEvent({
+          sourceRange,
+          kclManager: model,
+          modelingSend: owner.scene.sceneInfra.modelingSend,
+          currentSelection: owner.actor.getSnapshot().context.selectionRanges,
+        })
+      }
       const code = context.view.codeView.peek()
       const source = execution.peek().code
       if (

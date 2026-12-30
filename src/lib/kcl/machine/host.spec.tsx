@@ -1,5 +1,5 @@
 import { runCommand } from '@src/lib/commands/operation'
-import { getAllOperations } from '@src/lang/wasm'
+import { getAllOperations, type Artifact } from '@src/lang/wasm'
 import { isFunctionCallOperation } from '@src/lib/operations'
 import { StateEffect } from '@codemirror/state'
 import { correspondenceCodeExtension } from '@src/lib/kcl/correspondence/codeExtension'
@@ -24,6 +24,7 @@ import {
 } from '@src/lib/kcl/registry/renderCommands'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { Suspense } from 'react'
+import toast from 'react-hot-toast'
 
 import type { WebSocketResponse } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
@@ -322,21 +323,44 @@ second = post(height = 40mm)
     // Removing the call must not use that unrelated sketch as its artifact.
     const firstCall = 'post(height = 10mm)'
     const firstStart = doc.indexOf(firstCall)
-    owner.model.artifactGraph.set('unrelated-sketch', {
+    const unrelatedSketch: Extract<Artifact, { type: 'sketchBlock' }> = {
       type: 'sketchBlock',
+      id: 'unrelated-sketch',
       sketchId: 1,
       codeRef: {
         range: [firstStart, firstStart + firstCall.length, 0],
+        nodePath: { steps: [] },
         pathToNode: [],
       },
-    } as never)
+    }
+    owner.model.artifactGraph.set(unrelatedSketch.id, unrelatedSketch)
     const deleteSketch = vi.spyOn(owner.model.rustContext, 'deleteSketch')
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: /pillar Function call/ })
+      )
+    })
+    expect(owner.actor.getSnapshot().context.selectionRanges).toEqual({
+      graphSelections: [],
+      otherSelections: [],
+    })
+    expect(code.state.selection.main.head).toBe(firstStart)
+    await act(async () => {
+      owner.actor.send({ type: 'Delete selection' })
+    })
+    expect(owner.actor.getSnapshot().matches('idle')).toBe(true)
+    expect(deleteSketch).not.toHaveBeenCalled()
+    expect(view.editor.state.doc.toString()).toBe(doc)
+    const toastError = vi.spyOn(toast, 'error')
     fireEvent.contextMenu(
       screen.getByRole('button', { name: /pillar Function call/ })
     )
     fireEvent.click(await screen.findByTestId('context-menu-delete'))
+    expect(toastError).toHaveBeenCalledWith(
+      'Render the model before removing this function call.'
+    )
     expect(deleteSketch).not.toHaveBeenCalled()
-    expect(code.state.doc.toString()).toBe(doc)
+    expect(view.editor.state.doc.toString()).toBe(doc)
   } finally {
     cleanupReact()
     code.destroy()
