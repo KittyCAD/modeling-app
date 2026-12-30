@@ -44,12 +44,6 @@ import {
 } from '@src/lib/zookeeper/registry/composer'
 import { routerService } from '@src/lib/navigation/registry/contract'
 
-type ProjectActivity = {
-  revision: number
-  kind: 'working' | 'error'
-  message: string
-}
-
 export function HomeComposer() {
   // Choose the static or animated entrance before the composer's first paint.
   const preference = useContext(ReduceMotionContext)
@@ -97,17 +91,13 @@ function HomeComposerContent() {
     if (collapsed) discardDictation()
   }, [collapsed])
   const signedIn = app.auth.isLoggedIn.value
-  const [projectActivity, setProjectActivity] = useState<ProjectActivity>()
-  const creating = useRef<number>(undefined)
   const heading = useRef<HTMLHeadingElement>(null)
   const column = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
   const prompt = useComposerPrompt(firstPromptKey())
   const homeChat = sessions?.homeChat.value
-  const activity =
-    projectActivity?.revision === homeChat?.revision
-      ? projectActivity
-      : undefined
+  const { projectActivity } = prompt.draft
+  const activity = projectActivity.value
   const busy = activity?.kind === 'working'
   useEffect(() => {
     if (!sessions || !homeChat?.focus || collapsed || !signedIn || busy) return
@@ -172,22 +162,25 @@ function HomeComposerContent() {
   ): Promise<boolean> {
     const handoff = app.registry.required(homeComposerPrompts)
     const { revision } = handoff.homeChat.peek()
-    if (creating.current === revision || !app.auth.isLoggedIn.peek())
-      return false
+    let owner = projectActivity.peek()
+    if (owner?.kind === 'working' || !app.auth.isLoggedIn.peek()) return false
     const router = app.registry.required(routerService)
     const from = router.selection.peek()
     const token = app.auth.token.peek()
     // A newer visit can be loading while Home is still the visible route.
     const latest = tabs?.beginVisit()
     router.cancelPending()
-    const sameComposer = () =>
-      handoff.homeChat.peek().revision === revision &&
-      router.selection.peek() === from &&
+    const sameDraft = () =>
+      projectActivity.peek() === owner &&
       app.auth.token.peek() === token &&
       app.auth.isLoggedIn.peek()
-    const isCurrent = () => latest?.() !== false && sameComposer()
+    const isCurrent = () =>
+      latest?.() !== false &&
+      handoff.homeChat.peek().revision === revision &&
+      router.selection.peek() === from &&
+      sameDraft()
     const showError = (message: string) => {
-      if (isCurrent()) setProjectActivity({ revision, kind: 'error', message })
+      if (isCurrent()) projectActivity.value = { kind: 'error', message }
     }
     if (!app.getCreateProjectLibraryTargets().length) {
       showError('Add a writable project library before starting a design.')
@@ -196,12 +189,8 @@ function HomeComposerContent() {
     const details = await askForProject()
     if (!details || !isCurrent()) return false
 
-    creating.current = revision
-    setProjectActivity({
-      revision,
-      kind: 'working',
-      message: 'Creating project…',
-    })
+    owner = { kind: 'working', message: 'Creating project…' }
+    projectActivity.value = owner
     let opened = false
     let createdName: string | undefined
     try {
@@ -236,24 +225,19 @@ function HomeComposerContent() {
       return opened
     } catch (cause) {
       err(cause)
-      showError('Could not open the new project. Your prompt is still here.')
+      if (!createdName)
+        showError('Could not open the new project. Your prompt is still here.')
       return false
     } finally {
-      if (creating.current === revision) creating.current = undefined
       // Another visit can interrupt either creation or the subsequent
       // open. Don't leave the composer suggesting a second project.
-      if (!opened && createdName && sameComposer()) {
-        setProjectActivity({
-          revision,
+      if (!opened && createdName && sameDraft()) {
+        projectActivity.value = {
           kind: 'error',
           message: `Created ${createdName}. Open it from Projects to send your prompt.`,
-        })
-      } else if (!opened) {
-        setProjectActivity((current) =>
-          current?.revision === revision && current.kind === 'working'
-            ? undefined
-            : current
-        )
+        }
+      } else if (projectActivity.peek() === owner) {
+        projectActivity.value = undefined
       }
     }
   }

@@ -23,12 +23,18 @@ import {
 } from '@src/lib/zookeeper/registry/composer'
 import { zookeeperQuickPromptService } from '@src/lib/zookeeper/registry/contract'
 import { HomeComposer } from '@src/lib/zookeeper/components/HomeComposer'
+import {
+  createComposerDrafts,
+  firstPromptKey,
+} from '@src/lib/zookeeper/composerDrafts'
+import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
 import { TestView, testNavigation } from '@src/test-setup/navigation'
 
 const router = createNavigationService()
 const tabs = { ...createWorkspaceTabs(), selection: signal(undefined) }
 const sessions = createComposerSessions()
+const drafts = { current: signal(createComposerDrafts().drafts) }
 const openWithDraft = vi.fn(async () => true)
 const create = vi.fn()
 const registry = {
@@ -36,6 +42,7 @@ const registry = {
     if (service === routerService) return router
     if (service === workspaceTabsService) return tabs
     if (service === homeComposerPrompts) return sessions
+    if (service === composerDraftService) return drafts
     if (service === zookeeperQuickPromptService) return { openWithDraft }
   },
   required(service: unknown) {
@@ -78,9 +85,6 @@ vi.mock('@src/lib/zookeeper/components/ProjectChat', () => ({
   ProjectChatArea: () => null,
   loadProjectChat: async () => {},
 }))
-vi.mock('@src/lib/zookeeper/components/composerDraft', () => ({
-  useComposerPrompt: () => ({ field: { current: null } }),
-}))
 vi.mock('@src/lib/zookeeper/components/ZookeeperConversationWelcome', () => ({
   ZookeeperGreeting: () => null,
   ZookeeperAnnouncements: () => null,
@@ -104,6 +108,7 @@ vi.mock('@src/lib/zookeeper/components/ZookeeperConversation', () => ({
 afterEach(() => {
   cleanup()
   sessions.reset()
+  drafts.current.value = createComposerDrafts().drafts
   vi.clearAllMocks()
 })
 
@@ -180,6 +185,9 @@ it.each(['Back', 'Send'])(
 it.each([
   'project first',
   'chat first',
+  'return during creation',
+  'different draft',
+  'different account',
   'no switch',
   'failed chat',
   'failed after creation',
@@ -192,15 +200,21 @@ it.each([
     create.mockReturnValueOnce(creation.promise)
     const load = Promise.withResolvers<undefined>()
     const loading = vi.fn(() => load.promise)
-    const visit = testNavigation([{ path: '/local/*', loader: loading }], {
-      initialEntries: ['/home'],
-    })
+    const visit = testNavigation(
+      [{ path: '/home' }, { path: '/local/*', loader: loading }],
+      {
+        initialEntries: ['/home'],
+      }
+    )
     try {
-      render(
+      const home = (visible: boolean) => (
         <TestView router={visit} service={router}>
-          <HomeComposer />
+          {visible && <HomeComposer />}
         </TestView>
       )
+      const draft = drafts.current.peek().get(firstPromptKey())
+      draft.setText('Make a gear')
+      const view = render(home(true))
       const { result } = renderHook(useRecentChatNavigation)
       const duringOpen = order.endsWith('during open')
       const opening = Promise.withResolvers<boolean>()
@@ -249,9 +263,44 @@ it.each([
         load.reject(new Error('Plate is unavailable'))
         expect(await saved).toBe(false)
       }
-      if (order === 'chat first') {
+      if (
+        order === 'chat first' ||
+        order === 'return during creation' ||
+        order.startsWith('different')
+      ) {
         load.resolve(undefined)
-        await saved
+        expect(await saved).toBe(true)
+        view.rerender(home(false))
+        const returnHome = async () => {
+          await act(async () => {
+            await router.navigate('/home')
+          })
+          sessions.startHomeChat()
+          view.rerender(home(true))
+        }
+        if (order === 'return during creation') {
+          await returnHome()
+          expect(screen.getByRole('status')).toHaveTextContent(
+            'Creating project'
+          )
+          fireEvent.click(screen.getByText('Send'))
+          expect(create).toHaveBeenCalledOnce()
+        }
+        if (order === 'different draft') draft.setText('Make a bracket')
+        if (order === 'different account')
+          drafts.current.value = createComposerDrafts().drafts
+        await act(async () => creation.resolve(project))
+        if (order !== 'return during creation') await returnHome()
+        expect(openWithDraft).not.toHaveBeenCalled()
+        if (!order.startsWith('different')) {
+          expect(draft.text()).toBe('Make a gear')
+          expect(screen.getByRole('alert')).toHaveTextContent(
+            'Created Pinion gear. Open it from Projects to send your prompt.'
+          )
+          act(() => draft.setText('Make a bracket'))
+        }
+        expect(screen.queryByRole('alert')).toBeNull()
+        return
       }
       await act(async () => creation.resolve(project))
       if (!saved) {
