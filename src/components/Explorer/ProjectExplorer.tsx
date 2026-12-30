@@ -1107,7 +1107,7 @@ export function ProjectExplorerTree({
       }
     }
     const requestedRows: FileExplorerRow[] =
-      flattenedData.map((child, index) => {
+      flattenedData.map((child) => {
         const isFile = child.children === null
 
         /**
@@ -1145,7 +1145,7 @@ export function ProjectExplorerTree({
         const row: FileExplorerRow = {
           // copy over all the other data that was built up to the DOM render row
           ...child,
-          treeItemId: `${explorerId}-item-${index}`,
+          treeItemId: `${explorerId}-item-${child.index}`,
           icon,
           isFolder: !isFile,
           status: hasRuntimeError ? StatusDot() : <></>,
