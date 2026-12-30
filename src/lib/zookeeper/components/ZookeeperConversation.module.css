@@ -324,6 +324,12 @@
     gap: 2px;
   }
 
+  /* Leave room for the last queued row’s controls when the workspace
+     header wraps. The outer column can scroll the footer below the prompt. */
+  [data-zookeeper-thread]:has(.queue) {
+    min-height: 2.5rem;
+  }
+
   [data-zookeeper-thread] {
     min-height: clamp(0.75rem, 100cqb - 8.25rem, 2.25rem);
   }
