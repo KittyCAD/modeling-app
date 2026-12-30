@@ -66,6 +66,46 @@ test('uses the local model to propose a command, parameter, and scope', async ()
   ).toMatchObject({ required: ['argument', 'value', 'scope'] })
 })
 
+test('constrains Qwen to current numeric parameter names', async () => {
+  window.electron = undefined
+  createChatCompletion
+    .mockResolvedValueOnce({
+      choices: [{ message: { content: '{"command":"parameter.edit"}' } }],
+    })
+    .mockResolvedValueOnce({
+      choices: [
+        {
+          message: {
+            content:
+              '{"argument":"value","value":"10 mm","scope":"named","targetName":"blockHeight"}',
+          },
+        },
+      ],
+    })
+  const { prepareLocalModelingIntent } = await import(
+    '@src/lib/localModeling/runtime'
+  )
+
+  const response = await prepareLocalModelingIntent(
+    'Change Height to 10 mm',
+    undefined,
+    undefined,
+    ['blockWidth', 'blockDepth', 'blockHeight']
+  )
+
+  expect(JSON.parse(response).target).toEqual({
+    scope: 'named',
+    name: 'blockHeight',
+  })
+  expect(
+    createChatCompletion.mock.calls[1][0].response_format.json_schema.schema
+      .properties.targetName.enum
+  ).toEqual(['blockWidth', 'blockDepth', 'blockHeight', 'unsupported'])
+  expect(createChatCompletion.mock.calls[1][0].messages[0].content).toContain(
+    'blockHeight'
+  )
+})
+
 test.each([
   ['Make the selected body blue', 'color'],
   ['Set backface color of this body to blue', 'backfaceColor'],

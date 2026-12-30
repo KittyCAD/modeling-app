@@ -184,12 +184,11 @@ export const localCommandCatalog = {
     applyingState: 'Applying scale',
   },
   'parameter.edit': {
-    description:
-      'Set one exactly named numeric KCL variable to an explicit value.',
+    description: 'Set one numeric KCL variable to an explicit value.',
     example:
       'Change blockHeight to 25 mm -> parameter.edit, value, 25 mm, blockHeight',
     parameterGuidance:
-      'Use argument "value", copy the explicit number and unit to value, use scope "named", and copy the exact case-sensitive variable name from the request into targetName. Example: Change blockHeight to 25 mm -> {"argument":"value","value":"25 mm","scope":"named","targetName":"blockHeight"}.',
+      'Use argument "value", copy the explicit number and unit to value, and use scope "named". When available numeric parameters are listed, choose the exact case-sensitive name of the one the user means. Choose "unsupported" if the request does not clearly identify one. Example: Change height to 25 mm with blockHeight available -> {"argument":"value","value":"25 mm","scope":"named","targetName":"blockHeight"}.',
     evidence: /^\s*(?:set|change|update)\b/i,
     target: /\b(?:to|=)\b|=/i,
     arguments: [{ name: 'value', value: 'numeric' }],

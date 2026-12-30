@@ -2357,6 +2357,8 @@ it('resolves named parameter edits against the active Design Workspace document'
       opened.behavior
     ).document?.value
     assert(document?.editNumericParameter)
+    assert(document.getNumericParameterNames)
+    expect(document.getNumericParameterNames()).toEqual(['blockHeight'])
     const result = await document.editNumericParameter({
       name: 'missingHeight',
       expression: '20mm',

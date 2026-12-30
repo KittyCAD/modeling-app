@@ -175,7 +175,8 @@ describe('local modeling command guard', () => {
     expect(classify).toHaveBeenCalledWith(
       'Round these edges by 2 mm',
       signal,
-      onProgress
+      onProgress,
+      []
     )
   })
 
@@ -225,6 +226,72 @@ describe('local modeling command guard', () => {
       interpretLocalModelingResponse(
         'change the colour of this model to green',
         response('Appearance', 'color', 'green', 'selected')
+      ).status
+    ).toBe('unsupported')
+  })
+
+  it('accepts Qwen choosing an existing parameter for a shorter name', () => {
+    const prompt = 'Change Height to 10 mm'
+    const proposal = JSON.stringify({
+      command: 'parameter.edit',
+      parameters: { argument: 'value', value: '10 mm' },
+      target: { scope: 'named', name: 'blockHeight' },
+    })
+    expect(
+      interpretLocalModelingResponse(prompt, proposal, [
+        'blockWidth',
+        'blockDepth',
+        'blockHeight',
+      ])
+    ).toEqual({
+      status: 'suggested',
+      suggestion: {
+        command: 'parameter.edit',
+        argument: 'value',
+        expression: '10mm',
+        scope: 'named',
+        targetName: 'blockHeight',
+      },
+    })
+    expect(
+      interpretLocalModelingResponse(prompt, proposal, [
+        'frontHeight',
+        'backHeight',
+        'blockHeight',
+      ]).status
+    ).toBe('unsupported')
+    expect(
+      interpretLocalModelingResponse(prompt, proposal, [
+        'blockWidth',
+        'blockDepth',
+      ]).status
+    ).toBe('unsupported')
+    expect(
+      interpretLocalModelingResponse(
+        ['Change Hei', 'gth to 10 mm'].join(''),
+        proposal,
+        ['blockWidth', 'blockDepth', 'blockHeight']
+      ).status
+    ).toBe('suggested')
+    expect(
+      interpretLocalModelingResponse('Change flying to 10 mm', proposal, [
+        'blockWidth',
+        'blockDepth',
+        'blockHeight',
+      ]).status
+    ).toBe('unsupported')
+  })
+
+  it('rejects a Qwen target that conflicts with an exact parameter name', () => {
+    expect(
+      interpretLocalModelingResponse(
+        'Change blockHeight to 10 mm',
+        JSON.stringify({
+          command: 'parameter.edit',
+          parameters: { argument: 'value', value: '10 mm' },
+          target: { scope: 'named', name: 'blockWidth' },
+        }),
+        ['blockHeight', 'blockWidth']
       ).status
     ).toBe('unsupported')
   })

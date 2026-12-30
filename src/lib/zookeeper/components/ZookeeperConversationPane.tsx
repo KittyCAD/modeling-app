@@ -143,6 +143,8 @@ export const ZookeeperConversationPane = (props: {
     }
     const codeAtRequest = getCurrentCode()
     const fileAtRequest = getCurrentFilePath()
+    const parameterNames =
+      props.getCurrentModelingDocument?.()?.getNumericParameterNames?.() ?? []
     const selectionAtRequest = selectionKey(props.selectionRanges)
     const getContextChange = () => {
       if (getCurrentFilePath() !== fileAtRequest) return 'file' as const
@@ -161,7 +163,9 @@ export const ZookeeperConversationPane = (props: {
         if (request.signal.aborted) return false
         const result = await suggestLocalModelingCommand(
           route.prompt,
-          request.signal
+          request.signal,
+          undefined,
+          parameterNames
         )
         if (request.signal.aborted) return false
         if (result.status === 'unsupported' && route.fallbackToZookeeper) {

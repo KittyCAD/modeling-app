@@ -165,6 +165,13 @@ export function machineBehavior(
       if (!owner) return
       return {
         activateCommands: owner.commandSource.activate,
+        getNumericParameterNames: () =>
+          owner.model.operations.flatMap((operation) =>
+            operation.type === 'VariableDeclaration' &&
+            operation.value.type === 'Number'
+              ? [operation.name]
+              : []
+          ),
         editNumericParameter: async (request) => {
           const command = owner.toolbarCommands
             .peek()

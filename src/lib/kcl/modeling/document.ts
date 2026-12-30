@@ -56,6 +56,7 @@ export type ModelingEditor = ReturnType<typeof createModelingEditor>
 
 export interface ModelingDocument {
   readonly activateCommands?: () => void
+  readonly getNumericParameterNames?: () => string[]
   readonly editNumericParameter?: (
     request: NumericParameterEdit
   ) => Promise<Error | undefined>

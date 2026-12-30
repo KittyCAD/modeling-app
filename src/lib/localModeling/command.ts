@@ -39,6 +39,59 @@ const unsafeRequestPattern =
   /\?|^\s*(?:what|how|why|when|where|can|could|should)\b|\b(?:do not|don't|dont|not|never|without|except|then|also|plus|more|less|again|previous|before)\b/i
 const otherActionPattern =
   /\b(?:delete|duplicate|copy|hide|show|rename|save|generate|drill|hole|loft|revolve|sweep|mirror|pattern|union|subtract|boolean|render|export|texture|mesh|slot|bolt|sphere|cylinder|circle|groove|draw|measure|measured|measurement|dialog)\b|\band\s+(?:make|set|change|round|fillet|chamfer|bevel|extrude|move|translate|rotate|scale|offset|paint|colou?r|create|delete|remove)\b/i
+const maximumParameterNames = 32
+
+function editDistance(left: string, right: string): number {
+  let previous = Array.from({ length: right.length + 1 }, (_, index) => index)
+  for (let leftIndex = 0; leftIndex < left.length; leftIndex++) {
+    const current = [leftIndex + 1]
+    for (let rightIndex = 0; rightIndex < right.length; rightIndex++) {
+      current.push(
+        Math.min(
+          current[rightIndex] + 1,
+          previous[rightIndex + 1] + 1,
+          previous[rightIndex] + Number(left[leftIndex] !== right[rightIndex])
+        )
+      )
+    }
+    previous = current
+  }
+  return previous[right.length]
+}
+
+function parameterNameParts(name: string): string[] {
+  return [
+    name.toLowerCase(),
+    ...name
+      .replace(/([a-z\d])([A-Z])/g, '$1 $2')
+      .split(/[^a-z\d]+/i)
+      .map((part) => part.toLowerCase()),
+  ]
+}
+
+function safeParameterTarget(
+  requestedName: string,
+  proposedName: unknown,
+  parameterNames: readonly string[]
+): proposedName is string {
+  if (typeof proposedName !== 'string') return false
+  if (!parameterNames.length) return proposedName === requestedName
+  if (!parameterNames.includes(proposedName)) return false
+  const exact = parameterNames.filter(
+    (name) => name.toLowerCase() === requestedName.toLowerCase()
+  )
+  if (exact.length) return exact.length === 1 && proposedName === exact[0]
+  const requested = requestedName.toLowerCase()
+  const maximumDistance = requested.length >= 5 ? 2 : 1
+  const plausible = parameterNames.filter((name) =>
+    parameterNameParts(name).some(
+      (part) =>
+        Math.abs(part.length - requested.length) <= maximumDistance &&
+        editDistance(requested, part) <= maximumDistance
+    )
+  )
+  return plausible.length === 1 && proposedName === plausible[0]
+}
 
 export function extractExplicitColor(input: string): string | undefined {
   return possibleLocalModelingCommands(input).includes('Appearance')
@@ -103,7 +156,8 @@ export function isLocalModelingCandidate(
 
 export function interpretLocalModelingResponse(
   input: string,
-  responseText: string
+  responseText: string,
+  parameterNames: readonly string[] = []
 ): LocalModelingResult {
   let parsed: unknown
   try {
@@ -178,7 +232,9 @@ export function interpretLocalModelingResponse(
     (definition.axisRelation === 'along' &&
       parameters.argument !== axis?.toLowerCase()) ||
     (definition.axisRelation === 'around' && parameters.axis !== axis) ||
-    (definition.namedTarget && target.name !== targetName)
+    (definition.namedTarget &&
+      (!targetName ||
+        !safeParameterTarget(targetName, target.name, parameterNames)))
   )
     return { status: 'unsupported', reason: unsupportedReason }
 
@@ -190,7 +246,9 @@ export function interpretLocalModelingResponse(
       expression: proposedValue,
       scope: expectedScope,
       ...(definition.axisRelation === 'around' && axis ? { axis } : {}),
-      ...(targetName ? { targetName } : {}),
+      ...(definition.namedTarget && typeof target.name === 'string'
+        ? { targetName: target.name }
+        : {}),
     },
   }
 }
@@ -198,18 +256,36 @@ export function interpretLocalModelingResponse(
 export async function suggestLocalModelingCommand(
   input: string,
   signal?: AbortSignal,
-  onProgress?: (percent: number | undefined) => void
+  onProgress?: (percent: number | undefined) => void,
+  parameterNames: readonly string[] = []
 ): Promise<LocalModelingResult> {
-  if (possibleLocalModelingCommands(input)[0] === 'unsupported')
+  const candidate = possibleLocalModelingCommands(input)[0]
+  if (candidate === 'unsupported')
+    return { status: 'unsupported', reason: unsupportedReason }
+  const currentParameterNames =
+    candidate === 'parameter.edit' ? [...new Set(parameterNames)] : []
+  if (
+    currentParameterNames.length > maximumParameterNames ||
+    currentParameterNames.join(', ').length > 800
+  )
     return { status: 'unsupported', reason: unsupportedReason }
   try {
     const { prepareLocalModelingIntent } = await import(
       '@src/lib/localModeling/runtime'
     )
     signal?.throwIfAborted()
-    const response = await prepareLocalModelingIntent(input, signal, onProgress)
+    const response = await prepareLocalModelingIntent(
+      input,
+      signal,
+      onProgress,
+      currentParameterNames
+    )
     signal?.throwIfAborted()
-    return interpretLocalModelingResponse(input, response)
+    return interpretLocalModelingResponse(
+      input,
+      response,
+      currentParameterNames
+    )
   } catch {
     return {
       status: 'unavailable',

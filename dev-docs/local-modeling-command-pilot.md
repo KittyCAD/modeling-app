@@ -33,6 +33,7 @@ distinct native edit flows.
 | `Set metalness of this body to 75%` | Selected solid, or the only visible body | Appearance, `metalness = 75` | Edits an existing feature or creates one for a plain solid |
 | `Set backface color of this body to blue` | Selected solid, or the only visible body | Appearance, `backfaceColor = #0000FF` | Edits an existing feature or creates one for a plain solid |
 | `Change blockHeight to 25 mm` | One executed numeric parameter with that exact name in the active file | parameter.edit, `value = 25mm`, `targetName = blockHeight` | Edits the parameter through the native code command |
+| `Change Height to 10 mm` | One clearly matching executed numeric parameter, such as `blockHeight` | parameter.edit, `value = 10mm`, `targetName = blockHeight` | Qwen chooses from the current numeric names; the native edit uses that exact name |
 
 A selected face can identify its owning solid for Appearance. Face-only color
 requests are outside this pilot and go to Zookeeper.
@@ -43,7 +44,8 @@ An unprefixed request enters Mini only when all of these criteria hold:
   local model has reached `Mini ready`.
 - The request is text only, at most 160 characters, and describes exactly one
   supported action with an explicit value. Transforms require a stated axis or
-  scale factor. Named parameter edits require an exact existing identifier.
+  scale factor. Parameter edits require one identifiable numeric variable in the
+  active file.
 - Geometry commands need a current compatible selection. Appearance can infer
   the target when exactly one visible body exists, and whole-model color can
   target all visible bodies. A named parameter edit does not need a geometry
@@ -78,9 +80,14 @@ This draft does not create a new sketch or model, identify an unselected
 mirrors, patterns, revolve, sweep, or loft. Those requests continue through
 Zookeeper. Material edits preserve other properties of a matching Appearance
 feature or create a new feature on a plain solid.
-Named parameter edits cover one executed numeric variable in the active file,
-with an explicit nonzero length or positive unitless value up to 100; they do
-not cover a vague feature such as "this extrusion" or a sketch constraint. Translate
+Parameter edits cover one executed numeric variable in the active file, with
+an explicit nonzero length or positive unitless value up to 100. Qwen receives
+the current numeric parameter names and proposes one exact identifier. Studio
+checks that it exists and that only one name closely matches the request.
+Names alone do not reveal KCL dependencies, so a
+vague feature such as "this extrusion" or a sketch constraint remains outside
+this pilot. A misspelling may resolve if Qwen can identify one name, but this
+needs an end-to-end evaluation before treating it as supported. Translate
 requires a named X/Y/Z axis, Rotate an axis and degree angle, Scale a positive
 unitless factor, Chamfer a single symmetric length, and Offset plane one signed
 length. Adding a command requires a held-out evaluation of command, value,

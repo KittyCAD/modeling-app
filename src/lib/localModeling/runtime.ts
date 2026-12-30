@@ -26,13 +26,21 @@ function commandSchema(input: string) {
   }
 }
 
-function parameterSchema(command: LocalModelingCommand, input: string) {
+function parameterSchema(
+  command: LocalModelingCommand,
+  input: string,
+  parameterNames: readonly string[]
+) {
   const definition = commandDefinition(command)
   const extra =
     definition.axisRelation === 'around'
       ? { axis: { type: 'string', enum: ['X', 'Y', 'Z'] } }
       : definition.namedTarget
-        ? { targetName: { type: 'string' } }
+        ? {
+            targetName: parameterNames.length
+              ? { type: 'string', enum: [...parameterNames, 'unsupported'] }
+              : { type: 'string' },
+          }
         : {}
   return {
     type: 'object',
@@ -70,15 +78,19 @@ const commandPrompt = `Choose one native CAD command for the user's single-step 
     '\n'
   )}\nExamples of unsupported requests: drill a hole; move a part without an axis; change a sketch width; multi-step work. Reply using the required JSON schema.`
 
-function parameterPrompt(command: LocalModelingCommand) {
+function parameterPrompt(
+  command: LocalModelingCommand,
+  parameterNames: readonly string[]
+) {
   const definition = commandDefinition(command)
-  return `For ${command}: ${definition.parameterGuidance} Reply using the required JSON schema.`
+  return `For ${command}: ${definition.parameterGuidance}${parameterNames.length ? ` Available numeric parameters: ${parameterNames.join(', ')}.` : ''} Reply using the required JSON schema.`
 }
 
 export async function prepareLocalModelingIntent(
   input: string,
   signal?: AbortSignal,
-  onProgress?: (percent: number | undefined) => void
+  onProgress?: (percent: number | undefined) => void,
+  parameterNames: readonly string[] = []
 ): Promise<string> {
   const unsubscribe = onProgress
     ? subscribeModelProgress(onProgress)
@@ -127,7 +139,7 @@ export async function prepareLocalModelingIntent(
     signal?.throwIfAborted()
     const parameters = await model.createChatCompletion({
       messages: [
-        { role: 'system', content: parameterPrompt(command) },
+        { role: 'system', content: parameterPrompt(command, parameterNames) },
         { role: 'user', content: `COMMAND: ${command}; REQUEST: ${input}` },
       ],
       temperature: 0,
@@ -136,7 +148,7 @@ export async function prepareLocalModelingIntent(
         type: 'json_schema',
         json_schema: {
           name: 'parameters',
-          schema: parameterSchema(command, input),
+          schema: parameterSchema(command, input, parameterNames),
           strict: true,
         },
       },
