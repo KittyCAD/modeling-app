@@ -1,3 +1,7 @@
+import { selectionAfterCut } from '@src/lib/kcl/machine/selectionAfterCut'
+import { isGeometrySubmission } from '@src/lib/kcl/registry/geometryTools'
+import { GeometryRequest, geometryToolId } from '@src/lib/kcl/tools/geometry'
+import { mockExecAstAndReportErrors } from '@src/lang/modelingWorkflows'
 import { createModelingCommandFocus } from '@src/lib/kcl/machine/commandFocus'
 import {
   addLineHighlight,
@@ -449,6 +453,9 @@ export async function openMachineModelingOwner(
     )
     const toolbarCommands = computed(() => {
       void model.kclProgramVersionSignal.value
+      // An open dialog can retain its command after a replacement model has published.
+      const dialogModel = scene.selection.model.value
+      const dialogSource = context.editor.src.value
       const actorCommands = [
         ...commonCommands,
         ...Object.values(projectNamedViews),
@@ -459,7 +466,7 @@ export async function openMachineModelingOwner(
           setLevel: async (level) => {
             if (!isCurrentEditor())
               return new Error('The selected editor is no longer available.')
-            return setViewExperimentalFeatures(context.editor, context, level)
+            return setViewExperimentalFeatures(context, level)
           },
         }),
         {
@@ -486,7 +493,66 @@ export async function openMachineModelingOwner(
           machineId: 'modeling',
           actor,
           state: modelingSnapshot.value,
-          send: (event) => actor.send(event),
+          send: (event) => {
+            if (!isGeometrySubmission(event)) return actor.send(event)
+            const id = geometryToolId(event.type)
+            const ast = scene.runtime.ast.peek()
+            const sources = scene.runtime.sources.peek()
+            const bytes = sources?.files.get(sources.src)
+            if (
+              !event.data ||
+              !dialogModel ||
+              scene.selection.model.peek() !== dialogModel ||
+              context.editor.src.peek() !== dialogSource ||
+              !ast ||
+              !bytes ||
+              !isCurrentEditor() ||
+              !actor.getSnapshot().matches('idle')
+            ) {
+              return new Error('Wait for the current model before editing.')
+            }
+            const state = scene.runtime.state.peek()
+            const request = new GeometryRequest(event, {
+              areaId: context.view.id,
+              editorId: context.editor.id,
+              ast,
+              execution: {
+                code: new TextDecoder().decode(bytes),
+                artifactGraph: state.artifactGraph,
+                variables: state.variables,
+                fileSettings: scene.runtime.fileSettings.peek(),
+                engineCommandManager: manager,
+                rustContext: rust,
+              },
+              wasmInstance: wasm,
+              check: async (program) => {
+                const error = await mockExecAstAndReportErrors(program, rust)
+                if (error) return error
+                // Closing the dialog restores highlights on the old model.
+                // Finish those requests before the edit replaces its geometry.
+                await scene.selection.finishPendingHighlights()
+              },
+              current: () =>
+                isCurrentEditor() &&
+                scene.selection.model.peek() === dialogModel &&
+                !modelingDisabledReason(),
+            })
+            const before = actor.getSnapshot().context.selectionRanges
+            return context.tools.run(id, request).then((result) => {
+              if (result instanceof Error) return result
+              const current = actor.getSnapshot().context.selectionRanges
+              const selection = selectionAfterCut(event, before, current)
+              if (selection !== current)
+                actor.send({
+                  type: 'Set selection',
+                  data: {
+                    selectionType: 'mirrorCodeMirrorSelections',
+                    selection,
+                  },
+                })
+              return result
+            })
+          },
           commandBarConfig: editingCommands,
           getDefaultDescription: modelingStdLibCommandSummary,
           scopes: [MODE_MODELING_COMMAND_SCOPE],
