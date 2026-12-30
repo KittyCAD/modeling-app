@@ -88,6 +88,14 @@ const recoveryCases = [
   'buffered fresh local prompt with long history delayed completion',
   'buffered fresh local prompt with long history delayed completion echo',
   'buffered fresh local prompt with long history delayed completion split',
+  'buffered fresh local prompt with long history delayed completion stale during lookup',
+  'buffered fresh local prompt with long history delayed completion stale during lookup echo',
+  'buffered fresh local prompt with long history delayed completion stale after lookup',
+  'buffered fresh local prompt with long history delayed completion stale older page during lookup',
+  'buffered fresh local prompt with long history delayed completion stale older page after lookup',
+  'buffered fresh local prompt with long history delayed completion stale older page partial',
+  'buffered fresh local prompt with long history delayed completion stale on reconnect',
+  'buffered fresh local prompt with long history delayed completion stale on reconnect split',
   'buffered fresh local prompt with long history trailing duplicate',
   'buffered fresh local prompt with long history trailing duplicate echo',
   'buffered fresh local prompt with long history repeated prompt echo',
@@ -1383,6 +1391,16 @@ async function exerciseEdit(
         return
       }
       if (scenario.includes('fresh local prompt')) {
+        const foundOnReconnect = scenario.includes('stale on reconnect')
+        const stale = scenario.includes('completion stale') && !foundOnReconnect
+        const oldEnd = {
+          end_of_stream: {
+            id: crypto.randomUUID(),
+            whole_response: 'Earlier answer.',
+          },
+        }
+        const olderPage = scenario.includes('older page')
+        const prior = stale && !olderPage ? oldEnd : end
         const unidentified = scenario.endsWith('or project ID')
         const replayed = scenario.includes('without a prompt ID')
           ? {
@@ -1396,7 +1414,7 @@ async function exerciseEdit(
         peer.receive({
           replay_page: {
             conversation_id: conversationId,
-            messages: [request, end, ...(replayed ? [replayed] : [])].map(
+            messages: [request, prior, ...(replayed ? [replayed] : [])].map(
               encodeReplayMessage
             ),
             next_cursor: 'unavailable',
@@ -1446,6 +1464,7 @@ async function exerciseEdit(
         if (long) {
           if (cancel) controller.cancel()
           const duplicate = scenario.includes('trailing duplicate') || repeated
+          if (stale && !scenario.endsWith('after lookup')) peer.receive(oldEnd)
           if (duplicate) {
             peer.receive(end)
             if (scenario.endsWith('late activity'))
@@ -1462,12 +1481,46 @@ async function exerciseEdit(
             replay_page: {
               conversation_id: conversationId,
               request_id,
-              messages: [{ ...request, correlation_id: 'older' }, end].map(
-                encodeReplayMessage
-              ),
-              next_cursor: 'many-more-pages',
+              messages: [
+                ...(scenario.endsWith('partial')
+                  ? []
+                  : [{ ...request, correlation_id: 'older' }]),
+                olderPage ? oldEnd : end,
+              ].map(encodeReplayMessage),
+              next_cursor: scenario.endsWith('partial')
+                ? 'previous-prompt'
+                : 'many-more-pages',
             },
           })
+          if (scenario.endsWith('partial')) {
+            const pageRequest =
+              controller.actor.getSnapshot().context.replayPageRequestId
+            expect(pageRequest).toBeTruthy()
+            peer.receive({
+              replay_page: {
+                conversation_id: conversationId,
+                request_id: pageRequest,
+                messages: [
+                  encodeReplayMessage({ ...request, correlation_id: 'older' }),
+                ],
+                next_cursor: 'many-more-pages',
+              },
+            })
+          }
+          if (stale) {
+            if (scenario.endsWith('after lookup')) peer.receive(oldEnd)
+            const { awaitingResponse, waitingForPrompt, ws } =
+              controller.actor.getSnapshot().context
+            expect(ws).toBe(peer)
+            expect(awaitingResponse).toBe(true)
+            expect(
+              waitingForPrompt?.some(
+                (frame) =>
+                  'response' in frame && 'end_of_stream' in frame.response
+              )
+            ).toBe(false)
+            expect(ControllableSetupWebSocket.instances).toHaveLength(1)
+          }
           expect(
             controller.actor.getSnapshot().context.replayPageRequestId
           ).toBeUndefined()
@@ -1489,7 +1542,8 @@ async function exerciseEdit(
             )
             expect(writes).toBe(0)
           }
-          if (!replayed && !duplicate) peer.receive(end)
+          if (!replayed && !duplicate)
+            peer.receive(foundOnReconnect ? oldEnd : end)
         } else if (scenario.endsWith('timeout'))
           controller.actor.send({
             type: ZookeeperManagerTransitions.ReplayPageTimeout,
@@ -1515,7 +1569,7 @@ async function exerciseEdit(
         const latest = { ...secondRequest, correlation_id: 'newer-page' }
         const confirmed = [
           request,
-          end,
+          foundOnReconnect ? oldEnd : prior,
           current,
           ...(unconfirmed ? [] : [secondEdit]),
           ...(delayedEnd ? [] : [end]),
@@ -1553,6 +1607,16 @@ async function exerciseEdit(
           })
         }
         await controller.waitForProjectEdits()
+        if (foundOnReconnect) {
+          const state = controller.actor.getSnapshot()
+          expect(
+            state.context.conversation?.exchanges.at(-1)?.responses
+          ).not.toContainEqual(oldEnd)
+          expect(
+            state.matches(ZookeeperManagerStates.WaitForContinueCheck)
+          ).toBe(true)
+          peer.receive(end)
+        }
         if (delayedEnd) {
           await vi.waitUntil(() =>
             controller.actor.getSnapshot().matches(ZookeeperManagerStates.Ready)

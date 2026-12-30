@@ -1189,6 +1189,27 @@ type CompletedEdit = {
   response: MlCopilotServerMessage
 }
 
+// A replay page can identify a duplicate before its prompt is loaded.
+// Text alone isn't unique. Two replies can legitimately say the same thing.
+function earlierCompletion(
+  exchanges: Exchange[],
+  response: MlCopilotServerMessage
+) {
+  if (!('end_of_stream' in response)) return false
+  const { id } = response.end_of_stream
+  return (
+    !!id &&
+    exchanges.some(
+      (exchange, index) =>
+        index < exchanges.length - 1 &&
+        exchange.responses.some(
+          (item) =>
+            'end_of_stream' in item && isEqual(item.end_of_stream.id, id)
+        )
+    )
+  )
+}
+
 // Verification deliberately reopens the socket after the terminal frame.
 // The saved transcript can lag that frame, or start midway through the
 // answer. Wait for its prompt before restoring the observed completion.
@@ -1198,7 +1219,12 @@ function restoreRecheckedCompletion(
   morePages: boolean
 ) {
   const last = exchanges.at(-1)
-  if (!done?.runId || last?.responses.some(isResponseComplete)) return
+  if (
+    !done?.runId ||
+    last?.responses.some(isResponseComplete) ||
+    earlierCompletion(exchanges, done.response)
+  )
+    return
   if (!last?.request) return morePages ? done : undefined
   if (
     !isMlCopilotUserRequest(last.request) ||
@@ -1593,7 +1619,13 @@ function joinLiveEdits(
         id &&
         (echo || !latest?.request || !latest.responses.some(isResponseComplete))
       if (unfamiliar || (!exchange?.request && (edits.length || needsPrompt)))
-        return { waitingForPrompt: messages }
+        return {
+          waitingForPrompt: messages.filter(
+            (frame) =>
+              'request' in frame ||
+              !earlierCompletion(exchanges, frame.response)
+          ),
+        }
     }
     if (!user) exchange ??= exchanges.at(-1)
     if (!isMlCopilotUserRequest(exchange?.request)) {
@@ -3327,6 +3359,7 @@ export const zookeeperManagerMachine = setup({
             return
           if ('response' in frame) {
             const { response } = frame
+            if (earlierCompletion(exchanges, response)) return
             if (repeatedAfterCompletion(batch, response)) return
             // Text and activity don't authorize file writes. Show them
             // while this prompt's edits wait for project verification.
@@ -3592,6 +3625,10 @@ export const zookeeperManagerMachine = setup({
                   context
                 )
               : undefined
+            // Even when the edit is still unresolved, this page may have
+            // identified a completion as belonging to an older answer.
+            if (joined?.waitingForPrompt)
+              enqueue.assign({ waitingForPrompt: joined.waitingForPrompt })
             if (joined?.liveMessages) {
               const { liveMessages, replayedEdits } = joined
               const [first, ...rest] = liveMessages
