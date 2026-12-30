@@ -44,7 +44,9 @@ describe('KCL expression calculations', () => {
     'rejects input that can change code outside the argument: %s',
     async (input) => {
       const { rustContext } = await buildTheWorldAndNoEngineConnection()
-      const result = await getCalculatedKclExpressionValue(input, rustContext)
+      const result = await getCalculatedKclExpressionValue(input, rustContext, {
+        parseOnly: { kclVersion: '3.0' },
+      })
       expect(result).toBeInstanceOf(Error)
     }
   )

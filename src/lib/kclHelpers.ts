@@ -9,7 +9,10 @@ import {
   parse,
   resultIsOk,
 } from '@src/lang/wasm'
-import type { KclExpression } from '@src/lib/commandTypes'
+import type {
+  KclExpression,
+  KclExpressionSettings,
+} from '@src/lib/commandTypes'
 import type RustContext from '@src/lib/rustContext'
 import { err } from '@src/lib/trap'
 import type { Vector2 } from 'three'
@@ -35,6 +38,12 @@ function isStringValueItem(item: KclValueView): item is KclString {
   return item.type === 'String'
 }
 
+type KclExpressionOptions = {
+  parseOnly?: KclExpressionSettings
+  allowArrays?: boolean
+  allowStringArrays?: boolean
+}
+
 /**
  * Calculate the value of the KCL expression,
  * given the value and the variables that are available in memory.
@@ -45,13 +54,14 @@ function isStringValueItem(item: KclValueView): item is KclString {
 export async function getCalculatedKclExpressionValue(
   value: string,
   rustContext: KclExpressionRuntime,
-  options?: {
-    allowArrays?: boolean
-    allowStringArrays?: boolean
-  }
+  options?: KclExpressionOptions
 ) {
   // Assign the expression to a variable so we can read its value.
-  const dummyProgramCode = `${DUMMY_VARIABLE_NAME} = ${value}`
+  const grammar = options?.parseOnly
+  const settings = grammar
+    ? `@settings(kclVersion = "${grammar.kclVersion}", experimentalFeatures = ${grammar.experimentalFeatures?.type.toLowerCase() ?? 'deny'})\n`
+    : ''
+  const dummyProgramCode = `${settings}${DUMMY_VARIABLE_NAME} = ${value}`
   const wasmInstance = await rustContext.wasmInstancePromise
   const pResult = parse(dummyProgramCode, wasmInstance)
   if (err(pResult) || !resultIsOk(pResult)) return pResult
@@ -73,6 +83,9 @@ export async function getCalculatedKclExpressionValue(
     return new Error('Remove the trailing line comment from the expression.')
   }
   const variableDeclaratorAstNode = result.declaration.init
+  if (options?.parseOnly) {
+    return { astNode: variableDeclaratorAstNode, valueAsString: 'NAN' }
+  }
 
   // Evaluate the input using the current model's settings and variables.
   const { execState } = await evaluateExpression({
@@ -168,10 +181,7 @@ export async function getCalculatedKclExpressionValue(
 export async function stringToKclExpression(
   value: string,
   providedRustContext: KclExpressionRuntime,
-  options?: {
-    allowArrays?: boolean
-    allowStringArrays?: boolean
-  }
+  options?: KclExpressionOptions
 ) {
   const calculatedResult = await getCalculatedKclExpressionValue(
     value,

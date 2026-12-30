@@ -210,8 +210,8 @@ export function CommandKclInput({
   const allowArrays = arg.allowArrays ?? false
   const allowStringArrays = arg.allowStringArrays ?? false
   const options = useMemo(
-    () => ({ allowArrays, allowStringArrays }),
-    [allowArrays, allowStringArrays]
+    () => ({ allowArrays, allowStringArrays, parseOnly: arg.parseOnly }),
+    [allowArrays, allowStringArrays, arg.parseOnly]
   )
 
   const {
@@ -414,7 +414,7 @@ export function CommandKclInput({
 
   const isEmpty = value.trim() === ''
   const canUseUncalculatedValue =
-    Boolean(arg.allowUncalculated) && valueNode !== null
+    Boolean(arg.allowUncalculated || arg.parseOnly) && valueNode !== null
   const showCalculation =
     calcResult !== 'NAN' ||
     !canUseUncalculatedValue ||
