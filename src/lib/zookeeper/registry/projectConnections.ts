@@ -77,6 +77,7 @@ export function createProjectConnections(
   let selections = new WeakMap<object, string | null>()
   let origins = new WeakMap<object, Map<string, string>>()
   let submittedEdits = new WeakMap<object, EditReceipts>()
+  let unverifiedEdits = signal<ReadonlySet<string>>(new Set())
   let disposed = false
   let generation = 0
   function close(path: string) {
@@ -92,6 +93,7 @@ export function createProjectConnections(
     selections = new WeakMap()
     origins = new WeakMap()
     submittedEdits = new WeakMap()
+    unverifiedEdits = signal<ReadonlySet<string>>(new Set())
     for (const path of entries.peek().keys()) close(path)
   }
   function start(
@@ -129,7 +131,8 @@ export function createProjectConnections(
         () => entries.peek().get(path)?.binding === binding
       )
       // Returning to a retained opening may create a new controller.
-      const editReceipts = submittedEdits.get(opening) ?? new EditReceipts()
+      const editReceipts =
+        submittedEdits.get(opening) ?? new EditReceipts(unverifiedEdits)
       submittedEdits.set(opening, editReceipts)
       controller = create({
         ...persistent,

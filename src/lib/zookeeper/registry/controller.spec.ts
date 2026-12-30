@@ -2590,6 +2590,16 @@ async function exerciseEdit(
         expect(await readTextFile(operations, mainFile.path)).toBe(
           manual ? savedCode : canSave ? typed : initialCode
         )
+        if (unconfirmed) {
+          activeProject.value = originalProject
+          expect(controller.unverifiedEditWarning?.('other')).toBeUndefined()
+          const dismiss = controller.unverifiedEditWarning?.(conversationId)
+          expect(dismiss).toBeDefined()
+          dismiss?.()
+          expect(
+            controller.unverifiedEditWarning?.(conversationId)
+          ).toBeUndefined()
+        }
         if (repeated && !cancel) {
           await vi.waitUntil(() =>
             peer.sentPayloads.some((value: unknown) => {
@@ -3916,8 +3926,10 @@ async function exerciseEdit(
             }
             await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
             expect(warning).toHaveBeenCalledWith(
-              expect.stringContaining('Could not verify'),
-              { id: 'zookeeper-unverified-edits' }
+              expect.stringContaining(
+                'Could not verify the interrupted edits in bracket'
+              ),
+              { id: expect.stringContaining(conversationId) }
             )
             await vi.waitUntil(
               () => controller.actor.getSnapshot().context.awaitingResponse

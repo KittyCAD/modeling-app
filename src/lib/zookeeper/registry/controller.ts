@@ -270,6 +270,7 @@ export interface ZookeeperSessionController {
   ): Error | undefined
   readonly hasPendingWork: ReadonlySignal<boolean>
   activeFilePath?(): string | undefined
+  unverifiedEditWarning?(conversationId: string): (() => void) | undefined
   waitForProjectEdits(): Promise<void>
   sendOrQueue(
     prompt: string,
@@ -931,6 +932,12 @@ class SessionController implements ZookeeperSessionController {
     return 'projectHost' in this.deps
       ? this.shellContext()?.path
       : this.editor?.path
+  }
+  unverifiedEditWarning(conversationId: string) {
+    return this.editReceipts.unverifiedEditWarning(
+      this.projectPath,
+      conversationId
+    )
   }
   waitForProjectEdits() {
     return this.legacyFileRequestProcessor.waitForQueuedRequests()

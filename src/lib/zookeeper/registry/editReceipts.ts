@@ -1,4 +1,6 @@
 import type { MlCopilotServerMessage } from '@kittycad/lib'
+import { signal } from '@preact/signals-core'
+import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import fsZds from '@src/lib/fs-zds'
 import { isCodeTheSame } from '@src/lib/codeEditor'
 import { prepareZookeeperNewFileRequest } from '@src/lib/zookeeper/projectFiles'
@@ -21,6 +23,28 @@ type PreparedEdit = NonNullable<
 /** One project opening owns the receipts, even when its editor or socket
  * is replaced between two live edits. IDs include the conversation. */
 export class EditReceipts {
+  // Only the warning follows the chat if the opening is released.
+  // Write receipts and file contents stay with their original opening.
+  constructor(
+    private readonly unverified = signal<ReadonlySet<string>>(new Set())
+  ) {}
+
+  markUnverified(path: string, conversationId: string) {
+    const key = conversationKey(path, conversationId)
+    if (!this.unverified.peek().has(key))
+      this.unverified.value = new Set(this.unverified.peek()).add(key)
+  }
+
+  unverifiedEditWarning(path: string, conversationId: string) {
+    const key = conversationKey(path, conversationId)
+    if (!this.unverified.value.has(key)) return
+    return () => {
+      const remaining = new Set(this.unverified.peek())
+      remaining.delete(key)
+      this.unverified.value = remaining
+    }
+  }
+
   // Reserve a position with an empty list, then record only paths written.
   // A failed attempt is still recognizable on replay, but can be retried.
   readonly paths = new Map<string, readonly string[] | undefined>()

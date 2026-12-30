@@ -134,6 +134,7 @@ export interface ZookeeperConversationProps {
   isResumingInterruptedTurn?: boolean
   isEncodingPrompt?: boolean
   onResumeInterruptedTurn?: () => void
+  onDismissUnverifiedEdits?: () => void
   connectionError?: string
   accessDeniedCode?: MlCopilotAccessDeniedCode
   connectionFailed?: boolean
@@ -1737,6 +1738,25 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                       ) : null}
                     </>
                   ) : null}
+                  {props.onDismissUnverifiedEdits && (
+                    <ZookeeperNotice
+                      role="alert"
+                      error
+                      title="Some edits could not be verified"
+                      description="Zookeeper skipped edits after a connection interruption. Check the project files before continuing."
+                    >
+                      <ActionButton
+                        Element="button"
+                        variant="secondary"
+                        size="sm"
+                        type="button"
+                        className="w-fit"
+                        onClick={props.onDismissUnverifiedEdits}
+                      >
+                        Dismiss
+                      </ActionButton>
+                    </ZookeeperNotice>
+                  )}
                 </>
               ) : (
                 <div className="text-center p-4">

@@ -320,9 +320,12 @@ export class ZookeeperFileRequestProcessor {
     const batch: RecoveryBatch = new Map()
     const { exchanges } = conversation
     const reportUnverified = () => {
+      const project = this.localProject()
+      if (!project) return
+      this.editReceipts.markUnverified(project.path, conversationId)
       toast.error(
-        'Could not verify the interrupted edits. Check your project before continuing.',
-        { id: 'zookeeper-unverified-edits' }
+        `Could not verify the interrupted edits in ${getProjectDisplayName(project)}. Check the project files before continuing.`,
+        { id: 'zookeeper-unverified-edits:' + conversationId }
       )
     }
     this.interrupted.needsOlderPage = false
