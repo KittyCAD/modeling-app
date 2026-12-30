@@ -61,7 +61,7 @@ async function panelFixture() {
   })
   await registry.configure([
     provide(editorsService, {
-      areaGroupsForProject: () => [left, right],
+      currentProjectAreaGroups: signal([left, right]),
       areaState: () => signal({ selected: { id: 'kcl.modeling' } }),
     } as unknown as EditorsService),
     provide(modelingViewContextsService, views),
