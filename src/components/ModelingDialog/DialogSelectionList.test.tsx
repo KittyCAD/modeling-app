@@ -17,7 +17,6 @@ const mocks = vi.hoisted(() => ({
       return createEmptyAst()
     },
     engineCommandManager: { sendSceneCommand: vi.fn() },
-    wasmInstancePromise: Promise.resolve(partialFixture<ModuleType>({})),
   },
 }))
 
@@ -40,6 +39,8 @@ vi.mock('@src/lib/selections', () => ({
 }))
 
 import { DialogSelectionList } from '@src/components/ModelingDialog/DialogSelectionList'
+
+const wasmInstancePromise = Promise.resolve(partialFixture<ModuleType>({}))
 
 const first: EnginePrimitiveSelection = {
   type: 'enginePrimitive',
@@ -65,13 +66,13 @@ describe('DialogSelectionList', () => {
         <Suspense>
           <DialogSelectionList
             kclManager={mocks.kclManager}
-            wasmPromise={mocks.kclManager.wasmInstancePromise}
+            wasmPromise={wasmInstancePromise}
             selectionRanges={{ graphSelections: [], otherSelections: [first] }}
             onChange={onChange}
           />
         </Suspense>
       )
-      await mocks.kclManager.wasmInstancePromise
+      await wasmInstancePromise
     })
 
     expect(screen.getByRole('alert')).toHaveTextContent(error.message)
@@ -108,7 +109,7 @@ describe('DialogSelectionList', () => {
         <Suspense>
           <DialogSelectionList
             kclManager={mocks.kclManager}
-            wasmPromise={mocks.kclManager.wasmInstancePromise}
+            wasmPromise={wasmInstancePromise}
             selectionRanges={{
               graphSelections: [],
               otherSelections: [first, second],
@@ -117,7 +118,7 @@ describe('DialogSelectionList', () => {
           />
         </Suspense>
       )
-      await mocks.kclManager.wasmInstancePromise
+      await wasmInstancePromise
     })
 
     const edges = screen.getAllByText('Edge')
