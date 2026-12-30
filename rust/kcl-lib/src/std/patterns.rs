@@ -990,6 +990,16 @@ async fn inner_pattern_circular_2d(
 ) -> Result<Vec<Sketch>, KclError> {
     let starting_sketches = sketch_set;
 
+    if args.ctx.context_type == crate::execution::ContextType::Mock {
+        if instances == 0 {
+            return Err(KclError::new_semantic(KclErrorDetails::new(
+                MUST_HAVE_ONE_INSTANCE.to_owned(),
+                vec![args.source_range],
+            )));
+        }
+        return Ok(starting_sketches);
+    }
+
     let center = center.unwrap_or(POINT_ZERO_ZERO);
     let data = CircularPattern2dData {
         instances,
@@ -998,10 +1008,6 @@ async fn inner_pattern_circular_2d(
         rotate_duplicates,
         use_original,
     };
-
-    if args.ctx.context_type == crate::execution::ContextType::Mock {
-        return execute_pattern_circular(CircularPattern::TwoD(data), starting_sketches, exec_state, args).await;
-    }
 
     let mut sketches = Vec::new();
     for sketch in starting_sketches.iter() {
