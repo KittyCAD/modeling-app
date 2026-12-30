@@ -1,3 +1,4 @@
+import type { SettingsTab } from '@src/lib/settings/navigation'
 import { ActionButton } from '@src/components/ActionButton'
 import { SettingsSearchBar } from '@src/lib/settings/components/SettingsSearchBar'
 import { SettingsTabs } from '@src/lib/settings/components/SettingsTabs'
@@ -6,8 +7,8 @@ import headerStyles from './SettingsHeader.module.css'
 interface SettingsHeaderProps {
   close: () => void
   hasOpenProject: boolean
-  value: string
-  onChange: (tab: string) => void
+  value: SettingsTab
+  onChange: (tab: SettingsTab) => void
   keybinding?: string
 }
 

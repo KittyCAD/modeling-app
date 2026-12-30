@@ -90,8 +90,8 @@ description: Artifact commands hammer.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 8.367753621037075,
-            "y": 288.544,
+            "x": 8.367753604998013,
+            "y": 288.54399999996815,
             "z": 0.0
           },
           "relative": false
@@ -107,32 +107,19 @@ description: Artifact commands hammer.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 22.63752818278712,
-            "y": 288.5723306060012
+            "x": 22.63752821818931,
+            "y": 288.5723306379531
           },
-          "radius": 14.26980268491492,
+          "radius": 14.269802736419567,
           "start": {
             "unit": "degrees",
-            "value": -179.88624753564446
+            "value": -179.8862474076344
           },
           "end": {
             "unit": "degrees",
-            "value": -276.00155003217554
+            "value": -276.00154990412284
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 69.08217091659698,
-          "y": 285.99570372283443,
-          "z": 0.0
         }
       }
     },
@@ -145,32 +132,19 @@ description: Artifact commands hammer.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 14.487597411727759,
-            "y": 208.27641883360718
+            "x": 14.487597415008903,
+            "y": 208.27641883238317
           },
-          "radius": 94.97818012507628,
+          "radius": 94.97818012073058,
           "start": {
             "unit": "degrees",
-            "value": 54.91355031371911
+            "value": 84.17345792065396
           },
           "end": {
             "unit": "degrees",
-            "value": 84.1734579185803
+            "value": 54.913550315763196
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 69.08217091660279,
-          "y": 285.99570372284273,
-          "z": 0.0
         }
       }
     },
@@ -200,8 +174,8 @@ description: Artifact commands hammer.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 63.005612377274296,
-            "y": 299.2256123716953,
+            "x": 63.005612377320894,
+            "y": 299.2256123717419,
             "z": 0.0
           },
           "relative": false
@@ -217,17 +191,17 @@ description: Artifact commands hammer.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -3.337356015069006,
-            "y": 232.9284084364455
+            "x": -3.337356015158726,
+            "y": 232.92840843648958
           },
-          "radius": 93.7907708931938,
+          "radius": 93.79077089329198,
           "start": {
             "unit": "degrees",
-            "value": 44.980231402801266
+            "value": 44.98023140274348
           },
           "end": {
             "unit": "degrees",
-            "value": 102.17250321281846
+            "value": 102.17250321276072
           },
           "relative": false
         }
@@ -242,17 +216,17 @@ description: Artifact commands hammer.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -29.950930917068767,
-            "y": 356.3600895620346
+            "x": -29.950930917433585,
+            "y": 356.36008956252454
           },
-          "radius": 32.47744611704497,
+          "radius": 32.47744611744054,
           "start": {
             "unit": "degrees",
-            "value": -77.84698465050164
+            "value": -77.84698465002607
           },
           "end": {
             "unit": "degrees",
-            "value": -112.5864954927135
+            "value": -112.58649549223799
           },
           "relative": false
         }
@@ -284,13 +258,13 @@ description: Artifact commands hammer.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -48.76800000000001,
+            "x": -48.768000000000015,
             "y": 325.12
           },
           "radius": 1.269999999999973,
           "start": {
             "unit": "degrees",
-            "value": 89.9999999999995
+            "value": 89.99999999999925
           },
           "end": {
             "unit": "degrees",
@@ -309,8 +283,8 @@ description: Artifact commands hammer.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -50.080333333290994,
-            "y": 296.67199999999997,
+            "x": -50.08033333333325,
+            "y": 296.6720000000012,
             "z": 0.0
           },
           "relative": false
@@ -326,17 +300,17 @@ description: Artifact commands hammer.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -48.683333333290996,
-            "y": 296.5873333333333
+            "x": -48.68333333329371,
+            "y": 296.5873333332886
           },
-          "radius": 1.3995633049078051,
+          "radius": 1.39956330495005,
           "start": {
             "unit": "degrees",
-            "value": 176.53177074108234
+            "value": 176.53177073930146
           },
           "end": {
             "unit": "degrees",
-            "value": 266.53177074129235
+            "value": 266.5317707396154
           },
           "relative": false
         }
@@ -368,8 +342,8 @@ description: Artifact commands hammer.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -40.14247466629296,
-            "y": 296.1887094753462,
+            "x": -40.14247466630263,
+            "y": 296.18870947536897,
             "z": 0.0
           },
           "relative": false
@@ -385,17 +359,17 @@ description: Artifact commands hammer.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -30.15911844158293,
-            "y": 272.774354034574
+            "x": -30.159118441565187,
+            "y": 272.7743540345897
           },
-          "radius": 25.453868904672863,
+          "radius": 25.45386890469017,
           "start": {
             "unit": "degrees",
-            "value": 113.09231288575867
+            "value": 113.09231288580915
           },
           "end": {
             "unit": "degrees",
-            "value": 31.27889604271179
+            "value": 31.2788960427621
           },
           "relative": false
         }
@@ -630,8 +604,8 @@ description: Artifact commands hammer.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -42.421478213254524,
-            "y": -15.484013785119972,
+            "x": -42.42170604115236,
+            "y": -15.483349012994642,
             "z": 0.0
           },
           "relative": false
@@ -647,32 +621,19 @@ description: Artifact commands hammer.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -32.793754199828605,
-            "y": -43.17194391413417
+            "x": -32.79532581055288,
+            "y": -43.17139784362251
           },
-          "radius": 29.314067348422842,
+          "radius": 29.31373815110092,
           "start": {
             "unit": "degrees",
-            "value": 109.1737275791057
+            "value": 109.17117056088293
           },
           "end": {
             "unit": "degrees",
-            "value": 70.6781577944658
+            "value": 70.67224556339421
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -23.0944866472506,
-          "y": -15.508994627688896,
-          "z": 0.0
         }
       }
     },
@@ -685,17 +646,17 @@ description: Artifact commands hammer.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 63.24207510414264,
-            "y": 230.6295130222976
+            "x": 63.241640467554404,
+            "y": 230.62947892298328
           },
-          "radius": 260.8412675234013,
+          "radius": 260.8414255319713,
           "start": {
             "unit": "degrees",
-            "value": -109.3290408858487
+            "value": -109.32865430053758
           },
           "end": {
             "unit": "degrees",
-            "value": -84.97135358264597
+            "value": -84.97125765363948
           },
           "relative": false
         }
@@ -1991,8 +1952,8 @@ description: Artifact commands hammer.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 14.477973118185766,
-            "y": -0.005624613447200699,
+            "x": 14.477971773439384,
+            "y": -0.005693658057411596,
             "z": 0.0
           },
           "relative": false
@@ -2008,55 +1969,17 @@ description: Artifact commands hammer.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 14.499162807836454,
-            "y": 1.274075023796067
+            "x": 14.499280699307754,
+            "y": 1.27387846351424
           },
-          "radius": 1.2798750581631175,
+          "radius": 1.279749539802629,
           "start": {
             "unit": "degrees",
-            "value": -90.94863576653496
+            "value": -90.95406788889092
           },
           "end": {
             "unit": "degrees",
-            "value": -0.021890747064373613
-          },
-          "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 15.779037860299592,
-          "y": 1.2735860275270774,
-          "z": 0.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "arc",
-          "center": {
-            "x": -3247.866962137892,
-            "y": 1.2770298520277437
-          },
-          "radius": 3263.646000000009,
-          "start": {
-            "unit": "degrees",
-            "value": -0.00006045894967528755
-          },
-          "end": {
-            "unit": "degrees",
-            "value": 3.5203365652747967
+            "value": -0.005515008481380925
           },
           "relative": false
         }
@@ -2071,17 +1994,42 @@ description: Artifact commands hammer.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 1517.3960869828816,
-            "y": 294.38176423121297
+            "x": -3247.8669697651744,
+            "y": 1.2770318102785754
           },
-          "radius": 1510.622773099816,
+          "radius": 3263.6460000000006,
           "start": {
             "unit": "degrees",
-            "value": -176.4815179040195
+            "value": -0.000057521952593157994
           },
           "end": {
             "unit": "degrees",
-            "value": -181.16595816284575
+            "value": 3.5203365224585244
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 1517.3960870032322,
+            "y": 294.38176302768454
+          },
+          "radius": 1510.6227805389217,
+          "start": {
+            "unit": "degrees",
+            "value": -176.48151794901364
+          },
+          "end": {
+            "unit": "degrees",
+            "value": -181.16595820849716
           },
           "relative": false
         }

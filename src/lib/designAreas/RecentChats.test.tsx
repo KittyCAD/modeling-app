@@ -1,4 +1,8 @@
 import {
+  AreaPortal,
+  createAreaPlacement,
+} from '@src/lib/workspaces/AreaPlacement'
+import {
   act,
   cleanup,
   fireEvent,
@@ -8,7 +12,7 @@ import {
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useChatProject } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
-import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
+import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import { NewChatButton } from '@src/lib/zookeeper/components/NewChatButton'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
 import {
@@ -33,12 +37,14 @@ import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { useSignals } from '@preact/signals-react/runtime'
 import { cloneElement } from 'react'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import type { WorkspaceTab } from '@src/lib/workspaces/tabs'
+import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import { createTabActions } from '@src/lib/workspaces/tabActions'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import {
   homeComposerPrompts,
   createComposerSessions,
 } from '@src/lib/zookeeper/registry/composer'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 
 vi.mock('@src/lib/zookeeper/components/ProjectZookeeperContext', () => ({
   useChatProject: vi.fn(),
@@ -57,14 +63,28 @@ const chats = [{ key: 'a', projectName: 'Gear', label: 'Adjust teeth' }]
 const rows = signal(chats)
 const unread = signal(new Set<string>())
 const viewPreference = signal(createChatViewPreference())
-const history = { hasMore: signal(true), loading: signal(false) }
+const history = {
+  observeProjects: vi.fn(() => vi.fn()),
+  discovering: signal(false),
+  hasMore: signal(true),
+  loading: signal(false),
+}
 const active = signal(arrangement(home))
-const tabs = signal<WorkspaceTab[]>([])
+const store = createWorkspaceTabs()
+const tabs = store.items
 const selection = computed(() => ({
   workspace: active.value.definition,
   arrangement: active.value,
 }))
 const navigate = vi.fn()
+const router = createNavigationService()
+router.connect(navigate)
+const actions = createTabActions(
+  store,
+  () => router,
+  () => undefined,
+  () => undefined
+)
 
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
@@ -78,16 +98,17 @@ vi.mock('@src/lib/boot', () => ({
       optional: (service: unknown) => {
         if (service === workspaceTabsService)
           return {
+            ...actions,
             selection,
             items: tabs,
-            activeId: signal(undefined),
+            activeId: store.activeId,
             requestArea: vi.fn(),
           }
         if (service === projectConnectionsService)
           return { forPath: () => undefined }
         if (service === homeComposerPrompts) return sessions
         if (service === composerDraftService) return { current: drafts }
-        if (service === routerService) return { navigate }
+        if (service === routerService) return router
         return { history }
       },
     },
@@ -103,6 +124,7 @@ beforeEach(() => {
   rows.value = chats
   history.hasMore.value = true
   history.loading.value = false
+  history.discovering.value = false
   sessions.reset()
   navigate.mockReset()
   active.value = arrangement(home)
@@ -225,14 +247,34 @@ it('keeps older history accessible when there are no local chats', () => {
   expect(screen.queryByText('No recent chats')).toBeNull()
 })
 
-it('waits for history before showing an empty inbox', () => {
-  rows.value = []
-  history.hasMore.value = false
-  history.loading.value = true
-  render(<RecentChats />)
-  expect(screen.getByRole('status')).toHaveTextContent('Loading')
-  expect(screen.queryByText('No recent chats')).toBeNull()
+it('stops discovery when the retained Chats Area collapses and resumes on reveal', () => {
+  const placement = createAreaPlacement()
+  const stop = vi.fn()
+  history.observeProjects.mockClear().mockReturnValueOnce(stop)
+  const chats = (visible: boolean) => (
+    <AreaPortal id="chats" placement={placement} visible={visible}>
+      <RecentChats />
+    </AreaPortal>
+  )
+  const view = render(chats(true))
+  expect(history.observeProjects).toHaveBeenCalledOnce()
+  view.rerender(chats(false))
+  expect(stop).toHaveBeenCalledOnce()
+  view.rerender(chats(true))
+  expect(history.observeProjects).toHaveBeenCalledTimes(2)
 })
+
+it.each(['loading', 'discovering'] as const)(
+  'waits for history while %s before showing an empty inbox',
+  (phase) => {
+    rows.value = []
+    history.hasMore.value = false
+    history[phase].value = true
+    render(<RecentChats />)
+    expect(screen.getByRole('status')).toHaveTextContent('Loading')
+    expect(screen.queryByText('No recent chats')).toBeNull()
+  }
+)
 
 it('does not start a draft in the signed-out Home composer', () => {
   isLoggedIn.value = false
@@ -516,7 +558,9 @@ it.each([
     const draft = drafts.value.get(firstPromptKey(path))
     draft.setText('Keep the pitch')
     const workspace = (followUp: boolean) => (
-      <HomePreviewContext.Provider value={preview}>
+      <AreaPresentationContext.Provider
+        value={{ config: preview ? { conversation: 'home' } : undefined }}
+      >
         <div data-layout-surface="">
           {!header && <RecentChats />}
           <section data-area-id="chat" data-area-type="ttc">
@@ -530,7 +574,7 @@ it.each([
             />
           </section>
         </div>
-      </HomePreviewContext.Provider>
+      </AreaPresentationContext.Provider>
     )
     const view = render(workspace(true))
     const button = screen.getByRole('button', { name: 'New chat' })

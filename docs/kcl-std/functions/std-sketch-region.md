@@ -26,6 +26,13 @@ For a single closed segment such as a circle, pass only that segment.
 `intersectionIndex` and `direction` are unnecessary for one loop; use them
 to disambiguate a boundary traced from multiple segments.
 
+The selected region includes holes automatically. Each closed,
+non-construction loop directly inside the selected boundary in the same
+sketch forms a hole, even when `segments` names only the outer edges.
+For example, extruding a plate outline that encloses a slot and two circles
+leaves three through openings. For a solid blank, put the outline in a
+separate sketch and cut the openings to the required depths.
+
 As a fallback, use the `point` parameter to select the closed boundary that
 contains a given point. When using a 2D point rather than a point from the
 sketch, provide the `sketch` parameter to specify which sketch the region is

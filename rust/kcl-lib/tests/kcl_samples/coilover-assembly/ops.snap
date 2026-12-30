@@ -2659,6 +2659,13 @@ description: Operations executed coilover-assembly.kcl
             }
           },
           "sourceRange": []
+        },
+        "tangentChain": {
+          "value": {
+            "type": "Bool",
+            "value": true
+          },
+          "sourceRange": []
         }
       },
       "nodePath": {
@@ -14983,10 +14990,10 @@ description: Operations executed coilover-assembly.kcl
             "type": "Number",
             "value": 360.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "mm",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },

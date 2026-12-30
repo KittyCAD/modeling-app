@@ -6,7 +6,7 @@ description: Physical properties thermal-block-insert.kcl
   "bounding_box": {
     "center": {
       "x": 0.0,
-      "y": -0.00000000000006394884621840903,
+      "y": -0.00000000000006394884621840902,
       "z": 100.0
     },
     "dimensions": {

@@ -7,7 +7,7 @@ import { inputs, observe, observeService } from '@src/registry/inputs'
 import { observations as commandsInput } from '@src/registry/contracts/commands'
 import { observations as featuresInput } from '@src/registry/contracts/userFeatures'
 import { observations as filesInput } from '@src/registry/contracts/fileOperations'
-import { observations as projectInput } from '@src/lib/projectSession/next/contract'
+import { observations as editorInput } from '@src/lib/editors/registry/contract'
 import {
   keymapService,
   keymapScopesFacet,
@@ -35,7 +35,7 @@ export const machineBehaviorExtension = factory({
     filesInput,
     storageInput,
     savingInput,
-    projectInput,
+    editorInput,
     keymapInput,
     machinesInput,
     nativeSettings: kclExecutionSettingsFactory,
@@ -47,7 +47,7 @@ export const machineBehaviorExtension = factory({
     filesInput,
     storageInput,
     savingInput,
-    projectInput,
+    editorInput,
     keymapInput,
     machinesInput,
     nativeSettings,
@@ -55,8 +55,10 @@ export const machineBehaviorExtension = factory({
     items: [
       provide(modelingBehaviorService, {
         create: async (context) => {
-          const opening =
-            projectInput.projectSessionService.current.value?.currentSession.peek()
+          // Navigation prepares the editor before its project becomes selected.
+          const opening = editorInput.editorsService.current
+            .peek()
+            ?.openingFor(context.editor)
           const metadata = createMachineProjectMetadata(opening)
           const { createMachineBehavior } = await import(
             '@src/lib/kcl/machine/behavior'

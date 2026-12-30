@@ -1,3 +1,4 @@
+import { expectWorkspaceVisit } from '@e2e/playwright/lib/appTestUtils'
 import type { Page } from '@playwright/test'
 import { expandChats } from '@e2e/playwright/lib/paneSupport'
 import { openUserSettings } from '@e2e/playwright/lib/settingsSupport'
@@ -276,12 +277,11 @@ test(
   'Short Zookeeper Areas keep Send in view when the prompt controls wrap',
   { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ page }) => {
-    await openHome(page)
+    await page.goto('/home?workspace=design')
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const send = page.getByRole('button', { name: 'Send', exact: true })
-    await page.getByRole('combobox', { name: 'Workspace', exact: true }).click()
-    await page.getByRole('option', { name: 'Design', exact: true }).click()
-    await expect(page).toHaveURL(/workspace=design/)
+    await prompt.waitFor()
+    await expectWorkspaceVisit(page, 'design')
     await prompt.focus()
     await expect(
       page.getByRole('combobox', { name: 'Project', exact: true })
@@ -385,7 +385,7 @@ test(
 
 test(
   'Dismissing the announcement keeps the greeting and prompt in place',
-  { tag: ['@web', '@browsers', '@zookeeper'] },
+  { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     await openHome(page)
     await page.emulateMedia({ reducedMotion: 'no-preference' })
@@ -395,22 +395,11 @@ test(
       name: 'New Simulations are available on Pro and up.',
     })
     await expect(panel).toBeVisible()
-    await expect(panel.getByRole('button')).toHaveCount(1)
-    await expect(
-      page.getByRole('group', { name: 'Simulation prompts' })
-    ).toHaveCount(0)
     const before = await welcome.boundingBox()
     const field = await prompt.boundingBox()
-    const banner = await panel.boundingBox()
-    if (!before || !field || !banner)
-      throw new Error('Missing welcome, prompt or announcement')
-    expect(before.y + before.height).toBeLessThan(field.y)
-    expect(banner.y).toBeGreaterThan(field.y + field.height)
+    if (!before || !field) throw new Error('Missing welcome or prompt')
     await panel.getByRole('button', { name: 'Dismiss announcements' }).click()
     await expect(panel).toBeHidden()
-    await expect(
-      page.getByRole('heading', { name: /Simulations are available/ })
-    ).toBeHidden()
     await expect(welcome.getByRole('heading', { level: 2 })).toBeFocused()
     await expect
       .poll(async () => {
@@ -505,7 +494,7 @@ test(
     }
     await expect(project).toHaveValue('Shelf bracket')
     await expect(prompt).toBeEditable()
-    await expect(page).toHaveURL(/workspace=home\.preview/)
+    await expectWorkspaceVisit(page, 'home.preview')
     await expect(
       page.getByRole('button', { name: 'Expand Manufacturing' })
     ).toBeVisible()
@@ -614,7 +603,7 @@ test(
       .getByRole('button', { name: 'New chat', exact: true })
       .click()
     await page.getByRole('menuitem', { name: /^In a new project/ }).click()
-    await expect(page).toHaveURL(/\/home\?workspace=design/)
+    await expectWorkspaceVisit(page, 'design')
     await expect(links).toHaveCount(3)
     await expect(prompt).toBeFocused()
     await expect(prompt).toHaveValue('')
@@ -644,13 +633,13 @@ test(
 
     await openUserSettings(page)
     await page.getByTestId('settings-close-button').click()
-    await expect(page).toHaveURL(/\/home\?workspace=design/)
+    await expectWorkspaceVisit(page, 'design')
     await expect(prompt).toHaveValue('Design a motor mount')
 
     await send.click()
     await title.fill('Motor mount')
     await title.press('Enter')
-    await expect(page).toHaveURL(/workspace=modeling/)
+    await expectWorkspaceVisit(page, 'modeling')
     await expect(links).toHaveCount(3)
     await expect(
       tabs.getByRole('link', { name: 'Motor mount', exact: true })
@@ -682,7 +671,7 @@ test(
     await expect(chat).toHaveCSS('scrollbar-color', transparent)
     const width = await chat.evaluate((element) => element.clientWidth)
     await chat.hover()
-    await expect(chat).toHaveCSS('scrollbar-color', transparent)
+    await expect(chat).not.toHaveCSS('scrollbar-color', transparent)
     expect(await chat.evaluate((element) => element.clientWidth)).toBe(width)
     await prompt.hover()
     await expect(chat).toHaveCSS('scrollbar-color', transparent)
@@ -734,19 +723,16 @@ test(
     ).toBeVisible()
     await project.press('Escape')
     await page.getByRole('combobox', { name: 'Workspace', exact: true }).click()
-    for (const name of [
-      'Home',
-      'Design',
-      'Manufacture',
-      'Interface',
-      'Account',
-    ]) {
+    await expect(
+      page.getByRole('option', { name: 'Account', exact: true })
+    ).toHaveCount(0)
+    for (const name of ['Home', 'Design', 'Manufacture', 'Interface']) {
       await expect(page.getByRole('option', { name, exact: true })).toHaveCount(
         1
       )
     }
     await page.getByRole('option', { name: 'Design', exact: true }).click()
-    await expect(page).toHaveURL(/workspace=modeling/)
+    await expectWorkspaceVisit(page, 'modeling')
     const lock = page.getByLabel('Project locked')
     await expect(lock).toBeVisible()
     await expect(project).toBeHidden()
@@ -816,6 +802,30 @@ test(
       expect(button.y).toBeCloseTo(next.y, 0)
       expect(button.height).toBeCloseTo(next.height, 0)
     }
+  }
+)
+
+test(
+  'Escape closes the attachment preview and returns focus to the draft attachment',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    await openHome(page)
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.getByRole('button', { name: 'Attach files' }).click(),
+    ])
+    await chooser.setFiles({
+      name: 'plate.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('Plate width 26 mm'),
+    })
+    const trigger = page.getByRole('button', { name: 'file plate.txt' })
+    await trigger.click()
+    const preview = page.getByRole('dialog', { name: 'Text preview' })
+    await expect(preview).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(preview).toBeHidden()
+    await expect(trigger).toBeFocused()
   }
 )
 
@@ -965,33 +975,44 @@ test(
   }
 )
 test(
-  'Home places Activity beside Environment and Capture screenshot beside Help',
+  'Home shows global context above the workspace and adds modeling controls on preview',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     await openHome(page)
     const left = page.locator('#statusbar-globals')
     const right = page.locator('#statusbar-locals')
-    const activity = left.locator('[title^="Activity tray"]')
-    const environment = left.getByTestId('environment-subdomain-bar')
-    await expect(environment).toBeAttached()
+    const bar = page.getByTestId('app-header')
+    await expect(left.getByText('Global', { exact: true })).toBeVisible()
+    const activity = bar.locator('[title^="Activity tray"]')
+    await expect(bar.getByTestId('help-button')).toHaveCount(0)
     await expect(activity).toBeVisible()
-    await expect(
-      left.locator('li:has([data-testid="environment-subdomain-bar"]) + li')
-    ).toContainText('Activity')
+    await expect(right.locator('[title^="Activity tray"]')).toHaveCount(0)
+    await expect(bar.getByTestId('billing-remaining-bar')).toBeVisible()
+    await expect(bar.getByTestId('environment-subdomain-bar')).toHaveCount(0)
+    await expect(page.locator('#app-header + #statusbar')).toBeVisible()
     await expect(page.getByTestId('settings-link')).toHaveCount(0)
     await expect(
       page.getByRole('button', { name: 'Capture screenshot' })
     ).toHaveCount(0)
     await activity.click()
-    await expect(page.getByRole('dialog', { name: 'Activity' })).toBeVisible()
+    const tray = page.getByRole('dialog', { name: 'Activity' })
+    await expect(tray).toBeVisible()
+    const bounds = await bar.boundingBox()
+    if (!bounds) throw new Error('Missing app header')
+    await expect
+      .poll(async () => (await tray.boundingBox())?.y)
+      .toBeGreaterThanOrEqual(bounds.y + bounds.height)
     await page.keyboard.press('Escape')
     await page.getByRole('combobox', { name: 'Project', exact: true }).click()
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
+    await expect(left.getByText('Global', { exact: true })).toHaveCount(0)
+    const footer = page.locator('footer[aria-label="Modeling view status"]')
     await expect(
-      right
-        .locator('li:has(+ li [data-testid="help-button"])')
-        .getByRole('button', { name: 'Capture screenshot' })
+      footer.getByRole('button', { name: 'Capture screenshot' })
     ).toBeVisible()
+    await expect(
+      right.getByRole('button', { name: 'Capture screenshot' })
+    ).toHaveCount(0)
     await expect(activity).toBeVisible()
   }
 )

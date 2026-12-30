@@ -1,3 +1,4 @@
+import { isErr } from '@src/lib/trap'
 import type {
   EditorsService,
   EditorAreaGroup,
@@ -26,7 +27,14 @@ export type Intent = 'explicit' | 'standing' | 'proactive'
 export type AvailableArea = Pick<
   AreaContribution,
   'id' | 'label' | 'scope' | 'zookeeper'
->
+> & { canReuse?: (placementId: string) => boolean }
+
+function matchesPlacement(
+  area: AvailableArea,
+  item: { areaId: string; id: string }
+) {
+  return item.areaId === area.id && (area.canReuse?.(item.id) ?? true)
+}
 
 /** Workspace commands and Area actions must agree on what this opening can use. */
 export function workspaceCommandAreas({
@@ -48,11 +56,9 @@ export function workspaceCommandAreas({
   const tab = tabs.items.peek().find((item) => item.id === selection.tabId)
   if (!tab || tab.scope === 'global' || tab.opening !== opening) return
   const available =
-    tab.scope === 'file' && group
-      ? editors?.areaState(group).peek().available
-      : []
+    tab.file && group ? editors?.areaState(group).peek().available : []
   if (!available) return
-  const contributions = workspaceAreas(areas, selection.workspace.id)
+  const contributions = workspaceAreas(areas, selection.workspace)
   const { choices } = areaChoices(contributions, tab.scope, available)
   return { tab, areas: contributions, choices }
 }
@@ -127,18 +133,62 @@ export function fitsCanvas(before: Layout, after: Layout) {
 /** Reveal the existing placement or make a single undoable layout edit. */
 export function openAndRevealArea(
   arrangement: Arrangement,
-  area: AvailableArea
+  area: AvailableArea,
+  position?: { below: string } | { afterColumn: string } | 'rightmost'
 ) {
   const root = arrangement.get()
-  const opened = openLayout(root, area)
+  const items = leaves(root)
+  const sibling =
+    position && position !== 'rightmost' && 'below' in position
+      ? items.find((item) => item.areaId === position.below && !item.collapsed)
+      : undefined
+  const column =
+    typeof position === 'object' && 'afterColumn' in position
+      ? columnFor(root, position.afterColumn)
+      : undefined
+  const opened =
+    (position === 'rightmost' || column) &&
+    !items.some((item) => item.areaId === area.id)
+      ? appendColumn(root, area, column)
+      : openLayout(root, area, sibling?.id, sibling ? 'below' : undefined)
   if (opened instanceof Error) return opened
   const target = leaves(opened).find(
-    (item) => item.areaId === area.id && !item.collapsed
+    // A new placement has no file binding until the caller receives its id.
+    (item) =>
+      !item.collapsed &&
+      item.areaId === area.id &&
+      (!items.some((previous) => previous.id === item.id) ||
+        matchesPlacement(area, item))
   )
   if (!target) return new Error('Could not open ' + area.label)
   if (opened !== root) arrangement.set(opened)
   arrangement.revealPlacement(target.id)
   return target.id
+}
+
+// Split beside the whole column, including any Areas stacked above or below it.
+function columnFor(root: Layout, areaId: string): Layout | undefined {
+  if (root.kind === 'area') return root.areaId === areaId ? root : undefined
+  for (const child of root.children) {
+    const match = columnFor(child, areaId)
+    if (match) return root.direction === 'vertical' ? root : match
+  }
+}
+function appendColumn(
+  root: Layout,
+  choice: AvailableArea,
+  column?: Layout
+): Layout | Error {
+  const layout = updateLayout(root, column?.id ?? root.id, (node) => ({
+    kind: 'split',
+    id: crypto.randomUUID(),
+    direction: 'horizontal',
+    children: [node, area(crypto.randomUUID(), choice.scope, choice.id)],
+    sizes: column ? [43, 57] : [70, 30],
+  }))
+  return fitsCanvas(root, layout)
+    ? layout
+    : new Error('Make room for ' + choice.label + ' and try again.')
 }
 
 export function openLayout(
@@ -148,9 +198,9 @@ export function openLayout(
   edge?: Edge
 ) {
   const items = leaves(root)
-  const visible = items.find((a) => a.areaId === choice.id && !a.collapsed)
+  const visible = items.find((a) => matchesPlacement(choice, a) && !a.collapsed)
   if (visible) return root
-  const collapsed = items.find((a) => a.areaId === choice.id)
+  const collapsed = items.find((a) => matchesPlacement(choice, a))
   if (collapsed)
     return updateLayout(root, collapsed.id, () => ({
       ...collapsed,
@@ -239,4 +289,32 @@ export function rememberAction(preferences: Preferences, keys: string[]) {
       else preferences.undone.add(key)
     }
   }
+}
+
+// A preset's preferred neighbor may have become too small after resizing.
+export function revealEditorArea(
+  arrangement: Arrangement,
+  choice: AvailableArea,
+  opening?: OpenProjectSession,
+  pinned?: EditorAreaGroup
+) {
+  // A locked pane stays on its own file when a problem in another file is revealed.
+  const area =
+    opening && choice.scope === 'file'
+      ? {
+          ...choice,
+          canReuse: (id: string) =>
+            arrangement.fileLocks.get(opening, id, choice.id)?.view === pinned,
+        }
+      : choice
+  const below = arrangement.definition.areas?.[area.id]?.preferBelow
+  const stacked = below && openAndRevealArea(arrangement, area, { below })
+  const target =
+    stacked && !isErr(stacked) ? stacked : openAndRevealArea(arrangement, area)
+  // A fixer opened from a locked Area must follow that file, even if the active tab differs.
+  if (opening && pinned && choice.scope === 'file' && !isErr(target)) {
+    const item = leaves(arrangement.get()).find((item) => item.id === target)
+    if (item) arrangement.fileLocks.lock(item, opening, pinned)
+  }
+  return target
 }

@@ -45,10 +45,10 @@ description: Variables in memory after executing linear_pattern3d_filleted_sketc
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 241,
-            "end": 247,
+            "commentStart": 269,
+            "end": 275,
             "moduleId": 0,
-            "start": 241,
+            "start": 269,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -121,10 +121,10 @@ description: Variables in memory after executing linear_pattern3d_filleted_sketc
               0.0
             ],
             "tag": {
-              "commentStart": 241,
-              "end": 247,
+              "commentStart": 269,
+              "end": 275,
               "moduleId": 0,
-              "start": 241,
+              "start": 269,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -256,10 +256,10 @@ description: Variables in memory after executing linear_pattern3d_filleted_sketc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 241,
-                "end": 247,
+                "commentStart": 269,
+                "end": 275,
                 "moduleId": 0,
-                "start": 241,
+                "start": 269,
                 "type": "TagDeclarator",
                 "value": "line1"
               },
@@ -332,10 +332,10 @@ description: Variables in memory after executing linear_pattern3d_filleted_sketc
                   0.0
                 ],
                 "tag": {
-                  "commentStart": 241,
-                  "end": 247,
+                  "commentStart": 269,
+                  "end": 275,
                   "moduleId": 0,
-                  "start": 241,
+                  "start": 269,
                   "type": "TagDeclarator",
                   "value": "line1"
                 },
@@ -464,10 +464,10 @@ description: Variables in memory after executing linear_pattern3d_filleted_sketc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 241,
-                "end": 247,
+                "commentStart": 269,
+                "end": 275,
                 "moduleId": 0,
-                "start": 241,
+                "start": 269,
                 "type": "TagDeclarator",
                 "value": "line1"
               },
@@ -540,10 +540,10 @@ description: Variables in memory after executing linear_pattern3d_filleted_sketc
                   0.0
                 ],
                 "tag": {
-                  "commentStart": 241,
-                  "end": 247,
+                  "commentStart": 269,
+                  "end": 275,
                   "moduleId": 0,
-                  "start": 241,
+                  "start": 269,
                   "type": "TagDeclarator",
                   "value": "line1"
                 },
@@ -672,10 +672,10 @@ description: Variables in memory after executing linear_pattern3d_filleted_sketc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 241,
-                "end": 247,
+                "commentStart": 269,
+                "end": 275,
                 "moduleId": 0,
-                "start": 241,
+                "start": 269,
                 "type": "TagDeclarator",
                 "value": "line1"
               },
@@ -748,10 +748,10 @@ description: Variables in memory after executing linear_pattern3d_filleted_sketc
                   0.0
                 ],
                 "tag": {
-                  "commentStart": 241,
-                  "end": 247,
+                  "commentStart": 269,
+                  "end": 275,
                   "moduleId": 0,
-                  "start": 241,
+                  "start": 269,
                   "type": "TagDeclarator",
                   "value": "line1"
                 },
@@ -880,10 +880,10 @@ description: Variables in memory after executing linear_pattern3d_filleted_sketc
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 241,
-                "end": 247,
+                "commentStart": 269,
+                "end": 275,
                 "moduleId": 0,
-                "start": 241,
+                "start": 269,
                 "type": "TagDeclarator",
                 "value": "line1"
               },
@@ -956,10 +956,10 @@ description: Variables in memory after executing linear_pattern3d_filleted_sketc
                   0.0
                 ],
                 "tag": {
-                  "commentStart": 241,
-                  "end": 247,
+                  "commentStart": 269,
+                  "end": 275,
                   "moduleId": 0,
-                  "start": 241,
+                  "start": 269,
                   "type": "TagDeclarator",
                   "value": "line1"
                 },

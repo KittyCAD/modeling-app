@@ -9,7 +9,7 @@ import { SelectionFilterControlsView } from '@src/registry/extensions/engineScen
 import { SelectionStatusBarItem } from '@src/components/SelectionStatusBarItem'
 import { UnitsMenuView } from '@src/components/UnitsMenuView'
 import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/StatusBar'
-import { viewSceneToolsHost } from '@src/lib/kcl/modeling/sceneToolsHost'
+import { useSceneToolsHost } from '@src/lib/kcl/modeling/sceneToolsHost'
 import { getSelectionTypeDisplayText } from '@src/lib/selections'
 import { setViewFileUnits } from '@src/lib/kcl/modeling/viewCommands'
 import { isErr, reportRejection } from '@src/lib/trap'
@@ -28,7 +28,8 @@ export function ScreenshotItem({ context }: { context: ModelingViewContext }) {
 }
 export function MeasurementItem({ context }: { context: ModelingViewContext }) {
   useSignals()
-  return <MeasurementStatusBarItemView host={viewSceneToolsHost(context)} />
+  const host = useSceneToolsHost(context)
+  return <MeasurementStatusBarItemView host={host} />
 }
 export function PhysicalAnalysisItem({
   context,
@@ -36,9 +37,8 @@ export function PhysicalAnalysisItem({
   context: ModelingViewContext
 }) {
   useSignals()
-  return (
-    <PhysicalAnalysisStatusBarItemView host={viewSceneToolsHost(context)} />
-  )
+  const host = useSceneToolsHost(context)
+  return <PhysicalAnalysisStatusBarItemView host={host} />
 }
 export function FilterItem({ context }: { context: ModelingViewContext }) {
   useSignals()
@@ -56,7 +56,7 @@ export function FilterItem({ context }: { context: ModelingViewContext }) {
 }
 export function SelectionItem({ context }: { context: ModelingViewContext }) {
   useSignals()
-  const host = viewSceneToolsHost(context)
+  const host = useSceneToolsHost(context)
   const scene = context.session.resource.value
   const active = context.selection
   const count = active.items.value.length
@@ -70,7 +70,7 @@ export function SelectionItem({ context }: { context: ModelingViewContext }) {
         ? `${count} selected`
         : null
   return (
-    <div className="flex" aria-label="Scene selection">
+    <div className="flex" data-scene-selection aria-label="Scene selection">
       <SelectionStatusBarItem
         label={label ?? 'No selection'}
         popoverSections={[
@@ -94,7 +94,7 @@ export function SelectionItem({ context }: { context: ModelingViewContext }) {
 }
 export function UnitsItem({ context }: { context: ModelingViewContext }) {
   useSignals()
-  const host = viewSceneToolsHost(context)
+  const host = useSceneToolsHost(context)
   return (
     <UnitsMenuView
       currentUnit={host.unit}
@@ -115,7 +115,13 @@ export function UnitsItem({ context }: { context: ModelingViewContext }) {
   )
 }
 
-export function ExecutionItem({ context }: { context: ModelingViewContext }) {
+export function ExecutionItem({
+  context,
+  projectBar,
+}: {
+  context: ModelingViewContext
+  projectBar?: boolean
+}) {
   useSignals()
   const state = context.session.state.value
   const scene = context.session.resource.value
@@ -125,6 +131,13 @@ export function ExecutionItem({ context }: { context: ModelingViewContext }) {
       : (context.behaviorError.value ??
         scene?.selection.error.value ??
         context.viewExecution.state.value.error)
+  if (
+    projectBar &&
+    error &&
+    error === context.viewExecution.state.value.error &&
+    context.viewExecution.state.value.failedSources
+  )
+    return null
   if (error)
     return (
       <span
@@ -144,5 +157,32 @@ export function ExecutionItem({ context }: { context: ModelingViewContext }) {
         Object.keys(scene.commands.pendingCommands).length,
     }
   )
-  return item && <StatusBarTextItem {...item} tooltipPosition="top-right" />
+  if (!item) return null
+  const elapsed = scene?.runtime.executionElapsedMs.value
+  if (
+    projectBar &&
+    scene &&
+    !scene.runtime.executing.value &&
+    elapsed != null
+  ) {
+    return (
+      <StatusBarTextItem
+        {...item}
+        label={
+          elapsed < 1000
+            ? Math.round(elapsed) + ' ms'
+            : (elapsed / 1000).toFixed(1) + ' s'
+        }
+        hideLabel={false}
+        className="border-l b-4 tabular-nums [&_svg]:text-succeed-60 dark:[&_svg]:text-succeed-40"
+        tooltipPosition="bottom-left"
+      />
+    )
+  }
+  return (
+    <StatusBarTextItem
+      {...item}
+      tooltipPosition={projectBar ? 'bottom-left' : 'top-right'}
+    />
+  )
 }

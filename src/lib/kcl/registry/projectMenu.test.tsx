@@ -1,8 +1,9 @@
+import { deferOperation, runCommand } from '@src/lib/commands/operation'
 import { EditorView } from '@codemirror/view'
 import CommandArgOptionInput from '@src/components/CommandBar/CommandArgOptionInput'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import { signal } from '@preact/signals-core'
+import { computed, signal } from '@preact/signals-core'
 import type { Command } from '@src/lib/commandTypes'
 import type {
   EditorAreaGroup,
@@ -66,9 +67,15 @@ async function setup() {
   const owners = new Map<EditorAreaGroup, AbortSignal>()
   const editors: Pick<
     EditorsService,
-    'areaGroups' | 'areaGroupsForProject' | 'areaState'
+    | 'areaGroups'
+    | 'currentProjectAreaGroups'
+    | 'areaGroupsForProject'
+    | 'areaState'
   > = {
     areaGroups: views,
+    currentProjectAreaGroups: computed(() =>
+      views.value.filter((view) => owners.get(view) === session.signal)
+    ),
     areaState: () =>
       signal<EditorAreaState>({
         available: [],
@@ -81,7 +88,7 @@ async function setup() {
         },
         binding: { type: 'unbound' as const },
       }),
-    areaGroupsForProject: (opening = session): readonly EditorAreaGroup[] =>
+    areaGroupsForProject: (opening) =>
       views.value.filter((view) => owners.get(view) === opening.signal),
   }
   const captureActions = vi.fn()
@@ -127,7 +134,7 @@ async function setup() {
         scopes: ['mode-modeling'],
         needsReview: false,
         args: { format: { inputType: 'string', required: true } },
-        onSubmit: action === 'Export' ? exportModel : makePart,
+        operation: deferOperation(action === 'Export' ? exportModel : makePart),
       })
     )
     owners.set(instance, lifetime)
@@ -271,7 +278,9 @@ it('exports the chosen view without changing which same-file view has command fo
   fireEvent.click(option)
   await vi.waitFor(() => expect(second.prepare).toHaveBeenCalledWith('Export'))
   expect(contextual.active.peek()).toBe(prior)
-  commands.getSnapshot().context.selectedCommand?.onSubmit({ format: 'step' })
+  await runCommand(commands.getSnapshot().context.selectedCommand!, {
+    format: 'step',
+  })
   expect(second.exportModel).toHaveBeenCalledWith({ format: 'step' })
   expect(first.exportModel).not.toHaveBeenCalled()
 })
@@ -295,7 +304,9 @@ it.each(['Export', 'Make'] as const)(
     expect(
       commands.getSnapshot().context.selectedCommand?.args
     ).not.toHaveProperty('view')
-    commands.getSnapshot().context.selectedCommand?.onSubmit({ format: 'step' })
+    await runCommand(commands.getSnapshot().context.selectedCommand!, {
+      format: 'step',
+    })
     expect(second.prepare).toHaveBeenCalledWith(action)
     expect(first.prepare).not.toHaveBeenCalled()
   }
@@ -330,7 +341,9 @@ it.each(['shortcut', 'palette', 'project menu'] as const)(
       commands.send({ type: 'Select command', data: { command } })
     }
     second.focus()
-    commands.getSnapshot().context.selectedCommand?.onSubmit({ format: 'step' })
+    await runCommand(commands.getSnapshot().context.selectedCommand!, {
+      format: 'step',
+    })
     expect(first.exportModel).toHaveBeenCalledWith({ format: 'step' })
     expect(second.exportModel).not.toHaveBeenCalled()
   }
@@ -365,7 +378,7 @@ it('offers one Export and Make for the focused view and leaves the legacy route 
     groupId: 'modeling',
     scopes: [MODE_MODELING_COMMAND_SCOPE],
     needsReview: false,
-    onSubmit: vi.fn(),
+    operation: deferOperation(vi.fn()),
   }))
   function modelCommands() {
     return commands
@@ -398,7 +411,9 @@ it('offers one Export and Make for the focused view and leaves the legacy route 
     type: 'Find and select command',
     data: { groupId: 'modeling', name: 'Make' },
   })
-  commands.getSnapshot().context.selectedCommand?.onSubmit({ format: 'step' })
+  await runCommand(commands.getSnapshot().context.selectedCommand!, {
+    format: 'step',
+  })
   expect(second.makePart).toHaveBeenCalledWith({ format: 'step' })
   expect(first.makePart).not.toHaveBeenCalled()
 
@@ -449,9 +464,9 @@ it('labels same-file views separately and preserves the chosen Make target', asy
   ])
   commands.send({ type: 'Submit argument', data: { view: 1 } })
   await vi.waitFor(() => expect(second.prepare).toHaveBeenCalledWith('Make'))
-  commands
-    .getSnapshot()
-    .context.selectedCommand?.onSubmit({ machine: 'printer' })
+  await runCommand(commands.getSnapshot().context.selectedCommand!, {
+    machine: 'printer',
+  })
   expect(second.makePart).toHaveBeenCalledWith({ machine: 'printer' })
   expect(first.makePart).not.toHaveBeenCalled()
 })

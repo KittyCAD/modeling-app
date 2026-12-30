@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { COMMAND_PALETTE_USAGE_STORAGE_KEY } from '@src/lib/commandPaletteUsage'
 import type { Command } from '@src/lib/commandTypes'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
@@ -30,7 +31,7 @@ function command(id: string, displayName: string): Command {
     displayName,
     scopes: GLOBAL_COMMAND_SCOPES,
     needsReview: false,
-    onSubmit: () => {},
+    operation: deferOperation(() => {}),
   }
 }
 
