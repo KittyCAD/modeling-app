@@ -1,3 +1,4 @@
+import { partialFixture } from '@src/test-setup/partialFixture'
 import { runCommand, deferOperation } from '@src/lib/commands/operation'
 import {
   projectSessionService,
@@ -61,8 +62,8 @@ function commandIds(
 describe('commands extension', () => {
   it('resolves history from the current project opening at invocation', async () => {
     const registry = new Registry()
-    const first = {} as OpenProjectSession
-    const second = {} as OpenProjectSession
+    const first = partialFixture<OpenProjectSession>({})
+    const second = partialFixture<OpenProjectSession>({})
     const currentSession = signal<OpenProjectSession | undefined>(undefined)
     const histories = [first, second].map(() =>
       createProjectHistory(new AbortController().signal)
@@ -73,9 +74,12 @@ describe('commands extension', () => {
       return target
     })
     await registry.configure([
-      provide(projectSessionService, {
-        currentSession,
-      } as ProjectSessionService),
+      provide(
+        projectSessionService,
+        partialFixture<ProjectSessionService>({
+          currentSession,
+        })
+      ),
       provide(projectHistoryService, {
         forSession: (opening) => histories[opening === first ? 0 : 1],
       }),
@@ -420,14 +424,14 @@ describe('commands extension', () => {
         sentEvents.push(event)
       },
     })
-    const editor = {
+    const editor = partialFixture<ToolbarTarget>({
       controller: {
         sketching: signal(true),
         activeTool: signal(activeTool),
         sketch,
         exitSketch,
       },
-    } as unknown as ToolbarTarget
+    })
     return { editor, sentEvents, exitSketch }
   }
 
@@ -544,9 +548,9 @@ describe('commands extension', () => {
   it('refocuses the editor after formatting from the command palette', async () => {
     const format = vi.fn().mockResolvedValue(undefined)
     const focus = vi.fn()
-    const kclManager = {
+    const kclManager = partialFixture<AppCommandTarget>({
       source: { format, editorView: { focus } },
-    } as unknown as AppCommandTarget
+    })
     const command = createAppCommands(() => kclManager).find(
       (candidate) => candidate.id === APP_COMMAND_IDS.editor.format
     )
@@ -563,9 +567,9 @@ describe('commands extension', () => {
       finish = resolve
     })
     const focus = vi.fn()
-    const first = {
+    const first = partialFixture<AppCommandTarget>({
       source: { format: () => formatted, editorView: { focus } },
-    } as unknown as AppCommandTarget
+    })
     let current: AppCommandTarget | undefined = first
     const command = createAppCommands(() => current).find(
       (command) => command.id === APP_COMMAND_IDS.editor.format
@@ -583,11 +587,11 @@ describe('commands extension', () => {
       finish = resolve
     })
     const enterSketch = vi.fn()
-    const editor = {
+    const editor = partialFixture<ToolbarTarget>({
       path: '/project/first.kcl',
       controller: { enterSketch },
       wasmInstancePromise: wasm,
-    } as unknown as ToolbarTarget
+    })
     const command = createToolbarCommands(() => editor).find(
       (command) => command.id === TOOLBAR_COMMAND_IDS.modeling.sketch
     )

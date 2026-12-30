@@ -1,3 +1,4 @@
+import { partialFixture } from '@src/test-setup/partialFixture'
 import { signal } from '@preact/signals-core'
 import { runCommand } from '@src/lib/commands/operation'
 import {
@@ -60,10 +61,15 @@ async function panelFixture() {
     second.dispose()
   })
   await registry.configure([
-    provide(editorsService, {
-      currentProjectAreaGroups: signal([left, right]),
-      areaState: () => signal({ selected: { id: 'kcl.modeling' } }),
-    } as unknown as EditorsService),
+    provide(
+      editorsService,
+      partialFixture<EditorsService>({
+        currentProjectAreaGroups: signal([left, right]),
+        areaState: vi
+          .fn()
+          .mockReturnValue(signal({ selected: { id: 'kcl.modeling' } })),
+      })
+    ),
     provide(modelingViewContextsService, views),
     engineSceneExtension,
   ])
@@ -124,8 +130,8 @@ function createEngineSceneViewExtensionContext(
 ): EngineSceneExtensionContext {
   return {
     sketching: inSketchSolveMode,
-    fields: {} as EngineSceneExtensionContext['fields'],
-    toolbar: {} as EngineSceneExtensionContext['toolbar'],
+    fields: partialFixture<EngineSceneExtensionContext['fields']>({}),
+    toolbar: partialFixture<EngineSceneExtensionContext['toolbar']>({}),
     selectionRanges: { graphSelections: [], otherSelections: [] },
     showNonVisualConstraints: false,
     modelingSend: vi.fn(),

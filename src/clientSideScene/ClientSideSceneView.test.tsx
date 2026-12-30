@@ -1,3 +1,4 @@
+import { partialFixture } from '@src/test-setup/partialFixture'
 import type { ComponentProps } from 'react'
 import { ClientSideSceneView } from '@src/clientSideScene/ClientSideSceneView'
 import { act, cleanup, render, screen } from '@testing-library/react'
@@ -56,18 +57,16 @@ vi.mock('@src/lang/wasm', () => ({}))
 function renderScene(sketchSolveDimming = 0.3) {
   render(
     <ClientSideSceneView
-      host={
-        {
-          inSketchSolveMode: mocks.mode === 'sketchSolveMode',
-          otherSelections: [],
+      host={partialFixture<ComponentProps<typeof ClientSideSceneView>['host']>({
+        inSketchSolveMode: mocks.mode === 'sketchSolveMode',
+        otherSelections: [],
 
-          tool: null,
-          settings: {},
-          toolbarConfig: [],
-          sceneInfra: mocks.sceneInfra,
-          sceneEntitiesManager: mocks.sceneEntitiesManager,
-        } as unknown as ComponentProps<typeof ClientSideSceneView>['host']
-      }
+        tool: null,
+        settings: {},
+        toolbarConfig: {},
+        sceneInfra: mocks.sceneInfra,
+        sceneEntitiesManager: mocks.sceneEntitiesManager,
+      })}
       cameraControls="Zoo"
       enableTouchControls={false}
       sketchSolveDimming={sketchSolveDimming}

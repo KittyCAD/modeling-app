@@ -1,3 +1,5 @@
+import { EditorState } from '@codemirror/state'
+import { partialFixture } from '@src/test-setup/partialFixture'
 import type { ZookeeperHistoryEditor } from '@src/lib/zookeeper/editorCapabilities'
 import { ZookeeperEditPatchHistory } from '@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory'
 import type {
@@ -65,7 +67,7 @@ function createKclManager() {
   const state = {
     addGlobalHistoryEvent: vi.fn(),
     addGlobalHistoryEventWithCodeChange: vi.fn(),
-    captureEditorHistoryState: vi.fn(() => undefined),
+    captureEditorHistoryState: vi.fn(() => EditorState.create()),
     code: 'editor contents',
     path: `${projectPath}/other.kcl`,
     restoreEditorHistoryState: vi.fn(),
@@ -79,7 +81,7 @@ function createKclManager() {
   }
 
   return {
-    manager: state as unknown as ZookeeperHistoryEditor,
+    manager: partialFixture<ZookeeperHistoryEditor>(state),
     state,
   }
 }

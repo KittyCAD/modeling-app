@@ -1,3 +1,4 @@
+import { partialFixture } from '@src/test-setup/partialFixture'
 import { signal } from '@preact/signals-core'
 import { act, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -49,19 +50,20 @@ function mountHover(artifactGraph: ArtifactGraph = new Map()) {
     source: { setHighlightRange, highlightRange: [[0, 0]] },
     artifactGraph,
   }
-  const unmount = bindEngineConnectionSubscriptions({
-    send: vi.fn(),
-    pickingPlane: signal(false),
-    sketching: signal(false),
-    visibility: signal({ xy: true, xz: true, yz: true }),
-    context: {
-      engineCommandManager: manager,
-      selectionEditor: kclManager,
-      rustContext: { planesCreated: { add: vi.fn(() => unsubscribe) } },
-      wasmInstance: {},
-      store: {},
-    },
-  } as unknown as Parameters<typeof bindEngineConnectionSubscriptions>[0])
+  const unmount = bindEngineConnectionSubscriptions(
+    partialFixture<Parameters<typeof bindEngineConnectionSubscriptions>[0]>({
+      send: vi.fn(),
+      pickingPlane: signal(false),
+      sketching: signal(false),
+      visibility: signal({ xy: true, xz: true, yz: true }),
+      context: {
+        engineCommandManager: manager,
+        selectionEditor: kclManager,
+        rustContext: { planesCreated: { add: vi.fn(() => unsubscribe) } },
+        wasmInstance: {},
+      },
+    })
+  )
 
   return {
     unmount,
@@ -399,19 +401,20 @@ test('stores a post-selected primitive before starting a sketch', async () => {
   }
   const send = vi.fn()
 
-  const unmount = bindEngineConnectionSubscriptions({
-    send,
-    pickingPlane: signal(true),
-    sketching: signal(false),
-    visibility: signal({ xy: true, xz: true, yz: true }),
-    context: {
-      engineCommandManager,
-      selectionEditor: kclManager,
-      rustContext,
-      wasmInstance: {},
-      store: {},
-    },
-  } as unknown as Parameters<typeof bindEngineConnectionSubscriptions>[0])
+  const unmount = bindEngineConnectionSubscriptions(
+    partialFixture<Parameters<typeof bindEngineConnectionSubscriptions>[0]>({
+      send,
+      pickingPlane: signal(true),
+      sketching: signal(false),
+      visibility: signal({ xy: true, xz: true, yz: true }),
+      context: {
+        engineCommandManager,
+        selectionEditor: kclManager,
+        rustContext,
+        wasmInstance: {},
+      },
+    })
+  )
   getEventForQueryEntityTypeWithPoint.mockResolvedValue(selectionEvent)
   normalizeEntityReference.mockReturnValue(engineEvent.data.reference)
   selectSketchPlane.mockResolvedValue(undefined)
@@ -439,25 +442,26 @@ test('does not overwrite sketch solve segment selection from an engine click', (
   const callbacks = new Map<string, (event: unknown) => void>()
   const unsubscribe = vi.fn()
   const send = vi.fn()
-  const unmount = bindEngineConnectionSubscriptions({
-    send,
-    pickingPlane: signal(false),
-    sketching: signal(true),
-    visibility: signal({ xy: true, xz: true, yz: true }),
-    context: {
-      engineCommandManager: {
-        subscribeTo: vi.fn(({ event, callback }) => {
-          callbacks.set(event, callback)
-          return unsubscribe
-        }),
-        subscribeToUnreliable: vi.fn(() => unsubscribe),
+  const unmount = bindEngineConnectionSubscriptions(
+    partialFixture<Parameters<typeof bindEngineConnectionSubscriptions>[0]>({
+      send,
+      pickingPlane: signal(false),
+      sketching: signal(true),
+      visibility: signal({ xy: true, xz: true, yz: true }),
+      context: {
+        engineCommandManager: {
+          subscribeTo: vi.fn(({ event, callback }) => {
+            callbacks.set(event, callback)
+            return unsubscribe
+          }),
+          subscribeToUnreliable: vi.fn(() => unsubscribe),
+        },
+        selectionEditor: {},
+        rustContext: { planesCreated: { add: vi.fn(() => unsubscribe) } },
+        wasmInstance: {},
       },
-      selectionEditor: {},
-      rustContext: { planesCreated: { add: vi.fn(() => unsubscribe) } },
-      wasmInstance: {},
-      store: {},
-    },
-  } as unknown as Parameters<typeof bindEngineConnectionSubscriptions>[0])
+    })
+  )
 
   act(() => {
     callbacks.get('query_entity_type_with_point')?.({

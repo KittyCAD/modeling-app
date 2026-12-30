@@ -7,27 +7,28 @@ import { useRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => {
-  const objects = Array.from({ length: 22 })
-  const firstConstraint = {
-    id: 20,
-    kind: {
-      type: 'Constraint',
-      constraint: { type: 'Parallel', lines: [1, 2] },
-    },
+  const objects: ApiObject[] = []
+  function parallel(
+    id: number,
+    lines: [number, number]
+  ): ApiObject & { kind: Extract<ApiObject['kind'], { type: 'Constraint' }> } {
+    return {
+      id,
+      label: '',
+      comments: '',
+      artifact_id: String(id),
+      source: { type: 'Simple', range: [0, 0, 0], node_path: null },
+      kind: { type: 'Constraint', constraint: { type: 'Parallel', lines } },
+    }
   }
-  const secondConstraint = {
-    id: 21,
-    kind: {
-      type: 'Constraint',
-      constraint: { type: 'Parallel', lines: [3, 4] },
-    },
-  }
+  const firstConstraint = parallel(20, [1, 2])
+  const secondConstraint = parallel(21, [3, 4])
   objects[20] = firstConstraint
   objects[21] = secondConstraint
 
   const hover: { id: number | null } = { id: 20 }
   return {
-    objects: objects as ApiObject[],
+    objects,
     hover,
     firstConstraint,
     secondConstraint,

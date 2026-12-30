@@ -1,3 +1,4 @@
+import { partialFixture } from '@src/test-setup/partialFixture'
 import { signal } from '@preact/signals-core'
 import { createEditorDocument } from '@src/lib/editors/document'
 import type { Editor } from '@src/lib/editors/registry/contract'
@@ -60,7 +61,7 @@ function setupProcessor(
     }),
     hasUnsavedLocalChanges: vi.fn(() => false),
     clearModelSelection: vi.fn(),
-    refreshAfterEdit: vi.fn(() => 'scheduled'),
+    refreshAfterEdit: vi.fn(() => 'scheduled' as const),
     holds: 0,
     deferFileReload() {
       this.holds++
@@ -94,7 +95,7 @@ function setupProcessor(
     isBackground: () => state.background,
     isSessionCurrent: () => state.sessionCurrent,
     kclManager: withModel
-      ? (editor as unknown as ZookeeperFileEditEditor)
+      ? partialFixture<ZookeeperFileEditEditor>(editor)
       : undefined,
     history: withModel
       ? (history as unknown as ZookeeperEditPatchHistory)

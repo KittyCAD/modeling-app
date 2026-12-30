@@ -1,3 +1,4 @@
+import { partialFixture } from '@src/test-setup/partialFixture'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { Node } from '@rust/kcl-lib/bindings/Node'
@@ -33,7 +34,7 @@ describe('createModelingCodemodReviewValidation', () => {
     const wasmInstance = {
       recast_wasm: vi.fn().mockReturnValue(proposedCode),
     } as unknown as ModuleType
-    const kclManager = {
+    const kclManager = partialFixture<CodemodInteraction>({
       get ast() {
         return currentAst
       },
@@ -41,7 +42,7 @@ describe('createModelingCodemodReviewValidation', () => {
         return currentCode
       },
       fileSettings: {},
-    } as CodemodInteraction
+    })
     const executionError = new Error('Mock execution failed')
     vi.mocked(mockExecAstAndReportErrors).mockResolvedValueOnce(executionError)
 

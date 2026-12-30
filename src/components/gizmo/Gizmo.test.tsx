@@ -1,3 +1,4 @@
+import { partialFixture } from '@src/test-setup/partialFixture'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import { cleanup, render, screen } from '@testing-library/react'
 import { PerspectiveCamera, Scene } from 'three'
@@ -74,7 +75,7 @@ it.each(['cube', 'axis'] as const)(
     const mounted = render(
       <Gizmo
         gizmoType={style}
-        sceneInfra={editor.sceneInfra as unknown as SceneInfra}
+        sceneInfra={partialFixture<SceneInfra>(editor.sceneInfra)}
         menuItems={[]}
       />
     )
@@ -91,7 +92,7 @@ it.each(['cube', 'axis'] as const)(
     mounted.rerender(
       <Gizmo
         gizmoType={style}
-        sceneInfra={editor.sceneInfra as unknown as SceneInfra}
+        sceneInfra={partialFixture<SceneInfra>(editor.sceneInfra)}
         menuItems={[]}
       />
     )
@@ -105,7 +106,7 @@ it.each(['cube', 'axis'] as const)(
     mounted.rerender(
       <Gizmo
         gizmoType={style}
-        sceneInfra={editor.sceneInfra as unknown as SceneInfra}
+        sceneInfra={partialFixture<SceneInfra>(editor.sceneInfra)}
         menuItems={[]}
       />
     )

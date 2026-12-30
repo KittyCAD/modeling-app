@@ -1,3 +1,5 @@
+import { signal } from '@preact/signals-core'
+import { partialFixture } from '@src/test-setup/partialFixture'
 import type { KclExpressionInputContext } from '@src/components/CommandBar/CommandKclInput'
 import type { CommandKclArgument } from '@src/components/CommandBar/CommandKclInput'
 import type { CommandKclChange } from '@src/components/CommandBar/CommandKclInput'
@@ -66,7 +68,14 @@ import { app } from '@src/lib/boot'
 import { getInVariableCase } from '@src/lib/utils'
 
 const dependencies = {
-  kclManager: mocks.kclManager as unknown as KclExpressionInputContext,
+  kclManager: partialFixture<KclExpressionInputContext>({
+    ...mocks.kclManager,
+    astSignal: signal(
+      partialFixture<KclExpressionInputContext['ast']>(mocks.kclManager.ast)
+    ),
+    codeSignal: signal(''),
+    variablesSignal: signal({}),
+  }),
   settings: app.settings,
   wasmPromise: app.wasmPromise,
 }

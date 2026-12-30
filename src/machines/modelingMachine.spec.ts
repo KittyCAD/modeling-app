@@ -1,3 +1,5 @@
+import { Group } from 'three'
+import { partialFixture } from '@src/test-setup/partialFixture'
 import { createTestModelingContext } from '@src/lib/kcl/machine/testContext'
 import type { ModelingServices } from '@src/lib/kcl/modeling/sessionController'
 import { createModelingSession } from '@src/lib/kcl/modeling/sessionController'
@@ -1022,7 +1024,9 @@ sketch001 = sketch(on = YZ) {
           },
         }
         const actor = createModelingSession(
-          createSketchPlaneSelectionContext() as any,
+          partialFixture<Parameters<typeof createModelingSession>[0]>(
+            createSketchPlaneSelectionContext()
+          ),
           logic
         ).start()
         function enter() {
@@ -1059,7 +1063,9 @@ sketch001 = sketch(on = YZ) {
       it('shows default planes again when canceling sketch plane selection on a blank scene', async () => {
         const context = createSketchPlaneSelectionContext()
 
-        const actor = createModelingSession(context as any).start()
+        const actor = createModelingSession(
+          partialFixture<Parameters<typeof createModelingSession>[0]>(context)
+        ).start()
 
         actor.enterSketch({ forceNewSketch: true })
 
@@ -1084,7 +1090,9 @@ sketch001 = sketch(on = YZ) {
           }),
         }
 
-        const actor = createModelingSession(context as any).start()
+        const actor = createModelingSession(
+          partialFixture<Parameters<typeof createModelingSession>[0]>(context)
+        ).start()
 
         actor.enterSketch({ forceNewSketch: true })
 
@@ -1231,8 +1239,7 @@ sketch001 = sketch(on = YZ) {
             planeId: 'test-plane-id',
             zAxis: [0, 0, 1],
             yAxis: [0, 1, 0],
-            origin: [0, 0, 0],
-          } as any,
+          },
           sketchSolveId: 1,
           initialSceneGraphDelta: dummyInitSketchGraphDelta,
         }),
@@ -1258,7 +1265,7 @@ sketch001 = sketch(on = YZ) {
 describe('positionLocalSketchSolveCamera', () => {
   it('orients the sketch before aiming the camera at it', async () => {
     const order: string[] = []
-    const sketchSolveGroup = {}
+    const sketchSolveGroup = new Group()
     const plane: DefaultPlane = {
       type: 'defaultPlane',
       plane: 'XZ',
@@ -1271,6 +1278,7 @@ describe('positionLocalSketchSolveCamera', () => {
     })
     const transitionToSketch = vi.fn(async () => {
       order.push('aim camera')
+      return undefined
     })
     const signal = new AbortController().signal
 
@@ -1281,7 +1289,7 @@ describe('positionLocalSketchSolveCamera', () => {
           initSketchSolveEntityOrientation,
         },
         sceneInfra: { camControls: { transitionToSketch } },
-      } as unknown as Parameters<typeof positionLocalSketchSolveCamera>[0],
+      },
       plane,
       signal
     )

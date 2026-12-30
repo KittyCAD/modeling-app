@@ -468,9 +468,9 @@ export function createTestInteraction(deps: InteractionInputs, initial = '') {
       namedViews: next.namedViews ?? state.peek().namedViews,
     }
   }
-  const model = Object.assign(results, deps, {
+  const interaction: { controller?: ModelingController } = {}
+  const model = Object.assign(results, deps, interaction, {
     setSketchSolveDiagnostics,
-    controller: undefined as ModelingController | undefined,
     astSignal: ast,
     sceneInfra,
     sceneEntitiesManager: entities,

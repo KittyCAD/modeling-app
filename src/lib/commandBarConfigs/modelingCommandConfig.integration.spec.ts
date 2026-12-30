@@ -1,3 +1,4 @@
+import { partialFixture } from '@src/test-setup/partialFixture'
 import { deferOperation } from '@src/lib/commands/operation'
 import type { ModelingDialogContext } from '@src/lib/kcl/modeling/dialogContext'
 import { geometryTools } from '@src/lib/kcl/registry/geometryTools'
@@ -346,13 +347,13 @@ it('distinguishes named GD&T datum lists from typed shorthand', async () => {
 
 describe('GDT tolerance defaults', () => {
   it('uses the current file unit for the tolerance input default', () => {
-    const modelingContext = {
+    const modelingContext = partialFixture<ModelingDialogContext>({
       results: {
         fileSettings: {
           defaultLengthUnit: 'in',
         },
       },
-    } as unknown as ModelingDialogContext
+    })
 
     expect(getDefaultGdtTolerance({}, modelingContext)).toBe('0.1in')
     expect(getDefaultGdtTolerance({})).toBe('0.1mm')

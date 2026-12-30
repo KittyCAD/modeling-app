@@ -1,3 +1,5 @@
+import type { Diagnostic } from '@codemirror/lint'
+import { partialFixture } from '@src/test-setup/partialFixture'
 import type { CameraControls } from '@src/clientSideScene/CameraControls'
 import type { LocalViewRenderer } from '@src/clientSideScene/localRenderer/host'
 import type { KITTYCAD_GLTF } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
@@ -198,11 +200,27 @@ function fixture(
     hasErrors() {
       return this.diagnosticsSignal.peek().some((d) => d.severity === 'error')
     },
-    diagnosticsSignal: signal<{ severity: string }[]>([]),
-    artifactGraph: new Map<
-      string,
-      Artifact | { type: 'sweep'; surfaceIds: string[] }
-    >([['triangle', { type: 'sweep', surfaceIds: ['face', 'missing'] }]]),
+    diagnosticsSignal: signal<Diagnostic[]>([]),
+    artifactGraph: new Map<string, Artifact>([
+      [
+        'triangle',
+        {
+          id: 'triangle',
+          type: 'sweep',
+          surfaceIds: ['face', 'missing'],
+          method: 'new',
+          consumed: false,
+          trajectoryId: null,
+          subType: 'extrusion',
+          edgeIds: [],
+          codeRef: {
+            range: [0, 0, 0],
+            pathToNode: [],
+            nodePath: { steps: [] },
+          },
+        },
+      ],
+    ]),
     engineSceneGenerationSignal: signal(0),
     execState: { engineSceneGeneration: null as number | null },
     isExecutingSignal: signal(false),
@@ -250,7 +268,7 @@ function fixture(
   const container = document.createElement('div')
   const host = {
     ...legacyLocalRendererHost(
-      manager as unknown as Parameters<typeof legacyLocalRendererHost>[0]
+      partialFixture<Parameters<typeof legacyLocalRendererHost>[0]>(manager)
     ),
     claimInitialCameraFrame,
     executionRevision,
@@ -1712,9 +1730,9 @@ describe('local GLB loading', () => {
   it('cancels a queued preview at the engine boundary while ZDS is still executing', async () => {
     vi.useFakeTimers()
     const f = fixture()
-    const manager = f.manager as unknown as Parameters<
-      typeof legacyLocalRendererHost
-    >[0]
+    const manager = partialFixture<
+      Parameters<typeof legacyLocalRendererHost>[0]
+    >(f.manager)
     try {
       f.manager.isExecutingSignal.value = true
       f.state.nextExecutionPreviewAt = performance.now() + 100
@@ -1841,7 +1859,7 @@ describe('local GLB loading', () => {
     const worker = stubPreviewWorker()
     const f = fixture()
     expect(
-      (f.manager as unknown as Parameters<typeof legacyLocalRendererHost>[0])
+      partialFixture<Parameters<typeof legacyLocalRendererHost>[0]>(f.manager)
         .engineCommandManager.executionBatchPreview
     ).toBe(f.state.captureExecutionPreview)
     f.manager.isExecutingSignal.value = true
@@ -2232,7 +2250,9 @@ describe('local GLB loading', () => {
     f.manager.executionEvents.dispatchEvent(new CustomEvent('file-changed'))
     expect(f.state.executionPreviewModel).toBeNull()
     expect(f.state.nativePreviewNotice).toBeNull()
-    f.manager.diagnosticsSignal.value = [{ severity: 'error' }]
+    f.manager.diagnosticsSignal.value = [
+      { severity: 'error', from: 0, to: 0, message: 'Execution failed' },
+    ]
     expect(f.gpu.planeRenderer.planes.has('offset')).toBe(false)
     expect(f.gpu.planeRenderer.planes.has('plane-xy')).toBe(true)
     expect(f.state.nativePreviewNotice?.textContent).toBe(
@@ -2248,7 +2268,9 @@ describe('local GLB loading', () => {
     const refresh = (
       f.renderer as unknown as { refreshModel(): Promise<void> }
     ).refreshModel()
-    f.manager.diagnosticsSignal.value = [{ severity: 'error' }]
+    f.manager.diagnosticsSignal.value = [
+      { severity: 'error', from: 0, to: 0, message: 'Execution failed' },
+    ]
     exported.resolve([triangleGlb()])
     await refresh
     expect(f.state.currentModel).toBeNull()
@@ -2265,7 +2287,9 @@ describe('local GLB loading', () => {
     f.done()
     await f.renderer.modelLoadSettled
     const previous = f.state.currentModel
-    f.manager.diagnosticsSignal.value = [{ severity: 'error' }]
+    f.manager.diagnosticsSignal.value = [
+      { severity: 'error', from: 0, to: 0, message: 'Execution failed' },
+    ]
     expect(f.state.currentModel).toBe(previous)
     expect(f.state.nativePreviewNotice?.textContent).toBe(
       'Model couldn’t be updated'
@@ -2288,7 +2312,9 @@ describe('local GLB loading', () => {
     highlights.setTargets.mockClear()
     highlights.clearModel.mockClear()
 
-    f.manager.diagnosticsSignal.value = [{ severity: 'error' }]
+    f.manager.diagnosticsSignal.value = [
+      { severity: 'error', from: 0, to: 0, message: 'Execution failed' },
+    ]
     expect(picker.clearModel).toHaveBeenCalled()
     expect(highlights.clearModel).toHaveBeenCalled()
     f.manager.isExecutingSignal.value = true

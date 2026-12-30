@@ -1,3 +1,4 @@
+import { partialFixture } from '@src/test-setup/partialFixture'
 import { EditorState } from '@codemirror/state'
 import { signal } from '@preact/signals-core'
 import {
@@ -1366,8 +1367,8 @@ it('keeps the latest drawer preview until that project is rendered', async () =>
       createElement(Overlay, {
         key: 'overlay',
         sketching: false,
-        fields: {} as EngineSceneViewExtensionProps['fields'],
-        toolbar: {} as EngineSceneViewExtensionProps['toolbar'],
+        fields: partialFixture<EngineSceneViewExtensionProps['fields']>({}),
+        toolbar: partialFixture<EngineSceneViewExtensionProps['toolbar']>({}),
         selectionRanges: { graphSelections: [], otherSelections: [] },
         showNonVisualConstraints: false,
         modelingSend: vi.fn(),

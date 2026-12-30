@@ -1,3 +1,4 @@
+import { partialFixture } from '@src/test-setup/partialFixture'
 import { createModelingEditor } from '@src/lib/kcl/modeling/document'
 import { provide, Registry } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
@@ -122,6 +123,14 @@ async function exerciseEdit(
   const editor = Object.assign(createModelingEditor(kclManager, kclManager), {
     wasmInstancePromise: kclManager.wasmInstancePromise,
     hasUnsavedLocalChanges: () => false,
+    flushWriteToFile: vi.fn(async () => true),
+    synchronizeCurrentEditorAfterDirectGlobalReplay: vi.fn(),
+    stopExecutionForProjectSwitch: vi.fn(),
+    dispatchEvent: vi.fn(),
+    adoptStorageSnapshot: vi.fn(),
+    execution: partialFixture<
+      NonNullable<ZDSProject['executingEditor']['value']>['execution']
+    >({}),
     writingPromise: signal(null),
     getPendingFileCode: () => undefined,
   })
@@ -169,7 +178,7 @@ async function exerciseEdit(
     executingFileEntry: signal(mainFile),
   }
   const activeProject = signal<ZDSProject | undefined>(
-    openProject as unknown as ZDSProject
+    partialFixture<ZDSProject>(openProject)
   )
   const typed = 'cubeCount = 7\n'
   const projectOperations = createProjectOperations({

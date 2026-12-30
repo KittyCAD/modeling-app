@@ -1,3 +1,4 @@
+import { partialFixture } from '@src/test-setup/partialFixture'
 import * as Effect from 'effect/Effect'
 import { sketchCapabilities, nativeEdit } from '@src/lib/kcl/sketch/interaction'
 import { signal } from '@preact/signals-core'
@@ -15,7 +16,8 @@ import {
   createPointApiObject,
   createSceneGraphDelta,
 } from '@src/machines/sketchSolve/tools/sketchToolTestUtils'
-import { Group, OrthographicCamera } from 'three'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { Scene, Group, OrthographicCamera, Vector2, Vector3 } from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const startedSessions: Array<{ stop: () => void }> = []
@@ -69,7 +71,7 @@ function createHorizontalConstraintApiObject(
 }
 
 function addConstraintLineHitObject(
-  scene: Group,
+  scene: Scene,
   constraintId: number,
   line: [[number, number], [number, number]]
 ) {
@@ -90,7 +92,7 @@ function createSketchSolveHarness(
   objects: ApiObject[] = [],
   sketchTools?: SketchCatalog
 ) {
-  const scene = new Group()
+  const scene = new Scene()
   const sketchSolveGroup = new Group()
   sketchSolveGroup.name = SKETCH_SOLVE_GROUP
   scene.add(sketchSolveGroup)
@@ -110,7 +112,19 @@ function createSketchSolveHarness(
     setCallbacks: vi.fn(),
     setOnBeforeRender: vi.fn(),
     getClientSceneScaleFactor: vi.fn(() => 1),
-    getPlaneIntersectPoint,
+    getPlaneIntersectPoint() {
+      const hit = getPlaneIntersectPoint()
+      if (!hit) return null
+      const { x, y } = hit.twoD
+      return {
+        twoD: new Vector2(x, y),
+        intersection: {
+          distance: 0,
+          point: new Vector3(x, y, 0),
+          object: sketchSolveGroup,
+        },
+      }
+    },
     isAreaSelectActive: false,
     theme: Themes.Light,
   }
@@ -123,7 +137,7 @@ function createSketchSolveHarness(
       updateCodeEditor: vi.fn(),
     },
     fileSettings: {
-      defaultLengthUnit: 'Mm',
+      defaultLengthUnit: 'mm' as const,
     },
     sceneInfra,
     sceneEntitiesManager: {
@@ -135,15 +149,16 @@ function createSketchSolveHarness(
     setSketchSolveDiagnostics: vi.fn(),
     syncSketchSolveOutcome: vi.fn(),
 
-    wasmInstancePromise: Promise.resolve({}),
+    wasmInstancePromise: Promise.resolve(partialFixture<ModuleType>({})),
   }
 
   const actor = startSketchSession({
-    document: kclManager as unknown as SketchSolveInput['document'],
-    sceneInfra: sceneInfra as unknown as SketchSolveInput['sceneInfra'],
+    document: partialFixture<SketchSolveInput['document']>(kclManager),
+    sceneInfra: partialFixture<SketchSolveInput['sceneInfra']>(sceneInfra),
     rustContext,
-    sceneEntitiesManager:
-      kclManager.sceneEntitiesManager as unknown as SketchSolveInput['sceneEntitiesManager'],
+    sceneEntitiesManager: partialFixture<
+      SketchSolveInput['sceneEntitiesManager']
+    >(kclManager.sceneEntitiesManager),
     sketchTools,
     initialSketchSolvePlane: null,
     sketchId: 0,

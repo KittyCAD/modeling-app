@@ -1,3 +1,4 @@
+import { partialFixture } from '@src/test-setup/partialFixture'
 import { useApp } from '@src/lib/boot'
 import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { SettingRestartButton } from '@src/lib/settings/components/SettingRestartButton'
@@ -35,14 +36,16 @@ function setup({ connected = true } = {}) {
   router.connect(async (to) => {
     events.push(`navigate ${to}`)
   })
-  vi.mocked(useApp).mockReturnValue({
-    settings: { actor },
-    registry: { required: () => router },
-    engineCommandManager: {
-      connection: connected ? {} : undefined,
-      geometryOnly: connected,
-    },
-  } as unknown as ReturnType<typeof useApp>)
+  vi.mocked(useApp).mockReturnValue(
+    partialFixture<ReturnType<typeof useApp>>({
+      settings: { actor },
+      registry: { required: vi.fn().mockReturnValue(router) },
+      engineCommandManager: {
+        connection: connected ? {} : undefined,
+        geometryOnly: connected,
+      },
+    })
+  )
   const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {
     events.push('reload')
   })

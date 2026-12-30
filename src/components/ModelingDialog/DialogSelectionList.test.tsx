@@ -1,3 +1,4 @@
+import { partialFixture } from '@src/test-setup/partialFixture'
 import { Suspense } from 'react'
 import type { ReactNode } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
@@ -16,7 +17,7 @@ const mocks = vi.hoisted(() => ({
       return createEmptyAst()
     },
     engineCommandManager: { sendSceneCommand: vi.fn() },
-    wasmInstancePromise: Promise.resolve({} as ModuleType),
+    wasmInstancePromise: Promise.resolve(partialFixture<ModuleType>({})),
   },
 }))
 

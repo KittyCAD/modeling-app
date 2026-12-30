@@ -1,3 +1,4 @@
+import { partialFixture } from '@src/test-setup/partialFixture'
 import { posix } from 'node:path'
 import { type Signal, signal } from '@preact/signals-core'
 import { createNotifications } from '@src/lib/notifications/notifications'
@@ -380,7 +381,7 @@ function createHarness({
             project: () => projectSignal.value?.projectIORefSignal.value,
             activeSource: () => source,
             activeEditor: () =>
-              executingEditor.value as unknown as ModelingEditor | undefined,
+              partialFixture<ModelingEditor | undefined>(executingEditor.value),
             activeFile: () =>
               executingEditor.value && {
                 ...loaderFile,

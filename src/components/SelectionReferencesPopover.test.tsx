@@ -1,3 +1,4 @@
+import { partialFixture } from '@src/test-setup/partialFixture'
 import type { SelectionReferenceHost } from '@src/hooks/useSelectionReferences'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { Suspense } from 'react'
@@ -12,7 +13,6 @@ const mocks = vi.hoisted(() => {
     primitiveIndex: 1,
     primitiveType: 'face' as const,
   }
-  const wasmInstancePromise = Promise.resolve({})
 
   return {
     getSelectionReferences: vi.fn(),
@@ -22,11 +22,9 @@ const mocks = vi.hoisted(() => {
       otherSelections: [unresolvedFace],
     },
     unresolvedFace,
-    wasmInstancePromise,
     kclManager: {
       artifactGraph: new Map(),
       engineCommandManager: {},
-      wasmInstancePromise,
     },
   }
 })
@@ -77,6 +75,7 @@ vi.mock('@src/lib/selections', () => ({
 import { SelectionReferencesPopover } from '@src/components/SelectionReferencesPopover'
 
 describe('SelectionReferencesPopover', () => {
+  const wasmInstancePromise = Promise.resolve(partialFixture<ModuleType>({}))
   beforeEach(() => {
     mocks.getSelectionReferences.mockReset()
     mocks.getSelectionReferences.mockResolvedValue([])
@@ -88,14 +87,14 @@ describe('SelectionReferencesPopover', () => {
       render(
         <Suspense fallback={<div>Loading Wasm...</div>}>
           <SelectionReferencesPopover
-            lookup={mocks.kclManager as unknown as SelectionReferenceHost}
-            wasmPromise={mocks.wasmInstancePromise as Promise<ModuleType>}
+            lookup={partialFixture<SelectionReferenceHost>(mocks.kclManager)}
+            wasmPromise={wasmInstancePromise}
             selectionRanges={mocks.selectionRanges}
             replace={mocks.send}
           />
         </Suspense>
       )
-      await mocks.wasmInstancePromise
+      await wasmInstancePromise
     })
 
     const removeButton = await screen.findByRole('button', {
