@@ -27,11 +27,13 @@ const workspace: WorkspaceCandidate = {
       kind: 'split',
       id: 'dfm',
       direction: 'horizontal',
-      sizes: [28, 44, 28],
+      sizes: [21, 33, 21, 25],
       children: [
         area('code', 'file', 'editors.code'),
         area('modeling-scene', 'file', 'kcl.modeling'),
         area(inspectorId, 'file'),
+        // Project workspaces otherwise open Zookeeper as a fourth column.
+        area('ttc', 'project', 'ttc', true),
       ],
     },
   },

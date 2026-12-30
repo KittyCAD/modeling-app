@@ -63,6 +63,7 @@ it('gates the DfM workspace and inspector together without replacing Design', as
         { areaId: 'editors.code', collapsed: false },
         { areaId: 'kcl.modeling', collapsed: false },
         { areaId: id, collapsed: false },
+        { areaId: 'ttc', collapsed: true },
       ],
     },
   })
