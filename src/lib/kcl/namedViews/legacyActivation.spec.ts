@@ -373,6 +373,39 @@ it('applies visibility before framing the local camera and restores Default loca
   }
 })
 
+it('restores default visibility after moving the camera during a parse error and undoing', async () => {
+  const front = resolvedView('Front', { plate: true, boss: false })
+  const defaultView = { plate: false, boss: true }
+  const tab = modelingTab(
+    execStateWith({
+      namedViews: { defaultView, namedViews: [front], failures: [] },
+    })
+  )
+  const { camControls } = tab.controls.raw.sceneInfra
+  try {
+    tab.views.activate({ kind: 'declared', view: front })
+    await flush()
+    expect(tab.renderer.setViewVisibility).toHaveBeenLastCalledWith(
+      front.visibility
+    )
+
+    tab.runtime.failed.value = true
+    tab.viewRenderer.value = undefined
+    camControls.camera.position.x++
+    camControls.cameraChange.dispatch()
+
+    // Undo reuses the same model, so no new GLB applies the default visibility.
+    tab.runtime.failed.value = false
+    tab.viewRenderer.value = tab.renderer
+    await flush()
+    expect(tab.views.active.value).toBeNull()
+    expect(tab.renderer.setViewVisibility).toHaveBeenLastCalledWith(defaultView)
+    expect(resetCameraPosition).not.toHaveBeenCalled()
+  } finally {
+    tab.views.dispose()
+  }
+})
+
 it('clears the selection without changing streamed geometry when editing the active view', async () => {
   const front = resolvedView('Front', { plate: true })
   const tab = modelingTab(

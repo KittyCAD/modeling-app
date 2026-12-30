@@ -215,6 +215,18 @@ export function createModelingNamedViews({
       }
       return
     }
+    const selected = active.peek()
+    // A camera move can clear the view while execution is invalid. Undo can
+    // then reuse the GLB with the old view's visibility still applied.
+    if (
+      !selected &&
+      renderer &&
+      !pending.peek() &&
+      current.result.namedViews?.batch.namedViews.length
+    ) {
+      run(current, { kind: 'kclDefault' }, { camera: false, select: false })
+      return
+    }
     if (
       previous?.scene === current.scene &&
       previous.sources === current.sources &&
@@ -223,7 +235,6 @@ export function createModelingNamedViews({
       if (!stopCamera && active.peek() && !pending.peek()) track(current)
       return
     }
-    const selected = active.peek()
     if (!selected || selected === 'kclDefault') {
       track(current)
       return
