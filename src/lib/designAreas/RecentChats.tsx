@@ -251,6 +251,18 @@ export function RecentChats() {
     return () => clearInterval(timer)
   }, [])
   const chats = inbox.rows.value
+  const [progress, setProgress] = useState<{ rows: number; pages: number }>()
+  const emptyPages = progress?.rows === chats.length ? progress.pages : 0
+  async function loadOlderChats() {
+    if (!history || history.loading.peek()) return
+    const error = await history.loadMore()
+    if (error) reportRejection(error)
+    setProgress(
+      !error && inbox.rows.peek().length === chats.length
+        ? { rows: chats.length, pages: emptyPages + 1 }
+        : undefined
+    )
+  }
   const hasMore = history?.hasMore.value ?? false
   const empty =
     !chats.length &&
@@ -372,18 +384,18 @@ export function RecentChats() {
             )}
             {(!chats.length || !searching) && history && hasMore && (
               <li>
+                <p
+                  aria-live="polite"
+                  className="m-0 min-h-4 px-2 text-xs text-2"
+                >
+                  {emptyPages > 0 &&
+                    `${emptyPages} ${emptyPages === 1 ? 'page' : 'pages'} loaded, no chats added`}
+                </p>
                 <button
                   type="button"
-                  disabled={history.loading.value}
-                  className="m-0 w-full rounded border-0 bg-transparent p-2 text-sm text-2 hover:bg-3"
-                  onClick={() =>
-                    void history
-                      .loadMore()
-                      .then((error) => {
-                        if (error) reportRejection(error)
-                      })
-                      .catch(reportRejection)
-                  }
+                  aria-disabled={history.loading.value}
+                  className="m-0 w-full rounded border-0 bg-transparent p-2 text-sm text-2 hover:bg-3 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                  onClick={() => void loadOlderChats().catch(reportRejection)}
                 >
                   {history.loading.value ? 'Loading…' : 'Load older chats'}
                 </button>
