@@ -161,13 +161,13 @@ export function connectApplication(
   const project = deps.opening.project.peek()
   const local = !project.storage && project.metadata.readWriteAccess
   const results = signal<ReturnType<typeof createProjectResultReceiver>>()
-  const currentConversation = () =>
+  const sameConversation = () =>
     !!turn.value &&
     accountId === deps.accountId.value &&
-    deps.isCurrent() &&
     !!conversation &&
     conversation === deps.conversationId()
-  const current = () => currentConversation() && origin === inputs.tabId()
+  const current = () =>
+    sameConversation() && deps.isCurrent() && origin === inputs.tabId()
   function available() {
     return inputs.areas(deps.opening, deps.activeGroup())
   }
@@ -228,10 +228,11 @@ export function connectApplication(
               requestId,
               args,
               () =>
-                currentConversation() &&
+                sameConversation() &&
                 actionTurn === turn.value &&
                 deps.isResponding(),
-              connected
+              connected,
+              deps.isCurrent
             )
           : new ClientCommandError('No active local project for results.')
       }

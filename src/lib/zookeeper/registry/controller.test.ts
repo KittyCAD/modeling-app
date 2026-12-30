@@ -2041,19 +2041,26 @@ conversation_ids = ["${id}"]
     }
   )
 
-  it.each(['pending', 'failed'])(
-    'lets an explicit chat replace a %s automatic access check',
-    async (stage) => {
+  it.each([
+    ['pending', 'older'],
+    ['failed', 'older'],
+    ['pending', 'retained'],
+    ['failed', 'retained'],
+  ])(
+    'lets an explicit chat replace a %s automatic access check (%s)',
+    async (stage, selected) => {
       vi.spyOn(console, 'error').mockImplementation(() => {})
       const access = Promise.withResolvers<boolean>()
       const check = vi.fn(() => access.promise)
-      const { actor, controller } = createHarness({
+      const { actor, controller, dependencies } = createHarness({
         actorState: 'await',
         scoped: true,
         savedHistory: ['retained', 'older'],
         resumeConversationId: 'retained',
         canResumeConversation: check,
       })
+      const attach = connectChat(controller, dependencies)
+      await attach()
       await vi.waitFor(() => expect(check).toHaveBeenCalledOnce())
       expect(check.mock.calls[0]).toContain('retained')
       if (stage === 'failed') {
@@ -2062,14 +2069,14 @@ conversation_ids = ["${id}"]
           expect(controller.conversationLookupFailed.peek()).toBe(true)
         )
       }
-      await controller.openConversation('older')
+      await attach(selected)
       if (stage === 'pending') access.reject(new Error('Late failure'))
       await flushPromises()
       expect(controller.conversationLookupFailed.peek()).toBe(false)
-      expect(controller.currentConversationId.peek()).toBe('older')
+      expect(controller.currentConversationId.peek()).toBe(selected)
       expect(
         sentEvents(actor, ZookeeperManagerTransitions.CacheSetupAndConnect)
-      ).toEqual([expect.objectContaining({ conversationId: 'older' })])
+      ).toEqual([expect.objectContaining({ conversationId: selected })])
     }
   )
 

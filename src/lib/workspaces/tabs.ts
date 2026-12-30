@@ -435,7 +435,8 @@ export function createWorkspaceTabs(
         !route ||
         !pendingReveal ||
         active?.arrangement !== arrangement ||
-        workspaceTabId(route.state, route.key) !== active.tabId ||
+        (homeEntries.get(route.key) ??
+          workspaceTabId(route.state, route.key)) !== active.tabId ||
         route.state?.revealArea?.requestId !== pendingReveal.requestId
       )
         return

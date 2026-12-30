@@ -271,14 +271,11 @@ export function createProjectConnections(
       const requested = deps.initialConversationId
       if (retained && requested !== undefined) {
         const controller = retained.controller
-        // Back can display the remembered ID before history confirms it.
-        // A click on that row is an explicit choice, even if the ID matches.
-        const provisional =
-          controller.awaitingHistorySelection &&
-          requested !== null &&
-          !controller.conversationIds.peek().includes(requested)
+        // Back displays the remembered ID while history and the automatic
+        // access check are pending. A click is still an explicit selection.
         if (
-          !provisional &&
+          !controller.awaitingHistorySelection &&
+          !controller.conversationLookupFailed.peek() &&
           requested === controller.currentConversationId.peek()
         )
           return controller

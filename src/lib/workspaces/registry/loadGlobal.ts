@@ -1,4 +1,5 @@
 import type { App } from '@src/lib/app'
+import type { LoadInput } from '@src/lib/navigation/navigation'
 import { waitForAuth } from '@src/lib/auth/registry/ready'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
@@ -7,7 +8,7 @@ import { waitForUserFeaturesSettled } from '@src/machines/userFeaturesMachine'
 
 export async function loadGlobal(
   app: App,
-  signal: AbortSignal
+  { signal, stageSelection }: LoadInput
 ): Promise<undefined> {
   const state = await waitForAuth(app.registry, signal)
   signal.throwIfAborted()
@@ -15,10 +16,16 @@ export async function loadGlobal(
     await waitForUserFeaturesSettled(app.userFeatures.actor, undefined, signal)
     signal.throwIfAborted()
   }
-  loadHomeProjects(app, () => {
-    const tabs = app.registry.optional(workspaceTabsService)
-    if (!tabs) return app.closeProject()
-    app.registry.optional(projectSessionService)?.suspend()
-    app.closeLegacyProject()
-  })
+  // The outgoing chat can still cancel the visit after this loader returns.
+  const selectHome = () => {
+    loadHomeProjects(app, () => {
+      const tabs = app.registry.optional(workspaceTabsService)
+      if (!tabs) return app.closeProject()
+      app.registry.optional(projectSessionService)?.suspend()
+      app.closeLegacyProject()
+    })
+    return undefined
+  }
+  if (stageSelection) stageSelection(selectHome)
+  else selectHome()
 }

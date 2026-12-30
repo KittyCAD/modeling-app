@@ -174,6 +174,7 @@ export function createProjectResultReceiver({
         args: Record<string, unknown>
         connected: () => boolean
         wake?: () => void
+        completed?: boolean
         response: ReturnType<typeof receive>
       }
     | undefined
@@ -409,22 +410,28 @@ export function createProjectResultReceiver({
     async accept(
       requestId: string,
       args: Record<string, unknown>,
-      isCurrent: () => boolean,
-      connected: () => boolean
+      sameTurn: () => boolean,
+      connected: () => boolean,
+      attached: () => boolean
     ) {
       // Older brokers may expose all client commands to generic tool calls.
       // Only accept the request ID namespace used by send_result_chunk.
       if (
         !connected() ||
-        !isCurrent() ||
-        !writable() ||
+        !sameTurn() ||
+        opening.signal.aborted ||
         !requestId.startsWith('result-') ||
         !REGEXP_UUIDV4.test(requestId.slice(7))
       ) {
         return invalid()
       }
+      const isCurrent = () => sameTurn() && attached()
+      const canWrite = isCurrent() && writable()
+      // Only a completed receipt can be replayed away from the project.
+      // Even an identical in-flight chunk still needs the active opening.
       if (
         last &&
+        (last.completed || canWrite) &&
         !last.connected() &&
         Object.keys(args).length ===
           saveResultsCommand.input_schema.required.length &&
@@ -436,14 +443,17 @@ export function createProjectResultReceiver({
         last.wake?.()
         return last.response
       }
-      if (busy) return invalid()
+      if (busy || !canWrite) return invalid()
       busy = true
       const reply = Promise.withResolvers<Awaited<ReturnType<typeof receive>>>()
       last = { args, connected, response: reply.promise }
       try {
         const result = await receive(args, isCurrent)
         if (isErr(result)) discard()
-        else if (result !== null) finish()
+        else if (result !== null) {
+          if (last) last.completed = true
+          finish()
+        }
         reply.resolve(result)
       } catch {
         // Never expose filesystem paths, source text or chunk data over the socket.

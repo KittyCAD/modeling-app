@@ -1,6 +1,8 @@
 import { projectSettingsService } from '@src/lib/settings/registry/contract'
 import workspaceItems from '@src/lib/workspaces/registry'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { tabScopeFacet } from '@src/lib/workspaces/registry/tabScopes'
+import { globalScope } from '@src/lib/workspaces/registry/globalScope'
 import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
 import {
   chatDestination,
@@ -71,7 +73,7 @@ vi.mock('@src/lib/app', () => ({
       optional: vi.fn(),
     }
     settings = {
-      actor: {},
+      actor: { send: vi.fn() },
       get: () => ({
         app: {
           libraries: {
@@ -81,6 +83,8 @@ vi.mock('@src/lib/app', () => ({
       }),
     }
     closeProject = vi.fn()
+    closeLegacyProject = vi.fn()
+    projectLibraries = { refreshProjects: vi.fn(async () => undefined) }
     singletons = {
       kclManager: {
         wasmInstancePromise: Promise.resolve({}),
@@ -906,6 +910,58 @@ describe('cloud project loader', () => {
       closeProject: vi.spyOn(app, 'closeProject'),
     }
   }
+
+  it.each(['cancel', 'blocked', 'commit'])(
+    'keeps project settings until a Home chat visit commits (%s)',
+    async (outcome) => {
+      const { app, registry, projects, loadTab } = await setupCloud()
+      onTestFinished(() => registry.dispose())
+      const original = await loadTab()
+      const closeLegacy = vi.spyOn(app, 'closeLegacyProject').mockClear()
+      const home = registry.get(tabScopeFacet).get(globalScope.id)!.bind(app)
+      const loaded = Promise.withResolvers<undefined>()
+      const release = Promise.withResolvers<undefined>()
+      const router = testNavigation(
+        [
+          { path: '/project/*' },
+          {
+            path: '/home',
+            async loader(input) {
+              const result = await home(input)
+              loaded.resolve(undefined)
+              await release.promise
+              return result
+            },
+          },
+        ],
+        { initialEntries: ['/project/api-id'] }
+      )
+      onTestFinished(() => router.dispose())
+      const select = vi.fn()
+      const visit = router.navigate('/home?workspace=home.dashboard', {
+        canCommit: () => outcome !== 'blocked',
+        onCommit: select,
+      })
+      await loaded.promise
+      if (outcome === 'cancel') router.navigation.cancelPending()
+      release.resolve(undefined)
+      await visit
+      const committed = outcome === 'commit'
+      expect(select).toHaveBeenCalledTimes(committed ? 1 : 0)
+      expect(router.entry.pathname).toBe(
+        committed ? '/home' : '/project/api-id'
+      )
+      expect(projects.currentSession.peek()).toBe(
+        committed ? undefined : original
+      )
+      expect(original.signal.aborted).toBe(false)
+      expect(closeLegacy).toHaveBeenCalledTimes(committed ? 1 : 0)
+      expect(app.settings.actor.send).toHaveBeenCalledTimes(committed ? 1 : 0)
+      expect(app.projectLibraries.refreshProjects).toHaveBeenCalledTimes(
+        committed ? 1 : 0
+      )
+    }
+  )
 
   it('returns to a Home chat when its background reply finishes while settings load', async () => {
     const { app, registry, projects, project, cloud, readFile } =

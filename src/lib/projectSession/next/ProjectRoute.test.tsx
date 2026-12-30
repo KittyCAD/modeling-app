@@ -13,7 +13,10 @@ import {
   TestView,
   testNavigation,
 } from '@src/test-setup/navigation'
-import { chatDestination } from '@src/lib/zookeeper/registry/chatNavigation'
+import {
+  chatDestination,
+  homeTabId,
+} from '@src/lib/zookeeper/registry/chatNavigation'
 import { projectConnectionsService } from '@src/lib/zookeeper/registry/contract'
 import { createProjectConnections } from '@src/lib/zookeeper/registry/projectConnections'
 import { ProjectWriteLocks } from '@src/lib/zookeeper/projectWriteLocks'
@@ -4968,7 +4971,7 @@ describe('project screen', () => {
     }
   )
 
-  it.for(['with a file', 'without a file'])(
+  it.for(['with a file', 'without a file', 'for an unassigned draft'])(
     'preserves unsaved Home edits and reveals Chats in the new preview %s',
     async (destination, { onTestFinished }) => {
       await services.replace(menuEntries, [
@@ -4980,7 +4983,7 @@ describe('project screen', () => {
       const editors = services.required(editorsService)
       const tabs = services.required(workspaceTabsService)
       const router = testNavigation(
-        createWorkspaceRoutes({ inputs: inputs() }),
+        createWorkspaceRoutes({ inputs: inputs(), global: { settings: null } }),
         {
           initialEntries: ['/home'],
           loadProject(address, input) {
@@ -5046,14 +5049,31 @@ describe('project screen', () => {
       expect(
         services.required(editorSaveService).state(editor).peek().dirty
       ).toBe(true)
-      await chat('/projects/Plate')
-      expect(
-        projects.currentSession.peek()?.project.peek().metadata.title
-      ).toBe('Plate')
+      if (destination === 'for an unassigned draft') {
+        const href = '/home?workspace=home.dashboard'
+        const id = homeTabId(tabs)
+        await act(async () => {
+          projects.suspend()
+          await router.navigate(href, {
+            state: {
+              workspaceTabId: id,
+              revealArea: tabs.requestArea(href, 'zookeeper.recent', {
+                keepVisibleIn: 'home.dashboard',
+              }),
+            },
+          })
+        })
+        expect(tabs.activeId.peek()).not.toBe(id)
+      } else {
+        await chat('/projects/Plate')
+        expect(
+          projects.currentSession.peek()?.project.peek().metadata.title
+        ).toBe('Plate')
+        expect(router.entry.state?.workspaceTabId).toBe(tabs.activeId.peek())
+      }
       act(finishReply)
       expect(editor.signal.aborted).toBe(false)
       expect(await screen.findByText('Saved conversations')).toBeVisible()
-      expect(router.entry.state?.workspaceTabId).toBe(tabs.activeId.peek())
       await chat('/projects/Bracket')
       expect(projects.currentSession.peek()).toBe(first)
       expect(editors.areaGroupsForProject(first)[0].editor).toBe(editor)

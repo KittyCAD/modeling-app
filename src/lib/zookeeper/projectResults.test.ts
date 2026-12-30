@@ -89,6 +89,7 @@ async function setup(
   const conversationId = signal('current')
   const responding = signal(true)
   const activity = createApplicationActivity()
+  const accountId = signal('account')
   const transport = connectApplication(
     {
       connect: (deps) =>
@@ -101,12 +102,12 @@ async function setup(
     {
       inputs: applicationInputs(registry),
       projects,
-      accountId: signal('account'),
+      accountId,
       opening,
       files,
       activity,
       activeGroup: () => undefined,
-      isCurrent: () => true,
+      isCurrent: () => projects.currentSession.peek() === opening,
       conversationId: () => conversationId.value,
       isResponding: () => responding.value,
       getApiToken: () => token,
@@ -161,6 +162,7 @@ async function setup(
     submit,
     chunk,
     socket,
+    accountId,
     conversationId,
     responding,
     changeAccount: () => {
@@ -687,22 +689,72 @@ it.for(['directory check', 'file write', 'cancel'] as const)(
   }
 )
 
-it('replays a lost final receipt on a new socket without writing twice', async (ctx) => {
-  const { files, socket, transport, submit, chunk } = await setup(ctx)
-  const write = vi.spyOn(files, 'createFile')
-  const frame = chunk('report.md', '# Analysis incomplete\n\nNo convergence')
-  const response = await submit(frame)
-  expect(response.status).toBe('succeeded')
-  socket.dispatchEvent(new Event('close'))
-  const next = new WebSocket('ws://example.invalid')
-  transport.advertise(next)
-  await transport.prepareTurn?.('turn', 'current', projectId)
-  expect(await submit(frame, next)).toMatchObject({
-    status: 'succeeded',
-    result: response.result,
-  })
-  expect(write).toHaveBeenCalledOnce()
-})
+it.for([
+  'attached',
+  'away',
+  'other account',
+  'other chat',
+  'other turn',
+  'completed',
+])(
+  'replays a lost final receipt on a new socket without writing twice (%s)',
+  async (mode, ctx) => {
+    const {
+      files,
+      socket,
+      transport,
+      submit,
+      chunk,
+      projects,
+      opening,
+      accountId,
+      conversationId,
+      responding,
+    } = await setup(ctx)
+    const write = vi.spyOn(files, 'createFile')
+    const frame = chunk('report.md', '# Analysis incomplete\n\nNo convergence')
+    const response = await submit(frame)
+    expect(response.status).toBe('succeeded')
+    socket.dispatchEvent(new Event('close'))
+    const next = new WebSocket('ws://example.invalid')
+    transport.advertise(next)
+    if (mode !== 'attached') {
+      const release = projects.retain(opening)
+      if (release instanceof Error) throw release
+      ctx.onTestFinished(release)
+      projects.openProject({
+        contents: { name: 'Other', path: '/other', children: [] },
+        metadata: { title: 'Other', readWriteAccess: true },
+      })
+    }
+    await transport.prepareTurn?.(
+      mode === 'other turn' ? 'next' : 'turn',
+      'current',
+      projectId
+    )
+    if (mode === 'other account') accountId.value = 'other'
+    if (mode === 'other chat') conversationId.value = 'other'
+    if (mode === 'completed') responding.value = false
+    if (mode !== 'attached') {
+      expect(
+        await submit({ ...frame, data: btoa('different') }, next)
+      ).toMatchObject({ status: 'rejected' })
+      expect(
+        await submit({ ...frame, transfer_id: crypto.randomUUID() }, next)
+      ).toMatchObject({ status: 'rejected' })
+    }
+    if (mode !== 'attached' && mode !== 'away') {
+      expect(await submit(frame, next)).toMatchObject({ status: 'rejected' })
+      expect(write).toHaveBeenCalledOnce()
+      return
+    }
+    expect(await submit(frame, next)).toMatchObject({
+      status: 'succeeded',
+      result: response.result,
+    })
+    expect(write).toHaveBeenCalledOnce()
+  }
+)
 
 it('continues a local save across reconnects before and between chunks of the same turn', async (ctx) => {
   const { transport, socket, submit, chunk, root } = await setup(ctx)
