@@ -63,6 +63,8 @@ it.each([
   'buffered paged reconnect mismatch',
   'buffered paged reconnect redelivery',
   'buffered paged reconnect unrelated',
+  'buffered paged reconnect twice',
+  'buffered paged reconnect repeated cursor',
 ] as const)('checks the project of edits received during %s', exerciseEdit)
 
 it('shows edits and sends the saved KCL when Modeling opens mid-response', () =>
@@ -111,6 +113,8 @@ async function exerciseEdit(
     | 'buffered paged reconnect mismatch'
     | 'buffered paged reconnect redelivery'
     | 'buffered paged reconnect unrelated'
+    | 'buffered paged reconnect twice'
+    | 'buffered paged reconnect repeated cursor'
     | 'opening'
     | 'source'
     | 'typing'
@@ -437,7 +441,19 @@ async function exerciseEdit(
           scenario.endsWith('load failure') ||
           reconnect
         ) {
-          if (scenario.endsWith('load failure')) {
+          if (scenario.endsWith('repeated cursor')) {
+            peer.receive({
+              replay_page: {
+                conversation_id: conversationId,
+                request_id,
+                messages: [],
+                next_cursor: 'prompt',
+              },
+            })
+            expect(
+              controller.actor.getSnapshot().context.replayPageError
+            ).toContain('reconnect')
+          } else if (scenario.endsWith('load failure')) {
             peer.receive({
               replay_page_error: {
                 request_id,
@@ -453,18 +469,17 @@ async function exerciseEdit(
           await Promise.resolve()
           expect(controller.hasPendingWork.peek()).toBe(true)
           expect(writes).toBe(0)
-          if (reconnect) {
+          const recover = async (attempt: number, redelivery: boolean) => {
             peer.closeWithCode(1006)
             expect(controller.hasPendingWork.peek()).toBe(true)
             controller.reconnect()
             peer = await vi.waitUntil(
-              () => ControllableSetupWebSocket.instances[2]
+              () => ControllableSetupWebSocket.instances[attempt]
             )
             peer.open()
             await vi.waitUntil(() =>
               peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
             )
-            const redelivery = scenario.endsWith('redelivery')
             const records = [edit(initialCode, unrelated ? 'other' : savedCode)]
             if (!redelivery) records.push(edit(initialCode, typed, part.name))
             peer.receive({
@@ -481,6 +496,17 @@ async function exerciseEdit(
               peer.receive(end)
             }
             finishSetup()
+          }
+          if (reconnect) {
+            const twice = scenario.endsWith('twice')
+            await recover(2, twice || scenario.endsWith('redelivery'))
+            if (twice) {
+              await vi.waitUntil(
+                () => controller.actor.getSnapshot().context.replayPageRequestId
+              )
+              expect(writes).toBe(0)
+              await recover(3, false)
+            }
           } else {
             const stale = { ...request, project_id: 'local:other' }
             peer.receive({

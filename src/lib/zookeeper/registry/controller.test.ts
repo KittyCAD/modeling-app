@@ -2656,6 +2656,7 @@ conversation_ids = ["${id}"]
     'disconnect and cancel',
     'offline',
     'closing socket',
+    'file write',
   ])(
     'handles %s for a drawer prompt during encoding before sending it',
     async (scenario) => {
@@ -2698,6 +2699,17 @@ conversation_ids = ["${id}"]
       })
       await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
       expect(controller.hasPendingWork.peek()).toBe(true)
+      if (scenario === 'file write') {
+        const processor = workerMocks.processors.at(-1)
+        assert.isDefined(processor)
+        processor.onQueueIdle()
+        bytes.resolve(new ArrayBuffer(4))
+        await vi.waitUntil(() => actor.getSnapshot().context.awaitingResponse)
+        expect(projectFilesMocks.collect).toHaveBeenCalledTimes(2)
+        expect(socket.sentPayloads).toHaveLength(before.length + 1)
+        expect(controller.queue.peek()).toHaveLength(0)
+        return
+      }
       if (scenario !== 'cancel') {
         if (scenario === 'offline')
           actor.send({ type: ZookeeperManagerTransitions.NetworkOffline })
@@ -2807,9 +2819,12 @@ conversation_ids = ["${id}"]
       'second tab unsent read failure',
       'second tab unsent attachment failure',
       'second tab unsent peer during retry',
+      'second tab unsent write during collection',
+      'second tab unsent write during encoding',
+      'second tab unsent pending write during encoding',
     ].map((resume) => ({
       resume,
-      dirty: !resume.endsWith('failure'),
+      dirty: !resume.endsWith('failure') && !resume.includes('write during'),
       saving: false,
       expected: 'width = 6',
     })),
@@ -3162,7 +3177,13 @@ conversation_ids = ["${id}"]
         const encodingFailure = resume.endsWith('attachment failure')
         const peer = resume.endsWith('peer during retry')
         const retryBytes = Promise.withResolvers<ArrayBuffer>()
-        if (peer) read.mockReturnValueOnce(retryBytes.promise)
+        const writing = resume.includes('write during')
+        const collecting = resume.endsWith('during collection')
+        const retryFiles = Promise.withResolvers<[]>()
+        if (collecting)
+          projectFilesMocks.collect.mockReturnValueOnce(retryFiles.promise)
+        if (peer || (writing && !collecting))
+          read.mockReturnValueOnce(retryBytes.promise)
         if (fail) {
           vi.spyOn(console, 'error').mockImplementation(() => {})
           if (encodingFailure)
@@ -3171,9 +3192,58 @@ conversation_ids = ["${id}"]
             base.readFile.mockRejectedValueOnce(
               new Error('Cannot read part.kcl')
             )
-        } else await reattach()
+        } else if (!writing) await reattach()
         controller.reconnect()
         const retry = await connect(false)
+        if (writing) {
+          if (collecting)
+            await vi.waitFor(() =>
+              expect(projectFilesMocks.collect).toHaveBeenCalledTimes(2)
+            )
+          else await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+          expect(projectFilesMocks.collect).toHaveBeenLastCalledWith(
+            expect.objectContaining({ selectedFileContents: 'width = 2' })
+          )
+          const before = [...retry.sentPayloads]
+          const processor = workerMocks.processors.at(-1)
+          assert.isDefined(processor)
+          if (collecting)
+            retry.receive({ ...newPrompt, active_file: file.name })
+          processor.hasPendingRequests = true
+          retry.receive({ reasoning: { type: 'text', content: 'Writing' } })
+          if (collecting)
+            retry.receive({
+              end_of_stream: { whole_response: 'Finished writing.' },
+            })
+          const finishWrite = () => {
+            base.readFile.mockResolvedValue(
+              new TextEncoder().encode('width = 8')
+            )
+            processor.hasPendingRequests = false
+            processor.onQueueIdle()
+          }
+          const pending = resume.includes('pending write')
+          if (!pending) finishWrite()
+          retryFiles.resolve([])
+          retryBytes.resolve(new ArrayBuffer(4))
+          if (pending) {
+            await new Promise((resolve) => setTimeout(resolve, 0))
+            expect(retry.sentPayloads).toEqual(before)
+            expect(controller.hasPendingWork.peek()).toBe(true)
+            finishWrite()
+          }
+          await vi.waitUntil(() => actor.getSnapshot().context.awaitingResponse)
+          expect(projectFilesMocks.collect).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+              selectedFilePath: file.path,
+              selectedFileContents: 'width = 8',
+            })
+          )
+          expect(retry.sentPayloads).toHaveLength(before.length + 1)
+          expect(controller.queue.peek()).toHaveLength(0)
+          expect(dispose).not.toHaveBeenCalled()
+          return
+        }
         if (peer) {
           await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2))
           const before = [...retry.sentPayloads]

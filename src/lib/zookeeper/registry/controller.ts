@@ -1672,6 +1672,14 @@ class SessionController implements ZookeeperSessionController {
     })
   }
 
+  // A clean file can change on disk without a draft or path change.
+  private writesSettledAt(revision: number) {
+    return (
+      !this.legacyFileRequestProcessor.hasPendingRequests &&
+      this.projectWriteRevision === revision
+    )
+  }
+
   private async process(
     message: QueuedPrompt,
     isCurrent: () => boolean
@@ -1710,12 +1718,16 @@ class SessionController implements ZookeeperSessionController {
       (zdsProject || context.shell) && kclManager
         ? kclManager.currentSelections
         : null
+    const writeRevision = this.projectWriteRevision
+    const lastReady = this.lastReadyProjectContext
     const isValidContext = () => {
+      if (!this.writesSettledAt(writeRevision)) return false
       if (retry) {
         const latest = this.turnInputs(retry.file, false)
         return (
           latest?.path === editorPath &&
           latest.shell === context.shell &&
+          (context.shell || lastReady === this.lastReadyProjectContext) &&
           latest.code === capturedCode &&
           latest.isBinary === context.isBinary &&
           latest.editor === kclManager
@@ -1822,6 +1834,9 @@ class SessionController implements ZookeeperSessionController {
       type: ZookeeperManagerTransitions.MessageSend,
       promptId: migration ? undefined : message.id,
       retryTabId: retry?.tabId,
+      canSend: retry
+        ? isValidContext
+        : () => this.writesSettledAt(writeRevision),
       prompt,
       projectForPromptOutput: project,
       savedCloudRevision: revision,
@@ -1896,12 +1911,19 @@ class SessionController implements ZookeeperSessionController {
         })
       if (
         pending.sending &&
-        (abruptlyClosed || peerStarted || (failed && pending.message.retry)) &&
+        (abruptlyClosed ||
+          peerStarted ||
+          (failed &&
+            (pending.message.retry || snapshot.context.promptInputsChanged))) &&
         !snapshot.context.resumeBlocked &&
         !setupFailed &&
         id === pending.conversationId
       ) {
-        const message = { ...pending.message, preparationFailed: failed }
+        // A write during encoding needs a fresh file walk, not a manual retry.
+        const message = {
+          ...pending.message,
+          preparationFailed: failed && !snapshot.context.promptInputsChanged,
+        }
         this.activeSubmission = undefined
         if (this.steeredId === message.id) this.steeredId = null
         this.queueSignal.value = [
@@ -2513,13 +2535,7 @@ class SessionController implements ZookeeperSessionController {
       )
     }
     const isCurrentProject = () => {
-      // Clean files come from disk. A live edit can finish during collection
-      // or encoding without changing the editor's draft or the file path.
-      if (
-        this.legacyFileRequestProcessor.hasPendingRequests ||
-        this.projectWriteRevision !== writeRevision
-      )
-        return false
+      if (!this.writesSettledAt(writeRevision)) return false
       if ('projectHost' in this.deps) {
         // A tab can reattach, rename its file or change its draft while the
         // project walk is in flight. Never pair that walk with a stale editor.

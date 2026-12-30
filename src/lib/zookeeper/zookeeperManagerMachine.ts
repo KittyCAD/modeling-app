@@ -225,7 +225,7 @@ const ZOOKEEPER_REPLAY_SETUP_FAILURE_REASON =
 const ZOOKEEPER_PROJECT_TOO_LARGE_CLOSE_REASON =
   'Your project files are too large to send to Zookeeper. Try removing large STL/STEP files or splitting your project.'
 
-class ResumeInputsChanged extends Error {}
+class ProjectInputsChanged extends Error {}
 
 class SocketClosedBeforeSend extends Error {}
 
@@ -340,6 +340,7 @@ export type ZookeeperManagerEvents =
       type: ZookeeperManagerTransitions.MessageSend
       promptId?: string
       retryTabId?: string
+      canSend?: () => boolean
       projectForPromptOutput: Project
       savedCloudRevision?: string
       prompt: string
@@ -532,6 +533,7 @@ function collectReplayAttachmentIds(value: unknown): Record<string, string> {
 }
 
 export interface ZookeeperManagerContext {
+  promptInputsChanged?: boolean
   migrationOriginals?: MigrationOriginal[]
   isSendingMigration?: boolean
   apiToken: string
@@ -2351,6 +2353,8 @@ export const zookeeperManagerMachine = setup({
       // WebSocket.send silently discards data once closing has started.
       if (context.ws.readyState !== WebSocket.OPEN)
         return Promise.reject(new SocketClosedBeforeSend())
+      if (event.canSend && !event.canSend())
+        return Promise.reject(new ProjectInputsChanged())
       context.ws.send(encodedRequest)
       recordMigrationRestoreCandidate(
         event.projectForPromptOutput.path,
@@ -2425,7 +2429,7 @@ export const zookeeperManagerMachine = setup({
         event.projectFiles
       )
       if (!args.signal.aborted && event.canContinue && !event.canContinue())
-        return Promise.reject(new ResumeInputsChanged())
+        return Promise.reject(new ProjectInputsChanged())
 
       const requestProjectContext: MlCopilotProjectContextRequest = {
         type: 'project_context',
@@ -2496,7 +2500,7 @@ export const zookeeperManagerMachine = setup({
       }
       // Preparing workspace commands can also outlive a file change.
       if (event.canContinue && !event.canContinue())
-        return Promise.reject(new ResumeInputsChanged())
+        return Promise.reject(new ProjectInputsChanged())
       if (context.ws.readyState !== WebSocket.OPEN)
         return Promise.reject(new SocketClosedBeforeSend())
       context.ws.send(JSON.stringify(requestContinue))
@@ -2671,8 +2675,8 @@ export const zookeeperManagerMachine = setup({
               !event.page.next_cursor ||
               event.page.next_cursor === context.replayNextCursor
             ) {
+              // Keep the live edits for verification on the next connection.
               enqueue.assign({
-                waitingForPrompt: undefined,
                 replayNextCursor: undefined,
                 replayPageError:
                   'Could not identify the project for these edits. Please reconnect.',
@@ -3052,7 +3056,7 @@ export const zookeeperManagerMachine = setup({
             guard: ({ event }) => event.error instanceof SocketClosedBeforeSend,
           },
           {
-            guard: ({ event }) => event.error instanceof ResumeInputsChanged,
+            guard: ({ event }) => event.error instanceof ProjectInputsChanged,
             target: ZookeeperManagerStates.WaitForContinueCheck,
           },
           {
@@ -3156,6 +3160,7 @@ export const zookeeperManagerMachine = setup({
                 },
               },
               entry: assign({
+                promptInputsChanged: false,
                 isSendingMigration: ({ event }) => {
                   assertEvent(event, ZookeeperManagerTransitions.MessageSend)
                   return event.migration !== undefined
@@ -3200,6 +3205,15 @@ export const zookeeperManagerMachine = setup({
                     // determines whether this prompt can be retried.
                     guard: ({ event }) =>
                       event.error instanceof SocketClosedBeforeSend,
+                  },
+                  {
+                    guard: ({ event }) =>
+                      event.error instanceof ProjectInputsChanged,
+                    target: S.Await,
+                    actions: [
+                      'endClientTurn',
+                      assign({ promptInputsChanged: true }),
+                    ],
                   },
                   { target: S.Await, actions: ['toastError'] },
                 ],

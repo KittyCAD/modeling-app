@@ -152,13 +152,18 @@ export class ZookeeperFileRequestProcessor {
     if (this.interrupted?.conversationId !== conversationId)
       this.interrupted = undefined
     if (abruptlyClosed && waitingForPrompt && this.localProject()) {
-      const edits = waitingForPrompt.flatMap((message) =>
-        'response' in message &&
-        'tool_output' in message.response &&
-        isSuccessfulKclEdit(message.response.tool_output.result)
-          ? [message.response]
-          : []
-      )
+      // Another drop can interrupt recovery after only a suffix of the
+      // original edits was delivered again. Keep the original order.
+      const edits = this.interrupted?.edits ?? []
+      for (const message of waitingForPrompt) {
+        if (
+          'response' in message &&
+          'tool_output' in message.response &&
+          isSuccessfulKclEdit(message.response.tool_output.result) &&
+          !edits.some((edit) => isEqual(edit, message.response))
+        )
+          edits.push(message.response)
+      }
       if (edits.length) this.interrupted = { conversationId, edits }
     }
     if (!this.interrupted || abruptlyClosed || !conversation) return []
