@@ -395,7 +395,10 @@ describe('local modeling application', () => {
       undefined,
       () => undefined
     )
-    expect(result.status).toBe('needs-selection')
+    expect(result).toEqual({
+      status: 'needs-selection',
+      reason: 'Select a face or edge on the body to use, then retry.',
+    })
     expect(sendCommand).not.toHaveBeenCalled()
   })
 

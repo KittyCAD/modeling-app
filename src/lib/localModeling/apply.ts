@@ -293,7 +293,10 @@ export async function applyLocalModelingSuggestion(
   if (!targetSelection || count(targetSelection) === 0) {
     return {
       status: 'needs-selection',
-      reason: `Select the ${selectionArgument.label} to use, then retry.`,
+      reason:
+        selectionArgument.name === 'objects'
+          ? 'Select a face or edge on the body to use, then retry.'
+          : `Select the ${selectionArgument.label} to use, then retry.`,
     }
   }
 
