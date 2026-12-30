@@ -1,3 +1,4 @@
+import type { KclEvaluation } from '@src/lib/kcl/execution/evaluation'
 import {
   computed,
   effect,
@@ -286,7 +287,8 @@ export function createLiveEditorGeometry(
         if (inputs.peek() !== before)
           return new Error('KCL inputs changed during capture.')
         const model = detached(capture.sources)
-        if (model) return { model, sources: capture.sources }
+        if (model)
+          return { model, sources: capture.sources } satisfies KclEvaluation
       }
       const view = borrowView(context)
       if (isErr(view)) return view
@@ -296,6 +298,7 @@ export function createLiveEditorGeometry(
       const model = state.result
       if (
         !model ||
+        !state.successfulSources ||
         state.stale ||
         view.currentResult.peek() !== model ||
         editor.contents.peek() !== contents ||
@@ -303,7 +306,7 @@ export function createLiveEditorGeometry(
       ) {
         return new Error('KCL changed during evaluation.')
       }
-      return { model, sources: state.successfulSources }
+      return { model, sources: state.successfulSources } satisfies KclEvaluation
     },
   })
   return {

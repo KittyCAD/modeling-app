@@ -139,13 +139,14 @@ function view(
 ) {
   const result = emptyExecState()
   const state = signal(result)
+  const executionRevision = signal(1)
   const scene = signal<KclSceneResource | undefined>({
     presentation: 'local',
     machineInput: { isDraft },
     isConnected: () => true,
     commands: { sendSceneCommand: send },
     runtime: {
-      executionRevision: signal(1),
+      executionRevision,
       state,
       executing: signal(false),
       failed: signal(false),
@@ -166,6 +167,7 @@ function view(
   return {
     execute,
     scene,
+    executionRevision,
     state,
     result,
     runtimeFor: session.runtimeFor,
@@ -268,6 +270,16 @@ it('only exports from the live owner of the requested solid IDs', async () => {
   )
   consumer.state.value = emptyExecState()
   expect(consumer.runtimeFor(consumer.result)).toBeUndefined()
+})
+
+it('retires live access when the same scene advances its revision without replacing the result', async () => {
+  const context = await setup()
+  const model = view(context, 'interactive')
+  await model.run()
+  const reader = view(context, 'live')
+  expect(reader.runtimeFor(model.result)).toBeDefined()
+  model.executionRevision.value++
+  expect(reader.runtimeFor(model.result)).toBeUndefined()
 })
 
 it('excludes editable sketches from live and data readers', async () => {
