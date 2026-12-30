@@ -86,7 +86,8 @@ export function InstalledPlugins({
                   }
                 />
 
-                {failedAction && (
+                {failedAction ||
+                (installation.enabled && !running && !review && !busy) ? (
                   <button
                     type="button"
                     className={pluginButton}
@@ -97,7 +98,7 @@ export function InstalledPlugins({
                   >
                     Retry {failedAction}
                   </button>
-                )}
+                ) : null}
               </div>
               {(!running && installation.enabled) || failedAction || review ? (
                 <p role="status" className="mt-2 break-words text-xs text-2">
