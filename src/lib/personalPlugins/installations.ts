@@ -44,6 +44,9 @@ import {
   requirementsError,
   sameContracts,
 } from '@src/lib/personalPlugins/capabilities'
+
+/** A snapshot keeps the build reviewed in Plugin Builder. A development
+ * link remembers which file to follow when an editor opens it. */
 export type InstallationTarget =
   | { kind: 'snapshot' }
   | { kind: 'development'; path: string }
@@ -93,7 +96,14 @@ export function createPluginInstallations({
 
   let unsubscribe: (() => void) | undefined
   let storeGeneration = 0
+
+  // Editor updates can arrive while an install is saving. Track them outside
+  // the settings queue so closing a file can withdraw access immediately.
+  // Both settled() and dispose() wait for these updates to finish.
   const background = new Set<Promise<void>>()
+
+  // Two editors can have different unsaved versions of the same file.
+  // Keep both so closing the latest one can restore the other editor's build.
   const buffers = new Map<
     symbol,
     { path: string; source: PluginSource | Error }
@@ -507,6 +517,8 @@ export function createPluginInstallations({
         .findIndex((item) => replacedEntries.includes(item))
       remaining.splice(position < 0 ? remaining.length : position, 0, entry)
       entries.value = remaining
+      // The editor may have changed or closed while the installation was
+      // saving. Only a snapshot can still use the build we started with.
       await reconcile(entry, source)
       return undefined
     })
@@ -659,6 +671,7 @@ export function createPluginInstallations({
       source: PluginSource | Error,
       owner: symbol
     ) => {
+      // Reinserting moves this editor to the end, where currentBuffer looks first.
       buffers.delete(owner)
       buffers.set(owner, { path, source })
       refreshDevelopment(path)
