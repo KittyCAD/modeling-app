@@ -1955,6 +1955,10 @@ fn curve_contains_point(curve: &CurveHandle, point: Coords2d, epsilon: f64) -> b
     }
 }
 
+fn at_vertex(point: Coords2d, vertex: Coords2d, epsilon: f64) -> bool {
+    crate::std::utils::distance([point.x, point.y], [vertex.x, vertex.y]) <= epsilon
+}
+
 fn curve_line_segment_intersections(
     curve: &CurveHandle,
     line_start: Coords2d,
@@ -1995,12 +1999,16 @@ fn curve_line_segment_intersections(
                 return Vec::new();
             };
             let mut intersections = Vec::new();
+            let mut last_hit_end = None;
             for window in samples.windows(2) {
                 if let Some(intersection) =
                     line_segment_intersection(line_start, line_end, window[0].point, window[1].point, epsilon)
                 {
                     let t = project_point_onto_segment(intersection, line_start, line_end);
-                    intersections.push((t, intersection));
+                    if last_hit_end != Some(window[0].parameter) || !at_vertex(intersection, window[0].point, epsilon) {
+                        intersections.push((t, intersection));
+                    }
+                    last_hit_end = at_vertex(intersection, window[1].point, epsilon).then_some(window[1].parameter);
                 }
             }
             intersections
@@ -2352,7 +2360,15 @@ fn trim_stroke_intersection_counts(
         .filter_map(|object| load_curve_handle(object, objects, default_unit).ok())
         .filter(|curve| eligible_segment_ids.contains(&curve.segment_id))
         .filter_map(|curve| {
-            let intersection_count = curve_polyline_intersections(&curve, points, EPSILON_POINT_ON_SEGMENT).len();
+            let intersection_count = curve_polyline_intersections(&curve, points, EPSILON_POINT_ON_SEGMENT)
+                .chunk_by(|(a, i), (b, j)| {
+                    i < j
+                        && points[i + 1..=*j].iter().all(|&vertex| {
+                            at_vertex(*a, vertex, EPSILON_POINT_ON_SEGMENT)
+                                && at_vertex(*b, vertex, EPSILON_POINT_ON_SEGMENT)
+                        })
+                })
+                .count();
             (intersection_count > 0).then(|| {
                 let artifact_id = objects
                     .iter()

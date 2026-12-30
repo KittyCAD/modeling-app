@@ -3550,6 +3550,47 @@ async fn test_trim_rect_diagonal_corner_reconnects_line5_endpoints() {
 }
 
 #[tokio::test]
+async fn test_trim_shared_vertex_keeps_line_that_moves_onto_stroke() {
+    let kcl = r#"@settings(defaultLengthUnit = mm)
+s = sketch(on = XY) {
+  a = line(start = [var 0mm, var 15mm], end = [var 40mm, var 15mm])
+  verticalDistance([ORIGIN, a.start]) == 15mm
+  horizontal(a)
+  b = line(start = [var 2mm, var 15mm], end = [var 18mm, var 15mm])
+  horizontal(b)
+  verticalDistance([a.start, b.start]) == 50mm
+}
+"#;
+    let point = |y| Coords2d { x: 10.0, y };
+    let stroke = [point(14.0), point(15.0), point(16.0)];
+    let result = execute_trim_flow(kcl, &stroke, ObjectId(1)).await.unwrap();
+    assert!(!result.kcl_code.contains("a = line"));
+    assert!(result.kcl_code.contains("b = line"), "{}", result.kcl_code);
+}
+
+#[tokio::test]
+async fn test_trim_shared_vertex_counts_each_spline_visit_once() {
+    let kcl = r#"@settings(experimentalFeatures = allow)
+s = sketch(on = XY) {
+  controlPointSpline(points = [[var 0mm, var 0mm], [var 20mm, var 40mm], [var 40mm, var 0mm]])
+}
+"#;
+    let objects = get_objects_from_kcl(kcl).await;
+    let ids = objects.iter().map(|o| o.id).collect();
+    let count = |stroke: &[Coords2d]| {
+        super::trim_stroke_intersection_counts(stroke, &objects, kcl_api::UnitLength::Millimeters, &ids)
+            .into_values()
+            .sum::<usize>()
+    };
+    let point = |y| Coords2d { x: 10.0, y };
+    let (start, joint, end) = (point(14.0), point(15.0), point(16.0));
+    // The stroke crosses the spline at its sample (10, 15).
+    assert_eq!(count(&[start, end]), 1);
+    assert_eq!(count(&[start, joint, joint, end]), 1);
+    assert_eq!(count(&[start, end, start]), 2);
+}
+
+#[tokio::test]
 /// Issue #13165: geometry from another sketch must not terminate a trim in the active sketch.
 async fn test_trim_ignores_intersections_from_other_sketches() {
     let base_kcl_code = r#"circleSketch = sketch(on = YZ) {
