@@ -619,6 +619,13 @@ export interface ZookeeperManagerContext {
   replayPageError?: string
   // Live edits can arrive before an older page identifies their project.
   waitingForPrompt?: LiveMessage[]
+  /** Replay omits the files sent with the local prompt. Keep one snapshot
+   * across socket replacements for this conversation only. */
+  submittedFiles?: {
+    requestId: string
+    projectId: string
+    files: Record<string, number[]>
+  }
   setupEdits?: LiveMessage[]
   replayedEdits?: LiveMessage[]
   lastMessageId?: number
@@ -1247,12 +1254,29 @@ function isAttachmentResponse(response: MlCopilotServerMessage) {
 // already waiting for verification. Keep repeats within a live turn.
 function repeatedAfterCompletion(
   messages: LiveMessage[],
-  response: MlCopilotServerMessage
+  response: MlCopilotServerMessage | MlCopilotUserRequest,
+  activePromptId?: string
 ) {
-  if (!isEdit(response)) return false
+  const prompt = isMlCopilotUserRequest(response)
+  if (!prompt && !isEdit(response)) return false
   const end = messages.findLastIndex(
     (frame) => 'response' in frame && isResponseComplete(frame.response)
   )
+  // An echoed prompt after its answer isn't the start of another turn.
+  // Keep the completion visible even if the first echo was omitted.
+  if (prompt)
+    return (
+      end >= 0 &&
+      !!response.correlation_id &&
+      (messages.some(
+        (frame, i) =>
+          i < end &&
+          'request' in frame &&
+          frame.request.correlation_id === response.correlation_id
+      ) ||
+        (activePromptId === response.correlation_id &&
+          !messages.some((frame) => 'request' in frame)))
+    )
   return (
     end > 0 &&
     messages.some(
@@ -2159,6 +2183,10 @@ export const zookeeperManagerMachine = setup({
         setupFailed: false,
         setupAttempt: 1,
         waitingForPrompt: undefined,
+        submittedFiles:
+          event.conversationId === context.conversationId
+            ? context.submittedFiles
+            : undefined,
         completionBeforeRecheck:
           event.conversationId === context.conversationId
             ? context.completionBeforeRecheck
@@ -2463,6 +2491,7 @@ export const zookeeperManagerMachine = setup({
                     args.input.context.cachedSetup?.interruptedRequestId,
               }
               if (!setupResolved) {
+                if (repeatedAfterCompletion(liveMessages, response)) return
                 liveMessages.push(frame)
               } else
                 theRefParentSend({
@@ -2994,6 +3023,14 @@ export const zookeeperManagerMachine = setup({
 
       return {
         exchange,
+        submittedFiles:
+          request.correlation_id && request.current_files
+            ? {
+                requestId: request.correlation_id,
+                projectId,
+                files: request.current_files,
+              }
+            : undefined,
         fileFocusedOnInEditor: event.fileSelectedDuringPrompting.entry,
         projectNameCurrentlyOpened: requestData.body.project_name,
         attachmentsLoadedForCurrentPrompt:
@@ -3206,6 +3243,17 @@ export const zookeeperManagerMachine = setup({
         const last = exchanges.at(-1)
         if (context.waitingForPrompt) {
           const batch = context.waitingForPrompt
+          if (
+            'request' in frame &&
+            repeatedAfterCompletion(
+              batch,
+              frame.request,
+              context.awaitingResponse && isMlCopilotUserRequest(last?.request)
+                ? last.request.correlation_id
+                : undefined
+            )
+          )
+            return
           if ('response' in frame) {
             const { response } = frame
             if (repeatedAfterCompletion(batch, response)) return
@@ -4141,6 +4189,7 @@ export const zookeeperManagerMachine = setup({
             // A clean close should not leak connection state into the next chat.
             return {
               waitingForPrompt: undefined,
+              submittedFiles: undefined,
               replyTo: undefined,
               completionBeforeRecheck: undefined,
               setupEdits: undefined,

@@ -90,6 +90,15 @@ const recoveryCases = [
   'buffered fresh local prompt with long history delayed completion split',
   'buffered fresh local prompt with long history trailing duplicate',
   'buffered fresh local prompt with long history trailing duplicate echo',
+  'buffered fresh local prompt with long history repeated prompt echo',
+  'buffered fresh local prompt with long history repeated prompt cancel',
+  'buffered fresh local prompt with long history repeated prompt anonymous',
+  'buffered fresh local prompt with long history repeated prompt late activity',
+  'buffered fresh local prompt with long history no diff',
+  'buffered fresh local prompt with long history no diff echo',
+  'buffered fresh local prompt with long history no diff manual save',
+  'buffered fresh local prompt with long history no diff newer page split',
+  'buffered fresh local prompt with long history no diff unconfirmed',
   'buffered fresh local prompt with long history progress',
   'buffered fresh local prompt with long history progress echo',
   'buffered fresh retry cumulative edit',
@@ -1039,7 +1048,19 @@ async function exerciseEdit(
           correlation_id: originalId,
         }
         activeProject.value = undefined
-        if (scenario.endsWith('echo')) peer.receive(current)
+        const repeated = scenario.includes('repeated prompt')
+        const manual = scenario.endsWith('manual save')
+        if (scenario.includes('no diff')) {
+          expect(sentPrompts[0].mainFile).toBe(initialCode)
+          secondEdit.tool_output.result.zookeeper_edit_patch.changed_files[0].diff =
+            ''
+          if (manual) await operations.writeFile(mainFile.path, savedCode)
+        }
+        if (
+          scenario.endsWith('echo') ||
+          (repeated && !scenario.endsWith('anonymous'))
+        )
+          peer.receive(current)
         if (scenario.includes('mixed'))
           peer.receive(edit(initialCode, savedCode))
         if (!replayed) peer.receive(secondEdit)
@@ -1052,10 +1073,18 @@ async function exerciseEdit(
         expect(writes).toBe(0)
         if (long) {
           if (cancel) controller.cancel()
-          const duplicate = scenario.includes('trailing duplicate')
+          const duplicate = scenario.includes('trailing duplicate') || repeated
           if (duplicate) {
             peer.receive(end)
-            peer.receive(secondEdit)
+            if (scenario.endsWith('late activity'))
+              peer.receive({
+                activity: { kind: 'commentary', text: 'Complete.' },
+              })
+            peer.receive(repeated ? current : secondEdit)
+            if (repeated && !cancel) {
+              activeProject.value = originalProject
+              controller.sendOrQueue('Check the new file', undefined, [])
+            }
           }
           peer.receive({
             replay_page: {
@@ -1172,8 +1201,21 @@ async function exerciseEdit(
         const canSave = !unconfirmed && !unidentified
         expect(writes).toBe(canSave ? 1 : 0)
         expect(await readTextFile(operations, mainFile.path)).toBe(
-          canSave ? typed : initialCode
+          manual ? savedCode : canSave ? typed : initialCode
         )
+        if (repeated && !cancel) {
+          await vi.waitUntil(() =>
+            peer.sentPayloads.some((value: unknown) => {
+              if (!(value instanceof Uint8Array)) return false
+              const message = decode(value)
+              return (
+                isMlCopilotUserRequest(message) &&
+                message.content === 'Check the new file'
+              )
+            })
+          )
+          peer.receive(end)
+        }
         if (cancel) {
           expect(send).toHaveBeenCalledWith(
             JSON.stringify({ type: 'system', command: 'cancel' })

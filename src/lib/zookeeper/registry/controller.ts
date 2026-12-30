@@ -2505,7 +2505,14 @@ class SessionController implements ZookeeperSessionController {
     // page instead of downloading the whole chat for every new run.
     const batch = snapshot.context.waitingForPrompt
     const current = exchanges.at(-1)?.request
-    const last = batch?.at(-1)
+    // Delayed progress can't reopen a completed edit. Only another
+    // prompt or edit can start a new turn that still needs a completion.
+    const last = batch?.findLast(
+      (frame) =>
+        'request' in frame ||
+        isResponseComplete(frame.response) ||
+        editRunId(frame.response)
+    )
     // A delayed edit after a completed reply has no terminal frame left
     // to wait for. Check a second page, then release the queue safely.
     const late =

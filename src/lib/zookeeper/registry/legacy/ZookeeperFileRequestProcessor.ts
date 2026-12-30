@@ -64,6 +64,9 @@ export type ZookeeperNewFileRequest = {
     laterEdits: Iterable<string | MlToolResult>
     previousWrites: (root: string) => Map<string, string | null>
     submitted?: Record<string, number[]>
+    // Only for reconstructing a missing diff. The new connection still
+    // needs its own record of which subsequent writes reached storage.
+    retainedSubmission?: Record<string, number[]>
     batch?: RecoveryBatch
     stream?: Map<string, StreamedVersion>
   }
@@ -512,7 +515,7 @@ export class ZookeeperFileRequestProcessor {
       lastResponse
     )
     if (editId && this.editReceipts.get(editId) !== undefined) return
-    const { ws } = snapshot.context
+    const { ws, submittedFiles } = snapshot.context
     let stream = ws && this.streamedVersions.get(ws)
     if (ws && !stream) {
       stream = new Map()
@@ -529,6 +532,12 @@ export class ZookeeperFileRequestProcessor {
           submitted:
             !batch && exchange.request?.type === 'user'
               ? exchange.request.current_files
+              : undefined,
+          retainedSubmission:
+            submittedFiles &&
+            submittedFiles.requestId === requestId &&
+            submittedFiles.projectId === zookeeperProjectId(project)
+              ? submittedFiles.files
               : undefined,
           previousWrites: (root) =>
             this.previousWrites(snapshot, exchangeId, lastResponse, root),
@@ -847,10 +856,10 @@ export class ZookeeperFileRequestProcessor {
                 expectedContents.push(null)
               if (original !== undefined) expectedContents.push(original)
               if (!expectedContents.length && file) {
+                const submitted =
+                  verification.retainedSubmission ?? verification.submitted
                 const bytes =
-                  verification.submitted?.[
-                    normalizeZookeeperPatchPath(file.path)
-                  ]
+                  submitted?.[normalizeZookeeperPatchPath(file.path)]
                 if (bytes)
                   expectedContents.push(
                     new TextDecoder().decode(Uint8Array.from(bytes))
