@@ -1263,6 +1263,30 @@ export function* liveTurns(messages: LiveMessage[]) {
   }
 }
 
+function hasEditRun(exchange: Exchange, run: string) {
+  return (
+    exchange.compactedEditRuns?.has(run) ||
+    exchange.responses.some((item) => editRunId(item) === run)
+  )
+}
+
+function isFinishedRun(exchanges: Exchange[], run: string) {
+  // An exchange without a prompt can hold unrelated response streams.
+  // Only a final answer *after* an edit closes that prompt's run.
+  return exchanges.some((exchange) => {
+    if (!exchange.liveProgress || !isMlCopilotUserRequest(exchange.request))
+      return false
+    if (exchange.compactedEditRuns?.has(run)) return true
+    const end = exchange.responses.findLastIndex(
+      (item) => 'end_of_stream' in item
+    )
+    return (
+      end > 0 &&
+      exchange.responses.some((item, i) => i < end && editRunId(item) === run)
+    )
+  })
+}
+
 // Prompt echoes are optional. A single batch can interleave the current
 // answer with redelivered edits or completions from a different project.
 function earlierReply(
@@ -1275,11 +1299,7 @@ function earlierReply(
     'end_of_stream' in response ? response.end_of_stream : undefined
   if (!run && !completion) return
   const owner = exchanges.findLast((exchange) => {
-    if (run)
-      return (
-        exchange.compactedEditRuns?.has(run) ||
-        exchange.responses.some((item) => editRunId(item) === run)
-      )
+    if (run) return hasEditRun(exchange, run)
     if (!completion) return false
     const hinted =
       hint?.request.correlation_id &&
@@ -1408,16 +1428,26 @@ function joinLiveEdits(
     // doesn't need older history to establish ordering.
     const newerPrompt =
       user &&
+      index === undefined &&
       !echo &&
       ((lastAnchor >= 0 && end > lastAnchor) ||
         (id &&
           user.request.project_id &&
           latest?.request &&
           finishesAfter(latest, responses.at(-1))))
-    // Even if this page only has progress, a delayed user frame can
-    // belong to an older reply. Wait for its identity before promoting it.
-    if (morePages && !exchange?.request && !newerPrompt && (edits.length || id))
-      return { waitingForPrompt: messages }
+    if (morePages) {
+      // An echo identifies the prompt, not all the following edits. Each
+      // unfamiliar run could be a delayed write from an older project.
+      const runs = new Set(edits.map(editRunId).filter(isPresent))
+      const unknownRun = [...runs].some(
+        (run) => !latest || !hasEditRun(latest, run)
+      )
+      if (
+        (!exchange?.request && !newerPrompt && (edits.length || id)) ||
+        (unknownRun && (!newerPrompt || runs.size > 1))
+      )
+        return { waitingForPrompt: messages }
+    }
     if (!user) exchange ??= exchanges.at(-1)
     if (!isMlCopilotUserRequest(exchange?.request)) {
       if (user && !echo) liveMessages.push(user)
@@ -1596,6 +1626,11 @@ export const zookeeperManagerMachine = setup({
     }),
     receiveResponse: assign(({ event, context }) => {
       assertEvent(event, [ZookeeperManagerTransitions.ResponseReceive])
+      // Buffered frames are delivered one at a time after setup. An earlier
+      // frame may have already finished this run and released its outputs.
+      const run = editRunId(event.response)
+      if (run && isFinishedRun(context.conversation?.exchanges ?? [], run))
+        return {}
 
       if ('kcl_migration_operation' in event.response) {
         const { operation } = event.response.kcl_migration_operation
@@ -3121,6 +3156,8 @@ export const zookeeperManagerMachine = setup({
           return
         }
         const { response } = frame
+        const run = editRunId(response)
+        if (run && isFinishedRun(exchanges, run)) return
         if (isResponseComplete(response)) enqueue.assign({ replyTo: undefined })
         const earlier = earlierReply(exchanges, response, context.replyTo)
         if (earlier) {
@@ -3140,7 +3177,6 @@ export const zookeeperManagerMachine = setup({
           : context.replyTo
         if (context.replyTo?.earlierEcho && isEdit(response))
           enqueue.assign({ replyTo: undefined })
-        const run = editRunId(response)
         const request = last?.request
         const previousPrompt =
           prompt?.request.correlation_id &&
@@ -3152,7 +3188,15 @@ export const zookeeperManagerMachine = setup({
             last?.responses.some(isResponseComplete))
         // Setup can split a prompt from its edit, or an anonymous edit
         // from its completion. Apply the same matching rules on either side.
-        if (isEdit(response) && (previousPrompt || !last?.liveProgress)) {
+        const changedRun =
+          morePages &&
+          run &&
+          last?.responses.some(isEdit) &&
+          !hasEditRun(last, run)
+        if (
+          isEdit(response) &&
+          (previousPrompt || !last?.liveProgress || changedRun)
+        ) {
           // A resumed edit can arrive without another prompt echo. Its run
           // identifies the current turn even when older history is unavailable.
           const continuingRun =

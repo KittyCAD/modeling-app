@@ -223,6 +223,24 @@ const recoveryCases = [
   'buffered mixed project edits after resume',
   'buffered mixed project edits after resume old run',
   'buffered mixed project edits paged',
+  'buffered mixed project edits paged with echo',
+  'buffered mixed project edits paged with echo split',
+  'buffered mixed project edits paged with echo reverse',
+  'buffered mixed project edits paged with echo after resume',
+  'buffered mixed project edits paged with echo after resume old run',
+  'buffered mixed project edits paged known current run',
+  'buffered mixed project edits paged known current run split',
+  'buffered mixed project edits paged known current run after resume',
+  'buffered mixed project edits paged known current run with echo after resume',
+  'buffered duplicate after completion',
+  'buffered duplicate after completion split',
+  'buffered duplicate after completion split pending',
+  'buffered duplicate after completion before last write',
+  'buffered duplicate after completion before first write',
+  'buffered duplicate after completion before first write pending',
+  'buffered duplicate after completion with echo',
+  'buffered duplicate after completion after new user',
+  'buffered duplicate after completion without prompt',
   'buffered dual replay anonymous no echo local first',
   'buffered retry overlap completed',
   'buffered retry overlap echo',
@@ -807,6 +825,52 @@ async function exerciseEdit(
         expect(writes).toBe(1)
         return
       }
+      if (scenario.includes('duplicate after completion')) {
+        const active = { ...request, project_id: 'local:' + path }
+        const old = edit(initialCode, savedCode)
+        const current = edit(savedCode, typed)
+        const next = scenario.includes('after new user')
+        const events = [
+          ...(scenario.includes('without prompt') ? [] : [active]),
+          old,
+          current,
+          end,
+          ...(next ? [secondRequest] : []),
+          ...(scenario.includes('with echo') ? [active] : []),
+          old,
+        ]
+        const cut = scenario.includes('before first')
+          ? 1
+          : scenario.includes('before last')
+            ? 2
+            : scenario.includes('split')
+              ? 4
+              : events.length
+        if (scenario.includes('without prompt')) {
+          peer.receive({
+            replay_page: {
+              conversation_id: conversationId,
+              messages: [encodeReplayMessage(active)],
+            },
+          })
+        }
+        const pending = scenario.includes('pending')
+        if (!pending) finishWrites.resolve(undefined)
+        for (const event of events.slice(0, cut)) peer.receive(event)
+        finishSetup()
+        await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        if (!pending) await controller.waitForProjectEdits()
+        for (const event of events.slice(cut)) peer.receive(event)
+        if (next) peer.receive(end)
+        finishWrites.resolve(undefined)
+        await controller.waitForProjectEdits()
+        const { conversation } = controller.actor.getSnapshot().context
+        expect(await readTextFile(operations, mainFile.path)).toBe(typed)
+        expect(writes).toBe(2)
+        expect(conversation?.exchanges.at(-1)?.responses.at(-1)).toEqual(end)
+        expect(controller.hasPendingWork.peek()).toBe(false)
+        return
+      }
       if (scenario.includes('stale prompt on older page')) {
         const earlier = { ...request, project_id: 'local:' + path }
         const old = edit(initialCode, savedCode)
@@ -894,11 +958,16 @@ async function exerciseEdit(
           },
         }
         const current = edit(initialCode, typed)
-        const records = [older, foreign, previous, active]
+        const initial = scenario.includes('known current run')
+          ? [edit(initialCode, savedCode)]
+          : []
+        const records = [older, foreign, previous, active, ...initial]
         peer.receive({
           replay_page: {
             conversation_id: conversationId,
-            messages: (paged ? [active] : records).map(encodeReplayMessage),
+            messages: (paged ? [active, ...initial] : records).map(
+              encodeReplayMessage
+            ),
             next_cursor: paged ? 'older' : undefined,
           },
         })
@@ -913,6 +982,7 @@ async function exerciseEdit(
           )
         }
         if (!mixed) peer.receive(older)
+        if (scenario.includes('with echo')) peer.receive(active)
         if (scenario.includes('after old edit') || reverse)
           peer.receive(foreign)
         if (withEdit) peer.receive(current)
@@ -925,14 +995,14 @@ async function exerciseEdit(
         peer.receive(answer)
         if (!afterResume && !split) await setup()
         if (paged) {
-          const request_id = await vi.waitUntil(
-            () => controller.actor.getSnapshot().context.replayPageRequestId
-          )
+          const request_id =
+            controller.actor.getSnapshot().context.replayPageRequestId
+          expect(request_id).toBeTruthy()
           peer.receive({
             replay_page: {
               conversation_id: conversationId,
               request_id,
-              messages: records.slice(0, -1).map(encodeReplayMessage),
+              messages: records.slice(0, 3).map(encodeReplayMessage),
             },
           })
         }
