@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type { Command } from '@src/lib/commandTypes'
 import { commandBehavior } from '@src/lib/composer/registry/commands'
 import { argumentHint, draftSteps, retrieve } from '@src/lib/composer/retrieval'
@@ -10,7 +11,7 @@ function command(name: string): Command {
     groupId: 'test',
     scopes: GLOBAL_COMMAND_SCOPES,
     needsReview: false,
-    onSubmit: () => {},
+    operation: deferOperation(() => {}),
   }
 }
 const extrude: Command = {
