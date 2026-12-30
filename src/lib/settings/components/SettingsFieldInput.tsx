@@ -259,7 +259,7 @@ export function SettingsFieldInput({
 }
 
 /** Back can remove a focused field without dispatching blur. Flush an outstanding edit once. */
-function CommitInput({
+export function CommitInput({
   actor,
   onCommit,
   ...props
