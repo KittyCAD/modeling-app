@@ -23,7 +23,10 @@ import { App } from '@src/lib/app'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { saveExtension } from '@src/lib/save/registry'
-import { editorSaveService } from '@src/lib/save/registry/contract'
+import {
+  editorOnSaveFacet,
+  editorSaveService,
+} from '@src/lib/save/registry/contract'
 import { openingEdits } from '@src/lib/zookeeper/openingEdits'
 import type * as FsZdsModule from '@src/lib/fs-zds'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
@@ -42,7 +45,7 @@ import { loadProject } from '@src/lib/projectSession/registry/loadProject'
 import * as canvas from '@src/lib/projectSession/next/projectViewLoader'
 import { redirect } from '@src/lib/navigation/navigation'
 import { loadAndValidateSettings } from '@src/lib/settings/settingsUtils'
-import { factory, provide, Registry } from 'plankton'
+import { contribute, factory, provide, Registry } from 'plankton'
 import {
   afterEach,
   beforeAll,
@@ -121,12 +124,21 @@ describe('local directory loader', () => {
   })
   beforeEach(() => vi.clearAllMocks())
   afterEach(() => registry?.dispose())
-  async function setup(withSaving = false) {
+  async function setup(withSaving = false, onSave?: () => Promise<undefined>) {
     const app = new App(App.getDefaultSystems())
     registry = new Registry()
     await registry.configure([
       editorsExtension,
       ...(withSaving ? [saveExtension] : []),
+      ...(onSave
+        ? [
+            contribute(editorOnSaveFacet, () => ({
+              id: 'persist',
+              matches: '*' as const,
+              onSave,
+            })),
+          ]
+        : []),
       projectSessionExtension,
       provide(projectSettingsService, { prepare: prepareSettings }),
     ])
@@ -172,6 +184,45 @@ describe('local directory loader', () => {
       editors: registry.required(editorsService),
     }
   }
+  it('reopens the edited buffer while its local save is still pending', async () => {
+    const pending = Promise.withResolvers<undefined>()
+    const persist = vi.fn(() => pending.promise)
+    const { app, data, sessions, operations, editors } = await setup(
+      true,
+      persist
+    )
+    const { path } = data.contents
+    const file = { name: 'main.kcl', path: path + '/main.kcl', children: null }
+    data.contents.children = [file]
+    const session = sessions.openProject(data)
+    const release = sessions.retain(session)
+    if (release instanceof Error) throw release
+    onTestFinished(release)
+    const editor = editors.openEditor(file.path, 'width = 1', session)
+    if (editor instanceof Error) throw editor
+    editor.dispatch({ changes: { from: 8, to: 9, insert: '2' } })
+    const saving = registry.required(editorSaveService)
+    const write = saving.save(editor)
+    try {
+      await vi.waitFor(() => expect(persist).toHaveBeenCalledOnce())
+      const returning = openProject(app, {
+        source: { type: 'local', path },
+        target: { kind: 'file', path: file.name },
+        signal: new AbortController().signal,
+      })
+      await vi.waitFor(() =>
+        expect(editors.areaGroups.peek()[0]?.editor).toBe(editor)
+      )
+      await expect(returning).resolves.toBe(session)
+      expect(saving.state(editor).peek().saving).toBe(true)
+      expect(editor.contents.peek()).toBe('width = 2')
+      expect(operations.readFile).not.toHaveBeenCalled()
+    } finally {
+      pending.resolve(undefined)
+      await expect(write).resolves.toBeUndefined()
+    }
+    expect(saving.state(editor).peek().dirty).toBe(false)
+  })
   it('adopts a background edit at the same path while returning to a saved chat', async () => {
     const { app, data, sessions, operations, editors } = await setup(true)
     const { path } = data.contents

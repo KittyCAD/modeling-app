@@ -1,6 +1,7 @@
 import type { App } from '@src/lib/app'
 import type { LoadInput } from '@src/lib/navigation/navigation'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+import { editorsService } from '@src/lib/editors/registry/contract'
 import type {
   ProjectSource,
   ProjectTarget,
@@ -48,11 +49,24 @@ export function openProject(
     openEditor: (session, file) => {
       const open = () =>
         openProjectRouteEditor(app, session, file, signal, files)
-      // Register the buffer before a background writer can finish and
-      // publish its changes, or read the result of an earlier write.
       const saving =
         origin.type === 'local' && app.registry.optional(editorSaveService)
       if (!saving) return open()
+      // Returning to a buffer during its own save reuses the live document.
+      // It doesn't read the file and must not wait for that write to finish.
+      const editors = app.registry.required(editorsService)
+      const existing = editors.editors
+        .peek()
+        .find(
+          (editor) =>
+            editors.openingFor(editor) === session &&
+            editor.src.peek() === file.path
+        )
+      if (existing && saving.state(existing).peek().saving) {
+        return open()
+      }
+      // Register the buffer before a background writer can finish and
+      // publish its changes, or read the result of an earlier write.
       return saving.withSourceLock([file.path], async () => {
         // A canceled read cannot register an editor. Stop holding up the
         // next visit while the filesystem finishes that read.
