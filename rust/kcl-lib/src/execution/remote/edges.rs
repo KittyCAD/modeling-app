@@ -37,6 +37,7 @@ pub(in crate::execution) struct ReplayEdges {
     // Membership is by ID, but distinct call sites may resolve to the same edge.
     helper_ids: HashSet<Uuid>,
     cuts: IndexMap<SourceRange, Vec<Input>>,
+    axes: HashMap<SourceRange, (&'static str, Uuid)>,
 }
 
 impl ExecState {
@@ -54,6 +55,18 @@ impl ExecState {
             self.mark_estimated_geometry();
         }
         id
+    }
+
+    // An inline helper has no variable binding. Its consuming operation holds
+    // the evaluated edge ID, including when the axis is used through an alias.
+    pub(crate) fn defer_axis(&mut self, call: SourceRange, name: &'static str, axis: &crate::execution::KclValue) {
+        if let Some(replay) = &mut self.global.replay_edges
+            && let crate::execution::KclValue::Uuid { value, .. } = axis
+            && replay.helper_ids.contains(value)
+            && replay.axes.insert(call, (name, *value)).is_some()
+        {
+            self.mark_estimated_geometry();
+        }
     }
 
     pub(crate) fn defer_cut_faces(&mut self, call: SourceRange, edge: &EdgeReference) -> bool {
@@ -129,6 +142,16 @@ impl ReplayEdges {
             else {
                 continue;
             };
+            if let Some((consumer, id)) = self.axes.remove(source_range) {
+                let OpKclValue::Uuid { value } = labeled_args.get("axis")?.value() else {
+                    return None;
+                };
+                if consumer != name {
+                    return None;
+                }
+                bind(id, *value)?;
+                continue;
+            }
             if !matches!(name.as_str(), "fillet" | "chamfer") {
                 continue;
             }
@@ -171,7 +194,7 @@ impl ReplayEdges {
                     }));
             }
         }
-        if !self.cuts.is_empty() {
+        if !self.cuts.is_empty() || !self.axes.is_empty() {
             return None;
         }
         for (source_range, (stdlib_fn, id)) in self.helpers {

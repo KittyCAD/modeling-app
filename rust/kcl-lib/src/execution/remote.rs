@@ -1107,6 +1107,59 @@ result = chamfer(body, length = 1mm, tags = [
     }
 
     #[tokio::test]
+    async fn editor_restores_inline_axis_helpers_from_the_consuming_operation() {
+        use kcl_api::OpKclValue;
+        use kcl_api::Operation;
+
+        use crate::execution::RefactorMetadata;
+
+        let mock = ExecutorContext::new_mock(None).await;
+        let ctx = crate::test_server::new_context(true, None, true, crate::KclVersion::V3)
+            .await
+            .unwrap();
+        for (name, code) in [
+            (
+                "helix",
+                "result = helix(axis = getOppositeEdge(r.tags.bottom), revolutions = 1, angleStart = 360deg, radius = 2mm)",
+            ),
+            (
+                "revolve",
+                r#"face = faceOf(body, face = topCap)
+second = sketch(on = face) {
+    circle1 = circle(start = [-1.8mm, -2.23mm], center = [-3.44mm, -2.23mm])
+}
+section = region(segments = [second.circle1])
+result = revolve(section, angle = 180deg, axis = getOppositeEdge(r.tags.left))"#,
+            ),
+        ] {
+            let program = Program::parse_no_errs(&format!("{TAGGED_PLATE}{code}")).unwrap();
+            let outcome = ctx.execute_editor_project(&program, &mock).await.unwrap();
+            let axis = outcome
+                .operations
+                .values()
+                .flatten()
+                .find_map(|op| match op {
+                    Operation::StdLibCall {
+                        name: function,
+                        labeled_args,
+                        ..
+                    } if function == name => Some(labeled_args.get("axis")?.value()),
+                    _ => None,
+                })
+                .unwrap();
+            let OpKclValue::Uuid { value } = axis else {
+                panic!("missing {name} edge axis")
+            };
+            let [RefactorMetadata::EdgeRefactor(meta)] = outcome.refactor_metadata.as_slice() else {
+                panic!("missing {name} helper metadata");
+            };
+            assert_eq!(meta.edge_id, *value);
+            assert_ne!(meta.face_ids[0], meta.face_ids[1]);
+            assert!(ctx.reuse_remote(&program).await.unwrap().is_some());
+        }
+    }
+
+    #[tokio::test]
     async fn editor_replay_assigns_import_ids_before_the_prelude() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("button.kcl");
