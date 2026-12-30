@@ -191,6 +191,10 @@ export interface ProjectLibraryCloneProjectToOperation
   ) => boolean
 }
 export interface ProjectLibraryTypeOperations {
+  discover?: ProjectLibraryOperation<
+    { library: ProjectLibrary; signal: AbortSignal },
+    number
+  >
   refresh?: ProjectLibraryOperation<
     {
       library: ProjectLibrary

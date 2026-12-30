@@ -25,7 +25,7 @@ import { projectOperationsService } from '@src/registry/contracts/fileOperations
 import {
   projectLibraryRealizationsService,
   projectLibraryTypesFacet,
-} from '@src/registry/contracts/projectLibraries'
+} from '@src/lib/projectLibraries/registry/contract'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import { settingsService } from '@src/registry/contracts/settings'
 import { projectSearchFocusRequest } from '@src/lib/searchFocusRequests'

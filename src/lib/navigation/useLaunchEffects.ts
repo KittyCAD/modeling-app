@@ -249,11 +249,15 @@ export function useLaunchEffects() {
         await app.projectLibraries.refreshProjects()
         if (cancelled) return
         if (
-          !app.projectOperations.projects
-            .peek()
-            .some((project) => project.name === projectFolderName) &&
           shouldCreateDefaultWebProject &&
-          projectFolderName === DEFAULT_WEB_PROJECT_NAME
+          projectFolderName === DEFAULT_WEB_PROJECT_NAME &&
+          !(await app.fileOperations.exists(
+            fsZds.join(
+              app.projectLibraries.projectDirectoryPath,
+              projectFolderName
+            )
+          )) &&
+          !cancelled
         ) {
           await app.projectOperations.createProject({
             directory: app.projectLibraries.projectDirectoryPath,

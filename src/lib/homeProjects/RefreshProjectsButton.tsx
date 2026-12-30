@@ -8,7 +8,7 @@ import {
   getProjectLibraryOperation,
   projectLibraryRealizationsService,
   projectLibraryTypesFacet,
-} from '@src/registry/contracts/projectLibraries'
+} from '@src/lib/projectLibraries/registry/contract'
 
 export async function refreshProjectLibraries(
   registry: Registry,

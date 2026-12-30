@@ -117,6 +117,8 @@ export async function prepareStorage(
     await expect(
       fs.readFile(await fs.join(root, 'main.kcl'), 'utf8')
     ).resolves.toBe(code)
+    if (await page.getByTestId('home-header').isVisible())
+      await home.findLocalProjects()
     return root
   }
   const read = async (root: string, relativePath = 'main.kcl') => {

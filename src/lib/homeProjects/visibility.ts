@@ -11,7 +11,7 @@ import {
 import {
   type ProjectLibraryTypeContribution,
   projectLibraryTypesFacet,
-} from '@src/registry/contracts/projectLibraries'
+} from '@src/lib/projectLibraries/registry/contract'
 import { settingsService } from '@src/registry/contracts/settings'
 
 export function homeLibraries(

@@ -92,7 +92,7 @@ import {
   projectLibrarySettingDefaultPoliciesFacet,
   projectLibraryTypesFacet,
   type ProjectLibraryHomeMenuProps,
-} from '@src/registry/contracts/projectLibraries'
+} from '@src/lib/projectLibraries/registry/contract'
 import { observations as routerObservations } from '@src/lib/navigation/registry/contract'
 import { runtimeService } from '@src/registry/contracts/runtime'
 import { observations as wasmObservations } from '@src/registry/contracts/wasm'

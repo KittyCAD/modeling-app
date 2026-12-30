@@ -10,7 +10,7 @@ import {
 import {
   getProjectLibraryCreateProjectOperation,
   projectLibraryTypesFacet,
-} from '@src/registry/contracts/projectLibraries'
+} from '@src/lib/projectLibraries/registry/contract'
 import { useCallback, useState } from 'react'
 import { routerService } from '@src/lib/navigation/registry/contract'
 

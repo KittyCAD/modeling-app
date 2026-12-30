@@ -14,7 +14,7 @@ import {
   type BaseUnit,
 } from '@src/lib/settings/settingsTypes'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
-import type { ProjectLibraryTypeOperations } from '@src/registry/contracts/projectLibraries'
+import type { ProjectLibraryTypeOperations } from '@src/lib/projectLibraries/registry/contract'
 
 export interface ProjectDetails {
   name: string

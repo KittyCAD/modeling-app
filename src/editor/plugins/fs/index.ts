@@ -1,5 +1,5 @@
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type { ProjectLibrariesService } from '@src/registry/contracts/projectLibraries'
+import type { ProjectLibrariesService } from '@src/lib/projectLibraries/registry/contract'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import type { ProjectDeletion } from '@src/lib/projectSession/storage'
 import { trap } from '@src/lib/trap'

@@ -1,3 +1,6 @@
+import type { ReadonlySignal } from '@preact/signals-core'
+import { knownProjects } from '@src/lib/knownProjects/registry'
+import type { KnownProjects } from '@src/lib/knownProjects/knownProjects'
 import {
   createMountedFileOperations,
   type FileOperationsMount,
@@ -20,7 +23,8 @@ export function createFileOperationsServices(
   paths: IZooDesignStudioFS,
   wasm: () => Promise<ModuleType> = () =>
     Promise.reject(new Error('Missing WASM promise.')),
-  mounts: () => readonly FileOperationsMount[] = () => []
+  mounts: () => readonly FileOperationsMount[] = () => [],
+  known?: ReadonlySignal<KnownProjects>
 ) {
   const scheduler = createFileOperationsScheduler(paths)
   const mounted = createMountedFileOperations(
@@ -31,6 +35,7 @@ export function createFileOperationsServices(
   return {
     operations: mounted.operations,
     projects: createProjectOperations({
+      known,
       operations: mounted.operations,
       batch: mounted.batch,
       wasm,
@@ -41,17 +46,23 @@ export function createFileOperationsServices(
 export const createFileOperationsExtension = (backing: IZooDesignStudioFS) =>
   defineFactory({
     dependencies: {
+      known: knownProjects,
       wasm: wasmObservations,
       fileOperations: fileOperationsObservations,
     },
     key: 'file-operations-extension',
-    create: ({ wasm: wasmInputs, fileOperations: fileOperationsInputs }) => {
+    create: ({
+      known,
+      wasm: wasmInputs,
+      fileOperations: fileOperationsInputs,
+    }) => {
       const services = createFileOperationsServices(
         backing,
         () =>
           wasmInputs.wasmPromiseFacet.value ??
           Promise.reject(new Error('Missing WASM promise.')),
-        () => fileOperationsInputs.fileOperationsMountsFacet.value
+        () => fileOperationsInputs.fileOperationsMountsFacet.value,
+        known
       )
       return {
         exports: {
