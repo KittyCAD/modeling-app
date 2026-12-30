@@ -39,22 +39,48 @@ describe('plugin sessions', () => {
       expect(installed).toBeUndefined()
       await session.start(first)
       const previous = installed!
-      await session.start(await source('second'))
+      await session.update((await source('second')).source)
       expect(firstCommand(previous)()).toBeInstanceOf(Error)
       expect(firstCommand(installed!)()).toBeUndefined()
       const broken = await source('broken')
-      await session.start({
-        ...broken,
-        source: {
-          ...broken.source,
-          javascript: "throw new Error('bad build')",
-        },
+      await session.update({
+        ...broken.source,
+        javascript: "throw new Error('bad build')",
       })
       expect(session.status.value).toContain('bad build')
       expect(firstCommand(installed!)()).toBeUndefined()
       expect(messages).toEqual(['second', 'second'])
       await session.stop()
       expect(installed).toBeUndefined()
+    } finally {
+      await session.dispose()
+    }
+  })
+
+  it('keeps the current preview until new permissions are approved', async () => {
+    let installed: PluginRuntime | undefined
+    const messages: string[] = []
+    const session = createPluginSession(
+      async (runtime) => {
+        installed = runtime
+        return undefined
+      },
+      (message) => messages.push(message)
+    )
+    try {
+      await session.start(await source('first', '[]'))
+      const previous = installed!
+      const edited = await source('second')
+      await session.update(edited.source)
+      expect(installed).toBe(previous)
+      expect(session.status.value).toContain('require approval')
+      expect(firstCommand(previous)()?.message).toContain('Permission denied')
+      expect(messages).toEqual([])
+
+      await session.start(edited)
+      expect(installed).not.toBe(previous)
+      expect(firstCommand(installed!)()).toBeUndefined()
+      expect(messages).toEqual(['second'])
     } finally {
       await session.dispose()
     }
