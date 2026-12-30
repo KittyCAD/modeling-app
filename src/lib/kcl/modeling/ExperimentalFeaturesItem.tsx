@@ -24,9 +24,7 @@ export function ExperimentalFeaturesItem({
         scene.runtime.executing.value ||
         context.viewExecution.state.value.running
       }
-      onLevelChange={(level) =>
-        setViewExperimentalFeatures(context.executor.editor, context, level)
-      }
+      onLevelChange={(level) => setViewExperimentalFeatures(context, level)}
     />
   )
 }

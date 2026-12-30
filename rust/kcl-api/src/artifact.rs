@@ -837,7 +837,11 @@ pub struct Pattern {
     /// IDs of copied faces created by the pattern operation.
     pub copy_face_ids: Vec<ArtifactId>,
     /// IDs of copied edges created by the pattern operation.
+    /// For edge i, copyEdgeOwnerIndices[i] is the index of its owner in copyIds.
+    /// Older artifacts omit copyEdgeOwnerIndices.
     pub copy_edge_ids: Vec<ArtifactId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub copy_edge_owner_indices: Vec<usize>,
     pub code_ref: CodeRef,
 }
 
