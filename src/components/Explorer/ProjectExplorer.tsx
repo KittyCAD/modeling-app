@@ -337,7 +337,6 @@ export function ProjectExplorerTree({
   const rowsToRenderRef = useRef(rowsToRender)
   const activeIndexRef = useRef(activeIndex)
   const selectedRowRef = useRef(selectedRow)
-  const restoreAfterCreate = useRef(false)
   const onRowEnterRef = useRef(onRowEnter)
   const isFileTreeInteractionDisabledRef = useRef(false)
   const projectExplorerCommandHandlersRef = useRef({
@@ -1244,14 +1243,18 @@ export function ProjectExplorerTree({
                 event.target.value) ||
                 ''
             )
-            if (row.isFake && (!event || ('key' in event && !requestedName))) {
-              restoreAfterCreate.current = true
-              return
-            }
-            if (!event) {
+            if (!event || (row.isFake && 'key' in event && !requestedName)) {
               // Wait for the input to unmount so blur won't submit the edit.
               queueMicrotask(() => {
                 if (document.activeElement === document.body) {
+                  if (row.isFake) {
+                    const index = rowsToRenderRef.current
+                      .filter((item) => !item.isFake)
+                      .findIndex(
+                        (item) => item.path === selectedRowRef.current?.path
+                      )
+                    if (index >= 0) setActiveIndexWrapper(index)
+                  }
                   fileExplorerContainer.current?.focus()
                 }
               })
@@ -1471,18 +1474,6 @@ export function ProjectExplorerTree({
     file?.path,
     importExtensions,
   ])
-  // Creating an entry inserts a temporary row. Restore the index after that row unmounts.
-  useEffect(() => {
-    if (!restoreAfterCreate.current || rowsToRender.some((row) => row.isFake))
-      return
-    restoreAfterCreate.current = false
-    if (document.activeElement !== document.body) return
-    const index = rowsToRender.findIndex(
-      (row) => row.path === selectedRowRef.current?.path
-    )
-    if (index >= 0) setActiveIndexWrapper(index)
-    fileExplorerContainer.current?.focus()
-  }, [rowsToRender, setActiveIndexWrapper])
   useEffect(() => {
     if (isRenaming) {
       const fileExplorerContainerElement = fileExplorerContainer.current
