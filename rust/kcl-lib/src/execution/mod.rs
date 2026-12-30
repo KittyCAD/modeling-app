@@ -724,6 +724,8 @@ pub(crate) fn render_sketch_png_from_scene_objects(
 #[derive(Debug, Clone, PartialEq)]
 pub struct MockConfig {
     pub use_prev_memory: bool,
+    /// Reject edits where shorthand would silently replace another argument.
+    pub reject_duplicate_arguments: bool,
     /// The `ObjectId` of the sketch block to execute for sketch mode. Only the
     /// specified sketch block will be executed. All other code is ignored.
     pub sketch_block_id: Option<ObjectId>,
@@ -749,6 +751,7 @@ impl Default for MockConfig {
         Self {
             // By default, use previous memory. This is usually what you want.
             use_prev_memory: true,
+            reject_duplicate_arguments: false,
             sketch_block_id: None,
             freedom_analysis: true,
             segment_ids_edited: AhashIndexSet::default(),

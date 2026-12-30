@@ -59,6 +59,15 @@ pub(crate) enum ExecutionMode {
     Mock,
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DraftCall {
+    start: usize,
+    labels: Vec<String>,
+    implicit_input: bool,
+    editable: Vec<Option<String>>,
+}
+
 enum MockMode {
     Shared { use_prev_memory: bool },
     Validate,
@@ -329,13 +338,72 @@ impl Context {
 
     /// Validate a draft without publishing its variables to the active model.
     #[wasm_bindgen(js_name = validateProgram)]
-    pub async fn validate_program(&self, program_ast_json: &str, settings: &str) -> Result<(), JsError> {
+    pub async fn validate_program(
+        &self,
+        program_ast_json: &str,
+        settings: &str,
+        call_json: Option<String>,
+    ) -> Result<(), JsError> {
         let outcome = self
             .execute_mock_typed(program_ast_json, None, settings, MockMode::Validate)
             .await
             .map_err(|err| JsError::new(&err.error.get_message()))?;
         if let Some(issue) = outcome.errors().next() {
             return Err(JsError::new(&issue.message));
+        }
+        let Some(call_json) = call_json else {
+            return Ok(());
+        };
+        let call: DraftCall = serde_json::from_str(&call_json)?;
+        let calls = outcome.operations.get(&kcl_lib::ModuleId::default());
+        let Some((source_range, labeled_args, unlabeled_arg)) = calls.into_iter().flatten().find_map(|op| match op {
+            kcl_api::Operation::GroupBegin {
+                group:
+                    kcl_api::Group::FunctionCall {
+                        labeled_args,
+                        unlabeled_arg,
+                        ..
+                    },
+                source_range,
+                ..
+            } if source_range.module_id().is_top_level() && source_range.start() == call.start => {
+                Some((source_range, labeled_args, unlabeled_arg))
+            }
+            _ => None,
+        }) else {
+            return Err(JsError::new("Cannot find this function call in the draft."));
+        };
+
+        // A bare name can become shorthand and leave the pipe to supply the input.
+        let implicit_input = unlabeled_arg
+            .as_ref()
+            .is_some_and(|arg| arg.source_range() == *source_range);
+        if implicit_input != call.implicit_input
+            || labeled_args.len() != call.labels.len()
+            || !call.labels.iter().all(|label| labeled_args.contains_key(label))
+        {
+            return Err(JsError::new(
+                "Cannot confirm this edit supplies the same arguments. Edit the call in the code editor.",
+            ));
+        }
+        // Every field the dialog showed must still be editable after Submit.
+        for name in &call.editable {
+            let arg = match name {
+                Some(name) => labeled_args.get(name),
+                None => unlabeled_arg.as_ref(),
+            };
+            use kcl_api::OpKclValue::Bool;
+            use kcl_api::OpKclValue::Number;
+            use kcl_api::OpKclValue::String as Text;
+            if !matches!(
+                arg.map(kcl_api::OpArg::value),
+                Some(Bool { .. } | Number { .. } | Text { .. })
+            ) {
+                return Err(JsError::new(&format!(
+                    "Enter a number, boolean, or string for {}.",
+                    name.as_deref().unwrap_or("the unlabeled input")
+                )));
+            }
         }
         Ok(())
     }
@@ -361,6 +429,7 @@ impl Context {
         };
         let mock_config = MockConfig {
             use_prev_memory,
+            reject_duplicate_arguments: matches!(mode, MockMode::Validate),
             ..Default::default()
         };
         ctx.run_mock(&program, &mock_config).await

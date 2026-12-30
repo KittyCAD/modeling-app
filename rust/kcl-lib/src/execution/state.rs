@@ -135,6 +135,7 @@ pub(super) struct GlobalState {
     /// the entire execution, including while executing the body of the sketch
     /// block being edited.
     pub sketch_mode: bool,
+    pub reject_duplicate_arguments: bool,
     /// True when the engine being used for execution is CPU only with no graphical environment
     pub geometry_only: bool,
     /// Std's exported declarations skipped as not yet added. Set once by
@@ -619,6 +620,7 @@ impl ExecState {
         let mut global = GlobalState::new(&exec_context.settings, segment_ids_edited);
         global.drag_anchors = mock_config.drag_anchors.clone();
         global.sketch_mode = mock_config.sketch_block_id.is_some();
+        global.reject_duplicate_arguments = mock_config.reject_duplicate_arguments;
         ExecState {
             execution_callbacks: exec_context.execution_callbacks.clone(),
             global,
@@ -642,6 +644,7 @@ impl ExecState {
         let mut global = GlobalState::new(&exec_context.settings, segment_ids_edited);
         global.drag_anchors = mock_config.drag_anchors.clone();
         global.sketch_mode = mock_config.sketch_block_id.is_some();
+        global.reject_duplicate_arguments = mock_config.reject_duplicate_arguments;
         ExecState {
             execution_callbacks: exec_context.execution_callbacks.clone(),
             global,
@@ -1827,6 +1830,7 @@ impl GlobalState {
             preview_sketch: None,
             prepared_sketch_input: None,
             sketch_mode: false,
+            reject_duplicate_arguments: false,
             geometry_only: settings.geometry_only,
             std_not_yet_added: Default::default(),
             #[cfg(test)]
