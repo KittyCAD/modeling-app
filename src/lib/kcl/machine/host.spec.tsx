@@ -1,4 +1,6 @@
 import { runCommand } from '@src/lib/commands/operation'
+import { getAllOperations } from '@src/lang/wasm'
+import { isFunctionCallOperation } from '@src/lib/operations'
 import { StateEffect } from '@codemirror/state'
 import { correspondenceCodeExtension } from '@src/lib/kcl/correspondence/codeExtension'
 import { gatherKclProjectSource } from '@src/lib/kclProjectSource'
@@ -268,7 +270,15 @@ second = post(height = 40mm)
     execution: view.context.viewExecution.state,
   })
   const openModeling = vi.fn()
+  const doc = view.editor.state.doc.toString()
+  const code = new EditorView({ doc, parent: document.body })
+  Object.assign(behavior.view, { codeView: signal(code) })
   try {
+    // Whitespace-only changes can leave the first call's cached range over the second.
+    const [first, second] = getAllOperations(
+      execution.state.value.operations
+    ).filter(isFunctionCallOperation)
+    first.sourceRange = second.sourceRange
     await act(async () =>
       render(
         <Suspense fallback={<p>Loading</p>}>
@@ -293,6 +303,9 @@ second = post(height = 40mm)
     expect(openModeling).toHaveBeenCalledOnce()
     const height = () => screen.getByRole('textbox', { name: /height/i })
     expect(height()).toHaveTextContent('10mm')
+    expect(code.state.selection.main.head).toBe(
+      doc.indexOf('post(height = 10mm)')
+    )
     await act(async () => {
       fireEvent.doubleClick(
         screen.getByRole('button', {
@@ -301,8 +314,12 @@ second = post(height = 40mm)
       )
     })
     expect(height()).toHaveTextContent('40mm')
+    expect(code.state.selection.main.head).toBe(
+      doc.indexOf('post(height = 40mm)')
+    )
   } finally {
     cleanupReact()
+    code.destroy()
     execution.dispose()
     await opened.dispose()
   }

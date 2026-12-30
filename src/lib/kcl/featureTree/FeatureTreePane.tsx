@@ -47,6 +47,7 @@ import {
   type FunctionDefinition,
 } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 import {
+  getFunctionCallNode,
   isFunctionCallOperation,
   prepareToEditFunctionCall,
   getOperationCalculatedDisplay,
@@ -776,7 +777,7 @@ async function prepareFeatureTreeEditCommand({
  * for an operation in the feature tree.
  */
 export const OperationItem = ({
-  item,
+  item: operation,
   rowHost,
   code,
   isStaleReference = false,
@@ -799,13 +800,27 @@ export const OperationItem = ({
   const liveAst = kclManager.astSignal.value
   const ast = kclManager.hasParseErrors() ? kclManager.lastGoodAst : liveAst
   const wasmInstance = use(kclManager.wasmInstancePromise)
+  const item = useMemo(() => {
+    if (
+      isModuleOwned ||
+      isStaleReference ||
+      !isFunctionCallOperation(operation) ||
+      operation.sourceRange[2] !== ROOT_MODULE_ID
+    ) {
+      return operation
+    }
+    const call = getFunctionCallNode(operation, ast, wasmInstance)
+    return call
+      ? { ...operation, sourceRange: topLevelRange(call.start, call.end) }
+      : operation
+  }, [operation, ast, wasmInstance, isModuleOwned, isStaleReference])
   const name = getOperationLabel(item)
   // Imported rows cannot select text in the active file.
   const sourceRange =
     !isModuleOwned &&
     'sourceRange' in item &&
     sourceRangeToUtf16(sourceRangeFromRust(item.sourceRange), kclManager.code)
-  const isLiveLatest = liveLatestOperationKey === getOperationKey(item)
+  const isLiveLatest = liveLatestOperationKey === getOperationKey(operation)
   const isEditorSelected = useMemo(() => {
     if (!sourceRange) {
       return false
@@ -923,7 +938,7 @@ export const OperationItem = ({
       }
 
       prepareFeatureTreeEditCommand({
-        operation: item,
+        operation,
         artifact,
         commandBarActor,
         modelingActor,
@@ -941,6 +956,7 @@ export const OperationItem = ({
   }, [
     isModuleOwned,
     item,
+    operation,
     modelingActor,
     commandBarActor,
     selectOperation,
