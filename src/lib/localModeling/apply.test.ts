@@ -17,6 +17,7 @@ const enterEditFlow = vi.hoisted(() => vi.fn())
 const stringToKclExpression = vi.hoisted(() => vi.fn())
 const waitForNextExecution = vi.hoisted(() => vi.fn())
 const executeMock = vi.hoisted(() => vi.fn())
+const getVariableExprsFromSelection = vi.hoisted(() => vi.fn())
 const getVariableNameFromNodePath = vi.hoisted(() => vi.fn())
 const jsAppSettings = vi.hoisted(() => vi.fn(() => ({})))
 const kclManager = vi.hoisted(() => ({
@@ -48,7 +49,10 @@ vi.mock('@src/lang/std/artifactGraph', () => ({
   getBodiesFromArtifactGraph,
   getCodeRefsByArtifactId,
 }))
-vi.mock('@src/lang/queryAst', () => ({ getVariableNameFromNodePath }))
+vi.mock('@src/lang/queryAst', () => ({
+  getVariableExprsFromSelection,
+  getVariableNameFromNodePath,
+}))
 
 vi.mock('@src/lib/operations', () => ({ indexHideOperations, enterEditFlow }))
 vi.mock('@src/lib/kclHelpers', () => ({ stringToKclExpression }))
@@ -89,6 +93,7 @@ beforeEach(() => {
   stringToKclExpression.mockReset()
   waitForNextExecution.mockReset()
   executeMock.mockReset()
+  getVariableExprsFromSelection.mockReset().mockReturnValue({ exprs: [] })
   getVariableNameFromNodePath.mockReset()
   kclManager.code = 'original KCL'
   kclManager.lastSuccessfulCode = 'original KCL'
@@ -934,6 +939,93 @@ describe('local modeling application', () => {
     expect(enterEditFlow).toHaveBeenCalledWith(
       expect.objectContaining({ operation: recovered })
     )
+    emitModel('Applying appearance')
+    emitCommand('Closed', {
+      selectedCommand: undefined,
+      programmaticSubmission: false,
+    })
+    kclManager.code += '\n// applied'
+    kclManager.lastSuccessfulCode = kclManager.code
+    emitModel('idle')
+    expect(await application).toEqual({ status: 'submitted' })
+  })
+
+  test('matches a saved Appearance by the native body expression when execution ids differ', async () => {
+    const { emitCommand, emitModel } = prepareAppearance()
+    const body = {
+      type: 'sweep',
+      id: 'body-1',
+      codeRef: { range: [0, 10, 0], pathToNode: [] },
+    }
+    getBodiesFromArtifactGraph.mockReturnValue(new Map([['body-1', body]]))
+    getCodeRefsByArtifactId.mockReturnValue([body.codeRef])
+    filterDialogSelection.mockImplementation((value) => value)
+    getVariableExprsFromSelection.mockReturnValue({
+      exprs: [
+        {
+          type: 'Name',
+          name: { type: 'Identifier', name: 'block' },
+          path: [],
+          abs_path: false,
+        },
+      ],
+    })
+    kclManager.code =
+      'block = extrude(profile, length = 12mm)\nappearance(block, color = "#E6E6E6", roughness = 60)'
+    kclManager.lastSuccessfulCode = kclManager.code
+    const saved = appearanceOperation(
+      ['previous-execution-body'],
+      ['roughness']
+    )
+    if (saved.type !== 'StdLibCall' || !saved.unlabeledArg)
+      throw new Error('Expected an Appearance operation')
+    const targetStart = kclManager.code.lastIndexOf('block')
+    saved.unlabeledArg.sourceRange = [targetStart, targetStart + 5, 0]
+    kclManager.operations = [saved]
+    enterEditFlow.mockResolvedValue({
+      type: 'Find and select command',
+      data: {
+        name: 'Appearance',
+        groupId: 'modeling',
+        argDefaultValues: {
+          color: '#E6E6E6',
+          roughness: '60',
+          nodeToEdit: [['appearance', '']],
+        },
+      },
+    })
+
+    const application = applyLocalModelingSuggestion(
+      {
+        command: 'Appearance',
+        argument: 'opacity',
+        expression: '40',
+        scope: 'selected',
+      },
+      { graphSelections: [], otherSelections: [] },
+      undefined,
+      () => undefined
+    )
+    await vi.waitFor(() =>
+      expect(sendCommand).toHaveBeenCalledWith({
+        type: 'Submit command programmatically',
+        data: {
+          argumentsToSubmit: {
+            objects: expect.objectContaining({
+              graphSelections: [expect.objectContaining({ artifact: body })],
+            }),
+            color: '#E6E6E6',
+            roughness: '60',
+            opacity: '40',
+            nodeToEdit: [['appearance', '']],
+          },
+        },
+      })
+    )
+    expect(enterEditFlow).toHaveBeenCalledWith(
+      expect.objectContaining({ operation: saved })
+    )
+    expect(executeMock).not.toHaveBeenCalled()
     emitModel('Applying appearance')
     emitCommand('Closed', {
       selectedCommand: undefined,

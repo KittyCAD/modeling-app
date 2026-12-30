@@ -7,7 +7,10 @@ import {
 } from '@src/components/ModelingDialog/arguments'
 import type { KclManager } from '@src/lang/KclManager'
 import { toUtf16 } from '@src/lang/errors'
-import { getVariableNameFromNodePath } from '@src/lang/queryAst'
+import {
+  getVariableExprsFromSelection,
+  getVariableNameFromNodePath,
+} from '@src/lang/queryAst'
 import { sourceRangeFromRust } from '@src/lang/sourceRange'
 import { getOperationsForCurrentFile } from '@src/lang/wasm'
 import {
@@ -133,7 +136,8 @@ function appearanceToEdit(
 
 async function recoverAppearanceToEdit(
   kclManager: KclManager,
-  selection: Selections
+  selection: Selections,
+  targetName?: string
 ) {
   try {
     const state = await kclManager.rustContext.executeMock(
@@ -149,17 +153,39 @@ async function recoverAppearanceToEdit(
     })
     const directMatch = appearanceToEdit(operations, selection)
     if (directMatch) return directMatch
-    if (selection.graphSelections.length !== 1) return directMatch
-    const path = selection.graphSelections[0].codeRef?.pathToNode
-    if (!path?.length) return directMatch
-    const wasm = await kclManager.rustContext.wasmInstancePromise
-    const targetName = getVariableNameFromNodePath(path, kclManager.ast, wasm)
     return targetName
       ? appearanceToEdit(operations, selection, kclManager.code, targetName)
       : directMatch
   } catch {
     return null
   }
+}
+
+async function appearanceTargetName(
+  kclManager: KclManager,
+  selection: Selections
+): Promise<string | undefined> {
+  if (
+    selection.graphSelections.length !== 1 ||
+    selection.otherSelections.length
+  )
+    return undefined
+  const wasm = await kclManager.rustContext.wasmInstancePromise
+  const resolved = getVariableExprsFromSelection(
+    selection,
+    kclManager.artifactGraph,
+    kclManager.ast,
+    wasm
+  )
+  if (!(resolved instanceof Error) && resolved.exprs.length === 1) {
+    const expr = resolved.exprs[0]
+    if (expr.type === 'Name' && !expr.abs_path && !expr.path.length)
+      return expr.name.name
+  }
+  const path = selection.graphSelections[0].codeRef?.pathToNode
+  return path?.length
+    ? getVariableNameFromNodePath(path, kclManager.ast, wasm)
+    : undefined
 }
 
 function getWholeModelSelection(
@@ -345,9 +371,21 @@ export async function applyLocalModelingSuggestion(
       reason: 'Wait for the model to finish updating, then retry.',
     }
   }
+  const appearanceTarget =
+    suggestion.command === 'Appearance' && sourceHasAppearance
+      ? await appearanceTargetName(kclManager, selection)
+      : undefined
+  signal?.throwIfAborted()
+  const targetChange = contextChanged(getContextChange)
+  if (targetChange) return targetChange
   let appearanceMatch =
     suggestion.command === 'Appearance' && sourceHasAppearance
-      ? appearanceToEdit(kclManager.operations, selection)
+      ? appearanceToEdit(
+          kclManager.operations,
+          selection,
+          kclManager.code,
+          appearanceTarget
+        )
       : undefined
   if (
     !appearanceMatch &&
@@ -360,7 +398,9 @@ export async function applyLocalModelingSuggestion(
         filenames: kclManager.fileNames,
         currentPath: kclManager.path,
       }),
-      selection
+      selection,
+      kclManager.code,
+      appearanceTarget
     )
   }
   if (
@@ -368,7 +408,11 @@ export async function applyLocalModelingSuggestion(
     suggestion.command === 'Appearance' &&
     sourceHasAppearance
   ) {
-    appearanceMatch = await recoverAppearanceToEdit(kclManager, selection)
+    appearanceMatch = await recoverAppearanceToEdit(
+      kclManager,
+      selection,
+      appearanceTarget
+    )
     signal?.throwIfAborted()
     const change = contextChanged(getContextChange)
     if (change) return change

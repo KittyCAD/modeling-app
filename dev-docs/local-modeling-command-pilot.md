@@ -25,13 +25,13 @@ distinct native edit flows.
 | `Change the colour of this model to green` | At least one visible, non-pattern solid; selection optional | Appearance, `color = #00FF00`, model scope | Colors the visible solids |
 | `Bevel these edges by 2 mm` | Selected compatible edges | Chamfer, `length = 2mm` | Adds a symmetric chamfer |
 | `Offset this plane by -10 mm` | Selected plane or planar face | Offset plane, `offset = -10mm` | Creates a parallel construction plane |
-| `Move this body 5 mm along X` | Selected body, or the only visible body | Translate, `x = 5mm` | Moves the solid along X |
-| `Rotate this body 30 degrees around Z` | Selected body, or the only visible body | Rotate, `axis = Z`, `angle = 30deg` | Rotates the solid around Z |
-| `Scale this body by 1.2` | Selected body, or the only visible body | Scale, `factor = 1.2` | Uniformly scales the solid |
-| `Set opacity of this body to 40%` | Selected solid, or the only visible body | Appearance, `opacity = 40` | Edits an existing feature or creates one for a plain solid |
-| `Set roughness of this body to 60%` | Selected solid, or the only visible body | Appearance, `roughness = 60` | Edits an existing feature or creates one for a plain solid |
-| `Set metalness of this body to 75%` | Selected solid, or the only visible body | Appearance, `metalness = 75` | Edits an existing feature or creates one for a plain solid |
-| `Set backface color of this body to blue` | Selected solid, or the only visible body | Appearance, `backfaceColor = #0000FF` | Edits an existing feature or creates one for a plain solid |
+| `Move this body 5 mm along X` | Face or edge on the body, or the only visible body | Translate, `x = 5mm` | Moves the solid along X |
+| `Rotate this body 30 degrees around Z` | Face or edge on the body, or the only visible body | Rotate, `axis = Z`, `angle = 30deg` | Rotates the solid around Z |
+| `Scale this body by 1.2` | Face or edge on the body, or the only visible body | Scale, `factor = 1.2` | Uniformly scales the solid |
+| `Set opacity of this body to 40%` | Face or edge on the body, or the only visible body | Appearance, `opacity = 40` | Edits an existing feature or creates one for a plain solid |
+| `Set roughness of this body to 60%` | Face or edge on the body, or the only visible body | Appearance, `roughness = 60` | Edits an existing feature or creates one for a plain solid |
+| `Set metalness of this body to 75%` | Face or edge on the body, or the only visible body | Appearance, `metalness = 75` | Edits an existing feature or creates one for a plain solid |
+| `Set backface color of this body to blue` | Face or edge on the body, or the only visible body | Appearance, `backfaceColor = #0000FF` | Edits an existing feature or creates one for a plain solid |
 | `Change blockHeight to 25 mm` | One executed numeric parameter with that exact name in the active file | parameter.edit, `value = 25mm`, `targetName = blockHeight` | Edits the parameter through the native code command |
 | `Change Height to 10 mm` | One clearly matching executed numeric parameter, such as `blockHeight` | parameter.edit, `value = 10mm`, `targetName = blockHeight` | Qwen chooses from the current numeric names; the native edit uses that exact name |
 
