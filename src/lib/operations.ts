@@ -1504,6 +1504,11 @@ const prepareToEditSweep: PrepareToEditCallback = async ({
   // with `nodeToEdit` set, which will let the actor know
   // to edit the node that corresponds to the StdLibCall.
   const argDefaultValues: ModelingCommandSchema['Sweep'] = {
+    initialOptions: {
+      sectional,
+      translateProfileToPath,
+      orientProfilePerpendicular,
+    },
     sketches,
     path,
     sectional,

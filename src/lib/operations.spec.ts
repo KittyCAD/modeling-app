@@ -2,6 +2,7 @@ import { join } from 'path'
 import type { NodePath } from '@rust/kcl-lib/bindings/NodePath'
 import type { OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
+import { runModelingCodemod } from '@src/lang/modifyAst/modelingCodemod'
 import { defaultSourceRange } from '@src/lang/sourceRange'
 import { topLevelRange } from '@src/lang/util'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
@@ -35,7 +36,7 @@ import {
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
-import { enginelessExecutor } from '@src/lib/testHelpers'
+import { enginelessExecutor, getKclCommandValue } from '@src/lib/testHelpers'
 import { isErr } from '@src/lib/trap'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -1030,14 +1031,17 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
       expect(argDefaultValues.path).toEqual(EMPTY_SELECTIONS)
     })
 
-    it('retrieves tagged cap profiles in the command defaults', async () => {
-      const { rustContext } = await buildTheWorldAndNoEngineConnection()
-      const code =
-        'sweep001 = sweep(capEnd001, path = profile002, tolerance = 0.01mm, version = 2, translateProfileToPath = false, orientProfilePerpendicular = true)'
+    it('keeps the tagged cap and unchanged option expressions when editing a sweep', async () => {
+      const { rustContext, instance, kclManager } =
+        await buildTheWorldAndNoEngineConnection()
+      const call =
+        'sweep(capEnd001, path = profile002, tolerance = 0.01mm, version = 2, sectional = active, translateProfileToPath = moveProfile, orientProfilePerpendicular = alignProfile)'
+      const code = `sweep001 = ${call}`
       const operation = stdlib('sweep')
       if (operation.type !== 'StdLibCall') {
         throw new Error('Expected operation to be a StdLibCall')
       }
+      operation.nodePath = await buildNodePath(code, call, instance)
       operation.unlabeledArg = {
         value: {
           type: 'TagIdentifier',
@@ -1070,19 +1074,23 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
           },
           sourceRange: rangeOfText(code, '0.01mm'),
         },
+        sectional: {
+          value: { type: 'Bool', value: false },
+          sourceRange: rangeOfText(code, 'active'),
+        },
         translateProfileToPath: {
           value: {
             type: 'Bool',
             value: false,
           },
-          sourceRange: rangeOfText(code, 'false'),
+          sourceRange: rangeOfText(code, 'moveProfile'),
         },
         orientProfilePerpendicular: {
           value: {
             type: 'Bool',
             value: true,
           },
-          sourceRange: rangeOfText(code, 'true'),
+          sourceRange: rangeOfText(code, 'alignProfile'),
         },
       }
 
@@ -1104,14 +1112,8 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
         throw new Error(`Expected edit flow event, got ${result.type}`)
       }
 
-      const argDefaultValues = result.data.argDefaultValues as {
-        sketches?: { graphSelections: Array<{ artifact?: Artifact }> }
-        path?: { graphSelections: Array<{ artifact?: Artifact }> }
-        tolerance?: { valueText: string }
-        version?: { valueText: string }
-        translateProfileToPath?: boolean
-        orientProfilePerpendicular?: boolean
-      }
+      const argDefaultValues = result.data
+        .argDefaultValues as ModelingCommandSchema['Sweep']
       expect(result.data.name).toBe('Sweep')
       expect(argDefaultValues.sketches?.graphSelections[0].artifact?.type).toBe(
         'cap'
@@ -1123,6 +1125,25 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
       expect(argDefaultValues.version?.valueText).toBe('2')
       expect(argDefaultValues.translateProfileToPath).toBe(false)
       expect(argDefaultValues.orientProfilePerpendicular).toBe(true)
+
+      const edited = await runModelingCodemod({
+        codemod: modelingCommandCodemods.Sweep,
+        commandArgs: {
+          ...argDefaultValues,
+          tolerance: await getKclCommandValue('0.02mm', instance, rustContext),
+          orientProfilePerpendicular: false,
+        },
+        kclManager,
+        wasmInstance: instance,
+        sourceSnapshot: { code, ast: assertParse(code, instance) },
+      })
+      if (isErr(edited)) throw edited
+      const expected = code
+        .replace('0.01mm', '0.02mm')
+        .replace('alignProfile', 'false')
+      expect(recast(edited.modifiedAst, instance)).toBe(
+        recast(assertParse(expected, instance), instance)
+      )
     })
   })
 
