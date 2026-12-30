@@ -10,7 +10,8 @@ import {
 import {
   createVariableExpressionsArray,
   getSelectionVarsForCall,
-  insertVariableAndOffsetPathToNode,
+  insertKclVariables,
+  literalOrExpression,
   setCallInAst,
 } from '@src/lang/modifyAst'
 import { valueOrVariable } from '@src/lang/queryAst'
@@ -44,8 +45,8 @@ export function addPatternCircular3D({
   center: KclCommandValue // Point3d [x, y, z]
   wasmInstance: ModuleType
   arcDegrees?: KclCommandValue
-  rotateDuplicates?: boolean
-  useOriginal?: boolean
+  rotateDuplicates?: boolean | KclCommandValue
+  useOriginal?: boolean | KclCommandValue
   nodeToEdit?: PathToNode
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   // Clone the ast and nodeToEdit so we can freely edit them
@@ -66,6 +67,7 @@ export function addPatternCircular3D({
 
   // Handle axis parameter - can be named axis or Point3d array
   let axisExpr
+  let axisVariable: KclCommandValue | undefined
   if (typeof axis === 'string') {
     // Named axis like 'X', 'Y', 'Z'
     axisExpr = createLocalName(axis)
@@ -84,16 +86,14 @@ export function addPatternCircular3D({
       }
     }
     axisExpr = createArrayExpression(arrayElements)
-  } else if ('variableName' in axis && axis.variableName) {
-    // Variable reference
-    axisExpr = valueOrVariable(axis)
   } else {
-    // Fallback to valueOrVariable
+    axisVariable = axis
     axisExpr = valueOrVariable(axis)
   }
 
   // Handle center parameter - should be Point3d [x, y, z]
   let centerExpr
+  let centerVariable: KclCommandValue | undefined
   if ('value' in center && isArray(center.value)) {
     // Direct array value [x, y, z]
     const arrayElements = []
@@ -110,7 +110,7 @@ export function addPatternCircular3D({
     }
     centerExpr = createArrayExpression(arrayElements)
   } else {
-    // Variable reference or other format
+    centerVariable = center
     centerExpr = valueOrVariable(center)
   }
 
@@ -123,7 +123,7 @@ export function addPatternCircular3D({
       ? [
           createLabeledArg(
             'rotateDuplicates',
-            createLiteral(rotateDuplicates, wasmInstance)
+            literalOrExpression(rotateDuplicates, wasmInstance)
           ),
         ]
       : []
@@ -132,7 +132,7 @@ export function addPatternCircular3D({
       ? [
           createLabeledArg(
             'useOriginal',
-            createLiteral(useOriginal, wasmInstance)
+            literalOrExpression(useOriginal, wasmInstance)
           ),
         ]
       : []
@@ -151,30 +151,18 @@ export function addPatternCircular3D({
     ]
   )
 
-  // Insert variables for labeled arguments only when we actually use the variable
-  if ('variableName' in instances && instances.variableName) {
-    insertVariableAndOffsetPathToNode(instances, modifiedAst, mNodeToEdit)
-  }
-  // Only insert axis variable if we used valueOrVariable (not for strings or arrays)
-  if (
-    typeof axis !== 'string' &&
-    !('value' in axis && isArray(axis.value)) &&
-    'variableName' in axis &&
-    axis.variableName
-  ) {
-    insertVariableAndOffsetPathToNode(axis, modifiedAst, mNodeToEdit)
-  }
-  // Only insert center variable if we used valueOrVariable (not for arrays)
-  if (
-    !('value' in center && isArray(center.value)) &&
-    'variableName' in center &&
-    center.variableName
-  ) {
-    insertVariableAndOffsetPathToNode(center, modifiedAst, mNodeToEdit)
-  }
-  if (arcDegrees && 'variableName' in arcDegrees && arcDegrees.variableName) {
-    insertVariableAndOffsetPathToNode(arcDegrees, modifiedAst, mNodeToEdit)
-  }
+  insertKclVariables(
+    [
+      instances,
+      axisVariable,
+      centerVariable,
+      arcDegrees,
+      rotateDuplicates,
+      useOriginal,
+    ],
+    modifiedAst,
+    mNodeToEdit
+  )
 
   // Insert the function call into the AST at the appropriate location
   const pathToNode = setCallInAst({
@@ -213,7 +201,7 @@ export function addPatternLinear3D({
   distance: KclCommandValue // number(Length)
   axis: KclCommandValue | string // Can be named axis (X, Y, Z) or array [x, y, z]
   wasmInstance: ModuleType
-  useOriginal?: boolean
+  useOriginal?: boolean | KclCommandValue
   nodeToEdit?: PathToNode
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   // Clone the ast and nodeToEdit so we can freely edit them
@@ -234,6 +222,7 @@ export function addPatternLinear3D({
 
   // Handle axis parameter - can be named axis or Point3d array
   let axisExpr
+  let axisVariable: KclCommandValue | undefined
   if (typeof axis === 'string') {
     // Named axis like 'X', 'Y', 'Z'
     axisExpr = createLocalName(axis)
@@ -252,11 +241,8 @@ export function addPatternLinear3D({
       }
     }
     axisExpr = createArrayExpression(arrayElements)
-  } else if ('variableName' in axis && axis.variableName) {
-    // Variable reference
-    axisExpr = valueOrVariable(axis)
   } else {
-    // Fallback to valueOrVariable
+    axisVariable = axis
     axisExpr = valueOrVariable(axis)
   }
 
@@ -266,7 +252,7 @@ export function addPatternLinear3D({
       ? [
           createLabeledArg(
             'useOriginal',
-            createLiteral(useOriginal, wasmInstance)
+            literalOrExpression(useOriginal, wasmInstance)
           ),
         ]
       : []
@@ -283,22 +269,11 @@ export function addPatternLinear3D({
     ]
   )
 
-  // Insert variables for labeled arguments only when we actually use the variable
-  if ('variableName' in instances && instances.variableName) {
-    insertVariableAndOffsetPathToNode(instances, modifiedAst, mNodeToEdit)
-  }
-  if ('variableName' in distance && distance.variableName) {
-    insertVariableAndOffsetPathToNode(distance, modifiedAst, mNodeToEdit)
-  }
-  // Only insert axis variable if we used valueOrVariable (not for strings or arrays)
-  if (
-    typeof axis !== 'string' &&
-    !('value' in axis && isArray(axis.value)) &&
-    'variableName' in axis &&
-    axis.variableName
-  ) {
-    insertVariableAndOffsetPathToNode(axis, modifiedAst, mNodeToEdit)
-  }
+  insertKclVariables(
+    [instances, distance, axisVariable, useOriginal],
+    modifiedAst,
+    mNodeToEdit
+  )
 
   // Insert the function call into the AST at the appropriate location
   const pathToNode = setCallInAst({

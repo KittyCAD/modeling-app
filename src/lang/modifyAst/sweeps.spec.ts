@@ -9,7 +9,6 @@ import {
   addRevolve,
   addSweep,
   retrieveAxisOrEdgeSelectionsFromOpArg,
-  retrieveBodyTypeFromOpArg,
 } from '@src/lang/modifyAst/sweeps'
 import {
   resolveToCodeRef,
@@ -156,6 +155,45 @@ profile002 = rectangle(
 }`
 
   describe('Testing addExtrude', () => {
+    it('keeps new argument variables after their dependencies when editing', async () => {
+      const wasmInstance = instanceInThisFile
+      const ast = assertParse(
+        '@settings(kclVersion = 3.0)\nbothSides = true\npart = extrude(profile, length = 1)',
+        wasmInstance
+      )
+      async function variable(name: string, text: string, insertIndex: number) {
+        const value = await getKclCommandValue(
+          text,
+          wasmInstance,
+          rustContextInThisFile
+        )
+        return {
+          ...value,
+          variableName: name,
+          variableDeclarationAst: createVariableDeclaration(
+            name,
+            value.valueAst
+          ),
+          variableIdentifierAst: createLocalName(name),
+          insertIndex,
+        }
+      }
+
+      const result = addExtrude({
+        ast,
+        wasmInstance,
+        artifactGraph: new Map(),
+        sketches: { graphSelections: [], otherSelections: [] },
+        length: await variable('length001', '5', 0),
+        symmetric: await variable('symmetric001', 'bothSides', 1),
+        nodeToEdit: createPathToNodeForLastVariable(ast),
+      })
+      if (err(result)) throw result
+      expect(recast(result.modifiedAst, wasmInstance)).toMatch(
+        /bothSides = true\s+symmetric001 = bothSides\s+part = extrude/
+      )
+    })
+
     it('edits scalar arguments when selection reconstruction is unavailable', async () => {
       const code =
         'extrude001 = extrude(profile001, to = cap, direction = axis)'
@@ -3154,42 +3192,6 @@ revolve001 = revolve(region001, angle = 36deg, axis = sketch001.line5)`
       }
       expect(resolvedEdgeSelection.artifact.id).toEqual(segId.id)
       expect(result.axis).toBeUndefined()
-    })
-  })
-
-  describe('Testing retrieveBodyTypeFromOpArg', () => {
-    async function findBodyTypeArg(code: string) {
-      const ast = assertParse(code, instanceInThisFile)
-      const { operations } = await enginelessExecutor(
-        ast,
-        rustContextInThisFile
-      )
-      const op = getAllOperations(operations).find(
-        (o) => o.type === 'StdLibCall' && o.name === 'extrude'
-      )
-      if (!op || op.type !== 'StdLibCall' || !op.labeledArgs.bodyType) {
-        throw new Error('Extrude operation not found')
-      }
-
-      return op.labeledArgs.bodyType
-    }
-
-    it('should return SOLID bodyType from op argument', async () => {
-      const code = `${circleProfileCode}
-extrude001 = extrude(profile001, length = 1, bodyType = SOLID)`
-      const opArg = await findBodyTypeArg(code)
-      const result = retrieveBodyTypeFromOpArg(opArg, code)
-      if (err(result)) throw result
-      expect(result).toEqual('SOLID')
-    })
-
-    it('should return SURFACE bodyType from op argument', async () => {
-      const code = `${circleProfileCode}
-extrude001 = extrude(profile001, length = 1, bodyType = SURFACE)`
-      const opArg = await findBodyTypeArg(code)
-      const result = retrieveBodyTypeFromOpArg(opArg, code)
-      if (err(result)) throw result
-      expect(result).toEqual('SURFACE')
     })
   })
 })

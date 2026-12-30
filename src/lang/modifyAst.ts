@@ -329,6 +329,35 @@ function updateCommentIndicesAfterDelete(
   }
 }
 
+export function literalOrExpression(
+  value: boolean | string | KclCommandValue,
+  wasmInstance: ModuleType
+): Expr {
+  return typeof value === 'object'
+    ? valueOrVariable(value)
+    : createLiteral(value, wasmInstance)
+}
+
+export function nameOrExpression(value: string | KclCommandValue): Expr {
+  return typeof value === 'string'
+    ? createLocalName(value)
+    : valueOrVariable(value)
+}
+
+export function insertKclVariables(
+  values: (boolean | string | KclCommandValue | undefined)[],
+  modifiedAst: Node<Program>,
+  nodeToEdit?: PathToNode
+) {
+  // Insertion indices refer to the original program.
+  const variables = values
+    .filter((value) => typeof value === 'object' && 'insertIndex' in value)
+    .sort((a, b) => b.insertIndex - a.insertIndex)
+  for (const variable of variables) {
+    insertVariableAndOffsetPathToNode(variable, modifiedAst, nodeToEdit)
+  }
+}
+
 export function insertVariableAndOffsetPathToNode(
   variable: KclCommandValue,
   modifiedAst: Node<Program>,

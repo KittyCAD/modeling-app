@@ -118,7 +118,10 @@ const kclBodyTypeOptions = KCL_PRELUDE_BODY_TYPE_VALUES.map((value) => ({
   name: capitaliseFC(value.toLowerCase()),
   value,
 }))
-const bodyTypeDialog = { defaultOptionLabel: 'Solid' }
+const bodyTypeDialog = {
+  kclChoice: KCL_PRELUDE_BODY_TYPE_VALUES,
+  defaultOptionLabel: 'Solid',
+}
 
 export function profileSelectionRequiresBodyType({
   argumentsToSubmit,
@@ -795,6 +798,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           method: {
             inputType: 'options',
             required: extrudeSelectionRequiresMethod,
+            dialog: { kclChoice: KCL_PRELUDE_EXTRUDE_METHOD_VALUES },
             options: KCL_PRELUDE_EXTRUDE_METHOD_VALUES.map((value) => ({
               name: capitaliseFC(value.toLowerCase()),
               value,
@@ -803,8 +807,8 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           bodyType: {
             inputType: 'options',
             required: extrudeSelectionRequiresBodyType,
-            options: kclBodyTypeOptions,
             dialog: bodyTypeDialog,
+            options: kclBodyTypeOptions,
           },
         },
       }
@@ -858,8 +862,8 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
         bodyType: {
           inputType: 'options',
           required: profileSelectionRequiresBodyType,
-          options: kclBodyTypeOptions,
           dialog: bodyTypeDialog,
+          options: kclBodyTypeOptions,
         },
         version: {
           dialog: { advanced: true },
@@ -894,8 +898,8 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
         bodyType: {
           inputType: 'options',
           required: profileSelectionRequiresBodyType,
-          options: kclBodyTypeOptions,
           dialog: bodyTypeDialog,
+          options: kclBodyTypeOptions,
         },
         vDegree: { dialog: { advanced: true } },
         bezApproximateRational: { dialog: { advanced: true } },
@@ -977,8 +981,8 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           bodyType: {
             inputType: 'options',
             required: profileSelectionRequiresBodyType,
-            options: kclBodyTypeOptions,
             dialog: bodyTypeDialog,
+            options: kclBodyTypeOptions,
           },
         },
       }
@@ -1533,9 +1537,8 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
             multiple: true,
             hidden: isEditingNodeSelection,
           },
-          color: {
-            inputType: 'color',
-          },
+          color: { inputType: 'color', dialog: { kclChoice: 'color' } },
+          backfaceColor: { dialog: { kclChoice: 'color' } },
         },
       }
     ),

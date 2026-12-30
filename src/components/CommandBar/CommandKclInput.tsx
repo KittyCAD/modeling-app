@@ -162,22 +162,19 @@ export function CommandKclInput({
     ]
   )
 
-  const initialVariableName = useMemo(() => {
-    if (variableName !== undefined) {
-      return variableName
-    }
-
-    return isKclCommandValue(submittedValue) && 'variableName' in submittedValue
+  const choiceType = arg.dialog?.kclChoice
+  const submittedVariableName =
+    isKclCommandValue(submittedValue) && 'variableName' in submittedValue
       ? submittedValue.variableName
-      : name
-  }, [variableName, name, submittedValue])
+      : undefined
+  const initialVariableName = variableName ?? submittedVariableName ?? name
   const kclValue = useMemo(
     () =>
       arg.inputToKclValue ? arg.inputToKclValue(value.trim()) : value.trim(),
     [arg, value]
   )
   const [createNewVariable, setCreateNewVariable] = useState(
-    (isKclCommandValue(submittedValue) && 'variableName' in submittedValue) ||
+    !!submittedVariableName ||
       arg.createVariable === 'byDefault' ||
       arg.createVariable === 'force' ||
       false
@@ -209,9 +206,23 @@ export function CommandKclInput({
 
   const allowArrays = arg.allowArrays ?? false
   const allowStringArrays = arg.allowStringArrays ?? false
+  const allowBooleans = arg.allowBooleans ?? false
+  const explicitAngleUnits = arg.explicitAngleUnits ?? false
   const options = useMemo(
-    () => ({ allowArrays, allowStringArrays }),
-    [allowArrays, allowStringArrays]
+    () => ({
+      allowArrays,
+      allowStringArrays,
+      allowBooleans,
+      explicitAngleUnits,
+      choiceType,
+    }),
+    [
+      allowArrays,
+      allowStringArrays,
+      allowBooleans,
+      explicitAngleUnits,
+      choiceType,
+    ]
   )
 
   const {
@@ -402,17 +413,29 @@ export function CommandKclInput({
       return
     }
 
+    if (choiceType && submittedVariableName) {
+      setNewVariableName(submittedVariableName)
+      setHasEditedVariableName(true)
+      return
+    }
     setNewVariableName(
       findUniqueName(kclManager.astSignal.value, initialVariableName)
     )
   }, [
+    choiceType,
+    submittedVariableName,
     hasEditedVariableName,
     initialVariableName,
     kclManager.astSignal.value,
     setNewVariableName,
   ])
 
-  const isEmpty = value.trim() === ''
+  const trimmedValue = value.trim()
+  const isEmpty = trimmedValue === ''
+  const booleanValue =
+    trimmedValue === 'true' || trimmedValue === 'false'
+      ? trimmedValue
+      : calcResult
   const canUseUncalculatedValue =
     Boolean(arg.allowUncalculated) && valueNode !== null
   const canSubmitKclValue =
@@ -474,6 +497,7 @@ export function CommandKclInput({
   }
 
   useEffect(() => {
+    if (choiceType && isExecuting) return
     const nextValue = resolvedKclValue ?? value
     if (lastReportedValueRef.current === nextValue) {
       return
@@ -481,7 +505,7 @@ export function CommandKclInput({
 
     lastReportedValueRef.current = nextValue
     onChangeRef.current({ source: 'calculation', value: nextValue })
-  }, [resolvedKclValue, value])
+  }, [choiceType, isExecuting, resolvedKclValue, value])
 
   useEffect(() => {
     const nextValidationState: CommandInputValidationState = {
@@ -562,6 +586,8 @@ export function CommandKclInput({
                 arg.valueSummary(valueForSummary, wasmInstance)
               ) : calcResult === 'NAN' ? (
                 "Can't calculate"
+              ) : choiceType ? (
+                calcResult
               ) : (
                 roundOffWithUnits(calcResult, 4)
               )}
@@ -569,6 +595,24 @@ export function CommandKclInput({
           </span>
         )}
       </FieldContainer>
+      {allowBooleans &&
+        (booleanValue === 'true' || booleanValue === 'false') && (
+          <button
+            type="button"
+            role="switch"
+            aria-label="Boolean value"
+            aria-checked={booleanValue === 'true'}
+            className="rounded-sm border border-3 bg-transparent px-2 py-1 text-xs aria-checked:border-primary aria-checked:text-primary"
+            onClick={() =>
+              onChange({
+                source: 'edit',
+                value: booleanValue === 'true' ? 'false' : 'true',
+              })
+            }
+          >
+            {booleanValue === 'true' ? 'On' : 'Off'}
+          </button>
+        )}
       {description}
       {arg.createVariable !== 'disallow' && (
         <div

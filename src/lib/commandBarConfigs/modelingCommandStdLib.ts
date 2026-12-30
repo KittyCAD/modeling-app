@@ -133,6 +133,7 @@ const stdLibArgBaseConfig = (
 ) => ({
   inputType: stdLibArgInputType(arg.ty),
   required: arg.required,
+  ...(arg.ty === 'number(Angle)' && { explicitAngleUnits: true }),
   ...((arg.addedIn || arg.removedIn) && {
     available: (context: ModelingMachineContext) =>
       isKclVersionAvailable(
@@ -210,13 +211,17 @@ export function stdLibCommandArgs<CommandArgs extends object>(
     )
     .filter((arg) => !omitted.has(arg.name))) {
     const commandArgName = options.argAliases?.[arg.name] ?? arg.name
+    const override = options.overrides?.[commandArgName]
     args[commandArgName] = {
       ...stdLibArgBaseConfig(arg, commandArgName),
       // Merged fields don't represent a single stdlib argument.
       documentation: Object.hasOwn(args, commandArgName)
         ? undefined
         : arg.docs?.trim() || undefined,
-      ...(options.overrides?.[commandArgName] ?? {}),
+      ...override,
+      ...(arg.ty === 'bool' && {
+        dialog: { ...override?.dialog, kclChoice: 'boolean' },
+      }),
     }
   }
 

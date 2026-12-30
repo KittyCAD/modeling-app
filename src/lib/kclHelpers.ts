@@ -9,7 +9,7 @@ import {
   parse,
   resultIsOk,
 } from '@src/lang/wasm'
-import type { KclExpression } from '@src/lib/commandTypes'
+import type { KclChoiceType, KclExpression } from '@src/lib/commandTypes'
 import type RustContext from '@src/lib/rustContext'
 import { err } from '@src/lib/trap'
 import type { Vector2 } from 'three'
@@ -24,6 +24,14 @@ export type KclExpressionRuntime = Pick<
   | 'waitForAllEngineModelingCommands'
 >
 
+export type KclExpressionOptions = {
+  choiceType?: KclChoiceType
+  allowBooleans?: boolean
+  allowArrays?: boolean
+  allowStringArrays?: boolean
+  explicitAngleUnits?: boolean
+}
+
 // Type guard for number value items
 type KclNumber<T = KclValueView> = T extends { type: 'Number' } ? T : never
 function isNumberValueItem(item: KclValueView): item is KclNumber {
@@ -33,6 +41,17 @@ function isNumberValueItem(item: KclValueView): item is KclNumber {
 type KclString<T = KclValueView> = T extends { type: 'String' } ? T : never
 function isStringValueItem(item: KclValueView): item is KclString {
   return item.type === 'String'
+}
+
+function choiceValue(choice: KclChoiceType, result: KclValueView | undefined) {
+  if (choice === 'boolean')
+    return result?.type === 'Bool' ? String(result.value) : 'NAN'
+  if (result?.type !== 'String') return 'NAN'
+  const value = result.value
+  if (choice === 'color') return /^#[0-9a-f]{6}$/i.test(value) ? value : 'NAN'
+  return (
+    choice.find((key) => key === value || key.toLowerCase() === value) ?? 'NAN'
+  )
 }
 
 /**
@@ -45,10 +64,7 @@ function isStringValueItem(item: KclValueView): item is KclString {
 export async function getCalculatedKclExpressionValue(
   value: string,
   rustContext: KclExpressionRuntime,
-  options?: {
-    allowArrays?: boolean
-    allowStringArrays?: boolean
-  }
+  options?: KclExpressionOptions
 ) {
   // Create a one-line program that assigns the value to a variable
   const dummyProgramCode = `${DUMMY_VARIABLE_NAME} = ${value}`
@@ -73,6 +89,46 @@ export async function getCalculatedKclExpressionValue(
     resultDeclaration?.type === 'VariableDeclaration' &&
     resultDeclaration?.declaration.init
   const varValue = execState.variables[DUMMY_VARIABLE_NAME]
+
+  if (options?.choiceType) {
+    return {
+      astNode: variableDeclaratorAstNode,
+      valueAsString: choiceValue(options.choiceType, varValue),
+    }
+  }
+
+  if (
+    options?.explicitAngleUnits &&
+    varValue?.type === 'Number' &&
+    varValue.ty.type === 'Default' &&
+    variableDeclaratorAstNode
+  ) {
+    const unit = varValue.ty.value.angle === 'radians' ? 'rad' : 'deg'
+    const node = variableDeclaratorAstNode
+    const literal =
+      node.type === 'UnaryExpression' && node.operator === '-'
+        ? node.argument
+        : node
+    const explicitValue =
+      literal.type === 'Literal' &&
+      typeof literal.value === 'object' &&
+      literal.value.suffix === 'None'
+        ? `${node.type === 'UnaryExpression' ? '-' : ''}${literal.raw}${unit}`
+        : `(${value}) * 1${unit}`
+    const parsed = parse(
+      `${DUMMY_VARIABLE_NAME} = ${explicitValue}`,
+      wasmInstance
+    )
+    if (err(parsed) || !resultIsOk(parsed)) return parsed
+    const declaration = parsed.program.body[0]
+    if (declaration?.type !== 'VariableDeclaration') {
+      return new Error('Could not apply the angle unit')
+    }
+    return {
+      astNode: declaration.declaration.init,
+      valueAsString: `${varValue.value}${unit}`,
+    }
+  }
 
   // Handle array values when allowArrays is true
   if (
@@ -147,7 +203,8 @@ export async function getCalculatedKclExpressionValue(
     varValue && 'value' in varValue ? varValue.value : undefined
   const valueAsString = resultValueWithUnits
     ? resultValueWithUnits
-    : typeof resultRawValue === 'number'
+    : typeof resultRawValue === 'number' ||
+        (options?.allowBooleans && typeof resultRawValue === 'boolean')
       ? String(resultRawValue)
       : 'NAN'
 
@@ -160,10 +217,7 @@ export async function getCalculatedKclExpressionValue(
 export async function stringToKclExpression(
   value: string,
   providedRustContext: KclExpressionRuntime,
-  options?: {
-    allowArrays?: boolean
-    allowStringArrays?: boolean
-  }
+  options?: KclExpressionOptions
 ) {
   const calculatedResult = await getCalculatedKclExpressionValue(
     value,

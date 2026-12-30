@@ -49,6 +49,13 @@ export interface KclExpressionWithVariable extends KclExpression {
   insertIndex: number
 }
 export type KclCommandValue = KclExpression | KclExpressionWithVariable
+export type KclChoiceType = 'boolean' | 'color' | readonly string[]
+type CommandArgumentDialog = {
+  /** Collapse this field under Advanced; its value is still submitted. */
+  advanced?: boolean
+  kclChoice?: KclChoiceType
+  defaultOptionLabel?: string
+}
 export type CommandInputType = INPUT_TYPE[number]
 export type CommandInputValidationState = {
   canSubmit: boolean
@@ -219,8 +226,7 @@ export type CommandArgumentConfig<
   skip?: boolean
   /** If `true`, this argument will be automatically prepopulated with default value, but may still be cleared */
   prepopulate?: boolean
-  /** Collapse this field under Advanced; its value is still submitted. */
-  dialog?: { advanced?: boolean; defaultOptionLabel?: string }
+  dialog?: CommandArgumentDialog
   /** For showing a summary display of the current value, such as in
    *  the command bar's header
    */
@@ -267,6 +273,7 @@ export type CommandArgumentConfig<
       inputType: 'kcl'
       allowArrays?: boolean
       allowStringArrays?: boolean
+      explicitAngleUnits?: boolean
       allowUncalculated?: boolean
       inputToKclValue?: (value: string) => string
       kclValueToInput?: (value: string) => string
@@ -415,8 +422,7 @@ export type CommandArgument<
       ) => boolean)
   /** If `true`, this argument will be automatically prepopulated with default value, but may still be cleared */
   prepopulate?: boolean
-  /** Collapse this field under Advanced; its value is still submitted. */
-  dialog?: { advanced?: boolean; defaultOptionLabel?: string }
+  dialog?: CommandArgumentDialog
   skip?: boolean
   machineActor?: Actor<T>
   /** For showing a summary display of the current value, such as in
@@ -463,8 +469,10 @@ export type CommandArgument<
   | {
       expressionContext?: () => CommandExpressionContext
       inputType: 'kcl'
+      allowBooleans?: boolean
       allowArrays?: boolean
       allowStringArrays?: boolean
+      explicitAngleUnits?: boolean
       allowUncalculated?: boolean
       inputToKclValue?: (value: string) => string
       kclValueToInput?: (value: string) => string

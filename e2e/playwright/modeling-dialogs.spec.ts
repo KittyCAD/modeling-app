@@ -58,6 +58,49 @@ sketch001 = sketch(on = XZ) {
     )
   })
 
+  test('Extrude preserves KCL choices when reopened', async ({
+    homePage,
+    scene,
+    editor,
+    toolbar,
+    modelingDialog,
+  }) => {
+    await homePage.goToModelingScene()
+    await scene.waitForExecutionDoneAfter(() =>
+      editor.replaceCode('', profileCode)
+    )
+    await editor.selectText('region(')
+    await toolbar.extrudeButton.click()
+    const toggle = modelingDialog.locator.getByRole('button', {
+      name: /Use KCL for symmetric/i,
+    })
+    await toggle.click()
+    await modelingDialog.fillInput('symmetric', 'true')
+    await modelingDialog.variableCheckbox('symmetric').check()
+    const variableName = modelingDialog.locator.getByRole('textbox', {
+      name: 'Variable name',
+    })
+    await variableName.fill('bothSides')
+    await expect(modelingDialog.submitButton).toBeEnabled()
+    await toggle.click()
+    await toggle.click()
+    await expect(variableName).toHaveValue('bothSides')
+    await scene.waitForExecutionDoneAfter(() => modelingDialog.submit())
+    await editor.expectEditor.toContain('bothSides = true')
+    await editor.expectEditor.toContain('symmetric = bothSides')
+
+    const extrude = await toolbar.getFeatureTreeOperation('Extrude', 0)
+    await extrude.dblclick()
+    await expect(modelingDialog.input('symmetric')).toHaveText('bothSides')
+    await expect(modelingDialog.submitButton).toBeEnabled()
+    await toggle.click()
+    await expect(modelingDialog.selectedOption('symmetric')).toHaveText('On')
+    await modelingDialog.fillInput(/^length$/i, '7')
+    await scene.waitForExecutionDoneAfter(() => modelingDialog.submit())
+    await editor.expectEditor.toContain('length = 7')
+    await editor.expectEditor.toContain('symmetric = bothSides')
+  })
+
   test(
     'Command palette opens Extrude dialog with variable and optional inputs',
     { tag: '@vcr' },
