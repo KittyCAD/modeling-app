@@ -504,6 +504,30 @@ answer = increment(by, 10)`)
     expect(edit.command.args?.argument1.displayName).toBe('Unlabeled input')
   })
 
+  it.each(['post(12, scale)', 'post(scale, 12)'])(
+    'finds the scalar input when optional shorthand is absent in %s',
+    async (call) => {
+      const { world, operation } =
+        await loadFunctionCall(`@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn post(@x, scale? = 1) { return x * scale }
+@(feature_tree = false)
+fn wrapper(scale?) { return ${call} }
+answer = wrapper()`)
+      const { kclManager } = world
+      if (
+        operation.type !== 'GroupBegin' ||
+        operation.group.type !== 'FunctionCall'
+      )
+        throw new Error('Expected a function call')
+      delete operation.group.inputIndex
+      const edit = await prepareToEditFunctionCall({ operation, kclManager })
+      if (isErr(edit)) throw edit
+      expect(Object.values(edit.argDefaultValues)).toEqual(['12'])
+      expect(edit.command.args?.argument0.displayName).toBe('Unlabeled input')
+    }
+  )
+
   it.each([0, undefined])(
     'keeps the first unlabeled input after formatting with position %s',
     async (inputIndex) => {

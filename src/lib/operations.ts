@@ -250,11 +250,19 @@ export async function prepareToEditFunctionCall({
   const inputCandidates = explicitInputs
     .map(({ arg }, index) => ({ arg, index }))
     .filter(({ arg }) => !isShorthand(arg))
+  const definiteInputs = inputCandidates.filter(
+    ({ arg }) => arg.type !== 'Name' || arg.abs_path || arg.path.length > 0
+  )
   // Cached argument ranges may point at a different argument after formatting.
-  // Without an explicit position, only a sole non-shorthand candidate is safe.
+  // Without an explicit position, prefer one definite input over a name that
+  // may have supplied an optional shorthand value omitted from runtime args.
   const inputIndex =
     operation.group.inputIndex ??
-    (inputCandidates.length === 1 ? inputCandidates[0].index : -1)
+    (inputCandidates.length === 1
+      ? inputCandidates[0].index
+      : definiteInputs.length === 1
+        ? definiteInputs[0].index
+        : -1)
   if (
     unlabeledArg &&
     ['Number', 'Bool', 'String'].includes(unlabeledArg.value.type) &&
