@@ -2875,6 +2875,8 @@ conversation_ids = ["${id}"]
       'second tab unsent read failure',
       'second tab unsent attachment failure',
       'second tab unsent peer during retry',
+      'second tab unsent superseded',
+      'second tab unsent superseded remove',
       'second tab unsent write during collection',
       'second tab unsent write during encoding',
       'second tab unsent pending write during encoding',
@@ -3262,7 +3264,10 @@ conversation_ids = ["${id}"]
         )
         lifetime.abort()
         projects.suspend()
-        socket.closeWithCode(1006)
+        const superseded = resume.includes('unsent superseded')
+        socket.closeWithCode(
+          superseded ? ZOOKEEPER_RESUME_SUPERSEDED_CLOSE_CODE : 1006
+        )
         bytes.resolve(new ArrayBuffer(4))
         const returning = new AbortController()
         const reattach = async () => {
@@ -3291,6 +3296,28 @@ conversation_ids = ["${id}"]
         } else if (!writing) await reattach()
         controller.reconnect()
         const retry = await connect(false)
+        if (superseded) {
+          await vi.waitUntil(() =>
+            actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
+          )
+          expect(dispose).not.toHaveBeenCalled()
+          expect(controller.queue.peek()).toMatchObject([
+            {
+              text: prompt,
+              attachments: [attachment],
+              preparationFailed: true,
+            },
+          ])
+          expect(read).toHaveBeenCalledOnce()
+          const queued = controller.queue.peek()[0]
+          if (resume.endsWith('remove')) {
+            controller.removeQueued(queued.id)
+            expect(controller.hasPendingWork.peek()).toBe(false)
+            expect(controller.queue.peek()).toHaveLength(0)
+            return
+          }
+          controller.steer(queued.id)
+        }
         if (writing) {
           if (collecting)
             await vi.waitFor(() =>

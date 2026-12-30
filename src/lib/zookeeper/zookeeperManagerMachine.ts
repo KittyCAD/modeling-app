@@ -4456,7 +4456,21 @@ export const zookeeperManagerMachine = setup({
             closeZookeeperWebSocket(context.ws)
           },
           assign(({ context }) => {
-            if (context.abruptlyClosed) return {}
+            if (context.abruptlyClosed) {
+              // Keep an edit received before its first text on the same
+              // recovery path as edits still waiting on an older page.
+              const pending = context.replyTo
+              if (!pending?.unconfirmedEdits?.length) return {}
+              const { unconfirmedEdits, ...prompt } = pending
+              return {
+                replyTo: undefined,
+                waitingForPrompt: [
+                  prompt,
+                  ...unconfirmedEdits,
+                  ...(context.waitingForPrompt ?? []),
+                ],
+              }
+            }
             // A clean close should not leak connection state into the next chat.
             return {
               waitingForPrompt: undefined,

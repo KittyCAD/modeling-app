@@ -31,6 +31,7 @@ import {
 import {
   isMlCopilotUserRequest,
   NUMBER_OF_ZOOKEEPER_SETUP_ATTEMPTS,
+  ZOOKEEPER_REPLAY_PAGE_TIMEOUT_MS,
   ZookeeperManagerStates,
   ZookeeperManagerTransitions,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
@@ -157,8 +158,37 @@ const recoveryGroups = [
       ['live prompt', 'delayed text', 'timeout'],
       ['live prompt', 'delayed text', 'with edit'],
       ['live prompt', 'delayed text', 'with edit', 'timeout'],
+      ['live prompt', 'delayed text', 'with edit', 'detach'],
+      ['live prompt', 'delayed text', 'with edit', 'detach', 'timeout'],
+      ['live prompt', 'delayed text', 'with edit', 'edit between', 'detach'],
+      ['prompt only', 'detach', 'silent peer'],
       ['live prompt', 'delayed text', 'with edit', 'edit first'],
       ['live prompt', 'delayed text', 'with edit', 'edit first', 'timeout'],
+      ['live prompt', 'delayed text', 'with edit', 'edit first', 'detach'],
+      [
+        'live prompt',
+        'delayed text',
+        'with edit',
+        'edit first',
+        'detach',
+        'silent peer',
+      ],
+      [
+        'live prompt',
+        'delayed text',
+        'with edit',
+        'edit first',
+        'detach',
+        'timeout',
+      ],
+      [
+        'live prompt',
+        'delayed text',
+        'with edit',
+        'edit first',
+        'detach',
+        'disconnect',
+      ],
       ['live prompt', 'delayed text', 'with edit', 'edit between'],
       ['live prompt', 'delayed text', 'with edit', 'edit between', 'timeout'],
       ['live prompt', 'delayed text', 'final only'],
@@ -1531,7 +1561,34 @@ async function exerciseEdit(
           [{ ...request, correlation_id: 'unrelated' }, end],
           'second'
         )
-        if (!lateText) {
+        const verifyReplayedEdit = async () => {
+          peer = await vi.waitUntil(
+            () => ControllableSetupWebSocket.instances[1]
+          )
+          peer.open()
+          await vi.waitUntil(() =>
+            peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+          )
+          peer.receive({
+            replay_page: {
+              conversation_id: conversationId,
+              messages: [secondRequest, request, delayed, end].map(
+                encodeReplayMessage
+              ),
+            },
+          })
+          finishSetup()
+          await vi.waitFor(() =>
+            expect(controller.actor.getSnapshot().context.ws).toBe(peer)
+          )
+          await controller.waitForProjectEdits()
+          expect(fs.peekText(part.path)).toBe(typed)
+        }
+        if (has('detach')) activeProject.value = undefined
+        if (has('silent peer'))
+          vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+        const silentEcho = has('silent peer') && promptOnly
+        if (!lateText && !silentEcho) {
           controller.resumeInterruptedTurn()
           expect(controller.isResumingInterruptedTurn.peek()).toBe(true)
         }
@@ -1547,7 +1604,7 @@ async function exerciseEdit(
             type: ZookeeperManagerTransitions.ReplayPageTimeout,
             requestId,
           })
-        } else if (exhausted || cancel || live) {
+        } else if (exhausted || cancel || live || silentEcho) {
           earlierPage(
             [{ ...request, correlation_id: 'unrelated-2' }, end],
             'third'
@@ -1555,12 +1612,39 @@ async function exerciseEdit(
         } else earlierPage([request, ...(promptOnly ? [] : [delayed]), end])
         await controller.waitForProjectEdits()
         const command = JSON.stringify({ type: 'system', command: 'continue' })
+        if (silentEcho) {
+          expect(controller.hasPendingWork.peek()).toBe(true)
+          await vi.advanceTimersByTimeAsync(ZOOKEEPER_REPLAY_PAGE_TIMEOUT_MS)
+          expect(controller.hasPendingWork.peek()).toBe(false)
+          expect(send).not.toHaveBeenCalledWith(command)
+          expect(writes).toBe(0)
+          return
+        }
         if (live) {
           if (lateText) {
             expect(
               controller.actor.getSnapshot().context.awaitingResponse
             ).toBe(false)
             expect(writes).toBe(0)
+            if (has('detach')) {
+              await Promise.resolve()
+              expect(controller.hasPendingWork.peek()).toBe(true)
+            }
+            if (has('disconnect') || has('silent peer')) {
+              if (has('silent peer')) {
+                await vi.advanceTimersByTimeAsync(
+                  ZOOKEEPER_REPLAY_PAGE_TIMEOUT_MS
+                )
+                expect(
+                  controller.actor.getSnapshot().context.abruptlyClosed
+                ).toBe(true)
+                vi.useRealTimers()
+              } else peer.closeWithCode(1006)
+              controller.reconnect()
+              await verifyReplayedEdit()
+              expect(controller.hasPendingWork.peek()).toBe(false)
+              return
+            }
             if (between) peer.receive(delayed)
             peer.receive(finalOnly ? end : delta)
             if (!promptOnly && !editFirst && !between) peer.receive(delayed)
@@ -1587,27 +1671,7 @@ async function exerciseEdit(
                 [{ ...request, correlation_id: 'unrelated-3' }, end],
                 'fourth'
               )
-            peer = await vi.waitUntil(
-              () => ControllableSetupWebSocket.instances[1]
-            )
-            peer.open()
-            await vi.waitUntil(() =>
-              peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
-            )
-            peer.receive({
-              replay_page: {
-                conversation_id: conversationId,
-                messages: [secondRequest, request, delayed, end].map(
-                  encodeReplayMessage
-                ),
-              },
-            })
-            finishSetup()
-            await vi.waitFor(() =>
-              expect(controller.actor.getSnapshot().context.ws).toBe(peer)
-            )
-            await controller.waitForProjectEdits()
-            expect(fs.peekText(part.path)).toBe(typed)
+            await verifyReplayedEdit()
           }
           expect(controller.hasPendingWork.peek()).toBe(false)
           return
@@ -4052,13 +4116,13 @@ async function exerciseEdit(
       { text: 'Add one more cube', mainFile: expected },
     ])
   } finally {
+    if (has('silent peer')) vi.useRealTimers()
     previous.resolve(undefined)
     finishWrites.resolve(undefined)
     await controller.dispose()
-    if (migration) {
+    if (migration)
       localStorage.removeItem(`zookeeper.migrationOriginals.${conversationId}`)
-      localStorage.removeItem(`zookeeper.migrationRestoreCandidate.${path}`)
-    }
+    localStorage.removeItem(`zookeeper.migrationRestoreCandidate.${path}`)
     vi.unstubAllGlobals()
     projects.closeProject()
     await registry.dispose()

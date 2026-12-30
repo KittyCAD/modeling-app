@@ -1960,14 +1960,18 @@ class SessionController implements ZookeeperSessionController {
           (failed &&
             (pending.message.retryConversationId ||
               snapshot.context.promptInputsChanged))) &&
-        !snapshot.context.resumeBlocked &&
         !setupFailed &&
         id === pending.conversationId
       ) {
-        // A write during encoding needs a fresh file walk, not a manual retry.
+        // A blocked resume can interrupt an unsent attachment. Keep the
+        // prompt available for explicit retry without sending it on reconnect.
+        const manualRetry =
+          !!snapshot.context.resumeBlocked ||
+          (failed && !snapshot.context.promptInputsChanged)
         const message = {
           ...pending.message,
-          preparationFailed: failed && !snapshot.context.promptInputsChanged,
+          retryConversationId: pending.conversationId,
+          preparationFailed: manualRetry,
         }
         this.activeSubmission = undefined
         if (this.steeredId === message.id) this.steeredId = null
@@ -1976,7 +1980,9 @@ class SessionController implements ZookeeperSessionController {
           ...this.queueSignal.peek().filter((item) => item.id !== message.id),
         ]
         this.pendingTurn.value =
-          failed || peerStarted ? undefined : { ...pending, sending: false }
+          manualRetry || failed || peerStarted
+            ? undefined
+            : { ...pending, sending: false }
       } else if (sending && !pending.sending) {
         // A retry can reattach to another tab before the socket is ready.
         // Bind it to the file and workspace that started this send.
@@ -2079,28 +2085,50 @@ class SessionController implements ZookeeperSessionController {
     return state
   }
 
-  private updatePendingWrites(snapshot: ZookeeperSnapshot) {
+  private updatePendingWrites(snapshot: ZookeeperSnapshot, waitForPeer = true) {
+    const edits = snapshot.context.replyTo?.unconfirmedEdits
+    // Keep the socket long enough for the first delta or edit to arrive.
+    // An echo alone must never keep a detached project alive indefinitely.
+    const unconfirmed =
+      !!edits &&
+      (edits.length > 0 ||
+        (waitForPeer &&
+          !this.userStoppedTurn &&
+          !snapshot.context.abruptlyClosed))
     // The writer can finish a previous batch while a new edit is still
     // waiting for its prompt. Both hold the detached project open.
     this.writingFiles.value =
       this.legacyFileRequestProcessor.hasPendingRequests ||
       this.legacyFileRequestProcessor.awaitingEditHistory ||
       !!snapshot.context.setupEdits ||
-      (!!snapshot.context.waitingForPrompt && !snapshot.context.setupFailed)
+      ((unconfirmed || !!snapshot.context.waitingForPrompt) &&
+        !snapshot.context.setupFailed)
 
     // History can end midway through a batch of edits. Allow the remaining
     // frames to arrive live, then offer Reconnect if the stream stalls.
     if (
-      !this.legacyFileRequestProcessor.awaitingEditHistory ||
+      (!unconfirmed && !this.legacyFileRequestProcessor.awaitingEditHistory) ||
       !snapshot.context.ws ||
       snapshot.context.abruptlyClosed ||
       snapshot.context.replayPageRequestId ||
-      snapshot.context.replayPageError
+      (!unconfirmed && snapshot.context.replayPageError)
     ) {
       clearTimeout(this.editRecoveryTimer)
       this.editRecoveryTimer = undefined
     } else if (this.editRecoveryTimer === undefined) {
       this.editRecoveryTimer = setTimeout(() => {
+        // A peer may never stream text. Recheck the latest history for
+        // its edits before releasing a detached project.
+        const current = this.actor.getSnapshot()
+        const pending = current.context.replyTo?.unconfirmedEdits
+        if (pending?.length) {
+          this.actor.send({ type: ZookeeperManagerTransitions.AbruptClose })
+          return
+        }
+        if (pending && !this.legacyFileRequestProcessor.awaitingEditHistory) {
+          this.updatePendingWrites(current, false)
+          return
+        }
         this.showManualConnectSignal.value = true
         this.actor.send({
           type: ZookeeperManagerTransitions.AbruptClose,
