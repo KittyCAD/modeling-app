@@ -82,6 +82,8 @@ const recoveryCases = [
   'buffered fresh local prompt with long history unconfirmed',
   'buffered fresh local prompt with long history without a prompt ID',
   'buffered fresh local prompt with long history without a prompt ID or project ID',
+  'buffered fresh local prompt with long history without a prompt ID or project ID missing name',
+  'buffered fresh local prompt with long history without a prompt ID or project ID other project',
   'buffered fresh local prompt with long history newer page',
   'buffered fresh local prompt with long history newer page echo',
   'buffered fresh local prompt with long history newer page split',
@@ -246,6 +248,15 @@ const recoveryCases = [
   'buffered replayed migration no project',
   'buffered replayed migration current project',
   'buffered replayed migration current project after setup',
+  'buffered fresh replayed migration current project',
+  'buffered fresh replayed migration current project after setup',
+  'buffered fresh replayed migration current project manual save',
+  'buffered fresh replayed migration other project',
+  'buffered fresh replayed migration no project',
+  'buffered fresh nested deletion and creation',
+  'buffered fresh nested deletion and creation after setup',
+  'buffered fresh nested deletion and creation manual save',
+  'buffered fresh nested deletion and creation forward slash',
   'buffered lagging replay',
   'buffered lagging replay after setup',
   'buffered lagging replay duplicate',
@@ -760,7 +771,7 @@ async function exerciseEdit(
     ) => target.receive(edit(before, after, file))
     if (buffered) {
       let peer = socket
-      if (replayedMigration)
+      if (replayedMigration && !fresh)
         socket.receive({
           end_of_stream: { whole_response: 'Original answer.' },
         })
@@ -818,6 +829,55 @@ async function exerciseEdit(
       const end = { end_of_stream: { whole_response: 'Updated.' } }
       const finishSetup = () =>
         peer.receive({ conversation_id: { conversation_id: conversationId } })
+      if (scenario.includes('nested deletion')) {
+        const old = fs.join(path, 'parts', 'old.kcl')
+        const created = fs.join(path, 'new.kcl')
+        const manual = scenario.endsWith('manual save')
+        await fs.mkdir(fs.join(path, 'parts'), { recursive: true })
+        await operations.writeFile(old, manual ? typed : initialCode)
+        const change = edit('', savedCode, 'new.kcl')
+        const patch = change.tool_output.result.zookeeper_edit_patch
+        Object.assign(patch.changed_files[0], {
+          status: 'created',
+          contents: savedCode,
+        })
+        const deletion = edit(
+          initialCode,
+          '',
+          scenario.endsWith('forward slash')
+            ? 'parts/old.kcl'
+            : 'parts\\old.kcl'
+        )
+        const file =
+          deletion.tool_output.result.zookeeper_edit_patch.changed_files[0]
+        Object.assign(file, {
+          status: 'deleted',
+          previous_contents: initialCode,
+        })
+        patch.changed_files.push(file)
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            messages: [request, change, end].map(encodeReplayMessage),
+          },
+        })
+        const setup = async () => {
+          finishSetup()
+          await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        }
+        const late = scenario.endsWith('after setup')
+        if (late) await setup()
+        peer.receive(request)
+        peer.receive(change)
+        peer.receive(end)
+        if (!late) await setup()
+        await controller.waitForProjectEdits()
+        expect(fs.peekText(created)).toBe(manual ? undefined : savedCode)
+        expect(fs.peekText(old)).toBe(manual ? typed : undefined)
+        expect(writes).toBe(1)
+        expect(controller.hasPendingWork.peek()).toBe(false)
+        return
+      }
       if (lagging || replayedMigration) {
         const same = scenario.includes('same file')
         const manual = scenario.endsWith('manual save')
@@ -849,7 +909,7 @@ async function exerciseEdit(
           next.tool_output.result.zookeeper_edit_patch.run_id =
             crypto.randomUUID()
         const history = replayedMigration
-          ? [original, end, migrate, next, end]
+          ? [...(fresh ? [] : [original, end]), migrate, next, end]
           : [original]
         const setup = async () => {
           finishSetup()
@@ -1522,13 +1582,21 @@ async function exerciseEdit(
         }
         const olderPage = scenario.includes('older page')
         const prior = stale && !olderPage ? oldEnd : end
-        const unidentified = scenario.endsWith('or project ID')
+        const unidentified =
+          scenario.endsWith('missing name') ||
+          scenario.endsWith('other project')
         const replayed = scenario.includes('without a prompt ID')
           ? {
               type: 'user',
               content: KCL_MIGRATION_PROMPT,
-              ...(unidentified ? {} : { project_id: 'local:' + path }),
-              project_name: 'local:bracket',
+              ...(scenario.includes('or project ID')
+                ? {}
+                : { project_id: 'local:' + path }),
+              project_name: scenario.endsWith('missing name')
+                ? undefined
+                : unidentified
+                  ? 'local:other'
+                  : 'local:bracket',
               active_file: 'main.kcl',
             }
           : undefined

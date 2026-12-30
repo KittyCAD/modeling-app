@@ -1438,16 +1438,19 @@ export type LaterEdit =
 
 // migrate_kcl replays as an uncorrelated user prompt. In that format
 // project_name holds the original namespaced project ID, not a label.
-export function matchesZookeeperProject(
+export function zookeeperProjectMatch(
   request: Exchange['request'],
   projectId: string,
   migrationProjectId = projectId
 ) {
-  if (!isMlCopilotUserRequest(request)) return true
-  if (request.project_id !== undefined) return request.project_id === projectId
+  if (!isMlCopilotUserRequest(request)) return 'unknown'
+  if (request.project_id !== undefined)
+    return request.project_id === projectId ? 'confirmed' : 'mismatch'
   if (!request.correlation_id && request.content === KCL_MIGRATION_PROMPT)
     return request.project_name === migrationProjectId
-  return true
+      ? 'confirmed'
+      : 'mismatch'
+  return 'unknown'
 }
 
 /** Original transcript order survives redelivery, paging and compaction. */
@@ -1462,7 +1465,10 @@ export function* laterEdits(
   for (let i = index; i < exchanges.length; i++) {
     const exchange = exchanges[i]
     const request = exchange.request
-    if (!matchesZookeeperProject(request, projectId, migrationProjectId))
+    if (
+      zookeeperProjectMatch(request, projectId, migrationProjectId) ===
+      'mismatch'
+    )
       continue
     const current = i === index
     const position = current ? editOrdinal(exchange, response) : -1
@@ -3206,11 +3212,11 @@ export const zookeeperManagerMachine = setup({
       const request = exchange?.request
       if (
         event.projectId &&
-        !matchesZookeeperProject(
+        zookeeperProjectMatch(
           request,
           event.projectId,
           event.migrationProjectId
-        )
+        ) === 'mismatch'
       ) {
         commands?.endTurn?.()
         return Promise.reject(

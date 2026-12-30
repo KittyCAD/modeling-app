@@ -20,7 +20,7 @@ import {
   isResponseComplete,
   laterEdits,
   liveTurns,
-  matchesZookeeperProject,
+  zookeeperProjectMatch,
   type LaterEdit,
   type ZookeeperManagerActor,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
@@ -501,22 +501,17 @@ export class ZookeeperFileRequestProcessor {
     if (!project) return
     // A peer can send edits before the first local prompt or during replay.
     // A retained project name alone cannot authorize a different project's edit.
-    const projectId =
-      exchange.request?.type === 'user'
-        ? exchange.request.project_id
-        : undefined
     if (liveProjectId && liveProjectId !== zookeeperProjectId(project)) return
-    if (
-      !matchesZookeeperProject(
-        exchange.request,
-        zookeeperProjectId(project),
-        this.deps.migrationProjectId
-      )
+    const match = zookeeperProjectMatch(
+      exchange.request,
+      zookeeperProjectId(project),
+      this.deps.migrationProjectId
     )
-      return
-    const projectName = projectId
-      ? project.name
-      : snapshot.context.projectNameCurrentlyOpened
+    if (match === 'mismatch') return
+    const projectName =
+      match === 'confirmed'
+        ? project.name
+        : snapshot.context.projectNameCurrentlyOpened
     if (!projectName) return
     const requestId =
       exchange.request?.type === 'user' && !exchange.migrationRequestId
