@@ -2059,7 +2059,9 @@ class SessionController implements ZookeeperSessionController {
     }
 
     this.handleLegacyContentUpdates(snapshot)
-    this.writingFiles.value = this.legacyFileRequestProcessor.hasPendingRequests
+    this.writingFiles.value =
+      this.legacyFileRequestProcessor.hasPendingRequests ||
+      (!!snapshot.context.waitingForPrompt && !snapshot.context.replayPageError)
     this.refreshDetachedThumbnail(snapshot)
     this.updateBilling(snapshot.context.awaitingResponse)
     void this.saveConversationId(snapshot)?.catch(reportRejection)

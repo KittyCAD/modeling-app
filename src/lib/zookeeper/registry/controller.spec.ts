@@ -52,6 +52,10 @@ it.each([
   'buffered replay mismatch',
   'buffered fresh live',
   'buffered fresh replay',
+  'buffered fresh paged',
+  'buffered paged mismatch',
+  'buffered paged cancel',
+  'buffered paged after setup',
 ] as const)('checks the project of edits received during %s', exerciseEdit)
 
 it('shows edits and sends the saved KCL when Modeling opens mid-response', () =>
@@ -90,6 +94,10 @@ async function exerciseEdit(
     | 'buffered replay mismatch'
     | 'buffered fresh live'
     | 'buffered fresh replay'
+    | 'buffered fresh paged'
+    | 'buffered paged mismatch'
+    | 'buffered paged cancel'
+    | 'buffered paged after setup'
     | 'opening'
     | 'source'
     | 'typing'
@@ -102,6 +110,7 @@ async function exerciseEdit(
   const buffered = scenario.startsWith('buffered ')
   const fresh = scenario.startsWith('buffered fresh')
   const mismatch = scenario.endsWith('mismatch')
+  const paged = scenario.includes('paged')
   const conversationId = '12902000-0000-4000-8000-000000000092'
   const background =
     scenario === 'projects' || scenario === 'detached' || buffered
@@ -354,17 +363,25 @@ async function exerciseEdit(
           peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
         )
       }
-      if (scenario !== 'buffered original completion') {
-        const request = {
-          type: 'user',
-          content: 'Update both files',
-          correlation_id: 'peer-turn',
-          project_id: mismatch
-            ? 'local:other'
-            : fresh
-              ? 'local:' + path
-              : undefined,
-        }
+      const request = {
+        type: 'user',
+        content: 'Update both files',
+        correlation_id: 'peer-turn',
+        project_id: mismatch
+          ? 'local:other'
+          : fresh || paged
+            ? 'local:' + path
+            : undefined,
+      }
+      if (paged) {
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            messages: [encodeReplayMessage({ delta: { delta: 'start' } })],
+            next_cursor: 'prompt',
+          },
+        })
+      } else if (scenario !== 'buffered original completion') {
         if (scenario.includes('replay'))
           peer.receive({
             replay_page: {
@@ -374,14 +391,40 @@ async function exerciseEdit(
           })
         else peer.receive(request)
       }
+      const finishSetup = () =>
+        peer.receive({ conversation_id: { conversation_id: conversationId } })
+      if (scenario.endsWith('after setup')) {
+        finishSetup()
+        await vi.waitUntil(
+          () => controller.actor.getSnapshot().context.replayPageRequestId
+        )
+      }
       receiveEdit(initialCode, savedCode, peer)
       receiveEdit(initialCode, typed, peer, part.name)
       const end = { end_of_stream: { whole_response: 'Updated both files.' } }
-      const completed = scenario.endsWith('completion') || mismatch || fresh
+      const completed =
+        scenario.endsWith('completion') || mismatch || fresh || paged
       if (completed) peer.receive(end)
-      peer.receive({ conversation_id: { conversation_id: conversationId } })
+      if (!scenario.endsWith('after setup')) finishSetup()
       await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
       if (!completed) peer.receive(end)
+      if (paged) {
+        expect(writes).toBe(0)
+        const request_id = await vi.waitUntil(
+          () => controller.actor.getSnapshot().context.replayPageRequestId
+        )
+        if (scenario.endsWith('cancel')) controller.cancel()
+        expect(controller.hasPendingWork.peek()).toBe(true)
+        const page = {
+          replay_page: {
+            conversation_id: conversationId,
+            request_id,
+            messages: [encodeReplayMessage(request)],
+          },
+        }
+        peer.receive(page)
+        peer.receive(page)
+      }
       if (mismatch) {
         await controller.waitForProjectEdits()
         expect(writes).toBe(0)

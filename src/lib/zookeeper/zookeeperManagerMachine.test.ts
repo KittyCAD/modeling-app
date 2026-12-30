@@ -3952,6 +3952,22 @@ describe('mirrored conversation messages', () => {
     }
   )
 
+  it('restores a full answer when only the last words arrive live during setup', async () => {
+    const { actor, receive, finishSetup } = await connect('json')
+    receive({
+      replay_page: {
+        conversation_id: 'conversation-id',
+        messages: [encodeReplayMessage(user('Check dimensions'))],
+      },
+    })
+    receive({ delta: { delta: ' mm.' } })
+    receive({ end_of_stream: { whole_response: 'Clearance is 9 mm.' } })
+    await finishSetup()
+    expect(actor.getSnapshot().context.conversation?.exchanges).toMatchObject([
+      { deltasAggregated: 'Clearance is 9 mm.' },
+    ])
+  })
+
   it('keeps reasoning and replies received before the editor is Ready', async () => {
     const { actor, receive, finishSetup } = await connect('json')
     await finishSetup()

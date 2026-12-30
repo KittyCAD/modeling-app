@@ -551,6 +551,8 @@ export interface ZookeeperManagerContext {
   replayNextCursor?: string
   replayPageRequestId?: string
   replayPageError?: string
+  // Live edits can arrive before an older page identifies their project.
+  waitingForPrompt?: LiveMessage[]
   lastMessageId?: number
   cloudProjectSave?: boolean
   lastMessageType?: TypeVariant<MlCopilotServerMessage>
@@ -1312,7 +1314,7 @@ export const zookeeperManagerMachine = setup({
           event.response.end_of_stream
         conversation.exchanges[conversation.exchanges.length - 1] =
           compactAppliedEdits(
-            !lastExchange.deltasAggregated && wholeResponse
+            wholeResponse
               ? { ...lastExchange, deltasAggregated: wholeResponse }
               : lastExchange
           )
@@ -1457,6 +1459,7 @@ export const zookeeperManagerMachine = setup({
       return {
         abruptlyClosed: true,
         resumeBlocked,
+        waitingForPrompt: undefined,
         canRetryResume: !resumeBlocked && context.canRetryResume,
         replayNextCursor: undefined,
         replayPageRequestId: undefined,
@@ -1473,6 +1476,7 @@ export const zookeeperManagerMachine = setup({
       })
       return {
         abruptlyClosed: true,
+        waitingForPrompt: undefined,
         replayNextCursor: undefined,
         replayPageRequestId: undefined,
         replayPageError: undefined,
@@ -1577,6 +1581,7 @@ export const zookeeperManagerMachine = setup({
         resumeBlocked: false,
         setupFailed: false,
         setupAttempt: 1,
+        waitingForPrompt: undefined,
         setupFailureReason: undefined,
         accessDeniedCode: undefined,
         closeReason: undefined,
@@ -2628,7 +2633,7 @@ export const zookeeperManagerMachine = setup({
       }),
     },
     [ZookeeperManagerTransitions.ReplayPageReceive]: {
-      actions: enqueueActions(({ context, event, enqueue }) => {
+      actions: enqueueActions(({ context, event, enqueue, self }) => {
         if (
           !isCurrentReplayRequest(
             context,
@@ -2641,13 +2646,14 @@ export const zookeeperManagerMachine = setup({
           return
         enqueue.cancel('replay-page-timeout')
         try {
+          const exchanges = prependReplayMessages(
+            context.conversation.exchanges,
+            event.page.messages
+          )
           enqueue.assign({
             conversation: {
               ...context.conversation,
-              exchanges: prependReplayMessages(
-                context.conversation.exchanges,
-                event.page.messages
-              ),
+              exchanges,
             },
             replayNextCursor: event.page.next_cursor ?? undefined,
             replayAttachmentIds: {
@@ -2657,6 +2663,24 @@ export const zookeeperManagerMachine = setup({
             replayPageRequestId: undefined,
             replayPageError: undefined,
           })
+          if (context.waitingForPrompt) {
+            if (exchanges.at(-1)?.request) {
+              const [first, ...rest] = context.waitingForPrompt
+              enqueue.assign({ waitingForPrompt: undefined })
+              enqueue.raise(first)
+              for (const message of rest) enqueue.sendTo(self, message)
+            } else if (
+              !event.page.next_cursor ||
+              event.page.next_cursor === context.replayNextCursor
+            ) {
+              enqueue.assign({
+                waitingForPrompt: undefined,
+                replayNextCursor: undefined,
+                replayPageError:
+                  'Could not identify the project for these edits. Please reconnect.',
+              })
+            }
+          }
         } catch {
           enqueue.assign({
             replayNextCursor: undefined,
@@ -2926,7 +2950,26 @@ export const zookeeperManagerMachine = setup({
       // progress. ContinueCheck clears this when the send succeeds.
       entry: assign({ canRetryResume: true }),
       on: {
+        [ZookeeperManagerTransitions.ResponseReceive]: {
+          // Keep the following frames in order too. A completion must not
+          // release the opening or drain the queue ahead of these writes.
+          guard: ({ context, event }) =>
+            !!context.waitingForPrompt ||
+            (!!(context.replayNextCursor || context.replayPageError) &&
+              !context.conversation?.exchanges.at(-1)?.request &&
+              'tool_output' in event.response &&
+              isSuccessfulKclEdit(event.response.tool_output.result)),
+          actions: assign(({ context, event }) => ({
+            waitingForPrompt: [...(context.waitingForPrompt ?? []), event],
+          })),
+        },
         [ZookeeperManagerTransitions.UserReceive]: [
+          {
+            guard: ({ context }) => !!context.waitingForPrompt,
+            actions: assign(({ context, event }) => ({
+              waitingForPrompt: [...(context.waitingForPrompt ?? []), event],
+            })),
+          },
           replaceInterruptedRequest,
           {
             // A peer can be present in both history and live delivery.
@@ -3220,6 +3263,7 @@ export const zookeeperManagerMachine = setup({
             if (context.abruptlyClosed) return {}
             // A clean close should not leak connection state into the next chat.
             return {
+              waitingForPrompt: undefined,
               abruptlyClosed: false,
               setupFailed: false,
               setupAttempt: 0,
