@@ -1135,6 +1135,57 @@ result = ${name}(body, ${arg}, global = inWorld)`
   )
 
   describe('Rotate edit flow', () => {
+    it('keeps the global expression unless the coordinate system changes', async () => {
+      const { instance, rustContext, kclManager } =
+        await buildTheWorldAndNoEngineConnection()
+      const code = `@settings(kclVersion = 3.0)
+useWorld = false
+profile = sketch(on = XY) {
+  circle(center = [5mm, 0mm], start = [6mm, 0mm])
+}
+body = extrude(region(point = [5mm, 0mm], sketch = profile), length = 2mm)
+result = rotate(body, yaw = 15deg, global = useWorld)`
+      const ast = assertParse(code, instance)
+      const { operations, artifactGraph } = await enginelessExecutor(
+        ast,
+        rustContext
+      )
+      const operation = getAllOperations(operations).find(
+        (op) => op.type === 'StdLibCall' && op.name === 'rotate'
+      )
+      if (!operation) throw new Error('Missing rotate operation')
+      const edit = await enterEditFlow({
+        operation,
+        code,
+        artifactGraph,
+        rustContext,
+      })
+      if (isErr(edit)) throw edit
+      if (edit.type !== 'Find and select command')
+        throw new Error('Expected edit command')
+      const defaults = edit.data
+        .argDefaultValues as ModelingCommandSchema['Rotate']
+      const yaw = await stringToKclExpression('30deg', rustContext)
+      if (isErr(yaw) || 'errors' in yaw) throw new Error('Invalid yaw')
+      const save = async (global = defaults.global) => {
+        const result = await modelingCommandCodemods.Rotate.run({
+          ast,
+          kclManager,
+          wasmInstance: instance,
+          args: { ...defaults, yaw, global },
+        })
+        if (isErr(result)) throw result
+        return recast(result.modifiedAst, instance)
+      }
+
+      expect(await save()).toContain(
+        'rotate(body, yaw = 30deg, global = useWorld)'
+      )
+      expect(await save(true)).toContain(
+        'rotate(body, yaw = 30deg, global = true)'
+      )
+    })
+
     it('enters edit flow for roll/pitch/yaw rotate without an axis', async () => {
       const { rustContext } = await buildTheWorldAndNoEngineConnection()
       const code =

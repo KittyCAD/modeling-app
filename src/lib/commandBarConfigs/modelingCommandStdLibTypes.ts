@@ -237,6 +237,7 @@ export type RotateCommandArgs = Override<
   PointAndClickCommandArgs<'Rotate'>,
   {
     axis?: string
+    globalOnOpen?: boolean
   }
 >
 
