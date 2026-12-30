@@ -26,15 +26,10 @@ describe('retained plugin installations', () => {
   const harness = (fixture = pluginStorageFixture()) => {
     const runtimes = new Map<string, PluginRuntime>()
 
-    const sources = new Map<string, string>()
+    const editor = Symbol('editor')
     const messages: string[] = []
     const manager = createPluginInstallations({
       storage: fixture.storage,
-      readSource: async (path) => {
-        const text = sources.get(path)
-        if (!text) throw new Error('Missing source')
-        return text
-      },
       publish: async (id, runtime) => {
         if (runtime) runtimes.set(id, runtime)
         else runtimes.delete(id)
@@ -43,7 +38,7 @@ describe('retained plugin installations', () => {
       notify: (message) => messages.push(message),
     })
     managers.push(manager)
-    return { manager, runtimes, sources, messages, fixture }
+    return { manager, runtimes, editor, messages, fixture }
   }
   const install = async (
     h: ReturnType<typeof harness>,
@@ -52,6 +47,8 @@ describe('retained plugin installations', () => {
   ) => {
     requireSuccess(await h.manager.restore())
     const source = requireSuccess(await compiledHello('Hello!', permissions))
+    if (mode === 'development')
+      h.manager.updateDevelopment('/plugins/hello.zds.ts', source, h.editor)
     requireSuccess(
       await h.manager.install(
         source,
@@ -324,7 +321,77 @@ describe('retained plugin installations', () => {
     expect(h.manager.settings.entries.value[0].installation.enabled).toBe(false)
   })
 
-  it('retains missing development sources and recovers explicitly when they return', async () => {
+  it('waits for the linked file to reopen if it closes while installation saves', async () => {
+    const h = harness()
+    requireSuccess(await h.manager.restore())
+    const path = '/plugins/hello.zds.ts'
+    const source = requireSuccess(await compiledHello('Closed buffer'))
+    h.manager.updateDevelopment(path, source, h.editor)
+    h.fixture.beforeWrite(async () => {
+      h.manager.releaseDevelopment(h.editor)
+    })
+    requireSuccess(
+      await h.manager.install(
+        source,
+        { kind: 'development', path },
+        new Set(['ui.notify'])
+      )
+    )
+    await h.manager.settled()
+    expect(h.runtimes.size).toBe(0)
+
+    h.manager.updateDevelopment(
+      path,
+      requireSuccess(await compiledHello('Reopened')),
+      Symbol('new editor')
+    )
+    await h.manager.settled()
+    firstCommand(h.runtimes.values().next().value!)()
+    expect(h.messages).toEqual(['Reopened'])
+  })
+
+  it('withdraws a permission request when the linked editor closes', async () => {
+    const h = harness()
+    const id = await install(h, 'development', [])
+    h.manager.updateDevelopment(
+      '/plugins/hello.zds.ts',
+      requireSuccess(await compiledHello('Edited')),
+      h.editor
+    )
+    await h.manager.settled()
+    const request = h.manager.settings.entries.value[0].review!
+    expect(request.missing).toEqual(['ui.notify'])
+
+    h.manager.releaseDevelopment(h.editor)
+    await h.manager.settled()
+    expect(h.manager.settings.entries.value[0].review).toBeUndefined()
+    expect(await request.approve()).toBeInstanceOf(Error)
+    expect(h.runtimes.has(id)).toBe(false)
+    expect(
+      requireSuccess(await h.fixture.storage.load()).preferences
+        .installations[0].grants
+    ).toEqual([])
+  })
+
+  it('drops a closed editor’s permission request even when another editor has the file open', async () => {
+    const h = harness()
+    const id = await install(h, 'development', [])
+    const other = Symbol('second editor')
+    h.manager.updateDevelopment(
+      '/plugins/hello.zds.ts',
+      requireSuccess(await compiledHello('Second')),
+      other
+    )
+    await h.manager.settled()
+    const request = h.manager.settings.entries.value[0].review!
+    h.manager.releaseDevelopment(other)
+    await h.manager.settled()
+    expect(await request.approve()).toBeInstanceOf(Error)
+    expect(h.manager.settings.entries.value[0].review).toBeUndefined()
+    expect(h.runtimes.has(id)).toBe(true)
+  })
+
+  it('waits for the linked editor to reopen after restart', async () => {
     const first = harness()
     const id = await install(first, 'development')
     await first.manager.dispose()
@@ -332,11 +399,15 @@ describe('retained plugin installations', () => {
     requireSuccess(await second.manager.restore())
     expect(second.manager.settings.entries.value).toHaveLength(1)
     expect(second.manager.settings.entries.value[0].status).toContain(
-      'Source unavailable'
+      'Open the linked plugin file'
     )
     expect(second.runtimes.size).toBe(0)
-    second.sources.set('/plugins/hello.zds.ts', helloPlugin('Recovered'))
-    requireSuccess(await second.manager.settings.retry(id))
+    second.manager.updateDevelopment(
+      '/plugins/hello.zds.ts',
+      requireSuccess(await compiledHello('Recovered')),
+      second.editor
+    )
+    await second.manager.settled()
     firstCommand(second.runtimes.get(id)!)()
     expect(second.messages).toEqual(['Recovered'])
   })
@@ -346,7 +417,11 @@ describe('retained plugin installations', () => {
     const id = await install(first, 'development', [])
     await first.manager.dispose()
     const second = harness(first.fixture)
-    second.sources.set('/plugins/hello.zds.ts', helloPlugin('New permission'))
+    second.manager.updateDevelopment(
+      '/plugins/hello.zds.ts',
+      requireSuccess(await compiledHello('New permission')),
+      second.editor
+    )
     requireSuccess(await second.manager.restore())
     const entry = second.manager.settings.entries.value[0]
     expect(second.runtimes.size).toBe(0)
@@ -371,11 +446,10 @@ describe('retained plugin installations', () => {
       )
     )
     const snapshot = h.manager.settings.entries.value[1].installation.id
-    const owner = Symbol('source editor')
     h.manager.updateDevelopment(
       '/plugins/hello.zds.ts',
       requireSuccess(await compiledHello('Buffer edit')),
-      owner
+      h.editor
     )
     await h.manager.settled()
     firstCommand(h.runtimes.get(development)!)()
@@ -385,7 +459,7 @@ describe('retained plugin installations', () => {
     h.manager.updateDevelopment(
       '/plugins/hello.zds.ts',
       new Error('Broken buffer'),
-      owner
+      h.editor
     )
     await h.manager.settled()
     expect(h.runtimes.get(development)).toBe(previous)
@@ -401,9 +475,14 @@ describe('retained plugin installations', () => {
     const id = await install(h, 'development')
     await h.manager.dispose()
     const next = harness(h.fixture)
-    next.sources.set(
+    next.manager.updateDevelopment(
       '/plugins/hello.zds.ts',
-      helloPlugin('Replacement', ['ui.notify'], 'different')
+      requireSuccess(
+        await compilePlugin(
+          helloPlugin('Replacement', ['ui.notify'], 'different')
+        )
+      ),
+      next.editor
     )
     requireSuccess(await next.manager.restore())
     expect(next.runtimes.has(id)).toBe(false)
@@ -451,11 +530,10 @@ describe('retained plugin installations', () => {
   it('does not restart an obsolete review if its buffer changes while approval is saved', async () => {
     const h = harness()
     const id = await install(h, 'development', [])
-    const owner = Symbol('editor')
     h.manager.updateDevelopment(
       '/plugins/hello.zds.ts',
       requireSuccess(await compiledHello('Reviewed')),
-      owner
+      h.editor
     )
     await h.manager.settled()
     const entry = h.manager.settings.entries.value[0]
@@ -472,7 +550,7 @@ describe('retained plugin installations', () => {
     h.manager.updateDevelopment(
       '/plugins/hello.zds.ts',
       requireSuccess(await compiledHello('Newer buffer')),
-      owner
+      h.editor
     )
     await vi.waitFor(() =>
       expect(h.manager.settings.entries.value[0].review).not.toBe(reviewed)

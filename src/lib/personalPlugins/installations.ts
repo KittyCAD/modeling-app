@@ -60,17 +60,11 @@ interface InstalledPlugin {
 /** Manage one account's installations. Rebuild sessions from saved decisions on each restore. */
 export function createPluginInstallations({
   storage,
-  // A saved link identifies an editor. Only an open buffer can supply its code.
-  readSource = async () =>
-    Promise.reject(
-      new Error('Open the linked plugin file to resume development.')
-    ),
   publish,
   notify,
   getSettingsPage = () => undefined,
 }: {
   storage: PluginStorage
-  readSource?: (path: string) => Promise<string>
   publish: (
     id: InstallationId,
     runtime: PluginRuntime | undefined
@@ -168,11 +162,8 @@ export function createPluginInstallations({
       epoch: 0,
     }
   }
-  const currentBuffer = (path: string | undefined) =>
-    path
-      ? [...buffers.values()].reverse().find((buffer) => buffer.path === path)
-          ?.source
-      : undefined
+  const currentBuffer = (path: string) =>
+    [...buffers.values()].reverse().find((buffer) => buffer.path === path)
   const find = (id: InstallationId) =>
     entries.peek().find((entry) => entry.installation.id === id)
   // A saved installation can outlive its source. Keep it visible if loading
@@ -180,25 +171,24 @@ export function createPluginInstallations({
   // the epoch so a late read cannot start code.
   const reconcile = async (
     entry: InstalledPlugin,
-    supplied?: PluginSource | Error
+    snapshotSource?: PluginSource
   ) => {
     const epoch = ++entry.epoch
     const installation = entry.installation
     if (disposed || entry.suspended || !installation.enabled) return
     try {
-      const path =
-        installation.source.kind === 'development'
-          ? installation.source.path
-          : undefined
-      const buffer = currentBuffer(path)
+      // A link can outlive its editor. Only snapshots may run a previously reviewed copy.
+      const source = installation.source
       const compiled =
-        supplied ??
-        buffer ??
-        (await compilePlugin(
-          installation.source.kind === 'snapshot'
-            ? await storage.readSnapshot(installation.source.reference)
-            : await readSource(installation.source.path)
-        ))
+        source.kind === 'development'
+          ? currentBuffer(source.path)?.source
+          : (snapshotSource ??
+            (await compilePlugin(await storage.readSnapshot(source.reference))))
+      if (!compiled) {
+        entry.review.value = undefined
+        entry.issue.value = 'Open the linked plugin file to resume development.'
+        return
+      }
       if (disposed || entry.epoch !== epoch || entry.suspended) return
       if (isErr(compiled)) {
         entry.review.value = undefined
@@ -227,6 +217,22 @@ export function createPluginInstallations({
         entry.review.value = undefined
         entry.issue.value = `Source unavailable: ${isErr(cause) ? cause.message : String(cause)}`
       }
+    }
+  }
+  function refreshDevelopment(path: string, closing = false) {
+    for (const entry of entries.peek()) {
+      const source = entry.installation.source
+      if (source.kind !== 'development' || source.path !== path) continue
+      if (closing) {
+        // The active editor owns its approval request and runtime, even if another buffer remains.
+        entry.review.value = undefined
+        void entry.session.stop().catch(reportRejection)
+      }
+      const updating = reconcile(entry).catch(reportRejection)
+      background.add(updating)
+      void updating
+        .then(() => background.delete(updating))
+        .catch(reportRejection)
     }
   }
   function suspend(entry: InstalledPlugin) {
@@ -401,12 +407,7 @@ export function createPluginInstallations({
         .findIndex((item) => replacedEntries.includes(item))
       remaining.splice(position < 0 ? remaining.length : position, 0, entry)
       entries.value = remaining
-      await reconcile(
-        entry,
-        target.kind === 'development'
-          ? (currentBuffer(target.path) ?? source)
-          : source
-      )
+      await reconcile(entry, source)
       return undefined
     })
 
@@ -556,31 +557,14 @@ export function createPluginInstallations({
     ) => {
       buffers.delete(owner)
       buffers.set(owner, { path, source })
-      for (const entry of entries.peek()) {
-        if (
-          entry.installation.source.kind === 'development' &&
-          entry.installation.source.path === path
-        ) {
-          const updating = reconcile(entry, source).catch(reportRejection)
-          background.add(updating)
-          void updating
-            .then(() => background.delete(updating))
-            .catch(reportRejection)
-        }
-      }
+      refreshDevelopment(path)
     },
     releaseDevelopment: (owner: symbol) => {
       const buffer = buffers.get(owner)
+      if (!buffer) return
+      const active = currentBuffer(buffer.path) === buffer
       buffers.delete(owner)
-      if (!buffer || currentBuffer(buffer.path)) return
-      for (const entry of entries.peek()) {
-        const source = entry.installation.source
-        if (source.kind !== 'development' || source.path !== buffer.path)
-          continue
-        entry.epoch++
-        entry.issue.value = 'Open the linked plugin file to resume development.'
-        void entry.session.stop().catch(reportRejection)
-      }
+      if (active) refreshDevelopment(buffer.path, true)
     },
     dispose: async () => {
       disposed = true

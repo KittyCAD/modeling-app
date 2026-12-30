@@ -51,16 +51,19 @@ describe('personal plugin settings', () => {
       }),
     ])
     await manager.settled()
-    return { registry, manager, fixture }
+    return { registry, manager, fixture, editor: Symbol('editor') }
   }
   const install = async (
     h: Awaited<ReturnType<typeof open>>,
     text = helloSource,
     mode: 'snapshot' | 'development' = 'snapshot'
   ) => {
+    const source = requireSuccess(await compilePlugin(text))
+    if (mode === 'development')
+      h.manager.updateDevelopment('/plugins/hello.zds.ts', source, h.editor)
     requireSuccess(
       await h.manager.install(
-        requireSuccess(await compilePlugin(text)),
+        source,
         mode === 'snapshot'
           ? { kind: 'snapshot' }
           : { kind: 'development', path: '/plugins/hello.zds.ts' },
@@ -197,11 +200,10 @@ describe('personal plugin settings', () => {
     const shorter = helloSource
       .replace("default: 'Hello from a local plugin!'", "default: 'New'")
       .replace('maxLength: 1000', 'maxLength: 3')
-    const owner = Symbol('editor')
     h.manager.updateDevelopment(
       '/plugins/hello.zds.ts',
       requireSuccess(await compilePlugin(shorter)),
-      owner
+      h.editor
     )
     await h.manager.settled()
     await runCommand(command(h.registry, id))
@@ -212,7 +214,7 @@ describe('personal plugin settings', () => {
     h.manager.updateDevelopment(
       '/plugins/hello.zds.ts',
       requireSuccess(await compilePlugin(helloSource)),
-      owner
+      h.editor
     )
     await h.manager.settled()
     await runCommand(command(h.registry, id))
@@ -223,7 +225,7 @@ describe('personal plugin settings', () => {
     h.manager.updateDevelopment(
       '/plugins/hello.zds.ts',
       requireSuccess(await compilePlugin(invalid)),
-      owner
+      h.editor
     )
     await h.manager.settled()
     expect(command(h.registry, id)).toBe(previous)
@@ -236,11 +238,10 @@ describe('personal plugin settings', () => {
     requireSuccess(
       await h.manager.settings.setSetting(id, 'greeting', 'Retained')
     )
-    const owner = Symbol('editor')
     h.manager.updateDevelopment(
       '/plugins/hello.zds.ts',
       requireSuccess(await compilePlugin(helloPlugin())),
-      owner
+      h.editor
     )
     await h.manager.settled()
     expect(h.registry.get(settingsPagesFacet)).toEqual([])
@@ -250,7 +251,7 @@ describe('personal plugin settings', () => {
     h.manager.updateDevelopment(
       '/plugins/hello.zds.ts',
       requireSuccess(await compilePlugin(helloSource)),
-      owner
+      h.editor
     )
     await h.manager.settled()
     await runCommand(command(h.registry, id))
