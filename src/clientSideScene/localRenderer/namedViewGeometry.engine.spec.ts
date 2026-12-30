@@ -42,12 +42,15 @@ const bossOnlyView = `onlyBoss = view::named(
 )
 `
 
-async function openModel() {
+async function openModel(options?: { executeKclOnEngine: boolean }) {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   const wasm = await loadAndInitialiseWasmInstance(
     'rust/kcl-wasm-lib/pkg/kcl_wasm_lib_bg.wasm'
   )
   const settings = createTestSettings()
+  if (options) {
+    settings.get().modeling.executeKclOnEngine.user = options.executeKclOnEngine
+  }
   const inputs = createTestKclExecutionSettings(() => settings.current.peek())
   const hideCommands: string[] = []
   const manager = new ConnectionManager({
@@ -169,7 +172,10 @@ function boundsById(meshes: Mesh[], field: 'faceUuid' | 'edgeUuid') {
 }
 
 it('preserves selection targets when a hidden solid and sketch enter the local GLB', async () => {
-  const { manager, execute, targets } = await openModel()
+  // Only local KCL execution sends individual hide commands through the client.
+  const { manager, execute, targets } = await openModel({
+    executeKclOnEngine: false,
+  })
   const code = `${plateAndBoss}
 guide = sketch(on = XY) {
   ring = circle(start = [var 58mm, var 17mm], center = [var 55mm, var 17mm])

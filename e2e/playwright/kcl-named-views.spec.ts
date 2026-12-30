@@ -338,6 +338,20 @@ test.describe('KCL named views', { tag: '@web' }, () => {
     'excludes hidden torus pattern seams from the camera fit',
     { tag: '@browsers' },
     async ({ page, scene, homePage, editor, toolbar }) => {
+      // Run locally until Engine returns copyEdgeOwnerIndices for pattern seams.
+      await page.evaluate(() => {
+        window.app.settings.actor.send({
+          type: 'set.modeling.executeKclOnEngine',
+          data: { level: 'user', value: false },
+        })
+      })
+      await page.waitForFunction(() => {
+        const snapshot = window.app.settings.actor.getSnapshot()
+        return (
+          snapshot.matches('idle') &&
+          snapshot.context.modeling.executeKclOnEngine.current === false
+        )
+      })
       const code = `@settings(kclVersion = 3.0)
 profile = sketch(on = XY) {
   ring = circle(start = [var 5mm, var 32mm], center = [var 5mm, var 30mm])
