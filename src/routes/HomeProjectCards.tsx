@@ -1,6 +1,8 @@
 import { useConvertIntoProject } from '@src/lib/zookeeper/components/useConvertIntoProject'
 import { libraryLink } from '@src/lib/home/libraryLink'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
+import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import { projectLabels } from '@src/lib/projectDisplayName'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { MarkdownText } from '@src/components/MarkdownText'
 import Tooltip from '@src/components/Tooltip'
@@ -83,14 +85,11 @@ export function ProjectLibraryPreviewRow({
 }: ProjectLibraryPreviewRowProps) {
   const libraryRoute = libraryHref(library.id)
   const openLibrary = libraryLink(selectLibrary, library.id)
-  const previewProjects =
-    query.length > 0
-      ? projects
-      : projects.slice(0, PROJECT_LIBRARY_PREVIEW_LIMIT)
-  const previewCount =
-    previewProjects.length < projects.length
-      ? `Showing ${previewProjects.length} of ${projects.length}`
-      : null
+  const limit =
+    !query && projects.length > PROJECT_LIBRARY_PREVIEW_LIMIT
+      ? PROJECT_LIBRARY_PREVIEW_LIMIT
+      : undefined
+  const previewCount = limit ? `Showing ${limit} of ${projects.length}` : null
   const libraryDropTargetProps =
     projectLibraryDrag?.getLibraryDropTargetProps(library)
   const isActiveDropTarget =
@@ -175,9 +174,10 @@ export function ProjectLibraryPreviewRow({
           className="overflow-x-auto break-words px-1 text-xs text-2 [&_p+p]:mt-2"
         />
       )}
-      {previewProjects.length > 0 ? (
+      {projects.length > 0 ? (
         <ProjectCardList
-          projects={previewProjects}
+          projects={projects}
+          limit={limit}
           projectStatuses={projectStatuses}
           projectActions={projectActions}
           fileOperations={fileOperations}
@@ -212,6 +212,7 @@ export function ProjectLibraryPreviewRow({
 }
 
 interface ProjectCardListProps {
+  limit?: number
   focusProjectId?: string
   projects: HomeProjectEntry[]
   projectStatuses: Map<string, ProjectStatus>
@@ -224,6 +225,7 @@ interface ProjectCardListProps {
 }
 
 export function ProjectCardList({
+  limit,
   focusProjectId,
   projects,
   projectStatuses,
@@ -235,6 +237,13 @@ export function ProjectCardList({
   className = 'grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4',
 }: ProjectCardListProps) {
   const convert = useConvertIntoProject()
+  // A matching project may be below the library preview cutoff.
+  const labels = projectLabels(
+    projects.map((project) => ({
+      label: getHomeProjectDisplayName(project),
+      cloudId: project.remoteProjectId,
+    }))
+  )
   const list = useRef<HTMLUListElement>(null)
   const focused = useRef<string | undefined>(undefined)
   useEffect(() => {
@@ -249,7 +258,7 @@ export function ProjectCardList({
   }, [focusProjectId, projects])
   return (
     <ul ref={list} data-project-cards={density} className={className}>
-      {projects.map((project) => {
+      {projects.slice(0, limit).map((project, index) => {
         const projectDragProps =
           projectLibraryDrag?.getProjectCardDragProps(project)
 
@@ -260,6 +269,7 @@ export function ProjectCardList({
             key={project.id}
             data-focus-project={project.id === focusProjectId || undefined}
             project={project}
+            projectLabel={labels[index]}
             projectActions={projectActions}
             fileOperations={fileOperations}
             projectStatus={

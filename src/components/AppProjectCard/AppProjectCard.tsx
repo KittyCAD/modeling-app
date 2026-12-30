@@ -51,6 +51,7 @@ import { Link, useNavigation } from '@src/lib/navigation/NavigationView'
 
 type AppProjectCardProps = HTMLAttributes<HTMLLIElement> & {
   list?: boolean
+  projectLabel?: string
   projectWorkspace?: string
   project: HomeProjectEntry
   projectActions: HomeProjectActionsService
@@ -86,6 +87,7 @@ function getDisplayedTime(dateTimeMs: number) {
 
 function AppProjectCard({
   list = false,
+  projectLabel,
   projectWorkspace,
   project,
   projectActions,
@@ -345,6 +347,8 @@ function AppProjectCard({
     </>
   )
 
+  const cardLabel =
+    displayedProject === project ? (projectLabel ?? projectName) : projectName
   const summary = list ? projectDetails(displayedProject) : undefined
   const details = (
     <>
@@ -549,7 +553,7 @@ function AppProjectCard({
       title={
         <>
           <span className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 truncate">{projectName}</span>
+            <span className="min-w-0 flex-1 truncate">{cardLabel}</span>
             {(!list || pendingAction) && (
               <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-chalkboard-60 dark:text-chalkboard-30">
                 {readOnlyProjectDescription && !pendingAction && (
@@ -572,7 +576,7 @@ function AppProjectCard({
                 {pendingAction && (
                   <span
                     role="status"
-                    aria-label={`${pendingAction} project ${projectName}`}
+                    aria-label={`${pendingAction} project ${cardLabel}`}
                   >
                     <Spinner aria-hidden="true" className="h-4 w-4" />
                     <span className="sr-only">{pendingAction} project...</span>
@@ -588,7 +592,7 @@ function AppProjectCard({
           )}
         </>
       }
-      titleText={projectName}
+      titleText={cardLabel}
       canOpen={canOpen && !isBusy}
       aria-busy={isBusy}
       isEditing={isEditing}
