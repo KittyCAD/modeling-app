@@ -2271,6 +2271,7 @@ async fn resumable_entry(
         ResumableKind::PatternTransform => {
             let (geometry, instances, transform, use_original) =
                 crate::std::patterns::pattern_transform_parse_args(&args, exec_state)?;
+            crate::std::patterns::pattern_check_instances(instances, source_range)?;
             let geometry = match geometry {
                 crate::std::patterns::Patternable3d::Solids(solids) => PatternGeometry::Solids(solids),
                 crate::std::patterns::Patternable3d::ImportedGeometry(geometry) => {
@@ -2292,6 +2293,7 @@ async fn resumable_entry(
         ResumableKind::PatternTransform2d => {
             let (sketches, instances, transform, use_original) =
                 crate::std::patterns::pattern_transform_2d_parse_args(&args, exec_state)?;
+            crate::std::patterns::pattern_check_instances(instances, source_range)?;
             ResumeState::PatternTransform(PatternTransformResume {
                 transform,
                 instances,
