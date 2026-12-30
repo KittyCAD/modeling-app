@@ -17,6 +17,57 @@ function lerp(a: number, b: number, t: number): number {
   return (1 - t) * a + t * b
 }
 
+export function prepareNurbs(
+  nurbs: Extract<KITTYCAD_GLTF_CURVE3D, { type: 'nurbs' }>['nurbs'],
+  [t0, t1]: [number, number]
+) {
+  if (!Number.isFinite(t0) || !Number.isFinite(t1))
+    return new Error('Non-finite curve parameter interval')
+  const { order, controlPoints, knotVector: knots, weights } = nurbs
+  const count = controlPoints.length
+
+  if (
+    !Number.isInteger(order) ||
+    order < 2 ||
+    order > count ||
+    knots.length !== count + order
+  ) {
+    return new Error('Invalid NURBS order or knot count')
+  }
+
+  if (
+    knots.some((k, i) => !Number.isFinite(k) || (i > 0 && k < knots[i - 1]))
+  ) {
+    return new Error('NURBS knots must be finite and nondecreasing')
+  }
+
+  if (
+    weights?.length &&
+    (weights.length !== count || weights.some((w) => !Number.isFinite(w)))
+  ) {
+    return new Error('Invalid NURBS weights')
+  }
+
+  const degree = order - 1
+  const minimum = knots[degree]
+  const maximum = knots[count]
+
+  if (
+    minimum >= maximum ||
+    Math.min(t0, t1) < minimum ||
+    Math.max(t0, t1) > maximum
+  ) {
+    return new Error('Edge interval is outside the NURBS knot domain')
+  }
+
+  // Supply Cartesian coordinates plus weight; Three applies the weights.
+  const controls = controlPoints.map(
+    ([x, y, z], i) => new Vector4(x, y, z, weights?.[i] ?? 1)
+  )
+
+  return { degree, knots, controls }
+}
+
 export function sampleEdge(
   edge: KITTYCAD_GLTF_EDGE,
   curve: KITTYCAD_GLTF_CURVE3D,
@@ -80,48 +131,9 @@ export function sampleEdge(
     }
 
     case 'nurbs': {
-      const { order, controlPoints, knotVector: knots, weights } = curve.nurbs
-      const count = controlPoints.length
-
-      if (
-        !Number.isInteger(order) ||
-        order < 2 ||
-        order > count ||
-        knots.length !== count + order
-      ) {
-        return new Error('Invalid NURBS order or knot count')
-      }
-
-      if (
-        knots.some((k, i) => !Number.isFinite(k) || (i > 0 && k < knots[i - 1]))
-      ) {
-        return new Error('NURBS knots must be finite and nondecreasing')
-      }
-
-      if (
-        weights?.length &&
-        (weights.length !== count || weights.some((w) => !Number.isFinite(w)))
-      ) {
-        return new Error('Invalid NURBS weights')
-      }
-
-      const degree = order - 1
-      const minimum = knots[degree]
-      const maximum = knots[count]
-
-      if (
-        minimum >= maximum ||
-        Math.min(t0, t1) < minimum ||
-        Math.max(t0, t1) > maximum
-      ) {
-        return new Error('Edge interval is outside the NURBS knot domain')
-      }
-
-      // Supply Cartesian coordinates plus weight; Three applies the weights.
-      const controls = controlPoints.map(
-        ([x, y, z], i) => new Vector4(x, y, z, weights?.[i] ?? 1)
-      )
-
+      const prepared = prepareNurbs(curve.nurbs, edge.t)
+      if (prepared instanceof Error) return prepared
+      const { degree, knots, controls } = prepared
       const evaluate: Evaluate = (t) => {
         // Original knot parameter, not normalized [0, 1].
         const p = calcBSplinePoint(degree, knots, controls, t)

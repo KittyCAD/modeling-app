@@ -356,7 +356,7 @@ export function PhysicalAnalysisToolView({ host }: { host: SceneToolsHost }) {
     physicalAnalysisService,
   ])
 
-  const sendModelingCommand = host.sendModelingCommand
+  const { sendModelingCommand, visibilityRevision } = host
 
   useEffect(() => {
     latestRequestKey.current = null
@@ -429,6 +429,7 @@ export function PhysicalAnalysisToolView({ host }: { host: SceneToolsHost }) {
     massUnit,
     materialDensity,
     sendModelingCommand,
+    visibilityRevision,
     volumeUnit,
   ])
 

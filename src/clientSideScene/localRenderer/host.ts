@@ -32,7 +32,8 @@ export interface LocalRendererHost {
     | 'endExecutionPreview'
     | 'executionIsStale'
     | 'connection'
-  >
+  > &
+    Partial<Pick<ConnectionManager, 'acknowledgedObjectVisibility'>>
   readonly sceneInfra: SceneInfra
   readonly settingsActor: SettingsActorType
   artifacts: () => ArtifactGraph

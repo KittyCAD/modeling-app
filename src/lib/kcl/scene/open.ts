@@ -11,6 +11,7 @@ import type { KclViewControlHost } from '@src/lib/kcl/modeling/KclViewControls'
 import { engineStreamZoomToFit, uuidv4 } from '@src/lib/utils'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
 import { createKclSceneSelection } from '@src/lib/kcl/scene/sceneSelection'
+import { getLocalSceneMeasurementState } from '@src/lib/kcl/scene/localSceneMeasurements'
 import type { SceneSelectionController } from '@src/lib/kcl/scene/selection'
 import { computed, effect } from '@preact/signals-core'
 import type { CameraViewState } from '@kittycad/lib'
@@ -75,6 +76,7 @@ export interface KclSceneResource {
   readonly element: HTMLElement
   readonly runtime: KclRuntime
   readonly presentation: ScenePresentation
+  readonly localMeasurement?: ReturnType<typeof getLocalSceneMeasurementState>
   readonly localHost: LocalRendererHost | undefined
   readonly viewControls?: KclViewControlHost
   readonly selection: SceneSelectionController
@@ -92,6 +94,7 @@ export interface KclSceneResource {
   frameModel: () => Promise<void>
   /** Compare the manager's live connection with the one this resource opened. */
   isConnected: () => boolean
+  exactMeasurementAvailable?: () => boolean
   /** Retry video playback when `KclScene` reattaches this resource's DOM. */
   resume: () => void
   /** Apply changed camera/appearance values; execution declarations and local React props have separate consumers. */
@@ -368,6 +371,9 @@ export async function openKclScene({
       runtime,
       presentation,
       localHost: view.localHost,
+      localMeasurement: view.localHost
+        ? getLocalSceneMeasurementState(model.events)
+        : undefined,
       selection: selectionBinding.selection,
       commands: {
         sendSceneCommand: (command, forceWebsocket) =>
@@ -420,6 +426,9 @@ export async function openKclScene({
       applySettings: view.applySettings,
       frameModel: view.frameModel,
       isConnected: connectionWatch.isConnected,
+      exactMeasurementAvailable: () =>
+        manager.exactMeasurementAvailable.value &&
+        connectionWatch?.isConnected() === true,
       resume: view.resume,
       dispose,
     }
