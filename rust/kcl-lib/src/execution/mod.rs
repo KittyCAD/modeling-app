@@ -139,6 +139,7 @@ pub struct OperationCallbackArgs {
 
 pub trait ExecutionCallbacks: std::fmt::Debug + Send + Sync + 'static {
     fn on_operation(&self, _args: OperationCallbackArgs) {}
+    fn on_function_result(&self, _definition: SourceRange, _value: &KclValue) {}
 }
 
 impl OperationsByModule {
@@ -188,6 +189,7 @@ mod memory;
 mod modeling;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod named_view_tests;
+mod preview;
 mod remote;
 pub(crate) mod sketch_solve;
 mod solver_arc;

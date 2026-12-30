@@ -59,7 +59,10 @@ export async function loadVertical({
   )
   return {
     graph,
+    sceneInputs: { cache, wasm, execution },
     index,
+    getSettings,
+    loadModel,
     openPart: createPartPreview(wasm, getSettings, loadModel),
     load: createImageLoader({
       index,

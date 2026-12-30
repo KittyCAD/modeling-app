@@ -24,7 +24,7 @@ import { createSettings } from '@src/lib/settings/initialSettings'
 import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSettingsTestUtils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import * as wasmRuntime from '@src/lib/wasmRuntime'
-import { afterEach, beforeAll, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, expect, it, vi, onTestFinished } from 'vitest'
 
 let wasm: ModuleType
 const runtimes: KclRuntime[] = []
@@ -1269,10 +1269,9 @@ it('interrupts an active run once and clears its executing state after native cl
   expect(model.logs.peek()).toEqual([])
 })
 
-it('uses the requested STEP representation when switching from preview to inspection', async ({
-  onTestFinished,
-}) => {
+async function stepRuntime() {
   const imports: unknown[] = []
+  const ids: string[] = []
   // Native imports wait for a response with a browser timer. Vitest runs in Node.
   const schedule = globalThis.setTimeout
   const timers = new Set<number>()
@@ -1289,10 +1288,12 @@ it('uses the requested STEP representation when switching from preview to inspec
     [Symbol.hasInstance]: (value: unknown) => value === globalThis,
   })
   const model = await runtime(wasm, createSettings(), [], {
+    geometryOnly: true,
     fireModelingCommandFromWasm(id, _range, json, _ranges, respond) {
       const request = JSON.parse(json)
       if (request.cmd?.type === 'import_files') {
         imports.push(request.cmd.format)
+        ids.push(id)
         const reply = encode({
           success: true,
           request_id: id,
@@ -1312,6 +1313,38 @@ it('uses the requested STEP representation when switching from preview to inspec
     },
   })
   const bytes = await readFile('rust/kcl-lib/tests/inputs/cube.step')
+  return { model, imports, bytes, ids }
+}
+
+it('records the installed body ID for an imported factory in the same preview run', async () => {
+  const { model, bytes, ids } = await stepRuntime()
+  const src = snapshot(
+    `@settings(kclVersion = 3.0)
+import getPart from "factory.kcl"
+part = getPart()`,
+    {
+      '/model/factory.kcl': `@settings(kclVersion = 3.0)
+import "cube.step" as cube
+export fn getPart() {
+  return cube
+}`,
+    }
+  )
+  src.files.set('/model/cube.step', new Uint8Array(bytes))
+  const members = vi.fn()
+  const result = await model.execute(src, undefined, members)
+  expect(result.artifactGraph.size).toBeGreaterThan(0)
+  expect(ids).toHaveLength(1)
+  expect(members).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      '/model/factory.kcl': ids,
+      '/model/cube.step': ids,
+    })
+  )
+})
+
+it('uses the requested STEP representation when switching from preview to inspection', async () => {
+  const { model, imports, bytes } = await stepRuntime()
   for (const representation of ['mesh', 'brep'] as const) {
     const result = await model.execute(
       stepSnapshot(new Uint8Array(bytes), representation)

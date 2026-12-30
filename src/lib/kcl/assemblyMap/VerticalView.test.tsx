@@ -1,3 +1,6 @@
+import { createAssemblyViewport } from '@src/lib/kcl/exploded/viewport'
+import { emptyExecState } from '@src/lang/wasm'
+import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import { signal } from '@preact/signals-core'
 import { createEditorDocument } from '@src/lib/editors/document'
 import { createExecutor } from '@src/lib/executors/executor'
@@ -11,6 +14,10 @@ import { VerticalView } from '@src/lib/kcl/assemblyMap/VerticalView'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { createRef } from 'react'
 import { beforeAll, expect, it, onTestFinished, vi } from 'vitest'
+
+vi.mock('@src/lib/kcl/exploded/viewport', () => ({
+  createAssemblyViewport: vi.fn(),
+}))
 
 beforeAll(async () => {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
@@ -38,6 +45,8 @@ async function fixture() {
     },
     index: new Map([['params.kcl', { sourceOnly: true }]]),
     load: vi.fn().mockResolvedValue(new Blob(['snapshot'])),
+    loadModel: vi.fn(),
+    getSettings: createTestSettings,
     openPart,
   }
   const source = createEditorDocument('')
@@ -62,7 +71,7 @@ async function fixture() {
     dispose()
     source.dispose()
   })
-  render(
+  const { unmount } = render(
     <VerticalView
       active
       executor={executor}
@@ -82,6 +91,8 @@ async function fixture() {
     root,
     close,
     openPart,
+    loadModel: vi.mocked(data.loadModel),
+    unmount,
   }
 }
 
@@ -148,4 +159,108 @@ it('keeps expansion separate from 3D inspection on shared project cards', async 
   expect(close).toHaveBeenCalledTimes(3)
   expect(screen.queryByRole('region', { name: 'Preview main' })).toBeNull()
   expect(button('pin')).toBe(pin)
+})
+
+it('pauses and resumes the same exploded scene and preserves the tree branch and zoom', async () => {
+  const { button, root, loadModel, unmount } = await fixture()
+  const viewport = {
+    display: vi.fn().mockResolvedValue(true),
+    open: vi.fn(),
+    back: vi.fn(),
+    setActive: vi.fn(),
+    dispose: vi.fn(),
+  }
+  const glb = new Uint8Array([1, 2, 3])
+  const members = new Map([['pin.kcl', ['body']]])
+  loadModel.mockResolvedValue({
+    glb,
+    members,
+    artifacts: new Map(),
+    defaultView: {},
+    unit: 'mm',
+    defaultPlanes: emptyExecState().defaultPlanes,
+  })
+  vi.mocked(createAssemblyViewport).mockResolvedValueOnce(viewport)
+  const path = () =>
+    within(screen.getByRole('navigation', { name: 'Assembly path' }))
+  const expectRootLabel = () => {
+    expect(path().getByText('main')).toHaveAttribute('title', 'main.kcl')
+    expect(path().getByText('main')).toHaveAttribute('aria-current', 'location')
+    expect(path().queryByRole('button')).toBeNull()
+  }
+  expectRootLabel()
+  expect(button('Tree')).toHaveAttribute('aria-pressed', 'true')
+  expect(loadModel).not.toHaveBeenCalled()
+  fireEvent.click(root)
+  fireEvent.click(button('Zoom in'))
+  fireEvent.click(button('Exploded'))
+  await vi.waitFor(() => expect(viewport.setActive).toHaveBeenCalledWith(true))
+  expect(viewport.display).toHaveBeenCalledWith(
+    glb,
+    members,
+    expect.any(AbortSignal)
+  )
+  const [canvas, , , navigate, , , label] = vi.mocked(createAssemblyViewport)
+    .mock.calls[0]
+  expectRootLabel()
+  expect(label('pin.kcl')).toBe('pin')
+  act(() =>
+    navigate({
+      trail: ['main.kcl'],
+      parts: ['main.kcl'],
+      back: false,
+      canExpand: true,
+    })
+  )
+  expectRootLabel()
+  act(() =>
+    navigate({
+      trail: ['main.kcl', 'pin.kcl'],
+      parts: ['pin.kcl'],
+      back: true,
+      canExpand: true,
+    })
+  )
+  expect(button('Back')).toBeInTheDocument()
+  fireEvent.click(button('Tree'))
+  expect(viewport.setActive).toHaveBeenLastCalledWith(false)
+  expect(canvas.isConnected).toBe(false)
+  expect(button('Reset zoom')).toHaveTextContent('120%')
+  expect(screen.queryByRole('button', { name: 'pin' })).toBeNull()
+  fireEvent.click(button('Exploded'))
+  expect(viewport.setActive).toHaveBeenLastCalledWith(true)
+  expect(canvas.isConnected).toBe(true)
+  expect(loadModel).toHaveBeenCalledOnce()
+  expect(viewport.display).toHaveBeenCalledOnce()
+  expect(path().getByText('pin')).toHaveAttribute('aria-current', 'location')
+  expect(path().getByText('pin')).toHaveAttribute('title', 'pin.kcl')
+  expect(path().getAllByRole('button')).toHaveLength(1)
+  fireEvent.click(path().getByRole('button', { name: 'main' }))
+  expect(viewport.back).toHaveBeenCalledWith('main.kcl')
+  fireEvent.click(button('Back'))
+  expect(viewport.back).toHaveBeenLastCalledWith(undefined)
+  unmount()
+  expect(viewport.dispose).toHaveBeenCalledOnce()
+})
+
+it('cancels a pending model on return to Tree and can retry a failed load', async () => {
+  const { button, loadModel } = await fixture()
+  const pending = Promise.withResolvers<Error>()
+  loadModel
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValue(new Error('Preview unavailable'))
+  fireEvent.click(button('Exploded'))
+  expect(screen.getByRole('status')).toHaveTextContent('Connecting…')
+  fireEvent.click(button('Tree'))
+  expect(loadModel.mock.calls[0][1].aborted).toBe(true)
+  fireEvent.click(button('Exploded'))
+  await act(async () => {
+    pending.resolve(new Error('Old preview'))
+  })
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Preview unavailable'
+  )
+  fireEvent.click(button('Retry'))
+  await screen.findByRole('alert')
+  expect(loadModel.mock.calls[2][4]).toBe(true)
 })

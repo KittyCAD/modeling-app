@@ -561,7 +561,13 @@ impl FunctionSource {
             }
         }
 
-        coerce_result_type(result, self, exec_state).map(|r| r.map(KclValue::normal))
+        let result = coerce_result_type(result, self, exec_state)?;
+        if !self.is_std()
+            && let (Some(callbacks), Some(value)) = (&exec_state.execution_callbacks, &result)
+        {
+            callbacks.on_function_result(self.ast.as_source_range(), value);
+        }
+        Ok(result.map(KclValue::normal))
     }
 }
 

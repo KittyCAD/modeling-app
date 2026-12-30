@@ -6,6 +6,7 @@ import type { BaseUnit } from '@src/lib/settings/settingsTypes'
 /** Only serializable inputs to a read-only local renderer. Each viewport owns its GPU resources. */
 export interface PreviewModel {
   glb: Uint8Array<ArrayBuffer>
+  members: Map<string, string[]>
   artifacts: ReturnType<LocalRendererHost['artifacts']>
   defaultPlanes: ReturnType<LocalRendererHost['defaultPlanes']>
   defaultView: ReturnType<LocalRendererHost['defaultView']>
@@ -139,14 +140,16 @@ export function createPreviewCache(
         'glb' in value &&
         value.glb instanceof Uint8Array &&
         value.glb.length > 0 &&
+        'members' in value &&
+        value.members instanceof Map &&
         'artifacts' in value &&
         value.artifacts instanceof Map &&
         'unit' in value &&
         'defaultView' in value &&
         'defaultPlanes' in value,
-      ({ glb, artifacts, ...view }) => {
+      ({ glb, artifacts, members, ...view }) => {
         // Estimate structured-clone metadata too, without stringifying the GLB.
-        const metadata = JSON.stringify([view, [...artifacts]])
+        const metadata = JSON.stringify([view, [...artifacts], [...members]])
         return glb.byteLength + metadata.length * 2
       }
     ),

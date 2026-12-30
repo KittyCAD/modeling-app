@@ -305,10 +305,12 @@ export async function createKclRuntime(
     }
     return true
   }
+  type OnMembers = (members: Record<string, string[]>) => void
   const executionProgram = (
     snapshot: KclSourceSnapshot,
     configuration: string,
-    remote: boolean
+    remote: boolean,
+    onMembers?: OnMembers
   ) =>
     Effect.gen(function* () {
       machineFailure.value = undefined
@@ -356,13 +358,26 @@ export async function createKclRuntime(
       }
       const annotation = getSettingsAnnotation(ast.program, wasm)
       if (disposed) return yield* Effect.fail(new Error('The KCL scene closed'))
-      const delta: SceneGraphDelta = yield* fromPromise(() =>
-        native.execute(
-          JSON.stringify(ast.program),
-          snapshot.src,
-          configuration,
-          remote ? code : undefined
-        )
+      const outcome = yield* fromPromise(
+        async (): Promise<SceneGraphDelta['exec_outcome']> => {
+          const json = JSON.stringify(ast.program)
+          // Installed body IDs require the callbacks from the same preview run.
+          if (onMembers) {
+            const [result, ids]: [
+              SceneGraphDelta['exec_outcome'],
+              Record<string, string[]>,
+            ] = await native.executePreview(json, snapshot.src, configuration)
+            onMembers(ids)
+            return result
+          }
+          const delta: SceneGraphDelta = await native.execute(
+            json,
+            snapshot.src,
+            configuration,
+            remote ? code : undefined
+          )
+          return delta.exec_outcome
+        }
       )
       yield* fromPromise(() => engine.waitForAllModelingCommands()).pipe(
         // Unexpected command-drain rejections use the legacy Logs fallback.
@@ -377,7 +392,7 @@ export async function createKclRuntime(
           })
         )
       )
-      const result = execStateFromRust(delta.exec_outcome)
+      const result = execStateFromRust(outcome)
       if (disposed) return yield* Effect.fail(new Error('The KCL scene closed'))
       executedConfiguration = configuration
       batch(() => {
@@ -424,7 +439,8 @@ export async function createKclRuntime(
     )
   const execute = (
     snapshot: KclSourceSnapshot,
-    configuration: object = getSettings()
+    configuration: object = getSettings(),
+    onMembers?: OnMembers
   ) => {
     const capturedSettings = JSON.stringify(configuration)
     const remote = executeKclOnEngine(configuration)
@@ -449,7 +465,7 @@ export async function createKclRuntime(
             }, 100)
             return { stopTracking, started }
           }),
-          () => executionProgram(snapshot, capturedSettings, remote),
+          () => executionProgram(snapshot, capturedSettings, remote, onMembers),
           ({ stopTracking, started }, exit) =>
             Effect.sync(() => {
               const successful = Exit.isSuccess(exit)
@@ -605,7 +621,8 @@ export async function createKclRuntime(
     events,
     execute: async (
       snapshot: KclSourceSnapshot,
-      configuration: object = getSettings()
+      configuration: object = getSettings(),
+      onMembers?: OnMembers
     ) => {
       if (disposed || disposing)
         return Promise.reject(new Error('The KCL scene closed'))
@@ -628,7 +645,7 @@ export async function createKclRuntime(
           return Promise.reject(incomplete.error)
         await sketch.invalidate()
       }
-      return execute(snapshot, configuration)
+      return execute(snapshot, configuration, onMembers)
     },
     exportModel,
     runExport,
