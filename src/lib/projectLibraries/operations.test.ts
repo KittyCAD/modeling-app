@@ -128,6 +128,7 @@ describe('createProjectInLocalDirectory', () => {
           fsZds.join(project.path, entrypointFilePath)
         )
         if (!configured) {
+          expect(reopened.directory_count).toBe(4)
           expect(await fsZds.readdir(fsZds.join(project.path, 'docs'))).toEqual(
             ['README.md']
           )

@@ -678,7 +678,7 @@ const directoryCount = (file: FileEntry) => {
       if (entry.children !== null) {
         count += 1
       }
-      directoryCount(entry)
+      count += directoryCount(entry)
     }
   }
 
