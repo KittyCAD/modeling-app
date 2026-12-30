@@ -274,6 +274,66 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
     })
   })
 
+  test('Edit parameter targets the current declaration after a rerun', async ({
+    page,
+    homePage,
+    cmdBar,
+    scene,
+    editor,
+    folderSetupFn,
+  }) => {
+    const projectName = 'rerun-parameter'
+    const settings = '@settings(kclVersion = 3.0)'
+    const before = `${settings}\nwidth = 10\nheight = 20\nlabel = "part"`
+    const after = `${settings}\nneighbor = 11\ndecoy = 12\nheight = 30 + 2\nlabel = "part"`
+    await folderSetupFn(async (dir) => {
+      const project = join(dir, projectName)
+      await fsp.mkdir(project, { recursive: true })
+      await fsp.writeFile(join(project, 'main.kcl'), `${before}\n`, 'utf-8')
+    })
+    await homePage.openProject(projectName)
+    await expect(scene.startEditSketchBtn).toBeEnabled({ timeout: 15_000 })
+    const openPicker = async () => {
+      await cmdBar.cmdBarOpenBtn.click()
+      await cmdBar.chooseCommand('edit parameter')
+      return page.getByRole('listbox').getByRole('option', {
+        name: /^(width|height|label|neighbor|decoy)$/,
+      })
+    }
+
+    await expect(await openPicker()).toHaveText(['width', 'height'])
+    await cmdBar.closeCmdBar()
+    await cmdBar.expectState({ stage: 'commandBarClosed' })
+
+    await scene.waitForExecutionDoneAfter(() =>
+      editor.replaceCodeByTyping(before, after)
+    )
+    await expect(await openPicker()).toHaveText(['neighbor', 'decoy', 'height'])
+    await cmdBar.selectOption({ name: 'height', exact: true }).click()
+    await cmdBar.expectState({
+      stage: 'arguments',
+      commandName: 'Edit parameter',
+      currentArgKey: 'value',
+      currentArgValue: '30 + 2',
+      headerArguments: { Name: 'height', Value: '' },
+      highlightedHeaderArg: 'value',
+    })
+    await cmdBar.argumentInput.locator('[contenteditable]').fill('77')
+    await expect(page.locator('form#arg-form')).toHaveAttribute(
+      'data-can-submit',
+      'true'
+    )
+    await cmdBar.continue()
+    await cmdBar.submit()
+    await cmdBar.expectState({ stage: 'commandBarClosed' })
+    const expected = after.replace('30 + 2', '77')
+    await expect
+      .poll(async () =>
+        (await editor.getCurrentCode()).split('\n').filter(Boolean)
+      )
+      .toEqual(expected.split('\n'))
+  })
+
   test(`Can add and edit a named parameter or constant`, async ({
     page,
     homePage,
