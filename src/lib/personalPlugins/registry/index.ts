@@ -1,4 +1,3 @@
-import { isDesktop } from '@src/lib/isDesktop'
 import { languageServersFacet } from '@src/lib/lsp/registry/contract'
 import { pluginLanguageServer } from '@src/lib/personalPlugins/registry/language'
 import type { Signal } from '@preact/signals-core'
@@ -413,20 +412,16 @@ export const createPersonalPluginsExtension = (
         exports: installations,
         items: [
           content,
-          ...(isDesktop()
-            ? [
-                contribute(languageServersFacet, () =>
-                  pluginLanguageServer(
-                    () => projects.current.value?.currentSession.value?.signal,
-                    (path) =>
-                      tabs.current
-                        .peek()
-                        ?.selection.peek()
-                        ?.openFile?.(path, { workspace: 'personalPlugins' })
-                  )
-                ),
-              ]
-            : []),
+          contribute(languageServersFacet, () =>
+            pluginLanguageServer(
+              () => projects.current.value?.currentSession.value?.signal,
+              (path) =>
+                tabs.current
+                  .peek()
+                  ?.selection.peek()
+                  ?.openFile?.(path, { workspace: 'personalPlugins' })
+            )
+          ),
           provide(personalPluginsService, {
             ...installations.settings,
             settled: async () => {

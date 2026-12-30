@@ -69,32 +69,30 @@ function createGridSelf({
   sceneGraphDelta?: ReturnType<typeof createSceneGraphDelta>
 }) {
   return {
-    _parent: {
-      getSnapshot: () => ({
-        context: {
-          rustContext: {
-            settingsActor: {
-              getSnapshot: () => ({
-                context: {
-                  modeling: {
-                    snapToGrid: { current: snapToGrid },
-                    fixedSizeGrid: { current: true },
-                    majorGridSpacing: { current: 2 },
-                    minorGridsPerMajor: { current: 4 },
-                    snapsPerMinor: { current: 2 },
-                  },
+    getSnapshot: () => ({
+      context: {
+        rustContext: {
+          settingsActor: {
+            getSnapshot: () => ({
+              context: {
+                modeling: {
+                  snapToGrid: { current: snapToGrid },
+                  fixedSizeGrid: { current: true },
+                  majorGridSpacing: { current: 2 },
+                  minorGridsPerMajor: { current: 4 },
+                  snapsPerMinor: { current: 2 },
                 },
-              }),
-            },
+              },
+            }),
           },
-          sketchExecOutcome: sceneGraphDelta
-            ? {
-                sceneGraphDelta,
-              }
-            : undefined,
         },
-      }),
-    },
+        sketchExecOutcome: sceneGraphDelta
+          ? {
+              sceneGraphDelta,
+            }
+          : undefined,
+      },
+    }),
   } as unknown as Parameters<typeof getBestSnappingCandidate>[0]['self']
 }
 
@@ -151,9 +149,7 @@ describe('toolSnappingUtils', () => {
 
     sendHoveredSnappingCandidate(
       {
-        _parent: {
-          send,
-        },
+        send,
       },
       {
         target: { type: 'line', id: 6 },
@@ -189,15 +185,13 @@ describe('toolSnappingUtils', () => {
 
     const candidate = getBestSnappingCandidate({
       self: {
-        _parent: {
-          getSnapshot: () => ({
-            context: {
-              sketchExecOutcome: {
-                sceneGraphDelta,
-              },
+        getSnapshot: () => ({
+          context: {
+            sketchExecOutcome: {
+              sceneGraphDelta,
             },
-          }),
-        },
+          },
+        }),
       },
       sceneInfra: createMockSceneInfra(),
       sketchId: 0,
@@ -259,15 +253,13 @@ describe('toolSnappingUtils', () => {
 
     const candidate = getBestSnappingCandidate({
       self: {
-        _parent: {
-          getSnapshot: () => ({
-            context: {
-              sketchExecOutcome: {
-                sceneGraphDelta,
-              },
+        getSnapshot: () => ({
+          context: {
+            sketchExecOutcome: {
+              sceneGraphDelta,
             },
-          }),
-        },
+          },
+        }),
       },
       sceneInfra: createMockSceneInfra(),
       sketchId: 0,
@@ -329,15 +321,13 @@ describe('toolSnappingUtils', () => {
 
     const candidate = getBestSnappingCandidate({
       self: {
-        _parent: {
-          getSnapshot: () => ({
-            context: {
-              sketchExecOutcome: {
-                sceneGraphDelta,
-              },
+        getSnapshot: () => ({
+          context: {
+            sketchExecOutcome: {
+              sceneGraphDelta,
             },
-          }),
-        },
+          },
+        }),
       },
       sceneInfra: createMockSceneInfra(),
       sketchId: 0,
