@@ -1,27 +1,14 @@
 import { posix } from '@chainner/node-path'
-import { getProjectInfo } from '@src/lib/desktop'
-import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
 import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
 import noopfs from '@src/lib/fs-zds/noopfs'
 import { readProjectsFromProjectDirectory } from '@src/lib/projectLibraries/directoryScanner'
-import { createProjectForTest } from '@src/lib/projectTestUtils'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/fs-zds', () => ({ default: posix }))
-// Metadata parsing and permission discovery have their own integration coverage.
-vi.mock('@src/lib/desktop', () => ({
-  getProjectInfo: vi.fn(),
-  canReadWriteDirectory: async () => ({ value: true }),
-  mkdirOrNOOP: async () => {},
-  isPathNotFoundError: (error: unknown) => error instanceof FileNotFound,
-}))
-
 let memory: ReturnType<typeof createMemoryFileSystem>
 let scheduler: ReturnType<typeof createFileOperationsScheduler>
 beforeEach(async () => {
-  vi.mocked(getProjectInfo).mockReset()
   memory = createMemoryFileSystem({ ...noopfs.impl, ...posix })
   await memory.mkdir('/projects', { recursive: true })
   scheduler = createFileOperationsScheduler(memory)
@@ -30,40 +17,27 @@ afterEach(async () => {
   await scheduler.dispose()
 })
 
-const wasmInstancePromise = Promise.resolve({} as ModuleType)
-
 describe('directory project scanner', () => {
   it('reports the first project while later project metadata is still loading', async () => {
     await memory.mkdir('/projects/first')
     await memory.mkdir('/projects/second')
-    const first = createProjectForTest('/projects/first', { kcl_file_count: 1 })
-    const second = createProjectForTest('/projects/second', {
-      kcl_file_count: 1,
-    })
-    const lastProject = Promise.withResolvers<typeof second>()
-    const readingLastProject = Promise.withResolvers<undefined>()
-    vi.mocked(getProjectInfo)
-      .mockResolvedValueOnce(first)
-      .mockImplementationOnce(() => {
-        readingLastProject.resolve(undefined)
-        return lastProject.promise
-      })
-    const onProgress = vi.fn()
-    const listing = readProjectsFromProjectDirectory({
-      fileOperations: scheduler.operations,
-      projectDirectoryPath: '/projects',
-      wasmInstancePromise,
-      onProgress,
-    })
-
-    try {
-      await readingLastProject.promise
-      expect(onProgress).toHaveBeenCalledExactlyOnceWith([first])
-    } finally {
-      lastProject.resolve(second)
-      await listing
+    for (const name of ['first', 'second']) {
+      await memory.writeFile(`/projects/${name}/project.toml`, new Uint8Array())
     }
-    expect(onProgress).toHaveBeenLastCalledWith([first, second])
+    const readFile = vi.fn(scheduler.operations.readFile)
+    const progress: number[] = []
+    const projects = await readProjectsFromProjectDirectory({
+      fileOperations: { ...scheduler.operations, readFile },
+      projectDirectoryPath: '/projects',
+      onProgress: () => progress.push(readFile.mock.calls.length),
+    })
+    expect(projects).toHaveLength(2)
+    for (const project of projects) {
+      expect(project.modified).toBe(
+        (await scheduler.operations.stat(project.path)).modifiedAt
+      )
+    }
+    expect(progress).toEqual([1, 2])
   })
 
   it('aggregates permission failures while ignoring projects removed during discovery', async () => {
@@ -78,6 +52,7 @@ describe('directory project scanner', () => {
       fileOperations: {
         ...scheduler.operations,
         stat: async (path) => {
+          if (path === '/projects') return stat(path)
           if (path === '/projects/missing') {
             await memory.rm(path, { recursive: true })
             return stat(path)
@@ -86,7 +61,6 @@ describe('directory project scanner', () => {
         },
       },
       projectDirectoryPath: '/projects',
-      wasmInstancePromise,
       onProjectStatFailures,
     })
     expect(projects).toEqual([])
@@ -94,27 +68,66 @@ describe('directory project scanner', () => {
       error: failure,
       count: 2,
     })
-    expect(getProjectInfo).not.toHaveBeenCalled()
   })
 
-  it('lists projects without moving directories to match their titles', async () => {
-    await memory.mkdir('/projects/stale-id')
-    await memory.writeFile('/projects/stale-id/main.kcl', new Uint8Array([42]))
-    const project = createProjectForTest('/projects/stale-id', {
-      title: 'My Cool Project',
-      kcl_file_count: 1,
-    })
-    vi.mocked(getProjectInfo).mockResolvedValue(project)
-    const projects = await readProjectsFromProjectDirectory({
-      fileOperations: scheduler.operations,
-      projectDirectoryPath: '/projects',
-      wasmInstancePromise,
-    })
-    expect(projects).toEqual([project])
-    expect(await memory.readdir('/projects')).toEqual(['stale-id'])
-    expect(await memory.readdir('/projects/stale-id')).toEqual(['main.kcl'])
-    expect(await memory.readFile('/projects/stale-id/main.kcl')).toEqual(
-      new Uint8Array([42])
+  it('recognizes root markers without reading project trees or following a configured entrypoint', async () => {
+    for (const name of [
+      'stale-id',
+      'plain',
+      'unrelated',
+      '.hidden',
+      'broken',
+    ]) {
+      await memory.mkdir(`/projects/${name}/parts/deep`, { recursive: true })
+      await memory.writeFile(
+        `/projects/${name}/parts/deep/part.kcl`,
+        new Uint8Array()
+      )
+    }
+    await memory.writeFile(
+      '/projects/stale-id/project.toml',
+      new TextEncoder().encode(
+        'title = "My Cool Project"\ndefault_file = "parts/deep/part.kcl"'
+      )
     )
+    await memory.writeFile(
+      '/projects/broken/project.toml',
+      new TextEncoder().encode('title = [')
+    )
+    for (const name of ['plain', '.hidden'])
+      await memory.writeFile(`/projects/${name}/main.kcl`, new Uint8Array())
+    const readDirectory = vi.fn(scheduler.operations.readDirectory)
+    const readFile = vi.fn(scheduler.operations.readFile)
+    const stat = vi.fn(scheduler.operations.stat)
+    const projects = await readProjectsFromProjectDirectory({
+      fileOperations: {
+        ...scheduler.operations,
+        readDirectory,
+        readFile,
+        stat,
+      },
+      projectDirectoryPath: '/projects',
+    })
+    expect(projects.map((p) => p.name).sort()).toEqual([
+      'broken',
+      'plain',
+      'stale-id',
+    ])
+    expect(projects.find((p) => p.name === 'stale-id')).toMatchObject({
+      path: '/projects/stale-id',
+      title: 'My Cool Project',
+      defaultFile: '/projects/stale-id/parts/deep/part.kcl',
+    })
+    expect(readDirectory.mock.calls.map(([path]) => path)).toEqual([
+      '/projects',
+    ])
+    expect(readFile.mock.calls.map(([path]) => path).sort()).toEqual([
+      '/projects/broken/project.toml',
+      '/projects/stale-id/project.toml',
+    ])
+    expect(stat.mock.calls.some(([path]) => path.includes('/parts'))).toBe(
+      false
+    )
+    expect(await memory.readdir('/projects/stale-id')).toContain('parts')
   })
 })

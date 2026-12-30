@@ -7,7 +7,6 @@ import {
 } from '@src/lib/fileSystem/operationErrors'
 import fsZds from '@src/lib/fs-zds'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
-import type { Project } from '@src/lib/project'
 import { duplicateProjectInDirectory } from '@src/lib/projectDuplication'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
@@ -16,7 +15,10 @@ import {
   type ProjectLibrary,
   projectLibrariesFromSettings,
 } from '@src/lib/projectLibraries'
-import { readProjectsFromProjectDirectory } from '@src/lib/projectLibraries/directoryScanner'
+import {
+  type DirectoryProjectSummary,
+  readProjectsFromProjectDirectory,
+} from '@src/lib/projectLibraries/directoryScanner'
 import {
   cloneProjectIntoLocalDirectory,
   createProjectInLocalDirectory,
@@ -777,20 +779,15 @@ const directoryProjectLibraryType: Factory = defineFactory({
        * not used here to merge or discard local realizations.
        */
       readRealizations: async ({ library, signal, onProgress }) => {
-        const wasmInstancePromise = getWasmPromise()
-        if (wasmInstancePromise instanceof Error) {
-          return Promise.reject(wasmInstancePromise)
-        }
         return runReportedDirectoryProjectOperation({
           operation: 'list projects',
           risk: 'read',
           run: async () => {
-            const toRealization = (project: Project) =>
+            const toRealization = (project: DirectoryProjectSummary) =>
               projectLibraryRealizationFromProject(project, library)
             const projects = await readProjectsFromProjectDirectory({
               fileOperations: fileOperations(),
               projectDirectoryPath: library.path,
-              wasmInstancePromise,
               signal,
               onProgress: onProgress
                 ? (projects) => onProgress(projects.map(toRealization))

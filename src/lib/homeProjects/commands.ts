@@ -276,6 +276,29 @@ export function createProjectCommands({
     return (sourceTarget ?? targets[0])?.duplicateTarget.library.id ?? ''
   }
 
+  const openFolderCommand: Command = {
+    scopes: GLOBAL_COMMAND_SCOPES,
+    icon: 'folder',
+    name: 'Open folder',
+    displayName: 'Open Folder',
+    description: 'Open a local folder as a project',
+    groupId: 'projects',
+    needsReview: false,
+    operation: deferOperation(async () => {
+      const result = await window.electron?.open({
+        title: 'Open Folder',
+        properties: ['openDirectory'],
+      })
+      const path = result?.filePaths[0]
+      if (!path || result.canceled) return
+      const address = { type: 'local', path } as const
+      const navigate = workspaceNavigation?.()
+      return navigate
+        ? navigate(projectRoute(address))
+        : navigateToProject(address)
+    }),
+  }
+
   const openProjectCommand: Command = {
     scopes: GLOBAL_COMMAND_SCOPES,
     icon: 'folder',
@@ -680,6 +703,7 @@ export function createProjectCommands({
 
   return [
     openProjectCommand,
+    ...(isDesktop() ? [openFolderCommand] : []),
     createProjectCommand,
     duplicateToLibraryCommand,
     deleteProjectCommand,

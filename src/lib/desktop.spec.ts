@@ -1,12 +1,11 @@
+import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
 import { posix } from 'node:path'
-import type { Configuration } from '@rust/kcl-lib/bindings/Configuration'
 import type { EnvironmentConfiguration } from '@src/lib/constants'
 import {
   getEnvironmentConfigurationPath,
   getEnvironmentFilePath,
   getDefaultKclFileForDir,
   getProjectInfo,
-  listProjects,
   writeEnvironmentFile,
   writeTelemetryFile,
   writeRawTelemetryFile,
@@ -24,7 +23,6 @@ import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { fsZdsConstants } from '@src/lib/fs-zds/constants'
 import { FileAlreadyExists } from '@src/lib/fileSystem/fileOperations'
 import { webSafeJoin, webSafePathSplit } from '@src/lib/paths'
-import type { DeepPartial } from '@src/lib/types'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { buildTheWorldNode } from '@src/unitTestUtils'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -88,15 +86,6 @@ beforeAll(async () => {
 })
 
 describe('desktop utilities', () => {
-  const mockConfig: DeepPartial<Configuration> = {
-    settings: {
-      project: {
-        directory: '/test/projects',
-      },
-    },
-  }
-
-  const TEST_PROJECTS_CLEARED: string[] = []
   const TEST_PROJECTS_DEFAULT: string[] = [
     '.hidden-project',
     'valid-project',
@@ -263,7 +252,7 @@ describe('desktop utilities', () => {
     mockElectron.kittycad.mockResolvedValue({})
   })
 
-  describe('listProjects', () => {
+  describe('local projects', () => {
     it('does not create an entrypoint during read-only project discovery', async () => {
       const { instance } = await buildTheWorldNode()
       const projectPath = '/test/projects/project-without-kcl-files'
@@ -430,78 +419,17 @@ describe('desktop utilities', () => {
       expect(diskCode).toBe(importedCode)
     })
 
-    it('does not list .git directories', async () => {
-      const { instance } = await buildTheWorldNode()
-      const projects = await listProjects(
-        testFileOperations,
-        instance,
-        mockConfig
-      )
-      expect(projects.map((p) => p.name)).not.toContain('.git')
-    })
-    it('lists projects excluding hidden and without .kcl files', async () => {
-      const { instance } = await buildTheWorldNode()
-      const originalStat = mockElectron.stat.getMockImplementation()!
-      mockElectron.stat.mockImplementation((path: string) =>
-        path.endsWith('/main.kcl')
-          ? Promise.reject('ENOENT')
-          : originalStat(path)
-      )
-      const projects = await listProjects(
-        testFileOperations,
-        instance,
-        mockConfig
-      )
-
-      // Verify only non-dot projects with .kcl files were included
-      expect(projects.map((p) => p.name)).toEqual([
-        'valid-project',
-        'another-valid-project',
+    it('only enumerates the library root when browsing projects with nested files', async () => {
+      const readDirectory = vi.fn(testFileOperations.readDirectory)
+      const operations = createProjectOperations({
+        operations: { ...testFileOperations, readDirectory },
+        wasm: () => Promise.reject(new Error('Browsing must not require WASM')),
+      })
+      const projects = await operations.listProjects('/test/projects')
+      expect(readDirectory.mock.calls.map(([path]) => path)).toEqual([
+        '/test/projects',
       ])
-
-      // Verify we didn't try to get project info for dot directories
-      expect(mockElectron.stat).not.toHaveBeenCalledWith(
-        expect.stringContaining('/.hidden-project')
-      )
-      expect(mockElectron.stat).not.toHaveBeenCalledWith(
-        expect.stringContaining('/.git')
-      )
-
-      // Verify that projects without .kcl files are not included
-      expect(projects.map((p) => p.name)).not.toContain(
-        'project-without-kcl-files'
-      )
-      expect(mockElectron.writeFile).not.toHaveBeenCalled()
-    })
-
-    it('correctly counts directories and files', async () => {
-      const { instance } = await buildTheWorldNode()
-      const projects = await listProjects(
-        testFileOperations,
-        instance,
-        mockConfig
-      )
-      // Verify that directories and files are counted correctly
-      expect(projects[0].directory_count).toEqual(1)
-      expect(projects[0].kcl_file_count).toEqual(2)
-      expect(projects[1].directory_count).toEqual(2)
-      expect(projects[1].kcl_file_count).toEqual(1)
-    })
-
-    it('handles empty project directory', async () => {
-      const { instance } = await buildTheWorldNode()
-      // Adjust mockFileSystem to simulate empty directory
-      mockFileSystem['/test/projects'] = TEST_PROJECTS_CLEARED
-
-      const projects = await listProjects(
-        testFileOperations,
-        instance,
-        mockConfig
-      )
-
-      // Restore for future tests!
-      mockFileSystem['/test/projects'] = TEST_PROJECTS_DEFAULT
-      expect(projects).toEqual([])
+      expect(projects.map((project) => project.name)).toContain('valid-project')
     })
 
     it('shows all non-dot files except settings files in project contents', async () => {
@@ -518,6 +446,8 @@ describe('desktop utilities', () => {
         instanceWithProjectSettings
       )
 
+      expect(project.directory_count).toBe(1)
+      expect(project.kcl_file_count).toBe(2)
       expect(project.children?.map((child) => child.name)).toEqual([
         'file1.kcl',
         'file3.kcl',
