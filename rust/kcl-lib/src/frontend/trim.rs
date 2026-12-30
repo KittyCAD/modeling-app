@@ -3181,7 +3181,7 @@ where
         }
     }
 
-    if iteration_count >= max_iterations {
+    if start_index < points.len().saturating_sub(1) {
         return Err(format!("Reached max iterations ({})", max_iterations));
     }
 
@@ -3548,7 +3548,7 @@ pub async fn execute_trim_loop_with_context(
         }
     }
 
-    if iteration_count >= max_iterations {
+    if start_index < points.len().saturating_sub(1) {
         return Err(format!("Reached max iterations ({})", max_iterations));
     }
 
