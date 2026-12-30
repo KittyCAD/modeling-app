@@ -3398,6 +3398,22 @@ conversation_ids = ["${id}"]
           await vi.waitUntil(
             () => !actor.getSnapshot().matches(ZookeeperManagerStates.Setup)
           )
+          if (resume !== 'paged setup live prompt also replayed') {
+            // Until the original prompt arrives, this could be a delayed
+            // echo from an earlier turn rather than a new prompt.
+            const request_id = await vi.waitUntil(
+              () => actor.getSnapshot().context.replayPageRequestId
+            )
+            expect(controller.hasPendingWork.peek()).toBe(true)
+            expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+            socket.receive({
+              replay_page: {
+                conversation_id: 'bracket',
+                request_id,
+                messages: [encodeReplayMessage(user)],
+              },
+            })
+          }
           expect(actor.getSnapshot().context.awaitingResponse).toBe(true)
           if (resume === 'paged setup live prompt also replayed')
             expect(
@@ -3646,7 +3662,8 @@ conversation_ids = ["${id}"]
           } else {
             if (resume === 'paged new prompt') {
               socket.receive(newPrompt)
-              expect(controller.isResumingInterruptedTurn.peek()).toBe(false)
+              expect(controller.hasPendingWork.peek()).toBe(true)
+              expect(projectFilesMocks.collect).not.toHaveBeenCalled()
             }
             if (resume === 'paged completion' || resume === 'paged new prompt')
               socket.receive({ end_of_stream: { whole_response: 'Finished.' } })
@@ -3661,9 +3678,17 @@ conversation_ids = ["${id}"]
                         resume === 'paged different replay' ? newPrompt : user
                       ),
                 ],
-                next_cursor: 'older',
+                next_cursor:
+                  resume === 'paged new prompt' ? undefined : 'older',
               },
             })
+            if (resume === 'paged new prompt') {
+              expect(controller.isResumingInterruptedTurn.peek()).toBe(false)
+              expect(
+                actor.getSnapshot().context.conversation?.exchanges.at(-1)
+                  ?.request
+              ).toMatchObject(newPrompt)
+            }
           }
           if (resume.endsWith('echo'))
             expect(

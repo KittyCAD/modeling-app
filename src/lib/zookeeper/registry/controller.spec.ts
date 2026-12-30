@@ -129,6 +129,10 @@ const recoveryCases = [
   'buffered fresh dual replay paged older split after user local first',
   'buffered fresh dual replay paged older split before user foreign first',
   'buffered fresh dual replay paged older split before user local first',
+  'buffered fresh dual replay paged progress page before setup local first',
+  'buffered fresh dual replay paged progress page before setup foreign first',
+  'buffered fresh dual replay paged progress page after setup local first',
+  'buffered fresh dual replay paged progress page after setup foreign first',
   'buffered dual replay resumed split after user foreign first',
   'buffered dual replay resumed anonymous split before user foreign first',
   'buffered dual replay resumed paged anonymous older split before user foreign first',
@@ -674,6 +678,50 @@ async function exerciseEdit(
           ...secondRequest,
           correlation_id: resumed ? originalId : secondRequest.correlation_id,
           project_id: foreign ? 'local:' + path : 'local:other',
+        }
+        if (scenario.includes('progress page')) {
+          peer.receive({
+            replay_page: {
+              conversation_id: conversationId,
+              messages: [
+                encodeReplayMessage({
+                  reasoning: { type: 'text', content: 'Working' },
+                }),
+              ],
+              next_cursor: 'prompts',
+            },
+          })
+          const delayedReply = () => {
+            peer.receive(first)
+            peer.receive(end)
+          }
+          if (scenario.includes('before setup')) delayedReply()
+          finishSetup()
+          const request_id = await vi.waitUntil(
+            () => controller.actor.getSnapshot().context.replayPageRequestId
+          )
+          if (scenario.includes('after setup')) delayedReply()
+          peer.receive({
+            replay_page: {
+              conversation_id: conversationId,
+              request_id,
+              messages: [first, end, second].map(encodeReplayMessage),
+            },
+          })
+          // Only the older prompt was echoed. The new edit belongs to the
+          // prompt whose progress appeared on the first page.
+          peer.receive(edit(initialCode, typed))
+          peer.receive(end)
+          await controller.waitForProjectEdits()
+          expect(writes).toBe(foreign ? 1 : 0)
+          expect(await readTextFile(operations, mainFile.path)).toBe(
+            foreign ? typed : initialCode
+          )
+          const exchanges =
+            controller.actor.getSnapshot().context.conversation?.exchanges
+          expect(exchanges).toHaveLength(2)
+          expect(exchanges?.at(-1)?.request).toMatchObject(second)
+          return
         }
         const between = scenario.includes('anonymous three')
           ? [{ ...first, correlation_id: 'middle', content: 'Middle' }, end]

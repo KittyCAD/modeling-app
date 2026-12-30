@@ -1226,14 +1226,9 @@ function joinLiveEdits(
     // Keep prompt boundaries and completions together until the match is known.
     // A user frame following a known prompt is newer than every older page.
     const newerPrompt = user && lastAnchor >= 0 && end > lastAnchor && !echo
-    // A user frame alone can be the start of an older reply. Don't promote
-    // it to the active prompt while its identity is still on an older page.
-    if (
-      morePages &&
-      !exchange?.request &&
-      !newerPrompt &&
-      (edits.length || (id && exchanges.at(-1)?.request))
-    )
+    // Even if this page only has progress, a delayed user frame can
+    // belong to an older reply. Wait for its identity before promoting it.
+    if (morePages && !exchange?.request && !newerPrompt && (edits.length || id))
       return { waitingForPrompt: messages }
     if (!user) exchange ??= exchanges.at(-1)
     if (!isMlCopilotUserRequest(exchange?.request)) {
@@ -2889,8 +2884,7 @@ export const zookeeperManagerMachine = setup({
         if ('request' in frame) {
           if (
             morePages &&
-            last?.request &&
-            !last.liveProgress &&
+            !last?.liveProgress &&
             joinLiveEdits(exchanges, [frame], morePages, context)
               .waitingForPrompt
           ) {
