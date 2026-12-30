@@ -2161,6 +2161,7 @@ impl FrontendState {
 
         let KclErrorWithOutputs {
             error,
+            estimated_geometry,
             mut non_fatal,
             variables,
             operations,
@@ -2179,7 +2180,7 @@ impl FrontendState {
         non_fatal.push(CompilationIssue::fatal(issue_source_range(&error), error.get_message()));
 
         Ok(ExecOutcome {
-            estimated_geometry: false,
+            estimated_geometry,
             variables,
             #[cfg(test)]
             test_program_memory: Default::default(),

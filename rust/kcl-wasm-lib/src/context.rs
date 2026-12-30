@@ -17,6 +17,8 @@ use kcl_lib::wasm_engine::FileManager;
 use wasm_bindgen::prelude::*;
 
 pub(crate) const TRUE_BUG: &str = "This is a bug in KCL and not in your code, please report this to Zoo.";
+const UNVERIFIED_GEOMETRY_EDIT: &str =
+    "The editor cannot verify this edit because geometry measurements are estimated. Edit the call in the code editor.";
 
 #[wasm_bindgen]
 extern "C" {
@@ -376,18 +378,22 @@ impl Context {
                 },
             )
             .await
-            .map_err(|err| JsError::new(&err.error.get_message()))?;
+            .map_err(|err| {
+                if call.is_some() && err.estimated_geometry {
+                    JsError::new(UNVERIFIED_GEOMETRY_EDIT)
+                } else {
+                    JsError::new(&err.error.get_message())
+                }
+            })?;
+        if call.is_some() && outcome.estimated_geometry {
+            return Err(JsError::new(UNVERIFIED_GEOMETRY_EDIT));
+        }
         if let Some(issue) = outcome.errors().next() {
             return Err(JsError::new(&issue.message));
         }
         let Some(call) = call else {
             return Ok(());
         };
-        if outcome.estimated_geometry {
-            return Err(JsError::new(
-                "The editor cannot verify this edit because geometry measurements are estimated. Edit the call in the code editor.",
-            ));
-        }
         let calls = outcome.operations.get(&kcl_lib::ModuleId::default());
         let Some((source_range, labeled_args, unlabeled_arg)) = calls.into_iter().flatten().find_map(|op| match op {
             kcl_api::Operation::GroupBegin {

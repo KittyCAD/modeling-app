@@ -922,6 +922,19 @@ answer = post(height = 10mm)`
     ).toMatchObject({
       message: expect.stringContaining('geometry measurements are estimated'),
     })
+    const engineValidValue = await getKclCommandValue(
+      'heights[13 - count(copies)]',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: engineValidValue },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('geometry measurements are estimated'),
+    })
     expect(world.kclManager.code).toBe(source)
   })
 

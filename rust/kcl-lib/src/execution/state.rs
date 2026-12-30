@@ -1524,7 +1524,7 @@ impl ExecState {
             .map(|(k, v)| ((*v), k.clone()))
             .collect();
 
-        KclErrorWithOutputs::new(
+        let mut result = KclErrorWithOutputs::new(
             error,
             self.issues().to_vec(),
             main_ref
@@ -1542,7 +1542,9 @@ impl ExecState {
             module_id_to_module_path,
             self.global.id_to_source.clone(),
             default_planes,
-        )
+        );
+        result.estimated_geometry = self.global.estimated_geometry;
+        result
     }
 
     pub(crate) fn build_program_lookup(
