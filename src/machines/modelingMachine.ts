@@ -1,3 +1,4 @@
+import { selectionAfterCut } from '@src/lib/kcl/machine/selectionAfterCut'
 import { tryEnterSketchOnDoubleClickFromScene } from '@src/lib/kcl/scene/activateEntity'
 import toast from 'react-hot-toast'
 import { type AnyActorRef, assign, fromPromise, setup } from 'xstate'
@@ -36,7 +37,10 @@ import {
   deletionErrorMessage,
 } from '@src/lang/modifyAst/deleteSelection'
 import { sketchBlockOnExtrudedFace } from '@src/lang/modifyAst/legacySketchFace'
-import { createModelingCodemodActor } from '@src/lang/modifyAst/modelingCodemod'
+import {
+  applyLegacyCodemod,
+  legacyCodemodTransitions,
+} from '@src/lib/kcl/machine/legacyCodemods'
 import { addHide } from '@src/lang/modifyAst/transforms'
 import {
   getNodeFromPath,
@@ -53,9 +57,8 @@ import {
 import { artifactKey } from '@src/lib/kcl/machine/retainedSelection'
 import { namedViewsForExport } from '@src/lang/std/kclNamedViews'
 import type { Artifact, ArtifactId, PathToNode, Program } from '@src/lang/wasm'
-import { errFromErrWithOutputs } from '@src/lang/wasm'
+import { errFromErrWithOutputs, recast } from '@src/lang/wasm'
 import type { MachineManager } from '@src/lib/MachineManager'
-import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import { StepSchema } from '@src/lib/stepSchema'
 import {
@@ -569,6 +572,7 @@ export const modelingMachine = setup({
       sketchDetails: null,
       sketchEnginePathId: '',
       sketchPlaneId: '',
+      newSketchSource: undefined,
       showNonVisualConstraints: false,
       initialSceneGraphDelta: () => structuredClone(dummyInitSketchGraphDelta),
     }),
@@ -1041,7 +1045,8 @@ export const modelingMachine = setup({
     sketchExit: fromPromise(
       async (args: { input: { context: ModelingMachineContext } }) => {
         const context = args.input.context
-        const { store, engineCommandManager, kclManager } = context
+        const { store, engineCommandManager, kclManager, newSketchSource } =
+          context
         kclManager.sceneInfra.camControls.cancelSketchCameraTransition()
         const camControls = kclManager.sceneInfra.camControls
         try {
@@ -1062,6 +1067,15 @@ export const modelingMachine = setup({
           // TODO: Re-evaluate if this pause/play logic is needed.
           // TODO: Do I need this video element?
           store.videoElement?.pause()
+
+          // Undo the whole insertion, including any face tags, only if the generated source is unchanged.
+          if (
+            newSketchSource &&
+            kclManager.path === newSketchSource.path &&
+            kclManager.code === newSketchSource.empty
+          ) {
+            kclManager.updateCodeEditor(newSketchSource.before)
+          }
 
           await kclManager
             .executeCode()
@@ -1109,6 +1123,7 @@ export const modelingMachine = setup({
         plane: DefaultPlane | OffsetPlane | ExtrudeFacePlane
         sketchSolveId: number
         initialSceneGraphDelta: SceneGraphDelta
+        newSketchSource?: ModelingMachineContext['newSketchSource']
       }> => {
         if (!input || !input.artifactOrPlaneId) {
           return reject(new Error('No artifact or plane ID provided.'))
@@ -1221,6 +1236,8 @@ export const modelingMachine = setup({
             ? result
             : null
 
+        const before = kclManager.code
+        const path = kclManager.path
         if (faceRequiringSourceMaterialization) {
           // Edge-cut faces and legacy sketch V1 walls need a concrete Face
           // expression before the Rust frontend can create a sketch on them.
@@ -1271,7 +1288,8 @@ export const modelingMachine = setup({
             )
           }
 
-          return enterSketchSolveFromSketchBlockArtifact({
+          const empty = recast(legacySketchBlock.modifiedAst, wasmInstance)
+          const sketch = await enterSketchSolveFromSketchBlockArtifact({
             sketchBlockArtifact,
             kclManager,
             rustContext,
@@ -1280,6 +1298,10 @@ export const modelingMachine = setup({
             wasmInstance,
             signal,
           })
+          return {
+            ...sketch,
+            newSketchSource: err(empty) ? undefined : { path, before, empty },
+          }
         }
 
         // Call newSketch API
@@ -1427,6 +1449,11 @@ export const modelingMachine = setup({
           plane: result,
           sketchSolveId: newSketchResult.sketchId,
           initialSceneGraphDelta: newSketchResult.sceneGraphDelta,
+          newSketchSource: {
+            path,
+            before,
+            empty: newSketchResult.kclSource.text,
+          },
         }
       }
     ),
@@ -1487,58 +1514,17 @@ export const modelingMachine = setup({
       async ({}: { input: ModelingCommandSchema['Prompt-to-edit'] }) => {}
     ),
 
-    /* Below are recent modeling codemods that are using updateModelinState,
-     * trigger toastError on Error, and have the 'no kcl errors' guard yet */
-    namedViewAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['Named View'])
-    ),
-    extrudeAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods.Extrude)
-    ),
-    sweepAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods.Sweep)
-    ),
-    loftAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods.Loft)
-    ),
-    revolveAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods.Revolve)
-    ),
-    offsetPlaneAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['Offset plane'])
-    ),
-    helixAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods.Helix)
-    ),
-    helicalGearAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['Helical Gear'])
-    ),
-    herringboneGearAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['Herringbone Gear'])
-    ),
-    spurGearAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['Spur Gear'])
-    ),
-    ringGearAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['Ring Gear'])
-    ),
-    shellAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods.Shell)
-    ),
-    deleteFaceAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['Delete Face'])
-    ),
-    holeAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods.Hole)
-    ),
-    filletAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods.Fillet)
-    ),
-    chamferAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods.Chamfer)
-    ),
-    blendAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods.Blend)
+    legacyCodemod: fromPromise(
+      async ({
+        input,
+      }: {
+        input: Parameters<typeof applyLegacyCodemod>[0]['input'] & {
+          before: Selections
+        }
+      }) => {
+        await applyLegacyCodemod({ input })
+        return { event: input.event, before: input.before }
+      }
     ),
     deleteSelectionAstMod: fromPromise(
       ({
@@ -1580,24 +1566,6 @@ export const modelingMachine = setup({
         })
       }
     ),
-    appearanceAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods.Appearance)
-    ),
-    translateAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods.Translate)
-    ),
-    rotateAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods.Rotate)
-    ),
-    scaleAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods.Scale)
-    ),
-    cloneAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods.Clone)
-    ),
-    mirror3DAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['Mirror 3D'])
-    ),
     hideAstMod: fromPromise(
       async ({
         input,
@@ -1635,65 +1603,6 @@ export const modelingMachine = setup({
           input.kclManager
         )
       }
-    ),
-    deleteAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods.Delete)
-    ),
-    gdtFlatnessAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['GDT Flatness'])
-    ),
-    gdtStraightnessAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['GDT Straightness'])
-    ),
-    gdtCircularityAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['GDT Circularity'])
-    ),
-    gdtCylindricityAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['GDT Cylindricity'])
-    ),
-    gdtDatumAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['GDT Datum'])
-    ),
-    gdtProfileAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['GDT Profile'])
-    ),
-    gdtPositionAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['GDT Position'])
-    ),
-    gdtDistanceAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['GDT Distance'])
-    ),
-    gdtPerpendicularityAstMod: fromPromise(
-      createModelingCodemodActor(
-        modelingCommandCodemods['GDT Perpendicularity']
-      )
-    ),
-    gdtAngularityAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['GDT Angularity'])
-    ),
-    gdtConcentricityAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['GDT Concentricity'])
-    ),
-    gdtSymmetryAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['GDT Symmetry'])
-    ),
-    gdtRunoutAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['GDT Runout'])
-    ),
-    gdtParallelismAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['GDT Parallelism'])
-    ),
-    gdtAnnotationAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['GDT Annotation'])
-    ),
-    gdtNoteAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['GDT Note'])
-    ),
-    flipSurfaceAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['Flip Surface'])
-    ),
-    joinSurfacesAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['Join Surfaces'])
     ),
     exportFromEngine: fromPromise(
       async ({
@@ -1931,26 +1840,6 @@ export const modelingMachine = setup({
         })
       }
     ),
-    boolSubtractAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['Boolean Subtract'])
-    ),
-    boolUnionAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['Boolean Union'])
-    ),
-    boolIntersectAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['Boolean Intersect'])
-    ),
-    boolSplitAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['Boolean Split'])
-    ),
-
-    patternCircular3dAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['Pattern Circular 3D'])
-    ),
-
-    patternLinear3dAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods['Pattern Linear 3D'])
-    ),
   },
   // end actors
 }).createMachine({
@@ -2000,202 +1889,10 @@ export const modelingMachine = setup({
           },
         ],
 
-        // Modeling codemods
-
-        'Named View': {
-          target: 'Applying named view',
-        },
-
-        Extrude: {
-          target: 'Applying extrude',
-        },
-
-        Sweep: {
-          target: 'Applying sweep',
-        },
-
-        Loft: {
-          target: 'Applying loft',
-        },
-
-        Revolve: {
-          target: 'Applying revolve',
-        },
-
-        'Offset plane': {
-          target: 'Applying offset plane',
-        },
-
-        Helix: {
-          target: 'Applying helix',
-        },
-
-        'Helical Gear': {
-          target: 'Applying helical gear',
-        },
-
-        'Herringbone Gear': {
-          target: 'Applying herringbone gear',
-        },
-
-        'Spur Gear': {
-          target: 'Applying spur gear',
-        },
-
-        'Ring Gear': {
-          target: 'Applying ring gear',
-        },
-
-        Shell: {
-          target: 'Applying shell',
-        },
-
-        Hole: {
-          target: 'Applying hole',
-        },
-
-        'Delete Face': {
-          target: 'Applying delete face',
-        },
-
-        Fillet: {
-          target: 'Applying fillet',
-        },
-
-        Chamfer: {
-          target: 'Applying chamfer',
-        },
-
-        Blend: {
-          target: 'Applying blend',
-        },
-
-        Appearance: {
-          target: 'Applying appearance',
-        },
-
-        Translate: {
-          target: 'Applying translate',
-        },
-
-        Rotate: {
-          target: 'Applying rotate',
-        },
-
-        Scale: {
-          target: 'Applying scale',
-        },
-
-        'Mirror 3D': {
-          target: 'Applying Mirror 3D',
-        },
-
-        Clone: {
-          target: 'Applying clone',
-        },
+        ...legacyCodemodTransitions,
 
         Hide: {
           target: 'Applying hide',
-        },
-
-        Delete: {
-          target: 'Applying delete',
-        },
-
-        'GDT Flatness': {
-          target: 'Applying GDT Flatness',
-        },
-
-        'GDT Straightness': {
-          target: 'Applying GDT Straightness',
-        },
-
-        'GDT Circularity': {
-          target: 'Applying GDT Circularity',
-        },
-
-        'GDT Cylindricity': {
-          target: 'Applying GDT Cylindricity',
-        },
-
-        'GDT Datum': {
-          target: 'Applying GDT Datum',
-        },
-
-        'GDT Position': {
-          target: 'Applying GDT Position',
-        },
-
-        'GDT Profile': {
-          target: 'Applying GDT Profile',
-        },
-
-        'GDT Distance': {
-          target: 'Applying GDT Distance',
-        },
-
-        'GDT Perpendicularity': {
-          target: 'Applying GDT Perpendicularity',
-        },
-
-        'GDT Angularity': {
-          target: 'Applying GDT Angularity',
-        },
-
-        'GDT Concentricity': {
-          target: 'Applying GDT Concentricity',
-        },
-
-        'GDT Symmetry': {
-          target: 'Applying GDT Symmetry',
-        },
-
-        'GDT Runout': {
-          target: 'Applying GDT Runout',
-        },
-
-        'GDT Parallelism': {
-          target: 'Applying GDT Parallelism',
-        },
-
-        'GDT Annotation': {
-          target: 'Applying GDT Annotation',
-        },
-
-        'GDT Note': {
-          target: 'Applying GDT Note',
-        },
-
-        'Boolean Subtract': {
-          target: 'Boolean subtracting',
-        },
-
-        'Boolean Union': {
-          target: 'Boolean uniting',
-        },
-
-        'Boolean Intersect': {
-          target: 'Boolean intersecting',
-        },
-
-        'Boolean Split': {
-          target: 'Boolean splitting',
-        },
-
-        'Pattern Circular 3D': {
-          target: 'Pattern Circular 3D',
-        },
-
-        'Pattern Linear 3D': {
-          target: 'Pattern Linear 3D',
-        },
-
-        'Flip Surface': {
-          target: 'Applying Flip Surface',
-        },
-
-        'Join Surfaces': {
-          target: 'Applying Join',
         },
 
         // Modeling actions
@@ -2293,7 +1990,6 @@ export const modelingMachine = setup({
             },
             'Exit sketch': {
               actions: ['forward exit to sketch solve if active'],
-              // Exit sketch immediately, bypassing tool unequip logic
             },
             'equip tool': {
               actions: ['forward event to sketch solve if active'],
@@ -2326,7 +2022,9 @@ export const modelingMachine = setup({
           invoke: {
             id: 'sketchSolveMachine',
             src: 'sketchSolveMachine',
-            input: ({ context }) => ({
+            input: ({ context, self }) => ({
+              notify: (event) => self.send(event),
+              sketchTools: context.sketchTools,
               initialSketchSolvePlane: context.sketchSolveInit,
               sketchId: context.sketchSolveId || 0,
               initialSceneGraphDelta: context.initialSceneGraphDelta,
@@ -2359,346 +2057,27 @@ export const modelingMachine = setup({
       description: `Actor defined in separate file`,
     },
 
-    'Applying named view': {
+    'Applying legacy codemod': {
       invoke: {
-        src: 'namedViewAstMod',
-        id: 'namedViewAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Named View') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
+        src: 'legacyCodemod',
+        input: ({ event, context }) => ({
+          before: context.selectionRanges,
+          event,
+          kclManager: context.kclManager,
+          rustContext: context.rustContext,
+          wasmInstance: context.wasmInstance,
+        }),
+        onDone: {
           target: 'idle',
-          actions: 'toastError',
+          actions: assign(({ context, event }) => ({
+            selectionRanges: selectionAfterCut(
+              event.output.event,
+              event.output.before,
+              context.selectionRanges
+            ),
+          })),
         },
-      },
-    },
-
-    'Applying extrude': {
-      invoke: {
-        src: 'extrudeAstMod',
-        id: 'extrudeAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Extrude') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying sweep': {
-      invoke: {
-        src: 'sweepAstMod',
-        id: 'sweepAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Sweep') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying loft': {
-      invoke: {
-        src: 'loftAstMod',
-        id: 'loftAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Loft') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying revolve': {
-      invoke: {
-        src: 'revolveAstMod',
-        id: 'revolveAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Revolve') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying offset plane': {
-      invoke: {
-        src: 'offsetPlaneAstMod',
-        id: 'offsetPlaneAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Offset plane') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying helix': {
-      invoke: {
-        src: 'helixAstMod',
-        id: 'helixAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Helix') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying helical gear': {
-      invoke: {
-        src: 'helicalGearAstMod',
-        id: 'helicalGearAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Helical Gear') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying herringbone gear': {
-      invoke: {
-        src: 'herringboneGearAstMod',
-        id: 'herringboneGearAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Herringbone Gear') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying spur gear': {
-      invoke: {
-        src: 'spurGearAstMod',
-        id: 'spurGearAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Spur Gear') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying ring gear': {
-      invoke: {
-        src: 'ringGearAstMod',
-        id: 'ringGearAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Ring Gear') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying shell': {
-      invoke: {
-        src: 'shellAstMod',
-        id: 'shellAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Shell') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying delete face': {
-      invoke: {
-        src: 'deleteFaceAstMod',
-        id: 'deleteFaceAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Delete Face') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying hole': {
-      invoke: {
-        src: 'holeAstMod',
-        id: 'holeAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Hole') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying fillet': {
-      invoke: {
-        src: 'filletAstMod',
-        id: 'filletAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Fillet') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-            wasmInstance: context.wasmInstance,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying chamfer': {
-      invoke: {
-        src: 'chamferAstMod',
-        id: 'chamferAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Chamfer') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-            wasmInstance: context.wasmInstance,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying blend': {
-      invoke: {
-        src: 'blendAstMod',
-        id: 'blendAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Blend') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-            wasmInstance: context.wasmInstance,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
+        onError: { target: 'idle', actions: 'toastError' },
       },
     },
 
@@ -2753,517 +2132,12 @@ export const modelingMachine = setup({
       },
     },
 
-    'Applying appearance': {
-      invoke: {
-        src: 'appearanceAstMod',
-        id: 'appearanceAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Appearance') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying translate': {
-      invoke: {
-        src: 'translateAstMod',
-        id: 'translateAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Translate') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying rotate': {
-      invoke: {
-        src: 'rotateAstMod',
-        id: 'rotateAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Rotate') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying scale': {
-      invoke: {
-        src: 'scaleAstMod',
-        id: 'scaleAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Scale') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying Mirror 3D': {
-      invoke: {
-        src: 'mirror3DAstMod',
-        id: 'mirror3DAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Mirror 3D') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-            wasmInstance: context.wasmInstance,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying clone': {
-      invoke: {
-        src: 'cloneAstMod',
-        id: 'cloneAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Clone') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-            wasmInstance: context.wasmInstance,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
     'Applying hide': {
       invoke: {
         src: 'hideAstMod',
         id: 'hideAstMod',
         input: ({ event, context }) => {
           if (event.type !== 'Hide') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-            wasmInstance: context.wasmInstance,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying delete': {
-      invoke: {
-        src: 'deleteAstMod',
-        id: 'deleteAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Delete') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-            wasmInstance: context.wasmInstance,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying GDT Flatness': {
-      invoke: {
-        src: 'gdtFlatnessAstMod',
-        id: 'gdtFlatnessAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'GDT Flatness') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying GDT Straightness': {
-      invoke: {
-        src: 'gdtStraightnessAstMod',
-        id: 'gdtStraightnessAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'GDT Straightness') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying GDT Circularity': {
-      invoke: {
-        src: 'gdtCircularityAstMod',
-        id: 'gdtCircularityAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'GDT Circularity') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying GDT Cylindricity': {
-      invoke: {
-        src: 'gdtCylindricityAstMod',
-        id: 'gdtCylindricityAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'GDT Cylindricity') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying GDT Datum': {
-      invoke: {
-        src: 'gdtDatumAstMod',
-        id: 'gdtDatumAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'GDT Datum') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying GDT Profile': {
-      invoke: {
-        src: 'gdtProfileAstMod',
-        id: 'gdtProfileAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'GDT Profile') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying GDT Position': {
-      invoke: {
-        src: 'gdtPositionAstMod',
-        id: 'gdtPositionAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'GDT Position') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying GDT Distance': {
-      invoke: {
-        src: 'gdtDistanceAstMod',
-        id: 'gdtDistanceAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'GDT Distance') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying GDT Perpendicularity': {
-      invoke: {
-        src: 'gdtPerpendicularityAstMod',
-        id: 'gdtPerpendicularityAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'GDT Perpendicularity') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying GDT Angularity': {
-      invoke: {
-        src: 'gdtAngularityAstMod',
-        id: 'gdtAngularityAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'GDT Angularity') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying GDT Concentricity': {
-      invoke: {
-        src: 'gdtConcentricityAstMod',
-        id: 'gdtConcentricityAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'GDT Concentricity') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying GDT Symmetry': {
-      invoke: {
-        src: 'gdtSymmetryAstMod',
-        id: 'gdtSymmetryAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'GDT Symmetry') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying GDT Runout': {
-      invoke: {
-        src: 'gdtRunoutAstMod',
-        id: 'gdtRunoutAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'GDT Runout') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying GDT Parallelism': {
-      invoke: {
-        src: 'gdtParallelismAstMod',
-        id: 'gdtParallelismAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'GDT Parallelism') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying GDT Annotation': {
-      invoke: {
-        src: 'gdtAnnotationAstMod',
-        id: 'gdtAnnotationAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'GDT Annotation') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying GDT Note': {
-      invoke: {
-        src: 'gdtNoteAstMod',
-        id: 'gdtNoteAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'GDT Note') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying Flip Surface': {
-      invoke: {
-        src: 'flipSurfaceAstMod',
-        id: 'flipSurfaceAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Flip Surface') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-            wasmInstance: context.wasmInstance,
-          }
-        },
-        onDone: ['idle'],
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Applying Join': {
-      invoke: {
-        src: 'joinSurfacesAstMod',
-        id: 'joinSurfacesAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Join Surfaces') return undefined
           return {
             data: event.data,
             kclManager: context.kclManager,
@@ -3347,146 +2221,17 @@ export const modelingMachine = setup({
       },
     },
 
-    'Boolean subtracting': {
-      invoke: {
-        src: 'boolSubtractAstMod',
-        id: 'boolSubtractAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Boolean Subtract') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-            wasmInstance: context.wasmInstance,
-          }
-        },
-        onDone: 'idle',
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Boolean uniting': {
-      invoke: {
-        src: 'boolUnionAstMod',
-        id: 'boolUnionAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Boolean Union') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-            wasmInstance: context.wasmInstance,
-          }
-        },
-        onDone: 'idle',
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Boolean intersecting': {
-      invoke: {
-        src: 'boolIntersectAstMod',
-        id: 'boolIntersectAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Boolean Intersect') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-            wasmInstance: context.wasmInstance,
-          }
-        },
-        onDone: 'idle',
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Boolean splitting': {
-      invoke: {
-        src: 'boolSplitAstMod',
-        id: 'boolSplitAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Boolean Split') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-            wasmInstance: context.wasmInstance,
-          }
-        },
-        onDone: 'idle',
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Pattern Circular 3D': {
-      invoke: {
-        src: 'patternCircular3dAstMod',
-        id: 'patternCircular3dAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Pattern Circular 3D') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: 'idle',
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
-    'Pattern Linear 3D': {
-      invoke: {
-        src: 'patternLinear3dAstMod',
-        id: 'patternLinear3dAstMod',
-        input: ({ event, context }) => {
-          if (event.type !== 'Pattern Linear 3D') return undefined
-          return {
-            data: event.data,
-            kclManager: context.kclManager,
-            rustContext: context.rustContext,
-          }
-        },
-        onDone: 'idle',
-        onError: {
-          target: 'idle',
-          actions: 'toastError',
-        },
-      },
-    },
-
     'animating to sketch solve mode': {
       invoke: {
         src: 'animate-to-sketch-solve',
         onDone: {
           target: 'sketchSolveMode',
-          actions: assign(({ event }) => {
-            // TODO remove any
-            const output = (event as any).output
-            return {
-              // Pipe the plane/face data from the actor into context
-              sketchSolveInit: output?.plane ?? null,
-              sketchSolveId: output?.sketchSolveId ?? undefined,
-              initialSceneGraphDelta:
-                output?.initialSceneGraphDelta ?? dummyInitSketchGraphDelta,
-            }
-          }),
+          actions: assign(({ event }) => ({
+            sketchSolveInit: event.output.plane,
+            sketchSolveId: event.output.sketchSolveId,
+            newSketchSource: event.output.newSketchSource,
+            initialSceneGraphDelta: event.output.initialSceneGraphDelta,
+          })),
         },
         onError: {
           target: 'Sketch no face',
@@ -3588,6 +2333,7 @@ export const modelingMachine = setup({
               // Pipe the plane/face data from the actor into context
               sketchSolveInit: output?.plane ?? null,
               sketchSolveId: output?.sketchSolveId || 0,
+              newSketchSource: undefined,
               initialSceneGraphDelta: output?.initialSceneGraphDelta,
             }
           }),

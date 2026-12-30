@@ -1,10 +1,15 @@
+import { stepConversion } from '@src/lib/zookeeper/registry/stepConversion'
+import { zookeeperQuickPromptService } from '@src/lib/zookeeper/registry/contract'
+import { projectExplorerRowContextMenuItemsFacet } from '@src/registry/contracts/projectExplorer'
+import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
+import { runCommand } from '@src/lib/commands/operation'
 import { diagnosticCount } from '@codemirror/lint'
 import { useMemo } from 'react'
 import { projectWorkspaceController } from '@src/lib/projectSession/next/projectWorkspaceController'
 import type { LoadInput } from '@src/lib/navigation/navigation'
 import { projectScope } from '@src/lib/projectSession/registry/projectScope'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
-import type { Navigate } from '@src/lib/navigation/entry'
+import type { Entry, Navigate } from '@src/lib/navigation/entry'
 import { selectionEntry } from '@src/lib/navigation/selection'
 import { useNavigation } from '@src/lib/navigation/NavigationView'
 import {
@@ -14,6 +19,9 @@ import {
 } from '@src/test-setup/navigation'
 import { chatDestination } from '@src/lib/zookeeper/registry/chatNavigation'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
+import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
+import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNativeMenu'
+import toast from 'react-hot-toast'
 import { modelingPreview } from '@src/lib/kcl/modeling/preview'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
@@ -55,7 +63,7 @@ import {
   writeFile,
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { FILE_EXPLORER_DRAG_TYPE } from '@src/components/Explorer/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { CodeMirrorView } from '@src/lib/editors/CodeMirrorView'
@@ -75,6 +83,8 @@ import { Setting } from '@src/lib/settings/Setting'
 import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
 import apiAreas from '@src/lib/apiAccount/registry'
 import projectExplorer from '@src/lib/projectExplorer/registry'
+import versionControl from '@src/lib/versionControl/registry'
+import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import workspaces, { presets } from '@src/lib/workspaces/registry'
 import {
   navigationFacet,
@@ -144,6 +154,7 @@ import {
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
   within,
@@ -176,7 +187,7 @@ const registry = vi.hoisted(() => ({
   observe: vi.fn(),
 }))
 const commands = vi.hoisted(() => ({
-  send: vi.fn(),
+  send: vi.fn<CommandSystemService['send']>(),
 }))
 vi.mock('@src/lib/kcl/registry/scene', () => ({
   sceneFactory: factory({
@@ -385,6 +396,9 @@ describe('project screen', () => {
   afterEach(async () => {
     cleanup()
     localStorage.removeItem('zds.workspace.code')
+    for (const key of Object.keys(localStorage))
+      if (key.endsWith('.test.skipStepConversionWarning'))
+        localStorage.removeItem(key)
     autoUpdateDownloadProgressSignal.value = null
     autoUpdateReadySignal.value = null
     vi.unstubAllGlobals()
@@ -694,6 +708,274 @@ describe('project screen', () => {
     } finally {
       window.electron = original
     }
+  })
+  async function setupStepConversion(readWriteAccess = true) {
+    signedIn.value = true
+    const user = userEvent.setup()
+    const menuOn = vi.fn<NonNullable<Window['electron']>['menuOn']>(
+      () => () => {}
+    )
+    const readStep = vi.fn(async (_path: string) =>
+      new TextEncoder().encode('STEP data')
+    )
+    const open = vi.fn(async () => ({
+      canceled: false,
+      filePaths: ['/parts/plate.stp'],
+    }))
+    const openExternal = vi.fn(async () => {})
+    vi.stubGlobal('electron', {
+      menuOn,
+      path: { basename },
+      open,
+      openExternal,
+      readFile: readStep,
+    })
+    const startConversation =
+      vi.fn<ZookeeperSessionController['startConversation']>()
+    const prompts = provide(zookeeperQuickPromptService, {
+      forProject: () => ({
+        reveal: vi.fn(),
+        ask: vi.fn(),
+        visible: false,
+        startConversation,
+      }),
+      openWithPrompt: vi.fn(),
+      openWithDraft: vi.fn(),
+      attach: vi.fn(),
+    })
+    await services.replace(menuEntries, [stepConversion, prompts])
+    const shell = inputs()
+    const project = createSession('Bracket').project.value
+    const session = services.required(projectSessionService).openProject({
+      ...project,
+      metadata: { ...project.metadata, readWriteAccess },
+    })
+    const { unmount } = renderHook(() =>
+      useProjectNativeMenu(shell, session, undefined)
+    )
+    render(<ModalContainer enterTimeout={0} exitTimeout={0} />)
+    const plan = (name: string) => {
+      vi.stubGlobal('fetch', async (url: string) => {
+        if (new URL(url).pathname !== '/user/payment/subscriptions')
+          throw new Error(`Unexpected request to ${url}`)
+        return Response.json({ modeling_app: { name } })
+      })
+    }
+    const convert = async (name = 'enterprise-free') => {
+      plan(name)
+      await act(async () =>
+        menuOn.mock.calls[0][0]({ menuLabel: 'File.Convert' })
+      )
+    }
+    return {
+      user,
+      convert,
+      plan,
+      session,
+      rowItem: services
+        .get(projectExplorerRowContextMenuItemsFacet)
+        .find((item) => item.id === 'zookeeper.convert-step'),
+      unmount,
+      open,
+      openExternal,
+      readStep,
+      startConversation,
+    }
+  }
+  it('offers Convert to KCL in Commands on web and sends one confirmed STEP to this project', async () => {
+    const { plan, user, unmount, startConversation, readStep } =
+      await setupStepConversion()
+    vi.stubGlobal('electron', undefined)
+    const picked = vi
+      .spyOn(HTMLInputElement.prototype, 'click')
+      .mockImplementation(() => {})
+    const added = services
+      .get(commandsFacet)
+      .filter((command) => command.name === 'Convert to KCL')
+    expect(added).toHaveLength(1)
+    const choose = async (index: number, tier: string) => {
+      plan(tier)
+      await runCommand(added[0])
+      const input = picked.mock.contexts[index]
+      if (!(input instanceof HTMLInputElement))
+        throw new Error('Missing file picker')
+      expect(input.type).toBe('file')
+      expect(input.accept).toBe('.step,.stp')
+      expect(input.multiple).toBe(false)
+      await act(async () => {
+        fireEvent.change(input, {
+          target: { files: [new File(['STEP data'], 'plate.STEP')] },
+        })
+      })
+    }
+    await choose(0, 'free')
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      'Upgrade to convert STEP files to KCL'
+    )
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await choose(1, 'pro')
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }))
+    expect(startConversation).not.toHaveBeenCalled()
+    await choose(2, 'pro')
+    await user.click(await screen.findByRole('button', { name: 'Continue' }))
+    expect(readStep).not.toHaveBeenCalled()
+    expect(startConversation).toHaveBeenCalledOnce()
+    const file = startConversation.mock.calls[0][0]?.attachments[0]
+    expect(file?.name).toBe('plate.STEP')
+    expect(file?.type).toBe('model/step')
+    expect(await file?.text()).toBe('STEP data')
+    unmount()
+    await services.replace(menuEntries, [])
+    expect(services.get(commandsFacet)).not.toContainEqual(
+      expect.objectContaining({ name: 'Convert to KCL' })
+    )
+  })
+  it('skips the picker for a project STEP file and only reads it after confirmation', async () => {
+    const { user, session, rowItem, plan, open, startConversation } =
+      await setupStepConversion()
+    readFile.mockResolvedValueOnce(new TextEncoder().encode('part data'))
+    plan('pro')
+    const file = {
+      name: 'bracket.stp',
+      path: resolve('/projects/Bracket/parts/bracket.stp'),
+      isFake: false,
+      isFolder: false,
+    }
+    const context = {
+      row: file,
+      project: projectPaneData(session.project.peek(), []),
+    }
+    expect(rowItem?.isVisible?.(context)).toBe(true)
+    expect(
+      rowItem?.isVisible?.({ ...context, row: { ...file, isFolder: true } })
+    ).toBe(false)
+    const convertFile = () => rowItem?.onSelect(context)
+    convertFile()
+    expect(
+      await screen.findByRole('dialog', { name: 'Convert to KCL?' })
+    ).toHaveTextContent(file.name)
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(readFile).not.toHaveBeenCalled()
+    expect(startConversation).not.toHaveBeenCalled()
+    convertFile()
+    await user.click(await screen.findByRole('button', { name: 'Continue' }))
+    expect(open).not.toHaveBeenCalled()
+    expect(readFile).toHaveBeenCalledExactlyOnceWith(file.path)
+    expect(startConversation).toHaveBeenCalledOnce()
+    const attachment = startConversation.mock.calls[0][0]?.attachments[0]
+    expect(attachment?.name).toBe(file.name)
+    expect(await attachment?.text()).toBe('part data')
+  })
+  it('stops File > Convert to KCL before the picker in a read-only project', async () => {
+    const { convert, open, startConversation } =
+      await setupStepConversion(false)
+    const error = vi.spyOn(toast, 'error').mockReturnValue('error')
+    await convert()
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('editable copy'))
+    expect(open).not.toHaveBeenCalled()
+    expect(startConversation).not.toHaveBeenCalled()
+  })
+  it('only reads and sends the selected STEP after confirming File > Convert to KCL', async () => {
+    const { user, convert, open, readStep, startConversation } =
+      await setupStepConversion()
+
+    await convert()
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('plate.stp')
+    expect(dialog).toHaveTextContent('Zookeeper reasoning time')
+    await convert()
+    expect(open).toHaveBeenCalledOnce()
+    const checkbox = { name: "Don't show this message again" }
+    await user.click(within(dialog).getByRole('checkbox', checkbox))
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(readStep).not.toHaveBeenCalled()
+    expect(startConversation).not.toHaveBeenCalled()
+
+    await convert()
+    const retry = await screen.findByRole('dialog')
+    expect(within(retry).getByRole('checkbox', checkbox)).not.toBeChecked()
+    await user.click(within(retry).getByRole('button', { name: 'Continue' }))
+    expect(readStep).toHaveBeenCalledExactlyOnceWith('/parts/plate.stp')
+    expect(startConversation).toHaveBeenCalledOnce()
+    const prompt = startConversation.mock.calls[0][0]
+    expect(prompt?.attachments).toHaveLength(1)
+    expect(prompt?.attachments[0].name).toBe('plate.stp')
+    expect(await prompt?.attachments[0].text()).toBe('STEP data')
+
+    await convert()
+    const stale = await screen.findByRole('dialog')
+    openProject('Other')
+    await user.click(within(stale).getByRole('button', { name: 'Continue' }))
+    expect(readStep).toHaveBeenCalledOnce()
+    expect(startConversation).toHaveBeenCalledOnce()
+  })
+  it('drops a confirmed conversion when its provider is removed', async () => {
+    const { user, convert, readStep, startConversation } =
+      await setupStepConversion()
+    await convert()
+    const confirm = await screen.findByRole('button', { name: 'Continue' })
+    await services.replace(menuEntries, [])
+    await user.click(confirm)
+    expect(readStep).not.toHaveBeenCalled()
+    expect(startConversation).not.toHaveBeenCalled()
+  })
+  it('dismisses File > Convert to KCL without saving consent or sending across accounts', async () => {
+    const { user, convert, readStep, startConversation } =
+      await setupStepConversion()
+    await convert('team')
+    await user.click(await screen.findByRole('checkbox'))
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    await convert('enterprise')
+    expect(await screen.findByRole('checkbox')).not.toBeChecked()
+    signedIn.value = false
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(readStep).not.toHaveBeenCalled()
+    expect(startConversation).not.toHaveBeenCalled()
+  })
+  it('remembers confirmation for File > Convert to KCL but still checks the plan before opening the picker', async () => {
+    const { user, convert, open, openExternal, readStep, startConversation } =
+      await setupStepConversion()
+    await convert('pro')
+    await user.click(await screen.findByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(startConversation).toHaveBeenCalledOnce()
+
+    await convert('pro')
+    await waitFor(() => expect(startConversation).toHaveBeenCalledTimes(2))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    await convert('free')
+    const upgrade = await screen.findByRole('dialog', {
+      name: 'Upgrade to convert STEP files to KCL',
+    })
+    expect(upgrade).toHaveTextContent('Zookeeper can turn STEP files')
+    expect(within(upgrade).queryByRole('checkbox')).not.toBeInTheDocument()
+    await user.click(within(upgrade).getByRole('button', { name: 'Cancel' }))
+    expect(openExternal).not.toHaveBeenCalled()
+    await convert('free')
+    await user.click(await screen.findByText('View plans'))
+    expect(openExternal).toHaveBeenCalledExactlyOnceWith(
+      withSiteBaseURL('/zoo-pricing')
+    )
+    expect(open).toHaveBeenCalledTimes(2)
+    expect(readStep).toHaveBeenCalledTimes(2)
+    expect(startConversation).toHaveBeenCalledTimes(2)
+  })
+  it('stops File > Convert to KCL without an upgrade prompt if the plan is unknown', async () => {
+    const { convert, open, startConversation } = await setupStepConversion()
+    const error = vi.spyOn(toast, 'error').mockReturnValue('error')
+    await convert('unknown')
+    await waitFor(() =>
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining('Could not verify your plan'),
+        expect.anything()
+      )
+    )
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(open).not.toHaveBeenCalled()
+    expect(startConversation).not.toHaveBeenCalled()
   })
   it('opens Project Files on repeated native menu requests and ignores a replaced opening', async () => {
     const user = userEvent.setup()
@@ -2156,6 +2438,42 @@ describe('project screen', () => {
     }
   })
 
+  async function renderCloudVersion(versionId: string) {
+    await services.replace(menuEntries, [workspaces, versionControl])
+    const { contents, metadata } = createSession('Bracket').project.peek()
+    const session = services.required(projectSessionService).openProject({
+      contents,
+      metadata,
+      version: {
+        origin: { type: 'cloud', projectId: 'bracket' },
+        versionId,
+        label: versionId,
+        caseSensitive: true,
+        signal: new AbortController().signal,
+      },
+    })
+    await renderFilesPane(
+      session,
+      undefined,
+      `/project/bracket?version=${versionId}`
+    )
+  }
+
+  it('links the Aquarium badge to the published model', async () => {
+    await renderCloudVersion('aquarium')
+    const link = screen.getByRole('link', { name: '@aquarium' })
+    expect(link).toHaveAttribute('href', withSiteBaseURL('/aquarium/bracket'))
+    expect(link).toHaveAttribute('target', '_blank')
+  })
+
+  it('reveals version history from the cloud revision badge', async () => {
+    await renderCloudVersion('v1')
+    fireEvent.click(screen.getByRole('button', { name: '@v1' }))
+    expect(
+      await screen.findByRole('region', { name: 'Version history' })
+    ).toBeVisible()
+  })
+
   it('disables sidebar file changes and still opens files in a view-only project', async () => {
     const session = openProject('Bracket', [
       { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
@@ -2318,7 +2636,10 @@ describe('project screen', () => {
   function Home() {
     return <WorkspaceRoute inputs={inputs()} />
   }
-  function createFileRouter(session: OpenProjectSession, initialEntry: string) {
+  function createFileRouter(
+    session: OpenProjectSession,
+    initialEntry: string | Partial<Entry>
+  ) {
     return testNavigation(
       [
         {
@@ -3534,6 +3855,56 @@ describe('project screen', () => {
     router.dispose()
   })
 
+  it.for(['main.kcl', 'part.kcl'])(
+    'restores chat-only Home and keeps Forward after opening %s in Design',
+    async (name, { onTestFinished }) => {
+      await services.replace(menuEntries, [workspaces, modelingArea])
+      const session = openProject('Bracket', [
+        {
+          name: 'main.kcl',
+          path: '/projects/Bracket/main.kcl',
+          children: null,
+        },
+        {
+          name: 'part.kcl',
+          path: '/projects/Bracket/part.kcl',
+          children: null,
+        },
+      ])
+      const router = createFileRouter(session, {
+        pathname: '/local/%2Fprojects%2FBracket',
+        search: '?file=main.kcl&workspace=home.preview',
+        state: { newHomeProject: true },
+      })
+      onTestFinished(() => router.dispose())
+      render(
+        <TestView service={services.required(routerService)} router={router} />
+      )
+      const { selection } = services.required(workspaceTabsService)
+      const picker = await screen.findByRole('button', {
+        name: 'Show workspaces',
+      })
+      const home = selection.peek()!
+      expect(screen.queryByRole('region', { name: 'Modeling' })).toBeNull()
+      fireEvent.click(picker)
+      fireEvent.click(await screen.findByRole('option', { name: 'Design' }))
+      await waitFor(() =>
+        expect(selection.peek()?.workspace.id).toBe('modeling')
+      )
+      const design = selection.peek()!
+      await waitFor(() => expect(design.arrangement.canUndo()).toBe(true))
+      await act(async () => design.openFile?.('/projects/Bracket/' + name))
+      await act(async () => design.arrangement.undo())
+      expect(selection.peek()?.arrangement).toBe(home.arrangement)
+      expect(screen.queryByRole('region', { name: 'Modeling' })).toBeNull()
+      expect(router.entry.search).toContain('file=' + name)
+      await waitFor(() => expect(home.arrangement.canRedo()).toBe(true))
+      await act(async () => home.arrangement.redo())
+      expect(selection.peek()?.arrangement).toBe(design.arrangement)
+      expect(router.entry.search).toContain('file=' + name)
+    }
+  )
+
   it('switches a single global tab between Home and Interface and restores Home on Back', async () => {
     await installGlobalWorkspaces()
     await services.replace(menuEntries, [
@@ -3801,9 +4172,9 @@ describe('project screen', () => {
       const command = services
         .get(commandsFacet)
         .find((item) => item.id === match.item.command)
-      if (!command?.onSubmit) throw new Error('Missing command for ' + chord)
+      if (!command) throw new Error('Missing command for ' + chord)
       await act(async () => {
-        await command.onSubmit?.({})
+        await runCommand(command, {})
       })
     }
     const home = librarySearch(services)

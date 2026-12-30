@@ -1,3 +1,5 @@
+import { CONVERT_TO_KCL_LABEL } from '@src/lib/constants'
+import { useConvertIntoProject } from '@src/lib/zookeeper/components/useConvertIntoProject'
 import { activeProjectEntry } from '@src/lib/homeProjects/projectRowState'
 import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
 import {
@@ -214,12 +216,16 @@ function transitionProjectList(
 
 function ProjectRow({
   project,
+  convert,
+  nameCounts,
   active,
   libraryId,
   expanded,
   onToggle,
 }: {
   project: HomeProjectEntry
+  convert: ((project: HomeProjectEntry) => void) | undefined
+  nameCounts: ReadonlyMap<string, number>
   active: boolean
   libraryId: string | undefined
   expanded: boolean
@@ -233,11 +239,12 @@ function ProjectRow({
   const labelId = useId()
   const anchorName =
     '--project-actions-' + labelId.replace(/[^a-zA-Z0-9_-]/g, '')
-  const [editing, setEditing] = useState(false)
+  const [renameFrom, setRenameFrom] = useState<string>()
+  const editing = renameFrom !== undefined
   const renameInput = useRef<HTMLInputElement>(null)
   const menuButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    if (!expanded) setEditing(false)
+    if (!expanded) setRenameFrom(undefined)
     else if (editing) {
       queueMicrotask(() => {
         renameInput.current?.focus()
@@ -266,6 +273,10 @@ function ProjectRow({
       : undefined
   )
   const { name, files, location, sync, edited } = projectDetails(project)
+  const rowLabel =
+    project.remoteProjectId && (nameCounts.get(name.normalize()) ?? 0) > 1
+      ? `${project.remoteProjectId.slice(-8)} · ${name}`
+      : name
   const address = recentProjectRef(project)
   const [opening, setOpening] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -312,7 +323,7 @@ function ProjectRow({
       : undefined)
 
   function dismissRename() {
-    setEditing(false)
+    setRenameFrom(undefined)
     requestAnimationFrame(() => {
       if (document.activeElement === document.body) menuButton.current?.focus()
     })
@@ -330,7 +341,9 @@ function ProjectRow({
       input.reportValidity()
       return
     }
-    if (next !== name) await actions.rename(project, next)
+    if (next !== name && next !== renameFrom?.trim()) {
+      await actions.rename(project, next)
+    }
     dismissRename()
   }
 
@@ -383,6 +396,12 @@ function ProjectRow({
       aria-busy={state.isBusy}
       className={`${styles.entry} ${styles.projectEntry}`}
       data-expanded={expanded}
+      onContextMenu={(event) => {
+        if (editing) return
+        event.preventDefault()
+        if (!expanded) onToggle(handleOpen, row.current)
+        menuButton.current?.click()
+      }}
     >
       <div className={styles.row}>
         <span className={`${styles.thumbnail} bg-2 text-2`}>
@@ -398,7 +417,7 @@ function ProjectRow({
               <ProjectCardRenameForm
                 className={styles.renameForm}
                 ref={renameInput}
-                projectName={name}
+                projectName={renameFrom}
                 onDismiss={dismissRename}
                 onInput={() => renameInput.current?.setCustomValidity('')}
                 onSubmit={(event) => {
@@ -421,7 +440,7 @@ function ProjectRow({
                 id={labelId}
                 aria-labelledby={`${labelId} ${labelId}-details ${labelId}-edited`}
                 aria-expanded={expanded}
-                title={description ?? name}
+                title={description ?? rowLabel}
                 onClick={(event) => {
                   if (event.metaKey || event.ctrlKey) {
                     handleOpen()
@@ -433,7 +452,7 @@ function ProjectRow({
                 }}
                 className={`${styles.rowToggle} truncate text-sm font-medium`}
               >
-                {name}
+                {rowLabel}
               </button>
             </div>
           )}
@@ -500,11 +519,21 @@ function ProjectRow({
               >
                 {(
                   [
+                    ...(convert
+                      ? [
+                          {
+                            label: CONVERT_TO_KCL_LABEL,
+                            icon: 'file' as const,
+                            reason: state.editDisabledReason,
+                            run: () => convert(project),
+                          },
+                        ]
+                      : []),
                     {
                       label: 'Rename Project',
                       icon: 'sketch',
                       reason: renameDisabledReason,
-                      run: () => setEditing(true),
+                      run: () => setRenameFrom(name),
                     },
                     {
                       label: 'Manage in Libraries...',
@@ -612,6 +641,7 @@ type ListProps = { area: string; arrangement?: object }
 function ProjectList({ area, arrangement }: ListProps) {
   useSignals()
   const { registry, commands } = useApp()
+  const convert = useConvertIntoProject()
   const projectSearchRef = useProjectSearchFocus()
   const reducedMotion = useReducedMotion()
   const [expandedId, setExpandedId] = useState<string>()
@@ -620,6 +650,11 @@ function ProjectList({ area, arrangement }: ListProps) {
   const [query, setQuery] = useState(saved?.query ?? '')
   const search = query.trim().normalize().toLocaleLowerCase()
   const visible = visibleHomeProjects(registry)
+  const nameCounts = new Map<string, number>()
+  for (const { title, name } of visible.projects) {
+    const key = (title || name).normalize()
+    nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1)
+  }
   const tabs = registry.required(workspaceTabsService)
   const current = selectedProject(tabs)
   const activeProject = activeProjectEntry(visible.projects, current)
@@ -771,7 +806,9 @@ function ProjectList({ area, arrangement }: ListProps) {
               {projects.map((project) => (
                 <ProjectRow
                   key={project.id}
+                  convert={convert}
                   project={project}
+                  nameCounts={nameCounts}
                   libraryId={project.libraryIds?.find((id) => selected.has(id))}
                   active={project === activeProject}
                   expanded={expandedId === project.id}

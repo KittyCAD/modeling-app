@@ -18,6 +18,8 @@ import type {
 import { type ZDSProject } from '@src/lib/projectSession'
 import { BillingTransition } from '@src/lib/billing'
 import type { BillingRegistryService } from '@src/lib/billing/registry/contract'
+import type { Notifications } from '@src/lib/notifications/registry/contract'
+import { getProjectDisplayName } from '@src/lib/projectDisplayName'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import fsZds from '@src/lib/fs-zds'
 import { getParentAbsolutePath } from '@src/lib/paths'
@@ -93,7 +95,13 @@ interface PendingTurn extends QuickPromptPreview {
 
 export interface LegacyZookeeperSessionControllerDependencies {
   accountId?: ReadonlySignal<string | undefined>
+  canResumeConversation?: (
+    id: string,
+    token: string,
+    signal: AbortSignal
+  ) => Promise<boolean>
   reasoningModes?: ReasoningModes
+  notifications?: ReadonlySignal<Notifications | undefined>
   apiToken: string
   renderBackgroundThumbnail?: (
     projectPath: string,
@@ -162,6 +170,8 @@ export interface QueuedMessage {
   migration?: Pick<KclMigrationRequest, 'request_id' | 'project_snapshot'>
 }
 
+type FirstPrompt = Pick<QueuedMessage, 'text' | 'mode' | 'attachments'>
+
 interface QueuedPrompt extends QueuedMessage {
   context?: QueuedProjectContext
   quickConversationId?: string
@@ -212,10 +222,11 @@ export interface ZookeeperSessionController {
   readonly queue: ReadonlySignal<readonly QueuedMessage[]>
   readonly queuedPromptCounts: ReadonlySignal<ReadonlyMap<string, number>>
   readonly showManualConnect: ReadonlySignal<boolean>
+  readonly conversationLookupFailed: ReadonlySignal<boolean>
   cancel(): void
   cancelQueuedQuickPrompt(conversationId: string): boolean
   checkBillingAccess(): void
-  startConversation(): Promise<void>
+  startConversation(first?: FirstPrompt): Promise<void>
   openConversation(conversationId: string): Promise<void>
   dispose(): Promise<void>
   reconnect(): void
@@ -257,7 +268,24 @@ export function hasStartedConversation(controller: ZookeeperSessionController) {
 }
 
 type ZookeeperSnapshot = SnapshotFrom<ZookeeperManagerActor>
+const MAX_AUTO_RESUMES_PER_TURN = 5
 const runningByBilling = new Map<BillingRegistryService, number>()
+
+function promptResultPreview(reply = '') {
+  const text = reply.trim().replace(/\s+/g, ' ')
+  if (!text) return 'Your prompt is complete.'
+  const limit = 200
+  if (text.length <= limit) return text
+
+  const characters: string[] = []
+  for (const { segment } of new Intl.Segmenter().segment(text)) {
+    if (characters.length === limit) {
+      return characters.slice(0, limit - 3).join('') + '...'
+    }
+    characters.push(segment)
+  }
+  return text
+}
 
 class SessionController implements ZookeeperSessionController {
   readonly actor: ZookeeperManagerActor
@@ -359,11 +387,13 @@ class SessionController implements ZookeeperSessionController {
   private activeSubmission: { messageId: string } | undefined
   private lastSavedConversationId: string | undefined
   private lookupLoaded = false
+  private readonly retryLookup = signal<(() => void) | undefined>()
+  readonly conversationLookupFailed = computed(() => !!this.retryLookup.value)
   private readonly persistenceOperations = new Set<Promise<void>>()
   private reconnectAfterLookup = false
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
   private autoResumeAfterDisconnect = false
-  private autoResumeAttemptedForTurn = false
+  private autoResumeAttemptsForTurn = 0
   private resumeInterruptedTurnPending = false
   private requestedResumeId?: string
   private userStoppedTurn = false
@@ -1054,6 +1084,12 @@ class SessionController implements ZookeeperSessionController {
     }
 
     this.showManualConnectSignal.value = false
+    const retry = this.retryLookup.peek()
+    if (retry) {
+      this.retryLookup.value = undefined
+      retry()
+      return
+    }
     const snapshot = this.actor.getSnapshot()
     const actorConversationId = snapshot.context.conversationId
     if (actorConversationId === undefined && !this.lookupLoaded) {
@@ -1108,8 +1144,27 @@ class SessionController implements ZookeeperSessionController {
     }
   }
 
-  startConversation() {
-    return this.switchConversation(undefined)
+  startConversation(first?: FirstPrompt) {
+    if (!first) return this.switchConversation(undefined)
+    if (!this.active || !this.projectInputs())
+      return Promise.reject(
+        new Error('Open a project file to start Zookeeper.')
+      )
+    if (
+      this.isClearingChatSignal.peek() ||
+      this.restoringMigration ||
+      this.hasPendingWork.peek() ||
+      this.queueSignal.peek().length ||
+      !this.isReadyForPrompt(this.actor.getSnapshot())
+    )
+      return Promise.reject(
+        new Error('Wait for Zookeeper to finish before starting a new chat.')
+      )
+    return this.switchConversation(undefined, undefined, {
+      ...first,
+      id: crypto.randomUUID(),
+      context: this.shellContext(),
+    })
   }
 
   openConversation(conversationId: string) {
@@ -1121,7 +1176,8 @@ class SessionController implements ZookeeperSessionController {
 
   private async switchConversation(
     conversationId: string | undefined,
-    onSwitched?: () => void
+    onSwitched?: () => void,
+    first?: QueuedPrompt
   ) {
     if (!this.active || this.isClearingChatSignal.peek()) {
       return
@@ -1133,7 +1189,7 @@ class SessionController implements ZookeeperSessionController {
     this.continueCheckGeneration += 1
     this.continueCheckInFlight = false
     this.autoResumeAfterDisconnect = false
-    this.autoResumeAttemptedForTurn = false
+    this.autoResumeAttemptsForTurn = 0
     this.resumeInterruptedTurnPending = false
     this.isResumingInterruptedTurnSignal.value = false
     this.requestedResumeId = undefined
@@ -1149,13 +1205,24 @@ class SessionController implements ZookeeperSessionController {
     }
 
     this.steeredId = null
-    this.queueSignal.value = []
-    this.switchingQuickPrompt.value = undefined
-    this.pendingTurn.value = undefined
-    this.lookupLoaded = true
-    this.savedConversationId = conversationId
-    this.lastSavedConversationId = conversationId
-    this.currentConversationIdSignal.value = conversationId
+    batch(() => {
+      this.queueSignal.value = first ? [first] : []
+      this.switchingQuickPrompt.value = undefined
+      this.pendingTurn.value = undefined
+      this.lookupLoaded = true
+      this.retryLookup.value = undefined
+      this.savedConversationId = conversationId
+      this.lastSavedConversationId = conversationId
+      this.currentConversationIdSignal.value = conversationId
+    })
+
+    const projectId = this.projectId
+    const clearSelection =
+      conversationId === undefined && projectId && projectId !== uuidNIL
+        ? this.trackPersistence(
+            this.deps.conversationStore.clearActiveConversation(projectId)
+          ).catch(reportRejection)
+        : undefined
 
     let startingFreshConversation = false
     const startFreshConversation = () => {
@@ -1169,7 +1236,10 @@ class SessionController implements ZookeeperSessionController {
       }
       startingFreshConversation = true
       this.legacyHistory?.finishPending()
-      void this.legacyFileRequestProcessor.reset().then(() => {
+      void Promise.all([
+        this.legacyFileRequestProcessor.reset(),
+        clearSelection,
+      ]).then(() => {
         if (!isCurrentOperation()) {
           return
         }
@@ -1442,7 +1512,7 @@ class SessionController implements ZookeeperSessionController {
     }
     this.markPendingTurn(snapshot, message)
     this.userStoppedTurn = false
-    this.autoResumeAttemptedForTurn = false
+    this.autoResumeAttemptsForTurn = 0
     this.actor.send({
       type: ZookeeperManagerTransitions.MessageSend,
       prompt,
@@ -1491,7 +1561,10 @@ class SessionController implements ZookeeperSessionController {
       abruptlyClosed,
     } = snapshot.context
     this.currentConversationIdSignal.value =
-      id ?? ('projectHost' in this.deps ? this.savedConversationId : undefined)
+      id ??
+      ('projectHost' in this.deps || !this.lookupLoaded
+        ? this.savedConversationId
+        : undefined)
     const pending = this.pendingTurn.peek()
     if (pending) {
       const sending = snapshot.matches({
@@ -1521,6 +1594,38 @@ class SessionController implements ZookeeperSessionController {
       snapshot,
       conversation
     )
+    const notifications = this.deps.notifications?.peek()
+    if (
+      notifications &&
+      this.promptRunning.peek() &&
+      !snapshot.context.awaitingResponse &&
+      !this.userStoppedTurn &&
+      snapshot.matches(ZookeeperManagerStates.Ready) &&
+      (status === 'complete' || status === 'question' || status === 'error')
+    ) {
+      const project = getProjectDisplayName(this.getProject())
+      const body =
+        status === 'error'
+          ? 'Your prompt failed. Open the chat for details.'
+          : promptResultPreview(conversation.exchanges.at(-1)?.deltasAggregated)
+      const options = {
+        toast: false,
+        push: { desktop: { title: 'Zookeeper', body } },
+      }
+      if (status === 'question') {
+        notifications.info(`Zookeeper requested input in ${project}.`, options)
+      } else if (status === 'error') {
+        notifications.error(
+          `Zookeeper prompt failed in ${project}. Open the chat for details.`,
+          options
+        )
+      } else {
+        notifications.success(
+          `Zookeeper finished a prompt in ${project}.`,
+          options
+        )
+      }
+    }
     const prompt = getConversationPromptSummary(conversation)
     const summary = prompt ?? previous?.summary
     const exchangeCount = conversation.exchanges.length
@@ -1571,7 +1676,9 @@ class SessionController implements ZookeeperSessionController {
       snapshot.context.abruptlyClosed &&
       this.promptRunning.peek() &&
       !this.userStoppedTurn &&
-      !this.autoResumeAttemptedForTurn &&
+      (this.autoResumeAttemptsForTurn === 0 ||
+        (this.autoResumeAttemptsForTurn < MAX_AUTO_RESUMES_PER_TURN &&
+          snapshot.context.canRetryResume)) &&
       hasBeenInterruptedOnLast(snapshot.context.conversation?.exchanges ?? [])
     ) {
       this.autoResumeAfterDisconnect = true
@@ -1754,28 +1861,67 @@ class SessionController implements ZookeeperSessionController {
       return
     }
 
-    const applyHistory = (ids: readonly string[]) => {
+    const applyHistory = (
+      ids: readonly string[],
+      resumeId: string | undefined
+    ) => {
       if (!this.active || this.lookupLoaded) return
       this.conversationIdsSignal.value = ids
       const resume =
         'projectHost' in this.deps ? this.deps.resumeConversationId : undefined
-      finish(
-        this.deps.background?.conversationId ??
-          (resume && ids.includes(resume) ? resume : ids.at(-1))
-      )
+      const id = resumeId && resume && ids.includes(resume) ? resume : resumeId
+      const check = this.deps.canResumeConversation
+      if (
+        !check ||
+        !id ||
+        id === uuidNIL ||
+        initial !== undefined ||
+        this.deps.background
+      ) {
+        finish(id)
+        return
+      }
+      const verify = async () => {
+        const token = this.apiToken
+        try {
+          const owned = await check(id, token, this.lifetime.signal)
+          if (token === this.apiToken) {
+            finish(owned ? id : undefined)
+            return
+          }
+        } catch (error) {
+          if (!this.active || this.lookupLoaded) {
+            return
+          }
+          reportRejection(error)
+        }
+        if (!this.active || this.lookupLoaded) {
+          return
+        }
+        // Only a completed lookup can rule out a saved conversation.
+        this.savedConversationId = id
+        this.currentConversationIdSignal.value = id
+        this.reconnectAfterLookup = false
+        this.retryLookup.value = () => void verify()
+      }
+      void verify()
     }
     if (this.deps.background) {
-      applyHistory(this.deps.background.history)
+      applyHistory(
+        this.deps.background.history,
+        this.deps.background.conversationId
+      )
       return
     }
     void this.trackPersistence(
-      this.deps.conversationStore
-        .readHistory(projectId)
-        .then(applyHistory, (error: unknown) => {
+      this.deps.conversationStore.readHistory(projectId).then(
+        ({ ids, resumeId }) => applyHistory(ids, resumeId),
+        (error: unknown) => {
           if (!this.active || this.lookupLoaded) return
           reportRejection(error)
           finish(undefined)
-        })
+        }
+      )
     )
   }
 
@@ -1838,7 +1984,7 @@ class SessionController implements ZookeeperSessionController {
       !this.userStoppedTurn
     ) {
       this.autoResumeAfterDisconnect = false
-      this.autoResumeAttemptedForTurn = true
+      this.autoResumeAttemptsForTurn += 1
       this.resumeInterruptedTurnPending = true
       this.isResumingInterruptedTurnSignal.value = true
     }

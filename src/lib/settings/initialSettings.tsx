@@ -85,11 +85,10 @@ function createCoreSettings() {
             Object.values(Themes).map((v) => ({
               name: v,
               value: v,
-              isCurrent:
-                v ===
-                settingsContext.app.theme[
-                  cmdContext.argumentsToSubmit.level as SettingsLevel
-                ],
+              isCurrent: settingsContext.app.theme.shouldShowCurrentLabel(
+                cmdContext.argumentsToSubmit.level as SettingsLevel,
+                v
+              ),
             })),
         },
       }),
@@ -313,6 +312,16 @@ function createCoreSettings() {
         restartRequired: (value, engineCommandManager) =>
           engineCommandManager.connection !== undefined &&
           engineCommandManager.geometryOnly !== value,
+      }),
+      executeKclOnEngine: new Setting<boolean>({
+        title: 'Execute KCL on Engine',
+        defaultValue: true,
+        hideOnLevel: 'project',
+        description:
+          'Send KCL source and imported files to Engine for supported full builds with Local Renderer. Sketch editing stays local.',
+        validate: (v) => typeof v === 'boolean',
+        isEnabled: (context) => context.modeling.useLocalRenderer.current,
+        commandConfig: { inputType: 'boolean' },
       }),
       viewportRendering: new Setting<ViewportRendering>({
         title: 'Rendering style',

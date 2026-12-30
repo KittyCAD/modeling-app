@@ -324,7 +324,11 @@ async function homePromptFixture(registry: Registry) {
   const sendOrQueue = vi
     .fn<ZookeeperSessionController['sendOrQueue']>()
     .mockReturnValue(true)
-  const controller = { ...createController(path).controller, sendOrQueue }
+  const controller = {
+    ...createController(path).controller,
+    sendOrQueue,
+    isClearingChat: signal(false),
+  }
   return {
     router,
     open,
@@ -553,6 +557,24 @@ it.each([
     )
   }
 )
+
+it('waits for the previous conversation to clear before delivering a Home attachment once', async () => {
+  await using registry = new Registry()
+  const { open, send, prompts, controller, sendOrQueue, attachment } =
+    await homePromptFixture(registry)
+  const opening = open()
+  controller.isClearingChat.value = true
+  const accepted = send()
+  prompts.attach(controller, opening)
+  expect(sendOrQueue).not.toHaveBeenCalled()
+  controller.isClearingChat.value = false
+  expect(await accepted).toBe(true)
+  expect(sendOrQueue).toHaveBeenCalledExactlyOnceWith(
+    'Private instructions',
+    'fast',
+    [attachment]
+  )
+})
 
 it.each([
   'account',
@@ -1103,9 +1125,69 @@ it('reveals the current chat locally and waits for the destination controller wh
   }
 })
 
-it('reads saved chat metadata for other projects when the shell opens directly', async () => {
+it.each([5, 50])(
+  'defers all %i cloud manifests until a chat list opens and shares reads across views',
+  async (count) => {
+    const { services } = createServices()
+    const gate = Promise.withResolvers<string>()
+    const read = vi.fn((_id: string) => gate.promise)
+    const projects = Array.from({ length: count }, (_, index) => {
+      const id = String(index)
+      return {
+        id,
+        name: id,
+        source: 'remote' as const,
+        status: 'cloud-only' as const,
+        readWriteAccess: true,
+        projectPath: '/cloud/' + id,
+        remoteProjectId: id,
+        readProjectSettings: async () => ({ contents: await read(id) }),
+      }
+    })
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(Response.json({ items: [], next_page: null }))
+    try {
+      await using registry = new Registry()
+      await registry.configure([
+        zookeeperRuntimeRegistryItem,
+        homeComposerHandoff,
+        recentChatsArea,
+        provide(authService, {
+          ...services.auth.value,
+          user: signal({ id: 'account' }),
+        } as AuthRegistryService),
+        provide(fileOperationsService, services.fileOperations.value),
+        contribute(homeProjectEntriesFacet, () => projects),
+      ])
+      const history = registry.required(zookeeperHomeService).history!
+      expect(read).not.toHaveBeenCalled()
+      const close = history.observeProjects()
+      const closeSecond = history.observeProjects()
+      expect(read).toHaveBeenCalledTimes(4)
+      close()
+      closeSecond()
+      gate.resolve('title = "Cloud"')
+      await vi.waitFor(() => expect(history.discovering.value).toBe(false))
+      expect(read).toHaveBeenCalledTimes(4)
+      const stop = history.observeProjects()
+      await vi.waitFor(() => expect(history.discovering.value).toBe(false))
+      expect(read.mock.calls.map(([id]) => id)).toEqual(
+        projects.map(({ id }) => id)
+      )
+      stop()
+      const closeCached = history.observeProjects()
+      expect(read).toHaveBeenCalledTimes(count)
+      closeCached()
+    } finally {
+      fetch.mockRestore()
+    }
+  }
+)
+
+it('reads saved chat metadata for other projects when the drawer requests it in a directly opened shell', async () => {
   const { services } = createServices()
-  const readProjectSettings = vi.fn(async () => '')
+  const readProjectSettings = vi.fn(async () => ({ contents: '' }))
   const registry = new Registry()
   const fetch = vi
     .spyOn(globalThis, 'fetch')
@@ -1129,7 +1211,12 @@ it('reads saved chat metadata for other projects when the shell opens directly',
         { ...second, readProjectSettings },
       ]),
     ])
+    expect(readProjectSettings).not.toHaveBeenCalled()
+    const stop = registry
+      .required(zookeeperHomeService)
+      .history!.observeProjects()
     expect(readProjectSettings).toHaveBeenCalledOnce()
+    stop()
   } finally {
     await registry.dispose()
     fetch.mockRestore()
@@ -2064,11 +2151,15 @@ it('reveals project chat, protects an unsent first draft and reports declined se
   expect(chat().reveal()).toBeUndefined()
   expect(layout.get()).toBe(withChat)
   const clearing = signal(false)
+  const startConversation =
+    vi.fn<ZookeeperSessionController['startConversation']>()
   const detach = prompts.attach(
     {
       ...controller,
       showManualConnect: signal(false),
+      conversationLookupFailed: signal(false),
       isClearingChat: clearing,
+      startConversation,
       queue: signal([]),
       actor: {
         getSnapshot: () => ({ context: {} }),
@@ -2083,6 +2174,12 @@ it('reveals project chat, protects an unsent first draft and reports declined se
   sessions.setActiveKey(key)
   draft.setText('unfinished')
   expect(chat().ask('Help')?.message).toMatch(/unsent/)
+  const first = {
+    text: 'Reconstruct',
+    attachments: [new File(['part'], 'part.step')],
+  }
+  await expect(chat().startConversation(first)).rejects.toThrow(/unsent/)
+  expect(startConversation).not.toHaveBeenCalled()
   expect(draft.text()).toBe('unfinished')
   draft.setText('')
   clearing.value = true
@@ -2096,7 +2193,11 @@ it('reveals project chat, protects an unsent first draft and reports declined se
   expect(chat().ask('Help')?.message).toMatch(/Could not ask/)
   expect(chat().ask('Help')).toBeUndefined()
   const stale = chat()
+  await stale.startConversation(first)
+  expect(startConversation).toHaveBeenCalledExactlyOnceWith(first)
   detach()
+  await expect(stale.startConversation(first)).rejects.toThrow(/Connect/)
+  expect(startConversation).toHaveBeenCalledOnce()
   expect(stale.ask('Help')).toBeInstanceOf(Error)
   expect(sendOrQueue).toHaveBeenCalledTimes(2)
   close()
