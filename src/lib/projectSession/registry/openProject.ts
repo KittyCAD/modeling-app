@@ -52,7 +52,21 @@ export function openProject(
       // publish its changes, or read the result of an earlier write.
       const saving =
         origin.type === 'local' && app.registry.optional(editorSaveService)
-      return saving ? saving.withSourceLock([file.path], open) : open()
+      if (!saving) return open()
+      return saving.withSourceLock([file.path], async () => {
+        // A canceled read cannot register an editor. Stop holding up the
+        // next visit while the filesystem finishes that read.
+        const lifetime = AbortSignal.any([signal, session.signal])
+        if (lifetime.aborted) return
+        const canceled = Promise.withResolvers<undefined>()
+        const cancel = () => canceled.resolve(undefined)
+        lifetime.addEventListener('abort', cancel, { once: true })
+        try {
+          return await Promise.race([open(), canceled.promise])
+        } finally {
+          lifetime.removeEventListener('abort', cancel)
+        }
+      })
     },
   })
 }

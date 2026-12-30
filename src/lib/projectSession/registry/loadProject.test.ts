@@ -253,6 +253,46 @@ describe('local directory loader', () => {
       ).toContain(path + '/main.kcl')
     }
   )
+  it('reopens a saved chat before the canceled editor read finishes', async () => {
+    const { app, data, sessions, operations, editors } = await setup(true)
+    const { path } = data.contents
+    data.contents.children = [
+      { name: 'main.kcl', path: path + '/main.kcl', children: null },
+    ]
+    const retained = sessions.openProject(data)
+    const release = sessions.retain(retained)
+    if (release instanceof Error) throw release
+    onTestFinished(release)
+    sessions.suspend()
+    const open = (signal: AbortSignal) => {
+      vi.mocked(getProjectContents).mockResolvedValueOnce(data.contents)
+      return openProject(app, {
+        source: { type: 'local', path },
+        target: { kind: 'entrypoint' },
+        signal,
+      })
+    }
+    const first = new AbortController()
+    const stale = Promise.withResolvers<Uint8Array<ArrayBuffer>>()
+    operations.readFile.mockReturnValueOnce(stale.promise)
+    const canceled = expect(open(first.signal)).rejects.toBeInstanceOf(Error)
+    await vi.waitFor(() => expect(operations.readFile).toHaveBeenCalledOnce())
+    first.abort()
+    vi.mocked(app.registry.required)
+      .mockReturnValueOnce(operations)
+      .mockReturnValueOnce(sessions)
+    const retry = open(new AbortController().signal)
+    try {
+      await vi.waitFor(() => expect(editors.editors.peek()).toHaveLength(1))
+      await expect(retry).resolves.toBe(retained)
+    } finally {
+      stale.resolve(new TextEncoder().encode('stale'))
+      await canceled
+    }
+    expect(
+      editors.editors.peek().map((editor) => editor.contents.peek())
+    ).toEqual(['file contents'])
+  })
   it.each(['cancel', 'failure'] as const)(
     'keeps the outgoing session and settings on retained editor %s',
     async (outcome) => {
