@@ -375,6 +375,15 @@ export function createKclSession<
     resource,
     element,
     isParked: () => parked,
+    // Closing a tool dialog can leave focus on the body. Give shortcuts back
+    // to this viewport unless the user has already focused something else.
+    restoreViewportFocus() {
+      const doc = element.ownerDocument
+      if (element.isConnected && doc.activeElement === doc.body)
+        element
+          .closest<HTMLElement>('[data-modeling-viewport]')
+          ?.focus({ preventScroll: true })
+    },
     /** Replace renderer-bound resources while retaining this view's camera and executor input. */
     replaceScene: () => {
       retryCount = 0
