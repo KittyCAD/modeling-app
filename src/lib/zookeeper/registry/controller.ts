@@ -2671,13 +2671,12 @@ class SessionController implements ZookeeperSessionController {
     // page instead of downloading the whole chat for every new run.
     const batch = snapshot.context.waitingForPrompt
     const current = exchanges.at(-1)?.request
-    // Delayed progress can't reopen a completed edit. Only another
-    // prompt or edit can start a new turn that still needs a completion.
-    const last = batch?.findLast(
-      (frame) =>
-        'request' in frame ||
-        isResponseComplete(frame.response) ||
-        editRunId(frame.response)
+    // A prompt alone can be a delayed echo. While an answer is pending,
+    // only a new edit can supersede its buffered completion.
+    const last = batch?.findLast((frame) =>
+      'request' in frame
+        ? !snapshot.context.awaitingResponse
+        : isResponseComplete(frame.response) || editRunId(frame.response)
     )
     // A completed or interrupted reply has no terminal frame left to
     // wait for. Check a second page, then release the queue safely.
@@ -2719,21 +2718,25 @@ class SessionController implements ZookeeperSessionController {
       // Recheck the newest page once after the buffered reply finishes.
       // Our own prompt may already be visible, with no echo in the batch.
       // Reconnect keeps the edits until history confirms their ownership.
-      const prompt = batch?.findLast((frame) => 'request' in frame)
-      const promptId =
-        prompt?.request.correlation_id ??
-        (isMlCopilotUserRequest(current) ? current.correlation_id : undefined)
       if (last && 'response' in last && editRunId(last.response))
         this.checkLiveEdits(snapshot)
       if (
         current &&
+        batch &&
         last &&
         'response' in last &&
         isResponseComplete(last.response)
       ) {
+        // A trailing prompt must neither claim this edit nor identify the
+        // preceding exchange. Let the fresh transcript identify that prompt.
+        const completed = batch.slice(0, batch.lastIndexOf(last) + 1)
+        const prompt = completed.findLast((frame) => 'request' in frame)
+        const promptId =
+          prompt?.request.correlation_id ??
+          (isMlCopilotUserRequest(current) ? current.correlation_id : undefined)
         // A replayed migration has no prompt ID. Its run ID can bound
         // reconnects, but ownership still requires the exact replayed edit.
-        const edit = batch?.findLast(
+        const edit = completed.findLast(
           (frame) => 'response' in frame && editRunId(frame.response)
         )
         const runId =
@@ -2741,7 +2744,11 @@ class SessionController implements ZookeeperSessionController {
         const key = promptId ?? runId
         if (key && key !== this.lastEditRecheck) {
           this.lastEditRecheck = key
-          this.legacyFileRequestProcessor.recheckLatestEdits(snapshot, promptId)
+          this.legacyFileRequestProcessor.recheckLatestEdits(
+            snapshot,
+            completed,
+            promptId
+          )
           this.actor.send({
             type: ZookeeperManagerTransitions.AbruptClose,
             completedEdit: { promptId, runId, response: last.response },
@@ -2751,13 +2758,11 @@ class SessionController implements ZookeeperSessionController {
         }
         // The newest page still doesn't contain this completed batch.
         // Don't leave it blocking the queue with no lookup or timer left.
-        if (batch) {
-          this.actor.send({
-            type: ZookeeperManagerTransitions.DiscardLateEdits,
-            batch,
-          })
-          return
-        }
+        this.actor.send({
+          type: ZookeeperManagerTransitions.DiscardLateEdits,
+          batch,
+        })
+        return
       }
       if (previous && !previous.paused)
         this.autoResumeAfterDisconnect.value = {

@@ -404,6 +404,10 @@ const recoveryGroups = [
       ['older echo after reply', 'echo'],
       ['older echo after reply', 'long history'],
       ['older echo after reply', 'long history', 'echo'],
+      ['unidentified echo after reply', 'lookup timeout', 'queued'],
+      ['unidentified echo after reply', 'long history', 'queued'],
+      ['unidentified echo after reply', 'long history', 'delayed completion'],
+      ['unidentified echo after reply', 'long history', 'newer page'],
       ['older echo before completion'],
       ['current echo before completion'],
       ['current echo before completion', 'long history'],
@@ -2344,6 +2348,11 @@ async function exerciseEdit(
           controller.sendOrQueue('Update this file', undefined, [])
           await vi.waitUntil(() => originalId)
         }
+        const unidentifiedEcho = has('unidentified echo after reply')
+        const queuedFollowUp = unidentifiedEcho && has('queued')
+        if (queuedFollowUp) {
+          controller.sendOrQueue('Check the new file', undefined, [])
+        }
         const current = replayed ?? {
           ...secondRequest,
           content: 'Update this file',
@@ -2371,7 +2380,12 @@ async function exerciseEdit(
           has('current echo before completion')
         if (has('older echo before completion')) peer.receive(older)
         if (has('current echo before completion')) peer.receive(current)
-        if (!long || lateEcho) peer.receive(end)
+        if (!long || lateEcho || unidentifiedEcho) {
+          peer.receive(end)
+        }
+        if (unidentifiedEcho) {
+          peer.receive({ ...older, correlation_id: 'not-on-this-page' })
+        }
         if (has('older echo after reply')) peer.receive(older)
         const request_id = await vi.waitUntil(
           () => controller.actor.getSnapshot().context.replayPageRequestId
@@ -2397,6 +2411,11 @@ async function exerciseEdit(
           expect(sentPrompts[1].text).toBe('Check the new file')
           peer.receive(end)
           return
+        }
+        if (queuedFollowUp) {
+          expect(controller.queue.peek().map(({ text }) => text)).toEqual([
+            'Check the new file',
+          ])
         }
         if (long) {
           if (cancel) controller.cancel()
@@ -2538,8 +2557,9 @@ async function exerciseEdit(
               return
             }
           }
-          if (!replayed && !duplicate && !lateEcho)
+          if (!replayed && !duplicate && !lateEcho && !unidentifiedEcho) {
             peer.receive(foundOnReconnect ? oldEnd : end)
+          }
         } else if (has('lookup timeout'))
           controller.actor.send({
             type: ZookeeperManagerTransitions.ReplayPageTimeout,
@@ -2699,7 +2719,10 @@ async function exerciseEdit(
           dismiss?.()
           expect(controller.editWarning?.(conversationId)).toBeUndefined()
         }
-        if (repeated && !cancel) {
+        if (queuedFollowUp) {
+          activeProject.value = originalProject
+        }
+        if ((repeated || queuedFollowUp) && !cancel) {
           await vi.waitUntil(() =>
             peer.sentPayloads.some((value: unknown) => {
               if (!(value instanceof Uint8Array)) return false

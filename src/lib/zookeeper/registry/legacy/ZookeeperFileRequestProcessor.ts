@@ -241,11 +241,14 @@ export class ZookeeperFileRequestProcessor {
 
   private rememberInterruptedEdits(
     conversationId: string,
-    messages: BufferedMessages,
-    recheck?: { promptId?: string }
+    batch: BufferedMessages,
+    recheck?: { promptId?: string; completed: BufferedMessages }
   ) {
-    if (this.receivedBatches.has(messages)) return
-    this.receivedBatches.add(messages)
+    if (this.receivedBatches.has(batch)) return
+    this.receivedBatches.add(batch)
+    // The close event delivers the original batch again. Deduplicate it
+    // by identity, but only use frames through the verified turn boundary.
+    const messages = recheck?.completed ?? batch
     const pending = this.interrupted?.turns ?? []
     let previous = pending.at(-1)
     for (const { user, edits, end } of liveTurns(messages)) {
@@ -280,11 +283,16 @@ export class ZookeeperFileRequestProcessor {
       }
   }
 
-  recheckLatestEdits(snapshot: ZookeeperSnapshot, promptId?: string) {
+  recheckLatestEdits(
+    snapshot: ZookeeperSnapshot,
+    completed: BufferedMessages,
+    promptId?: string
+  ) {
     const { conversationId, waitingForPrompt } = snapshot.context
     if (conversationId && waitingForPrompt && this.localProject())
       this.rememberInterruptedEdits(conversationId, waitingForPrompt, {
         promptId,
+        completed,
       })
   }
 
