@@ -5,9 +5,37 @@ import { defineEditorArea } from '@src/lib/editors/areas'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import { withUserFeature } from '@src/lib/projectSession/next/feature'
-import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
+import { area } from '@src/lib/workspaces/presets'
+import {
+  workspaceAreasFacet,
+  workspaceDefinitionsFacet,
+} from '@src/lib/workspaces/registry/contract'
 import { observeService } from '@src/registry/inputs'
 import { contribute, factory } from 'plankton'
+
+const inspectorId = 'dfm.inspector'
+const workspace: WorkspaceCandidate = {
+  priority: -1,
+  workspace: {
+    id: 'dfm',
+    label: 'DfM',
+    defaultScope: 'project',
+    defaultVersion: 1,
+    fileRules: [{ kind: 'extension', extension: '.kcl' }],
+    layout: {
+      kind: 'split',
+      id: 'dfm',
+      direction: 'horizontal',
+      sizes: [28, 44, 28],
+      children: [
+        area('code', 'file', 'editors.code'),
+        area('modeling-scene', 'file', 'kcl.modeling'),
+        area(inspectorId, 'file'),
+      ],
+    },
+  },
+}
 
 const inspector = factory({
   dependencies: {
@@ -15,7 +43,7 @@ const inspector = factory({
     views: observeService(modelingViewContextsService),
   },
   create({ editors, views }) {
-    const area = defineEditorArea(({ instance }) =>
+    const inspectorArea = defineEditorArea(({ instance }) =>
       computed(() => {
         const target =
           editors.current.value?.areaTarget(instance.id, 'kcl.modeling') ??
@@ -23,15 +51,18 @@ const inspector = factory({
         return reviewTarget(views.current.value?.value.get(target))
       })
     )({
-      id: 'dfm.inspector',
+      id: inspectorId,
       label: 'DfM Inspector',
       icon: 'bug',
       matches: '.kcl',
       priority: -200,
       Component: DfmInspector,
     })
-    return { items: [contribute(workspaceAreasFacet, () => area)] }
+    return { items: [contribute(workspaceAreasFacet, () => inspectorArea)] }
   },
 })
 
-export default withUserFeature(inspector, 'dfm_review')
+export default withUserFeature(
+  [inspector, contribute(workspaceDefinitionsFacet, () => workspace)],
+  'dfm_review'
+)
