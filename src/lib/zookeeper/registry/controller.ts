@@ -283,6 +283,13 @@ type ZookeeperSnapshot = SnapshotFrom<ZookeeperManagerActor>
 const MAX_AUTO_RESUMES_PER_TURN = 5
 const runningByBilling = new Map<BillingRegistryService, number>()
 
+function interruptedRequestId(snapshot: ZookeeperSnapshot) {
+  const exchange = snapshot.context.conversation?.exchanges.at(-1)
+  return isMlCopilotUserRequest(exchange?.request)
+    ? exchange.request.correlation_id
+    : exchange?.migrationRequestId
+}
+
 function promptResultPreview(reply = '') {
   const text = reply.trim().replace(/\s+/g, ' ')
   if (!text) return 'Your prompt is complete.'
@@ -381,11 +388,14 @@ class SessionController implements ZookeeperSessionController {
   readonly isClearingChat: ReadonlySignal<boolean> = this.isClearingChatSignal
 
   private readonly isResumingInterruptedTurnSignal = signal(false)
-  private readonly autoResumeAfterDisconnect = signal(false)
+  private readonly autoResumeAfterDisconnect = signal<{
+    conversationId?: string
+    requestId: string
+  }>()
   // Cancel must stay available during setup, before replay can start.
   readonly isResumingInterruptedTurn = computed(
     () =>
-      this.autoResumeAfterDisconnect.value ||
+      !!this.autoResumeAfterDisconnect.value ||
       this.isResumingInterruptedTurnSignal.value
   )
 
@@ -1108,7 +1118,7 @@ class SessionController implements ZookeeperSessionController {
   private stopPendingResume() {
     this.requestedResumeId = undefined
     this.userStoppedTurn = true
-    this.autoResumeAfterDisconnect.value = false
+    this.autoResumeAfterDisconnect.value = undefined
     this.resumeInterruptedTurnPending = false
     this.isResumingInterruptedTurnSignal.value = false
     this.continueCheckGeneration += 1
@@ -1274,7 +1284,7 @@ class SessionController implements ZookeeperSessionController {
     this.activeSubmission = undefined
     this.continueCheckGeneration += 1
     this.continueCheckInFlight = false
-    this.autoResumeAfterDisconnect.value = false
+    this.autoResumeAfterDisconnect.value = undefined
     this.autoResumeAttemptsForTurn = 0
     this.resumeInterruptedTurnPending = false
     this.isResumingInterruptedTurnSignal.value = false
@@ -1819,7 +1829,9 @@ class SessionController implements ZookeeperSessionController {
       for (const message of this.queueSignal.peek()) {
         if (message.quickConversationId) this.removeQueued(message.id)
       }
-      this.autoResumeAfterDisconnect.value = false
+      this.autoResumeAfterDisconnect.value = undefined
+    } else if (snapshot.context.resumeBlocked) {
+      this.autoResumeAfterDisconnect.value = undefined
     } else if (
       snapshot.context.abruptlyClosed &&
       !this.userStoppedTurn &&
@@ -1830,7 +1842,12 @@ class SessionController implements ZookeeperSessionController {
         snapshot.context.canRetryResume) &&
       hasBeenInterruptedOnLast(snapshot.context.conversation?.exchanges ?? [])
     ) {
-      this.autoResumeAfterDisconnect.value = true
+      const requestId = interruptedRequestId(snapshot)
+      if (requestId)
+        this.autoResumeAfterDisconnect.value = {
+          requestId,
+          conversationId: snapshot.context.conversationId,
+        }
     }
 
     this.handleLegacyContentUpdates(snapshot)
@@ -2161,15 +2178,23 @@ class SessionController implements ZookeeperSessionController {
     const interrupted = hasBeenInterruptedOnLast(
       snapshot.context.conversation?.exchanges ?? []
     )
-    if (
-      interrupted &&
-      this.autoResumeAfterDisconnect.peek() &&
-      !this.userStoppedTurn
-    ) {
+    const previous = this.autoResumeAfterDisconnect.peek()
+    if (interrupted && previous && !this.userStoppedTurn) {
+      // Another client can advance the same conversation while offline.
+      // Only a positively identified replay can reuse the outgoing files.
+      if (
+        previous.requestId !== interruptedRequestId(snapshot) ||
+        previous.conversationId !== snapshot.context.conversationId
+      ) {
+        this.autoResumeAfterDisconnect.value = undefined
+        this.turnFile = undefined
+        snapshot.context.clientCommands?.endTurn?.()
+        return
+      }
       this.autoResumeAttemptsForTurn += 1
       this.resumeInterruptedTurnPending = true
       this.isResumingInterruptedTurnSignal.value = true
-      this.autoResumeAfterDisconnect.value = false
+      this.autoResumeAfterDisconnect.value = undefined
     }
     if (
       this.continueCheckInFlight ||
@@ -2179,7 +2204,7 @@ class SessionController implements ZookeeperSessionController {
     }
 
     if (!interrupted) {
-      this.autoResumeAfterDisconnect.value = false
+      this.autoResumeAfterDisconnect.value = undefined
       const project = this.getProject()
       this.actor.send({
         type: ZookeeperManagerStates.ContinueCheck,
@@ -2208,6 +2233,16 @@ class SessionController implements ZookeeperSessionController {
     }
     const { live: zdsProject, project, file, path, editor } = context
     const lastReady = this.lastReadyProjectContext
+    const request = snapshot.context.conversation?.exchanges.at(-1)?.request
+    const sameRequest = () => {
+      const current = this.actor.getSnapshot().context
+      const exchanges = current.conversation?.exchanges ?? []
+      return (
+        current.conversationId === snapshot.context.conversationId &&
+        exchanges.at(-1)?.request === request &&
+        hasBeenInterruptedOnLast(exchanges)
+      )
+    }
     const isCurrentProject = () => {
       if ('projectHost' in this.deps) {
         // A tab can reattach, rename its file or change its draft while the
@@ -2245,17 +2280,22 @@ class SessionController implements ZookeeperSessionController {
         if (
           !this.active ||
           this.continueCheckGeneration !== generation ||
-          !isCurrentProject() ||
           !this.actor
             .getSnapshot()
             .matches(ZookeeperManagerStates.WaitForContinueCheck)
         ) {
           return
         }
+        if (!sameRequest()) {
+          this.resumeInterruptedTurnPending = false
+          return
+        }
+        if (!isCurrentProject()) return
         this.resumeInterruptedTurnPending = false
         this.actor.send({
           type: ZookeeperManagerStates.ContinueCheck,
           canContinue: () => {
+            if (!sameRequest()) return false
             if (isCurrentProject()) return true
             // The manager will return to WaitForContinueCheck without sending.
             this.resumeInterruptedTurnPending = true

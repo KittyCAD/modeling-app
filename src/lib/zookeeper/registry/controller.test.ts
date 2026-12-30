@@ -239,7 +239,11 @@ const projectPath = '/projects/bracket'
 const interruptedConversation = {
   exchanges: [
     {
-      request: { type: 'user', content: 'finish the bracket' },
+      request: {
+        type: 'user',
+        content: 'finish the bracket',
+        correlation_id: 'original',
+      },
       responses: [],
       deltasAggregated: '',
     },
@@ -2553,6 +2557,12 @@ conversation_ids = ["${id}"]
       'disconnect while encoding',
       'superseded during collection',
       'too large during collection',
+      'different replay',
+      'unidentified replay',
+      'echo during collection',
+      'echo while encoding',
+      'other prompt during collection',
+      'other prompt while encoding',
     ].map((resume) => ({
       resume,
       dirty: true,
@@ -2725,6 +2735,7 @@ conversation_ids = ["${id}"]
         content: 'finish the bracket',
         correlation_id: 'request-id',
       }
+      const newPrompt = { ...user, correlation_id: 'another-prompt' }
       const connect = async (replay: boolean) => {
         const socket = await vi.waitUntil(() =>
           ControllableSetupWebSocket.instances.shift()
@@ -2733,8 +2744,17 @@ conversation_ids = ["${id}"]
         await vi.waitUntil(() =>
           socket.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
         )
-        if (replay)
-          socket.receive({ replay: { messages: [encodeReplayMessage(user)] } })
+        if (replay) {
+          const prompt =
+            resume === 'different replay'
+              ? newPrompt
+              : resume === 'unidentified replay'
+                ? { ...user, correlation_id: undefined }
+                : user
+          socket.receive({
+            replay: { messages: [encodeReplayMessage(prompt)] },
+          })
+        }
         socket.receive({ conversation_id: { conversation_id: 'bracket' } })
         return socket
       }
@@ -2797,6 +2817,17 @@ conversation_ids = ["${id}"]
         expect(dispose).not.toHaveBeenCalled()
         socket = await connect(true)
         expect(capturePromptOrigin).not.toHaveBeenCalled()
+        if (resume.endsWith('replay')) {
+          files.resolve([])
+          await vi.waitUntil(
+            () =>
+              dispose.mock.calls.length ||
+              projectFilesMocks.collect.mock.calls.length
+          )
+          expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+          expect(dispose).toHaveBeenCalledOnce()
+          return
+        }
       }
       await vi.waitFor(() =>
         expect(projectFilesMocks.collect).toHaveBeenCalledOnce()
@@ -2818,9 +2849,35 @@ conversation_ids = ["${id}"]
         files.resolve([{ type: 'other', relPath: file.name, data }])
         await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
       }
+      if (resume.startsWith('echo')) {
+        socket.receive(user)
+        expect(controller.isResumingInterruptedTurn.peek()).toBe(true)
+        expect(
+          actor.getSnapshot().context.conversation?.exchanges
+        ).toHaveLength(1)
+      }
+      if (resume.startsWith('other prompt')) {
+        socket.receive(newPrompt)
+        files.resolve([])
+        bytes.resolve(new ArrayBuffer(1))
+        await vi.waitUntil(() =>
+          actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
+        )
+        expect(socket.sentPayloads).not.toContain(
+          JSON.stringify({ type: 'system', command: 'continue' })
+        )
+        expect(
+          actor.getSnapshot().context.conversation?.exchanges.at(-1)?.request
+        ).toMatchObject(newPrompt)
+        expect(controller.isResumingInterruptedTurn.peek()).toBe(false)
+        socket.receive({ end_of_stream: { whole_response: 'Finished.' } })
+        await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce())
+        return
+      }
       if (
         resume.startsWith('disconnect') ||
-        resume.endsWith('during collection')
+        resume === 'superseded during collection' ||
+        resume === 'too large during collection'
       ) {
         const code = resume.startsWith('superseded')
           ? ZOOKEEPER_RESUME_SUPERSEDED_CLOSE_CODE
@@ -3025,6 +3082,12 @@ conversation_ids = ["${id}"]
   })
 
   it.for([
+    {
+      ok: true,
+      closeCode: ZOOKEEPER_RESUME_SUPERSEDED_CLOSE_CODE,
+      attempts: 0,
+    },
+    { ok: true, closeCode: 1009, attempts: 0 },
     { ok: true, closeCode: 1006, attempts: 5 },
     { ok: false, closeCode: 1006, attempts: 1 },
     { ok: false, closeCode: 1006, attempts: 2 },
@@ -3048,7 +3111,11 @@ conversation_ids = ["${id}"]
       })
       managerMocks.create.mockReturnValueOnce(actor)
       const { controller } = createHarness()
-      const user = { type: 'user', content: 'finish the bracket' }
+      const user = {
+        type: 'user',
+        content: 'finish the bracket',
+        correlation_id: 'original',
+      }
       const toolResult = (callId: string, succeeded: boolean) => ({
         activity: {
           kind: 'tool',

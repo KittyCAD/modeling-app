@@ -548,6 +548,7 @@ export interface ZookeeperManagerContext {
   cloudProjectSave?: boolean
   lastMessageType?: TypeVariant<MlCopilotServerMessage>
   canRetryResume?: boolean
+  resumeBlocked?: boolean
   fileFocusedOnInEditor?: FileEntry
   projectNameCurrentlyOpened?: string
   awaitingResponse: boolean
@@ -999,19 +1000,22 @@ export function prependReplayMessages(
   return [...older, ...exchanges.slice(1)]
 }
 
-function appendReceivedUser(
-  exchanges: Exchange[],
-  request: MlCopilotUserRequest
-): Exchange[] {
-  if (
-    request.correlation_id &&
+function alreadyReceived(exchanges: Exchange[], request: MlCopilotUserRequest) {
+  return (
+    !!request.correlation_id &&
     exchanges.some(
       (exchange) =>
         isMlCopilotUserRequest(exchange.request) &&
         exchange.request.correlation_id === request.correlation_id
     )
   )
-    return exchanges
+}
+
+function appendReceivedUser(
+  exchanges: Exchange[],
+  request: MlCopilotUserRequest
+): Exchange[] {
+  if (alreadyReceived(exchanges, request)) return exchanges
   return [
     ...exchanges,
     {
@@ -1049,6 +1053,14 @@ const fetchAttachmentTransition = {
   actions: ['markAttachmentLoading', 'sendAttachmentFetch'],
 } as const
 
+// A new live prompt supersedes file collection or encoding for the interrupted
+// one. An echo of a previously accepted prompt leaves the resume alone.
+const replaceInterruptedRequest = {
+  guard: 'newUserRequest',
+  target: ZookeeperManagerStates.Ready,
+  actions: 'receiveUser',
+} as const
+
 export const zookeeperManagerMachine = setup({
   types: {
     context: {} as ZookeeperManagerContext,
@@ -1059,6 +1071,13 @@ export const zookeeperManagerMachine = setup({
     events: {} as ZookeeperManagerEvents,
   },
   guards: {
+    newUserRequest: ({ context, event }) => {
+      assertEvent(event, ZookeeperManagerTransitions.UserReceive)
+      return !alreadyReceived(
+        context.conversation?.exchanges ?? [],
+        event.request
+      )
+    },
     canRetrySetup: ({ context, event }) =>
       !isNonRetryableSetupFailure(event) &&
       context.setupAttempt < NUMBER_OF_ZOOKEEPER_SETUP_ATTEMPTS,
@@ -1097,6 +1116,21 @@ export const zookeeperManagerMachine = setup({
   },
   actions: {
     endClientTurn: ({ context }) => context.clientCommands?.endTurn?.(),
+    receiveUser: assign(({ context, event }) => {
+      assertEvent(event, ZookeeperManagerTransitions.UserReceive)
+      const previous = context.conversation?.exchanges ?? []
+      const exchanges = appendReceivedUser(previous, event.request)
+      if (exchanges === previous) return {}
+      context.clientCommands?.endTurn?.()
+      return {
+        conversation: { ...context.conversation, exchanges },
+        awaitingResponse: true,
+        canRetryResume: false,
+        attachmentsLoadedForCurrentPrompt: true,
+        lastMessageId: (context.lastMessageId ?? -1) + 1,
+        lastMessageType: undefined,
+      }
+    }),
     receiveResponse: assign(({ event, context }) => {
       assertEvent(event, [ZookeeperManagerTransitions.ResponseReceive])
 
@@ -1396,12 +1430,13 @@ export const zookeeperManagerMachine = setup({
       if (closeReason && accessDeniedCode === undefined) {
         toast.error(closeReason)
       }
+      const resumeBlocked =
+        event.type === ZookeeperManagerTransitions.ResumeSuperseded ||
+        closeReason === ZOOKEEPER_PROJECT_TOO_LARGE_CLOSE_REASON
       return {
         abruptlyClosed: true,
-        canRetryResume:
-          context.canRetryResume &&
-          event.type !== ZookeeperManagerTransitions.ResumeSuperseded &&
-          closeReason !== ZOOKEEPER_PROJECT_TOO_LARGE_CLOSE_REASON,
+        resumeBlocked,
+        canRetryResume: !resumeBlocked && context.canRetryResume,
         replayNextCursor: undefined,
         replayPageRequestId: undefined,
         replayPageError: undefined,
@@ -1522,6 +1557,7 @@ export const zookeeperManagerMachine = setup({
       return {
         ws: undefined,
         abruptlyClosed: false,
+        resumeBlocked: false,
         setupFailed: false,
         setupAttempt: 1,
         setupFailureReason: undefined,
@@ -2327,9 +2363,8 @@ export const zookeeperManagerMachine = setup({
 
       // If nothing was interrupted move onto the next phase
       if (!hasBeenInterruptedOnLast(context.conversation?.exchanges)) {
-        // A replay can include completion while the socket was offline.
-        if (context.clientCommands?.savingResults?.peek())
-          context.clientCommands.endTurn?.()
+        // A turn retained by detach() can finish while the socket is offline.
+        if (context.clientCommands?.detach) context.clientCommands.endTurn?.()
         return {
           awaitingResponse: false,
         }
@@ -2396,12 +2431,11 @@ export const zookeeperManagerMachine = setup({
         event.projectId &&
         request.project_id === event.projectId
       ) {
-        // A second disconnect can abort preparation while a result is
-        // partially saved. Only explicit cancellation ends that transfer.
+        // A retry can still need the approval, partial file or final receipt.
+        // Explicit cancellation and conversation close end the turn separately.
         const end = () => commands.endTurn?.()
         const interrupt = () => {
-          if (commands.savingResults?.peek() && commands.detach)
-            commands.detach()
+          if (commands.detach) commands.detach()
           else end()
         }
         args.signal.addEventListener('abort', interrupt, { once: true })
@@ -2421,7 +2455,7 @@ export const zookeeperManagerMachine = setup({
           if (!args.signal.aborted) end()
           return Promise.reject(new Error('Resume cancelled'))
         }
-      } else if (commands?.savingResults?.peek()) {
+      } else if (commands?.detach) {
         // A replay without its original request identity cannot own a transfer.
         commands.endTurn?.()
       }
@@ -2634,19 +2668,7 @@ export const zookeeperManagerMachine = setup({
       actions: ['disconnectIfPendingBackendShutdown', 'receiveResponse'],
     },
     [ZookeeperManagerTransitions.UserReceive]: {
-      actions: assign(({ context, event }) => {
-        const previous = context.conversation?.exchanges ?? []
-        const exchanges = appendReceivedUser(previous, event.request)
-        if (exchanges === previous) return {}
-        context.clientCommands?.endTurn?.()
-        return {
-          conversation: { ...context.conversation, exchanges },
-          awaitingResponse: true,
-          attachmentsLoadedForCurrentPrompt: true,
-          lastMessageId: (context.lastMessageId ?? -1) + 1,
-          lastMessageType: undefined,
-        }
-      }),
+      actions: 'receiveUser',
     },
     [ZookeeperManagerTransitions.EditApplied]: {
       actions: assign(({ context, event }) => {
@@ -2864,6 +2886,7 @@ export const zookeeperManagerMachine = setup({
       // progress. ContinueCheck clears this when the send succeeds.
       entry: assign({ canRetryResume: true }),
       on: {
+        [ZookeeperManagerTransitions.UserReceive]: replaceInterruptedRequest,
         ...transitions([
           ZookeeperManagerStates.ContinueCheck,
           ZookeeperManagerTransitions.ConversationClose,
@@ -2874,6 +2897,7 @@ export const zookeeperManagerMachine = setup({
     },
     [ZookeeperManagerStates.ContinueCheck]: {
       on: {
+        [ZookeeperManagerTransitions.UserReceive]: replaceInterruptedRequest,
         [ZookeeperManagerTransitions.ConversationClose]: {
           target: ZookeeperManagerTransitions.ConversationClose,
           actions: 'endClientTurn',

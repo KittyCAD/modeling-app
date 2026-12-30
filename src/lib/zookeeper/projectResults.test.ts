@@ -574,6 +574,8 @@ it.for([
   'before',
   'between',
   'disconnect during preparation',
+  'before first chunk during preparation',
+  'after receipt during preparation',
   'cancel during preparation',
   'completed offline',
   'canceled offline',
@@ -581,7 +583,7 @@ it.for([
 ])(
   'protects actual transfers through manager reconnect until the result or completion (%s)',
   async (when, ctx) => {
-    const { transport, turn, chunk, root } = await setup(ctx)
+    const { transport, turn, chunk, root, opening, projects } = await setup(ctx)
     vi.stubGlobal('fetch', async () =>
       Response.json({ permission: 'ask', version: 0 })
     )
@@ -690,8 +692,13 @@ it.for([
     await command({ project_id: projectId }, true)
     const file = chunk('velocity.obj', 'ab')
     const first = { ...file, data: btoa('a') }
-    const started = when === 'between' || when.endsWith('during preparation')
+    const started =
+      when === 'between' ||
+      when === 'disconnect during preparation' ||
+      when === 'cancel during preparation'
     if (started) await command(first)
+    const report = chunk('report.md', '# Analysis incomplete\n\nNo convergence')
+    if (when === 'after receipt during preparation') await command(report)
     expect(transport.savingResults?.peek()).toBe(started)
     socket.closeWithCode(1006)
     expect(actor.getSnapshot().context.abruptlyClosed).toBe(true)
@@ -707,9 +714,20 @@ it.for([
       expect(transport.savingResults?.peek()).toBe(false)
       return
     }
-    if (when === 'disconnect during preparation') {
-      expect(transport.savingResults?.peek()).toBe(true)
+    if (when.endsWith('during preparation')) {
+      expect(transport.savingResults?.peek()).toBe(started)
       socket = await resume()
+      if (!started) {
+        const release = projects.retain(opening)
+        if (release instanceof Error) throw release
+        ctx.onTestFinished(release)
+        projects.suspend()
+        await command(report)
+        expect(await readFile(join(root, run, report.path), 'utf8')).toContain(
+          'No convergence'
+        )
+        return
+      }
     }
     if (when === 'completed offline' || when === 'unidentified replay') {
       expect(transport.savingResults?.peek()).toBe(false)
