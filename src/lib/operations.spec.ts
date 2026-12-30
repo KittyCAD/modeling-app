@@ -28,11 +28,11 @@ import {
   getOperationIcon,
   getOperationLabel,
   getOperationVariableName,
-  groupNestedOperations,
   groupOperationTypeStreaks,
   indexHideOperations,
 } from '@src/lib/operations'
-import { buildOperationTree } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
+import { withFunctionDefinitions } from '@src/lib/kcl/featureTree/functionDefinitions'
+import { featureTreeRoots } from '@src/lib/kcl/featureTree/rows'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
@@ -262,7 +262,10 @@ fn unused(value) { return value }
 `
     const program = assertParse(code, instance)
     const { operations } = await enginelessExecutor(program, rustContext)
-    const rows = buildOperationTree(operations, 0, program)
+    const rows = withFunctionDefinitions(
+      featureTreeRoots(operations.featureTree),
+      program
+    ).map((node) => node.definition ?? node.row?.item)
     const call = {
       type: 'GroupBegin',
       group: { type: 'FunctionCall', name: 'makePlane' },
@@ -2303,122 +2306,6 @@ profile = sketch(on = XY) {
         [moduleBegin('m1'), moduleBegin('m2')],
         userReturn(),
         stdlib('s3'),
-      ])
-    })
-  })
-
-  describe('groupNestedOperations', () => {
-    it('groups contiguous operations from the same sketch block', () => {
-      const allOps = [
-        stdlib('offsetPlane'),
-        sketchBlockBegin(1),
-        stdlib('horizontal'),
-        stdlib('vertical'),
-        stdlib('coincident'),
-        sketchBlockEnd(),
-        stdlib('extrude'),
-      ]
-      const ops = groupOperationTypeStreaks(filterOperations(allOps), [
-        'VariableDeclaration',
-      ])
-
-      const actual = groupNestedOperations(
-        ops,
-        allOps,
-        (groupBegin) => groupBegin.group.type === 'SketchBlock'
-      )
-
-      expect(actual).toEqual([
-        stdlib('offsetPlane'),
-        [
-          sketchBlockBegin(1),
-          stdlib('horizontal'),
-          stdlib('vertical'),
-          stdlib('coincident'),
-          sketchBlockEnd(),
-        ],
-        stdlib('extrude'),
-      ])
-    })
-
-    it('keeps separate sketch blocks separate', () => {
-      const allOps = [
-        sketchBlockBegin(1),
-        stdlib('horizontal'),
-        stdlib('vertical'),
-        sketchBlockEnd(),
-        stdlib('offsetPlane'),
-        sketchBlockBegin(2),
-        stdlib('coincident'),
-        sketchBlockEnd(),
-        stdlib('extrude'),
-      ]
-      const ops = groupOperationTypeStreaks(filterOperations(allOps), [
-        'VariableDeclaration',
-      ])
-
-      const actual = groupNestedOperations(
-        ops,
-        allOps,
-        (groupBegin) => groupBegin.group.type === 'SketchBlock'
-      )
-
-      expect(actual).toEqual([
-        [
-          sketchBlockBegin(1),
-          stdlib('horizontal'),
-          stdlib('vertical'),
-          sketchBlockEnd(),
-        ],
-        stdlib('offsetPlane'),
-        [sketchBlockBegin(2), stdlib('coincident'), sketchBlockEnd()],
-        stdlib('extrude'),
-      ])
-    })
-
-    it('does not merge pre-grouped operation streaks into sketch block groups', () => {
-      const allOps = [
-        sketchBlockBegin(1),
-        stdlib('horizontal'),
-        stdlib('vertical'),
-        sketchBlockEnd(),
-      ]
-      const ops = [[stdlib('a'), stdlib('b')], sketchBlockBegin(1)]
-
-      const actual = groupNestedOperations(
-        ops,
-        allOps,
-        (groupBegin) => groupBegin.group.type === 'SketchBlock'
-      )
-
-      expect(actual).toEqual([
-        [stdlib('a'), stdlib('b')],
-        [
-          sketchBlockBegin(1),
-          stdlib('horizontal'),
-          stdlib('vertical'),
-          sketchBlockEnd(),
-        ],
-      ])
-    })
-    it('can group any GroupBegin type with a predicate', () => {
-      const allOps = [
-        userCall('foo'),
-        stdlib('inside'),
-        userReturn(),
-        stdlib('outside'),
-      ]
-      const ops = filterOperations(allOps)
-
-      const actual = groupNestedOperations(
-        ops,
-        allOps,
-        (groupBegin) => groupBegin.group.type === 'FunctionCall'
-      )
-
-      expect(actual).toEqual([
-        [userCall('foo'), stdlib('inside'), userReturn()],
-        stdlib('outside'),
       ])
     })
   })

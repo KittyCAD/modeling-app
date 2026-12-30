@@ -14,6 +14,8 @@ import type { Configuration } from '@rust/kcl-lib/bindings/Configuration'
 import type { DefaultPlanes } from '@rust/kcl-lib/bindings/DefaultPlanes'
 import type { Discovered } from '@rust/kcl-lib/bindings/Discovered'
 import type { ExecOutcome as RustExecOutcome } from '@rust/kcl-lib/bindings/ExecOutcome'
+import type { FeatureTreeNodeId } from '@rust/kcl-lib/bindings/FeatureTreeNodeId'
+import type { FeatureTreeRow } from '@rust/kcl-lib/bindings/FeatureTreeRow'
 import type { KclError as RustKclError } from '@rust/kcl-lib/bindings/KclError'
 import type { KclErrorWithOutputs } from '@rust/kcl-lib/bindings/KclErrorWithOutputs'
 import type { KclValueView } from '@rust/kcl-lib/bindings/KclValueView'
@@ -135,7 +137,6 @@ export type { Name } from '@rust/kcl-lib/bindings/Name'
 export type { NumericSuffix } from '@rust/kcl-lib/bindings/NumericSuffix'
 export type { ObjectExpression } from '@rust/kcl-lib/bindings/ObjectExpression'
 export type { ObjectProperty } from '@rust/kcl-lib/bindings/ObjectProperty'
-export type { OperationCallbackArgs } from '@rust/kcl-lib/bindings/OperationCallbackArgs'
 export type { Parameter } from '@rust/kcl-lib/bindings/Parameter'
 export type { PipeExpression } from '@rust/kcl-lib/bindings/PipeExpression'
 export type { PipeSubstitution } from '@rust/kcl-lib/bindings/PipeSubstitution'
@@ -315,8 +316,33 @@ export function assertParse(code: string, instance: ModuleType): Node<Program> {
 
 export type VariableMap = { [key in string]?: KclValueView }
 
+export interface ArtifactVisibilityReader {
+  isHidden(artifactId: string): boolean
+  getHideOperation(
+    artifactId: string
+  ): (Operation & { type: 'StdLibCall'; name: 'hide' }) | null
+}
+
+/** IDs belong to this reader only. The snapshot owns the shared WASM handle. */
+export interface FeatureTreeReader extends ArtifactVisibilityReader {
+  getOperationCount(): number
+  getRoots(): FeatureTreeRow[]
+  getChildren(
+    nodeId: FeatureTreeNodeId,
+    offset?: number,
+    count?: number
+  ): FeatureTreeRow[]
+  getParameterRuns(
+    nodeId: FeatureTreeNodeId,
+    definitions: Uint32Array
+  ): { start: number; offset: number; count: number; grouped: boolean }[]
+  getOperation(nodeId: FeatureTreeNodeId): Operation | null
+}
+
 export interface OperationsByModule {
   map: { [moduleId: number]: Operation[] }
+  /** Absent on empty initial state and serialized copies. */
+  readonly featureTree?: FeatureTreeReader
 }
 
 export interface ExecCallbacks {
@@ -364,27 +390,6 @@ export interface ExecState {
 
 export function emptyOperationsByModule(): OperationsByModule {
   return { map: {} }
-}
-
-export function applyOperationCallbackToOperationsByModule(input: {
-  operationsByModule: OperationsByModule
-  callback: OperationCallbackArgs
-}): OperationsByModule {
-  const {
-    operationsByModule,
-    callback: { moduleId, operation, index },
-  } = input
-  const nextOperations = [
-    ...(operationsByModule.map[moduleId] ?? []),
-  ] as Operation[]
-  nextOperations[index] = operation
-
-  return {
-    map: {
-      ...operationsByModule.map,
-      [moduleId]: nextOperations,
-    },
-  }
 }
 
 /**

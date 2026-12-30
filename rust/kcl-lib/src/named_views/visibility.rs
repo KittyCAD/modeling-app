@@ -2,7 +2,6 @@ use std::collections::HashSet;
 
 use indexmap::IndexMap;
 use kcl_api::ArtifactId;
-use kcl_api::OpKclValue;
 use kcl_api::Operation;
 use kcl_api::artifact::Artifact;
 use kcl_api::artifact::ArtifactGraph;
@@ -125,17 +124,9 @@ impl VisibilityTargets {
 pub(super) fn hidden_ids_from_operations(operations: &IndexMap<ModuleId, Vec<Operation>>) -> HashSet<ArtifactId> {
     let mut hidden_ids = HashSet::new();
     for operation in operations.values().flatten() {
-        // Include `hide` calls even when `is_error` is true,
-        // matching `getHideOperationArtifactIds` in TypeScript.
-        if let Operation::StdLibCall {
-            name,
-            unlabeled_arg: Some(arg),
-            ..
-        } = operation
-            && name == "hide"
-        {
-            collect_artifact_ids(arg.value(), &mut hidden_ids);
-        }
+        crate::execution::visit_hide_ids(operation, |id| {
+            hidden_ids.insert(id);
+        });
     }
     hidden_ids
 }
@@ -196,50 +187,5 @@ fn source_body_for_pattern<'a>(pattern: &Pattern, artifact_graph: &'a ArtifactGr
             Artifact::CompositeSolid(value) => value.pattern_ids.contains(&pattern.id),
             _ => false,
         }),
-    }
-}
-
-fn collect_artifact_ids(value: &OpKclValue, ids: &mut HashSet<ArtifactId>) {
-    match value {
-        OpKclValue::Plane { artifact_id }
-        | OpKclValue::Face { artifact_id }
-        | OpKclValue::Segment { artifact_id }
-        | OpKclValue::GdtAnnotation { artifact_id }
-        | OpKclValue::ImportedGeometry { artifact_id } => {
-            ids.insert(*artifact_id);
-        }
-        OpKclValue::Sketch { value } => {
-            ids.insert(value.artifact_id());
-        }
-        OpKclValue::Solid { value } => {
-            ids.insert(value.artifact_id());
-        }
-        OpKclValue::Helix { value } => {
-            ids.insert(value.artifact_id());
-        }
-        OpKclValue::Array { value } => {
-            for value in value {
-                collect_artifact_ids(value, ids);
-            }
-        }
-        OpKclValue::TagIdentifier { .. }
-        | OpKclValue::TagDeclarator { .. }
-        | OpKclValue::Object { .. }
-        | OpKclValue::Uuid { .. }
-        | OpKclValue::Bool { .. }
-        | OpKclValue::Number { .. }
-        | OpKclValue::String { .. }
-        | OpKclValue::Enum { .. }
-        | OpKclValue::SketchVar { .. }
-        | OpKclValue::CameraView { .. }
-        | OpKclValue::Block { .. }
-        // Assemblies are not expected to work with named views for M1.
-        | OpKclValue::Part { .. }
-        | OpKclValue::PartInstance { .. }
-        | OpKclValue::Function { .. }
-        | OpKclValue::Module { .. }
-        | OpKclValue::Type { .. }
-        | OpKclValue::KclNone { .. }
-        | OpKclValue::BoundedEdge { .. } => {}
     }
 }

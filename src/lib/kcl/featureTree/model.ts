@@ -1,10 +1,6 @@
 import { getBodiesFromArtifactGraph } from '@src/lang/std/artifactGraph'
-import {
-  countOperations,
-  emptyOperationsByModule,
-  type ArtifactGraph,
-  type OperationsByModule,
-} from '@src/lang/wasm'
+import type { ArtifactGraph, OperationsByModule } from '@src/lang/wasm'
+import { featureTreeOperationCount } from '@src/lib/kcl/featureTree/rows'
 import type { HideOperation } from '@src/lib/operations'
 
 interface FeatureTreeExecution {
@@ -29,25 +25,24 @@ export function buildFeatureTreeModel({
   hasParseErrors,
   hasUnrenderedChanges,
 }: FeatureTreeExecution) {
-  let displayedOperations = operations
-  if (!running && hasParseErrors) {
-    displayedOperations = lastSuccessfulOperations
-  } else if (!running && failedOperations.length) {
-    displayedOperations = failedOperations.reduce(
-      (longest, candidate) =>
-        countOperations(candidate) > countOperations(longest)
-          ? candidate
-          : longest,
-      emptyOperationsByModule()
-    )
+  if (running || hasParseErrors || hasUnrenderedChanges) {
+    return {
+      operations: lastSuccessfulOperations,
+      code: lastSuccessfulCode,
+      readOnly: true,
+    }
   }
 
-  const readOnly = hasParseErrors || hasUnrenderedChanges
-  return {
-    operations: displayedOperations,
-    code: readOnly ? lastSuccessfulCode || code : code,
-    readOnly,
-  }
+  const displayedOperations = failedOperations.length
+    ? failedOperations.reduce((longest, candidate) =>
+        featureTreeOperationCount(candidate) >
+        featureTreeOperationCount(longest)
+          ? candidate
+          : longest
+      )
+    : operations
+
+  return { operations: displayedOperations, code, readOnly: false }
 }
 
 /** Each pattern copy has its own row and visibility even when it shares an artifact. */

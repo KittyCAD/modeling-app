@@ -1,6 +1,5 @@
 import { toUtf8 } from '@src/lang/errors'
 import { ROOT_MODULE_ID } from '@src/lang/wasm'
-import { buildOperationTree } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 import type { ModelingFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
 import { reportRejection } from '@src/lib/trap'
@@ -17,12 +16,8 @@ export function featureTreeParseNotice(
   )
   const bytes = failure.sources.files.get(failure.sources.src)
   const source = bytes && new TextDecoder().decode(bytes)
-  const hasReference =
-    buildOperationTree(state.operations, ROOT_MODULE_ID, state.program).length >
-    0
   const message = failure.error.message
-  if (source === undefined || !diagnostic || !reveal)
-    return { hasReference, message }
+  if (source === undefined || !diagnostic || !reveal) return { message }
 
   const isCurrent = () => {
     const current = execution.value.parseFailure
@@ -47,5 +42,5 @@ export function featureTreeParseNotice(
         }).catch(reportRejection)
       },
     }
-  return { hasReference, message, showError, quickFix: quickFix || undefined }
+  return { message, showError, quickFix: quickFix || undefined }
 }

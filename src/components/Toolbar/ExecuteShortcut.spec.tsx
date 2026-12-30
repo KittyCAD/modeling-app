@@ -40,6 +40,11 @@ vi.mock('@src/hooks/useModelingContext', () => ({
 vi.mock('@src/hooks/usePlatform', () => ({ default: () => 'linux' }))
 
 import { Toolbar } from '@src/Toolbar'
+import { assertParse, getCurrentModuleId } from '@src/lang/wasm'
+import {
+  countedExecution,
+  executeBracketProject,
+} from '@src/lib/kcl/featureTree/testFixtures'
 import { DefaultLayoutPaneID } from '@src/lib/layout'
 import { FeatureTreePaneContents } from '@src/lib/kcl/featureTree/FeatureTreePane'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
@@ -210,31 +215,38 @@ it('does not invent a Feature Tree shortcut when no keymap service is installed'
   expect(environment.execute).toHaveBeenCalledOnce()
 })
 
+it('keeps function and sketch names from the displayed execution until render', async () => {
+  environment = await setup()
+  const { kclManager, rustContext, wasmInstance } = environment.input
+  const code = `@settings(kclVersion = 3.0)
+fn originalFn() { return 1 }
+originalSketch = sketch(on = XY) {}`
+  const ast = assertParse(code, wasmInstance)
+  const result = await rustContext.executeMock(ast, {}, undefined, false)
+  kclManager.adoptExecution(code, ast, result)
+  kclManager.ast = assertParse(
+    code.replaceAll('original', 'edited'),
+    wasmInstance
+  )
+  kclManager.hasEditsSinceLastExecutionSignal.value = true
+
+  await show(FeatureTreePaneContents)
+  expect(screen.getByText('originalFn')).toBeVisible()
+  expect(screen.getByText('originalSketch')).toBeVisible()
+  expect(screen.queryByText('editedFn')).toBeNull()
+  expect(screen.queryByText('editedSketch')).toBeNull()
+})
+
 it('opens an imported module at the beginning of its own file', async () => {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   environment = await setup()
   const model = environment.input.kclManager
+  const { code, ast, path, result } = await executeBracketProject(
+    environment.input
+  )
+  model.adoptExecution(code, ast, result)
   model.hasEditsSinceLastExecutionSignal.value = false
-  const path = '/project/bracket.kcl'
-  model.execStateSignal.value = {
-    ...model.execState,
-    filenames: {
-      1: { type: 'Local', value: path, original_import_path: null },
-    },
-    operations: {
-      map: {
-        0: [
-          {
-            type: 'ModuleInstance',
-            name: 'bracket',
-            moduleId: 1,
-            nodePath: { steps: [] },
-            sourceRange: [120, 145, 0],
-          },
-        ],
-      },
-    },
-  }
+  model.isExecuting = true
   const router = testNavigation([
     { path: '*', element: <FeatureTreePaneContents /> },
   ])
@@ -251,6 +263,11 @@ it('opens an imported module at the beginning of its own file', async () => {
   })
   const row = (await screen.findByText('bracket')).closest('button')
   if (!row) throw new Error('Missing imported module row')
+  expect(row).toBeDisabled()
+  act(() => {
+    model.isExecuting = false
+  })
+  expect(row).toBeEnabled()
   fireEvent.contextMenu(row)
   fireEvent.click(
     await screen.findByRole('button', { name: 'View KCL source code' })
@@ -263,13 +280,14 @@ it('opens an imported module at the beginning of its own file', async () => {
   })
   expect(model.pendingFeatureTreeSourceSelection).toEqual({
     path,
-    range: [0, 0, 1],
+    range: [0, 0, getCurrentModuleId(result.filenames, path)],
   })
 })
 
 it('reveals legacy Feature Tree parse errors in Code and applies the suggested fix', async () => {
   environment = await setup()
   const { kclManager } = environment.input
+  kclManager.lastSuccessfulOperations = countedExecution(1)
   const source = '@settings(kclVersion = 3.0)\n// π\nanswer = true || false'
   await act(async () => {
     kclManager.editorView.dispatch({
@@ -285,6 +303,9 @@ it('reveals legacy Feature Tree parse errors in Code and applies the suggested f
 
   expect(
     screen.getByText('KCL parse errors are blocking the current feature tree.')
+  ).toBeVisible()
+  expect(
+    screen.getByText(/Showing the last successful feature tree/)
   ).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'View error' }))
   expect(environment.app.layout.openPane).toHaveBeenCalledWith(
