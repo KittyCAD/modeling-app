@@ -203,6 +203,7 @@ function HomeComposerContent() {
       message: 'Creating project…',
     })
     let opened = false
+    let createdName: string | undefined
     try {
       await loadProjectChat()
       if (!isCurrent()) return false
@@ -220,17 +221,8 @@ function HomeComposerContent() {
         showError('Could not create the project. Your prompt is still here.')
         return false
       }
-      // Creation may finish even if the newer visit fails and leaves
-      // this composer on screen. Point back to the existing project.
-      if (!isCurrent()) {
-        if (sameComposer())
-          setProjectActivity({
-            revision,
-            kind: 'error',
-            message: `Created ${getProjectDisplayName(project)}. Open it from Projects to send your prompt.`,
-          })
-        return false
-      }
+      createdName = getProjectDisplayName(project)
+      if (!isCurrent()) return false
       const ref =
         project.address.type === 'cloud'
           ? { kind: 'cloud' as const, id: project.address.projectId }
@@ -248,8 +240,15 @@ function HomeComposerContent() {
       return false
     } finally {
       if (creating.current === revision) creating.current = undefined
-      // The router can resolve before Home unmounts. Don't replay the logo.
-      if (!opened) {
+      // Another visit can interrupt either creation or the subsequent
+      // open. Don't leave the composer suggesting a second project.
+      if (!opened && createdName && sameComposer()) {
+        setProjectActivity({
+          revision,
+          kind: 'error',
+          message: `Created ${createdName}. Open it from Projects to send your prompt.`,
+        })
+      } else if (!opened) {
         setProjectActivity((current) =>
           current?.revision === revision && current.kind === 'working'
             ? undefined

@@ -183,6 +183,8 @@ it.each([
   'no switch',
   'failed chat',
   'failed after creation',
+  'failed during open',
+  'canceled during open',
 ])(
   'respects a newer saved chat while creating a Home project (%s)',
   async (order) => {
@@ -200,8 +202,22 @@ it.each([
         </TestView>
       )
       const { result } = renderHook(useRecentChatNavigation)
+      const duringOpen = order.endsWith('during open')
+      const opening = Promise.withResolvers<boolean>()
+      if (duringOpen) openWithDraft.mockReturnValueOnce(opening.promise)
+      const project = {
+        path: '/Gear',
+        name: 'Gear',
+        title: 'Pinion gear',
+        default_file: '/Gear/main.kcl',
+        address: { type: 'local', path: '/Gear' },
+      }
       fireEvent.click(screen.getByText('Send'))
       await waitFor(() => expect(create).toHaveBeenCalledOnce())
+      if (duringOpen) {
+        await act(async () => creation.resolve(project))
+        expect(openWithDraft).toHaveBeenCalledOnce()
+      }
       const saved =
         order === 'no switch'
           ? undefined
@@ -217,6 +233,18 @@ it.each([
               'holes'
             )
       if (saved) expect(loading).toHaveBeenCalledOnce()
+      if (duringOpen) {
+        await act(async () => opening.resolve(false))
+        if (order === 'canceled during open') {
+          router.cancelPending()
+          load.resolve(undefined)
+        } else load.reject(new Error('Plate is unavailable'))
+        expect(await saved).toBe(false)
+        expect(screen.getByRole('alert')).toHaveTextContent(
+          'Created Pinion gear. Open it from Projects to send your prompt.'
+        )
+        return
+      }
       if (order === 'failed chat') {
         load.reject(new Error('Plate is unavailable'))
         expect(await saved).toBe(false)
@@ -225,15 +253,7 @@ it.each([
         load.resolve(undefined)
         await saved
       }
-      await act(async () => {
-        creation.resolve({
-          path: '/Gear',
-          name: 'Gear',
-          title: 'Pinion gear',
-          default_file: '/Gear/main.kcl',
-          address: { type: 'local', path: '/Gear' },
-        })
-      })
+      await act(async () => creation.resolve(project))
       if (!saved) {
         expect(openWithDraft).toHaveBeenCalledWith(
           expect.anything(),
