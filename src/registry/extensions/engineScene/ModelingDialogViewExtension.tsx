@@ -1,8 +1,6 @@
 import { useDialogReset } from '@src/components/ModelingDialog/useDialogReset'
 import { useApp } from '@src/lib/boot'
-import { clearActiveTextFile } from '@src/lib/activeTextFile'
 import { isModelingDialogCommand } from '@src/lib/commandUtils'
-import { DefaultLayoutPaneID } from '@src/lib/layout'
 import { commandScopeService } from '@src/registry/contracts/commands'
 import type { EngineSceneViewExtensionProps } from '@src/registry/contracts/engineScene'
 import { lazy, Suspense, useRef } from 'react'
@@ -16,7 +14,7 @@ export function ModelingDialogViewExtension({
   modelingSend,
 }: EngineSceneViewExtensionProps) {
   const containerRef = useRef<HTMLDivElement>(null)
-  const { commands, settings, wasmPromise, registry, layout } = useApp()
+  const { commands, settings, wasmPromise, registry } = useApp()
   const state = commands.useState()
   const resetting = useDialogReset(commands.actor)
   if (
@@ -40,11 +38,6 @@ export function ModelingDialogViewExtension({
           commandScopes={registry.optional(commandScopeService)}
           selectionRanges={modelingState.context.selectionRanges}
           modelingSend={modelingSend}
-          openCodePreview={() => {
-            clearActiveTextFile()
-            layout.openPane(DefaultLayoutPaneID.Code)
-            return modelingState.context.kclManager.editorView
-          }}
         />
       </Suspense>
     </div>

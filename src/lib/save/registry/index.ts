@@ -1,4 +1,6 @@
-import { editorViewForTarget } from '@src/lib/editors/focus'
+import { deferOperation } from '@src/lib/commands/operation'
+import { projectCommandsHidden } from '@src/lib/workspaces/registry/projectCommands'
+import { areaGroupForTarget } from '@src/lib/editors/focus'
 import { factory, contribute, provide } from 'plankton'
 import { observations as savingObservations } from '@src/lib/save/registry/contract'
 import { observations as editorsObservations } from '@src/lib/editors/registry/contract'
@@ -12,7 +14,6 @@ import {
   editorTabIndicatorsFacet,
   type Editor,
 } from '@src/lib/editors/registry/contract'
-import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import autosaveExtension from '@src/lib/save/autosave/registry'
 import persistToFilesExtension from '@src/lib/save/persistToFiles/registry'
 import {
@@ -42,12 +43,14 @@ export const RENAME_EDITOR_COMMAND = {
 const extension = factory({
   key: 'save',
   dependencies: {
+    projectCommandsHidden,
     saving: savingObservations,
     editors: editorsObservations,
     project: projectObservations,
     files: fileObservations,
   },
   create: ({
+    projectCommandsHidden,
     saving: savingInputs,
     editors: editorsInputs,
     project,
@@ -66,11 +69,11 @@ const extension = factory({
       {
         defaultExtension: (editor, viewId) => {
           const editors = editorsInputs.editorsService.current.value
-          const instance = editors?.views
+          const instance = editors?.areaGroups
             .peek()
             .find((view) => view.id === viewId && view.editor === editor)
           const selected =
-            instance && editors?.viewState(instance).peek().selected
+            instance && editors?.areaState(instance).peek().selected
           if (selected?.defaultExtension) return selected.defaultExtension
           if (typeof selected?.matches === 'string' && selected.matches !== '*')
             return selected.matches
@@ -85,19 +88,33 @@ const extension = factory({
       }
     )
     const editorForEvent = (event: Event) =>
-      editorViewForTarget(
-        editorsInputs.editorsService.current.value?.views.peek() ?? [],
+      areaGroupForTarget(
+        editorsInputs.editorsService.current.value?.areaGroups.peek() ?? [],
         event.composedPath()[0] ?? event.target
       )?.editor
     const onFocus = (event: FocusEvent) => {
       const editor = editorForEvent(event)
       if (editor) saving.focus(editor)
     }
-    const currentEditor = () =>
-      editorViewForTarget(
-        editorsInputs.editorsService.current.value?.views.peek() ?? [],
+    const currentEditor = () => {
+      const focused = areaGroupForTarget(
+        editorsInputs.editorsService.current.value?.areaGroups.peek() ?? [],
         document.activeElement
-      )?.editor ?? saving.service.lastFocusedEditor.peek()
+      )?.editor
+      // A focused pin is an explicit target. A remembered focus can be stale.
+      if (focused) return focused
+      const candidate = saving.service.lastFocusedEditor.peek()
+      const owner =
+        candidate &&
+        editorsInputs.editorsService.current.value?.openingFor(candidate)
+      if (
+        owner &&
+        owner !==
+          project.projectSessionService.current.value?.currentSession.peek()
+      )
+        return
+      return candidate
+    }
     function UnsavedIndicator({ editor }: { editor: Editor }) {
       useSignals()
       if (!saving.service.state(editor).value.dirty) return null
@@ -144,30 +161,40 @@ const extension = factory({
         }),
         provideCommand({
           ...RENAME_EDITOR_COMMAND,
+          get disabled() {
+            return projectCommandsHidden.value
+          },
           hideFromSearch: true,
           displayName: 'Rename editor',
           description: 'Rename the last focused editor.',
           scopes: GLOBAL_COMMAND_SCOPES,
           needsReview: false,
-          onSubmit: () => {
+          operation: deferOperation(() => {
+            if (projectCommandsHidden.peek())
+              return new Error('Project is read-only')
             const editor = currentEditor()
             if (!editor) return new Error('Focus an editor to rename it')
             return naming.service.rename(editor)
-          },
+          }),
         }),
         provideCommand({
           ...SAVE_EDITOR_COMMAND,
+          get disabled() {
+            return projectCommandsHidden.value
+          },
           hideFromSearch: true,
           displayName: 'Save editor',
           description: 'Save the last focused editor.',
           scopes: GLOBAL_COMMAND_SCOPES,
           needsReview: false,
-          onSubmit: async () => {
+          operation: deferOperation(async () => {
+            if (projectCommandsHidden.peek())
+              return new Error('Project is read-only')
             const editor = currentEditor()
             if (!editor) return new Error('Focus an editor to save it')
             const result = await saving.service.save(editor)
             return result
-          },
+          }),
         }),
       ],
       dispose: () => {
@@ -179,7 +206,7 @@ const extension = factory({
 })
 
 /** The semantic save extension can be installed with any persistence strategy. */
-export const saveExtension = withProjectShellFeature(extension, 'save')
+export const saveExtension = extension
 
 /** The app's default bundle installs file persistence as a separate contribution. */
 export default [saveExtension, persistToFilesExtension, autosaveExtension]

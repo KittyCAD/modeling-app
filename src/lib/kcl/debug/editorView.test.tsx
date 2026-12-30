@@ -1,14 +1,14 @@
 import { signal } from '@preact/signals-core'
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
-import { createDebugEditorView } from '@src/lib/kcl/debug/editorView'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import { createDebugArea } from '@src/lib/kcl/debug/editorView'
 import type { ModelingBehaviorPresentation } from '@src/lib/kcl/modeling/behavior'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import { expect, it, vi } from 'vitest'
 
 it('routes Debug to the Modeling owner of each tab even when they show the same document', () => {
   const fixture = modelingTestContext()
-  const tab = (): EditorViewInstance => ({
+  const tab = (): EditorAreaGroup => ({
     id: Symbol(),
     editor: fixture.editor,
     element: signal(undefined),
@@ -18,7 +18,7 @@ it('routes Debug to the Modeling owner of each tab even when they show the same 
   const right = tab()
   const enabled = signal(true)
   const openModeling = vi.fn()
-  const debug = createDebugEditorView(() => enabled.value, openModeling)
+  const debug = createDebugArea(() => enabled.value, openModeling)
   const presentation = (label: string) => ({
     presentation: signal<ModelingBehaviorPresentation | undefined>({
       Component: () => null,
@@ -27,7 +27,7 @@ it('routes Debug to the Modeling owner of each tab even when they show the same 
       attachCommands: () => () => {},
     }),
   })
-  function bind(instance: EditorViewInstance) {
+  function bind(instance: EditorAreaGroup) {
     const Bound = debug.contribution.bind({
       instance,
       editor: fixture.editor,

@@ -3,7 +3,7 @@ import type { StatOptions } from '@src/lib/fs-zds/interface'
 import { readFileBounded } from '@src/lib/fs-zds/readFileBounded'
 import os from 'node:os'
 import path from 'path'
-import type { DeviceFlowAuthorization } from '@root/interface'
+import type { DeviceFlowAuthorization, IElectronAPI } from '@root/interface'
 import packageJson from '@root/package.json'
 import type { MachinesListing } from '@src/lib/MachineManager'
 import chokidar from 'chokidar'
@@ -30,6 +30,9 @@ const typeSafeIpcRendererOn = (
   listener: (event: IpcRendererEvent, ...args: any[]) => void
 ) => ipcRenderer.on(channel, listener)
 
+const showDesktopNotification: IElectronAPI['showDesktopNotification'] = (
+  notification
+) => ipcRenderer.invoke('app.showDesktopNotification', notification)
 const resizeWindow = (width: number, height: number) =>
   ipcRenderer.invoke('app.resizeWindow', [width, height])
 const open = (args: any) => ipcRenderer.invoke('dialog.showOpenDialog', args)
@@ -42,7 +45,8 @@ export const openExternal = (url: unknown) => {
 
   return ipcRenderer.invoke('shell.openExternal', allowedURL)
 }
-const openInNewWindow = (url: any) => ipcRenderer.invoke('openInNewWindow', url)
+const openInNewWindow = (href: string): Promise<void> =>
+  ipcRenderer.invoke('openInNewWindow', href)
 const showInFolder = (path: string) =>
   ipcRenderer.invoke('shell.showItemInFolder', path)
 const pluginIpc = {
@@ -296,8 +300,8 @@ const getArgvParsed = () => {
 
 // Creating a menu will refresh the state of the menu
 // Anything that was enabled will be reset to the hard coded state of the original menu
-const createHomePageMenu = async (): Promise<any> => {
-  return ipcRenderer.invoke('create-menu', { page: 'project' })
+const createHomePageMenu = async (): Promise<void> => {
+  await ipcRenderer.invoke('create-menu', { page: 'workspace' })
 }
 
 // Creating a menu will refresh the state of the menu
@@ -351,6 +355,7 @@ const menuOn = (callback: (payload: WebContentSendPayload) => void) => {
 }
 
 contextBridge.exposeInMainWorld('electron', {
+  showDesktopNotification,
   drainElectronLifecycleReports,
   onElectronLifecycleReportAvailable,
   startDeviceFlow,
@@ -383,6 +388,7 @@ contextBridge.exposeInMainWorld('electron', {
   getPath,
   packageJson,
   arch: process.arch,
+  isFirstWindow: process.argv.includes('--zoo-first-window'),
   platform: process.platform,
   version: process.version,
   path: path,

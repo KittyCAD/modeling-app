@@ -2,12 +2,7 @@ import type { EditorView } from '@codemirror/view'
 import { useEffect, useRef, useState } from 'react'
 import { resolveArguments } from '@src/components/ModelingDialog/arguments'
 import type { KclManager } from '@src/lang/KclManager'
-import {
-  runModelingCodemod,
-  type ModelingCodemod,
-} from '@src/lang/modifyAst/modelingCodemod'
-import { recast } from '@src/lang/wasm'
-import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
+import { dialogSubmissionCommand } from '@src/lib/commandUtils'
 import {
   codePreviewFor,
   type OpenCodePreview,
@@ -43,12 +38,11 @@ export function useCodePreview({
   const isOpen = preview?.value?.owner === owner
   const command = context.selectedCommand
   const { argumentsToSubmit } = context
-  const codemod =
-    command && Object.hasOwn(modelingCommandCodemods, command.name)
-      ? (modelingCommandCodemods[
-          command.name as keyof typeof modelingCommandCodemods
-        ] as ModelingCodemod<Record<string, unknown>>)
-      : undefined
+  const previewCode = (
+    argumentsToSubmit.nodeToEdit
+      ? command
+      : dialogSubmissionCommand(command, context.commands)
+  )?.previewCode
   const path = model.path
   const code = model.codeSignal.value
   const ast = model.astSignal.value
@@ -66,7 +60,7 @@ export function useCodePreview({
       !isOpen ||
       !preview ||
       preview.peek()?.owner !== owner ||
-      !codemod ||
+      !previewCode ||
       !command
     )
       return
@@ -83,9 +77,9 @@ export function useCodePreview({
     }
     preview.value = { ...base, status: 'loading' }
 
-    let cancelled = false
+    const request = new AbortController()
     const isCurrent = () =>
-      !cancelled &&
+      !request.signal.aborted &&
       preview.peek()?.owner === owner &&
       model.path === path &&
       model.code === code &&
@@ -93,9 +87,6 @@ export function useCodePreview({
       commands.getSnapshot().context.selectedCommand === command
 
     const generate = async () => {
-      if (!isCurrent()) return
-      const wasmInstance = await model.wasmInstancePromise
-      if (!isCurrent()) return
       const resolved = await resolveArguments(
         { selectedCommand: command, argumentsToSubmit },
         draft,
@@ -105,18 +96,15 @@ export function useCodePreview({
       )
       if (!isCurrent()) return
       if (isErr(resolved)) return resolved
-      const result = await runModelingCodemod({
-        codemod,
-        commandArgs: resolved,
-        kclManager: model,
-        wasmInstance,
-        sourceSnapshot: { ast, code },
-      })
+      const result = await previewCode(resolved, request.signal)
       if (!isCurrent()) return
       if (isErr(result)) return result
-      const afterText = recast(result.modifiedAst, wasmInstance)
-      if (isErr(afterText)) return afterText
-      preview.value = { ...base, status: 'ready', beforeText: code, afterText }
+      preview.value = {
+        ...base,
+        status: 'ready',
+        beforeText: result.before,
+        afterText: result.after,
+      }
     }
 
     const publishError = (error: unknown) => {
@@ -134,14 +122,14 @@ export function useCodePreview({
       }, publishError)
     }, 200)
     return () => {
-      cancelled = true
+      request.abort()
       clearTimeout(timer)
     }
   }, [
     argumentsToSubmit,
     ast,
     code,
-    codemod,
+    previewCode,
     command,
     commands,
     draft,
@@ -182,12 +170,12 @@ export function useCodePreview({
   }
 
   return {
-    available: Boolean(openEditor && codemod),
+    available: Boolean(openEditor && previewCode),
     isOpen,
     toggle: () => {
       if (isOpen && preview) {
         preview.value = undefined
-      } else if (codemod && openEditor) {
+      } else if (previewCode && openEditor) {
         void openPreview(openEditor)
       }
     },

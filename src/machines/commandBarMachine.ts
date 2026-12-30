@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import type { MachineManager } from '@src/lib/MachineManager'
 import type {
   Command,
@@ -8,6 +9,8 @@ import type {
 } from '@src/lib/commandTypes'
 import {
   getCommandArgumentKclValuesOnly,
+  isCommandSubmitPromise,
+  dialogSubmissionCommand,
   isModelingDialogCommand,
 } from '@src/lib/commandUtils'
 import { isDesktop } from '@src/lib/isDesktop'
@@ -24,19 +27,6 @@ function prepareSelectedCommand(command: Command): Command | undefined {
 }
 
 export type CommandBarActorType = ActorRefFrom<typeof commandBarMachine>
-
-type CommandSubmitPromise = PromiseLike<unknown>
-
-function isCommandSubmitPromise(
-  result: unknown
-): result is CommandSubmitPromise {
-  return (
-    typeof result === 'object' &&
-    result !== null &&
-    'then' in result &&
-    typeof result.then === 'function'
-  )
-}
 
 function handleCommandSubmitResult(commandName: string, result: unknown) {
   if (!result) return
@@ -82,7 +72,11 @@ export type CommandBarMachineEvent =
   | { type: 'Clear' }
   | {
       type: 'Select command'
-      data: { command: Command; argDefaultValues?: { [x: string]: unknown } }
+      data: {
+        command: Command
+        argDefaultValues?: { [x: string]: unknown }
+        submitIfComplete?: boolean
+      }
     }
   | { type: 'Deselect command' }
   | {
@@ -126,6 +120,7 @@ export type CommandBarMachineEvent =
   | {
       type: 'xstate.done.actor.validateArguments'
       output: {
+        command?: Command
         argumentsToSubmit: { [x: string]: unknown }
         reviewValidationError?: string
         reviewValidationDetails?: CommandReviewValidationDetails
@@ -182,7 +177,10 @@ export const commandBarMachine = setup({
       },
     }),
     'Execute command': ({ context, event }) => {
-      const { selectedCommand } = context
+      const selectedCommand =
+        event.type === 'xstate.done.actor.validateArguments'
+          ? event.output.command
+          : context.selectedCommand
       if (!selectedCommand) return
       if (
         (selectedCommand?.args && event.type === 'Submit command') ||
@@ -195,15 +193,15 @@ export const commandBarMachine = setup({
           resolvedArgs[argName] =
             typeof argValue === 'function' ? argValue(context) : argValue
         }
-        const result = selectedCommand?.onSubmit(resolvedArgs)
-        if (result) {
-          handleCommandSubmitResult(selectedCommand.name, result)
-        }
+        handleCommandSubmitResult(
+          selectedCommand.name,
+          runCommand(selectedCommand, resolvedArgs)
+        )
       } else {
-        const result = selectedCommand?.onSubmit({ context, event })
-        if (result) {
-          handleCommandSubmitResult(selectedCommand.name, result)
-        }
+        handleCommandSubmitResult(
+          selectedCommand.name,
+          runCommand(selectedCommand, { context, event })
+        )
       }
     },
     'Set review validation error': assign({
@@ -451,13 +449,14 @@ export const commandBarMachine = setup({
             : !argConfig.required)
       )
     },
-    // Only for add-kcl-file-to-project on web
-    'All required arguments provided': ({ context }) => {
-      if (isDesktop()) return false
+    'All required arguments provided': ({ context, event }) => {
       const { selectedCommand, argumentsToSubmit } = context
+      if (!selectedCommand?.args) return false
+      const prefilled =
+        event.type === 'Select command' && event.data.submitIfComplete
       if (
-        selectedCommand?.name !== 'add-kcl-file-to-project' ||
-        !selectedCommand?.args
+        !prefilled &&
+        (isDesktop() || selectedCommand.name !== 'add-kcl-file-to-project')
       )
         return false
       return Object.entries(selectedCommand.args).every(
@@ -564,12 +563,15 @@ export const commandBarMachine = setup({
           let argValue = typeof arg === 'function' ? arg(input) : arg
 
           try {
-            // Recheck supplied text when editing another argument. Missing
+            // Recheck prefilled values, including options with custom validators. Missing
             // values are handled below as input steps, without an error toast.
             if (
               !isModelingDialogCommand(input.selectedCommand) &&
               (argConfig.inputType === 'text' ||
-                argConfig.inputType === 'string') &&
+                argConfig.inputType === 'string' ||
+                argConfig.inputType === 'options' ||
+                argConfig.inputType === 'number' ||
+                argConfig.inputType === 'color') &&
               argConfig.validation &&
               argValue !== undefined
             ) {
@@ -732,6 +734,7 @@ export const commandBarMachine = setup({
         }
 
         return {
+          command,
           argumentsToSubmit: input.argumentsToSubmit,
           reviewValidationError,
           reviewValidationDetails,
@@ -910,7 +913,15 @@ export const commandBarMachine = setup({
       invoke: {
         src: 'Validate all arguments',
         id: 'validateArguments',
-        input: ({ context }) => context,
+        input: ({ context }) => ({
+          ...context,
+          selectedCommand: context.argumentsToSubmit.nodeToEdit
+            ? context.selectedCommand
+            : dialogSubmissionCommand(
+                context.selectedCommand,
+                context.commands
+              ),
+        }),
         onDone: [
           {
             target: 'Gathering arguments',

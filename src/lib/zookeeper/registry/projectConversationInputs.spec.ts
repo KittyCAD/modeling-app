@@ -2,7 +2,7 @@ import { createModelingEditor } from '@src/lib/kcl/modeling/document'
 import { computed, signal } from '@preact/signals-core'
 import { provide, Registry } from 'plankton'
 import { expect, it } from 'vitest'
-import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { openMachineTestView } from '@src/lib/kcl/machine/hostTestUtils'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import { projectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
@@ -13,7 +13,7 @@ it('lends the conversation a model only while its exact view is active and regis
   const { owner, view, behavior, dispose } = await openMachineTestView()
   const modeling = behavior.view
   const code = { ...modeling, id: Symbol() }
-  const active = signal<EditorViewInstance>(modeling)
+  const active = signal<EditorAreaGroup>(modeling)
   const current = computed(() => inputs.documentFor(active.value))
   try {
     expect(current.value).toBeUndefined()

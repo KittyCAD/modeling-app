@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createActor } from 'xstate'
+import { onTestFinished } from 'vitest'
 
-import { machine } from '@src/machines/sketchSolve/tools/pointTool'
+import { point } from '@src/lib/kcl/sketch/point'
+import { activateSketchTool } from '@src/lib/kcl/sketch/activeTool'
 import {
   createMockKclManager,
   createMockRustContext,
@@ -30,17 +31,29 @@ function createTestActor() {
   const rustContext = createMockRustContext()
   const kclManager = createMockKclManager()
 
-  const actor = createActor(machine, {
-    input: {
-      sceneInfra,
-      rustContext,
-      kclManager,
-      sketchId: 7,
+  const snapping = {}
+  const session = activateSketchTool(
+    {
+      input: {
+        sceneInfra,
+        rustContext,
+        fileSettings: kclManager.fileSettings,
+        sketchId: 7,
+      },
+      snapping,
+      read: () => ({ selectedIds: [], objects: [], sketchId: 7 }),
+      deleteDraft: vi.fn(),
+      publish: () => {},
     },
-  }).start()
+    point,
+    () => {}
+  )
+  onTestFinished(async () => {
+    await session?.dispose()
+  })
 
   return {
-    actor,
+    snapping,
     sceneInfra,
     rustContext,
     setCallbacksMock,
@@ -225,7 +238,7 @@ describe('pointTool', () => {
   })
 
   it('clears snapping state when the pointer leaves sketch geometry', () => {
-    const { actor, setCallbacksMock } = createTestActor()
+    const { snapping, setCallbacksMock } = createTestActor()
     const callbacks = setCallbacksMock.mock.calls.at(-1)?.[0]
 
     callbacks?.onMove?.({
@@ -234,7 +247,7 @@ describe('pointTool', () => {
     })
 
     expect(clearToolSnappingState).toHaveBeenCalledWith({
-      self: actor,
+      self: snapping,
       sceneInfra: expect.anything(),
     })
   })

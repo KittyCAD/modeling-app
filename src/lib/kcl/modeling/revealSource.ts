@@ -1,8 +1,8 @@
+import { revealCodeView } from '@src/lib/editors/revealCodeView'
 import { effect } from '@preact/signals-core'
 import { EditorSelection } from '@codemirror/state'
 import { sourceRangeToUtf16 } from '@src/lang/errors'
 import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
-import { revealCodeView } from '@src/lib/editors/revealCodeView'
 import type { Editor, EditorsService } from '@src/lib/editors/registry/contract'
 import type { EditorView } from '@codemirror/view'
 import type { SourceRange } from '@rust/kcl-lib/bindings/SourceRange'
@@ -32,7 +32,7 @@ export function createModelingSourceNavigation({
   files: FileOperationsRegistryService
   onDispose: (dispose: () => void) => void
 }) {
-  const opening = projects?.currentSession.peek()
+  const opening = editors.openingFor(editor) ?? projects?.currentSession.peek()
   let closed = false
   let pending: AbortController | undefined
   onDispose(() => {
@@ -73,12 +73,17 @@ export function createModelingSourceNavigation({
         trap(target)
         return
       }
-      const code = await revealCodeView(editors, target, request.signal)
-      if (!code || request.signal.aborted) return
+      const code = await revealCodeView(
+        editors,
+        target,
+        request.signal,
+        opening
+      )
       if (isErr(code)) {
         trap(code)
         return
       }
+      if (!code?.dom.isConnected || request.signal.aborted) return
       if (!code.state.doc.eq(code.state.toText(source))) {
         trap(
           new Error('Render the model again to locate the current KCL source.')

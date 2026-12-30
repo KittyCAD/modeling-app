@@ -1,52 +1,40 @@
-import type { EditorView } from '@codemirror/view'
-import { effect } from '@preact/signals-core'
 import type { Editor, EditorsService } from '@src/lib/editors/registry/contract'
+import { waitForCodeView } from '@src/lib/editors/waitForCodeView'
 import { isErr } from '@src/lib/trap'
 
 export async function revealCodeView(
   editors: EditorsService,
-  editor: Editor,
-  request: AbortSignal
+  target: Editor,
+  request: AbortSignal,
+  opening = editors.openingFor(target)
 ) {
-  const signal = AbortSignal.any([request, editor.signal])
+  const signal = AbortSignal.any([request, target.signal])
   if (signal.aborted) return
-  const docked = editors.docked?.peek() ?? false
-  const instance =
-    editors.views
-      .peek()
-      .find(
-        (view) =>
-          view.editor === editor &&
-          (docked ||
-            editors.viewState(view).peek().selected?.id === 'editors.code')
-      ) ?? editors.createView(editor, 'editors.code')
+  // Project Workspaces share the document's primary group across Areas.
+  // Standalone tabs each display one selection, so preserve other selections.
+  const existing = opening
+    ? editors
+        .areaGroupsForProject(opening)
+        .find((group) => group.editor === target)
+    : editors.areaGroups
+        .peek()
+        .find(
+          (group) =>
+            group.editor === target &&
+            editors.areaState(group).peek().selected?.id === 'editors.code'
+        )
+  const instance = existing ?? editors.createAreaGroup(target, 'editors.code')
   if (isErr(instance)) return instance
   if (signal.aborted) return
-  if (docked) {
-    editors.bindMode?.(instance, 'editors.code')
-    editors.revealView(instance.id, 'editors.code')
-  } else editors.revealView(instance.id)
-
-  // Creating or revealing a Code tab schedules its mount in the editor pane.
-  const ready = Promise.withResolvers<EditorView | undefined>()
-  const cancel = () => ready.resolve(undefined)
-  if (signal.aborted) return
-  signal.addEventListener('abort', cancel, { once: true })
-  const stop = effect(() => {
-    const view = instance.codeView.value
-    if (view) ready.resolve(view)
-    else if (
-      !editors.views.value.includes(instance) ||
-      (docked
-        ? !editors.docked?.value
-        : editors.viewState(instance).value.selected?.id !== 'editors.code')
-    )
-      cancel()
-  })
-  try {
-    return await ready.promise
-  } finally {
-    stop()
-    signal.removeEventListener('abort', cancel)
-  }
+  if (opening) {
+    editors.bindArea?.(instance, 'editors.code')
+    editors.revealArea(instance.id, 'editors.code')
+  } else editors.revealArea(instance.id)
+  const binding = editors.observeBinding?.(instance, 'editors.code')
+  return waitForCodeView(editors, instance, signal, () =>
+    opening
+      ? editors.areaGroupsForProject(opening).includes(instance) &&
+        binding?.value?.type !== 'error'
+      : editors.areaState(instance).value.selected?.id === 'editors.code'
+  )
 }

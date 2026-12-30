@@ -21,6 +21,7 @@ import {
   LATEST_LAYOUT_VERSION,
   parseLayoutWithMigrations,
   setOpenPanes,
+  togglePaneLayoutNode,
 } from '@src/lib/layout/utils'
 import { describe, expect, it } from 'vitest'
 
@@ -74,6 +75,27 @@ describe('Layout utils', () => {
         },
       ],
     }
+
+    it('reopens Feature Tree without stealing space from the other panels on every toggle', () => {
+      const rootLayout: PaneLayout = {
+        ...panes,
+        children: [featureTreePaneConfig, ...panes.children],
+        activeIndices: [1, 2],
+        sizes: [60, 40],
+      }
+      const toggle = () =>
+        togglePaneLayoutNode({
+          rootLayout,
+          targetNodeId: featureTreePaneConfig.id,
+          paneOpenBehavior: 'multiple',
+        })
+      for (let i = 0; i < 3; i++) {
+        toggle()
+        expect(rootLayout.sizes).toEqual([30, 30, 40])
+        toggle()
+        expect(rootLayout.sizes).toEqual([60, 40])
+      }
+    })
 
     it('leaves multiple mode unchanged and normalizes single mode without mutating the input', () => {
       expect(applyPaneOpenBehavior(panes, 'multiple')).toBe(panes)

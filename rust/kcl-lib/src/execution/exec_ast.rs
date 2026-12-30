@@ -63,6 +63,7 @@ use crate::execution::UnsolvedSegment;
 use crate::execution::UnsolvedSegmentKind;
 use crate::execution::annotations;
 use crate::execution::annotations::FnAttrs;
+use crate::execution::block::BlockLanguage;
 use crate::execution::cad_op::op_from_kcl_value;
 use crate::execution::fn_call::Args;
 use crate::execution::fn_call::unexpected_kw_arg_message;
@@ -76,13 +77,12 @@ use crate::execution::kcl_value::TypeDef;
 use crate::execution::memory::SKETCH_PREFIX;
 use crate::execution::memory::{self};
 use crate::execution::sketch_constraint_status_for_sketch;
-use crate::execution::sketch_solve::FreedomAnalysis;
+use crate::execution::sketch_solve::SketchSolveInput;
 use crate::execution::sketch_solve::Solved;
 use crate::execution::sketch_solve::UnsatisfiedDirectionalConstraint;
 use crate::execution::sketch_solve::create_segment_scene_objects;
 use crate::execution::sketch_solve::normalize_to_solver_angle_unit;
 use crate::execution::sketch_solve::normalize_to_solver_distance_unit;
-use crate::execution::sketch_solve::solver_convergence_tolerance;
 use crate::execution::sketch_solve::solver_numeric_type;
 use crate::execution::sketch_solve::substitute_sketch_var_in_segment;
 use crate::execution::sketch_solve::substitute_sketch_vars;
@@ -1078,6 +1078,11 @@ impl ExecutorContext {
             exec_state.mod_local.sketch_mode,
             exec_state.mod_local.freedom_analysis,
         );
+        // Lazy module initialization runs on a new machine root. It must not
+        // start another assembly or communicate with the engine on the caller's behalf.
+        if exec_state.in_assembly() {
+            local_state.active_blocks.push(BlockLanguage::Assembly);
+        }
         match preserve_mem {
             PreserveMem::Always => {
                 exec_state
@@ -1093,16 +1098,22 @@ impl ExecutorContext {
             }
         }
 
+        let mut restore_on_error = |err, state: &mut ExecState| {
+            if preserve_mem.normal() {
+                std::mem::swap(&mut state.mod_local, &mut local_state);
+            }
+            (err, None, None)
+        };
         let no_prelude = self
             .handle_annotations(program.inner_attrs.iter(), crate::execution::BodyType::Root, exec_state)
             .await
-            .map_err(|err| (err, None, None))?;
+            .map_err(|err| restore_on_error(err, exec_state))?;
 
         if preserve_mem.normal() {
             exec_state
                 .mut_stack()
                 .push_new_root_env(!no_prelude)
-                .map_err(|err| (err, None, None))?;
+                .map_err(|err| restore_on_error(err, exec_state))?;
         }
 
         let result = self
@@ -1113,7 +1124,7 @@ impl ExecutorContext {
             PreserveMem::Always => exec_state.mut_stack().pop_and_preserve_env(),
             PreserveMem::Normal => exec_state.mut_stack().pop_env(),
         }
-        .map_err(|err| (err, None, None))?;
+        .map_err(|err| restore_on_error(err, exec_state))?;
         let module_artifacts = match preserve_mem {
             PreserveMem::Always => std::mem::take(&mut exec_state.mod_local.artifacts),
             PreserveMem::Normal => {
@@ -1178,7 +1189,10 @@ impl ExecutorContext {
         )?;
         let std_module_minimum = match &module_path {
             ModulePath::Std { value } if value == "view" => Some((value, KclVersion::V3Preview, 3)),
-            ModulePath::Std { value } if matches!(value.as_str(), "drawing" | "assembly" | "assembly::lang") => {
+            ModulePath::Std { value }
+                if matches!(value.as_str(), "drawing" | "assembly" | "anchors")
+                    || BlockLanguage::for_module(&module_path) == Some(BlockLanguage::Assembly) =>
+            {
                 Some((value, KclVersion::V4Preview, 4))
             }
             _ => None,
@@ -1743,61 +1757,58 @@ impl ExecutorContext {
                 Ok(id)
             }
             ImportPath::Std { .. } => {
-                let required_block = match resolved_path {
-                    ModulePath::Std { value } if value == "solver" && exec_state.mod_local.sketch_block.is_none() => {
-                        Some("sketch")
-                    }
-                    // Assembly blocks are not implemented yet.
-                    ModulePath::Std { value } if value == "assembly::lang" => Some("assembly"),
-                    _ => None,
-                };
-                if let Some(block) = required_block {
-                    return Err(KclError::new_semantic(KclErrorDetails::new(
-                        format!("The `{resolved_path}` module is only available inside {block} blocks."),
-                        vec![source_range],
-                    )));
+                // A block may already have cached its language module.
+                if let Some(language) = BlockLanguage::for_module(resolved_path) {
+                    language.validate_explicit_import(exec_state, source_range)?;
                 }
-
-                if let Some(id) = exec_state.id_for_module(resolved_path) {
-                    return Ok(id);
-                }
-
-                let id = exec_state.next_module_id();
-                // Add file path string to global state even if it fails to import
-                exec_state.add_path_to_source_id(resolved_path.clone(), id);
-                let source = resolved_path.source(&self.fs, source_range).await?;
-                exec_state.add_id_to_source(id, source.clone());
-                let (_, parsed, never_type_ranges) = match crate::parsing::parse_module_syntax(
-                    &source.source,
-                    id,
-                    self.node_path_format,
-                    crate::parsing::VersionedSyntaxPolicy::BundledStdlib(exec_state.entry_point_kcl_version()),
-                ) {
-                    Ok(v) => v,
-                    Err(err) => {
-                        let message = format!("Failed to parse source for {resolved_path}; {err})");
-                        debug_assert!(false, "{message}");
-                        return Err(KclError::new_internal(KclErrorDetails::new(
-                            message,
-                            vec![source_range],
-                        )));
-                    }
-                };
-                if let Err(err) = crate::parsing::validate_never_type_ranges(
-                    &never_type_ranges,
-                    crate::parsing::SyntaxSource::BundledStdlib,
-                ) {
-                    let message = format!("Failed to validate never type ranges for {resolved_path}; {err})");
-                    debug_assert!(false, "{message}");
-                    return Err(KclError::new_internal(KclErrorDetails::new(
-                        message,
-                        vec![source_range],
-                    )));
-                }
-                exec_state.add_module(id, resolved_path.clone(), ModuleRepr::Kcl(Arc::new(parsed), None));
-                Ok(id)
+                self.open_std_module(resolved_path, exec_state, source_range).await
             }
         }
+    }
+
+    pub(super) async fn open_std_module(
+        &self,
+        resolved_path: &ModulePath,
+        exec_state: &mut ExecState,
+        source_range: SourceRange,
+    ) -> Result<ModuleId, KclError> {
+        if let Some(id) = exec_state.id_for_module(resolved_path) {
+            return Ok(id);
+        }
+
+        let id = exec_state.next_module_id();
+        // Add file path string to global state even if it fails to import
+        exec_state.add_path_to_source_id(resolved_path.clone(), id);
+        let source = resolved_path.source(&self.fs, source_range).await?;
+        exec_state.add_id_to_source(id, source.clone());
+        let (_, parsed, never_type_ranges) = match crate::parsing::parse_module_syntax(
+            &source.source,
+            id,
+            self.node_path_format,
+            crate::parsing::VersionedSyntaxPolicy::BundledStdlib(exec_state.entry_point_kcl_version()),
+        ) {
+            Ok(v) => v,
+            Err(err) => {
+                let message = format!("Failed to parse source for {resolved_path}; {err})");
+                debug_assert!(false, "{message}");
+                return Err(KclError::new_internal(KclErrorDetails::new(
+                    message,
+                    vec![source_range],
+                )));
+            }
+        };
+        if let Err(err) =
+            crate::parsing::validate_never_type_ranges(&never_type_ranges, crate::parsing::SyntaxSource::BundledStdlib)
+        {
+            let message = format!("Failed to validate never type ranges for {resolved_path}; {err})");
+            debug_assert!(false, "{message}");
+            return Err(KclError::new_internal(KclErrorDetails::new(
+                message,
+                vec![source_range],
+            )));
+        }
+        exec_state.add_module(id, resolved_path.clone(), ModuleRepr::Kcl(Arc::new(parsed), None));
+        Ok(id)
     }
 
     pub(super) async fn exec_module_for_items(
@@ -1996,11 +2007,11 @@ impl ExecutorContext {
                 || attrs.impl_ == annotations::Impl::RustConstraint)
         {
             if let ModulePath::Std { value: std_path } = &exec_state.mod_local.path {
-                let (func, props) = crate::std::std_fn(std_path, statement_kind.expect_name())
+                let (body, props) = crate::std::std_fn(std_path, statement_kind.expect_name())
                     .map_err(|err| err.override_source_ranges(vec![metadata.source_range]))?;
                 (
                     KclValue::Function {
-                        value: Box::new(FunctionSource::rust(func, function_expression.clone(), props, attrs)),
+                        value: Box::new(FunctionSource::builtin(body, function_expression.clone(), props, attrs)),
                         meta: vec![metadata.to_owned()],
                     },
                     None,
@@ -2343,19 +2354,37 @@ fn var_in_own_ref_err(e: KclError, being_declared: &Option<String>) -> KclError 
     KclError::UndefinedValue { details, name }
 }
 
+/// The sketch ID and its supporting surface, kept together from scene setup
+/// through finalization. Sketch-mode edits recover the surface from the cache.
+#[derive(Debug)]
+pub(super) struct PreparedSketch {
+    pub(super) id: ObjectId,
+    surface: SketchSurface,
+}
+
 impl Node<CallExpressionKw> {
     pub(super) async fn prepare_sketch_surface(
         &self,
         args: &Args,
         exec_state: &mut ExecState,
-    ) -> Result<(ObjectId, SketchSurface), EarlyReturn> {
+    ) -> Result<PreparedSketch, EarlyReturn> {
         let range = self.as_source_range();
         let arg_on_value: KclValue =
             args.get_kw_arg(SKETCH_BLOCK_PARAM_ON, &RuntimeType::sketch_or_surface(), exec_state)?;
 
         let Some(arg_on) = SketchOrSurface::from_kcl_val(&arg_on_value) else {
-            let message = "The `on` argument to a sketch block must be convertible to a sketch or surface.".to_owned();
-            debug_assert!(false, "{message}");
+            let range = args
+                .labeled
+                .get(SKETCH_BLOCK_PARAM_ON)
+                .map_or(range, |arg| arg.source_range);
+            let expected = "The `on` argument to `sketch` must be a plane, face, or sketch.";
+            let message = match arg_on_value
+                .as_str()
+                .and_then(|name| crate::parsing::deprecation(name, crate::parsing::DeprecationKind::String))
+            {
+                Some(plane) => format!("{expected} Use `{plane}` without quotes."),
+                None => expected.to_owned(),
+            };
             return Err(KclError::new_semantic(KclErrorDetails::new(message, vec![range])).into());
         };
         let mut sketch_surface = arg_on.into_sketch_surface();
@@ -2389,15 +2418,15 @@ impl Node<CallExpressionKw> {
             exec_state.mut_stack().add(on_cache_name, arg_on_value, range)?;
         }
 
-        Ok((sketch_id, sketch_surface))
+        Ok(PreparedSketch {
+            id: sketch_id,
+            surface: sketch_surface,
+        })
     }
 
     /// Sketch-mode path: arguments cannot be re-evaluated, so look the `on`
     /// surface up from the execution cache. Flat.
-    pub(super) fn arguments_from_cache(
-        &self,
-        exec_state: &mut ExecState,
-    ) -> Result<(ObjectId, SketchSurface), EarlyReturn> {
+    pub(super) fn arguments_from_cache(&self, exec_state: &mut ExecState) -> Result<PreparedSketch, EarlyReturn> {
         let range = SourceRange::from(self);
         {
             // In sketch mode, we can't re-evaluate arguments. Instead, look
@@ -2407,7 +2436,6 @@ impl Node<CallExpressionKw> {
             // sketch block body so that no matter how many IDs are generated
             // due to objects in the body, the sketch ID is always stable.
             let sketch_id = exec_state.next_object_id();
-            exec_state.add_placeholder_scene_object(sketch_id, range, self.node_path.clone());
             let on_cache_name = sketch_on_cache_name(sketch_id);
             let arg_on_value = exec_state.stack().get_owned(&on_cache_name, range)?;
 
@@ -2419,11 +2447,9 @@ impl Node<CallExpressionKw> {
             };
             let mut sketch_surface = arg_on.into_sketch_surface();
 
-            // Ensure that the plane has an ObjectId. Always create an Object so
-            // that we're consistent with IDs.
+            // A cached default plane has no object ID. It is the last restored
+            // object until we append the sketch placeholder.
             if sketch_surface.object_id().is_none() {
-                // Look up the last object. Since this is where we would have
-                // created it in real execution, it will be the last object.
                 let Some(last_object) = exec_state.mod_local.artifacts.scene_objects.last() else {
                     return Err(internal_err(
                         "In sketch mode, the `on` plane argument must refer to an existing plane object.",
@@ -2434,7 +2460,11 @@ impl Node<CallExpressionKw> {
                 sketch_surface.set_object_id(last_object.id);
             }
 
-            Ok((sketch_id, sketch_surface))
+            exec_state.add_placeholder_scene_object(sketch_id, range, self.node_path.clone());
+            Ok(PreparedSketch {
+                id: sketch_id,
+                surface: sketch_surface,
+            })
         }
     }
 
@@ -2443,12 +2473,12 @@ impl Node<CallExpressionKw> {
     pub(super) fn scene_setup(
         &self,
         direct: bool,
-        sketch_id: ObjectId,
-        sketch_surface: &SketchSurface,
+        prepared: &PreparedSketch,
         exec_state: &mut ExecState,
     ) -> Result<ArtifactId, KclError> {
         let range = SourceRange::from(self);
-        let on_object_id = if let Some(object_id) = sketch_surface.object_id() {
+        let sketch_id = prepared.id;
+        let on_object_id = if let Some(object_id) = prepared.surface.object_id() {
             object_id
         } else {
             let message = "The `on` argument should have an object after ensure_sketch_plane_in_engine".to_owned();
@@ -2471,7 +2501,7 @@ impl Node<CallExpressionKw> {
 
             // Get the plane artifact ID so that we can do an exclusive borrow.
             let plane_artifact_id = on_object.map(|object| object.artifact_id);
-            let plane_info = match &sketch_surface {
+            let plane_info = match &prepared.surface {
                 SketchSurface::Plane(plane) => Some(super::artifact::artifact_plane_info(&plane.info)),
                 SketchSurface::Face(_) => None,
             };
@@ -2543,11 +2573,9 @@ impl Node<CallExpressionKw> {
     /// scene objects, close the feature-tree group, and build the sketch's
     /// result object. Flat (the body has already executed); shared by both
     /// executors.
-    #[allow(clippy::too_many_arguments)]
     pub(super) async fn finalize_sketch_block(
         &self,
-        sketch_id: ObjectId,
-        sketch_surface: &SketchSurface,
+        prepared: &PreparedSketch,
         sketch_block_artifact_id: ArtifactId,
         variables: IndexMap<String, KclValue>,
         mut sketch_block_state: SketchBlockState,
@@ -2555,66 +2583,10 @@ impl Node<CallExpressionKw> {
         ctx: &ExecutorContext,
     ) -> Result<KclValue, KclError> {
         let range = SourceRange::from(self);
-        // Translate sketch variables and constraints to solver input.
-        let constraints = sketch_block_state
-            .solver_constraints
-            .iter()
-            .cloned()
-            .map(ezpz::ConstraintRequest::highest_priority)
-            .chain(
-                // Optional constraints have a lower priority.
-                sketch_block_state
-                    .solver_optional_constraints
-                    .iter()
-                    .cloned()
-                    .map(|c| ezpz::ConstraintRequest::new(c, 1)),
-            )
-            .collect::<Vec<_>>();
-        let initial_guesses = sketch_block_state
-            .sketch_vars
-            .iter()
-            .map(|v| {
-                let Some(sketch_var) = v.as_sketch_var() else {
-                    return Err(internal_err("Expected sketch variable", self));
-                };
-                let constraint_id = sketch_var.id.to_constraint_id(range)?;
-                // Normalize units.
-                let number_value = KclValue::Number {
-                    value: sketch_var.initial_value,
-                    ty: sketch_var.ty,
-                    meta: sketch_var.meta.clone(),
-                };
-                let initial_guess_value = normalize_to_solver_distance_unit(
-                    &number_value,
-                    v.into(),
-                    exec_state,
-                    "sketch variable initial value",
-                )?;
-                let initial_guess = if let Some(n) = initial_guess_value.as_ty_f64() {
-                    n.n
-                } else {
-                    let message = format!(
-                        "Expected number after coercion, but found {}",
-                        initial_guess_value.human_friendly_type()
-                    );
-                    debug_assert!(false, "{}", &message);
-                    return Err(internal_err(message, self));
-                };
-                Ok((constraint_id, initial_guess))
-            })
-            .collect::<Result<Vec<_>, KclError>>()?;
-        // Solve constraints.
-        let config = ezpz::Config::default()
-            .with_max_iterations(50)
-            .with_convergence_tolerance(solver_convergence_tolerance(exec_state));
-        let solve_result = if exec_state.mod_local.freedom_analysis {
-            ezpz::solve_analysis(&constraints, initial_guesses.clone(), config).map(|outcome| {
-                let freedom_analysis = FreedomAnalysis::from_ezpz_analysis(outcome.analysis, constraints.len());
-                (outcome.outcome, Some(freedom_analysis))
-            })
-        } else {
-            ezpz::solve(&constraints, initial_guesses.clone(), config).map(|outcome| (outcome, None))
-        };
+        let sketch_id = prepared.id;
+        let solver_input = SketchSolveInput::from_evaluated_block(&sketch_block_state, exec_state, range)?;
+        let initial_guesses = &solver_input.initial_guesses;
+        let solve_result = solver_input.solve(exec_state.mod_local.freedom_analysis);
         // Build a combined list of all constraints (regular + optional) for conflict detection
         let num_required_constraints = sketch_block_state.solver_constraints.len();
         let all_constraints: Vec<ezpz::Constraint> = sketch_block_state
@@ -2696,6 +2668,12 @@ impl Node<CallExpressionKw> {
                 }
             }
         };
+        if solve_outcome.converged && exec_state.global.preview_sketch == Some(sketch_id) {
+            let mut prepared =
+                solver_input.without_drag_constraints(&sketch_block_state, &solve_outcome.final_values, range);
+            prepared.map_point_variables(&sketch_block_state.needed_by_engine, range)?;
+            exec_state.global.prepared_sketch_input = Some(prepared);
+        }
         // Propagate warnings.
         for warning in &solve_outcome.warnings {
             let message = if let Some(index) = warning.about_constraint.as_ref() {
@@ -2723,7 +2701,7 @@ impl Node<CallExpressionKw> {
         for unsolved_segment in &sketch_block_state.needed_by_engine {
             solved_segments.push(substitute_sketch_var_in_segment(
                 unsolved_segment.clone(),
-                sketch_surface,
+                &prepared.surface,
                 sketch_engine_id,
                 None,
                 &solve_outcome,
@@ -2744,7 +2722,7 @@ impl Node<CallExpressionKw> {
 
         // Build the sketch and send everything to the engine.
         let sketch = create_segments_in_engine(
-            sketch_surface,
+            &prepared.surface,
             sketch_engine_id,
             &mut solved_segments,
             &sketch_block_state.segment_tags,
@@ -2773,7 +2751,7 @@ impl Node<CallExpressionKw> {
         // the same.
         let variables = substitute_sketch_vars(
             variables,
-            sketch_surface,
+            &prepared.surface,
             sketch_engine_id,
             sketch.as_ref(),
             &solve_outcome,
@@ -2844,6 +2822,11 @@ impl Node<CallExpressionKw> {
             }
         }
 
+        let object_kind = if sketch.is_none() {
+            KclObjectKind::SketchWithoutPath(sketch_block_artifact_id)
+        } else {
+            KclObjectKind::Default
+        };
         let properties = self.sketch_properties(sketch, variables);
         let metadata = Metadata {
             source_range: SourceRange::from(self),
@@ -2851,7 +2834,7 @@ impl Node<CallExpressionKw> {
         let return_value = KclValue::Object {
             value: properties,
             constrainable: Default::default(),
-            object_kind: KclObjectKind::Default,
+            object_kind,
             meta: vec![metadata],
         };
         Ok(return_value)
@@ -2880,38 +2863,6 @@ impl Node<CallExpressionKw> {
                 arg.source_range,
                 unexpected_kw_arg_message(label, Some(CallExpressionKw::SKETCH_NAME)),
             ));
-        }
-        Ok(())
-    }
-
-    pub(super) async fn load_sketch2_into_current_scope(
-        &self,
-        exec_state: &mut ExecState,
-        ctx: &ExecutorContext,
-        source_range: SourceRange,
-    ) -> Result<(), KclError> {
-        let path = vec!["std".to_owned(), "solver".to_owned()];
-        let resolved_path = ModulePath::from_std_import_path(&path)?;
-        let module_id = ctx
-            .open_module(&ImportPath::Std { path }, &[], &resolved_path, exec_state, source_range)
-            .await?;
-        let ModuleItems {
-            environment: env_ref,
-            exports,
-            ..
-        } = ctx.exec_module_for_items(module_id, exec_state, source_range).await?;
-
-        for name in exports {
-            if exec_state.entry_point_version_at_least(KclVersion::V4Preview)
-                && exec_state.stack().has_lexical_binding(&name)?
-            {
-                continue;
-            }
-            let value = exec_state
-                .stack()
-                .memory
-                .get_from_owned(&name, env_ref, source_range, 0)?;
-            exec_state.mut_stack().add(name, value, source_range)?;
         }
         Ok(())
     }
@@ -4303,14 +4254,8 @@ impl Node<BinaryExpression> {
             return Ok(KclValue::Bool { value: raw_value, meta });
         }
 
-        // A direct if or else-if condition needs a boolean even inside a sketch.
-        if self.operator == BinaryOperator::Eq
-            && exec_state.mod_local.sketch_block.is_some()
-            && !matches!(
-                self.node_path.as_ref().and_then(|path| path.steps.last()),
-                Some(crate::NodePathStep::IfExpressionCondition | crate::NodePathStep::IfExpressionElseIfCond)
-            )
-        {
+        // Check if we're doing equivalence in sketch mode.
+        if self.operator == BinaryOperator::Eq && exec_state.mod_local.sketch_block.is_some() {
             match (&left_value, &right_value) {
                 // Same sketch variables.
                 (KclValue::SketchVar { value: left_value, .. }, KclValue::SketchVar { value: right_value, .. })
@@ -5911,6 +5856,8 @@ impl Node<BinaryExpression> {
             }
         }
 
+        // Inside sketch blocks, `==` is reserved for equivalence constraints
+        // and has already been handled above.
         if matches!(self.operator, BinaryOperator::Eq | BinaryOperator::Neq)
             && let (KclValue::String { value: left, .. }, KclValue::String { value: right, .. }) =
                 (&left_value, &right_value)
@@ -6910,6 +6857,32 @@ mixedArr = [0, "a"]: [mm]
                     error.source_ranges(),
                     vec![SourceRange::new(start, end, ModuleId::default())],
                     "KCL {version}: {value} as {ty}"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn sketch_rejects_quoted_planes_at_the_on_argument() {
+        for version in ["3.0", r#""4.0-preview""#] {
+            for (on, plane) in [
+                (r#""XY""#, "XY"),
+                (r#""xy""#, "XY"),
+                (r#""-XZ""#, "-XZ"),
+                ("planeName", "XY"),
+            ] {
+                let code =
+                    format!("@settings(kclVersion = {version})\nplaneName = \"XY\"\nprofile = sketch(on = {on}) {{}}");
+                let error = parse_execute(&code).await.unwrap_err();
+                assert!(matches!(error, KclError::Semantic { .. }), "{error:?}");
+                assert!(
+                    error.message().contains(&format!("`{plane}` without quotes")),
+                    "{error:?}"
+                );
+                let start = code.rfind(on).unwrap();
+                assert_eq!(
+                    error.source_ranges()[0],
+                    SourceRange::new(start, start + on.len(), ModuleId::default())
                 );
             }
         }

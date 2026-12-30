@@ -3,18 +3,21 @@ import type { HistoryDirection } from '@src/lib/editors/document'
 import type { EditorView } from '@codemirror/view'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import type { ReadonlySignal } from '@preact/signals-core'
-import { editorViewForTarget } from '@src/lib/editors/focus'
-import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
+import { areaGroupForTarget } from '@src/lib/editors/focus'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 
-export type HistoryCommand = (direction: HistoryDirection) => Promise<boolean>
+export type HistoryCommand = (
+  direction: HistoryDirection,
+  documentOnly?: boolean
+) => Promise<boolean>
 
-/** All modes edit one document history; text controls retain their own native editing history. */
+/** All Areas edit one document history; text controls retain their own native editing history. */
 export function createEditorHistory(
-  views: ReadonlySignal<readonly EditorViewInstance[]>,
+  views: ReadonlySignal<readonly EditorAreaGroup[]>,
   commandFor: (editor?: Editor) => HistoryCommand | undefined
 ) {
   const isLocalText = (
-    instance: EditorViewInstance | undefined,
+    instance: EditorAreaGroup | undefined,
     target: EventTarget | null
   ) => {
     if (!(target instanceof Element)) return false
@@ -43,10 +46,15 @@ export function createEditorHistory(
   }
   const targetForKey = (event: KeyboardEvent) => {
     const target = event.composedPath()[0] ?? event.target
-    const instance = editorViewForTarget(views.peek(), target)
+    const instance = areaGroupForTarget(views.peek(), target)
     return instance && !isLocalText(instance, target) ? instance : undefined
   }
-  const run = (editor: Editor, action: HistoryDirection, view?: EditorView) => {
+  const run = (
+    editor: Editor,
+    action: HistoryDirection,
+    view?: EditorView,
+    eventTarget?: EventTarget | null
+  ) => {
     const before = editor.state
     const reveal = (changed: boolean) => {
       if (
@@ -61,9 +69,14 @@ export function createEditorHistory(
           scrollIntoView: true,
         })
     }
+    const target =
+      eventTarget instanceof Element
+        ? eventTarget
+        : (view?.dom ?? document.activeElement)
+    const documentOnly = !!target?.closest('[data-document-history]')
     const command = commandFor(editor)
     if (command) {
-      void command(action).then(reveal).catch(reportRejection)
+      void command(action, documentOnly).then(reveal).catch(reportRejection)
       return true
     }
     const changed = editor[action]()
@@ -71,7 +84,7 @@ export function createEditorHistory(
     return changed
   }
   const apply = (
-    instance: EditorViewInstance,
+    instance: EditorAreaGroup,
     action: HistoryDirection,
     target: EventTarget | null
   ) => {
@@ -79,7 +92,8 @@ export function createEditorHistory(
     run(
       instance.editor,
       action,
-      target instanceof Node && code?.dom.contains(target) ? code : undefined
+      target instanceof Node && code?.dom.contains(target) ? code : undefined,
+      target
     )
   }
   const onKeyDown = (event: KeyboardEvent) => {
@@ -95,7 +109,7 @@ export function createEditorHistory(
   const removeMenu = window.electron?.menuOn((data) => {
     if (data.menuLabel !== 'Edit.Undo' && data.menuLabel !== 'Edit.Redo') return
     const target = document.activeElement
-    const instance = editorViewForTarget(views.peek(), target)
+    const instance = areaGroupForTarget(views.peek(), target)
     const action = data.menuLabel === 'Edit.Undo' ? 'undo' : 'redo'
     if (instance && !isLocalText(instance, target))
       apply(instance, action, target)

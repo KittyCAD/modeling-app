@@ -13,13 +13,10 @@ import {
 } from '@codemirror/view'
 import { Menu } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
-import { CodePreviewPanel } from '@src/lib/editors/CodePreviewPanel'
-import { codePreviewFor } from '@src/lib/editors/codePreview'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
-import { RouteProviderContext } from '@src/components/RouteProvider'
 import { Spinner } from '@src/components/Spinner'
 import {
   editorMarkdownHighlight,
@@ -55,7 +52,7 @@ import {
 } from '@src/registry/contracts/keymap'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
-import { use, useContext, useEffect, useRef } from 'react'
+import { use, useEffect, useRef } from 'react'
 import toast from 'react-hot-toast'
 import styles from './KclEditorMenu.module.css'
 
@@ -97,10 +94,7 @@ export const EditorPaneContents = () => {
     : false
   const editorPath = kclManager.path
   const activeTextFile = activeTextFileSignal.value
-  const codePreview = codePreviewFor(kclManager.editorView)
-  const preview = activeTextFile ? undefined : codePreview.value
-  const { isFileLoading } = useContext(RouteProviderContext)
-  const loading = isFileLoading || activeTextFile?.status === 'loading'
+  const loading = activeTextFile?.status === 'loading'
   const editorParent = useRef<HTMLDivElement>(null)
   useEffect(() => {
     kclManager.editorView.dispatch({
@@ -116,12 +110,8 @@ export const EditorPaneContents = () => {
   useEffect(() => {
     return () => {
       clearActiveTextFile()
-      codePreview.value = undefined
     }
-  }, [codePreview])
-  useEffect(() => {
-    if (activeTextFile) codePreview.value = undefined
-  }, [activeTextFile, codePreview])
+  }, [])
   useEffect(() => {
     if (activeTextFile) {
       return
@@ -138,15 +128,6 @@ export const EditorPaneContents = () => {
             id="code-mirror-override"
             className="absolute inset-0 pr-1"
             ref={editorParent}
-            hidden={Boolean(preview)}
-          />
-        )}
-        {preview && (
-          <CodePreviewPanel
-            preview={preview}
-            onClose={() => {
-              codePreview.value = undefined
-            }}
           />
         )}
       </div>
@@ -417,11 +398,9 @@ function copyKclCodeToClipboard(kclManager: Singletons['kclManager']) {
 }
 export const KclEditorMenu = () => {
   useSignals()
-  const { kclManager } = useSingletons()
-  if (
-    activeTextFileSignal.value ||
-    codePreviewFor(kclManager.editorView).value
-  ) {
+  // The KCL-specific menu items (format, convert to variable, KCL docs, add KCL
+  // file) don't apply when a plain text/markdown file is open in the pane.
+  if (activeTextFileSignal.value) {
     return null
   }
   return <KclEditorKclMenu />

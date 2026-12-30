@@ -1,5 +1,6 @@
 import { canAutomaticallyRecoverEngine } from '@src/lib/engineConnection/recovery'
 import type { CameraViewState } from '@kittycad/lib'
+import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
 import { effect, signal } from '@preact/signals-core'
 import type { ExecState } from '@src/lang/wasm'
@@ -14,6 +15,8 @@ import type {
   ConnectionDisposition,
   SceneConnectionPolicy,
 } from '@src/lib/kcl/scene/connectionHandoff'
+
+const EXECUTION_INACTIVITY_MS = 60_000
 
 type KclConnectionState =
   | { type: 'preparing' | 'connecting' | 'ready' | 'closed' | 'idle' }
@@ -83,6 +86,7 @@ export function createKclSession<
   let retired: Promise<void> | undefined
   let connectionPolicy: SceneConnectionPolicy | undefined
   let parked = false
+  let handoffPending = false
   let stopSettings: (() => void) | undefined
   // Renderer swaps preserve the full camera. Recovery continues to honor a
   // projection preference changed while the connection was unavailable.
@@ -265,6 +269,14 @@ export function createKclSession<
     started = false
     state.value = { type: parked ? 'preparing' : 'connecting' }
   }
+  const finishHandoff = () => {
+    if (!handoffPending || disposed) return
+    handoffPending = false
+    rememberCamera('snapshot')
+    parked = true
+    resetAttempt('handoff')
+    retryCount = 0
+  }
   // A renderer change needs a new connection even when the old one is healthy.
   // Keep the session and camera, and settle calls waiting on the retired attempt.
   const replaceScene = (
@@ -272,6 +284,7 @@ export function createKclSession<
     replayRetainedModel = true
   ) => {
     if (disposed) return
+    finishHandoff()
     cancelRetry()
     rememberCamera(projection)
     resetAttempt('drop')
@@ -362,6 +375,15 @@ export function createKclSession<
     resource,
     element,
     isParked: () => parked,
+    // Closing a tool dialog can leave focus on the body. Give shortcuts back
+    // to this viewport unless the user has already focused something else.
+    restoreViewportFocus() {
+      const doc = element.ownerDocument
+      if (element.isConnected && doc.activeElement === doc.body)
+        element
+          .closest<HTMLElement>('[data-modeling-viewport]')
+          ?.focus({ preventScroll: true })
+    },
     /** Replace renderer-bound resources while retaining this view's camera and executor input. */
     replaceScene: () => {
       retryCount = 0
@@ -378,6 +400,8 @@ export function createKclSession<
     },
     /** Attach the viewport and its listeners, optionally lending its transport back on detach. */
     attach: (container: HTMLElement, policy?: SceneConnectionPolicy) => {
+      if (policy !== connectionPolicy) finishHandoff()
+      handoffPending = false
       connectionPolicy = policy
       container.appendChild(element)
       const active = resource.peek()
@@ -429,7 +453,10 @@ export function createKclSession<
         'wheel',
         'touchstart',
       ]
-      for (const event of inputEvents) container.addEventListener(event, input)
+      // The paused overlay is a sibling of the canvas container.
+      const viewport =
+        container.closest('[data-modeling-viewport]') ?? container
+      for (const event of inputEvents) viewport.addEventListener(event, input)
       window.addEventListener('online', online)
       window.addEventListener('offline', offline)
       window.addEventListener('focus', focus)
@@ -446,7 +473,7 @@ export function createKclSession<
         detachments.delete(detach)
         cancelRetry()
         for (const event of inputEvents)
-          container.removeEventListener(event, input)
+          viewport.removeEventListener(event, input)
         window.removeEventListener('online', online)
         window.removeEventListener('offline', offline)
         window.removeEventListener('focus', focus)
@@ -456,10 +483,10 @@ export function createKclSession<
         if (element.parentElement !== container) return
         element.remove()
         if (!policy || disposed || !started) return
-        rememberCamera('snapshot')
-        parked = true
-        resetAttempt('handoff')
-        retryCount = 0
+        // React can reattach this session under the same policy in one commit.
+        // Keep the native scene in that case instead of clearing and replaying it.
+        handoffPending = true
+        queueMicrotask(finishHandoff)
       }
       detachments.add(detach)
       return detach
@@ -484,15 +511,24 @@ export function createKclSession<
         if (scene instanceof Error) return scene
         if (!current(owner) || signal.aborted)
           return new Error('KCL execution was cancelled')
-        const timer = setTimeout(
-          () =>
-            fail(
-              new Error(
-                'KCL execution timed out. Return to this view to reconnect.'
-              ),
-              owner
+        // Large models can need many sequential round trips. Only modeling
+        // replies count as progress, so socket traffic cannot mask a stalled run.
+        const timeout = () =>
+          fail(
+            new Error(
+              'KCL execution timed out. Return to this view to reconnect.'
             ),
-          60_000
+            owner
+          )
+        let timer = setTimeout(timeout, EXECUTION_INACTIVITY_MS)
+        const onResponse = () => {
+          if (signal.aborted) return
+          clearTimeout(timer)
+          timer = setTimeout(timeout, EXECUTION_INACTIVITY_MS)
+        }
+        scene.runtime.events.addEventListener(
+          SceneExecutionEvents.ModelingResponse,
+          onResponse
         )
         try {
           const work = async () => {
@@ -523,6 +559,10 @@ export function createKclSession<
             ? cause
             : new Error('KCL execution failed', { cause })
         } finally {
+          scene.runtime.events.removeEventListener(
+            SceneExecutionEvents.ModelingResponse,
+            onResponse
+          )
           clearTimeout(timer)
         }
       })
@@ -546,7 +586,9 @@ export function createKclSession<
       const error = new Error('The executor closed')
       attempt.ready.resolve(error)
       attempt.closed.resolve(error)
-      retire()
+      // Deleting the editor can close this session before React detaches the
+      // viewport. The presentation still owns the connection across files.
+      retire(connectionPolicy ? 'handoff' : 'drop')
       state.value = { type: 'closed' }
       element.remove()
     },

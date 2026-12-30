@@ -105,6 +105,18 @@ export const defaultKeymap: KeymapDocument = {
       keystrokes: [isDesktop() ? 'mod+,' : 'mod+shift+,'],
       command: 'zds.settings.open',
     },
+    ...(isDesktop()
+      ? []
+      : [
+          {
+            id: 'settings.open-shifted-comma',
+            title: 'Open settings',
+            keystrokes: ['mod+shift+<'],
+            command: 'zds.settings.open',
+            hidden: true,
+            userBindingCommand: 'zds.settings.open',
+          },
+        ]),
     {
       id: 'settings.project',
       title: 'Project settings',
@@ -187,17 +199,13 @@ export const defaultKeymap: KeymapDocument = {
       hidden: true,
       userBindingCommand: APP_COMMAND_IDS.editor.redo,
     },
-    ...(!isDesktop()
-      ? [
-          {
-            id: 'editor.format',
-            title: 'Format code',
-            when: [CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE],
-            keystrokes: ['alt+shift+f'],
-            command: APP_COMMAND_IDS.editor.format,
-          },
-        ]
-      : []),
+    {
+      id: 'editor.format',
+      title: 'Format code',
+      when: [CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE],
+      keystrokes: ['alt+shift+f'],
+      command: APP_COMMAND_IDS.editor.format,
+    },
     {
       id: 'editor.convert-to-variable',
       title: 'Convert to variable',
