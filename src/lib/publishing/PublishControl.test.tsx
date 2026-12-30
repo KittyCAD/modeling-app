@@ -1,3 +1,4 @@
+import { signal } from '@preact/signals-core'
 import type { ComponentProps } from 'react'
 import {
   PublishControl,
@@ -30,6 +31,10 @@ vi.mock('@src/lib/publishing/PublishDialog', () => ({
       >
         Submit
       </button>
+      <span>{props.draft?.title ?? 'No draft'}</span>
+      <button onClick={() => props.onDraftChange?.({ title: 'Unfinished' })}>
+        Edit
+      </button>
     </section>
   ),
 }))
@@ -51,7 +56,7 @@ function props(workflow: PublicationWorkflow): PublishControlProps {
     username: 'zoonaut',
     isCheckingUser: false,
     willCloneProjectToCloud: false,
-    accountUrl: '/account',
+    onOpenAccount: vi.fn(),
     projectStatus: null,
   }
 }
@@ -136,4 +141,21 @@ it('updates the source status when its dialog closes during publication', async 
   expect(
     screen.getByRole('button', { name: 'Pending Review' })
   ).toBeInTheDocument()
+})
+
+it('keeps an unfinished draft when the header unmounts for the Account tab', () => {
+  const input = {
+    ...props({ loadDetails: async () => null, submit: async () => false }),
+    drafts: signal({}),
+  }
+  const view = render(<PublishControl {...input} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+  expect(screen.getByText('No draft')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  expect(screen.getByText('Unfinished')).toBeInTheDocument()
+  view.unmount()
+
+  render(<PublishControl {...input} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+  expect(screen.getByText('Unfinished')).toBeInTheDocument()
 })

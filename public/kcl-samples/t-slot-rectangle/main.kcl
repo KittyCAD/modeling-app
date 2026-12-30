@@ -3,7 +3,7 @@
 // Categories: Industrial & Manufacturing; Mechanical Components; Parametric
 
 // Set units
-@settings(defaultLengthUnit = in, kclVersion = 2.0)
+@settings(defaultLengthUnit = in, kclVersion = 3.0)
 
 frameLength = 2ft
 frameWidth = 1.5ft
@@ -105,7 +105,7 @@ fn railTslot(railHeight, length) {
 
 // Generate a pair of rails along the X direction
 railTslot(railHeight, length = frameWidth)
-  |> rotate(yaw = 90)
+  |> rotate(yaw = 90deg)
   |> patternLinear3d(instances = 2, distance = frameLength - railHeight, axis = [0, 1, 0])
 
 // Generate a pair of rails along the Y direction

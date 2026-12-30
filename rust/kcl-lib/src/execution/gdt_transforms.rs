@@ -115,7 +115,7 @@ pub(crate) fn face_owner(exec_state: &mut ExecState, args: &Args, face: &TagIden
     let info = args.get_tag_engine_info_check_surface(exec_state, face).ok()?;
     match info.geometry {
         Geometry::Solid(solid) => Some(solid.id),
-        _ => None,
+        Geometry::Sketch(_) => None,
     }
 }
 

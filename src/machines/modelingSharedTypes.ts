@@ -1,3 +1,4 @@
+import type { SketchCatalog } from '@src/lib/kcl/sketch/workflow'
 import type {
   EntityReference as SdkEntityReference,
   EntityType,
@@ -221,6 +222,7 @@ export type MoveDesc = { line: number; snippet: string }
 
 /** Input into the Modeling machine consists of its external dependencies */
 export type ModelingMachineInput = {
+  sketchTools?: SketchCatalog
   /** The machine can outlive the scene while it finishes native sketch cleanup. */
   isSceneCurrent?: () => boolean
   kclManager: KclManager
@@ -254,6 +256,7 @@ export type ModelingMachineInternalContext = {
   // sketch solve context
   sketchSolveInit?: DefaultPlane | OffsetPlane | ExtrudeFacePlane | null
   sketchSolveId?: number
+  newSketchSource?: { path: string; before: string; empty: string }
   initialSceneGraphDelta: SceneGraphDelta
   // TODO are these both used?
   sketchSolveTool: EquipTool | null

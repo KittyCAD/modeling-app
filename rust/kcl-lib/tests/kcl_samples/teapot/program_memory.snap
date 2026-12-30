@@ -7930,6 +7930,20 @@ description: Variables in memory after executing teapot.kcl
             "value": "circle1"
           },
           "type": "extrudeArc"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": {
+            "commentStart": 1127,
+            "end": 1134,
+            "moduleId": 0,
+            "start": 1127,
+            "type": "TagDeclarator",
+            "value": "circle2"
+          },
+          "type": "extrudeArc"
         }
       ],
       "sketch": {

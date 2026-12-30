@@ -180,16 +180,26 @@ export function ApiReference() {
             <p>No matches. Try a different name or clear the filters.</p>
           )}
           <ul>
-            {filtered.map((item) => (
-              <li key={item.call}>
-                <External href={item.href}>
-                  <span>
-                    <code>{item.call}</code>
-                    {item.title}
-                  </span>
-                </External>
-              </li>
-            ))}
+            {filtered.map((item) => {
+              const entry = (
+                <span>
+                  <code>{item.call}</code>
+                  {item.title}
+                </span>
+              )
+              return (
+                <li key={item.call}>
+                  {item.href ? (
+                    <External href={item.href}>{entry}</External>
+                  ) : (
+                    <div className={styles.unpublished}>
+                      {entry}
+                      <small>Reference page unavailable</small>
+                    </div>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         </div>
       </div>

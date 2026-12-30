@@ -19,9 +19,6 @@ import {
   headerMenuItemClassName,
   headerMenuPanelClassName,
 } from '@src/lib/appHeader/HeaderMenu'
-import { PATHS } from '@src/lib/routePaths'
-import { openNewTab, transitionTab } from '@src/lib/workspaces/tabTransition'
-import { routerService } from '@src/registry/contracts/router'
 import { reportRejection, trap } from '@src/lib/trap'
 import { useApp } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
@@ -42,9 +39,9 @@ import {
 import { ListSearch } from '@src/lib/designAreas/ListSearch'
 import { useListSort } from '@src/lib/designAreas/ListSort'
 import {
-  recentProjectHref,
+  findOpenProjectTab,
+  recentProjectRef,
   selectedProject,
-  workspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
 import {
   type HomeProjectEntry,
@@ -140,7 +137,7 @@ function matchesProject(project: HomeProjectEntry, search: string) {
     files,
     `${location} ${sync}`,
     `${editedLabel} ${edited}`,
-  ].some((field) => field.toLocaleLowerCase().includes(search))
+  ].some((field) => field.normalize().toLocaleLowerCase().includes(search))
 }
 
 const expansionId = 'project-expansion'
@@ -213,12 +210,14 @@ function transitionProjectList(
 
 function ProjectRow({
   project,
+  nameCounts,
   active,
   libraryId,
   expanded,
   onToggle,
 }: {
   project: HomeProjectEntry
+  nameCounts: ReadonlyMap<string, number>
   active: boolean
   libraryId: string | undefined
   expanded: boolean
@@ -232,11 +231,12 @@ function ProjectRow({
   const labelId = useId()
   const anchorName =
     '--project-actions-' + labelId.replace(/[^a-zA-Z0-9_-]/g, '')
-  const [editing, setEditing] = useState(false)
+  const [renameFrom, setRenameFrom] = useState<string>()
+  const editing = renameFrom !== undefined
   const renameInput = useRef<HTMLInputElement>(null)
   const menuButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    if (!expanded) setEditing(false)
+    if (!expanded) setRenameFrom(undefined)
     else if (editing) {
       queueMicrotask(() => {
         renameInput.current?.focus()
@@ -265,13 +265,17 @@ function ProjectRow({
       : undefined
   )
   const { name, files, location, sync, edited } = projectDetails(project)
-  const href = recentProjectHref(project)
+  const rowLabel =
+    project.remoteProjectId && (nameCounts.get(name.normalize()) ?? 0) > 1
+      ? `${project.remoteProjectId.slice(-8)} · ${name}`
+      : name
+  const address = recentProjectRef(project)
   const [opening, setOpening] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
-  const state = getHomeProjectOpenState(project, actions, !!href, opening)
+  const state = getHomeProjectOpenState(project, actions, !!address, opening)
   const openDisabledReason =
     state.openDisabledReason ??
-    (!href ? 'No project location available.' : undefined)
+    (!address ? 'No project location available.' : undefined)
   const status = [
     state.pendingAction ?? (openDisabledReason && 'Unavailable'),
     state.readOnlyProjectDescription && 'View-only',
@@ -311,7 +315,7 @@ function ProjectRow({
       : undefined)
 
   function dismissRename() {
-    setEditing(false)
+    setRenameFrom(undefined)
     requestAnimationFrame(() => {
       if (document.activeElement === document.body) menuButton.current?.focus()
     })
@@ -329,7 +333,9 @@ function ProjectRow({
       input.reportValidity()
       return
     }
-    if (next !== name) await actions.rename(project, next)
+    if (next !== name && next !== renameFrom?.trim()) {
+      await actions.rename(project, next)
+    }
     dismissRename()
   }
 
@@ -348,44 +354,29 @@ function ProjectRow({
 
   function manageInLibraries() {
     if (!libraryId) return
-    const router = registry.required(routerService)
-    void transitionTab(registry.optional(workspaceTabsService), 'new', () =>
-      router.navigate(PATHS.LIBRARY + '/' + encodeURIComponent(libraryId), {
-        state: {
-          ...workspaceTabHistory('home:' + crypto.randomUUID()),
-          focusProjectId: project.id,
-        },
-      })
-    ).catch(reportRejection)
+    void tabs
+      .openLibraries({ libraryId, projectId: project.id })
+      .catch(reportRejection)
   }
 
   function handleOpen() {
     if (row.current) void openProject().catch(reportRejection)
   }
 
-  const tabs = registry.optional(workspaceTabsService)
-  const canSelect = tabs?.projectDestination
+  const tabs = registry.required(workspaceTabsService)
+  const canSelect = tabs.projectDestination
   async function openProject(select = false) {
     if (
       opening ||
-      !href ||
+      !address ||
       actions.pendingActions.peek().has(project.id) ||
       !actions.canOpen(project)
     )
       return
     setOpening(true)
     try {
-      if (select) {
-        await tabs?.selectProject(project)
-      } else if (tabs) {
-        await tabs.openProject(project)
-      } else {
-        await openNewTab(
-          undefined,
-          registry.required(routerService).navigate,
-          href
-        )
-      }
+      if (select) await tabs.selectProject(project)
+      else await tabs.openProject(project)
     } finally {
       setOpening(false)
     }
@@ -412,7 +403,7 @@ function ProjectRow({
               <ProjectCardRenameForm
                 className={styles.renameForm}
                 ref={renameInput}
-                projectName={name}
+                projectName={renameFrom}
                 onDismiss={dismissRename}
                 onInput={() => renameInput.current?.setCustomValidity('')}
                 onSubmit={(event) => {
@@ -435,7 +426,7 @@ function ProjectRow({
                 id={labelId}
                 aria-labelledby={`${labelId} ${labelId}-details ${labelId}-edited`}
                 aria-expanded={expanded}
-                title={description ?? name}
+                title={description ?? rowLabel}
                 onClick={(event) => {
                   if (event.metaKey || event.ctrlKey) {
                     handleOpen()
@@ -447,7 +438,7 @@ function ProjectRow({
                 }}
                 className={`${styles.rowToggle} truncate text-sm font-medium`}
               >
-                {name}
+                {rowLabel}
               </button>
             </div>
           )}
@@ -518,7 +509,7 @@ function ProjectRow({
                       label: 'Rename Project',
                       icon: 'sketch',
                       reason: renameDisabledReason,
-                      run: () => setEditing(true),
+                      run: () => setRenameFrom(name),
                     },
                     {
                       label: 'Manage in Libraries...',
@@ -598,7 +589,9 @@ function ProjectRow({
               title={openDisabledReason}
               onClick={handleOpen}
             >
-              Open in new tab
+              {findOpenProjectTab(tabs.items.value, project)
+                ? 'Switch to tab'
+                : 'Open in new tab'}
             </ActionButton>
           </span>
         </div>
@@ -615,10 +608,15 @@ export default function Projects() {
   const [expandedId, setExpandedId] = useState<string>()
   const openOnSecondClick = useRef<(() => void) | undefined>(undefined)
   const [query, setQuery] = useState('')
-  const search = query.trim().toLocaleLowerCase()
+  const search = query.trim().normalize().toLocaleLowerCase()
   const visible = visibleHomeProjects(registry)
-  const tabs = registry.optional(workspaceTabsService)
-  const current = tabs && selectedProject(tabs)
+  const nameCounts = new Map<string, number>()
+  for (const { title, name } of visible.projects) {
+    const key = (title || name).normalize()
+    nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1)
+  }
+  const tabs = registry.required(workspaceTabsService)
+  const current = selectedProject(tabs)
   const activeProject = activeProjectEntry(visible.projects, current)
   const [excluded, setExcluded] = useState<ReadonlySet<string>>(() => new Set())
   const selected = new Set([...visible.ids].filter((id) => !excluded.has(id)))
@@ -761,6 +759,7 @@ export default function Projects() {
                 <ProjectRow
                   key={project.id}
                   project={project}
+                  nameCounts={nameCounts}
                   libraryId={project.libraryIds?.find((id) => selected.has(id))}
                   active={project === activeProject}
                   expanded={expandedId === project.id}

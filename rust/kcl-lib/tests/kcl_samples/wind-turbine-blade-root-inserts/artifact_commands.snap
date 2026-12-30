@@ -1568,8 +1568,8 @@ description: Artifact commands wind-turbine-blade-root-inserts.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 1175.0,
-          "y": 2035.1597,
+          "x": 1174.9999996756458,
+          "y": 2035.1597002305807,
           "z": 0.0
         }
       }
@@ -1590,8 +1590,8 @@ description: Artifact commands wind-turbine-blade-root-inserts.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 944.5227600000001,
-            "y": -101.86633,
+            "x": 944.5227605962899,
+            "y": -101.86633006430955,
             "z": 0.0
           },
           "relative": false
@@ -1607,32 +1607,19 @@ description: Artifact commands wind-turbine-blade-root-inserts.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 0.00000000000011102230246251565,
-            "y": -0.0
+            "x": -0.000001602830757008178,
+            "y": 0.0000012557760803444395
           },
-          "radius": 949.9999964977297,
+          "radius": 949.9999988257211,
           "start": {
             "unit": "degrees",
-            "value": -6.155530065247451
+            "value": -6.155530130182746
           },
           "end": {
             "unit": "degrees",
-            "value": -249.99999978756327
+            "value": -249.99999985249858
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -324.91913999999997,
-          "y": 892.70799,
-          "z": 0.0
         }
       }
     },
@@ -1645,17 +1632,17 @@ description: Artifact commands wind-turbine-blade-root-inserts.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -1409.44659,
-            "y": 3872.42268
+            "x": -1409.4465896235135,
+            "y": 3872.4226802867615
           },
-          "radius": 3170.9461401299927,
+          "radius": 3170.9461412684027,
           "start": {
             "unit": "degrees",
-            "value": -70.00000006393968
+            "value": -70.00000007210433
           },
           "end": {
             "unit": "degrees",
-            "value": -35.40872501706453
+            "value": -35.40872502522918
           },
           "relative": false
         }
@@ -1725,8 +1712,8 @@ description: Artifact commands wind-turbine-blade-root-inserts.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 1075.0,
-          "y": 1861.95462,
+          "x": 1074.9999997120462,
+          "y": 1861.9546201531969,
           "z": 0.0
         }
       }
@@ -1747,8 +1734,8 @@ description: Artifact commands wind-turbine-blade-root-inserts.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 739.53238,
-            "y": -124.86734,
+            "x": 739.5323811001122,
+            "y": -124.86734018574981,
             "z": 0.0
           },
           "relative": false
@@ -1764,32 +1751,19 @@ description: Artifact commands wind-turbine-blade-root-inserts.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -0.0,
-            "y": -0.0
+            "x": -0.0000029633956399877093,
+            "y": 0.000002468298745950115
           },
-          "radius": 749.9999957780933,
+          "radius": 750.0000002267595,
           "start": {
             "unit": "degrees",
-            "value": -9.583790200974132
+            "value": -9.58379034921542
           },
           "end": {
             "unit": "degrees",
-            "value": -249.99999993536042
+            "value": -250.0000000836017
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -256.51511,
-          "y": 704.76947,
-          "z": 0.0
         }
       }
     },
@@ -1802,17 +1776,17 @@ description: Artifact commands wind-turbine-blade-root-inserts.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -1098.5888999999997,
-            "y": 3018.3482000000004
+            "x": -1098.5888996472058,
+            "y": 3018.3482003066047
           },
-          "radius": 2462.0590585348227,
+          "radius": 2462.0590601441268,
           "start": {
             "unit": "degrees",
-            "value": -70.0000000514206
+            "value": -70.00000006157586
           },
           "end": {
             "unit": "degrees",
-            "value": -28.013887263820976
+            "value": -28.013887273976252
           },
           "relative": false
         }
@@ -1908,8 +1882,8 @@ description: Artifact commands wind-turbine-blade-root-inserts.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 461.72719,
-          "y": 1268.5850400000002,
+          "x": 461.7271907941032,
+          "y": 1268.585037921187,
           "z": 0.0
         }
       }
@@ -1930,8 +1904,8 @@ description: Artifact commands wind-turbine-blade-root-inserts.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 862.91008,
-            "y": 397.34897,
+            "x": 862.9100791131024,
+            "y": 397.34896959160545,
             "z": 0.0
           },
           "relative": false
@@ -1947,32 +1921,19 @@ description: Artifact commands wind-turbine-blade-root-inserts.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -0.0,
-            "y": -0.0
+            "x": 0.000002750203287327224,
+            "y": -0.0000008743996637861073
           },
-          "radius": 950.0000053292986,
+          "radius": 950.0000022205361,
           "start": {
             "unit": "degrees",
-            "value": 24.72491332096158
+            "value": 24.724913438239774
           },
           "end": {
             "unit": "degrees",
-            "value": -239.99999989158383
+            "value": -239.99999977430565
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 461.72719,
-          "y": 1268.5850400000002,
-          "z": 0.0
         }
       }
     },
@@ -1985,17 +1946,17 @@ description: Artifact commands wind-turbine-blade-root-inserts.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 2796.8039200000007,
-            "y": -4844.206480000001
+            "x": 2796.803920637117,
+            "y": -4844.206479696748
           },
-          "radius": 6543.607835282567,
+          "radius": 6543.607833001311,
           "start": {
             "unit": "degrees",
-            "value": 110.90677811821932
+            "value": 120.00000005800753
           },
           "end": {
             "unit": "degrees",
-            "value": 120.0000000518487
+            "value": 110.90677812437818
           },
           "relative": false
         }
@@ -2065,8 +2026,8 @@ description: Artifact commands wind-turbine-blade-root-inserts.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 393.32316000000003,
-          "y": 1080.64651,
+          "x": 393.32316039294227,
+          "y": 1080.6465092791723,
           "z": 0.0
         }
       }
@@ -2087,8 +2048,8 @@ description: Artifact commands wind-turbine-blade-root-inserts.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 701.55661,
-            "y": 265.17601,
+            "x": 701.5566103969211,
+            "y": 265.17601015002913,
             "z": 0.0
           },
           "relative": false
@@ -2104,32 +2065,19 @@ description: Artifact commands wind-turbine-blade-root-inserts.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -0.0,
-            "y": -0.0
+            "x": -0.0000012181708974878802,
+            "y": 0.00000043490105960941605
           },
-          "radius": 749.9999955428082,
+          "radius": 749.9999969528578,
           "start": {
             "unit": "degrees",
-            "value": 20.705706854620363
+            "value": 20.705706790638807
           },
           "end": {
             "unit": "degrees",
-            "value": -239.99999989158383
+            "value": -239.99999995556536
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 393.32316000000003,
-          "y": 1080.64651,
-          "z": 0.0
         }
       }
     },
@@ -2142,17 +2090,17 @@ description: Artifact commands wind-turbine-blade-root-inserts.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 17601.965869999993,
-            "y": -30487.499190000002
+            "x": 17601.965870035085,
+            "y": -30487.49918998031
           },
-          "radius": 35953.93173015803,
+          "radius": 35953.93172933657,
           "start": {
             "unit": "degrees",
-            "value": 118.59598577033475
+            "value": 120.00000001024048
           },
           "end": {
             "unit": "degrees",
-            "value": 120.0000000101764
+            "value": 118.59598577039887
           },
           "relative": false
         }
@@ -2368,8 +2316,8 @@ description: Artifact commands wind-turbine-blade-root-inserts.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 461.72719,
-          "y": 1268.5850400000002,
+          "x": 461.7271907941032,
+          "y": 1268.585037921187,
           "z": 0.0
         }
       }
@@ -2390,8 +2338,8 @@ description: Artifact commands wind-turbine-blade-root-inserts.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 862.91008,
-            "y": 397.34897,
+            "x": 862.9100791131024,
+            "y": 397.34896959160545,
             "z": 0.0
           },
           "relative": false
@@ -2407,32 +2355,19 @@ description: Artifact commands wind-turbine-blade-root-inserts.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -0.0,
-            "y": -0.0
+            "x": 0.000002750203287327224,
+            "y": -0.0000008743996637861073
           },
-          "radius": 950.0000053292986,
+          "radius": 950.0000022205361,
           "start": {
             "unit": "degrees",
-            "value": 24.72491332096158
+            "value": 24.724913438239774
           },
           "end": {
             "unit": "degrees",
-            "value": -239.99999989158383
+            "value": -239.99999977430565
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 461.72719,
-          "y": 1268.5850400000002,
-          "z": 0.0
         }
       }
     },
@@ -2445,17 +2380,17 @@ description: Artifact commands wind-turbine-blade-root-inserts.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 2796.8039200000007,
-            "y": -4844.206480000001
+            "x": 2796.803920637117,
+            "y": -4844.206479696748
           },
-          "radius": 6543.607835282567,
+          "radius": 6543.607833001311,
           "start": {
             "unit": "degrees",
-            "value": 110.90677811821932
+            "value": 120.00000005800753
           },
           "end": {
             "unit": "degrees",
-            "value": 120.0000000518487
+            "value": 110.90677812437818
           },
           "relative": false
         }
@@ -2538,8 +2473,8 @@ description: Artifact commands wind-turbine-blade-root-inserts.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 128.25755,
-          "y": 352.38473,
+          "x": 128.2575492823845,
+          "y": 352.38473241984644,
           "z": 0.0
         }
       }
@@ -2560,8 +2495,8 @@ description: Artifact commands wind-turbine-blade-root-inserts.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 244.6628,
-            "y": 125.55921000000001,
+            "x": 244.66279988985556,
+            "y": 125.55920994347467,
             "z": 0.0
           },
           "relative": false
@@ -2577,32 +2512,19 @@ description: Artifact commands wind-turbine-blade-root-inserts.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -0.000000000000027755575615628914,
-            "y": -0.0
+            "x": 0.0000003440909501772893,
+            "y": -0.00000010138051509400725
           },
-          "radius": 275.0000016721166,
+          "radius": 275.000001288471,
           "start": {
             "unit": "degrees",
-            "value": 27.166572282763262
+            "value": 27.166572334288045
           },
           "end": {
             "unit": "degrees",
-            "value": -240.0000004124545
+            "value": -240.00000036092968
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 128.25755,
-          "y": 352.38473,
-          "z": 0.0
         }
       }
     },
@@ -2615,17 +2537,17 @@ description: Artifact commands wind-turbine-blade-root-inserts.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 478.5795700000005,
-            "y": -828.9241299999999
+            "x": 478.5795689112205,
+            "y": -828.9241304679783
           },
-          "radius": 1232.1591376163146,
+          "radius": 1232.1591402794334,
           "start": {
             "unit": "degrees",
-            "value": 106.5179409007598
+            "value": 119.9999998695989
           },
           "end": {
             "unit": "degrees",
-            "value": 119.99999992432511
+            "value": 106.51794084603357
           },
           "relative": false
         }

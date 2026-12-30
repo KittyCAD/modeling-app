@@ -13,6 +13,7 @@ import {
 import { subscribeToSet } from '@src/lib/utils'
 import { incrementMapCounter } from '@src/lib/utils'
 import { planCloudRefresh } from '@src/lib/cloudProjects/runtime/refresh'
+import { FileAlreadyExists } from '@src/lib/fileSystem/fileOperations'
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import {
   PROJECT_IMAGE_NAME,
@@ -63,6 +64,8 @@ export interface CloudProjectUpdate {
   readonly changed: boolean
   readonly refreshed: boolean
 }
+
+type CreateProjectOptions = { libraryId?: string; defaultFile?: string }
 
 const downloadArchive = async (
   ...args: Parameters<typeof api.downloadRemoteProjectArchive>
@@ -527,9 +530,11 @@ export function createCloudProjectRuntime(
             project.generation === generation
           )
             await hydrate(id, rollback)
+          // Strict file naming can reject a collision before any upload.
+          const nameCollision = rollback && error instanceof FileAlreadyExists
           state(
             id,
-            reportSaveFailure
+            reportSaveFailure && !nameCollision
               ? { state: 'failed', error }
               : (previousState ?? { state: 'saved' })
           )
@@ -792,20 +797,21 @@ export function createCloudProjectRuntime(
   const readProjectSettingsOnce = async (
     id: string,
     requestConfig: CloudApiConfig
-  ): Promise<string> => {
+  ) => {
     const current = opened.get(id)
     if (current) {
       if (current.owner !== requestConfig.accountId)
         return Promise.reject(
           new Error('Cloud project belongs to a different account.')
         )
-      return readFile(
+      const contents = await readFile(
         paths.join(
           pathFor(id),
           current.remote.project_toml_path ?? PROJECT_SETTINGS_FILE_NAME
         ),
         'utf8'
       )
+      return { contents, revision: undefined }
     }
     const remote = await api.getRemoteProject(requestConfig, id)
     if (projectSettingsAccountChanged(requestConfig))
@@ -820,12 +826,10 @@ export function createCloudProjectRuntime(
       return Promise.reject(
         new Error('Cloud project settings file is missing.')
       )
-    const files = await downloadArchive(
-      requestConfig,
-      id,
-      String(remote.revision ?? ''),
-      [manifest.id]
-    )
+    const revision = String(remote.revision ?? '')
+    const files = await downloadArchive(requestConfig, id, revision, [
+      manifest.id,
+    ])
     if (projectSettingsAccountChanged(requestConfig))
       return Promise.reject(
         new Error('Cloud account changed while reading project settings.')
@@ -835,9 +839,12 @@ export function createCloudProjectRuntime(
       return Promise.reject(
         new Error('Cloud project settings were not included in the download.')
       )
-    return new TextDecoder().decode(settings.data)
+    return {
+      contents: new TextDecoder().decode(settings.data),
+      revision,
+    }
   }
-  const readProjectSettings = async (id: string): Promise<string> => {
+  const readProjectSettings = async (id: string) => {
     const requestConfig = config()
     try {
       return await readProjectSettingsOnce(id, requestConfig)
@@ -985,7 +992,7 @@ export function createCloudProjectRuntime(
   const createProject = async (
     title: string,
     archive: readonly ProjectArchiveFile[],
-    options: { libraryId?: string } = {}
+    { defaultFile, ...options }: CreateProjectOptions = {}
   ) => {
     if (isOffline()) return Promise.reject(offlineError())
     const requestConfig = { ...config() }
@@ -994,7 +1001,8 @@ export function createCloudProjectRuntime(
       return Promise.reject(new Error('Cloud account changed during creation.'))
     const filesWithTitle = withUpdatedProjectTomlInArchiveFiles(
       [...archive],
-      (contents) => prepareProjectTomlForDuplication(contents, title, v4())
+      (contents) =>
+        prepareProjectTomlForDuplication(contents, title, v4(), defaultFile)
     )
     if (filesWithTitle instanceof Error) return Promise.reject(filesWithTitle)
     if (isOffline()) return Promise.reject(offlineError())
@@ -1382,7 +1390,7 @@ export function createCloudProjectRuntime(
     createProject: async (
       title: string,
       archive: readonly ProjectArchiveFile[],
-      options: { libraryId?: string } = {}
+      options: CreateProjectOptions = {}
     ) => {
       const result = await createProject(title, archive, options)
       notify([{ path: result.path, eventType: 'addDir' }])

@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type { CameraControls } from '@src/clientSideScene/CameraControls'
 import { cameraViewDefinitions } from '@src/lib/cameraViewCommands'
 import type { Command } from '@src/lib/commandTypes'
@@ -28,15 +29,15 @@ export function createStandardViewsCommands(
             ? 'Fits the model in the camera view'
             : `Set to ${definition.title.toLowerCase()}`,
         groupId: 'standardViews',
-        icon: 'settings',
+        icon: definition.id === 'fit' ? 'viewFrame' : 'camera',
         needsReview: false,
-        onSubmit: () => {
+        operation: deferOperation(() => {
           const operation =
             'axis' in definition
               ? camera.updateCameraToAxis(definition.axis)
               : camera.zoomToFit({ padding: ZOOM_TO_FIT_PADDING })
           operation.catch(reportRejection)
-        },
+        }),
       },
     ]
   })

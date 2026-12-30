@@ -3,7 +3,7 @@
 // Categories: Home & Lifestyle
 
 // Set Units
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 // Input dimensions to define the bottle
 bottleWidth = 80

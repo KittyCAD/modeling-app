@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { createExperimentalFeaturesCommand } from '@src/lib/kcl/modeling/experimentalFeaturesCommand'
 import type { CommandExpressionContext } from '@src/lib/commandTypes'
 import type { UnitLength } from '@kittycad/lib'
@@ -39,7 +40,6 @@ import { toWebSafePath } from '@src/lib/paths'
 import type { FileEntry, Project } from '@src/lib/project'
 import { baseUnitsUnion } from '@src/lib/settings/settingsTypes'
 import { err, reportRejection } from '@src/lib/trap'
-import type { IndexLoaderData } from '@src/lib/types'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { CommandBarContext } from '@src/machines/commandBarMachine'
 import { listImportableProjectFiles } from '@src/lib/projectSession/projectTree'
@@ -53,7 +53,6 @@ interface KclCommandConfig {
   }
   kclManager: KclManager
   wasmInstance: ModuleType
-  projectData: IndexLoaderData
   settings: {
     defaultUnit: UnitLength
   }
@@ -189,7 +188,7 @@ export function createKclImportCommand(
         ],
       },
     },
-    onSubmit: async (data) => {
+    operation: deferOperation(async (data) => {
       if (!data) {
         return new Error(NO_INPUT_PROVIDED_MESSAGE)
       }
@@ -237,7 +236,7 @@ export function createKclImportCommand(
           skipErrorsOnMockExecution: true,
         }
       ).catch(reportRejection)
-    },
+    }),
   }
 }
 
@@ -267,7 +266,7 @@ export function createParameterCommand(
         defaultValue: '5',
       },
     },
-    onSubmit: async (data) => {
+    operation: deferOperation(async (data) => {
       if (!data) {
         return new Error(NO_INPUT_PROVIDED_MESSAGE)
       }
@@ -310,7 +309,7 @@ export function createParameterCommand(
         shouldWriteToDisk: true,
         shouldAddToHistory: true,
       })
-    },
+    }),
   }
 }
 
@@ -345,7 +344,7 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
             }),
         },
       },
-      onSubmit: (data) => {
+      operation: deferOperation((data) => {
         if (typeof data === 'object' && 'unit' in data) {
           const newCode = changeDefaultUnits(
             commandProps.kclManager.code,
@@ -366,7 +365,7 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
             'Failed to set per-file units: no value provided to submit function. This is a bug.'
           )
         }
-      },
+      }),
     },
     createExperimentalFeaturesCommand({
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
@@ -384,9 +383,9 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
       needsReview: false,
       groupId: 'code',
       icon: 'code',
-      onSubmit: () => {
+      operation: deferOperation(() => {
         commandProps.kclManager.format().catch(reportRejection)
-      },
+      }),
     },
     createParameterCommand(
       commandProps.kclManager,
@@ -470,7 +469,7 @@ export function editParameterCommand(
         createVariable: 'disallow',
       },
     },
-    onSubmit: (data) => {
+    operation: deferOperation((data) => {
       if (!data) {
         return new Error(NO_INPUT_PROVIDED_MESSAGE)
       }
@@ -503,6 +502,6 @@ export function editParameterCommand(
         EXECUTION_TYPE_REAL,
         commandProps.kclManager
       ).catch(reportRejection)
-    },
+    }),
   }
 }

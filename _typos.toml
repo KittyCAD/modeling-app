@@ -25,6 +25,9 @@ extend-exclude = [
   "kcl-book/book",
 ]
 
+[default.extend-identifiers]
+ND = "ND" # North Dakota postal abbreviation
+
 [default.extend-words]
 metalness = "metalness" # appearance API
 Hom = "Hom" # short for homogenous

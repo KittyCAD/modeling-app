@@ -1,3 +1,5 @@
+import type { KclValueView } from '@src/lang/wasm'
+import { executeKclOnEngine } from '@src/lib/settings/settingsUtils'
 import { isExecutionInterruption } from '@src/lang/executionInterruption'
 import type { NativeContextHost } from '@src/lib/rustContext/nativeHost'
 import * as Cause from 'effect/Cause'
@@ -56,6 +58,13 @@ type NativeEngine = Pick<
   | 'waitForAllModelingCommands'
 >
 
+function missingImport(path: string, entrypoint: string | undefined) {
+  const name = entrypoint
+    ? fsZds.relative(fsZds.dirname(entrypoint), path)
+    : path
+  return new Error(`KCL import not found: ${name}`)
+}
+
 // WASM can reject with a serialized KCL error containing partial geometry.
 // Keep that rejection intact for `executionProgram` to pass to `errFromErrWithOutputs`.
 const fromPromise = <A>(work: () => Promise<A>) =>
@@ -89,6 +98,12 @@ export async function createKclRuntime(
   const executionRevision = signal(0)
   const executionElapsedMs = signal<number | null>(null)
   let elapsedTimer: ReturnType<typeof setInterval> | undefined
+  // Modeling commands execute against a borrowed native model outside the
+  // executor queue. Keep the failure paired with the exact source they edited.
+  const machineFailure = signal<{
+    error: KCLError
+    failedSources: KclSourceSnapshot
+  }>()
   const failed = signal(false)
   const events = new EventTarget()
   const reportModelingResponse = () => {
@@ -99,8 +114,7 @@ export async function createKclRuntime(
   const fileSystem = {
     async readFile(path: string) {
       const contents = files.get(fsZds.join(path))
-      if (!contents)
-        return Promise.reject(new Error(`KCL import not found: ${path}`))
+      if (!contents) return Promise.reject(missingImport(path, entrypoint))
       return contents.slice()
     },
     async exists(path: string) {
@@ -189,9 +203,11 @@ export async function createKclRuntime(
   }
   const executionProgram = (
     snapshot: KclSourceSnapshot,
-    configuration: string
+    configuration: string,
+    remote: boolean
   ) =>
     Effect.gen(function* () {
+      machineFailure.value = undefined
       sources.value = undefined
       const path = fsZds.join(snapshot.src)
       entrypoint = path
@@ -237,7 +253,12 @@ export async function createKclRuntime(
       const annotation = getSettingsAnnotation(ast.program, wasm)
       if (disposed) return yield* Effect.fail(new Error('The KCL scene closed'))
       const delta: SceneGraphDelta = yield* fromPromise(() =>
-        native.execute(JSON.stringify(ast.program), snapshot.src, configuration)
+        native.execute(
+          JSON.stringify(ast.program),
+          snapshot.src,
+          configuration,
+          remote ? code : undefined
+        )
       )
       yield* fromPromise(() => engine.waitForAllModelingCommands()).pipe(
         // Unexpected command-drain rejections use the legacy Logs fallback.
@@ -302,6 +323,7 @@ export async function createKclRuntime(
     configuration: object = getSettings()
   ) => {
     const capturedSettings = JSON.stringify(configuration)
+    const remote = executeKclOnEngine(configuration)
     return enqueue(async () => {
       // The WASM Promise cannot be interrupted safely. Keep this Effect
       // uninterruptible so `enqueue` waits for native execution to settle before
@@ -323,7 +345,7 @@ export async function createKclRuntime(
             }, 100)
             return { stopTracking, started }
           }),
-          () => executionProgram(snapshot, capturedSettings),
+          () => executionProgram(snapshot, capturedSettings, remote),
           ({ stopTracking, started }, exit) =>
             Effect.sync(() => {
               const successful = Exit.isSuccess(exit)
@@ -408,6 +430,7 @@ export async function createKclRuntime(
       const source = (text: string, result?: ReturnType<typeof parse>) => {
         if (!current() || !entrypoint) return
         const parsed = result ?? parse(text, wasm)
+        machineFailure.value = undefined
         owner.incomplete = undefined
         files = new Map(files).set(entrypoint, new TextEncoder().encode(text))
         if (!isErr(parsed) && resultIsOk(parsed)) {
@@ -442,10 +465,17 @@ export async function createKclRuntime(
         publish: (output: ExecState) => {
           if (current()) state.value = output
         },
-        completed: (detail: SceneExecutionDoneDetail) => {
+        completed: (detail: SceneExecutionDoneDetail, error?: KCLError) => {
           if (!current()) return
-          executionRevision.value++
-          failed.value = !detail.successful
+          const snapshot = sources.peek()
+          batch(() => {
+            machineFailure.value =
+              detail.hasErrors && !detail.isInterrupted && error && snapshot
+                ? { error, failedSources: snapshot }
+                : undefined
+            executionRevision.value++
+            failed.value = !detail.successful
+          })
           events.dispatchEvent(
             new CustomEvent<SceneExecutionDoneDetail>(
               SceneExecutionEvents.ExecutionDone,
@@ -467,6 +497,7 @@ export async function createKclRuntime(
     executing,
     logs,
     failed,
+    machineFailure,
     events,
     execute: async (
       snapshot: KclSourceSnapshot,
@@ -478,8 +509,11 @@ export async function createKclRuntime(
         if (
           matchesSketch(snapshot, configuration) &&
           fsZds.join(snapshot.src) === entrypoint
-        )
+        ) {
+          const failure = machineFailure.peek()
+          if (failure) return Promise.reject(failure.error)
           return state.peek()
+        }
         const incomplete = sketch.incomplete
         if (
           incomplete &&
@@ -543,8 +577,7 @@ export async function evaluateVariables(
     {
       async readFile(path: string) {
         const contents = files.get(fsZds.join(path))
-        if (!contents)
-          return Promise.reject(new Error(`KCL import not found: ${path}`))
+        if (!contents) return Promise.reject(missingImport(path, src))
         return contents.slice()
       },
       async exists(path: string) {
@@ -562,10 +595,39 @@ export async function evaluateVariables(
       JSON.stringify(settings),
       false
     )
-    return { variables: execStateFromRust(result).variables, wasm }
+    const { variables, artifactGraph } = execStateFromRust(result)
+    return { variables, wasm, artifactGraph }
   } catch (cause) {
     return cause instanceof Error ? cause : errFromErrWithOutputs(cause)
   } finally {
     context.free()
   }
+}
+
+export async function snapshotHasModelGeometry(
+  ...input: Parameters<typeof evaluateVariables>
+) {
+  const values = await evaluateVariables(...input)
+  return (
+    !(values instanceof Error) &&
+    // An assembly can display a module whose solids are scoped to the imported file.
+    (Object.values(values.variables).some(containsModelGeometry) ||
+      Array.from(values.artifactGraph.values()).some(
+        (artifact) => artifact.type === 'path'
+      ))
+  )
+}
+
+function containsModelGeometry(value: KclValueView | undefined): boolean {
+  if (!value) return false
+  if (value.type === 'Tuple' || value.type === 'HomArray')
+    return value.value.some(containsModelGeometry)
+  if (value.type === 'Object')
+    return Object.values(value.value).some(containsModelGeometry)
+  return (
+    value.type === 'Solid' ||
+    value.type === 'Sketch' ||
+    value.type === 'Helix' ||
+    value.type === 'ImportedGeometry'
+  )
 }

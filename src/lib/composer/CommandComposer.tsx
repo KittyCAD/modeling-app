@@ -1,9 +1,7 @@
+import { Effect } from 'effect'
 import { CommandForm } from '@src/lib/composer/CommandForm'
 import { formContext } from '@src/lib/composer/resolveForm'
-import {
-  isModelingDialogCommand,
-  isCommandSubmitPromise,
-} from '@src/lib/commandUtils'
+import { isModelingDialogCommand } from '@src/lib/commandUtils'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useApp } from '@src/lib/boot'
 import type { Command } from '@src/lib/commandTypes'
@@ -90,11 +88,16 @@ export function CommandComposer({
         const selected = command
         command = {
           ...selected,
-          onSubmit(...args) {
-            const result = selected.onSubmit(...args)
-            if (!isCommandSubmitPromise(result)) return result
-            setExecuting(true)
-            return Promise.resolve(result).finally(() => setExecuting(false))
+          operation: {
+            ...selected.operation,
+            prepare: (input) =>
+              Effect.map(selected.operation.prepare(input), (action) =>
+                Effect.acquireUseRelease(
+                  Effect.sync(() => setExecuting(true)),
+                  () => action,
+                  () => Effect.sync(() => setExecuting(false))
+                )
+              ),
           },
         }
         commands.send({ type: 'Open' })

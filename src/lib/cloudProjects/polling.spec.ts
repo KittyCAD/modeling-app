@@ -20,7 +20,7 @@ import {
 import {
   routerService,
   type RouterRegistryService,
-} from '@src/registry/contracts/router'
+} from '@src/lib/navigation/registry/contract'
 import {
   runtimeService,
   type RuntimeInfo,
