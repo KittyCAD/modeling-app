@@ -27,8 +27,6 @@ fn add(left, right) {
 total = add(left = 1, right = 2)
 ```
 
-To give `right` a default value, declare it as `right? = 2`. With that change, `add(left = 1)` returns `3` and `add(left = 1, right = 4)` returns `5`.
-
 Functions can also declare one *unlabeled* arg. If you do want to declare an unlabeled arg, it must be the first arg and prefixed with @, like this:
 
 ```kcl
@@ -45,6 +43,14 @@ fn add(@x, delta) {
 two = increment(1)
 three = add(1, delta = 2)
 ```
+
+## Functions in the feature tree
+
+The feature tree shows each top-level **Function definition** in the current
+file once. Double-click it to open the definition in the code editor. If
+`boxes` and `boxes2` both call `stackBoxes` to make geometry, each has its
+own **Function call** row showing `stackBoxes()`. Changing the definition
+affects both calls.
 
 ## Point-and-click editability
 

@@ -40,7 +40,7 @@ export function AppHeaderView({
         data-testid="app-header-end"
         className={
           workspace
-            ? 'ml-auto flex min-w-0 items-center gap-1 [-webkit-app-region:no-drag]'
+            ? 'ml-auto flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]'
             : 'flex items-center gap-2 py-1.5 ml-auto'
         }
       >

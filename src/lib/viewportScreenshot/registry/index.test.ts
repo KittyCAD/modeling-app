@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { signal } from '@preact/signals-core'
 import {
   editorsService,
@@ -34,11 +35,12 @@ it('contributes the capture screenshot command', async () => {
 
   expect(command).toMatchObject({
     displayName: 'Capture screenshot',
-    description: 'Save the current modeling viewport as a PNG image.',
+    description:
+      'Save a snapshot of the current modeling viewport as a PNG image.',
     icon: 'camera',
     needsReview: false,
     scopes: FILE_COMMAND_SCOPES,
-    onSubmit: expect.any(Function),
+    operation: expect.objectContaining({ prepare: expect.any(Function) }),
   })
   expect(command?.hideFromSearch).not.toBe(true)
 })
@@ -58,7 +60,8 @@ it('uses the current viewport even when the palette retained the command', async
     await registry.replace(viewport, [
       provide(viewportScreenshotService, { capture: () => frame }),
     ])
-    await command?.onSubmit()
+    if (!command) throw new Error('Missing screenshot command')
+    await runCommand(command)
     expect(vi.mocked(saveViewportScreenshot).mock.lastCall?.[1].capture()).toBe(
       frame
     )
@@ -100,7 +103,8 @@ it('captures the active Modeling scene when a retained command runs', async ({
     .get(commandsFacet)
     .find((item) => item.id === 'zds.engineScene.captureScreenshot')
   const snapshot = async () => {
-    await command?.onSubmit()
+    if (!command) throw new Error('Missing screenshot command')
+    await runCommand(command)
     return vi.mocked(saveViewportScreenshot).mock.lastCall?.[1].capture()
   }
   expect(await snapshot()).toBe('current frame')

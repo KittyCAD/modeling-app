@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import { modelingPaneTarget } from '@src/lib/kcl/registry/modelingPaneTarget'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -61,10 +62,13 @@ export default factory({
           name: commandId,
           groupId: 'engineScene',
           displayName: 'Capture screenshot',
-          description: 'Save the current modeling viewport as a PNG image.',
+          description:
+            'Save a snapshot of the current modeling viewport as a PNG image.',
           icon: 'camera',
           needsReview: false,
-          onSubmit: () => saveViewportScreenshot(files.required(), { capture }),
+          operation: deferOperation(() =>
+            saveViewportScreenshot(files.required(), { capture })
+          ),
         }),
         contribute(statusBarLocalItemsFacet, () =>
           session.current.value?.executingEditor.value

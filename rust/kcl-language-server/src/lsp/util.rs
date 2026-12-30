@@ -25,10 +25,23 @@ pub fn get_text_after(offset: usize, rope: &Rope) -> Option<String> {
 
 pub fn get_line_before(pos: Position, rope: &Rope) -> Option<String> {
     let char_offset = pos.character as usize;
-    let offset = position_to_offset(pos, rope).unwrap();
+    let offset = position_to_offset(pos, rope)?;
     if char_offset == 0 {
         return Some("".to_string());
     }
     let line_start = offset - char_offset;
-    Some(rope.slice(line_start..offset).to_string())
+    Some(rope.get_slice(line_start..offset)?.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn line_before_handles_out_of_bounds_positions() {
+        let rope = Rope::from_str("a\nbc");
+        assert_eq!(get_line_before(Position::new(1, 1), &rope).as_deref(), Some("b"));
+        assert_eq!(get_line_before(Position::new(1, 3), &rope), None);
+        assert_eq!(get_line_before(Position::new(4, 0), &rope), None);
+    }
 }

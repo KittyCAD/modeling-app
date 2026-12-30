@@ -22,7 +22,7 @@ export async function prepareHome({
   await page.waitForFunction(() =>
     window.app.settings.actor.getSnapshot().matches('idle')
   )
-  await expect(page).toHaveURL(/#\/home$/)
+  await expect(page).toHaveURL(/#\/$/)
   await expect(homeWorkspace(page)).toBeVisible()
   expect(
     await page.evaluate(() => ({
