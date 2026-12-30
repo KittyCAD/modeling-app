@@ -35,10 +35,8 @@ import { reportRejection, trap } from '@src/lib/trap'
 import { platform } from '@src/lib/utils'
 import { HOME_COMMAND_SCOPE } from '@src/registry/contracts/commands'
 import { type FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import {
-  type HomeProjectActionsService,
-  homeProjectActionsService,
-} from '@src/lib/homeProjects/registry/contract'
+import { projectLibrariesService } from '@src/lib/projectLibraries/registry/contract'
+import { type LibraryProjectOperations } from '@src/lib/projectLibraries/registry/projectOperations'
 import {
   type ProjectCatalogEntry,
   projectCatalogEntriesFacet,
@@ -130,7 +128,7 @@ export default function Libraries() {
     catalogEntries,
     apiToken
   )
-  const homeProjectActions = registry.required(homeProjectActionsService)
+  const homeProjectActions = registry.required(projectLibrariesService)
   const visibleProjectLibraries = filterVisibleLibraries(
     projectLibraries,
     projectLibraryTypes
@@ -404,7 +402,7 @@ interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
   query: string
   sort: string
   projectStatuses: Map<string, ProjectStatus>
-  projectActions: HomeProjectActionsService
+  projectActions: LibraryProjectOperations
   fileOperations: FileOperationsRegistryService
   onDuplicateToLibrary: (project: ProjectCatalogEntry) => void
   projectLibraryDrag?: ProjectLibraryDragController
@@ -558,7 +556,7 @@ interface ProjectGridProps extends HTMLProps<HTMLDivElement> {
   query: string
   sort: string
   projectStatuses: Map<string, ProjectStatus>
-  projectActions: HomeProjectActionsService
+  projectActions: LibraryProjectOperations
   fileOperations: FileOperationsRegistryService
   onDuplicateToLibrary: (project: ProjectCatalogEntry) => void
   projectLibraryEmptyTestId?: string

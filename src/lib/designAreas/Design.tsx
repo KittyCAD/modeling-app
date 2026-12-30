@@ -1,6 +1,8 @@
 import { DiscoverProjects } from '@src/lib/homeProjects/DiscoverProjects'
-import { activeProjectEntry } from '@src/lib/homeProjects/projectRowState'
-import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
+import {
+  activeProjectEntry,
+  getHomeProjectOpenState,
+} from '@src/lib/homeProjects/projectRowState'
 import {
   projectDetails,
   editedLabel,
@@ -49,7 +51,7 @@ import {
   loadingProjectLibraryIdsFacet,
   settledProjectLibraryIdsFacet,
 } from '@src/lib/projectLibraries/registry/catalog'
-import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import { projectLibrariesService } from '@src/lib/projectLibraries/registry/contract'
 import turbofan from '@src/lib/homeProjects/turbofan.png'
 import styles from './DesignAreas.module.css'
 
@@ -226,8 +228,8 @@ function ProjectRow({
 }) {
   useSignals()
   const { registry, fileOperations, commands } = useApp()
-  const actions = registry.required(homeProjectActionsService)
-  const watch = actions.watchRemoteThumbnail
+  const actions = registry.required(projectLibrariesService)
+  const watch = project.watchThumbnail
   const row = useRef<HTMLLIElement>(null)
   const labelId = useId()
   const anchorName =
@@ -286,7 +288,6 @@ function ProjectRow({
         ? 'Sync conflict'
         : sync,
     state.hasDuplicateProjectId && 'Shared history',
-    state.hasDuplicateRealizations && 'Duplicate copies',
   ]
     .filter(Boolean)
     .join(' · ')

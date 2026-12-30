@@ -1406,13 +1406,6 @@ export function createCloudProjectRuntime(
         await hydrate(id, archive)
       })
     },
-    duplicateProject: async (id: string, title: string) => {
-      await openProject(id)
-      await opened.get(id)?.queue.catch(() => undefined)
-      return createProject(title, await collect(pathFor(id)), {
-        libraryId: opened.get(id)?.remote.library_id,
-      })
-    },
     batch: <T>(
       path: string,
       run: (backing: IZooDesignStudioFS) => Promise<T>,

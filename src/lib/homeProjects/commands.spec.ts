@@ -10,7 +10,7 @@ import type { Project } from '@src/lib/project'
 import type { ProjectLibrary } from '@src/lib/projectLibraries'
 import type { BaseUnit } from '@src/lib/settings/settingsTypes'
 import type { commandBarMachine } from '@src/machines/commandBarMachine'
-import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import type { LibraryProjectOperations } from '@src/lib/projectLibraries/registry/projectOperations'
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
@@ -44,6 +44,7 @@ function createCommandDependencies(folders: Project[] = []) {
   return {
     getDefaultProjectUnits: (): BaseUnit => 'mm',
     projectLibraries: {
+      ...createLibraryOperations(),
       localProjects: folders,
       whenLocalProjectsReady: vi.fn(async () => {}),
       projectDirectoryPath: '/projects',
@@ -109,29 +110,24 @@ function createHomeProject({
   }
 }
 
-function createHomeProjectActions(
-  overrides: Partial<HomeProjectActionsService> = {}
-): HomeProjectActionsService {
+function createLibraryOperations(
+  overrides: Partial<LibraryProjectOperations> = {}
+): LibraryProjectOperations {
   return {
     pendingActions: signal(new Map()),
-    watchRemoteThumbnail: vi.fn(() => vi.fn()),
     canOpen: vi.fn(() => true),
-    canDuplicate: vi.fn(() => true),
     canRename: vi.fn(() => true),
     canDelete: vi.fn(() => true),
     canDuplicateToLibrary: vi.fn(() => false),
-    canReviewDuplicateRealizations: vi.fn(() => false),
     canSeparateProjectCopies: vi.fn(() => false),
     open: vi.fn(async (project) => ({
       address: { type: 'local' as const, path: project.localProjectPath },
       defaultFile: project.defaultFile ?? '',
     })),
-    duplicate: vi.fn(async () => undefined),
     rename: vi.fn(async () => undefined),
     delete: vi.fn(async () => undefined),
     getDuplicateToLibraryTargets: vi.fn(() => []),
     duplicateToLibrary: vi.fn(async () => undefined),
-    deleteDuplicateRealizations: vi.fn(async () => undefined),
     separateProjectCopies: vi.fn(async () => undefined),
     ...overrides,
   }
@@ -610,7 +606,6 @@ describe('project command config', () => {
         }),
       ]),
       getCurrentProjectDirectoryName: () => 'bracket',
-      getHomeProjectActions: () => createHomeProjectActions(),
       getProjectCatalogEntries: () => [homeProject],
     })
     const openCommand = commands.find(
@@ -689,10 +684,10 @@ describe('project command config', () => {
         getCurrentProjectDirectoryName: () => 'bracket',
         getCurrentProjectPath: () => clientProject.localProjectPath,
         getProjectLibraries: () => libraries,
-        getHomeProjectActions: () =>
-          createHomeProjectActions({
-            canDuplicateToLibrary: () => true,
-          }),
+        projectLibraries: {
+          ...createCommandDependencies().projectLibraries,
+          canDuplicateToLibrary: () => true,
+        },
         getProjectCatalogEntries: () => [
           localProject,
           clientProject,
@@ -741,13 +736,13 @@ describe('project command config', () => {
       }),
       defaultFile: undefined,
     }
-    const actions = createHomeProjectActions()
+    const actions = createLibraryOperations()
     const navigate = vi.fn()
     const deps = createCommandDependencies()
     let enabled = true
     const commands = createProjectCommands({
       ...deps,
-      getHomeProjectActions: () => actions,
+      projectLibraries: { ...deps.projectLibraries, ...actions },
       getProjectCatalogEntries: () => [project],
       workspaceNavigation: () => (enabled ? navigate : undefined),
     })
@@ -776,10 +771,13 @@ describe('project command config', () => {
       localProjectPath: '/client-projects/bracket',
       libraryIds: ['client-projects'],
     })
-    const homeProjectActions = createHomeProjectActions()
+    const homeProjectActions = createLibraryOperations()
     const commands = createProjectCommands({
       ...dependencies,
-      getHomeProjectActions: () => homeProjectActions,
+      projectLibraries: {
+        ...dependencies.projectLibraries,
+        ...homeProjectActions,
+      },
       getProjectCatalogEntries: () => [homeProject],
     })
     const openCommand = commands.find(
@@ -832,7 +830,6 @@ describe('project command config', () => {
     } satisfies ProjectCatalogEntry
     const commands = createProjectCommands({
       ...createCommandDependencies(),
-      getHomeProjectActions: () => createHomeProjectActions(),
       getProjectCatalogEntries: () => [homeProject],
     })
     const deleteCommand = commands.find(
@@ -870,7 +867,7 @@ describe('project command config', () => {
       localProjectPath: '/client-projects/bracket',
       libraryIds: [sourceLibrary.id],
     })
-    const homeProjectActions = createHomeProjectActions({
+    const homeProjectActions = createLibraryOperations({
       canDuplicateToLibrary: vi.fn(() => true),
       getDuplicateToLibraryTargets: vi.fn(() =>
         [targetLibrary, personalDesigns].map((library) => ({
@@ -890,7 +887,10 @@ describe('project command config', () => {
         targetLibrary,
         personalDesigns,
       ],
-      getHomeProjectActions: () => homeProjectActions,
+      projectLibraries: {
+        ...dependencies.projectLibraries,
+        ...homeProjectActions,
+      },
       getProjectCatalogEntries: () => [homeProject],
     })
     const duplicateCommand = commands.find(
@@ -985,7 +985,7 @@ describe('project command config', () => {
       localProjectPath: '/source/bracket',
       libraryIds: [sourceLibrary.id],
     })
-    const actions = createHomeProjectActions({
+    const actions = createLibraryOperations({
       canDuplicateToLibrary: () => true,
       getDuplicateToLibraryTargets: () => [
         { sourceLibrary, library: otherLibrary },
@@ -994,7 +994,10 @@ describe('project command config', () => {
     })
     const command = createProjectCommands({
       ...createCommandDependencies(),
-      getHomeProjectActions: () => actions,
+      projectLibraries: {
+        ...createCommandDependencies().projectLibraries,
+        ...actions,
+      },
       getProjectCatalogEntries: () => [project],
     }).find((command) => command.name === 'Duplicate project')!
     const libraryArg = command.args!.library
@@ -1028,7 +1031,7 @@ describe('project command config', () => {
       projectPath: '/__zoo_cloud__/model',
       readWriteAccess: false,
     }
-    const actions = createHomeProjectActions({
+    const actions = createLibraryOperations({
       canDuplicateToLibrary: () => true,
       getDuplicateToLibraryTargets: () => [
         { sourceLibrary, library: targetLibrary },
@@ -1043,7 +1046,7 @@ describe('project command config', () => {
       ...dependencies,
       getCurrentProjectPath: () => project.projectPath,
       getProjectLibraries: () => [sourceLibrary, targetLibrary],
-      getHomeProjectActions: () => actions,
+      projectLibraries: { ...dependencies.projectLibraries, ...actions },
       getProjectCatalogEntries: () => [project],
     })
     const duplicate = commands.find(
@@ -1071,7 +1074,6 @@ describe('project command config', () => {
     })
     const commands = createProjectCommands({
       ...createCommandDependencies(),
-      getHomeProjectActions: () => createHomeProjectActions(),
       getProjectCatalogEntries: () => [homeProject],
     })
     const renameCommand = commands.find(
@@ -1125,6 +1127,30 @@ describe('project command config', () => {
     ])
   })
 
+  it('never treats a vanished catalog ID as a directory during deletion', async () => {
+    const deps = createCommandDependencies()
+    const project: ProjectCatalogEntry = {
+      id: 'cloud:one',
+      source: 'remote',
+      remoteProjectId: 'one',
+      name: 'one',
+      status: 'cloud-only',
+      readWriteAccess: true,
+    }
+    const entries = signal([project])
+    const command = createProjectCommands({
+      ...deps,
+      getProjectCatalogEntries: () => entries.value,
+    }).find((command) => command.name === 'Delete project')!
+    expect(projectOptions(command, 'name')[0].value).toBe(project.id)
+    entries.value = []
+    expect(await runCommand(command, { name: project.id })).toEqual(
+      new Error('This project is no longer available to delete.')
+    )
+    expect(deps.projectLibraries.delete).not.toHaveBeenCalled()
+    expect(deps.projectOperations.deleteProject).not.toHaveBeenCalled()
+  })
+
   it('rejects renaming a cloud project removed after selection', async () => {
     const id = 'cloud:cloud-id'
     const entries = signal<ProjectCatalogEntry[]>([
@@ -1138,10 +1164,10 @@ describe('project command config', () => {
       },
     ])
     const dependencies = createCommandDependencies()
-    const actions = createHomeProjectActions()
+    const actions = createLibraryOperations()
     const rename = createProjectCommands({
       ...dependencies,
-      getHomeProjectActions: () => actions,
+      projectLibraries: { ...dependencies.projectLibraries, ...actions },
       getProjectCatalogEntries: () => entries.value,
     }).find((command) => command.name === 'Rename project')!
 

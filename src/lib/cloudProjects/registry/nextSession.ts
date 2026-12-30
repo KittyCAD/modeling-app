@@ -5,7 +5,7 @@ import {
 } from '@src/lib/cloudProjects/EditableCopyButton'
 import { findCatalogProjectByPath } from '@src/lib/projectLibraries/catalog'
 import { commandSystemService } from '@src/registry/contracts/commands'
-import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import { projectLibrariesService } from '@src/lib/projectLibraries/registry/contract'
 import { projectCatalogEntriesFacet } from '@src/lib/projectLibraries/registry/catalog'
 import { factory, contribute } from 'plankton'
 import { inputs, observe, observeService } from '@src/registry/inputs'
@@ -49,7 +49,7 @@ const extension = factory({
   dependencies: {
     observed: inputs({
       entries: observe(projectCatalogEntriesFacet),
-      actions: observeService(homeProjectActionsService),
+      actions: observeService(projectLibrariesService),
       commands: observeService(commandSystemService),
       projects: observeService(projectSessionService),
       cloud: observeService(cloudStorageService),

@@ -11,9 +11,9 @@ import {
   type CommandSystemService,
 } from '@src/registry/contracts/commands'
 import {
-  type HomeProjectActionsService,
-  homeProjectActionsService,
-} from '@src/lib/homeProjects/registry/contract'
+  type ProjectLibrariesService,
+  projectLibrariesService,
+} from '@src/lib/projectLibraries/registry/contract'
 import {
   type ProjectCatalogEntryContribution,
   projectCatalogEntriesFacet,
@@ -237,9 +237,9 @@ describe('ZookeeperConversationPaneWrapper', () => {
       provide(commandSystemService, {
         send,
       } as unknown as CommandSystemService),
-      provide(homeProjectActionsService, {
+      provide(projectLibrariesService, {
         canDuplicateToLibrary: () => true,
-      } as unknown as HomeProjectActionsService),
+      } as unknown as ProjectLibrariesService),
     ])
     const path = '/projects/readonly'
     const view = render(

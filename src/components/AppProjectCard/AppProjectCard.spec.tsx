@@ -8,11 +8,11 @@ import { App } from '@src/lib/app'
 import { AppContext } from '@src/lib/boot'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
-import { withHomeProjectActionStatus } from '@src/lib/homeProjectActions'
+import { withProjectProgress } from '@src/lib/projectLibraries/progress'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
 import { PATHS } from '@src/lib/navigation/paths'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
-import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import type { LibraryProjectOperations } from '@src/lib/projectLibraries/registry/projectOperations'
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import {
   ProjectCardList,
@@ -125,19 +125,15 @@ function createProjectActions({
   rename = vi.fn().mockResolvedValue(undefined),
   delete: deleteProject = vi.fn().mockResolvedValue(undefined),
 }: {
-  canOpen?: HomeProjectActionsService['canOpen']
-  rename?: HomeProjectActionsService['rename']
-  delete?: HomeProjectActionsService['delete']
-} = {}): HomeProjectActionsService {
-  const actions = withHomeProjectActionStatus({
-    watchRemoteThumbnail: vi.fn(() => vi.fn()),
-    canDuplicate: () => true,
+  canOpen?: LibraryProjectOperations['canOpen']
+  rename?: LibraryProjectOperations['rename']
+  delete?: LibraryProjectOperations['delete']
+} = {}): LibraryProjectOperations {
+  const actions = withProjectProgress({
     canOpen,
     canRename: () => true,
     canDelete: () => true,
     canDuplicateToLibrary: () => true,
-    canReviewDuplicateRealizations: (project) =>
-      Boolean(project.duplicateRealizations?.length),
     canSeparateProjectCopies: (project) =>
       Boolean(
         project.localProjectPath && project.duplicateProjectIdPaths?.length
@@ -148,21 +144,17 @@ function createProjectActions({
         : { type: 'cloud' as const, projectId: 'project-123' },
       defaultFile: '/projects/old-cloud-title/main.kcl',
     })),
-    duplicate: vi.fn().mockResolvedValue(undefined),
     rename,
     delete: deleteProject,
     getDuplicateToLibraryTargets: vi.fn(() => []),
     duplicateToLibrary: vi.fn().mockResolvedValue(undefined),
-    deleteDuplicateRealizations: vi.fn().mockResolvedValue(undefined),
     separateProjectCopies: vi.fn().mockResolvedValue(undefined),
   })
   for (const method of [
     'open',
-    'duplicate',
     'rename',
     'delete',
     'duplicateToLibrary',
-    'deleteDuplicateRealizations',
     'separateProjectCopies',
   ] as const)
     vi.spyOn(actions, method)
@@ -177,7 +169,7 @@ function renderProjectCard({
 }: {
   density?: 'default' | 'compact'
   project?: ProjectCatalogEntry
-  projectActions?: HomeProjectActionsService
+  projectActions?: LibraryProjectOperations
   projectStatus?: ProjectStatus
 } = {}) {
   const router = testNavigation(
@@ -263,7 +255,7 @@ describe('ProjectCard', () => {
       vi.useFakeTimers()
       const opening =
         Promise.withResolvers<
-          Awaited<ReturnType<HomeProjectActionsService['open']>>
+          Awaited<ReturnType<LibraryProjectOperations['open']>>
         >()
       const navigation = Promise.withResolvers<undefined>()
       const projectActions = createProjectActions()
@@ -398,7 +390,7 @@ describe('ProjectCard', () => {
       const projectActions = createProjectActions()
       const opening =
         Promise.withResolvers<
-          Awaited<ReturnType<HomeProjectActionsService['open']>>
+          Awaited<ReturnType<LibraryProjectOperations['open']>>
         >()
       vi.mocked(projectActions.open)
         .mockReturnValueOnce(opening.promise)
@@ -431,13 +423,12 @@ describe('ProjectCard', () => {
     (view) => {
       const stopWatching = vi.fn()
       const projectActions = createProjectActions()
-      vi.mocked(projectActions.watchRemoteThumbnail).mockReturnValue(
-        stopWatching
-      )
+      const watchThumbnail = vi.fn(() => stopWatching)
       const projects: ProjectCatalogEntry[] = ['first', 'second'].map((id) => ({
         ...cloudProject,
         id,
         remoteProjectId: id,
+        watchThumbnail,
         source: 'remote',
         thumbnail: { type: 'remote', url: `https://example.test/${id}.png` },
       }))
@@ -468,15 +459,13 @@ describe('ProjectCard', () => {
       )
       const [firstCard, secondCard] = screen.getAllByRole('listitem')
 
-      expect(projectActions.watchRemoteThumbnail).not.toHaveBeenCalled()
+      expect(watchThumbnail).not.toHaveBeenCalled()
       expect(screen.queryAllByRole('presentation')).toHaveLength(0)
       setCardInView(firstCard, false)
-      expect(projectActions.watchRemoteThumbnail).not.toHaveBeenCalled()
+      expect(watchThumbnail).not.toHaveBeenCalled()
 
       setCardInView(firstCard, true)
-      expect(
-        projectActions.watchRemoteThumbnail
-      ).toHaveBeenCalledExactlyOnceWith('first')
+      expect(watchThumbnail).toHaveBeenCalledExactlyOnceWith('first')
       expect(within(firstCard).getByRole('presentation')).toHaveAttribute(
         'src',
         'https://example.test/first.png'
@@ -491,9 +480,7 @@ describe('ProjectCard', () => {
         within(firstCard).queryByRole('presentation')
       ).not.toBeInTheDocument()
       setCardInView(secondCard, true)
-      expect(projectActions.watchRemoteThumbnail).toHaveBeenLastCalledWith(
-        'second'
-      )
+      expect(watchThumbnail).toHaveBeenLastCalledWith('second')
       expect(within(secondCard).getByRole('presentation')).toHaveAttribute(
         'src',
         'https://example.test/second.png'
@@ -509,7 +496,8 @@ describe('ProjectCard', () => {
 
   test('loads local thumbnails without requesting their remote copy', async () => {
     fileOperations.readFile.mockResolvedValue(new Uint8Array([1, 2, 3]))
-    const { projectActions } = renderProjectCard()
+    const watchThumbnail = vi.fn(() => vi.fn())
+    renderProjectCard({ project: { ...cloudProject, watchThumbnail } })
     await waitFor(() =>
       expect(fileOperations.readFile).toHaveBeenCalledTimes(1)
     )
@@ -517,15 +505,17 @@ describe('ProjectCard', () => {
     const card = screen.getByRole('listitem')
     setCardInView(card, true)
     setCardInView(card, false)
-    expect(projectActions.watchRemoteThumbnail).not.toHaveBeenCalled()
+    expect(watchThumbnail).not.toHaveBeenCalled()
     expect(fileOperations.readFile).toHaveBeenCalledTimes(1)
     expect(createObjectURLMock).toHaveBeenCalledTimes(1)
   })
 
   test('requests a cold remote thumbnail and displays it when it arrives', () => {
     const projectActions = createProjectActions()
+    const watchThumbnail = vi.fn(() => vi.fn())
     const project = {
       ...cloudProject,
+      watchThumbnail,
       source: 'remote',
       thumbnail: undefined,
     } satisfies ProjectCatalogEntry
@@ -540,11 +530,9 @@ describe('ProjectCard', () => {
     )
     const { rerender } = render(renderCard(project))
     const card = screen.getByRole('listitem')
-    expect(projectActions.watchRemoteThumbnail).not.toHaveBeenCalled()
+    expect(watchThumbnail).not.toHaveBeenCalled()
     setCardInView(card, true)
-    expect(projectActions.watchRemoteThumbnail).toHaveBeenCalledExactlyOnceWith(
-      'project-123'
-    )
+    expect(watchThumbnail).toHaveBeenCalledExactlyOnceWith('project-123')
     expect(screen.queryByRole('presentation')).not.toBeInTheDocument()
 
     rerender(
@@ -557,7 +545,7 @@ describe('ProjectCard', () => {
       'src',
       'https://example.test/loaded.png'
     )
-    expect(projectActions.watchRemoteThumbnail).toHaveBeenCalledTimes(1)
+    expect(watchThumbnail).toHaveBeenCalledTimes(1)
 
     setCardInView(card, false)
     rerender(
@@ -741,71 +729,6 @@ describe('ProjectCard', () => {
     }
   )
 
-  test('shows duplicate copies badge and review action', async () => {
-    const deleteDuplicateRealizations = vi.fn().mockResolvedValue(undefined)
-    const projectActions = createProjectActions()
-    projectActions.deleteDuplicateRealizations = deleteDuplicateRealizations
-    renderProjectCard({
-      projectActions,
-      project: {
-        ...cloudProject,
-        duplicateRealizations: [
-          {
-            remoteProjectId: 'project-123',
-            canonicalProjectPath: '/projects/old-cloud-title',
-            localProjectPath: '/cloud/old-cloud-title-copy',
-            localProjectName: 'old-cloud-title-copy',
-            title: 'Old cloud title copy',
-            libraryIds: ['cloud-personal'],
-            libraryTitles: ['Personal Cloud'],
-            duplicateRisk: 'exact',
-            autoCleanupEligible: true,
-          },
-          {
-            remoteProjectId: 'project-123',
-            canonicalProjectPath: '/projects/old-cloud-title',
-            localProjectPath: '/files/old-cloud-title-copy',
-            localProjectName: 'old-cloud-title-copy',
-            title: 'Old cloud title directory copy',
-            libraryIds: ['directory-projects'],
-            libraryTitles: ['Projects'],
-            duplicateRisk: 'unknown',
-            autoCleanupEligible: false,
-          },
-        ],
-      },
-    })
-
-    expect(
-      screen.getByTestId('project-duplicate-copies-badge')
-    ).toHaveTextContent('Duplicate copies')
-
-    fireEvent.contextMenu(screen.getByTestId('project-link'))
-    expect(
-      within(
-        screen.getByTestId('project-card-context-review-duplicate-copies')
-      ).getByLabelText('glasses')
-    ).toBeInTheDocument()
-    fireEvent.click(
-      screen.getByTestId('project-card-context-review-duplicate-copies')
-    )
-    expect(screen.getByText('/cloud/old-cloud-title-copy')).toBeInTheDocument()
-    expect(screen.getByText('/files/old-cloud-title-copy')).toBeInTheDocument()
-
-    const checkboxes = screen.getAllByRole('checkbox')
-    expect(checkboxes).toHaveLength(2)
-    fireEvent.click(checkboxes[0])
-
-    fireEvent.click(screen.getByTestId('delete-confirmation'))
-
-    await waitFor(() =>
-      expect(deleteDuplicateRealizations).toHaveBeenCalledWith(
-        expect.objectContaining({ id: cloudProject.id }),
-        ['/files/old-cloud-title-copy']
-      )
-    )
-  })
-
   test('offers to separate local project folders with the same project id', async () => {
     const projectActions = createProjectActions()
     renderProjectCard({
@@ -927,9 +850,6 @@ describe('ProjectCard', () => {
     expect(
       screen.getByRole('group', { name: 'Move project' })
     ).toHaveAccessibleDescription('Only available for Cloud projects.')
-    expect(
-      screen.queryByTestId('project-card-context-review-duplicate-copies')
-    ).not.toBeInTheDocument()
   })
 
   test('opens the destination pickers from Duplicate and Move', () => {
@@ -954,7 +874,6 @@ describe('ProjectCard', () => {
     fireEvent.click(screen.getByTestId('project-card-context-duplicate'))
 
     expect(onDuplicateToLibrary).toHaveBeenCalledWith(project)
-    expect(projectActions.duplicate).not.toHaveBeenCalled()
 
     fireEvent.contextMenu(screen.getByTestId('project-link'))
     fireEvent.click(screen.getByRole('button', { name: /Move project/ }))
@@ -1075,13 +994,13 @@ describe('ProjectCard', () => {
     const gate = Promise.withResolvers<undefined>()
     const actions = createProjectActions()
     // Drive the same action service used by the command palette.
-    const service = withHomeProjectActionStatus({
+    const service = withProjectProgress({
       ...actions,
       duplicateToLibrary: () => gate.promise,
     })
     renderProjectCard({ projectActions: service })
     let pending:
-      | ReturnType<HomeProjectActionsService['duplicateToLibrary']>
+      | ReturnType<LibraryProjectOperations['duplicateToLibrary']>
       | undefined
     try {
       const duplicationStatus = { name: 'Duplicating project Old cloud title' }

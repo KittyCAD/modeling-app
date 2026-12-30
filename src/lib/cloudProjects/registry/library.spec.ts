@@ -1,9 +1,9 @@
 import { runCommand } from '@src/lib/commands/operation'
 import { shellAddress } from '@src/lib/navigation/selection'
 import {
-  homeProjectActionsService,
-  type HomeProjectActionsService,
-} from '@src/lib/homeProjects/registry/contract'
+  projectLibrariesService,
+  type ProjectLibrariesService,
+} from '@src/lib/projectLibraries/registry/contract'
 import {
   clearSessionExpiredNotice,
   sessionExpiredNotice,
@@ -567,9 +567,9 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
       }),
     } as unknown as ProjectSessionService),
     provide(commandSystemService, { send } as unknown as CommandSystemService),
-    provide(homeProjectActionsService, {
+    provide(projectLibrariesService, {
       canDuplicateToLibrary: () => true,
-    } as unknown as HomeProjectActionsService),
+    } as unknown as ProjectLibrariesService),
     provide(authService, {
       user,
       token,

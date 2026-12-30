@@ -24,7 +24,6 @@ import {
   type ProjectConversationRow,
 } from '@src/lib/zookeeper/components/ProjectConversationList'
 import type { ConversationAction } from '@src/lib/zookeeper/registry/contract'
-import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
 import {
   projectCatalogEntriesFacet,
   type ProjectCatalogEntry,
@@ -52,14 +51,12 @@ type DrawerProps = {
 export function ZookeeperProjectDrawer(props: DrawerProps) {
   useSignals()
   const app = useApp()
-  const projectActions = app.registry.required(homeProjectActionsService)
   return (
     <ProjectDrawerView
       {...props}
       activeId={props.activeId.value}
       projects={app.registry.observe(projectCatalogEntriesFacet).value}
       fileOperations={app.fileOperations}
-      watchRemoteThumbnail={projectActions.watchRemoteThumbnail}
       runAction={(project, id, action) =>
         props.home.runConversationAction(
           project,
@@ -83,12 +80,11 @@ function ProjectDrawerView({
   selectedKey,
   projects,
   fileOperations,
-  watchRemoteThumbnail,
   runAction,
 }: Omit<DrawerProps, 'activeId' | 'home'> &
   Pick<
     React.ComponentProps<typeof ProjectConversationList>,
-    'fileOperations' | 'watchRemoteThumbnail'
+    'fileOperations'
   > & {
     activeId?: string
     home: Pick<
@@ -283,7 +279,6 @@ function ProjectDrawerView({
             <ProjectConversationList
               rows={visibleRows}
               fileOperations={fileOperations}
-              watchRemoteThumbnail={watchRemoteThumbnail}
               previewKey={question?.key}
               composingKey={composing ? question?.key : undefined}
               compact={!expanded}

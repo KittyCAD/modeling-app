@@ -5,7 +5,7 @@ import {
 } from '@src/lib/homeProjects/deletion'
 import { trap } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
-import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import type { LibraryProjectOperations } from '@src/lib/projectLibraries/registry/projectOperations'
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 
 export function ProjectDeleteDialog({
@@ -17,7 +17,7 @@ export function ProjectDeleteDialog({
 }: {
   project: ProjectCatalogEntry
   projectName: string
-  actions: HomeProjectActionsService
+  actions: LibraryProjectOperations
   busy: boolean
   onDismiss: () => void
 }) {

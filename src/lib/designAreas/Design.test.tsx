@@ -20,7 +20,7 @@ import {
   projectCatalogEntriesFacet,
   settledProjectLibraryIdsFacet,
 } from '@src/lib/projectLibraries/registry/catalog'
-import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import { projectLibrariesService } from '@src/lib/projectLibraries/registry/contract'
 import { projectOperationsService } from '@src/registry/contracts/fileOperations'
 import {
   projectLibraryRealizationsService,
@@ -70,7 +70,6 @@ const actions = {
   rename: vi.fn(async (_project: ProjectCatalogEntry, _name: string) => {}),
   canDelete: vi.fn((_project: ProjectCatalogEntry) => true),
   delete: vi.fn(async (_project: ProjectCatalogEntry) => {}),
-  watchRemoteThumbnail: vi.fn(),
   pendingActions: signal(new Map<string, string>()),
 }
 const libraries = {
@@ -160,7 +159,7 @@ vi.mock('@src/lib/boot', () => ({
       required: (service: unknown) => {
         if (service === workspaceTabsService) return workspaceTabs() ?? tabStore
         if (service === projectOperationsService) return { pending }
-        if (service === homeProjectActionsService) return actions
+        if (service === projectLibrariesService) return actions
         if (service === settingsService) return settings
         if (service === cloudStorageService) return {}
         if (service === routerService)

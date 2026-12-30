@@ -71,10 +71,13 @@ import {
   projectOperationsService,
 } from '@src/registry/contracts/fileOperations'
 import {
-  type HomeProjectOpenResult,
-  type HomeProjectActionsService,
-  homeProjectActionsService,
-} from '@src/lib/homeProjects/registry/contract'
+  type ProjectLibrariesService,
+  projectLibrariesService,
+} from '@src/lib/projectLibraries/registry/contract'
+import {
+  type LibraryProjectOperations,
+  type ProjectLibraryOpenResult,
+} from '@src/lib/projectLibraries/registry/projectOperations'
 import {
   type ProjectCatalogEntry,
   type ProjectCatalogEntryContribution,
@@ -1057,9 +1060,9 @@ it('reveals the current chat locally and waits for the destination controller wh
         listFiles: () => [],
       } as unknown as ShellSession),
       provide(routerService, router),
-      provide(homeProjectActionsService, {
+      provide(projectLibrariesService, {
         open,
-      } as unknown as HomeProjectActionsService),
+      } as unknown as ProjectLibrariesService),
     ])
     const prompts = registry.required(zookeeperQuickPromptService)
     const bracket = controllerFor('/bracket')
@@ -1229,12 +1232,12 @@ it('switches projects from the sidebar and reveals a missing chat Area once', as
         listFiles: () => [],
       } as unknown as ShellSession),
       provide(routerService, router),
-      provide(homeProjectActionsService, {
+      provide(projectLibrariesService, {
         open: async () => ({
           address: { type: 'local', path: '/bracket' },
           localProjectPath: '/bracket',
         }),
-      } as unknown as HomeProjectActionsService),
+      } as unknown as ProjectLibrariesService),
     ])
     const Drawer = registry
       .get(layoutPaneToolbarsFacet)
@@ -1294,10 +1297,10 @@ it('keeps the latest drawer preview until that project is rendered', async () =>
     localProjectPath: '/housing',
     defaultFile: '/housing/main.kcl',
   }
-  const openHousing = Promise.withResolvers<HomeProjectOpenResult>()
+  const openHousing = Promise.withResolvers<ProjectLibraryOpenResult>()
   const finishBracketNavigation = Promise.withResolvers<undefined>()
   const loadHousingModel = Promise.withResolvers<undefined>()
-  const open = vi.fn<HomeProjectActionsService['open']>((project) =>
+  const open = vi.fn<LibraryProjectOperations['open']>((project) =>
     project === first ? Promise.resolve(bracket) : openHousing.promise
   )
   const router = createNavigationService()
@@ -1335,9 +1338,9 @@ it('keeps the latest drawer preview until that project is rendered', async () =>
       provide(projectSession, services.projectSession.value),
       provide(fileOperationsService, services.fileOperations.value),
       provide(routerService, router),
-      provide(homeProjectActionsService, {
+      provide(projectLibrariesService, {
         open,
-      } as unknown as HomeProjectActionsService),
+      } as unknown as ProjectLibrariesService),
     ])
     const Drawer = registry
       .get(layoutPaneToolbarsFacet)

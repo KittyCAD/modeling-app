@@ -5,7 +5,7 @@ import {
 } from '@src/lib/projectLibraries/catalog'
 import { projectRoute } from '@src/lib/navigation/paths'
 import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
-import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import type { LibraryProjectOperations } from '@src/lib/projectLibraries/registry/projectOperations'
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import type { Navigate } from '@src/lib/navigation/entry'
 
@@ -19,7 +19,7 @@ export async function cloneOpenedProjectToCloudLibrary({
 }: {
   actions:
     | Pick<
-        HomeProjectActionsService,
+        LibraryProjectOperations,
         'getDuplicateToLibraryTargets' | 'duplicateToLibrary'
       >
     | undefined
@@ -76,7 +76,7 @@ export async function updateProjectTitleForPublication({
   projectPath,
   title,
 }: {
-  actions: Pick<HomeProjectActionsService, 'canRename' | 'rename'> | undefined
+  actions: Pick<LibraryProjectOperations, 'canRename' | 'rename'> | undefined
   entries: readonly ProjectCatalogEntry[]
   projectPath: string
   title: string

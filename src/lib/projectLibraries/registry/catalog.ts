@@ -2,16 +2,6 @@ import { inputs, observe } from '@src/registry/inputs'
 import { contract, Facet } from 'plankton'
 import { uniqueStrings } from '@src/lib/stringUtils'
 import { isArray } from '@src/lib/utils'
-type CloudProjectDuplicateRisk =
-  | 'exact'
-  | 'divergent'
-  | 'pending'
-  | 'conflicted'
-  | 'unreadable'
-  | 'tombstoned'
-  | 'sync-excluded'
-  | 'no-sync-base'
-  | 'unknown'
 export type ProjectCatalogSource = 'local' | 'remote'
 export type ProjectCatalogStatus =
   | 'local'
@@ -33,18 +23,6 @@ export type ProjectCatalogSyncFailure = {
   at?: string
   kind?: string
 }
-export interface ProjectCatalogDuplicateRealization {
-  remoteProjectId: string
-  canonicalProjectPath?: string
-  localProjectPath: string
-  localProjectName?: string
-  title?: string
-  libraryIds: readonly string[]
-  libraryTitles: readonly string[]
-  duplicateRisk: CloudProjectDuplicateRisk
-  autoCleanupEligible: boolean
-}
-
 /**
  * One browsable project supplied by a library provider. The entry can be
  * used before a session opens. Providers retain control of cloud identity,
@@ -66,7 +44,7 @@ export interface ProjectCatalogEntry {
   /** Settings file in the mounted project, when it differs from project.toml. */
   projectSettingsPath?: string
   /** Watch a provider's thumbnail while the card is visible. */
-  watchThumbnail?: () => () => void
+  watchThumbnail?: (id: string) => () => void
   changeLibrary?: () => void
   localProjectPath?: string
   localProjectName?: string
@@ -86,7 +64,6 @@ export interface ProjectCatalogEntry {
   conflict?: unknown
   syncFailure?: ProjectCatalogSyncFailure
   cloudRelationshipId?: string
-  duplicateRealizations?: readonly ProjectCatalogDuplicateRealization[]
   /** Other local folders discovered with this project's project.toml ID. */
   duplicateProjectIdPaths?: readonly string[]
 }

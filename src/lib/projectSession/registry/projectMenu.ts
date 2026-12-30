@@ -1,7 +1,7 @@
 import { observations as catalog } from '@src/lib/projectLibraries/registry/catalog'
 import { cloudProjectId } from '@src/lib/projectSession/next/types'
 import { findCatalogProjectByPath } from '@src/lib/projectLibraries/catalog'
-import { observations as homeProjects } from '@src/lib/homeProjects/registry/contract'
+import { observations as libraries } from '@src/lib/projectLibraries/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import { createElement } from 'react'
@@ -41,7 +41,7 @@ import {
 /** Project actions use session-bound adapters, rather than the legacy current-project controller. */
 export const projectMenuActions = factory({
   dependencies: {
-    homeProjects,
+    libraries,
     catalog,
     files,
     cloud,
@@ -51,7 +51,7 @@ export const projectMenuActions = factory({
     scopes: observe(keymapScopesFacet),
   },
   create: ({
-    homeProjects,
+    libraries,
     catalog,
     files,
     cloud,
@@ -78,7 +78,7 @@ export const projectMenuActions = factory({
         session.project.value.contents.path
       )
       return project &&
-        homeProjects.homeProjectActionsService.current.value?.canRename(project)
+        libraries.projectLibrariesService.current.value?.canRename(project)
         ? project
         : undefined
     }

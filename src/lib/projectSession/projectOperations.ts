@@ -22,6 +22,7 @@ export interface CreateProjectOptions {
   readonly directory: string
   readonly name: string
   readonly title?: string
+  readonly initialKclFile?: { fileName: string; code: string }
   readonly initialProject?: ProjectLibraryInitialProject
 }
 
@@ -92,6 +93,7 @@ export function createProjectOperations(deps: ProjectOperationsDependencies) {
           requestedProjectName: options.name,
           requestedProjectTitle: options.title ?? options.name,
           wasmInstancePromise: deps.wasm(),
+          initialKclFile: options.initialKclFile,
           initialProject: options.initialProject,
         })
         await known?.remember([project.path]).catch(reportRejection)

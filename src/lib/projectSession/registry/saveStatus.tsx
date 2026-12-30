@@ -7,7 +7,7 @@ import { FileSaveStatus } from '@src/lib/projectSession/FileSaveStatus'
 import { findCatalogProjectByPath } from '@src/lib/projectLibraries/catalog'
 import { appHeaderStartItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { commandSystemService } from '@src/registry/contracts/commands'
-import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import { projectLibrariesService } from '@src/lib/projectLibraries/registry/contract'
 import { projectCatalogEntriesFacet } from '@src/lib/projectLibraries/registry/catalog'
 import { projectSession } from '@src/registry/contracts/projectSession'
 import { observe, observeService } from '@src/registry/inputs'
@@ -18,7 +18,7 @@ export default factory({
   dependencies: {
     session: observeService(projectSession),
     entries: observe(projectCatalogEntriesFacet),
-    actions: observeService(homeProjectActionsService),
+    actions: observeService(projectLibrariesService),
     commands: observeService(commandSystemService),
   },
   create: ({ session, entries, actions, commands }) => {

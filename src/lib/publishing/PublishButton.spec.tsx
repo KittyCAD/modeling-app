@@ -67,9 +67,9 @@ import {
   type PublishButtonProps,
 } from '@src/lib/publishing/PublishButton'
 import type {
-  HomeProjectActionsService,
-  HomeProjectDuplicateToLibraryTarget,
-} from '@src/lib/homeProjects/registry/contract'
+  LibraryProjectOperations,
+  ProjectCopyTarget,
+} from '@src/lib/projectLibraries/registry/projectOperations'
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 
 const defaultProject = {
@@ -91,7 +91,7 @@ const cloudLibraryTarget = {
     id: 'personal-cloud',
     type: CLOUD_PROJECT_LIBRARY_TYPE,
   },
-} as HomeProjectDuplicateToLibraryTarget
+} as ProjectCopyTarget
 const publishSubmission = {
   title: 'Example',
   description: 'Example project',
@@ -308,7 +308,7 @@ describe('PublishButton', () => {
   })
   test('publishes the cloud clone contents while preserving later source edits', async () => {
     const duplicateToLibrary =
-      vi.fn<HomeProjectActionsService['duplicateToLibrary']>()
+      vi.fn<LibraryProjectOperations['duplicateToLibrary']>()
     const writeToFile = vi
       .fn<PublishButtonProps['editor']['writeToFile']>()
       .mockResolvedValue(undefined)
