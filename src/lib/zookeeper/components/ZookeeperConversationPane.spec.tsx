@@ -36,7 +36,6 @@ import type {
   ZookeeperConversationProps,
 } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperConversationPane } from '@src/lib/zookeeper/components/ZookeeperConversationPane'
-import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
 import { localModelingReadinessSignal } from '@src/lib/localModeling/readiness'
 import {
   KCL_MIGRATION_PROMPT,
@@ -300,9 +299,7 @@ describe('ZookeeperConversationPane', () => {
     )
     expect(suggestLocalModelingCommand).toHaveBeenCalledWith(
       'Round this edge by 2 mm',
-      expect.any(AbortSignal),
-      undefined,
-      []
+      expect.any(AbortSignal)
     )
     expect(fake.sendOrQueue).not.toHaveBeenCalled()
     expect(toastError).not.toHaveBeenCalled()
@@ -354,54 +351,6 @@ describe('ZookeeperConversationPane', () => {
       activateCurrentModelingCommands.mock.invocationCallOrder[0]
     ).toBeLessThan(applyLocalModelingSuggestion.mock.invocationCallOrder[0])
     expect(fake.sendOrQueue).not.toHaveBeenCalled()
-    expect(await accepted).toBe(true)
-  })
-
-  test('gives Mini the active document’s numeric parameter names', async () => {
-    localModelingReadinessSignal.value = { status: 'ready' }
-    suggestLocalModelingCommand.mockResolvedValue({
-      status: 'suggested',
-      suggestion: {
-        command: 'parameter.edit',
-        argument: 'value',
-        expression: '10mm',
-        scope: 'named',
-        targetName: 'blockHeight',
-      },
-    })
-    applyLocalModelingSuggestion.mockResolvedValue({ status: 'submitted' })
-    const fake = createFakeController()
-    const getCurrentModelingDocument = () =>
-      ({
-        getNumericParameterNames: () => [
-          'blockWidth',
-          'blockDepth',
-          'blockHeight',
-        ],
-      }) as unknown as ModelingDocument
-    render(
-      <TestNavigation>
-        <ZookeeperConversationPane
-          {...createPaneProps(fake.controller, {
-            getCurrentModelingDocument,
-          })}
-        />
-      </TestNavigation>
-    )
-
-    const accepted = latestConversationProps().onProcess(
-      'Change Height to 10 mm',
-      'auto',
-      []
-    )
-    await waitFor(() =>
-      expect(suggestLocalModelingCommand).toHaveBeenCalledWith(
-        'Change Height to 10 mm',
-        expect.any(AbortSignal),
-        undefined,
-        ['blockWidth', 'blockDepth', 'blockHeight']
-      )
-    )
     expect(await accepted).toBe(true)
   })
 
