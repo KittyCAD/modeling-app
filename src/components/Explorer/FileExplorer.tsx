@@ -452,30 +452,24 @@ export const FileExplorerRowElement = ({
       aria-selected={isSelected}
       aria-level={row.level + 1}
       aria-expanded={row.isFolder ? row.isOpen : undefined}
-      onKeyDownCapture={(event) => {
+      onKeyDownCapture={({ key, currentTarget: item, target }) => {
         if (
-          event.key !== 'Escape' ||
+          key !== 'Escape' ||
           !isContextMenuRow ||
           isIndexActive ||
           row.isFake ||
-          !(event.target instanceof Element) ||
-          !(isMyRowRenaming || event.target.closest('[data-file-row-menu]'))
-        ) {
+          !(target instanceof Element) ||
+          !(isMyRowRenaming || target.closest('[data-file-row-menu]'))
+        )
           return
-        }
-        // The menu opens in a portal. Restore the row once the menu or input unmounts.
-        const item = event.currentTarget
+        // Wait for the menu or rename field to unmount without stealing focus.
         requestAnimationFrame(() => {
-          if (
-            !item.isConnected ||
-            item.dataset.index !== String(row.domIndex)
-          ) {
-            return
-          }
           const active = document.activeElement
-          const tree = item.closest('[role=tree]')
-          if (active === document.body || active === tree) {
-            row.onContextMenuOpen(row.domIndex)
+          if (
+            item.isConnected &&
+            (active === document.body || active === item.closest('[role=tree]'))
+          ) {
+            row.onContextMenuOpen(Number(item.dataset.index))
           }
         })
       }}
