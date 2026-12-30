@@ -1,4 +1,3 @@
-import { modelingCommands } from '@src/lib/kcl/modeling/commands'
 import { expect, it, vi } from 'vitest'
 import type {
   SessionActions,
@@ -20,17 +19,7 @@ function setup() {
       centerOnSelection: vi.fn(),
     },
     hasGeometry: () => true,
-    commands: modelingCommands({
-      canExport: () => true,
-      isCommandOpen: () => false,
-      isCodemod: () => false,
-      applyCodemod: vi.fn(),
-      hideGeometry,
-      makeModel: vi.fn(),
-      deleteSelection: vi.fn(),
-      exportModel: vi.fn(),
-    }),
-    select: vi.fn<SessionActions['select']>((current, { data }) =>
+    select: vi.fn<SessionActions['select']>((current, data) =>
       data.selectionType === 'mirrorCodeMirrorSelections'
         ? data.selection
         : current
@@ -49,9 +38,9 @@ it('finishes opening the plane picker before processing a synchronous cancel', (
   const { session, actions } = setup()
   session.start()
   actions.controls.setPlanes.mockImplementation((visible: boolean) => {
-    if (visible) session.send({ type: 'Cancel' })
+    if (visible) session.cancel()
   })
-  session.send({ type: 'Enter sketch' })
+  session.enterSketch()
   expect(session.phase.peek()).toBe('idle')
   expect(actions.controls.filter.mock.calls).toEqual([[true], [false]])
   expect(actions.controls.setPlanes).toHaveBeenLastCalledWith(false)
@@ -63,7 +52,7 @@ it('waits for a running edit before releasing a view', async () => {
   const pending = Promise.withResolvers<undefined>()
   hideGeometry.mockReturnValueOnce(pending.promise)
   session.start()
-  session.send({ type: 'Hide', data: { objects: session.selection.peek() } })
+  void session.perform('editing', hideGeometry)
   const closed = vi.fn()
   const closing = session.settle().then(closed)
   await Promise.resolve()
@@ -82,23 +71,20 @@ it('cancels pending plane selection without disturbing the other view', async ()
   actions.beginSketch.mockReturnValueOnce(pending.promise)
   session.start()
   try {
-    session.send({
-      type: 'Set selection',
-      data: {
-        selectionType: 'mirrorCodeMirrorSelections',
-        selection: { graphSelections: [], otherSelections: ['x-axis'] },
-      },
+    session.select({
+      selectionType: 'mirrorCodeMirrorSelections',
+      selection: { graphSelections: [], otherSelections: ['x-axis'] },
     })
-    session.send({ type: 'Enter sketch' })
+    session.enterSketch()
     expect(session.pickingPlane.peek()).toBe(true)
     expect(other.pickingPlane.peek()).toBe(false)
-    session.send({ type: 'Select sketch solve plane', data: 'xy' })
+    session.choosePlane('xy')
     const [selected, , signal] = actions.beginSketch.mock.calls[0]
     expect(selected.otherSelections).toEqual(['x-axis'])
     expect(other.selection.peek().otherSelections).toEqual([])
-    session.send({ type: 'Cancel' })
+    session.cancel()
     expect(signal.aborted).toBe(true)
-    other.send({ type: 'Enter sketch' })
+    other.enterSketch()
     pending.reject(new Error('Late sketch entry'))
     await pending.promise.catch(() => undefined)
     await session.settle()
@@ -111,10 +97,11 @@ it('cancels pending plane selection without disturbing the other view', async ()
   }
 })
 
-it('discards queued commands when a view closes before starting', () => {
+it('discards queued commands when a view closes before starting', async () => {
   const { session, hideGeometry } = setup()
-  session.send({ type: 'Hide', data: { objects: session.selection.peek() } })
+  const pending = session.perform('editing', hideGeometry)
   session.stop()
+  await pending
   session.start()
   expect(hideGeometry).not.toHaveBeenCalled()
   expect(session.phase.peek()).toBe('stopped')

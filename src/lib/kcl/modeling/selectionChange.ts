@@ -1,8 +1,10 @@
 import type { EditorSelection, TransactionSpec } from '@codemirror/state'
 import type { ArtifactGraph } from '@src/lang/wasm'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
-import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/interactionSession'
-import type { Selections } from '@src/machines/modelingSharedTypes'
+import type {
+  Selections,
+  SetSelections,
+} from '@src/machines/modelingSharedTypes'
 import { selectionV2Equals } from '@src/lang/queryAst'
 import {
   planSelectionBatch,
@@ -33,14 +35,13 @@ export function changeSelection({
   selectionRanges,
   engineCommandManager,
   selectionEditor,
-  event,
+  setSelections,
 }: {
   engineCommandManager: ConnectionManager
   selectionEditor: SelectionEditor
   selectionRanges: Selections
-  event: Extract<ModelingMachineEvent, { type: 'Set selection' }>
+  setSelections: SetSelections
 }): Selections {
-  const setSelections = event.data
   if (setSelections.selectionType === 'mirrorCodeMirrorSelections') {
     return setSelections.selection
   }

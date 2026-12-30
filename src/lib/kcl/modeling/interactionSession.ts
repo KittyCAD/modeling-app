@@ -1,8 +1,4 @@
 import { serializeTransitions } from '@src/lib/kcl/serializeTransitions'
-import type {
-  ModelingCommand,
-  ModelingCommands,
-} from '@src/lib/kcl/modeling/commands'
 import {
   batch,
   computed,
@@ -19,74 +15,12 @@ import type {
   Selections,
   SetSelections,
 } from '@src/machines/modelingSharedTypes'
-import type {
-  EquipTool,
-  SketchSourceChangedEvent,
-  UpdateSketchOutcomeEvent,
-} from '@src/machines/sketchSolve/sketchSolveImpl'
-import * as Cause from 'effect/Cause'
-import * as Effect from 'effect/Effect'
-import * as Exit from 'effect/Exit'
 import toast from 'react-hot-toast'
 
-/**
- * What a caller can send to one Modeling view. A toolbar can ask to enter
- * a sketch, the viewport can supply the plane, and a tool can report a
- * change to the sketch source. ModelingCommand covers just the requests
- * that run an edit, Export or Make.
- *
- * “Machine” refers to the state transitions in this session. This is the
- * view’s input type and stays in use after the XState machine is removed.
- */
-export type ModelingMachineEvent =
-  | {
-      type: 'Enter sketch'
-      data?: {
-        forceNewSketch?: boolean
-        keepDefaultPlaneVisibility?: boolean
-      }
-    }
-  | {
-      type: 'Select sketch solve plane'
-      data: ArtifactId
-    }
-  | {
-      type: 'Edit sketch solve'
-      data: { artifactId: ArtifactId }
-    }
-  | {
-      type: 'Set selection'
-      data: SetSelections
-    }
-  | { type: 'Cancel'; cleanup?: () => void }
-  | { type: 'Exit sketch' }
-  | ModelingCommand
-  | { type: 'toggle non-visual constraints' }
-  | {
-      type: 'Center camera on selection'
-    }
-  | { type: 'Artifact graph populated' }
-  | { type: 'Artifact graph emptied' }
-  | {
-      type: 'Toggle default plane visibility'
-      planeId: string
-      planeKey: keyof PlaneVisibilityMap
-    }
-  | {
-      type: 'equip tool'
-      data: { tool: EquipTool }
-      keepSelection?: boolean
-      forceEquip?: boolean
-    }
-  | { type: 'pick hovered tool' }
-  | {
-      type: 'Dimension' | 'construction'
-      keepSelection?: boolean
-    }
-  | { type: 'unequip tool' }
-  | UpdateSketchOutcomeEvent
-  | SketchSourceChangedEvent
-  | { type: 'delete selected' }
+export interface SketchOptions {
+  forceNewSketch?: boolean
+  keepDefaultPlaneVisibility?: boolean
+}
 
 /**
  * The solver returns the plane and geometry needed to open the sketch.
@@ -160,24 +94,17 @@ export interface SessionActions {
     enterSketch(): void
     centerOnSelection(): void
   }
-  commands: ModelingCommands
   hasGeometry(): boolean
-  select(
-    current: Selections,
-    event: Extract<ModelingMachineEvent, { type: 'Set selection' }>
-  ): Selections
+  select(current: Selections, change: SetSelections): Selections
   sketchTarget(selection: Selections): 'existing' | 'legacy' | 'new'
   beginSketch(
     selection: Selections,
-    event: Extract<ModelingMachineEvent, { type: 'Select sketch solve plane' }>,
+    plane: ArtifactId,
     signal: AbortSignal
   ): Promise<SketchResult>
   editSketch(
     selection: Selections,
-    event: Extract<
-      ModelingMachineEvent,
-      { type: 'Edit sketch solve' | 'Enter sketch' }
-    >,
+    id: ArtifactId | undefined,
     signal: AbortSignal
   ): Promise<SketchResult>
   openSketch(
@@ -187,72 +114,8 @@ export interface SessionActions {
   exitSketch(source: SketchResult['newSketchSource']): Promise<void>
 }
 
-/**
- * The session also receives replies from work it started. Each reply
- * carries the operation or sketch that sent it. A late reply from a
- * canceled operation must never close a newer sketch or reset its tools.
- */
-export type ControllerEvent =
-  | ModelingMachineEvent
-  | { type: 'sketch closed'; owner: SketchHandle }
-  | {
-      type: 'operation settled'
-      owner: AbortController
-      result?: SketchResult
-      error?: unknown
-    }
-
-const sketchEvents = new Set([
-  'Exit sketch',
-  'equip tool',
-  'pick hovered tool',
-  'unequip tool',
-  'Dimension',
-  'construction',
-  'toggle non-visual constraints',
-  'delete selected',
-  'sketch source changed',
-  'update sketch outcome',
-])
-const sharedEvents = new Set([
-  'Cancel',
-  'Set selection',
-  'Center camera on selection',
-  'Toggle default plane visibility',
-])
-
-// Check the phase first. For example, Delete selection belongs to Modeling,
-// while delete selected goes to the active sketch and acts on sketch entities.
-function available(
-  value: ModelingPhase,
-  services: SessionActions,
-  selectionRanges: Selections,
-  type: string
-) {
-  if (value === 'stopped') return false
-  if (sharedEvents.has(type)) return true
-  if (value === 'pickingPlane') return type === 'Select sketch solve plane'
-  if (value === 'sketching') return sketchEvents.has(type)
-  if (!isModelingIdle(value)) return false
-  switch (type) {
-    case 'Artifact graph emptied':
-      return value === 'idle'
-    case 'Artifact graph populated':
-      return value === 'showingPlanes'
-    case 'Enter sketch':
-    case 'Edit sketch solve':
-      return true
-    default:
-      return services.commands.can(type, selectionRanges)
-  }
-}
-
-/**
- * Follow Enter sketch through dispatch to see how the session works.
- * With no existing sketch selected, the view shows its planes and waits
- * for a pick. Picking a plane starts beginSketch. When it finishes, the
- * session opens the sketch and forwards tool input until the sketch closes.
- */
+/** Each view can pick a plane, edit a sketch or run a command independently.
+ * The Editor still owns the source shared by all views of the file. */
 export function createInteractionSession(
   services: SessionActions,
   reportError: (error: unknown) => void = reportRejection
@@ -268,228 +131,197 @@ export function createInteractionSession(
     yz: true,
   })
   const sketch = signal<SketchHandle | undefined>(undefined)
-  let newSketchSource: SketchResult['newSketchSource']
+  const { controls } = services
+  const enqueue = serializeTransitions()
+  const waiting: Array<() => void> = []
+  let started = false
   let operation: AbortController | undefined
-  const can = ({ type }: { type: string }) =>
-    available(phase.peek(), services, selection.peek(), type)
-  function setPlanes(visible: boolean) {
-    services.controls.setPlanes(visible)
-    visibility.value = { xy: visible, xz: visible, yz: visible }
-  }
-  function restore() {
-    services.controls.restoreScene()
-    setPlanes(false)
-  }
-  function dispatch(event: ControllerEvent | { type: 'stop' }) {
-    const selectionRanges = selection.peek()
-    const { controls } = services
-    const child = sketch.peek()
-    function idle(show = false) {
-      sketch.value = undefined
-      phase.value = show ? 'showingPlanes' : 'idle'
-      controls.restoreScene()
-      setPlanes(show)
-      return
-    }
-    // Even two consecutive requests for the same command need distinct
-    // owners. Cancel can stop waiting before the underlying work finishes.
-    function run(
-      value: ModelingPhase,
-      work: (signal: AbortSignal) => Promise<SketchResult | undefined>
-    ) {
-      const owner = new AbortController()
-      phase.value = value
-      operation = owner
-      const task = Effect.tryPromise({
-        try: () => work(owner.signal),
-        catch: (reason) => reason,
-      })
-      Effect.runPromiseExit(task, { signal: owner.signal })
-        .then((exit) => {
-          if (owner.signal.aborted) return
-          if (Exit.isSuccess(exit))
-            send({ type: 'operation settled', owner, result: exit.value })
-          else
-            send({
-              type: 'operation settled',
-              owner,
-              error: Cause.squash(exit.cause),
-            })
-        })
-        .catch(reportRejection)
-      return
-    }
-    if (event.type === 'stop') {
-      operation?.abort()
-      child?.stop()
+
+  function stop() {
+    enqueue(() => {
+      if (phase.peek() === 'stopped') return
       phase.value = 'stopped'
+      for (const resume of waiting.splice(0)) resume()
+      operation?.abort()
+      sketch.peek()?.stop()
       sketch.value = undefined
-      operation = undefined
-      return
-    }
-    if (event.type === 'sketch closed') {
-      if (!child || child !== event.owner) return
-      sketch.value = undefined
-      return run('leavingSketch', async () => {
-        await services.exitSketch(newSketchSource)
-        newSketchSource = undefined
-        return undefined
-      })
-    }
-    if (event.type === 'operation settled') {
-      if (operation !== event.owner) return
-      operation = undefined
-      if (event.result) {
-        newSketchSource = event.result.newSketchSource
-        controls.enterSketch()
-        const owner = services.openSketch(event.result, (finished) =>
-          send({ type: 'sketch closed', owner: finished })
-        )
-        sketch.value = owner
-        phase.value = 'sketching'
-        return
-      }
-      if ('error' in event) {
-        if (event.error instanceof Error && phase.peek() !== 'output')
-          toast.error(event.error.message)
-        if (phase.peek() === 'animating to sketch solve mode') {
-          controls.filter(true)
-          phase.value = 'pickingPlane'
-          return
-        }
-      }
-      return idle()
-    }
-    if (!can(event)) return
-    if (phase.peek() === 'showingPlanes' && !sharedEvents.has(event.type))
-      controls.filter(false)
-    if (services.commands.accepts(event)) {
-      const command = services.commands.prepare(event, selectionRanges)
-      return run(command.phase, async (signal) => {
-        await command.run(signal)
-        return undefined
-      })
-    }
-    switch (event.type) {
-      case 'Exit sketch':
-        child?.send({ type: 'exit' })
-        return
-      case 'equip tool':
-      case 'pick hovered tool':
-      case 'unequip tool':
-      case 'Dimension':
-      case 'construction':
-      case 'toggle non-visual constraints':
-      case 'delete selected':
-      case 'sketch source changed':
-      case 'update sketch outcome':
-        child?.send(event)
-        return
-      case 'Cancel': {
-        if (child) {
-          child.send({ type: 'escape' })
-          return
-        }
-        if (phase.peek() === 'leavingSketch') return
-        operation?.abort()
-        operation = undefined
-        const selecting = phase.peek() === 'pickingPlane'
-        if (selecting) {
-          setPlanes(false)
-          controls.filter(false)
-        }
-        controls.stop()
-        return idle(selecting && !services.hasGeometry())
-      }
-      case 'Artifact graph emptied':
-      case 'Artifact graph populated': {
-        const show = event.type === 'Artifact graph emptied'
-        setPlanes(show)
-        phase.value = show ? 'showingPlanes' : 'idle'
-        return
-      }
-      case 'Set selection':
-        selection.value = services.select(selectionRanges, event)
-        return
-      case 'Center camera on selection':
-        controls.centerOnSelection()
-        return
-      case 'Toggle default plane visibility': {
-        const visible = !visibility.peek()[event.planeKey]
-        controls.setPlane(event.planeId, visible)
-        visibility.value = {
-          ...visibility.peek(),
-          [event.planeKey]: visible,
-        }
-        return
-      }
-      case 'Enter sketch':
-      case 'Edit sketch solve': {
-        const target =
-          event.type === 'Edit sketch solve'
-            ? 'existing'
-            : event.data?.forceNewSketch
-              ? 'new'
-              : services.sketchTarget(selectionRanges)
-        if (target === 'legacy') {
-          toast.error(LEGACY_SKETCH_MODE_REMOVED_MESSAGE, { duration: 5000 })
-          return
-        }
-        controls.animate()
-        if (target === 'existing')
-          return run('animating to existing sketch solve', (signal) =>
-            services.editSketch(selectionRanges, event, signal)
-          )
-        if (
-          event.type === 'Enter sketch' &&
-          !event.data?.keepDefaultPlaneVisibility
-        )
-          setPlanes(true)
-        controls.filter(true)
-        phase.value = 'pickingPlane'
-        return
-      }
-      case 'Select sketch solve plane':
-        setPlanes(false)
-        controls.filter(false)
-        return run('animating to sketch solve mode', (signal) =>
-          services.beginSketch(selectionRanges, event, signal)
-        )
-    }
+    })
   }
 
-  let started = false
-  function send(event: ControllerEvent | { type: 'stop' }) {
-    if (phase.peek() === 'stopped') return
-    if (!started && event.type !== 'stop') {
-      waiting.push(event)
+  // Scene callbacks can run synchronously, even inside controls.setPlanes().
+  // Finish publishing the picker before a nested cancel tears it down.
+  function change(apply: () => void, skipped?: () => void) {
+    if (phase.peek() === 'stopped') return skipped?.()
+    if (!started) {
+      waiting.push(() => change(apply, skipped))
       return
     }
     enqueue(() => {
-      if (phase.peek() === 'stopped') return
+      if (phase.peek() === 'stopped') return skipped?.()
       try {
-        batch(() => dispatch(event))
+        batch(apply)
       } catch (error) {
-        batch(() => dispatch({ type: 'stop' }))
+        skipped?.()
+        stop()
         reportError(error)
       }
     })
   }
 
-  const enqueue = serializeTransitions()
-  // Input can arrive while the view is still connecting its controls.
-  // Only start() replays it. Closing an unopened view discards those requests.
-  const waiting: ControllerEvent[] = []
+  function setPlanes(show: boolean) {
+    controls.setPlanes(show)
+    visibility.value = { xy: show, xz: show, yz: show }
+  }
+
+  function idle(show = false) {
+    phase.value = show ? 'showingPlanes' : 'idle'
+    controls.restoreScene()
+    setPlanes(show)
+  }
+
   function start() {
-    if (started || phase.peek() === 'stopped') return session
-    started = true
-    enqueue(() => {
-      for (const event of waiting) send(event)
-      waiting.length = 0
-      batch(restore)
-    })
+    if (!started && phase.peek() !== 'stopped') {
+      started = true
+      enqueue(() => {
+        for (const resume of waiting.splice(0)) resume()
+        batch(() => idle())
+      })
+    }
     return session
   }
+
+  function finishSketch(
+    owner: SketchHandle,
+    source: SketchResult['newSketchSource']
+  ) {
+    change(() => {
+      if (sketch.peek() !== owner) return
+      sketch.value = undefined
+      void run('leavingSketch', () => services.exitSketch(source))
+    })
+  }
+
+  // Cancel may release this view before the solver returns. Only the
+  // operation that still owns the view may install a sketch or change phase.
+  async function run(
+    next: Busy | 'leavingSketch',
+    work: (signal: AbortSignal) => Promise<SketchResult> | Promise<void>
+  ) {
+    const owner = new AbortController()
+    operation = owner
+    phase.value = next
+    try {
+      const result = await work(owner.signal)
+      change(() => {
+        if (operation !== owner) return
+        operation = undefined
+        if (!result) return idle()
+        controls.enterSketch()
+        sketch.value = services.openSketch(result, (finished) =>
+          finishSketch(finished, result.newSketchSource)
+        )
+        phase.value = 'sketching'
+      })
+    } catch (error) {
+      change(() => {
+        if (operation !== owner) return
+        operation = undefined
+        if (error instanceof Error && next !== 'output')
+          toast.error(error.message)
+        if (next === 'animating to sketch solve mode') {
+          controls.filter(true)
+          phase.value = 'pickingPlane'
+        } else idle()
+      })
+    }
+  }
+
+  // Commands supply the work. The view only needs to know how long its
+  // model is in use and whether the command reports its own output errors.
+  function perform(
+    kind: 'editing' | 'output',
+    work: (signal: AbortSignal) => Promise<unknown>
+  ) {
+    return new Promise<void>((resolve, reject) => {
+      change(() => {
+        if (!isModelingIdle(phase.peek())) return resolve()
+        if (phase.peek() === 'showingPlanes') controls.filter(false)
+        void run(kind, async (signal) => {
+          await work(signal)
+        }).then(resolve, reject)
+      }, resolve)
+    })
+  }
+
+  function enterSketch(options: SketchOptions = {}, id?: ArtifactId) {
+    change(() => {
+      if (!isModelingIdle(phase.peek())) return
+      const selected = selection.peek()
+      const target =
+        id !== undefined
+          ? 'existing'
+          : options.forceNewSketch
+            ? 'new'
+            : services.sketchTarget(selected)
+      if (target === 'legacy') {
+        toast.error(LEGACY_SKETCH_MODE_REMOVED_MESSAGE, { duration: 5000 })
+        return
+      }
+      if (phase.peek() === 'showingPlanes') controls.filter(false)
+      controls.animate()
+      if (target === 'existing') {
+        void run('animating to existing sketch solve', (signal) =>
+          services.editSketch(selected, id, signal)
+        )
+        return
+      }
+      if (!options.keepDefaultPlaneVisibility) setPlanes(true)
+      controls.filter(true)
+      phase.value = 'pickingPlane'
+    })
+  }
+
+  function choosePlane(plane: ArtifactId) {
+    change(() => {
+      if (phase.peek() !== 'pickingPlane') return
+      setPlanes(false)
+      controls.filter(false)
+      void run('animating to sketch solve mode', (signal) =>
+        services.beginSketch(selection.peek(), plane, signal)
+      )
+    })
+  }
+
+  function cancel() {
+    change(() => {
+      const active = sketch.peek()
+      if (active) return active.send({ type: 'escape' })
+      if (phase.peek() === 'leavingSketch') return
+      operation?.abort()
+      operation = undefined
+      const selecting = phase.peek() === 'pickingPlane'
+      if (selecting) controls.filter(false)
+      controls.stop()
+      idle(selecting && !services.hasGeometry())
+    })
+  }
+
+  function geometryChanged(populated: boolean) {
+    change(() => {
+      if (phase.peek() !== (populated ? 'showingPlanes' : 'idle')) return
+      setPlanes(!populated)
+      phase.value = populated ? 'idle' : 'showingPlanes'
+    })
+  }
+
+  function togglePlane(id: string, key: keyof PlaneVisibilityMap) {
+    change(() => {
+      const visible = !visibility.peek()[key]
+      controls.setPlane(id, visible)
+      visibility.value = { ...visibility.peek(), [key]: visible }
+    })
+  }
+
   function until(predicate: (phase: ModelingPhase) => boolean) {
     const ready = (current: ModelingPhase) =>
       current === 'stopped' || predicate(current)
@@ -510,8 +342,8 @@ export function createInteractionSession(
   // starts, wait for it to finish so the new sketch gets a chance to close.
   async function exitSketch() {
     await until((current) => !isSketchTransition(current))
-    if (inSketch(phase.peek())) send({ type: 'Exit sketch' })
-    else if (phase.peek() === 'pickingPlane') send({ type: 'Cancel' })
+    if (inSketch(phase.peek())) sketch.peek()?.send({ type: 'exit' })
+    else if (phase.peek() === 'pickingPlane') cancel()
     else return
     await until(isModelingIdle)
   }
@@ -532,10 +364,20 @@ export function createInteractionSession(
     settle,
 
     start,
-    send: (event: ModelingMachineEvent) => send(event),
-    stop: () => send({ type: 'stop' }),
+    enterSketch: (options?: SketchOptions) => enterSketch(options),
+    editSketch: (id: ArtifactId) => enterSketch({}, id),
+    choosePlane,
+    cancel,
+    togglePlane,
+    geometryChanged,
+    perform,
+    centerOnSelection: () => change(() => controls.centerOnSelection()),
+    select: (data: SetSelections) =>
+      change(() => {
+        selection.value = services.select(selection.peek(), data)
+      }),
+    stop,
     until,
-    can,
     phase: phase as ReadonlySignal<ModelingPhase>,
     interaction: computed(() => interactionKind(phase.value)),
     busy: computed(
