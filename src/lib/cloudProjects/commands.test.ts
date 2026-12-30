@@ -100,14 +100,14 @@ it('counts Unicode code points when validating and creating a cloud library', as
   const overLimit = { name: `a${atLimit.name}` }
 
   expect(await name.validation({ data: atLimit, context })).toBe(true)
-  await command.onSubmit(atLimit)
+  await runCommand(command, atLimit)
   expect(createLibrary).toHaveBeenCalledWith(atLimit.name, 'personal')
 
   expect(await name.validation({ data: overLimit, context })).toBe(
     'Enter a library name between 1 and 255 characters.'
   )
-  await expect(command.onSubmit(overLimit)).rejects.toThrow(
-    'valid library name'
-  )
+  await expect(runCommand(command, overLimit)).resolves.toMatchObject({
+    message: expect.stringContaining('valid library name'),
+  })
   expect(createLibrary).toHaveBeenCalledOnce()
 })
