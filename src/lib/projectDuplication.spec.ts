@@ -1,3 +1,4 @@
+import { MAX_PROJECT_NAME_LENGTH } from '@src/lib/constants'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
@@ -23,10 +24,12 @@ beforeAll(async () => {
 
 async function makeProject({
   directoryName = 'source-project',
+  title = 'Source project',
   mainKcl = 'disk = true',
-  projectToml = 'title = "Source project"\ndefault_file = "main.kcl"\n',
+  projectToml = `title = "${title}"\ndefault_file = "main.kcl"\n`,
 }: {
   directoryName?: string
+  title?: string
   mainKcl?: string
   projectToml?: string
 } = {}) {
@@ -46,6 +49,7 @@ async function makeProject({
 
   return {
     directoryName,
+    title,
     projectDirectoryPath,
     sourcePath,
   }
@@ -53,6 +57,7 @@ async function makeProject({
 
 async function duplicateSourceProject({
   directoryName,
+  title,
   projectDirectoryPath,
   sourcePath,
   currentFilePath,
@@ -65,11 +70,11 @@ async function duplicateSourceProject({
     fileOperations: testFileOperations,
     source: {
       directoryName,
-      displayName: 'Source project',
+      displayName: title,
       path: sourcePath,
     },
     projectDirectoryPath,
-    requestedProjectTitle: 'Source project',
+    requestedProjectTitle: title,
     currentFilePath,
     currentFileContents,
     wasmInstance,
@@ -116,6 +121,21 @@ describe('duplicateProjectInDirectory', () => {
     await expect(
       readText(fsZds.join(project.sourcePath, 'main.kcl'))
     ).resolves.toBe('disk = true')
+  })
+
+  it('shortens only the folder name when duplicating a long title twice', async () => {
+    const title = 'A'.repeat(251)
+    const project = await makeProject({ title })
+    const stem = 'a'.repeat(MAX_PROJECT_NAME_LENGTH - '-copy'.length)
+
+    for (const suffix of ['-copy', '-copy-1']) {
+      const { result, targetPath } = await duplicateSourceProject(project)
+      expect(result.name).toBe(stem + suffix)
+      expect(result.title).toBe(title + suffix)
+      await expect(
+        readText(fsZds.join(targetPath, 'project.toml'))
+      ).resolves.toContain(`title = "${title}${suffix}"`)
+    }
   })
 
   it('keeps duplicated project metadata even when project.toml is the active file', async () => {

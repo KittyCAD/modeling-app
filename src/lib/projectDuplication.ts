@@ -1,7 +1,10 @@
 import { writeFileWithParents } from '@src/lib/fileSystem/writeFile'
 import { createStagedProject } from '@src/lib/fileSystem/createStagedProject'
 import { getRelativePathIfContained } from '@src/lib/paths'
-import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
+import {
+  MAX_PROJECT_NAME_LENGTH,
+  PROJECT_SETTINGS_FILE_NAME,
+} from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
 import {
   getProjectDirectoryNameFromTitle,
@@ -80,11 +83,17 @@ export async function duplicateProjectInDirectory({
   wasmInstance: ModuleType
 }): Promise<DuplicateProjectResult> {
   const projectTitle = requestedProjectTitle.trim() || source.displayName
-  const requestedCopyTitle = `${projectTitle}-copy`
-  const requestedCopyName = getProjectDirectoryNameFromTitle(
+  const copySuffix = '-copy'
+  const requestedCopyTitle = projectTitle + copySuffix
+  const copyName = getProjectDirectoryNameFromTitle(
     requestedCopyTitle,
-    `${source.directoryName}-copy`
+    source.directoryName + copySuffix
   )
+  const maxStemLength = MAX_PROJECT_NAME_LENGTH - copySuffix.length
+  const requestedCopyName =
+    copyName.length > MAX_PROJECT_NAME_LENGTH
+      ? copyName.slice(0, maxStemLength).replace(/-$/, '') + copySuffix
+      : copyName
   const name = getUniqueProjectNameFromExistingNames(
     requestedCopyName,
     await fileOperations.readDirectory(projectDirectoryPath)
