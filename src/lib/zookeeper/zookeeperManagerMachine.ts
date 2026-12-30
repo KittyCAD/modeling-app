@@ -1115,6 +1115,12 @@ function isEdit(response: MlCopilotServerMessage) {
   )
 }
 
+function editRunId(response: MlCopilotServerMessage) {
+  if ('tool_output' in response && isEdit(response))
+    return getZookeeperEditPatchFromToolOutput(response.tool_output.result)
+      ?.run_id
+}
+
 function editOrdinal(exchange: Exchange, response: MlCopilotServerMessage) {
   let ordinal = 0
   for (const candidate of exchange.responses) {
@@ -1142,9 +1148,7 @@ export function editReceiptId(
 ) {
   if (!conversationId || !('tool_output' in response) || !isEdit(response))
     return
-  const runId = getZookeeperEditPatchFromToolOutput(
-    response.tool_output.result
-  )?.run_id
+  const runId = editRunId(response)
   // migrate_kcl's local correlation ID and request ID aren't on replay.
   // The patch run ID survives even when the restore candidate has changed.
   const promptId =
@@ -2956,10 +2960,20 @@ export const zookeeperManagerMachine = setup({
         // Setup can split a prompt from its edit, or an anonymous edit
         // from its completion. Apply the same matching rules on either side.
         if (isEdit(response) && (previousPrompt || !last?.liveProgress)) {
+          // A resumed edit can arrive without another prompt echo. Its run
+          // identifies the current turn even when older history is unavailable.
+          const run = editRunId(response)
+          const continuingRun =
+            !prompt &&
+            context.awaitingResponse &&
+            isMlCopilotUserRequest(request) &&
+            request.correlation_id &&
+            run &&
+            last?.responses.some((item) => editRunId(item) === run)
           const joined = joinLiveEdits(
             exchanges,
             prompt ? [prompt, frame] : [frame],
-            morePages,
+            morePages && !continuingRun,
             context
           )
           if (joined.waitingForPrompt) {

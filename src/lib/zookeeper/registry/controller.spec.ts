@@ -149,7 +149,11 @@ const recoveryCases = [
   'buffered settled replay edits pending reversed',
   'buffered settled replay edits same file reversed',
   'buffered settled replay edits same file pending reversed',
+  'buffered retry failed replay on same socket',
   'buffered return to earlier contents after resume',
+  'buffered return with unrelated history after resume',
+  'buffered return with failed history after resume',
+  'buffered return with older run in history after resume',
   'buffered newer prompt after replay',
   'buffered newer prompt after replay mismatch',
   'buffered dual replay anonymous no echo local first',
@@ -523,6 +527,37 @@ async function exerciseEdit(
       const end = { end_of_stream: { whole_response: 'Updated.' } }
       const finishSetup = () =>
         peer.receive({ conversation_id: { conversation_id: conversationId } })
+      if (scenario.includes('failed replay on same socket')) {
+        const change = edit(initialCode, savedCode)
+        const original = { ...request, project_id: 'local:' + path }
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            messages: [original, change, end].map(encodeReplayMessage),
+          },
+        })
+        finishSetup()
+        await vi.waitUntil(() =>
+          controller.actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
+        )
+        document.dispatch({ changes: { from: 0, insert: '// typing\n' } })
+        expect(saving.state(document).peek().dirty).toBe(true)
+        peer.receive(original)
+        peer.receive(change)
+        await controller.waitForProjectEdits()
+        expect(writes).toBe(0)
+        expect(await readTextFile(operations, mainFile.path)).toBe(initialCode)
+        saving.adopt(document, document.contents.peek())
+        peer.receive(change)
+        await controller.waitForProjectEdits()
+        expect(writes).toBe(1)
+        expect(await readTextFile(operations, mainFile.path)).toBe(savedCode)
+        peer.receive(change)
+        peer.receive(end)
+        await controller.waitForProjectEdits()
+        expect(writes).toBe(1)
+        return
+      }
       if (scenario.includes('settled replay edits')) {
         const sameFile = scenario.includes('same file')
         const pending = scenario.includes('pending')
@@ -605,6 +640,7 @@ async function exerciseEdit(
         return
       }
       if (scenario.endsWith('after resume')) {
+        const history = scenario.includes('history')
         const original = {
           ...request,
           correlation_id: originalId,
@@ -626,20 +662,68 @@ async function exerciseEdit(
           replay_page: {
             conversation_id: conversationId,
             messages: [original, old].map(encodeReplayMessage),
+            next_cursor: history ? 'unrelated' : undefined,
           },
         })
         finishSetup()
         await vi.waitUntil(
           () => controller.actor.getSnapshot().context.awaitingResponse
         )
+        if (scenario.includes('failed history')) {
+          controller.actor.send({
+            type: ZookeeperManagerTransitions.ReplayPageFetch,
+          })
+          const request_id = await vi.waitUntil(
+            () => controller.actor.getSnapshot().context.replayPageRequestId
+          )
+          peer.receive({
+            replay_page_error: {
+              request_id,
+              code: 'load_failed',
+              detail: 'History unavailable',
+            },
+          })
+          expect(
+            controller.actor.getSnapshot().context.replayPageError
+          ).toBeTruthy()
+        }
+        if (scenario.includes('older run')) {
+          const delayed = edit(initialCode, typed)
+          delayed.tool_output.result.zookeeper_edit_patch.run_id =
+            crypto.randomUUID()
+          peer.receive(delayed)
+          peer.receive(end)
+          const request_id = await vi.waitUntil(
+            () => controller.actor.getSnapshot().context.replayPageRequestId
+          )
+          expect(writes).toBe(1)
+          peer.receive({
+            replay_page: {
+              conversation_id: conversationId,
+              request_id,
+              messages: [
+                { ...request, project_id: 'local:other' },
+                delayed,
+                end,
+              ].map(encodeReplayMessage),
+            },
+          })
+          await controller.waitForProjectEdits()
+          expect(writes).toBe(1)
+          expect(await readTextFile(operations, mainFile.path)).toBe(savedCode)
+        }
         peer.receive(edit(savedCode, typed))
         await controller.waitForProjectEdits()
         expect(await readTextFile(operations, mainFile.path)).toBe(typed)
+        expect(
+          controller.actor.getSnapshot().context.replayPageRequestId
+        ).toBeUndefined()
         peer.receive(old)
         peer.receive(end)
         await controller.waitForProjectEdits()
         expect(writes).toBe(3)
         expect(await readTextFile(operations, mainFile.path)).toBe(savedCode)
+        expect(controller.hasPendingWork.peek()).toBe(false)
         return
       }
       if (scenario.includes('newer prompt after replay')) {

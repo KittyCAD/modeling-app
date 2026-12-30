@@ -386,7 +386,8 @@ export class ZookeeperFileRequestProcessor {
         exchangeId,
         reveal,
       },
-      () => this.deps.onEditApplied(lastResponse)
+      () => this.deps.onEditApplied(lastResponse),
+      () => this.recoveredEdits.delete(lastResponse)
     )
   }
 
@@ -447,7 +448,11 @@ export class ZookeeperFileRequestProcessor {
   }
 
   /** Queues an edit whose orderedId was assigned when it was received. */
-  enqueue(request: ZookeeperNewFileRequest, onApplied: () => void) {
+  enqueue(
+    request: ZookeeperNewFileRequest,
+    onApplied: () => void,
+    onFailed?: () => void
+  ) {
     // Re-ordering of the queue happens at the end of this function
     if (this.disposed) {
       return
@@ -740,8 +745,11 @@ export class ZookeeperFileRequestProcessor {
           cancelHistory()
           console.error('Failed to apply Zookeeper file edits.', error)
         } finally {
-          if (!committed && request.editId)
-            this.editReceipts.set(request.editId, undefined)
+          if (!committed) {
+            if (request.editId) this.editReceipts.set(request.editId, undefined)
+            // A retry on this socket can reuse the same replay object.
+            onFailed?.()
+          }
           releaseWrite?.()
           finish(undefined)
         }
