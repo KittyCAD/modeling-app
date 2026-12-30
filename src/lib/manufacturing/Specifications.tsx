@@ -1,6 +1,6 @@
 import type { ChangeEvent } from 'react'
 import type { FactoryOptions } from '@src/lib/manufacturing/api'
-import type { PartFields } from '@src/lib/manufacturing/draft'
+import { type PartFields, notesRequirement } from '@src/lib/manufacturing/draft'
 
 export function Specifications({
   catalog,
@@ -11,6 +11,8 @@ export function Specifications({
   fields: PartFields
   onChange: (fields: PartFields) => void
 }) {
+  const requirement = notesRequirement(fields)
+
   function input(name: keyof PartFields) {
     return {
       name,
@@ -60,8 +62,12 @@ export function Specifications({
         <input required type="number" min={1} step={1} {...input('quantity')} />
       </label>
       <label>
-        Notes (optional)
+        {requirement ? 'Notes (required)' : 'Notes (optional)'}
         <textarea
+          required={!!requirement}
+          ref={(field) => {
+            field?.setCustomValidity(fields.notes.trim() ? '' : requirement)
+          }}
           {...input('notes')}
           rows={1}
           placeholder="Tolerances, special requests…"

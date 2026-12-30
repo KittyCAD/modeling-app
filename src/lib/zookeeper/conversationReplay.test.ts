@@ -67,26 +67,17 @@ it('shows the latest question after loading without fetching older pages', async
   expect(socket.readyState).toBe(ControllableSetupWebSocket.CLOSED)
 })
 
-it('does not replay older unknown chats when the newest saved chat is empty', () => {
-  const project = {
-    path: '/project',
-    savedIds: ['older', 'newest'],
-    catalog: new Map(),
-    preparingPrompts: new Map(),
-  }
+it('only previews saved chats confirmed by the signed-in account catalog', () => {
   const candidates = new Map<string, number>()
-  addConversationReplayCandidates(candidates, project, 1, true)
-  expect([...candidates.keys()]).toEqual(['newest'])
-
-  candidates.clear()
   addConversationReplayCandidates(
     candidates,
     {
-      ...project,
-      replays: new Map([['newest', { status: 'idle', updatedAt: 0 }]]),
+      path: '/project',
+      savedIds: ['mine', 'foreign'],
+      catalog: new Map([['mine', { summary: 'Bracket', updatedAt: 1 }]]),
+      preparingPrompts: new Map(),
     },
-    1,
-    true
+    3
   )
-  expect(candidates.size).toBe(0)
+  expect([...candidates.keys()]).toEqual(['mine'])
 })

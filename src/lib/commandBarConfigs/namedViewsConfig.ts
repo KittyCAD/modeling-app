@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type {
   CameraViewState,
   Point3d,
@@ -114,9 +115,9 @@ export function createNamedViewsCommand(
     description:
       'Saves a named view based on your current view to load again later',
     groupId: 'namedViews',
-    icon: 'settings',
+    icon: 'namedView',
     needsReview: false,
-    onSubmit: (data) => {
+    operation: deferOperation((data) => {
       const invokeAndForgetCreateNamedView = async () => {
         if (!isCurrent()) return
         if (!data) {
@@ -157,7 +158,7 @@ export function createNamedViewsCommand(
         })
       }
       invokeAndForgetCreateNamedView().catch(reportRejection)
-    },
+    }),
     args: {
       name: {
         required: true,
@@ -175,9 +176,9 @@ export function createNamedViewsCommand(
     displayName: `Delete named view (Legacy)`,
     description: 'Deletes the named view from settings',
     groupId: 'namedViews',
-    icon: 'settings',
+    icon: 'namedView',
     needsReview: false,
-    onSubmit: (data) => {
+    operation: deferOperation((data) => {
       if (!isCurrent()) return
       if (!data) {
         return toast.error('Unable to delete named view, missing name.')
@@ -208,7 +209,7 @@ export function createNamedViewsCommand(
       } else {
         toast.error(`Unable to delete, could not find the named view.`)
       }
-    },
+    }),
     args: {
       name: {
         required: true,
@@ -241,9 +242,9 @@ export function createNamedViewsCommand(
     displayName: `Load named view (Legacy)`,
     description: 'Loads your camera to the named view',
     groupId: 'namedViews',
-    icon: 'settings',
+    icon: 'namedView',
     needsReview: false,
-    onSubmit: (data) => {
+    operation: deferOperation((data) => {
       const invokeAndForgetLoadNamedView = async () => {
         if (!isCurrent()) return
         if (!data) {
@@ -287,7 +288,7 @@ export function createNamedViewsCommand(
         }
       }
       invokeAndForgetLoadNamedView().catch(reportRejection)
-    },
+    }),
     args: {
       name: {
         required: true,

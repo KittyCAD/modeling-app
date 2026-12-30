@@ -391,11 +391,20 @@ fn is_retryable_engine_message(message: &str) -> bool {
         .any(|markers| markers.iter().all(|marker| message.contains(marker)))
 }
 
-/// This is different than to_string() in that it will serialize the Error
-/// the struct as JSON so we can deserialize it on the js side.
+/// The JavaScript parser expects a JSON-encoded KclError even on failure.
 impl From<KclError> for String {
     fn from(error: KclError) -> Self {
-        serde_json::to_string(&error).unwrap()
+        serde_json::to_string(&error).unwrap_or_else(|err| {
+            serde_json::json!({
+                "kind": "internal",
+                "details": {
+                    "msg": format!("Failed to serialize KCL error: {err}"),
+                    "sourceRanges": [],
+                    "backtrace": [],
+                }
+            })
+            .to_string()
+        })
     }
 }
 

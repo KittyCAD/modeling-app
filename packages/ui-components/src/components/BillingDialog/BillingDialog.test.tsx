@@ -25,35 +25,30 @@ const userPaymentBalance = {
 } satisfies CustomerBalance
 
 test('Shows account billing action when the amount due after credits is positive', () => {
-  const billingClick = vi.fn()
+  const onOpenAccount = vi.fn()
   const { queryByTestId } = render(
     <BillingDialog
       upgradeHref="https://zoo.dev/design-studio-pricing"
-      accountHref="https://dev.zoo.dev/account/billing"
       balance={8}
       allowance={20}
-      billingClick={billingClick}
+      onOpenAccount={onOpenAccount}
       userPaymentBalance={userPaymentBalance}
     />
   )
 
   const accountButton = queryByTestId('billing-account-button')
   expect(accountButton).toBeVisible()
-  expect(accountButton).toHaveAttribute(
-    'href',
-    'https://dev.zoo.dev/account/billing'
-  )
   expect(queryByTestId('billing-upgrade-button')).toBeNull()
 
   fireEvent.click(accountButton!)
-  expect(billingClick).toHaveBeenCalledOnce()
+  expect(onOpenAccount).toHaveBeenCalledOnce()
 })
 
 test('Shows the amount due after credits with two decimal places', () => {
   const { queryByText } = render(
     <BillingDialog
       upgradeHref="https://zoo.dev/design-studio-pricing"
-      accountHref="https://dev.zoo.dev/account/billing"
+      onOpenAccount={vi.fn()}
       balance={8}
       allowance={20}
       userPaymentBalance={{
@@ -71,7 +66,7 @@ test('Shows upgrade action when credits cover the recorded charges', () => {
   const { queryByTestId } = render(
     <BillingDialog
       upgradeHref="https://zoo.dev/design-studio-pricing"
-      accountHref="https://zoo.dev/account/billing"
+      onOpenAccount={vi.fn()}
       balance={8}
       allowance={20}
       userPaymentBalance={{
@@ -87,7 +82,7 @@ test('Shows upgrade action when credits cover the recorded charges', () => {
 
 const refreshProps = {
   upgradeHref: 'https://zoo.dev/design-studio-pricing',
-  accountHref: 'https://zoo.dev/account/billing',
+  onOpenAccount: vi.fn(),
   balance: 0,
   allowance: 20,
   userPaymentBalance: {

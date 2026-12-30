@@ -115,17 +115,6 @@ export function prepareSubmission(
         yield* checkInput(context, name, arg, { [name]: value })
     }
     yield* checkReview(context)
-    if (command.operation) return yield* command.operation.prepare(values)
-    return Effect.tryPromise({
-      try: async () => command.onSubmit(values),
-      catch: asError,
-    }).pipe(
-      Effect.flatMap((result) =>
-        result instanceof Error ? Effect.fail(result) : Effect.succeed(result)
-      )
-    )
+    return yield* command.operation.prepare(values)
   })
-}
-function asError(cause: unknown) {
-  return cause instanceof Error ? cause : new Error(String(cause))
 }
