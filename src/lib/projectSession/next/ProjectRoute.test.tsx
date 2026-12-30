@@ -95,7 +95,8 @@ import { workspaceSettings } from '@src/lib/workspaces/registry/settings'
 import { settingsService } from '@src/registry/contracts/settings'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import { workspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
-import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
+import { AppHeader } from '@src/lib/appHeader/AppHeader'
+import { workspaceHeaderItems } from '@src/lib/appHeader/registry/workspaceHeaderItems'
 import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
 import {
   fileOperationsService,
@@ -570,7 +571,7 @@ describe('project screen', () => {
     openProject('Bracket')
     render(
       <TestNavigation>
-        <LegacyAppHeader />
+        <AppHeader items={workspaceHeaderItems(services)} />
       </TestNavigation>
     )
 
