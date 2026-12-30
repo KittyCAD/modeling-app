@@ -9,6 +9,7 @@ import { editorsService } from '@src/lib/editors/registry/contract'
 import { requireSuccess } from '@src/lib/editors/testViews'
 import executorsExtension from '@src/lib/executors/registry'
 import {
+  defineExecutorCapability,
   executorCapabilityFacet,
   executorsService,
 } from '@src/lib/executors/registry/contract'
@@ -98,10 +99,12 @@ async function setup() {
   const units = signal('mm')
   const token = signal('first')
   const wasm = signal(new Promise<ModuleType>(() => {}))
+  const operations = slot([])
   const kcl = slot(kclExtension)
   await registry.configure([
     editorsExtension,
     executorsExtension,
+    operations,
     kcl,
     modelTreePlugin,
     userFeaturesExtension,
@@ -131,6 +134,7 @@ async function setup() {
     token,
     units,
     automatic,
+    operations,
   }
 }
 
@@ -334,6 +338,10 @@ it('offers Model Tree for KCL and untitled files and shares one session across A
       Promise.withResolvers<
         Awaited<ReturnType<typeof resource.runtime.exportModel>>
       >()
+    const download = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {})
+    onTestFinished(() => download.mockRestore())
     vi.mocked(resource.runtime.exportModel).mockReturnValueOnce(pending.promise)
     fireEvent.click(screen.getByRole('button', { name: 'Write IFC' }))
     expect(resource.runtime.exportModel).toHaveBeenCalledOnce()
@@ -351,6 +359,22 @@ it('offers Model Tree for KCL and untitled files and shares one session across A
       await screen.findByText('The current scene could not be exported.')
     ).toBeVisible()
     expect(screen.getByRole('button', { name: 'Write IFC' })).toBeEnabled()
+    expect(download).not.toHaveBeenCalled()
+    const scene = {
+      asset: { version: '2.0' },
+      scene: 0,
+      scenes: [{ nodes: [] }],
+      extensions: { KITTYCAD_boundary_representation: { solids: [] } },
+    }
+    vi.mocked(resource.runtime.exportModel).mockResolvedValueOnce([
+      {
+        name: 'fresh.glb',
+        contents: new TextEncoder().encode(JSON.stringify(scene)),
+      },
+    ])
+    fireEvent.click(screen.getByRole('button', { name: 'Write IFC' }))
+    expect(await screen.findByText('Wrote D.ifc')).toBeVisible()
+    expect(download).toHaveBeenCalledOnce()
     await act(async () => {
       token.value = 'second'
     })
@@ -504,4 +528,99 @@ it('retires both readers’ old access when settings change or KCL is withdrawn'
     evaluation
   )
   expect(editor.contents.peek()).toBe('answer = 42')
+})
+
+it('restores IFC on the same editor without closing a separate KCL reader', async () => {
+  const { registry, editors, editor, resource } = await setup()
+  requireSuccess(editors.createAreaGroup(editor, 'editors.code'))
+  const tree = requireSuccess(editors.createAreaGroup(editor, 'kcl.model-tree'))
+  const cleanup = createEditorCleanup()
+  onTestFinished(cleanup.dispose)
+  const geometry = registry.required(editorGeometryService)
+  const view = requireSuccess(geometry.acquire(editor, cleanup.onDispose))
+  await vi.waitFor(() => expect(view.currentResult.peek()).toBeDefined())
+  const model = view.currentResult.peek()
+  const toggle = registry.required(ifcPlugin(registry).service)
+  await toggle.disable()
+  await waitForProjectShellSettled(registry)
+  expect(
+    registry.get(executorCapabilityFacet).some((c) => c.id === 'kcl.model-tree')
+  ).toBe(false)
+  expect(view.currentResult.peek()).toBe(model)
+  expect(resource.dispose).not.toHaveBeenCalled()
+  await toggle.enable()
+  await waitForProjectShellSettled(registry)
+  expect(
+    editors
+      .areaState(tree)
+      .peek()
+      .available.some((a) => a.id === 'kcl.model-tree')
+  ).toBe(true)
+  expect(editor.contents.peek()).toBe('answer = 42')
+  expect(resource.runtime.execute).toHaveBeenCalledOnce()
+})
+
+it('retries failed evaluation on an explicit tree request without a mounted Area', async () => {
+  const { resource, registry, editors, editor } = await setup()
+  requireSuccess(editors.setLanguage(editor.id, 'kcl'))
+  const service = registry.required(executorsService)
+  const executor = requireSuccess(service.createExecutor(editor))
+  onTestFinished(() => service.closeExecutor(executor.id))
+  const tree = registry
+    .get(executorCapabilityFacet)
+    .find((c) => c.id === 'kcl.model-tree')
+  assert.isDefined(tree)
+  vi.mocked(resource.runtime.execute).mockRejectedValueOnce(
+    new Error('offline')
+  )
+  await executor.run(tree)
+  expect(executor.result(tree).peek().error).toBeDefined()
+  await executor.run(tree)
+  expect(executor.result(tree).peek().data?.model).toBe(
+    resource.runtime.state.peek()
+  )
+  expect(resource.runtime.execute).toHaveBeenCalledTimes(2)
+  expect(resource.dispose).toHaveBeenCalledTimes(2)
+})
+
+it('shares a cold live evaluation across operations and releases it after both finish', async () => {
+  const { registry, operations, editors, editor, resource } = await setup()
+  requireSuccess(editors.setLanguage(editor.id, 'kcl'))
+  const geometry = registry.required(editorGeometryService)
+  const pending = Promise.withResolvers<undefined>()
+  const operation = (id: string) =>
+    defineExecutorCapability({
+      id,
+      matches: geometry.evaluation.matches,
+      async execute(_, context) {
+        const live = await geometry.requireLive(context)
+        if (live instanceof Error) return live
+        if (id === 'second') await pending.promise
+        return { current: live.current(), model: live.model }
+      },
+    })
+  const first = operation('first')
+  const second = operation('second')
+  await registry.replace(
+    operations,
+    [first, second].map((value) =>
+      contribute(executorCapabilityFacet, () => value)
+    )
+  )
+  const service = registry.required(executorsService)
+  const executor = requireSuccess(service.createExecutor(editor))
+  onTestFinished(() => service.closeExecutor(executor.id))
+  const a = executor.run(first)
+  const b = executor.run(second)
+  await a
+  expect(executor.result(first).peek().data?.current).toBe(true)
+  expect(resource.dispose).not.toHaveBeenCalled()
+  pending.resolve(undefined)
+  await b
+  expect(executor.result(second).peek().data?.current).toBe(true)
+  expect(executor.result(second).peek().data?.model).toBe(
+    executor.result(first).peek().data?.model
+  )
+  expect(resource.runtime.execute).toHaveBeenCalledOnce()
+  expect(resource.dispose).toHaveBeenCalledOnce()
 })

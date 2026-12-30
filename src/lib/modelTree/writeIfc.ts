@@ -220,11 +220,14 @@ export function writeIfc(items: Item[], geometry: Geometry) {
 export async function downloadIfc(
   items: Item[],
   exportGeometry: (items: Item[], signal: AbortSignal) => Promise<Geometry>,
-  signal: AbortSignal
+  signal: AbortSignal,
+  current?: () => boolean
 ) {
   signal.throwIfAborted()
   const geometry = await exportGeometry(items, signal)
   signal.throwIfAborted()
+  if (current && !current())
+    return Promise.reject(new Error('KCL changed during export.'))
   const project = projectOf(items)
   const name = `${project.tag}.ifc`
   const file = new Blob([writeIfc(items, geometry)], {
