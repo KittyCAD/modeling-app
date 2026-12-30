@@ -6,6 +6,7 @@ import type {
 } from '@src/lib/editorProblems/registry/contract'
 import {
   batch,
+  effect,
   signal,
   type Signal,
   type ReadonlySignal,
@@ -15,6 +16,7 @@ import {
   conversationKey,
   type HomePrompt,
 } from '@src/lib/zookeeper/registry/contract'
+import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import type { SetStateAction } from 'react'
 
 type Attachment = { file: File; isPastedText: boolean }
@@ -117,9 +119,31 @@ export function createComposerDrafts(userId?: string) {
   }
 
   function moveFollowUp(from: string, to: string) {
+    if (!store.active) return
     const destination = get(to)
     if (destination.text() || destination.attachments().length) return
     moveDraft(from, to)
+  }
+
+  // The pane can close while the socket assigns a chat ID. Watch only
+  // the controller that owns the queued first send, even across remounts.
+  const waiting = new WeakSet<ZookeeperSessionController>()
+  function followFirstSend(controller: ZookeeperSessionController) {
+    if (waiting.has(controller) || !store.active) return
+    waiting.add(controller)
+    effect(function () {
+      const id = controller.currentConversationId.value
+      const queued =
+        controller.queue.value.length > 0 && !controller.isClearingChat.value
+      if (store.active && queued && !id) return
+      this.dispose()
+      waiting.delete(controller)
+      if (queued && id)
+        moveFollowUp(
+          firstPromptKey(controller.projectPath),
+          conversationKey(controller.projectPath, id)
+        )
+    })
   }
 
   function restoreHomePrompt({ projectPath, text, attachments }: HomePrompt) {
@@ -152,6 +176,7 @@ export function createComposerDrafts(userId?: string) {
       moveFirstPrompt,
       restoreHomePrompt,
       moveFollowUp,
+      followFirstSend,
     },
     dispose(stopDictation: (owner: object) => void) {
       store.active = false

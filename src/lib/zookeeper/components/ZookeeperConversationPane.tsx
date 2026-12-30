@@ -215,30 +215,9 @@ export const ZookeeperConversationPane = (props: {
   // While the first prompt waits for a socket the composer is editable.
   // Only that queued send can hand its follow-up to the newly assigned ID.
   const queuedWithoutId = !!props.composer && !chatKey && queue.length > 0
-  const unassigned = useRef<{
-    controller: ZookeeperSessionController
-    drafts: typeof drafts
-  } | null>(null)
   useLayoutEffect(() => {
-    const previous = unassigned.current
-    unassigned.current = queuedWithoutId ? { controller, drafts } : null
-    if (
-      previous?.controller === controller &&
-      previous.drafts === drafts &&
-      chatKey &&
-      draftKey === chatKey &&
-      !isClearingChat
-    )
-      drafts?.moveFollowUp(firstKey, chatKey)
-  }, [
-    controller,
-    drafts,
-    queuedWithoutId,
-    firstKey,
-    chatKey,
-    draftKey,
-    isClearingChat,
-  ])
+    if (queuedWithoutId) drafts?.followFirstSend(controller)
+  }, [controller, drafts, queuedWithoutId])
   const hasPromptCompleted = !isPromptRunning && !interruptedTurnAwaitingResume
   const exchanges = conversation?.exchanges ?? []
   const lastExchange = exchanges.at(-1)

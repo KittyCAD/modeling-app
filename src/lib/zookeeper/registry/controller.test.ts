@@ -8,6 +8,7 @@ import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import { chatDestination } from '@src/lib/zookeeper/registry/chatNavigation'
 import { createProjectConnections } from '@src/lib/zookeeper/registry/projectConnections'
+import { listProjectConversations } from '@src/lib/zookeeper/registry/projectConversations'
 import { ProjectWriteLocks } from '@src/lib/zookeeper/projectWriteLocks'
 import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
 import { createNotifications } from '@src/lib/notifications/notifications'
@@ -3273,6 +3274,16 @@ conversation_ids = ["${id}"]
           .spyOn(attachment, 'arrayBuffer')
           .mockReturnValueOnce(bytes.promise)
         const prompt = 'Check this part'
+        const recentChats = () =>
+          listProjectConversations(
+            {
+              path: projectPath,
+              controller,
+              catalog: new Map(),
+              preparingPrompts: new Map(),
+            },
+            new Map()
+          )
         files.resolve([])
         controller.sendOrQueue(prompt, undefined, [attachment])
         await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
@@ -3330,10 +3341,18 @@ conversation_ids = ["${id}"]
           ])
           expect(read).toHaveBeenCalledOnce()
           const queued = controller.queue.peek()[0]
+          expect(recentChats()).toContainEqual(
+            expect.objectContaining({
+              id: 'bracket',
+              label: prompt,
+              status: 'error',
+            })
+          )
           if (resume.endsWith('remove')) {
             controller.removeQueued(queued.id)
             expect(controller.hasPendingWork.peek()).toBe(false)
             expect(controller.queue.peek()).toHaveLength(0)
+            expect(recentChats()).toHaveLength(0)
             return
           }
           controller.steer(queued.id)
@@ -3421,6 +3440,13 @@ conversation_ids = ["${id}"]
           expect(controller.queue.peek()).toMatchObject([
             { text: prompt, attachments: [attachment] },
           ])
+          expect(recentChats()).toContainEqual(
+            expect.objectContaining({
+              id: 'bracket',
+              label: prompt,
+              status: 'error',
+            })
+          )
           await reattach()
           controller.steer(controller.queue.peek()[0].id)
         }

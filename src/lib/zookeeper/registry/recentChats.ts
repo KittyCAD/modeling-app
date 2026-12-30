@@ -112,7 +112,16 @@ export const recentChatsArea = factory({
         const controller = connections.current.value?.forPath(path)
         if (!controller) continue
         for (const chat of chats) {
-          if (chat.status === 'working') {
+          // A failed send is local to the queue. Don't cache it as an
+          // answer after the user retries or removes it.
+          if (
+            chat.status === 'working' ||
+            (chat.status === 'error' &&
+              controller.currentConversationId.value === chat.id &&
+              controller.queue.value.some(
+                (message) => message.preparationFailed
+              ))
+          ) {
             // While encoding or reconnecting, the live prompt can still have
             // the previous answer's timestamp. That answer is no longer current.
             if (controller.currentConversationId.value === chat.id)

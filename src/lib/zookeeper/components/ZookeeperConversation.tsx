@@ -1566,6 +1566,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     home &&
     !hasMessages &&
     props.queue.length === 1 &&
+    !props.queue[0].preparationFailed &&
     !props.needsReconnect &&
     !props.showManualConnect &&
     !props.isLoadingAttachments
@@ -1789,12 +1790,22 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                           disabled={props.isResumingInterruptedTurn}
                           onClick={() => props.onSteer(msg.id)}
                           className="shrink-0"
-                          aria-label={`Send queued message ${index + 1} now`}
+                          aria-label={
+                            msg.preparationFailed && !props.isProcessing
+                              ? `Retry queued message ${index + 1}`
+                              : `Send queued message ${index + 1} now`
+                          }
                         >
                           <CustomIcon name="arrowShortUp" className="w-4 h-4" />
-                          Steer
+                          {msg.preparationFailed && !props.isProcessing
+                            ? 'Retry'
+                            : 'Steer'}
                           <Tooltip position="top" hoverOnly={true}>
-                            <span>Interrupt and send this prompt</span>
+                            <span>
+                              {msg.preparationFailed && !props.isProcessing
+                                ? 'Retry sending this prompt'
+                                : 'Interrupt and send this prompt'}
+                            </span>
                           </Tooltip>
                         </ActionButton>
                         <ActionButton

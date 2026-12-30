@@ -184,6 +184,7 @@ export interface QueuedMessage {
   text: string
   mode?: MlCopilotModeId
   attachments: File[]
+  preparationFailed?: boolean
   migration?: Pick<KclMigrationRequest, 'request_id' | 'project_snapshot'>
 }
 
@@ -192,7 +193,6 @@ interface QueuedPrompt extends QueuedMessage {
   originTabId?: string
   retryConversationId?: string
   quickConversationId?: string
-  preparationFailed?: boolean
 }
 
 interface TurnFile {
@@ -337,18 +337,29 @@ class SessionController implements ZookeeperSessionController {
     const id = this.currentConversationIdSignal.value
     if (!id) return details
 
-    const queued = this.queueSignal.value.findLast(
+    const queue = this.queueSignal.value
+    const pending = this.pendingTurn.value
+    const isPreparing = pending?.conversationId === id
+    const current = details.get(id)
+    // The first send can fail before there's any history to list. Keep
+    // its original chat reachable for retry while the queue owns it.
+    const failed = queue.find((message) => message.preparationFailed)
+    if (failed && !isPreparing && current?.status !== 'working')
+      return new Map(details).set(id, {
+        ...current,
+        summary: summarizePrompt(failed.text) ?? 'Attachment',
+        status: 'error',
+        question: undefined,
+      })
+    const queued = queue.findLast(
       ({ quickConversationId, preparationFailed }) =>
         !preparationFailed && !quickConversationId
     )
-    const pending = this.pendingTurn.value
-    const isPreparing = pending?.conversationId === id
     const summary =
       (queued && summarizePrompt(queued.text)) ??
       (isPreparing ? pending.summary : undefined)
     if (!summary && !isPreparing) return details
 
-    const current = details.get(id)
     return new Map(details).set(id, {
       ...current,
       summary: summary ?? current?.summary,

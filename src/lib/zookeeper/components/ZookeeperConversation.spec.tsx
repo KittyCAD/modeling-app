@@ -744,10 +744,14 @@ describe('ZookeeperConversation', () => {
     { home: false, stage: 'retry' },
     { home: true, stage: 'assign ID' },
     { home: false, stage: 'assign ID' },
+    { home: true, stage: 'remount after ID' },
+    { home: false, stage: 'remount after ID' },
+    { home: true, stage: 'failed attachment' },
+    { home: false, stage: 'failed attachment' },
     { home: true, stage: 'remove queued' },
     { home: false, stage: 'remove queued' },
   ])(
-    'keeps the follow-up when canceling the first prompt (Home $home, $stage)',
+    'keeps the follow-up across first prompt setup, retry and cancellation (Home $home, $stage)',
     async ({ home, stage }) => {
       await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
       const fs = createMemoryFileSystem(nodefs.impl)
@@ -806,8 +810,10 @@ describe('ZookeeperConversation', () => {
           .mockReturnValueOnce(first.promise)
           .mockReturnValueOnce(retry.promise)
         controller.sendOrQueue('Check this part', undefined, [attachment])
-        const beforeId = stage === 'assign ID' || stage === 'remove queued'
-        const typeFollowUp = async () => {
+        const remount = stage === 'remount after ID'
+        const beforeId =
+          stage === 'assign ID' || stage === 'remove queued' || remount
+        const mount = () =>
           render(
             <TestNavigation>
               <ZookeeperConversationPane
@@ -818,10 +824,13 @@ describe('ZookeeperConversation', () => {
               />
             </TestNavigation>
           )
+        const typeFollowUp = async () => {
+          const view = mount()
           const followUp = screen.getByRole('textbox', {
             name: 'Ask Zookeeper',
           })
           fireEvent.change(followUp, { target: { value: 'Adjust the part' } })
+          if (remount) view.unmount()
           // Text is editable during setup. File attachments require a socket.
           if (beforeId) return
           fireEvent.paste(followUp, {
@@ -848,6 +857,28 @@ describe('ZookeeperConversation', () => {
         const retrying = stage === 'retry'
         let socket = await connect()
         await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
+        if (stage === 'failed attachment') {
+          vi.spyOn(console, 'error').mockImplementation(() => {})
+          first.reject(new Error('Cannot read attachment'))
+          await vi.waitUntil(
+            () => controller.queue.peek()[0]?.preparationFailed
+          )
+          await typeFollowUp()
+          const button = screen.getByRole('button', {
+            name: 'Retry queued message 1',
+          })
+          expect(button).toHaveTextContent('Retry')
+          fireEvent.click(button)
+          await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+          expectFollowUp()
+          await act(async () => retry.resolve(new ArrayBuffer(4)))
+          await vi.waitUntil(
+            () => controller.actor.getSnapshot().context.awaitingResponse
+          )
+          expect(controller.queue.peek()).toHaveLength(0)
+          expectFollowUp()
+          return
+        }
         if (retrying) {
           socket.closeWithCode(1006)
           first.resolve(new ArrayBuffer(4))
@@ -857,7 +888,8 @@ describe('ZookeeperConversation', () => {
         }
         const before = [...socket.sentPayloads]
         expect(controller.queue.peek()).toHaveLength(0)
-        if (stage !== 'assign ID') await typeFollowUp()
+        if (remount) mount()
+        else if (!beforeId) await typeFollowUp()
         expectFollowUp()
         fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
         const inFlight = retrying ? retry : first
