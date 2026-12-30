@@ -68,7 +68,7 @@ export function chatDestination(
 ) {
   const href = projectWorkspaceHref(
     { scope: 'project', project },
-    home ? 'home.preview' : 'modeling'
+    home ? 'home.preview' : 'design'
   )
   const candidates = tabs.items.peek().filter((tab) => {
     if (
@@ -98,9 +98,9 @@ export function chatDestination(
     // Keep the selected file. A project-only view still needs to discover
     // an entrypoint to send a follow-up.
     if (!target.file) return { href, state: workspaceTabHistory(target.id) }
-    // The sending tab can switch to Interface or Manufacture while away.
-    // Return to Design in that tab without losing its selected file.
-    if (!matching.includes(target))
+    // Let Design choose Code or Modeling for the current file, even if a
+    // replacement file would normally open in a custom workspace.
+    if (!home)
       return {
         href: projectWorkspaceHref(
           { scope: 'project', project, file: target.file },

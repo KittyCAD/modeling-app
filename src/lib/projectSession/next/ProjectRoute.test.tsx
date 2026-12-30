@@ -21,6 +21,14 @@ import { projectConnectionsService } from '@src/lib/zookeeper/registry/contract'
 import { createProjectConnections } from '@src/lib/zookeeper/registry/projectConnections'
 import { ProjectWriteLocks } from '@src/lib/zookeeper/projectWriteLocks'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
+import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPicker'
+import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
+import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
+import {
+  composerDrafts,
+  composerDraftService,
+} from '@src/lib/zookeeper/registry/drafts'
+import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
 import {
   createComposerSessions,
   homeComposerPrompts,
@@ -94,6 +102,7 @@ import {
   navigationFacet,
   type AreaContribution,
   workspaceAreasFacet,
+  workspaceDefinitionsFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
 import { workspaceSettings } from '@src/lib/workspaces/registry/settings'
@@ -2325,12 +2334,15 @@ describe('project screen', () => {
       ).toEqual({ type: 'none' })
     }
   })
-  async function installGlobalWorkspaces() {
+  function installLibrarySettings() {
     services.required(settingsService).current.value.app.libraries =
       new Setting<ProjectLibrarySetting[]>({
         defaultValue: [],
         validate: () => true,
       })
+  }
+  async function installGlobalWorkspaces() {
+    installLibrarySettings()
     await services.replace(menuEntries, [
       workspaces,
       designAreas,
@@ -4605,12 +4617,100 @@ describe('project screen', () => {
     ])
     router.dispose()
   })
-  it.for(['modeling', 'project', 'code'])(
+  it('reopens the closed composer with the moved draft when the picker reuses a Home preview', async ({
+    onTestFinished,
+  }) => {
+    const path = '/projects/Bracket'
+    installLibrarySettings()
+    function Preview() {
+      const { text } = useComposerDraft(firstPromptKey(path))
+      return <p>Draft: {text}</p>
+    }
+    await services.replace(menuEntries, [
+      modelingArea,
+      composerDrafts,
+      provide(homeComposerPrompts, createComposerSessions()),
+      contribute(homeProjectEntriesFacet, () => [
+        {
+          id: 'bracket',
+          name: 'Bracket',
+          source: 'local' as const,
+          status: 'local' as const,
+          localProjectPath: path,
+          readWriteAccess: true,
+        },
+      ]),
+      contribute(
+        workspaceAreasFacet,
+        (): AreaContribution => ({
+          id: 'ttc',
+          scope: 'project',
+          label: 'Zookeeper',
+          icon: 'sparkles',
+          Component: Preview,
+        })
+      ),
+    ])
+    const session = openProject('Bracket', [
+      { name: 'main.kcl', path: path + '/main.kcl', children: null },
+    ])
+    const projects = services.required(projectSessionService)
+    const router = testNavigation(
+      createWorkspaceRoutes({ inputs: inputs(), global: { settings: null } }),
+      {
+        initialEntries: [
+          '/local/%2Fprojects%2FBracket?file=main.kcl&workspace=home.preview',
+        ],
+        loadProject: (_, input) =>
+          loadRouteEditor(
+            projects.openProject(session.project.peek(), { reuse: true }),
+            input
+          ),
+      }
+    )
+    onTestFinished(() => router.dispose())
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
+    await screen.findByText('Draft:')
+    const tabs = services.required(workspaceTabsService)
+    const original = tabs.activeId.peek()
+    const arrangement = tabs.selection.peek()!.arrangement
+    const chat = leaves(arrangement.get()).find(
+      (leaf) => leaf.areaId === 'ttc'
+    )!
+    act(() => arrangement.set(removeArea(arrangement.get(), chat.id)))
+    expect(screen.queryByText('Draft:')).toBeNull()
+    await act(() => tabs.openGlobal('home.dashboard'))
+    expect(tabs.activeId.peek()).not.toBe(original)
+    const drafts = services.required(composerDraftService).current.peek()
+    drafts.get(firstPromptKey()).setText('Keep the chamfer')
+    render(<HomeProjectPicker />)
+    fireEvent.click(screen.getByRole('combobox', { name: 'Project' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Bracket' }))
+    await waitFor(() => expect(tabs.activeId.peek()).toBe(original))
+    expect(drafts.get(firstPromptKey(path)).text()).toBe('Keep the chamfer')
+    expect(screen.getByText('Draft: Keep the chamfer')).toBeVisible()
+  })
+
+  it.for(['modeling', 'project', 'code', 'custom'])(
     'reveals the saved chat in a collapsed or closed Design pane after leaving a Design draft (%s)',
     async (layout, { onTestFinished }) => {
       const sessions = createComposerSessions()
       await services.replace(menuEntries, [
         modelingArea,
+        contribute(workspaceDefinitionsFacet, () => ({
+          workspace: {
+            id: 'custom',
+            label: 'Reading',
+            defaultScope: 'project' as const,
+            defaultVersion: 1,
+            fileRules: [{ kind: 'extension' as const, extension: '.md' }],
+            layout: presets.find((item) => item.workspace.id === 'code')!
+              .workspace.layout,
+          },
+          priority: 2,
+        })),
         provide(homeComposerPrompts, sessions),
         contribute(
           workspaceAreasFacet,
@@ -4624,7 +4724,8 @@ describe('project screen', () => {
         ),
       ])
       const path = '/projects/Bracket'
-      const file = layout === 'code' ? 'notes.md' : 'main.kcl'
+      const file =
+        layout === 'code' || layout === 'custom' ? 'notes.md' : 'main.kcl'
       const session = openProject(
         'Bracket',
         layout === 'project'
@@ -4632,6 +4733,11 @@ describe('project screen', () => {
           : [{ name: file, path: path + '/' + file, children: null }]
       )
       const projects = services.required(projectSessionService)
+      if (layout === 'custom')
+        projects.updateMetadata(session, {
+          ...session.project.peek().metadata,
+          defaultFile: file,
+        })
       const router = testNavigation(
         createWorkspaceRoutes({ inputs: inputs(), global: { settings: null } }),
         {
@@ -4685,6 +4791,7 @@ describe('project screen', () => {
       })
       expect(tabs.activeId.peek()).toBe(original)
       expect(sessions.selection.peek()?.conversationId).toBe('older')
+      expect(tabs.selection.peek()?.workspace.globalId).toBe('design')
       expect(screen.getByText('Project conversation')).toBeVisible()
     }
   )

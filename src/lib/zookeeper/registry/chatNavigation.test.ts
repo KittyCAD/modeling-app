@@ -159,11 +159,7 @@ it.each(['modeling', 'code', 'interface', 'manufacture'])(
       }
     )
     expect(destination).toMatchObject({
-      href:
-        '/local/%2Fa?file=part.kcl&workspace=' +
-        (workspace === 'interface' || workspace === 'manufacture'
-          ? 'design'
-          : workspace),
+      href: '/local/%2Fa?file=part.kcl&workspace=design',
       state: { workspaceTabId: 'independent-tab:part', resumeTabFile: true },
     })
   }
@@ -176,7 +172,7 @@ it('opens Design in the reusable project tab when a different workspace is selec
   open('/a', 'manufacture', 'tab:a')
   open('/b', 'modeling', 'tab:b')
   expect(chatDestination(tabs, { kind: 'local', path: '/a' }, false)).toEqual({
-    href: '/local/%2Fa?workspace=modeling',
+    href: '/local/%2Fa?workspace=design',
     state: { workspaceTabId: 'tab:a' },
   })
 })
@@ -224,11 +220,11 @@ it('opens Home previews at the entrypoint while leaving a Design tab on its file
   expect(
     chatDestination(tabs, { kind: 'local', path: '/a' }, false)
   ).toMatchObject({
-    href: '/local/%2Fa?file=last.kcl&workspace=modeling',
+    href: '/local/%2Fa?file=last.kcl&workspace=design',
     state: { workspaceTabId: 'independent-tab:a' },
   })
   expect(chatDestination(tabs, { kind: 'local', path: '/b' }, false)).toEqual({
-    href: '/local/%2Fb?workspace=modeling',
+    href: '/local/%2Fb?workspace=design',
     state: { newWorkspaceTab: true },
   })
 })

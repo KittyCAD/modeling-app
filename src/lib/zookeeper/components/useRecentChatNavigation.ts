@@ -18,7 +18,6 @@ import {
 } from '@src/lib/workspaces/tabs'
 import { focusAreaControl, placeArea } from '@src/lib/workspaces/areaFocus'
 import { openAndRevealArea } from '@src/lib/workspaces/automation'
-import { revealArea } from '@src/lib/workspaces/layout'
 import { recentChats } from '@src/lib/workspaces/presets'
 import {
   conversationKey,
@@ -66,21 +65,15 @@ export function useRecentChatNavigation() {
   const home = (!chat && !inDesignDraft) || preview
   const pending = useRef<(() => void) | undefined>(undefined)
   useEffect(() => () => pending.current?.(), [])
-  function reveal(areaId: string) {
+  function reveal(areaId: 'home.composer' | 'ttc') {
     const active = tabs?.selection.peek()?.arrangement
     if (!active || active.arranging.peek()) return
-    if (areaId === 'home.composer') {
-      const result = openAndRevealArea(active, {
-        id: areaId,
-        scope: 'global',
-        label: 'Zookeeper',
-      })
-      if (isErr(result)) return result
-      return
-    }
-    const root = active.get()
-    const visible = revealArea(root, areaId)
-    if (visible !== root) active.set(visible)
+    const result = openAndRevealArea(active, {
+      id: areaId,
+      scope: areaId === 'home.composer' ? 'global' : 'project',
+      label: 'Zookeeper',
+    })
+    if (isErr(result)) return result
   }
   async function openProject(
     project: ChatProject,
@@ -169,7 +162,10 @@ export function useRecentChatNavigation() {
         }),
       guards?.destinationBlocker
     )
-    if (opened && action.kind === 'picker') reveal('ttc')
+    if (opened && action.kind === 'picker') {
+      const error = reveal('ttc')
+      if (error) return explain(error.message)
+    }
     return opened
   }
   // The outgoing composer stays interactive while Home or a project loads.

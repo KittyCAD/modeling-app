@@ -834,7 +834,7 @@ it.each([
   {
     workspace: 'Design',
     project: { localProjectPath: '/Plate' },
-    href: '/local/%2FPlate?workspace=modeling',
+    href: '/local/%2FPlate?workspace=design',
   },
 ])(
   'opens a saved chat in another project while Zookeeper replies in $workspace',
@@ -1333,7 +1333,7 @@ it.each(['running', 'completed', 'finished follow-up'])(
       fireEvent.click(screen.getByText('holes'))
       await waitFor(() =>
         expect(navigate).toHaveBeenCalledWith(
-          '/local/%2FPlate?file=part.kcl&workspace=code',
+          '/local/%2FPlate?file=part.kcl&workspace=design',
           expect.objectContaining({
             state: expect.objectContaining({
               workspaceTabId: 'independent-tab:part',
