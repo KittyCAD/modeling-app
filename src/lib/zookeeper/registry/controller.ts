@@ -453,6 +453,7 @@ class SessionController implements ZookeeperSessionController {
   private thumbnailEditPending = false
   private thumbnailRender?: AbortController
   private readonly writingFiles = signal(false)
+  private projectWriteRevision = 0
   readonly hasPendingWork = computed(
     () =>
       this.promptRunning.value ||
@@ -668,6 +669,7 @@ class SessionController implements ZookeeperSessionController {
               this.thumbnailEditPending = true
             },
       onQueueIdle: () => {
+        this.projectWriteRevision += 1
         this.writingFiles.value = false
         const snapshot = this.actor.getSnapshot()
         this.refreshDetachedThumbnail(snapshot)
@@ -1163,10 +1165,15 @@ class SessionController implements ZookeeperSessionController {
       return
     }
 
+    const interrupted = this.autoResumeAfterDisconnect.peek()
     this.actor.send({
       type: ZookeeperManagerTransitions.CacheSetupAndConnect,
       refParentSend: this.actor.send,
       conversationId,
+      interruptedRequestId:
+        interrupted?.conversationId === conversationId
+          ? interrupted?.requestId
+          : undefined,
     })
   }
 
@@ -2326,6 +2333,7 @@ class SessionController implements ZookeeperSessionController {
     }
     const { live: zdsProject, project, file, path, editor } = context
     const lastReady = this.lastReadyProjectContext
+    const writeRevision = this.projectWriteRevision
     const request = snapshot.context.conversation?.exchanges.at(-1)?.request
     const sameRequest = () => {
       const current = this.actor.getSnapshot().context
@@ -2337,6 +2345,13 @@ class SessionController implements ZookeeperSessionController {
       )
     }
     const isCurrentProject = () => {
+      // Clean files come from disk. A live edit can finish during collection
+      // or encoding without changing the editor's draft or the file path.
+      if (
+        this.legacyFileRequestProcessor.hasPendingRequests ||
+        this.projectWriteRevision !== writeRevision
+      )
+        return false
       if ('projectHost' in this.deps) {
         // A tab can reattach, rename its file or change its draft while the
         // project walk is in flight. Never pair that walk with a stale editor.

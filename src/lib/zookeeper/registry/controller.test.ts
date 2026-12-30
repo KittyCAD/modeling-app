@@ -2553,6 +2553,17 @@ conversation_ids = ["${id}"]
     { resume: 'automatic', dirty: false, saving: true, expected: '' },
     { resume: 'automatic', dirty: false, saving: false, expected: 'width = 2' },
     ...[
+      'write pending during collection',
+      'write finished during collection',
+      'write pending while encoding',
+      'write finished while encoding',
+    ].map((resume) => ({
+      resume,
+      dirty: false,
+      saving: false,
+      expected: 'width = 2',
+    })),
+    ...[
       'disconnect during collection',
       'disconnect while encoding',
       'superseded during collection',
@@ -2560,6 +2571,11 @@ conversation_ids = ["${id}"]
       'different replay',
       'unidentified replay',
       'paged match',
+      'paged echo',
+      'paged setup echo',
+      'paged delta failure',
+      'paged delta timeout',
+      'paged delta match',
       'paged reconnect',
       'paged different replay',
       'paged failure',
@@ -2751,9 +2767,13 @@ conversation_ids = ["${id}"]
         correlation_id: 'request-id',
       }
       const newPrompt = { ...user, correlation_id: 'another-prompt' }
-      const progress = encodeReplayMessage({
-        reasoning: { type: 'text', content: 'Working' },
-      })
+      const progress = encodeReplayMessage(
+        resume.startsWith('paged delta')
+          ? { delta: { delta: 'Working' } }
+          : {
+              reasoning: { type: 'text', content: 'Working' },
+            }
+      )
       const connect = async (replay: boolean, replayed = user) => {
         const socket = await vi.waitUntil(() =>
           ControllableSetupWebSocket.instances.shift()
@@ -2770,6 +2790,7 @@ conversation_ids = ["${id}"]
               next_cursor: 'older',
             },
           })
+          if (resume === 'paged setup echo') socket.receive(user)
         } else if (replay) {
           const prompt =
             resume === 'different replay'
@@ -2874,6 +2895,46 @@ conversation_ids = ["${id}"]
           }
           const request_id = await nextRequest()
           expect(request_id).not.toBe(first)
+          if (resume === 'paged echo') socket.receive(user)
+          if (
+            resume === 'paged delta failure' ||
+            resume === 'paged delta timeout'
+          ) {
+            projects.openProject(opening.project.peek(), { reuse: true })
+            const view = new AbortController()
+            onTestFinished(() => view.abort())
+            expect(await attach(view)).toBe(controller)
+            controller.sendOrQueue('Check the corners', undefined, [])
+            send.mockClear()
+            if (resume === 'paged delta timeout')
+              actor.send({
+                type: ZookeeperManagerTransitions.ReplayPageTimeout,
+                requestId: request_id,
+              })
+            else
+              socket.receive({
+                replay_page_error: {
+                  request_id,
+                  code: 'load_failed',
+                  detail: 'History unavailable',
+                },
+              })
+            await flushPromises()
+            expect(
+              actor
+                .getSnapshot()
+                .matches(ZookeeperManagerStates.WaitForContinueCheck)
+            ).toBe(true)
+            expect(send).not.toHaveBeenCalledWith(
+              expect.objectContaining({
+                type: ZookeeperManagerStates.ContinueCheck,
+              })
+            )
+            expect(controller.queue.peek()).toHaveLength(1)
+            expect(controller.isResumingInterruptedTurn.peek()).toBe(false)
+            expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+            return
+          }
           if (resume === 'paged cancel') controller.cancel()
           if (resume === 'paged failure') {
             socket.receive({
@@ -2905,7 +2966,11 @@ conversation_ids = ["${id}"]
               },
             })
           }
-          if (resume !== 'paged match' && resume !== 'paged reconnect') {
+          if (resume.endsWith('echo'))
+            expect(
+              actor.getSnapshot().context.conversation?.exchanges
+            ).toHaveLength(1)
+          else if (!resume.endsWith('match') && resume !== 'paged reconnect') {
             await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce())
             expect(projectFilesMocks.collect).not.toHaveBeenCalled()
             return
@@ -2942,6 +3007,47 @@ conversation_ids = ["${id}"]
           .mockReturnValue(bytes.promise)
         files.resolve([{ type: 'other', relPath: file.name, data }])
         await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
+      }
+      if (resume.startsWith('write ')) {
+        const processor = workerMocks.processors.at(-1)
+        assert.isDefined(processor)
+        processor.hasPendingRequests = true
+        socket.receive({ reasoning: { type: 'text', content: 'Writing' } })
+        const finishWrite = () => {
+          base.readFile.mockResolvedValue(new TextEncoder().encode('width = 6'))
+          processor.hasPendingRequests = false
+          processor.onQueueIdle()
+        }
+        const pending = resume.startsWith('write pending')
+        if (!pending) finishWrite()
+        projectFilesMocks.collect.mockResolvedValue([])
+        files.resolve([])
+        bytes.resolve(new TextEncoder().encode(expected).buffer)
+        const command = JSON.stringify({ type: 'system', command: 'continue' })
+        if (pending) {
+          await vi.waitUntil(
+            () =>
+              actor
+                .getSnapshot()
+                .matches(ZookeeperManagerStates.WaitForContinueCheck) ||
+              socket.sentPayloads.includes(command)
+          )
+          await flushPromises()
+          expect(socket.sentPayloads).not.toContain(command)
+          expect(controller.hasPendingWork.peek()).toBe(true)
+          finishWrite()
+        }
+        await vi.waitFor(() => expect(socket.sentPayloads).toContain(command))
+        expect(projectFilesMocks.collect).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            selectedFilePath: main,
+            selectedFileContents: 'width = 6',
+          })
+        )
+        expect(
+          socket.sentPayloads.filter((entry) => entry === command)
+        ).toHaveLength(1)
+        return
       }
       if (resume.startsWith('finish') || resume.startsWith('error')) {
         // A real follow-up marks prior migrations ineligible for Restore.

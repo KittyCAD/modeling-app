@@ -322,6 +322,7 @@ export type ZookeeperManagerEvents =
   | {
       type: ZookeeperManagerTransitions.CacheSetupAndConnect
       refParentSend: (event: ZookeeperManagerEvents) => void
+      interruptedRequestId?: string
       // If not present, a new conversation is created.
       conversationId?: string
     }
@@ -561,6 +562,7 @@ export interface ZookeeperManagerContext {
   cachedSetup?: {
     refParentSend?: (event: ZookeeperManagerEvents) => void
     conversationId?: string
+    interruptedRequestId?: string
     activeExchangeStartedAt?: Date
   }
 }
@@ -1472,11 +1474,7 @@ export const zookeeperManagerMachine = setup({
           getSetupFailureReason(event) ?? context.setupFailureReason,
         accessDeniedCode:
           getSetupAccessDeniedCode(event) ?? context.accessDeniedCode,
-        cachedSetup: {
-          refParentSend: context.cachedSetup?.refParentSend,
-          conversationId: context.cachedSetup?.conversationId,
-          activeExchangeStartedAt: context.cachedSetup?.activeExchangeStartedAt,
-        },
+        cachedSetup: { ...context.cachedSetup },
       }
     }),
     markSetupFailed: assign(({ context, event }) => {
@@ -1581,6 +1579,7 @@ export const zookeeperManagerMachine = setup({
         cachedSetup: {
           refParentSend: event.refParentSend,
           conversationId: event.conversationId,
+          interruptedRequestId: event.interruptedRequestId,
           activeExchangeStartedAt:
             context.conversation?.exchanges.findLast((exchange) =>
               isMlCopilotUserRequest(exchange.request)
@@ -1846,6 +1845,14 @@ export const zookeeperManagerMachine = setup({
             // Other sockets' accepted prompts are client frames, not replies.
             if (isRecord(response) && 'type' in response) {
               if (!isMlCopilotUserRequest(response)) return
+              // The original request may still be on an older replay page.
+              // A live echo must not replace the turn we're recovering.
+              if (
+                response.correlation_id &&
+                response.correlation_id ===
+                  args.input.context.cachedSetup?.interruptedRequestId
+              )
+                return
               if (!setupResolved) {
                 maybeReplayedExchanges = appendReceivedUser(
                   maybeReplayedExchanges,
@@ -2082,6 +2089,18 @@ export const zookeeperManagerMachine = setup({
             // We're only considered setup when a conversation_id is assigned
             // to us. That means data is being stored and the system is ready.
             if ('conversation_id' in response) {
+              // Replay omits individual deltas. An empty newest page is not
+              // proof of completion while the interrupted prompt is older.
+              if (
+                args.input.context.cachedSetup?.interruptedRequestId &&
+                replayNextCursor &&
+                !maybeReplayedExchanges.length
+              ) {
+                maybeReplayedExchanges.push({
+                  responses: [],
+                  deltasAggregated: '',
+                })
+              }
               const activeExchange = maybeReplayedExchanges.findLast(
                 (exchange) => isMlCopilotUserRequest(exchange.request)
               )
