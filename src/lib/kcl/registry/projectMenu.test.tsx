@@ -3,7 +3,7 @@ import { EditorView } from '@codemirror/view'
 import CommandArgOptionInput from '@src/components/CommandBar/CommandArgOptionInput'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import { signal } from '@preact/signals-core'
+import { computed, signal } from '@preact/signals-core'
 import type { Command } from '@src/lib/commandTypes'
 import type {
   EditorAreaGroup,
@@ -68,9 +68,15 @@ async function setup() {
   const owners = new Map<EditorAreaGroup, AbortSignal>()
   const editors: Pick<
     EditorsService,
-    'areaGroups' | 'areaGroupsForProject' | 'areaState'
+    | 'areaGroups'
+    | 'currentProjectAreaGroups'
+    | 'areaGroupsForProject'
+    | 'areaState'
   > = {
     areaGroups: views,
+    currentProjectAreaGroups: computed(() =>
+      views.value.filter((view) => owners.get(view) === session.signal)
+    ),
     areaState: () =>
       signal<EditorAreaState>({
         available: [],
@@ -83,7 +89,7 @@ async function setup() {
         },
         binding: { type: 'unbound' as const },
       }),
-    areaGroupsForProject: (opening = session): readonly EditorAreaGroup[] =>
+    areaGroupsForProject: (opening) =>
       views.value.filter((view) => owners.get(view) === opening.signal),
   }
   const captureActions = vi.fn()

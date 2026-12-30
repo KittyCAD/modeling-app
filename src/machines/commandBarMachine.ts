@@ -10,6 +10,7 @@ import type {
 import {
   getCommandArgumentKclValuesOnly,
   isCommandSubmitPromise,
+  dialogSubmissionCommand,
   isModelingDialogCommand,
 } from '@src/lib/commandUtils'
 import { isDesktop } from '@src/lib/isDesktop'
@@ -119,6 +120,7 @@ export type CommandBarMachineEvent =
   | {
       type: 'xstate.done.actor.validateArguments'
       output: {
+        command?: Command
         argumentsToSubmit: { [x: string]: unknown }
         reviewValidationError?: string
         reviewValidationDetails?: CommandReviewValidationDetails
@@ -175,7 +177,10 @@ export const commandBarMachine = setup({
       },
     }),
     'Execute command': ({ context, event }) => {
-      const { selectedCommand } = context
+      const selectedCommand =
+        event.type === 'xstate.done.actor.validateArguments'
+          ? event.output.command
+          : context.selectedCommand
       if (!selectedCommand) return
       if (
         (selectedCommand?.args && event.type === 'Submit command') ||
@@ -729,6 +734,7 @@ export const commandBarMachine = setup({
         }
 
         return {
+          command,
           argumentsToSubmit: input.argumentsToSubmit,
           reviewValidationError,
           reviewValidationDetails,
@@ -907,7 +913,15 @@ export const commandBarMachine = setup({
       invoke: {
         src: 'Validate all arguments',
         id: 'validateArguments',
-        input: ({ context }) => context,
+        input: ({ context }) => ({
+          ...context,
+          selectedCommand: context.argumentsToSubmit.nodeToEdit
+            ? context.selectedCommand
+            : dialogSubmissionCommand(
+                context.selectedCommand,
+                context.commands
+              ),
+        }),
         onDone: [
           {
             target: 'Gathering arguments',
