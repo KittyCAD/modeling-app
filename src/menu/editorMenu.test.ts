@@ -3,7 +3,7 @@ import {
   modelingFileRole,
   projectFileRole,
 } from '@src/menu/fileRole'
-import type { BrowserWindow, MenuItem } from 'electron'
+import { BrowserWindow, MenuItem } from 'electron'
 import { expect, it, vi } from 'vitest'
 import { editorEditRole } from '@src/menu/editRole'
 import { isAppMenuPage } from '@src/menu/windowMenus'
@@ -12,7 +12,10 @@ import type { ZooMenuItemConstructorOptions } from '@src/menu/roles'
 vi.mock('electron', () => ({
   app: { name: 'Zoo Design Studio' },
   Menu: {},
-  BrowserWindow: {},
+  BrowserWindow: class {
+    webContents = { send: vi.fn() }
+  },
+  MenuItem: class {},
 }))
 
 it.each([
@@ -53,16 +56,18 @@ it.each([
 ] as const)(
   'dispatches File > Convert to KCL once from the %s menu',
   (_, fileRole) => {
-    const send = vi.fn()
-    const owner = { webContents: { send } } as unknown as BrowserWindow
+    const owner = new BrowserWindow()
     const menu = fileRole(owner, { openNewWindow: vi.fn() })
-    const items = (menu.submenu as ZooMenuItemConstructorOptions[]).filter(
-      (item) => item.label === 'Convert to KCL'
-    )
+    if (!menu.submenu || 'items' in menu.submenu)
+      throw new Error('Expected file menu items')
+    const items = menu.submenu.filter((item) => item.label === 'Convert to KCL')
     expect(items).toHaveLength(1)
-    items[0].click!({} as MenuItem, owner, {})
-    expect(send).toHaveBeenCalledExactlyOnceWith('menu-action-clicked', {
-      menuLabel: 'File.Convert',
-    })
+    items[0].click!(new MenuItem(items[0]), owner, {})
+    expect(owner.webContents.send).toHaveBeenCalledExactlyOnceWith(
+      'menu-action-clicked',
+      {
+        menuLabel: 'File.Convert',
+      }
+    )
   }
 )

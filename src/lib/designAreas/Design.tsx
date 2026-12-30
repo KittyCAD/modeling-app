@@ -220,7 +220,7 @@ function ProjectRow({
   onToggle,
 }: {
   project: HomeProjectEntry
-  convert: (project: HomeProjectEntry) => void
+  convert: ((project: HomeProjectEntry) => void) | undefined
   nameCounts: ReadonlyMap<string, number>
   active: boolean
   libraryId: string | undefined
@@ -515,13 +515,16 @@ function ProjectRow({
               >
                 {(
                   [
-                    {
-                      label: CONVERT_TO_KCL_LABEL,
-                      icon: 'file',
-                      reason:
-                        openDisabledReason ?? state.readOnlyProjectDescription,
-                      run: () => convert(project),
-                    },
+                    ...(convert
+                      ? [
+                          {
+                            label: CONVERT_TO_KCL_LABEL,
+                            icon: 'file' as const,
+                            reason: state.editDisabledReason,
+                            run: () => convert(project),
+                          },
+                        ]
+                      : []),
                     {
                       label: 'Rename Project',
                       icon: 'sketch',

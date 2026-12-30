@@ -139,6 +139,7 @@ function AppProjectCard({
     busyReason,
     openDisabledReason,
     readOnlyProjectDescription,
+    editDisabledReason,
     hasCloudConflict,
     hasCloudSyncFailure,
     hasDuplicateProjectId,
@@ -616,12 +617,8 @@ function AppProjectCard({
                   <ContextMenuItem
                     key="convert"
                     icon="file"
-                    disabled={
-                      !!openDisabledReason || !!readOnlyProjectDescription
-                    }
-                    disabledReason={
-                      openDisabledReason ?? readOnlyProjectDescription
-                    }
+                    disabled={!!editDisabledReason}
+                    disabledReason={editDisabledReason}
                     onClick={() => onConvert(project)}
                   >
                     {CONVERT_TO_KCL_LABEL}

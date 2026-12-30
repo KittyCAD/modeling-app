@@ -1,3 +1,5 @@
+import { stepConversionService } from '@src/lib/zookeeper/registry/contract'
+import type { Conversion } from '@src/lib/zookeeper/stepConversion'
 import { TestNavigation } from '@src/test-setup/navigation'
 import {
   workspaceDefinitionsFacet,
@@ -54,6 +56,7 @@ const tabStore = {
     requestId: 'request',
   }),
 }
+const convert = vi.fn<(target: Conversion) => void>()
 const workspaceTabs = vi.fn()
 const send = vi.fn()
 const destinations = ['manufacture', 'api', 'account'].map((id) => ({
@@ -136,6 +139,7 @@ vi.mock('@src/lib/boot', () => ({
     },
     registry: {
       get: (facet: unknown) => {
+        if (facet === homeProjectEntriesFacet) return entries
         return facet === workspaceDefinitionsFacet ? destinations : []
       },
       observe: (facet: unknown) => ({
@@ -151,6 +155,8 @@ vi.mock('@src/lib/boot', () => ({
                   : [],
       }),
       optional: (service: unknown) => {
+        if (service === stepConversionService) return { convert }
+        if (service === homeProjectActionsService) return actions
         if (service === workspaceTabsService) return workspaceTabs()
         if (service === routerService)
           return { selection: signal({ shell: { base: '/' }, options: [] }) }
@@ -190,6 +196,7 @@ afterEach(() => {
   actions.canOpen.mockReset()
   actions.canDuplicateToLibrary.mockReset()
   send.mockClear()
+  convert.mockClear()
   tabStore.openProject.mockReset()
   tabStore.openLibraries.mockClear()
   workspaceTabs.mockReset()
@@ -361,6 +368,20 @@ it('opens project actions on right-click without selecting or opening the projec
   expect(
     await screen.findByRole('menuitem', { name: 'Convert to KCL' })
   ).toBeEnabled()
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Convert to KCL' }))
+  expect(convert).toHaveBeenCalledOnce()
+  const [target] = convert.mock.calls[0]
+  expect(target.isCurrent()).toBe(true)
+  const original = entries[0]
+  try {
+    entries[0] = { ...original, readWriteAccess: false }
+    expect(target.isCurrent()).toBe(false)
+    expect(
+      await target.start('Reconstruct', new File(['data'], 'bearing.step'))
+    ).toBe(false)
+  } finally {
+    entries[0] = original
+  }
   expect(tabStore.openProject).not.toHaveBeenCalled()
 })
 

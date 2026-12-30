@@ -1604,7 +1604,8 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
             if (
               !controller ||
               presentation.value?.opening !== current ||
-              controller.projectPath !== request.projectPath
+              controller.projectPath !== request.projectPath ||
+              controller.isClearingChat.value
             ) {
               sessions?.waitForConnection(intent.selection)
               return
@@ -1698,39 +1699,63 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
               )
               return result instanceof Error ? result : undefined
             }
+            function readyChat() {
+              const problem = reveal()
+              if (problem) return problem
+              const path = session.project.peek().contents.path
+              const state = controller?.actor.getSnapshot().context
+              if (
+                !controller ||
+                !account ||
+                accountId.peek() !== account ||
+                attached?.opening !== session ||
+                presentation.peek() !== attached ||
+                controller.projectPath !== path ||
+                controller.showManualConnect.peek() ||
+                controller.conversationLookupFailed.peek() ||
+                state?.abruptlyClosed ||
+                state?.setupFailed ||
+                state?.accessDeniedCode
+              )
+                return new Error(
+                  'Connect Zookeeper to this project, then try again.'
+                )
+              if (
+                controller.currentConversationId.peek() !== conversation ||
+                controller.isClearingChat.peek() ||
+                controller.hasPendingWork.peek() ||
+                controller.queue.peek().length
+              )
+                return new Error(
+                  'Wait for Zookeeper to finish, then try again.'
+                )
+              // Starting a conversation switches draft keys. Never strand unsent text or attachments.
+              if (
+                composer.current.peek()?.activeKey.peek() ===
+                  firstPromptKey(path) &&
+                drafts.current
+                  .peek()
+                  ?.current.peek()
+                  .firstPrompts.peek()
+                  .some((draft) => draft.projectPath === path)
+              )
+                return new Error(
+                  'Finish your unsent Zookeeper message, then try again.'
+                )
+              return { controller, attached }
+            }
             return {
               visible: workspace.isOpen(zookeeperArea.id),
               reveal,
+              startConversation(first) {
+                const chat = readyChat()
+                if (chat instanceof Error) return Promise.reject(chat)
+                return chat.controller.startConversation(first)
+              },
               ask(prompt) {
-                const problem = reveal()
-                if (problem) return problem
-                const path = session.project.peek().contents.path
-                const state = controller?.actor.getSnapshot().context
-                if (
-                  !controller ||
-                  !account ||
-                  accountId.peek() !== account ||
-                  attached?.opening !== session ||
-                  presentation.peek() !== attached ||
-                  controller.projectPath !== path ||
-                  controller.showManualConnect.peek() ||
-                  controller.conversationLookupFailed.peek() ||
-                  state?.abruptlyClosed ||
-                  state?.setupFailed ||
-                  state?.accessDeniedCode
-                )
-                  return new Error(
-                    'Connect Zookeeper to this project, then try again.'
-                  )
-                if (
-                  controller.currentConversationId.peek() !== conversation ||
-                  controller.isClearingChat.peek() ||
-                  controller.hasPendingWork.peek() ||
-                  controller.queue.peek().length
-                )
-                  return new Error(
-                    'Wait for Zookeeper to finish, then try again.'
-                  )
+                const chat = readyChat()
+                if (chat instanceof Error) return chat
+                const { controller, attached } = chat
                 const source =
                   attached.activePath?.() ?? controller.activeFilePath?.()
                 if (
@@ -1742,19 +1767,6 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
                 )
                   return new Error(
                     'Open a file in this project, then try again.'
-                  )
-                // Starting a conversation switches draft keys. Never strand unsent text or attachments.
-                if (
-                  composer.current.peek()?.activeKey.peek() ===
-                    firstPromptKey(path) &&
-                  drafts.current
-                    .peek()
-                    ?.current.peek()
-                    .firstPrompts.peek()
-                    .some((draft) => draft.projectPath === path)
-                )
-                  return new Error(
-                    'Finish your unsent Zookeeper message, then try again.'
                   )
                 if (deliver(controller, prompt)) return
                 return new Error(

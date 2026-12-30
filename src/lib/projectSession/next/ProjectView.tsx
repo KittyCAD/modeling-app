@@ -10,7 +10,6 @@ import { useProjectRemoval } from '@src/lib/projectSession/next/useProjectRemova
 import { reportRejection } from '@src/lib/trap'
 import type { ProjectWorkspaceSelection } from '@src/lib/workspaces/projectWorkspace'
 import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
-import { StepConversionContext } from '@src/lib/zookeeper/stepConversion'
 import { ProjectConversationProvider } from '@src/lib/zookeeper/components/ProjectConversationProvider'
 
 import { useEffect, useState } from 'react'
@@ -41,7 +40,7 @@ export function ProjectView({
     activeChatView.value = active
   }, [active, activeChatView])
   const settings = inputs.settings.value
-  const convertStep = useProjectNativeMenu(inputs, session, active)
+  useProjectNativeMenu(inputs, session, active)
   useProjectRemoval(session, inputs.router.value)
   return (
     <div
@@ -79,21 +78,19 @@ export function ProjectView({
           aria-label="Editor views"
           className="isolate flex min-h-0 flex-1 flex-col"
         >
-          <StepConversionContext.Provider value={convertStep}>
-            <ProjectLayout
-              key={selected.tabId}
-              selected={selected}
-              active={active}
-              editors={editors}
-              settings={settings}
-              opening={session}
-              visibility={inputs.visibility.value}
-              areas={inputs.areas.value}
-              reports={inputs.reports}
-              companions={inputs.companions.value}
-              definitions={inputs.definitions.value}
-            />
-          </StepConversionContext.Provider>
+          <ProjectLayout
+            key={selected.tabId}
+            selected={selected}
+            active={active}
+            editors={editors}
+            settings={settings}
+            opening={session}
+            visibility={inputs.visibility.value}
+            areas={inputs.areas.value}
+            reports={inputs.reports}
+            companions={inputs.companions.value}
+            definitions={inputs.definitions.value}
+          />
         </main>
       </ProjectConversationProvider>
     </div>

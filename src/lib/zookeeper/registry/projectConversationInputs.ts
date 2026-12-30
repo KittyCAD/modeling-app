@@ -3,7 +3,6 @@ import {
   zookeeperQuickPromptService,
   projectConnectionsService,
 } from '@src/lib/zookeeper/registry/contract'
-import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
 import { authService } from '@src/lib/auth/registry/contract'
 import { billingService } from '@src/lib/billing/registry/contract'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
@@ -37,9 +36,6 @@ export function projectConversationInputs(registry: Registry) {
       registry.optional(projectClientCommandsService)
     ),
     prompts: computed(() => registry.optional(zookeeperQuickPromptService)),
-    homeReasoning: computed(
-      () => registry.optional(homeComposerPrompts)?.reasoning.value
-    ),
     auth: computed(() => registry.optional(authService)),
     editableCopy: (path: string) =>
       getEditableCopyAction(

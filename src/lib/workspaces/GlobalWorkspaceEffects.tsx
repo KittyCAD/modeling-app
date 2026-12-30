@@ -23,17 +23,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import { useHomeLibraries } from '@src/lib/home/useHomeLibraries'
-import { posix } from '@chainner/node-path'
-import toast from 'react-hot-toast'
-import { useStepConversionCommand } from '@src/lib/zookeeper/stepConversion'
-import { useNewProjectChat } from '@src/lib/zookeeper/components/useNewProjectChat'
-import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
+import { useHomeStepConversion } from '@src/lib/zookeeper/components/useHomeStepConversion'
 
 export function GlobalWorkspaceEffects() {
   useSignals()
   const app = useApp()
   const { auth, commands, settings, registry } = app
-  const { start: startProject } = useNewProjectChat({ onError: toast.error })
+  const convertStep = useHomeStepConversion()
   const keymap = registry.optional(keymapService)
   const settingsActor = settings.actor
   useEffect(() => {
@@ -46,22 +42,6 @@ export function GlobalWorkspaceEffects() {
     }
   }, [keymap])
   const router = registry.required(routerService)
-  const convertStep = useStepConversionCommand(
-    commands,
-    () => auth,
-    () => {
-      const from = router.selection.peek()
-      return {
-        isCurrent: () => router.selection.peek() === from,
-        start(text, file) {
-          const mode =
-            registry.optional(homeComposerPrompts)?.reasoning.peek() ??
-            settings.current.peek().app.zookeeperMode.user
-          return startProject(text, mode, [file], posix.parse(file.name).name)
-        },
-      }
-    }
-  )
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
   const session = registry.required(projectSession)
   const {

@@ -1,20 +1,13 @@
 import { CONVERT_TO_KCL_LABEL } from '@src/lib/constants'
-import { deferOperation } from '@src/lib/commands/operation'
 import { payments } from '@kittycad/lib'
-import type { Command } from '@src/lib/commandTypes'
-import {
-  GLOBAL_COMMAND_SCOPES,
-  type CommandSystemService,
-} from '@src/registry/contracts/commands'
 import { isStepFile, STEP_FILE_EXTENSIONS } from '@src/lib/fileExtensions'
 import { createKCClient, kcCall } from '@src/lib/kcClient'
-import type { AuthRegistryService } from '@src/lib/auth/registry/contract'
 import { isErr, trap } from '@src/lib/trap'
 import { Dialog } from '@headlessui/react'
 import { ActionButton } from '@src/components/ActionButton'
 import openWindow from '@src/lib/openWindow'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
-import { createContext, useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { create, type InstanceProps } from 'react-modal-promise'
 
@@ -105,25 +98,21 @@ async function suggestStepUpgrade() {
     await openWindow(withSiteBaseURL('/zoo-pricing'))
 }
 
-const preferenceKey = (id: string) =>
-  `zds.zookeeper.user.${id}.skipStepConversionWarning`
-
 async function confirmStepConversion(
   fileName: string,
-  accountId: string
+  key: string
 ): Promise<Choice> {
   try {
-    if (localStorage.getItem(preferenceKey(accountId)) === 'true')
-      return 'confirm'
+    if (localStorage.getItem(key) === 'true') return 'confirm'
   } catch {
     // Always ask when the saved preference is unavailable.
   }
   return confirm({ fileName })
 }
 
-function rememberStepConversion(accountId: string) {
+function rememberStepConversion(key: string) {
   try {
-    localStorage.setItem(preferenceKey(accountId), 'true')
+    localStorage.setItem(key, 'true')
   } catch {
     toast.error('Could not save your STEP conversion preference.')
   }
@@ -132,21 +121,12 @@ function rememberStepConversion(accountId: string) {
 // Match Zookeeper's execution_plan_enabled, including Enterprise Free.
 const stepPlans = new Set(['pro', 'team', 'enterprise', 'enterprise-free'])
 
-export const STEP_CONVERSION_COMMAND = {
-  groupId: 'application',
-  name: CONVERT_TO_KCL_LABEL,
-} as const
-
-type StepSource = {
+export type StepSource = {
   name: string
   read: () => Promise<Uint8Array>
 }
 
-export const StepConversionContext = createContext<
-  ((source: StepSource) => void) | undefined
->(undefined)
-
-type Conversion = {
+export type Conversion = {
   signal?: AbortSignal
   isCurrent: () => boolean
   start: (text: string, file: File) => Promise<boolean>
@@ -176,21 +156,34 @@ async function chooseDesktopStep(electron: NonNullable<Window['electron']>) {
   }
 }
 
-export function useStepConverter(auth: () => AuthRegistryService | undefined) {
-  const converting = useRef(false)
+export function createStepConverter(
+  account: () =>
+    | { accountId: string; environment: string; token: string }
+    | undefined,
+  lifetime: AbortSignal
+) {
+  let converting = false
   async function convert(
     { signal, isCurrent, start }: Conversion,
     selected?: StepSource
   ) {
     const electron = window.electron
-    const accountId = auth()?.user.peek()?.id
-    const token = auth()?.token.peek()
-    if (!accountId || !token)
+    const session = account()
+    if (!session)
       return Promise.reject(new Error('Sign in to convert STEP files.'))
-    const isCurrentConversion = () =>
-      isCurrent() &&
-      auth()?.user.peek()?.id === accountId &&
-      auth()?.token.peek() === token
+    const { accountId, environment, token } = session
+    const key = `zds.zookeeper.${environment}.${accountId}.skipStepConversionWarning`
+    const isCurrentConversion = () => {
+      const current = account()
+      return (
+        !lifetime.aborted &&
+        isCurrent() &&
+        current?.accountId === accountId &&
+        current.environment === environment &&
+        current.token === token
+      )
+    }
+    if (!isCurrentConversion()) return
     // Browsers need the original user gesture to open the picker.
     let source: File | StepSource | undefined = selected
     if (!source && !electron) {
@@ -198,7 +191,7 @@ export function useStepConverter(auth: () => AuthRegistryService | undefined) {
       if (!source || !isCurrentConversion()) return
     }
     const client = createKCClient(token, undefined, {
-      signal,
+      signal: signal ? AbortSignal.any([signal, lifetime]) : lifetime,
       cache: 'no-store',
     })
     const subscription = await kcCall(() =>
@@ -220,7 +213,7 @@ export function useStepConverter(auth: () => AuthRegistryService | undefined) {
     const { name } = source
     if (!isStepFile(name))
       return Promise.reject(new Error('Choose a STEP or STP file.'))
-    const choice = await confirmStepConversion(name, accountId)
+    const choice = await confirmStepConversion(name, key)
     if (
       !isCurrentConversion() ||
       (choice !== 'confirm' && choice !== 'remember')
@@ -233,45 +226,16 @@ export function useStepConverter(auth: () => AuthRegistryService | undefined) {
       'Reconstruct the attached STEP file as editable, parametric KCL. Preserve existing work.',
       new File([contents], name, { type: 'model/step' })
     )
-    if (accepted && choice === 'remember') rememberStepConversion(accountId)
+    if (accepted && choice === 'remember') rememberStepConversion(key)
   }
 
   return (current: Conversion, selected?: StepSource) => {
-    if (converting.current) return
-    converting.current = true
+    if (converting) return
+    converting = true
     void convert(current, selected)
       .finally(() => {
-        converting.current = false
+        converting = false
       })
       .catch(trap)
   }
-}
-
-export function useStepConversionCommand(
-  commands: Pick<CommandSystemService, 'send'>,
-  auth: () => AuthRegistryService | undefined,
-  target: () => Conversion | undefined
-) {
-  const convert = useStepConverter(auth)
-  function run(selected?: StepSource) {
-    const current = target()
-    if (current) convert(current, selected)
-  }
-  const latest = useRef(run)
-  latest.current = run
-  useEffect(() => {
-    const command: Command = {
-      ...STEP_CONVERSION_COMMAND,
-      description: 'Reconstruct a STEP file as editable KCL with Zookeeper.',
-      icon: 'file',
-      scopes: GLOBAL_COMMAND_SCOPES,
-      needsReview: false,
-      operation: deferOperation(() => latest.current()),
-    }
-    const data = { commands: [command] }
-    commands.send({ type: 'Add commands', data })
-    return () => commands.send({ type: 'Remove commands', data })
-  }, [commands])
-
-  return run
 }

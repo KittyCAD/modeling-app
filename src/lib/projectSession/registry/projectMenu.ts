@@ -7,7 +7,6 @@ import { observations as cloud } from '@src/lib/cloudProjects/registry/contract'
 import { projectDesktopUrl } from '@src/lib/getDesktopApp/GetDesktopApp'
 import { isDesktop } from '@src/lib/isDesktop'
 import {
-  ConvertProjectMenuItem,
   DownloadDesktopMenuItem,
   ExportProjectMenuItem,
   ImportProjectMenuItem,
@@ -143,16 +142,6 @@ export const projectMenuActions = factory({
             group: 'files',
             order: 10,
             Component: Import,
-          },
-          {
-            id: 'project.convert',
-            group: 'files',
-            order: 15,
-            Component: (props) =>
-              createElement(ConvertProjectMenuItem, {
-                ...props,
-                commands: commands.required,
-              }),
           },
           {
             id: 'project.archive',
