@@ -40,7 +40,7 @@ export function ModelingNamedViewsPanel({
         command.groupId === 'modeling' && command.name === 'Named View'
     ),
     active: views.active,
-    reset: views.clear,
+    reset: views.resetForEdit,
     canEdit: () =>
       views.ready.peek() &&
       context.scene.peek() === owner.scene &&
