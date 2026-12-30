@@ -13,7 +13,10 @@ import {
   type OpenProjectSession,
   projectSessionService,
 } from '@src/lib/projectSession/next/contract'
-import { projectMenuItemsFacet } from '@src/lib/projectSession/next/projectMenu'
+import {
+  type ProjectMenuItem,
+  projectMenuItemsFacet,
+} from '@src/lib/projectSession/next/projectMenu'
 import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
@@ -131,6 +134,43 @@ export const stepConversion = factory({
         source
       )
     }
+    const menu: ProjectMenuItem = {
+      id: 'project.convert',
+      group: 'files',
+      order: 15,
+      native: {
+        label: 'File.Convert',
+        run(session) {
+          run(session)
+          return undefined
+        },
+      },
+      Component({ session, className, close }) {
+        useSignals()
+        const disabled = !writable(session)
+        return (
+          <li className="contents">
+            <ActionButton
+              Element="button"
+              tabIndex={0}
+              className={className}
+              disabled={disabled}
+              title={
+                disabled
+                  ? 'Choose a writable project to convert STEP files.'
+                  : undefined
+              }
+              onClick={() => {
+                close()
+                run(session)
+              }}
+            >
+              {CONVERT_TO_KCL_LABEL}
+            </ActionButton>
+          </li>
+        )
+      },
+    }
     return {
       dispose: () => lifetime.abort(),
       items: [
@@ -150,43 +190,7 @@ export const stepConversion = factory({
           if (action)
             return { ...stepCommand, operation: deferOperation(action) }
         }),
-        contribute(projectMenuItemsFacet, () => ({
-          id: 'project.convert',
-          group: 'files',
-          order: 15,
-          native: {
-            label: 'File.Convert',
-            run(session) {
-              run(session)
-              return undefined
-            },
-          },
-          Component({ session, className, close }) {
-            useSignals()
-            const disabled = !writable(session)
-            return (
-              <li className="contents">
-                <ActionButton
-                  Element="button"
-                  tabIndex={0}
-                  className={className}
-                  disabled={disabled}
-                  title={
-                    disabled
-                      ? 'Choose a writable project to convert STEP files.'
-                      : undefined
-                  }
-                  onClick={() => {
-                    close()
-                    run(session)
-                  }}
-                >
-                  {CONVERT_TO_KCL_LABEL}
-                </ActionButton>
-              </li>
-            )
-          },
-        })),
+        contribute(projectMenuItemsFacet, () => menu),
         contribute(projectExplorerRowContextMenuItemsFacet, () => {
           const session = projects.current.value?.currentSession.value
           return {
