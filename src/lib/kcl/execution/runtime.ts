@@ -1,4 +1,5 @@
 import type { KclValueView } from '@src/lang/wasm'
+import { executeKclOnEngine } from '@src/lib/settings/settingsUtils'
 import { isExecutionInterruption } from '@src/lang/executionInterruption'
 import type { NativeContextHost } from '@src/lib/rustContext/nativeHost'
 import * as Cause from 'effect/Cause'
@@ -204,6 +205,7 @@ export async function createKclRuntime(
   const executionProgram = (
     snapshot: KclSourceSnapshot,
     configuration: string,
+    remote: boolean,
     onMembers?: OnMembers
   ) =>
     Effect.gen(function* () {
@@ -255,6 +257,7 @@ export async function createKclRuntime(
       const outcome = yield* fromPromise(
         async (): Promise<SceneGraphDelta['exec_outcome']> => {
           const json = JSON.stringify(ast.program)
+          // Installed body IDs require the callbacks from the same preview run.
           if (onMembers) {
             const [result, ids]: [
               SceneGraphDelta['exec_outcome'],
@@ -266,7 +269,8 @@ export async function createKclRuntime(
           const delta: SceneGraphDelta = await native.execute(
             json,
             snapshot.src,
-            configuration
+            configuration,
+            remote ? code : undefined
           )
           return delta.exec_outcome
         }
@@ -335,6 +339,7 @@ export async function createKclRuntime(
     onMembers?: OnMembers
   ) => {
     const capturedSettings = JSON.stringify(configuration)
+    const remote = executeKclOnEngine(configuration)
     return enqueue(async () => {
       // The WASM Promise cannot be interrupted safely. Keep this Effect
       // uninterruptible so `enqueue` waits for native execution to settle before
@@ -356,7 +361,7 @@ export async function createKclRuntime(
             }, 100)
             return { stopTracking, started }
           }),
-          () => executionProgram(snapshot, capturedSettings, onMembers),
+          () => executionProgram(snapshot, capturedSettings, remote, onMembers),
           ({ stopTracking, started }, exit) =>
             Effect.sync(() => {
               const successful = Exit.isSuccess(exit)

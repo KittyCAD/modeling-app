@@ -28,6 +28,14 @@ Name what the feature owns, what it can reuse, and what should survive its
 removal. Manufacturing owns quotes, Projects owns browsing, and Workspace
 owns tab selection.
 
+### Where should per-user data live?
+
+For files that follow the signed-in user across projects on this device, use
+the resources extension's [`personalStorage` Factory](../../../src/lib/resources/registry/personal.ts).
+Check the [resources guide](../../../src/lib/resources/README.md)
+before adding a `localStorage` key or building file paths. Verify that switching
+accounts or environments keeps each user's data separate.
+
 ### One Area or several?
 
 Should users be able to place, resize, or close these views independently?

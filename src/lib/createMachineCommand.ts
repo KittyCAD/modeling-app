@@ -116,9 +116,9 @@ export function createMachineCommand<
     machineActor: actor,
     operation: deferOperation((data?: S[typeof type]) => {
       if (data !== undefined && data !== null) {
-        send({ type, data })
+        return send({ type, data })
       } else {
-        send({ type })
+        return send({ type })
       }
     }),
     disabled: forceDisable,
