@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { createCloudLibraryCommand } from '@src/lib/cloudProjects/commands'
 import { createRemoteProjectLibrary } from '@src/lib/cloudProjects/runtime/api'
 import type { CommandBarContext } from '@src/machines/commandBarMachine'
@@ -25,7 +26,7 @@ it('offers organization ownership to members and lets the API authorize creation
     scope.options({ argumentsToSubmit: {} }).map((option) => option.value)
   ).toEqual(['personal', 'organization'])
   expect(scope.valueSummary?.('organization')).toBe('Design team')
-  await command.onSubmit({ name: '  Designs  ', scope: 'organization' })
+  await runCommand(command, { name: '  Designs  ', scope: 'organization' })
   expect(createLibrary).toHaveBeenCalledWith('Designs', 'organization')
 })
 
@@ -57,7 +58,7 @@ it.each([
           scope
         ),
     })
-    const result = await command.onSubmit({
+    const result = await runCommand(command, {
       name: 'Designs',
       scope: 'organization',
     })
@@ -75,11 +76,11 @@ it('creates personal libraries without an organization and rejects blank names',
     organization: () => undefined,
     createLibrary,
   })
-  await expect(command.onSubmit({ name: '   ' })).rejects.toThrow(
-    'valid library name'
-  )
+  await expect(runCommand(command, { name: '   ' })).resolves.toMatchObject({
+    message: expect.stringContaining('valid library name'),
+  })
   expect(createLibrary).not.toHaveBeenCalled()
-  await command.onSubmit({ name: 'Personal designs' })
+  await runCommand(command, { name: 'Personal designs' })
   expect(createLibrary).toHaveBeenCalledWith('Personal designs', 'personal')
 })
 

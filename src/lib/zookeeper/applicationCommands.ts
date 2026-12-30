@@ -1,3 +1,5 @@
+import { Effect } from 'effect'
+import { runCommand } from '@src/lib/commands/operation'
 import type { Command, CommandArgument } from '@src/lib/commandTypes'
 import { isModelingDialogCommand } from '@src/lib/commandUtils'
 import { getPropertyByPath } from '@src/lib/objectPropertyByPath'
@@ -131,7 +133,8 @@ function options(
 }
 
 function describe(command: Command, context: CommandBarContext) {
-  const args = Object.entries(command.args ?? {}).flatMap(([name, arg]) => {
+  const inputs = command.args ?? command.prepare?.()?.args
+  const args = Object.entries(inputs ?? {}).flatMap(([name, arg]) => {
     if (arg.hidden === true) return []
     let choices: string[] | undefined
     // Dynamic options can depend on previous answers. Never return internal
@@ -310,7 +313,7 @@ function settingChange(
             context.currentProject)
       )
         return false
-      command.onSubmit({ level, value: before })
+      void runCommand(command, { level, value: before })
       return setting[level] === before
     },
   }
@@ -333,40 +336,43 @@ function invoke(
     ...selected,
     prepare: undefined,
     needsReview: selected.needsReview || form,
-    async onSubmit(data) {
-      subscription.unsubscribe()
-      if (
-        !deps.isCurrent() ||
-        deps.inputs.commandSystem() !== system ||
-        selected.disabled
-      ) {
-        done.resolve(
-          new ClientCommandError('The active project or conversation changed.')
-        )
-        return
-      }
-      const change = settingChange(selected, data, deps)
-      if (change instanceof ClientCommandError) {
-        done.resolve(change)
-        return
-      }
-      try {
-        const value = await selected.onSubmit(data)
-        if (value instanceof Error || (change && !change.applied())) {
-          done.resolve(
-            new ClientCommandError(
-              'The command could not be completed. Check the application for details.'
-            )
-          )
-        } else {
-          deps.activity(title, change?.undo)
-          done.resolve({ status: 'submitted' })
-        }
-        return value
-      } catch (cause) {
-        done.resolve(new ClientCommandError('Command execution failed.'))
-        return new Error('Command execution failed.', { cause })
-      }
+    operation: {
+      prepare: (data) =>
+        Effect.map(selected.operation.prepare(data), (task) =>
+          Effect.gen(function* () {
+            subscription.unsubscribe()
+            if (
+              !deps.isCurrent() ||
+              deps.inputs.commandSystem() !== system ||
+              selected.disabled
+            ) {
+              done.resolve(
+                new ClientCommandError(
+                  'The active project or conversation changed.'
+                )
+              )
+              return
+            }
+            const change = settingChange(selected, data, deps)
+            if (change instanceof ClientCommandError) {
+              done.resolve(change)
+              return
+            }
+            const result = yield* Effect.either(task)
+            const value = result._tag === 'Left' ? result.left : result.right
+            if (value instanceof Error || (change && !change.applied())) {
+              done.resolve(
+                new ClientCommandError(
+                  'The command could not be completed. Check the application for details.'
+                )
+              )
+            } else {
+              deps.activity(title, change?.undo)
+              done.resolve({ status: 'submitted' })
+            }
+            return value
+          })
+        ),
     },
   }
   system.send({ type: 'Open' })
