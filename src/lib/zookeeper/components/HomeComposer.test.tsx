@@ -10,6 +10,10 @@ import {
 import { signal } from '@preact/signals-core'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createNavigationService } from '@src/lib/navigation/registry/service'
+import { createBrowserBoundary } from '@src/lib/navigation/boundary'
+import { NavigationView } from '@src/lib/navigation/NavigationView'
+import { testAddresses } from '@src/test-setup/scopeAddresses'
+import { testLaunches } from '@src/test-setup/launch'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
@@ -101,6 +105,59 @@ afterEach(() => {
   cleanup()
   sessions.reset()
   vi.clearAllMocks()
+})
+
+it('keeps Back to a loading project ahead of an earlier Home submission', async () => {
+  const creation = Promise.withResolvers<unknown>()
+  create.mockReturnValueOnce(creation.promise)
+  const load = Promise.withResolvers<undefined>()
+  const loading = vi.fn(() => load.promise)
+  history.replaceState(null, '', '/home')
+  const boundary = createBrowserBoundary(
+    [{ path: '/home' }, { path: '/local/*', loader: loading }],
+    window,
+    false,
+    signal([]),
+    testAddresses,
+    signal(testLaunches)
+  )
+  const stop = boundary.start(
+    router,
+    () => undefined,
+    () => tabs.beginVisit()
+  )
+  try {
+    loading.mockResolvedValueOnce(undefined)
+    await router.navigate('/local/%2FPlate')
+    const previous = history.state
+    await router.navigate('/home')
+    render(
+      <NavigationView
+        navigation={boundary.navigation}
+        layout={() => <HomeComposer />}
+      />
+    )
+    fireEvent.click(screen.getByText('Send'))
+    await waitFor(() => expect(create).toHaveBeenCalledOnce())
+    window.dispatchEvent(new PopStateEvent('popstate', { state: previous }))
+    expect(loading).toHaveBeenCalledTimes(2)
+    await act(async () => {
+      creation.resolve({
+        path: '/Gear',
+        default_file: '/Gear/main.kcl',
+        address: { type: 'local', path: '/Gear' },
+      })
+    })
+    expect(openWithDraft).not.toHaveBeenCalled()
+    await act(async () => load.resolve(undefined))
+    expect(boundary.navigation.presentation.peek()?.entry.pathname).toBe(
+      '/local/%2FPlate'
+    )
+  } finally {
+    load.resolve(undefined)
+    stop()
+    history.replaceState(null, '', '/')
+  }
 })
 
 it.each(['project first', 'chat first', 'no switch'])(

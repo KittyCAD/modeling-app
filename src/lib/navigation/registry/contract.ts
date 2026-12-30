@@ -22,7 +22,8 @@ export type RouterRegistryService = {
 export type BrowserBoundary = {
   start: (
     service: RouterRegistryService,
-    selection: () => ActiveWorkspace | undefined
+    selection: () => ActiveWorkspace | undefined,
+    beginVisit: () => void
   ) => () => void
 }
 

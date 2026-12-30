@@ -153,7 +153,8 @@ export function createBrowserBoundary(
   })
   function start(
     service: RouterRegistryService,
-    selection: () => ActiveWorkspace | undefined
+    selection: () => ActiveWorkspace | undefined,
+    beginVisit?: () => void
   ) {
     function traverse(event: PopStateEvent) {
       let state: unknown = event.state
@@ -204,6 +205,9 @@ export function createBrowserBoundary(
       }
       const next = readVisit(state, contributions.peek(), launches.peek())
       if (!next) return
+      // Back and Forward supersede delayed actions on the outgoing screen
+      // as soon as traversal starts, even if the new project loads slowly.
+      beginVisit?.()
       traversal = next
       void navigation
         .select(next.entry, event.state === null ? 'REPLACE' : 'POP')
