@@ -112,7 +112,7 @@ it('tracks each draft, commits checkpoints once and continues on movement', asyn
   await vi.waitFor(() => expect(done).toHaveBeenCalledOnce())
 })
 
-it('ignores duplicate clicks during native work and suppresses results after disposal', async () => {
+it('ignores duplicate clicks during native work and suppresses results after interruption', async () => {
   const native = Promise.withResolvers<SketchEdit & { checkpointId: number }>()
   const rust = createMockRustContext()
   const add = vi.spyOn(rust, 'addSegment').mockReturnValue(native.promise)
@@ -120,7 +120,7 @@ it('ignores duplicate clicks during native work and suppresses results after dis
   session.send({ type: 'add point', data: [1, 1] })
   session.send({ type: 'add point', data: [2, 2] })
   await vi.waitFor(() => expect(add).toHaveBeenCalledOnce())
-  const disposed = session.dispose()
+  const disposed = session.interrupt()
   native.resolve(result(1))
   await disposed
   await new Promise((resolve) => setTimeout(resolve, 0))

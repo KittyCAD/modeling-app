@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { onTestFinished } from 'vitest'
 
-import { sketchWorkflow } from '@src/lib/kcl/machine/sketchWorkflow'
+import { point } from '@src/lib/kcl/sketch/point'
+import { activateSketchTool } from '@src/lib/kcl/sketch/activeTool'
 import {
   createMockKclManager,
   createMockRustContext,
@@ -31,13 +32,12 @@ function createTestActor() {
   const kclManager = createMockKclManager()
 
   const snapping = {}
-  const session = sketchWorkflow(
+  const session = activateSketchTool(
     {
       input: {
-        toolId: 'pointTool',
         sceneInfra,
         rustContext,
-        kclManager,
+        fileSettings: kclManager.fileSettings,
         sketchId: 7,
       },
       snapping,
@@ -45,6 +45,7 @@ function createTestActor() {
       deleteDraft: vi.fn(),
       publish: () => {},
     },
+    point,
     () => {}
   )
   onTestFinished(async () => {

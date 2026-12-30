@@ -72,7 +72,7 @@ import {
   toastSketchSolveExecOutcomeErrors,
 } from '@src/machines/sketchSolve/sketchSolveErrors'
 
-import type { sketchWorkflow } from '@src/lib/kcl/machine/sketchWorkflow'
+import type { ActiveSketchTool } from '@src/lib/kcl/sketch/activeTool'
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer'
 export {
   getObjectSelectionIds,
@@ -128,7 +128,12 @@ export type SketchSolveMachineEvent =
         ranges: SourceRange[]
       }
     }
-  | { type: typeof CHILD_TOOL_DONE_EVENT }
+  | {
+      type: 'tool released'
+      previous: ActiveSketchTool
+      keepSelection?: boolean
+      next?: { tool: EquipTool; keepSelection: boolean }
+    }
   | { type: 'exit complete' }
   | UpdateSketchOutcomeEvent
   | { type: 'delete selected' }
@@ -188,10 +193,7 @@ export type UpdateSketchOutcomeEvent = {
 export type SketchSolveContext = {
   sketchTools?: SketchCatalog
   sketchSolveToolName: EquipTool | null
-  childTool?: ReturnType<typeof sketchWorkflow>
-  pendingToolName?: EquipTool
-  pendingToolKeepSelection?: boolean
-  keepSelectionAfterToolCompletion: boolean
+  activeTool?: ActiveSketchTool
   selectedIds: Array<SketchSolveSelectionId>
   selectionCoordinates: SelectionCoordinates
   duringAreaSelectIds: Array<number>
@@ -226,7 +228,6 @@ export type SolveActionArgs = {
 }
 type SketchUpdate<K extends SketchSolveMachineEvent['type']> =
   SolveActionArgs & { event: Extract<SketchSolveMachineEvent, { type: K }> }
-export const CHILD_TOOL_DONE_EVENT = 'sketch tool finished'
 
 export function sendToActorIfActive<E extends { type: string }>(
   actor:
@@ -1465,20 +1466,6 @@ export function isSketchBlockSelected(
 }
 
 export async function tearDownSketchSolve(context: SketchSolveContext) {
-  await context.childTool?.dispose()
   await context.rustContext.exitSketch(SKETCH_FILE_VERSION, context.sketchId)
   return removeDraft(context)
-}
-
-export type ToolInput = {
-  toolId: EquipTool
-  sketchTools?: SketchCatalog
-  sceneInfra: SceneInfra
-  rustContext: RustContext
-  kclManager: KclManager
-  sketchId: number
-  initialSelectionIds?: SketchSolveSelectionId[]
-  initialSelectionCoordinates?: SelectionCoordinates
-  initialObjects?: ApiObject[]
-  keepSelection?: boolean
 }

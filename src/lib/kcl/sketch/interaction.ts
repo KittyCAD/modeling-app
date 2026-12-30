@@ -75,6 +75,7 @@ export function runInteraction(
   const lifetime = new AbortController()
   let waiting: ((input: SketchInput) => void) | undefined
   let closing = false
+  const finished = Promise.withResolvers<undefined>()
 
   function pick<S extends PickStage>(stage: S) {
     return Effect.suspend(() => {
@@ -112,6 +113,7 @@ export function runInteraction(
       )
     })
   }
+  let hasDraft = false
   const signal = lifetime.signal
   const session: SketchSession = {
     ...host,
@@ -121,14 +123,19 @@ export function runInteraction(
       if (!signal.aborted) host.publish(edit, commit)
     },
     draft: (entities) => {
-      if (!signal.aborted) host.draft(entities)
+      if (signal.aborted) return
+      hasDraft = true
+      host.draft(entities)
     },
     clearDraft: () => {
+      hasDraft = false
       if (!signal.aborted) host.clearDraft()
     },
     discardDraft: Effect.uninterruptible(
       Effect.promise(async () => {
-        if (!signal.aborted) await host.deleteDraft()
+        if (signal.aborted || !hasDraft) return
+        hasDraft = false
+        await host.deleteDraft()
       })
     ),
     report: (reason) => {
@@ -136,27 +143,54 @@ export function runInteraction(
     },
   }
   const fiber = Effect.runFork(
-    Effect.provideService(program, SketchSession, session),
+    // A workflow can restore confirmed geometry before it returns. Discard
+    // whatever it still owns, including drafts left by a failed native edit.
+    Effect.provideService(
+      Effect.ensuring(program, session.discardDraft),
+      SketchSession,
+      session
+    ),
     // Install the next pick before the next pointer event, even for stages
     // with no native edit between them (e.g. an angled rectangle's width).
     { scheduler: Scheduler.makeBatched(queueMicrotask) }
   )
   fiber.addObserver((exit) => {
-    if (signal.aborted) return
+    const cancelled = signal.aborted
     lifetime.abort()
+    finished.resolve(undefined)
+    if (cancelled) return
     if (Exit.isFailure(exit)) host.report(Cause.squash(exit.cause))
     done()
   })
+
+  // Let the workflow settle its own draft. During a native edit there is
+  // no listener, so the next pick must see unequip before accepting input.
+  function dispose() {
+    if (!closing && !signal.aborted) {
+      closing = true
+      waiting?.({ type: 'unequip' })
+    }
+    return finished.promise
+  }
+
   return {
     send(input: SketchInput) {
-      if (signal.aborted) return
-      if (input.type === 'unequip' || (!waiting && input.type === 'escape'))
-        closing = true
+      if (signal.aborted || closing) return
+      if (input.type === 'unequip' || (!waiting && input.type === 'escape')) {
+        void dispose()
+        return
+      }
       waiting?.(input)
     },
-    dispose() {
-      lifetime.abort()
-      return Effect.runPromise(Fiber.interrupt(fiber))
+    dispose,
+    // When the view disappears or the document changes, its draft IDs
+    // are no longer safe to use. Suppress all writes, including rollback.
+    interrupt() {
+      if (!signal.aborted) {
+        lifetime.abort()
+        void Effect.runPromise(Fiber.interrupt(fiber))
+      }
+      return finished.promise
     },
   }
 }

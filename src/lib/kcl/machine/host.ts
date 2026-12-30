@@ -814,8 +814,7 @@ export async function openMachineModelingOwner(
         context.editor.readOnly.peek() ||
         !state.matches({ sketchSolveMode: 'active' }) ||
         !sketch ||
-        sketch.matches('switching tool') ||
-        sketch.matches('unequipping tool') ||
+        sketch.matches('releasing tool') ||
         sketch.matches('exiting') ||
         sketch.matches('exiting with cleanup') ||
         scene.selection.dialogOpen.peek()
@@ -839,7 +838,7 @@ export async function openMachineModelingOwner(
       button.onClick(props)
       // The previous tool can still be disposing of its preview geometry.
       // Don't acknowledge the switch until the next tool owns the canvas.
-      if (sketchSnapshot.peek()?.matches('switching tool')) {
+      if (sketchSnapshot.peek()?.matches('releasing tool')) {
         try {
           await waitFor(actor, (next) => !!button.isActive?.(next), {
             signal: lifetime.signal,

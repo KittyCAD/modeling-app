@@ -1,4 +1,5 @@
-import { sketchWorkflow } from '@src/lib/kcl/machine/sketchWorkflow'
+import { dimension } from '@src/lib/kcl/sketch/dimension'
+import { activateSketchTool } from '@src/lib/kcl/sketch/activeTool'
 import type {
   ApiConstraint,
   ApiObject,
@@ -159,13 +160,12 @@ function createParentHarness(
   ) as typeof rustContext.deleteObjects
 
   const sceneGraphDelta = createSceneGraphDelta(objects)
-  const session = sketchWorkflow(
+  const session = activateSketchTool(
     {
       input: {
-        toolId: 'dimensionTool',
         sceneInfra,
         rustContext,
-        kclManager,
+        fileSettings: kclManager.fileSettings,
         sketchId: 0,
         initialSelectionIds: options.initialSelectionIds,
         initialSelectionCoordinates: options.initialSelectionCoordinates,
@@ -177,6 +177,7 @@ function createParentHarness(
       deleteDraft: vi.fn(),
       publish: (event) => events.push(event),
     },
+    dimension,
     () => {}
   )
   if (session) afterEachSession.push(session)

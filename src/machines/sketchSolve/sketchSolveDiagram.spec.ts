@@ -7,7 +7,6 @@ import { SKETCH_SOLVE_GROUP } from '@src/clientSideScene/sceneUtils'
 import type { KclManager } from '@src/lang/KclManager'
 import { Themes } from '@src/lib/theme'
 import { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDiagram'
-import { CHILD_TOOL_DONE_EVENT } from '@src/machines/sketchSolve/sketchSolveImpl'
 import {
   createArcApiObject,
   createCircleApiObject,
@@ -237,7 +236,7 @@ describe('deleted active sketch', () => {
 })
 
 describe('sketchSolveMachine selection clearing', () => {
-  it('clears the selection when an equipped child tool completes', () => {
+  it('clears the selection when an equipped tool completes', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined)
     const { actor } = createSketchSolveHarness()
 
@@ -251,14 +250,17 @@ describe('sketchSolveMachine selection clearing', () => {
     expect(actor.getSnapshot().context.selectedIds).toEqual([10])
     expect(actor.getSnapshot().context.duringAreaSelectIds).toEqual([11])
 
-    actor.send({ type: CHILD_TOOL_DONE_EVENT })
+    actor.send({ type: 'escape' })
+    await vi.waitFor(() =>
+      expect(actor.getSnapshot().matches('move and select')).toBe(true)
+    )
 
     expect(actor.getSnapshot().matches('move and select')).toBe(true)
     expect(actor.getSnapshot().context.selectedIds).toEqual([])
     expect(actor.getSnapshot().context.duringAreaSelectIds).toEqual([])
   })
 
-  it('keeps the selection when the equipped child tool requests it', () => {
+  it('keeps the selection when the equipped tool requests it', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined)
     const { actor } = createSketchSolveHarness()
 
@@ -272,7 +274,10 @@ describe('sketchSolveMachine selection clearing', () => {
       data: { selectedIds: [10], duringAreaSelectIds: [11] },
     })
 
-    actor.send({ type: CHILD_TOOL_DONE_EVENT })
+    actor.send({ type: 'escape' })
+    await vi.waitFor(() =>
+      expect(actor.getSnapshot().matches('move and select')).toBe(true)
+    )
 
     expect(actor.getSnapshot().matches('move and select')).toBe(true)
     expect(actor.getSnapshot().context.selectedIds).toEqual([10])
@@ -328,11 +333,11 @@ describe('sketchSolveMachine hovered tool picker', () => {
 
     expect(actor.getSnapshot().matches('using tool')).toBe(true)
     expect(actor.getSnapshot().context.sketchSolveToolName).toBe('lineTool')
-    const childTool = actor.getSnapshot().context.childTool
+    const activeTool = actor.getSnapshot().context.activeTool
 
     actor.send({ type: 'pick hovered tool' })
 
-    expect(actor.getSnapshot().context.childTool).toBe(childTool)
+    expect(actor.getSnapshot().context.activeTool).toBe(activeTool)
   })
 
   it('equips the circle under the cursor', () => {
@@ -549,7 +554,7 @@ it('drains the active edit before exiting and ignores repeated exit requests', a
   edit.resolve(undefined)
   await vi.waitFor(() => expect(actor.getSnapshot().status).toBe('done'))
   expect(exit).toHaveBeenCalledOnce()
-  expect(publish).not.toHaveBeenCalled()
+  expect(publish).toHaveBeenCalledOnce()
 })
 
 it('releases an active listener when the view stops without an exit event', async () => {
@@ -608,4 +613,39 @@ it('finishes a pending draft deletion before handing the scene to another tool',
     expect(actor.getSnapshot().context.sketchSolveToolName).toBe(next.id)
   )
   expect(actor.getSnapshot().context.draftEntities?.segmentIds).toEqual([4])
+})
+
+it('exits during a tool switch without activating the replacement', async () => {
+  const pending = Promise.withResolvers<undefined>()
+  const activate = vi.fn()
+  const current: SketchTool = {
+    id: 'sketch.current',
+    command: {
+      id: 'current',
+      displayName: 'Current',
+      description: 'Wait for an edit',
+    },
+    run: nativeEdit(() => pending.promise),
+  }
+  const next: SketchTool = {
+    ...current,
+    id: 'sketch.next',
+    run: Effect.sync(() => {
+      activate()
+    }),
+  }
+  const { actor, rustContext } = createSketchSolveHarness(
+    [],
+    signal([current, next])
+  )
+  const exit = vi.fn(async () => createSceneGraphDelta([]))
+  rustContext.exitSketch = exit
+  actor.send({ type: 'equip tool', data: { tool: current.id } })
+  actor.send({ type: 'equip tool', data: { tool: next.id } })
+  actor.send({ type: 'exit' })
+  expect(exit).not.toHaveBeenCalled()
+  pending.resolve(undefined)
+  await vi.waitFor(() => expect(actor.getSnapshot().status).toBe('done'))
+  expect(exit).toHaveBeenCalledOnce()
+  expect(activate).not.toHaveBeenCalled()
 })

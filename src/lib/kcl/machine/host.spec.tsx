@@ -775,7 +775,7 @@ it.each(
         )
       )
       if (shape === 'spline') {
-        owner.sketchSnapshot.peek()?.context.childTool?.send({ type: 'escape' })
+        owner.sketchSnapshot.peek()?.context.activeTool?.escape()
         await vi.waitFor(() =>
           expect(
             owner.sketchSnapshot.peek()?.context.draftEntities
@@ -2221,7 +2221,7 @@ sketch001 = sketch(on = XY) {
         'circleTool'
       )
       const sketch = owner.sketchSnapshot.peek()?.context
-      expect(sketch?.childTool).toBeDefined()
+      expect(sketch?.activeTool).toBeDefined()
       expect(sketch?.draftEntities).toBeUndefined()
       const target = [...owner.model.artifactGraph.values()].find(
         (item) => item.type === 'sketchBlock' && item.standardPlane === 'xy'

@@ -1,4 +1,4 @@
-import type { SketchCatalog } from '@src/lib/kcl/sketch/workflow'
+import type { SketchCatalog, SketchTool } from '@src/lib/kcl/sketch/workflow'
 import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
 import { toggleSketchExtension } from '@src/editor/plugins/sketch'
 import type { KclManager } from '@src/lang/KclManager'
@@ -11,7 +11,6 @@ import { findClosestApiObjects } from '@src/machines/sketchSolve/interaction/int
 import { getCurrentSketchObjectsById } from '@src/machines/sketchSolve/sceneGraphUtils'
 import { toastSketchSolveError } from '@src/machines/sketchSolve/sketchSolveErrors'
 import {
-  CHILD_TOOL_DONE_EVENT,
   cleanupSketchSolveGroup,
   clearDraftEntities,
   clearHoverCallbacks,
@@ -43,7 +42,7 @@ import { buildDraftLineConstraintPlan } from '@src/machines/sketchSolve/tools/dr
 import { setUpOnDragAndSelectionClickCallbacks } from '@src/machines/sketchSolve/tools/moveTool/moveTool'
 import { resolveSketchTool } from '@src/lib/kcl/registry/sketchTools'
 import { resolveToolPickerSelection } from '@src/machines/sketchSolve/tools/toolPicker'
-import { sketchWorkflow } from '@src/lib/kcl/machine/sketchWorkflow'
+import { activateSketchTool } from '@src/lib/kcl/sketch/activeTool'
 import {
   applyConstraint,
   applyDimension,
@@ -115,7 +114,6 @@ function getToolPickerSelection(context: SketchSolveContext) {
 function initialContext(input: SketchSolveInput): SketchSolveContext {
   return {
     sketchSolveToolName: null,
-    keepSelectionAfterToolCompletion: false,
     selectedIds: [],
     selectionCoordinates: {},
     duringAreaSelectIds: [],
@@ -142,8 +140,7 @@ function initialContext(input: SketchSolveInput): SketchSolveContext {
 type Phase =
   | 'move and select'
   | 'using tool'
-  | 'switching tool'
-  | 'unequipping tool'
+  | 'releasing tool'
   | 'exiting with cleanup'
   | 'exiting'
 export interface SketchSnapshot {
@@ -190,7 +187,7 @@ function finishSketch(
   status: 'done' | 'stopped'
 ): SketchSnapshot {
   const { context } = state
-  void context.childTool?.dispose()
+  void context.activeTool?.interrupt()
   clearHoverCallbacks({ context, self })
   clearHoveredCodeHighlight({ context, self })
   context.sceneEntitiesManager.removeSketchGrid()
@@ -202,7 +199,7 @@ function finishSketch(
     value: 'exiting',
     context: {
       ...context,
-      childTool: undefined,
+      activeTool: undefined,
       sketchSolveToolName: null,
       ...clearDraftEntities(),
     },
@@ -212,19 +209,19 @@ function finishSketch(
 function equip(
   state: SketchSnapshot,
   self: SketchDispatch,
-  tool: EquipTool,
+  definition: SketchTool,
   keepSelection: boolean
 ): SketchSnapshot {
   const { context } = state
   clearHoverCallbacks({ context, self })
-  const childTool = sketchWorkflow(
+  const tool = definition.id
+  const activeTool = activateSketchTool(
     {
       input: {
-        toolId: tool,
         sketchTools: context.sketchTools,
         sceneInfra: context.sceneInfra,
         rustContext: context.rustContext,
-        kclManager: context.kclManager,
+        fileSettings: context.kclManager.fileSettings,
         sketchId: context.sketchId,
         initialSelectionIds: context.selectedIds,
         initialSelectionCoordinates: context.selectionCoordinates,
@@ -253,7 +250,13 @@ function equip(
       },
       publish: (event) => sendToActorIfActive(self, event),
     },
-    () => sendToActorIfActive(self, { type: CHILD_TOOL_DONE_EVENT })
+    definition,
+    (previous) =>
+      sendToActorIfActive(self, {
+        type: 'tool released',
+        previous,
+        keepSelection,
+      })
   )
   state.notify?.({ type: 'sketch solve tool changed', data: { tool } })
   return {
@@ -261,11 +264,8 @@ function equip(
     value: 'using tool',
     context: {
       ...context,
-      childTool,
+      activeTool,
       sketchSolveToolName: tool,
-      keepSelectionAfterToolCompletion: keepSelection,
-      pendingToolName: undefined,
-      pendingToolKeepSelection: undefined,
     },
   }
 }
@@ -281,7 +281,13 @@ function exitSketch(
   self: SketchDispatch
 ): SketchSnapshot {
   const { context } = state
-  void tearDownSketchSolve(context)
+  // The tool can restore confirmed spline points or clear draft IDs while
+  // draining. Read the resulting sketch before removing any remaining draft.
+  void Promise.resolve(context.activeTool?.dispose())
+    .then(() => {
+      const latest = self.getSnapshot()
+      if (latest.status === 'active') return tearDownSketchSolve(latest.context)
+    })
     .then((result) => {
       if (result?.kclSource && self.getSnapshot().status === 'active')
         context.kclManager.updateCodeEditor(result.kclSource.text)
@@ -293,7 +299,7 @@ function exitSketch(
   return {
     ...state,
     value: 'exiting with cleanup',
-    context: { ...context, childTool: undefined },
+    context,
   }
 }
 
@@ -306,8 +312,6 @@ export function handleSketchEvent(
   if (event.type === 'stop') return finishSketch(current, self, 'stopped')
   if (event.type === 'exit complete') return finishSketch(current, self, 'done')
   if (current.value === 'exiting with cleanup') {
-    if (!current.context.childTool) return current
-    if (event.type === CHILD_TOOL_DONE_EVENT) return exitSketch(current, self)
     // Accept the tool's final edits, but don't start another interaction.
     if (
       event.type !== 'update sketch outcome' &&
@@ -320,20 +324,30 @@ export function handleSketchEvent(
   const context = { ...current.context }
   const state = { ...current, context }
   const args = { self, context }
-  const { childTool, sketchId } = context
+  const { activeTool, sketchId } = context
   const sketch =
     context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects[sketchId]
   const unequipped = () =>
     state.notify?.({ type: 'sketch solve tool changed', data: { tool: null } })
+  function release(next?: {
+    tool: EquipTool
+    keepSelection: boolean
+  }): SketchSnapshot {
+    if (!activeTool) return current
+    void activeTool.dispose().then(() =>
+      sendToActorIfActive(self, {
+        type: 'tool released',
+        previous: activeTool,
+        next,
+      })
+    )
+    return { ...state, value: 'releasing tool' }
+  }
   switch (event.type) {
     case 'exit':
       context.sceneInfra.setOnBeforeRender(null)
       unequipped()
-      if (!childTool || !context.draftEntities) return exitSketch(state, self)
-      // A spline can own both confirmed points and a preview. Let the tool
-      // restore the confirmed curve before deleting any remaining draft IDs.
-      childTool.send({ type: 'unequip' })
-      return { ...state, value: 'exiting with cleanup' }
+      return exitSketch(state, self)
     case 'sketch source changed':
       if (
         sketch?.kind.type === 'Sketch' &&
@@ -363,7 +377,8 @@ export function handleSketchEvent(
     }
     case 'equip tool': {
       const tool = event.data.tool
-      if (!resolveSketchTool(tool, context.sketchTools?.peek())) return current
+      const definition = resolveSketchTool(tool, context.sketchTools?.peek())
+      if (!definition) return current
       if (state.value === 'using tool') {
         if (
           !event.forceEquip &&
@@ -376,17 +391,14 @@ export function handleSketchEvent(
             context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects ?? []
           )
           if (plan) {
-            childTool?.send({
+            activeTool?.constrain({
               type: 'constrain draft segment',
               data: { plan, draftEntities: context.draftEntities },
             })
             return current
           }
         }
-        childTool?.send({ type: 'unequip' })
-        context.pendingToolName = tool
-        context.pendingToolKeepSelection = event.keepSelection
-        return { ...state, value: 'switching tool' }
+        return release({ tool, keepSelection: event.keepSelection ?? false })
       }
       if (state.value !== 'move and select') return current
       if (isConstraintToolName(tool)) {
@@ -402,42 +414,35 @@ export function handleSketchEvent(
         clearSelection(context)
         refreshSelectionStyling(args)
       }
-      return equip(state, self, tool, event.keepSelection ?? false)
+      return equip(state, self, definition, event.keepSelection ?? false)
     }
     case 'unequip tool':
       if (state.value !== 'using tool') return current
-      childTool?.send({ type: 'unequip' })
-      return { ...state, value: 'unequipping tool' }
+      return release()
     case 'escape':
-      if (state.value === 'using tool') childTool?.send({ type: 'escape' })
+      if (state.value === 'using tool') activeTool?.escape()
       return current
-    case CHILD_TOOL_DONE_EVENT:
-      if (state.value === 'move and select') return current
-      void childTool?.dispose()
-      if (
-        state.value === 'using tool' &&
-        context.keepSelectionAfterToolCompletion
-      )
-        context.duringAreaSelectIds = []
+    case 'tool released':
+      if (activeTool !== event.previous) return current
+      if (event.keepSelection) context.duringAreaSelectIds = []
       else clearSelection(context)
       updateSelectedCodeHighlight(args)
       refreshSelectionStyling(args)
-      if (context.pendingToolName)
-        return equip(
-          state,
-          self,
-          context.pendingToolName,
-          context.pendingToolKeepSelection ?? false
+      if (event.next) {
+        const next = resolveSketchTool(
+          event.next.tool,
+          context.sketchTools?.peek()
         )
-      context.childTool = undefined
+        if (next) return equip(state, self, next, event.next.keepSelection)
+      }
+      context.activeTool = undefined
       context.sketchSolveToolName = null
-      context.keepSelectionAfterToolCompletion = false
       unequipped()
       setUpOnDragAndSelectionClickCallbacks(args)
       return { ...state, value: 'move and select' }
     case 'pick hovered tool': {
       const selection = getToolPickerSelection(context)
-      if (selection?.type === 'empty' && childTool)
+      if (selection?.type === 'empty' && activeTool)
         self.send({ type: 'unequip tool' })
       if (
         selection?.type === 'equip' &&
