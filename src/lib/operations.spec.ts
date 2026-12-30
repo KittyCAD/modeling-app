@@ -1819,6 +1819,56 @@ ${operationName}(${targetLabel} = ${targetExpression}, tolerance = 0.1mm, datums
     )
   })
 
+  it('keeps the global expression when only the Scale factor changes', async () => {
+    const { instance, rustContext, kclManager } =
+      await buildTheWorldAndNoEngineConnection()
+    const code = `@settings(kclVersion = 3.0)
+useWorld = false
+profile = sketch(on = XY) {
+  circle(center = [5mm, 0mm], start = [6mm, 0mm])
+}
+body = extrude(region(point = [5mm, 0mm], sketch = profile), length = 2mm)
+result = scale(body, factor = 2, global = useWorld)`
+    const ast = assertParse(code, instance)
+    const { operations, artifactGraph } = await enginelessExecutor(
+      ast,
+      rustContext
+    )
+    const operation = getAllOperations(operations).find(
+      (op) => op.type === 'StdLibCall' && op.name === 'scale'
+    )
+    if (!operation) throw new Error('Missing scale operation')
+    const edit = await enterEditFlow({
+      operation,
+      code,
+      artifactGraph,
+      rustContext,
+    })
+    if (isErr(edit)) throw edit
+    if (edit.type !== 'Find and select command')
+      throw new Error('Expected edit command')
+    const defaults = edit.data
+      .argDefaultValues as ModelingCommandSchema['Scale']
+    const factor = await stringToKclExpression('3', rustContext)
+    if (isErr(factor) || 'errors' in factor) throw new Error('Invalid factor')
+
+    for (const [args, expected] of [
+      [defaults, 'useWorld'],
+      [{ ...defaults, global: true }, 'true'],
+    ] as const) {
+      const result = await modelingCommandCodemods.Scale.run({
+        ast,
+        kclManager,
+        wasmInstance: instance,
+        args: { ...args, factor },
+      })
+      if (isErr(result)) throw result
+      expect(recast(result.modifiedAst, instance)).toContain(
+        `scale(body, factor = 3, global = ${expected})`
+      )
+    }
+  })
+
   describe('Clone edit flow', () => {
     it('enters edit flow with the existing cloned object selection', async () => {
       const { instance, rustContext } =

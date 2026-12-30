@@ -4039,6 +4039,7 @@ async function prepareToEditScale({
     z,
     factor,
     global,
+    globalOnOpen: global,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
   return {
