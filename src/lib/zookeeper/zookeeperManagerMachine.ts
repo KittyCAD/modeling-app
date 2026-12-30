@@ -6,6 +6,7 @@ import {
 import {
   getZookeeperEditPatchFromToolOutput,
   isSuccessfulKclEdit,
+  normalizeZookeeperPatchPath,
 } from '@src/lib/zookeeper/zookeeperEditPatch'
 import {
   type MigrationOriginal,
@@ -625,6 +626,8 @@ export interface ZookeeperManagerContext {
     requestId: string
     projectId: string
     files: Record<string, number[]>
+    /** Edits already in the transcript belong to an earlier submission. */
+    earlier?: readonly { start: number; files: Record<string, number[]> }[]
   }
   setupEdits?: LiveMessage[]
   replayedEdits?: LiveMessage[]
@@ -1233,7 +1236,10 @@ export function editRunId(response: MlCopilotServerMessage) {
       ?.run_id
 }
 
-function editOrdinal(exchange: Exchange, response: MlCopilotServerMessage) {
+export function editOrdinal(
+  exchange: Exchange,
+  response: MlCopilotServerMessage
+) {
   let ordinal = 0
   for (const candidate of exchange.responses) {
     if (!isEdit(candidate)) continue
@@ -1244,6 +1250,34 @@ function editOrdinal(exchange: Exchange, response: MlCopilotServerMessage) {
     ordinal++
   }
   return ordinal
+}
+
+// Continue sends a fresh project snapshot. An edit that was already in
+// history can still be redelivered, but it can't use the new snapshot
+// to overwrite an intervening save. Keep only the affected file bytes.
+function earlierSubmissions(
+  exchange: Exchange,
+  previous: ZookeeperManagerContext['submittedFiles']
+) {
+  const earlier = [...(previous?.earlier ?? [])]
+  const start = earlier.length
+  let ordinal = 0
+  for (const response of exchange.responses) {
+    if (!('tool_output' in response) || !isEdit(response)) continue
+    while (exchange.compactedEditPositions?.has(ordinal)) ordinal++
+    if (ordinal++ < start) continue
+    const files: Record<string, number[]> = {}
+    const patch = getZookeeperEditPatchFromToolOutput(
+      response.tool_output.result
+    )
+    for (const file of patch?.changed_files ?? []) {
+      const path = normalizeZookeeperPatchPath(file.path)
+      const bytes = previous?.files[path]
+      if (bytes) files[path] = bytes
+    }
+    earlier[ordinal - 1] = { start, files }
+  }
+  return earlier
 }
 
 function isAttachmentResponse(response: MlCopilotServerMessage) {
@@ -3155,6 +3189,25 @@ export const zookeeperManagerMachine = setup({
       return {
         awaitingResponse: true,
         projectNameCurrentlyOpened: event.projectName,
+        submittedFiles:
+          exchange &&
+          isMlCopilotUserRequest(request) &&
+          request.correlation_id &&
+          event.projectId
+            ? {
+                requestId: request.correlation_id,
+                projectId: event.projectId,
+                files: filesAsByteArrays,
+                earlier: earlierSubmissions(
+                  exchange,
+                  context.submittedFiles?.requestId ===
+                    request.correlation_id &&
+                    context.submittedFiles.projectId === event.projectId
+                    ? context.submittedFiles
+                    : undefined
+                ),
+              }
+            : undefined,
       }
     }),
     [ZookeeperManagerTransitions.Cancel]: fromPromise(async function (
@@ -3939,6 +3992,9 @@ export const zookeeperManagerMachine = setup({
               },
               awaitingResponse({ event }) {
                 return event.output.awaitingResponse ?? false
+              },
+              submittedFiles({ context, event }) {
+                return event.output.submittedFiles ?? context.submittedFiles
               },
               projectNameCurrentlyOpened({ context, event }) {
                 return (

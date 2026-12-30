@@ -101,6 +101,24 @@ const recoveryCases = [
   'buffered fresh local prompt with long history no diff unconfirmed',
   'buffered fresh local prompt with long history progress',
   'buffered fresh local prompt with long history progress echo',
+  'buffered fresh peer baseline deletion',
+  'buffered fresh peer baseline deletion restored',
+  'buffered fresh peer baseline modification',
+  'buffered fresh peer baseline modification restored',
+  'buffered fresh peer baseline deletion same prompt',
+  'buffered fresh peer baseline deletion same run',
+  'buffered fresh peer baseline failed modification',
+  'buffered fresh peer baseline failed deletion',
+  'buffered fresh stalled edit during resume',
+  'buffered fresh stalled edit during resume cancel',
+  'buffered fresh stalled edit during resume exhausted',
+  'buffered fresh stalled edit during resume timeout',
+  'buffered resume snapshot modification after resume',
+  'buffered resume snapshot modification restored after resume',
+  'buffered resume snapshot deletion after resume',
+  'buffered resume snapshot deletion restored after resume',
+  'buffered resume snapshot earlier redelivery after resume',
+  'buffered resume snapshot prior save after resume',
   'buffered fresh retry cumulative edit',
   'buffered fresh retry cumulative edit after manual save',
   'buffered fresh retry cumulative edit after manual restore',
@@ -155,8 +173,10 @@ const recoveryCases = [
   'buffered paged reconnect two prompts second foreign',
   'buffered paged reconnect delayed edit',
   'buffered paged reconnect superseded delayed edit',
+  'buffered paged reconnect stale superseded delayed edit',
   'buffered paged reconnect known prompt superseded delayed edit',
   'buffered paged reconnect newer write',
+  'buffered paged reconnect stale newer write',
   'buffered paged reconnect newer write extra page',
   'buffered paged reconnect newer write unrelated',
   'buffered paged reconnect separate drops',
@@ -264,6 +284,8 @@ const recoveryCases = [
   'buffered return with late stale echo and old completion after resume',
   'buffered return with late stale echo and new run after resume',
   'buffered return with late stale echo and first edit in new run after resume',
+  'buffered return with late stale echo and new run stale patch after resume',
+  'buffered return with late stale echo and first edit in new run stale patch after resume',
   'buffered return with late stale echo and foreign edit after resume',
   'buffered return with late stale echo and foreign edit after progress after resume',
   'buffered return with stale echo before completion after resume',
@@ -705,12 +727,207 @@ async function exerciseEdit(
         correlation_id: 'second-turn',
         project_id: secondForeign ? 'local:other' : 'local:' + path,
       }
-      const secondEdit = edit(initialCode, typed)
+      // A separate prompt must describe the version it expects on disk.
+      // Exercise both the current file and a stale patch from before the save.
+      const currentVersion =
+        (newer || scenario.includes('superseded delayed')) &&
+        !unrelated &&
+        !scenario.includes('stale')
+      const secondEdit = edit(currentVersion ? savedCode : initialCode, typed)
       secondEdit.tool_output.result.zookeeper_edit_patch.run_id =
         crypto.randomUUID()
       const end = { end_of_stream: { whole_response: 'Updated.' } }
       const finishSetup = () =>
         peer.receive({ conversation_id: { conversation_id: conversationId } })
+      if (scenario.includes('peer baseline')) {
+        finishSetup()
+        await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        finishWrites.resolve(undefined)
+        peer.receive(request)
+        const change = edit(initialCode, savedCode, part.name)
+        const failed = scenario.includes('failed')
+        if (failed) await operations.writeFile(part.path, typed)
+        peer.receive(change)
+        await controller.waitForProjectEdits()
+        expect(fs.peekText(part.path)).toBe(failed ? typed : savedCode)
+        const restored = scenario.endsWith('restored')
+        if (restored || failed)
+          await operations.writeFile(part.path, initialCode)
+        if (!scenario.endsWith('same prompt')) {
+          peer.receive(end)
+          peer.receive(secondRequest)
+        }
+        const base = failed ? savedCode : initialCode
+        const next = edit(base, typed, part.name)
+        const result = next.tool_output.result
+        if (!scenario.endsWith('same run'))
+          result.zookeeper_edit_patch.run_id = crypto.randomUUID()
+        const deleting = scenario.includes('deletion')
+        if (deleting) {
+          result.outputs = {}
+          Object.assign(result.zookeeper_edit_patch.changed_files[0], {
+            status: 'deleted',
+            previous_contents: base,
+          })
+        }
+        peer.receive(next)
+        peer.receive(end)
+        await controller.waitForProjectEdits()
+        expect(fs.peekText(part.path)).toBe(
+          failed
+            ? initialCode
+            : !restored
+              ? savedCode
+              : deleting
+                ? undefined
+                : typed
+        )
+        expect(controller.hasPendingWork.peek()).toBe(false)
+        return
+      }
+      if (scenario.includes('stalled edit during resume')) {
+        activeProject.value = originalProject
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            messages: [encodeReplayMessage(secondRequest)],
+            next_cursor: 'first',
+          },
+        })
+        finishSetup()
+        await vi.waitUntil(() =>
+          controller.actor
+            .getSnapshot()
+            .matches(ZookeeperManagerStates.WaitForContinueCheck)
+        )
+        const delayed = edit(initialCode, typed, part.name)
+        peer.receive(delayed)
+        const earlierPage = (messages: unknown[], next_cursor?: string) => {
+          const request_id =
+            controller.actor.getSnapshot().context.replayPageRequestId
+          expect(request_id).toBeTruthy()
+          peer.receive({
+            replay_page: {
+              conversation_id: conversationId,
+              request_id,
+              messages: messages.map(encodeReplayMessage),
+              next_cursor,
+            },
+          })
+        }
+        earlierPage(
+          [{ ...request, correlation_id: 'unrelated' }, end],
+          'second'
+        )
+        controller.resumeInterruptedTurn()
+        expect(controller.isResumingInterruptedTurn.peek()).toBe(true)
+        const cancel = scenario.endsWith('cancel')
+        if (cancel) controller.cancel()
+        const timeout = scenario.endsWith('timeout')
+        const exhausted = scenario.endsWith('exhausted')
+        if (timeout) {
+          const requestId =
+            controller.actor.getSnapshot().context.replayPageRequestId
+          expect.assert(requestId)
+          controller.actor.send({
+            type: ZookeeperManagerTransitions.ReplayPageTimeout,
+            requestId,
+          })
+        } else if (exhausted || cancel) {
+          earlierPage(
+            [{ ...request, correlation_id: 'unrelated-2' }, end],
+            'third'
+          )
+        } else earlierPage([request, delayed, end])
+        await controller.waitForProjectEdits()
+        const command = JSON.stringify({ type: 'system', command: 'continue' })
+        if (!cancel) {
+          await vi.waitFor(() => expect(send).toHaveBeenCalledWith(command))
+          peer.receive(end)
+        } else expect(send).not.toHaveBeenCalledWith(command)
+        expect(fs.peekText(part.path)).toBe(
+          exhausted || timeout || cancel ? initialCode : typed
+        )
+        expect(controller.isResumingInterruptedTurn.peek()).toBe(false)
+        expect(controller.hasPendingWork.peek()).toBe(false)
+        return
+      }
+      if (scenario.includes('resume snapshot')) {
+        const original = {
+          ...request,
+          correlation_id: originalId,
+          project_id: 'local:' + path,
+        }
+        const previous = edit(initialCode, 'first = 1\n', part.name)
+        const priorWrite = scenario.includes('prior save')
+        const redelivery = scenario.includes('earlier redelivery')
+        finishWrites.resolve(undefined)
+        if (priorWrite) {
+          peer.receive(previous)
+          await controller.waitForProjectEdits()
+          expect(fs.peekText(part.path)).toBe('first = 1\n')
+        }
+        if (redelivery)
+          previous.tool_output.result.zookeeper_edit_patch.changed_files[0].diff =
+            ''
+        await operations.writeFile(part.path, savedCode)
+        peer.closeWithCode(1006)
+        controller.reconnect()
+        peer = await vi.waitUntil(() => ControllableSetupWebSocket.instances[1])
+        peer.open()
+        await vi.waitUntil(() =>
+          peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+        )
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            messages: [
+              original,
+              ...(priorWrite || redelivery ? [previous] : []),
+            ].map(encodeReplayMessage),
+          },
+        })
+        finishSetup()
+        await vi.waitUntil(
+          () => controller.actor.getSnapshot().context.awaitingResponse
+        )
+        const sent: unknown = peer.sentPayloads.find(
+          (frame: unknown) => frame instanceof Uint8Array
+        )
+        expect(sent).toBeInstanceOf(Uint8Array)
+        if (sent instanceof Uint8Array)
+          expect(decode(sent)).toMatchObject({
+            type: 'project_context',
+            current_files: {
+              [part.name]: Array.from(new TextEncoder().encode(savedCode)),
+            },
+          })
+        const restored = scenario.includes('restored')
+        if (restored) await operations.writeFile(part.path, initialCode)
+        const next = edit(savedCode, typed, part.name)
+        const result = next.tool_output.result
+        const file = result.zookeeper_edit_patch.changed_files[0]
+        file.diff = ''
+        const deleting = scenario.includes('deletion')
+        if (deleting) {
+          result.outputs = {}
+          file.status = 'deleted'
+        }
+        peer.receive(redelivery ? previous : next)
+        peer.receive(end)
+        await controller.waitForProjectEdits()
+        expect(fs.peekText(part.path)).toBe(
+          redelivery
+            ? savedCode
+            : restored
+              ? initialCode
+              : deleting
+                ? undefined
+                : typed
+        )
+        expect(controller.hasPendingWork.peek()).toBe(false)
+        return
+      }
       if (scenario.includes('buffered live edit')) {
         expect(sentPrompts[0].mainFile).toBe(initialCode)
         const second = scenario.endsWith('second')
@@ -1978,11 +2195,18 @@ async function exerciseEdit(
         expect(
           controller.actor.getSnapshot().context.replayPageRequestId
         ).toBeUndefined()
-        peer.receive(old)
+        const stalePatch = scenario.includes('stale patch')
+        peer.receive(
+          scenario.includes('new run') && !stalePatch
+            ? edit(typed, savedCode)
+            : old
+        )
         peer.receive(end)
         await controller.waitForProjectEdits()
         expect(writes).toBe(firstEdit ? 2 : 3)
-        expect(await readTextFile(operations, mainFile.path)).toBe(savedCode)
+        expect(await readTextFile(operations, mainFile.path)).toBe(
+          stalePatch ? typed : savedCode
+        )
         expect(controller.hasPendingWork.peek()).toBe(false)
         return
       }
@@ -2322,7 +2546,14 @@ async function exerciseEdit(
               correlation_id: paged ? originalId : request.correlation_id,
             }
         const old = edit(initialCode, savedCode)
-        const updated = edit(savedCode, typed)
+        // A later prompt must use the actual file when the previous
+        // prompt failed. A retry in the same run may use its prior output.
+        const updated = edit(
+          scenario.endsWith('failed write across prompts')
+            ? initialCode
+            : savedCode,
+          typed
+        )
         const failed = scenario.includes('failed write')
         const twoFiles = scenario.endsWith('to two files')
         if (twoFiles) {
@@ -2802,7 +3033,9 @@ async function exerciseEdit(
           finishWrites.resolve(undefined)
           await controller.waitForProjectEdits()
           expect(writes).toBe(2)
-          expect(await readTextFile(operations, mainFile.path)).toBe(typed)
+          expect(await readTextFile(operations, mainFile.path)).toBe(
+            currentVersion ? typed : savedCode
+          )
           expect(await readTextFile(operations, part.path)).toBe(initialCode)
           expect(controller.hasPendingWork.peek()).toBe(false)
           return
@@ -2848,7 +3081,9 @@ async function exerciseEdit(
       if (three)
         expect(await readTextFile(operations, cover.path)).toBe(savedCode)
       if (newer || separateDrops)
-        expect(await readTextFile(operations, mainFile.path)).toBe(typed)
+        expect(await readTextFile(operations, mainFile.path)).toBe(
+          newer && !currentVersion ? savedCode : typed
+        )
       expect(writes).toBe(three || repeat || newer || separateDrops ? 3 : 2)
       expect(controller.hasPendingWork.peek()).toBe(false)
       expect(peer.sentPayloads).not.toContain(

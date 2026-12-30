@@ -2513,10 +2513,10 @@ class SessionController implements ZookeeperSessionController {
         isResponseComplete(frame.response) ||
         editRunId(frame.response)
     )
-    // A delayed edit after a completed reply has no terminal frame left
-    // to wait for. Check a second page, then release the queue safely.
+    // A completed or interrupted reply has no terminal frame left to
+    // wait for. Check a second page, then release the queue safely.
     const late =
-      !interrupted &&
+      (!interrupted || (checking && current && !previous)) &&
       !snapshot.context.awaitingResponse &&
       last &&
       'response' in last &&
