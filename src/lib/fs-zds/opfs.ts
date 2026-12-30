@@ -97,7 +97,8 @@ const writeFileViaWorker = (
 }
 
 const readFileViaWorker = (
-  targetPath: string
+  targetPath: string,
+  maxBytes?: number
 ): Promise<Uint8Array<ArrayBuffer>> => {
   const worker = getOPFSWorker()
   const id = workerRequestId++
@@ -107,7 +108,12 @@ const readFileViaWorker = (
         data ? resolve(data) : reject(new Error('Missing OPFS read response')),
       reject,
     })
-    worker.postMessage({ id, type: 'read-file', targetPath })
+    worker.postMessage({
+      id,
+      type: 'read-file',
+      targetPath,
+      maxBytes,
+    } satisfies OPFSWorkerRequest)
   })
 }
 
@@ -601,6 +607,8 @@ const impl: IZooDesignStudioFS = {
   access,
   cp,
   readFile,
+  readFileBounded: (targetPath, maxBytes) =>
+    withFileLock(targetPath, () => readFileViaWorker(targetPath, maxBytes)),
   rename,
   writeFile,
   readdir,

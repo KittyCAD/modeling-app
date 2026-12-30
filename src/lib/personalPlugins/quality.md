@@ -25,9 +25,9 @@ The diagram shows the intended consumers. Each uses the findings it can verify i
 
 A personal plugin can choose its own appearance. Reserve fixed colors for meaningful content such as physical materials. Let Studio style controls. Test with a narrow Area, both themes and keyboard focus.
 
-## Try the desktop prototype
+## Try the planner on web or desktop
 
-Sign in to the [desktop app](../../../scripts/laser-builder/README.md#local-build) and enable **Personal Plugins** in **Settings → Plugins**. Open the planner's `.zds.ts` file first. Builder reads the dependency graph and provides the language worker with those modules. Ordinary sibling files stay outside the graph.
+Sign in to Studio, add the [planner files](../../../scripts/laser-builder/README.md#try-the-laser-planner) to a project and enable **Personal Plugins** in **Settings → Plugins**. Open the planner's `.zds.ts` file first. Builder reads the dependency graph and provides the language worker with those modules. Ordinary sibling files stay outside the graph.
 
 1. Add `export function spread() { repack(12) }` to the controller. In the view type `actions.` inside a JSX expression. Completion should offer `spread` before a rebuild. Press F12 on the action name to open its definition.
 2. Add `<button style={{ color: '#222222' }} onClick={actions.spread}>Spread</button>` to the header. **Checks** flags the fixed color. In Dark mode, building the preview also flags poor contrast.

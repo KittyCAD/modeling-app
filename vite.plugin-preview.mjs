@@ -24,8 +24,7 @@ export async function bundlePreviewWorker(watch = () => {}) {
   })
 }
 
-/** @param {'desktop' | 'web'} target */
-export function pluginPreview(target) {
+export function pluginPreview() {
   const id = 'virtual:zds-preview-worker'
   return {
     name: 'zds-preview-worker',
@@ -34,10 +33,7 @@ export function pluginPreview(target) {
     },
     async load(source) {
       if (source !== '\0' + id) return
-      const code =
-        target === 'desktop'
-          ? await bundlePreviewWorker((path) => this.addWatchFile(path))
-          : ''
+      const code = await bundlePreviewWorker((path) => this.addWatchFile(path))
       return 'export default ' + JSON.stringify(code)
     },
   }

@@ -881,3 +881,30 @@ it('resumes an idle streamed scene when execution is requested without viewport 
     session.dispose()
   }
 })
+
+it('returns shortcuts to the attached viewport after a dialog without stealing focus', () => {
+  const session = createKclSession(vi.fn<OpenKclScene>())
+  const viewport = document.createElement('div')
+  viewport.dataset.modelingViewport = ''
+  viewport.tabIndex = -1
+  const code = document.createElement('textarea')
+  const parent = container(0)
+  viewport.append(parent)
+  document.body.append(viewport, code)
+  const detach = session.attach(parent)
+  try {
+    session.restoreViewportFocus()
+    expect(document.activeElement).toBe(viewport)
+    code.focus()
+    session.restoreViewportFocus()
+    expect(document.activeElement).toBe(code)
+    code.blur()
+    detach()
+    session.restoreViewportFocus()
+    expect(document.activeElement).toBe(document.body)
+  } finally {
+    viewport.remove()
+    code.remove()
+    session.dispose()
+  }
+})

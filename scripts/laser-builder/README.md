@@ -1,4 +1,4 @@
-# Multi-file plugins in desktop Plugin Builder
+# Multi-file plugins in Plugin Builder
 
 Open [laser-planner.zds.ts](planner/laser-planner.zds.ts) in an ordinary project folder.
 The entry uses the same metadata as Hello. Instead of an activation function,
@@ -12,6 +12,7 @@ actions and state from the running build.
 
 ## Try the laser planner
 
+Sign in and enable **Personal Plugins** in **Settings → Plugins**.
 Copy [the six project files](planner/) into any project folder. The local
 launcher copies them on first use and leaves edits alone on subsequent runs.
 For an existing workshop, use a fresh folder to try the current example.
@@ -57,11 +58,11 @@ supported. Rebuilding resets the session. Stop, project closure and plugin
 system shutdown release the worker. No personal plugin installation or model
 access is included.
 
-The desktop version runs both editable modules in separate QuickJS instances.
+On web and desktop, Plugin Builder runs both editable modules in separate QuickJS instances.
 Studio renders a bounded tree of supported controls. The view converts parts to polygons, interprets drag distances and chooses
 the cut sequence. Studio draws numeric paths and sends gestures back in
 drawing coordinates. The preview worker builds from tracked sources as part
-of the desktop renderer build. No example files enter that bundle. The preview has no filesystem or network
+of each client build. No example files enter that bundle. The preview has no filesystem or network
 API. This experiment uses synthetic parts. See [Keeping design data local](../../src/dev-docs/adr/0002-personal-contributions-and-authority.md#keeping-design-data-local)
 before considering confidential designs.
 
@@ -98,7 +99,7 @@ must never imply permission to transmit design data.
 
 ## Studio controls and checks
 
-The desktop guest can import `Surface`, `Toolbar`, `Button` and `NumberField` from `@zoo/ui`. A number field takes a visible label and calls its handler with a number. Existing HTML controls inherit the Studio theme too. For example, a view can use the same controller as the planner.
+The isolated view can import `Surface`, `Toolbar`, `Button` and `NumberField` from `@zoo/ui`. A number field takes a visible label and calls its handler with a number. Existing HTML controls inherit the Studio theme too. For example, a view can use the same controller as the planner.
 
 ```tsx
 import React from 'react'

@@ -62,7 +62,7 @@ export function findPluginMetadata(source: string): SyntaxNode | Error {
   if (declaration instanceof Error) return declaration
   if (declaration.editor)
     return Error(
-      'Open this editor plugin in desktop Plugin Builder. Multi-file plugins are preview only.'
+      'Open this editor plugin in Plugin Builder. Multi-file plugins are preview only.'
     )
   return declaration.metadata
 }
