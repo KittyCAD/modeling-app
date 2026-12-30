@@ -10,20 +10,20 @@ description: Physical properties propeller.kcl
       "z": 0.0
     },
     "dimensions": {
-      "x": 311.6616194867403,
-      "y": 2299.3684210526317,
-      "z": 256.4766229013642
+      "x": 311.661619484843,
+      "y": 2299.3684210526326,
+      "z": 256.4766228938662
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 1073766.3673677293
+    "value": 1073770.0006572173
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 13900.715600859778
+    "value": 13900.980957127698
   }
 }

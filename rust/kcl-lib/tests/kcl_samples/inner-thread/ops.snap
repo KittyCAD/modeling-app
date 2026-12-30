@@ -1953,6 +1953,13 @@ description: Operations executed inner-thread.kcl
         "sourceRange": []
       },
       "labeledArgs": {
+        "orientProfilePerpendicular": {
+          "value": {
+            "type": "Bool",
+            "value": true
+          },
+          "sourceRange": []
+        },
         "path": {
           "value": {
             "type": "Helix",

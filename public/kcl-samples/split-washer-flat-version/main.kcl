@@ -2,7 +2,7 @@
 // A flat split washer is a small metal ring with a gap that helps keep a fastener from loosening under vibration.
 // Categories: Mechanical Components
 
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 washerHoleDiameter = 4
 washerOuterDiameter = 8

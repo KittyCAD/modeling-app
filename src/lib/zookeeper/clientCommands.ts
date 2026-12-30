@@ -57,6 +57,7 @@ export interface ClientCommandTransport {
   readonly accountId?: ReadonlySignal<string | undefined>
   snapshot?(): Record<string, unknown> | undefined
   beginTurn?(turnContext?: ClientTurnContext): string[]
+  endTurn?(): void
   openArea?(
     areaId: string,
     intent: 'explicit' | 'standing' | 'proactive'

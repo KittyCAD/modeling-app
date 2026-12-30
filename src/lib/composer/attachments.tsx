@@ -1,3 +1,4 @@
+import { runAttachment } from '@src/lib/composer/runAttachment'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { Menu } from '@headlessui/react'
 import {
@@ -36,8 +37,8 @@ export function useFileDraft(external?: {
       const names = new Set(current.map((item) => item.file.name))
       for (const file of files) {
         const dot = file.name.lastIndexOf('.')
-        const base = dot < 0 ? file.name : file.name.slice(0, dot)
-        const ext = dot < 0 ? '' : file.name.slice(dot)
+        const base = dot <= 0 ? file.name : file.name.slice(0, dot)
+        const ext = dot <= 0 ? '' : file.name.slice(dot)
         let name = file.name
         for (let i = 1; names.has(name); i++) name = `${base}-${i}${ext}`
         names.add(name)
@@ -113,7 +114,7 @@ export function useAttachments(
           id,
           label: command.displayName,
           run: async ({ attach }: AttachmentTools) => {
-            const file = await command.onSubmit()
+            const file = await runAttachment(command)
             if (file) attach([file])
           },
         },
@@ -225,9 +226,9 @@ export function useAttachments(
               type="button"
               disabled={disabled}
               aria-label={'Remove ' + chip.label}
-              onClick={() => {
+              onClick={(event) => {
                 chip.remove()
-                focusEditor()
+                if (event.detail === 0) focusEditor()
               }}
             >
               ×

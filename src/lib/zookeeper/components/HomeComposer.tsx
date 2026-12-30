@@ -36,7 +36,7 @@ import {
   composerLauncherService,
   homeComposerPrompts,
 } from '@src/lib/zookeeper/registry/composer'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 
 type ProjectActivity = {
   revision: number
@@ -129,11 +129,11 @@ function HomeComposerContent() {
     if (creating.current === revision || !app.auth.isLoggedIn.peek())
       return false
     const router = app.registry.required(routerService)
-    const from = router.location.peek()
+    const from = router.selection.peek()
     const token = app.auth.token.peek()
     const isCurrent = () =>
       handoff.homeChat.peek().revision === revision &&
-      router.location.peek() === from &&
+      router.selection.peek() === from &&
       app.auth.token.peek() === token &&
       app.auth.isLoggedIn.peek()
     const showError = (message: string) => {
