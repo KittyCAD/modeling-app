@@ -973,6 +973,71 @@ describe('Zookeeper session controller', () => {
     ])
   })
 
+  it.each(['allowed', 'failed', 'other missing chat'])(
+    'keeps a missing selection when a late access check for the latest chat finishes (%s)',
+    async (result) => {
+      const access = Promise.withResolvers<boolean>()
+      const check = vi.fn(() => access.promise)
+      const { controller, dependencies, actor, conversationStore } =
+        createHarness({
+          scoped: true,
+          actorState: 'await',
+          storeGet: Promise.resolve('latest'),
+          resumeConversationId: 'retained',
+          canResumeConversation: check,
+        })
+      const attach = connectChat(controller, dependencies)
+      await attach()
+      await vi.waitFor(() => expect(check).toHaveBeenCalledOnce())
+      expect(check.mock.calls[0]).toContain('latest')
+      const selected = result === 'other missing chat' ? 'older' : 'retained'
+      await attach(selected)
+      if (result === 'failed') access.reject(new Error('Offline'))
+      else access.resolve(true)
+      await flushPromises()
+      const connects = () =>
+        sentEvents(actor, ZookeeperManagerTransitions.CacheSetupAndConnect)
+      expect(connects()).toHaveLength(0)
+      expect(controller.conversationLookupFailed.peek()).toBe(true)
+      expect(controller.currentConversationId.peek()).toBe(selected)
+      vi.mocked(conversationStore.readHistory).mockResolvedValueOnce({
+        ids: [selected, 'latest'],
+        resumeId: 'latest',
+      })
+      controller.reconnect()
+      await flushPromises()
+      expect(connects()).toEqual([
+        expect.objectContaining({ conversationId: selected }),
+      ])
+      expect(check).toHaveBeenCalledOnce()
+    }
+  )
+
+  it('uses the latest choice during a history retry without leaving a stale error', async () => {
+    const { controller, dependencies, actor, conversationStore } =
+      createHarness({
+        scoped: true,
+        actorState: 'await',
+        initialConversationId: 'missing',
+        storeGet: Promise.resolve('latest'),
+      })
+    const attach = connectChat(controller, dependencies)
+    await attach('missing')
+    await vi.waitFor(() =>
+      expect(controller.conversationLookupFailed.peek()).toBe(true)
+    )
+    const retry = Promise.withResolvers<{ ids: string[]; resumeId: string }>()
+    vi.mocked(conversationStore.readHistory).mockReturnValueOnce(retry.promise)
+    controller.reconnect()
+    await attach('new-choice')
+    retry.resolve({ ids: ['latest', 'new-choice'], resumeId: 'latest' })
+    await flushPromises()
+    expect(controller.conversationLookupFailed.peek()).toBe(false)
+    expect(
+      sentEvents(actor, ZookeeperManagerTransitions.CacheSetupAndConnect)
+    ).toEqual([expect.objectContaining({ conversationId: 'new-choice' })])
+  })
+
   it('keeps follow-ups on the retained conversation while history loads on Back', async () => {
     const history = Promise.withResolvers<string>()
     const { controller, actor } = createHarness({
@@ -2460,6 +2525,19 @@ conversation_ids = ["${id}"]
 
   it.each([
     { resume: 'manual', dirty: true, saving: false, expected: 'width = 6' },
+    { resume: 'second tab', dirty: true, saving: false, expected: 'width = 6' },
+    {
+      resume: 'second tab while encoding',
+      dirty: true,
+      saving: false,
+      expected: 'width = 6',
+    },
+    {
+      resume: 'second tab after rename',
+      dirty: true,
+      saving: false,
+      expected: 'width = 6',
+    },
     { resume: 'automatic', dirty: true, saving: false, expected: 'width = 6' },
     { resume: 'automatic', dirty: false, saving: true, expected: '' },
     { resume: 'automatic', dirty: false, saving: false, expected: 'width = 2' },
@@ -2513,8 +2591,13 @@ conversation_ids = ["${id}"]
       await base.controller.dispose()
       await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
       const replacement = resume.endsWith('replacement')
-      const nextFile = resume === 'text replacement' ? 'notes.md' : 'main.kcl'
-      const name = replacement ? 'part.kcl' : 'main.kcl'
+      const secondTab = resume.startsWith('second tab')
+      const nextFile = secondTab
+        ? 'part.kcl'
+        : resume === 'text replacement'
+          ? 'notes.md'
+          : 'main.kcl'
+      const name = replacement || secondTab ? 'part.kcl' : 'main.kcl'
       let file = {
         name,
         path: projectPath + '/' + name,
@@ -2523,12 +2606,21 @@ conversation_ids = ["${id}"]
       const projects = createProjectSessionService(
         base.dependencies.fileOperations
       )
+      const other = {
+        name: 'main.kcl',
+        path: projectPath + '/main.kcl',
+        children: null,
+      }
       const opening = projects.openProject({
-        contents: { path: projectPath, name: 'bracket', children: [file] },
+        contents: {
+          path: projectPath,
+          name: 'bracket',
+          children: secondTab ? [file, other] : [file],
+        },
         metadata: {
           title: 'bracket',
           readWriteAccess: true,
-          defaultFile: nextFile,
+          defaultFile: secondTab ? other.name : nextFile,
         },
       })
       onTestFinished(() => projects.closeProject())
@@ -2556,7 +2648,7 @@ conversation_ids = ["${id}"]
       onTestFinished(() => connections.dispose())
       const lifetime = new AbortController()
       const capturePromptOrigin = vi.fn()
-      const attach = (view: AbortController) =>
+      const attach = (view: AbortController, alternate = false) =>
         connections.connect(
           {
             ...base.dependencies,
@@ -2575,8 +2667,11 @@ conversation_ids = ["${id}"]
               identity: () => opening,
               project: () => base.project,
               activeEditor: () => undefined,
-              activeFile: () => file,
-              activeSource: () => ({ file, code: editor.contents.value }),
+              activeFile: () => (alternate ? other : file),
+              activeSource: () =>
+                alternate
+                  ? { file: other, code: 'width = 99' }
+                  : { file, code: editor.contents.value },
               documents: () => ({
                 editors: [editor],
                 saving: {
@@ -2687,19 +2782,20 @@ conversation_ids = ["${id}"]
       const encoding = resume.endsWith('while encoding')
       const bytes = Promise.withResolvers<ArrayBuffer>()
       if (encoding) {
-        const data = new Blob(['width = 2'])
+        const data = new Blob([expected])
         const read = vi
           .spyOn(data, 'arrayBuffer')
           .mockReturnValue(bytes.promise)
         files.resolve([{ type: 'other', relPath: file.name, data }])
         await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
       }
-      const changeFile = resume.startsWith('rename')
+      const changeFile =
+        resume.startsWith('rename') || resume.endsWith('after rename')
       const leaveAgain = resume === 'edit and leave again'
       const edit = resume.startsWith('edit')
-      if (edit || changeFile) {
+      if (edit || changeFile || secondTab) {
         projects.openProject(opening.project.peek(), { reuse: true })
-        expect(await attach(returning)).toBe(controller)
+        expect(await attach(returning, secondTab)).toBe(controller)
         if (changeFile) {
           const path = projectPath + '/mount.kcl'
           projects.applyFileMutation(opening, {
@@ -2709,7 +2805,7 @@ conversation_ids = ["${id}"]
           })
           file = { name: 'mount.kcl', path, children: null }
           editor.src.value = path
-        } else {
+        } else if (edit) {
           editor.dispatch({
             changes: {
               from: 0,
@@ -2740,7 +2836,7 @@ conversation_ids = ["${id}"]
             },
           ]
         )
-        bytes.resolve(new TextEncoder().encode('width = 2').buffer)
+        bytes.resolve(new TextEncoder().encode(expected).buffer)
       } else files.resolve([])
       await vi.waitUntil(
         () =>
@@ -2766,7 +2862,7 @@ conversation_ids = ["${id}"]
           )
         ).toHaveLength(1)
       }
-      if (edit || changeFile) {
+      if (edit || changeFile || secondTab) {
         expect(projectFilesMocks.collect).toHaveBeenLastCalledWith(
           expect.objectContaining({
             selectedFilePath: file.path,

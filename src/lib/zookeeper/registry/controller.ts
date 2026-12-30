@@ -18,7 +18,7 @@ import type {
 import { type ZDSProject } from '@src/lib/projectSession'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import {
-  hasFile,
+  listProjectFiles,
   resolveProjectEntrypoint,
 } from '@src/lib/projectSession/next/fileTree'
 import { FILE_EXT } from '@src/lib/constants'
@@ -370,6 +370,10 @@ class SessionController implements ZookeeperSessionController {
     return this.switchingQuickPrompt.value
   })
   private lastReadyProjectContext: QueuedProjectContext | undefined
+  private turnFile?: {
+    context: QueuedProjectContext
+    source?: Editor['src']
+  }
   readonly queue: ReadonlySignal<readonly QueuedMessage[]> = this.queueSignal
 
   private readonly isClearingChatSignal = signal(false)
@@ -1167,6 +1171,7 @@ class SessionController implements ZookeeperSessionController {
       })
       return
     }
+    this.rememberTurnFile()
     // Manual Resume starts in the selected tab. Automatic reconnects
     // keep the tab that issued the original request.
     const { conversationId, conversation } = snapshot.context
@@ -1225,13 +1230,19 @@ class SessionController implements ZookeeperSessionController {
   private selectDuringLookup(conversationId: string | undefined) {
     if (this.lookupLoaded || !this.active || !('projectHost' in this.deps))
       return false
-    // Once history has arrived, a pending ownership check belongs only
-    // to automatic resume. A normal switch invalidates it and its retry.
-    if (this.conversationIdsSignal.peek().length) return false
+    // A known chat or draft can switch immediately once history arrives.
+    // A missing choice still supersedes any automatic access check.
+    const ids = this.conversationIdsSignal.peek()
+    if (ids.length && (!conversationId || ids.includes(conversationId)))
+      return false
+    const checkingAccess = ids.length > 0 && this.useHistorySelection
     this.useHistorySelection = false
     this.savedConversationId = conversationId
     this.currentConversationIdSignal.value = conversationId
-    if (this.retryLookup.peek()) this.reconnect()
+    if (checkingAccess)
+      this.retryLookup.value = () =>
+        this.loadConversationId(this.savedConversationId)
+    else if (this.retryLookup.peek()) this.reconnect()
     return true
   }
 
@@ -1434,26 +1445,43 @@ class SessionController implements ZookeeperSessionController {
       return { ...fallback, live: undefined, shell: false }
   }
 
+  private rememberTurnFile(context = this.lastReadyProjectContext) {
+    if (!context || !('projectHost' in this.deps)) return
+    this.turnFile = { context, source: this.detachedFile(context.path)?.source }
+  }
+
   private resumeInputs() {
-    const context = this.projectInputs(this.lastReadyProjectContext)
-    if (!context || context.shell || !('projectHost' in this.deps))
-      return context
-    // A reply can replace the selected file while its project is in the
-    // background. Only a resume may follow the opening's new entrypoint.
+    const turn = this.turnFile
+    const current = this.projectInputs(this.lastReadyProjectContext)
+    if (!turn || !('projectHost' in this.deps)) return current
+    // Follow renames of the sending document, never a second tab's editor.
+    // A reply that removes the file can still supply a new entrypoint.
+    const { context } = turn
+    const path = turn.source?.peek() ?? context.path
+    if (current?.shell && current.path === path) return current
     const project = this.deps.opening?.project.peek()
-    if (!project || hasFile(project, context.path))
-      return { ...context, code: this.detachedFile(context.path)?.draft }
-    const file = resolveProjectEntrypoint(project)
+    const file = project
+      ? (listProjectFiles(project.contents.children).find(
+          (item) => item.path === path
+        ) ?? resolveProjectEntrypoint(project))
+      : context.file
     if (!file) return
     const retained = this.detachedFile(file.path)
+    const sameFile = file.path === context.path
     return {
       ...context,
+      live: undefined,
+      shell: false,
       file,
       path: file.path,
       editor: undefined,
       code: retained?.draft,
-      fileNames: {},
-      isBinary: retained?.binary ?? !file.path.toLowerCase().endsWith(FILE_EXT),
+      fileNames: sameFile ? context.fileNames : {},
+      isBinary:
+        retained?.binary ??
+        (sameFile
+          ? context.isBinary
+          : !file.path.toLowerCase().endsWith(FILE_EXT)),
     }
   }
 
@@ -1466,6 +1494,7 @@ class SessionController implements ZookeeperSessionController {
       if (editor && documents) {
         const state = documents.saving.state(editor).peek()
         return {
+          source: editor.src,
           binary: !!editor.binary,
           draft:
             !editor.binary && (state.dirty || state.saving)
@@ -1622,6 +1651,7 @@ class SessionController implements ZookeeperSessionController {
       )
     }
     this.markPendingTurn(snapshot, message)
+    this.rememberTurnFile(context)
     this.userStoppedTurn = false
     this.autoResumeAttemptsForTurn = 0
     this.actor.send({
@@ -1798,6 +1828,14 @@ class SessionController implements ZookeeperSessionController {
     this.handleLegacyContentUpdates(snapshot)
     this.writingFiles.value = this.legacyFileRequestProcessor.hasPendingRequests
     this.refreshDetachedThumbnail(snapshot)
+    // A reply can also arrive from the socket without a local send.
+    if (snapshot.context.awaitingResponse && !this.turnFile)
+      this.rememberTurnFile()
+    else if (
+      !snapshot.context.awaitingResponse &&
+      this.isReadyForPrompt(snapshot)
+    )
+      this.turnFile = undefined
     this.updateBilling(snapshot.context.awaitingResponse)
     void this.saveConversationId(snapshot)?.catch(reportRejection)
     if (
@@ -1940,11 +1978,12 @@ class SessionController implements ZookeeperSessionController {
     return operation
   }
 
-  private loadConversationId() {
+  private loadConversationId(requested?: string) {
     const projectId = this.projectId
     this.lookupLoaded = false
     const initial =
-      'projectHost' in this.deps ? this.deps.initialConversationId : undefined
+      requested ??
+      ('projectHost' in this.deps ? this.deps.initialConversationId : undefined)
     // On Back the retained chat already owns the follow-up draft. History
     // still validates that selection before the socket is allowed to connect.
     const retained =
@@ -2026,12 +2065,13 @@ class SessionController implements ZookeeperSessionController {
         const token = this.apiToken
         try {
           const owned = await check(id, token, this.lifetime.signal)
+          if (!this.useHistorySelection) return
           if (token === this.apiToken) {
             finish(owned ? id : undefined)
             return
           }
         } catch (error) {
-          if (!this.active || this.lookupLoaded) {
+          if (!this.active || this.lookupLoaded || !this.useHistorySelection) {
             return
           }
           reportRejection(error)

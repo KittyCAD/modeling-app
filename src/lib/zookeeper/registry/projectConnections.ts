@@ -267,7 +267,8 @@ export function createProjectConnections(
         // A click on that row is an explicit choice, even if the ID matches.
         const provisional =
           controller.awaitingHistorySelection &&
-          !controller.conversationIds.peek().length
+          requested !== null &&
+          !controller.conversationIds.peek().includes(requested)
         if (
           !provisional &&
           requested === controller.currentConversationId.peek()

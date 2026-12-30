@@ -711,6 +711,54 @@ it.each(['Home', 'Design'])(
   }
 )
 
+it.each(['Home', 'Design'])(
+  'reveals the current chat in %s without disconnecting a pending consent prompt',
+  async (workspace) => {
+    const { controller, path, queue, hasPendingWork } = gearChat()
+    queue.value = []
+    hasPendingWork.value = true
+    const current = controller.peek()!
+    current.savingResults.value = true
+    const layout = arrangement(
+      area('chat', 'project', 'ttc', true),
+      workspace === 'Home' ? 'home.preview' : 'modeling'
+    )
+    active.value = layout
+    const original = { kind: 'local' as const, path }
+    sessions.select(original, 'previous')
+    const selected = sessions.selection.peek()
+    const { result } = renderHook(useRecentChatNavigation, {
+      wrapper: ({ children }) => (
+        <AreaPresentationContext.Provider
+          value={{
+            config: workspace === 'Home' ? { conversation: 'home' } : undefined,
+          }}
+        >
+          {children}
+        </AreaPresentationContext.Provider>
+      ),
+    })
+    expect(
+      await result.current.openChat(
+        {
+          id: 'gear',
+          name: 'Gear',
+          source: 'local',
+          status: 'local',
+          localProjectPath: path,
+          readWriteAccess: true,
+        },
+        'previous'
+      )
+    ).toBe(true)
+    expect(navigate).not.toHaveBeenCalled()
+    expect(sessions.selection.peek()).toBe(selected)
+    expect(
+      leaves(layout.get()).find((leaf) => leaf.areaId === 'ttc')?.collapsed
+    ).toBe(false)
+  }
+)
+
 it('explains why a saved chat cannot open while New Chat is still saving', async () => {
   const { controller, queue, path } = gearChat()
   queue.value = []

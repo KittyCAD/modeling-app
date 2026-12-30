@@ -252,6 +252,27 @@ export function useRecentChatNavigation() {
       action.kind === 'conversation' &&
       controller.projectPath === path &&
       controller.currentConversationId.value === action.conversationId
+    // Reselecting a running chat must not detach its presentation. In
+    // particular, detach withdraws the user's pending simulation decision.
+    if (
+      source &&
+      sameChat(source) &&
+      source.hasPendingWork.peek() &&
+      !source.awaitingHistorySelection &&
+      !source.isClearingChat.peek() &&
+      (!source.originTabId || source.originTabId === tabs.activeId.peek())
+    ) {
+      sessions.beginVisit()
+      router.cancelPending()
+      const active = tabs.selection.peek()?.arrangement
+      if (!active || active.arranging.peek()) return false
+      const pane = openAndRevealArea(active, {
+        id: 'ttc',
+        scope: 'project',
+        label: 'Zookeeper',
+      })
+      return isErr(pane) ? explain(pane.message) : true
+    }
     const reason =
       source &&
       !sameChat(source) &&
