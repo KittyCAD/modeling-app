@@ -11,9 +11,11 @@ import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import styles from './DfmInspector.module.css'
 
-const millimeters = new Intl.NumberFormat('en-US', {
+const measurement = new Intl.NumberFormat('en-US', {
   maximumSignificantDigits: 6,
 })
+
+const diameter = (radius: number) => `Ø${measurement.format(radius * 2000)}`
 
 function faceLabel(ids: readonly unknown[]) {
   return (ids.length === 1 ? 'Face ' : 'Faces ') + ids.join(', ')
@@ -29,7 +31,12 @@ function sectionLabel(section: unknown) {
       return `Flat bottom · Face ${bottom.flat.face_id}`
     }
     if (isRecord(bottom.conical) && isArray(bottom.conical.face_ids)) {
-      return `Conical bottom · ${faceLabel(bottom.conical.face_ids)}`
+      const { start_radius, point_angle, face_ids } = bottom.conical
+      const dimensions =
+        typeof start_radius === 'number' && typeof point_angle === 'number'
+          ? ` · ${diameter(start_radius)} mm · ${measurement.format((point_angle * 180) / Math.PI)}°`
+          : ''
+      return `Conical bottom${dimensions} · ${faceLabel(face_ids)}`
     }
   }
   const wall = isRecord(cylinder) ? cylinder : cone
@@ -41,7 +48,6 @@ function sectionLabel(section: unknown) {
     return 'See raw profile in JSON'
   }
   // Engine serializes lengths in meters. A cylinder can extend beyond its trimmed faces.
-  const diameter = (radius: number) => `Ø${millimeters.format(radius * 2000)}`
   const size =
     typeof wall.radius === 'number'
       ? diameter(wall.radius)
@@ -52,7 +58,7 @@ function sectionLabel(section: unknown) {
   if (!size) {
     return 'See raw profile in JSON'
   }
-  const depth = millimeters.format(wall.depth * 1000)
+  const depth = measurement.format(wall.depth * 1000)
   return `${size} mm · Reported depth ${depth} mm · ${faceLabel(wall.face_ids)}`
 }
 

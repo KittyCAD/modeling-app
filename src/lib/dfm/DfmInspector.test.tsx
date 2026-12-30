@@ -126,6 +126,7 @@ it('groups holes by kind and shows the reported sections in millimeters', async 
       holes: {
         0: {
           blind: {
+            opening: 'straight',
             profile: [
               {
                 cylinder: {
@@ -138,8 +139,27 @@ it('groups holes by kind and shows the reported sections in millimeters', async 
             ],
           },
         },
+        1: {
+          blind: {
+            opening: 'straight',
+            profile: [
+              { cylinder: { radius: 0.002, depth: 0.004, face_ids: [1] } },
+              {
+                bottom: {
+                  conical: {
+                    start_radius: 0.002,
+                    point_angle: (Math.PI * 2) / 3,
+                    face_ids: [2],
+                  },
+                },
+              },
+            ],
+          },
+        },
         2: {
           through: {
+            start_opening: 'counter_sink',
+            end_opening: 'straight',
             profile: [
               {
                 cone: {
@@ -163,11 +183,12 @@ it('groups holes by kind and shows the reported sections in millimeters', async 
   const pane = render(<DfmInspector context={computed(() => send)} />)
   try {
     fireEvent.click(pane.getByRole('button', { name: 'Review Model' }))
-    expect(await pane.findByText('2 holes')).toBeVisible()
+    expect(await pane.findByText('3 holes')).toBeVisible()
     const blind = pane.getByText('Blind holes').closest('details')
     expect(blind).toHaveTextContent('Hole 0')
     expect(blind).toHaveTextContent('Ø6 mm · Reported depth 8 mm · Faces 8, 10')
     expect(blind).toHaveTextContent('Flat bottom · Face 9')
+    expect(blind).toHaveTextContent('Conical bottom · Ø4 mm · 120° · Face 2')
     const through = pane.getByText('Through holes').closest('details')
     expect(through).toHaveTextContent('Hole 2')
     expect(through).toHaveTextContent(
