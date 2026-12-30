@@ -618,7 +618,7 @@ fn unused(value) { return value }
   ])(
     'keeps circular pattern options (rotateDuplicates = %s, useOriginal = %s) when editing instances',
     async (rotateDuplicates, useOriginal) => {
-      const { instance, rustContext } =
+      const { instance, rustContext, kclManager } =
         await buildTheWorldAndNoEngineConnection()
       const code = `@settings(kclVersion = 3.0)
 rotateCopies = ${rotateDuplicates}
@@ -652,9 +652,9 @@ copies = patternCircular3d(body, instances = 3, axis = Z, center = [0mm, 0mm, 0m
       const instances = await stringToKclExpression('5', rustContext)
       if (isErr(instances) || 'errors' in instances)
         throw new Error('Invalid instance count')
-      const result = modelingCommandCodemods['Pattern Circular 3D'].transform({
+      const result = await modelingCommandCodemods['Pattern Circular 3D'].run({
         ast,
-        artifactGraph,
+        model: kclManager,
         wasmInstance: instance,
         args: { ...defaults, instances },
       })
