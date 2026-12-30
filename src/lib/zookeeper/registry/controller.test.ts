@@ -2561,6 +2561,13 @@ conversation_ids = ["${id}"]
       'unidentified replay',
       'echo during collection',
       'echo while encoding',
+      'finish during collection',
+      'finish while encoding',
+      'error during collection',
+      'second tab new prompt during collection',
+      'second tab new prompt while encoding',
+      'second tab new prompt while away',
+      'second tab new prompt missing file',
       'other prompt during collection',
       'other prompt while encoding',
     ].map((resume) => ({
@@ -2736,7 +2743,7 @@ conversation_ids = ["${id}"]
         correlation_id: 'request-id',
       }
       const newPrompt = { ...user, correlation_id: 'another-prompt' }
-      const connect = async (replay: boolean) => {
+      const connect = async (replay: boolean, replayed = user) => {
         const socket = await vi.waitUntil(() =>
           ControllableSetupWebSocket.instances.shift()
         )
@@ -2750,7 +2757,7 @@ conversation_ids = ["${id}"]
               ? newPrompt
               : resume === 'unidentified replay'
                 ? { ...user, correlation_id: undefined }
-                : user
+                : replayed
           socket.receive({
             replay: { messages: [encodeReplayMessage(prompt)] },
           })
@@ -2848,6 +2855,94 @@ conversation_ids = ["${id}"]
           .mockReturnValue(bytes.promise)
         files.resolve([{ type: 'other', relPath: file.name, data }])
         await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
+      }
+      if (resume.startsWith('finish') || resume.startsWith('error')) {
+        // A real follow-up marks prior migrations ineligible for Restore.
+        onTestFinished(() =>
+          localStorage.removeItem(
+            `zookeeper.migrationRestoreCandidate.${projectPath}`
+          )
+        )
+        projects.openProject(opening.project.peek(), { reuse: true })
+        expect(await attach(returning)).toBe(controller)
+        controller.sendOrQueue('Check the corners', undefined, [])
+        socket.receive(
+          resume.startsWith('error')
+            ? { error: { detail: 'Interrupted' } }
+            : { end_of_stream: { whole_response: 'Finished.' } }
+        )
+        files.resolve([])
+        bytes.resolve(new ArrayBuffer(1))
+        await vi.waitFor(() =>
+          expect(send).toHaveBeenCalledWith(
+            expect.objectContaining({
+              type: ZookeeperManagerTransitions.MessageSend,
+              prompt: 'Check the corners',
+            })
+          )
+        )
+        expect(socket.sentPayloads).not.toContain(
+          JSON.stringify({ type: 'system', command: 'continue' })
+        )
+        await vi.waitUntil(() => actor.getSnapshot().context.awaitingResponse)
+        expect(controller.queue.peek()).toHaveLength(0)
+        expect(controller.isResumingInterruptedTurn.peek()).toBe(false)
+        return
+      }
+      if (resume.startsWith('second tab new prompt')) {
+        const away = resume.endsWith('while away')
+        if (!away) {
+          projects.openProject(opening.project.peek(), { reuse: true })
+          expect(await attach(returning, true)).toBe(controller)
+        }
+        const missing = resume.endsWith('missing file')
+        const incoming = {
+          ...newPrompt,
+          active_file: missing ? 'missing.kcl' : other.name,
+        }
+        socket.receive(incoming)
+        files.resolve([])
+        bytes.resolve(new ArrayBuffer(1))
+        await vi.waitUntil(() =>
+          actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
+        )
+        if (encoding)
+          socket.receive({
+            activity: {
+              kind: 'tool',
+              name: 'inspect',
+              call_id: 'live',
+              status: 'completed',
+              ok: true,
+            },
+          })
+        socket.closeWithCode(1006)
+        controller.reconnect()
+        socket = await connect(true, incoming)
+        if (missing) {
+          await vi.waitUntil(() =>
+            actor
+              .getSnapshot()
+              .matches(ZookeeperManagerStates.WaitForContinueCheck)
+          )
+          expect(controller.isResumingInterruptedTurn.peek()).toBe(false)
+          expect(projectFilesMocks.collect).toHaveBeenCalledOnce()
+          return
+        }
+        await vi.waitFor(() =>
+          expect(projectFilesMocks.collect).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+              selectedFilePath: other.path,
+              selectedFileContents: away ? 'width = 2' : 'width = 99',
+            })
+          )
+        )
+        await vi.waitFor(() =>
+          expect(socket.sentPayloads).toContain(
+            JSON.stringify({ type: 'system', command: 'continue' })
+          )
+        )
+        return
       }
       if (resume.startsWith('echo')) {
         socket.receive(user)

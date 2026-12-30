@@ -381,6 +381,7 @@ class SessionController implements ZookeeperSessionController {
   private turnFile?: {
     context: QueuedProjectContext
     source?: Editor['src']
+    requestId?: string
   }
   readonly queue: ReadonlySignal<readonly QueuedMessage[]> = this.queueSignal
 
@@ -1188,7 +1189,7 @@ class SessionController implements ZookeeperSessionController {
       })
       return
     }
-    this.rememberTurnFile()
+    this.rememberTurnFile(undefined, interruptedRequestId(snapshot))
     // Manual Resume starts in the selected tab. Automatic reconnects
     // keep the tab that issued the original request.
     const { conversationId, conversation } = snapshot.context
@@ -1281,6 +1282,7 @@ class SessionController implements ZookeeperSessionController {
 
     this.thumbnailEditPending = false
     this.isClearingChatSignal.value = true
+    this.turnFile = undefined
     this.activeSubmission = undefined
     this.continueCheckGeneration += 1
     this.continueCheckInFlight = false
@@ -1462,9 +1464,71 @@ class SessionController implements ZookeeperSessionController {
       return { ...fallback, live: undefined, shell: false }
   }
 
-  private rememberTurnFile(context = this.lastReadyProjectContext) {
+  private rememberTurnFile(
+    context = this.lastReadyProjectContext,
+    requestId?: string
+  ) {
     if (!context || !('projectHost' in this.deps)) return
-    this.turnFile = { context, source: this.detachedFile(context.path)?.source }
+    this.turnFile = {
+      context,
+      source: this.detachedFile(context.path)?.source,
+      requestId,
+    }
+  }
+
+  private trackTurnFile(snapshot: ZookeeperSnapshot) {
+    if (!('projectHost' in this.deps)) return
+    if (!snapshot.context.awaitingResponse) {
+      if (this.isReadyForPrompt(snapshot)) this.turnFile = undefined
+      return
+    }
+    const requestId = interruptedRequestId(snapshot)
+    if (
+      this.turnFile &&
+      (!this.turnFile.requestId || this.turnFile.requestId === requestId)
+    ) {
+      // Local sends capture the file before encoding assigns a request ID.
+      this.turnFile.requestId = requestId
+      return
+    }
+    if (snapshot.context.abruptlyClosed) return
+
+    // A live prompt from another client starts its own turn and retry budget.
+    // Match its file against this opening, never the previous prompt's draft.
+    this.turnFile = undefined
+    this.autoResumeAttemptsForTurn = 0
+    this.userStoppedTurn = false
+    const context = this.lastReadyProjectContext
+    if (!context) return
+    const request = snapshot.context.conversation?.exchanges.at(-1)?.request
+    if (isMlCopilotUserRequest(request) && request.active_file) {
+      const applicationProjectDirectory = getParentAbsolutePath(
+        context.project.path
+      )
+      const matches = (currentFileEntry: FileEntry) =>
+        activeFileRelativeToProject({
+          currentFileEntry,
+          applicationProjectDirectory,
+        }) === request.active_file
+      if (!matches(context.file)) {
+        const project = this.deps.opening?.project.peek()
+        if (!project) return
+        const file = listProjectFiles(project.contents.children).find(matches)
+        if (!file) return
+        this.rememberTurnFile(
+          {
+            project: context.project,
+            file,
+            path: file.path,
+            fileNames: {},
+            isBinary: !file.path.toLowerCase().endsWith(FILE_EXT),
+          },
+          requestId
+        )
+        return
+      }
+    }
+    this.rememberTurnFile(context, requestId)
   }
 
   private resumeInputs() {
@@ -1823,6 +1887,7 @@ class SessionController implements ZookeeperSessionController {
       return
     }
     this.updateConversationSignals(snapshot)
+    this.trackTurnFile(snapshot)
 
     if (snapshot.context.setupFailed) {
       this.requestedResumeId = undefined
@@ -1843,7 +1908,11 @@ class SessionController implements ZookeeperSessionController {
       hasBeenInterruptedOnLast(snapshot.context.conversation?.exchanges ?? [])
     ) {
       const requestId = interruptedRequestId(snapshot)
-      if (requestId)
+      if (
+        requestId &&
+        (!('projectHost' in this.deps) ||
+          this.turnFile?.requestId === requestId)
+      )
         this.autoResumeAfterDisconnect.value = {
           requestId,
           conversationId: snapshot.context.conversationId,
@@ -1853,14 +1922,6 @@ class SessionController implements ZookeeperSessionController {
     this.handleLegacyContentUpdates(snapshot)
     this.writingFiles.value = this.legacyFileRequestProcessor.hasPendingRequests
     this.refreshDetachedThumbnail(snapshot)
-    // A reply can also arrive from the socket without a local send.
-    if (snapshot.context.awaitingResponse && !this.turnFile)
-      this.rememberTurnFile()
-    else if (
-      !snapshot.context.awaitingResponse &&
-      this.isReadyForPrompt(snapshot)
-    )
-      this.turnFile = undefined
     this.updateBilling(snapshot.context.awaitingResponse)
     void this.saveConversationId(snapshot)?.catch(reportRejection)
     if (
@@ -2196,8 +2257,11 @@ class SessionController implements ZookeeperSessionController {
       this.isResumingInterruptedTurnSignal.value = true
       this.autoResumeAfterDisconnect.value = undefined
     }
+    // Completion can arrive while files for a resume are being collected.
+    // Entering ContinueCheck below invalidates that collection and lets the
+    // manager go straight to Ready without a second Continue on the wire.
     if (
-      this.continueCheckInFlight ||
+      (interrupted && this.continueCheckInFlight) ||
       this.legacyFileRequestProcessor.hasPendingRequests
     ) {
       return
