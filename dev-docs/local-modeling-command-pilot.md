@@ -34,7 +34,7 @@ distinct native edit flows.
 | `Set roughness of this body to 60%` | Face or edge on the body, or the only visible body | Appearance, `roughness = 60` | Edits an existing feature or creates one for a plain solid |
 | `Set metalness of this body to 75%` | Face or edge on the body, or the only visible body | Appearance, `metalness = 75` | Edits an existing feature or creates one for a plain solid |
 | `Set backface color of this body to blue` | Face or edge on the body, or the only visible body | Appearance, `backfaceColor = #0000FF` | Edits an existing feature or creates one for a plain solid |
-| `Change blockHeight to 25 mm` | One executed numeric parameter with that exact name in the active file | parameter.edit, `value = 25mm`, `targetName = blockHeight` | Edits the parameter through the native code command |
+| `Change height to 25 mm` | One clearly matching executed numeric parameter, such as `blockHeight` | parameter.edit, `value = 25mm`, `targetName = blockHeight` | Edits the parameter through the native code command |
 | `Change height to 30 mm` | One clearly matching executed numeric parameter, such as `blockHeight` | parameter.edit, `value = 30mm`, `targetName = height`; MiniLM resolves `blockHeight` | Edits the resolved parameter |
 
 A selected face or edge can identify its owning solid for body commands.

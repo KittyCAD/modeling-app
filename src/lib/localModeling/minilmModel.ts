@@ -3,8 +3,12 @@ import * as ort from 'onnxruntime-web'
 import onnxModuleUrl from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url'
 import onnxWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url'
 import localModel from '@root/local-modeling-minilm.json'
-import examples from '@src/lib/localModeling/minilmExamples.json'
+import { supported as developmentExamples } from '@src/lib/localModeling/corpus'
 import { localModelingReadinessSignal } from '@src/lib/localModeling/readiness'
+
+const examples = developmentExamples.map(
+  ([prompt, command]) => [prompt, command] as const
+)
 
 type LoadedMiniLM = {
   embed: (sentences: string[]) => Promise<Float32Array>
@@ -154,7 +158,7 @@ export function loadMiniLM(): Promise<LoadedMiniLM> {
         const vectors = await embed(examples.map(([prompt]) => prompt))
         loadPercent = undefined
         localModelingReadinessSignal.value = { status: 'ready' }
-        return { embed, examples: examples as [string, string][], vectors }
+        return { embed, examples, vectors }
       })
       .catch((error: unknown) => {
         modelPromise = undefined
