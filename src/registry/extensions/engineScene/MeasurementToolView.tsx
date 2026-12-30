@@ -148,7 +148,7 @@ function MeasurementPointValue({
       <div className="text-[10px] leading-3 text-chalkboard-70 dark:text-chalkboard-40">
         {label}
       </div>
-      <div className="truncate text-sm font-medium tabular-nums">
+      <div className="whitespace-normal break-words text-sm font-medium leading-4 tabular-nums">
         {formatPoint3d(point)}
         <span className="ml-1 text-xs font-normal text-chalkboard-70 dark:text-chalkboard-40">
           {unit}
