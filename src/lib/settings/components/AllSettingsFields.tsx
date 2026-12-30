@@ -278,19 +278,21 @@ export const AllSettingsFields = forwardRef(
                             View version on GitHub
                           </ActionButton>
                         )}
-                        <ActionButton
-                          variant="secondary"
-                          size="sm"
-                          Element="button"
-                          onClick={() => {
-                            window.electron
-                              ?.appCheckForUpdates()
-                              .catch(reportRejection)
-                          }}
-                          iconStart={{ icon: 'refresh' }}
-                        >
-                          Check for Updates
-                        </ActionButton>
+                        {isDesktop() && (
+                          <ActionButton
+                            variant="secondary"
+                            size="sm"
+                            Element="button"
+                            onClick={() => {
+                              window.electron
+                                ?.appCheckForUpdates()
+                                .catch(reportRejection)
+                            }}
+                            iconStart={{ icon: 'refresh' }}
+                          >
+                            Check for Updates
+                          </ActionButton>
+                        )}
                       </div>
                       <p className="max-w-2xl mt-6">
                         Don't see the feature you want? Check to see if it's on{' '}
