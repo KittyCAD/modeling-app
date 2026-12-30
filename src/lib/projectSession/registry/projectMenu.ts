@@ -1,11 +1,10 @@
-import { cloudProjectId } from '@src/lib/projectSession/next/types'
 import { findHomeProjectByPath } from '@src/lib/homeProjects'
 import { observations as homeProjects } from '@src/registry/contracts/homeProjects'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import { createElement } from 'react'
 import { observations as cloud } from '@src/lib/cloudProjects/registry/contract'
-import { REGEXP_UUIDV4 } from '@src/lib/constants'
+import { projectDesktopUrl } from '@src/lib/getDesktopApp/GetDesktopApp'
 import { isDesktop } from '@src/lib/isDesktop'
 import {
   DownloadDesktopMenuItem,
@@ -155,18 +154,12 @@ export const projectMenuActions = factory({
             group: 'navigation',
             order: 19,
             Component: OpenDesktopMenuItem,
-            isVisible: (session) => {
-              const project = session.project.value
-              const id = cloudProjectId(project)
-              return (
-                !isDesktop() &&
-                !!id &&
-                REGEXP_UUIDV4.test(id) &&
-                (!!project.version ||
-                  cloud.cloudStorageService.current.value?.pathFor(id) ===
-                    project.contents.path)
-              )
-            },
+            isVisible: (session) =>
+              !isDesktop() &&
+              !!projectDesktopUrl(
+                session,
+                cloud.cloudStorageService.current.value?.root
+              ),
           },
           {
             id: 'project.desktop.download',
