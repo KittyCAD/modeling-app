@@ -933,6 +933,30 @@ describe('Zookeeper session controller', () => {
     }
   )
 
+  it('explains a stale Recent Chats selection after history loads and keeps the open chat', async () => {
+    const notice = vi.spyOn(toast, 'error').mockReturnValue('notice')
+    const { controller, dependencies, actor } = createHarness({
+      scoped: true,
+      actorContext: { conversationId: 'current' },
+      storeGet: Promise.resolve('current'),
+      savedHistory: ['current'],
+    })
+    const attach = connectChat(controller, dependencies)
+    await attach()
+    await vi.waitFor(() =>
+      expect(controller.conversationIds.peek()).toEqual(['current'])
+    )
+    await attach('missing')
+    expect(notice).toHaveBeenCalledExactlyOnceWith(
+      'This chat is unavailable in this project.',
+      { id: 'zookeeper-unavailable-chat' }
+    )
+    expect(controller.currentConversationId.peek()).toBe('current')
+    expect(
+      sentEvents(actor, ZookeeperManagerTransitions.ConversationClose)
+    ).toHaveLength(0)
+  })
+
   it('connects only to the saved chat selected while project history loads', async () => {
     const history = Promise.withResolvers<string>()
     const ids = ['older', 'remembered', 'newest']

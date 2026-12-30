@@ -1321,6 +1321,11 @@ class SessionController implements ZookeeperSessionController {
   openConversation(conversationId: string) {
     if (this.selectDuringLookup(conversationId)) return Promise.resolve()
     if (!this.conversationIdsSignal.peek().includes(conversationId)) {
+      if (this.active) {
+        toast.error('This chat is unavailable in this project.', {
+          id: 'zookeeper-unavailable-chat',
+        })
+      }
       return Promise.resolve()
     }
     return this.switchConversation(conversationId)
