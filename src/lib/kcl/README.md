@@ -25,8 +25,8 @@ Most of the architecture of this system is fixated on correcting problems with l
 | Shared executor | Source-capture requests, cancellation, and published snapshots |
 | [Geometry extension](registry/geometry.ts) | Native evaluation requests, matching live results, and headless inspection of saved snapshots |
 | Modeling view context | Interactive scene, camera, selection, and editing |
-| Drawings | Sheet presentation from evaluated KCL variables |
-| Variables view context | Executor lease, mock evaluation, and cancellation when input changes or the view closes |
+| Drawings | Shared sheet extraction and per-Area sheet selection, pan and zoom |
+| Variables | Shared mock evaluation from captured files, with no engine connection |
 | [Scene session](modeling/session.ts) | Connection startup, attachment, resizing, and recovery |
 | [Native runtime](execution/runtime.ts) | Native model memory and the queue for execution, export, and disposal |
 
@@ -106,12 +106,12 @@ target, and changing focus leaves an open command bound to its original view.
 
 ## Reading evaluations and using live geometry
 
-The KCL extension contributes two computations. `kcl.execution` captures the
+KCL readers depend on two core computations. `kcl.execution` captures the
 entrypoint and working files. `kcl.evaluation` evaluates them under the KCL
 execution policy. Access the latter through `editorGeometryService.evaluation`
 so the dependency follows the installed KCL provider.
 
-- For variables, await `context.requireResult(geometry.evaluation)` and handle
+- For evaluated data, await `geometry.requireData(context)` and handle
   the error case. A matching detached snapshot can satisfy the request.
   Neither the snapshot nor its solid IDs keep a connection alive.
 - For edits and export, an Area calls `geometry.acquire(editor, onDispose)`.

@@ -4,13 +4,9 @@ import type { ReadonlySignal } from '@preact/signals-core'
 import { Tabs } from '@kittycad/ui-components'
 import { DrawingRulers } from '@src/lib/kcl/drawings/DrawingRulers'
 import { pixelsPerUnit } from '@src/lib/kcl/drawings/rulers'
-import {
-  getDrawingSheets,
-  type DrawingSheet,
-} from '@src/lib/kcl/drawings/sheets'
-import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
-import type { KclSession } from '@src/lib/kcl/modeling/session'
-import type { KclViewExecutionState } from '@src/lib/kcl/modeling/viewExecution'
+import type { DrawingSheet } from '@src/lib/kcl/drawings/sheets'
+import { ConnectionRecovery } from '@src/components/ConnectionRecovery'
+import { KclConnectionError } from '@src/lib/kcl/execution/executor'
 import { reportRejection } from '@src/lib/trap'
 import { areaNotice } from '@src/lib/workspaces/areaNotice'
 import {
@@ -20,30 +16,32 @@ import {
 } from 'react-zoom-pan-pinch'
 import styles from './DrawingsView.module.css'
 
+export interface DrawingState {
+  data?: { sheets: DrawingSheet[] }
+  error?: Error
+  running: boolean
+  stale: boolean
+}
+
 /** One tab per top-level Sheet declaration in the bound file's evaluated output. */
 export function DrawingsView({
   execution,
-  session,
+  retry,
 }: {
-  execution: ReadonlySignal<KclViewExecutionState>
-  session: Pick<KclSession, 'state' | 'reconnect'>
+  execution: ReadonlySignal<DrawingState>
+  retry: () => void
 }) {
   useSignals()
   const [selectedName, setSelectedName] = useState<string | null>(null)
   const output = execution.value
-  const sheets = output.result ? getDrawingSheets(output.result.variables) : []
+  const sheets = output.data?.sheets ?? []
   const error = output.error
   const selectedId = sheets.some((sheet) => sheet.name === selectedName)
     ? selectedName
     : (sheets[0]?.name ?? null)
-  const connection = session.state.value.type
-  if (connection === 'error' || (connection === 'connecting' && !error))
-    return (
-      <div className="relative h-full w-full">
-        <KclConnectionStatus session={session} />
-      </div>
-    )
-  if (error)
+  if (error instanceof KclConnectionError && !output.running)
+    return <ConnectionRecovery title={error.message} onReconnect={retry} />
+  if (error && !output.running)
     return (
       <div className="w-full overflow-auto p-2.5">
         <p role="alert" className={areaNotice.blockingError}>
@@ -51,7 +49,7 @@ export function DrawingsView({
         </p>
       </div>
     )
-  if (output.running && !output.result)
+  if (output.running && !output.data)
     return (
       <p role="status" className="p-4">
         Loading drawings...

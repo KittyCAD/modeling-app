@@ -14,7 +14,10 @@ import {
   type Executor,
   type ExecutorsService,
 } from '@src/lib/executors/registry/contract'
-import type { KclExecutionCapability } from '@src/lib/kcl/execution/executor'
+import {
+  KclConnectionError,
+  type KclExecutionCapability,
+} from '@src/lib/kcl/execution/executor'
 import type { BindGeometry } from '@src/lib/kcl/execution/geometry'
 import { readKclVersion } from '@src/lib/kcl/execution/nativeInputs'
 import { acquireKclExecutionPolicy } from '@src/lib/kcl/modeling/executionPolicy'
@@ -30,12 +33,10 @@ import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 
-/** Read-only views follow the shared executor. Opening a geometry-only
- * connection is deferred until no matching evaluation can serve a request. */
-export function createReadOnlyGeometry({
+/** The evaluation capability alone owns this geometry session. */
+export function createEvaluationResource({
   bind,
   capability,
-  getExecutors,
   getSettings,
   getWasm,
   getToken,
@@ -44,28 +45,14 @@ export function createReadOnlyGeometry({
 }: {
   bind: BindGeometry
   capability: KclExecutionCapability
-  getExecutors: () => ExecutorsService
   getSettings: () => SettingsRegistryService | undefined
   getWasm: () => Promise<ModuleType> | undefined
   getToken: () => string | undefined
   nativeSettings: SceneExecutionSettings
   attachRender: (editor: Editor, render: () => Promise<void>) => () => void
 }) {
-  return (
-    editor: Editor,
-    onDispose: (dispose: () => void) => void,
-    liveExecutor?: Executor
-  ) => {
-    let executor: Executor
-    if (liveExecutor) {
-      executor = liveExecutor
-    } else {
-      const lease = getExecutors().acquireExecutor(editor, capability)
-      if (isErr(lease)) return lease
-      onDispose(lease.release)
-      executor = lease.executor
-    }
-    const mode = liveExecutor ? 'live' : 'read-only'
+  return (executor: Executor, onDispose: (dispose: () => void) => void) => {
+    const { editor } = executor
     const revision = nativeSettings.revision(() => true)
     const available = () => !!getSettings() && !!getWasm()
     const readRevision = () => (available() ? revision.value : undefined)
@@ -110,7 +97,7 @@ export function createReadOnlyGeometry({
       undefined,
       { width: 256, height: 256 }
     )
-    const geometry = bind(session, mode)
+    const geometry = bind(session, 'live')
     viewExecution = createKclViewExecution(
       executor,
       capability,
@@ -128,55 +115,53 @@ export function createReadOnlyGeometry({
         readRevision
       )
     )
-    if (mode === 'live') {
-      const view = viewExecution
-      // A replacement connection cannot use the old native model, even if
-      // the document did not change. Borrowers need only refresh their lease.
-      let initialized = false
-      onDispose(
-        effect(() => {
-          if (!available()) {
-            return
-          }
-          void getToken()
-          if (initialized) {
-            untracked(() => {
-              const connection = session.state.peek().type
-              if (connection === 'preparing') {
-                view.refresh(automatic())
-              } else if (connection !== 'idle') {
-                session.replaceScene()
-              }
-            })
-          }
-          initialized = true
-        })
-      )
-      // A borrowed scene can close or move to another model before our source
-      // changes. Reacquire geometry once without publishing a new file render.
-      let recovering = false
-      onDispose(
-        effect(() => {
-          if (!available()) {
-            return
-          }
-          const state = view.state.value
-          if (state.stale || state.running || state.error || !state.result) {
-            return
-          }
-          if (geometry.runtimeFor(state.result)) {
-            recovering = false
-            return
-          }
-          const connection = session.state.value.type
-          if (recovering || connection === 'idle' || connection === 'error') {
-            return
-          }
-          recovering = true
-          untracked(() => view.refresh())
-        })
-      )
-    }
+    const view = viewExecution
+    // A replacement connection cannot use the old native model, even if
+    // the document did not change. Borrowers need only refresh their lease.
+    let initialized = false
+    onDispose(
+      effect(() => {
+        if (!available()) {
+          return
+        }
+        void getToken()
+        if (initialized) {
+          untracked(() => {
+            const connection = session.state.peek().type
+            if (connection === 'preparing') {
+              view.refresh(automatic())
+            } else if (connection !== 'idle') {
+              session.replaceScene()
+            }
+          })
+        }
+        initialized = true
+      })
+    )
+    // A borrowed scene can close or move to another model before our source
+    // changes. Reacquire geometry once without publishing a new file render.
+    let recovering = false
+    onDispose(
+      effect(() => {
+        if (!available()) {
+          return
+        }
+        const state = view.state.value
+        if (state.stale || state.running || state.error || !state.result) {
+          return
+        }
+        if (geometry.runtimeFor(state.result)) {
+          recovering = false
+          return
+        }
+        const connection = session.state.value.type
+        if (recovering || connection === 'idle' || connection === 'error') {
+          return
+        }
+        recovering = true
+        untracked(() => view.refresh())
+      })
+    )
     const render = () => executor.run(capability)
     onDispose(attachRender(editor, render))
     const currentResult = computed(() => {
@@ -225,7 +210,7 @@ export function createReadOnlyGeometry({
 }
 
 export function createLiveEditorGeometry(
-  acquire: ReturnType<typeof createReadOnlyGeometry>,
+  acquire: ReturnType<typeof createEvaluationResource>,
   capability: KclExecutionCapability,
   getExecutors: () => ExecutorsService,
   detached: (sources: KclSourceSnapshot) => ExecState | undefined,
@@ -274,8 +259,7 @@ export function createLiveEditorGeometry(
     id: 'kcl.evaluation',
     matches: capability.matches,
     revision,
-    acquire: (executor: Executor, onDispose: Parameters<typeof acquire>[1]) =>
-      acquire(executor.editor, onDispose, executor),
+    acquire,
     async execute(contents: string, context: ExecutorRunContext) {
       const { editor, signal, src } = context
       if (!context.executor.currentResource(evaluation)) {
@@ -292,7 +276,14 @@ export function createLiveEditorGeometry(
       if (isErr(view)) return view
       const state = await ready(view, signal)
       signal.throwIfAborted()
-      if (state.error) return state.error
+      if (state.error) {
+        const connection = view.session.state.peek()
+        return connection.type === 'error'
+          ? new KclConnectionError(connection.error.message, {
+              cause: connection.error,
+            })
+          : state.error
+      }
       const model = state.result
       if (
         !model ||
@@ -306,11 +297,12 @@ export function createLiveEditorGeometry(
       return { model, sources: state.successfulSources }
     },
   })
-  return {
-    evaluation,
-    // An operation starting without an Area must retain the scene before
-    // requesting the snapshot. Its first live model establishes the revision.
-    async requireLive(context: ExecutorRunContext) {
+  // A live refresh replaces the revision with its new model identity.
+  // Join it before capturing that revision. With no live view, let the
+  // evaluation satisfy the request from detached data first.
+  async function requireData(context: ExecutorRunContext) {
+    const existing = context.executor.currentResource(evaluation)
+    if (existing && !existing.currentResult.peek()) {
       const view = context.borrow(evaluation)
       if (isErr(view)) return view
       const state = await ready(view, context.signal)
@@ -318,7 +310,22 @@ export function createLiveEditorGeometry(
       if (state.error) return state.error
       if (state.stale || !view.currentResult.peek())
         return new Error('No current KCL model.')
-      const result = await context.requireResult(evaluation)
+    }
+    return context.requireResult(evaluation)
+  }
+
+  return {
+    evaluation,
+    // A detached reader depends on files and execution settings. Releasing
+    // the live runtime does not invalidate an already extracted sheet.
+    dataRevision: inputs,
+    requireData,
+    // An operation starting without an Area must retain the scene before
+    // requesting the snapshot. Its first live model establishes the revision.
+    async requireLive(context: ExecutorRunContext) {
+      const view = context.borrow(evaluation)
+      if (isErr(view)) return view
+      const result = await requireData(context)
       if (isErr(result)) return result
       const access = view.access(result.model)
       return access

@@ -146,6 +146,27 @@ Apply checks the draft's source files and writes through the originating
 Editor so undo belongs to that document. Write IFC checks the displayed
 result and its live model before exporting and again before download.
 
+### Worked example — cached drawing sheets
+
+[Drawings](../kcl/drawings/registry.ts) uses the same evaluation as Model
+Tree. It needs only sheet names, sizes and units. Its capability follows
+`geometry.dataRevision` so closing a scene leaves the sheet data current.
+
+```ts
+async function readSheets(context: ExecutorRunContext) {
+  const result = await geometry.requireData(context)
+  if (result instanceof Error) return result
+  return { sheets: getDrawingSheets(result.model.variables) }
+}
+```
+
+KCL resolves the typed evaluation dependency after any matching live refresh.
+With no live reader it can use a detached snapshot of the same entrypoint and
+working files without connecting or executing native code. A cache miss may
+borrow geometry for the duration of the request. The completed sheet list
+owns no connection. Changes to files or the execution environment invalidate
+the data. The cache does not persist across app restarts.
+
 ### Variables and source capture
 
 [Variables](../kcl/registry/variables.ts) requests `kcl.execution` with
