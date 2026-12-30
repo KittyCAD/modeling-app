@@ -24,6 +24,7 @@ import {
   getCodeRefsFromEntityReference,
   getSelectionReferences,
   getSelectionTypeDisplayText,
+  getSketchPlaneForSelection,
   getStableOffsetPlaneData,
   getUnresolvedEnginePrimitiveSelections,
   planSelectionBatch,
@@ -2482,7 +2483,8 @@ body = extrude(profile001, length = 5)
   })
 
   async function parsedSelectionWorld(code: string) {
-    const { instance } = await buildTheWorldAndNoEngineConnection()
+    const { instance, sceneInfra, sceneEntitiesManager, rustContext } =
+      await buildTheWorldAndNoEngineConnection()
     const ast = assertParse(code, instance)
     const codeRefForSnippet = (snippet: string) => {
       const start = code.indexOf(snippet)
@@ -2494,7 +2496,17 @@ body = extrude(profile001, length = 5)
         pathToNode: getNodePathFromSourceRange(ast, range),
       }
     }
-    return { instance, ast, codeRefForSnippet }
+    return {
+      instance,
+      ast,
+      codeRefForSnippet,
+      planeInputs: {
+        wasmInstance: instance,
+        sceneInfra,
+        sceneEntitiesManager,
+        rustContext,
+      },
+    }
   }
 
   function extrudeSweep(
@@ -2982,6 +2994,49 @@ lowerPlane = offsetPlane(XY, offset = -15)
       lowerPlane,
     }
   }
+
+  test('scales the plane origin to project units and keeps the direction vectors unchanged', async () => {
+    const { planeInputs, upperPlane, artifactGraph, ast } =
+      await offsetPlaneWorld()
+    planeInputs.sceneInfra.baseUnit = 'cm'
+    vi.spyOn(
+      planeInputs.sceneEntitiesManager,
+      'getFaceDetails'
+    ).mockResolvedValue({
+      origin: { x: 20, y: -30, z: 50 },
+      x_axis: { x: 1, y: 0, z: 0 },
+      y_axis: { x: 0, y: 0, z: 1 },
+      z_axis: { x: 0, y: -1, z: 0 },
+    })
+    const plane = await getSketchPlaneForSelection(
+      upperPlane.id,
+      artifactGraph,
+      ast,
+      planeInputs
+    )
+    expect(plane).toMatchObject({
+      type: 'offsetPlane',
+      position: [2, -3, 5],
+      yAxis: [0, 0, 1],
+      zAxis: [0, -1, 0],
+    })
+  })
+
+  test('does not query a failed offset plane again as a body face', async () => {
+    const { planeInputs, upperPlane, artifactGraph, ast } =
+      await offsetPlaneWorld()
+    const details = vi
+      .spyOn(planeInputs.sceneEntitiesManager, 'getFaceDetails')
+      .mockRejectedValue(new Error('Plane unavailable'))
+    const plane = await getSketchPlaneForSelection(
+      upperPlane.id,
+      artifactGraph,
+      ast,
+      planeInputs
+    )
+    expect(plane).toBeInstanceOf(Error)
+    expect(details).toHaveBeenCalledExactlyOnceWith(upperPlane.id)
+  })
 
   test('copies an offset plane from an entity reference', async () => {
     const world = await offsetPlaneWorld()

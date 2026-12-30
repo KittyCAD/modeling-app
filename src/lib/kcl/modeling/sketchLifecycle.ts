@@ -24,13 +24,11 @@ import { toPlaneName } from '@src/lib/planes'
 import type { LegacyProjectMetadata } from '@src/lib/project'
 import type RustContext from '@src/lib/rustContext'
 import {
-  getDefaultSketchPlaneData,
-  getOffsetSketchPlaneData,
   getPlaneDataFromSketchBlock,
-  selectionBodyFace,
+  getSketchPlaneForSelection,
 } from '@src/lib/selections'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
-import { err, isErr, reject, reportRejection } from '@src/lib/trap'
+import { err, reject, reportRejection } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type {
   DefaultPlane,
@@ -41,9 +39,12 @@ import type {
 } from '@src/machines/modelingSharedTypes'
 import toast from 'react-hot-toast'
 
+type SketchPlane = DefaultPlane | OffsetPlane | ExtrudeFacePlane
+type SketchCamera = Pick<KclManager, 'sceneInfra' | 'sceneEntitiesManager'>
+
 function findSceneObjectForPlaneSelection(
   sceneGraphObjects: ApiObject[],
-  plane: DefaultPlane | OffsetPlane | ExtrudeFacePlane,
+  plane: SketchPlane,
   program: Node<Program>,
   wasmInstance: ModuleType
 ): ApiObject | undefined {
@@ -97,8 +98,8 @@ function findSceneObjectForPlaneSelection(
  * The engine does this itself when streaming; with the local renderer we have to.
  */
 export async function positionLocalSketchSolveCamera(
-  kclManager: KclManager,
-  plane: DefaultPlane | OffsetPlane | ExtrudeFacePlane,
+  kclManager: SketchCamera,
+  plane: SketchPlane,
   signal?: AbortSignal
 ) {
   const { sceneEntitiesManager, sceneInfra } = kclManager
@@ -109,6 +110,25 @@ export async function positionLocalSketchSolveCamera(
     sceneEntitiesManager.sketchSolveGroup,
     signal
   )
+}
+
+async function aimCameraForSketch(
+  kclManager: SketchCamera,
+  engineCommandManager: ConnectionManager,
+  plane: SketchPlane,
+  signal?: AbortSignal
+) {
+  const id = plane.type === 'extrudeFace' ? plane.faceId : plane.planeId
+  await enterSketchModeAndSyncCamera(
+    engineCommandManager,
+    id,
+    kclManager.sceneInfra.camControls,
+    plane.type === 'extrudeFace'
+  )
+  if (engineCommandManager.geometryOnly) {
+    await positionLocalSketchSolveCamera(kclManager, plane, signal)
+  }
+  kclManager.sceneInfra.camControls.syncDirection = 'clientToEngine'
 }
 
 async function enterSketchSolveFromSketchBlockArtifact({
@@ -128,7 +148,7 @@ async function enterSketchSolveFromSketchBlockArtifact({
   wasmInstance: ModuleType
   signal?: AbortSignal
 }): Promise<{
-  plane: DefaultPlane | OffsetPlane | ExtrudeFacePlane
+  plane: SketchPlane
   sketchSolveId: number
   initialSceneGraphDelta: SceneGraphDelta
 }> {
@@ -161,30 +181,13 @@ async function enterSketchSolveFromSketchBlockArtifact({
     return reject(new Error(errorMessage))
   }
 
-  const id =
-    planeData.type === 'extrudeFace' ? planeData.faceId : planeData.planeId
-  await enterSketchModeAndSyncCamera(
-    engineCommandManager,
-    id,
-    kclManager.sceneInfra.camControls,
-    planeData.type === 'extrudeFace'
-  )
-  if (engineCommandManager.geometryOnly) {
-    await positionLocalSketchSolveCamera(kclManager, planeData, signal)
-  }
-  kclManager.sceneInfra.camControls.syncDirection = 'clientToEngine'
+  await aimCameraForSketch(kclManager, engineCommandManager, planeData, signal)
 
   const project = projectRef?.current
   if (!project && !kclManager.hasDocumentHost) {
     console.warn('No project available for editSketch call')
   }
 
-  let editSketchResult:
-    | {
-        sceneGraphDelta: SceneGraphDelta
-        checkpointId?: number | null
-      }
-    | undefined
   try {
     await rustContext.forkForSketch?.()
     await rustContext.clearSketchCheckpoints()
@@ -192,7 +195,7 @@ async function enterSketchSolveFromSketchBlockArtifact({
       kclManager.ast,
       jsAppSettings(rustContext.settingsActor)
     )
-    editSketchResult = await rustContext.editSketch(
+    const editSketchResult = await rustContext.editSketch(
       0,
       0,
       0,
@@ -213,23 +216,16 @@ async function enterSketchSolveFromSketchBlockArtifact({
         sketchCheckpointId: editSketchResult.checkpointId ?? null,
       }
     )
+    return {
+      plane: planeData,
+      sketchSolveId: sketchBlockArtifact.sketchId,
+      initialSceneGraphDelta: editSketchResult.sceneGraphDelta,
+    }
   } catch (error) {
     console.error('Error calling editSketch:', error)
     return reject(
       error instanceof Error ? error : new Error('Failed to edit sketch')
     )
-  }
-
-  if (!editSketchResult) {
-    const errorMessage = 'Failed to edit sketch'
-    toast.error(errorMessage)
-    return reject(new Error(errorMessage))
-  }
-
-  return {
-    plane: planeData,
-    sketchSolveId: sketchBlockArtifact.sketchId,
-    initialSceneGraphDelta: editSketchResult.sceneGraphDelta,
   }
 }
 
@@ -326,7 +322,7 @@ export const beginSketch = async ({
       }
     | undefined
 }): Promise<{
-  plane: DefaultPlane | OffsetPlane | ExtrudeFacePlane
+  plane: SketchPlane
   sketchSolveId: number
   initialSceneGraphDelta: SceneGraphDelta
   newSketchSource?: ModelingMachineContext['newSketchSource']
@@ -350,7 +346,19 @@ export const beginSketch = async ({
       new Error('Unable to enter sketch while KCL has parse errors.')
     )
   }
-  let result: DefaultPlane | OffsetPlane | ExtrudeFacePlane | null = null
+  let result = await getSketchPlaneForSelection(
+    artifactOrPlaneId,
+    kclManager.artifactGraph,
+    kclManager.astSignal.value,
+    {
+      wasmInstance,
+      rustContext,
+      sceneInfra: kclManager.sceneInfra,
+      sceneEntitiesManager: kclManager.sceneEntitiesManager,
+    },
+    primitiveFaceSelection
+  )
+  if (err(result)) return reject(result)
   const primitiveFace =
     primitiveFaceSelection?.parentEntityId === undefined
       ? null
@@ -358,74 +366,6 @@ export const beginSketch = async ({
           solidId: primitiveFaceSelection.parentEntityId,
           index: primitiveFaceSelection.primitiveIndex,
         }
-
-  const defaultResult = getDefaultSketchPlaneData(artifactOrPlaneId, {
-    sceneInfra: kclManager.sceneInfra,
-    rustContext,
-  })
-  if (!err(defaultResult) && defaultResult) {
-    result = defaultResult
-  }
-
-  // Look up the artifact from the artifact graph for getOffsetSketchPlaneData
-  if (!result) {
-    const artifact = kclManager.artifactGraph.get(artifactOrPlaneId)
-    const offsetResult = await getOffsetSketchPlaneData(artifact, {
-      sceneEntitiesManager: kclManager.sceneEntitiesManager,
-      sceneInfra: kclManager.sceneInfra,
-    })
-    if (!isErr(offsetResult) && offsetResult) {
-      result = offsetResult
-    }
-  }
-  if (!result) {
-    const sweepFaceSelected = await selectionBodyFace(
-      artifactOrPlaneId,
-      kclManager.artifactGraph,
-      kclManager.astSignal.value,
-      kclManager.execState,
-      {
-        wasmInstance,
-        rustContext,
-        sceneInfra: kclManager.sceneInfra,
-        sceneEntitiesManager: kclManager.sceneEntitiesManager,
-      }
-    )
-    if (sweepFaceSelected) {
-      result = sweepFaceSelected
-    }
-  }
-  if (!result && primitiveFaceSelection) {
-    if (!primitiveFace) {
-      return reject(
-        new Error('Could not resolve the selected primitive face in KCL.')
-      )
-    }
-    const faceInfo = await kclManager.sceneEntitiesManager.getFaceDetails(
-      primitiveFaceSelection.entityId
-    )
-    if (!faceInfo?.origin || !faceInfo?.z_axis || !faceInfo?.y_axis) {
-      return reject(
-        new Error('Could not get details for the selected primitive face.')
-      )
-    }
-    const { origin, z_axis, y_axis } = faceInfo
-    result = {
-      type: 'extrudeFace',
-      faceId: primitiveFaceSelection.entityId,
-      faceInfo: { type: 'primitiveFace' },
-      position: [origin.x, origin.y, origin.z].map(
-        (coordinate) => coordinate / kclManager.sceneInfra.baseUnitMultiplier
-      ) as [number, number, number],
-      zAxis: [z_axis.x, z_axis.y, z_axis.z],
-      yAxis: [y_axis.x, y_axis.y, y_axis.z],
-      sketchPathToNode: [],
-      extrudePathToNode: [],
-    }
-  }
-  if (!result) {
-    return reject(new Error('Please select a valid sketch plane.'))
-  }
 
   const selectedFaceArtifact =
     result.type === 'extrudeFace'
@@ -557,27 +497,19 @@ export const beginSketch = async ({
     sketchArgs = {
       on: { default: toPlaneName(result.plane) },
     }
+  } else if (setProgramOutcome.type !== 'Success') {
+    return reject(
+      new Error('Could not update SceneGraph before creating sketch.')
+    )
   } else if (
     result.type === 'extrudeFace' &&
     result.faceInfo.type === 'primitiveFace' &&
     primitiveFace
   ) {
-    if (setProgramOutcome.type !== 'Success') {
-      return reject(
-        new Error('Could not update SceneGraph before creating sketch.')
-      )
-    }
-
     sketchArgs = {
       on: { primitiveFace },
     }
   } else {
-    if (setProgramOutcome.type !== 'Success') {
-      return reject(
-        new Error('Could not update SceneGraph before creating sketch.')
-      )
-    }
-
     const selectedSceneObject = findSceneObjectForPlaneSelection(
       setProgramOutcome.sceneGraph.objects,
       result,
@@ -619,18 +551,7 @@ export const beginSketch = async ({
     )
   }
 
-  const id = result.type === 'extrudeFace' ? result.faceId : result.planeId
-  await enterSketchModeAndSyncCamera(
-    engineCommandManager,
-    id,
-    kclManager.sceneInfra.camControls,
-    result.type === 'extrudeFace'
-  )
-  if (engineCommandManager.geometryOnly) {
-    await positionLocalSketchSolveCamera(kclManager, result, signal)
-  }
-
-  kclManager.sceneInfra.camControls.syncDirection = 'clientToEngine'
+  await aimCameraForSketch(kclManager, engineCommandManager, result, signal)
   kclManager.updateCodeEditor(
     newSketchResult.kclSource.text,
     {
@@ -668,7 +589,7 @@ export const editSketch = async ({
       }
     | undefined
 }): Promise<{
-  plane: DefaultPlane | OffsetPlane | ExtrudeFacePlane
+  plane: SketchPlane
   sketchSolveId: number
   initialSceneGraphDelta: SceneGraphDelta
 }> => {
