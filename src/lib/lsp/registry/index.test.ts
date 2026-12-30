@@ -23,7 +23,7 @@ import {
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { Registry, contribute, provide, slot } from 'plankton'
-import { beforeAll, expect, it, vi } from 'vitest'
+import { assert, beforeAll, expect, it, vi } from 'vitest'
 
 beforeAll(async () => {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
@@ -333,6 +333,36 @@ it('rebinds live surfaces on rename and restart, and rejects a retired projectâ€
     await expect(workers[1].files.readFile('/one/new.kcl')).rejects.toThrow(
       'project file'
     )
+  } finally {
+    await registry.dispose()
+  }
+})
+
+it('restores the focused paneâ€™s caret when undoing a KCL rename', async () => {
+  const { registry, workers, editors } = await setup()
+  try {
+    const text = 'first = 1\nsecond = 2\nwidth = 3'
+    const editor = requireSuccess(editors.openEditor('/one/main.kcl', text))
+    const [first, second] = Array.from({ length: 2 }, () =>
+      requireSuccess(editors.createAreaGroup(editor)).codeView.peek()
+    )
+    assert(first && second)
+    document.body.append(first.dom, second.dom)
+    workers[0].publish(server())
+    const { client, uri } = await vi.waitUntil(() => LSPPlugin.get(second))
+    const from = text.indexOf('width')
+    first.dispatch({ selection: { anchor: 1 } })
+    second.focus()
+    second.dispatch({ selection: { anchor: from + 1 } })
+
+    client.workspace.updateFile(uri, {
+      userEvent: 'rename',
+      changes: { from, to: from + 5, insert: 'breadth' },
+    })
+    expect(editor.contents.peek()).toContain('breadth')
+    expect(editor.undo()).toBe(true)
+    expect(editor.contents.peek()).toBe(text)
+    expect(editor.state.selection.main.head).toBe(from + 1)
   } finally {
     await registry.dispose()
   }

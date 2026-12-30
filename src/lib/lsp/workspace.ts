@@ -11,7 +11,13 @@ import {
 } from '@codemirror/lsp-client'
 import { acceptCompletion } from '@codemirror/autocomplete'
 import { formatterFor } from '@src/lib/editors/format'
-import { ChangeSet, Prec, type Extension, type Text } from '@codemirror/state'
+import {
+  ChangeSet,
+  Prec,
+  type Extension,
+  type Text,
+  type TransactionSpec,
+} from '@codemirror/state'
 import { keymap, type EditorView } from '@codemirror/view'
 import type { Diagnostic } from '@codemirror/lint'
 import DOMPurify from 'dompurify'
@@ -49,6 +55,15 @@ class EditorWorkspace extends Workspace {
     const version = (this.versions.get(uri) ?? 0) + 1
     this.versions.set(uri, version)
     return version
+  }
+
+  override updateFile(uri: string, update: TransactionSpec) {
+    const file = this.files.find((item) => item.uri === uri)
+    const focused =
+      update.userEvent === 'rename' &&
+      file?.languageId === 'kcl' &&
+      [...file.views].find((view) => view.hasFocus)
+    return focused ? focused.dispatch(update) : super.updateFile(uri, update)
   }
 
   bind(
