@@ -38,7 +38,7 @@ export function createMachineCommands<
 >(input: {
   machineId: T['id']
   state: StateFrom<T>
-  send: (event: EventFrom<T>) => void
+  send: (event: EventFrom<T>) => unknown
   actor: Actor<T>
   commandBarConfig?: StateMachineCommandSetConfig<T, S>
   getDefaultDescription?: (type: EventFrom<T>['type']) => string | undefined

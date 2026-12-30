@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type { Command } from '@src/lib/commandTypes'
 import { MAX_PROJECT_NAME_LENGTH } from '@src/lib/constants'
 import type { CreateProjectLibraryTarget } from '@src/lib/homeProjects/commands'
@@ -82,7 +83,7 @@ export function createImportProjectCommand({
           : undefined
       return `Import "${source?.name ?? 'project'}" into "${libraryLabel(libraryId)}"?`
     },
-    onSubmit: async (data) => {
+    operation: deferOperation(async (data) => {
       if (!data?.source) return new Error('Choose a project folder or ZIP.')
       const destination = getTargets().find(
         ({ library }) => library.id === data.libraryId
@@ -138,6 +139,6 @@ export function createImportProjectCommand({
           `Could not import "${data.source.name}". Check the project files and try again.`
         )
       }
-    },
+    }),
   }
 }

@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { posix } from '@chainner/node-path'
 import { readProjectImport } from '@src/lib/homeProjects/importProject'
 import { createImportProjectCommand } from '@src/lib/homeProjects/importProjectCommand'
@@ -196,7 +197,7 @@ test('imports to a library using its create project operation', async () => {
   const { command, library, createProject, progress } =
     importTarget('directory')
 
-  await command.onSubmit({
+  await runCommand(command, {
     libraryId: library.id,
     source: {
       kind: 'folder',

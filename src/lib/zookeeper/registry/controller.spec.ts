@@ -179,7 +179,8 @@ async function exerciseEdit(
     apiToken: 'test-token',
     billing: billing as BillingRegistryService,
     conversationStore: {
-      readHistory: async () => [],
+      readHistory: async () => ({ ids: [], resumeId: undefined }),
+      clearActiveConversation: async () => undefined,
       saveProjectConversationId: async () => undefined,
     },
     fileOperations: operations,
