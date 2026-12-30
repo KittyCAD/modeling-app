@@ -263,6 +263,9 @@ const recoveryGroups = [
       ['second', 'empty diff run', 'unchanged on disk'],
       ['second', 'empty diff run', 'restored'],
       ['second', 'empty diff run'],
+      ['delete without previous contents'],
+      ['delete without previous contents', 'restored'],
+      ['delete without previous contents', 'manual save'],
     ],
   },
   {
@@ -1836,6 +1839,27 @@ async function exerciseEdit(
         const second = has('second')
         const unchanged = has('unchanged on disk')
         const manual = has('restored') ? initialCode : typed
+        if (has('delete without previous contents')) {
+          finishWrites.resolve(undefined)
+          receiveEdit(initialCode, savedCode, socket, part.name)
+          await controller.waitForProjectEdits()
+          expect(fs.peekText(part.path)).toBe(savedCode)
+          const changed = has('restored') || has('manual save')
+          if (changed) await operations.writeFile(part.path, manual)
+          const deletion = edit(savedCode, '', part.name)
+          const result = deletion.tool_output.result
+          result.outputs = {}
+          result.zookeeper_edit_patch.run_id = crypto.randomUUID()
+          Object.assign(result.zookeeper_edit_patch.changed_files[0], {
+            status: 'deleted',
+            diff: undefined,
+          })
+          socket.receive(deletion)
+          socket.receive(end)
+          await controller.waitForProjectEdits()
+          expect(fs.peekText(part.path)).toBe(changed ? manual : undefined)
+          return
+        }
         if (second) {
           receiveEdit(initialCode, savedCode)
           await controller.waitForProjectEdits()

@@ -886,14 +886,16 @@ export class ZookeeperFileRequestProcessor {
             for (const edit of edits) {
               const file = changes.get(edit.path)
               const saved = written?.get(edit.path)
-              // With no diff to reverse, use the latest acknowledged
+              // Without an explicit baseline, use the latest acknowledged
               // version for this submission, even across tool runs. The
               // original bytes could now represent a manual restore.
               let prior = previous.get(edit.path)
+              const missingBaseline =
+                (file?.status === 'modified' && !file.diff) ||
+                (file?.status === 'deleted' && file.previous_contents == null)
               if (
                 saved &&
-                ((file?.status === 'modified' && !file.diff) ||
-                  (prior === undefined && saved.run === run))
+                (missingBaseline || (prior === undefined && saved.run === run))
               )
                 prior = saved.contents
               const original =
