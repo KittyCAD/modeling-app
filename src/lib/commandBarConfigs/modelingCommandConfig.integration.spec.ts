@@ -311,7 +311,7 @@ describe('GDT dialog text validation', () => {
 })
 
 it('distinguishes named GD&T datum lists from typed shorthand', async () => {
-  const config = modelingMachineCommandConfig['GDT Parallelism']
+  const config = modelingCommandConfig['GDT Parallelism']
   if (!config || isArray(config)) throw new Error('Expected GDT config')
   const datums = config.args?.datums
   if (
@@ -425,7 +425,7 @@ it.each([
 ])(
   'round-trips GD&T datum references in %s',
   (kcl, input = kcl, output = kcl) => {
-    const config = modelingMachineCommandConfig['GDT Parallelism']
+    const config = modelingCommandConfig['GDT Parallelism']
     if (!config || isArray(config)) throw new Error('Expected GDT config')
     const datums = config.args?.datums
     if (
