@@ -214,7 +214,6 @@
 }
 .canvas {
   overflow: clip;
-  --cell: #edeef0;
   --edge: #d6d7d9;
   display: flex;
   flex: 1;
@@ -225,8 +224,18 @@
 }
 :global(.dark) .canvas {
   --_surface-default: 21.8% 0 var(--primary-hue);
-  --cell: oklch(var(--_surface-default));
   --edge: #303133;
+}
+
+.canvas,
+:root:active-view-transition-type(workspace-switch) {
+  --cell: #edeef0;
+}
+:global(.dark) .canvas,
+:root:active-view-transition-type(workspace-switch):has(
+    :global(.dark) .canvas
+  ) {
+  --cell: oklch(21.8% 0 var(--primary-hue));
 }
 
 .inactiveTab {
@@ -622,8 +631,11 @@
 :root:active-view-transition-type(workspace-switch)::view-transition-group(*) {
   overflow: clip;
   pointer-events: none;
-  animation-duration: 260ms;
-  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Keep the panel visible between the outgoing and incoming snapshots. */
+  background: var(--cell);
+  border-radius: 10px;
+  animation-duration: 180ms;
+  animation-timing-function: ease-out;
 }
 
 :root:active-view-transition-type(workspace-switch)::view-transition-old(*),
@@ -633,16 +645,30 @@
   object-position: top left;
 }
 
+:root:active-view-transition-type(workspace-switch)::view-transition-old(*) {
+  animation: areaFade 60ms linear both;
+}
+
+:root:active-view-transition-type(workspace-switch)::view-transition-new(*) {
+  animation: areaFade 80ms 100ms linear reverse both;
+}
+
+@keyframes areaFade {
+  to {
+    opacity: 0;
+  }
+}
+
 :root:active-view-transition-type(workspace-switch)::view-transition-old(
     *
   ):only-child {
-  animation: areaExit 140ms ease-in both;
+  animation: areaExit 60ms ease-in both;
 }
 
 :root:active-view-transition-type(workspace-switch)::view-transition-new(
     *
   ):only-child {
-  animation: areaEnter 200ms 60ms ease-out both;
+  animation: areaEnter 80ms 100ms ease-out both;
 }
 
 @keyframes areaExit {
