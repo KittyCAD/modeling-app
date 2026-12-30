@@ -106,6 +106,7 @@ export const AllSettingsFields = forwardRef(
           stacked
           title={setting.title ?? formatSettingsLabel(settingName)}
           id={settingName}
+          headingId={`${selected}-${settingName}-heading`}
           className={
             section.target === settingName
               ? 'bg-primary/5 dark:bg-chalkboard-90'
