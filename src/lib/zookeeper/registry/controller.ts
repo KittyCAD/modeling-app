@@ -1,3 +1,4 @@
+import { pluginFeedback } from '@src/lib/personalPlugins/feedback'
 import type { ZookeeperNewFileRequest } from '@src/lib/zookeeper/registry/legacy/ZookeeperFileRequestProcessor'
 import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
 import { getApplicationInstructions } from '@src/lib/zookeeper/applicationInstructions'
@@ -1486,6 +1487,15 @@ class SessionController implements ZookeeperSessionController {
         new Error('The quick prompt conversation has changed.')
       )
     }
+    const pluginChecks =
+      'projectHost' in this.deps && !migration
+        ? pluginFeedback(
+            this.deps.projectHost
+              .documents?.()
+              ?.editors.find((item) => item.src.peek() === editorPath),
+            editorCode
+          )
+        : undefined
     this.markPendingTurn(snapshot, message)
     this.userStoppedTurn = false
     this.autoResumeAttemptsForTurn = 0
@@ -1498,6 +1508,7 @@ class SessionController implements ZookeeperSessionController {
       fileSelectedDuringPrompting: {
         entry: loaderFile,
         content: editorCode,
+        ...(pluginChecks ? { pluginChecks } : {}),
       },
       projectFiles,
       artifactGraph:

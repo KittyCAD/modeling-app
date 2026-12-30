@@ -1,3 +1,4 @@
+import type { Rule as PluginRule } from '@src/lib/personalPlugins/quality'
 import {
   instructionFiles,
   isInstructionFile,
@@ -335,7 +336,11 @@ export type ZookeeperManagerEvents =
       savedCloudRevision?: string
       prompt: string
       applicationProjectDirectory: string
-      fileSelectedDuringPrompting: { entry: FileEntry; content: string }
+      fileSelectedDuringPrompting: {
+        entry: FileEntry
+        content: string
+        pluginChecks?: PluginRule[]
+      }
       projectFiles: FileMeta[]
       mode?: MlCopilotModeId
       additionalFiles?: File[]
