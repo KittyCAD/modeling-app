@@ -661,8 +661,21 @@ copies = patternCircular3d(body, instances = 3, axis = Z, center = [0mm, 0mm, 0m
       if (isErr(result)) throw result
       const output = recast(result.modifiedAst, instance)
       expect(output).toContain('instances = 5')
-      expect(output).toContain(`rotateDuplicates = ${rotateDuplicates}`)
-      expect(output).toContain(`useOriginal = ${useOriginal}`)
+      expect(defaults.rotateDuplicates).toBe(rotateDuplicates)
+      expect(defaults.useOriginal).toBe(useOriginal)
+      expect(output).toContain('rotateDuplicates = rotateCopies')
+      expect(output).toContain('useOriginal = keepOriginal')
+
+      const changed = await modelingCommandCodemods['Pattern Circular 3D'].run({
+        ast,
+        model: kclManager,
+        wasmInstance: instance,
+        args: { ...defaults, instances, rotateDuplicates: !rotateDuplicates },
+      })
+      if (isErr(changed)) throw changed
+      const toggled = recast(changed.modifiedAst, instance)
+      expect(toggled).toContain(`rotateDuplicates = ${!rotateDuplicates}`)
+      expect(toggled).toContain('useOriginal = keepOriginal')
     }
   )
 
