@@ -55,9 +55,7 @@ plate = extrude(plateRegion, length = 5mm)
 
     #[tokio::test(flavor = "multi_thread")]
     async fn part_preserves_source_solid() {
-        let result = parse_execute(&format!("{PLATE}p = assembly::part(plate)"))
-            .await
-            .unwrap();
+        let result = parse_execute(&format!("{PLATE}p = part(plate)")).await.unwrap();
 
         let KclValue::Solid { value: solid } = result.variable("plate") else {
             panic!("expected a Solid");
@@ -72,7 +70,7 @@ plate = extrude(plateRegion, length = 5mm)
     #[tokio::test(flavor = "multi_thread")]
     async fn part_consumes_source_solid() {
         for input in ["plate", "otherName"] {
-            let program = format!("{PLATE}otherName = plate\np = assembly::part(plate)\nq = assembly::part({input})");
+            let program = format!("{PLATE}otherName = plate\np = part(plate)\nq = part({input})");
             let error = parse_execute(&program).await.unwrap_err();
             assert!(
                 error.message().contains("already consumed by a `part` operation"),
@@ -84,7 +82,7 @@ plate = extrude(plateRegion, length = 5mm)
     #[tokio::test(flavor = "multi_thread")]
     async fn part_rejects_non_solid() {
         let program = r#"@settings(kclVersion = "4.0-preview")
-p = assembly::part(42)
+p = part(42)
 "#;
         let error = parse_execute(program).await.unwrap_err();
         assert!(
@@ -105,9 +103,7 @@ p = assembly::part(42)
 
     #[tokio::test(flavor = "multi_thread")]
     async fn part_instances_share_a_definition_but_have_distinct_ids() {
-        let result = parse_execute(&format!("{PLATE}p = assembly::part(plate)"))
-            .await
-            .unwrap();
+        let result = parse_execute(&format!("{PLATE}p = part(plate)")).await.unwrap();
         let definition = result.variable("p");
         let KclValue::Part { value } = &definition else {
             panic!("expected a Part");
