@@ -304,7 +304,6 @@ export function ProjectZookeeperPane({
   const chat = useContext(ProjectZookeeperContext)
   const opening = chat?.opening
   const navigation = useRecentChatNavigation()
-  const preview = navigation.homeConversation
   const { registry } = useApp()
   const sessions = registry.optional(homeComposerPrompts)
   const loggedIn = chat?.auth.value?.isLoggedIn.value

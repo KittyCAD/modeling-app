@@ -1,6 +1,5 @@
-import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useContext, useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import toast from 'react-hot-toast'
 import { useApp } from '@src/lib/boot'
 import { PATHS } from '@src/lib/navigation/paths'
@@ -53,8 +52,6 @@ export function useRecentChatNavigation() {
   useSignals()
   const { registry, auth } = useApp()
   const chat = useChatProject()
-  const preview =
-    useContext(AreaPresentationContext).config?.conversation === 'home'
   const sessions = registry.optional(homeComposerPrompts)
   const tabs = registry.optional(workspaceTabsService)
   const router = registry.optional(routerService)
@@ -259,7 +256,6 @@ export function useRecentChatNavigation() {
       ),
     newChat,
     newProjectDraft,
-    homeConversation: preview,
     hasDesignDraft: !!draftTab,
     inDesignDraft,
     openNewProject: (project: ChatProject, prompt: HomePrompt) =>
