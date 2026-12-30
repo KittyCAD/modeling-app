@@ -261,12 +261,18 @@ export function createProjectConnections(
       )
       // A prompt can arrive after selection, before this presentation attaches.
       const requested = deps.initialConversationId
-      if (
-        retained &&
-        requested !== undefined &&
-        requested !== retained.controller.currentConversationId.peek()
-      ) {
+      if (retained && requested !== undefined) {
         const controller = retained.controller
+        // Back can display the remembered ID before history confirms it.
+        // A click on that row is an explicit choice, even if the ID matches.
+        const provisional =
+          controller.awaitingHistorySelection &&
+          !controller.conversationIds.peek().length
+        if (
+          !provisional &&
+          requested === controller.currentConversationId.peek()
+        )
+          return controller
         const reason = chatBlocker(controller)
         if (reason) toast(reason, { id: 'zookeeper-new-chat' })
         else if (requested === null) await controller.startConversation()

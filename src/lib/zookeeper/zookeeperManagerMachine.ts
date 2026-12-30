@@ -2182,6 +2182,12 @@ export const zookeeperManagerMachine = setup({
               expected_revision: event.savedCloudRevision,
             }
           : undefined
+      const correlation = createZookeeperCorrelation(event.engineApiCallId)
+      if (!event.migration && context.conversationId)
+        context.clientCommands?.capturePromptOrigin?.(
+          correlation.correlation_id,
+          context.conversationId
+        )
       const requestData = await constructZookeeperUserPromptRequest({
         conversationId: context.conversationId ?? '',
         ...(event.migration ? { ...event, selections: null } : event),
@@ -2212,7 +2218,7 @@ export const zookeeperManagerMachine = setup({
       const request: MlCopilotUserRequest = {
         type: 'user',
         project_id: projectId,
-        ...createZookeeperCorrelation(event.engineApiCallId),
+        ...correlation,
         content: requestData.body.prompt ?? '',
         project_name: requestData.body.project_name,
         ...(requestData.body.source_ranges !== undefined
@@ -2234,16 +2240,16 @@ export const zookeeperManagerMachine = setup({
         context.clientCommands?.prepareTurn &&
         request.correlation_id
       ) {
+        const cancelled = () =>
+          args.signal.aborted ||
+          accountId !== context.clientCommands?.accountId?.peek()
+        if (cancelled()) return Promise.reject(new Error('Prompt cancelled'))
         const settings = await context.clientCommands.prepareTurn(
           request.correlation_id,
           context.conversationId ?? '',
           projectId
         )
-        if (
-          args.signal.aborted ||
-          accountId !== context.clientCommands.accountId?.peek()
-        )
-          return Promise.reject(new Error('Prompt cancelled'))
+        if (cancelled()) return Promise.reject(new Error('Prompt cancelled'))
         wireRequest = {
           ...request,
           additional_files: [

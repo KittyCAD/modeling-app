@@ -152,6 +152,9 @@ export function connectApplication(
   const accountId = deps.accountId.peek()
   const consent = createSimulationConsent(accountId, deps.getApiToken)
   let origin = inputs.tabId()
+  let preparing:
+    | { request: string; conversation: string; tab: string | undefined }
+    | undefined
   let conversation = ''
   const turn = signal<ActivityTurn>()
   let personal = false
@@ -438,13 +441,19 @@ export function connectApplication(
   return {
     ...transport,
     accountId: deps.accountId,
-    originTabId: () =>
-      conversation && conversation === deps.conversationId()
-        ? origin
-        : undefined,
+    capturePromptOrigin(request, conversation) {
+      if (deps.isCurrent())
+        preparing = { request, conversation, tab: inputs.tabId() }
+    },
+    originTabId() {
+      const selected = deps.conversationId()
+      if (preparing && preparing.conversation === selected) return preparing.tab
+      return conversation && conversation === selected ? origin : undefined
+    },
     savingResults: computed(() => results.value?.saving.value ?? false),
     detach: () => consent.detach(),
     endTurn() {
+      preparing = undefined
       consent.endTurn()
       results.peek()?.discard()
       results.value = undefined
@@ -473,8 +482,15 @@ export function connectApplication(
               })
             : undefined
       }
-      // A reconnect may run while another project's tab is selected.
-      if (newTurn && deps.isCurrent()) origin = inputs.tabId()
+      // The tab may have changed while encoding the prompt. A reconnect
+      // of the same exchange keeps its original tab as well.
+      if (
+        preparing?.request === requestId &&
+        preparing.conversation === conversationId
+      )
+        origin = preparing.tab
+      else if (newTurn && deps.isCurrent()) origin = inputs.tabId()
+      preparing = undefined
       conversation = conversationId
       turn.value = next
       consent.beginTurn(next, projectId)

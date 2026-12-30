@@ -254,7 +254,7 @@ type ProjectMenuPosition = { tabId: string; left: number; top: number }
 export function createWorkspaceTabs(
   location?: () => Entry | undefined,
   definitions?: () => readonly WorkspaceCandidate[],
-  hasPendingWork?: (opening: OpenProjectSession) => boolean
+  hasPendingWork?: (opening: OpenProjectSession, lastTab: boolean) => boolean
 ) {
   const initialHome = homeTab('home', PATHS.HOME)
   const items = signal<readonly WorkspaceTab[]>([initialHome])
@@ -290,12 +290,11 @@ export function createWorkspaceTabs(
 
   const stopFollowing = new Map<string, () => void>()
   const releases = new Map<string, () => void>()
-  // Rebinding the last Home preview can retire its editors before autosave.
-  // Check at the point of replacement, including edits made during the load.
+  // Check at replacement time. A reply needs its sending tab, while
+  // editors waiting for autosave only need the opening to stay alive.
   function canReplacePreview(tab: WorkspaceTab) {
     if (tab.scope === 'global' || !isHomePreview(tab)) return false
-    if (!hasPendingWork?.(tab.opening)) return true
-    return items
+    const shared = items
       .peek()
       .some(
         (other) =>
@@ -303,6 +302,7 @@ export function createWorkspaceTabs(
           other.scope !== 'global' &&
           other.opening === tab.opening
       )
+    return !hasPendingWork?.(tab.opening, !shared)
   }
   function activate(tab: WorkspaceTab) {
     if (projectMenu.peek()?.tabId !== tab.id) projectMenu.value = undefined

@@ -942,6 +942,37 @@ describe('Zookeeper session controller', () => {
     expect(controller.conversationIds.peek()).toEqual(ids)
   })
 
+  it('validates a reselected provisional chat instead of silently resuming the latest one', async () => {
+    const history = Promise.withResolvers<string>()
+    const { controller, dependencies, actor, conversationStore } =
+      createHarness({
+        scoped: true,
+        actorState: 'await',
+        storeGet: history.promise,
+        resumeConversationId: 'retained',
+      })
+    const attach = connectChat(controller, dependencies)
+    await attach()
+    expect(controller.currentConversationId.peek()).toBe('retained')
+    await attach('retained')
+    history.resolve('latest')
+    await flushPromises()
+    const connects = () =>
+      sentEvents(actor, ZookeeperManagerTransitions.CacheSetupAndConnect)
+    expect(connects()).toHaveLength(0)
+    expect(controller.conversationLookupFailed.peek()).toBe(true)
+    expect(controller.currentConversationId.peek()).toBe('retained')
+    vi.mocked(conversationStore.readHistory).mockResolvedValueOnce({
+      ids: ['retained', 'latest'],
+      resumeId: 'latest',
+    })
+    controller.reconnect()
+    await flushPromises()
+    expect(connects()).toEqual([
+      expect.objectContaining({ conversationId: 'retained' }),
+    ])
+  })
+
   it('keeps follow-ups on the retained conversation while history loads on Back', async () => {
     const history = Promise.withResolvers<string>()
     const { controller, actor } = createHarness({
@@ -2524,6 +2555,7 @@ conversation_ids = ["${id}"]
       const connections = createProjectConnections(new ProjectWriteLocks())
       onTestFinished(() => connections.dispose())
       const lifetime = new AbortController()
+      const capturePromptOrigin = vi.fn()
       const attach = (view: AbortController) =>
         connections.connect(
           {
@@ -2531,6 +2563,7 @@ conversation_ids = ["${id}"]
             background: undefined,
             initialConversationId: 'bracket',
             connectCommands: () => ({
+              capturePromptOrigin,
               originTabId: () => 'independent-tab:part',
               advertise: vi.fn(),
               handleRequest: vi.fn(),
@@ -2564,7 +2597,11 @@ conversation_ids = ["${id}"]
       assert.isDefined(controller)
       const dispose = vi.spyOn(controller, 'dispose')
       const send = vi.spyOn(actor, 'send')
-      const user = { type: 'user', content: 'finish the bracket' }
+      const user = {
+        type: 'user',
+        content: 'finish the bracket',
+        correlation_id: 'request-id',
+      }
       const connect = async (replay: boolean) => {
         const socket = await vi.waitUntil(() =>
           ControllableSetupWebSocket.instances.shift()
@@ -2591,6 +2628,10 @@ conversation_ids = ["${id}"]
             .matches(ZookeeperManagerStates.WaitForContinueCheck)
         )
         controller.resumeInterruptedTurn()
+        expect(capturePromptOrigin).toHaveBeenCalledWith(
+          'request-id',
+          'bracket'
+        )
         expect(controller.hasPendingWork.peek()).toBe(true)
       } else {
         await vi.waitUntil(() =>
@@ -2631,6 +2672,7 @@ conversation_ids = ["${id}"]
         expect(controller.isResumingInterruptedTurn.peek()).toBe(true)
         expect(dispose).not.toHaveBeenCalled()
         socket = await connect(true)
+        expect(capturePromptOrigin).not.toHaveBeenCalled()
       }
       await vi.waitFor(() =>
         expect(projectFilesMocks.collect).toHaveBeenCalledOnce()

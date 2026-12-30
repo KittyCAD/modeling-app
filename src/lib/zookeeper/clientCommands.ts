@@ -48,6 +48,7 @@ export interface ApplicationAutomation {
 export interface ClientCommandTransport {
   readonly accountId?: ReadonlySignal<string | undefined>
   readonly savingResults?: ReadonlySignal<boolean>
+  capturePromptOrigin?(requestId: string, conversationId: string): void
   originTabId?(): string | undefined
   snapshot?(): Record<string, unknown> | undefined
   beginTurn?(): void

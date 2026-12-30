@@ -45,6 +45,7 @@ import type { ZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperCon
 import {
   createZookeeperManagerActor,
   hasBeenInterruptedOnLast,
+  isMlCopilotUserRequest,
   type MlCopilotModeId,
   stopZookeeperManagerActor,
   type ZookeeperManagerActor,
@@ -1166,6 +1167,20 @@ class SessionController implements ZookeeperSessionController {
       })
       return
     }
+    // Manual Resume starts in the selected tab. Automatic reconnects
+    // keep the tab that issued the original request.
+    const { conversationId, conversation } = snapshot.context
+    const request = conversation?.exchanges.at(-1)?.request
+    if (
+      'projectHost' in this.deps &&
+      conversationId &&
+      isMlCopilotUserRequest(request) &&
+      request.correlation_id
+    )
+      this.deps.clientCommands?.capturePromptOrigin?.(
+        request.correlation_id,
+        conversationId
+      )
     this.userStoppedTurn = false
     this.resumeInterruptedTurnPending = true
     this.isResumingInterruptedTurnSignal.value = true

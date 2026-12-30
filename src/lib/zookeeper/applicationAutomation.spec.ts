@@ -117,6 +117,31 @@ async function startChat() {
   }
 }
 
+it.each([false, true])(
+  'keeps the sending tab when preparation finishes after switching away (reattached: %s)',
+  async (reattached) => {
+    const { attached, tab, transport, automation, startSketch, loaded } =
+      await startChat()
+    tab.value = 'part'
+    transport.capturePromptOrigin?.('second', 'chat')
+    attached.value = false
+    transport.detach?.()
+    tab.value = 'another project'
+    expect(transport.originTabId?.()).toBe('part')
+    if (reattached) {
+      tab.value = 'original'
+      attached.value = true
+    }
+    await transport.prepareTurn?.('second', 'chat')
+    expect(transport.originTabId?.()).toBe('part')
+    expect(automation?.isCurrent()).toBe(false)
+    tab.value = 'part'
+    attached.value = true
+    loaded.value = true
+    expect(await startSketch()).toEqual({ completed: true })
+  }
+)
+
 it('keeps workspace commands on the original tab when its reply reconnects in another project', async () => {
   const { attached, tab, transport, automation, startSketch, loaded, action } =
     await startChat()

@@ -262,11 +262,12 @@ export default [
       const store = createWorkspaceTabs(
         () => entry.value,
         () => definitions.value,
-        (opening) => {
+        (opening, lastTab) => {
           // A reply may start or resume while the next preview is loading.
           const path = opening.project.peek().contents.path
           if (connections.current.peek()?.forPath(path)?.hasPendingWork.peek())
             return true
+          if (!lastTab) return false
           const buffers = editors.current.peek()
           const saving = save.current.peek()
           if (!buffers || !saving) return false

@@ -4818,48 +4818,78 @@ describe('project screen', () => {
     expect(within(pane).getByText('part.kcl')).toBeVisible()
   })
 
-  it('keeps the original Home tab when Resume starts after the next preview was chosen', async ({
-    onTestFinished,
-  }) => {
-    const connections = createProjectConnections(new ProjectWriteLocks())
-    const busy = signal(false)
-    vi.spyOn(connections, 'forPath')
-    vi.mocked(connections.forPath, { partial: true }).mockImplementation(
-      (path) =>
-        path === '/projects/Bracket' ? { hasPendingWork: busy } : undefined
-    )
-    onTestFinished(() => connections.dispose())
-    await services.replace(menuEntries, [
-      provide(projectConnectionsService, connections),
-    ])
-    const projects = services.required(projectSessionService)
-    const tabs = services.required(workspaceTabsService)
-    const visit = (path: string, id: string) => {
-      const first = openProject(path, [])
-      tabs.visitProject(
-        {
-          scope: 'project',
-          project: { kind: 'local', path: '/projects/' + path },
-        },
-        first,
-        projects.retain,
-        'home.preview',
-        id
+  it.for([false, true])(
+    'keeps the original Home tab when Resume starts after the next preview was chosen (also in Design: %s)',
+    async (inDesign, { onTestFinished }) => {
+      const connections = createProjectConnections(new ProjectWriteLocks())
+      const busy = signal(false)
+      vi.spyOn(connections, 'forPath')
+      vi.mocked(connections.forPath, { partial: true }).mockImplementation(
+        (path) =>
+          path === '/projects/Bracket' ? { hasPendingWork: busy } : undefined
       )
-      return first
+      onTestFinished(() => connections.dispose())
+      await services.replace(menuEntries, [
+        provide(projectConnectionsService, connections),
+      ])
+      const projects = services.required(projectSessionService)
+      const tabs = services.required(workspaceTabsService)
+      const visit = (path: string, id: string) => {
+        const first = openProject(path, [])
+        tabs.visitProject(
+          {
+            scope: 'project',
+            project: { kind: 'local', path: '/projects/' + path },
+            file: 'part.kcl',
+          },
+          first,
+          projects.retain,
+          'home.preview',
+          id
+        )
+        return first
+      }
+      const first = visit('Bracket', 'home')
+      if (inDesign) {
+        tabs.visitProject(
+          {
+            scope: 'project',
+            project: { kind: 'local', path: '/projects/Bracket' },
+            file: 'main.kcl',
+          },
+          first,
+          projects.retain,
+          'modeling',
+          'tab:design'
+        )
+        tabs.visitProject(
+          {
+            scope: 'project',
+            project: { kind: 'local', path: '/projects/Bracket' },
+            file: 'part.kcl',
+          },
+          first,
+          projects.retain,
+          'home.preview',
+          'home'
+        )
+      }
+      const { state } = chatDestination(
+        tabs,
+        { kind: 'local', path: '/projects/Plate' },
+        true
+      )
+      if (!('workspaceTabId' in state)) throw new Error('Expected Home preview')
+      busy.value = true
+      visit('Plate', state.workspaceTabId)
+      expect(first.signal.aborted).toBe(false)
+      expect(tabs.items.peek()).toHaveLength(inDesign ? 3 : 2)
+      expect(tabs.items.peek().find((tab) => tab.id === 'home')).toMatchObject({
+        opening: first,
+        file: 'part.kcl',
+      })
     }
-    const first = visit('Bracket', 'home')
-    const { state } = chatDestination(
-      tabs,
-      { kind: 'local', path: '/projects/Plate' },
-      true
-    )
-    if (!('workspaceTabId' in state)) throw new Error('Expected Home preview')
-    busy.value = true
-    visit('Plate', state.workspaceTabId)
-    expect(first.signal.aborted).toBe(false)
-    expect(tabs.items.peek()).toHaveLength(2)
-  })
+  )
 
   it.for(['with a file', 'without a file'])(
     'preserves unsaved Home edits and reveals Chats in the new preview %s',

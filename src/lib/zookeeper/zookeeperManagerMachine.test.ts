@@ -1983,7 +1983,8 @@ describe('zookeeperManagerMachine', () => {
   )
 
   function startMessageSend(
-    clientCommands?: ZookeeperManagerContext['clientCommands']
+    clientCommands?: ZookeeperManagerContext['clientCommands'],
+    additionalFiles?: File[]
   ) {
     const ws: TestWebSocket = new TestSocket() as TestWebSocket
     const send = vi.fn()
@@ -1991,6 +1992,7 @@ describe('zookeeperManagerMachine', () => {
     const event: ZookeeperManagerEvents = {
       type: ZookeeperManagerTransitions.MessageSend,
       prompt: 'Inspect the project',
+      additionalFiles,
       projectForPromptOutput: createProjectForTest('/demo', {
         name: 'demo',
         default_file: '/demo/main.kcl',
@@ -2023,6 +2025,7 @@ describe('zookeeperManagerMachine', () => {
         context: {
           ...zookeeperDefaultContext({ input: { clientCommands } }),
           ws,
+          conversationId: 'chat',
           conversation: { exchanges: [] },
         },
         event,
@@ -2032,6 +2035,41 @@ describe('zookeeperManagerMachine', () => {
     actor.start()
     return { result, send }
   }
+
+  it('captures the sending tab before reading a slow attachment', async () => {
+    let activeTab = 'part'
+    const reading = Promise.withResolvers<ArrayBuffer>()
+    const attachment = new File(['abc'], 'part.txt')
+    const read = vi
+      .spyOn(attachment, 'arrayBuffer')
+      .mockReturnValue(reading.promise)
+    const capturePromptOrigin = vi.fn<
+      (requestId: string, conversationId: string) => string
+    >(() => activeTab)
+    const prepareTurn = vi.fn(async () => ({
+      instructions: '',
+      personalText: '',
+    }))
+    const { result, send } = startMessageSend(
+      {
+        advertise: vi.fn(),
+        handleRequest: () => false,
+        capturePromptOrigin,
+        prepareTurn,
+      },
+      [attachment]
+    )
+    activeTab = 'another project'
+    await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
+    expect(send).not.toHaveBeenCalled()
+    reading.resolve(new ArrayBuffer(3))
+    await result
+    expect(capturePromptOrigin).toHaveReturnedWith('part')
+    expect(capturePromptOrigin).toHaveBeenCalledWith(expect.any(String), 'chat')
+    expect(msgpack.decode(send.mock.calls[0][0])).toMatchObject({
+      correlation_id: capturePromptOrigin.mock.calls[0][0],
+    })
+  })
 
   it('cancels a prompt when the account changes before the prepared instructions reach the socket', async () => {
     const accountId = signal('alice')
