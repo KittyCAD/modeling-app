@@ -206,6 +206,7 @@ export type SketchSolveContext = {
   draftEntities?: {
     segmentIds: Array<number>
     constraintIds: Array<number>
+    lineCheckpointId?: number | null
   }
   editingConstraintId?: number
   showNonVisualConstraints: boolean
@@ -1394,12 +1395,22 @@ export function updateSketchOutcome({
 }
 
 export function setDraftEntities({
+  context,
   event,
 }: SketchUpdate<'set draft entities'>) {
+  const { segmentIds, constraintIds } = event.data
+  // The first snapped line owns both points. A chained draft owns only its line.
+  const snappedLine =
+    context.sketchSolveToolName === 'lineTool' &&
+    segmentIds.length > 1 &&
+    constraintIds.length > 0
   return {
     draftEntities: {
-      segmentIds: event.data.segmentIds,
-      constraintIds: event.data.constraintIds,
+      segmentIds,
+      constraintIds,
+      lineCheckpointId: snappedLine
+        ? context.kclManager.currentSketchCheckpointId
+        : null,
     },
   }
 }
@@ -1412,7 +1423,16 @@ export function clearDraftEntities(): Partial<SketchSolveContext> {
 
 /** Only the live interaction publishes the deletion. Exit consumes the source directly. */
 export async function deleteDraftEntities({ context, self }: SolveActionArgs) {
-  const result = await removeDraft(context)
+  // Removing the draft alone leaves names generated on the snap target.
+  const id = context.draftEntities?.lineCheckpointId
+  const result =
+    id != null &&
+    id === context.kclManager.currentSketchCheckpointId &&
+    context.kclManager.code === context.sketchExecOutcome?.sourceDelta.text
+      ? await context.rustContext
+          .restoreSketchCheckpoint(id)
+          .catch(() => removeDraft(context))
+      : await removeDraft(context)
   if (result)
     sendToActorIfActive(self, {
       type: 'update sketch outcome',
