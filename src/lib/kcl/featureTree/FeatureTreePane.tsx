@@ -277,7 +277,7 @@ export function FeatureTreeContents({
                 definition={definition}
                 rowHost={rowHost}
                 code={model.code}
-                disabled={model.readOnly || sketchNoFace}
+                disabled={model.readOnly || actions.pickingPlane.value}
                 onSelect={selectOperation}
                 editorSelection={editorSelection}
               />

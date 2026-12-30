@@ -89,7 +89,8 @@ function TestFeatureTree() {
       view: { codeView: signal(undefined) },
     },
     execution: signal({
-      displayed: { result: model.execState, sources },
+      displayed: { result: model.execState, sources, program: null },
+      program: null,
       parseFailure,
       error: parseFailure?.error,
       documentReadOnly: false,

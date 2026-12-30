@@ -606,9 +606,7 @@ export function startSketchSession(
     },
     switchingTool: computed(() => snapshot.value.matches('releasing tool')),
     canEquipTool: computed(
-      () =>
-        !exiting.value &&
-        !snapshot.value.matches('releasing tool')
+      () => !exiting.value && !snapshot.value.matches('releasing tool')
     ),
     dimension: computed(() => {
       const { editingConstraintId, sketchExecOutcome } = snapshot.value.context

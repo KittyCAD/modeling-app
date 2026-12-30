@@ -86,7 +86,7 @@ it('shares one disposal while a preview drains and refuses further picks', async
   const listen = vi.fn(() => release)
   const tool = runInteraction(
     Effect.gen(function* () {
-      const session = yield* SketchSession
+      const session = yield* sketchCapabilities('pick')
       const input = yield* session.pick({ kind: 'point' })
       if (input.type === 'unequip') rollback()
     }),
@@ -112,7 +112,7 @@ it('finishes an edit before disposal and never installs a new listener', async (
   const finished = vi.fn()
   const tool = runInteraction(
     Effect.gen(function* () {
-      const session = yield* SketchSession
+      const session = yield* sketchCapabilities('pick')
       yield* nativeEdit(() => pending.promise)
       const next = yield* session.pick({ kind: 'point' })
       finished(next.type)
@@ -134,7 +134,7 @@ it('waits for an abandoned draft before reporting completion', async () => {
   const deleteDraft = vi.fn(() => removed.promise)
   const tool = runInteraction(
     Effect.gen(function* () {
-      const session = yield* SketchSession
+      const session = yield* sketchCapabilities('pick', 'draft')
       session.draft({ segmentIds: [1], constraintIds: [] })
       yield* session.pick({ kind: 'point' })
     }),
