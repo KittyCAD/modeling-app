@@ -7,7 +7,14 @@ export async function createProjectZipFromEntries(
   entries: readonly { relativePath: string; data: Uint8Array }[]
 ) {
   const zip = new JSZip()
-  const archiveRoot = sanitizeProjectName(title, 'project')
+  const name = sanitizeProjectName(title, 'project')
+  const { read } = new TextEncoder().encodeInto(
+    name,
+    new Uint8Array(255 - '.zip'.length)
+  )
+  const stem = name.slice(0, read).trimEnd()
+  const archiveRoot =
+    read < name.length && (stem === '.' || stem === '..') ? 'project' : stem
   for (const entry of entries) {
     const archivePath = `${archiveRoot}/${entry.relativePath}`
     zip.file(archivePath, entry.data, { binary: true })
