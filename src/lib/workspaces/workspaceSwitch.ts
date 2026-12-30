@@ -1,3 +1,4 @@
+import { transitionWorkspace } from '@src/lib/workspaces/workspaceTransition'
 import { reportRejection } from '@src/lib/trap'
 import type { WorkspaceSelection } from '@src/lib/workspaces/tabs'
 import type { Arrangement } from '@src/lib/workspaces/layout'
@@ -37,11 +38,16 @@ export async function switchWorkspace(
   const current = selection.peek()
   if (!current) return
   const { tabId, arrangement: previous, returnTo } = current
-  if (options?.file) {
-    if (!current.openFile) return
-    current.openFile(options.file, { workspace: id })
-  } else if (options?.areaId) await current.select(id, options.areaId)
-  else await current.select(id)
+  if (options?.file && !current.openFile) return
+  await transitionWorkspace(selection, current, id, () => {
+    if (options?.file) {
+      current.openFile?.(options.file, { workspace: id })
+      return
+    }
+    return options?.areaId
+      ? current.select(id, options.areaId)
+      : current.select(id)
+  })
   if (current.workspace.id === id) return
   const next = await selectedArrangement(selection, tabId, id, previous)
   if (!next || next === previous || selection.peek()?.arrangement !== next)
@@ -75,7 +81,9 @@ export async function switchWorkspace(
     function run(): boolean | Promise<boolean> {
       const active = selection.peek()
       if (!active || !available()) return false
-      const pending = restore ? restore.select() : active.select(destination)
+      const pending = transitionWorkspace(selection, active, destination, () =>
+        restore ? restore.select() : active.select(destination)
+      )
       if (!pending && selection.peek()?.arrangement === target) return arrive()
       return Promise.resolve(pending)
         .then(() => selectedArrangement(selection, tabId, destination, source))

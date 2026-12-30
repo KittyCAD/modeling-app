@@ -609,3 +609,51 @@
 .targets [data-move-target="swap"]::before {
   inset: -50%;
 }
+
+/* Leave the shell live while the browser moves each Area between layouts. */
+:root:active-view-transition-type(workspace-switch) {
+  view-transition-name: none;
+}
+
+:root:active-view-transition-type(workspace-switch) [data-workspace-tile] {
+  view-transition-name: var(--workspace-area-name, none);
+}
+
+:root:active-view-transition-type(workspace-switch)::view-transition-group(*) {
+  overflow: clip;
+  pointer-events: none;
+  animation-duration: 260ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+:root:active-view-transition-type(workspace-switch)::view-transition-old(*),
+:root:active-view-transition-type(workspace-switch)::view-transition-new(*) {
+  height: 100%;
+  object-fit: cover;
+}
+
+:root:active-view-transition-type(workspace-switch)::view-transition-old(
+    *
+  ):only-child {
+  animation: areaExit 140ms ease-in both;
+}
+
+:root:active-view-transition-type(workspace-switch)::view-transition-new(
+    *
+  ):only-child {
+  animation: areaEnter 200ms 60ms ease-out both;
+}
+
+@keyframes areaExit {
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes areaEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}

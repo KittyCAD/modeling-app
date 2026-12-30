@@ -450,6 +450,7 @@ function AreaHeader({
       ref={header}
       inert={!!host.edit.source}
       data-rail-id={layout.collapsed ? layout.id : undefined}
+      data-workspace-tile={layout.collapsed ? '' : undefined}
       data-file-locked={lock ? '' : undefined}
       onPointerDown={(event) => {
         if (draggable && event.target === event.currentTarget)
@@ -733,6 +734,7 @@ function Rail({
       aria-label="Collapsed areas"
       inert={host.edit.source?.kind === 'add'}
       data-rail-id={items.length === 1 ? items[0].id : undefined}
+      data-workspace-tile=""
       onPointerDown={(event) => {
         if (
           items.length === 1 &&

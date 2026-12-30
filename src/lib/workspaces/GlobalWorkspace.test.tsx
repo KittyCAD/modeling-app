@@ -357,3 +357,52 @@ it('offers Home only after an invitation commits and never replays the prompt', 
     data: { level: 'user', value: 'home.dashboard' },
   })
 })
+
+it('captures the mounted layout without also sliding the workspace', async ({
+  onTestFinished,
+}) => {
+  await setup()
+  const tabs = registry.required(workspaceTabsService)
+  const animate = vi.spyOn(HTMLElement.prototype, 'animate')
+  const skipTransition = vi.fn()
+  const start = vi.fn(({ update }: { update: () => Promise<void> }) => {
+    const updateCallbackDone = Promise.resolve().then(update)
+    return { ready: updateCallbackDone, updateCallbackDone, skipTransition }
+  })
+  const original = Object.getOwnPropertyDescriptor(
+    document,
+    'startViewTransition'
+  )
+  onTestFinished(() => {
+    animate.mockRestore()
+    vi.unstubAllGlobals()
+    if (original)
+      Object.defineProperty(document, 'startViewTransition', original)
+    else Reflect.deleteProperty(document, 'startViewTransition')
+  })
+  vi.stubGlobal('CSS', { ...globalThis.CSS, supports: () => true })
+  Object.defineProperty(document, 'startViewTransition', {
+    configurable: true,
+    value: start,
+  })
+  await act(async () => {
+    void switchWorkspace(tabs.selection, 'design')
+  })
+  await vi.waitFor(() =>
+    expect(tabs.selection.peek()?.arrangement.canUndo()).toBe(true)
+  )
+  expect(start).toHaveBeenCalledWith(
+    expect.objectContaining({ types: ['workspace-switch'] })
+  )
+  expect(skipTransition).not.toHaveBeenCalled()
+  const tiles = document.querySelectorAll<HTMLElement>('[data-workspace-tile]')
+  const names = Array.from(tiles, (tile) =>
+    tile.style.getPropertyValue('--workspace-area-name')
+  )
+  expect(names.length).toBeGreaterThan(1)
+  expect(names).not.toContain('')
+  expect(new Set(names).size).toBe(names.length)
+  expect(animate.mock.contexts).not.toContain(
+    document.querySelector('[data-layout-surface]')
+  )
+})

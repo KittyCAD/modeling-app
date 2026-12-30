@@ -1,3 +1,4 @@
+import { captureWorkspace } from '@src/lib/workspaces/workspaceTransition'
 import { createPortal } from 'react-dom'
 import {
   createContext,
@@ -80,6 +81,13 @@ export function createAreaPlacement() {
           visible.set(item.id, item.areaId)
       }
       lastLayout.set(owner, { workspace, globalId, visible })
+      if (
+        selection &&
+        workspace &&
+        !reduceMotion &&
+        captureWorkspace(selection, workspace, surface)
+      )
+        return
       if (!previous || reduceMotion) return
       // Choosing a project adds a preview to Home and keeps its composer in place.
       const changingPreview =
@@ -189,6 +197,7 @@ export function AreaSlot({
     <div
       ref={slot}
       data-workspace-placement={id}
+      data-workspace-tile=""
       className="flex h-full w-full min-h-0 min-w-0 flex-1"
     />
   )
