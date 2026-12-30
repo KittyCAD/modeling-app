@@ -184,7 +184,12 @@ test(
     await expect(search).toBeFocused()
     await search.fill('nonexistent')
     await expect(page.getByText('No matching files')).toBeVisible()
-    await search.fill('parts/mai')
+    // Exercise keyboard selection after filtering down from an empty list.
+    await search.selectText()
+    await search.pressSequentially('parts/mai')
+    await expect(
+      page.getByRole('option', { name: 'parts/main.kcl', exact: true })
+    ).toBeVisible()
     await search.press('Enter')
     await expect(trigger).toHaveAttribute('title', 'parts/main.kcl')
     await expect(

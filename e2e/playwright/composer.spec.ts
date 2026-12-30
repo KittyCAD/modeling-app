@@ -590,6 +590,10 @@ test(
     await project.click()
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(project).toHaveValue('Cloud memory model')
+    // Keep the live preview out of the Chats resize while testing tab navigation.
+    await page
+      .getByRole('button', { name: 'Collapse Modeling', exact: true })
+      .click()
     const chats = await expandChats(page)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     await prompt.fill('Make a bracket')
