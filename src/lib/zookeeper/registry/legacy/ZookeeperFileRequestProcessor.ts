@@ -763,6 +763,10 @@ export class ZookeeperFileRequestProcessor {
       Promise.withResolvers<undefined>()
     // Reserve the replay position now. A reconnect may redeliver the edit
     // while it is queued or before its disk write settles.
+    const writeErrorId = request.editId
+      ? 'zookeeper-write-error:' + requestProjectPath + ':' + request.editId
+      : undefined
+    const retry = request.editId && this.editReceipts.paths.has(request.editId)
     if (request.editId) this.editReceipts.paths.set(request.editId, [])
     this.queue.push({
       request,
@@ -1120,9 +1124,16 @@ export class ZookeeperFileRequestProcessor {
               this.editReceipts.conflicts.set(id, notice)
             return
           }
+          // A refresh can fail after the edit has already reached disk.
+          if (!committed && requestIsCurrent())
+            toast.error(
+              `Zookeeper couldn't save all changes to ${getProjectDisplayName(project)}. Check the project files and try again.`,
+              { id: writeErrorId }
+            )
           console.error('Failed to apply Zookeeper file edits.', error)
         } finally {
           if (committed && request.editId) {
+            if (retry && writeErrorId) toast.dismiss(writeErrorId)
             const notice = this.editReceipts.committed(request.editId)
             if (notice) toast.dismiss(notice)
           }

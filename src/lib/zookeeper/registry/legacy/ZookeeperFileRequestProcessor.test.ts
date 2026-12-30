@@ -14,6 +14,7 @@ import {
 } from '@src/lib/zookeeper/registry/legacy/ZookeeperFileRequestProcessor'
 import { ZookeeperEditPatchHistory } from '@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import toast from 'react-hot-toast'
 
 vi.mock('@src/lib/fs-zds', () => ({ default: posix }))
 vi.mock('@src/lib/wasm_lib_wrapper', () => ({}))
@@ -247,6 +248,29 @@ it('reveals only committed writes to the current cloud project without applying 
 
 describe('local project edits', () => {
   const setup = () => setupProcessor('local')
+
+  it('names the background project when a write fails and clears the error after a successful retry', async () => {
+    const s = setup()
+    s.state.background = true
+    s.state.project = { ...s.state.project, title: 'Jaw assembly' }
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const notice = vi.spyOn(toast, 'error').mockReturnValue('write-error')
+    const dismiss = vi.spyOn(toast, 'dismiss').mockImplementation(() => {})
+    s.applyEdits.mockRejectedValueOnce(new Error('Disk full'))
+    const change = s.requestFor(1).toolOutput
+    s.receive(1, change)
+    await s.idle()
+    expect(notice).toHaveBeenCalledExactlyOnceWith(
+      "Zookeeper couldn't save all changes to Jaw assembly. Check the project files and try again.",
+      expect.objectContaining({ id: expect.any(String) })
+    )
+    expect(s.onApplied).not.toHaveBeenCalled()
+    expect(dismiss).not.toHaveBeenCalled()
+    s.receive(2, change)
+    await s.idle()
+    expect(s.onApplied).toHaveBeenCalledOnce()
+    expect(dismiss).toHaveBeenCalledWith(notice.mock.calls[0][1]?.id)
+  })
 
   it('lets a failed write retry once when its receipt is redelivered', async () => {
     const s = setup()
@@ -526,6 +550,7 @@ describe('local project edits', () => {
     'rejects failed %s completion without acknowledging the edit, then accepts later work',
     async (stage) => {
       const s = setup()
+      const notice = vi.spyOn(toast, 'error').mockReturnValue('write-error')
       const fail = new Error('Failure')
       if (stage === 'write') s.applyEdits.mockRejectedValueOnce(fail)
       if (stage === 'history') s.history.complete.mockRejectedValueOnce(fail)
@@ -537,6 +562,7 @@ describe('local project edits', () => {
       expect(s.onApplied).toHaveBeenCalledOnce()
       expect(s.history.cancel).toHaveBeenCalledWith({ exchangeId: 1 })
       expect(s.editor.holds).toBe(0)
+      expect(notice).toHaveBeenCalledTimes(stage === 'write' ? 1 : 0)
     }
   )
 
