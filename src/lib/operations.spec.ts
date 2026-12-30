@@ -427,6 +427,28 @@ sum = plus(math::PI, PI, input = 2 + 3)`
     expect(edit.command.args?.argument2.displayName).toBe('input')
   })
 
+  it('finds an unlabeled input after shorthand when older operations omit its position', async () => {
+    const { world, operation } =
+      await loadFunctionCall(`@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn increment(@x, by) { return x + by }
+by = 2
+answer = increment(by, 10)`)
+    const { kclManager } = world
+    if (
+      operation.type !== 'GroupBegin' ||
+      operation.group.type !== 'FunctionCall'
+    )
+      throw new Error('Expected a function call')
+    expect(operation.group.inputIndex).toBe(1)
+    delete operation.group.inputIndex
+    const edit = await prepareToEditFunctionCall({ operation, kclManager })
+    if (isErr(edit)) throw edit
+    expect(Object.values(edit.argDefaultValues)).toEqual(['by', '10'])
+    expect(edit.command.args?.argument0.displayName).toBe('by')
+    expect(edit.command.args?.argument1.displayName).toBe('Unlabeled input')
+  })
+
   it.each([
     ['provided', 'by = 20\nanswer = 5 |> increment(10)', 'by + 1'],
     [

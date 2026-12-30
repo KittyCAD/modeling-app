@@ -228,13 +228,50 @@ export async function prepareToEditFunctionCall({
   }[] = []
   const commandArgs: NonNullable<Command['args']> = {}
   const argDefaultValues: Record<string, unknown> = {}
-  const { labeledArgs, unlabeledArg, inputIndex = 0 } = operation.group
+  const { labeledArgs, unlabeledArg } = operation.group
   const expressions = call.unlabeled
     ? [{ arg: call.unlabeled, label: null }, ...call.arguments]
     : call.arguments
   const explicitLabels = new Set(call.arguments.map(({ label }) => label?.name))
+  const isShorthand = (
+    expression: (typeof expressions)[number]['arg']
+  ): expression is Extract<
+    (typeof expressions)[number]['arg'],
+    { type: 'Name' }
+  > =>
+    expression.type === 'Name' &&
+    !expression.abs_path &&
+    expression.path.length === 0 &&
+    !explicitLabels.has(expression.name.name) &&
+    Object.hasOwn(labeledArgs, expression.name.name)
   const implicitInput =
     unlabeledArg?.sourceRange[0] === operation.sourceRange[0]
+  const explicitInputs = expressions.filter(({ label }) => !label)
+  const matchedInput = explicitInputs.findIndex(
+    ({ arg }) =>
+      arg.start === unlabeledArg?.sourceRange[0] &&
+      arg.end === unlabeledArg?.sourceRange[1]
+  )
+  const inputCandidates = explicitInputs
+    .map(({ arg }, index) => ({ arg, index }))
+    .filter(({ arg }) => !isShorthand(arg))
+  const inputIndex =
+    operation.group.inputIndex ??
+    (matchedInput >= 0
+      ? matchedInput
+      : inputCandidates.length === 1
+        ? inputCandidates[0].index
+        : -1)
+  if (
+    unlabeledArg &&
+    ['Number', 'Bool', 'String'].includes(unlabeledArg.value.type) &&
+    !implicitInput &&
+    inputIndex < 0
+  ) {
+    return new Error(
+      'Cannot identify the unlabeled input from this execution. Edit the call in the code editor.'
+    )
+  }
   const open = code.indexOf('(', toUtf16(call.callee.end, code))
   const close = code.lastIndexOf(
     ')',
@@ -249,13 +286,7 @@ export async function prepareToEditFunctionCall({
     let name: string | null
     if (label) {
       name = label.name
-    } else if (
-      expression.type === 'Name' &&
-      !expression.abs_path &&
-      expression.path.length === 0 &&
-      !explicitLabels.has(expression.name.name) &&
-      Object.hasOwn(labeledArgs, expression.name.name)
-    ) {
+    } else if (isShorthand(expression)) {
       name = expression.name.name
     } else if (position === inputIndex && unlabeledArg && !implicitInput) {
       name = null
