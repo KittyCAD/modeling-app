@@ -316,7 +316,7 @@ describe('ZookeeperConversationPane', () => {
     })
   })
 
-  test('offers Reconnect when the saved conversation cannot be verified', () => {
+  test('offers Reconnect when the saved chat fails to load from project history', () => {
     const fake = createFakeController()
     render(
       <TestNavigation>
@@ -329,7 +329,7 @@ describe('ZookeeperConversationPane', () => {
       </TestNavigation>
     )
     const props = latestConversationProps()
-    expect(props.connectionError).toContain("couldn't check access")
+    expect(props.connectionError).toContain("couldn't load this chat")
     expect(props.connectionFailed).toBe(true)
     expect(props.needsReconnect).toBe(true)
     expect(props.disabled).toBe(true)

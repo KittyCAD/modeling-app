@@ -254,7 +254,6 @@ export function createZookeeperRuntime(
   services: ZookeeperRuntimeServices,
   loadController: () => Promise<ZookeeperSessionControllerModule> = loadZookeeperSessionController
 ) {
-  const catalog = createConversationCatalog()
   const active = signal<ZookeeperActivation>()
   const accountId = computed(() => {
     const auth = services.auth.value
@@ -562,7 +561,6 @@ export function createZookeeperRuntime(
           accountId,
           reasoningModes: reasoningModes.peek(),
           notifications: services.notifications,
-          canResumeConversation: catalog.canResume,
           apiToken: next.apiToken,
           renderBackgroundThumbnail: async (projectPath, token, signal) => {
             const settings = services.settings.peek()
@@ -812,7 +810,6 @@ export function createZookeeperRuntime(
 
   return {
     accountId,
-    catalog,
     reasoningModes,
     currentProject,
     readOnlyProject,
@@ -985,8 +982,7 @@ const conversationDirectory = defineFactory({
     const connections = createProjectConnections(
       projectWriteLocks,
       runtime.reasoningModes,
-      notifications.current,
-      runtime.catalog.canResume
+      notifications.current
     )
     const shellProject = computed(() => {
       const projects = shell.projectSessionService.current.value
@@ -1014,7 +1010,8 @@ const conversationDirectory = defineFactory({
     const selection = createConversationSelection(
       computed(() => projectController.value ?? runtime.session.value)
     )
-    const { accountId, catalog } = runtime
+    const catalog = createConversationCatalog()
+    const { accountId } = runtime
     let stopCatalog: (() => void) | undefined
     let stopEnvironment: (() => void) | undefined
     const refreshCatalog = () => {
@@ -1159,13 +1156,15 @@ const conversationDirectory = defineFactory({
             return
           }
           const recent = !!composer.current.value
+          const discoverMissing = catalog.initialPageSettled.value
           const candidates = new Map<string, number>()
           for (const path of overviews.entries.value.keys()) {
             addConversationReplayCandidates(
               candidates,
               projectConversationInputs(path),
               // Recent Chats lists every loaded summary. Don't discover unloaded history.
-              recent ? catalog.entries.value.size : 3
+              recent ? catalog.entries.value.size : 3,
+              !recent && discoverMissing
             )
           }
           replays.refresh(

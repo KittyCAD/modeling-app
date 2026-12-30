@@ -337,7 +337,7 @@ export const ZookeeperConversationPane = (props: {
           showManualConnect
             ? 'No internet connection.'
             : lookupFailed
-              ? "Zookeeper couldn't check access to this conversation."
+              ? "Zookeeper couldn't load this chat from the project's history."
               : closeReason
         }
         connectionFailed={setupFailed || lookupFailed}

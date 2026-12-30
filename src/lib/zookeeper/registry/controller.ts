@@ -114,11 +114,6 @@ interface PendingTurn extends QuickPromptPreview {
 export interface LegacyZookeeperSessionControllerDependencies {
   editReceipts?: EditReceipts
   accountId?: ReadonlySignal<string | undefined>
-  canResumeConversation?: (
-    id: string,
-    token: string,
-    signal: AbortSignal
-  ) => Promise<boolean>
   reasoningModes?: ReasoningModes
   notifications?: ReadonlySignal<Notifications | undefined>
   apiToken: string
@@ -1406,18 +1401,13 @@ class SessionController implements ZookeeperSessionController {
     if (this.lookupLoaded || !this.active || !('projectHost' in this.deps))
       return false
     // A known chat or draft can switch immediately once history arrives.
-    // A missing choice still supersedes any automatic access check.
     const ids = this.conversationIdsSignal.peek()
     if (ids.length && (!conversationId || ids.includes(conversationId)))
       return false
-    const checkingAccess = ids.length > 0 && this.useHistorySelection
     this.useHistorySelection = false
     this.savedConversationId = conversationId
     this.currentConversationIdSignal.value = conversationId
-    if (checkingAccess)
-      this.retryLookup.value = () =>
-        this.loadConversationId(this.savedConversationId)
-    else if (this.retryLookup.peek()) this.reconnect()
+    if (this.retryLookup.peek()) this.reconnect()
     return true
   }
 
@@ -2020,10 +2010,7 @@ class SessionController implements ZookeeperSessionController {
       abruptlyClosed,
     } = snapshot.context
     this.currentConversationIdSignal.value =
-      id ??
-      ('projectHost' in this.deps || !this.lookupLoaded
-        ? this.savedConversationId
-        : undefined)
+      id ?? ('projectHost' in this.deps ? this.savedConversationId : undefined)
     const pending = this.pendingTurn.peek()
     if (pending) {
       const sending = snapshot.matches({
@@ -2437,11 +2424,10 @@ class SessionController implements ZookeeperSessionController {
     return operation
   }
 
-  private loadConversationId(requested?: string) {
+  private loadConversationId() {
     this.lookupLoaded = false
     const initial =
-      requested ??
-      ('projectHost' in this.deps ? this.deps.initialConversationId : undefined)
+      'projectHost' in this.deps ? this.deps.initialConversationId : undefined
     // On Back the retained chat already owns the follow-up draft. History
     // still validates that selection before the socket is allowed to connect.
     const retained =
@@ -2520,43 +2506,7 @@ class SessionController implements ZookeeperSessionController {
       }
       // Only a retained opening can supply a prior selection. A fresh reload
       // still honors the project's New Chat preference.
-      const id = retained && ids.includes(retained) ? retained : resumeId
-      const check = this.deps.canResumeConversation
-      if (
-        !check ||
-        !id ||
-        id === uuidNIL ||
-        !this.useHistorySelection ||
-        this.deps.background
-      ) {
-        finish(id)
-        return
-      }
-      const verify = async () => {
-        const token = this.apiToken
-        try {
-          const owned = await check(id, token, this.lifetime.signal)
-          if (!this.useHistorySelection) return
-          if (token === this.apiToken) {
-            finish(owned ? id : undefined)
-            return
-          }
-        } catch (error) {
-          if (!this.active || this.lookupLoaded || !this.useHistorySelection) {
-            return
-          }
-          reportRejection(error)
-        }
-        if (!this.active || this.lookupLoaded) {
-          return
-        }
-        // Only a completed lookup can rule out a saved conversation.
-        this.savedConversationId = id
-        this.currentConversationIdSignal.value = id
-        this.reconnectAfterLookup = false
-        this.retryLookup.value = () => void verify()
-      }
-      void verify()
+      finish(retained && ids.includes(retained) ? retained : resumeId)
     }
     if (this.deps.background && this.projectId && this.projectId !== uuidNIL) {
       applyHistory(
