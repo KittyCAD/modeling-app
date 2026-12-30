@@ -86,19 +86,13 @@ export function ProjectView({
           className="isolate flex min-h-0 flex-1 flex-col"
         >
           {naming && renaming && (
-            <div className="relative z-10 h-0">
-              <div className="absolute top-0 left-1 max-w-sm rounded border b-4 bg-default py-1 shadow-md">
-                <EditorPathInput
-                  editor={renaming.editor}
-                  naming={naming}
-                  onFinish={() => {
-                    const code = renaming.codeView.peek()
-                    if (code?.dom.isConnected) code.focus()
-                    else renaming.element.peek()?.focus()
-                  }}
-                />
-              </div>
-            </div>
+            <EditorPathInput
+              editor={renaming.editor}
+              naming={naming}
+              onFinish={() =>
+                (renaming.codeView.peek() ?? renaming.element.peek())?.focus()
+              }
+            />
           )}
           <ProjectLayout
             key={selected.tabId}
