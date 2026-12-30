@@ -42,15 +42,17 @@ export function changeSelection({
   selectionRanges: Selections
   setSelections: SetSelections
 }): Selections {
+  // Code already resolved the selection. Only viewport picks need to
+  // consult the editor for modifier keys.
+  if (setSelections.selectionType === 'mirrorCodeMirrorSelections') {
+    return setSelections.selection
+  }
   const selections = nextSelection(
     selectionRanges,
     setSelections,
     selectionEditor.isShiftDown
   )
-  if (
-    setSelections.selectionType === 'axisSelection' ||
-    setSelections.selectionType === 'mirrorCodeMirrorSelections'
-  ) {
+  if (setSelections.selectionType === 'axisSelection') {
     return selections
   }
 
@@ -103,11 +105,13 @@ function scrollEffects(selection: EditorSelection, center?: boolean) {
 
 function nextSelection(
   current: Selections,
-  request: SetSelections,
+  request: Exclude<
+    SetSelections,
+    { selectionType: 'mirrorCodeMirrorSelections' }
+  >,
   shift: boolean
 ): Selections {
   switch (request.selectionType) {
-    case 'mirrorCodeMirrorSelections':
     case 'completeSelection':
       return request.selection
     case 'singleCodeCursor': {

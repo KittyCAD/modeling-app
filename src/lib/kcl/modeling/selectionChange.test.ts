@@ -148,12 +148,15 @@ it.each([primitive, region, plane, code, complete])(
 )
 
 it('keeps an axis pick and a mirrored editor selection local', () => {
-  const { pick, plan, source } = setup()
+  const { pick, plan, source, editor } = setup()
+  const readShift = vi.fn(() => false)
+  Object.defineProperty(editor, 'isShiftDown', { get: readShift })
   const current = pick({
     selectionType: 'mirrorCodeMirrorSelections',
     selection: complete.selection,
   })
   expect(current).toEqual(complete.selection)
+  expect(readShift).not.toHaveBeenCalled()
   expect(
     pick({ selectionType: 'axisSelection', selection: 'x-axis' }, current)
   ).toEqual({ graphSelections: [], otherSelections: ['x-axis'] })
