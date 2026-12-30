@@ -69,7 +69,7 @@ pub const POINT_ZERO_ZERO_ZERO: [TyF64; 3] = [
     ),
 ];
 
-const MUST_HAVE_ONE_INSTANCE: &str = "There must be at least 1 instance of your geometry";
+const MUST_HAVE_ONE_INSTANCE: &str = "Instances must be a positive whole number.";
 const PATTERN_LINEAR_2D_REGIONS_ONLY: &str = "patternLinear2d should only be used with regions";
 
 /// Something that can be 3D patterned, e.g. a 3D body.
@@ -83,6 +83,19 @@ pub(crate) enum Patternable3d {
 /// in a 3D pattern.
 fn pattern_geometry_3d_type() -> RuntimeType {
     RuntimeType::Union(vec![RuntimeType::solids(), RuntimeType::imported()])
+}
+
+fn pattern_instances(args: &Args, exec_state: &mut ExecState) -> Result<u32, KclError> {
+    let instances: TyF64 = args.get_kw_arg("instances", &RuntimeType::count(), exec_state)?;
+    crate::try_f64_to_u32(instances.n)
+        .filter(|&count| count > 0)
+        .ok_or_else(|| {
+            let range = args
+                .labeled
+                .get("instances")
+                .map_or(args.source_range, |arg| arg.source_range);
+            KclError::new_semantic(KclErrorDetails::new(MUST_HAVE_ONE_INSTANCE.to_owned(), vec![range]))
+        })
 }
 
 /// Repeat some 3D geometry, changing each repetition slightly.
@@ -122,7 +135,7 @@ pub(crate) fn pattern_transform_parse_args(
         SolidOrImportedGeometry::SolidSet(solids) => Patternable3d::Solids(solids),
         SolidOrImportedGeometry::ImportedGeometry(geometry) => Patternable3d::ImportedGeometry(*geometry),
     };
-    let instances: u32 = args.get_kw_arg("instances", &RuntimeType::count(), exec_state)?;
+    let instances = pattern_instances(args, exec_state)?;
     let transform: FunctionSource = args.get_kw_arg("transform", &RuntimeType::function(), exec_state)?;
     let use_original = args.get_kw_arg_opt("useOriginal", &RuntimeType::bool(), exec_state)?;
     Ok((geometry, instances, transform, use_original))
@@ -134,7 +147,7 @@ pub(crate) fn pattern_transform_2d_parse_args(
     exec_state: &mut ExecState,
 ) -> Result<(Vec<Sketch>, u32, FunctionSource, Option<bool>), KclError> {
     let sketches = args.get_unlabeled_kw_arg("sketches", &RuntimeType::sketches(), exec_state)?;
-    let instances: u32 = args.get_kw_arg("instances", &RuntimeType::count(), exec_state)?;
+    let instances = pattern_instances(args, exec_state)?;
     let transform: FunctionSource = args.get_kw_arg("transform", &RuntimeType::function(), exec_state)?;
     let use_original = args.get_kw_arg_opt("useOriginal", &RuntimeType::bool(), exec_state)?;
     Ok((sketches, instances, transform, use_original))
@@ -678,7 +691,7 @@ pub async fn pattern_linear_2d(exec_state: &mut ExecState, args: Args) -> Result
         .unlabeled_kw_arg_unconverted()
         .map_or(args.source_range, |arg| arg.source_range);
     let sketches: Vec<Sketch> = args.get_unlabeled_kw_arg("sketches", &RuntimeType::sketches(), exec_state)?;
-    let instances: u32 = args.get_kw_arg("instances", &RuntimeType::count(), exec_state)?;
+    let instances = pattern_instances(&args, exec_state)?;
     let distance: TyF64 = args.get_kw_arg("distance", &RuntimeType::length(), exec_state)?;
     let axis: Axis2dOrPoint2d = args.get_kw_arg(
         "axis",
@@ -761,7 +774,7 @@ async fn inner_pattern_linear_2d(
 pub async fn pattern_linear_3d(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let geometry: SolidOrImportedGeometry =
         args.get_unlabeled_kw_arg("solids", &pattern_geometry_3d_type(), exec_state)?;
-    let instances: u32 = args.get_kw_arg("instances", &RuntimeType::count(), exec_state)?;
+    let instances = pattern_instances(&args, exec_state)?;
     let distance: TyF64 = args.get_kw_arg("distance", &RuntimeType::length(), exec_state)?;
     let axis: Axis3dOrPoint3d = args.get_kw_arg(
         "axis",
@@ -957,7 +970,7 @@ impl CircularPattern {
 /// A circular pattern on a 2D sketch.
 pub async fn pattern_circular_2d(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let sketches = args.get_unlabeled_kw_arg("sketches", &RuntimeType::sketches(), exec_state)?;
-    let instances: u32 = args.get_kw_arg("instances", &RuntimeType::count(), exec_state)?;
+    let instances = pattern_instances(&args, exec_state)?;
     let center: Option<[TyF64; 2]> = args.get_kw_arg_opt("center", &RuntimeType::point2d(), exec_state)?;
     let arc_degrees: Option<TyF64> = args.get_kw_arg_opt("arcDegrees", &RuntimeType::degrees(), exec_state)?;
     let rotate_duplicates = args.get_kw_arg_opt("rotateDuplicates", &RuntimeType::bool(), exec_state)?;
@@ -1055,7 +1068,7 @@ pub async fn pattern_circular_3d(exec_state: &mut ExecState, args: Args) -> Resu
     // This includes the original entity. For example, if instances is 2,
     // there will be two copies -- the original, and one new copy.
     // If instances is 1, this has no effect.
-    let instances: u32 = args.get_kw_arg("instances", &RuntimeType::count(), exec_state)?;
+    let instances = pattern_instances(&args, exec_state)?;
     // The axis around which to make the pattern. This is a 3D vector.
     let axis: Axis3dOrPoint3d = args.get_kw_arg(
         "axis",
