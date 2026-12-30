@@ -24,10 +24,8 @@ import { StepSchema } from '@src/lib/stepSchema'
 import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { CommandBarActorType } from '@src/machines/commandBarMachine'
-import {
-  modelingMachine,
-  positionLocalSketchSolveCamera,
-} from '@src/machines/modelingMachine'
+import { modelingMachine } from '@src/machines/modelingMachine'
+import { positionLocalSketchSolveCamera } from '@src/lib/kcl/modeling/sketchLifecycle'
 import {
   dummyInitSketchGraphDelta,
   generateModelingMachineDefaultContext,
