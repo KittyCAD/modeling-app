@@ -130,6 +130,10 @@ const reportTheme = factory({
 
 `start` runs after publication, when the observation can be read. The effect handles an absent provider because live inputs can disappear. Its returned cleanup stops the effect when the Factory is removed. A lazy `computed` can also be created during construction, provided its first read happens after publication. This keeps graph construction separate from computations that depend on the assembled graph.
 
+## Save files per user
+
+Use the [resources extension](../../src/lib/resources/README.md) to save files for the signed-in user across projects on this device. The [announcements extension](../../src/lib/announcements/registry/index.ts) uses `personalStorage` to remember which popups the user dismissed.
+
 ## Send notifications
 
 Extensions and plugins use [`notificationsService`](../../src/lib/notifications/registry/contract.ts) to report outcomes and progress. The [notification guide](../../src/lib/notifications/README.md) covers service lookup, message wording, and cancellation. Activity reads the shared history, so publishers can send notifications without mounting a view.
