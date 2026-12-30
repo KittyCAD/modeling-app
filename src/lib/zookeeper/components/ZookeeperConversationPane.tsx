@@ -1,10 +1,8 @@
+import { promptLaunch } from '@src/lib/zookeeper/registry/launch'
 import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
-import {
-  LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
-  SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
-} from '@src/lib/constants'
+import { useLaunchRequest } from '@src/lib/navigation/routeInputs'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { reportRejection } from '@src/lib/trap'
 import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
@@ -30,9 +28,6 @@ import {
 import { S } from '@src/machines/utils'
 import { useSelector } from '@xstate/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: query-driven prompt initialization (useSearchParams).
-import { useSearchParams } from 'react-router-dom'
-
 export const ZookeeperConversationPane = (props: {
   composer?: ZookeeperConversationProps['composer']
   controller: ZookeeperSessionController
@@ -44,7 +39,7 @@ export const ZookeeperConversationPane = (props: {
   const [defaultPrompt, setDefaultPrompt] = useState('')
   const [restoreRequestId, setRestoreRequestId] = useState<string>()
   const [restoring, setRestoring] = useState(false)
-  const [searchParams, setSearchParams] = useSearchParams()
+  const launch = useLaunchRequest(promptLaunch)
   const controller = props.controller
   const actor = controller.actor
 
@@ -158,24 +153,16 @@ export const ZookeeperConversationPane = (props: {
   }, [accessDeniedCode, checkBillingAccess, setupFailed])
 
   useEffect(() => {
-    const promptParam =
-      searchParams.get(SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY) ??
-      searchParams.get(LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY)
-    if (!promptParam) {
-      return
+    if (launch?.consume()) {
+      setDefaultPrompt(launch.request.prompt)
     }
-
-    setDefaultPrompt(promptParam)
-    const nextSearchParams = new URLSearchParams(searchParams)
-    nextSearchParams.delete(SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY)
-    nextSearchParams.delete(LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY)
-    setSearchParams(nextSearchParams, { replace: true })
-  }, [searchParams, setSearchParams])
+  }, [launch])
 
   const showManualConnect = controller.showManualConnect.value
   const isClearingChat = controller.isClearingChat.value
   const isResumingInterruptedTurn = controller.isResumingInterruptedTurn.value
-  const needsReconnect = abruptlyClosed || showManualConnect
+  const lookupFailed = controller.conversationLookupFailed.value
+  const needsReconnect = abruptlyClosed || showManualConnect || lookupFailed
   const isLoadingAttachments =
     !attachmentsLoadedForCurrentPrompt && conversation !== undefined
   const initialMlCopilotMode =
@@ -273,9 +260,13 @@ export const ZookeeperConversationPane = (props: {
         onCheckBilling={checkBillingAccess}
         onOpenBilling={onOpenBilling}
         connectionError={
-          showManualConnect ? 'No internet connection.' : closeReason
+          showManualConnect
+            ? 'No internet connection.'
+            : lookupFailed
+              ? "Zookeeper couldn't check access to this conversation."
+              : closeReason
         }
-        connectionFailed={setupFailed}
+        connectionFailed={setupFailed || lookupFailed}
         accessDeniedCode={accessDeniedCode}
         showManualConnect={showManualConnect}
         isClearingChat={isClearingChat}

@@ -55,21 +55,21 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
       },
       "yAxis": {
         "x": 0.0,
-        "y": 1.0,
-        "z": 0.0,
+        "y": 0.0,
+        "z": 1.0,
         "units": null
       },
       "zAxis": {
         "x": 0.0,
-        "y": 0.0,
-        "z": 1.0,
+        "y": -1.0,
+        "z": 0.0,
         "units": null
       }
     }
   },
   "chamferCircleRadius": {
     "type": "Number",
-    "value": 11.0,
+    "value": 10.1,
     "ty": {
       "type": "Default",
       "value": {
@@ -78,10 +78,21 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
       }
     }
   },
-  "chamferCircleSketch": {
+  "chamferLength": {
+    "type": "Number",
+    "value": 2.5,
+    "ty": {
+      "type": "Default",
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
+    }
+  },
+  "chamferProfile": {
     "type": "Object",
     "value": {
-      "circle1": {
+      "line1": {
         "type": "Segment",
         "value": {
           "repr": {
@@ -90,10 +101,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
                 "id": "[uuid]",
                 "objectId": 53,
                 "kind": {
-                  "circle": {
+                  "line": {
                     "start": [
                       {
-                        "n": 9.668746134821982,
+                        "n": 0.0,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -103,7 +114,7 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
                         }
                       },
                       {
-                        "n": 2.9198198869160468,
+                        "n": 0.0,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -113,19 +124,19 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
                         }
                       }
                     ],
-                    "center": [
+                    "end": [
                       {
-                        "n": -0.0000000000987461335740125,
+                        "n": 7.6,
                         "ty": {
-                          "type": "Known",
+                          "type": "Default",
                           "value": {
-                            "type": "Length",
-                            "value": "mm"
+                            "len": "mm",
+                            "angle": "degrees"
                           }
                         }
                       },
                       {
-                        "n": -0.00000000002981988687053093,
+                        "n": 0.0,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -138,33 +149,33 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
                     "ctor": {
                       "start": {
                         "x": {
-                          "type": "Var",
-                          "value": 9.57,
-                          "units": "Mm"
-                        },
-                        "y": {
-                          "type": "Var",
-                          "value": 2.89,
-                          "units": "Mm"
-                        }
-                      },
-                      "center": {
-                        "x": {
-                          "type": "Var",
+                          "type": "Number",
                           "value": 0.0,
                           "units": "Mm"
                         },
                         "y": {
-                          "type": "Var",
+                          "type": "Number",
+                          "value": 0.0,
+                          "units": "Mm"
+                        }
+                      },
+                      "end": {
+                        "x": {
+                          "type": "Number",
+                          "value": 7.6,
+                          "units": "None"
+                        },
+                        "y": {
+                          "type": "Number",
                           "value": 0.0,
                           "units": "Mm"
                         }
                       }
                     },
                     "start_object_id": 51,
-                    "center_object_id": 52,
-                    "start_freedom": "Free",
-                    "center_freedom": "Fixed",
+                    "end_object_id": 52,
+                    "start_freedom": "Fixed",
+                    "end_freedom": "Fixed",
                     "construction": false
                   }
                 },
@@ -188,21 +199,661 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
                   },
                   "yAxis": {
                     "x": 0.0,
-                    "y": 1.0,
-                    "z": 0.0,
+                    "y": 0.0,
+                    "z": 1.0,
                     "units": null
                   },
                   "zAxis": {
                     "x": 0.0,
-                    "y": 0.0,
-                    "z": 1.0,
+                    "y": -1.0,
+                    "z": 0.0,
                     "units": null
                   }
                 },
                 "sketchId": "[uuid]",
                 "tag": {
                   "type": "TagIdentifier",
-                  "value": "circle1"
+                  "value": "line1"
+                }
+              }
+            }
+          }
+        }
+      },
+      "line2": {
+        "type": "Segment",
+        "value": {
+          "repr": {
+            "Solved": {
+              "segment": {
+                "id": "[uuid]",
+                "objectId": 56,
+                "kind": {
+                  "line": {
+                    "start": [
+                      {
+                        "n": 7.6,
+                        "ty": {
+                          "type": "Default",
+                          "value": {
+                            "len": "mm",
+                            "angle": "degrees"
+                          }
+                        }
+                      },
+                      {
+                        "n": 0.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
+                        }
+                      }
+                    ],
+                    "end": [
+                      {
+                        "n": 10.1,
+                        "ty": {
+                          "type": "Default",
+                          "value": {
+                            "len": "mm",
+                            "angle": "degrees"
+                          }
+                        }
+                      },
+                      {
+                        "n": 2.5,
+                        "ty": {
+                          "type": "Default",
+                          "value": {
+                            "len": "mm",
+                            "angle": "degrees"
+                          }
+                        }
+                      }
+                    ],
+                    "ctor": {
+                      "start": {
+                        "x": {
+                          "type": "Number",
+                          "value": 7.6,
+                          "units": "None"
+                        },
+                        "y": {
+                          "type": "Number",
+                          "value": 0.0,
+                          "units": "Mm"
+                        }
+                      },
+                      "end": {
+                        "x": {
+                          "type": "Number",
+                          "value": 10.1,
+                          "units": "None"
+                        },
+                        "y": {
+                          "type": "Number",
+                          "value": 2.5,
+                          "units": "None"
+                        }
+                      }
+                    },
+                    "start_object_id": 54,
+                    "end_object_id": 55,
+                    "start_freedom": "Fixed",
+                    "end_freedom": "Fixed",
+                    "construction": false
+                  }
+                },
+                "surface": {
+                  "artifactId": "[uuid]",
+                  "id": "[uuid]",
+                  "kind": "Custom",
+                  "objectId": 49,
+                  "origin": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": "mm"
+                  },
+                  "type": "plane",
+                  "xAxis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": null
+                  },
+                  "yAxis": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 1.0,
+                    "units": null
+                  },
+                  "zAxis": {
+                    "x": 0.0,
+                    "y": -1.0,
+                    "z": 0.0,
+                    "units": null
+                  }
+                },
+                "sketchId": "[uuid]",
+                "tag": {
+                  "type": "TagIdentifier",
+                  "value": "line2"
+                }
+              }
+            }
+          }
+        }
+      },
+      "line3": {
+        "type": "Segment",
+        "value": {
+          "repr": {
+            "Solved": {
+              "segment": {
+                "id": "[uuid]",
+                "objectId": 59,
+                "kind": {
+                  "line": {
+                    "start": [
+                      {
+                        "n": 10.1,
+                        "ty": {
+                          "type": "Default",
+                          "value": {
+                            "len": "mm",
+                            "angle": "degrees"
+                          }
+                        }
+                      },
+                      {
+                        "n": 2.5,
+                        "ty": {
+                          "type": "Default",
+                          "value": {
+                            "len": "mm",
+                            "angle": "degrees"
+                          }
+                        }
+                      }
+                    ],
+                    "end": [
+                      {
+                        "n": 10.1,
+                        "ty": {
+                          "type": "Default",
+                          "value": {
+                            "len": "mm",
+                            "angle": "degrees"
+                          }
+                        }
+                      },
+                      {
+                        "n": 7.5,
+                        "ty": {
+                          "type": "Default",
+                          "value": {
+                            "len": "mm",
+                            "angle": "degrees"
+                          }
+                        }
+                      }
+                    ],
+                    "ctor": {
+                      "start": {
+                        "x": {
+                          "type": "Number",
+                          "value": 10.1,
+                          "units": "None"
+                        },
+                        "y": {
+                          "type": "Number",
+                          "value": 2.5,
+                          "units": "None"
+                        }
+                      },
+                      "end": {
+                        "x": {
+                          "type": "Number",
+                          "value": 10.1,
+                          "units": "None"
+                        },
+                        "y": {
+                          "type": "Number",
+                          "value": 7.5,
+                          "units": "None"
+                        }
+                      }
+                    },
+                    "start_object_id": 57,
+                    "end_object_id": 58,
+                    "start_freedom": "Fixed",
+                    "end_freedom": "Fixed",
+                    "construction": false
+                  }
+                },
+                "surface": {
+                  "artifactId": "[uuid]",
+                  "id": "[uuid]",
+                  "kind": "Custom",
+                  "objectId": 49,
+                  "origin": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": "mm"
+                  },
+                  "type": "plane",
+                  "xAxis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": null
+                  },
+                  "yAxis": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 1.0,
+                    "units": null
+                  },
+                  "zAxis": {
+                    "x": 0.0,
+                    "y": -1.0,
+                    "z": 0.0,
+                    "units": null
+                  }
+                },
+                "sketchId": "[uuid]",
+                "tag": {
+                  "type": "TagIdentifier",
+                  "value": "line3"
+                }
+              }
+            }
+          }
+        }
+      },
+      "line4": {
+        "type": "Segment",
+        "value": {
+          "repr": {
+            "Solved": {
+              "segment": {
+                "id": "[uuid]",
+                "objectId": 62,
+                "kind": {
+                  "line": {
+                    "start": [
+                      {
+                        "n": 10.1,
+                        "ty": {
+                          "type": "Default",
+                          "value": {
+                            "len": "mm",
+                            "angle": "degrees"
+                          }
+                        }
+                      },
+                      {
+                        "n": 7.5,
+                        "ty": {
+                          "type": "Default",
+                          "value": {
+                            "len": "mm",
+                            "angle": "degrees"
+                          }
+                        }
+                      }
+                    ],
+                    "end": [
+                      {
+                        "n": 7.6,
+                        "ty": {
+                          "type": "Default",
+                          "value": {
+                            "len": "mm",
+                            "angle": "degrees"
+                          }
+                        }
+                      },
+                      {
+                        "n": 10.0,
+                        "ty": {
+                          "type": "Default",
+                          "value": {
+                            "len": "mm",
+                            "angle": "degrees"
+                          }
+                        }
+                      }
+                    ],
+                    "ctor": {
+                      "start": {
+                        "x": {
+                          "type": "Number",
+                          "value": 10.1,
+                          "units": "None"
+                        },
+                        "y": {
+                          "type": "Number",
+                          "value": 7.5,
+                          "units": "None"
+                        }
+                      },
+                      "end": {
+                        "x": {
+                          "type": "Number",
+                          "value": 7.6,
+                          "units": "None"
+                        },
+                        "y": {
+                          "type": "Number",
+                          "value": 10.0,
+                          "units": "None"
+                        }
+                      }
+                    },
+                    "start_object_id": 60,
+                    "end_object_id": 61,
+                    "start_freedom": "Fixed",
+                    "end_freedom": "Fixed",
+                    "construction": false
+                  }
+                },
+                "surface": {
+                  "artifactId": "[uuid]",
+                  "id": "[uuid]",
+                  "kind": "Custom",
+                  "objectId": 49,
+                  "origin": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": "mm"
+                  },
+                  "type": "plane",
+                  "xAxis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": null
+                  },
+                  "yAxis": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 1.0,
+                    "units": null
+                  },
+                  "zAxis": {
+                    "x": 0.0,
+                    "y": -1.0,
+                    "z": 0.0,
+                    "units": null
+                  }
+                },
+                "sketchId": "[uuid]",
+                "tag": {
+                  "type": "TagIdentifier",
+                  "value": "line4"
+                }
+              }
+            }
+          }
+        }
+      },
+      "line5": {
+        "type": "Segment",
+        "value": {
+          "repr": {
+            "Solved": {
+              "segment": {
+                "id": "[uuid]",
+                "objectId": 65,
+                "kind": {
+                  "line": {
+                    "start": [
+                      {
+                        "n": 7.6,
+                        "ty": {
+                          "type": "Default",
+                          "value": {
+                            "len": "mm",
+                            "angle": "degrees"
+                          }
+                        }
+                      },
+                      {
+                        "n": 10.0,
+                        "ty": {
+                          "type": "Default",
+                          "value": {
+                            "len": "mm",
+                            "angle": "degrees"
+                          }
+                        }
+                      }
+                    ],
+                    "end": [
+                      {
+                        "n": 0.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
+                        }
+                      },
+                      {
+                        "n": 10.0,
+                        "ty": {
+                          "type": "Default",
+                          "value": {
+                            "len": "mm",
+                            "angle": "degrees"
+                          }
+                        }
+                      }
+                    ],
+                    "ctor": {
+                      "start": {
+                        "x": {
+                          "type": "Number",
+                          "value": 7.6,
+                          "units": "None"
+                        },
+                        "y": {
+                          "type": "Number",
+                          "value": 10.0,
+                          "units": "None"
+                        }
+                      },
+                      "end": {
+                        "x": {
+                          "type": "Number",
+                          "value": 0.0,
+                          "units": "Mm"
+                        },
+                        "y": {
+                          "type": "Number",
+                          "value": 10.0,
+                          "units": "None"
+                        }
+                      }
+                    },
+                    "start_object_id": 63,
+                    "end_object_id": 64,
+                    "start_freedom": "Fixed",
+                    "end_freedom": "Fixed",
+                    "construction": false
+                  }
+                },
+                "surface": {
+                  "artifactId": "[uuid]",
+                  "id": "[uuid]",
+                  "kind": "Custom",
+                  "objectId": 49,
+                  "origin": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": "mm"
+                  },
+                  "type": "plane",
+                  "xAxis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": null
+                  },
+                  "yAxis": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 1.0,
+                    "units": null
+                  },
+                  "zAxis": {
+                    "x": 0.0,
+                    "y": -1.0,
+                    "z": 0.0,
+                    "units": null
+                  }
+                },
+                "sketchId": "[uuid]",
+                "tag": {
+                  "type": "TagIdentifier",
+                  "value": "line5"
+                }
+              }
+            }
+          }
+        }
+      },
+      "line6": {
+        "type": "Segment",
+        "value": {
+          "repr": {
+            "Solved": {
+              "segment": {
+                "id": "[uuid]",
+                "objectId": 68,
+                "kind": {
+                  "line": {
+                    "start": [
+                      {
+                        "n": 0.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
+                        }
+                      },
+                      {
+                        "n": 10.0,
+                        "ty": {
+                          "type": "Default",
+                          "value": {
+                            "len": "mm",
+                            "angle": "degrees"
+                          }
+                        }
+                      }
+                    ],
+                    "end": [
+                      {
+                        "n": 0.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
+                        }
+                      },
+                      {
+                        "n": 0.0,
+                        "ty": {
+                          "type": "Known",
+                          "value": {
+                            "type": "Length",
+                            "value": "mm"
+                          }
+                        }
+                      }
+                    ],
+                    "ctor": {
+                      "start": {
+                        "x": {
+                          "type": "Number",
+                          "value": 0.0,
+                          "units": "Mm"
+                        },
+                        "y": {
+                          "type": "Number",
+                          "value": 10.0,
+                          "units": "None"
+                        }
+                      },
+                      "end": {
+                        "x": {
+                          "type": "Number",
+                          "value": 0.0,
+                          "units": "Mm"
+                        },
+                        "y": {
+                          "type": "Number",
+                          "value": 0.0,
+                          "units": "Mm"
+                        }
+                      }
+                    },
+                    "start_object_id": 66,
+                    "end_object_id": 67,
+                    "start_freedom": "Fixed",
+                    "end_freedom": "Fixed",
+                    "construction": false
+                  }
+                },
+                "surface": {
+                  "artifactId": "[uuid]",
+                  "id": "[uuid]",
+                  "kind": "Custom",
+                  "objectId": 49,
+                  "origin": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": "mm"
+                  },
+                  "type": "plane",
+                  "xAxis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0,
+                    "units": null
+                  },
+                  "yAxis": {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 1.0,
+                    "units": null
+                  },
+                  "zAxis": {
+                    "x": 0.0,
+                    "y": -1.0,
+                    "z": 0.0,
+                    "units": null
+                  }
+                },
+                "sketchId": "[uuid]",
+                "tag": {
+                  "type": "TagIdentifier",
+                  "value": "line6"
                 }
               }
             }
@@ -223,29 +874,143 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
                     "id": "[uuid]",
                     "sourceRange": []
                   },
-                  "ccw": true,
-                  "center": [
-                    -0.0000000000987461335740125,
-                    -0.00000000002981988687053093
-                  ],
                   "from": [
-                    9.668746134821982,
-                    2.9198198869160468
+                    0.0,
+                    0.0
                   ],
-                  "radius": 10.099999999690548,
                   "tag": {
-                    "commentStart": 2576,
-                    "end": 2583,
+                    "commentStart": 2624,
+                    "end": 2629,
                     "moduleId": 0,
-                    "start": 2576,
+                    "start": 2624,
                     "type": "TagDeclarator",
-                    "value": "circle1"
+                    "value": "line1"
                   },
                   "to": [
-                    9.668746134821982,
-                    2.9198198869160468
+                    7.6,
+                    0.0
                   ],
-                  "type": "Circle",
+                  "type": "ToPoint",
+                  "units": "mm"
+                },
+                {
+                  "__geoMeta": {
+                    "id": "[uuid]",
+                    "sourceRange": []
+                  },
+                  "from": [
+                    7.6,
+                    0.0
+                  ],
+                  "tag": {
+                    "commentStart": 2683,
+                    "end": 2688,
+                    "moduleId": 0,
+                    "start": 2683,
+                    "type": "TagDeclarator",
+                    "value": "line2"
+                  },
+                  "to": [
+                    10.1,
+                    2.5
+                  ],
+                  "type": "ToPoint",
+                  "units": "mm"
+                },
+                {
+                  "__geoMeta": {
+                    "id": "[uuid]",
+                    "sourceRange": []
+                  },
+                  "from": [
+                    10.1,
+                    2.5
+                  ],
+                  "tag": {
+                    "commentStart": 2768,
+                    "end": 2773,
+                    "moduleId": 0,
+                    "start": 2768,
+                    "type": "TagDeclarator",
+                    "value": "line3"
+                  },
+                  "to": [
+                    10.1,
+                    7.5
+                  ],
+                  "type": "ToPoint",
+                  "units": "mm"
+                },
+                {
+                  "__geoMeta": {
+                    "id": "[uuid]",
+                    "sourceRange": []
+                  },
+                  "from": [
+                    10.1,
+                    7.5
+                  ],
+                  "tag": {
+                    "commentStart": 2871,
+                    "end": 2876,
+                    "moduleId": 0,
+                    "start": 2871,
+                    "type": "TagDeclarator",
+                    "value": "line4"
+                  },
+                  "to": [
+                    7.6,
+                    10.0
+                  ],
+                  "type": "ToPoint",
+                  "units": "mm"
+                },
+                {
+                  "__geoMeta": {
+                    "id": "[uuid]",
+                    "sourceRange": []
+                  },
+                  "from": [
+                    7.6,
+                    10.0
+                  ],
+                  "tag": {
+                    "commentStart": 2963,
+                    "end": 2968,
+                    "moduleId": 0,
+                    "start": 2963,
+                    "type": "TagDeclarator",
+                    "value": "line5"
+                  },
+                  "to": [
+                    0.0,
+                    10.0
+                  ],
+                  "type": "ToPoint",
+                  "units": "mm"
+                },
+                {
+                  "__geoMeta": {
+                    "id": "[uuid]",
+                    "sourceRange": []
+                  },
+                  "from": [
+                    0.0,
+                    10.0
+                  ],
+                  "tag": {
+                    "commentStart": 3040,
+                    "end": 3045,
+                    "moduleId": 0,
+                    "start": 3040,
+                    "type": "TagDeclarator",
+                    "value": "line6"
+                  },
+                  "to": [
+                    0.0,
+                    0.0
+                  ],
+                  "type": "ToPoint",
                   "units": "mm"
                 }
               ],
@@ -269,25 +1034,25 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
                 },
                 "yAxis": {
                   "x": 0.0,
-                  "y": 1.0,
-                  "z": 0.0,
+                  "y": 0.0,
+                  "z": 1.0,
                   "units": null
                 },
                 "zAxis": {
                   "x": 0.0,
-                  "y": 0.0,
-                  "z": 1.0,
+                  "y": -1.0,
+                  "z": 0.0,
                   "units": null
                 }
               },
               "start": {
                 "from": [
-                  9.668746134821982,
-                  2.9198198869160468
+                  0.0,
+                  0.0
                 ],
                 "to": [
-                  9.668746134821982,
-                  2.9198198869160468
+                  0.0,
+                  0.0
                 ],
                 "units": "mm",
                 "tag": null,
@@ -297,15 +1062,35 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
                 }
               },
               "tags": {
-                "circle1": {
+                "line1": {
                   "type": "TagIdentifier",
-                  "value": "circle1"
+                  "value": "line1"
+                },
+                "line2": {
+                  "type": "TagIdentifier",
+                  "value": "line2"
+                },
+                "line3": {
+                  "type": "TagIdentifier",
+                  "value": "line3"
+                },
+                "line4": {
+                  "type": "TagIdentifier",
+                  "value": "line4"
+                },
+                "line5": {
+                  "type": "TagIdentifier",
+                  "value": "line5"
+                },
+                "line6": {
+                  "type": "TagIdentifier",
+                  "value": "line6"
                 }
               },
               "artifactId": "[uuid]",
               "originalId": "[uuid]",
               "units": "mm",
-              "isClosed": "no"
+              "isClosed": "implicitly"
             }
           }
         },
@@ -314,196 +1099,237 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
     },
     "constrainable": false
   },
-  "chamferEndFace": {
-    "type": "TagIdentifier",
-    "value": "chamferEndFace"
-  },
-  "chamferLength": {
-    "type": "Number",
-    "value": 2.5,
-    "ty": {
-      "type": "Default",
-      "value": {
-        "len": "mm",
-        "angle": "degrees"
-      }
-    }
-  },
-  "chamferSourceSolid": {
-    "type": "Solid",
+  "chamferRegion": {
+    "type": "Sketch",
     "value": {
-      "type": "Solid",
+      "type": "Sketch",
       "id": "[uuid]",
-      "originalId": "[uuid]",
-      "topologyId": "[uuid]",
-      "artifactId": "[uuid]",
-      "value": [
+      "paths": [
         {
-          "faceId": "[uuid]",
-          "id": "[uuid]",
-          "sourceRange": [],
-          "tag": {
-            "commentStart": 2576,
-            "end": 2583,
-            "moduleId": 0,
-            "start": 2576,
-            "type": "TagDeclarator",
-            "value": "circle1"
-          },
-          "type": "extrudeArc"
-        },
-        {
-          "faceId": "[uuid]",
-          "id": "[uuid]",
-          "sourceRange": [],
-          "tag": {
-            "commentStart": 3024,
-            "end": 3041,
-            "moduleId": 0,
-            "start": 3024,
-            "type": "TagDeclarator",
-            "value": "chamferStartFace"
-          },
-          "type": "extrudePlane"
-        },
-        {
-          "faceId": "[uuid]",
-          "id": "[uuid]",
-          "sourceRange": [],
-          "tag": {
-            "commentStart": 3054,
-            "end": 3069,
-            "moduleId": 0,
-            "start": 3054,
-            "type": "TagDeclarator",
-            "value": "chamferEndFace"
-          },
-          "type": "extrudePlane"
-        }
-      ],
-      "faces": {
-        "chamferEndFace": {
-          "type": "TagIdentifier",
-          "value": "chamferEndFace"
-        },
-        "chamferStartFace": {
-          "type": "TagIdentifier",
-          "value": "chamferStartFace"
-        }
-      },
-      "sketch": {
-        "creatorType": "sketch",
-        "type": "Sketch",
-        "id": "[uuid]",
-        "paths": [
-          {
-            "__geoMeta": {
-              "id": "[uuid]",
-              "sourceRange": []
-            },
-            "ccw": true,
-            "center": [
-              -0.0000000000987461335740125,
-              -0.00000000002981988687053093
-            ],
-            "from": [
-              9.668746134821982,
-              2.9198198869160468
-            ],
-            "radius": 10.099999999690548,
-            "tag": {
-              "commentStart": 2576,
-              "end": 2583,
-              "moduleId": 0,
-              "start": 2576,
-              "type": "TagDeclarator",
-              "value": "circle1"
-            },
-            "to": [
-              9.668746134821982,
-              2.9198198869160468
-            ],
-            "type": "Circle",
-            "units": "mm"
-          }
-        ],
-        "on": {
-          "type": "plane",
-          "artifactId": "[uuid]",
-          "id": "[uuid]",
-          "objectId": 49,
-          "kind": "Custom",
-          "origin": {
-            "x": 0.0,
-            "y": 0.0,
-            "z": 0.0,
-            "units": "mm"
-          },
-          "xAxis": {
-            "x": 1.0,
-            "y": 0.0,
-            "z": 0.0,
-            "units": null
-          },
-          "yAxis": {
-            "x": 0.0,
-            "y": 1.0,
-            "z": 0.0,
-            "units": null
-          },
-          "zAxis": {
-            "x": 0.0,
-            "y": 0.0,
-            "z": 1.0,
-            "units": null
-          }
-        },
-        "start": {
-          "from": [
-            9.668746134821982,
-            2.9198198869160468
-          ],
-          "to": [
-            9.668746134821982,
-            2.9198198869160468
-          ],
-          "units": "mm",
-          "tag": null,
           "__geoMeta": {
             "id": "[uuid]",
             "sourceRange": []
-          }
-        },
-        "tags": {
-          "chamferEndFace": {
-            "type": "TagIdentifier",
-            "value": "chamferEndFace"
           },
-          "chamferStartFace": {
-            "type": "TagIdentifier",
-            "value": "chamferStartFace"
+          "from": [
+            0.0,
+            0.0
+          ],
+          "tag": {
+            "commentStart": 2624,
+            "end": 2629,
+            "moduleId": 0,
+            "start": 2624,
+            "type": "TagDeclarator",
+            "value": "line1"
           },
-          "circle1": {
-            "type": "TagIdentifier",
-            "value": "circle1"
-          }
+          "to": [
+            7.6,
+            0.0
+          ],
+          "type": "ToPoint",
+          "units": "mm"
         },
+        {
+          "__geoMeta": {
+            "id": "[uuid]",
+            "sourceRange": []
+          },
+          "from": [
+            7.6,
+            0.0
+          ],
+          "tag": {
+            "commentStart": 2683,
+            "end": 2688,
+            "moduleId": 0,
+            "start": 2683,
+            "type": "TagDeclarator",
+            "value": "line2"
+          },
+          "to": [
+            10.1,
+            2.5
+          ],
+          "type": "ToPoint",
+          "units": "mm"
+        },
+        {
+          "__geoMeta": {
+            "id": "[uuid]",
+            "sourceRange": []
+          },
+          "from": [
+            10.1,
+            2.5
+          ],
+          "tag": {
+            "commentStart": 2768,
+            "end": 2773,
+            "moduleId": 0,
+            "start": 2768,
+            "type": "TagDeclarator",
+            "value": "line3"
+          },
+          "to": [
+            10.1,
+            7.5
+          ],
+          "type": "ToPoint",
+          "units": "mm"
+        },
+        {
+          "__geoMeta": {
+            "id": "[uuid]",
+            "sourceRange": []
+          },
+          "from": [
+            10.1,
+            7.5
+          ],
+          "tag": {
+            "commentStart": 2871,
+            "end": 2876,
+            "moduleId": 0,
+            "start": 2871,
+            "type": "TagDeclarator",
+            "value": "line4"
+          },
+          "to": [
+            7.6,
+            10.0
+          ],
+          "type": "ToPoint",
+          "units": "mm"
+        },
+        {
+          "__geoMeta": {
+            "id": "[uuid]",
+            "sourceRange": []
+          },
+          "from": [
+            7.6,
+            10.0
+          ],
+          "tag": {
+            "commentStart": 2963,
+            "end": 2968,
+            "moduleId": 0,
+            "start": 2963,
+            "type": "TagDeclarator",
+            "value": "line5"
+          },
+          "to": [
+            0.0,
+            10.0
+          ],
+          "type": "ToPoint",
+          "units": "mm"
+        },
+        {
+          "__geoMeta": {
+            "id": "[uuid]",
+            "sourceRange": []
+          },
+          "from": [
+            0.0,
+            10.0
+          ],
+          "tag": {
+            "commentStart": 3040,
+            "end": 3045,
+            "moduleId": 0,
+            "start": 3040,
+            "type": "TagDeclarator",
+            "value": "line6"
+          },
+          "to": [
+            0.0,
+            0.0
+          ],
+          "type": "ToPoint",
+          "units": "mm"
+        }
+      ],
+      "on": {
+        "type": "plane",
         "artifactId": "[uuid]",
-        "originalId": "[uuid]",
-        "units": "mm",
-        "isClosed": "explicitly"
+        "id": "[uuid]",
+        "objectId": 49,
+        "kind": "Custom",
+        "origin": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "units": "mm"
+        },
+        "xAxis": {
+          "x": 1.0,
+          "y": 0.0,
+          "z": 0.0,
+          "units": null
+        },
+        "yAxis": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0,
+          "units": null
+        },
+        "zAxis": {
+          "x": 0.0,
+          "y": -1.0,
+          "z": 0.0,
+          "units": null
+        }
       },
-      "startCapId": "[uuid]",
-      "endCapId": "[uuid]",
+      "start": {
+        "from": [
+          0.0,
+          0.0
+        ],
+        "to": [
+          0.0,
+          0.0
+        ],
+        "units": "mm",
+        "tag": null,
+        "__geoMeta": {
+          "id": "[uuid]",
+          "sourceRange": []
+        }
+      },
+      "tags": {
+        "line1": {
+          "type": "TagIdentifier",
+          "value": "line1"
+        },
+        "line2": {
+          "type": "TagIdentifier",
+          "value": "line2"
+        },
+        "line3": {
+          "type": "TagIdentifier",
+          "value": "line3"
+        },
+        "line4": {
+          "type": "TagIdentifier",
+          "value": "line4"
+        },
+        "line5": {
+          "type": "TagIdentifier",
+          "value": "line5"
+        },
+        "line6": {
+          "type": "TagIdentifier",
+          "value": "line6"
+        }
+      },
+      "artifactId": "[uuid]",
+      "originalId": "[uuid]",
       "units": "mm",
-      "sectional": false
+      "isClosed": "explicitly"
     }
   },
-  "chamferStartFace": {
-    "type": "TagIdentifier",
-    "value": "chamferStartFace"
-  },
-  "chamferedCircularSolid": {
+  "chamferTool": {
     "type": "Solid",
     "value": {
       "type": "Solid",
@@ -517,26 +1343,12 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 2576,
-            "end": 2583,
+            "commentStart": 2624,
+            "end": 2629,
             "moduleId": 0,
-            "start": 2576,
+            "start": 2624,
             "type": "TagDeclarator",
-            "value": "circle1"
-          },
-          "type": "extrudeArc"
-        },
-        {
-          "faceId": "[uuid]",
-          "id": "[uuid]",
-          "sourceRange": [],
-          "tag": {
-            "commentStart": 3024,
-            "end": 3041,
-            "moduleId": 0,
-            "start": 3024,
-            "type": "TagDeclarator",
-            "value": "chamferStartFace"
+            "value": "line1"
           },
           "type": "extrudePlane"
         },
@@ -545,26 +1357,58 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 3054,
-            "end": 3069,
+            "commentStart": 2683,
+            "end": 2688,
             "moduleId": 0,
-            "start": 3054,
+            "start": 2683,
             "type": "TagDeclarator",
-            "value": "chamferEndFace"
+            "value": "line2"
+          },
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": {
+            "commentStart": 2768,
+            "end": 2773,
+            "moduleId": 0,
+            "start": 2768,
+            "type": "TagDeclarator",
+            "value": "line3"
+          },
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": {
+            "commentStart": 2871,
+            "end": 2876,
+            "moduleId": 0,
+            "start": 2871,
+            "type": "TagDeclarator",
+            "value": "line4"
+          },
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": {
+            "commentStart": 2963,
+            "end": 2968,
+            "moduleId": 0,
+            "start": 2963,
+            "type": "TagDeclarator",
+            "value": "line5"
           },
           "type": "extrudePlane"
         }
       ],
-      "faces": {
-        "chamferEndFace": {
-          "type": "TagIdentifier",
-          "value": "chamferEndFace"
-        },
-        "chamferStartFace": {
-          "type": "TagIdentifier",
-          "value": "chamferStartFace"
-        }
-      },
       "sketch": {
         "creatorType": "sketch",
         "type": "Sketch",
@@ -575,29 +1419,143 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
-            "center": [
-              -0.0000000000987461335740125,
-              -0.00000000002981988687053093
-            ],
             "from": [
-              9.668746134821982,
-              2.9198198869160468
+              0.0,
+              0.0
             ],
-            "radius": 10.099999999690548,
             "tag": {
-              "commentStart": 2576,
-              "end": 2583,
+              "commentStart": 2624,
+              "end": 2629,
               "moduleId": 0,
-              "start": 2576,
+              "start": 2624,
               "type": "TagDeclarator",
-              "value": "circle1"
+              "value": "line1"
             },
             "to": [
-              9.668746134821982,
-              2.9198198869160468
+              7.6,
+              0.0
             ],
-            "type": "Circle",
+            "type": "ToPoint",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "from": [
+              7.6,
+              0.0
+            ],
+            "tag": {
+              "commentStart": 2683,
+              "end": 2688,
+              "moduleId": 0,
+              "start": 2683,
+              "type": "TagDeclarator",
+              "value": "line2"
+            },
+            "to": [
+              10.1,
+              2.5
+            ],
+            "type": "ToPoint",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "from": [
+              10.1,
+              2.5
+            ],
+            "tag": {
+              "commentStart": 2768,
+              "end": 2773,
+              "moduleId": 0,
+              "start": 2768,
+              "type": "TagDeclarator",
+              "value": "line3"
+            },
+            "to": [
+              10.1,
+              7.5
+            ],
+            "type": "ToPoint",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "from": [
+              10.1,
+              7.5
+            ],
+            "tag": {
+              "commentStart": 2871,
+              "end": 2876,
+              "moduleId": 0,
+              "start": 2871,
+              "type": "TagDeclarator",
+              "value": "line4"
+            },
+            "to": [
+              7.6,
+              10.0
+            ],
+            "type": "ToPoint",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "from": [
+              7.6,
+              10.0
+            ],
+            "tag": {
+              "commentStart": 2963,
+              "end": 2968,
+              "moduleId": 0,
+              "start": 2963,
+              "type": "TagDeclarator",
+              "value": "line5"
+            },
+            "to": [
+              0.0,
+              10.0
+            ],
+            "type": "ToPoint",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "from": [
+              0.0,
+              10.0
+            ],
+            "tag": {
+              "commentStart": 3040,
+              "end": 3045,
+              "moduleId": 0,
+              "start": 3040,
+              "type": "TagDeclarator",
+              "value": "line6"
+            },
+            "to": [
+              0.0,
+              0.0
+            ],
+            "type": "ToPoint",
             "units": "mm"
           }
         ],
@@ -621,25 +1579,25 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
           },
           "yAxis": {
             "x": 0.0,
-            "y": 1.0,
-            "z": 0.0,
+            "y": 0.0,
+            "z": 1.0,
             "units": null
           },
           "zAxis": {
             "x": 0.0,
-            "y": 0.0,
-            "z": 1.0,
+            "y": -1.0,
+            "z": 0.0,
             "units": null
           }
         },
         "start": {
           "from": [
-            9.668746134821982,
-            2.9198198869160468
+            0.0,
+            0.0
           ],
           "to": [
-            9.668746134821982,
-            2.9198198869160468
+            0.0,
+            0.0
           ],
           "units": "mm",
           "tag": null,
@@ -649,17 +1607,29 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
           }
         },
         "tags": {
-          "chamferEndFace": {
+          "line1": {
             "type": "TagIdentifier",
-            "value": "chamferEndFace"
+            "value": "line1"
           },
-          "chamferStartFace": {
+          "line2": {
             "type": "TagIdentifier",
-            "value": "chamferStartFace"
+            "value": "line2"
           },
-          "circle1": {
+          "line3": {
             "type": "TagIdentifier",
-            "value": "circle1"
+            "value": "line3"
+          },
+          "line4": {
+            "type": "TagIdentifier",
+            "value": "line4"
+          },
+          "line5": {
+            "type": "TagIdentifier",
+            "value": "line5"
+          },
+          "line6": {
+            "type": "TagIdentifier",
+            "value": "line6"
           }
         },
         "artifactId": "[uuid]",
@@ -667,8 +1637,8 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
         "units": "mm",
         "isClosed": "explicitly"
       },
-      "startCapId": "[uuid]",
-      "endCapId": "[uuid]",
+      "startCapId": null,
+      "endCapId": null,
       "units": "mm",
       "sectional": false
     }
@@ -676,6 +1646,17 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
   "circle1": {
     "type": "TagIdentifier",
     "value": "circle1"
+  },
+  "endRadius": {
+    "type": "Number",
+    "value": 7.6,
+    "ty": {
+      "type": "Default",
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
+    }
   },
   "hexCircumscribedRadius": {
     "type": "Number",
@@ -1864,10 +2845,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
                     -0.0000000000007111216060534296
                   ],
                   "tag": {
-                    "commentStart": 740,
-                    "end": 745,
+                    "commentStart": 707,
+                    "end": 712,
                     "moduleId": 0,
-                    "start": 740,
+                    "start": 707,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
@@ -1888,10 +2869,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
                     8.660254038770063
                   ],
                   "tag": {
-                    "commentStart": 813,
-                    "end": 818,
+                    "commentStart": 780,
+                    "end": 785,
                     "moduleId": 0,
-                    "start": 813,
+                    "start": 780,
                     "type": "TagDeclarator",
                     "value": "line2"
                   },
@@ -1912,10 +2893,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
                     8.660254038769823
                   ],
                   "tag": {
-                    "commentStart": 889,
-                    "end": 894,
+                    "commentStart": 856,
+                    "end": 861,
                     "moduleId": 0,
-                    "start": 889,
+                    "start": 856,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
@@ -1936,10 +2917,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
                     -0.0000000000007111208180878218
                   ],
                   "tag": {
-                    "commentStart": 964,
-                    "end": 969,
+                    "commentStart": 931,
+                    "end": 936,
                     "moduleId": 0,
-                    "start": 964,
+                    "start": 931,
                     "type": "TagDeclarator",
                     "value": "line4"
                   },
@@ -1960,10 +2941,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
                     -8.660254038771289
                   ],
                   "tag": {
-                    "commentStart": 1040,
-                    "end": 1045,
+                    "commentStart": 1007,
+                    "end": 1012,
                     "moduleId": 0,
-                    "start": 1040,
+                    "start": 1007,
                     "type": "TagDeclarator",
                     "value": "line5"
                   },
@@ -1984,10 +2965,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
                     -8.660254038771104
                   ],
                   "tag": {
-                    "commentStart": 1118,
-                    "end": 1123,
+                    "commentStart": 1085,
+                    "end": 1090,
                     "moduleId": 0,
-                    "start": 1118,
+                    "start": 1085,
                     "type": "TagDeclarator",
                     "value": "line6"
                   },
@@ -2031,10 +3012,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
                   ],
                   "radius": 3.9999999999967746,
                   "tag": {
-                    "commentStart": 1193,
-                    "end": 1200,
+                    "commentStart": 1160,
+                    "end": 1167,
                     "moduleId": 0,
-                    "start": 1193,
+                    "start": 1160,
                     "type": "TagDeclarator",
                     "value": "circle1"
                   },
@@ -2195,10 +3176,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 740,
-            "end": 745,
+            "commentStart": 707,
+            "end": 712,
             "moduleId": 0,
-            "start": 740,
+            "start": 707,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -2209,10 +3190,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 813,
-            "end": 818,
+            "commentStart": 780,
+            "end": 785,
             "moduleId": 0,
-            "start": 813,
+            "start": 780,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -2223,10 +3204,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 889,
-            "end": 894,
+            "commentStart": 856,
+            "end": 861,
             "moduleId": 0,
-            "start": 889,
+            "start": 856,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -2237,10 +3218,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 964,
-            "end": 969,
+            "commentStart": 931,
+            "end": 936,
             "moduleId": 0,
-            "start": 964,
+            "start": 931,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -2251,10 +3232,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1040,
-            "end": 1045,
+            "commentStart": 1007,
+            "end": 1012,
             "moduleId": 0,
-            "start": 1040,
+            "start": 1007,
             "type": "TagDeclarator",
             "value": "line5"
           },
@@ -2265,10 +3246,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1118,
-            "end": 1123,
+            "commentStart": 1085,
+            "end": 1090,
             "moduleId": 0,
-            "start": 1118,
+            "start": 1085,
             "type": "TagDeclarator",
             "value": "line6"
           },
@@ -2279,10 +3260,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1193,
-            "end": 1200,
+            "commentStart": 1160,
+            "end": 1167,
             "moduleId": 0,
-            "start": 1193,
+            "start": 1160,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -2304,10 +3285,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
               -0.0000000000007111216060534296
             ],
             "tag": {
-              "commentStart": 740,
-              "end": 745,
+              "commentStart": 707,
+              "end": 712,
               "moduleId": 0,
-              "start": 740,
+              "start": 707,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -2328,10 +3309,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
               8.660254038770063
             ],
             "tag": {
-              "commentStart": 813,
-              "end": 818,
+              "commentStart": 780,
+              "end": 785,
               "moduleId": 0,
-              "start": 813,
+              "start": 780,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -2352,10 +3333,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
               8.660254038769823
             ],
             "tag": {
-              "commentStart": 889,
-              "end": 894,
+              "commentStart": 856,
+              "end": 861,
               "moduleId": 0,
-              "start": 889,
+              "start": 856,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -2376,10 +3357,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
               -0.0000000000007111208180878218
             ],
             "tag": {
-              "commentStart": 964,
-              "end": 969,
+              "commentStart": 931,
+              "end": 936,
               "moduleId": 0,
-              "start": 964,
+              "start": 931,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -2400,10 +3381,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
               -8.660254038771289
             ],
             "tag": {
-              "commentStart": 1040,
-              "end": 1045,
+              "commentStart": 1007,
+              "end": 1012,
               "moduleId": 0,
-              "start": 1040,
+              "start": 1007,
               "type": "TagDeclarator",
               "value": "line5"
             },
@@ -2424,10 +3405,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
               -8.660254038771104
             ],
             "tag": {
-              "commentStart": 1118,
-              "end": 1123,
+              "commentStart": 1085,
+              "end": 1090,
               "moduleId": 0,
-              "start": 1118,
+              "start": 1085,
               "type": "TagDeclarator",
               "value": "line6"
             },
@@ -2454,10 +3435,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
             ],
             "radius": 3.9999999999967746,
             "tag": {
-              "commentStart": 1193,
-              "end": 1200,
+              "commentStart": 1160,
+              "end": 1167,
               "moduleId": 0,
-              "start": 1193,
+              "start": 1160,
               "type": "TagDeclarator",
               "value": "circle1"
             },
@@ -2582,10 +3563,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 740,
-            "end": 745,
+            "commentStart": 707,
+            "end": 712,
             "moduleId": 0,
-            "start": 740,
+            "start": 707,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -2596,10 +3577,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 813,
-            "end": 818,
+            "commentStart": 780,
+            "end": 785,
             "moduleId": 0,
-            "start": 813,
+            "start": 780,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -2610,10 +3591,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 889,
-            "end": 894,
+            "commentStart": 856,
+            "end": 861,
             "moduleId": 0,
-            "start": 889,
+            "start": 856,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -2624,10 +3605,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 964,
-            "end": 969,
+            "commentStart": 931,
+            "end": 936,
             "moduleId": 0,
-            "start": 964,
+            "start": 931,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -2638,10 +3619,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1040,
-            "end": 1045,
+            "commentStart": 1007,
+            "end": 1012,
             "moduleId": 0,
-            "start": 1040,
+            "start": 1007,
             "type": "TagDeclarator",
             "value": "line5"
           },
@@ -2652,10 +3633,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1118,
-            "end": 1123,
+            "commentStart": 1085,
+            "end": 1090,
             "moduleId": 0,
-            "start": 1118,
+            "start": 1085,
             "type": "TagDeclarator",
             "value": "line6"
           },
@@ -2666,26 +3647,16 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1193,
-            "end": 1200,
+            "commentStart": 1160,
+            "end": 1167,
             "moduleId": 0,
-            "start": 1193,
+            "start": 1160,
             "type": "TagDeclarator",
             "value": "circle1"
           },
           "type": "extrudeArc"
         }
       ],
-      "faces": {
-        "chamferEndFace": {
-          "type": "TagIdentifier",
-          "value": "chamferEndFace"
-        },
-        "chamferStartFace": {
-          "type": "TagIdentifier",
-          "value": "chamferStartFace"
-        }
-      },
       "sketch": {
         "creatorType": "sketch",
         "type": "Sketch",
@@ -2701,10 +3672,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
               -0.0000000000007111216060534296
             ],
             "tag": {
-              "commentStart": 740,
-              "end": 745,
+              "commentStart": 707,
+              "end": 712,
               "moduleId": 0,
-              "start": 740,
+              "start": 707,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -2725,10 +3696,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
               8.660254038770063
             ],
             "tag": {
-              "commentStart": 813,
-              "end": 818,
+              "commentStart": 780,
+              "end": 785,
               "moduleId": 0,
-              "start": 813,
+              "start": 780,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -2749,10 +3720,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
               8.660254038769823
             ],
             "tag": {
-              "commentStart": 889,
-              "end": 894,
+              "commentStart": 856,
+              "end": 861,
               "moduleId": 0,
-              "start": 889,
+              "start": 856,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -2773,10 +3744,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
               -0.0000000000007111208180878218
             ],
             "tag": {
-              "commentStart": 964,
-              "end": 969,
+              "commentStart": 931,
+              "end": 936,
               "moduleId": 0,
-              "start": 964,
+              "start": 931,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -2797,10 +3768,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
               -8.660254038771289
             ],
             "tag": {
-              "commentStart": 1040,
-              "end": 1045,
+              "commentStart": 1007,
+              "end": 1012,
               "moduleId": 0,
-              "start": 1040,
+              "start": 1007,
               "type": "TagDeclarator",
               "value": "line5"
             },
@@ -2821,10 +3792,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
               -8.660254038771104
             ],
             "tag": {
-              "commentStart": 1118,
-              "end": 1123,
+              "commentStart": 1085,
+              "end": 1090,
               "moduleId": 0,
-              "start": 1118,
+              "start": 1085,
               "type": "TagDeclarator",
               "value": "line6"
             },
@@ -2851,10 +3822,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
             ],
             "radius": 3.9999999999967746,
             "tag": {
-              "commentStart": 1193,
-              "end": 1200,
+              "commentStart": 1160,
+              "end": 1167,
               "moduleId": 0,
-              "start": 1193,
+              "start": 1160,
               "type": "TagDeclarator",
               "value": "circle1"
             },
@@ -2970,10 +3941,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
             -0.0000000000007111216060534296
           ],
           "tag": {
-            "commentStart": 740,
-            "end": 745,
+            "commentStart": 707,
+            "end": 712,
             "moduleId": 0,
-            "start": 740,
+            "start": 707,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -2994,10 +3965,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
             8.660254038770063
           ],
           "tag": {
-            "commentStart": 813,
-            "end": 818,
+            "commentStart": 780,
+            "end": 785,
             "moduleId": 0,
-            "start": 813,
+            "start": 780,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -3018,10 +3989,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
             8.660254038769823
           ],
           "tag": {
-            "commentStart": 889,
-            "end": 894,
+            "commentStart": 856,
+            "end": 861,
             "moduleId": 0,
-            "start": 889,
+            "start": 856,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -3042,10 +4013,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
             -0.0000000000007111208180878218
           ],
           "tag": {
-            "commentStart": 964,
-            "end": 969,
+            "commentStart": 931,
+            "end": 936,
             "moduleId": 0,
-            "start": 964,
+            "start": 931,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -3066,10 +4037,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
             -8.660254038771289
           ],
           "tag": {
-            "commentStart": 1040,
-            "end": 1045,
+            "commentStart": 1007,
+            "end": 1012,
             "moduleId": 0,
-            "start": 1040,
+            "start": 1007,
             "type": "TagDeclarator",
             "value": "line5"
           },
@@ -3090,10 +4061,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
             -8.660254038771104
           ],
           "tag": {
-            "commentStart": 1118,
-            "end": 1123,
+            "commentStart": 1085,
+            "end": 1090,
             "moduleId": 0,
-            "start": 1118,
+            "start": 1085,
             "type": "TagDeclarator",
             "value": "line6"
           },
@@ -3120,10 +4091,10 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
           ],
           "radius": 3.9999999999967746,
           "tag": {
-            "commentStart": 1193,
-            "end": 1200,
+            "commentStart": 1160,
+            "end": 1167,
             "moduleId": 0,
-            "start": 1193,
+            "start": 1160,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -3218,108 +4189,15 @@ description: Variables in memory after executing hex-nut-with-chamfer.kcl
       "isClosed": "explicitly"
     }
   },
-  "region002": {
-    "type": "Sketch",
-    "value": {
-      "type": "Sketch",
-      "id": "[uuid]",
-      "paths": [
-        {
-          "__geoMeta": {
-            "id": "[uuid]",
-            "sourceRange": []
-          },
-          "ccw": true,
-          "center": [
-            -0.0000000000987461335740125,
-            -0.00000000002981988687053093
-          ],
-          "from": [
-            9.668746134821982,
-            2.9198198869160468
-          ],
-          "radius": 10.099999999690548,
-          "tag": {
-            "commentStart": 2576,
-            "end": 2583,
-            "moduleId": 0,
-            "start": 2576,
-            "type": "TagDeclarator",
-            "value": "circle1"
-          },
-          "to": [
-            9.668746134821982,
-            2.9198198869160468
-          ],
-          "type": "Circle",
-          "units": "mm"
-        }
-      ],
-      "on": {
-        "type": "plane",
-        "artifactId": "[uuid]",
-        "id": "[uuid]",
-        "objectId": 49,
-        "kind": "Custom",
-        "origin": {
-          "x": 0.0,
-          "y": 0.0,
-          "z": 0.0,
-          "units": "mm"
-        },
-        "xAxis": {
-          "x": 1.0,
-          "y": 0.0,
-          "z": 0.0,
-          "units": null
-        },
-        "yAxis": {
-          "x": 0.0,
-          "y": 1.0,
-          "z": 0.0,
-          "units": null
-        },
-        "zAxis": {
-          "x": 0.0,
-          "y": 0.0,
-          "z": 1.0,
-          "units": null
-        }
-      },
-      "start": {
-        "from": [
-          9.668746134821982,
-          2.9198198869160468
-        ],
-        "to": [
-          9.668746134821982,
-          2.9198198869160468
-        ],
-        "units": "mm",
-        "tag": null,
-        "__geoMeta": {
-          "id": "[uuid]",
-          "sourceRange": []
-        }
-      },
-      "tags": {
-        "chamferEndFace": {
-          "type": "TagIdentifier",
-          "value": "chamferEndFace"
-        },
-        "chamferStartFace": {
-          "type": "TagIdentifier",
-          "value": "chamferStartFace"
-        },
-        "circle1": {
-          "type": "TagIdentifier",
-          "value": "circle1"
-        }
-      },
-      "artifactId": "[uuid]",
-      "originalId": "[uuid]",
-      "units": "mm",
-      "isClosed": "explicitly"
+  "topShoulder": {
+    "type": "Number",
+    "value": 7.5,
+    "ty": {
+      "type": "Default",
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
     }
   }
 }

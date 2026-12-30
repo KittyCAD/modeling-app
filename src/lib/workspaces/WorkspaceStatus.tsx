@@ -6,13 +6,15 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  Suspense,
   type ReactNode,
   type PointerEvent,
 } from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
 import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
-import type { Editor } from '@src/lib/editors/registry/contract'
+import type {
+  Editor,
+  EditorAreaGroup,
+} from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import {
   statusCandidates,
@@ -22,11 +24,8 @@ import { useGesture } from '@src/lib/dragging/useGesture'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import { statusChoices } from '@src/lib/workspaces/statusChoices'
 import type { Arrangement } from '@src/lib/workspaces/layout'
-import {
-  type Presentation,
-  type Companion,
-} from '@src/lib/workspaces/registry/companions'
-import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
+import { type Companion } from '@src/lib/workspaces/registry/companions'
+import { Badge, Launcher, control } from '@src/lib/workspaces/Launcher'
 import {
   placeStatus,
   populate,
@@ -43,82 +42,20 @@ export interface StatusContext {
   companions: readonly Companion[]
   areas: readonly AreaContribution[]
   opening?: OpenProjectSession
+  active?: EditorAreaGroup
   editor?: Editor
 }
-const control =
-  'm-0 flex h-7 shrink-0 items-center gap-1 rounded-md border-0 bg-transparent px-2 text-xs text-default hover:bg-3 focus-visible:outline focus-visible:outline-primary'
-function Badge({ value }: { value: Presentation }) {
-  return (
-    <>
-      <CustomIcon name={value.icon} aria-hidden className="h-4 w-4" />
-      <span className="max-w-40 truncate">{value.label}</span>
-      {!!value.badge && (
-        <span className="rounded-full bg-3 px-1.5 text-xs text-default">
-          {value.badge}
-        </span>
-      )}
-    </>
-  )
-}
-
-function Launcher({
-  side,
-  value,
-  children,
-}: {
-  value: Presentation
-  side: Side
-  children: ReactNode
-}) {
-  const [menu, setMenu] = useState<HTMLDivElement | null>(null)
-  return (
-    <Popover className="flex items-center">
-      <Popover.Button
-        className={defaultStatusBarItemClassNames}
-        title={value.label + ' tray · ' + (value.detail ?? 'Open')}
-      >
-        <Badge value={value} />
-        <CustomIcon name="caretUp" className="h-3 w-3" aria-hidden />
-      </Popover.Button>
-      <Popover.Panel
-        focus
-        aria-label={value.label}
-        role="dialog"
-        style={side === 'start' ? { left: 8 } : { right: 8 }}
-        className="fixed bottom-10 z-50 flex h-[min(26rem,75vh)] w-[min(24rem,95vw)] flex-col overflow-hidden rounded-xl border b-4 bg-default text-default shadow-xl"
-      >
-        {({ close }) => (
-          <>
-            <div className="flex items-center gap-1 border-b b-4 bg-2 px-2 py-1 text-sm">
-              <CustomIcon name={value.icon} aria-hidden className="h-4 w-4" />
-              {value.label}
-              <div ref={setMenu} className="ml-auto flex" />
-              <button
-                className={control}
-                type="button"
-                aria-label={'Close ' + value.label}
-                onClick={() => close()}
-              >
-                <CustomIcon name="close" className="h-4 w-4" />
-              </button>
-            </div>
-            <AreaMenuTarget.Provider value={menu}>
-              <Suspense fallback={null}>{children}</Suspense>
-            </AreaMenuTarget.Provider>
-          </>
-        )}
-      </Popover.Panel>
-    </Popover>
-  )
-}
-
 const sideLabel = { start: 'Left', end: 'Right' }
 export function WorkspaceStatus({
+  top = false,
+  actions,
   context,
   start,
   end,
   render,
 }: {
+  top?: boolean
+  actions?: Record<Side, ReactNode>
   context: StatusContext
   start: StatusBarItemType[]
   end: StatusBarItemType[]
@@ -172,8 +109,15 @@ export function WorkspaceStatus({
         return match.present()
       case 'project':
         return opening && match.present(opening)
-      case 'file':
-        return editor && match.present(editor)
+      case 'file': {
+        const lock =
+          opening && p.kind === 'area'
+            ? current.fileLocks.get(opening, p.placementId, p.areaType)
+            : undefined
+        if (lock && !lock.available.value) return
+        const bound = lock ? lock.view.editor : editor
+        return bound && !bound.signal.aborted ? match.present(bound) : undefined
+      }
     }
   }
   function commit(p: StatusPlacement, to?: Destination) {
@@ -266,7 +210,7 @@ export function WorkspaceStatus({
     const area = areas.find((a) => a.id === p.areaType)
     return (
       area?.scope === 'global' && (
-        <Launcher value={value} side={side}>
+        <Launcher top={top} value={value} side={side}>
           <area.Component />
         </Launcher>
       )
@@ -281,7 +225,12 @@ export function WorkspaceStatus({
         id={side === 'start' ? 'statusbar-globals' : 'statusbar-locals'}
         className={
           'm-0 flex min-w-0 items-stretch p-0 ' +
-          (editing ? styles.group : 'gap-1 ' + alignment)
+          (editing
+            ? styles.group
+            : (top && side === 'end' ? 'ml-auto justify-end ' : '') +
+              (top ? 'flex-wrap ' : '') +
+              'gap-1 ' +
+              alignment)
         }
       >
         {entries.map((p, i) => {
@@ -355,6 +304,7 @@ export function WorkspaceStatus({
                     <span className="truncate">{name}</span>
                   </Popover.Button>
                   <Popover.Panel
+                    data-status-tray=""
                     focus
                     className={
                       'fixed bottom-10 z-10 w-48 rounded-xl border b-4 bg-default p-1 text-default shadow-lg ' +
@@ -394,6 +344,11 @@ export function WorkspaceStatus({
             </li>
           )
         })}
+        {!editing && actions && (
+          <li className="flex items-center gap-1 empty:hidden">
+            {actions[side]}
+          </li>
+        )}
       </menu>
     )
   }
@@ -402,8 +357,12 @@ export function WorkspaceStatus({
     <div
       ref={root}
       className={
-        'relative w-full min-w-0 items-stretch gap-1 ' +
-        (editing ? styles.arrange : 'flex justify-between')
+        'relative flex-1 min-w-0 items-stretch gap-1 ' +
+        (editing
+          ? styles.arrange
+          : top
+            ? 'flex flex-wrap justify-between'
+            : 'flex justify-between')
       }
     >
       {group('start')}
@@ -418,7 +377,10 @@ export function WorkspaceStatus({
             <CustomIcon name="plus" className="h-4 w-4" aria-hidden />
             <span className="hidden sm:inline">Add status item</span>
           </Popover.Button>
-          <Popover.Panel className="studio-menu absolute bottom-full left-1/2 mb-2 flex max-h-[55vh] w-[min(21rem,94vw)] -translate-x-1/2 flex-col p-2">
+          <Popover.Panel
+            data-status-popover=""
+            className="studio-menu absolute bottom-full left-1/2 mb-2 flex max-h-[55vh] w-[min(21rem,94vw)] -translate-x-1/2 flex-col p-2"
+          >
             <input
               autoFocus
               aria-label="Search status items"
@@ -477,12 +439,16 @@ export function WorkspaceStatus({
       )}
       {group('end')}
       {removing && (
-        <div className="pointer-events-none workspaceDropdown absolute bottom-full left-1/2 mb-1 -translate-x-1/2 rounded-lg border b-4 bg-default px-3 py-2 text-xs text-default shadow-lg">
+        <div
+          data-status-popover=""
+          className="pointer-events-none workspaceDropdown absolute bottom-full left-1/2 mb-1 -translate-x-1/2 rounded-lg border b-4 bg-default px-3 py-2 text-xs text-default shadow-lg"
+        >
           Release to remove {choicesByKey.get(removing)?.label ?? 'item'}
         </div>
       )}
       {preview && (
         <div
+          data-status-popover=""
           className={
             'pointer-events-none workspaceDropdown absolute bottom-full mb-1 flex items-center gap-1 rounded-lg border border-primary bg-default p-2 text-xs text-default ' +
             (preview.to.side === 'start' ? 'left-2' : 'right-2')

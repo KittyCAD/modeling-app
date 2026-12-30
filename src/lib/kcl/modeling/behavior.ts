@@ -1,3 +1,5 @@
+import type { SketchCatalog } from '@src/lib/kcl/sketch/workflow'
+import type { AreaTools } from '@src/lib/editors/tools/tools'
 import type { SourceRange } from '@src/lang/wasm'
 import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
 import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
@@ -19,6 +21,9 @@ import { isErr, reportRejection } from '@src/lib/trap'
 /** Resources lent to one behavior implementation; the view retains their lifetime. */
 export interface ModelingBehaviorContext {
   preview?: ReadonlySignal<boolean>
+  sketchTools?: SketchCatalog
+  tools: AreaTools
+  previewTools?: ReadonlySignal<boolean>
   editor: Editor
   view: EditorAreaGroup
   sourceRunning: ReadonlySignal<boolean>
@@ -49,6 +54,7 @@ export interface ModelingBehaviorPresentation {
   modelExportActions?: ModelExportTarget
   offerCommandsInPalette?: () => () => void
   selectionActions?: ReadonlySignal<ModelingSelectionActions>
+  activateCommands?: () => void
   FeatureTree?: ComponentType<ModelingFeatureTreeProps>
   attachCommands: (viewport: HTMLElement) => () => void
 }

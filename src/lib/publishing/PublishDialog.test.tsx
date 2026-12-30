@@ -75,7 +75,7 @@ describe('PublishDialog', () => {
         token="test-token"
         isCheckingUser={false}
         willCloneProjectToCloud={false}
-        accountUrl="https://zoo.dev/account"
+        onOpenAccount={vi.fn()}
         projectStatus={null}
       />
     )
@@ -106,7 +106,7 @@ describe('PublishDialog', () => {
             draft = typeof update === 'function' ? update(draft) : update
           }}
           onSubmit={onSubmit}
-          accountUrl="https://zoo.dev/account"
+          onOpenAccount={vi.fn()}
           publicationDetails={makePublicationDetails('draft')}
         />
       </Popover>
@@ -155,7 +155,7 @@ describe('PublishDialog', () => {
       <Popover>
         <PublishDialog
           onSubmit={vi.fn()}
-          accountUrl="https://zoo.dev/account"
+          onOpenAccount={vi.fn()}
           projectStatus={{
             publicationStatus: 'changes_requested',
             feedback: 'Add another view.',
@@ -181,7 +181,7 @@ describe('PublishDialog', () => {
         <Popover>
           <PublishDialog
             onSubmit={vi.fn()}
-            accountUrl="https://zoo.dev/account"
+            onOpenAccount={vi.fn()}
             publicationDetails={makePublicationDetails(publicationStatus)}
           />
         </Popover>
@@ -204,7 +204,7 @@ describe('PublishDialog', () => {
       <Popover>
         <PublishDialog
           onSubmit={vi.fn()}
-          accountUrl="https://zoo.dev/account"
+          onOpenAccount={vi.fn()}
           publicationDetails={makePublicationDetails('pending_review')}
         />
       </Popover>
@@ -223,7 +223,7 @@ describe('PublishDialog', () => {
       <Popover>
         <PublishDialog
           onSubmit={vi.fn()}
-          accountUrl="https://zoo.dev/account"
+          onOpenAccount={vi.fn()}
           willCloneProjectToCloud={true}
         />
       </Popover>
@@ -254,7 +254,7 @@ describe('PublishDialog', () => {
       <Popover>
         <PublishDialog
           onSubmit={vi.fn()}
-          accountUrl="https://zoo.dev/account"
+          onOpenAccount={vi.fn()}
           markdownEditorKeymap={{ focusScope, registerActions }}
         />
       </Popover>
@@ -304,10 +304,7 @@ describe('PublishDialog', () => {
 
     render(
       <Popover>
-        <PublishDialog
-          onSubmit={vi.fn()}
-          accountUrl="https://zoo.dev/account"
-        />
+        <PublishDialog onSubmit={vi.fn()} onOpenAccount={vi.fn()} />
       </Popover>
     )
 
@@ -332,10 +329,7 @@ describe('PublishDialog', () => {
 
     render(
       <Popover>
-        <PublishDialog
-          onSubmit={vi.fn()}
-          accountUrl="https://zoo.dev/account"
-        />
+        <PublishDialog onSubmit={vi.fn()} onOpenAccount={vi.fn()} />
       </Popover>
     )
 
@@ -362,10 +356,7 @@ describe('PublishDialog', () => {
 
     render(
       <Popover>
-        <PublishDialog
-          onSubmit={vi.fn()}
-          accountUrl="https://zoo.dev/account"
-        />
+        <PublishDialog onSubmit={vi.fn()} onOpenAccount={vi.fn()} />
       </Popover>
     )
 
@@ -381,7 +372,7 @@ describe('PublishDialog', () => {
       <Popover>
         <PublishDialog
           onSubmit={onSubmit}
-          accountUrl="https://zoo.dev/account"
+          onOpenAccount={vi.fn()}
           publicationDetails={{
             ...makePublicationDetails('draft'),
             categoryIds: [],
@@ -439,7 +430,7 @@ describe('PublishDialog', () => {
         <Popover>
           <PublishDialog
             onSubmit={onSubmit}
-            accountUrl="https://zoo.dev/account"
+            onOpenAccount={vi.fn()}
             publicationDetails={{ ...publicationDetails, categoryIds }}
           />
         </Popover>
@@ -495,7 +486,7 @@ describe('PublishDialog', () => {
         <Popover>
           <PublishDialog
             onSubmit={onSubmit}
-            accountUrl="https://zoo.dev/account"
+            onOpenAccount={vi.fn()}
             publicationDetails={{
               ...makePublicationDetails('published'),
               categoryIds: [retiredId],

@@ -1,4 +1,8 @@
 import {
+  AreaPortal,
+  createAreaPlacement,
+} from '@src/lib/workspaces/AreaPlacement'
+import {
   act,
   cleanup,
   fireEvent,
@@ -8,6 +12,7 @@ import {
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useChatProject } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import { NewChatButton } from '@src/lib/zookeeper/components/NewChatButton'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
 import {
@@ -32,12 +37,14 @@ import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { useSignals } from '@preact/signals-react/runtime'
 import { cloneElement } from 'react'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import type { WorkspaceTab } from '@src/lib/workspaces/tabs'
+import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import { createTabActions } from '@src/lib/workspaces/tabActions'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import {
   homeComposerPrompts,
   createComposerSessions,
 } from '@src/lib/zookeeper/registry/composer'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 
 vi.mock('@src/lib/zookeeper/components/ProjectZookeeperContext', () => ({
   useChatProject: vi.fn(),
@@ -56,14 +63,28 @@ const chats = [{ key: 'a', projectName: 'Gear', label: 'Adjust teeth' }]
 const rows = signal(chats)
 const unread = signal(new Set<string>())
 const viewPreference = signal(createChatViewPreference())
-const history = { hasMore: signal(true), loading: signal(false) }
+const history = {
+  observeProjects: vi.fn(() => vi.fn()),
+  discovering: signal(false),
+  hasMore: signal(true),
+  loading: signal(false),
+}
 const active = signal(arrangement(home))
-const tabs = signal<WorkspaceTab[]>([])
+const store = createWorkspaceTabs()
+const tabs = store.items
 const selection = computed(() => ({
   workspace: active.value.definition,
   arrangement: active.value,
 }))
 const navigate = vi.fn()
+const router = createNavigationService()
+router.connect(navigate)
+const actions = createTabActions(
+  store,
+  () => router,
+  () => undefined,
+  () => undefined
+)
 
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
@@ -77,16 +98,17 @@ vi.mock('@src/lib/boot', () => ({
       optional: (service: unknown) => {
         if (service === workspaceTabsService)
           return {
+            ...actions,
             selection,
             items: tabs,
-            activeId: signal(undefined),
+            activeId: store.activeId,
             requestArea: vi.fn(),
           }
         if (service === projectConnectionsService)
           return { forPath: () => undefined }
         if (service === homeComposerPrompts) return sessions
         if (service === composerDraftService) return { current: drafts }
-        if (service === routerService) return { navigate }
+        if (service === routerService) return router
         return { history }
       },
     },
@@ -102,6 +124,7 @@ beforeEach(() => {
   rows.value = chats
   history.hasMore.value = true
   history.loading.value = false
+  history.discovering.value = false
   sessions.reset()
   navigate.mockReset()
   active.value = arrangement(home)
@@ -224,14 +247,34 @@ it('keeps older history accessible when there are no local chats', () => {
   expect(screen.queryByText('No recent chats')).toBeNull()
 })
 
-it('waits for history before showing an empty inbox', () => {
-  rows.value = []
-  history.hasMore.value = false
-  history.loading.value = true
-  render(<RecentChats />)
-  expect(screen.getByRole('status')).toHaveTextContent('Loading')
-  expect(screen.queryByText('No recent chats')).toBeNull()
+it('stops discovery when the retained Chats Area collapses and resumes on reveal', () => {
+  const placement = createAreaPlacement()
+  const stop = vi.fn()
+  history.observeProjects.mockClear().mockReturnValueOnce(stop)
+  const chats = (visible: boolean) => (
+    <AreaPortal id="chats" placement={placement} visible={visible}>
+      <RecentChats />
+    </AreaPortal>
+  )
+  const view = render(chats(true))
+  expect(history.observeProjects).toHaveBeenCalledOnce()
+  view.rerender(chats(false))
+  expect(stop).toHaveBeenCalledOnce()
+  view.rerender(chats(true))
+  expect(history.observeProjects).toHaveBeenCalledTimes(2)
 })
+
+it.each(['loading', 'discovering'] as const)(
+  'waits for history while %s before showing an empty inbox',
+  (phase) => {
+    rows.value = []
+    history.hasMore.value = false
+    history[phase].value = true
+    render(<RecentChats />)
+    expect(screen.getByRole('status')).toHaveTextContent('Loading')
+    expect(screen.queryByText('No recent chats')).toBeNull()
+  }
+)
 
 it('does not start a draft in the signed-out Home composer', () => {
   isLoggedIn.value = false
@@ -331,8 +374,8 @@ it.each(['visible', 'collapsed', 'missing'])(
   }
 )
 
-it('resumes an attachment-only draft in an existing global Zookeeper Area', () => {
-  const root = area('starter', 'global', 'home.composer')
+it('resumes an attachment-only draft in an existing unbound Zookeeper Area', () => {
+  const root = area('starter', 'project', 'ttc')
   active.value = arrangement(root)
   const draft = drafts.value.get(firstPromptKey())
   const file = new File(['bracket'], 'bracket.kcl')
@@ -507,13 +550,14 @@ it('offers a separate Design draft and reuses its tab when one is open', async (
 })
 
 it.each([
-  { kind: 'local', header: false },
-  { kind: 'cloud', header: false },
-  { kind: 'local', header: true },
-  { kind: 'cloud', header: true },
+  { kind: 'local', preview: false, header: false },
+  { kind: 'cloud', preview: false, header: false },
+  { kind: 'local', preview: false, header: true },
+  { kind: 'cloud', preview: true, header: true },
+  { kind: 'cloud', preview: true, header: false },
 ])(
-  'keeps the $kind project and focuses its first draft (header $header)',
-  async ({ kind, header }) => {
+  'keeps the $kind project and focuses its first draft (Home preview $preview, header $header)',
+  async ({ kind, preview, header }) => {
     if (kind === 'local') {
       rows.value = []
       history.hasMore.value = false
@@ -529,32 +573,36 @@ it.each([
         area('chat', 'project', 'ttc'),
       ],
     }
-    active.value = arrangement(root, 'modeling')
+    active.value = arrangement(root, preview ? 'home.preview' : 'modeling')
     sessions.setActiveKey(conversationKey(path, 'previous'))
     const draft = drafts.value.get(firstPromptKey(path))
     draft.setText('Keep the pitch')
     const workspace = (followUp: boolean) => (
-      <div data-layout-surface="">
-        {!header && <RecentChats />}
-        <section data-area-id="chat" data-area-type="ttc">
-          {header && <ProjectHeader />}
-          <div
-            key={String(followUp)}
-            data-zookeeper-composer=""
-            data-follow-up={followUp || undefined}
-          >
+      <AreaPresentationContext.Provider
+        value={{ config: preview ? { conversation: 'home' } : undefined }}
+      >
+        <div data-layout-surface="">
+          {!header && <RecentChats />}
+          <section data-area-id="chat" data-area-type="ttc">
+            {header && <ProjectHeader />}
             <div
-              role="textbox"
-              contentEditable
-              suppressContentEditableWarning
-              tabIndex={0}
-              aria-label="Ask Zookeeper"
+              key={String(followUp)}
+              data-zookeeper-composer=""
+              data-follow-up={followUp || undefined}
             >
-              {followUp ? 'Unsent reply' : draft.text()}
+              <div
+                role="textbox"
+                contentEditable
+                suppressContentEditableWarning
+                tabIndex={0}
+                aria-label="Ask Zookeeper"
+              >
+                {followUp ? 'Unsent reply' : draft.text()}
+              </div>
             </div>
-          </div>
-        </section>
-      </div>
+          </section>
+        </div>
+      </AreaPresentationContext.Provider>
     )
     const view = render(workspace(true))
     const button = screen.getByRole('button', { name: 'New chat' })

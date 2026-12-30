@@ -1,3 +1,4 @@
+import { runAttachment } from '@src/lib/composer/runAttachment'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { Menu } from '@headlessui/react'
 import {
@@ -113,7 +114,7 @@ export function useAttachments(
           id,
           label: command.displayName,
           run: async ({ attach }: AttachmentTools) => {
-            const file = await command.onSubmit()
+            const file = await runAttachment(command)
             if (file) attach([file])
           },
         },

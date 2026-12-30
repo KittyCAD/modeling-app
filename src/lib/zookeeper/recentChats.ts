@@ -122,12 +122,12 @@ export function chatRows(
 }
 
 export function filterChats(rows: readonly RecentChat[], search: string) {
-  const query = search.trim().toLowerCase()
+  const query = search.trim().normalize().toLowerCase()
   if (!query) return rows
   return rows.filter(
     ({ label, projectName }) =>
-      label.toLowerCase().includes(query) ||
-      projectName.toLowerCase().includes(query)
+      label.normalize().toLowerCase().includes(query) ||
+      projectName.normalize().toLowerCase().includes(query)
   )
 }
 

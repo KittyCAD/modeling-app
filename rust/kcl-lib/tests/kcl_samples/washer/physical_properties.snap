@@ -5,7 +5,7 @@ description: Physical properties washer.kcl
 {
   "bounding_box": {
     "center": {
-      "x": 0.000000000025400126446584178,
+      "x": 0.00000000002540012644658418,
       "y": 0.0,
       "z": 0.4064
     },

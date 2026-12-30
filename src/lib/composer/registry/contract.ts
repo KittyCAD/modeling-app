@@ -1,3 +1,4 @@
+import type { Operation } from '@src/lib/commands/operation'
 import type { Props } from '@src/lib/composer/Composer'
 import type { commandForm } from '@src/lib/composer/resolveForm'
 import type { Command } from '@src/lib/commandTypes'
@@ -50,10 +51,10 @@ export interface AttachmentTools {
 }
 
 /** The invoking Composer owns the draft. Cancel returns no file. */
-export type AttachmentCommand = Omit<Command, 'onSubmit'> & {
+export type AttachmentCommand = Omit<Command, 'operation'> & {
   id: string
   displayName: string
-  onSubmit: () => Promise<File | undefined>
+  operation: Operation<unknown, File | undefined>
 }
 
 /** A mode can contribute any combination of manual and reactive attachment sources.

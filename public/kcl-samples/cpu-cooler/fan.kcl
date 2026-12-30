@@ -1,7 +1,7 @@
 // Fan
 // Spinning axial fan that moves airflow
 
-@settings(defaultLengthUnit = mm, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0, experimentalFeatures = allow)
 
 import * from "parameters.kcl"
 

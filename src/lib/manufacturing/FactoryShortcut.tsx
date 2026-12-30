@@ -4,15 +4,15 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import { ActionButton } from '@src/components/ActionButton'
 import Tooltip from '@src/components/Tooltip'
 import { reportRejection } from '@src/lib/trap'
+import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 
 export function FactoryShortcut() {
   useSignals()
-  const selection =
-    useApp().registry.optional(workspaceTabsService)?.selection.value
-  const target = selection?.options.find((item) => item.id === 'manufacture')
-  if (!selection || !target || selection.workspace?.id === target.id)
-    return null
+  const selection = useApp().registry.optional(workspaceTabsService)?.selection
+  const current = selection?.value
+  const target = current?.options.find((item) => item.id === 'manufacture')
+  if (!selection || !target || current?.workspace.id === target.id) return null
   return (
     <ActionButton
       Element="button"
@@ -22,7 +22,7 @@ export function FactoryShortcut() {
       className="shrink-0 self-center max-lg:w-7"
       aria-label="Open Manufacture workspace"
       onClick={() =>
-        void Promise.resolve(selection.select(target.id)).catch(reportRejection)
+        void switchWorkspace(selection, target.id).catch(reportRejection)
       }
     >
       <CustomIcon name="clipboardCheckmark" aria-hidden />

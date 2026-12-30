@@ -3,10 +3,10 @@
 // Categories: Science & Education
 
 // Set units
-@settings(defaultLengthUnit = in, kclVersion = 2.0)
+@settings(defaultLengthUnit = in, kclVersion = 3.0)
 
 // Define the dihedral angle for a regular dodecahedron
-dihedral = 116.565
+dihedral = 116.565deg
 seedHalfSpan = 1000
 seedSpan = seedHalfSpan * 2
 seedLength = 2000
@@ -44,8 +44,8 @@ cube02 = clone(cube01)
   |> translate(z = topPlaneZ * (1 - 1))
   |> rotate(
        pitch = dihedral,
-       roll = 0,
-       yaw = 0,
+       roll = 0deg,
+       yaw = 0deg,
        global = true,
      )
 // face3
@@ -53,8 +53,8 @@ cube03 = clone(cube01)
   |> scale(x = 1, y = 1, z = 1.001) // slight 0.001 offset to make the 3D Intersect work
   |> rotate(
        pitch = dihedral,
-       roll = 0,
-       yaw = 72,
+       roll = 0deg,
+       yaw = 72deg,
        global = true,
      )
 // face4
@@ -62,8 +62,8 @@ cube04 = clone(cube01)
   |> scale(x = 1, y = 1.001, z = 1) // slight 0.001 offset to make the 3D Intersect work
   |> rotate(
        pitch = dihedral,
-       roll = 0,
-       yaw = 144,
+       roll = 0deg,
+       yaw = 144deg,
        global = true,
      )
 // face5
@@ -71,8 +71,8 @@ cube05 = clone(cube01)
   |> scale(x = 1, y = 1, z = 1)
   |> rotate(
        pitch = dihedral,
-       roll = 0,
-       yaw = 216,
+       roll = 0deg,
+       yaw = 216deg,
        global = true,
      )
 // face6
@@ -80,62 +80,62 @@ cube06 = clone(cube01)
   |> scale(x = 1, y = 1, z = 1.001) // slight 0.001 offset to make the 3D Intersect work
   |> rotate(
        pitch = dihedral,
-       roll = 0,
-       yaw = 288,
+       roll = 0deg,
+       yaw = 288deg,
        global = true,
      )
 // face7
 cube07 = clone(cube01)
   |> scale(x = 1, y = 1, z = 1)
   |> rotate(
-       pitch = 180,
-       roll = 0,
-       yaw = 0,
+       pitch = 180deg,
+       roll = 0deg,
+       yaw = 0deg,
        global = true,
      )
 // face8
 cube08 = clone(cube01)
   |> scale(x = 1, y = 1, z = 1)
   |> rotate(
-       pitch = 180 - dihedral,
-       roll = 0,
-       yaw = 36,
+       pitch = 180deg - dihedral,
+       roll = 0deg,
+       yaw = 36deg,
        global = true,
      )
 // face9
 cube09 = clone(cube01)
   |> scale(x = 1, y = 1, z = 1.001)
   |> rotate(
-       pitch = 180 - dihedral,
-       roll = 0,
-       yaw = 108,
+       pitch = 180deg - dihedral,
+       roll = 0deg,
+       yaw = 108deg,
        global = true,
      )
 // face10
 cube10 = clone(cube01)
   |> scale(x = 1, y = 1, z = 0.999) // slight 0.001 offset to make the 3D Intersect work
   |> rotate(
-       pitch = 180 - dihedral,
-       roll = 0,
-       yaw = 180,
+       pitch = 180deg - dihedral,
+       roll = 0deg,
+       yaw = 180deg,
        global = true,
      )
 // face11
 cube11 = clone(cube01)
   |> scale(x = 1, y = 1, z = 1)
   |> rotate(
-       pitch = 180 - dihedral,
-       roll = 0,
-       yaw = 252,
+       pitch = 180deg - dihedral,
+       roll = 0deg,
+       yaw = 252deg,
        global = true,
      )
 // face12
 cube12 = clone(cube01)
   |> scale(x = 1, y = 1, z = 1)
   |> rotate(
-       pitch = 180 - dihedral,
-       roll = 0,
-       yaw = 324,
+       pitch = 180deg - dihedral,
+       roll = 0deg,
+       yaw = 324deg,
        global = true,
      )
 

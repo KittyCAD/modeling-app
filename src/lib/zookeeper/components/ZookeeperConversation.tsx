@@ -25,6 +25,7 @@ import { useApp } from '@src/lib/boot'
 import { isImageMimetype } from '@src/lib/mimeTypes'
 import { fileNameHasExtension, getEXTWithPeriod } from '@src/lib/paths'
 import { isNonNullable } from '@src/lib/utils'
+import { SimulationUpgrade } from '@src/lib/zookeeper/simulation/SimulationUpgrade'
 import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import {
   animateNewTurn,
@@ -63,12 +64,16 @@ const MAX_INLINE_PASTE_LENGTH = 5_000
 
 export type { QueuedMessage }
 
+export type ZoodleViewport = AreaCapture & { id: string; label: string }
+
 export interface ZookeeperConversationProps {
   draftKey?: string
   composer?: {
     autoFocus: boolean
     onNewChat?: (event?: { currentTarget: HTMLButtonElement }) => void
     home?: boolean
+    previewCapture?: AreaCapture
+    zoodleViewports?: readonly ZoodleViewport[]
     onIntroSweepEnd?: () => void
     existingChat?: boolean
     destination?: ComposerDestination
@@ -356,8 +361,6 @@ export function ZookeeperConversationInput(
 export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const prompt = useComposerPrompt(props.draftKey)
   const refScroll = useRef<HTMLDivElement>(null)
-  const scrollbarTimer = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearTimeout(scrollbarTimer.current), [])
   const shouldFollowActivityRef = useRef(true)
   const atBottom = useRef(true)
   const previousSpace = useRef(0)
@@ -594,6 +597,13 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
             {...exchange}
             onBeforeActivityToggle={onBeforeActivityToggle}
             isLastResponse={isLastResponse}
+            replyActions={
+              isLastResponse &&
+              lastResponse &&
+              'end_of_stream' in lastResponse && (
+                <SimulationUpgrade responses={exchange.responses} />
+              )
+            }
             attachmentFetches={props.attachmentFetches}
             onFetchAttachment={props.onFetchAttachment}
           />
@@ -666,11 +676,6 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               onPointerDown={stop}
               onScroll={(event) => {
                 const element = event.currentTarget
-                element.dataset.scrolling = ''
-                window.clearTimeout(scrollbarTimer.current)
-                scrollbarTimer.current = window.setTimeout(() => {
-                  delete element.dataset.scrolling
-                }, 600)
                 if (
                   active.current &&
                   Math.abs(element.scrollTop - active.current.top) <= 1

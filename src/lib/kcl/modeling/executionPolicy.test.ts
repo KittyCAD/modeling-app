@@ -63,13 +63,18 @@ function createModelingViews(automatic = false) {
   const execution = createKclExecution((text) => capture(text), imported)
   const owned = createExecutor(editor, signal([execution.capability]), () => {})
   const views = Array.from({ length: 2 }, () => {
+    const machineFailure = signal<{
+      error: Error
+      failedSources: KclSourceSnapshot
+    }>()
     const session = createSession()
     const view = createKclViewExecution(
       owned.executor,
       execution.capability,
       session,
       () => settings.value,
-      () => ({ unit: settings.peek(), layout: layout.peek() })
+      () => ({ unit: settings.peek(), layout: layout.peek() }),
+      () => machineFailure.value
     )
     const release = acquireKclExecutionPolicy(
       owned.executor,
@@ -82,7 +87,7 @@ function createModelingViews(automatic = false) {
       release()
       view.dispose()
     })
-    return { ...view, session }
+    return { ...view, session, machineFailure }
   })
   onTestFinished(() => {
     owned.dispose()
@@ -460,3 +465,22 @@ it.each([false, true])(
     }
   }
 )
+
+it('shows a command failure even with automatic rendering off, scoped to the source and scene', async () => {
+  const model = createModelingViews(false)
+  const { state, machineFailure } = model.firstView
+  await vi.waitFor(() => expect(state.peek().result).toBeDefined())
+  model.edit('bad chamfer')
+  const failedSources = await model.capture('bad chamfer')
+  const error = new Error('Chamfer too large')
+  machineFailure.value = { failedSources, error }
+  expect(state.peek()).toMatchObject({
+    error,
+    failedSources,
+    stale: true,
+    running: false,
+  })
+  expect(model.secondView.state.peek().error).toBeUndefined()
+  model.edit('fixed')
+  expect(state.peek().error).toBeUndefined()
+})

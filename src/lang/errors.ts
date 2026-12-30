@@ -43,7 +43,9 @@ export class KCLError extends Error {
     artifactGraph: ArtifactGraph,
     filenames: { [x: number]: ModulePath | undefined },
     defaultPlanes: DefaultPlanes | null,
-    engineSceneGeneration: number | null = null
+    engineSceneGeneration: number | null = null,
+    /** Deepest native range before choosing a marker on the importing document. */
+    readonly originRange?: SourceRange
   ) {
     super(`${kind}: ${msg}`)
     this.kind = kind

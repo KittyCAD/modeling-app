@@ -1,5 +1,5 @@
 import { recentProjectHref, selectedProject } from '@src/lib/workspaces/tabs'
-import { projectRoute } from '@src/lib/routePaths'
+import { projectRoute } from '@src/lib/navigation/paths'
 import { openNewTab } from '@src/lib/workspaces/tabTransition'
 import {
   libraryListStyles,
@@ -34,6 +34,7 @@ import { activeProjectEntry } from '@src/lib/homeProjects/projectRowState'
 import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
 import { useApp } from '@src/lib/boot'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import { getProjectDisplayName } from '@src/lib/projectDisplayName'
 import { ProjectDeleteDialog } from '@src/lib/homeProjects/ProjectDeleteDialog'
 import { reportRejection, trap } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
@@ -45,8 +46,7 @@ import type {
 import type { FormEvent, HTMLAttributes } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: project-card opening and creation (useNavigate).
-import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { Link, useNavigation } from '@src/lib/navigation/NavigationView'
 
 type AppProjectCardProps = HTMLAttributes<HTMLLIElement> & {
   list?: boolean
@@ -113,9 +113,10 @@ function AppProjectCard({
     return () => observer.disconnect()
   }, [])
 
-  const navigate = useNavigate()
-  useHotkeys('esc', () => setIsEditing(false))
-  const [isEditing, setIsEditing] = useState(false)
+  const { navigate, entry } = useNavigation()
+  const [initialRenameValue, setInitialRenameValue] = useState<string>()
+  const isEditing = initialRenameValue !== undefined
+  useHotkeys('esc', () => setInitialRenameValue(undefined))
   const [isOpening, setIsOpening] = useState(false)
   const tabs = app.registry.optional(workspaceTabsService)
   const activeTab = tabs?.items.value.find(
@@ -124,7 +125,6 @@ function AppProjectCard({
   const isCurrent =
     list && tabs && activeProjectEntry([project], selectedProject(tabs))
   const requestedWorkspace = projectWorkspace ?? tabs?.projectDestination
-  const ProjectLink = requestedWorkspace ? NavLink : Link
   const workspaceHref =
     activeTab || requestedWorkspace
       ? recentProjectHref(project, requestedWorkspace)
@@ -171,7 +171,7 @@ function AppProjectCard({
   } | null>(null)
 
   const inputRef = useRef<HTMLInputElement>(null)
-  const projectDisplayName = getHomeProjectDisplayName(project)
+  const savedTitle = project.title || project.name
   const displayedProject =
     optimisticProjectName?.projectId === project.id
       ? {
@@ -187,22 +187,26 @@ function AppProjectCard({
   function handleSave(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (isBusy) return
+    setInitialRenameValue(undefined)
+    if (inputRef.current?.value === initialRenameValue) {
+      return
+    }
     const newProjectName = new FormData(e.currentTarget).get('newProjectName')
+    const nextTitle =
+      project.source === 'local' && typeof newProjectName === 'string'
+        ? getProjectDisplayName({ name: project.name, title: newProjectName })
+        : newProjectName
 
-    if (
-      typeof newProjectName === 'string' &&
-      newProjectName !== projectDisplayName
-    ) {
+    if (typeof nextTitle === 'string' && nextTitle !== savedTitle) {
       setOptimisticProjectName({
         projectId: project.id,
-        name: newProjectName,
+        name: nextTitle,
         modified: Date.now(),
       })
     } else {
       setOptimisticProjectName(null)
     }
 
-    setIsEditing(false)
     projectActions.rename(project, String(newProjectName)).catch((error) => {
       setOptimisticProjectName(null)
       trap(error)
@@ -239,13 +243,13 @@ function AppProjectCard({
       }
       if (
         optimisticName.projectId !== project.id ||
-        optimisticName.name === projectDisplayName
+        optimisticName.name === savedTitle
       ) {
         return null
       }
       return optimisticName
     })
-  }, [project.id, projectDisplayName])
+  }, [project.id, savedTitle])
 
   const projectName = getHomeProjectDisplayName(displayedProject)
   const canRename = projectActions.canRename(project)
@@ -574,7 +578,9 @@ function AppProjectCard({
             )}
           </span>
           {list && badges && (
-            <span className="mt-1 flex flex-wrap gap-1">{badges}</span>
+            <span className="mt-1 flex flex-wrap gap-1 *:flex *:items-center">
+              {badges}
+            </span>
           )}
         </>
       }
@@ -639,7 +645,7 @@ function AppProjectCard({
                 'This project cannot be renamed from this library.'
               }
               data-testid="project-card-context-rename"
-              onClick={() => setIsEditing(true)}
+              onClick={() => setInitialRenameValue(projectName)}
             >
               Rename project
             </ContextMenuItem>,
@@ -712,12 +718,18 @@ function AppProjectCard({
       renameForm={
         <ProjectCardRenameForm
           onSubmit={handleSave}
+          onInput={() => {
+            const input = inputRef.current
+            input?.setCustomValidity(
+              input.value.trim() ? '' : 'Enter a project name.'
+            )
+          }}
           className={
             list ? libraryListStyles.rename : 'flex items-center gap-2 p-2'
           }
           onClick={(e) => e.stopPropagation()}
           projectName={projectName}
-          onDismiss={() => setIsEditing(false)}
+          onDismiss={() => setInitialRenameValue(undefined)}
           ref={inputRef}
         />
       }
@@ -727,10 +739,15 @@ function AppProjectCard({
         openProject(event.metaKey || event.ctrlKey)
       }}
       renderOpenLink={({ href: _href, children, ...linkProps }) => (
-        <ProjectLink
+        <Link
           {...linkProps}
           to={openHref}
-          aria-current={isCurrent ? 'page' : undefined}
+          aria-current={
+            isCurrent ||
+            (requestedWorkspace && openHref.split('?')[0] === entry.pathname)
+              ? 'page'
+              : undefined
+          }
           aria-description={openDisabledReason ?? readOnlyProjectDescription}
           aria-disabled={!canOpen || isBusy}
         >
@@ -746,7 +763,7 @@ function AppProjectCard({
               {openDisabledReason}
             </Tooltip>
           )}
-        </ProjectLink>
+        </Link>
       )}
     />
   )
