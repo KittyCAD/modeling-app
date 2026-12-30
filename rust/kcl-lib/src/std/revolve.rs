@@ -167,6 +167,7 @@ async fn inner_revolve(
         )));
     }
 
+    let full_turn = angle.unwrap_or(360.0).abs() == 360.0;
     let angle = Angle::from_degrees(angle.unwrap_or(360.0));
 
     let bidirectional_angle = bidirectional_angle.map(Angle::from_degrees);
@@ -288,25 +289,29 @@ async fn inner_revolve(
             break;
         }
 
-        solids.push(
-            do_post_extrude(
-                sketch,
-                new_solid_id.into(),
-                false,
-                &super::extrude::NamedCapTags {
-                    start: tag_start.as_ref(),
-                    end: tag_end.as_ref(),
-                },
-                kittycad_modeling_cmds::shared::ExtrudeMethod::New,
-                exec_state,
-                &args,
-                edge_id,
-                None,
-                body_type,
-                crate::std::extrude::BeingExtruded::Sketch,
-            )
-            .await?,
-        );
+        let mut solid = do_post_extrude(
+            sketch,
+            new_solid_id.into(),
+            false,
+            &super::extrude::NamedCapTags {
+                start: tag_start.as_ref(),
+                end: tag_end.as_ref(),
+            },
+            kittycad_modeling_cmds::shared::ExtrudeMethod::New,
+            exec_state,
+            &args,
+            edge_id,
+            None,
+            body_type,
+            crate::std::extrude::BeingExtruded::Sketch,
+        )
+        .await?;
+        if args.ctx.no_engine_commands().await && full_turn {
+            // A complete revolution has no start or end face.
+            solid.start_cap_id = None;
+            solid.end_cap_id = None;
+        }
+        solids.push(solid);
     }
 
     Ok(solids)
