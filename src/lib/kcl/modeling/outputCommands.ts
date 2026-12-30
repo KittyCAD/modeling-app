@@ -92,6 +92,7 @@ export const exportModel = async ({
       )
       if (!canDeliver(target, toastId)) return
       await exportSave({
+        canSave: () => canDeliver(target, toastId),
         fileOperations: model.fileOperations,
         files,
         toastId,
@@ -202,6 +203,7 @@ export const exportModel = async ({
 
   if (!canDeliver(target, toastId)) return
   await exportSave({
+    canSave: () => canDeliver(target, toastId),
     fileOperations: model.fileOperations,
     files,
     toastId,

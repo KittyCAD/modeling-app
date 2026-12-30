@@ -52,3 +52,49 @@ describe('saving exported bytes', () => {
     expect(await zip.file('model.bin')?.async('uint8array')).toEqual(binary)
   })
 })
+
+it('discards a stale export after the desktop picker returns', async () => {
+  const picker = Promise.withResolvers<{
+    canceled: boolean
+    filePath: string
+  }>()
+  const writeFile = vi.fn()
+  vi.stubGlobal('electron', {
+    process: { env: {} },
+    save: () => picker.promise,
+  })
+  try {
+    let current = true
+    const saving = exportSave({
+      fileOperations: { ...testFileOperations, writeFile },
+      files: [{ name: 'output.step', contents: new Uint8Array([1]) }],
+      fileName: 'model.step',
+      toastId: 'export',
+      canSave: () => current,
+    })
+    current = false
+    picker.resolve({ canceled: false, filePath: '/model.step' })
+    await saving
+    expect(writeFile).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('discards a ZIP if the evaluation changes during compression', async () => {
+  vi.clearAllMocks()
+  let current = true
+  const saving = exportSave({
+    fileOperations: testFileOperations,
+    files: ['model.gltf', 'model.bin'].map((name) => ({
+      name,
+      contents: new Uint8Array([1]),
+    })),
+    fileName: 'model',
+    toastId: 'export',
+    canSave: () => current,
+  })
+  current = false
+  await saving
+  expect(browserSaveFile).not.toHaveBeenCalled()
+})
