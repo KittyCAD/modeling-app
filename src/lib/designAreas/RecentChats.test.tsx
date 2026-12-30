@@ -718,14 +718,23 @@ it.each([
   expect(await result.current.openChat(project, 'holes')).toBe(true)
 })
 
-it.each(['Home', 'Design'])(
-  'reveals the current chat in %s without disconnecting a pending consent prompt',
-  async (workspace) => {
+it.each([
+  ['Home', 'consent prompt'],
+  ['Design', 'consent prompt'],
+  ['Home', 'result transfer'],
+  ['Design', 'result transfer'],
+])(
+  'reveals the current chat in %s without disconnecting a pending %s',
+  async (workspace, reason) => {
     const { controller, path, queue, hasPendingWork } = gearChat()
     queue.value = []
     hasPendingWork.value = true
     const current = controller.peek()!
-    current.savingResults.value = true
+    const pending =
+      reason === 'consent prompt'
+        ? current.pendingConsent
+        : current.savingResults
+    pending.value = true
     const layout = arrangement(
       area('chat', 'project', 'ttc', true),
       workspace === 'Home' ? 'home.preview' : 'modeling'
@@ -760,6 +769,8 @@ it.each(['Home', 'Design'])(
     ).toBe(true)
     expect(navigate).not.toHaveBeenCalled()
     expect(sessions.selection.peek()).toBe(selected)
+    expect(controller.peek()).toBe(current)
+    expect(pending.peek()).toBe(true)
     expect(
       leaves(layout.get()).find((leaf) => leaf.areaId === 'ttc')?.collapsed
     ).toBe(false)
