@@ -1,6 +1,7 @@
 import type { PluginMetadata as PluginManifest } from '@zoo/zds-plugin'
 import { findPluginMetadata } from '@src/lib/personalPlugins/metadata'
 import {
+  isPluginId,
   MAX_PLUGIN_SOURCE_LENGTH,
   parsePluginManifest,
 } from '@src/lib/personalPlugins/source'
@@ -31,6 +32,10 @@ export function editBuilderManifest(
     return new Error('Plugin source exceeds 128 KB.')
   const object = findPluginMetadata(source)
   if (isErr(object)) return object
+  if (!isPluginId(manifest.id))
+    return new Error(
+      'Plugin ID must start with a lowercase letter. Use up to 64 lowercase letters, digits or hyphens.'
+    )
   const insert = manifestText(manifest)
   const parsed = parsePluginManifest(
     `export default { metadata: ${insert}, activate() {} }`
