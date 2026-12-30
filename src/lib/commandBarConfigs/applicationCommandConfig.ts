@@ -98,7 +98,7 @@ async function onSubmitKCLSampleCreation({
   isProjectNew: boolean
 }) {
   const openedProject = app.project
-  const existing = app.projectOperations.projects.value.find(
+  const existing = app.projectLibraries.localProjects.find(
     (project) => project.name === projectName
   )
   const existingProjectRoot =
@@ -244,7 +244,7 @@ export function createApplicationCommands({
         skip: true,
         defaultValue: () => app.project?.name,
         options: () => {
-          const folders = app.projectOperations.projects.value
+          const folders = app.projectLibraries.localProjects
           const current = app.project?.projectIORefSignal.value
           return getProjectDirectoryOptions(
             current

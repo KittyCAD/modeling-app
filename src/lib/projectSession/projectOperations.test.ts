@@ -4,9 +4,6 @@ import { createProjectOperations } from '@src/lib/projectSession/projectOperatio
 import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
 import noopfs from '@src/lib/fs-zds/noopfs'
-import { readKnownProjects } from '@src/lib/projectLibraries/directoryScanner'
-import { createProjectForTest } from '@src/lib/projectTestUtils'
-import type { Project } from '@src/lib/project'
 import fc from 'fast-check'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -15,15 +12,10 @@ vi.mock('@src/lib/fs-zds', () => ({ default: posix }))
 vi.mock('@src/lib/desktop', () => ({
   ensureProjectTomlTitle: vi.fn(async () => {}),
 }))
-vi.mock('@src/lib/projectLibraries/directoryScanner', () => ({
-  readKnownProjects: vi.fn(),
-}))
-
 let memory: ReturnType<typeof createMemoryFileSystem>
 let scheduler: ReturnType<typeof createFileOperationsScheduler>
 
 beforeEach(async () => {
-  vi.mocked(readKnownProjects).mockReset()
   memory = createMemoryFileSystem({ ...noopfs.impl, ...posix })
   await memory.mkdir('/project', { recursive: true })
   await memory.mkdir('/outside', { recursive: true })
@@ -110,57 +102,6 @@ describe('project file operations on MemoryFS', () => {
         }
       )
     )
-  })
-
-  it('keeps the newer project listing when an older request finishes last', async () => {
-    const older = Promise.withResolvers<Project[]>()
-    const newer = Promise.withResolvers<Project[]>()
-    vi.mocked(readKnownProjects)
-      .mockReturnValueOnce(older.promise)
-      .mockReturnValueOnce(newer.promise)
-    const projects = createProjectOperations({
-      operations: scheduler.operations,
-      wasm: vi.fn(),
-    })
-    const first = projects.listProjects('/older')
-    await vi.waitFor(() =>
-      expect(readKnownProjects).toHaveBeenCalledWith(
-        expect.objectContaining({ projectDirectoryPath: '/older' })
-      )
-    )
-    const second = projects.listProjects('/newer')
-    const newest = createProjectForTest('/newer/bracket', { name: 'bracket' })
-    newer.resolve([newest])
-    await second
-    expect(projects.projects.value).toEqual([newest])
-    older.resolve([createProjectForTest('/older/gear', { name: 'gear' })])
-    await first
-    expect(projects.projects.value).toEqual([newest])
-    expect(projects.pending.value).toBe(0)
-  })
-
-  it('deletes a project while unrelated discovery is still pending', async () => {
-    const listing = Promise.withResolvers<Project[]>()
-    vi.mocked(readKnownProjects).mockReturnValueOnce(listing.promise)
-    const projects = createProjectOperations({
-      operations: scheduler.operations,
-      wasm: vi.fn(),
-    })
-    const discovery = projects.listProjects('/outside')
-    try {
-      await projects.deleteProject('/project')
-      await expect(memory.stat('/project')).rejects.toMatchObject({
-        code: 'ENOENT',
-      })
-      expect(await memory.readFile('/outside/private.bin')).toEqual(
-        new Uint8Array([42])
-      )
-      expect(projects.pending.value).toBe(1)
-    } finally {
-      listing.resolve([])
-      await discovery
-    }
-    expect(projects.pending.value).toBe(0)
   })
 
   it.each(['edits', 'import'] as const)(

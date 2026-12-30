@@ -25,7 +25,6 @@ import { PATHS } from '@src/lib/navigation/paths'
 import {
   DIRECTORY_PROJECT_LIBRARY_TYPE,
   type ProjectLibrary,
-  projectLibrariesFromSettings,
 } from '@src/lib/projectLibraries'
 import { getSortFunction } from '@src/lib/sorting'
 import { reportRejection, trap } from '@src/lib/trap'
@@ -49,7 +48,6 @@ import {
 import {
   getHomeProjectEntriesForLibrary,
   type ProjectLibraryTypeContribution,
-  projectLibraryRealizationsService,
 } from '@src/lib/projectLibraries/registry/contract'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { HomeHeader } from '@src/routes/HomeHeader'
@@ -90,7 +88,6 @@ export default function Libraries() {
   const app = useApp()
   const { auth, commands, registry } = app
   const {
-    librarySettings,
     projectLibraryTypes,
     projectLibraries,
     libraryId,
@@ -129,9 +126,6 @@ export default function Libraries() {
     registry.required(cloudStorageService),
     homeProjectEntries,
     apiToken
-  )
-  const projectLibraryRealizations = registry.optional(
-    projectLibraryRealizationsService
   )
   const homeProjectActions = registry.required(homeProjectActionsService)
   const visibleProjectLibraries = filterVisibleLibraries(
@@ -245,21 +239,6 @@ export default function Libraries() {
     canImportToLibrary: canCreateInLibrary,
     onImportToLibrary: importDroppedProject,
   })
-
-  const directoryLibraryIds = useMemo(
-    () =>
-      projectLibrariesFromSettings(librarySettings)
-        .filter(({ type }) => type === DIRECTORY_PROJECT_LIBRARY_TYPE)
-        .map(({ id }) => id),
-    [librarySettings]
-  )
-  useEffect(() => {
-    for (const id of directoryLibraryIds) {
-      if (!libraryId || id === libraryId) {
-        projectLibraryRealizations?.invalidate({ libraryId: id })
-      }
-    }
-  }, [directoryLibraryIds, libraryId, projectLibraryRealizations])
 
   const viewControls = (
     <div role="group" aria-label="Project view" className={styles.view}>

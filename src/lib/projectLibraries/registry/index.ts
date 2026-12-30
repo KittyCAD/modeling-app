@@ -37,7 +37,6 @@ import {
 import projectLibrariesRegistryService from '@src/lib/projectLibraries/registry/service'
 import { projectLibrariesSettingsContribution } from '@src/lib/projectLibraries/settings/setting'
 import { reportRejection } from '@src/lib/trap'
-import { uuidv4 } from '@src/lib/utils'
 import { observations as fileOperationsObservations } from '@src/registry/contracts/fileOperations'
 import {
   type HomeProjectEntry,
@@ -81,6 +80,7 @@ type ConfiguredProjectLibraryScanInput = {
 }
 type ConfiguredProjectLibraryScanState = {
   input: ConfiguredProjectLibraryScanInput
+  pending?: Promise<void>
   abortController?: AbortController
   settled: boolean
   realizations: ProjectLibraryRealizationContribution[]
@@ -158,169 +158,10 @@ async function readConfiguredProjectLibraryRealizations({
     return undefined
   }
 }
-const PROJECT_LIBRARY_WATCH_DEBOUNCE_MS = 750
-const PROJECT_LIBRARY_WATCH_SETTLED_RESCAN_MS = 3000
-type ProjectLibraryWatchTarget = {
-  path: string
-  normalizedPath: string
-  libraryIds: readonly string[]
-}
-type ProjectLibraryWatchPathScope =
-  | 'outside'
-  | 'root'
-  | 'immediate-child'
-  | 'nested-child'
-function normalizeProjectLibraryWatchPath(path: string) {
-  return path.trim().replaceAll('\\', '/').replace(/\/+$/g, '')
-}
-function projectLibraryWatchTargetsFromLibraries(
-  libraries: readonly ProjectLibrary[]
-): ProjectLibraryWatchTarget[] {
-  const targetsByPath = new Map<string, ProjectLibraryWatchTarget>()
-  for (const library of libraries) {
-    if (library.type === CLOUD_PROJECT_LIBRARY_TYPE) continue
-    const path = library.path.trim()
-    const normalizedPath = normalizeProjectLibraryWatchPath(path)
-    if (!path || !normalizedPath || normalizedPath === fsZds.sep) {
-      continue
-    }
-    const previousTarget = targetsByPath.get(normalizedPath)
-    targetsByPath.set(normalizedPath, {
-      path: previousTarget?.path ?? path,
-      normalizedPath,
-      libraryIds: [...(previousTarget?.libraryIds ?? []), library.id],
-    })
-  }
-  return Array.from(targetsByPath.values()).toSorted((left, right) =>
-    left.normalizedPath.localeCompare(right.normalizedPath)
-  )
-}
-
 /**
- * Classifies a file-watch event path relative to one configured library root.
- * Discovery only needs root and immediate-child events because each direct
- * child may be a local project realization; deeper file events belong to an
- * already-known realization and should not trigger a full library rescan.
- */
-function projectLibraryWatchPathScope(
-  targetPath: string,
-  libraryPath: string
-): ProjectLibraryWatchPathScope {
-  const normalizedTargetPath = normalizeProjectLibraryWatchPath(targetPath)
-  const normalizedLibraryPath = normalizeProjectLibraryWatchPath(libraryPath)
-  if (normalizedTargetPath === normalizedLibraryPath) {
-    return 'root'
-  }
-  const libraryPrefix = `${normalizedLibraryPath}/`
-  if (!normalizedTargetPath.startsWith(libraryPrefix)) {
-    return 'outside'
-  }
-  const relativePath = normalizedTargetPath.slice(libraryPrefix.length)
-  return relativePath.includes('/') ? 'nested-child' : 'immediate-child'
-}
-const PROJECT_LIBRARY_REALIZATION_INVALIDATION_EVENT_TYPES = new Set([
-  'add',
-  'addDir',
-  'change',
-  'unlink',
-  'unlinkDir',
-])
-function shouldInvalidateProjectLibraryRealizationsForWatchEvent(
-  eventType: string,
-  targetPath: string,
-  libraryPath: string
-) {
-  if (!PROJECT_LIBRARY_REALIZATION_INVALIDATION_EVENT_TYPES.has(eventType)) {
-    return false
-  }
-  const pathScope = projectLibraryWatchPathScope(targetPath, libraryPath)
-  return pathScope === 'root' || pathScope === 'immediate-child'
-}
-function watchConfiguredProjectLibraries({
-  libraries,
-  onInvalidateLibrary,
-}: {
-  libraries: readonly ProjectLibrary[]
-  onInvalidateLibrary: (libraryId: string) => void
-}) {
-  if (typeof window === 'undefined' || !window.electron) {
-    return () => {}
-  }
-  const targets = projectLibraryWatchTargetsFromLibraries(libraries)
-  const timersByLibraryId = new Map<string, ReturnType<typeof setTimeout>>()
-  const settledTimersByLibraryId = new Map<
-    string,
-    ReturnType<typeof setTimeout>
-  >()
-  const watcherKeysByPath = new Map<string, string>()
-  const scheduleInvalidation = (libraryId: string) => {
-    clearTimeout(timersByLibraryId.get(libraryId))
-    timersByLibraryId.set(
-      libraryId,
-      setTimeout(() => {
-        timersByLibraryId.delete(libraryId)
-        onInvalidateLibrary(libraryId)
-      }, PROJECT_LIBRARY_WATCH_DEBOUNCE_MS)
-    )
-  }
-  const scheduleSettledInvalidation = (libraryId: string) => {
-    clearTimeout(settledTimersByLibraryId.get(libraryId))
-    settledTimersByLibraryId.set(
-      libraryId,
-      setTimeout(() => {
-        settledTimersByLibraryId.delete(libraryId)
-        onInvalidateLibrary(libraryId)
-      }, PROJECT_LIBRARY_WATCH_SETTLED_RESCAN_MS)
-    )
-  }
-  for (const target of targets) {
-    const watcherKey = `project-library-realizations:${uuidv4()}`
-    watcherKeysByPath.set(target.path, watcherKey)
-    window.electron.watchFileOn(
-      target.path,
-      watcherKey,
-      (eventType, targetPath) => {
-        if (
-          !shouldInvalidateProjectLibraryRealizationsForWatchEvent(
-            eventType,
-            targetPath,
-            target.path
-          )
-        ) {
-          return
-        }
-        for (const libraryId of target.libraryIds) {
-          scheduleInvalidation(libraryId)
-          if (eventType === 'addDir') {
-            // The project folder event can arrive before its contents. A
-            // settled follow-up catches slower external copies even if their
-            // metadata event is unavailable.
-            scheduleSettledInvalidation(libraryId)
-          }
-        }
-      },
-      {
-        depth: 0,
-      }
-    )
-  }
-  return () => {
-    for (const timer of timersByLibraryId.values()) {
-      clearTimeout(timer)
-    }
-    for (const timer of settledTimersByLibraryId.values()) {
-      clearTimeout(timer)
-    }
-    for (const [path, watcherKey] of watcherKeysByPath) {
-      window.electron?.watchFileOff(path, watcherKey)
-    }
-  }
-}
-
-/**
- * Discovery signal for configured project libraries, including the default
- * directory library. This layer owns local realization discovery and library
- * membership only; cloud identity and duplicate policy are handled by cloudSync.
+ * One read per configured library feeds Home and command destinations.
+ * A launch can wait for those same rows without starting a second read.
+ * Cloud projects have a separate server listing.
  */
 const configuredProjectLibraryRealizations: Factory = defineFactory({
   dependencies: {
@@ -417,7 +258,7 @@ const configuredProjectLibraryRealizations: Factory = defineFactory({
         !abortController.signal.aborted &&
         state.abortController === abortController &&
         scanStates.get(library.id) === state
-      void readConfiguredProjectLibraryRealizations({
+      state.pending = readConfiguredProjectLibraryRealizations({
         library,
         readRealizations,
         signal: abortController.signal,
@@ -430,6 +271,7 @@ const configuredProjectLibraryRealizations: Factory = defineFactory({
             },
       }).then((nextRealizations) => {
         if (!isCurrent()) return
+        state.pending = undefined
         state.abortController = undefined
         state.settled = true
         state.realizations = nextRealizations ?? state.realizations
@@ -479,6 +321,28 @@ const configuredProjectLibraryRealizations: Factory = defineFactory({
           updateRealizations()
         }),
       items: [
+        projectLibrariesRegistryService(async (directory, mode) => {
+          // A refresh or account switch may supersede any read while we wait.
+          let refresh = mode === 'refresh'
+          while (!disposed) {
+            const pending: Promise<void>[] = []
+            for (const [id, state] of scanStates) {
+              const { library } = state.input
+              if (
+                library.type !== DIRECTORY_PROJECT_LIBRARY_TYPE ||
+                fsZds.relative(library.path, directory) !== ''
+              )
+                continue
+              if (refresh)
+                invalidateProjectLibraryRealizations({ libraryId: id })
+              const read = scanStates.get(id)?.pending
+              if (read) pending.push(read)
+            }
+            if (!pending.length) return
+            refresh = false
+            await Promise.all(pending)
+          }
+        }),
         contribute(
           homeProjectSettledLibraryIdsFacet,
           () => settledLibraryIds.value,
@@ -509,21 +373,6 @@ const configuredProjectLibraryRealizations: Factory = defineFactory({
 const projectLibraryRealizationsRegistryService = [
   provide(projectLibraryRealizationsService, {
     invalidate: invalidateProjectLibraryRealizations,
-    watchConfiguredLibraries: ({ libraries }) => {
-      const dispose = watchConfiguredProjectLibraries({
-        libraries,
-        onInvalidateLibrary: (libraryId) =>
-          invalidateProjectLibraryRealizations({
-            libraryId,
-          }),
-      })
-      for (const libraryId of new Set(libraries.map(({ id }) => id))) {
-        invalidateProjectLibraryRealizations({
-          libraryId,
-        })
-      }
-      return dispose
-    },
   } satisfies ProjectLibraryRealizationsService),
 ]
 function getProjectCloneSource({ project }: { project: HomeProjectEntry }) {
@@ -639,14 +488,12 @@ const directoryProjectLibraryType: Factory = defineFactory({
     fileOperations: fileOperationsObservations,
     known: knownProjects,
     settings: settingsObservations,
-    libraries: projectLibrariesObservations,
     wasm: wasmObservations,
   },
   key: 'project-libraries.directory-library-type',
   create: ({
     known: currentProjects,
     settings,
-    libraries,
     fileOperations: fileOperationsInputs,
     wasm: wasmInputs,
   }) => {
@@ -684,15 +531,6 @@ const directoryProjectLibraryType: Factory = defineFactory({
           await known.remember(found.map((project) => project.path))
           if (currentProjects.peek() !== known) return found.length
           refreshPaths(found.map((project) => project.path))
-          // The command bar still consumes the active directory's listing.
-          if (
-            libraries.projectLibrariesService.current.value
-              ?.projectDirectoryPath === library.path
-          ) {
-            await fileOperationsInputs.projectOperationsService.current.value
-              ?.listProjects(library.path)
-              .catch(reportRejection)
-          }
           return found.length
         },
       },
@@ -899,7 +737,6 @@ const directoryProjectLibraryDefaultPolicy = [
 ]
 const projectLibrariesExtension = [
   rememberVisits,
-  projectLibrariesRegistryService,
   configuredProjectLibraryRealizations,
   directoryProjectLibraryDefaultPolicy,
   directoryProjectLibraryType,

@@ -304,7 +304,7 @@ test.describe(
             await page.evaluate(() => {
               return {
                 hasFolders:
-                  window.app.projectOperations.projects.value.length > 0,
+                  window.app.projectLibraries.localProjects.length > 0,
                 pending: window.app.projectOperations.pending.value,
               }
             }),

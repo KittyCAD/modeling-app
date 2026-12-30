@@ -17,7 +17,6 @@ import {
 } from '@src/lib/projectLibraries/registry/contract'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 import { settingsService } from '@src/registry/contracts/settings'
-import { waitFor } from '@testing-library/react'
 import { contribute, type InputOf, provide, Registry } from 'plankton'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@src/lib/wasm_lib_wrapper', () => ({}))
@@ -227,131 +226,32 @@ describe('project library realizations registry service', () => {
       }
     }
   )
-  it('refreshes watched libraries and invalidates only the library that changes', async () => {
-    const librarySettings = [
-      {
-        title: 'Library A',
-        path: '/projects-a',
-        type: 'custom-directory',
-      },
-      {
-        title: 'Library B',
-        path: '/projects-b',
-        type: 'custom-directory',
-      },
-    ] satisfies ProjectLibrarySetting[]
+  it('refreshes only the requested library', async () => {
+    const settings = [
+      { title: 'A', type: 'custom-directory', path: '/a' },
+      { title: 'B', type: 'custom-directory', path: '/b' },
+    ]
     const readRealizations = vi.fn(async () => [])
-    const registrations: {
-      path: string
-      key: string
-      callback: (eventType: string, path: string) => void
-      options?: {
-        depth?: number
-      }
-    }[] = []
-    const originalElectron = window.electron
-    const electronMock = {
-      ...(originalElectron ?? {}),
-      watchFileOn: vi.fn((path, key, callback, options) => {
-        registrations.push({
-          path,
-          key,
-          callback,
-          options,
-        })
-      }),
-      watchFileOff: vi.fn(),
-    } as NonNullable<typeof window.electron>
-    Object.defineProperty(window, 'electron', {
-      configurable: true,
-      value: electronMock,
-    })
-    let dispose: (() => void) | undefined
-    try {
-      registry = new Registry()
-      const _projectLibraryTypesContribution2: InputOf<
-        typeof projectLibraryTypesFacet
-      > = {
+    registry = new Registry()
+    await registry.configure([
+      provide(settingsService, createSettingsService(settings)),
+      contribute(projectLibraryTypesFacet, () => ({
         type: 'custom-directory',
-        title: 'Custom Directory',
+        title: 'Directory',
         readRealizations,
-      } satisfies InputOf<typeof projectLibraryTypesFacet>
-      await registry.configure([
-        [provide(settingsService, createSettingsService(librarySettings))],
-        [
-          contribute(
-            projectLibraryTypesFacet,
-            (): ProjectLibraryTypeContribution =>
-              _projectLibraryTypesContribution2
-          ),
-        ],
-        projectLibrariesExtension,
-      ])
-      expect(registry.observe(projectLibraryRealizationsFacet).value).toEqual(
-        []
-      )
-      await waitFor(() => expect(readRealizations).toHaveBeenCalledTimes(2))
-      readRealizations.mockClear()
-      dispose = registry
-        .required(projectLibraryRealizationsService)
-        .watchConfiguredLibraries({
-          libraries: projectLibrariesFromSettings(librarySettings),
-        })
-      expect(electronMock.watchFileOn).toHaveBeenCalledWith(
-        '/projects-a',
-        expect.any(String),
-        expect.any(Function),
-        {
-          depth: 0,
-        }
-      )
-      expect(electronMock.watchFileOn).toHaveBeenCalledWith(
-        '/projects-b',
-        expect.any(String),
-        expect.any(Function),
-        {
-          depth: 0,
-        }
-      )
-      await waitFor(() => expect(readRealizations).toHaveBeenCalledTimes(2))
-      readRealizations.mockClear()
-      vi.useFakeTimers()
-      const libraryAWatcher = registrations.find(
-        (registration) => registration.path === '/projects-a'
-      )
-      libraryAWatcher?.callback('unlinkDir', '/projects-a/old-project/main.kcl')
-      libraryAWatcher?.callback('unlinkDir', '/projects-b/old-project')
-      libraryAWatcher?.callback('ready', '/projects-a/old-project')
-      await vi.advanceTimersByTimeAsync(750)
-      expect(readRealizations).not.toHaveBeenCalled()
-      libraryAWatcher?.callback('unlinkDir', '/projects-a/old-project')
-      await vi.advanceTimersByTimeAsync(750)
-      await Promise.resolve()
-      await Promise.resolve()
-      expect(readRealizations).toHaveBeenCalledTimes(1)
-      expect(readRealizations).toHaveBeenCalledWith(
-        expect.objectContaining({
-          library: expect.objectContaining({
-            path: '/projects-a',
-          }),
-        })
-      )
-      expect(readRealizations).not.toHaveBeenCalledWith(
-        expect.objectContaining({
-          library: expect.objectContaining({
-            path: '/projects-b',
-          }),
-        })
-      )
-      dispose()
-      dispose = undefined
-      expect(electronMock.watchFileOff).toHaveBeenCalledTimes(2)
-    } finally {
-      dispose?.()
-      Object.defineProperty(window, 'electron', {
-        configurable: true,
-        value: originalElectron,
+      })),
+      projectLibrariesExtension,
+    ])
+    expect(readRealizations).toHaveBeenCalledTimes(2)
+    readRealizations.mockClear()
+    const [a] = projectLibrariesFromSettings(settings)
+    registry
+      .required(projectLibraryRealizationsService)
+      .invalidate({ libraryId: a.id })
+    expect(readRealizations).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        library: expect.objectContaining({ id: a.id }),
       })
-    }
+    )
   })
 })
