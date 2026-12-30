@@ -1,4 +1,4 @@
-import type { EditReceipts } from '@src/lib/zookeeper/zookeeperManagerMachine'
+import { EditReceipts } from '@src/lib/zookeeper/registry/editReceipts'
 import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import {
@@ -129,8 +129,7 @@ export function createProjectConnections(
         () => entries.peek().get(path)?.binding === binding
       )
       // Returning to a retained opening may create a new controller.
-      const editReceipts: EditReceipts =
-        submittedEdits.get(opening) ?? new Map()
+      const editReceipts = submittedEdits.get(opening) ?? new EditReceipts()
       submittedEdits.set(opening, editReceipts)
       controller = create({
         ...persistent,

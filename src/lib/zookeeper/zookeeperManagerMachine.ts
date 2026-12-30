@@ -583,11 +583,8 @@ function collectReplayAttachmentIds(value: unknown): Record<string, string> {
   return ids
 }
 
-/** Reserve a position with an empty list, then record only paths written.
- * A failed attempt is still recognizable on replay, but can be retried. */
-export type EditReceipts = Map<string, readonly string[] | undefined>
-
-type EditProgress = Pick<EditReceipts, 'has'> & {
+type EditProgress = {
+  has: (id: string) => boolean
   /** Live edits buffered on the previous socket, before they had positions. */
   pending?: (
     requestId: string | undefined,
@@ -1348,6 +1345,15 @@ export function editReceiptId(
   return JSON.stringify([conversationId, promptId, runId, ordinal])
 }
 
+export type LaterEdit =
+  | string
+  | {
+      id?: string
+      response: Extract<MlCopilotServerMessage, { tool_output: unknown }>
+      exchangeId: number
+      received: boolean
+    }
+
 /** Original transcript order survives redelivery, paging and compaction. */
 export function* laterEdits(
   context: ZookeeperManagerContext,
@@ -1382,10 +1388,7 @@ export function* laterEdits(
         later,
         ordinal++
       )
-      if (id && context.editReceipts?.has(id)) {
-        yield id
-        continue
-      }
+      const received = !!id && !!context.editReceipts?.has(id)
       // On a fresh opening there's no local receipt. History establishes
       // which paths became stale, but never authorizes another write.
       // Keep the original order of live edits still awaiting verification.
@@ -1394,10 +1397,11 @@ export function* laterEdits(
         : undefined
       if (
         'tool_output' in later &&
-        historyEdits.has(later) &&
-        !context.editReceipts?.pending?.(requestId, later)
+        (received ||
+          (historyEdits.has(later) &&
+            !context.editReceipts?.pending?.(requestId, later)))
       )
-        yield { id, result: later.tool_output.result }
+        yield { id, response: later, exchangeId: i, received }
     }
   }
 }
@@ -3284,10 +3288,16 @@ export const zookeeperManagerMachine = setup({
       guard: ({ context, event }) => context.waitingForPrompt === event.batch,
       actions: [
         assign({ waitingForPrompt: undefined, replyTo: undefined }),
-        () =>
-          toast.error(
-            'Could not verify the late edits. Your saved work was kept.'
-          ),
+        ({ event }) => {
+          if (
+            event.batch.some(
+              (frame) => 'response' in frame && isEdit(frame.response)
+            )
+          )
+            toast.error(
+              'Could not verify the late edits. Your saved work was kept.'
+            )
+        },
       ],
     },
     [ZookeeperManagerTransitions.SocketFrame]: {

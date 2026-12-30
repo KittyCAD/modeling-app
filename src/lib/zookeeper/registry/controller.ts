@@ -41,6 +41,7 @@ import {
   type ConversationStatus,
 } from '@src/lib/zookeeper/conversationStatus'
 import { ZookeeperFileRequestProcessor } from '@src/lib/zookeeper/registry/legacy/ZookeeperFileRequestProcessor'
+import { EditReceipts } from '@src/lib/zookeeper/registry/editReceipts'
 import type { ZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
 import {
   createZookeeperManagerActor,
@@ -48,7 +49,6 @@ import {
   hasBeenInterruptedOnLast,
   isMlCopilotUserRequest,
   isResponseComplete,
-  type EditReceipts,
   type MlCopilotModeId,
   stopZookeeperManagerActor,
   type ZookeeperManagerActor,
@@ -508,7 +508,7 @@ class SessionController implements ZookeeperSessionController {
   }
 
   constructor(private readonly deps: ZookeeperSessionControllerDependencies) {
-    this.editReceipts = deps.editReceipts ?? new Map()
+    this.editReceipts = deps.editReceipts ?? new EditReceipts()
     this.editor =
       'projectHost' in deps
         ? (deps.projectHost.activeEditor() ?? undefined)
@@ -552,7 +552,7 @@ class SessionController implements ZookeeperSessionController {
       this.projectPath,
       deps.reasoningModes,
       {
-        has: (id) => this.editReceipts.has(id),
+        has: (id) => this.editReceipts.paths.has(id),
         pending: (requestId, edit) =>
           this.legacyFileRequestProcessor.hasBufferedEdit(requestId, edit),
       }
@@ -2515,19 +2515,21 @@ class SessionController implements ZookeeperSessionController {
     )
     // A completed or interrupted reply has no terminal frame left to
     // wait for. Check a second page, then release the queue safely.
+    // An older prompt can arrive on its own while Resume is waiting.
+    // There may never be an edit or completion to restart the lookup.
     const late =
-      (!interrupted || (checking && current && !previous)) &&
       !snapshot.context.awaitingResponse &&
       last &&
-      'response' in last &&
-      !isResponseComplete(last.response) &&
-      batch?.every(
-        (frame) =>
-          'response' in frame ||
-          (isMlCopilotUserRequest(current) &&
-            !!current.correlation_id &&
-            frame.request.correlation_id === current.correlation_id)
-      )
+      ('request' in last || !isResponseComplete(last.response)) &&
+      ((checking && current && !previous) ||
+        (!interrupted &&
+          batch?.every(
+            (frame) =>
+              'response' in frame ||
+              (isMlCopilotUserRequest(current) &&
+                !!current.correlation_id &&
+                frame.request.correlation_id === current.correlation_id)
+          )))
     const checkedPreviousPage =
       batch &&
       current &&

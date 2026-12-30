@@ -118,6 +118,25 @@ const recoveryCases = [
   'buffered fresh dependent edits unfinished',
   'buffered fresh dependent edits mismatched',
   'buffered fresh dependent edits replay only',
+  'buffered fresh dependent edits reversed',
+  'buffered fresh dependent edits reversed pending',
+  'buffered fresh dependent edits reversed manual save',
+  'buffered fresh dependent edits reversed reconnect',
+  'buffered fresh dependent edits reversed across prompts',
+  'buffered fresh dependent edits reversed three runs',
+  'buffered fresh dependent edits reversed unfinished',
+  'buffered fresh dependent edits reversed one run',
+  'buffered fresh dependent edits recreate',
+  'buffered fresh dependent edits recreate manual save',
+  'buffered fresh dependent edits recreate across prompts',
+  'buffered fresh dependent edits recreate reversed',
+  'buffered fresh dependent edits recreate reversed unfinished',
+  'buffered fresh dependent edits recreate reversed manual save',
+  'buffered fresh dependent edits recreate reversed across prompts',
+  'buffered fresh dependent edits rebind',
+  'buffered fresh dependent edits reversed rebind',
+  'buffered fresh dependent edits recreate reversed rebind',
+  'buffered fresh dependent edits recreate rebind manual save',
   'buffered fresh peer baseline deletion same run',
   'buffered fresh peer baseline failed modification',
   'buffered fresh peer baseline failed deletion',
@@ -125,6 +144,11 @@ const recoveryCases = [
   'buffered fresh stalled edit during resume cancel',
   'buffered fresh stalled edit during resume exhausted',
   'buffered fresh stalled edit during resume timeout',
+  'buffered fresh stalled edit during resume prompt only',
+  'buffered fresh stalled edit during resume prompt only timeout',
+  'buffered fresh stalled edit during resume prompt only cancel',
+  'buffered fresh stalled edit during resume prompt only exhausted',
+  'buffered fresh stalled edit during resume prompt and edit',
   'buffered resume snapshot modification after resume',
   'buffered resume snapshot modification restored after resume',
   'buffered resume snapshot deletion after resume',
@@ -761,7 +785,10 @@ async function exerciseEdit(
         const manual = scenario.endsWith('manual save')
         const mismatched = scenario.endsWith('mismatched')
         const replayOnly = scenario.endsWith('replay only')
-        const first = edit(initialCode, 'cubeCount = 10\n')
+        const reversed = scenario.includes('reversed')
+        const recreate = scenario.includes('recreate')
+        const target = recreate ? part : mainFile
+        const first = edit(initialCode, 'cubeCount = 10\n', target.name)
         const third = scenario.endsWith('three runs')
         const middle = edit('cubeCount = 10\n', 'cubeCount = 15\n')
         middle.tool_output.result.zookeeper_edit_patch.run_id =
@@ -772,8 +799,24 @@ async function exerciseEdit(
             : third
               ? 'cubeCount = 15\n'
               : 'cubeCount = 10\n',
-          savedCode
+          savedCode,
+          target.name
         )
+        if (recreate) {
+          const deletion = first.tool_output.result
+          deletion.outputs = {}
+          Object.assign(deletion.zookeeper_edit_patch.changed_files[0], {
+            status: 'deleted',
+            previous_contents: initialCode,
+          })
+          Object.assign(
+            next.tool_output.result.zookeeper_edit_patch.changed_files[0],
+            {
+              status: 'created',
+              contents: savedCode,
+            }
+          )
+        }
         if (!scenario.endsWith('one run'))
           next.tool_output.result.zookeeper_edit_patch.run_id =
             crypto.randomUUID()
@@ -798,14 +841,19 @@ async function exerciseEdit(
           finishSetup()
           await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
         }
-        peer.receive(request)
+        peer.receive(separate && reversed ? secondRequest : request)
         if (!replayOnly) {
-          peer.receive(first)
+          peer.receive(reversed ? next : first)
           if (third) peer.receive(middle)
-          await controller.waitForProjectEdits()
+          if (!scenario.endsWith('pending'))
+            await controller.waitForProjectEdits()
         }
-        expect(fs.peekText(mainFile.path)).toBe(initialCode)
-        if (manual) await operations.writeFile(mainFile.path, typed)
+        expect(fs.peekText(target.path)).toBe(initialCode)
+        if (scenario.includes('rebind')) {
+          activeProject.value = originalProject
+          await controller.rebindEditor(kclManager)
+        }
+        if (manual) await operations.writeFile(target.path, typed)
         if (scenario.includes('reconnect')) {
           peer.closeWithCode(1006)
           controller.reconnect()
@@ -828,18 +876,18 @@ async function exerciseEdit(
           )
           if (!separate) peer.receive(request)
         }
-        if (separate) peer.receive(secondRequest)
-        peer.receive(next)
+        if (separate) peer.receive(reversed ? request : secondRequest)
+        peer.receive(reversed ? first : next)
         if (unfinished) {
           peer.receive(end)
           finishSetup()
           await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
         }
         await controller.waitForProjectEdits()
-        expect(fs.peekText(mainFile.path)).toBe(
+        expect(fs.peekText(target.path)).toBe(
           manual ? typed : mismatched || replayOnly ? initialCode : savedCode
         )
-        expect(writes).toBe(1)
+        if (!reversed || unfinished) expect(writes).toBe(1)
         expect(controller.hasPendingWork.peek()).toBe(false)
         return
       }
@@ -905,7 +953,10 @@ async function exerciseEdit(
             .matches(ZookeeperManagerStates.WaitForContinueCheck)
         )
         const delayed = edit(initialCode, typed, part.name)
-        peer.receive(delayed)
+        const promptOnly = scenario.includes('prompt only')
+        if (promptOnly || scenario.includes('prompt and edit'))
+          peer.receive(request)
+        if (!promptOnly) peer.receive(delayed)
         const earlierPage = (messages: unknown[], next_cursor?: string) => {
           const request_id =
             controller.actor.getSnapshot().context.replayPageRequestId
@@ -942,7 +993,7 @@ async function exerciseEdit(
             [{ ...request, correlation_id: 'unrelated-2' }, end],
             'third'
           )
-        } else earlierPage([request, delayed, end])
+        } else earlierPage([request, ...(promptOnly ? [] : [delayed]), end])
         await controller.waitForProjectEdits()
         const command = JSON.stringify({ type: 'system', command: 'continue' })
         if (!cancel) {
@@ -950,7 +1001,7 @@ async function exerciseEdit(
           peer.receive(end)
         } else expect(send).not.toHaveBeenCalledWith(command)
         expect(fs.peekText(part.path)).toBe(
-          exhausted || timeout || cancel ? initialCode : typed
+          promptOnly || exhausted || timeout || cancel ? initialCode : typed
         )
         expect(controller.isResumingInterruptedTurn.peek()).toBe(false)
         expect(controller.hasPendingWork.peek()).toBe(false)
