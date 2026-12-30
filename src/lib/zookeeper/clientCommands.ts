@@ -32,6 +32,7 @@ export type ApplicationAction = {
 
 export interface ApplicationAutomation {
   conversation(): string
+  sameAccount?(): boolean
   proactive(): boolean
   isCurrent(): boolean
   acceptTab(): void
@@ -59,6 +60,8 @@ export interface ClientCommandTransport {
   beginTurn?(): void
   /** Release presentation-bound requests without ending a retained turn. */
   detach?(): void
+  /** Keep an existing socket only when the original account is still active. */
+  refreshToken?(): boolean
   endTurn?(): void
   openArea?(
     areaId: string,
@@ -89,6 +92,13 @@ export function createClientCommands(
   let activeSocket: WebSocket | undefined
   let advertisedToken: string | undefined
   return {
+    refreshToken() {
+      if (!automation?.sameAccount?.()) return false
+      const token = getApiToken()
+      if (!token.trim()) return false
+      advertisedToken = token
+      return true
+    },
     advertise(ws) {
       activeSocket = ws
       advertisedToken = getApiToken()

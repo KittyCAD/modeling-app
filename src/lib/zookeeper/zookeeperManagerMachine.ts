@@ -1608,6 +1608,19 @@ export const zookeeperManagerMachine = setup({
           : context.pendingBackendShutdown,
       }
     }),
+    refreshClientTurn: ({ context, event }) => {
+      assertEvent(event, ZookeeperManagerTransitions.AuthTokenChanged)
+      const commands = context.clientCommands
+      // Withdraw pending decisions, but keep approved results on a verified
+      // same-account refresh. Logout and account changes end the turn.
+      if (
+        event.apiToken.trim() &&
+        commands?.detach &&
+        commands.refreshToken?.()
+      )
+        commands.detach()
+      else commands?.endTurn?.()
+    },
     assignApiToken: assign(({ event }) => {
       assertEvent(event, ZookeeperManagerTransitions.AuthTokenChanged)
       return { apiToken: event.apiToken }
@@ -3100,7 +3113,7 @@ export const zookeeperManagerMachine = setup({
       }),
     },
     [ZookeeperManagerTransitions.AuthTokenChanged]: {
-      actions: ['endClientTurn', 'assignApiToken'],
+      actions: ['refreshClientTurn', 'assignApiToken'],
     },
     // Cancel can arrive while a disconnected turn is waiting to resume.
     [ZookeeperManagerTransitions.Cancel]: {
@@ -3145,10 +3158,10 @@ export const zookeeperManagerMachine = setup({
           {
             guard: 'canResumeSetupWithApiToken',
             target: ZookeeperManagerStates.Setup,
-            actions: ['endClientTurn', 'assignApiToken'],
+            actions: ['refreshClientTurn', 'assignApiToken'],
           },
           {
-            actions: ['endClientTurn', 'assignApiToken'],
+            actions: ['refreshClientTurn', 'assignApiToken'],
           },
         ],
         ...transitions([ZookeeperManagerStates.Setup]),
@@ -3271,7 +3284,7 @@ export const zookeeperManagerMachine = setup({
             // Account changes dispose the connection. A token refresh on
             // this connection retries the same prompt without spending a retry.
             actions: [
-              'endClientTurn',
+              'refreshClientTurn',
               'assignApiToken',
               assign(({ context }) => ({
                 waitingForPrompt: context.setupEdits,

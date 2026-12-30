@@ -168,7 +168,7 @@ async function setup(
     accountId,
     conversationId,
     responding,
-    changeAccount: () => {
+    rotateToken: () => {
       token = 'another'
     },
   }
@@ -573,6 +573,10 @@ it('blocks leaving from the first through the last verified result chunk', async
 it.for([
   'before',
   'between',
+  'token refresh between chunks',
+  'token refresh offline',
+  'account change between chunks',
+  'sign out between chunks',
   'disconnect during preparation',
   'before first chunk during preparation',
   'after receipt during preparation',
@@ -583,7 +587,16 @@ it.for([
 ])(
   'protects actual transfers through manager reconnect until the result or completion (%s)',
   async (when, ctx) => {
-    const { transport, turn, chunk, root, opening, projects } = await setup(ctx)
+    const {
+      transport,
+      turn,
+      chunk,
+      root,
+      opening,
+      projects,
+      accountId,
+      rotateToken,
+    } = await setup(ctx)
     vi.stubGlobal('fetch', async () =>
       Response.json({ permission: 'ask', version: 0 })
     )
@@ -694,13 +707,35 @@ it.for([
     const first = { ...file, data: btoa('a') }
     const started =
       when === 'between' ||
+      when.endsWith('between chunks') ||
+      when === 'token refresh offline' ||
       when === 'disconnect during preparation' ||
       when === 'cancel during preparation'
     if (started) await command(first)
+    function refreshToken() {
+      rotateToken()
+      if (when === 'account change between chunks') accountId.value = 'other'
+      actor.send({
+        type: ZookeeperManagerTransitions.AuthTokenChanged,
+        apiToken: when === 'sign out between chunks' ? '' : 'another',
+      })
+    }
+    if (when.endsWith('between chunks')) {
+      refreshToken()
+      if (when !== 'token refresh between chunks') {
+        expect(transport.savingResults?.peek()).toBe(false)
+        return
+      }
+      expect(transport.savingResults?.peek()).toBe(true)
+      await command({ ...file, data: btoa('b'), offset: 1 })
+      expect(await readFile(join(root, run, file.path), 'utf8')).toBe('ab')
+      return
+    }
     const report = chunk('report.md', '# Analysis incomplete\n\nNo convergence')
     if (when === 'after receipt during preparation') await command(report)
     expect(transport.savingResults?.peek()).toBe(started)
     socket.closeWithCode(1006)
+    if (when === 'token refresh offline') refreshToken()
     expect(actor.getSnapshot().context.abruptlyClosed).toBe(true)
     expect(transport.savingResults?.peek()).toBe(started)
     if (when === 'canceled offline') {
@@ -960,7 +995,7 @@ it.for([
       chunk,
       submit,
       socket,
-      changeAccount,
+      rotateToken,
       conversationId,
       responding,
     } = await setup(ctx)
@@ -981,7 +1016,7 @@ it.for([
       release()
     }
     if (kind === 'account') {
-      changeAccount()
+      rotateToken()
     }
     if (kind === 'conversation') conversationId.value = 'other'
     if (kind === 'completion') responding.value = false

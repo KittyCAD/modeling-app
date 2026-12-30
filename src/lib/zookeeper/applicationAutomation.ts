@@ -215,6 +215,7 @@ export function connectApplication(
       origin = inputs.tabId()
     },
     isCurrent: current,
+    sameAccount: () => !!accountId && accountId === deps.accountId.peek(),
     record(action) {
       turn.peek()?.record(action)
     },
