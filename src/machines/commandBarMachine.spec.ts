@@ -1,4 +1,4 @@
-import { deferOperation } from '@src/lib/commands/operation'
+import { deferOperation, runCommand } from '@src/lib/commands/operation'
 import { describe, expect, it, vi } from 'vitest'
 import { validateGdtText } from '@src/lib/gdtTextValidation'
 import { createActor } from 'xstate'
@@ -43,7 +43,7 @@ describe('commandBarMachine', () => {
       .spyOn(globalThis, 'fetch')
       .mockImplementation(async () => new Response('// sample'))
     try {
-      await command.onSubmit({
+      await runCommand(command, {
         sample: 'angle-gauge/main.kcl',
         libraryId: library.id,
       })
