@@ -15,6 +15,7 @@ import userEvent from '@testing-library/user-event'
 import { Registry } from 'plankton'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { provideKeymapItem } from '@src/registry/contracts/keymap'
+import { SettingsView } from '@src/routes/Settings'
 import { settingsFacet } from '@src/registry/contracts/settings'
 import { afterEach, expect, it, vi } from 'vitest'
 
@@ -84,6 +85,29 @@ it('lets Settings search take focus while a shortcut edit is pending', async () 
     screen.getByRole('button', { name: 'Cancel keybinding edit' })
   )
   expect(key).toHaveTextContent(/^A$/)
+})
+
+it('reveals a repeated settings search result without navigating again', async () => {
+  registry = new Registry()
+  router = testNavigation(
+    [{ path: '*', element: <SettingsView projectPath="/project" /> }],
+    { initialEntries: ['/project/cloud-id?settings=user#showSketchGrid'] }
+  )
+  render(<TestView router={router} />)
+  const field = await screen.findByTestId('showSketchGrid')
+  const scroll = vi.fn()
+  field.scrollIntoView = scroll
+  const entry = router.entry.key
+  const user = userEvent.setup()
+  const search = screen.getByRole('combobox', { name: 'Search settings' })
+  await user.type(search, 'Show Sketch Grid')
+  const result = await screen.findByRole('option', {
+    name: /user.*show sketch grid/i,
+  })
+  expect(scroll).not.toHaveBeenCalled()
+  await user.click(result)
+  expect(scroll).toHaveBeenCalledTimes(1)
+  expect(router.entry.key).toBe(entry)
 })
 
 it.each(['/local/legacy', '/local/%2Fprojects%2Fpart', '/project/cloud-id'])(
