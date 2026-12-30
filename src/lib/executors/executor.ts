@@ -7,6 +7,7 @@ import {
 } from '@preact/signals-core'
 import { editorMatchContext, matchesEditor } from '@src/lib/editors/matching'
 import type { Editor } from '@src/lib/editors/registry/contract'
+import { createExecutorResources } from '@src/lib/executors/resources'
 import { createExecutorOutput } from '@src/lib/executors/output'
 import type {
   CapabilityData,
@@ -14,6 +15,7 @@ import type {
   ExecutionResult,
   Executor,
   ExecutorCapability,
+  ResourceCapability,
 } from '@src/lib/executors/registry/contract'
 import { isErr } from '@src/lib/trap'
 import * as Effect from 'effect/Effect'
@@ -29,6 +31,7 @@ type Attempt = {
   // Explicit requests continue even when all dependent readers leave.
   readers?: number
   waitingFor?: ExecutorCapability
+  borrowed: Map<ExecutorCapability, () => void>
 }
 
 /**
@@ -51,6 +54,7 @@ export function createExecutor(
 ): { executor: Executor; dispose: () => void } {
   let disposed = false
   const scope = Effect.runSync(Scope.make())
+  const resources = createExecutorResources(scope)
   // Key by the contributed object, not its public `id`: a replacement with the
   // same `id` must not inherit the old contribution's work or result.
   const active = new Map<ExecutorCapability, Attempt>()
@@ -162,6 +166,7 @@ export function createExecutor(
       id: Symbol(),
       controller: new AbortController(),
       settled: Promise.withResolvers<undefined>(),
+      borrowed: new Map(),
       readers: forReader ? 0 : undefined,
     }
     active.set(capability, attempt)
@@ -175,11 +180,36 @@ export function createExecutor(
   async function execute(capability: ExecutorCapability, attempt: Attempt) {
     const captured = attempt.input
     const signal = attempt.controller.signal
+    function releaseResources() {
+      for (const release of attempt.borrowed.values()) release()
+      attempt.borrowed.clear()
+    }
+    function borrow<R extends object>(
+      dependency: ResourceCapability<R>
+    ): R | Error {
+      if (signal.aborted || active.get(capability) !== attempt)
+        return new Error('Execution has ended.')
+      if (attempt.borrowed.has(dependency))
+        return (
+          executor.currentResource(dependency) ?? new Error('Resource closed.')
+        )
+      const lease = executor.retain(dependency)
+      if (isErr(lease)) return lease
+      if (signal.aborted) {
+        lease.release()
+        return new Error('Execution was cancelled.')
+      }
+      attempt.borrowed.set(dependency, lease.release)
+      return lease.resource
+    }
     let abort = () => {}
     // Let `run` settle on cancellation even if `execute` ignores its signal.
     // This does not stop the underlying promise; `publish` rejects late replies.
     const cancelled = new Promise<undefined>((resolve) => {
-      abort = () => resolve(undefined)
+      abort = () => {
+        resolve(undefined)
+        releaseResources()
+      }
       signal.addEventListener('abort', abort, { once: true })
     })
     // Cancellation can leave `execute` running. Only the attempt still stored
@@ -199,6 +229,7 @@ export function createExecutor(
         Promise.resolve(
           capability.execute(captured.contents, {
             executor,
+            borrow,
             requireResult: (dependency) => requireResult(attempt, dependency),
             editor,
             src: captured.src,
@@ -212,6 +243,7 @@ export function createExecutor(
       publish(isErr(cause) ? cause : new Error(String(cause)))
     } finally {
       signal.removeEventListener('abort', abort)
+      releaseResources()
       attempt.settled.resolve(undefined)
     }
   }
@@ -299,6 +331,13 @@ export function createExecutor(
     output,
     input,
     result,
+    currentResource: resources.currentResource,
+    retain: (capability) =>
+      resources.retain(
+        executor,
+        capability,
+        () => !disposed && !editor.signal.aborted && !!input(capability).peek()
+      ),
     run: async (capability) => {
       if (disposed || editor.signal.aborted) return
       const current = input(capability).peek()
@@ -319,7 +358,19 @@ export function createExecutor(
     previousRequests = modeRequests
     untracked(() => {
       let removed = false
+      for (const [capability, attempt] of active) {
+        if (
+          [...attempt.borrowed.keys()].some(
+            (dependency) => !installed.includes(dependency)
+          )
+        ) {
+          active.delete(capability)
+          attempt.controller.abort()
+          removed = true
+        }
+      }
       for (const capability of new Set([
+        ...resources.keys(),
         ...active.keys(),
         ...completed.keys(),
       ])) {
@@ -336,6 +387,7 @@ export function createExecutor(
         }
         active.get(capability)?.controller.abort()
         active.delete(capability)
+        resources.remove(capability)
         completed.delete(capability)
         inputs.delete(capability)
         removed = true
@@ -353,6 +405,7 @@ export function createExecutor(
       editor.signal.removeEventListener('abort', onEditorDestroyed)
       for (const attempt of active.values()) attempt.controller.abort()
       active.clear()
+      for (const capability of resources.keys()) resources.remove(capability)
       changed.value++
       // Stop accepting replies before starting asynchronous resource cleanup.
       // Policies such as `acquireAutomaticExecution` register cleanup in `scope`;

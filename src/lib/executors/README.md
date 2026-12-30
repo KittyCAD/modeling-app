@@ -95,6 +95,27 @@ inputs return errors. Reading a result does not subscribe to future changes.
 Include the source's revision in the dependent's `revision` when its result
 depends on more than editor contents and path.
 
+### Live capability resources
+
+A capability can define synchronous `acquire(executor, onDispose)`. Register
+each cleanup immediately and capture what it needs while the provider exists.
+A throw or returned error unwinds partial setup in reverse order. Put async
+work in the operation, where the attempt's abort signal is available.
+
+- An Area calls `executor.retain(capability)` and registers the successful
+  lease's `release` with its own disposal callbacks.
+- During execution, `context.borrow(capability)` holds the resource until
+  that attempt finishes or is cancelled. This includes borrowing an existing
+  Area's resource. The Area can close first. A dependent that needs a live
+  resource after reading a result must borrow it for its own operation.
+- `context.requireResult(capability)` reads data. Cached data and
+  `executor.currentResource(capability)` observations hold no lease.
+
+Each executor shares one child Effect scope per acquired contribution object.
+The final release closes it even if the editor stays open. Withdrawal cancels
+borrowers and closes the resource, as does executor shutdown. A release from
+an older lifetime cannot close a replacement.
+
 ### Variables and source capture
 
 [Variables](../kcl/registry/variables.ts) requests `kcl.execution` with
