@@ -58,11 +58,13 @@ import manufacture from '@src/lib/manufacturing/registry'
 import type { FactoryDraft } from '@src/lib/manufacturing/draft'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import { area } from '@src/lib/workspaces/presets'
+import * as tabTransition from '@src/lib/workspaces/tabTransition'
 import { createArrangement, leaves } from '@src/lib/workspaces/layout'
 import { changeType, removeArea } from '@src/lib/workspaces/layoutEdits'
 import ModalContainer from 'react-modal-promise'
 import userEvent from '@testing-library/user-event'
 import {
+  isDesignDraft,
   newWorkspaceTabHistory,
   workspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
@@ -4793,6 +4795,62 @@ describe('project screen', () => {
       expect(sessions.selection.peek()?.conversationId).toBe('older')
       expect(tabs.selection.peek()?.workspace.globalId).toBe('design')
       expect(screen.getByText('Project conversation')).toBeVisible()
+    }
+  )
+
+  it.for(['file', 'workspace'])(
+    'keeps a newer %s selection when a delayed New Chat transition finishes',
+    async (choice, { onTestFinished }) => {
+      await services.replace(menuEntries, [modelingArea, manufacture])
+      const root = '/projects/Bracket/'
+      const session = openProject(
+        'Bracket',
+        ['part.kcl', 'main.kcl'].map((name) => ({
+          name,
+          path: root + name,
+          children: null,
+        }))
+      )
+      const router = testNavigation(
+        createWorkspaceRoutes({ inputs: inputs(), global: { settings: null } }),
+        {
+          initialEntries: [
+            '/local/%2Fprojects%2FBracket?file=part.kcl&workspace=modeling',
+          ],
+          loadProject: (_, input) => loadRouteEditor(session, input),
+        }
+      )
+      onTestFinished(() => router.dispose())
+      render(
+        <TestView service={services.required(routerService)} router={router} />
+      )
+      const tabs = services.required(workspaceTabsService)
+      await waitFor(() =>
+        expect(tabs.selection.peek()?.workspace.id).toBe('modeling')
+      )
+      const delayed = Promise.withResolvers<undefined>()
+      const transition = vi
+        .spyOn(tabTransition, 'transitionTab')
+        .mockImplementationOnce(async (_tabs, _destination, navigate) => {
+          await delayed.promise
+          await navigate()
+        })
+      const opening = tabs.openGlobal({ kind: 'designDraft' })
+      expect(transition).toHaveBeenCalledOnce()
+      await act(async () => {
+        const active = tabs.selection.peek()
+        if (choice === 'file') active?.openFile?.(root + 'main.kcl')
+        else await active?.select('manufacture')
+      })
+      const target =
+        choice === 'file' ? 'file=main.kcl' : 'workspace=manufacture'
+      await waitFor(() => expect(router.entry.search).toContain(target))
+      await act(async () => {
+        delayed.resolve(undefined)
+        await opening
+      })
+      expect(router.entry.search).toContain(target)
+      expect(tabs.items.peek().some(isDesignDraft)).toBe(false)
     }
   )
 

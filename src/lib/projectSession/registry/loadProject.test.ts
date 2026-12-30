@@ -144,7 +144,8 @@ describe('local directory loader', () => {
         ? sessions
         : registry.optional(token)
     )
-    vi.spyOn(app.registry, 'required')
+    const required = vi
+      .spyOn(app.registry, 'required')
       .mockImplementation(registry.required.bind(registry))
       .mockReturnValueOnce(operations)
       .mockReturnValueOnce(sessions)
@@ -166,6 +167,7 @@ describe('local directory loader', () => {
       closeProject,
       data,
       operations,
+      required,
       sessions,
       editors: registry.required(editorsService),
     }
@@ -254,7 +256,8 @@ describe('local directory loader', () => {
     }
   )
   it('reopens a saved chat before the canceled editor read finishes', async () => {
-    const { app, data, sessions, operations, editors } = await setup(true)
+    const { app, data, sessions, operations, editors, required } =
+      await setup(true)
     const { path } = data.contents
     data.contents.children = [
       { name: 'main.kcl', path: path + '/main.kcl', children: null },
@@ -278,9 +281,7 @@ describe('local directory loader', () => {
     const canceled = expect(open(first.signal)).rejects.toBeInstanceOf(Error)
     await vi.waitFor(() => expect(operations.readFile).toHaveBeenCalledOnce())
     first.abort()
-    vi.mocked(app.registry.required)
-      .mockReturnValueOnce(operations)
-      .mockReturnValueOnce(sessions)
+    required.mockReturnValueOnce(operations).mockReturnValueOnce(sessions)
     const retry = open(new AbortController().signal)
     try {
       await vi.waitFor(() => expect(editors.editors.peek()).toHaveLength(1))

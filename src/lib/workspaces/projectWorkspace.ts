@@ -410,6 +410,7 @@ export function createProjectWorkspace(
           : undefined,
 
         select: (id: string, areaId?: string) => {
+          tabs?.beginVisit()
           const destination = globals.some((item) => item.workspace.id === id)
             ? PATHS.HOME + '?workspace=' + encodeURIComponent(id)
             : publish(binding, id)
@@ -455,6 +456,7 @@ export function createProjectWorkspace(
       void window.electron?.openInNewWindow(destination).catch(reportRejection)
       return
     }
+    if (target !== 'newTab') tabs?.beginVisit()
     void Promise.resolve(
       target === 'newTab'
         ? openNewTab(tabs, navigate, destination, {
