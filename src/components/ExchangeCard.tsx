@@ -17,7 +17,7 @@ import { areaNotice } from '@src/lib/workspaces/areaNotice'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import {
-  legacyAttachmentWarningText,
+  legacyWarningText,
   parseZookeeperActivity,
 } from '@src/lib/zookeeper/activityMessages'
 import {
@@ -41,6 +41,7 @@ import toast from 'react-hot-toast'
 import styles from './ExchangeCard.module.css'
 
 export type ExchangeCardProps = Exchange & {
+  replyActions?: ReactNode
   isLastResponse: boolean
   onBeforeActivityToggle?: () => (() => void) | undefined
   attachmentFetches?: Record<string, ZookeeperAttachmentFetchState>
@@ -343,6 +344,7 @@ export const RequestCard = (props: RequestCardProps) => {
 }
 
 type ResponsesCardProp = {
+  replyActions?: ReactNode
   items: Exchange['responses']
   deltasAggregated: Exchange['deltasAggregated']
   isLastResponse: boolean
@@ -467,6 +469,7 @@ export const ResponsesCard = (props: ResponsesCardProp) => {
           {children}
         </ChatBubble>
       )}
+      {props.replyActions}
       <ResponseCardToolBar responses={props.items} />
     </>
   ) : null
@@ -567,9 +570,7 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
     const response = props.responses[index]
     const activity = parseZookeeperActivity(response)
     latestWarning =
-      activity?.kind === 'warning'
-        ? activity.text
-        : legacyAttachmentWarningText(response)
+      activity?.kind === 'warning' ? activity.text : legacyWarningText(response)
     if (latestWarning !== undefined) break
   }
   const progressStatus = latestCommentary ?? 'Working…'
@@ -745,6 +746,7 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
         </div>
       )}
       <ResponsesCard
+        replyActions={props.replyActions}
         items={props.responses}
         deltasAggregated={props.deltasAggregated}
         isLastResponse={props.isLastResponse}
