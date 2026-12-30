@@ -1093,11 +1093,19 @@ function joinLiveEdits(
   const isEdit = (response: MlCopilotServerMessage) =>
     'tool_output' in response &&
     isSuccessfulKclEdit(response.tool_output.result)
-  const findPrompt = (id: string) =>
-    exchanges.findIndex(
-      ({ request }) =>
-        isMlCopilotUserRequest(request) && request.correlation_id === id
-    )
+  const prompts = new Map<string, number>()
+  for (const [index, { request }] of exchanges.entries()) {
+    if (isMlCopilotUserRequest(request) && request.correlation_id)
+      prompts.set(request.correlation_id, index)
+  }
+  // Several whole turns may precede the first prompt on this replay page.
+  // No response before a known prompt can belong to that prompt.
+  const lastAnchor = messages.findLastIndex(
+    (frame) =>
+      'request' in frame &&
+      !!frame.request.correlation_id &&
+      prompts.has(frame.request.correlation_id)
+  )
   for (let start = 0; start < messages.length; ) {
     const first = messages[start]
     const user = 'request' in first ? first : undefined
@@ -1107,22 +1115,36 @@ function joinLiveEdits(
     while (end < messages.length && !('request' in messages[end])) end++
     const responses = messages.slice(user ? start + 1 : start, end)
     start = end
-    const next = messages[end]
-    const nextId =
-      next && 'request' in next ? next.request.correlation_id : undefined
-    const index = id ? findPrompt(id) : -1
-    // A buffered prompt that is already in replay anchors the preceding
-    // replies, even if the earlier prompt is on a page we haven't read.
+    const index = id ? prompts.get(id) : undefined
     if (
-      index < 0 &&
-      ((nextId && findPrompt(nextId) >= 0) ||
-        (echo && exchanges.at(-1)?.request))
+      index === undefined &&
+      (end <= lastAnchor || (echo && exchanges.at(-1)?.request))
     ) {
       if (user) replayedEdits.push(user)
       replayedEdits.push(...responses)
+      // Keep the following boundary even if that turn has no edits.
+      if (!user && end <= lastAnchor) replayedEdits.push(messages[end])
       continue
     }
-    const exchange = user ? exchanges[index] : exchanges.at(-1)
+    const edits = responses.flatMap((message) =>
+      'response' in message && isEdit(message.response)
+        ? [message.response]
+        : []
+    )
+    let exchange = index === undefined ? undefined : exchanges[index]
+    if (!user) {
+      // A late edit can also arrive without any echo of the next prompt.
+      // Its replay record may be on the edge of a page with no user frame.
+      if (edits.length)
+        exchange = exchanges.findLast(({ responses }) =>
+          responses.some((response) => isEqual(response, edits[0]))
+        )
+      if (exchange && !exchange.request && exchange !== exchanges.at(-1)) {
+        replayedEdits.push(...responses)
+        continue
+      }
+      exchange ??= exchanges.at(-1)
+    }
     if (!isMlCopilotUserRequest(exchange?.request)) {
       if (user && !echo) liveMessages.push(user)
       liveMessages.push(...responses)
@@ -1138,13 +1160,21 @@ function joinLiveEdits(
     const past =
       exchange !== exchanges.at(-1) ||
       exchange.responses.some(isResponseComplete)
-    const edits = responses.flatMap((message) =>
-      'response' in message && isEdit(message.response)
-        ? [message.response]
-        : []
-    )
     const history = exchange.responses.filter(isEdit)
-    const overlap = editOverlap(history, edits)
+    let overlap = editOverlap(history, edits)
+    let matched = history.slice(history.length - overlap)
+    // An echoed prompt can restart at the beginning of a turn even though
+    // replay has already advanced past the edits that were redelivered.
+    if (
+      user &&
+      !overlap &&
+      edits.length &&
+      edits.length < history.length &&
+      isEqual(history.slice(0, edits.length), edits)
+    ) {
+      overlap = edits.length
+      matched = history.slice(0, overlap)
+    }
     if (overlap || (past && edits.length)) {
       replayedEdits.push({
         type: ZookeeperManagerTransitions.UserReceive,
@@ -1152,7 +1182,6 @@ function joinLiveEdits(
       })
       // Use the replay references for acknowledgements and for deduplication
       // against any live edits still pending from a failed setup attempt.
-      const matched = history.slice(history.length - overlap)
       if (past) matched.push(...edits.slice(overlap))
       for (const response of matched) {
         replayedEdits.push({
@@ -3089,7 +3118,16 @@ export const zookeeperManagerMachine = setup({
           {
             guard: 'apiTokenChanged',
             target: ZookeeperManagerStates.Setup,
-            actions: ['endClientTurn', 'assignApiToken'],
+            // Account changes dispose the connection. A token refresh on
+            // this connection retries the same prompt without spending a retry.
+            actions: [
+              'endClientTurn',
+              'assignApiToken',
+              assign(({ context }) => ({
+                waitingForPrompt: context.setupEdits,
+                setupEdits: undefined,
+              })),
+            ],
             reenter: true,
           },
         ],

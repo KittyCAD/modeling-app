@@ -18,7 +18,10 @@ import {
   type ZookeeperManagerActor,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { zookeeperProjectId } from '@src/lib/zookeeper/zookeeperPromptRequest'
-import { isSuccessfulKclEdit } from '@src/lib/zookeeper/zookeeperEditPatch'
+import {
+  getZookeeperEditPatchFromToolOutput,
+  isSuccessfulKclEdit,
+} from '@src/lib/zookeeper/zookeeperEditPatch'
 import isEqual from 'react-fast-compare'
 import toast from 'react-hot-toast'
 import { normalizeKCLFileDeletePath } from '@src/lib/projectSession/projectFiles'
@@ -28,6 +31,7 @@ import {
 } from '@src/lib/zookeeper/projectFiles'
 
 interface ZookeeperFileRequestProcessorDependencies {
+  appliedEditIds?: Set<string>
   initialLastMessageId?: number
   history?: ZookeeperEditPatchHistory
   getProject: () => Project | undefined
@@ -48,6 +52,7 @@ interface ZookeeperFileRequestProcessorDependencies {
 }
 
 export type ZookeeperNewFileRequest = {
+  editId?: string
   // This only ensures the order of the edits received; there is no guarantee the server is sending us edits in-order.
   orderedId: number
   toolOutput: MlToolResult
@@ -64,6 +69,7 @@ type BufferedMessages = NonNullable<
 
 type InterruptedTurn = {
   requestId?: string
+  beforeRequestId?: string
   projectId?: string
   edits: MlCopilotServerMessage[]
 }
@@ -84,6 +90,7 @@ export class ZookeeperFileRequestProcessor {
     needsOlderPage: boolean
   }
   private readonly recoveredEdits = new WeakSet<MlCopilotServerMessage>()
+  private readonly appliedEditIds: Set<string>
   private readonly receivedBatches = new WeakSet<BufferedMessages>()
 
   get needsOlderEditPage() {
@@ -119,6 +126,7 @@ export class ZookeeperFileRequestProcessor {
     private readonly deps: ZookeeperFileRequestProcessorDependencies
   ) {
     this.lastMessageId = deps.initialLastMessageId
+    this.appliedEditIds = deps.appliedEditIds ?? new Set()
   }
 
   dispose() {
@@ -181,6 +189,8 @@ export class ZookeeperFileRequestProcessor {
     let turn: InterruptedTurn = { edits: [] }
     for (const frame of messages) {
       if ('request' in frame) {
+        if (turn.edits.length && !turn.requestId)
+          turn.beforeRequestId = frame.request.correlation_id
         turn = {
           requestId: frame.request.correlation_id,
           projectId: frame.request.project_id,
@@ -252,17 +262,23 @@ export class ZookeeperFileRequestProcessor {
     }
     this.interrupted.needsOlderPage = false
     while (turns.length) {
-      const { requestId, projectId, edits } = turns[0]
+      const { requestId, projectId, beforeRequestId, edits } = turns[0]
       if (this.recoveredEdits.has(edits[0])) {
         edits.shift()
         if (!edits.length) turns.shift()
         continue
       }
-      const index = exchanges.findLastIndex(({ request, responses }) =>
-        requestId
-          ? request?.type === 'user' && request.correlation_id === requestId
-          : responses.some((response) => isEqual(response, edits[0]))
-      )
+      const index = beforeRequestId
+        ? exchanges.findIndex(
+            ({ request }) =>
+              request?.type === 'user' &&
+              request.correlation_id === beforeRequestId
+          ) - 1
+        : exchanges.findLastIndex(({ request, responses }) =>
+            requestId
+              ? request?.type === 'user' && request.correlation_id === requestId
+              : responses.some((response) => isEqual(response, edits[0]))
+          )
       const exchange = exchanges[index]
       if (!exchange?.request && (replayNextCursor || replayPageError)) {
         this.interrupted.needsOlderPage = true
@@ -281,7 +297,10 @@ export class ZookeeperFileRequestProcessor {
       const offset = exchange.responses.findLastIndex((response) =>
         this.recoveredEdits.has(response)
       )
-      for (const response of exchange.responses.slice(offset + 1)) {
+      // Prefer the exact replay occurrence chosen by the overlap check.
+      // A repeated A after A, B is a new write, even with identical contents.
+      const start = Math.max(offset + 1, exchange.responses.indexOf(edits[0]))
+      for (const response of exchange.responses.slice(start)) {
         if (!isEqual(response, edits[0])) continue
         this.recoveredEdits.add(response)
         this.applyEdit(snapshot, response, index, projectId)
@@ -340,10 +359,28 @@ export class ZookeeperFileRequestProcessor {
       if (edit) reveal([edit])
       return
     }
+    // Socket retries decode fresh objects. Identify a write by its position
+    // within the original prompt, without keeping the file contents alive.
+    const { conversationId } = snapshot.context
+    const runId = getZookeeperEditPatchFromToolOutput(result)?.run_id
+    const promptId = exchange.migrationRequestId ?? requestId
+    let editId: string | undefined
+    if (conversationId && (promptId || runId) && isSuccessfulKclEdit(result)) {
+      const ordinal = exchange.responses
+        .slice(0, exchange.responses.indexOf(lastResponse))
+        .filter(
+          (response) =>
+            'tool_output' in response &&
+            isSuccessfulKclEdit(response.tool_output.result)
+        ).length
+      editId = JSON.stringify([conversationId, promptId, runId, ordinal])
+      if (this.appliedEditIds.has(editId)) return
+    }
     this.nextOrderedId += 1
     this.enqueue(
       {
         orderedId: this.nextOrderedId,
+        editId,
         toolOutput: result,
         projectNameCurrentlyOpened: projectName,
         fileFocusedOnInEditor: snapshot.context.fileFocusedOnInEditor,
@@ -520,7 +557,11 @@ export class ZookeeperFileRequestProcessor {
             this.deps.history?.cancel({ exchangeId: request.exchangeId })
         }
         try {
-          if (!requestIsCurrent() || !requestProjectPath) {
+          if (
+            !requestIsCurrent() ||
+            !requestProjectPath ||
+            (request.editId && this.appliedEditIds.has(request.editId))
+          ) {
             cancelHistory()
             return
           }
@@ -562,6 +603,7 @@ export class ZookeeperFileRequestProcessor {
             edits,
             ({ written }) => updateWriteProgress(written)
           )
+          if (request.editId) this.appliedEditIds.add(request.editId)
           updateWriteProgress(payload.files.length)
           const modelPath = kclManager?.path
           const currentFile = edits.find((edit) => edit.path === modelPath)

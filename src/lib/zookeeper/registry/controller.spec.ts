@@ -86,11 +86,20 @@ const recoveryCases = [
   'buffered paged reconnect newer write unrelated',
   'buffered paged reconnect separate drops',
   'buffered paged dropped setup',
+  'buffered paged refreshed dropped setup',
+  'buffered acknowledged edit',
+  'buffered acknowledged edit during active turn',
+  'buffered acknowledged edit across prompts',
+  'buffered acknowledged edit repeated intentionally',
   'buffered dual replay local first',
   'buffered dual replay foreign first',
   'buffered dual replay anonymous foreign first',
   'buffered dual replay paged local first',
   'buffered dual replay paged anonymous foreign first',
+  'buffered dual replay paged anonymous three foreign first',
+  'buffered dual replay paged anonymous three local first',
+  'buffered dual replay paged anonymous no echo foreign first',
+  'buffered dual replay anonymous no echo local first',
   'buffered retry overlap completed',
   'buffered retry overlap echo',
 ] as const
@@ -454,6 +463,7 @@ async function exerciseEdit(
       if (scenario.includes('dual replay')) {
         const foreign = scenario.endsWith('foreign first')
         const anonymous = scenario.includes('anonymous')
+        const noEcho = scenario.includes('no echo')
         const first = {
           ...request,
           project_id: foreign ? 'local:other' : 'local:' + path,
@@ -462,17 +472,26 @@ async function exerciseEdit(
           ...secondRequest,
           project_id: foreign ? 'local:' + path : 'local:other',
         }
-        const frames = [first, edit(initialCode, savedCode), end, second]
+        const between = scenario.includes('anonymous three')
+          ? [{ ...first, correlation_id: 'middle', content: 'Middle' }, end]
+          : []
+        const frames = [
+          first,
+          edit(initialCode, savedCode),
+          end,
+          ...between,
+          second,
+        ]
+        const boundary = between.length ? frames.length - 1 : paged ? 1 : 0
         peer.receive({
           replay_page: {
             conversation_id: conversationId,
-            messages: (paged ? frames.slice(1) : frames).map(
-              encodeReplayMessage
-            ),
+            messages: frames.slice(boundary).map(encodeReplayMessage),
             next_cursor: paged ? 'first' : undefined,
           },
         })
-        for (const frame of anonymous ? frames.slice(1) : frames)
+        const live = anonymous ? frames.slice(1) : frames
+        for (const frame of noEcho ? live.slice(0, -1) : live)
           peer.receive(frame)
         finishSetup()
         await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
@@ -485,7 +504,7 @@ async function exerciseEdit(
             replay_page: {
               conversation_id: conversationId,
               request_id,
-              messages: [encodeReplayMessage(first)],
+              messages: frames.slice(0, boundary).map(encodeReplayMessage),
             },
           })
         }
@@ -495,10 +514,58 @@ async function exerciseEdit(
         )
         const { conversation, awaitingResponse } =
           controller.actor.getSnapshot().context
-        expect(conversation?.exchanges).toHaveLength(2)
+        expect(conversation?.exchanges).toHaveLength(between.length ? 3 : 2)
         expect(conversation?.exchanges.at(-1)?.responses).toEqual([])
-        expect(awaitingResponse).toBe(true)
+        if (!noEcho) expect(awaitingResponse).toBe(true)
         peer.receive(end)
+        return
+      }
+      if (scenario.includes('acknowledged')) {
+        const original = { ...request, project_id: 'local:' + path }
+        const old = edit(initialCode, savedCode)
+        const updated = edit(savedCode, typed)
+        const between = scenario.endsWith('across prompts')
+          ? [end, secondRequest]
+          : []
+        const active = scenario.endsWith('active turn')
+        const frames = [original, old, ...between, updated]
+        finishWrites.resolve(undefined)
+        finishSetup()
+        await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        for (const frame of frames) peer.receive(frame)
+        if (!active) peer.receive(end)
+        await controller.waitForProjectEdits()
+        expect(writes).toBe(2)
+        expect(await readTextFile(operations, mainFile.path)).toBe(typed)
+
+        peer.closeWithCode(1006)
+        controller.reconnect()
+        peer = await vi.waitUntil(() => ControllableSetupWebSocket.instances[2])
+        peer.open()
+        await vi.waitUntil(() =>
+          peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+        )
+        const intentional = scenario.endsWith('intentionally')
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            messages: [
+              ...frames,
+              ...(intentional ? [old] : []),
+              ...(active ? [] : [end]),
+            ].map(encodeReplayMessage),
+          },
+        })
+        peer.receive(original)
+        peer.receive(old)
+        peer.receive(end)
+        finishSetup()
+        await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        await controller.waitForProjectEdits()
+        expect(await readTextFile(operations, mainFile.path)).toBe(
+          intentional ? savedCode : typed
+        )
+        expect(writes).toBe(intentional ? 3 : 2)
         return
       }
       if (scenario.includes('retry overlap')) {
@@ -569,7 +636,9 @@ async function exerciseEdit(
         scenario.endsWith('completion') || mismatch || fresh || paged
       if (completed && !delayed) peer.receive(end)
       if (scenario.endsWith('dropped setup')) {
-        peer.closeWithCode(1006)
+        if (scenario.includes('refreshed'))
+          controller.updateAuthToken('refreshed-test-token')
+        else peer.closeWithCode(1006)
         peer = await vi.waitUntil(() => ControllableSetupWebSocket.instances[2])
         peer.open()
         await vi.waitUntil(() =>

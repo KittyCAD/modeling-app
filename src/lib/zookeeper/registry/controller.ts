@@ -106,6 +106,7 @@ interface PendingTurn extends QuickPromptPreview {
 }
 
 export interface LegacyZookeeperSessionControllerDependencies {
+  appliedEditIds?: Set<string>
   accountId?: ReadonlySignal<string | undefined>
   canResumeConversation?: (
     id: string,
@@ -461,6 +462,7 @@ class SessionController implements ZookeeperSessionController {
   private thumbnailRender?: AbortController
   private readonly writingFiles = signal(false)
   private projectWriteRevision = 0
+  private readonly appliedEditIds: Set<string>
   readonly hasPendingWork = computed(
     () =>
       this.promptRunning.value ||
@@ -498,6 +500,7 @@ class SessionController implements ZookeeperSessionController {
   }
 
   constructor(private readonly deps: ZookeeperSessionControllerDependencies) {
+    this.appliedEditIds = deps.appliedEditIds ?? new Set()
     this.editor =
       'projectHost' in deps
         ? (deps.projectHost.activeEditor() ?? undefined)
@@ -635,6 +638,7 @@ class SessionController implements ZookeeperSessionController {
     const deps = this.deps
     return new ZookeeperFileRequestProcessor({
       initialLastMessageId,
+      appliedEditIds: this.appliedEditIds,
       getProject: () => this.getProject(),
       history: this.legacyHistory,
       isEditorCurrent: () => {
