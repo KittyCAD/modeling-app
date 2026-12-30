@@ -824,6 +824,39 @@ copies = makeCopies(instances = 3)`
     expect(world.kclManager.code).toBe(source)
   })
 
+  it('does not trust a circular sketch count when checking a call argument', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [5mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+copies = patternCircular2d(profile, instances = 13, center = [20mm, 0mm])
+heights = [10mm, 20mm]
+@(feature_tree = true)
+fn post(height) { return height }
+answer = post(height = 10mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const value = await getKclCommandValue(
+      'heights[count(copies)]',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: value },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('geometry measurements are estimated'),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
   it('counts copies of every solid in a circular pattern when checking an argument', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {

@@ -997,6 +997,10 @@ async fn inner_pattern_circular_2d(
                 vec![args.source_range],
             )));
         }
+        if instances > 1 {
+            // The mock keeps one sketch; the engine can return every copy.
+            exec_state.mark_unverified_geometry();
+        }
         return Ok(starting_sketches);
     }
 
