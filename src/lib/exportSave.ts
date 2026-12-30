@@ -93,6 +93,14 @@ export async function exportSave({
   fileName: string
   toastId: string
 }) {
+  const limit = 255 - (files.length > 1 ? '.zip'.length : 0)
+  const extension = fileName.match(/\.[a-z0-9]+$/i)?.[0] ?? ''
+  const suffix = extension.length < limit ? extension : ''
+  const stem = fileName.slice(0, fileName.length - suffix.length)
+  const buffer = new Uint8Array(limit - suffix.length)
+  const { read } = new TextEncoder().encodeInto(stem, buffer)
+  fileName = stem.slice(0, read) + suffix
+
   if (files.length > 1) {
     let zip = new JSZip()
     for (const file of files) {
