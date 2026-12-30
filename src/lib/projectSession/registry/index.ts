@@ -187,7 +187,7 @@ export const createProjectSessionExtension = (
           }),
         items: [
           registerScope(projectScope, loadProject, (inputs) =>
-            projectWorkspaceController(inputs, service.currentSession.value)
+            projectWorkspaceController(inputs, inputs.session.value)
           ),
           provide(projectSessionService, service),
           contribute(appHeaderEndItemsFacet, () => ({

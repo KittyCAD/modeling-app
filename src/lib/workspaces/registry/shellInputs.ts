@@ -31,6 +31,7 @@ import {
   editorTabIndicatorsFacet,
 } from '@src/lib/editors/registry/contract'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { selectedTab } from '@src/lib/workspaces/tabs'
 
 /** Read current providers and contributions for the lifetime of the shared shell. */
 export function workspaceShellInputs(registry: Registry) {
@@ -47,9 +48,22 @@ export function workspaceShellInputs(registry: Registry) {
     auth: computed(() => registry.optional(authService)),
     homeProjects: registry.observe(homeProjectEntriesFacet),
     projectMenu: registry.observe(projectMenuItemsFacet),
-    session: computed(
-      () => registry.optional(projectSessionService)?.currentSession.value
-    ),
+    session: computed(() => {
+      const projects = registry.optional(projectSessionService)
+      const current = projects?.currentSession.value
+      const tabs = registry.optional(workspaceTabsService)
+      if (!current || !tabs) return current
+      const active = selectedTab(tabs)
+      if (!active || active.scope === 'global' || active.opening === current)
+        return current
+      // The loader selects the next session before the router commits its entry.
+      // Keep the displayed project and its file together until then.
+      const entry = registry.required(routerService).selection.value
+      return !active.opening.signal.aborted &&
+        tabs.selection.value?.entryKey === entry.key
+        ? active.opening
+        : current
+    }),
     conversation: projectConversationInputs(registry),
     commands: computed(() => registry.required(commandSystemService)),
     modelingContexts: computed(() =>

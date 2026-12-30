@@ -6,6 +6,7 @@ import { runCommand } from '@src/lib/commands/operation'
 import { diagnosticCount } from '@codemirror/lint'
 import { useMemo } from 'react'
 import { projectWorkspaceController } from '@src/lib/projectSession/next/projectWorkspaceController'
+import { loadProjectView } from '@src/lib/projectSession/next/projectViewLoader'
 import type { LoadInput } from '@src/lib/navigation/navigation'
 import { projectScope } from '@src/lib/projectSession/registry/projectScope'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
@@ -5156,7 +5157,8 @@ describe('project screen', () => {
       expect(router.entry.search).toBe(search)
     }
   )
-  it('opens each project’s entrypoint in the same Design tab and leaves empty projects unbound', async () => {
+  it('keeps Libraries in place while switching projects and their entrypoints in Design', async () => {
+    await loadProjectView()
     await services.replace(menuEntries, [workspaces, modelingArea])
     const tabs = services.required(workspaceTabsService)
     const projects = services.required(projectSessionService)
@@ -5168,9 +5170,13 @@ describe('project screen', () => {
       { name: 'plate.kcl', path: '/projects/Plate/plate.kcl', children: null },
     ])
     plate.project.value.metadata.defaultFile = 'plate.kcl'
+    const notes = createSession('Notes', [
+      { name: 'notes.txt', path: '/projects/Notes/notes.txt', children: null },
+    ])
+    notes.project.value.metadata.defaultFile = 'notes.txt'
     const empty = createSession('Empty')
     const loader = (address: ProjectAddress, input: LoadInput) => {
-      const project = [bracket, plate, empty].find(
+      const project = [bracket, plate, notes, empty].find(
         (session) =>
           address.type === 'local' &&
           session.project.peek().contents.path === address.path
@@ -5206,13 +5212,22 @@ describe('project screen', () => {
     )
     const id = tabs.activeId.peek()
     expect(tabs.items.peek()).toHaveLength(2)
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Expand Libraries' })
+    )
+    const browser = await screen.findByText('Project browser')
+    const scene = screen.getByRole('region', { name: 'Modeling' })
     const select = (name: string) =>
       act(() => tabs.selectProject({ localProjectPath: '/projects/' + name }))
     await select('Plate')
     expect(readFile).toHaveBeenCalledWith('/projects/Plate/plate.kcl')
     expect(tabs.activeId.peek()).toBe(id)
     expect(tabs.selection.peek()?.workspace.id).toBe('modeling')
+    expect(browser).toBeVisible()
+    expect(within(scene).getByText('plate.kcl')).toBeVisible()
     await select('Bracket')
+    expect(browser).toBeVisible()
+    expect(within(scene).getByText('main.kcl')).toBeVisible()
     expect(tabs.items.peek()).toMatchObject([
       { scope: 'global' },
       { id, file: 'main.kcl' },
@@ -5221,6 +5236,7 @@ describe('project screen', () => {
     await waitFor(() =>
       expect(tabs.selection.peek()?.workspace.id).toBe('project')
     )
+    expect(browser).toBeVisible()
     expect(tabs.activeId.peek()).toBe(id)
     expect(tabs.items.peek()).toMatchObject([
       { scope: 'global' },
@@ -5229,6 +5245,16 @@ describe('project screen', () => {
         href: '/local/%2Fprojects%2FEmpty?workspace=project',
       },
     ])
+    await select('Notes')
+    expect(tabs.selection.peek()?.workspace.id).toBe('code')
+    expect(browser).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse Libraries' }))
+    await select('Bracket')
+    expect(browser).toBeVisible()
+    await select('Notes')
+    expect(
+      screen.getByRole('button', { name: 'Expand Libraries' })
+    ).toBeVisible()
     router.dispose()
   })
   it('restores the first project’s unsaved file and undo history after switching between identical filenames', async () => {

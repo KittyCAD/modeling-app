@@ -9,6 +9,7 @@ import {
   type PresentationOwners,
 } from '@src/lib/workspaces/presentations'
 import { useAreaReveal } from '@src/lib/workspaces/useAreaReveal'
+import { projectKey } from '@src/lib/workspaces/projectDefinitions'
 import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import { linked, placeStatus, statusKey } from '@src/lib/workspaces/status'
 import {
@@ -234,6 +235,7 @@ function AreaBody({
   if (area.scope === 'project')
     return (
       <area.Component
+        key={projectKey(context.opening)}
         opening={context.opening}
         openFile={context.openFile}
         active={context.active}

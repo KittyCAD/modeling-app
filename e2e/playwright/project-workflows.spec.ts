@@ -122,12 +122,14 @@ async function expectEditor(page: Page, code: string) {
 }
 
 test(
-  'Design opens main.kcl and renders the model when switching projects in Libraries',
-  { tag: ['@web', '@default-workspace'] },
+  'Design stays inside the library while opening main.kcl and rendering the selected project',
+  { tag: ['@web', '@browsers', '@default-workspace'] },
   async ({ page, context }, testInfo) => {
     const storage = await prepareStorage('cloud', page, context, testInfo, {
       modeling: true,
     })
+    for (let i = 1; i <= 14; i++)
+      await storage.seed(`Base plate ${i}`, blankCode)
     await storage.seed('Mounting plate', solidCode)
     await storage.seedAndOpen('Empty project', blankCode)
     const scene = new SceneFixture(page)
@@ -137,9 +139,19 @@ test(
     await expect(previous).toHaveAttribute('aria-current', 'page')
 
     await openPane(page, 'libraries')
-    await paneRegion(page, 'libraries')
-      .getByRole('link', { name: /^Mounting plate/ })
+    const libraries = paneRegion(page, 'libraries')
+    await libraries
+      .getByRole('link', { name: 'Open Personal Cloud library' })
       .click()
+    const list = libraries.getByRole('button', { name: 'List view' })
+    await list.click()
+    const sort = libraries.getByRole('combobox', { name: 'Sort by' })
+    await sort.selectOption('name')
+    const search = libraries.getByPlaceholder(/^Search projects/)
+    await search.fill('plate')
+    const plate = libraries.getByRole('link', { name: /^Mounting plate/ })
+    await expect(plate).not.toBeInViewport()
+    await plate.click()
 
     await expect(
       tabs.getByRole('link', { name: 'Mounting plate' })
@@ -147,6 +159,14 @@ test(
     await expect(previous).toHaveCount(0)
     await expectActiveFile(page, 'main.kcl')
     await scene.waitForModelReady()
+    await expect(
+      libraries.getByRole('heading', { name: 'Personal Cloud' })
+    ).toBeVisible()
+    await expect(list).toHaveAttribute('aria-pressed', 'true')
+    await expect(sort).toHaveValue('name')
+    await expect(search).toHaveValue('plate')
+    await expect(plate).toHaveAttribute('aria-current', 'page')
+    await expect(plate).toBeInViewport()
   }
 )
 

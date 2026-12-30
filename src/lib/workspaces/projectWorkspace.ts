@@ -28,6 +28,7 @@ import type { Editor } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import {
+  selectedTab,
   workspaceHistory,
   workspaceTabHistory,
   workspaceTabId,
@@ -120,15 +121,18 @@ export function createProjectWorkspace(
           .areaGroupsForProject(opening)
           .find((item) => item.editor.src.value === resolved.path)
       : undefined
-    const selectedId = tabs?.activeId.value
-    const tabId = tabs?.items.value.some(
-      (tab) =>
-        tab.id === selectedId &&
-        tab.scope !== 'global' &&
-        tab.opening === opening
-    )
-      ? selectedId
-      : undefined
+    const active = tabs && selectedTab(tabs)
+    const requestedTabId = workspaceTabId(location.state, location.key)
+    const replaceProject = location.state?.replaceProject === true
+    // A project replacement keeps the active tab's layout on the first render,
+    // before synchronize() transfers the tab to the new opening.
+    const tabId =
+      active &&
+      active.scope !== 'global' &&
+      (active.opening === opening ||
+        (replaceProject && requestedTabId === active.id))
+        ? active.id
+        : undefined
     const view =
       initialView && tabId
         ? (tabs?.presentation(tabId, initialView.editor.id) ?? initialView)
@@ -285,11 +289,8 @@ export function createProjectWorkspace(
         !tabs.items.peek().some((tab) => tab.id === previous.tabId)
       )
         return
-      const active = tabs.items
-        .peek()
-        .find((item) => item.id === tabs.activeId.peek())
       const current =
-        workspaceTabId(location.state, location.key) ??
+        requestedTabId ??
         previous?.tabId ??
         (active?.scope !== 'global' &&
         active?.opening === opening &&
@@ -305,7 +306,7 @@ export function createProjectWorkspace(
         publish,
         requested,
         {
-          replaceProject: location.state?.replaceProject === true,
+          replaceProject,
           source: initialView?.editor.src,
         }
       )
