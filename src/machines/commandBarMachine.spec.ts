@@ -396,12 +396,13 @@ describe('commandBarMachine', () => {
   it.each(['valid', 'invalid'])(
     'revalidates the remaining %s target after clearing an optional URL',
     async (target) => {
+      const submit = vi.fn()
       const command = {
         scopes: GLOBAL_COMMAND_SCOPES,
         name: 'Test connection',
         groupId: 'test',
         needsReview: true,
-        onSubmit: vi.fn(),
+        operation: deferOperation(submit),
         args: {
           target: { inputType: 'string', required: true, skip: true },
           url: { inputType: 'string', required: false },
@@ -443,7 +444,7 @@ describe('commandBarMachine', () => {
         expect(reviewValidationError).toBe(
           target === 'invalid' ? 'Invalid target' : undefined
         )
-        expect(command.onSubmit).not.toHaveBeenCalled()
+        expect(submit).not.toHaveBeenCalled()
       } finally {
         actor.stop()
       }
