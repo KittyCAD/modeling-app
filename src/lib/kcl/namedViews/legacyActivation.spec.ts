@@ -32,6 +32,7 @@ import { signal, batch } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { createElement } from 'react'
+import type { LocalViewRenderer } from '@src/clientSideScene/localRenderer/host'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import { createModelingPaneTarget } from '@src/lib/kcl/registry/modelingPaneTarget'
@@ -281,8 +282,17 @@ async function activateFront(f: ReturnType<typeof fakes>) {
   f.zoomToFit.mockClear()
 }
 
-function modelingTab(result: ExecState) {
+function modelingTab(
+  result: ExecState,
+  presentation: 'local' | 'streamed' = 'local'
+) {
   const framingCamera = signal(false)
+  const renderer = {
+    setViewVisibility: vi
+      .fn<LocalViewRenderer['setViewVisibility']>()
+      .mockResolvedValue(undefined),
+  }
+  const viewRenderer = signal<LocalViewRenderer | undefined>(renderer)
   const controls = fakes()
   const runtime = {
     state: signal(result),
@@ -291,7 +301,9 @@ function modelingTab(result: ExecState) {
     failed: signal(false),
   }
   const resource = signal({
-    localHost: { framingCamera },
+    presentation,
+    localHost:
+      presentation === 'local' ? { framingCamera, viewRenderer } : undefined,
     sceneInfra: controls.raw.sceneInfra,
     machineInput: { manager: controls.raw.engineCommandManager },
     isConnected: () => true,
@@ -304,8 +316,183 @@ function modelingTab(result: ExecState) {
     settingsActor: controls.raw.systemDeps
       .settings as unknown as SettingsActorType,
   })
-  return { controls, runtime, views, framingCamera }
+  return {
+    controls,
+    runtime,
+    views,
+    framingCamera,
+    renderer,
+    viewRenderer,
+    resource,
+  }
 }
+
+it('applies visibility before framing the local camera and restores Default locally', async () => {
+  const front = resolvedView('Front', { plate: true, boss: false })
+  const top = resolvedView('Top', { plate: false, boss: false })
+  const defaultView = { plate: false, boss: true }
+  const tab = modelingTab(
+    execStateWith({
+      namedViews: { defaultView, namedViews: [front, top], failures: [] },
+    })
+  )
+  const { setViewVisibility } = tab.renderer
+  const { setCameraToAxis, setObjectsHidden, raw } = tab.controls
+  const applying = Promise.withResolvers<undefined>()
+  setViewVisibility.mockReturnValueOnce(applying.promise)
+  try {
+    tab.views.activate({ kind: 'declared', view: front })
+    await flush()
+    expect(setViewVisibility).toHaveBeenCalledExactlyOnceWith(front.visibility)
+    expect(tab.resource.peek().localHost?.activeViewVisibility?.()).toBe(
+      front.visibility
+    )
+    expect(setCameraToAxis).not.toHaveBeenCalled()
+    applying.resolve(undefined)
+    await flush()
+    expect(setCameraToAxis).toHaveBeenCalledOnce()
+    tab.views.activate({ kind: 'declared', view: top })
+    await flush()
+    expect(setViewVisibility).toHaveBeenLastCalledWith(top.visibility)
+    tab.views.activate({ kind: 'kclDefault' })
+    await flush()
+    expect(setViewVisibility).toHaveBeenLastCalledWith(defaultView)
+    expect(resetCameraPosition).toHaveBeenCalledOnce()
+    tab.views.activate({ kind: 'declared', view: front })
+    await flush()
+    raw.sceneInfra.camControls.camera.position.x++
+    raw.sceneInfra.camControls.cameraChange.dispatch()
+    await flush()
+    expect(tab.views.active.value).toBeNull()
+    expect(setViewVisibility).toHaveBeenLastCalledWith(defaultView)
+    expect(resetCameraPosition).toHaveBeenCalledOnce()
+    expect(setObjectsHidden).not.toHaveBeenCalled()
+  } finally {
+    applying.resolve(undefined)
+    tab.views.dispose()
+  }
+})
+
+it('restores default visibility after moving the camera during a parse error and undoing', async () => {
+  const front = resolvedView('Front', { plate: true, boss: false })
+  const defaultView = { plate: false, boss: true }
+  const tab = modelingTab(
+    execStateWith({
+      namedViews: { defaultView, namedViews: [front], failures: [] },
+    })
+  )
+  const { camControls } = tab.controls.raw.sceneInfra
+  try {
+    tab.views.activate({ kind: 'declared', view: front })
+    await flush()
+    expect(tab.renderer.setViewVisibility).toHaveBeenLastCalledWith(
+      front.visibility
+    )
+
+    tab.runtime.failed.value = true
+    tab.viewRenderer.value = undefined
+    camControls.camera.position.x++
+    camControls.cameraChange.dispatch()
+
+    // Undo reuses the same model, so no new GLB applies the default visibility.
+    tab.runtime.failed.value = false
+    tab.viewRenderer.value = tab.renderer
+    await flush()
+    expect(tab.views.active.value).toBeNull()
+    expect(tab.renderer.setViewVisibility).toHaveBeenLastCalledWith(defaultView)
+    expect(resetCameraPosition).not.toHaveBeenCalled()
+  } finally {
+    tab.views.dispose()
+  }
+})
+
+it('clears the selection without changing streamed geometry when editing the active view', async () => {
+  const front = resolvedView('Front', { plate: true })
+  const tab = modelingTab(
+    execStateWith({
+      bodies: ['plate'],
+      namedViews: {
+        defaultView: { plate: false },
+        namedViews: [front],
+        failures: [],
+      },
+    }),
+    'streamed'
+  )
+  try {
+    tab.views.activate({ kind: 'declared', view: front })
+    await flush()
+    tab.views.resetForEdit()
+    await flush()
+    expect(tab.views.active.value).toBeNull()
+    expect(tab.controls.setObjectsHidden).toHaveBeenCalledExactlyOnceWith(
+      new Map([['plate', true]])
+    )
+    expect(resetCameraPosition).not.toHaveBeenCalled()
+  } finally {
+    tab.views.dispose()
+  }
+})
+
+it('retains a click made before the viewport mounts and resolves new IDs after an edit', async () => {
+  const output = (id: string) =>
+    execStateWith({
+      namedViews: {
+        defaultView: { [id]: false },
+        namedViews: [resolvedView('Front', { [id]: true })],
+        failures: [],
+      },
+    })
+  const tab = modelingTab(output('original'))
+  const host = tab.resource.peek().localHost
+  const view = tab.runtime.state.peek().namedViews?.batch.namedViews[0]
+  if (!host || !view) throw new Error('Missing local view')
+  try {
+    tab.viewRenderer.value = undefined
+    tab.views.activate({ kind: 'declared', view })
+    expect(host.activeViewVisibility?.()).toEqual({ original: true })
+    await flush()
+    expect(tab.controls.setCameraToAxis).not.toHaveBeenCalled()
+    tab.viewRenderer.value = tab.renderer
+    await flush()
+    expect(tab.controls.setCameraToAxis).toHaveBeenCalledOnce()
+    expect(tab.views.active.value).toEqual({ name: 'Front', moduleKey: 'Main' })
+    tab.runtime.executing.value = true
+    tab.viewRenderer.value = undefined
+    tab.runtime.state.value = output('rebuilt')
+    expect(host.activeViewVisibility?.()).toEqual({ rebuilt: true })
+    tab.runtime.executing.value = false
+    tab.viewRenderer.value = tab.renderer
+    await flush()
+    expect(tab.renderer.setViewVisibility).toHaveBeenLastCalledWith({
+      rebuilt: true,
+    })
+    expect(tab.controls.setCameraToAxis).toHaveBeenCalledOnce()
+    expect(tab.controls.setObjectsHidden).not.toHaveBeenCalled()
+  } finally {
+    tab.views.dispose()
+  }
+  expect(host.activeViewVisibility).toBeUndefined()
+})
+
+it('discards a local activation when a newer execution replaces its view', async () => {
+  const tab = modelingTab(execStateWith())
+  const view = tab.runtime.state.peek().namedViews?.batch.namedViews[0]
+  if (!view) throw new Error('Missing local view')
+  try {
+    tab.viewRenderer.value = undefined
+    tab.views.activate({ kind: 'declared', view })
+    tab.runtime.state.value = execStateWith({ views: ['New'] })
+    tab.viewRenderer.value = tab.renderer
+    await flush()
+    expect(tab.views.active.value).toBe('kclDefault')
+    expect(tab.renderer.setViewVisibility).not.toHaveBeenCalled()
+    expect(tab.controls.setCameraToAxis).not.toHaveBeenCalled()
+    expect(tab.controls.setObjectsHidden).not.toHaveBeenCalled()
+  } finally {
+    tab.views.dispose()
+  }
+})
 
 it('keeps Default View during the first model fit and clears it on the next manual move', () => {
   const tab = modelingTab(execStateWith())
@@ -400,6 +587,9 @@ it('applies a named view from a separate pane to the last active Modeling camera
     fireEvent.click(applyRight)
     await flush()
     expect(right.controls.setCameraToAxis).toHaveBeenCalledOnce()
+    expect(right.renderer.setViewVisibility).toHaveBeenCalledOnce()
+    expect(right.controls.setObjectsHidden).not.toHaveBeenCalled()
+    expect(left.renderer.setViewVisibility).not.toHaveBeenCalled()
     expect(navigation.revealArea).toHaveBeenLastCalledWith(b.id)
     expect(navigation.selectArea).not.toHaveBeenCalled()
     expect(left.controls.setCameraToAxis).not.toHaveBeenCalled()
@@ -661,8 +851,8 @@ it('reapplies an imported named view only to the Modeling tab that activated it'
     }
     return result
   }
-  const left = modelingTab(output('left-1'))
-  const right = modelingTab(output('right-1'))
+  const left = modelingTab(output('left-1'), 'streamed')
+  const right = modelingTab(output('right-1'), 'streamed')
   try {
     const view = left.views.execState.value?.namedViews?.batch.namedViews.find(
       ({ info }) => info.artifactId === 'imported-front'

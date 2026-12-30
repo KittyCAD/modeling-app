@@ -3,6 +3,7 @@ import {
   localView,
 } from '@src/lib/kcl/scene/localExecution'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import { legacyLocalRendererHost } from '@src/clientSideScene/localRenderer/legacyHost'
 import { requireSuccess } from '@src/lib/editors/testViews'
 import { encode } from '@msgpack/msgpack'
 import { signal } from '@preact/signals-core'
@@ -90,11 +91,13 @@ export async function openMachineTestView(
     sharedCommands,
     sourcePath = '/main.kcl',
     imports = {},
+    activeViewVisibility,
   }: {
     linked?: boolean
     sharedCommands?: Awaited<ReturnType<typeof commandEnvironment>>
     sourcePath?: string
     imports?: Record<string, string>
+    activeViewVisibility?: () => Record<string, boolean> | undefined
   } = {}
 ) {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
@@ -157,12 +160,19 @@ export async function openMachineTestView(
     vi.spyOn(world.engineCommandManager, 'geometryOnly', 'get').mockReturnValue(
       true
     )
+  const getObjectsHidden = vi.fn<ConnectionManager['getObjectsHidden']>()
+  const setObjectsHidden = vi
+    .fn<ConnectionManager['setObjectsHidden']>()
+    .mockResolvedValue(undefined)
   const createRuntime = () =>
     createKclRuntime(
       Promise.resolve(world.instance),
       {
         engineSessionId: undefined,
         geometryOnly: presentation === 'local',
+        getObjectsHidden,
+        setObjectsHidden,
+        tearDown: vi.fn(),
         startNewSession: async () => {},
         executionIsStale: false,
         rejectAllModelingCommands: vi.fn(),
@@ -260,7 +270,9 @@ export async function openMachineTestView(
     ...view.resource,
     sceneInfra: world.sceneInfra,
     runtime: native,
-    localHost: undefined,
+    localHost: activeViewVisibility
+      ? { ...legacyLocalRendererHost(world.kclManager), activeViewVisibility }
+      : undefined,
     selection: picking.selection,
     machineInput: {
       manager: world.engineCommandManager,
@@ -321,6 +333,8 @@ export async function openMachineTestView(
     picking,
     invalidated,
     commandEnv,
+    getObjectsHidden,
+    setObjectsHidden,
     dispose: async () => {
       await result.dispose()
       if (!sharedCommands) await commandEnv.dispose()
