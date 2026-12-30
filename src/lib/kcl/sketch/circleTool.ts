@@ -221,7 +221,7 @@ async function createOrUpdateCircle(
  * Center Circle owns the whole interaction, from the center pick through the
  * radius preview and commit. A new center pick starts the next circle.
  */
-export const circle: SketchTool = {
+export const CircleTool: SketchTool = {
   id: 'circleTool',
   pickSegment: 'Circle',
   command: {

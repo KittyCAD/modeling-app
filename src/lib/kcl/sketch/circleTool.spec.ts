@@ -1,8 +1,8 @@
 import {
   createDraftCircle,
   commitCircle,
-  circle,
-} from '@src/lib/kcl/sketch/circle'
+  CircleTool,
+} from '@src/lib/kcl/sketch/circleTool'
 import { startSketchTool } from '@src/lib/kcl/sketch/workflow'
 import { scenePicks } from '@src/lib/kcl/sketch/scenePicks'
 import {
@@ -190,7 +190,12 @@ it.each(['escape', 'commit'] as const)(
       .spyOn(segmentUtilsMap.ArcSegment, 'updatePreviewCircle')
       .mockImplementation(() => {})
     const done = vi.fn()
-    const session = startSketchTool(circle, host, scenePicks(host, {}), done)
+    const session = startSketchTool(
+      CircleTool,
+      host,
+      scenePicks(host, {}),
+      done
+    )
     try {
       session.send({ type: 'add point', data: [10, 10] })
       await vi.waitFor(() => expect(host.draft).toHaveBeenCalled())

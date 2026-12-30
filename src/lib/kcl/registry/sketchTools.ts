@@ -1,8 +1,8 @@
-import { circle } from '@src/lib/kcl/sketch/circle'
+import { CircleTool } from '@src/lib/kcl/sketch/circleTool'
 import type { SketchTool } from '@src/lib/kcl/sketch/workflow'
 
 /** The file route uses the same contributions as a Modeling Area without a registry. */
-export const builtInSketchTools: readonly SketchTool[] = [circle]
+export const builtInSketchTools: readonly SketchTool[] = [CircleTool]
 
 /** Shortcuts and active sessions must agree on which contribution owns an ID. */
 export function resolveSketchTool(
