@@ -93,6 +93,8 @@ const recoveryCases = [
   'buffered acknowledged edit paged after setup during active turn',
   'buffered acknowledged edit paged without echo during active turn',
   'buffered acknowledged edit without echo during active turn',
+  'buffered acknowledged edit split during active turn',
+  'buffered acknowledged edit paged split during active turn',
   'buffered acknowledged edit across prompts',
   'buffered acknowledged edit repeated intentionally',
   'buffered dual replay local first',
@@ -106,6 +108,14 @@ const recoveryCases = [
   'buffered dual replay paged anonymous no echo older foreign first',
   'buffered dual replay paged anonymous no echo older local first',
   'buffered dual replay paged anonymous no echo older two pages foreign first',
+  'buffered fresh dual replay split after user foreign first',
+  'buffered fresh dual replay split after user local first',
+  'buffered fresh dual replay split after edit foreign first',
+  'buffered fresh dual replay split after edit local first',
+  'buffered fresh dual replay split before user foreign first',
+  'buffered fresh dual replay split before user local first',
+  'buffered newer prompt after replay',
+  'buffered newer prompt after replay mismatch',
   'buffered dual replay anonymous no echo local first',
   'buffered retry overlap completed',
   'buffered retry overlap echo',
@@ -468,10 +478,47 @@ async function exerciseEdit(
       const end = { end_of_stream: { whole_response: 'Updated.' } }
       const finishSetup = () =>
         peer.receive({ conversation_id: { conversation_id: conversationId } })
+      if (scenario.includes('newer prompt after replay')) {
+        const earlier = { ...request, project_id: 'local:' + path }
+        const current = {
+          ...secondRequest,
+          project_id: mismatch ? 'local:other' : 'local:' + path,
+        }
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            messages: [earlier, end].map(encodeReplayMessage),
+            next_cursor: 'unrelated-history',
+          },
+        })
+        for (const frame of [
+          earlier,
+          end,
+          current,
+          edit(initialCode, savedCode),
+          end,
+        ])
+          peer.receive(frame)
+        finishSetup()
+        await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        await controller.waitForProjectEdits()
+        const { replayPageRequestId, conversation, awaitingResponse } =
+          controller.actor.getSnapshot().context
+        expect(replayPageRequestId).toBeUndefined()
+        expect(conversation?.exchanges).toHaveLength(2)
+        expect(conversation?.exchanges.at(-1)?.request).toMatchObject(current)
+        expect(awaitingResponse).toBe(false)
+        expect(writes).toBe(mismatch ? 0 : 1)
+        expect(await readTextFile(operations, mainFile.path)).toBe(
+          mismatch ? initialCode : savedCode
+        )
+        return
+      }
       if (scenario.includes('dual replay')) {
         const foreign = scenario.endsWith('foreign first')
         const anonymous = scenario.includes('anonymous')
-        const noEcho = scenario.includes('no echo')
+        const split = scenario.includes('split')
+        const noEcho = scenario.includes('no echo') || split
         const first = {
           ...request,
           project_id: foreign ? 'local:other' : 'local:' + path,
@@ -504,10 +551,18 @@ async function exerciseEdit(
           },
         })
         const live = anonymous ? frames.slice(1) : frames
-        for (const frame of noEcho ? live.slice(0, -1) : live)
-          peer.receive(frame)
+        const delivery = noEcho ? live.slice(0, -1) : live
+        const cut = scenario.includes('before user')
+          ? 0
+          : scenario.includes('after user')
+            ? 1
+            : scenario.includes('after edit')
+              ? 2
+              : delivery.length
+        for (const frame of delivery.slice(0, cut)) peer.receive(frame)
         finishSetup()
         await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        for (const frame of delivery.slice(cut)) peer.receive(frame)
         if (paged) {
           let request_id = await vi.waitUntil(
             () => controller.actor.getSnapshot().context.replayPageRequestId
@@ -606,9 +661,14 @@ async function exerciseEdit(
           )
         }
         if (!scenario.includes('without echo')) peer.receive(original)
+        const split = scenario.includes('split')
+        if (split) {
+          finishSetup()
+          await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        }
         peer.receive(old)
         peer.receive(end)
-        if (!afterSetup) finishSetup()
+        if (!afterSetup && !split) finishSetup()
         await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
         if (paged) {
           const request_id = await vi.waitUntil(

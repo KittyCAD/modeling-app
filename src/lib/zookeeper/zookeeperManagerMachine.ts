@@ -191,6 +191,7 @@ export enum ZookeeperManagerTransitions {
   AuthTokenChanged = 'auth-token-changed',
   MessageSend = 'message-send',
   UserReceive = 'user-receive',
+  SocketFrame = 'socket-frame',
   ResponseReceive = 'response-receive',
   EditApplied = 'edit-applied',
   MigrationRestored = 'migration-restored',
@@ -368,14 +369,12 @@ export type ZookeeperManagerEvents =
       engineApiCallId?: string
     }
   | {
-      type: ZookeeperManagerTransitions.UserReceive
-      request: MlCopilotUserRequest
-      interruptedEcho?: boolean
+      type: ZookeeperManagerTransitions.SocketFrame
+      webSocket: WebSocket
+      frame: LivePrompt | LiveResponse
     }
-  | {
-      type: ZookeeperManagerTransitions.ResponseReceive
-      response: MlCopilotServerMessage
-    }
+  | LivePrompt
+  | LiveResponse
   | {
       type: ZookeeperManagerTransitions.EditApplied
       response: MlCopilotServerMessage
@@ -452,6 +451,8 @@ export interface Exchange {
   // The end of a response is signaled by 'end_of_stream'.
   // NOTE: THIS WILL *NOT* INCLUDE `delta` RESPONSES! SEE BELOW.
   responses: MlCopilotServerMessage[]
+  /** Number of edits in the history prefix, before any fresh socket replies. */
+  replayEditCount?: number
 
   // Local acknowledgements only; replayed edits must never be applied again.
   // Keep these references only until a later final answer allows cleanup.
@@ -541,6 +542,7 @@ function collectReplayAttachmentIds(value: unknown): Record<string, string> {
 }
 
 export interface ZookeeperManagerContext {
+  replyTo?: LivePrompt
   appliedEditIds?: ReadonlySet<string>
   promptInputsChanged?: boolean
   migrationOriginals?: MigrationOriginal[]
@@ -997,6 +999,8 @@ export function appendReplayMessages(
         responseReplay.end_of_stream.whole_response ?? ''
     }
 
+    if (isEdit(responseReplay))
+      lastExchange.replayEditCount = (lastExchange.replayEditCount ?? 0) + 1
     lastExchange.responses.push(responseReplay)
   }
 }
@@ -1016,6 +1020,8 @@ export function prependReplayMessages(
     ...first,
     request: last.request,
     responses: [...last.responses, ...first.responses],
+    replayEditCount:
+      (last.replayEditCount ?? 0) + (first.replayEditCount ?? 0) || undefined,
     deltasAggregated:
       first.responses.some((response) => 'end_of_stream' in response) ||
       first.deltasAggregated
@@ -1073,14 +1079,18 @@ type XSInput<T> = {
   signal: AbortSignal
 }
 
-type LiveMessage = Extract<
-  ZookeeperManagerEvents,
-  {
-    type:
-      | ZookeeperManagerTransitions.UserReceive
-      | ZookeeperManagerTransitions.ResponseReceive
-  }
->
+type LivePrompt = {
+  type: ZookeeperManagerTransitions.UserReceive
+  request: MlCopilotUserRequest
+  interruptedEcho?: boolean
+}
+
+type LiveResponse = {
+  type: ZookeeperManagerTransitions.ResponseReceive
+  response: MlCopilotServerMessage
+}
+
+type LiveMessage = LivePrompt | LiveResponse
 
 type ZookeeperConnectionSetupResult = Partial<ZookeeperManagerContext> & {
   liveMessages?: LiveMessage[]
@@ -1178,7 +1188,9 @@ function joinLiveEdits(
     }
     // The entire edit, not just its prompt, may be on an older page.
     // Keep prompt boundaries and completions together until the match is known.
-    if (morePages && edits.length && !exchange?.request)
+    // A user frame following a known prompt is newer than every older page.
+    const newerPrompt = user && lastAnchor >= 0 && end > lastAnchor && !echo
+    if (morePages && edits.length && !exchange?.request && !newerPrompt)
       return { waitingForPrompt: messages }
     if (!user) exchange ??= exchanges.at(-1)
     if (!isMlCopilotUserRequest(exchange?.request)) {
@@ -1775,6 +1787,7 @@ export const zookeeperManagerMachine = setup({
 
       return {
         ws: undefined,
+        replyTo: undefined,
         abruptlyClosed: false,
         resumeBlocked: false,
         setupFailed: false,
@@ -1910,6 +1923,9 @@ export const zookeeperManagerMachine = setup({
 
       const maybeReplayedExchanges: Exchange[] = []
       const liveMessages: LiveMessage[] = []
+      // conversation_id can split the prompt, its edits and its completion.
+      // Keep the sender on this socket until the reply ends or another begins.
+      let replyTo: LivePrompt | undefined
       let replayNextCursor: string | undefined
       let replayAttachmentIds: Record<string, string> = {}
       const reasoningModes =
@@ -2079,8 +2095,15 @@ export const zookeeperManagerMachine = setup({
                   response.correlation_id ===
                     args.input.context.cachedSetup?.interruptedRequestId,
               }
-              if (!setupResolved) liveMessages.push(frame)
-              else theRefParentSend(frame)
+              if (!setupResolved) {
+                replyTo = frame
+                liveMessages.push(frame)
+              } else
+                theRefParentSend({
+                  type: ZookeeperManagerTransitions.SocketFrame,
+                  webSocket: ws,
+                  frame,
+                })
               return
             }
 
@@ -2287,6 +2310,7 @@ export const zookeeperManagerMachine = setup({
             ) {
               // Even a completion can precede the replay page containing its
               // prompt. Keep live frames in order and apply them to the replay.
+              if (isResponseComplete(response)) replyTo = undefined
               liveMessages.push({
                 type: ZookeeperManagerTransitions.ResponseReceive,
                 response,
@@ -2333,6 +2357,7 @@ export const zookeeperManagerMachine = setup({
                   !!replayNextCursor,
                   args.input.context
                 ),
+                replyTo,
                 abruptlyClosed: false,
                 lastMessageId: undefined,
                 lastMessageType: undefined,
@@ -2354,8 +2379,12 @@ export const zookeeperManagerMachine = setup({
 
             if (theRefParentSend) {
               theRefParentSend({
-                type: ZookeeperManagerTransitions.ResponseReceive,
-                response,
+                type: ZookeeperManagerTransitions.SocketFrame,
+                webSocket: ws,
+                frame: {
+                  type: ZookeeperManagerTransitions.ResponseReceive,
+                  response,
+                },
               })
             } else {
               cancelSetupAttempt()
@@ -2780,6 +2809,66 @@ export const zookeeperManagerMachine = setup({
     },
     [ZookeeperManagerTransitions.ReplayEditsDelivered]: {
       actions: assign({ replayedEdits: undefined }),
+    },
+    [ZookeeperManagerTransitions.SocketFrame]: {
+      actions: enqueueActions(({ context, event, enqueue, self }) => {
+        if (context.ws !== event.webSocket) return
+        const { frame } = event
+        if ('request' in frame) {
+          enqueue.assign({ replyTo: frame })
+          enqueue.raise(frame)
+          return
+        }
+        const { response } = frame
+        const prompt = context.replyTo
+        if (isResponseComplete(response)) enqueue.assign({ replyTo: undefined })
+        if (!prompt?.request.correlation_id || context.waitingForPrompt) {
+          enqueue.raise(frame)
+          return
+        }
+        const last = context.conversation?.exchanges.at(-1)
+        const request = last?.request
+        const previous =
+          last?.replayEditCount && isEdit(response)
+            ? last.responses
+                .filter(isEdit)
+                .slice(0, last.replayEditCount)
+                .findLast((edit) => isEqual(edit, response))
+            : undefined
+        if (
+          isMlCopilotUserRequest(request) &&
+          (previous ||
+            request.correlation_id !== prompt.request.correlation_id ||
+            (request.project_id &&
+              prompt.request.project_id &&
+              request.project_id !== prompt.request.project_id) ||
+            last?.responses.some(isResponseComplete))
+        ) {
+          // A late reply cannot complete the current turn. Verify a live
+          // edit against its own exchange, just like a buffered replay.
+          if (isEdit(response)) {
+            enqueue.assign({
+              replayedEdits: [
+                prompt,
+                previous ? { ...frame, response: previous } : frame,
+              ],
+            })
+            enqueue.sendTo(self, {
+              type: ZookeeperManagerTransitions.ReplayEditsDelivered,
+            })
+          }
+          return
+        }
+        if (
+          !request &&
+          isEdit(response) &&
+          (context.replayNextCursor || context.replayPageError)
+        ) {
+          enqueue.assign({ waitingForPrompt: [prompt, frame] })
+          return
+        }
+        enqueue.raise(frame)
+      }),
     },
     [ZookeeperManagerTransitions.ReplayPageFetch]: {
       actions: enqueueActions(({ context, self, enqueue }) => {
@@ -3284,6 +3373,15 @@ export const zookeeperManagerMachine = setup({
           actions: [
             assign({
               canRetryResume: false,
+              replyTo: ({ context, event }) => {
+                if (!event.output.awaitingResponse) return context.replyTo
+                const request = context.conversation?.exchanges.at(-1)?.request
+                if (isMlCopilotUserRequest(request))
+                  return {
+                    type: ZookeeperManagerTransitions.UserReceive,
+                    request,
+                  }
+              },
               awaitingResponse({ event }) {
                 return event.output.awaitingResponse ?? false
               },
@@ -3431,6 +3529,7 @@ export const zookeeperManagerMachine = setup({
                       const { exchange, ...updates } = event.output
                       return {
                         ...updates,
+                        replyTo: undefined,
                         // Edit acknowledgements can compact earlier exchanges
                         // while this prompt is being prepared.
                         conversation: {
@@ -3531,6 +3630,7 @@ export const zookeeperManagerMachine = setup({
             // A clean close should not leak connection state into the next chat.
             return {
               waitingForPrompt: undefined,
+              replyTo: undefined,
               setupEdits: undefined,
               abruptlyClosed: false,
               setupFailed: false,
