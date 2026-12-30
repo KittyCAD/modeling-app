@@ -65,6 +65,7 @@ export default factory({
       if (!wasm) return
       return {
         session: opening,
+        activeTab: observed.tabs.current.value?.activeId,
         openFile,
         active,
         wasm,

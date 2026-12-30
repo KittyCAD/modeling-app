@@ -60,6 +60,7 @@ import { basename, join } from 'node:path'
 import { FILE_EXPLORER_DRAG_TYPE } from '@src/components/Explorer/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { CodeMirrorView } from '@src/lib/editors/CodeMirrorView'
+import { pendingFileOpen } from '@src/lib/projectSession/next/pendingFileOpen'
 import { createProjectPaneFiles } from '@src/lib/projectSession/next/ProjectFilesPane'
 import { WorkspaceSettings } from '@src/lib/workspaces/WorkspaceSettings'
 import {
@@ -1009,6 +1010,46 @@ describe('project screen', () => {
     expect(original.contents.peek()).toBe('draft')
   })
 
+  it('reveals the selected hidden file without changing Show All Files', async () => {
+    const session = openProject(
+      'Bracket',
+      ['.hidden.txt', '.another.txt', 'notes.txt'].map((name) => ({
+        name,
+        path: '/projects/Bracket/' + name,
+        children: null,
+      }))
+    )
+    const editors = services.required(editorsService)
+    const editor = requireSuccess(
+      editors.openEditor('/projects/Bracket/.hidden.txt', 'draft')
+    )
+    requireSuccess(editors.createAreaGroup(editor))
+    await renderFilesPane(
+      session,
+      undefined,
+      '/local/%2Fprojects%2FBracket?file=.hidden.txt'
+    )
+    const user = userEvent.setup()
+    expect(screen.queryByRole('treeitem', { name: '.hidden.txt' })).toBeNull()
+    await user.click(
+      await screen.findByRole('button', { name: 'Switch file, .hidden.txt' })
+    )
+    await user.click(
+      await screen.findByRole('button', { name: 'Reveal in Project Files' })
+    )
+    expect(
+      await screen.findByRole('treeitem', {
+        name: '.hidden.txt',
+        selected: true,
+      })
+    ).toBeVisible()
+    expect(screen.queryByRole('treeitem', { name: '.another.txt' })).toBeNull()
+    expect(
+      services.required(settingsService).current.value.app.showAllFiles
+        .currentSignal.value
+    ).toBeFalsy()
+  })
+
   it('follows a rename while locked and offers unlock when the file disappears', async () => {
     const root = '/projects/Bracket'
     const entry = (name: string) => ({
@@ -1448,7 +1489,7 @@ describe('project screen', () => {
     }
   )
 
-  it.each(['current', 'new', 'switcher'])(
+  it.each(['current', 'new', 'switcher', 'cancel'])(
     'reveals source and waits for approval before opening a large file (%s)',
     async (destination) => {
       const session = openProject('Bracket', [
@@ -1560,7 +1601,7 @@ describe('project screen', () => {
       if (destination === 'new') {
         fireEvent.contextMenu(row)
         fireEvent.click(await screen.findByText('Open in new Tab'))
-      } else if (destination === 'switcher') {
+      } else if (destination === 'switcher' || destination === 'cancel') {
         await user.click(
           screen.getByRole('button', { name: 'Switch file, notes.txt' })
         )
@@ -1581,6 +1622,18 @@ describe('project screen', () => {
         ).get('file')
       expect(currentFile()).toBe('notes.txt')
       expect(tabs.activeId.peek()).toBe(originalTab)
+      if (destination === 'cancel') {
+        await user.click(
+          screen.getByRole('button', { name: 'Switch file, notes.txt' })
+        )
+        await user.click(
+          await screen.findByRole('option', { name: 'notes.txt' })
+        )
+        expect(approve.isConnected).toBe(false)
+        expect(currentFile()).toBe('notes.txt')
+        expect(editor.contents.peek()).toBe('draft')
+        return
+      }
       fireEvent.click(approve)
       await vi.waitFor(() => expect(currentFile()).toBe('large.txt'))
       if (destination === 'new') {
@@ -4578,6 +4631,64 @@ describe('project screen', () => {
       expect(within(replacement).getByText(name)).toBeVisible()
     }
   )
+  it('discards a slow file selection after switching tabs within the same project', async ({
+    onTestFinished,
+  }) => {
+    await services.replace(menuEntries, [modelingArea])
+    await services.replace(fileInputs, [
+      provideWasmPromise(() =>
+        Promise.resolve({
+          import_file_extensions: () => [],
+        } as unknown as ModuleType)
+      ),
+    ])
+    const session = openProject(
+      'Bracket',
+      ['main.kcl', 'part.kcl', 'notes.md'].map((name) => ({
+        name,
+        path: '/projects/Bracket/' + name,
+        children: null,
+      }))
+    )
+    const router = createFileRouter(
+      session,
+      '/local/%2Fprojects%2FBracket?file=part.kcl&workspace=modeling'
+    )
+    onTestFinished(() => router.dispose())
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
+    const tabs = services.required(workspaceTabsService)
+    await waitFor(() =>
+      expect(tabs.selection.peek()?.workspace.id).toBe('modeling')
+    )
+    const original = selectedTab(tabs)!
+    await act(() =>
+      tabs.openProjectInNewTab(
+        { localProjectPath: '/projects/Bracket' },
+        'modeling'
+      )
+    )
+    const other = selectedTab(tabs)!
+    await act(() => tabs.selectTab(original))
+    const user = userEvent.setup()
+    const slow = Promise.withResolvers<Uint8Array>()
+    const pending = vi.fn(() => slow.promise)
+    readFile.mockImplementationOnce(pending)
+    await user.click(
+      await screen.findByRole('button', { name: 'Switch file, part.kcl' })
+    )
+    await user.click(await screen.findByRole('option', { name: 'notes.md' }))
+    expect(pending).toHaveBeenCalled()
+    await act(() => tabs.selectTab(other))
+    await act(async () => {
+      slow.resolve(new TextEncoder().encode('example'))
+    })
+    await waitFor(() =>
+      expect(pendingFileOpen(session.signal).peek()).toBeUndefined()
+    )
+    expect(selectedTab(tabs)).toMatchObject({ id: other.id, file: 'main.kcl' })
+  })
   it.for([
     ['modeling', 'main.kcl'],
     ['modeling', 'part.kcl'],

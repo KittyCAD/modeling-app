@@ -173,6 +173,7 @@ async function refreshOpenProject(app: App) {
  * selection within the tree.
  */
 type ProjectExplorerProps = {
+  revealHiddenFile?: (path: string) => FileEntry[] | undefined
   wasmInstance: ModuleType
   project: Project
   file: FileEntry | undefined
@@ -252,6 +253,7 @@ export function ProjectExplorer(props: ProjectExplorerProps) {
 }
 
 export function ProjectExplorerTree({
+  revealHiddenFile,
   wasmInstance,
   project,
   file,
@@ -510,10 +512,15 @@ export function ProjectExplorerTree({
     return attachFileTree(tree, (path) => {
       if (isFileTreeInteractionDisabled || isRenaming || isDeleting || fakeRow)
         return new Error('Finish the current file operation first.')
-      const row = flattenProject(project.children ?? [], project.name).find(
-        (item) =>
-          fsZds.relative(project.path, item.path).replaceAll('\\', '/') === path
-      )
+      const findRow = (entries: FileEntry[]) =>
+        flattenProject(entries, project.name).find(
+          (item) =>
+            fsZds.relative(project.path, item.path).replaceAll('\\', '/') ===
+            path
+        )
+      const row =
+        findRow(project.children ?? []) ??
+        findRow(revealHiddenFile?.(path) ?? [])
       if (!row) return new Error('Choose an existing project file.')
       const expanded = { ...openedRowsRef.current }
       const parts = desktopSafePathSplit(row.parentPath)
@@ -537,6 +544,7 @@ export function ProjectExplorerTree({
     })
   }, [
     project,
+    revealHiddenFile,
     isFileTreeInteractionDisabled,
     isRenaming,
     isDeleting,

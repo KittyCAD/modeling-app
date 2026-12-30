@@ -135,7 +135,7 @@ function FileOptions({
         const entry = matches.find((item) => item.relative === relative)
         if (!entry) return
         close()
-        if (relative !== file) open(entry.path)
+        open(entry.path)
       }}
     >
       <label

@@ -11,7 +11,12 @@ import {
   playwrightFileReads,
 } from '@src/lib/projectSession/next/pendingFileOpen'
 import type { FileEntry } from '@src/lib/project'
-import { batch, computed, effect } from '@preact/signals-core'
+import {
+  batch,
+  computed,
+  effect,
+  type ReadonlySignal,
+} from '@preact/signals-core'
 import type { ProjectHistory } from '@src/lib/projectSession/next/history'
 import type { ProjectStorage } from '@src/lib/projectSession/storage'
 import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
@@ -20,7 +25,7 @@ import {
   listProjectFiles,
   visibleEntries,
 } from '@src/lib/projectSession/next/fileTree'
-import { use, useMemo, useRef } from 'react'
+import { use, useMemo, useRef, useState, useCallback } from 'react'
 import { FilesPane } from '@src/lib/projectExplorer/FilesPane'
 import {
   ProjectExplorerTree,
@@ -69,7 +74,8 @@ export function createProjectPaneFiles(
   save?: EditorSave,
   history?: ProjectHistory,
   storage?: ProjectStorage,
-  navigateFile?: OpenWorkspaceFile
+  navigateFile?: OpenWorkspaceFile,
+  activeTab?: ReadonlySignal<string | undefined>
 ) {
   const root = session.project.peek().contents.path
   const isLive = () => !session.signal.aborted
@@ -137,6 +143,10 @@ export function createProjectPaneFiles(
       return active
     }
     const controller = new AbortController()
+    const tab = activeTab?.peek()
+    const stop = effect(() => {
+      if (activeTab?.value !== tab) controller.abort()
+    })
     openRequest.value = controller
     try {
       const signal = AbortSignal.any([session.signal, controller.signal])
@@ -174,6 +184,7 @@ export function createProjectPaneFiles(
       )
       return view
     } finally {
+      stop()
       if (openRequest.peek() === controller) openRequest.value = undefined
     }
   }
@@ -408,6 +419,7 @@ export function createProjectPaneFiles(
 }
 
 export type ProjectFileInputs = {
+  activeTab?: ReadonlySignal<string | undefined>
   active?: EditorAreaGroup
   session: OpenProjectSession
   editors: EditorsService
@@ -424,47 +436,22 @@ export type ProjectFileInputs = {
   openFile?: OpenWorkspaceFile
 }
 
-export function useProjectFiles({
-  session,
-  editors,
-  projects,
-  files,
-  settings,
-  wasm,
-  save,
-  history,
-  storage,
-  getImportAction,
-  openFile,
-  active,
-}: ProjectFileInputs) {
-  const wasmInstance = use(wasm)
-  const snapshot = session.project.value
-  const actions = useMemo(
-    () =>
-      createProjectPaneFiles(
-        session,
-        projects,
-        editors,
-        files,
-        save,
-        history,
-        storage,
-        openFile
-      ),
-    [session, projects, editors, files, save, history, storage, openFile]
-  )
-  const readOnly = actions.readOnly.value
-  const showAllFiles =
-    settings.current.value.app.showAllFiles.currentSignal.value
-  const children = useMemo(
-    () =>
-      showAllFiles
-        ? snapshot.contents.children
-        : visibleEntries(snapshot.contents.children),
-    [snapshot.contents.children, showAllFiles]
-  )
-  const open = (path: string, intent: FileOpenIntent = 'open') => {
+/** Both the tree and switcher use the same preview, approval and import lifetime. */
+function createFileSelection(
+  {
+    session,
+    editors,
+    projects,
+    active,
+    activeTab,
+    openFile,
+    getImportAction,
+  }: ProjectFileInputs,
+  actions: ReturnType<typeof createProjectPaneFiles>,
+  wasmInstance: ModuleType
+) {
+  return function open(path: string, intent: FileOpenIntent = 'open') {
+    const tab = activeTab?.peek()
     const preview = filePreview(session.signal)
     preview.value = undefined
     const target =
@@ -478,6 +465,7 @@ export function useProjectFiles({
     async function importFromPreview(target: EditorAreaGroup) {
       const selectedPreview = preview.peek()
       const isCurrent = () =>
+        activeTab?.value === tab &&
         !session.signal.aborted &&
         !target.editor.signal.aborted &&
         projects.currentSession.value === session &&
@@ -517,7 +505,9 @@ export function useProjectFiles({
           return
         }
         preview.value = undefined
-        startImport(toProjectRelativePath(snapshot.contents.path, path))
+        startImport(
+          toProjectRelativePath(session.project.peek().contents.path, path)
+        )
       } finally {
         stop()
         lifetime.removeEventListener('abort', cancel)
@@ -525,28 +515,32 @@ export function useProjectFiles({
     }
     const importFile =
       target &&
-      !readOnly &&
+      !actions.readOnly.peek() &&
       isExtensionARelevantExtension(path, wasmInstance.import_file_extensions())
         ? () => {
             importFromPreview(target).catch(reportRejection)
           }
         : undefined
     const load = async (approvedBytes?: number) => {
+      if (activeTab?.peek() !== tab) return
       const result = await actions.open(path, { intent, approvedBytes, active })
-      if (!result || !actions.isCurrent()) return
+      if (!result || activeTab?.peek() !== tab || !actions.isCurrent()) return
       if (result instanceof FilePreviewRequired) {
         if (!active) return Promise.reject(result)
+        const approve = () => {
+          if (
+            activeTab?.peek() !== tab ||
+            preview.peek()?.openAnyway !== approve
+          )
+            return
+          preview.value = undefined
+          load(result.size).catch(reportRejection)
+        }
         preview.value = {
           owner: active.id,
           hiddenDocument: active.editor,
           message: result.message,
-          openAnyway:
-            result.size === undefined
-              ? undefined
-              : () => {
-                  preview.value = undefined
-                  load(result.size).catch(reportRejection)
-                },
+          openAnyway: result.size === undefined ? undefined : approve,
           importFile,
         }
         editors.revealArea(active.id, 'editors.code')
@@ -556,6 +550,60 @@ export function useProjectFiles({
     }
     load().catch(reportRejection)
   }
+}
+
+export function useProjectFiles(inputs: ProjectFileInputs) {
+  const {
+    session,
+    editors,
+    projects,
+    files,
+    settings,
+    wasm,
+    save,
+    history,
+    storage,
+    openFile,
+    activeTab,
+  } = inputs
+  const wasmInstance = use(wasm)
+  const snapshot = session.project.value
+  const actions = useMemo(
+    () =>
+      createProjectPaneFiles(
+        session,
+        projects,
+        editors,
+        files,
+        save,
+        history,
+        storage,
+        openFile,
+        activeTab
+      ),
+    [
+      session,
+      projects,
+      editors,
+      files,
+      save,
+      history,
+      storage,
+      openFile,
+      activeTab,
+    ]
+  )
+  const readOnly = actions.readOnly.value
+  const showAllFiles =
+    settings.current.value.app.showAllFiles.currentSignal.value
+  const children = useMemo(
+    () =>
+      showAllFiles
+        ? snapshot.contents.children
+        : visibleEntries(snapshot.contents.children),
+    [snapshot.contents.children, showAllFiles]
+  )
+  const open = createFileSelection(inputs, actions, wasmInstance)
   return { actions, open, children, snapshot, wasmInstance, readOnly }
 }
 
@@ -575,13 +623,33 @@ export function ProjectFilesPane(
   visible.current = active
   const activeSrc = active?.editor.src.value
   const entries = actions.entries.value
+  const [revealed, setRevealed] = useState<string>()
+  const revealHiddenFile = useCallback(
+    (relative: string) => {
+      if (
+        !activeSrc ||
+        toProjectRelativePath(snapshot.contents.path, activeSrc) !== relative ||
+        !entries.some((entry) => entry.path === activeSrc)
+      )
+        return
+      setRevealed(activeSrc)
+      return visibleEntries(snapshot.contents.children, activeSrc)
+    },
+    [activeSrc, snapshot.contents, entries]
+  )
+  const includeHidden =
+    revealed &&
+    revealed === activeSrc &&
+    children !== snapshot.contents.children
   const project = useMemo(
     () =>
       withCreationPlaceholders({
         ...projectPaneData(snapshot, entries),
-        children,
+        children: includeHidden
+          ? visibleEntries(snapshot.contents.children, revealed)
+          : children,
       }),
-    [snapshot, entries, children]
+    [snapshot, entries, children, includeHidden, revealed]
   )
   const openEntry = (entry: FileEntry, intent: FileOpenIntent = 'open') => {
     if (entry.children === null) open(entry.path, intent)
@@ -597,6 +665,7 @@ export function ProjectFilesPane(
         <div className="flex h-full w-full flex-col">
           <ProjectExplorerTree
             {...requests}
+            revealHiddenFile={revealHiddenFile}
             wasmInstance={wasmInstance}
             project={project}
             file={entries.find(({ path }) => path === activeSrc)}
