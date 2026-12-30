@@ -16,20 +16,18 @@ import type {
   OpenProjectSession,
   ProjectSourcesService,
 } from '@src/lib/projectSession/next/contract'
-import { isDesktop } from '@src/lib/isDesktop'
 import {
   editorEntry,
   capturePackage,
 } from '@src/lib/personalPlugins/packageSources'
 import {
   start as startPreview,
-  Preview as RuntimePreview,
+  Preview,
   type Report,
   type Observations,
 } from '@src/lib/personalPlugins/preview/desktop'
 import styles from './PackageBuilder.module.css'
 
-const Preview = isDesktop() ? RuntimePreview : undefined
 // Remember discovered membership only for the lifetime of this project opening.
 const sessions = new WeakMap<
   OpenProjectSession,
@@ -40,7 +38,6 @@ export function packageEntry(
   src: string,
   contents?: string
 ) {
-  if (!Preview) return
   if (contents !== undefined && editorEntry(src, contents)) return src
   if (!opening || /\.zds\.ts$/i.test(src)) return
   const packages = sessions.get(opening)
@@ -425,7 +422,7 @@ export function PackageBuilder({
         <p role="alert" className="p-3 text-sm text-destroy-80">
           {error}
         </p>
-      ) : api && Preview ? (
+      ) : api ? (
         <Preview tree={api.tree} onChecks={setObserved} />
       ) : loading ? null : (
         <div className={styles.empty}>

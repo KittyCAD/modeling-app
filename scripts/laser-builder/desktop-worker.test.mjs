@@ -1,4 +1,4 @@
-// Local check of the same generated worker used by desktop Plugin Builder.
+// Local check of the same generated worker used by Plugin Builder on web and desktop.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
@@ -55,7 +55,7 @@ async function launch(t, controller, planner, sample = false) {
 
 test('view and controller have no ambient host APIs or shared globals', async (t) => {
   const probe = `
-    for(const key of ['window','document','fetch','navigator','electron','requireHost','process','WebSocket','postMessage','Worker','localStorage']){
+    for(const key of ['window','document','fetch','navigator','electron','requireHost','process','WebSocket','postMessage','Worker','localStorage','indexedDB','XMLHttpRequest','EventSource','BroadcastChannel','importScripts','caches','FileSystemHandle','WebTransport','RTCPeerConnection']){
       if(key in globalThis) throw Error(key)
     }
   `

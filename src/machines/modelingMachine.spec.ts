@@ -453,11 +453,18 @@ describe('modelingMachine.test.ts', () => {
               ...world,
               wasmInstance: world.instance,
             })
+            const primitive = {
+              type: 'enginePrimitive',
+              primitiveType: 'edge',
+              primitiveIndex: 0,
+              entityId: 'used-edge',
+            } as const
+            const otherPrimitive = { ...primitive, entityId: 'unused-edge' }
             const selection: typeof input.selectionRanges = {
               graphSelections: [
                 { entityRef: { type: 'edge', side_faces: ['wall', 'cap'] } },
               ],
-              otherSelections: [],
+              otherSelections: [primitive],
             }
             const other = {
               type: 'edge' as const,
@@ -465,6 +472,7 @@ describe('modelingMachine.test.ts', () => {
             }
             input.selectionRanges = structuredClone(selection)
             input.selectionRanges.graphSelections.push({ entityRef: other })
+            input.selectionRanges.otherSelections.push(otherPrimitive)
             const size = await stringToKclExpression('2', world.rustContext)
             if (!('valueAst' in size)) throw new Error('Expected a dimension')
             const run = vi
@@ -512,6 +520,9 @@ describe('modelingMachine.test.ts', () => {
               if (scenario === 'submitted') {
                 expect(done.context.selectionRanges.graphSelections).toEqual([
                   { entityRef: other },
+                ])
+                expect(done.context.selectionRanges.otherSelections).toEqual([
+                  otherPrimitive,
                 ])
               } else {
                 expect(done.context.selectionRanges).toBe(

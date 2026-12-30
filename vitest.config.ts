@@ -6,7 +6,7 @@ import { pluginPreview } from './vite.plugin-preview.mjs'
 import { wasmFactory } from './vite.wasm-factory'
 
 export default defineConfig({
-  plugins: [pluginPreview('desktop'), wasmFactory(), tsconfigPaths(), lezer()],
+  plugins: [pluginPreview(), wasmFactory(), tsconfigPaths(), lezer()],
   test: {
     globalSetup: './src/test-setup/global-setup.ts',
     environment: 'happy-dom',

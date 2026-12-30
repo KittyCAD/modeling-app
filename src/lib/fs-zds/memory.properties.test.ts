@@ -23,6 +23,18 @@ describe.each([
 ])('MemoryFS $name paths', ({ paths, root }) => {
   const create = () => createMemoryFileSystem({ ...nodefs.impl, ...paths })
 
+  it('limits reads to owned bytes even when the path provider supports bounded reads', async () => {
+    const fs = create()
+    const file = paths.join(root, 'memory-only.zds.ts')
+    await fs.mkdir(root, { recursive: true })
+    const bytes = new TextEncoder().encode('π')
+    await fs.writeFile(file, bytes)
+    await expect(fs.readFileBounded?.(file, 1)).rejects.toMatchObject({
+      code: 'EFBIG',
+    })
+    await expect(fs.readFileBounded?.(file, 2)).resolves.toEqual(bytes)
+  })
+
   it('rejects replacement beneath a file without changing the existing tree', async () => {
     await fc.assert(
       fc.asyncProperty(
