@@ -12,6 +12,7 @@ import {
 import { reportRejection } from '@src/lib/trap'
 import { EditorView } from 'codemirror'
 
+/** Map a pick in this view to the KCL that produced the selected geometry. */
 export interface SelectionEditor {
   isShiftDown: boolean
   artifactGraph: ArtifactGraph
@@ -22,7 +23,12 @@ export interface SelectionEditor {
     dispatch(spec: TransactionSpec): void
   }
 }
-/** Synchronize a selection across the editor, scene and engine for one view. */
+
+/**
+ * Return the selection the session should remember. A viewport pick can
+ * also move the cursor in Code and highlight geometry in the scene. When
+ * Code supplied the selection, the session only needs to remember it.
+ */
 export function changeSelection({
   selectionRanges,
   engineCommandManager,
@@ -150,9 +156,6 @@ export function changeSelection({
       },
     })
 
-    // If there are engine commands that need sent off, send them
-    // TODO: This should be handled outside of an action as its own
-    // actor, so that the system state is more controlled.
     engineEvents?.forEach((event) => {
       engineCommandManager.sendSceneCommand(event).catch(reportRejection)
     })
@@ -255,7 +258,7 @@ export function changeSelection({
         : [],
     })
 
-    // This turns the selection into blue, needed when selecting with ctrl+A
+    // Select All supplies the full selection. Highlight it in the scene too.
     const { engineEvents } = planSelectionBatch({
       selections: setSelections.selection,
       artifactGraph: selectionEditor.artifactGraph,

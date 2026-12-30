@@ -19,7 +19,11 @@ import {
 } from '@src/lib/kcl/sketch/controller'
 import type { SketchSolveMachineEvent } from '@src/machines/sketchSolve/sketchSolveImpl'
 
-/** Live tool and selection capabilities belong to one editable sketch. */
+/**
+ * The Modeling session holds this handle while a sketch is open. It can
+ * forward tool input and read the selected sketch entities. The sketch
+ * owns the active tool and any geometry the user is still drawing.
+ */
 export interface SketchHandle {
   readonly sketchId: number
   readonly activeTool: ReadonlySignal<EquipTool | null>
@@ -50,6 +54,7 @@ export function startSketchSession(
       if (snapshot.peek().status !== 'active') return
       const next = handleSketchEvent(snapshot.peek(), event, session)
       snapshot.value = next
+      // Pass the handle back so Modeling can tell which sketch finished.
       if (next.status === 'done') finished?.(session)
     })
   }

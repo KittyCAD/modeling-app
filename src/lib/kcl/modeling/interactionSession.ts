@@ -29,6 +29,15 @@ import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import toast from 'react-hot-toast'
 
+/**
+ * What a caller can send to one Modeling view. A toolbar can ask to enter
+ * a sketch, the viewport can supply the plane, and a tool can report a
+ * change to the sketch source. ModelingCommand covers just the requests
+ * that run an edit, Export or Make.
+ *
+ * “Machine” refers to the state transitions in this session. This is the
+ * view’s input type and stays in use after the XState machine is removed.
+ */
 export type ModelingMachineEvent =
   | {
       type: 'Enter sketch'
@@ -79,7 +88,11 @@ export type ModelingMachineEvent =
   | SketchSourceChangedEvent
   | { type: 'delete selected' }
 
-/** Native sketch entry finishes before a view can start accepting sketch input. */
+/**
+ * The solver returns the plane and geometry needed to open the sketch.
+ * For a new sketch, keep the original and empty source so leaving without
+ * drawing anything can remove the empty sketch.
+ */
 export interface SketchResult {
   plane: NonNullable<SketchSolveInput['initialSketchSolvePlane']>
   sketchSolveId: number
@@ -92,6 +105,12 @@ type Busy =
   | 'output'
   | 'animating to sketch solve mode'
   | 'animating to existing sketch solve'
+
+/**
+ * What this view is doing right now. Two views of the same document can
+ * be in different phases. For example, one can be waiting for a plane
+ * while the other is ready to run Extrude.
+ */
 export type ModelingPhase =
   | Busy
   | 'idle'
@@ -100,6 +119,9 @@ export type ModelingPhase =
   | 'sketching'
   | 'leavingSketch'
   | 'stopped'
+
+// Showing the default planes still allows commands. Waiting for the user
+// to choose a sketch plane reserves the next pick for that sketch.
 export function isModelingIdle(phase: ModelingPhase) {
   return phase === 'idle' || phase === 'showingPlanes'
 }
@@ -121,8 +143,12 @@ export function interactionKind(phase: ModelingPhase) {
     ? 'sketch'
     : 'modeling'
 }
-/** A view supplies its own scene and document operations. The session owns
- * selection, phase and cancellation, including callbacks from a closed sketch. */
+
+/**
+ * Operations the view supplies to the session. The session decides when to
+ * start a sketch. The view knows how to move its camera, call the solver
+ * and open the sketch with the result.
+ */
 export interface SessionActions {
   controls: {
     restoreScene(): void
@@ -161,6 +187,11 @@ export interface SessionActions {
   exitSketch(source: SketchResult['newSketchSource']): Promise<void>
 }
 
+/**
+ * The session also receives replies from work it started. Each reply
+ * carries the operation or sketch that sent it. A late reply from a
+ * canceled operation must never close a newer sketch or reset its tools.
+ */
 export type ControllerEvent =
   | ModelingMachineEvent
   | { type: 'sketch closed'; owner: SketchHandle }
@@ -189,6 +220,9 @@ const sharedEvents = new Set([
   'Center camera on selection',
   'Toggle default plane visibility',
 ])
+
+// Check the phase first. For example, Delete selection belongs to Modeling,
+// while delete selected goes to the active sketch and acts on sketch entities.
 function available(
   value: ModelingPhase,
   services: SessionActions,
@@ -213,8 +247,12 @@ function available(
   }
 }
 
-/** Each view owns its in-flight work. Only the operation or sketch that
- * started a transition may finish it. Consumers subscribe to individual facts. */
+/**
+ * Follow Enter sketch through dispatch to see how the session works.
+ * With no existing sketch selected, the view shows its planes and waits
+ * for a pick. Picking a plane starts beginSketch. When it finishes, the
+ * session opens the sketch and forwards tool input until the sketch closes.
+ */
 export function createInteractionSession(
   services: SessionActions,
   reportError: (error: unknown) => void = reportRejection
@@ -253,6 +291,8 @@ export function createInteractionSession(
       setPlanes(show)
       return
     }
+    // Even two consecutive requests for the same command need distinct
+    // owners. Cancel can stop waiting before the underlying work finishes.
     function run(
       value: ModelingPhase,
       work: (signal: AbortSignal) => Promise<SketchResult | undefined>
@@ -437,6 +477,8 @@ export function createInteractionSession(
   }
 
   const enqueue = serializeTransitions()
+  // Input can arrive while the view is still connecting its controls.
+  // Only start() replays it. Closing an unopened view discards those requests.
   const waiting: ControllerEvent[] = []
   function start() {
     if (started || phase.peek() === 'stopped') return session
@@ -464,8 +506,8 @@ export function createInteractionSession(
     })
   }
 
-  // Normal exit waits for sketch entry. Closing also drains unrelated native
-  // operations before the view releases its model.
+  // Escape during a plane pick can cancel immediately. Once sketch entry
+  // starts, wait for it to finish so the new sketch gets a chance to close.
   async function exitSketch() {
     await until((current) => !isSketchTransition(current))
     if (inSketch(phase.peek())) send({ type: 'Exit sketch' })
@@ -473,6 +515,9 @@ export function createInteractionSession(
     else return
     await until(isModelingIdle)
   }
+
+  // A closing view also needs to wait for edits and exports that still
+  // use its model. Releasing the model first would strand that work.
   async function settle() {
     await until(
       (current) =>
