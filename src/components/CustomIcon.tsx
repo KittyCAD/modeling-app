@@ -646,6 +646,17 @@ const CustomIconMap = Object.freeze({
       />
     </svg>
   ),
+  desktop: (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+    >
+      <rect x="1.5" y="2.5" width="13" height="9" rx="1" />
+      <path d="M8 12v2M5 14.5h6" />
+    </svg>
+  ),
   dimension: (
     <svg
       viewBox="0 0 20 20"
