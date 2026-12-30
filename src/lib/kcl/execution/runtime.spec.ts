@@ -147,6 +147,21 @@ it('uploads only the entry and imports by default, then caches local fallback fo
   )
 })
 
+it('does not retry a disconnected project upload as modeling commands', async () => {
+  const commands: string[] = []
+  const model = await runtime(wasm, createSettings(), [], {
+    geometryOnly: true,
+    sendModelingCommandFromWasm: async (_id, _range, command) => {
+      commands.push(JSON.parse(command).type)
+      throw new DOMException('Disconnected', 'AbortError')
+    },
+  })
+  await expect(
+    model.execute(snapshot('@settings(kclVersion = 3.0)\nanswer = 42'))
+  ).rejects.toMatchObject({ kind: 'execution_interrupted' })
+  expect(commands).toEqual(['exec_kcl_project'])
+})
+
 it('routes planeOf to normal execution before uploading a project', async () => {
   const requests: EngineCommand[] = []
   const model = await runtime(wasm, createSettings(), requests, {

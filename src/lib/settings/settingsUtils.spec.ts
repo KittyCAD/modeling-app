@@ -422,6 +422,23 @@ describe('testing hiddenOnPlatform', () => {
 // this regression test protects against that.
 
 describe('project settings serialization regression', () => {
+  it('does not allow a project to opt a user into sending KCL to Engine', async () => {
+    const wasmInstance = await loadAndInitialiseWasmInstance(
+      join(process.cwd(), 'public/kcl_wasm_lib_bg.wasm')
+    )
+    const config = parseProjectSettings(
+      '[settings.modeling]\nexecute_kcl_on_engine = true\n',
+      wasmInstance
+    )
+    if (config instanceof Error) throw config
+    const settings = createSettings()
+    settings.modeling.executeKclOnEngine.user = false
+    const payload = projectConfigurationToSettingsPayload(config)
+    setSettingsAtLevel(settings, 'project', payload)
+    expect(payload.modeling?.executeKclOnEngine).toBeUndefined()
+    expect(settings.modeling.executeKclOnEngine.current).toBe(false)
+  })
+
   it('preserves app-owned user settings through wasm round-trip', async () => {
     const WASM_PATH = join(process.cwd(), 'public/kcl_wasm_lib_bg.wasm')
     const wasmInstance = await loadAndInitialiseWasmInstance(WASM_PATH)
