@@ -89,6 +89,7 @@ export function addExtrude({
   method,
   hideSeams,
   bodyType,
+  initialOptions,
   nodeToEdit,
 }: {
   ast: Node<Program>
@@ -109,6 +110,7 @@ export function addExtrude({
   method?: KclPreludeExtrudeMethod
   hideSeams?: boolean
   bodyType?: KclPreludeBodyType
+  initialOptions?: Partial<Record<'symmetric' | 'hideSeams', boolean>>
   nodeToEdit?: PathToNode
 }):
   | {
@@ -391,7 +393,16 @@ export function addExtrude({
     pathToEdit: mNodeToEdit,
     pathIfNewPipe: vars.pathIfPipe,
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.EXTRUDE,
-    labeledSelectionArgNames: ['to', 'direction'],
+    labeledSelectionArgNames: [
+      'to',
+      'direction',
+      ...(symmetric !== undefined && symmetric === initialOptions?.symmetric
+        ? ['symmetric']
+        : []),
+      ...(hideSeams !== undefined && hideSeams === initialOptions?.hideSeams
+        ? ['hideSeams']
+        : []),
+    ],
     wasmInstance,
   })
   if (err(pathToNode)) {

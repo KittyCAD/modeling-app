@@ -2,6 +2,7 @@ import { join } from 'path'
 import type { NodePath } from '@rust/kcl-lib/bindings/NodePath'
 import type { OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
+import { addExtrude } from '@src/lang/modifyAst/sweeps'
 import { defaultSourceRange } from '@src/lang/sourceRange'
 import { topLevelRange } from '@src/lang/util'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
@@ -752,6 +753,60 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
   })
 
   describe('Extrude edit flow', () => {
+    it('keeps parameter references when editing length unless a switch changes', async () => {
+      const { instance, rustContext } =
+        await buildTheWorldAndNoEngineConnection()
+      const code = `@settings(kclVersion = 3.0)
+active = true
+hidden = false
+profile = sketch(on = XY) {
+  circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+base = region(point = [0mm, 0mm], sketch = profile)
+part = extrude(base, length = 5mm, symmetric = active, hideSeams = hidden)`
+      const ast = assertParse(code, instance)
+      const { operations, artifactGraph } = await enginelessExecutor(
+        ast,
+        rustContext
+      )
+      const operation = getAllOperations(operations).find(
+        (op) => op.type === 'StdLibCall' && op.name === 'extrude'
+      )
+      if (!operation) throw new Error('Missing extrude operation')
+      const edit = await enterEditFlow({
+        ast,
+        operation,
+        code,
+        artifactGraph,
+        rustContext,
+      })
+      if (isErr(edit)) throw edit
+      if (edit.type !== 'Find and select command')
+        throw new Error('Expected edit command')
+      const defaults = edit.data
+        .argDefaultValues as ModelingCommandSchema['Extrude']
+      expect(defaults).toMatchObject({ symmetric: true, hideSeams: false })
+      const length = await stringToKclExpression('8mm', rustContext)
+      if (isErr(length) || 'errors' in length) throw new Error('Invalid length')
+      const args = {
+        ...defaults,
+        ast,
+        artifactGraph,
+        wasmInstance: instance,
+        length,
+      }
+      for (const symmetric of [defaults.symmetric, false]) {
+        const result = addExtrude({ ...args, symmetric })
+        if (isErr(result)) throw result
+        const output = recast(result.modifiedAst, instance)
+        expect(output).toContain('length = 8mm')
+        expect(output).toContain(
+          `symmetric = ${symmetric ? 'active' : 'false'}`
+        )
+        expect(output).toContain('hideSeams = hidden')
+      }
+    })
+
     it('continues when selections cannot be retrieved', async () => {
       const { rustContext } = await buildTheWorldAndNoEngineConnection()
       const code =
