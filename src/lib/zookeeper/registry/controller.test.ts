@@ -151,6 +151,10 @@ import {
   ZookeeperManagerTransitions,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
+import {
+  KCL_MIGRATION_PROMPT,
+  recordMigrationRestoreCandidate,
+} from '@src/lib/zookeeper/kclMigrationRestore'
 
 type TestState =
   | 'other'
@@ -1752,6 +1756,106 @@ describe('Zookeeper session controller', () => {
           },
         },
       })
+    }
+  )
+
+  it.for(['current', 'other project', 'superseded', 'ordinary prompt'])(
+    'matches a migration after reconnect without a replay correlation ID (%s)',
+    async (replay, { onTestFinished }) => {
+      await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+      vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
+      const actor = createActor(zookeeperManagerMachine, {
+        input: { apiToken: 'test', projectPath },
+      }).start()
+      const conversationId = 'migrating'
+      onTestFinished(() => {
+        actor.stop()
+        vi.unstubAllGlobals()
+        ControllableSetupWebSocket.instances.length = 0
+        localStorage.removeItem(
+          `zookeeper.migrationOriginals.${conversationId}`
+        )
+        localStorage.removeItem(
+          `zookeeper.migrationRestoreCandidate.${projectPath}`
+        )
+      })
+      managerMocks.create.mockReturnValueOnce(actor)
+      const { controller } = createHarness({
+        scoped: true,
+        source: {
+          file: {
+            path: projectPath + '/main.kcl',
+            name: 'main.kcl',
+            children: null,
+          },
+          code: 'width = 2',
+        },
+      })
+      const connect = async () => {
+        const ws = await vi.waitUntil(() =>
+          ControllableSetupWebSocket.instances.shift()
+        )
+        ws.open()
+        await vi.waitUntil(() =>
+          ws.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+        )
+        return ws
+      }
+      const first = await connect()
+      const ready = { conversation_id: { conversation_id: conversationId } }
+      first.receive(ready)
+      await vi.waitUntil(() =>
+        actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
+      )
+      controller.migrateKcl()
+      const id = controller.queue.peek()[0].id
+      await vi.waitUntil(() => actor.getSnapshot().context.awaitingResponse)
+      const wire: unknown = first.sentPayloads.at(-1)
+      assert.instanceOf(wire, Uint8Array)
+      expect(decode(wire)).toMatchObject({
+        type: 'migrate_kcl',
+        request: {
+          request_id: id,
+          project_snapshot: {
+            project_id: 'local:' + projectId,
+            snapshot_id: id,
+          },
+          entrypoint: 'main.kcl',
+        },
+      })
+      first.closeWithCode(1006)
+      if (replay === 'superseded')
+        recordMigrationRestoreCandidate(projectPath, 'newer')
+      controller.reconnect()
+      const next = await connect()
+      next.receive({
+        replay: {
+          messages: [
+            encodeReplayMessage({
+              type: 'user',
+              content: KCL_MIGRATION_PROMPT,
+              project_name:
+                replay === 'other project'
+                  ? 'local:other'
+                  : 'local:' + projectId,
+              active_file: 'main.kcl',
+              ...(replay === 'ordinary prompt'
+                ? { correlation_id: 'unrelated' }
+                : {}),
+            }),
+          ],
+        },
+      })
+      next.receive(ready)
+      await vi.waitUntil(() => !controller.isResumingInterruptedTurn.peek())
+      expect(
+        next.sentPayloads.includes(
+          JSON.stringify({ type: 'system', command: 'continue' })
+        )
+      ).toBe(replay === 'current')
+      expect(projectFilesMocks.collect).toHaveBeenCalledTimes(
+        replay === 'current' ? 2 : 1
+      )
     }
   )
 

@@ -59,6 +59,7 @@ import { isSavedResult } from '@src/lib/zookeeper/simulation/run'
 import { collectProjectFiles } from '@src/lib/projectSession/projectFiles'
 import {
   fetchMigrationOriginal,
+  getMigrationOriginal,
   getRestorableMigrationOriginal,
   KCL_MIGRATION_PROMPT,
 } from '@src/lib/zookeeper/kclMigrationRestore'
@@ -282,13 +283,6 @@ export function hasStartedConversation(controller: ZookeeperSessionController) {
 type ZookeeperSnapshot = SnapshotFrom<ZookeeperManagerActor>
 const MAX_AUTO_RESUMES_PER_TURN = 5
 const runningByBilling = new Map<BillingRegistryService, number>()
-
-function interruptedRequestId(snapshot: ZookeeperSnapshot) {
-  const exchange = snapshot.context.conversation?.exchanges.at(-1)
-  return isMlCopilotUserRequest(exchange?.request)
-    ? exchange.request.correlation_id
-    : exchange?.migrationRequestId
-}
 
 function promptResultPreview(reply = '') {
   const text = reply.trim().replace(/\s+/g, ' ')
@@ -1197,7 +1191,7 @@ class SessionController implements ZookeeperSessionController {
       })
       return
     }
-    this.rememberTurnFile(undefined, interruptedRequestId(snapshot))
+    this.rememberTurnFile(undefined, this.interruptedRequestId(snapshot))
     // Manual Resume starts in the selected tab. Automatic reconnects
     // keep the tab that issued the original request.
     const { conversationId, conversation } = snapshot.context
@@ -1472,6 +1466,20 @@ class SessionController implements ZookeeperSessionController {
       return { ...fallback, live: undefined, shell: false }
   }
 
+  private interruptedRequestId(snapshot: ZookeeperSnapshot) {
+    const { conversation, migrationOriginals } = snapshot.context
+    const exchange = conversation?.exchanges.at(-1)
+    // migrate_kcl sends the migration ID. Its local user message has a
+    // separate correlation ID which is absent from the replay.
+    if (exchange?.migrationRequestId) return exchange.migrationRequestId
+    if (!isMlCopilotUserRequest(exchange?.request)) return
+    const request = exchange.request
+    if (request.correlation_id || request.content !== KCL_MIGRATION_PROMPT)
+      return request.correlation_id
+    return getMigrationOriginal(this.projectPath, exchange, migrationOriginals)
+      ?.requestId
+  }
+
   private rememberTurnFile(
     context = this.lastReadyProjectContext,
     requestId?: string
@@ -1490,7 +1498,7 @@ class SessionController implements ZookeeperSessionController {
       if (this.isReadyForPrompt(snapshot)) this.turnFile = undefined
       return
     }
-    const requestId = interruptedRequestId(snapshot)
+    const requestId = this.interruptedRequestId(snapshot)
     if (
       this.turnFile &&
       (!this.turnFile.requestId || this.turnFile.requestId === requestId)
@@ -1918,7 +1926,7 @@ class SessionController implements ZookeeperSessionController {
         snapshot.context.canRetryResume) &&
       hasBeenInterruptedOnLast(snapshot.context.conversation?.exchanges ?? [])
     ) {
-      const requestId = interruptedRequestId(snapshot)
+      const requestId = this.interruptedRequestId(snapshot)
       if (
         requestId &&
         (!('projectHost' in this.deps) ||
@@ -2280,7 +2288,7 @@ class SessionController implements ZookeeperSessionController {
       // Another client can advance the same conversation while offline.
       // Only a positively identified replay can reuse the outgoing files.
       if (
-        previous.requestId !== interruptedRequestId(snapshot) ||
+        previous.requestId !== this.interruptedRequestId(snapshot) ||
         previous.conversationId !== snapshot.context.conversationId
       ) {
         this.autoResumeAfterDisconnect.value = undefined
