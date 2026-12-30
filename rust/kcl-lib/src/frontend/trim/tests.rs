@@ -1680,6 +1680,31 @@ async fn test_trim_remove_point_axis_constraint_from_segment_end() {
     .await;
 }
 
+#[tokio::test]
+async fn test_trim_spline_releases_only_the_cut_endpoint() {
+    let kcl = r#"@settings(experimentalFeatures = allow, defaultLengthUnit = mm)
+s = sketch(on = XY) {
+  a = controlPointSpline(points = [[var 0mm, var 0mm], [var 20mm, var 40mm], [var 40mm, var 0mm]])
+  coincident([a.controls[0], ORIGIN])
+  p = point(at = [var 40mm, var 0mm])
+  coincident([a.controls[2], p])
+  b = line(start = [var 20mm, var 6mm], end = [var 20mm, var 32mm])
+}
+"#;
+    let stroke = [Coords2d { x: 1.0, y: 10.0 }, Coords2d { x: 18.0, y: 10.0 }];
+    let result = execute_trim_flow(kcl, &stroke, ObjectId(1)).await.unwrap();
+    let objects = get_objects_from_kcl(&result.kcl_code).await;
+    let controls = objects
+        .iter()
+        .find_map(|obj| super::get_control_point_spline_controls(obj, &objects, kcl_api::UnitLength::Millimeters).ok())
+        .expect("expected the right half of the spline");
+    assert_eq!((controls[0].1.x, controls[0].1.y), (20.0, 20.0));
+    assert_eq!((controls[2].1.x, controls[2].1.y), (40.0, 0.0));
+    assert!(!result.kcl_code.contains("coincident([a.controls[0], ORIGIN])"));
+    assert!(result.kcl_code.contains("coincident([a.controls[2], p])"));
+    assert!(result.invalidates_ids);
+}
+
 /// Same logical trim line [[-15, 50], [-15, -50]] (vertical at -15mm) and equivalent sketches in cm vs mm.
 /// Trim line should produce equivalent trimmed sketches regardless of sketch default unit.
 #[tokio::test]

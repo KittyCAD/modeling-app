@@ -5565,10 +5565,26 @@ pub(crate) async fn execute_trim_operations_simple(
                     ctor: ctor.clone(),
                 };
 
-                frontend
-                    .edit_segments(ctx, version, sketch_id, vec![segment_to_edit])
-                    .await
-                    .map_err(|e| format!("Failed to edit control point spline: {}", e.error.message()))
+                // Remove the discarded controls' constraints before solving for the new endpoint.
+                if let Some(TrimOperation::DeleteConstraints { constraint_ids }) = strategy.get(op_index + 1) {
+                    consumed_ops = 2;
+                    frontend
+                        .batch_tail_cut_operations(
+                            ctx,
+                            version,
+                            sketch_id,
+                            vec![segment_to_edit],
+                            vec![],
+                            constraint_ids.clone(),
+                            vec![],
+                        )
+                        .await
+                } else {
+                    frontend
+                        .edit_segments(ctx, version, sketch_id, vec![segment_to_edit])
+                        .await
+                }
+                .map_err(|e| format!("Failed to edit control point spline: {}", e.error.message()))
             }
             TrimOperation::AddCoincidentConstraint {
                 segment_id,
