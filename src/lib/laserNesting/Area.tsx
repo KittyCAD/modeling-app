@@ -546,6 +546,11 @@ function Layout({
                   onSubmit={(e) => {
                     e.preventDefault()
                     const fields = new FormData(e.currentTarget)
+                    // A rejected move keeps the same form mounted.
+                    const inputs = e.currentTarget.querySelectorAll('input')
+                    for (const input of inputs) {
+                      input.value = input.defaultValue
+                    }
                     commit(
                       move(
                         active,
