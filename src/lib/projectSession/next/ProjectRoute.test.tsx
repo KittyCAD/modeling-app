@@ -3742,6 +3742,45 @@ describe('project screen', () => {
     expect(screen.getByRole('region', { name: 'Welcome' })).toBeVisible()
     router.dispose()
   })
+  it('reveals a tab moved by keyboard only while it still has focus', async ({
+    onTestFinished,
+  }) => {
+    await installGlobalWorkspaces()
+    const router = testNavigation([{ scope: globalScope, element: <Home /> }], {
+      initialEntries: ['/home'],
+    })
+    onTestFinished(() => router.dispose())
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
+    const strip = within(
+      await screen.findByRole('navigation', { name: 'Workspace tabs' })
+    )
+    const add = strip.getByRole('button', { name: 'New Home tab' })
+    await userEvent.setup().click(add)
+    const [moving, selected] = strip.getAllByRole('link')
+    moving.focus()
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+    onTestFinished(() => scroll.mockRestore())
+    const move = (key: string) =>
+      fireEvent.keyDown(moving, { key, altKey: true, shiftKey: true })
+
+    move('ArrowRight')
+    await new Promise(requestAnimationFrame)
+    expect(strip.getAllByRole('link')[1]).toBe(moving)
+    expect(moving).toHaveFocus()
+    expect(selected).toHaveAttribute('aria-current', 'page')
+    expect(scroll.mock.contexts).toContain(moving.parentElement)
+
+    scroll.mockClear()
+    move('ArrowLeft')
+    add.focus()
+    await new Promise(requestAnimationFrame)
+    expect(strip.getAllByRole('link')[0]).toBe(moving)
+    expect(add).toHaveFocus()
+    expect(scroll.mock.contexts).not.toContain(moving.parentElement)
+  })
+
   it('slides when opening, switching and closing the active tab in strip order', async ({
     onTestFinished,
   }) => {
