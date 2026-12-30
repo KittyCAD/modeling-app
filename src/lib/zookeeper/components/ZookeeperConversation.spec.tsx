@@ -294,7 +294,13 @@ describe('ZookeeperConversation', () => {
     const announcement = screen.getByRole('region', {
       name: 'New Simulations on Pro and up',
     })
-    expect(within(announcement).getAllByRole('button')).toHaveLength(1)
+    fireEvent.click(
+      within(announcement).getByRole('button', { name: 'Pro and up' })
+    )
+    expect(openGlobal).toHaveBeenCalledExactlyOnceWith(
+      'account',
+      'account.billing'
+    )
     enterText(prompt, 'Use aluminum.')
     fireEvent.click(
       within(announcement).getByRole('button', {
@@ -2791,8 +2797,9 @@ describe('ZookeeperConversation', () => {
         const prompt = screen.getByTestId<HTMLTextAreaElement>(
           'ml-ephant-conversation-input'
         )
-        fireEvent.change(prompt, { target: { value: 'Set the width here' } })
-        prompt.setSelectionRange(14, 18)
+        enterText(prompt, 'Set the width here')
+        const editor = EditorView.findFromDOM(prompt)!
+        act(() => editor.dispatch({ selection: { anchor: 14, head: 18 } }))
         fireEvent.paste(prompt, {
           clipboardData: { files: [createMockFile('width.txt', 'text/plain')] },
         })
@@ -2806,8 +2813,8 @@ describe('ZookeeperConversation', () => {
         expect(remove).not.toBeInTheDocument()
         if (detail === 0) expect(prompt).toHaveFocus()
         else expect(prompt).not.toHaveFocus()
-        expect(prompt).toHaveValue('Set the width here')
-        expect([prompt.selectionStart, prompt.selectionEnd]).toEqual([14, 18])
+        expect(editor.state.doc.toString()).toBe('Set the width here')
+        expect(editor.state.selection.main).toMatchObject({ from: 14, to: 18 })
         expect(onProcess).not.toHaveBeenCalled()
       }
     )
