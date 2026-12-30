@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { isArray } from '@src/lib/utils'
 import { readFileSync } from 'node:fs'
 import { modelingMachineCommandConfig } from '@src/lib/commandBarConfigs/modelingCommandConfig'
@@ -191,7 +192,7 @@ it('matches the bundled index and previews the declared modeling arguments', asy
       groupId: 'modeling',
       scopes: ['modeling'],
       needsReview: false,
-      onSubmit: () => {},
+      operation: deferOperation(() => {}),
       examples: config.examples,
       previewArgument: config.previewArgument,
       args: config.args,
@@ -229,7 +230,7 @@ it.runIf(process.env.POTION_BENCH)(
         groupId: 'modeling',
         scopes: ['modeling'],
         needsReview: false,
-        onSubmit: () => {},
+        operation: deferOperation(() => {}),
         displayName: c.displayName,
         description: c.description ?? modelingStdLibCommandSummary(name),
         examples: c.examples,
