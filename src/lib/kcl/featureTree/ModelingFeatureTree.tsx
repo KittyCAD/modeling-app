@@ -1,6 +1,6 @@
 import { featureTreeParseNotice } from '@src/lib/kcl/featureTree/modelingDiagnostics'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { sourceRangeToUtf16 } from '@src/lang/errors'
 import { codeCursor } from '@src/lib/kcl/machine/codeSketch'
 import { resolveToCodeRef } from '@src/lang/queryAst'
@@ -35,12 +35,19 @@ export function ModelingFeatureTree({
   const model = owner.model
   const modelingState = owner.modelingSnapshot.value
   const cursor = context.view.codeView.value?.plugin(codeCursor)?.offset.value
+  const [selectedSource, setSelectedSource] = useState<{
+    range: SourceRange
+    code: string
+  } | null>(null)
   const operations = state.operations
   const parse = featureTreeParseNotice(execution, navigate)
   const selectOperation = useCallback(
     (sourceRange: SourceRange, sourceOnly = false) => {
       if (execution.peek().readOnly || context.scene.peek() !== owner.scene)
         return
+      setSelectedSource(
+        sourceOnly ? { range: sourceRange, code: execution.peek().code } : null
+      )
       if (sourceOnly) {
         owner.actor.send({
           type: 'Set selection',
@@ -58,6 +65,8 @@ export function ModelingFeatureTree({
         })
       }
       const code = context.view.codeView.peek()
+      const cursorPlugin = code?.plugin(codeCursor)
+      if (sourceOnly && cursorPlugin) cursorPlugin.offset.value = undefined
       const source = execution.peek().code
       if (
         !code ||
@@ -106,26 +115,31 @@ export function ModelingFeatureTree({
     fileOperations,
     openModeling,
     revealSource,
-    isOperationSelected: (item) =>
-      !state.readOnly &&
-      'sourceRange' in item &&
-      (cursor !== undefined
-        ? item.sourceRange[2] === ROOT_MODULE_ID &&
+    isOperationSelected: (item) => {
+      if (state.readOnly || !('sourceRange' in item)) return false
+      if (cursor !== undefined)
+        return (
+          item.sourceRange[2] === ROOT_MODULE_ID &&
           item.sourceRange[0] <= cursor &&
           cursor < item.sourceRange[1]
-        : modelingState.context.selectionRanges.graphSelections.some(
-            (selection) => {
-              const ref = resolveToCodeRef(
-                selection,
-                model.artifactGraph
-              )?.codeRef
-              return (
-                ref &&
-                ref.range[2] === item.sourceRange[2] &&
-                isOverlap(ref.range, item.sourceRange)
-              )
-            }
-          )),
+        )
+      const selections = modelingState.context.selectionRanges.graphSelections
+      if (selections.length)
+        return selections.some((selection) => {
+          const ref = resolveToCodeRef(selection, model.artifactGraph)?.codeRef
+          return (
+            ref &&
+            ref.range[2] === item.sourceRange[2] &&
+            isOverlap(ref.range, item.sourceRange)
+          )
+        })
+      return (
+        selectedSource?.code === state.code &&
+        selectedSource.range.every(
+          (value, index) => value === item.sourceRange[index]
+        )
+      )
+    },
   }
   const systemDeps = useMemo(
     () => ({

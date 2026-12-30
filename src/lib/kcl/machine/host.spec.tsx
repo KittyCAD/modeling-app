@@ -345,6 +345,11 @@ second = post(height = 40mm)
       otherSelections: [],
     })
     expect(code.state.selection.main.head).toBe(firstStart)
+    expect(
+      screen
+        .getByRole('button', { name: /pillar Function call/ })
+        .closest('[data-testid="feature-tree-operation-item"]')?.className
+    ).toContain('bg-primary/25')
     await act(async () => {
       owner.actor.send({ type: 'Delete selection' })
     })
