@@ -58,7 +58,7 @@ export const modelingPaneTarget = factory({
   dependencies: { editors: observeService(editorsService) },
   create: ({ editors }) => {
     const target = createModelingPaneTarget(
-      () => editors.current.value?.areaGroupsForProject() ?? [],
+      () => editors.current.value?.currentProjectAreaGroups.value ?? [],
       (view) =>
         editors.current.value?.areaState(view).value.selected?.id ===
         'kcl.modeling'

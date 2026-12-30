@@ -10,6 +10,7 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
 import env from '@src/env'
 import usePlatform from '@src/hooks/usePlatform'
+import type { AccountMenuLink } from '@src/lib/auth/registry/contract'
 import { isDesktop } from '@src/lib/isDesktop'
 import type { AccountSettingsSection } from '@src/lib/settings/registry/accountSettings'
 import { reportRejection } from '@src/lib/trap'
@@ -18,6 +19,7 @@ import { useContext, useMemo, useState } from 'react'
 
 const UserSidebarMenu = ({
   user,
+  links = [],
   hasMultipleEnvironments = false,
   onSignOut,
   onSignOutAll,
@@ -25,6 +27,7 @@ const UserSidebarMenu = ({
   onOpenAccount,
 }: {
   user?: UserResponse
+  links?: readonly AccountMenuLink[]
   hasMultipleEnvironments?: boolean
   onSignOut: () => void
   onSignOutAll: () => void
@@ -250,6 +253,22 @@ const UserSidebarMenu = ({
             </ul>
             <hr className="mx-0.5 my-0.5 b-4/50" />
             <div className="flex flex-col p-0.5">
+              {links.map(({ label, href, icon }) => (
+                <ActionButton
+                  key={href}
+                  Element="externalLink"
+                  className={accountMenuItemClassName}
+                  to={href}
+                  onClick={() => close()}
+                >
+                  <span className="flex-1">{label}</span>
+                  <CustomIcon
+                    name={icon}
+                    aria-hidden
+                    className="h-3 w-3 text-2"
+                  />
+                </ActionButton>
+              ))}
               {details}
               <ul className="flex flex-col">
                 {signOutItems.map((item) => renderItem(item, close))}
