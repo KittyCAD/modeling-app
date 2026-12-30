@@ -129,8 +129,7 @@ export function chatAsset(file: {
   }
 }
 
-// Desktop supports a bounded read. Browser project storage only supports
-// ordinary reads, so check the size on both sides of that operation.
+// Check both sides of the read for storage providers that lack bounded reads.
 export async function readResultFile(
   opening: OpenProjectSession,
   operations: FileOperationsRegistryService,
