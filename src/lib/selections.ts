@@ -2703,7 +2703,12 @@ export function getSelectionTypeDisplayText(
   )
 
   return [...semanticSelectionsByType.entries()]
-    .map(([type, count]) => `${count} ${type}${count > 1 ? 's' : ''}`)
+    .map(([type, count]) => {
+      if (count === 1) return `1 ${type}`
+      if (type === 'sketch') return `${count} sketches`
+      if (type === 'helix') return `${count} helices`
+      return `${count} ${type}s`
+    })
     .join(', ')
 }
 
