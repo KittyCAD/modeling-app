@@ -42,425 +42,674 @@ it('sends saved KCL with a Projects follow-up after leaving the editor', () =>
 it('sends updated KCL with a queued follow-up when another Workspace chat is open', () =>
   exerciseEdit('detached'))
 
-it.each([
-  'buffered edits',
-  'buffered edits and completion',
-  'buffered original completion',
-] as const)(
-  'applies both files in order after reconnect with %s while detached',
-  exerciseEdit
-)
-
-const recoveryCases = [
-  'buffered live mismatch',
-  'buffered replay mismatch',
-  'buffered fresh live',
-  'buffered fresh replay',
-  'buffered fresh paged',
-  'buffered fresh saved file modified',
-  'buffered fresh saved file modified after setup',
-  'buffered fresh saved file created',
-  'buffered fresh saved file deleted',
-  'buffered fresh saved file missing diff',
-  'buffered fresh first edit after new prompt',
-  'buffered fresh first edit after new prompt before setup',
-  'buffered fresh first edit after new prompt split',
-  'buffered fresh first edit after new prompt with local edit',
-  'buffered fresh first edit after new prompt with local edit split',
-  'buffered fresh first edit after new prompt timestamped',
-  'buffered first edit after new prompt interrupted with local edit',
-  'buffered first edit after new prompt interrupted with local edit split',
-  'buffered first edit after new prompt interrupted with local edit before setup',
-  'buffered fresh local prompt with unavailable history',
-  'buffered fresh local prompt with unavailable history echo',
-  'buffered fresh local prompt with unavailable history timeout',
-  'buffered fresh local prompt with long history',
-  'buffered fresh local prompt with long history echo',
-  'buffered fresh local prompt with long history cancel',
-  'buffered fresh local prompt with long history mixed',
-  'buffered fresh local prompt with long history mixed echo',
-  'buffered fresh local prompt with long history unconfirmed',
-  'buffered fresh local prompt with long history repeated batch unconfirmed',
-  'buffered fresh local prompt with long history repeated batch queued unconfirmed',
-  'buffered fresh local prompt with long history repeated batch timeout unconfirmed',
-  'buffered fresh local prompt with long history without a prompt ID',
-  'buffered fresh local prompt with long history without a prompt ID or project ID',
-  'buffered fresh local prompt with long history without a prompt ID or project ID missing name',
-  'buffered fresh local prompt with long history without a prompt ID or project ID other project',
-  'buffered fresh local prompt with long history newer page',
-  'buffered fresh local prompt with long history newer page echo',
-  'buffered fresh local prompt with long history newer page split',
-  'buffered fresh local prompt with long history delayed completion',
-  'buffered fresh local prompt with long history delayed completion echo',
-  'buffered fresh local prompt with long history delayed completion split',
-  'buffered fresh local prompt with long history delayed completion stale during lookup',
-  'buffered fresh local prompt with long history delayed completion stale during lookup echo',
-  'buffered fresh local prompt with long history delayed completion stale after lookup',
-  'buffered fresh local prompt with long history delayed completion stale older page during lookup',
-  'buffered fresh local prompt with long history delayed completion stale older page after lookup',
-  'buffered fresh local prompt with long history delayed completion stale older page partial',
-  'buffered fresh local prompt with long history delayed completion stale on reconnect',
-  'buffered fresh local prompt with long history delayed completion stale on reconnect split',
-  'buffered fresh local prompt with long history trailing duplicate',
-  'buffered fresh local prompt with long history trailing duplicate echo',
-  'buffered fresh local prompt with long history repeated prompt echo',
-  'buffered fresh local prompt with long history repeated prompt cancel',
-  'buffered fresh local prompt with long history repeated prompt anonymous',
-  'buffered fresh local prompt with long history repeated prompt late activity',
-  'buffered fresh local prompt with long history no diff',
-  'buffered fresh local prompt with long history no diff echo',
-  'buffered fresh local prompt with long history no diff manual save',
-  'buffered fresh local prompt with long history no diff newer page split',
-  'buffered fresh local prompt with long history no diff unconfirmed',
-  'buffered fresh local prompt with long history progress',
-  'buffered fresh local prompt with long history progress echo',
-  'buffered fresh peer baseline deletion',
-  'buffered fresh peer baseline deletion restored',
-  'buffered fresh peer baseline modification',
-  'buffered fresh peer baseline modification restored',
-  'buffered fresh peer baseline deletion same prompt',
-  'buffered fresh dependent edits',
-  'buffered fresh dependent edits manual save',
-  'buffered fresh dependent edits across prompts',
-  'buffered fresh dependent edits across prompts manual save',
-  'buffered fresh dependent edits reconnect',
-  'buffered fresh dependent edits reconnect manual save',
-  'buffered fresh dependent edits reconnect across prompts',
-  'buffered fresh dependent edits one run',
-  'buffered fresh dependent edits three runs',
-  'buffered fresh dependent edits unfinished',
-  'buffered fresh dependent edits mismatched',
-  'buffered fresh dependent edits replay only',
-  'buffered fresh dependent edits reversed',
-  'buffered fresh dependent edits reversed pending',
-  'buffered fresh dependent edits reversed manual save',
-  'buffered fresh dependent edits reversed reconnect',
-  'buffered fresh dependent edits reversed across prompts',
-  'buffered fresh dependent edits reversed three runs',
-  'buffered fresh dependent edits reversed unfinished',
-  'buffered fresh dependent edits reversed one run',
-  'buffered fresh dependent edits recreate',
-  'buffered fresh dependent edits recreate manual save',
-  'buffered fresh dependent edits recreate across prompts',
-  'buffered fresh dependent edits recreate reversed',
-  'buffered fresh dependent edits recreate reversed unfinished',
-  'buffered fresh dependent edits recreate reversed manual save',
-  'buffered fresh dependent edits recreate reversed across prompts',
-  'buffered fresh dependent edits rebind',
-  'buffered fresh dependent edits reversed rebind',
-  'buffered fresh dependent edits recreate reversed rebind',
-  'buffered fresh dependent edits recreate rebind manual save',
-  'buffered fresh peer baseline deletion same run',
-  'buffered fresh peer baseline failed modification',
-  'buffered fresh peer baseline failed deletion',
-  'buffered fresh stalled edit during resume',
-  'buffered fresh stalled edit during resume cancel',
-  'buffered fresh stalled edit during resume exhausted',
-  'buffered fresh stalled edit during resume timeout',
-  'buffered fresh stalled edit during resume prompt only',
-  'buffered fresh stalled edit during resume prompt only timeout',
-  'buffered fresh stalled edit during resume prompt only cancel',
-  'buffered fresh stalled edit during resume prompt only exhausted',
-  'buffered fresh stalled edit during resume prompt and edit',
-  'buffered fresh stalled edit during resume live prompt',
-  'buffered fresh stalled edit during resume live prompt timeout',
-  'buffered fresh stalled edit during resume live prompt with edit',
-  'buffered fresh stalled edit during resume live prompt with edit timeout',
-  'buffered fresh stalled edit during resume live prompt delayed text',
-  'buffered fresh stalled edit during resume live prompt delayed text timeout',
-  'buffered fresh stalled edit during resume live prompt delayed text with edit',
-  'buffered fresh stalled edit during resume live prompt delayed text with edit timeout',
-  'buffered fresh stalled edit during resume live prompt delayed text with edit first',
-  'buffered fresh stalled edit during resume live prompt delayed text with edit first timeout',
-  'buffered fresh stalled edit during resume live prompt delayed text with edit between',
-  'buffered fresh stalled edit during resume live prompt delayed text with edit between timeout',
-  'buffered fresh stalled edit during resume live prompt delayed text final only',
-  'buffered first prompt empty replay',
-  'buffered first prompt empty replay after setup',
-  'buffered first prompt empty replay with edit',
-  'buffered first prompt empty replay queued',
-  'buffered first prompt empty replay paged',
-  'buffered resume snapshot modification after resume',
-  'buffered resume snapshot modification restored after resume',
-  'buffered resume snapshot deletion after resume',
-  'buffered resume snapshot deletion restored after resume',
-  'buffered resume snapshot earlier redelivery after resume',
-  'buffered resume snapshot prior save after resume',
-  'buffered fresh retry cumulative edit',
-  'buffered fresh retry cumulative edit after manual save',
-  'buffered fresh retry cumulative edit after manual restore',
-  'buffered fresh retry nested file',
-  'buffered fresh retry nested file with mixed separators',
-  'buffered fresh retry nested file after manual save',
-  'buffered fresh retry recreated file',
-  'buffered fresh retry recreated file manual',
-  'buffered live edit after autosave',
-  'buffered live edit after autosave second',
-  'buffered live edit after autosave delete',
-  'buffered live edit after autosave returned',
-  'buffered live edit with no diff',
-  'buffered live edit with no diff after manual save',
-  'buffered fresh live text in paged history',
-  'buffered fresh live text in paged history before setup',
-  'buffered fresh live text in paged history cancel',
-  'buffered recovered baseline across prompts',
-  'buffered recovered baseline across prompts saved again',
-  'buffered recovered baseline across runs',
-  'buffered recovered baseline across runs saved again',
-  'buffered fresh recovered creation',
-  'buffered fresh recovered creation reversed',
-  'buffered fresh recovered creation after setup',
-  'buffered fresh recovered creation reversed after setup',
-  'buffered fresh recovered creation with manual save',
-  'buffered fresh recovered creation already present',
-  'buffered paged mismatch',
-  'buffered paged cancel',
-  'buffered paged after setup',
-  'buffered paged timeout',
-  'buffered paged load failure',
-  'buffered paged reconnect',
-  'buffered paged reconnect mismatch',
-  'buffered paged reconnect redelivery',
-  'buffered paged reconnect unrelated',
-  'buffered paged reconnect twice',
-  'buffered paged reconnect repeated cursor',
-  'buffered paged reconnect three redelivery',
-  'buffered paged reconnect overlapping redelivery',
-  'buffered paged reconnect overlapping three redelivery',
-  'buffered paged reconnect overlapping progress three redelivery',
-  'buffered paged reconnect setup failure',
-  'buffered paged earlier write timeout',
-  'buffered paged earlier write load failure',
-  'buffered paged reconnect repeated replay',
-  'buffered paged reconnect repeated live',
-  'buffered paged reconnect two prompts',
-  'buffered paged reconnect two prompts separate pages',
-  'buffered paged reconnect editor rebind',
-  'buffered paged reconnect two prompts first foreign',
-  'buffered paged reconnect two prompts second foreign',
-  'buffered paged reconnect delayed edit',
-  'buffered paged reconnect superseded delayed edit',
-  'buffered paged reconnect stale superseded delayed edit',
-  'buffered paged reconnect known prompt superseded delayed edit',
-  'buffered paged reconnect newer write',
-  'buffered paged reconnect stale newer write',
-  'buffered paged reconnect newer write extra page',
-  'buffered paged reconnect newer write unrelated',
-  'buffered paged reconnect separate drops',
-  'buffered paged dropped setup',
-  'buffered paged refreshed dropped setup',
-  'buffered acknowledged edit',
-  'buffered acknowledged edit during active turn',
-  'buffered acknowledged edit reversed during active turn',
-  'buffered acknowledged edit reversed without echo during active turn',
-  'buffered acknowledged edit pending reversed during active turn',
-  'buffered acknowledged edit paged reversed during active turn',
-  'buffered acknowledged edit reversed with fresh edits during active turn',
-  'buffered acknowledged edit paged during active turn',
-  'buffered acknowledged edit paged after setup during active turn',
-  'buffered acknowledged edit paged without echo during active turn',
-  'buffered acknowledged edit without echo during active turn',
-  'buffered acknowledged edit pending without echo during active turn',
-  'buffered acknowledged edit pending paged without echo during active turn',
-  'buffered acknowledged edit migration without echo during active turn',
-  'buffered acknowledged edit migration paged without echo during active turn',
-  'buffered replayed migration other project',
-  'buffered replayed migration other project after setup',
-  'buffered replayed migration no project',
-  'buffered replayed migration current project',
-  'buffered replayed migration current project after setup',
-  'buffered fresh replayed migration current project',
-  'buffered fresh replayed migration current project after setup',
-  'buffered fresh replayed migration current project manual save',
-  'buffered fresh replayed migration other project',
-  'buffered fresh replayed migration no project',
-  'buffered fresh nested deletion and creation',
-  'buffered fresh nested deletion and creation after setup',
-  'buffered fresh nested deletion and creation manual save',
-  'buffered fresh nested deletion and creation forward slash',
-  'buffered lagging replay',
-  'buffered lagging replay after setup',
-  'buffered lagging replay duplicate',
-  'buffered lagging replay duplicate after setup',
-  'buffered lagging replay same file',
-  'buffered lagging replay same file cumulative',
-  'buffered lagging replay same file cumulative after setup',
-  'buffered lagging replay same file cumulative restored',
-  'buffered lagging replay same file new run cumulative',
-  'buffered lagging replay same file manual save',
-  'buffered lagging replay same file cumulative manual save',
-  'buffered lagging replay same file cumulative duplicate',
-  'buffered lagging replay second reconnect',
-  'buffered lagging replay same file second reconnect',
-  'buffered acknowledged edit split during active turn',
-  'buffered acknowledged edit paged split during active turn',
-  'buffered acknowledged edit across prompts',
-  'buffered acknowledged edit after failed write',
-  'buffered acknowledged edit after failed write across prompts',
-  'buffered acknowledged edit after failed write to two files',
-  'buffered acknowledged edit after failed write without echo during active turn',
-  'buffered acknowledged edit repeated intentionally',
-  'buffered dual replay local first',
-  'buffered dual replay foreign first',
-  'buffered dual replay anonymous foreign first',
-  'buffered dual replay paged local first',
-  'buffered dual replay paged anonymous foreign first',
-  'buffered dual replay paged anonymous three foreign first',
-  'buffered dual replay paged anonymous three local first',
-  'buffered dual replay paged anonymous no echo foreign first',
-  'buffered dual replay paged anonymous no echo older foreign first',
-  'buffered dual replay paged anonymous no echo older local first',
-  'buffered dual replay paged anonymous no echo older two pages foreign first',
-  'buffered fresh dual replay split after user foreign first',
-  'buffered fresh dual replay split after user local first',
-  'buffered fresh dual replay split after edit foreign first',
-  'buffered fresh dual replay split after edit local first',
-  'buffered fresh dual replay split before user foreign first',
-  'buffered fresh dual replay split before user local first',
-  'buffered fresh dual replay anonymous split before user foreign first',
-  'buffered fresh dual replay anonymous split before user local first',
-  'buffered fresh dual replay anonymous split after user foreign first',
-  'buffered fresh dual replay paged anonymous older split before user foreign first',
-  'buffered fresh dual replay paged anonymous older split before user local first',
-  'buffered fresh dual replay paged older split after user local first',
-  'buffered fresh dual replay paged older split before user foreign first',
-  'buffered fresh dual replay paged older split before user local first',
-  'buffered fresh dual replay paged progress page before setup local first',
-  'buffered fresh dual replay paged progress page before setup foreign first',
-  'buffered fresh dual replay paged progress page after setup local first',
-  'buffered fresh dual replay paged progress page after setup foreign first',
-  'buffered dual replay resumed split after user foreign first',
-  'buffered dual replay resumed anonymous split before user foreign first',
-  'buffered dual replay resumed paged anonymous older split before user foreign first',
-  'buffered dual replay resumed paged anonymous older split before user early completion foreign first',
-  'buffered dual replay resumed paged anonymous older split before user early completion reconnect foreign first',
-  'buffered fresh queued history',
-  'buffered fresh queued history during encoding',
-  'buffered settled replay edits',
-  'buffered settled replay edits reversed',
-  'buffered settled replay edits pending reversed',
-  'buffered settled replay edits same file reversed',
-  'buffered settled replay edits same file pending reversed',
-  'buffered superseded edit at setup',
-  'buffered superseded edit after setup',
-  'buffered superseded edit anonymous',
-  'buffered superseded edit different prompt',
-  'buffered superseded edit other project',
-  'buffered superseded edit other project with manual save',
-  'buffered superseded edit multiple files',
-  'buffered superseded edit deleted file',
-  'buffered superseded edit unfinished',
-  'buffered superseded edit unfinished anonymous',
-  'buffered superseded edit unfinished anonymous after setup',
-  'buffered unfinished replay edits same file reversed',
-  'buffered unfinished replay edits same file anonymous reversed',
-  'buffered unfinished replay edits same file split reversed',
-  'buffered unfinished replay edits same file anonymous split reversed',
-  'buffered unfinished replay edits same file three split reversed',
-  'buffered unfinished replay edits same file three anonymous split reversed',
-  'buffered unfinished replay edits same file three anonymous split after resume reversed',
-  'buffered unfinished replay edits same file anonymous split after resume reversed',
-  'buffered unfinished replay edits reversed',
-  'buffered retry failed replay on same socket',
-  'buffered failed live write after completion',
-  'buffered failed live write after completion with echo',
-  'buffered failed live write after completion after new user',
-  'buffered failed live write after completion superseded',
-  'buffered failed live write after completion other file',
-  'buffered return to earlier contents after resume',
-  'buffered return with unrelated history after resume',
-  'buffered return with failed history after resume',
-  'buffered return with older run in history after resume',
-  'buffered return with stale echo after resume',
-  'buffered return with stale echo and unrelated history after resume',
-  'buffered return with late stale echo after resume',
-  'buffered return with late stale echo before completion after resume',
-  'buffered return with late stale echo before completion and queue after resume',
-  'buffered return with late stale echo before completion identical and queue after resume',
-  'buffered return with late stale echo before completion identical activity after resume',
-  'buffered return with late stale echo before completion identical reasoning after resume',
-  'buffered return with late stale echo and old completion after resume',
-  'buffered return with late stale echo and new run after resume',
-  'buffered return with late stale echo and first edit in new run after resume',
-  'buffered return with late stale echo and new run stale patch after resume',
-  'buffered return with late stale echo and first edit in new run stale patch after resume',
-  'buffered return with late stale echo and foreign edit after resume',
-  'buffered return with late stale echo and foreign edit after progress after resume',
-  'buffered return with stale echo before completion after resume',
-  'buffered newer prompt after replay',
-  'buffered newer prompt after replay mismatch',
-  'buffered newer prompt after replay split after user',
-  'buffered newer prompt after replay split after completion',
-  'buffered newer prompt after replay split before user',
-  'buffered newer prompt after replay split after completion mismatch',
-  'buffered newer prompt after replay split after completion unavailable',
-  'buffered newer prompt after replay without echo',
-  'buffered newer prompt after replay without echo before user',
-  'buffered newer prompt after replay without echo before user unavailable',
-  'buffered newer prompt after replay without echo before user queued unavailable',
-  'buffered newer prompt after replay without echo before user mismatch',
-  'buffered newer prompt after replay without echo after user',
-  'buffered newer prompt after replay without echo timestamped',
-  'buffered newer prompt after replay without echo timestamped before user queued unavailable',
-  'buffered newer prompt after replay without echo timestamped before user',
-  'buffered stale prompt on older page',
-  'buffered stale prompt on older page after setup',
-  'buffered stale prompt on older page split',
-  'buffered stale prompt on older page during lookup',
-  'buffered delayed edit after duplicate completion',
-  'buffered delayed edit after duplicate completion split',
-  'buffered delayed edit after duplicate completion with echo',
-  'buffered delayed edit after duplicate completion during lookup',
-  'buffered delayed edit after duplicate completion before setup',
-  'buffered delayed edit after duplicate completion intermediate page',
-  'buffered delayed edit after duplicate completion intermediate page before setup',
-  'buffered delayed edit after duplicate completion intermediate page with echo',
-  'buffered delayed edit after duplicate completion intermediate page local',
-  'buffered delayed edit after duplicate completion intermediate page exhausted',
-  'buffered answered during setup',
-  'buffered answered during setup distinct text',
-  'buffered answered during setup identical text',
-  'buffered answered during setup identical text split',
-  'buffered answered during setup new run',
-  'buffered answered during setup split',
-  'buffered answered during setup paged',
-  'buffered answered during setup after old edit',
-  'buffered answered during setup after old edit split',
-  'buffered mixed project edits',
-  'buffered mixed project edits split',
-  'buffered mixed project edits reverse',
-  'buffered mixed project edits after resume',
-  'buffered mixed project edits after resume old run',
-  'buffered mixed project edits paged',
-  'buffered mixed project edits paged with echo',
-  'buffered mixed project edits paged with echo split',
-  'buffered mixed project edits paged with echo reverse',
-  'buffered mixed project edits paged with echo after resume',
-  'buffered mixed project edits paged with echo after resume old run',
-  'buffered mixed project edits paged known current run',
-  'buffered mixed project edits paged known current run split',
-  'buffered mixed project edits paged known current run after resume',
-  'buffered mixed project edits paged known current run with echo after resume',
-  'buffered duplicate after completion',
-  'buffered duplicate after completion split',
-  'buffered duplicate after completion split pending',
-  'buffered duplicate after completion before last write',
-  'buffered duplicate after completion before first write',
-  'buffered duplicate after completion before first write pending',
-  'buffered duplicate after completion with echo',
-  'buffered duplicate after completion after new user',
-  'buffered duplicate after completion without prompt',
-  'buffered dual replay anonymous no echo local first',
-  'buffered retry overlap completed',
-  'buffered retry overlap echo',
-  'buffered retry overlap missing prompt',
-  'buffered retry overlap missing prompt after paging',
+// Each group uses one socket sequence. Set the shared setup once, then
+// vary the order of events explicitly. Test titles only describe the inputs.
+const recoveryGroups = [
+  {
+    kind: 'first prompt empty replay',
+    common: [],
+    variants: [[], ['after setup'], ['with edit'], ['queued'], ['paged']],
+  },
+  {
+    kind: 'nested deletion',
+    common: ['fresh'],
+    variants: [[], ['after setup'], ['manual save'], ['forward slash']],
+  },
+  {
+    kind: 'lagging replay and migration',
+    common: [],
+    variants: [
+      ['replayed migration'],
+      ['replayed migration', 'after setup'],
+      ['replayed migration', 'no project'],
+      ['replayed migration', 'current project'],
+      ['replayed migration', 'current project', 'after setup'],
+      ['fresh', 'replayed migration', 'current project'],
+      ['fresh', 'replayed migration', 'current project', 'after setup'],
+      ['fresh', 'replayed migration', 'current project', 'manual save'],
+      ['fresh', 'replayed migration'],
+      ['fresh', 'replayed migration', 'no project'],
+      ['lagging replay'],
+      ['lagging replay', 'after setup'],
+      ['lagging replay', 'duplicate'],
+      ['lagging replay', 'duplicate', 'after setup'],
+      ['lagging replay', 'same file'],
+      ['lagging replay', 'same file', 'cumulative'],
+      ['lagging replay', 'same file', 'cumulative', 'after setup'],
+      ['lagging replay', 'same file', 'cumulative', 'restored'],
+      ['lagging replay', 'same file', 'new run', 'cumulative'],
+      ['lagging replay', 'same file', 'manual save'],
+      ['lagging replay', 'same file', 'cumulative', 'manual save'],
+      ['lagging replay', 'same file', 'cumulative', 'duplicate'],
+      ['lagging replay', 'second reconnect'],
+      ['lagging replay', 'same file', 'second reconnect'],
+    ],
+  },
+  {
+    kind: 'dependent edits',
+    common: ['fresh'],
+    variants: [
+      [],
+      ['manual save'],
+      ['across prompts'],
+      ['across prompts', 'manual save'],
+      ['reconnect'],
+      ['reconnect', 'manual save'],
+      ['reconnect', 'across prompts'],
+      ['one run'],
+      ['three runs'],
+      ['unfinished'],
+      ['mismatched'],
+      ['replay only'],
+      ['reversed'],
+      ['reversed', 'pending'],
+      ['reversed', 'manual save'],
+      ['reversed', 'reconnect'],
+      ['reversed', 'across prompts'],
+      ['reversed', 'three runs'],
+      ['reversed', 'unfinished'],
+      ['reversed', 'one run'],
+      ['recreate'],
+      ['recreate', 'manual save'],
+      ['recreate', 'across prompts'],
+      ['recreate', 'reversed'],
+      ['recreate', 'reversed', 'unfinished'],
+      ['recreate', 'reversed', 'manual save'],
+      ['recreate', 'reversed', 'across prompts'],
+      ['rebind'],
+      ['reversed', 'rebind'],
+      ['recreate', 'reversed', 'rebind'],
+      ['recreate', 'rebind', 'manual save'],
+    ],
+  },
+  {
+    kind: 'peer baseline',
+    common: ['fresh'],
+    variants: [
+      ['deletion'],
+      ['deletion', 'restored'],
+      [],
+      ['restored'],
+      ['deletion', 'same prompt'],
+      ['deletion', 'same run'],
+      ['failed'],
+      ['failed', 'deletion'],
+    ],
+  },
+  {
+    kind: 'stalled edit during resume',
+    common: ['fresh'],
+    variants: [
+      [],
+      ['cancel'],
+      ['exhausted'],
+      ['timeout'],
+      ['prompt only'],
+      ['prompt only', 'timeout'],
+      ['prompt only', 'cancel'],
+      ['prompt only', 'exhausted'],
+      ['prompt and edit'],
+      ['live prompt'],
+      ['live prompt', 'timeout'],
+      ['live prompt', 'with edit'],
+      ['live prompt', 'with edit', 'timeout'],
+      ['live prompt', 'delayed text'],
+      ['live prompt', 'delayed text', 'timeout'],
+      ['live prompt', 'delayed text', 'with edit'],
+      ['live prompt', 'delayed text', 'with edit', 'timeout'],
+      ['live prompt', 'delayed text', 'with edit', 'edit first'],
+      ['live prompt', 'delayed text', 'with edit', 'edit first', 'timeout'],
+      ['live prompt', 'delayed text', 'with edit', 'edit between'],
+      ['live prompt', 'delayed text', 'with edit', 'edit between', 'timeout'],
+      ['live prompt', 'delayed text', 'final only'],
+    ],
+  },
+  {
+    kind: 'resume snapshot',
+    common: ['original socket'],
+    variants: [
+      [],
+      ['restored'],
+      ['deletion'],
+      ['deletion', 'restored'],
+      ['earlier redelivery'],
+      ['prior save'],
+    ],
+  },
+  {
+    kind: 'live edit',
+    common: [],
+    variants: [
+      [],
+      ['second'],
+      ['delete'],
+      ['returned'],
+      ['unchanged on disk', 'no diff'],
+      ['no diff'],
+    ],
+  },
+  {
+    kind: 'retry recreated file',
+    common: ['fresh'],
+    variants: [[], ['manual']],
+  },
+  {
+    kind: 'retry',
+    common: ['fresh'],
+    variants: [
+      [],
+      ['manual save'],
+      ['manual restore'],
+      ['nested file'],
+      ['nested file', 'mixed separators'],
+      ['nested file', 'manual save'],
+    ],
+  },
+  {
+    kind: 'recovered baseline',
+    common: [],
+    variants: [
+      ['across prompts'],
+      ['across prompts', 'saved again'],
+      [],
+      ['saved again'],
+    ],
+  },
+  {
+    kind: 'recovered creation',
+    common: ['fresh'],
+    variants: [
+      [],
+      ['reversed'],
+      ['after setup'],
+      ['reversed', 'after setup'],
+      ['manual save'],
+      ['already present'],
+    ],
+  },
+  {
+    kind: 'saved file',
+    common: ['fresh'],
+    variants: [[], ['after setup'], ['created'], ['deleted'], ['missing diff']],
+  },
+  {
+    kind: 'live text in paged history',
+    common: ['fresh', 'paged'],
+    variants: [[], ['before setup'], ['cancel']],
+  },
+  {
+    kind: 'local prompt',
+    common: ['fresh'],
+    variants: [
+      [],
+      ['echo'],
+      ['lookup timeout'],
+      ['long history'],
+      ['long history', 'echo'],
+      ['long history', 'cancel'],
+      ['long history', 'mixed'],
+      ['long history', 'mixed', 'echo'],
+      ['long history', 'unconfirmed'],
+      ['long history', 'repeated batch', 'unconfirmed'],
+      ['long history', 'repeated batch', 'queued', 'unconfirmed'],
+      ['recheck timeout', 'long history', 'repeated batch', 'unconfirmed'],
+      ['long history', 'without a prompt ID'],
+      ['long history', 'without a prompt ID', 'or project ID'],
+      ['long history', 'without a prompt ID', 'or project ID', 'missing name'],
+      ['long history', 'without a prompt ID', 'or project ID', 'other project'],
+      ['long history', 'newer page'],
+      ['long history', 'newer page', 'echo'],
+      ['long history', 'newer page', 'split'],
+      ['long history', 'delayed completion'],
+      ['long history', 'delayed completion', 'echo'],
+      ['long history', 'delayed completion', 'split'],
+      ['long history', 'delayed completion', 'completion stale'],
+      ['long history', 'delayed completion', 'completion stale', 'echo'],
+      [
+        'long history',
+        'delayed completion',
+        'completion stale',
+        'after lookup',
+      ],
+      ['long history', 'delayed completion', 'completion stale', 'older page'],
+      [
+        'long history',
+        'delayed completion',
+        'completion stale',
+        'older page',
+        'after lookup',
+      ],
+      [
+        'long history',
+        'delayed completion',
+        'completion stale',
+        'older page',
+        'partial',
+      ],
+      [
+        'long history',
+        'delayed completion',
+        'completion stale',
+        'stale on reconnect',
+      ],
+      [
+        'long history',
+        'delayed completion',
+        'completion stale',
+        'stale on reconnect',
+        'split',
+      ],
+      ['long history', 'trailing duplicate'],
+      ['long history', 'trailing duplicate', 'echo'],
+      ['long history', 'repeated prompt', 'echo'],
+      ['long history', 'repeated prompt', 'cancel'],
+      ['long history', 'repeated prompt', 'anonymous'],
+      ['long history', 'repeated prompt', 'late activity'],
+      ['long history', 'no diff'],
+      ['long history', 'no diff', 'echo'],
+      ['long history', 'no diff', 'manual save'],
+      ['long history', 'no diff', 'newer page', 'split'],
+      ['long history', 'no diff', 'unconfirmed'],
+      ['long history', 'progress'],
+      ['long history', 'progress', 'echo'],
+    ],
+  },
+  {
+    kind: 'first edit after new prompt',
+    common: [],
+    variants: [
+      ['fresh'],
+      ['fresh', 'before setup'],
+      ['fresh', 'split'],
+      ['fresh', 'with local edit'],
+      ['fresh', 'with local edit', 'split'],
+      ['fresh', 'timestamped'],
+      ['with local edit'],
+      ['with local edit', 'split'],
+      ['with local edit', 'before setup'],
+    ],
+  },
+  {
+    kind: 'failed live write after completion',
+    common: [],
+    variants: [
+      [],
+      ['with echo'],
+      ['after new user'],
+      ['superseded'],
+      ['other file'],
+    ],
+  },
+  { kind: 'failed replay on same socket', common: [], variants: [[]] },
+  {
+    kind: 'superseded edit',
+    common: [],
+    variants: [
+      [],
+      ['after setup'],
+      ['anonymous'],
+      ['different prompt'],
+      ['other project'],
+      ['other project', 'manual save'],
+      ['multiple files'],
+      ['deleted file'],
+      ['unfinished'],
+      ['unfinished', 'anonymous'],
+      ['unfinished', 'anonymous', 'after setup'],
+    ],
+  },
+  {
+    kind: 'replay edits',
+    common: [],
+    variants: [
+      [],
+      ['reversed'],
+      ['pending', 'reversed'],
+      ['same file', 'reversed'],
+      ['same file', 'pending', 'reversed'],
+      ['unfinished', 'same file', 'reversed'],
+      ['unfinished', 'same file', 'anonymous', 'reversed'],
+      ['unfinished', 'same file', 'split', 'reversed'],
+      ['unfinished', 'same file', 'anonymous', 'split', 'reversed'],
+      ['unfinished', 'same file', 'three', 'split', 'reversed'],
+      ['unfinished', 'same file', 'three', 'anonymous', 'split', 'reversed'],
+      [
+        'unfinished',
+        'same file',
+        'three',
+        'anonymous',
+        'split',
+        'after resume',
+        'reversed',
+      ],
+      [
+        'unfinished',
+        'same file',
+        'anonymous',
+        'split',
+        'after resume',
+        'reversed',
+      ],
+      ['unfinished', 'reversed'],
+    ],
+  },
+  {
+    kind: 'queued history',
+    common: ['fresh'],
+    variants: [[], ['during encoding']],
+  },
+  {
+    kind: 'duplicate after completion',
+    common: [],
+    variants: [
+      [],
+      ['split'],
+      ['split', 'pending'],
+      ['before last'],
+      ['before first'],
+      ['before first', 'pending'],
+      ['with echo'],
+      ['after new user'],
+      ['without prompt'],
+    ],
+  },
+  {
+    kind: 'delayed edit after duplicate completion',
+    common: [],
+    variants: [
+      [],
+      ['split'],
+      ['with echo'],
+      ['during lookup'],
+      ['before setup'],
+      ['intermediate page'],
+      ['intermediate page', 'before setup'],
+      ['intermediate page', 'with echo'],
+      ['intermediate page', 'local'],
+      ['intermediate page', 'exhausted'],
+    ],
+  },
+  {
+    kind: 'stale prompt on older page',
+    common: [],
+    variants: [[], ['after setup'], ['split'], ['during lookup']],
+  },
+  {
+    kind: 'answer during setup',
+    common: [],
+    variants: [
+      [],
+      ['distinct text'],
+      ['identical text'],
+      ['identical text', 'split'],
+      ['new run'],
+      ['split'],
+      ['paged'],
+      ['after old edit'],
+      ['after old edit', 'split'],
+      ['mixed project edits'],
+      ['mixed project edits', 'split'],
+      ['mixed project edits', 'reverse'],
+      ['mixed project edits', 'after resume'],
+      ['mixed project edits', 'after resume', 'old run'],
+      ['mixed project edits', 'paged'],
+      ['mixed project edits', 'paged', 'with echo'],
+      ['mixed project edits', 'paged', 'with echo', 'split'],
+      ['mixed project edits', 'paged', 'with echo', 'reverse'],
+      ['mixed project edits', 'paged', 'with echo', 'after resume'],
+      ['mixed project edits', 'paged', 'with echo', 'after resume', 'old run'],
+      ['mixed project edits', 'paged', 'known current run'],
+      ['mixed project edits', 'paged', 'known current run', 'split'],
+      ['mixed project edits', 'paged', 'known current run', 'after resume'],
+      [
+        'mixed project edits',
+        'paged',
+        'known current run',
+        'with echo',
+        'after resume',
+      ],
+    ],
+  },
+  {
+    kind: 'edits after resume',
+    common: ['original socket'],
+    variants: [
+      [],
+      ['history'],
+      ['failed history', 'history'],
+      ['older run', 'history'],
+      ['stale echo'],
+      ['stale echo', 'history'],
+      ['late stale echo'],
+      ['late stale echo', 'before completion'],
+      ['late stale echo', 'before completion', 'and queue'],
+      ['late stale echo', 'before completion', 'identical', 'and queue'],
+      ['late stale echo', 'before completion', 'identical', 'activity'],
+      ['late stale echo', 'before completion', 'identical', 'reasoning'],
+      ['late stale echo', 'old completion'],
+      ['late stale echo', 'new run'],
+      ['late stale echo', 'first edit', 'new run'],
+      ['late stale echo', 'new run', 'stale patch'],
+      ['late stale echo', 'first edit', 'new run', 'stale patch'],
+      ['late stale echo', 'foreign edit'],
+      ['late stale echo', 'foreign edit', 'after progress'],
+      ['stale echo', 'before completion'],
+    ],
+  },
+  {
+    kind: 'newer prompt after replay',
+    common: [],
+    variants: [
+      [],
+      ['mismatch'],
+      ['after user'],
+      ['after completion'],
+      ['before user'],
+      ['after completion', 'mismatch'],
+      ['after completion', 'unavailable'],
+      ['without echo'],
+      ['without echo', 'before user'],
+      ['without echo', 'before user', 'unavailable'],
+      ['without echo', 'before user', 'queued', 'unavailable'],
+      ['without echo', 'before user', 'mismatch'],
+      ['without echo', 'after user'],
+      ['without echo', 'timestamped'],
+      ['without echo', 'timestamped', 'before user', 'queued', 'unavailable'],
+      ['without echo', 'timestamped', 'before user'],
+    ],
+  },
+  {
+    kind: 'dual replay',
+    common: [],
+    variants: [
+      [],
+      ['foreign first'],
+      ['anonymous', 'foreign first'],
+      ['paged'],
+      ['paged', 'anonymous', 'foreign first'],
+      ['paged', 'anonymous', 'anonymous three', 'foreign first'],
+      ['paged', 'anonymous', 'anonymous three'],
+      ['paged', 'anonymous', 'no echo', 'foreign first'],
+      ['paged', 'anonymous', 'no echo', 'older', 'foreign first'],
+      ['paged', 'anonymous', 'no echo', 'older'],
+      ['paged', 'anonymous', 'no echo', 'older', 'two pages', 'foreign first'],
+      ['fresh', 'split', 'after user', 'foreign first'],
+      ['fresh', 'split', 'after user'],
+      ['fresh', 'split', 'after edit', 'foreign first'],
+      ['fresh', 'split', 'after edit'],
+      ['fresh', 'split', 'before user', 'foreign first'],
+      ['fresh', 'split', 'before user'],
+      ['fresh', 'anonymous', 'split', 'before user', 'foreign first'],
+      ['fresh', 'anonymous', 'split', 'before user'],
+      ['fresh', 'anonymous', 'split', 'after user', 'foreign first'],
+      [
+        'fresh',
+        'paged',
+        'anonymous',
+        'older',
+        'split',
+        'before user',
+        'foreign first',
+      ],
+      ['fresh', 'paged', 'anonymous', 'older', 'split', 'before user'],
+      ['fresh', 'paged', 'older', 'split', 'after user'],
+      ['fresh', 'paged', 'older', 'split', 'before user', 'foreign first'],
+      ['fresh', 'paged', 'older', 'split', 'before user'],
+      ['fresh', 'paged', 'progress page', 'before setup'],
+      ['fresh', 'paged', 'progress page', 'before setup', 'foreign first'],
+      ['fresh', 'paged', 'progress page', 'after setup'],
+      ['fresh', 'paged', 'progress page', 'after setup', 'foreign first'],
+      ['resumed', 'split', 'after user', 'foreign first'],
+      ['resumed', 'anonymous', 'split', 'before user', 'foreign first'],
+      [
+        'resumed',
+        'paged',
+        'anonymous',
+        'older',
+        'split',
+        'before user',
+        'foreign first',
+      ],
+      [
+        'resumed',
+        'paged',
+        'anonymous',
+        'older',
+        'split',
+        'before user',
+        'early completion',
+        'foreign first',
+      ],
+      [
+        'resumed',
+        'paged',
+        'anonymous',
+        'older',
+        'split',
+        'before user',
+        'early completion',
+        'reconnect',
+        'foreign first',
+      ],
+      ['anonymous', 'no echo'],
+    ],
+  },
+  {
+    kind: 'acknowledged edits',
+    common: [],
+    variants: [
+      [],
+      ['active turn'],
+      ['reversed', 'active turn'],
+      ['reversed', 'without echo', 'active turn'],
+      ['pending write', 'reversed', 'active turn'],
+      ['paged', 'reversed', 'active turn'],
+      ['reversed', 'with fresh edits', 'active turn'],
+      ['paged', 'active turn'],
+      ['paged', 'after setup', 'active turn'],
+      ['paged', 'without echo', 'active turn'],
+      ['without echo', 'active turn'],
+      ['pending write', 'without echo', 'active turn'],
+      ['pending write', 'paged', 'without echo', 'active turn'],
+      ['migration', 'without echo', 'active turn'],
+      ['migration', 'paged', 'without echo', 'active turn'],
+      ['split', 'active turn'],
+      ['paged', 'split', 'active turn'],
+      ['across prompts'],
+      ['failed write'],
+      ['failed write', 'across prompts'],
+      ['failed write', 'to two files'],
+      ['failed write', 'without echo', 'active turn'],
+      ['intentionally'],
+    ],
+  },
+  {
+    kind: 'retry overlap',
+    common: [],
+    variants: [
+      [],
+      ['echo'],
+      ['missing prompt'],
+      ['missing prompt', 'after paging'],
+    ],
+  },
+  {
+    kind: 'edits during setup',
+    common: [],
+    variants: [
+      [],
+      ['completion'],
+      ['completion', 'without new prompt'],
+      ['mismatch'],
+      ['replay', 'mismatch'],
+      ['fresh'],
+      ['fresh', 'replay'],
+      ['fresh', 'paged'],
+      ['paged', 'mismatch'],
+      ['paged', 'cancel'],
+      ['paged', 'after setup'],
+      ['paged', 'timeout'],
+      ['paged', 'load failure'],
+      ['paged', 'reconnect'],
+      ['paged', 'reconnect', 'mismatch'],
+      ['paged', 'reconnect', 'redelivery'],
+      ['paged', 'reconnect', 'unrelated'],
+      ['paged', 'reconnect', 'twice'],
+      ['paged', 'reconnect', 'repeated cursor'],
+      ['paged', 'reconnect', 'three redelivery', 'redelivery'],
+      ['paged', 'reconnect', 'overlapping', 'redelivery'],
+      ['paged', 'reconnect', 'overlapping', 'three redelivery', 'redelivery'],
+      [
+        'paged',
+        'reconnect',
+        'overlapping',
+        'progress',
+        'three redelivery',
+        'redelivery',
+      ],
+      ['paged', 'reconnect', 'setup failure'],
+      ['paged', 'earlier write', 'timeout'],
+      ['paged', 'earlier write', 'load failure'],
+      ['paged', 'reconnect', 'repeated replay'],
+      ['paged', 'reconnect', 'repeated live'],
+      ['paged', 'reconnect', 'two prompts'],
+      ['paged', 'reconnect', 'two prompts', 'separate pages'],
+      ['paged', 'reconnect', 'editor rebind'],
+      ['paged', 'reconnect', 'two prompts', 'first foreign'],
+      ['paged', 'reconnect', 'two prompts', 'second foreign'],
+      ['paged', 'reconnect', 'delayed edit'],
+      ['paged', 'reconnect', 'superseded', 'delayed edit'],
+      ['paged', 'reconnect', 'stale', 'superseded', 'delayed edit'],
+      ['paged', 'reconnect', 'known prompt', 'superseded', 'delayed edit'],
+      ['paged', 'reconnect', 'newer write'],
+      ['paged', 'reconnect', 'stale', 'newer write'],
+      ['paged', 'reconnect', 'newer write', 'extra page'],
+      ['paged', 'reconnect', 'newer write', 'unrelated'],
+      ['paged', 'reconnect', 'separate drops'],
+      ['paged', 'dropped setup'],
+      ['paged', 'refreshed', 'dropped setup'],
+    ],
+  },
 ] as const
 
-it.each(recoveryCases)(
-  'checks the project of edits received during %s',
-  exerciseEdit
-)
+type RecoveryGroup = (typeof recoveryGroups)[number]
+type RecoveryOption =
+  | RecoveryGroup['common'][number]
+  | RecoveryGroup['variants'][number][number]
+
+type Recovery = {
+  kind: RecoveryGroup['kind']
+  options: readonly RecoveryOption[]
+}
+
+for (const { kind, common, variants } of recoveryGroups) {
+  for (const variant of variants) {
+    const options = [...common, ...variant]
+    const title = ['buffered', kind, ...options].join(' ')
+    it(`checks the project of edits received during ${title}`, () =>
+      exerciseEdit({ kind, options }))
+  }
+}
 
 it('shows edits and sends the saved KCL when Modeling opens mid-response', () =>
   exerciseEdit('opening'))
@@ -491,10 +740,7 @@ async function exerciseEdit(
     | 'cloud-workspace'
     | 'projects'
     | 'detached'
-    | 'buffered edits'
-    | 'buffered edits and completion'
-    | 'buffered original completion'
-    | (typeof recoveryCases)[number]
+    | Recovery
     | 'opening'
     | 'source'
     | 'typing'
@@ -504,26 +750,28 @@ async function exerciseEdit(
 ) {
   const scoped = scenario !== 'projects' && scenario !== 'cloud'
   const cloud = scenario === 'cloud' || scenario === 'cloud-workspace'
-  const buffered = scenario.startsWith('buffered ')
-  const fresh = scenario.startsWith('buffered fresh')
-  const mismatch = scenario.endsWith('mismatch')
-  const unrelated = scenario.endsWith('unrelated')
-  const paged = scenario.includes('paged')
-  const earlierWrite = scenario.includes('earlier write')
-  const pendingWrite = scenario.includes('acknowledged edit pending')
-  const replayedMigration = scenario.includes('replayed migration')
-  const migration = scenario.includes('migration') && !replayedMigration
-  const lagging = scenario.includes('lagging replay')
-  const repeat =
-    scenario.endsWith('repeated replay') || scenario.endsWith('repeated live')
-  const twoPrompts = scenario.includes('two prompts')
-  const firstForeign = scenario.endsWith('first foreign')
-  const secondForeign = scenario.endsWith('second foreign')
-  const separate = scenario.endsWith('separate pages')
-  const delayed = scenario.endsWith('delayed edit')
-  const separateDrops = scenario.endsWith('separate drops')
-  const newer = scenario.includes('newer write')
-  const three = scenario.includes('three redelivery')
+  const buffered = typeof scenario !== 'string'
+  const kind = buffered ? scenario.kind : undefined
+  const options = new Set<RecoveryOption>(buffered ? scenario.options : [])
+  const has = (option: RecoveryOption) => options.has(option)
+  const fresh = has('fresh')
+  const mismatch = has('mismatch')
+  const unrelated = has('unrelated')
+  const paged = has('paged')
+  const earlierWrite = has('earlier write')
+  const pendingWrite = has('pending write')
+  const replayedMigration = has('replayed migration')
+  const migration = has('migration')
+  const lagging = has('lagging replay')
+  const repeat = has('repeated replay') || has('repeated live')
+  const twoPrompts = has('two prompts')
+  const firstForeign = has('first foreign')
+  const secondForeign = has('second foreign')
+  const separate = has('separate pages')
+  const delayed = has('delayed edit')
+  const separateDrops = has('separate drops')
+  const newer = has('newer write')
+  const three = has('three redelivery')
   const conversationId = '12902000-0000-4000-8000-000000000092'
   const background =
     scenario === 'projects' || scenario === 'detached' || buffered
@@ -753,11 +1001,7 @@ async function exerciseEdit(
     if (scoped && !cloud && !buffered)
       controller.sendOrQueue('Add one more cube', undefined, [])
     const originalProject = activeProject.peek()
-    if (
-      background &&
-      !scenario.includes('queued history') &&
-      !scenario.includes('fresh local prompt')
-    )
+    if (background && kind !== 'queued history' && kind !== 'local prompt')
       activeProject.value = undefined
     if (scenario === 'opening') model.value = kclManager
     const edit = (before: string, after: string, file = 'main.kcl') => ({
@@ -803,10 +1047,9 @@ async function exerciseEdit(
       }
       const originalSocket =
         migration ||
-        scenario.includes('buffered live edit') ||
-        (paged && scenario.includes('acknowledged')) ||
-        (scenario.endsWith('after resume') &&
-          !scenario.includes('mixed project edits'))
+        kind === 'live edit' ||
+        (paged && kind === 'acknowledged edits') ||
+        has('original socket')
       let rebound: Promise<void> | undefined
       if (earlierWrite) {
         receiveEdit(initialCode, typed, socket, cover.name)
@@ -841,23 +1084,60 @@ async function exerciseEdit(
       // A separate prompt must describe the version it expects on disk.
       // Exercise both the current file and a stale patch from before the save.
       const currentVersion =
-        (newer || scenario.includes('superseded delayed')) &&
-        !unrelated &&
-        !scenario.includes('stale')
+        (newer || (delayed && has('superseded'))) && !unrelated && !has('stale')
       const secondEdit = edit(currentVersion ? savedCode : initialCode, typed)
       secondEdit.tool_output.result.zookeeper_edit_patch.run_id =
         crypto.randomUUID()
       const end = { end_of_stream: { whole_response: 'Updated.' } }
       const finishSetup = () =>
         peer.receive({ conversation_id: { conversation_id: conversationId } })
-      if (scenario.includes('first prompt empty replay')) {
+
+      const checks = {
+        'first prompt empty replay': checkFirstPromptEmptyReplay,
+        'nested deletion': checkNestedDeletion,
+        'lagging replay and migration': checkLaggingReplayAndMigration,
+        'dependent edits': checkDependentEdits,
+        'peer baseline': checkPeerBaseline,
+        'stalled edit during resume': checkStalledEditDuringResume,
+        'resume snapshot': checkResumeSnapshot,
+        'live edit': checkLiveEdit,
+        'retry recreated file': checkRetryRecreatedFile,
+        retry: checkRetry,
+        'recovered baseline': checkRecoveredBaseline,
+        'recovered creation': checkRecoveredCreation,
+        'saved file': checkSavedFile,
+        'live text in paged history': checkLiveTextInPagedHistory,
+        'local prompt': checkLocalPrompt,
+        'first edit after new prompt': checkFirstEditAfterNewPrompt,
+        'failed live write after completion':
+          checkFailedLiveWriteAfterCompletion,
+        'failed replay on same socket': checkFailedReplayOnSameSocket,
+        'superseded edit': checkSupersededEdit,
+        'replay edits': checkReplayEdits,
+        'queued history': checkQueuedHistory,
+        'duplicate after completion': checkDuplicateAfterCompletion,
+        'delayed edit after duplicate completion':
+          checkDelayedEditAfterDuplicateCompletion,
+        'stale prompt on older page': checkStalePromptOnOlderPage,
+        'answer during setup': checkAnswerDuringSetup,
+        'edits after resume': checkEditsAfterResume,
+        'newer prompt after replay': checkNewerPromptAfterReplay,
+        'dual replay': checkDualReplay,
+        'acknowledged edits': checkAcknowledgedEdits,
+        'retry overlap': checkRetryOverlap,
+        'edits during setup': checkEditsDuringSetup,
+      } satisfies Record<Recovery['kind'], () => Promise<void>>
+      await checks[scenario.kind]()
+      return
+
+      async function checkFirstPromptEmptyReplay() {
         const original = {
           ...request,
           content: 'Make 20 cubes',
           correlation_id: originalId,
           project_id: 'local:' + path,
         }
-        const queued = scenario.endsWith('queued')
+        const queued = has('queued')
         peer.receive({
           replay_page: {
             conversation_id: conversationId,
@@ -865,7 +1145,7 @@ async function exerciseEdit(
             next_cursor: paged ? 'older' : undefined,
           },
         })
-        const late = scenario.endsWith('after setup')
+        const late = has('after setup')
         if (!late) peer.receive(original)
         finishSetup()
         await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
@@ -894,7 +1174,7 @@ async function exerciseEdit(
           activeProject.value = originalProject
           controller.sendOrQueue('Check the new file', undefined, [])
         }
-        const edited = scenario.endsWith('with edit')
+        const edited = has('with edit')
         if (edited) receiveEdit(initialCode, savedCode, peer)
         peer.receive(end)
         await controller.waitForProjectEdits()
@@ -912,12 +1192,12 @@ async function exerciseEdit(
           peer.receive(end)
         }
         expect(controller.hasPendingWork.peek()).toBe(false)
-        return
       }
-      if (scenario.includes('nested deletion')) {
+
+      async function checkNestedDeletion() {
         const old = fs.join(path, 'parts', 'old.kcl')
         const created = fs.join(path, 'new.kcl')
-        const manual = scenario.endsWith('manual save')
+        const manual = has('manual save')
         await fs.mkdir(fs.join(path, 'parts'), { recursive: true })
         await operations.writeFile(old, manual ? typed : initialCode)
         const change = edit('', savedCode, 'new.kcl')
@@ -929,9 +1209,7 @@ async function exerciseEdit(
         const deletion = edit(
           initialCode,
           '',
-          scenario.endsWith('forward slash')
-            ? 'parts/old.kcl'
-            : 'parts\\old.kcl'
+          has('forward slash') ? 'parts/old.kcl' : 'parts\\old.kcl'
         )
         const file =
           deletion.tool_output.result.zookeeper_edit_patch.changed_files[0]
@@ -950,7 +1228,7 @@ async function exerciseEdit(
           finishSetup()
           await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
         }
-        const late = scenario.endsWith('after setup')
+        const late = has('after setup')
         if (late) await setup()
         peer.receive(request)
         peer.receive(change)
@@ -961,13 +1239,13 @@ async function exerciseEdit(
         expect(fs.peekText(old)).toBe(manual ? typed : undefined)
         expect(writes).toBe(1)
         expect(controller.hasPendingWork.peek()).toBe(false)
-        return
       }
-      if (lagging || replayedMigration) {
-        const same = scenario.includes('same file')
-        const manual = scenario.endsWith('manual save')
+
+      async function checkLaggingReplayAndMigration() {
+        const same = has('same file')
+        const manual = has('manual save')
         const target = same || replayedMigration ? mainFile : part
-        const local = scenario.includes('current project')
+        const local = has('current project')
         const original = {
           ...request,
           project_id: 'local:' + path,
@@ -976,7 +1254,7 @@ async function exerciseEdit(
         const migrate = {
           type: 'user',
           content: KCL_MIGRATION_PROMPT,
-          project_name: scenario.endsWith('no project')
+          project_name: has('no project')
             ? undefined
             : local
               ? 'local:bracket'
@@ -984,12 +1262,12 @@ async function exerciseEdit(
           active_file: mainFile.name,
         }
         const next = edit(
-          same && !scenario.includes('cumulative') ? savedCode : initialCode,
+          same && !has('cumulative') ? savedCode : initialCode,
           typed,
           target.name
         )
         const old = edit(initialCode, savedCode)
-        const newRun = scenario.includes('new run')
+        const newRun = has('new run')
         if (newRun)
           next.tool_output.result.zookeeper_edit_patch.run_id =
             crypto.randomUUID()
@@ -1004,7 +1282,7 @@ async function exerciseEdit(
         }
         finishWrites.resolve(undefined)
         if (manual) await operations.writeFile(mainFile.path, 'manual = 1\n')
-        const restored = scenario.endsWith('restored')
+        const restored = has('restored')
         if (restored) await operations.writeFile(mainFile.path, initialCode)
         peer.receive({
           replay_page: {
@@ -1012,9 +1290,9 @@ async function exerciseEdit(
             messages: history.map(encodeReplayMessage),
           },
         })
-        const late = scenario.endsWith('after setup')
+        const late = has('after setup')
         if (late) await setup()
-        if (scenario.includes('duplicate')) peer.receive(old)
+        if (has('duplicate')) peer.receive(old)
         peer.receive(next)
         peer.receive(end)
         if (!late) await setup()
@@ -1028,7 +1306,7 @@ async function exerciseEdit(
               : typed
         expect(fs.peekText(target.path)).toBe(expected)
         if (lagging && !same) expect(fs.peekText(mainFile.path)).toBe(savedCode)
-        if (scenario.endsWith('second reconnect')) {
+        if (has('second reconnect')) {
           peer.closeWithCode(1006)
           controller.reconnect()
           peer = await vi.waitUntil(
@@ -1052,18 +1330,18 @@ async function exerciseEdit(
         }
         expect(writes).toBe(lagging ? 2 : local ? 1 : 0)
         expect(controller.hasPendingWork.peek()).toBe(false)
-        return
       }
-      if (scenario.includes('dependent edits')) {
-        const separate = scenario.includes('across prompts')
-        const manual = scenario.endsWith('manual save')
-        const mismatched = scenario.endsWith('mismatched')
-        const replayOnly = scenario.endsWith('replay only')
-        const reversed = scenario.includes('reversed')
-        const recreate = scenario.includes('recreate')
+
+      async function checkDependentEdits() {
+        const separate = has('across prompts')
+        const manual = has('manual save')
+        const mismatched = has('mismatched')
+        const replayOnly = has('replay only')
+        const reversed = has('reversed')
+        const recreate = has('recreate')
         const target = recreate ? part : mainFile
         const first = edit(initialCode, 'cubeCount = 10\n', target.name)
-        const third = scenario.endsWith('three runs')
+        const third = has('three runs')
         const middle = edit('cubeCount = 10\n', 'cubeCount = 15\n')
         middle.tool_output.result.zookeeper_edit_patch.run_id =
           crypto.randomUUID()
@@ -1091,7 +1369,7 @@ async function exerciseEdit(
             }
           )
         }
-        if (!scenario.endsWith('one run'))
+        if (!has('one run'))
           next.tool_output.result.zookeeper_edit_patch.run_id =
             crypto.randomUUID()
         const records = [
@@ -1101,7 +1379,7 @@ async function exerciseEdit(
           ...(separate ? [end, secondRequest] : []),
           next,
         ]
-        const unfinished = scenario.endsWith('unfinished')
+        const unfinished = has('unfinished')
         peer.receive({
           replay_page: {
             conversation_id: conversationId,
@@ -1119,16 +1397,15 @@ async function exerciseEdit(
         if (!replayOnly) {
           peer.receive(reversed ? next : first)
           if (third) peer.receive(middle)
-          if (!scenario.endsWith('pending'))
-            await controller.waitForProjectEdits()
+          if (!has('pending')) await controller.waitForProjectEdits()
         }
         expect(fs.peekText(target.path)).toBe(initialCode)
-        if (scenario.includes('rebind')) {
+        if (has('rebind')) {
           activeProject.value = originalProject
           await controller.rebindEditor(kclManager)
         }
         if (manual) await operations.writeFile(target.path, typed)
-        if (scenario.includes('reconnect')) {
+        if (has('reconnect')) {
           peer.closeWithCode(1006)
           controller.reconnect()
           peer = await vi.waitUntil(
@@ -1163,32 +1440,32 @@ async function exerciseEdit(
         )
         if (!reversed || unfinished) expect(writes).toBe(1)
         expect(controller.hasPendingWork.peek()).toBe(false)
-        return
       }
-      if (scenario.includes('peer baseline')) {
+
+      async function checkPeerBaseline() {
         finishSetup()
         await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
         finishWrites.resolve(undefined)
         peer.receive(request)
         const change = edit(initialCode, savedCode, part.name)
-        const failed = scenario.includes('failed')
+        const failed = has('failed')
         if (failed) await operations.writeFile(part.path, typed)
         peer.receive(change)
         await controller.waitForProjectEdits()
         expect(fs.peekText(part.path)).toBe(failed ? typed : savedCode)
-        const restored = scenario.endsWith('restored')
+        const restored = has('restored')
         if (restored || failed)
           await operations.writeFile(part.path, initialCode)
-        if (!scenario.endsWith('same prompt')) {
+        if (!has('same prompt')) {
           peer.receive(end)
           peer.receive(secondRequest)
         }
         const base = failed ? savedCode : initialCode
         const next = edit(base, typed, part.name)
         const result = next.tool_output.result
-        if (!scenario.endsWith('same run'))
+        if (!has('same run'))
           result.zookeeper_edit_patch.run_id = crypto.randomUUID()
-        const deleting = scenario.includes('deletion')
+        const deleting = has('deletion')
         if (deleting) {
           result.outputs = {}
           Object.assign(result.zookeeper_edit_patch.changed_files[0], {
@@ -1209,9 +1486,9 @@ async function exerciseEdit(
                 : typed
         )
         expect(controller.hasPendingWork.peek()).toBe(false)
-        return
       }
-      if (scenario.includes('stalled edit during resume')) {
+
+      async function checkStalledEditDuringResume() {
         activeProject.value = originalProject
         peer.receive({
           replay_page: {
@@ -1227,17 +1504,14 @@ async function exerciseEdit(
             .matches(ZookeeperManagerStates.WaitForContinueCheck)
         )
         const delayed = edit(initialCode, typed, part.name)
-        const live = scenario.includes('live prompt')
-        const lateText = scenario.includes('delayed text')
-        const editFirst = scenario.includes('edit first')
-        const between = scenario.includes('edit between')
-        const finalOnly = scenario.includes('final only')
+        const live = has('live prompt')
+        const lateText = has('delayed text')
+        const editFirst = has('edit first')
+        const between = has('edit between')
+        const finalOnly = has('final only')
         const delta = { delta: { delta: 'Working on the new part.' } }
-        const promptOnly =
-          scenario.includes('prompt only') ||
-          (live && !scenario.includes('with edit'))
-        if (promptOnly || live || scenario.includes('prompt and edit'))
-          peer.receive(request)
+        const promptOnly = has('prompt only') || (live && !has('with edit'))
+        if (promptOnly || live || has('prompt and edit')) peer.receive(request)
         if (live && !lateText) peer.receive(delta)
         if (!promptOnly && (!lateText || editFirst)) peer.receive(delayed)
         const earlierPage = (messages: unknown[], next_cursor?: string) => {
@@ -1261,10 +1535,10 @@ async function exerciseEdit(
           controller.resumeInterruptedTurn()
           expect(controller.isResumingInterruptedTurn.peek()).toBe(true)
         }
-        const cancel = scenario.endsWith('cancel')
+        const cancel = has('cancel')
         if (cancel) controller.cancel()
-        const timeout = scenario.endsWith('timeout')
-        const exhausted = scenario.endsWith('exhausted')
+        const timeout = has('timeout')
+        const exhausted = has('exhausted')
         if (timeout) {
           const requestId =
             controller.actor.getSnapshot().context.replayPageRequestId
@@ -1347,17 +1621,17 @@ async function exerciseEdit(
         )
         expect(controller.isResumingInterruptedTurn.peek()).toBe(false)
         expect(controller.hasPendingWork.peek()).toBe(false)
-        return
       }
-      if (scenario.includes('resume snapshot')) {
+
+      async function checkResumeSnapshot() {
         const original = {
           ...request,
           correlation_id: originalId,
           project_id: 'local:' + path,
         }
         const previous = edit(initialCode, 'first = 1\n', part.name)
-        const priorWrite = scenario.includes('prior save')
-        const redelivery = scenario.includes('earlier redelivery')
+        const priorWrite = has('prior save')
+        const redelivery = has('earlier redelivery')
         finishWrites.resolve(undefined)
         if (priorWrite) {
           peer.receive(previous)
@@ -1399,13 +1673,13 @@ async function exerciseEdit(
               [part.name]: Array.from(new TextEncoder().encode(savedCode)),
             },
           })
-        const restored = scenario.includes('restored')
+        const restored = has('restored')
         if (restored) await operations.writeFile(part.path, initialCode)
         const next = edit(savedCode, typed, part.name)
         const result = next.tool_output.result
         const file = result.zookeeper_edit_patch.changed_files[0]
         file.diff = ''
-        const deleting = scenario.includes('deletion')
+        const deleting = has('deletion')
         if (deleting) {
           result.outputs = {}
           file.status = 'deleted'
@@ -1423,12 +1697,12 @@ async function exerciseEdit(
                 : typed
         )
         expect(controller.hasPendingWork.peek()).toBe(false)
-        return
       }
-      if (scenario.includes('buffered live edit')) {
+
+      async function checkLiveEdit() {
         expect(sentPrompts[0].mainFile).toBe(initialCode)
-        const second = scenario.endsWith('second')
-        const unchanged = scenario.endsWith('no diff')
+        const second = has('second')
+        const unchanged = has('unchanged on disk')
         if (second) {
           receiveEdit(initialCode, savedCode)
           await controller.waitForProjectEdits()
@@ -1441,8 +1715,8 @@ async function exerciseEdit(
           saving.adopt(document, typed)
           expect(saving.state(document).peek().dirty).toBe(false)
         }
-        if (scenario.endsWith('returned')) activeProject.value = originalProject
-        const deleting = scenario.endsWith('delete')
+        if (has('returned')) activeProject.value = originalProject
+        const deleting = has('delete')
         const target = deleting ? part : mainFile
         const change = edit(
           initialCode,
@@ -1451,7 +1725,7 @@ async function exerciseEdit(
         )
         const result = change.tool_output.result
         const file = result.zookeeper_edit_patch.changed_files[0]
-        if (scenario.includes('no diff')) file.diff = ''
+        if (has('no diff')) file.diff = ''
         if (deleting) {
           await fs.writeFile(target.path, new TextEncoder().encode(typed))
           Object.assign(file, {
@@ -1467,9 +1741,9 @@ async function exerciseEdit(
         const expected = unchanged ? savedCode : typed
         expect(await readTextFile(operations, target.path)).toBe(expected)
         expect(document.contents.peek()).toBe(expected)
-        return
       }
-      if (scenario.includes('fresh retry recreated file')) {
+
+      async function checkRetryRecreatedFile() {
         finishSetup()
         await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
         finishWrites.resolve(undefined)
@@ -1501,19 +1775,19 @@ async function exerciseEdit(
         peer.receive(created)
         await controller.waitForProjectEdits()
         peer.receive(end)
-        const manual = scenario.endsWith('manual')
+        const manual = has('manual')
         if (manual)
           await fs.writeFile(part.path, new TextEncoder().encode(savedCode))
         peer.receive(created)
         await controller.waitForProjectEdits()
         expect(fs.peekText(part.path)).toBe(manual ? savedCode : typed)
         expect(controller.hasPendingWork.peek()).toBe(false)
-        return
       }
-      if (scenario.includes('fresh retry')) {
-        const nested = scenario.includes('nested file')
-        const restore = scenario.endsWith('manual restore')
-        const manual = scenario.endsWith('manual save')
+
+      async function checkRetry() {
+        const nested = has('nested file')
+        const restore = has('manual restore')
+        const manual = has('manual save')
         const file = nested ? 'parts/jaw.kcl' : mainFile.name
         const target = fs.join(path, file)
         if (nested) {
@@ -1526,7 +1800,7 @@ async function exerciseEdit(
           for (const change of [first, second]) {
             const result = change.tool_output.result
             result.zookeeper_edit_patch.changed_files[0].path = 'parts\\jaw.kcl'
-            if (!scenario.endsWith('mixed separators')) {
+            if (!has('mixed separators')) {
               result.outputs = { ['parts\\jaw.kcl']: result.outputs[file] }
             }
           }
@@ -1558,9 +1832,9 @@ async function exerciseEdit(
           manual || restore ? version : typed
         )
         expect(controller.hasPendingWork.peek()).toBe(false)
-        return
       }
-      if (scenario.includes('recovered baseline')) {
+
+      async function checkRecoveredBaseline() {
         finishSetup()
         await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
         const first = { ...request, project_id: 'local:' + path }
@@ -1573,10 +1847,8 @@ async function exerciseEdit(
         const later = edit(manual, typed, part.name)
         later.tool_output.result.zookeeper_edit_patch.run_id =
           crypto.randomUUID()
-        const between = scenario.includes('across prompts')
-          ? [end, secondRequest]
-          : []
-        const savedAgain = scenario.endsWith('saved again')
+        const between = has('across prompts') ? [end, secondRequest] : []
+        const savedAgain = has('saved again')
         await fs.writeFile(
           part.path,
           new TextEncoder().encode(savedAgain ? savedCode : manual)
@@ -1605,9 +1877,9 @@ async function exerciseEdit(
         await controller.waitForProjectEdits()
         expect(fs.peekText(part.path)).toBe(savedAgain ? savedCode : typed)
         expect(controller.hasPendingWork.peek()).toBe(false)
-        return
       }
-      if (scenario.includes('fresh recovered creation')) {
+
+      async function checkRecoveredCreation() {
         const created = edit('', savedCode, part.name)
         Object.assign(
           created.tool_output.result.zookeeper_edit_patch.changed_files[0],
@@ -1617,8 +1889,8 @@ async function exerciseEdit(
           }
         )
         const modified = edit(savedCode, typed, part.name)
-        const manual = scenario.endsWith('manual save')
-        if (scenario.endsWith('already present'))
+        const manual = has('manual save')
+        if (has('already present'))
           await fs.writeFile(part.path, new TextEncoder().encode(savedCode))
         else if (!manual) await fs.rm(part.path)
         peer.receive({
@@ -1633,12 +1905,12 @@ async function exerciseEdit(
           finishSetup()
           await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
         }
-        const late = scenario.endsWith('after setup')
+        const late = has('after setup')
         if (late) await setup()
         peer.receive(request)
         finishWrites.resolve(undefined)
         const changes = [created, modified]
-        if (scenario.includes('reversed')) changes.reverse()
+        if (has('reversed')) changes.reverse()
         for (const change of changes) {
           peer.receive(change)
           if (late) await controller.waitForProjectEdits()
@@ -1648,22 +1920,22 @@ async function exerciseEdit(
         await controller.waitForProjectEdits()
         expect(fs.peekText(part.path)).toBe(manual ? initialCode : typed)
         expect(controller.hasPendingWork.peek()).toBe(false)
-        return
       }
-      if (scenario.includes('fresh saved file')) {
+
+      async function checkSavedFile() {
         const change = edit(initialCode, savedCode, part.name)
         const { result } = change.tool_output
         const file = result.zookeeper_edit_patch.changed_files[0]
-        if (scenario.endsWith('deleted')) {
+        if (has('deleted')) {
           Object.assign(file, {
             status: 'deleted',
             previous_contents: initialCode,
           })
           result.outputs = {}
         }
-        if (scenario.endsWith('created'))
+        if (has('created'))
           Object.assign(file, { status: 'created', contents: savedCode })
-        if (scenario.endsWith('missing diff')) file.diff = ''
+        if (has('missing diff')) file.diff = ''
         await fs.writeFile(part.path, new TextEncoder().encode(typed))
         peer.receive({
           replay_page: {
@@ -1675,7 +1947,7 @@ async function exerciseEdit(
           finishSetup()
           await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
         }
-        const late = scenario.endsWith('after setup')
+        const late = has('after setup')
         if (late) await setup()
         peer.receive(request)
         peer.receive(change)
@@ -1684,9 +1956,9 @@ async function exerciseEdit(
         await controller.waitForProjectEdits()
         expect(fs.peekText(part.path)).toBe(typed)
         expect(controller.hasPendingWork.peek()).toBe(false)
-        return
       }
-      if (scenario.includes('live text in paged history')) {
+
+      async function checkLiveTextInPagedHistory() {
         peer.receive({
           replay_page: {
             conversation_id: conversationId,
@@ -1698,7 +1970,7 @@ async function exerciseEdit(
           finishSetup()
           await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
         }
-        const early = scenario.endsWith('before setup')
+        const early = has('before setup')
         if (!early) await setup()
         peer.receive(secondRequest)
         peer.receive({ delta: { delta: 'Checking the jaw.' } })
@@ -1711,7 +1983,7 @@ async function exerciseEdit(
         })
         expect(awaitingResponse).toBe(true)
         expect(replayPageRequestId).toBeUndefined()
-        if (scenario.endsWith('cancel')) {
+        if (has('cancel')) {
           controller.cancel()
           expect(send).toHaveBeenCalledWith(
             JSON.stringify({ type: 'system', command: 'cancel' })
@@ -1722,30 +1994,26 @@ async function exerciseEdit(
           false
         )
         expect(controller.hasPendingWork.peek()).toBe(false)
-        return
       }
-      if (scenario.includes('fresh local prompt')) {
-        const foundOnReconnect = scenario.includes('stale on reconnect')
-        const stale = scenario.includes('completion stale') && !foundOnReconnect
+
+      async function checkLocalPrompt() {
+        const foundOnReconnect = has('stale on reconnect')
+        const stale = has('completion stale') && !foundOnReconnect
         const oldEnd = {
           end_of_stream: {
             id: crypto.randomUUID(),
             whole_response: 'Earlier answer.',
           },
         }
-        const olderPage = scenario.includes('older page')
+        const olderPage = has('older page')
         const prior = stale && !olderPage ? oldEnd : end
-        const unidentified =
-          scenario.endsWith('missing name') ||
-          scenario.endsWith('other project')
-        const replayed = scenario.includes('without a prompt ID')
+        const unidentified = has('missing name') || has('other project')
+        const replayed = has('without a prompt ID')
           ? {
               type: 'user',
               content: KCL_MIGRATION_PROMPT,
-              ...(scenario.includes('or project ID')
-                ? {}
-                : { project_id: 'local:' + path }),
-              project_name: scenario.endsWith('missing name')
+              ...(has('or project ID') ? {} : { project_id: 'local:' + path }),
+              project_name: has('missing name')
                 ? undefined
                 : unidentified
                   ? 'local:other'
@@ -1780,24 +2048,20 @@ async function exerciseEdit(
           correlation_id: originalId,
         }
         activeProject.value = undefined
-        const repeated = scenario.includes('repeated prompt')
-        const manual = scenario.endsWith('manual save')
-        if (scenario.includes('no diff')) {
+        const repeated = has('repeated prompt')
+        const manual = has('manual save')
+        if (has('no diff')) {
           expect(sentPrompts[0].mainFile).toBe(initialCode)
           secondEdit.tool_output.result.zookeeper_edit_patch.changed_files[0].diff =
             ''
           if (manual) await operations.writeFile(mainFile.path, savedCode)
         }
-        if (
-          scenario.endsWith('echo') ||
-          (repeated && !scenario.endsWith('anonymous'))
-        )
+        if (has('echo') || (repeated && !has('anonymous')))
           peer.receive(current)
-        if (scenario.includes('mixed'))
-          peer.receive(edit(initialCode, savedCode))
+        if (has('mixed')) peer.receive(edit(initialCode, savedCode))
         if (!replayed) peer.receive(secondEdit)
-        const long = scenario.includes('long history')
-        const cancel = scenario.endsWith('cancel')
+        const long = has('long history')
+        const cancel = has('cancel')
         if (!long) peer.receive(end)
         const request_id = await vi.waitUntil(
           () => controller.actor.getSnapshot().context.replayPageRequestId
@@ -1805,11 +2069,11 @@ async function exerciseEdit(
         expect(writes).toBe(0)
         if (long) {
           if (cancel) controller.cancel()
-          const duplicate = scenario.includes('trailing duplicate') || repeated
-          if (stale && !scenario.endsWith('after lookup')) peer.receive(oldEnd)
+          const duplicate = has('trailing duplicate') || repeated
+          if (stale && !has('after lookup')) peer.receive(oldEnd)
           if (duplicate) {
             peer.receive(end)
-            if (scenario.endsWith('late activity'))
+            if (has('late activity'))
               peer.receive({
                 activity: { kind: 'commentary', text: 'Complete.' },
               })
@@ -1824,17 +2088,17 @@ async function exerciseEdit(
               conversation_id: conversationId,
               request_id,
               messages: [
-                ...(scenario.endsWith('partial')
+                ...(has('partial')
                   ? []
                   : [{ ...request, correlation_id: 'older' }]),
                 olderPage ? oldEnd : end,
               ].map(encodeReplayMessage),
-              next_cursor: scenario.endsWith('partial')
+              next_cursor: has('partial')
                 ? 'previous-prompt'
                 : 'many-more-pages',
             },
           })
-          if (scenario.endsWith('partial')) {
+          if (has('partial')) {
             const pageRequest =
               controller.actor.getSnapshot().context.replayPageRequestId
             expect(pageRequest).toBeTruthy()
@@ -1850,7 +2114,7 @@ async function exerciseEdit(
             })
           }
           if (stale) {
-            if (scenario.endsWith('after lookup')) peer.receive(oldEnd)
+            if (has('after lookup')) peer.receive(oldEnd)
             const { awaitingResponse, waitingForPrompt, ws } =
               controller.actor.getSnapshot().context
             expect(ws).toBe(peer)
@@ -1867,7 +2131,7 @@ async function exerciseEdit(
             controller.actor.getSnapshot().context.replayPageRequestId
           ).toBeUndefined()
           expect(writes).toBe(0)
-          if (scenario.includes('progress')) {
+          if (has('progress')) {
             const activity = {
               activity: { kind: 'commentary', text: 'Almost done.' },
             }
@@ -1886,7 +2150,7 @@ async function exerciseEdit(
           }
           if (!replayed && !duplicate)
             peer.receive(foundOnReconnect ? oldEnd : end)
-        } else if (scenario.endsWith('timeout'))
+        } else if (has('lookup timeout'))
           controller.actor.send({
             type: ZookeeperManagerTransitions.ReplayPageTimeout,
             requestId: request_id,
@@ -1904,11 +2168,11 @@ async function exerciseEdit(
         await vi.waitUntil(() =>
           peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
         )
-        const unconfirmed = scenario.endsWith('unconfirmed')
-        const repeatedBatch = scenario.includes('repeated batch')
-        const newerPage = scenario.includes('newer page')
-        const split = scenario.endsWith('split')
-        const delayedEnd = scenario.includes('delayed completion')
+        const unconfirmed = has('unconfirmed')
+        const repeatedBatch = has('repeated batch')
+        const newerPage = has('newer page')
+        const split = has('split')
+        const delayedEnd = has('delayed completion')
         const latest = { ...secondRequest, correlation_id: 'newer-page' }
         const confirmed = [
           request,
@@ -1938,7 +2202,7 @@ async function exerciseEdit(
           expect(controller.actor.getSnapshot().context.ws).toBe(peer)
         )
         if (repeatedBatch) {
-          const queued = scenario.includes('queued')
+          const queued = has('queued')
           if (queued) {
             activeProject.value = originalProject
             controller.sendOrQueue('Check the new file', undefined, [])
@@ -1946,7 +2210,7 @@ async function exerciseEdit(
           const request_id = await vi.waitUntil(
             () => controller.actor.getSnapshot().context.replayPageRequestId
           )
-          if (scenario.includes('timeout'))
+          if (has('recheck timeout'))
             controller.actor.send({
               type: ZookeeperManagerTransitions.ReplayPageTimeout,
               requestId: request_id,
@@ -2048,9 +2312,9 @@ async function exerciseEdit(
           )
         }
         expect(controller.hasPendingWork.peek()).toBe(false)
-        return
       }
-      if (scenario.includes('first edit after new prompt')) {
+
+      async function checkFirstEditAfterNewPrompt() {
         const earlier = {
           ...request,
           project_id: 'local:other',
@@ -2066,13 +2330,13 @@ async function exerciseEdit(
         const answer = {
           end_of_stream: {
             id: crypto.randomUUID(),
-            completed_at: scenario.endsWith('timestamped')
+            completed_at: has('timestamped')
               ? '2026-03-10T09:10:00Z'
               : undefined,
             whole_response: 'Done.',
           },
         }
-        const local = scenario.includes('with local edit')
+        const local = has('with local edit')
         peer.receive({
           replay_page: {
             conversation_id: conversationId,
@@ -2084,11 +2348,10 @@ async function exerciseEdit(
           finishSetup()
           await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
         }
-        const split = scenario.endsWith('split')
-        const before =
-          scenario.endsWith('before setup') || scenario.endsWith('timestamped')
+        const split = has('split')
+        const before = has('before setup') || has('timestamped')
         if (!split && !before) await setup()
-        if (!scenario.endsWith('timestamped')) {
+        if (!has('timestamped')) {
           peer.receive(request)
           peer.receive(prior)
         }
@@ -2131,9 +2394,9 @@ async function exerciseEdit(
             ?.responses.at(-1)
         ).toEqual(answer)
         expect(controller.hasPendingWork.peek()).toBe(false)
-        return
       }
-      if (scenario.includes('failed live write after completion')) {
+
+      async function checkFailedLiveWriteAfterCompletion() {
         const change = edit(initialCode, savedCode)
         const active = { ...request, project_id: 'local:' + path }
         peer.receive(active)
@@ -2146,8 +2409,8 @@ async function exerciseEdit(
         await controller.waitForProjectEdits()
         expect(writes).toBe(0)
         saving.adopt(document, document.contents.peek())
-        const superseded = scenario.endsWith('superseded')
-        const other = scenario.endsWith('other file')
+        const superseded = has('superseded')
+        const other = has('other file')
         if (superseded || other) {
           peer.receive(
             edit(initialCode, typed, other ? part.name : mainFile.name)
@@ -2155,9 +2418,9 @@ async function exerciseEdit(
           await controller.waitForProjectEdits()
         }
         peer.receive(end)
-        const next = scenario.endsWith('after new user')
+        const next = has('after new user')
         if (next) peer.receive(secondRequest)
-        if (scenario.endsWith('with echo')) peer.receive(active)
+        if (has('with echo')) peer.receive(active)
         peer.receive(change)
         await controller.waitForProjectEdits()
         peer.receive(change)
@@ -2174,9 +2437,9 @@ async function exerciseEdit(
             .context.conversation?.exchanges[0]?.responses.at(-1)
         ).toEqual(end)
         expect(controller.hasPendingWork.peek()).toBe(false)
-        return
       }
-      if (scenario.includes('failed replay on same socket')) {
+
+      async function checkFailedReplayOnSameSocket() {
         const change = edit(initialCode, savedCode)
         const original = { ...request, project_id: 'local:' + path }
         peer.receive({
@@ -2205,13 +2468,13 @@ async function exerciseEdit(
         peer.receive(end)
         await controller.waitForProjectEdits()
         expect(writes).toBe(1)
-        return
       }
-      if (scenario.includes('superseded edit')) {
-        const foreign = scenario.includes('other project')
-        const manual = scenario.endsWith('manual save')
-        const multiple = scenario.endsWith('multiple files')
-        const deleted = scenario.endsWith('deleted file')
+
+      async function checkSupersededEdit() {
+        const foreign = has('other project')
+        const manual = has('manual save')
+        const multiple = has('multiple files')
+        const deleted = has('deleted file')
         const original = { ...request, project_id: 'local:' + path }
         const older = edit(
           initialCode,
@@ -2238,7 +2501,7 @@ async function exerciseEdit(
         } else if (!foreign || manual)
           await fs.writeFile(mainFile.path, new TextEncoder().encode(typed))
         const between =
-          foreign || scenario.endsWith('different prompt')
+          foreign || has('different prompt')
             ? [
                 end,
                 {
@@ -2255,7 +2518,7 @@ async function exerciseEdit(
               older,
               ...between,
               newer,
-              ...(scenario.includes('unfinished') ? [] : [end]),
+              ...(has('unfinished') ? [] : [end]),
             ].map(encodeReplayMessage),
           },
         })
@@ -2263,11 +2526,11 @@ async function exerciseEdit(
           finishSetup()
           await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
         }
-        if (scenario.endsWith('after setup')) await setup()
-        if (!scenario.includes('anonymous')) peer.receive(original)
+        if (has('after setup')) await setup()
+        if (!has('anonymous')) peer.receive(original)
         peer.receive(older)
         peer.receive(end)
-        if (!scenario.endsWith('after setup')) await setup()
+        if (!has('after setup')) await setup()
         await controller.waitForProjectEdits()
         expect(writes).toBe(multiple || foreign ? 1 : 0)
         if (deleted) expect(fs.peekText(part.path)).toBeUndefined()
@@ -2277,14 +2540,11 @@ async function exerciseEdit(
           )
         if (multiple)
           expect(await readTextFile(operations, part.path)).toBe(savedCode)
-        return
       }
-      if (
-        scenario.includes('settled replay edits') ||
-        scenario.includes('unfinished replay edits')
-      ) {
-        const unfinished = scenario.includes('unfinished')
-        const resume = scenario.includes('after resume')
+
+      async function checkReplayEdits() {
+        const unfinished = has('unfinished')
+        const resume = has('after resume')
         const active = resume
           ? {
               ...request,
@@ -2292,13 +2552,13 @@ async function exerciseEdit(
               project_id: 'local:' + path,
             }
           : request
-        const sameFile = scenario.includes('same file')
-        const pending = scenario.includes('pending')
+        const sameFile = has('same file')
+        const pending = has('pending')
         const changes = [
           edit(initialCode, savedCode),
           edit(initialCode, typed, sameFile ? mainFile.name : part.name),
         ]
-        if (scenario.includes('three'))
+        if (has('three'))
           changes.splice(1, 0, edit(savedCode, 'cubeCount = 4\n'))
         peer.receive({
           replay_page: {
@@ -2318,15 +2578,15 @@ async function exerciseEdit(
         }
         if (!unfinished) await setup()
         finishWrites.resolve(undefined)
-        if (scenario.endsWith('reversed')) changes.reverse()
-        if (!scenario.includes('anonymous')) peer.receive(active)
+        if (has('reversed')) changes.reverse()
+        if (!has('anonymous')) peer.receive(active)
         for (const change of changes) {
           peer.receive(change)
-          if (scenario.includes('split') && change === changes[0]) await setup()
+          if (has('split') && change === changes[0]) await setup()
           if (!pending) await controller.waitForProjectEdits()
         }
         peer.receive(end)
-        if (unfinished && !scenario.includes('split')) await setup()
+        if (unfinished && !has('split')) await setup()
         await controller.waitForProjectEdits()
         expect(await readTextFile(operations, mainFile.path)).toBe(
           sameFile ? typed : savedCode
@@ -2336,9 +2596,9 @@ async function exerciseEdit(
         )
         expect(writes).toBe(sameFile ? 1 : 2)
         expect(controller.hasPendingWork.peek()).toBe(false)
-        return
       }
-      if (scenario.includes('queued history')) {
+
+      async function checkQueuedHistory() {
         peer.receive({
           replay_page: {
             conversation_id: conversationId,
@@ -2351,7 +2611,7 @@ async function exerciseEdit(
           controller.actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
         )
         const text = 'Add one more cube'
-        const encoding = scenario.endsWith('during encoding')
+        const encoding = has('during encoding')
         const bytes = Promise.withResolvers<ArrayBuffer>()
         const file = new File(['abc'], 'notes.txt')
         const read = vi
@@ -2382,30 +2642,30 @@ async function exerciseEdit(
           .poll(() => sentPrompts)
           .toEqual([{ text, mainFile: savedCode }])
         expect(writes).toBe(1)
-        return
       }
-      if (scenario.includes('duplicate after completion')) {
+
+      async function checkDuplicateAfterCompletion() {
         const active = { ...request, project_id: 'local:' + path }
         const old = edit(initialCode, savedCode)
         const current = edit(savedCode, typed)
-        const next = scenario.includes('after new user')
+        const next = has('after new user')
         const events = [
-          ...(scenario.includes('without prompt') ? [] : [active]),
+          ...(has('without prompt') ? [] : [active]),
           old,
           current,
           end,
           ...(next ? [secondRequest] : []),
-          ...(scenario.includes('with echo') ? [active] : []),
+          ...(has('with echo') ? [active] : []),
           old,
         ]
-        const cut = scenario.includes('before first')
+        const cut = has('before first')
           ? 1
-          : scenario.includes('before last')
+          : has('before last')
             ? 2
-            : scenario.includes('split')
+            : has('split')
               ? 4
               : events.length
-        if (scenario.includes('without prompt')) {
+        if (has('without prompt')) {
           peer.receive({
             replay_page: {
               conversation_id: conversationId,
@@ -2413,7 +2673,7 @@ async function exerciseEdit(
             },
           })
         }
-        const pending = scenario.includes('pending')
+        const pending = has('pending')
         if (!pending) finishWrites.resolve(undefined)
         for (const event of events.slice(0, cut)) peer.receive(event)
         finishSetup()
@@ -2428,10 +2688,10 @@ async function exerciseEdit(
         expect(writes).toBe(2)
         expect(conversation?.exchanges.at(-1)?.responses.at(-1)).toEqual(end)
         expect(controller.hasPendingWork.peek()).toBe(false)
-        return
       }
-      if (scenario.includes('delayed edit after duplicate completion')) {
-        const local = scenario.endsWith('local')
+
+      async function checkDelayedEditAfterDuplicateCompletion() {
+        const local = has('local')
         const earlier = {
           ...request,
           project_id: local ? 'local:' + path : 'local:other',
@@ -2454,22 +2714,22 @@ async function exerciseEdit(
           finishSetup()
           await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
         }
-        const split = scenario.endsWith('split')
-        const before = scenario.endsWith('before setup')
+        const split = has('split')
+        const before = has('before setup')
         if (!split && !before) await setup()
-        if (scenario.endsWith('during lookup'))
+        if (has('during lookup'))
           controller.actor.send({
             type: ZookeeperManagerTransitions.ReplayPageFetch,
           })
-        if (scenario.endsWith('with echo')) peer.receive(secondRequest)
+        if (has('with echo')) peer.receive(secondRequest)
         peer.receive(completed)
         if (split) await setup()
         peer.receive(foreign)
         if (before) await setup()
         await controller.waitForProjectEdits()
         expect(writes).toBe(0)
-        if (scenario.includes('intermediate page')) {
-          const exhausted = scenario.endsWith('exhausted')
+        if (has('intermediate page')) {
+          const exhausted = has('exhausted')
           for (let i = 0; i < (exhausted ? 2 : 1); i++) {
             const request_id =
               controller.actor.getSnapshot().context.replayPageRequestId
@@ -2500,7 +2760,7 @@ async function exerciseEdit(
             conversation_id: conversationId,
             request_id,
             messages: [earlier, foreign, end].map(encodeReplayMessage),
-            next_cursor: scenario.includes('intermediate page')
+            next_cursor: has('intermediate page')
               ? 'more-older-pages'
               : undefined,
           },
@@ -2511,9 +2771,9 @@ async function exerciseEdit(
           local ? savedCode : initialCode
         )
         expect(controller.hasPendingWork.peek()).toBe(false)
-        return
       }
-      if (scenario.includes('stale prompt on older page')) {
+
+      async function checkStalePromptOnOlderPage() {
         const earlier = { ...request, project_id: 'local:' + path }
         const old = edit(initialCode, savedCode)
         const latest = edit(savedCode, typed)
@@ -2531,14 +2791,14 @@ async function exerciseEdit(
           finishSetup()
           await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
         }
-        const during = scenario.endsWith('during lookup')
-        const later = scenario.endsWith('after setup') || during
+        const during = has('during lookup')
+        const later = has('after setup') || during
         if (later) await setup()
         if (during)
           controller.actor.send({
             type: ZookeeperManagerTransitions.ReplayPageFetch,
           })
-        const split = scenario.endsWith('split')
+        const split = has('split')
         peer.receive(earlier)
         if (split) await setup()
         peer.receive(old)
@@ -2565,17 +2825,14 @@ async function exerciseEdit(
           secondRequest,
         ])
         expect(controller.hasPendingWork.peek()).toBe(false)
-        return
       }
-      if (
-        scenario.includes('answered during setup') ||
-        scenario.includes('mixed project edits')
-      ) {
-        const mixed = scenario.includes('mixed project edits')
-        const afterResume = scenario.includes('after resume')
-        const split = scenario.includes('split')
-        const reverse = scenario.includes('reverse')
-        const withEdit = mixed || scenario.includes('new run')
+
+      async function checkAnswerDuringSetup() {
+        const mixed = has('mixed project edits')
+        const afterResume = has('after resume')
+        const split = has('split')
+        const reverse = has('reverse')
+        const withEdit = mixed || has('new run')
         const older = { ...request, project_id: 'local:other' }
         const active = {
           ...secondRequest,
@@ -2585,7 +2842,7 @@ async function exerciseEdit(
         const foreign = edit(initialCode, 'foreign = 42\n')
         foreign.tool_output.result.zookeeper_edit_patch.run_id =
           crypto.randomUUID()
-        const identical = scenario.includes('identical text')
+        const identical = has('identical text')
         const previous = {
           end_of_stream: {
             id: identical ? undefined : crypto.randomUUID(),
@@ -2596,14 +2853,12 @@ async function exerciseEdit(
           ? previous
           : {
               end_of_stream: {
-                id: scenario.includes('distinct text')
-                  ? undefined
-                  : crypto.randomUUID(),
+                id: has('distinct text') ? undefined : crypto.randomUUID(),
                 whole_response: 'Current result.',
               },
             }
         const current = edit(initialCode, typed)
-        const initial = scenario.includes('known current run')
+        const initial = has('known current run')
           ? [edit(initialCode, savedCode)]
           : []
         const records = [older, foreign, previous, active, ...initial]
@@ -2628,13 +2883,12 @@ async function exerciseEdit(
         }
         if (!mixed) peer.receive(older)
         if (identical) peer.receive({ delta: { delta: 'Older result.' } })
-        if (scenario.includes('with echo')) peer.receive(active)
-        if (scenario.includes('after old edit') || reverse)
-          peer.receive(foreign)
+        if (has('with echo')) peer.receive(active)
+        if (has('after old edit') || reverse) peer.receive(foreign)
         if (withEdit) peer.receive(current)
         if (split) await setup()
         if (mixed && !reverse) {
-          if (scenario.includes('old run'))
+          if (has('old run'))
             foreign.tool_output.result.outputs[mainFile.name] = 'foreign = 43\n'
           peer.receive(foreign)
         }
@@ -2662,11 +2916,11 @@ async function exerciseEdit(
         )
         expect(writes).toBe(withEdit ? 1 : 0)
         expect(controller.hasPendingWork.peek()).toBe(false)
-        return
       }
-      if (scenario.endsWith('after resume')) {
-        const history = scenario.includes('history')
-        const firstEdit = scenario.includes('first edit')
+
+      async function checkEditsAfterResume() {
+        const history = has('history')
+        const firstEdit = has('first edit')
         const original = {
           ...request,
           correlation_id: originalId,
@@ -2686,13 +2940,13 @@ async function exerciseEdit(
         await vi.waitUntil(() =>
           peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
         )
-        const staleEcho = scenario.includes('stale echo')
+        const staleEcho = has('stale echo') || has('late stale echo')
         const previous = { ...request, project_id: 'local:other' }
-        const lateEcho = scenario.includes('late stale echo')
-        const completionOnly = scenario.includes('before completion')
-        const foreignEdit = scenario.includes('foreign edit')
-        const oldCompletion = scenario.includes('old completion')
-        const identical = scenario.includes('identical')
+        const lateEcho = has('late stale echo')
+        const completionOnly = has('before completion')
+        const foreignEdit = has('foreign edit')
+        const oldCompletion = has('old completion')
+        const identical = has('identical')
         const previousEnd = identical
           ? end
           : {
@@ -2722,7 +2976,7 @@ async function exerciseEdit(
         await vi.waitUntil(
           () => controller.actor.getSnapshot().context.awaitingResponse
         )
-        const afterProgress = scenario.includes('after progress')
+        const afterProgress = has('after progress')
         if (afterProgress) {
           peer.receive(edit(savedCode, typed))
           await controller.waitForProjectEdits()
@@ -2740,13 +2994,13 @@ async function exerciseEdit(
         if (completionOnly) {
           if (identical)
             peer.receive(
-              scenario.includes('activity')
+              has('activity')
                 ? { activity: { kind: 'commentary', text: 'Checking' } }
-                : scenario.includes('reasoning')
+                : has('reasoning')
                   ? { reasoning: { type: 'text', content: 'Checking' } }
                   : { delta: { delta: 'Updated.' } }
             )
-          const queued = scenario.includes('and queue')
+          const queued = has('and queue')
           if (queued) controller.sendOrQueue('Check my reply', undefined, [])
           peer.receive(end)
           if (queued) {
@@ -2763,7 +3017,7 @@ async function exerciseEdit(
           expect(writes).toBe(1)
           return
         }
-        if (scenario.includes('failed history')) {
+        if (has('failed history')) {
           controller.actor.send({
             type: ZookeeperManagerTransitions.ReplayPageFetch,
           })
@@ -2781,7 +3035,7 @@ async function exerciseEdit(
             controller.actor.getSnapshot().context.replayPageError
           ).toBeTruthy()
         }
-        if (scenario.includes('older run')) {
+        if (has('older run')) {
           const delayed = edit(initialCode, typed)
           delayed.tool_output.result.zookeeper_edit_patch.run_id =
             crypto.randomUUID()
@@ -2807,7 +3061,7 @@ async function exerciseEdit(
           expect(await readTextFile(operations, mainFile.path)).toBe(savedCode)
         }
         const current = edit(firstEdit ? initialCode : savedCode, typed)
-        if (scenario.includes('new run'))
+        if (has('new run'))
           current.tool_output.result.zookeeper_edit_patch.run_id =
             crypto.randomUUID()
         if (!afterProgress) peer.receive(current)
@@ -2816,11 +3070,9 @@ async function exerciseEdit(
         expect(
           controller.actor.getSnapshot().context.replayPageRequestId
         ).toBeUndefined()
-        const stalePatch = scenario.includes('stale patch')
+        const stalePatch = has('stale patch')
         peer.receive(
-          scenario.includes('new run') && !stalePatch
-            ? edit(typed, savedCode)
-            : old
+          has('new run') && !stalePatch ? edit(typed, savedCode) : old
         )
         peer.receive(end)
         await controller.waitForProjectEdits()
@@ -2829,11 +3081,11 @@ async function exerciseEdit(
           stalePatch ? typed : savedCode
         )
         expect(controller.hasPendingWork.peek()).toBe(false)
-        return
       }
-      if (scenario.includes('newer prompt after replay')) {
+
+      async function checkNewerPromptAfterReplay() {
         const earlier = { ...request, project_id: 'local:' + path }
-        const timed = scenario.includes('timestamped')
+        const timed = has('timestamped')
         const priorEnd = timed
           ? {
               end_of_stream: {
@@ -2862,22 +3114,22 @@ async function exerciseEdit(
           },
         })
         const frames = [
-          ...(scenario.includes('without echo') ? [] : [earlier, priorEnd]),
+          ...(has('without echo') ? [] : [earlier, priorEnd]),
           current,
           edit(initialCode, savedCode),
           latestEnd,
         ]
-        const cut = scenario.includes('before user')
+        const cut = has('before user')
           ? 0
-          : scenario.includes('after user')
+          : has('after user')
             ? 1
-            : scenario.includes('after completion')
+            : has('after completion')
               ? 2
               : frames.length
         for (const frame of frames.slice(0, cut)) peer.receive(frame)
         finishSetup()
         await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
-        if (scenario.endsWith('unavailable')) {
+        if (has('unavailable')) {
           controller.actor.send({
             type: ZookeeperManagerTransitions.ReplayPageFetch,
           })
@@ -2895,7 +3147,7 @@ async function exerciseEdit(
             controller.actor.getSnapshot().context.replayPageError
           ).toBeTruthy()
         }
-        const queued = scenario.includes('queued')
+        const queued = has('queued')
         for (const frame of frames.slice(cut)) {
           peer.receive(frame)
           if (queued && frame === current) {
@@ -2906,7 +3158,7 @@ async function exerciseEdit(
         // A new prompt and a timestamp don't identify its first edit.
         // Confirm ownership before saving, even across a setup boundary.
         expect(writes).toBe(0)
-        if (scenario.endsWith('unavailable')) {
+        if (has('unavailable')) {
           // A recheck of the newest page confirms this turn when the
           // cursor for earlier messages can't be read.
           peer = await vi.waitUntil(
@@ -2966,14 +3218,14 @@ async function exerciseEdit(
         expect(await readTextFile(operations, mainFile.path)).toBe(
           mismatch ? initialCode : savedCode
         )
-        return
       }
-      if (scenario.includes('dual replay')) {
-        const resumed = scenario.includes('resumed')
-        const foreign = scenario.endsWith('foreign first')
-        const anonymous = scenario.includes('anonymous')
-        const split = scenario.includes('split')
-        const noEcho = scenario.includes('no echo') || split
+
+      async function checkDualReplay() {
+        const resumed = has('resumed')
+        const foreign = has('foreign first')
+        const anonymous = has('anonymous')
+        const split = has('split')
+        const noEcho = has('no echo') || split
         const first = {
           ...request,
           project_id: foreign ? 'local:other' : 'local:' + path,
@@ -2983,7 +3235,7 @@ async function exerciseEdit(
           correlation_id: resumed ? originalId : secondRequest.correlation_id,
           project_id: foreign ? 'local:' + path : 'local:other',
         }
-        if (scenario.includes('progress page')) {
+        if (has('progress page')) {
           peer.receive({
             replay_page: {
               conversation_id: conversationId,
@@ -2999,12 +3251,12 @@ async function exerciseEdit(
             peer.receive(first)
             peer.receive(end)
           }
-          if (scenario.includes('before setup')) delayedReply()
+          if (has('before setup')) delayedReply()
           finishSetup()
           const request_id = await vi.waitUntil(
             () => controller.actor.getSnapshot().context.replayPageRequestId
           )
-          if (scenario.includes('after setup')) delayedReply()
+          if (has('after setup')) delayedReply()
           peer.receive({
             replay_page: {
               conversation_id: conversationId,
@@ -3027,7 +3279,7 @@ async function exerciseEdit(
           expect(exchanges?.at(-1)?.request).toMatchObject(second)
           return
         }
-        const between = scenario.includes('anonymous three')
+        const between = has('anonymous three')
           ? [{ ...first, correlation_id: 'middle', content: 'Middle' }, end]
           : []
         // The server starts a new edit run for each user prompt.
@@ -3036,11 +3288,7 @@ async function exerciseEdit(
           crypto.randomUUID()
         const frames = [first, firstEdit, end, ...between, second]
         const boundary =
-          between.length || scenario.includes('older')
-            ? frames.length - 1
-            : paged
-              ? 1
-              : 0
+          between.length || has('older') ? frames.length - 1 : paged ? 1 : 0
         peer.receive({
           replay_page: {
             conversation_id: conversationId,
@@ -3050,11 +3298,11 @@ async function exerciseEdit(
         })
         const live = anonymous ? frames.slice(1) : frames
         const delivery = noEcho ? live.slice(0, -1) : live
-        const cut = scenario.includes('before user')
+        const cut = has('before user')
           ? 0
-          : scenario.includes('after user')
+          : has('after user')
             ? 1
-            : scenario.includes('after edit')
+            : has('after edit')
               ? 2
               : delivery.length
         for (const frame of delivery.slice(0, cut)) peer.receive(frame)
@@ -3065,12 +3313,12 @@ async function exerciseEdit(
             () => controller.actor.getSnapshot().context.awaitingResponse
           )
         for (const frame of delivery.slice(cut)) peer.receive(frame)
-        const earlyCompletion = scenario.includes('early completion')
+        const earlyCompletion = has('early completion')
         if (earlyCompletion) {
           peer.receive(edit(initialCode, typed))
           peer.receive(end)
         }
-        if (scenario.includes('reconnect')) {
+        if (has('reconnect')) {
           peer.closeWithCode(1006)
           controller.reconnect()
           peer = await vi.waitUntil(
@@ -3095,7 +3343,7 @@ async function exerciseEdit(
             () => controller.actor.getSnapshot().context.replayPageRequestId
           )
           expect(writes).toBe(0)
-          if (scenario.includes('two pages')) {
+          if (has('two pages')) {
             peer.receive({
               replay_page: {
                 conversation_id: conversationId,
@@ -3114,10 +3362,7 @@ async function exerciseEdit(
               conversation_id: conversationId,
               request_id,
               messages: frames
-                .slice(
-                  0,
-                  scenario.includes('two pages') ? boundary - 1 : boundary
-                )
+                .slice(0, has('two pages') ? boundary - 1 : boundary)
                 .map(encodeReplayMessage),
             },
           })
@@ -3151,9 +3396,9 @@ async function exerciseEdit(
             foreign ? typed : savedCode
           )
         }
-        return
       }
-      if (scenario.includes('acknowledged')) {
+
+      async function checkAcknowledgedEdits() {
         const original = migration
           ? {
               type: 'user',
@@ -3170,13 +3415,13 @@ async function exerciseEdit(
         // A later prompt must use the actual file when the previous
         // prompt failed. A retry in the same run may use its prior output.
         const updated = edit(
-          scenario.endsWith('failed write across prompts')
+          has('failed write') && has('across prompts')
             ? initialCode
             : savedCode,
           typed
         )
-        const failed = scenario.includes('failed write')
-        const twoFiles = scenario.endsWith('to two files')
+        const failed = has('failed write')
+        const twoFiles = has('to two files')
         if (twoFiles) {
           const extra = edit(initialCode, savedCode, part.name).tool_output
             .result
@@ -3185,13 +3430,11 @@ async function exerciseEdit(
             ...extra.zookeeper_edit_patch.changed_files
           )
         }
-        const between = scenario.endsWith('across prompts')
-          ? [end, secondRequest]
-          : []
+        const between = has('across prompts') ? [end, secondRequest] : []
         if (between.length)
           updated.tool_output.result.zookeeper_edit_patch.run_id =
             crypto.randomUUID()
-        const active = scenario.endsWith('active turn')
+        const active = has('active turn')
         const frames = [original, old, ...between, updated]
         finishWrites.resolve(undefined)
         if (!originalSocket) {
@@ -3225,8 +3468,8 @@ async function exerciseEdit(
         await vi.waitUntil(() =>
           peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
         )
-        const intentional = scenario.endsWith('intentionally')
-        const afterSetup = scenario.includes('after setup')
+        const intentional = has('intentionally')
+        const afterSetup = has('after setup')
         peer.receive({
           replay_page: {
             conversation_id: conversationId,
@@ -3244,20 +3487,20 @@ async function exerciseEdit(
             () => controller.actor.getSnapshot().context.replayPageRequestId
           )
         }
-        if (!scenario.includes('without echo')) peer.receive(original)
-        const split = scenario.includes('split')
+        if (!has('without echo')) peer.receive(original)
+        const split = has('split')
         if (split) {
           finishSetup()
           await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
         }
-        if (scenario.includes('reversed')) peer.receive(updated)
+        if (has('reversed')) peer.receive(updated)
         peer.receive(old)
-        const freshEdits = scenario.includes('with fresh edits')
+        const freshEdits = has('with fresh edits')
         if (freshEdits) {
           peer.receive(edit(typed, initialCode))
           peer.receive(old)
         }
-        if (failed && !scenario.includes('without echo')) {
+        if (failed && !has('without echo')) {
           for (const frame of between) peer.receive(frame)
           peer.receive(updated)
         }
@@ -3287,9 +3530,9 @@ async function exerciseEdit(
         expect(writes).toBe(
           freshEdits ? 4 : intentional ? 3 : failed && !twoFiles ? 1 : 2
         )
-        return
       }
-      if (scenario.includes('retry overlap')) {
+
+      async function checkRetryOverlap() {
         const change = edit(initialCode, savedCode)
         const original = { ...request, project_id: 'local:' + path }
         peer.receive(original)
@@ -3300,11 +3543,11 @@ async function exerciseEdit(
         await vi.waitUntil(() =>
           peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
         )
-        if (scenario.includes('missing prompt')) {
+        if (has('missing prompt')) {
           const warning = vi.spyOn(toast, 'error').mockReturnValue('notice')
           try {
             const current = { ...original, correlation_id: originalId }
-            const older = scenario.endsWith('after paging')
+            const older = has('after paging')
             peer.receive({
               replay_page: {
                 conversation_id: conversationId,
@@ -3351,7 +3594,7 @@ async function exerciseEdit(
           }
           return
         }
-        const echo = scenario.endsWith('echo')
+        const echo = has('echo')
         peer.receive({
           replay_page: {
             conversation_id: conversationId,
@@ -3369,348 +3612,355 @@ async function exerciseEdit(
         await controller.waitForProjectEdits()
         expect(await readTextFile(operations, mainFile.path)).toBe(savedCode)
         expect(writes).toBe(1)
-        return
       }
-      if (paged) {
-        peer.receive({
-          replay_page: {
-            conversation_id: conversationId,
-            messages: [encodeReplayMessage({ delta: { delta: 'start' } })],
-            next_cursor: 'prompt',
-          },
-        })
-      } else if (scenario !== 'buffered original completion') {
-        if (scenario.includes('replay'))
+
+      async function checkEditsDuringSetup() {
+        if (paged) {
           peer.receive({
             replay_page: {
               conversation_id: conversationId,
-              messages: [encodeReplayMessage(request)],
+              messages: [encodeReplayMessage({ delta: { delta: 'start' } })],
+              next_cursor: 'prompt',
             },
           })
-        else peer.receive(request)
-      }
-      if (scenario.endsWith('after setup')) {
-        finishSetup()
-        await vi.waitUntil(
-          () => controller.actor.getSnapshot().context.replayPageRequestId
-        )
-      }
-      if (scenario.includes('known prompt')) peer.receive(request)
-      receiveEdit(initialCode, savedCode, peer)
-      if (twoPrompts) {
-        peer.receive(end)
-        peer.receive(secondRequest)
-      }
-      receiveEdit(initialCode, typed, peer, repeat ? mainFile.name : part.name)
-      if (repeat && scenario.endsWith('replay'))
-        receiveEdit(initialCode, savedCode, peer)
-      if (three) receiveEdit(initialCode, savedCode, peer, cover.name)
-      const completed =
-        scenario.endsWith('completion') || mismatch || fresh || paged
-      if (completed && !delayed) peer.receive(end)
-      if (scenario.endsWith('dropped setup')) {
-        if (scenario.includes('refreshed'))
-          controller.updateAuthToken('refreshed-test-token')
-        else peer.closeWithCode(1006)
-        peer = await vi.waitUntil(() => ControllableSetupWebSocket.instances[2])
-        peer.open()
-        await vi.waitUntil(() =>
-          peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
-        )
-        peer.receive({
-          replay_page: {
-            conversation_id: conversationId,
-            messages: [
-              edit(initialCode, savedCode),
-              edit(initialCode, typed, part.name),
-              end,
-            ].map(encodeReplayMessage),
-            next_cursor: 'prompt',
-          },
-        })
-      }
-      if (!scenario.endsWith('after setup')) finishSetup()
-      await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
-      if (!completed) peer.receive(end)
-      if (paged) {
-        expect(writes).toBe(0)
-        let request_id = await vi.waitUntil(
-          () => controller.actor.getSnapshot().context.replayPageRequestId
-        )
-        if (scenario.endsWith('cancel')) {
-          expect(controller.isResumingInterruptedTurn.peek()).toBe(true)
-          controller.cancel()
-        }
-        const reconnect = scenario.includes('reconnect')
-        if (
-          scenario.endsWith('timeout') ||
-          scenario.endsWith('load failure') ||
-          reconnect
-        ) {
-          if (scenario.endsWith('repeated cursor')) {
+        } else if (!has('without new prompt')) {
+          if (has('replay'))
             peer.receive({
               replay_page: {
                 conversation_id: conversationId,
-                request_id,
-                messages: [],
-                next_cursor: 'prompt',
+                messages: [encodeReplayMessage(request)],
               },
             })
-            expect(
-              controller.actor.getSnapshot().context.replayPageError
-            ).toContain('reconnect')
-          } else if (scenario.endsWith('load failure')) {
-            peer.receive({
-              replay_page_error: {
-                request_id,
-                code: 'load_failed',
-                detail: 'Try again',
-              },
-            })
-          } else
-            controller.actor.send({
-              type: ZookeeperManagerTransitions.ReplayPageTimeout,
-              requestId: request_id,
-            })
-          if (earlierWrite) {
-            previous.resolve(undefined)
-            await controller.waitForProjectEdits()
-            expect(await readTextFile(operations, cover.path)).toBe(typed)
-          }
-          await Promise.resolve()
-          expect(controller.hasPendingWork.peek()).toBe(true)
+          else peer.receive(request)
+        }
+        if (has('after setup')) {
+          finishSetup()
+          await vi.waitUntil(
+            () => controller.actor.getSnapshot().context.replayPageRequestId
+          )
+        }
+        if (has('known prompt')) peer.receive(request)
+        receiveEdit(initialCode, savedCode, peer)
+        if (twoPrompts) {
+          peer.receive(end)
+          peer.receive(secondRequest)
+        }
+        receiveEdit(
+          initialCode,
+          typed,
+          peer,
+          repeat ? mainFile.name : part.name
+        )
+        if (has('repeated replay')) receiveEdit(initialCode, savedCode, peer)
+        if (three) receiveEdit(initialCode, savedCode, peer, cover.name)
+        const completed = has('completion') || mismatch || fresh || paged
+        if (completed && !delayed) peer.receive(end)
+        if (has('dropped setup')) {
+          if (has('refreshed'))
+            controller.updateAuthToken('refreshed-test-token')
+          else peer.closeWithCode(1006)
+          peer = await vi.waitUntil(
+            () => ControllableSetupWebSocket.instances[2]
+          )
+          peer.open()
+          await vi.waitUntil(() =>
+            peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+          )
+          peer.receive({
+            replay_page: {
+              conversation_id: conversationId,
+              messages: [
+                edit(initialCode, savedCode),
+                edit(initialCode, typed, part.name),
+                end,
+              ].map(encodeReplayMessage),
+              next_cursor: 'prompt',
+            },
+          })
+        }
+        if (!has('after setup')) finishSetup()
+        await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        if (!completed) peer.receive(end)
+        if (paged) {
           expect(writes).toBe(0)
-          const recover = async (attempt: number, redelivery: boolean) => {
-            peer.closeWithCode(1006)
-            expect(controller.hasPendingWork.peek()).toBe(true)
-            if (scenario.endsWith('editor rebind')) {
-              rebound = controller.rebindEditor(kclManager)
-              await Promise.resolve()
-            }
-            controller.reconnect()
-            if (scenario.endsWith('setup failure')) {
-              for (let i = 0; i < NUMBER_OF_ZOOKEEPER_SETUP_ATTEMPTS; i++) {
-                const failed = await vi.waitUntil(
-                  () => ControllableSetupWebSocket.instances[attempt + i]
-                )
-                failed.open()
-                await vi.waitUntil(() =>
-                  failed.sentPayloads.includes(
-                    JSON.stringify({ type: 'list_modes' })
-                  )
-                )
-                failed.closeWithCode(1006)
-              }
-              await vi.waitUntil(
-                () => controller.actor.getSnapshot().context.setupFailed
-              )
-              expect(controller.hasPendingWork.peek()).toBe(true)
-              expect(writes).toBe(0)
-              attempt += NUMBER_OF_ZOOKEEPER_SETUP_ATTEMPTS
-              controller.reconnect()
-            }
-            peer = await vi.waitUntil(
-              () => ControllableSetupWebSocket.instances[attempt]
-            )
-            peer.open()
-            await vi.waitUntil(() =>
-              peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
-            )
-            const records: unknown[] = []
-            if (separateDrops && attempt === 2) {
+          let request_id = await vi.waitUntil(
+            () => controller.actor.getSnapshot().context.replayPageRequestId
+          )
+          if (has('cancel')) {
+            expect(controller.isResumingInterruptedTurn.peek()).toBe(true)
+            controller.cancel()
+          }
+          const reconnect = has('reconnect')
+          if (has('timeout') || has('load failure') || reconnect) {
+            if (has('repeated cursor')) {
               peer.receive({
                 replay_page: {
                   conversation_id: conversationId,
-                  messages: [encodeReplayMessage({ delta: { delta: 'Next' } })],
-                  next_cursor: 'second-prompt',
+                  request_id,
+                  messages: [],
+                  next_cursor: 'prompt',
                 },
               })
-              peer.receive(secondEdit)
-              peer.receive(end)
+              expect(
+                controller.actor.getSnapshot().context.replayPageError
+              ).toContain('reconnect')
+            } else if (has('load failure')) {
+              peer.receive({
+                replay_page_error: {
+                  request_id,
+                  code: 'load_failed',
+                  detail: 'Try again',
+                },
+              })
+            } else
+              controller.actor.send({
+                type: ZookeeperManagerTransitions.ReplayPageTimeout,
+                requestId: request_id,
+              })
+            if (earlierWrite) {
+              previous.resolve(undefined)
+              await controller.waitForProjectEdits()
+              expect(await readTextFile(operations, cover.path)).toBe(typed)
+            }
+            await Promise.resolve()
+            expect(controller.hasPendingWork.peek()).toBe(true)
+            expect(writes).toBe(0)
+            const recover = async (attempt: number, redelivery: boolean) => {
+              peer.closeWithCode(1006)
+              expect(controller.hasPendingWork.peek()).toBe(true)
+              if (has('editor rebind')) {
+                rebound = controller.rebindEditor(kclManager)
+                await Promise.resolve()
+              }
+              controller.reconnect()
+              if (has('setup failure')) {
+                for (let i = 0; i < NUMBER_OF_ZOOKEEPER_SETUP_ATTEMPTS; i++) {
+                  const failed = await vi.waitUntil(
+                    () => ControllableSetupWebSocket.instances[attempt + i]
+                  )
+                  failed.open()
+                  await vi.waitUntil(() =>
+                    failed.sentPayloads.includes(
+                      JSON.stringify({ type: 'list_modes' })
+                    )
+                  )
+                  failed.closeWithCode(1006)
+                }
+                await vi.waitUntil(
+                  () => controller.actor.getSnapshot().context.setupFailed
+                )
+                expect(controller.hasPendingWork.peek()).toBe(true)
+                expect(writes).toBe(0)
+                attempt += NUMBER_OF_ZOOKEEPER_SETUP_ATTEMPTS
+                controller.reconnect()
+              }
+              peer = await vi.waitUntil(
+                () => ControllableSetupWebSocket.instances[attempt]
+              )
+              peer.open()
+              await vi.waitUntil(() =>
+                peer.sentPayloads.includes(
+                  JSON.stringify({ type: 'list_modes' })
+                )
+              )
+              const records: unknown[] = []
+              if (separateDrops && attempt === 2) {
+                peer.receive({
+                  replay_page: {
+                    conversation_id: conversationId,
+                    messages: [
+                      encodeReplayMessage({ delta: { delta: 'Next' } }),
+                    ],
+                    next_cursor: 'second-prompt',
+                  },
+                })
+                peer.receive(secondEdit)
+                peer.receive(end)
+                finishSetup()
+                return
+              }
+              if (!separate)
+                records.push(edit(initialCode, unrelated ? 'other' : savedCode))
+              if (twoPrompts) {
+                if (!separate) records.push(end)
+                records.push(secondRequest)
+              }
+              if (!delayed && (!redelivery || has('overlapping')))
+                records.push(
+                  edit(initialCode, typed, repeat ? mainFile.name : part.name)
+                )
+              if (has('repeated replay'))
+                records.push(edit(initialCode, savedCode))
+              if (three && has('overlapping'))
+                records.push(edit(initialCode, savedCode, cover.name))
+              if (separateDrops) records.push(end, secondRequest, secondEdit)
+              peer.receive({
+                replay_page: {
+                  conversation_id: conversationId,
+                  messages: (redelivery || delayed || has('repeated live')
+                    ? records
+                    : [...records, end]
+                  ).map(encodeReplayMessage),
+                  next_cursor: 'retry-prompt',
+                },
+              })
+              if (has('repeated live')) {
+                receiveEdit(initialCode, savedCode, peer)
+                peer.receive(end)
+              }
+              if (redelivery) {
+                receiveEdit(initialCode, typed, peer, part.name)
+                if (has('progress'))
+                  peer.receive({ delta: { delta: 'And the cover' } })
+                if (three) receiveEdit(initialCode, savedCode, peer, cover.name)
+                peer.receive(end)
+              }
               finishSetup()
-              return
             }
-            if (!separate)
-              records.push(edit(initialCode, unrelated ? 'other' : savedCode))
-            if (twoPrompts) {
-              if (!separate) records.push(end)
-              records.push(secondRequest)
+            if (reconnect) {
+              const twice = has('twice')
+              await recover(2, twice || has('redelivery'))
+              if (twice || separateDrops) {
+                await vi.waitUntil(
+                  () =>
+                    controller.actor.getSnapshot().context.replayPageRequestId
+                )
+                expect(writes).toBe(0)
+                await recover(3, false)
+              }
+            } else {
+              const stale = { ...request, project_id: 'local:other' }
+              peer.receive({
+                replay_page: {
+                  conversation_id: conversationId,
+                  request_id,
+                  messages: [encodeReplayMessage(stale)],
+                },
+              })
+              controller.actor.send({
+                type: ZookeeperManagerTransitions.ReplayPageFetch,
+              })
             }
-            if (!delayed && (!redelivery || scenario.includes('overlapping')))
-              records.push(
-                edit(initialCode, typed, repeat ? mainFile.name : part.name)
-              )
-            if (repeat && scenario.endsWith('replay'))
-              records.push(edit(initialCode, savedCode))
-            if (three && scenario.includes('overlapping'))
-              records.push(edit(initialCode, savedCode, cover.name))
-            if (separateDrops) records.push(end, secondRequest, secondEdit)
-            peer.receive({
-              replay_page: {
-                conversation_id: conversationId,
-                messages: (redelivery ||
-                delayed ||
-                scenario.endsWith('repeated live')
-                  ? records
-                  : [...records, end]
-                ).map(encodeReplayMessage),
-                next_cursor: 'retry-prompt',
-              },
-            })
-            if (scenario.endsWith('repeated live')) {
-              receiveEdit(initialCode, savedCode, peer)
-              peer.receive(end)
-            }
-            if (redelivery) {
-              receiveEdit(initialCode, typed, peer, part.name)
-              if (scenario.includes('progress'))
-                peer.receive({ delta: { delta: 'And the cover' } })
-              if (three) receiveEdit(initialCode, savedCode, peer, cover.name)
-              peer.receive(end)
-            }
-            finishSetup()
-          }
-          if (reconnect) {
-            const twice = scenario.endsWith('twice')
-            await recover(2, twice || scenario.endsWith('redelivery'))
-            if (twice || separateDrops) {
-              await vi.waitUntil(
-                () => controller.actor.getSnapshot().context.replayPageRequestId
-              )
-              expect(writes).toBe(0)
-              await recover(3, false)
-            }
-          } else {
-            const stale = { ...request, project_id: 'local:other' }
-            peer.receive({
-              replay_page: {
-                conversation_id: conversationId,
-                request_id,
-                messages: [encodeReplayMessage(stale)],
-              },
-            })
-            controller.actor.send({
-              type: ZookeeperManagerTransitions.ReplayPageFetch,
-            })
-          }
-          const next = await vi.waitUntil(
-            () => controller.actor.getSnapshot().context.replayPageRequestId
-          )
-          expect(next).not.toBe(request_id)
-          request_id = next
-          expect(writes).toBe(0)
-        }
-        expect(controller.hasPendingWork.peek()).toBe(true)
-        if (newer) {
-          peer.receive(secondRequest)
-          peer.receive(secondEdit)
-          peer.receive(end)
-          expect(writes).toBe(0)
-          if (scenario.endsWith('extra page')) {
-            peer.receive({
-              replay_page: {
-                conversation_id: conversationId,
-                request_id,
-                messages: [encodeReplayMessage({ delta: { delta: 'Older' } })],
-                next_cursor: 'earliest',
-              },
-            })
-            request_id = await vi.waitUntil(
+            const next = await vi.waitUntil(
               () => controller.actor.getSnapshot().context.replayPageRequestId
             )
+            expect(next).not.toBe(request_id)
+            request_id = next
+            expect(writes).toBe(0)
           }
+          expect(controller.hasPendingWork.peek()).toBe(true)
+          if (newer) {
+            peer.receive(secondRequest)
+            peer.receive(secondEdit)
+            peer.receive(end)
+            expect(writes).toBe(0)
+            if (has('extra page')) {
+              peer.receive({
+                replay_page: {
+                  conversation_id: conversationId,
+                  request_id,
+                  messages: [
+                    encodeReplayMessage({ delta: { delta: 'Older' } }),
+                  ],
+                  next_cursor: 'earliest',
+                },
+              })
+              request_id = await vi.waitUntil(
+                () => controller.actor.getSnapshot().context.replayPageRequestId
+              )
+            }
+          }
+          const page = {
+            replay_page: {
+              conversation_id: conversationId,
+              request_id,
+              messages: (separate
+                ? [request, edit(initialCode, savedCode), end]
+                : [request]
+              ).map(encodeReplayMessage),
+            },
+          }
+          peer.receive(page)
+          peer.receive(page)
         }
-        const page = {
-          replay_page: {
-            conversation_id: conversationId,
-            request_id,
-            messages: (separate
-              ? [request, edit(initialCode, savedCode), end]
-              : [request]
-            ).map(encodeReplayMessage),
-          },
-        }
-        peer.receive(page)
-        peer.receive(page)
-      }
-      if (delayed) {
-        await vi.waitUntil(() => writes === 1)
-        await controller.waitForProjectEdits()
-        await vi.waitFor(() =>
-          expect(
-            controller.actor.getSnapshot().context.replayPageRequestId
-          ).toBeUndefined()
-        )
-        expect(
-          controller.actor
-            .getSnapshot()
-            .matches(ZookeeperManagerStates.WaitForContinueCheck)
-        ).toBe(true)
-        expect(controller.hasPendingWork.peek()).toBe(true)
-        if (scenario.includes('superseded')) {
-          peer.receive(secondRequest)
-          peer.receive(secondEdit)
-          peer.receive(end)
-          finishWrites.resolve(undefined)
+        if (delayed) {
+          await vi.waitUntil(() => writes === 1)
           await controller.waitForProjectEdits()
-          expect(writes).toBe(2)
-          expect(await readTextFile(operations, mainFile.path)).toBe(
-            currentVersion ? typed : savedCode
+          await vi.waitFor(() =>
+            expect(
+              controller.actor.getSnapshot().context.replayPageRequestId
+            ).toBeUndefined()
           )
-          expect(await readTextFile(operations, part.path)).toBe(initialCode)
-          expect(controller.hasPendingWork.peek()).toBe(false)
+          expect(
+            controller.actor
+              .getSnapshot()
+              .matches(ZookeeperManagerStates.WaitForContinueCheck)
+          ).toBe(true)
+          expect(controller.hasPendingWork.peek()).toBe(true)
+          if (has('superseded')) {
+            peer.receive(secondRequest)
+            peer.receive(secondEdit)
+            peer.receive(end)
+            finishWrites.resolve(undefined)
+            await controller.waitForProjectEdits()
+            expect(writes).toBe(2)
+            expect(await readTextFile(operations, mainFile.path)).toBe(
+              currentVersion ? typed : savedCode
+            )
+            expect(await readTextFile(operations, part.path)).toBe(initialCode)
+            expect(controller.hasPendingWork.peek()).toBe(false)
+            return
+          }
+          receiveEdit(initialCode, typed, peer, part.name)
+          peer.receive(end)
+        }
+        if (firstForeign || secondForeign) {
+          await vi.waitUntil(() => writes === 1)
+          await controller.waitForProjectEdits()
+          expect(writes).toBe(1)
+          expect(await readTextFile(operations, mainFile.path)).toBe(
+            firstForeign ? initialCode : savedCode
+          )
+          expect(await readTextFile(operations, part.path)).toBe(
+            secondForeign ? initialCode : typed
+          )
           return
         }
-        receiveEdit(initialCode, typed, peer, part.name)
-        peer.receive(end)
-      }
-      if (firstForeign || secondForeign) {
-        await vi.waitUntil(() => writes === 1)
-        await controller.waitForProjectEdits()
-        expect(writes).toBe(1)
-        expect(await readTextFile(operations, mainFile.path)).toBe(
-          firstForeign ? initialCode : savedCode
-        )
-        expect(await readTextFile(operations, part.path)).toBe(
-          secondForeign ? initialCode : typed
-        )
-        return
-      }
-      if (mismatch || unrelated) {
-        await controller.waitForProjectEdits()
-        expect(controller.hasPendingWork.peek()).toBe(false)
-        // An unverified earlier batch must not discard a later verified turn.
-        expect(writes).toBe(newer ? 1 : 0)
-        expect(await readTextFile(operations, mainFile.path)).toBe(
-          newer ? typed : initialCode
-        )
-        expect(await readTextFile(operations, part.path)).toBe(initialCode)
-        return
-      }
-      await vi.waitFor(() => expect(writes).toBe(2))
-      expect(await readTextFile(operations, mainFile.path)).toBe(savedCode)
-      expect(controller.hasPendingWork.peek()).toBe(true)
-      finishWrites.resolve(undefined)
-      await controller.waitForProjectEdits()
-      await rebound
-      await vi.waitUntil(() =>
-        controller.actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
-      )
-      if (repeat)
+        if (mismatch || unrelated) {
+          await controller.waitForProjectEdits()
+          expect(controller.hasPendingWork.peek()).toBe(false)
+          // An unverified earlier batch must not discard a later verified turn.
+          expect(writes).toBe(newer ? 1 : 0)
+          expect(await readTextFile(operations, mainFile.path)).toBe(
+            newer ? typed : initialCode
+          )
+          expect(await readTextFile(operations, part.path)).toBe(initialCode)
+          return
+        }
+        await vi.waitFor(() => expect(writes).toBe(2))
         expect(await readTextFile(operations, mainFile.path)).toBe(savedCode)
-      else expect(await readTextFile(operations, part.path)).toBe(typed)
-      if (three)
-        expect(await readTextFile(operations, cover.path)).toBe(savedCode)
-      if (newer || separateDrops)
-        expect(await readTextFile(operations, mainFile.path)).toBe(
-          newer && !currentVersion ? savedCode : typed
+        expect(controller.hasPendingWork.peek()).toBe(true)
+        finishWrites.resolve(undefined)
+        await controller.waitForProjectEdits()
+        await rebound
+        await vi.waitUntil(() =>
+          controller.actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
         )
-      expect(writes).toBe(three || repeat || newer || separateDrops ? 3 : 2)
-      expect(controller.hasPendingWork.peek()).toBe(false)
-      expect(peer.sentPayloads).not.toContain(
-        JSON.stringify({ type: 'system', command: 'continue' })
-      )
-      return
+        if (repeat)
+          expect(await readTextFile(operations, mainFile.path)).toBe(savedCode)
+        else expect(await readTextFile(operations, part.path)).toBe(typed)
+        if (three)
+          expect(await readTextFile(operations, cover.path)).toBe(savedCode)
+        if (newer || separateDrops)
+          expect(await readTextFile(operations, mainFile.path)).toBe(
+            newer && !currentVersion ? savedCode : typed
+          )
+        expect(writes).toBe(three || repeat || newer || separateDrops ? 3 : 2)
+        expect(controller.hasPendingWork.peek()).toBe(false)
+        expect(peer.sentPayloads).not.toContain(
+          JSON.stringify({ type: 'system', command: 'continue' })
+        )
+      }
     }
     if (cloud) {
       for (const type of ['cloud_project_saved', 'project_write_file']) {
