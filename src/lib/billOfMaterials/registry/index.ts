@@ -12,7 +12,7 @@ import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { contribute, factory } from 'plankton'
 import { createElement, lazy } from 'react'
 
-const title = 'Bill of Materials'
+const title = 'Bill of Materials (BOM)'
 const BillOfMaterialsView = lazy(
   () => import('@src/lib/billOfMaterials/BillOfMaterialsView')
 )
@@ -55,7 +55,7 @@ export default createZdsPlugin({
   id: 'billOfMaterials',
   title,
   description:
-    'Count imported KCL parts and print the assembly’s bill of materials.',
+    'BOM reports list imported KCL parts and their quantities in a printable table.',
   defaultSetting: 'off',
   activationSetting: {
     category: 'plugins',

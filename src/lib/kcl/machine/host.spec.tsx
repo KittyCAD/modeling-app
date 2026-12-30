@@ -144,6 +144,7 @@ it.each(['standalone', 'project'])(
       openingFor: (editor: typeof view.editor) =>
         editor === view.editor ? opening : undefined,
       areaGroups: tabs,
+      currentProjectAreaGroups: tabs,
       areaTarget,
       areaGroupsForProject: () => tabs.value,
       bindArea,
@@ -609,6 +610,85 @@ profile = sketch(on = XY) {
   }
 )
 
+it.each([
+  { presentation: 'local', hover: false },
+  { presentation: 'local', hover: true },
+  { presentation: 'streamed', hover: false },
+  { presentation: 'streamed', hover: true },
+] as const)(
+  'keeps committed spline points on sketch exit in $presentation (preview fourth point: $hover)',
+  async ({ presentation, hover }) => {
+    const view = await openMachineTestView(
+      presentation,
+      '@settings(kclVersion = 3.0, experimentalFeatures = allow)\nanswer = 42'
+    )
+    try {
+      const { owner } = view
+      const { sceneInfra } = owner.scene
+      const { interactions, wasm } = view.view.context
+      const source = () => view.view.editor.contents.peek()
+      owner.actor.send({ type: 'Enter sketch' })
+      const plane = owner.rust.defaultPlanes?.xy
+      assert(plane)
+      owner.actor.send({ type: 'Select sketch solve plane', data: plane })
+      await vi.waitFor(() =>
+        expect(owner.modelingSnapshot.peek().matches('sketchSolveMode')).toBe(
+          true
+        )
+      )
+      owner.actor.send({ type: 'equip tool', data: { tool: 'splineTool' } })
+
+      async function place(x: number, y: number, preview = false) {
+        const intersectionPoint = {
+          twoD: new Vector2(x, y),
+          threeD: new Vector3(x, y, 0),
+        }
+        if (preview) {
+          const move = sceneInfra.onMoveCallback
+          await move({
+            intersectionPoint,
+            mouseEvent: new MouseEvent('mousemove', { shiftKey: true }),
+            intersects: [],
+          })
+          await vi.waitFor(() => expect(source()).toContain(`var ${x}`))
+          return
+        }
+        const click = sceneInfra.onClickCallback
+        const mouseEvent = new MouseEvent('click', {
+          button: 0,
+          detail: 1,
+          shiftKey: true,
+        })
+        Object.defineProperty(mouseEvent, 'which', { value: 1 })
+        await click({
+          intersectionPoint,
+          mouseEvent,
+          intersects: [],
+          wasmInstance: await wasm,
+        })
+        await vi.waitFor(() =>
+          expect(sceneInfra.onClickCallback).not.toBe(click)
+        )
+      }
+
+      await place(10, 10)
+      await place(20, 20)
+      await place(30, 10, true)
+      // Confirm at a different position so the preview cannot pass for the committed edit.
+      await place(31, 10)
+      await vi.waitFor(() => expect(source()).toContain('var 31'))
+      const committed = source()
+      expect(committed).toContain('controlPointSpline(')
+      if (hover) await place(40, 25, true)
+      await interactions.exit()
+      expect(interactions.active.peek()?.id).toBe('kcl.modeling')
+      expect(source()).toBe(committed)
+    } finally {
+      await view.dispose()
+    }
+  }
+)
+
 function circlePlacement(owner: MachineModelingOwner) {
   const attached = vi.spyOn(owner.scene.sceneInfra, 'setCallbacks')
   return async function placeCircle() {
@@ -630,21 +710,41 @@ function circlePlacement(owner: MachineModelingOwner) {
         intersects: [],
       })
       await vi.waitFor(() => {
-        expect(
-          owner.sketchSnapshot.peek()?.context.childTool?.getSnapshot().value
-        ).toBe(x === 10 ? 'Showing radius preview' : 'ready for center click')
+        const draft = owner.sketchSnapshot.peek()?.context.draftEntities
+        if (x === 10) expect(draft?.segmentIds.length).toBeGreaterThan(0)
+        else expect(draft).toBeUndefined()
       })
     }
   }
 }
 
-it.each(['streamed', 'local'] as const)(
-  'uses the legacy Circle child with undoable native edits in %s presentation',
-  async (presentation) => {
+it.each(
+  (['streamed', 'local'] as const).flatMap((presentation) =>
+    (
+      [
+        'circle',
+        'line',
+        'point',
+        'cornerRect',
+        'centerRect',
+        'angledRect',
+        'centerArc',
+        'threePointArc',
+        'spline',
+        'tangentialArc',
+      ] as const
+    ).map((shape) => ({
+      presentation,
+      shape,
+    }))
+  )
+)(
+  'creates an undoable $shape in $presentation presentation',
+  async ({ presentation, shape }) => {
     const unit = presentation === 'local' ? 'in' : 'mm'
     const view = await openMachineTestView(
       presentation,
-      `@settings(kclVersion = 3.0, defaultLengthUnit = ${unit})\nanswer = 42`
+      `@settings(kclVersion = 3.0, defaultLengthUnit = ${unit}${shape === 'spline' ? ', experimentalFeatures = allow' : ''})\nanswer = 42`
     )
     try {
       const { owner } = view
@@ -659,15 +759,124 @@ it.each(['streamed', 'local'] as const)(
           ),
         { timeout: 10000 }
       )
-      const before = view.view.context.executor.editor.contents.peek()
-      const placeCircle = circlePlacement(owner)
-      owner.actor.send({ type: 'equip tool', data: { tool: 'circleTool' } })
-      await placeCircle()
-      await vi.waitFor(() =>
+      const attached = vi.spyOn(owner.scene.sceneInfra, 'setCallbacks')
+      async function pick(x: number, y: number, detail = 1) {
+        const click = attached.mock.lastCall?.[0].onClick
+        expect(click).toBeDefined()
+        const mouseEvent = new MouseEvent('click', {
+          button: 0,
+          detail,
+          shiftKey: true,
+        })
+        Object.defineProperty(mouseEvent, 'which', { value: 1 })
+        await click!({
+          wasmInstance: owner.modelingSnapshot.peek().context.wasmInstance,
+          mouseEvent,
+          intersectionPoint: {
+            twoD: new Vector2(x, y),
+            threeD: new Vector3(x, y, 0),
+          },
+          intersects: [],
+        })
+
+        return click
+      }
+      if (shape === 'tangentialArc') {
+        owner.actor.send({ type: 'equip tool', data: { tool: 'lineTool' } })
+        await pick(10, 10)
+        await vi.waitFor(() =>
+          expect(
+            owner.sketchSnapshot.peek()?.context.draftEntities
+          ).toBeDefined()
+        )
+        await pick(20, 10, 2)
+        await vi.waitFor(() =>
+          expect(
+            owner.sketchSnapshot.peek()?.context.draftEntities
+          ).toBeUndefined()
+        )
         expect(view.view.context.executor.editor.contents.peek()).toContain(
-          'circle('
+          'line('
+        )
+      }
+      const before = view.view.context.executor.editor.contents.peek()
+      owner.actor.send({
+        type: 'equip tool',
+        data: { tool: `${shape}Tool` as const },
+      })
+      await vi.waitFor(() =>
+        expect(owner.sketchSnapshot.peek()?.context.sketchSolveToolName).toBe(
+          `${shape}Tool`
         )
       )
+      const rect = shape.endsWith('Rect')
+      const arc = shape.endsWith('Arc')
+      const geometry =
+        shape === 'spline'
+          ? 'controlPointSpline'
+          : rect
+            ? 'line'
+            : arc
+              ? 'arc'
+              : shape
+      const clicks =
+        shape === 'point'
+          ? [10]
+          : shape === 'tangentialArc'
+            ? [20, 30]
+            : shape === 'spline' || arc || shape === 'angledRect'
+              ? [10, 20, 30]
+              : [10, 20]
+      for (const x of clicks) {
+        const y =
+          (shape === 'spline' && x === 20) ||
+          (rect && x === 20) ||
+          (arc && x === 30)
+            ? 20
+            : 10
+        if (shape === 'spline' && x === 30) {
+          const move = attached.mock.lastCall?.[0].onMove as (
+            arg: unknown
+          ) => void
+          move({
+            intersectionPoint: { twoD: new Vector2(30, 10) },
+            mouseEvent: new MouseEvent('mousemove', { shiftKey: true }),
+          })
+          await vi.waitFor(() =>
+            expect(
+              owner.sketchSnapshot.peek()?.context.draftEntities
+            ).toBeDefined()
+          )
+        }
+        const click = await pick(x, y, shape === 'line' && x === 20 ? 2 : 1)
+        await vi.waitFor(() => {
+          const sketch = owner.sketchSnapshot.peek()?.context
+          if (shape === 'spline') {
+            if (x < 30) expect(sketch?.draftEntities).toBeUndefined()
+            else expect(attached.mock.lastCall?.[0].onClick).not.toBe(click)
+          } else if (shape === 'threePointArc' && x === 20)
+            expect(sketch?.draftEntities?.segmentIds.length).toBe(3)
+          else if (shape === 'centerArc' && x === 10) {
+            expect(attached.mock.lastCall?.[0].onClick).not.toBe(click)
+            expect(sketch?.draftEntities).toBeUndefined()
+          } else if (x !== clicks.at(-1))
+            expect(sketch?.draftEntities?.segmentIds.length).toBeGreaterThan(0)
+          else expect(sketch?.draftEntities).toBeUndefined()
+        })
+      }
+      await vi.waitFor(() =>
+        expect(view.view.context.executor.editor.contents.peek()).toContain(
+          geometry + '('
+        )
+      )
+      if (shape === 'spline') {
+        owner.sketchSnapshot.peek()?.context.activeTool?.escape()
+        await vi.waitFor(() =>
+          expect(
+            owner.sketchSnapshot.peek()?.context.draftEntities
+          ).toBeUndefined()
+        )
+      }
       expect(view.view.editor.contents.peek()).toContain(`var 10${unit}`)
       owner.model.undo()
       await vi.waitFor(() =>
@@ -676,14 +885,14 @@ it.each(['streamed', 'local'] as const)(
       owner.model.redo()
       await vi.waitFor(() =>
         expect(view.view.context.executor.editor.contents.peek()).toContain(
-          'circle('
+          geometry + '('
         )
       )
       await owner.dispose()
       expect(view.view.editor.undo()).toBe(true)
       expect(view.view.editor.contents.peek()).toBe(before)
       expect(view.view.editor.redo()).toBe(true)
-      expect(view.view.editor.contents.peek()).toContain('circle(')
+      expect(view.view.editor.contents.peek()).toContain(geometry + '(')
     } finally {
       await view.dispose()
     }
@@ -2107,9 +2316,8 @@ sketch001 = sketch(on = XY) {
         'circleTool'
       )
       const sketch = owner.sketchSnapshot.peek()?.context
-      expect(sketch?.childTool?.getSnapshot().value).toBe(
-        'ready for center click'
-      )
+      expect(sketch?.activeTool).toBeDefined()
+      expect(sketch?.draftEntities).toBeUndefined()
       const target = [...owner.model.artifactGraph.values()].find(
         (item) => item.type === 'sketchBlock' && item.standardPlane === 'xy'
       )
