@@ -128,11 +128,15 @@ pub(super) struct GlobalState {
     pub segment_ids_edited: AhashIndexSet<ObjectId>,
     /// Segment-body drag anchors that temporarily pull a point on a segment toward the cursor.
     pub drag_anchors: Vec<SegmentDragAnchor>,
+    pub(super) preview_sketch: Option<ObjectId>,
+    pub(super) prepared_sketch_input: Option<super::sketch_solve::SketchSolveInput>,
     /// True if this execution is sketch mode execution, executing a single
     /// sketch block. Unlike [`ModuleState::sketch_mode`], this is constant for
     /// the entire execution, including while executing the body of the sketch
     /// block being edited.
     pub sketch_mode: bool,
+    /// The mock had to guess a geometry query. Do not publish this replay as editor memory.
+    pub estimated_geometry: bool,
     /// True when the engine being used for execution is CPU only with no graphical environment
     pub geometry_only: bool,
     /// Std's exported declarations skipped as not yet added. Set once by
@@ -569,6 +573,7 @@ pub(crate) struct SketchBlockState {
     pub sketch_constraints: Vec<ObjectId>,
     pub solver_constraints: Vec<ezpz::Constraint>,
     pub solver_optional_constraints: Vec<ezpz::Constraint>,
+    pub temporary_drag_variables: Vec<ezpz::Id>,
     pub needed_by_engine: Vec<UnsolvedSegment>,
     pub segment_tags: IndexMap<ObjectId, TagNode>,
     pub pending_legacy_angle_refactor_metadata: Vec<PendingLegacyAngleRefactorMeta>,
@@ -609,6 +614,10 @@ impl ExecState {
                 true,
             ),
         }
+    }
+
+    pub(crate) fn mark_estimated_geometry(&mut self) {
+        self.global.estimated_geometry = true;
     }
 
     pub fn new_mock(exec_context: &super::ExecutorContext, mock_config: &MockConfig) -> Self {
@@ -1821,7 +1830,10 @@ impl GlobalState {
             id_to_source: Default::default(),
             segment_ids_edited,
             drag_anchors: Vec::new(),
+            preview_sketch: None,
+            prepared_sketch_input: None,
             sketch_mode: false,
+            estimated_geometry: false,
             geometry_only: settings.geometry_only,
             std_not_yet_added: Default::default(),
             #[cfg(test)]

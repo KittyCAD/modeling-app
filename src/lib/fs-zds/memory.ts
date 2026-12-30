@@ -180,6 +180,16 @@ export function createMemoryFileSystem(
       for (const [path, entry] of next) entries.set(path, entry)
     },
     readFile,
+    // The path provider may have its own storage. Never delegate reads to it.
+    readFileBounded: async (path, maxBytes) => {
+      if (!Number.isSafeInteger(maxBytes) || maxBytes < 0)
+        return Promise.reject(error('EINVAL', path))
+      const data = get(path).data
+      if (!data) return Promise.reject(error('EISDIR', path))
+      if (data.byteLength > maxBytes)
+        return Promise.reject(error('EFBIG', path))
+      return data.slice()
+    },
     writeFile,
     mkdir,
     rm,
