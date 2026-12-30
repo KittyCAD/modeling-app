@@ -434,6 +434,7 @@ class SessionController implements ZookeeperSessionController {
   private reconnectAfterLookup = false
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
   private autoResumeAttemptsForTurn = 0
+  private readonly resumePageCursors = new Set<string>()
   private resumeInterruptedTurnPending = false
   private requestedResumeId?: string
   private userStoppedTurn = false
@@ -1895,14 +1896,17 @@ class SessionController implements ZookeeperSessionController {
         if (message.quickConversationId) this.removeQueued(message.id)
       }
       this.autoResumeAfterDisconnect.value = undefined
-    } else if (snapshot.context.resumeBlocked) {
+    } else if (
+      snapshot.context.resumeBlocked ||
+      (snapshot.context.abruptlyClosed &&
+        this.autoResumeAttemptsForTurn >= MAX_AUTO_RESUMES_PER_TURN)
+    ) {
       this.autoResumeAfterDisconnect.value = undefined
     } else if (
       snapshot.context.abruptlyClosed &&
       !this.userStoppedTurn &&
       (this.promptRunning.peek() ||
         this.isResumingInterruptedTurnSignal.peek()) &&
-      this.autoResumeAttemptsForTurn < MAX_AUTO_RESUMES_PER_TURN &&
       ((this.promptRunning.peek() && this.autoResumeAttemptsForTurn === 0) ||
         snapshot.context.canRetryResume) &&
       hasBeenInterruptedOnLast(snapshot.context.conversation?.exchanges ?? [])
@@ -2225,6 +2229,10 @@ class SessionController implements ZookeeperSessionController {
       return
     }
     if (!snapshot.matches(ZookeeperManagerStates.WaitForContinueCheck)) {
+      this.resumePageCursors.clear()
+      // A newer live prompt can take over while history is loading.
+      if (snapshot.matches(ZookeeperManagerStates.Ready))
+        this.autoResumeAfterDisconnect.value = undefined
       if (this.continueCheckInFlight) {
         this.continueCheckGeneration += 1
       }
@@ -2236,10 +2244,31 @@ class SessionController implements ZookeeperSessionController {
         this.isResumingInterruptedTurnSignal.value = false
       return
     }
-    const interrupted = hasBeenInterruptedOnLast(
-      snapshot.context.conversation?.exchanges ?? []
-    )
+    const exchanges = snapshot.context.conversation?.exchanges ?? []
+    const interrupted = hasBeenInterruptedOnLast(exchanges)
     const previous = this.autoResumeAfterDisconnect.peek()
+    const { replayNextCursor, replayPageRequestId, replayPageError } =
+      snapshot.context
+    // The latest replay page can start halfway through a long answer.
+    // Keep this turn alive until its prompt is identified. Count the socket
+    // once against the retry limit, regardless of how many pages it needs.
+    if (
+      previous &&
+      previous.conversationId === snapshot.context.conversationId &&
+      (interrupted || !exchanges.length) &&
+      !exchanges.at(-1)?.request &&
+      replayNextCursor &&
+      !replayPageError &&
+      snapshot.context.ws?.readyState === WebSocket.OPEN
+    ) {
+      if (replayPageRequestId) return
+      if (!this.resumePageCursors.has(replayNextCursor)) {
+        if (!this.resumePageCursors.size) this.autoResumeAttemptsForTurn += 1
+        this.resumePageCursors.add(replayNextCursor)
+        this.actor.send({ type: ZookeeperManagerTransitions.ReplayPageFetch })
+        return
+      }
+    }
     if (interrupted && previous && !this.userStoppedTurn) {
       // Another client can advance the same conversation while offline.
       // Only a positively identified replay can reuse the outgoing files.
@@ -2252,7 +2281,7 @@ class SessionController implements ZookeeperSessionController {
         snapshot.context.clientCommands?.endTurn?.()
         return
       }
-      this.autoResumeAttemptsForTurn += 1
+      if (!this.resumePageCursors.size) this.autoResumeAttemptsForTurn += 1
       this.resumeInterruptedTurnPending = true
       this.isResumingInterruptedTurnSignal.value = true
       this.autoResumeAfterDisconnect.value = undefined

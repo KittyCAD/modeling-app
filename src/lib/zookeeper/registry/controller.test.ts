@@ -2559,6 +2559,14 @@ conversation_ids = ["${id}"]
       'too large during collection',
       'different replay',
       'unidentified replay',
+      'paged match',
+      'paged reconnect',
+      'paged different replay',
+      'paged failure',
+      'paged repeated cursor',
+      'paged cancel',
+      'paged completion',
+      'paged new prompt',
       'echo during collection',
       'echo while encoding',
       'finish during collection',
@@ -2743,6 +2751,9 @@ conversation_ids = ["${id}"]
         correlation_id: 'request-id',
       }
       const newPrompt = { ...user, correlation_id: 'another-prompt' }
+      const progress = encodeReplayMessage({
+        reasoning: { type: 'text', content: 'Working' },
+      })
       const connect = async (replay: boolean, replayed = user) => {
         const socket = await vi.waitUntil(() =>
           ControllableSetupWebSocket.instances.shift()
@@ -2751,7 +2762,15 @@ conversation_ids = ["${id}"]
         await vi.waitUntil(() =>
           socket.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
         )
-        if (replay) {
+        if (replay && resume.startsWith('paged ')) {
+          socket.receive({
+            replay_page: {
+              conversation_id: 'bracket',
+              messages: [progress],
+              next_cursor: 'older',
+            },
+          })
+        } else if (replay) {
           const prompt =
             resume === 'different replay'
               ? newPrompt
@@ -2824,6 +2843,74 @@ conversation_ids = ["${id}"]
         expect(dispose).not.toHaveBeenCalled()
         socket = await connect(true)
         expect(capturePromptOrigin).not.toHaveBeenCalled()
+        if (resume.startsWith('paged ')) {
+          const nextRequest = async () => {
+            await vi.waitUntil(
+              () =>
+                actor.getSnapshot().context.replayPageRequestId ||
+                dispose.mock.calls.length
+            )
+            expect(dispose).not.toHaveBeenCalled()
+            expect(controller.isResumingInterruptedTurn.peek()).toBe(true)
+            expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+            const id = actor.getSnapshot().context.replayPageRequestId
+            assert.isDefined(id)
+            return id
+          }
+          const first = await nextRequest()
+          if (resume === 'paged reconnect') {
+            socket.closeWithCode(1006)
+            controller.reconnect()
+            socket = await connect(true)
+          } else {
+            socket.receive({
+              replay_page: {
+                conversation_id: 'bracket',
+                request_id: first,
+                messages: [progress],
+                next_cursor: 'oldest',
+              },
+            })
+          }
+          const request_id = await nextRequest()
+          expect(request_id).not.toBe(first)
+          if (resume === 'paged cancel') controller.cancel()
+          if (resume === 'paged failure') {
+            socket.receive({
+              replay_page_error: {
+                request_id,
+                code: 'load_failed',
+                detail: 'History unavailable',
+              },
+            })
+          } else {
+            if (resume === 'paged new prompt') {
+              socket.receive(newPrompt)
+              expect(controller.isResumingInterruptedTurn.peek()).toBe(false)
+            }
+            if (resume === 'paged completion' || resume === 'paged new prompt')
+              socket.receive({ end_of_stream: { whole_response: 'Finished.' } })
+            socket.receive({
+              replay_page: {
+                conversation_id: 'bracket',
+                request_id,
+                messages: [
+                  resume === 'paged repeated cursor'
+                    ? progress
+                    : encodeReplayMessage(
+                        resume === 'paged different replay' ? newPrompt : user
+                      ),
+                ],
+                next_cursor: 'older',
+              },
+            })
+          }
+          if (resume !== 'paged match' && resume !== 'paged reconnect') {
+            await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce())
+            expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+            return
+          }
+        }
         if (resume.endsWith('replay')) {
           files.resolve([])
           await vi.waitUntil(
