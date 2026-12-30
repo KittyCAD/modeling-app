@@ -306,6 +306,7 @@ export function useRecentChatNavigation() {
         if (!opened) return false
       } else {
         tabs.beginVisit()
+        router.cancelPending()
         sessions.startHomeChat()
       }
       const error = reveal('home.composer')
@@ -405,6 +406,9 @@ export function useRecentChatNavigation() {
     }
     if (!chat && !auth.isLoggedIn.peek()) return
     tabs?.beginVisit()
+    // Starting a draft here doesn't issue a navigation to supersede an
+    // earlier tab selection or a pending Back/Forward traversal.
+    router?.cancelPending()
     if (chat) {
       const project = chat.project.peek()
       if (

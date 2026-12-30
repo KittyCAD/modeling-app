@@ -1081,6 +1081,48 @@ it('keeps an unassigned Home draft selected while a saved chat is loading', asyn
   }
 })
 
+it.each(['tab selection', 'Back'])(
+  'keeps New Chat in the visible project after a slow %s',
+  async (change) => {
+    const { path, queue } = gearChat()
+    queue.value = []
+    store.visitHome('/home', 'home:older')
+    store.visitHome('/project/gear', 'home')
+    const pending = Promise.withResolvers<undefined>()
+    const load = vi.fn(() => pending.promise)
+    const visit = testNavigation([{ path: '/home', loader: load }], {
+      initialEntries: ['/home', '/project/gear'],
+    })
+    const disconnect = router.connect(
+      visit.navigate,
+      visit.navigation.cancelPending
+    )
+    try {
+      const { result } = renderHook(useRecentChatNavigation)
+      const opening =
+        change === 'Back'
+          ? visit.navigate(-1)
+          : actions.selectTab(tabs.peek()[0])
+      await waitFor(() => expect(load).toHaveBeenCalledOnce())
+      act(() => result.current.newChat())
+      expect(sessions.draftRequest.peek()?.projectPath).toBe(path)
+      pending.resolve(undefined)
+      await opening
+      expect(visit.entry.pathname).toBe('/project/gear')
+      if (change === 'Back') {
+        await visit.navigate(-1)
+        expect(visit.entry.pathname).toBe('/home')
+      }
+    } finally {
+      pending.resolve(undefined)
+      disconnect()
+      visit.dispose()
+      router.connect(navigate)
+      store.visitEmpty()
+    }
+  }
+)
+
 it('leaves no conversation request for a later tab visit after reselecting the original tab', async () => {
   const { queue } = gearChat()
   queue.value = []
