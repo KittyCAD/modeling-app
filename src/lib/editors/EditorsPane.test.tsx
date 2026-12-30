@@ -97,7 +97,7 @@ describe('EditorsPane', () => {
     await registry.dispose()
   })
   it('keeps a composed character separate from an earlier dimension edit on Undo', () => {
-    const editor = openView('/project/main.kcl', 'rib = 4mm\n// caf')
+    const editor = openView('/project/main.kcl', 'rib = 4mm\n// touch')
     const view = codeSurface(service, editor)
     view.dispatch({ changes: { from: 6, to: 7, insert: '8' } })
 
@@ -110,9 +110,9 @@ describe('EditorsPane', () => {
     })
 
     editor.undo()
-    expect(editor.contents.peek()).toBe('rib = 8mm\n// caf')
+    expect(editor.contents.peek()).toBe('rib = 8mm\n// touch')
     editor.redo()
-    expect(editor.contents.peek()).toBe('rib = 8mm\n// café')
+    expect(editor.contents.peek()).toBe('rib = 8mm\n// touché')
   })
 
   it('shows CodeMirror tooltips outside the pane only while the Code view is mounted', () => {
