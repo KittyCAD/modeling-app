@@ -1,18 +1,20 @@
+import { startupTestToken } from '@src/lib/navigation/browser'
 import type { UserResponse } from '@kittycad/lib'
-import { oauth2, users } from '@kittycad/lib'
+import { oauth2 } from '@kittycad/lib'
 import env, {
   updateEnvironment,
+  getApiSubdomainOverride,
   updateEnvironmentKittycadWebSocketUrl,
   updateEnvironmentZookeeperWebSocketUrl,
   generateDomainsFromBaseDomain,
 } from '@src/env'
+import { fetchUserProfile } from '@src/lib/auth/userProfile'
 import {
   COOKIE_NAME_PREFIX,
   IS_PLAYWRIGHT_KEY,
   LEGACY_COOKIE_NAME,
   OAUTH2_DEVICE_CLIENT_ID,
   TOKEN_PERSIST_KEY,
-  VERCEL_PLAYWRIGHT_TOKEN_QUERY_PARAM,
   ZOO_DOMAIN_REGULATED,
   ZOO_DOMAIN_PRODUCTION,
 } from '@src/lib/constants'
@@ -22,6 +24,7 @@ import {
   reportClientError,
 } from '@src/lib/clientErrors'
 import {
+  readEnvironmentConfigurationApiSubdomain,
   readEnvironmentConfigurationKittycadWebSocketUrl,
   readEnvironmentConfigurationZookeeperWebSocketUrl,
 } from '@src/lib/desktop'
@@ -89,6 +92,7 @@ export interface UserContext {
 }
 
 export type Events =
+  | { type: 'User updated'; user: UserResponse }
   | {
       type: 'Log out'
     }
@@ -109,7 +113,7 @@ export type Events =
 /**
  * Determine which token do we have persisted to initialize the auth machine
  */
-export const persistedToken = getTokenFromEnvOrCookie()
+export const persistedToken = getTokenFromEnvOrCookie(startupTestToken())
 console.log('Initial persisted token')
 console.table([
   ['cookie', !!getCookie()],
@@ -197,6 +201,10 @@ export const authMachine = setup({
     },
     loggedIn: {
       on: {
+        'User updated': {
+          guard: ({ context, event }) => context.user?.id === event.user.id,
+          actions: assign({ user: ({ event }) => event.user }),
+        },
         'Log out': {
           target: 'loggingOut',
         },
@@ -314,7 +322,11 @@ async function getUser(input: {
     (await readEnvironmentFile(fileOperations)) ||
     env().VITE_ZOO_BASE_DOMAIN ||
     ''
-  updateEnvironment(environment)
+  const apiSubdomain = await readEnvironmentConfigurationApiSubdomain(
+    fileOperations,
+    environment
+  )
+  updateEnvironment(environment, apiSubdomain)
   mark('config/env', {
     name: 'config/env',
     startTime: performance.now(),
@@ -372,7 +384,13 @@ async function getUser(input: {
       },
     })
   }
-  const client = createKCClient(token)
+  const client = createKCClient(
+    token,
+    undefined,
+    getApiSubdomainOverride()
+      ? { signal: AbortSignal.timeout(10_000) }
+      : undefined
+  )
 
   /**
    * We do not want to store a token or a user since the developer is running
@@ -387,7 +405,7 @@ async function getUser(input: {
 
   if (!token) return Promise.reject(new Error(NO_TOKEN_FOUND_MESSAGE))
 
-  const me = await kcCall(() => users.get_user_self({ client }))
+  const me = await kcCall(() => fetchUserProfile(client))
   if (me instanceof Error) return Promise.reject(me)
 
   // Necessary here because we use Kurt's API key in CI
@@ -418,7 +436,7 @@ export function getCookie(): string | null {
   }
 }
 
-function getTokenFromEnvOrCookie(): string {
+function getTokenFromEnvOrCookie(queryToken?: string | null): string {
   if (typeof window === 'undefined') return ''
 
   // Try to retrieve the token from the cookie
@@ -426,8 +444,6 @@ function getTokenFromEnvOrCookie(): string {
   if (cookieToken) return cookieToken
 
   // Store the token passed to the Vercel environment
-  const queryParams = new URLSearchParams(window.location?.search ?? '')
-  const queryToken = queryParams.get(VERCEL_PLAYWRIGHT_TOKEN_QUERY_PARAM)
   if (queryToken && IS_STAGING_OR_DEBUG) {
     window.localStorage?.setItem(TOKEN_PERSIST_KEY, queryToken)
     window.localStorage?.setItem(IS_PLAYWRIGHT_KEY, 'true')

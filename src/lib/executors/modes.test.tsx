@@ -1,17 +1,16 @@
-import '@src/lib/projectSession/next/testFeature'
 import { requireSuccess, presentation } from '@src/lib/editors/testViews'
 import { contribute, Registry, slot } from 'plankton'
 import { useSignals } from '@preact/signals-react/runtime'
-import { EditorView } from '@src/lib/editors/EditorView'
+import { EditorArea } from '@src/lib/editors/EditorArea'
 import type { EditorMatcher } from '@src/lib/editors/matching'
 import editorsExtension from '@src/lib/editors/registry'
 import {
   editorsService,
   editorCapabilityFacet,
-  editorViewsFacet,
-  type EditorViewContribution,
+  workspaceAreasFacet,
+  type EditorAreaContribution,
 } from '@src/lib/editors/registry/contract'
-import { defineEditorView } from '@src/lib/editors/views'
+import { defineEditorArea } from '@src/lib/editors/areas'
 import { executionContext } from '@src/lib/executors/context'
 import executorsExtension from '@src/lib/executors/registry'
 import {
@@ -26,7 +25,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 vi.mock('@src/lib/paths', () => ({ PATHS: { INDEX: '/' } }))
 let registry: Registry
 const modes = slot([])
-const definitions = new Map<string, EditorViewContribution>()
+const definitions = new Map<string, EditorAreaContribution>()
 const execute = vi.fn((contents: string) => ({ text: contents }))
 const capability = defineExecutorCapability({
   id: 'preview',
@@ -55,11 +54,11 @@ async function installModes(
       contribute(executorCapabilityFacet, () => capability),
       ...names.map((name) =>
         contribute(
-          editorViewsFacet,
+          workspaceAreasFacet,
           () =>
             definitions.get(name) ??
             (() => {
-              const definition = defineEditorView(
+              const definition = defineEditorArea(
                 executionContext(
                   capability,
                   () => registry.required(executorsService),
@@ -95,24 +94,26 @@ it('retains its executor across mode switches and presentation remounts', async 
   const editor = requireSuccess(editors.openEditor('/main.kcl', 'original'))
   presentation(editors, editor)
   const first = render(
-    <EditorView instance={presentation(editors, editor)} editors={editors} />
+    <EditorArea instance={presentation(editors, editor)} editors={editors} />
   )
   expect(await screen.findByText('modeling: original')).toBeVisible()
   const executor = executors.executors.value[0]
   await act(() =>
-    editors.setView(presentation(editors, editor).id, 'editors.code')
+    editors.selectArea(presentation(editors, editor).id, 'editors.code')
   )
   expect(screen.getByRole('textbox')).toBeVisible()
   await act(async () =>
     editor.dispatch({ changes: { from: 0, insert: 'edited ' } })
   )
-  await act(() => editors.setView(presentation(editors, editor).id, 'drawings'))
+  await act(() =>
+    editors.selectArea(presentation(editors, editor).id, 'drawings')
+  )
   expect(await screen.findByText('drawings: edited original')).toBeVisible()
   expect(executors.executors.value).toEqual([executor])
   first.unmount()
   expect(executors.executors.value).toEqual([executor])
   render(
-    <EditorView instance={presentation(editors, editor)} editors={editors} />
+    <EditorArea instance={presentation(editors, editor)} editors={editors} />
   )
   expect(screen.getByText('drawings: edited original')).toBeVisible()
   await act(() => editors.closeEditor(editor.id))
@@ -128,18 +129,18 @@ it('keeps separate editor instances independent and releases withdrawn mode cont
   const second = requireSuccess(editors.openEditor('/main.kcl', 'second'))
   presentation(editors, second)
   expect(executors.executors.value).toHaveLength(2)
-  editors.setView(presentation(editors, first).id, 'drawings')
+  editors.selectArea(presentation(editors, first).id, 'drawings')
   const retained = executors.executors.value[0]
   await installModes(['drawings'])
   await Promise.resolve()
   expect(executors.executors.value).toContain(retained)
   expect(
-    editors.viewState(presentation(editors, second)).value.selected?.id
+    editors.areaState(presentation(editors, second)).value.selected?.id
   ).toBe('drawings')
   await installModes([])
   await Promise.resolve()
   expect(
-    editors.viewState(presentation(editors, first)).value.selected?.id
+    editors.areaState(presentation(editors, first)).value.selected?.id
   ).toBe('editors.code')
   expect(executors.executors.value).toEqual([])
 })
@@ -156,7 +157,7 @@ it('binds content-matched contexts after CodeMirror updates and releases them wh
   editor.dispatch({ changes: { from: 0, insert: 'render:' } })
   await Promise.resolve()
   expect(
-    editors.viewState(presentation(editors, editor)).value.selected?.id
+    editors.areaState(presentation(editors, editor)).value.selected?.id
   ).toBe('modeling')
   expect(executors.executors.value).toHaveLength(1)
   editor.dispatch({ changes: { from: 0, to: 7, insert: '' } })
@@ -186,12 +187,12 @@ it('updates a parallel preview while document capabilities remain acquired', asy
   await installModes()
   const editors = registry.required(editorsService)
   const editor = requireSuccess(editors.openEditor('/main.kcl', 'original'))
-  const code = requireSuccess(editors.createView(editor, 'editors.code'))
-  const modeling = requireSuccess(editors.createView(editor, 'modeling'))
+  const code = requireSuccess(editors.createAreaGroup(editor, 'editors.code'))
+  const modeling = requireSuccess(editors.createAreaGroup(editor, 'modeling'))
   render(
     <>
-      <EditorView instance={code} editors={editors} />
-      <EditorView instance={modeling} editors={editors} />
+      <EditorArea instance={code} editors={editors} />
+      <EditorArea instance={modeling} editors={editors} />
     </>
   )
   expect(await screen.findByText('modeling: original')).toBeVisible()
@@ -201,9 +202,9 @@ it('updates a parallel preview while document capabilities remain acquired', asy
   expect(await screen.findByText('modeling: edited original')).toBeVisible()
   expect(acquire).toHaveBeenCalledOnce()
   expect(release).not.toHaveBeenCalled()
-  await act(() => editors.closeView(code.id))
+  await act(() => editors.closeAreaGroup(code.id))
   expect(registry.required(executorsService).executors.peek()).toHaveLength(1)
-  await act(() => editors.closeView(modeling.id))
+  await act(() => editors.closeAreaGroup(modeling.id))
   expect(registry.required(executorsService).executors.peek()).toEqual([])
   expect(release).toHaveBeenCalledOnce()
 })

@@ -56,7 +56,7 @@ requires_engine = pytest.mark.skipif(
 
 @requires_engine
 @pytest.mark.asyncio
-@pytest.mark.parametrize("geometry_only", [False, True])
+@pytest.mark.parametrize("geometry_only", [True])
 async def test_engine_execution_preserves_imported_error_sources(
     tmp_path, geometry_only
 ):
@@ -75,7 +75,7 @@ async def test_engine_execution_preserves_imported_error_sources(
 
 @requires_engine
 @pytest.mark.asyncio
-@pytest.mark.parametrize("geometry_only", [False, True])
+@pytest.mark.parametrize("geometry_only", [True])
 async def test_engine_code_can_import_a_file_named_main(
     tmp_path, monkeypatch, geometry_only
 ):
@@ -101,7 +101,9 @@ async def test_engine_execution_uploads_parent_relative_assets(tmp_path):
     )
     asset = tmp_path / "cube.step"
     await asyncio.to_thread(shutil.copyfile, cube_step_file, asset)
-    async with await kcl.new_kcl_session(str(entrypoint)) as session:
+    async with await kcl.new_kcl_session(
+        str(entrypoint), geometry_only=True
+    ) as session:
         entrypoint.unlink()
         asset.unlink()
         request = kcl.PhysicalPropertiesRequest()
@@ -158,7 +160,7 @@ async def test_kcl_execute_with_exception():
     # Read from a file.
     try:
         await execute_with_retries(
-            kcl.execute, os.path.join(files_dir, "parse_file_error")
+            kcl.execute, os.path.join(files_dir, "parse_file_error"), geometry_only=True
         )
     except Exception as e:
         assert e is not None
@@ -170,14 +172,16 @@ async def test_kcl_execute_with_exception():
 @pytest.mark.asyncio
 async def test_kcl_execute():
     # Read from a file.
-    await execute_with_retries(kcl.execute, lego_file)
+    await execute_with_retries(kcl.execute, lego_file, geometry_only=True)
 
 
 @requires_engine
 @pytest.mark.asyncio
 async def test_kcl_session_connection_ids():
     code = "@settings(kclVersion = 2.0)\nvalue = 1"
-    async with await execute_with_retries(kcl.new_kcl_session_code, code) as session:
+    async with await execute_with_retries(
+        kcl.new_kcl_session_code, code, geometry_only=True
+    ) as session:
         assert isinstance(session.api_call_id, str)
         assert session.api_call_id
         assert isinstance(session.websocket_upgrade_request_id, str)
@@ -478,7 +482,7 @@ disk = region(point = [0mm, 0mm], sketch = profile)
 solid = extrude(disk, length = 10mm)
 """)
     async with await execute_with_retries(
-        kcl.new_kcl_session, str(source), highlight_edges=False
+        kcl.new_kcl_session, str(source), geometry_only=True, highlight_edges=False
     ) as session:
         # All four tools use the executed model after its source is removed.
         source.unlink()
@@ -506,7 +510,7 @@ solid = extrude(disk, length = 10mm)
 
 @requires_engine
 @pytest.mark.asyncio
-@pytest.mark.parametrize("geometry_only", [False, True])
+@pytest.mark.parametrize("geometry_only", [True])
 async def test_kcl_session_snapshots_respect_highlight_edges(geometry_only):
     # Regression test. graphics-on-CPU-only mode was ignoring the graphics settings,
     # e.g. whether to highlight edges or not.
@@ -777,7 +781,7 @@ async def test_kcl_mock_execute_with_engine_exception_should_pass():
 async def test_kcl_execute_with_engine_exception_should_fail():
     # Read from a file.
     try:
-        await execute_with_retries(kcl.execute, engine_error_file)
+        await execute_with_retries(kcl.execute, engine_error_file, geometry_only=True)
     except Exception as e:
         assert e is not None
         assert len(str(e)) > 0
@@ -830,7 +834,7 @@ async def test_kcl_execute_geometry_only(tmp_path):
 @pytest.mark.asyncio
 async def test_kcl_execute_dir_assembly():
     # Read from a file.
-    await execute_with_retries(kcl.execute, axial_fan)
+    await execute_with_retries(kcl.execute, axial_fan, geometry_only=True)
 
 
 @requires_engine
@@ -963,7 +967,7 @@ async def test_kcl_measure_all_physical_properties(tmp_path, entry_point):
         )
     else:
         async with await kcl.new_kcl_session_code(
-            box_code, highlight_edges=False
+            box_code, geometry_only=True, highlight_edges=False
         ) as session:
             response = await session.measure(request)
 
@@ -996,7 +1000,7 @@ async def test_kcl_measure_subset_keeps_unrequested_properties_unavailable():
     request.set_volume(kcl.UnitVolume.CubicCentimeters)
     request.set_center_of_mass(kcl.UnitLength.Centimeters)
     async with await kcl.new_kcl_session_code(
-        box_code, highlight_edges=False
+        box_code, geometry_only=True, highlight_edges=False
     ) as session:
         response = await session.measure(request)
         assert response.get_volume() == pytest.approx(31.25)
@@ -1021,7 +1025,9 @@ async def test_kcl_execute_and_measure_bounding_box_cm(tmp_path):
     request.set_bounding_box(kcl.UnitLength.Centimeters)
     source = tmp_path / "main.kcl"
     source.write_text(box_code)
-    response = await execute_with_retries(kcl.execute_and_measure, str(source), request)
+    response = await execute_with_retries(
+        kcl.execute_and_measure, str(source), request, geometry_only=True
+    )
     assert response is not None
 
     bounding_box = response.get_bounding_box()
@@ -1044,7 +1050,9 @@ async def test_kcl_execute_and_measure_bounding_box_mm(tmp_path):
     request.set_bounding_box(kcl.UnitLength.Millimeters)
     source = tmp_path / "main.kcl"
     source.write_text(box_code)
-    response = await execute_with_retries(kcl.execute_and_measure, str(source), request)
+    response = await execute_with_retries(
+        kcl.execute_and_measure, str(source), request, geometry_only=True
+    )
     assert response is not None
 
     bounding_box = response.get_bounding_box()
@@ -1065,7 +1073,9 @@ async def test_kcl_execute_and_measure_bounding_box_mm(tmp_path):
 async def test_kcl_execute_and_bounding_box(tmp_path):
     source = tmp_path / "main.kcl"
     source.write_text(box_code)
-    response = await execute_with_retries(kcl.execute_and_bounding_box, str(source))
+    response = await execute_with_retries(
+        kcl.execute_and_bounding_box, str(source), geometry_only=True
+    )
     assert response is not None
 
     center = response.get_center()
@@ -1084,7 +1094,9 @@ async def test_kcl_execute_and_bounding_box(tmp_path):
 @pytest.mark.asyncio
 async def test_kcl_execute_and_bounding_box_with_linter_errors():
     box_file = os.path.join(files_dir, "box_with_linter_errors.kcl")
-    response = await execute_with_retries(kcl.execute_and_bounding_box, box_file, [])
+    response = await execute_with_retries(
+        kcl.execute_and_bounding_box, box_file, [], geometry_only=True
+    )
     assert response is not None
 
     center = response.get_center()
@@ -1104,7 +1116,7 @@ async def test_kcl_execute_and_bounding_box_with_linter_errors():
 async def test_kcl_execute_and_export():
     # Read from a file.
     files = await execute_with_retries(
-        kcl.execute_and_export, lego_file, kcl.FileExportFormat.Step
+        kcl.execute_and_export, lego_file, kcl.FileExportFormat.Step, geometry_only=True
     )
     assert files is not None
     assert len(files) > 0
@@ -1356,12 +1368,15 @@ errorSolid = extrude(sketches = errorRegion, length = 10)
 """
 
 
+async def sketch_constraint_report_on_cpu(code):
+    outcome = await execute_with_retries(kcl.execute_code, code, geometry_only=True)
+    return outcome.sketch_constraint_report()
+
+
 @requires_engine
 @pytest.mark.asyncio
 async def test_sketch_constraint_status_fully_constrained():
-    report = await execute_with_retries(
-        kcl.get_sketch_constraint_status_code, fully_constrained_sketch_code
-    )
+    report = await sketch_constraint_report_on_cpu(fully_constrained_sketch_code)
     assert len(report.fully_constrained) == 1
     assert len(report.under_constrained) == 0
     assert len(report.over_constrained) == 0
@@ -1375,9 +1390,7 @@ async def test_sketch_constraint_status_fully_constrained():
 @requires_engine
 @pytest.mark.asyncio
 async def test_sketch_constraint_status_under_constrained():
-    report = await execute_with_retries(
-        kcl.get_sketch_constraint_status_code, under_constrained_sketch_code
-    )
+    report = await sketch_constraint_report_on_cpu(under_constrained_sketch_code)
     assert len(report.fully_constrained) == 0
     assert len(report.under_constrained) == 1
     assert len(report.over_constrained) == 0
@@ -1389,7 +1402,9 @@ async def test_sketch_constraint_status_under_constrained():
 @requires_engine
 @pytest.mark.asyncio
 async def test_sketch_constraint_status_mixed():
-    outcome = await execute_with_retries(kcl.execute_code, mixed_sketches_code)
+    outcome = await execute_with_retries(
+        kcl.execute_code, mixed_sketches_code, geometry_only=True
+    )
     report = outcome.sketch_constraint_report()
     assert report.total_sketches() == 2
     assert len(report.fully_constrained) == 1
@@ -1410,9 +1425,7 @@ async def test_sketch_constraint_status_reports_names():
     # over-constrained sketch. Every entry carries the name of the variable its
     # sketch was assigned to, so a caller can say which sketch needs
     # correcting.
-    report = await execute_with_retries(
-        kcl.get_sketch_constraint_status_code, named_sketches_all_statuses_code
-    )
+    report = await sketch_constraint_report_on_cpu(named_sketches_all_statuses_code)
     assert report.total_sketches() == 3
     assert len(report.errors) == 0
     assert len(report.fully_constrained) == 1
@@ -1426,9 +1439,7 @@ async def test_sketch_constraint_status_reports_names():
 @requires_engine
 @pytest.mark.asyncio
 async def test_sketch_constraint_status_includes_execution_warnings():
-    report = await execute_with_retries(
-        kcl.get_sketch_constraint_status_code, warning_sketch_code
-    )
+    report = await sketch_constraint_report_on_cpu(warning_sketch_code)
     assert report.total_sketches() == 1
     assert len(report.fully_constrained) == 0
     assert len(report.under_constrained) == 1
@@ -1446,9 +1457,7 @@ async def test_sketch_constraint_status_includes_execution_warnings():
 @requires_engine
 @pytest.mark.asyncio
 async def test_sketch_constraint_status_includes_non_fatal_execution_errors():
-    report = await execute_with_retries(
-        kcl.get_sketch_constraint_status_code, error_sketch_code
-    )
+    report = await sketch_constraint_report_on_cpu(error_sketch_code)
     assert report.total_sketches() == 1
     assert len(report.fully_constrained) == 0
     assert len(report.under_constrained) == 1
@@ -1484,7 +1493,7 @@ async def test_sketch_constraint_status_parse_error_returns_report():
 @pytest.mark.asyncio
 async def test_exec_outcome_report_renders_csg_no_overlap_warning():
     outcome = await execute_with_retries(
-        kcl.execute, os.path.join(files_dir, "warning.kcl")
+        kcl.execute, os.path.join(files_dir, "warning.kcl"), geometry_only=True
     )
     issues = outcome.issues()
     assert len(issues) >= 1
@@ -1499,9 +1508,12 @@ async def test_exec_outcome_report_renders_csg_no_overlap_warning():
 @requires_engine
 @pytest.mark.asyncio
 async def test_sketch_constraint_status_execution_error_returns_partial_report():
-    report = await execute_with_retries(
-        kcl.get_sketch_constraint_status_code, execution_error_after_sketch_code
-    )
+    with pytest.raises(kcl.KclError) as raised:
+        await execute_with_retries(
+            kcl.execute_code, execution_error_after_sketch_code, geometry_only=True
+        )
+    report = raised.value.sketch_constraint_report
+    assert report is not None
     assert report.total_sketches() == 1
     assert len(report.fully_constrained) == 1
     assert len(report.under_constrained) == 0

@@ -3,11 +3,9 @@ import { observations as projectSessionObservations } from '@src/registry/contra
 import {
   nullableStatusBarItem,
   statusBarLocalItemsFacet,
-} from '@src/registry/contracts/statusBar'
+} from '@src/lib/statusBar/registry/contract'
 import { factory as defineFactory, contribute, type Factory } from 'plankton'
-import { createElement } from 'react'
-import { EXECUTION_INDICATOR_STATUS_BAR_ITEM_ID } from './constants'
-import { EngineExecutionStatusTooltip } from './EngineExecutionStatusTooltip'
+import { engineExecutionStatusItem } from '@src/lib/engineConnection/executionIndicator/statusItem'
 
 const executionIndicator = defineFactory({
   dependencies: { projectSession: projectSessionObservations },
@@ -19,40 +17,10 @@ const executionIndicator = defineFactory({
     const executionService = computed(
       () => session.value?.executingEditor.value
     )
-    const statusBarItem = computed(() =>
-      nullableStatusBarItem(
-        (() => {
-          const service = executionService.value
-          if (!service) return null
-
-          const isExecuting = service.isExecuting.value
-          return isExecuting || service.executionElapsedMs.value !== null
-            ? {
-                id: EXECUTION_INDICATOR_STATUS_BAR_ITEM_ID,
-                'data-testid': 'engine-executing-status',
-                element: 'text' as const,
-                icon: isExecuting
-                  ? ('loading' as const)
-                  : ('checkmark' as const),
-                label: isExecuting
-                  ? 'Engine executing'
-                  : 'Engine execution finished',
-                hideLabel: true,
-                order: 0,
-                scopes: ['file'],
-                toolTip: {
-                  children: createElement(EngineExecutionStatusTooltip, {
-                    isExecuting,
-                    executionElapsedMs: service.executionElapsedMs,
-                    getPendingCommandCount: () =>
-                      executionService.value?.getPendingCommandCount() ?? 0,
-                  }),
-                },
-              }
-            : null
-        })()
-      )
-    )
+    const statusBarItem = computed(() => {
+      const item = engineExecutionStatusItem(executionService.value)
+      return nullableStatusBarItem(item && { ...item, scopes: ['file'] })
+    })
 
     return {
       items: [contribute(statusBarLocalItemsFacet, () => statusBarItem.value)],

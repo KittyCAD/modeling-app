@@ -1,4 +1,8 @@
-import { FILE_EXT, PROJECT_IMAGE_NAME } from '@src/lib/constants'
+import {
+  FILE_EXT,
+  PROJECT_ARTIFACTS_DIRECTORY,
+  PROJECT_IMAGE_NAME,
+} from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
 import type { FileEntry, Project } from '@src/lib/project'
 import { getProjectDisplayName } from '@src/lib/projectDisplayName'
@@ -129,7 +133,11 @@ export function homeProjectEntryFromProject(
     readWriteAccess: project.readWriteAccess,
     thumbnail: {
       type: 'local',
-      path: fsZds.join(project.path, PROJECT_IMAGE_NAME),
+      path: fsZds.join(
+        project.path,
+        PROJECT_ARTIFACTS_DIRECTORY,
+        PROJECT_IMAGE_NAME
+      ),
     },
     conflict: project.cloudConflict,
   }

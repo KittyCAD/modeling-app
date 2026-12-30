@@ -1,0 +1,10 @@
+.activityRow {
+  container-type: inline-size;
+  @apply flex flex-wrap items-center gap-x-2 gap-y-1;
+}
+
+@container (width < 14rem) {
+  .durationDetail {
+    @apply sr-only;
+  }
+}

@@ -1,3 +1,4 @@
+import { LegacyToastCapture } from '@src/lib/notifications/LegacyToastCapture'
 import { AppStreamProvider } from '@src/AppState'
 import { AppToaster } from '@src/components/AppToaster'
 import type { App } from '@src/lib/app'
@@ -21,7 +22,6 @@ import toast from 'react-hot-toast'
 import { HotkeysProvider } from 'react-hotkeys-hook'
 import ModalContainer from 'react-modal-promise'
 
-/** Start the full application only after the browser handoff is resolved. */
 export function launchApp(root: Root) {
   initSingletonBehavior(app)
   if (window.electron) {
@@ -109,6 +109,7 @@ function mountAppToReact(app: App, root: Root) {
       <HotkeysProvider>
         <AppStreamProvider>
           <Router />
+          <LegacyToastCapture registry={app.registry} />
           <AppToaster />
           <ModalContainer enterTimeout={0} exitTimeout={0} />
         </AppStreamProvider>

@@ -14,7 +14,7 @@ export const VisibilityToggle = (props: VisibilityToggleProps) => {
   return (
     <button
       onClick={props.onVisibilityChange}
-      className={`p-0 m-0 border-transparent ${props.visible ? 'invisible hover:visible group-hover/visibilityToggle:visible focus-visible:visible group-focus-visible/visibilityToggle:visible' : ''}`}
+      className={`p-0 m-0 !border-transparent hover:bg-3 focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-primary ${props.visible ? 'invisible hover:visible group-hover/visibilityToggle:visible focus-visible:visible group-focus-visible/visibilityToggle:visible' : ''}`}
       data-testid="feature-tree-visibility-toggle"
     >
       <CustomIcon

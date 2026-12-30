@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { describe, expect, test, vi } from 'vitest'
 import type { StateFrom } from 'xstate'
 
@@ -107,7 +108,7 @@ describe('toolbar state helpers', () => {
       name: 'Available',
       description: 'Command description',
       needsReview: false,
-      onSubmit: vi.fn(),
+      operation: deferOperation(vi.fn()),
       scopes: ['base'],
     }
 
@@ -143,20 +144,12 @@ describe('toolbar state helpers', () => {
     ).toBe(true)
     expect(
       isSketchToolbarTransitioning(
-        stubModelingState(['animating to existing sketch'])
-      )
-    ).toBe(true)
-    expect(
-      isSketchToolbarTransitioning(
         stubModelingState(['animating to existing sketch solve'])
       )
     ).toBe(true)
   })
 
   test('does not mark active sketch modes as transitioning once animation is done', () => {
-    expect(isSketchToolbarTransitioning(stubModelingState(['Sketch']))).toBe(
-      false
-    )
     expect(
       isSketchToolbarTransitioning(stubModelingState(['sketchSolveMode']))
     ).toBe(false)
@@ -318,11 +311,27 @@ describe('toolbar state helpers', () => {
   })
 
   test('disables legacy sketch editing and ignores its toolbar action', () => {
+    // A KCL 1.0 sketch path: no sketchBlockId, and the cursor inside its code.
+    const legacyPath = {
+      id: 'legacy-sketch',
+      type: 'path',
+      subType: 'sketch',
+      codeRef: { range: [0, 20, 0], pathToNode: [] },
+    }
     const props: ToolbarItemCallbackProps = {
       modelingState: {
         context: {
-          selectionRanges: { graphSelections: [], otherSelections: [] },
-          kclManager: { artifactGraph: new Map() },
+          selectionRanges: {
+            graphSelections: [
+              { codeRef: { range: [5, 5, 0], pathToNode: [] } },
+            ],
+            otherSelections: [],
+          },
+          kclManager: {
+            artifactGraph: new Map([[legacyPath.id, legacyPath]]),
+            ast: { body: [] },
+          },
+          wasmInstance: {},
         },
       } as unknown as StateFrom<typeof modelingMachine>,
       modelingSend: vi.fn(),

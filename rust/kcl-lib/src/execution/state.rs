@@ -45,6 +45,7 @@ use crate::execution::ProgramLookup;
 use crate::execution::SketchVarId;
 use crate::execution::UnsolvedSegment;
 use crate::execution::annotations;
+use crate::execution::block::BlockLanguage;
 use crate::execution::cad_op::Operation;
 use crate::execution::gdt_transforms::GdtEdgeOwners;
 use crate::execution::gdt_transforms::GdtTransforms;
@@ -127,11 +128,15 @@ pub(super) struct GlobalState {
     pub segment_ids_edited: AhashIndexSet<ObjectId>,
     /// Segment-body drag anchors that temporarily pull a point on a segment toward the cursor.
     pub drag_anchors: Vec<SegmentDragAnchor>,
+    pub(super) preview_sketch: Option<ObjectId>,
+    pub(super) prepared_sketch_input: Option<super::sketch_solve::SketchSolveInput>,
     /// True if this execution is sketch mode execution, executing a single
     /// sketch block. Unlike [`ModuleState::sketch_mode`], this is constant for
     /// the entire execution, including while executing the body of the sketch
     /// block being edited.
     pub sketch_mode: bool,
+    /// The mock had to guess a geometry query. Do not publish this replay as editor memory.
+    pub estimated_geometry: bool,
     /// True when the engine being used for execution is CPU only with no graphical environment
     pub geometry_only: bool,
     /// Std's exported declarations skipped as not yet added. Set once by
@@ -348,6 +353,14 @@ pub struct ModuleArtifactState {
     pub(crate) gdt_edge_owners: GdtEdgeOwners,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum EngineRestriction {
+    #[default]
+    None,
+    Stdlib,
+    Block(BlockLanguage),
+}
+
 #[derive(Debug, Clone)]
 pub(super) struct ModuleState {
     /// The id of this module.
@@ -362,6 +375,9 @@ pub(super) struct ModuleState {
     /// Live call depth of the machine executor within this module, for its
     /// runaway-recursion guard. The machine's analog of `call_stack_size`.
     pub(crate) machine_call_depth: usize,
+    /// Count machine roots separately for each module, including lazy imports.
+    #[cfg(test)]
+    pub(super) machine_roots_started: usize,
     /// The current value of the pipe operator returned from the previous
     /// expression.  If we're not currently in a pipeline, this will be None.
     pub pipe_value: Option<KclValue>,
@@ -371,6 +387,8 @@ pub(super) struct ModuleState {
     pub being_declared: Option<String>,
     /// Present if we're currently executing inside a sketch block.
     pub sketch_block: Option<SketchBlockState>,
+    /// Keep outer restrictions active when different block languages nest.
+    pub active_blocks: Vec<BlockLanguage>,
     /// Tracks if KCL being executed is currently inside a stdlib function or not.
     /// This matters because e.g. we shouldn't emit artifacts from declarations declared inside a stdlib function.
     pub inside_stdlib: bool,
@@ -518,6 +536,7 @@ impl ConsumedSolidInfo {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ConsumedSolidOperation {
+    Part,
     Union,
     Intersect,
     Subtract,
@@ -529,7 +548,7 @@ impl ConsumedSolidOperation {
     pub(crate) fn indefinite_article(self) -> &'static str {
         match self {
             Self::Intersect => "an",
-            Self::Union | Self::Subtract | Self::Split | Self::JoinSurfaces => "a",
+            Self::Part | Self::Union | Self::Subtract | Self::Split | Self::JoinSurfaces => "a",
         }
     }
 }
@@ -537,6 +556,7 @@ impl ConsumedSolidOperation {
 impl std::fmt::Display for ConsumedSolidOperation {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::Part => f.write_str("part"),
             Self::Union => f.write_str("union"),
             Self::Intersect => f.write_str("intersect"),
             Self::Subtract => f.write_str("subtract"),
@@ -553,6 +573,7 @@ pub(crate) struct SketchBlockState {
     pub sketch_constraints: Vec<ObjectId>,
     pub solver_constraints: Vec<ezpz::Constraint>,
     pub solver_optional_constraints: Vec<ezpz::Constraint>,
+    pub temporary_drag_variables: Vec<ezpz::Id>,
     pub needed_by_engine: Vec<UnsolvedSegment>,
     pub segment_tags: IndexMap<ObjectId, TagNode>,
     pub pending_legacy_angle_refactor_metadata: Vec<PendingLegacyAngleRefactorMeta>,
@@ -593,6 +614,10 @@ impl ExecState {
                 true,
             ),
         }
+    }
+
+    pub(crate) fn mark_estimated_geometry(&mut self) {
+        self.global.estimated_geometry = true;
     }
 
     pub fn new_mock(exec_context: &super::ExecutorContext, mock_config: &MockConfig) -> Self {
@@ -1054,8 +1079,20 @@ impl ExecState {
             .map(|anchor| &anchor.target)
     }
 
-    pub(super) fn is_in_sketch_block(&self) -> bool {
-        self.mod_local.sketch_block.is_some()
+    pub(super) fn in_assembly(&self) -> bool {
+        self.mod_local.active_blocks.contains(&BlockLanguage::Assembly)
+    }
+
+    pub(super) fn engine_restriction(&self) -> EngineRestriction {
+        // The module path changes for initialization and stays with the caller
+        // when it invokes a standard library function.
+        if matches!(self.mod_local.path, ModulePath::Std { .. }) {
+            EngineRestriction::Stdlib
+        } else if let Some(&language) = self.mod_local.active_blocks.last() {
+            EngineRestriction::Block(language)
+        } else {
+            EngineRestriction::None
+        }
     }
 
     pub(crate) fn sketch_block_mut(&mut self) -> Option<&mut SketchBlockState> {
@@ -1793,7 +1830,10 @@ impl GlobalState {
             id_to_source: Default::default(),
             segment_ids_edited,
             drag_anchors: Vec::new(),
+            preview_sketch: None,
+            prepared_sketch_input: None,
             sketch_mode: false,
+            estimated_geometry: false,
             geometry_only: settings.geometry_only,
             std_not_yet_added: Default::default(),
             #[cfg(test)]
@@ -1967,9 +2007,12 @@ impl ModuleState {
             stack: memory.new_stack(),
             call_stack_size: 0,
             machine_call_depth: 0,
+            #[cfg(test)]
+            machine_roots_started: 0,
             pipe_value: Default::default(),
             being_declared: Default::default(),
             sketch_block: Default::default(),
+            active_blocks: Vec::new(),
             stdlib_entry_source_range: Default::default(),
             module_exports: Default::default(),
             not_yet_added: Default::default(),

@@ -1,7 +1,6 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import Loading from '@src/components/Loading'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
-import { useModelingContext } from '@src/hooks/useModelingContext'
 import { useResolvedTheme } from '@src/hooks/useResolvedTheme'
 import { useSingletons } from '@src/lib/boot'
 import {
@@ -19,7 +18,6 @@ export function MemoryPane(props: AreaTypeComponentProps) {
   const { kclManager } = useSingletons()
   const variables = kclManager.variablesSignal.value
   const theme = useResolvedTheme()
-  const { state } = useModelingContext()
   return (
     <LayoutPanel
       title={props.layout.label}
@@ -38,7 +36,6 @@ export function MemoryPane(props: AreaTypeComponentProps) {
           variables={variables}
           wasm={kclManager.wasmInstancePromise}
           theme={theme}
-          inSketch={state.matches('Sketch')}
         />
       </Suspense>
     </LayoutPanel>
@@ -52,7 +49,6 @@ function LegacyVariablesTree({
   variables: VariableMap
   wasm: Promise<ModuleType>
   theme: ResolvedTheme
-  inSketch: boolean
 }) {
   return <VariablesTree {...props} wasm={use(wasm)} />
 }

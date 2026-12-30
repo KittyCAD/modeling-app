@@ -1,4 +1,3 @@
-import { effect } from '@preact/signals-core'
 import { createConversationCatalog } from '@src/lib/zookeeper/conversationCatalog'
 import { addConversationReplayCandidates } from '@src/lib/zookeeper/registry/projectConversations'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -89,43 +88,97 @@ it('does not add a page from a previous account after switching accounts', async
   expect(catalog.hasMore.value).toBe(false)
 })
 
-it('finds the Home replay candidate when an older thread was updated more recently', async () => {
+it('prioritizes an older chat with a newer update once its page is loaded', async () => {
   const fetch = vi
     .fn<typeof globalThis.fetch>()
     .mockResolvedValueOnce(page('newer chat', 'page-2'))
-    .mockResolvedValueOnce(page('another project', 'page-3'))
     .mockResolvedValueOnce(
-      page('reopened chat', 'page-4', '2026-12-02T00:00:00Z')
+      page('reopened chat', 'page-3', '2026-12-02T00:00:00Z')
     )
   vi.stubGlobal('fetch', fetch)
   const catalog = createConversationCatalog()
-  const savedIds = ['reopened chat', 'newer chat']
+  const latest = () => {
+    const candidates = new Map<string, number>()
+    addConversationReplayCandidates(
+      candidates,
+      {
+        path: '/projects/bracket',
+        savedIds: ['reopened chat', 'newer chat'],
+        catalog: catalog.entries.peek(),
+        preparingPrompts: new Map(),
+      },
+      1
+    )
+    return [...candidates.keys()]
+  }
 
   await catalog.load('token')
+  expect(latest()).toEqual(['newer chat'])
   expect(fetch).toHaveBeenCalledTimes(1)
-
-  const stop = effect(() => {
-    void catalog.loadMoreFor(savedIds)
-  })
-  try {
-    await vi.waitFor(() => {
-      const candidates = new Map<string, number>()
-      addConversationReplayCandidates(
-        candidates,
-        {
-          path: '/projects/bracket',
-          savedIds,
-          catalog: catalog.entries.peek(),
-          preparingPrompts: new Map(),
-        },
-        1,
-        true
-      )
-      expect([...candidates.keys()]).toEqual(['reopened chat'])
-    })
-    expect(fetch).toHaveBeenCalledTimes(3)
-    expect(catalog.hasMore.value).toBe(true)
-  } finally {
-    stop()
-  }
+  await catalog.loadMore()
+  expect(latest()).toEqual(['reopened chat'])
+  expect(fetch).toHaveBeenCalledTimes(2)
+  expect(catalog.hasMore.value).toBe(true)
 })
+
+it('checks older pages before skipping a saved conversation and isolates accounts', async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(page('owner-chat', null))
+    .mockResolvedValueOnce(page('recent', 'older'))
+    .mockResolvedValueOnce(page('recipient-chat', null))
+    .mockResolvedValueOnce(page('recent', 'older'))
+    .mockResolvedValueOnce(page('recipient-chat', null))
+  vi.stubGlobal('fetch', fetch)
+  const catalog = createConversationCatalog()
+  const { signal } = new AbortController()
+  await catalog.load('owner')
+  expect(await catalog.canResume('owner-chat', 'owner', signal)).toBe(true)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(await catalog.canResume('owner-chat', 'recipient', signal)).toBe(false)
+  expect(await catalog.canResume('recipient-chat', 'recipient', signal)).toBe(
+    true
+  )
+  expect(fetch).toHaveBeenCalledTimes(5)
+})
+
+it('uses the in-flight catalog request when opening an extracted project', async () => {
+  const response = Promise.withResolvers<Response>()
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockReturnValueOnce(response.promise)
+  vi.stubGlobal('fetch', fetch)
+  const catalog = createConversationCatalog()
+  const loading = catalog.load('token')
+  const checking = catalog.canResume(
+    'mine',
+    'token',
+    new AbortController().signal
+  )
+  response.resolve(page('mine', null))
+  await loading
+  expect(await checking).toBe(true)
+  expect(fetch).toHaveBeenCalledTimes(1)
+})
+
+it.each(['network', 'API'])(
+  'rejects a %s failure instead of reporting a missing chat',
+  async (kind) => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+    if (kind === 'network') {
+      fetch.mockRejectedValueOnce(new TypeError('Network unavailable'))
+    } else {
+      fetch.mockResolvedValueOnce(
+        Response.json({ message: 'Unavailable' }, { status: 503 })
+      )
+    }
+    fetch.mockResolvedValueOnce(page('saved', null))
+    vi.stubGlobal('fetch', fetch)
+    const catalog = createConversationCatalog()
+    const { signal } = new AbortController()
+    await expect(catalog.canResume('saved', 'token', signal)).rejects.toThrow()
+    await expect(catalog.canResume('saved', 'token', signal)).resolves.toBe(
+      true
+    )
+  }
+)

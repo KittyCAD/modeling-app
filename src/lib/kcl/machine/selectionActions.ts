@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { getSelectedSketchTarget, resolveToCodeRef } from '@src/lang/queryAst'
 import { ROOT_MODULE_ID } from '@src/lang/wasm'
 import fsZds from '@src/lib/fs-zds'
@@ -19,6 +20,7 @@ export function modelingSelectionActions(
   const selection = state.context.selectionRanges
   const graph = scene.runtime.state.value.artifactGraph
   const isCurrent = () =>
+    !context.preview?.value &&
     context.scene.value === scene &&
     !context.editor.signal.aborted &&
     !context.sourceRunning.value &&
@@ -80,7 +82,7 @@ export function modelingSelectionActions(
         return
       const currentCommand = enterSketch()
       if (!currentCommand || currentCommand.disabled) return
-      currentCommand.onSubmit({
+      void runCommand(currentCommand, {
         forceNewSketch: true,
         keepDefaultPlaneVisibility: true,
       })

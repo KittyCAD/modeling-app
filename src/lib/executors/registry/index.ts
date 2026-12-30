@@ -12,7 +12,6 @@ import {
 } from '@src/lib/executors/registry/contract'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import { observations as projectObservations } from '@src/lib/projectSession/next/contract'
-import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 
 /** Owns explicitly created executors, without owning editors, files, or their contents. */
 const extension = factory({
@@ -119,4 +118,4 @@ const extension = factory({
   },
 })
 
-export default withProjectShellFeature(extension, 'executors')
+export default extension

@@ -69,9 +69,9 @@ export async function renameDefaultFile({
       title: session.project.peek().metadata.title,
       defaultFile,
     })
-    if (session.signal.aborted || projects.currentSession.peek() !== session)
-      return
+    if (session.signal.aborted) return
     for (const editor of editors.editors.peek()) {
+      if (editors.openingFor(editor) !== session) continue
       const src = editor.src.peek()
       if (editor.signal.aborted || !src || !samePath(src, path)) continue
       const text = editor.contents.peek()

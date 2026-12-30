@@ -1,7 +1,10 @@
+import { findHomeProjectByPath } from '@src/lib/homeProjects'
+import { observations as homeProjects } from '@src/registry/contracts/homeProjects'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import { createElement } from 'react'
 import { observations as cloud } from '@src/lib/cloudProjects/registry/contract'
-import { REGEXP_UUIDV4 } from '@src/lib/constants'
+import { projectDesktopUrl } from '@src/lib/getDesktopApp/GetDesktopApp'
 import { isDesktop } from '@src/lib/isDesktop'
 import {
   DownloadDesktopMenuItem,
@@ -9,6 +12,7 @@ import {
   ImportProjectMenuItem,
   OpenDesktopMenuItem,
   ProjectSettingsMenuItem,
+  RenameProjectMenuItem,
   RevealProjectMenuItem,
 } from '@src/lib/projectSession/next/ProjectActionMenuItems'
 import {
@@ -25,7 +29,7 @@ import {
   keymapScopesFacet,
   keymapService,
 } from '@src/registry/contracts/keymap'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { observe, observeService } from '@src/registry/inputs'
 import {
   PROJECT_ARCHIVE_COMMAND,
@@ -35,6 +39,7 @@ import {
 /** Project actions use session-bound adapters, rather than the legacy current-project controller. */
 export const projectMenuActions = factory({
   dependencies: {
+    homeProjects,
     files,
     cloud,
     commands: observeService(commandSystemService),
@@ -42,7 +47,15 @@ export const projectMenuActions = factory({
     keymap: observeService(keymapService),
     scopes: observe(keymapScopesFacet),
   },
-  create: ({ files, cloud, commands, router, keymap, scopes }) => {
+  create: ({
+    homeProjects,
+    files,
+    cloud,
+    commands,
+    router,
+    keymap,
+    scopes,
+  }) => {
     const shortcut = (id: string) => {
       const service = keymap.current.value
       return (
@@ -54,6 +67,26 @@ export const projectMenuActions = factory({
           scopes.value
         )?.keystrokes
       )
+    }
+    function renameTarget(session: OpenProjectSession) {
+      const project = findHomeProjectByPath(
+        homeProjects.homeProjectEntriesFacet.value,
+        session.project.value.contents.path
+      )
+      return project &&
+        homeProjects.homeProjectActionsService.current.value?.canRename(project)
+        ? project
+        : undefined
+    }
+    function Rename(props: ProjectMenuItemProps) {
+      useSignals()
+      const target = renameTarget(props.session)
+      if (!target) return null
+      return createElement(RenameProjectMenuItem, {
+        ...props,
+        projectId: target.id,
+        commands: commands.required,
+      })
     }
     function Settings(props: ProjectMenuItemProps) {
       useSignals()
@@ -82,6 +115,13 @@ export const projectMenuActions = factory({
     return {
       items: (
         [
+          {
+            id: 'project.rename',
+            group: 'settings',
+            order: -10,
+            Component: Rename,
+            isVisible: (session) => !!renameTarget(session),
+          },
           {
             id: 'project.settings',
             group: 'settings',
@@ -114,17 +154,12 @@ export const projectMenuActions = factory({
             group: 'navigation',
             order: 19,
             Component: OpenDesktopMenuItem,
-            isVisible: (session) => {
-              const project = session.project.value
-              const id = project.storage?.projectId
-              return (
-                !isDesktop() &&
-                !!id &&
-                REGEXP_UUIDV4.test(id) &&
-                cloud.cloudStorageService.current.value?.pathFor(id) ===
-                  project.contents.path
-              )
-            },
+            isVisible: (session) =>
+              !isDesktop() &&
+              !!projectDesktopUrl(
+                session,
+                cloud.cloudStorageService.current.value?.root
+              ),
           },
           {
             id: 'project.desktop.download',
