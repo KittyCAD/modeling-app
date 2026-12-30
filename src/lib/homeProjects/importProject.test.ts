@@ -158,7 +158,7 @@ test('restores empty folders from a Studio ZIP only in cloud projects', async ()
     '.git/refs',
   ])
   const { command, library, createProject } = importTarget('cloud')
-  await command.onSubmit({ libraryId: library.id, source })
+  await runCommand(command, { libraryId: library.id, source })
   expect(createProject).toHaveBeenCalledWith(
     expect.objectContaining({
       initialProject: {
@@ -185,7 +185,7 @@ test.each(['main.kcl', 'main.kcl/Prints', 'project.toml/Prints'])(
   async (path) => {
     const source = await projectWithFolders([path])
     const { command, library, createProject, progress } = importTarget('cloud')
-    await command.onSubmit({ libraryId: library.id, source })
+    await runCommand(command, { libraryId: library.id, source })
     expect(progress.error).toHaveBeenCalledWith(
       'Project files contain a file and folder with the same path.'
     )
