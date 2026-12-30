@@ -354,6 +354,24 @@ b = wrapper(20mm)`)
     })
   })
 
+  it('directs a single call inside a function body to the code editor', async () => {
+    const { world, operation } =
+      await loadFunctionCall(`@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn post(height) { return height }
+@(feature_tree = false)
+fn wrapper() { return post(height = 10mm) }
+result = wrapper()`)
+    expect(
+      await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('inside function bodies'),
+    })
+  })
+
   it('rejects a shared call when one execution is hidden from the feature tree', async () => {
     const { world, operation } =
       await loadFunctionCall(`@settings(kclVersion = 3.0)
@@ -365,21 +383,43 @@ fn hidden(height) { return height }
 fn wrapper(f) { return f(height = 10mm) }
 a = wrapper(f = visible)
 b = wrapper(f = hidden)`)
-    const { kclManager, instance, rustContext } = world
+    const { kclManager } = world
     expect(
       getAllOperations(kclManager.lastSuccessfulOperations).filter(
         isFunctionCallOperation
       )
     ).toHaveLength(1)
-    const edit = await prepareToEditFunctionCall({ operation, kclManager })
-    if (isErr(edit)) throw edit
-    const height = await getKclCommandValue('20mm', instance, rustContext)
     expect(
-      await edit.command.reviewValidation?.({
-        ...world.commandBarActor.getSnapshot().context,
-        argumentsToSubmit: { argument0: height },
-      })
-    ).toMatchObject({ message: expect.stringContaining('multiple') })
+      await prepareToEditFunctionCall({ operation, kclManager })
+    ).toMatchObject({
+      message: expect.stringContaining('inside function bodies'),
+    })
+  })
+
+  it('rejects a shared call even when the edit would hide its second execution', async () => {
+    const { world, operation } =
+      await loadFunctionCall(`@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn visible(height) { size = height * 2
+return size }
+@(feature_tree = false)
+fn hidden(height) { return height }
+@(feature_tree = false)
+fn wrapper(f) { return f(height = 10mm) }
+a = wrapper(f = visible)
+b = if a == 20mm { wrapper(f = hidden) } else { 42mm }`)
+    const { kclManager } = world
+    expect(
+      getAllOperations(kclManager.lastSuccessfulOperations).filter(
+        isFunctionCallOperation
+      )
+    ).toHaveLength(1)
+    expect(
+      await prepareToEditFunctionCall({ operation, kclManager })
+    ).toMatchObject({
+      message: expect.stringContaining('inside function bodies'),
+    })
+    expect(kclManager.code).toContain('height = 10mm')
   })
 
   it('rejects a shared call when the other execution calls the standard library', async () => {
@@ -391,21 +431,17 @@ fn wrapper(f) { return f(10) }
 a = wrapper(f = twice)
 b = wrapper(f = abs)`
     const { world, operation } = await loadFunctionCall(code)
-    const { kclManager, instance, rustContext } = world
+    const { kclManager } = world
     expect(
       getAllOperations(kclManager.lastSuccessfulOperations).filter(
         isFunctionCallOperation
       )
     ).toHaveLength(1)
-    const edit = await prepareToEditFunctionCall({ operation, kclManager })
-    if (isErr(edit)) throw edit
-    const value = await getKclCommandValue('20', instance, rustContext)
     expect(
-      await edit.command.reviewValidation?.({
-        ...world.commandBarActor.getSnapshot().context,
-        argumentsToSubmit: { argument0: value },
-      })
-    ).toMatchObject({ message: expect.stringContaining('multiple') })
+      await prepareToEditFunctionCall({ operation, kclManager })
+    ).toMatchObject({
+      message: expect.stringContaining('inside function bodies'),
+    })
     expect(kclManager.code).toBe(code)
   })
 
@@ -425,6 +461,27 @@ heights = map([10mm], f = post)`)
     expect(result).toMatchObject({
       message: expect.stringContaining('callback'),
     })
+  })
+
+  it('directs a call with repeated shorthand arguments to the code editor', async () => {
+    const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makePost(height, doubled? = false, caption? = "a") {
+  length = height * 2
+  return length
+}
+height = 10mm
+post = makePost(height, height, doubled = false, caption = "a")`
+    const { world, operation } = await loadFunctionCall(source)
+    expect(
+      await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('supplies height more than once'),
+    })
+    expect(world.kclManager.code).toBe(source)
   })
 
   it.each([
@@ -504,30 +561,6 @@ answer = increment(by, 10)`)
     expect(edit.command.args?.argument1.displayName).toBe('Unlabeled input')
   })
 
-  it.each(['post(12, scale)', 'post(scale, 12)'])(
-    'finds the scalar input when optional shorthand is absent in %s',
-    async (call) => {
-      const { world, operation } =
-        await loadFunctionCall(`@settings(kclVersion = 3.0)
-@(feature_tree = true)
-fn post(@x, scale? = 1) { return x * scale }
-@(feature_tree = false)
-fn wrapper(scale?) { return ${call} }
-answer = wrapper()`)
-      const { kclManager } = world
-      if (
-        operation.type !== 'GroupBegin' ||
-        operation.group.type !== 'FunctionCall'
-      )
-        throw new Error('Expected a function call')
-      delete operation.group.inputIndex
-      const edit = await prepareToEditFunctionCall({ operation, kclManager })
-      if (isErr(edit)) throw edit
-      expect(Object.values(edit.argDefaultValues)).toEqual(['12'])
-      expect(edit.command.args?.argument0.displayName).toBe('Unlabeled input')
-    }
-  )
-
   it.each([0, undefined])(
     'keeps the first unlabeled input after formatting with position %s',
     async (inputIndex) => {
@@ -557,21 +590,13 @@ answer = increment(    10, by)`
     }
   )
 
-  it.each([
-    ['provided', 'by = 20\nanswer = 5 |> increment(10)', 'by + 1'],
-    [
-      'omitted',
-      `@(feature_tree = false)
-fn wrapper(by?) { return 5 |> increment(10) }
-answer = wrapper()`,
-      '12',
-    ],
-  ])('keeps the explicit input when by is %s', async (_, caller, valid) => {
+  it('keeps the explicit input when by is provided', async () => {
     const { world, operation } =
       await loadFunctionCall(`@settings(kclVersion = 3.0)
 @(feature_tree = true)
 fn increment(@x, by? = 1) { return x + by }
-${caller}`)
+by = 20
+answer = 5 |> increment(10)`)
     const { kclManager, instance, rustContext } = world
     const edit = await prepareToEditFunctionCall({ operation, kclManager })
     if (isErr(edit)) throw edit
@@ -583,7 +608,7 @@ ${caller}`)
           [key]: await getKclCommandValue(input, instance, rustContext),
         },
       })
-    expect(await review(valid)).toBeUndefined()
+    expect(await review('by + 1')).toBeUndefined()
     expect(await review('by')).toMatchObject({
       message: expect.stringContaining('same arguments'),
     })
@@ -607,6 +632,431 @@ answer = 5 |> myDiff(10, by)`)
     expect(error).toMatchObject({
       message: expect.stringContaining('supplied twice'),
     })
+  })
+
+  it('ignores duplicate shorthand in an unrelated call while validating an edit', async () => {
+    const { world, operation } =
+      await loadFunctionCall(`@settings(kclVersion = 3.0)
+@(feature_tree = false)
+fn other(width) { return width }
+width = 2
+b = other(width, width)
+@(feature_tree = true)
+fn post(height) { return height * 2 }
+a = post(height = 10)`)
+    const { kclManager, instance, rustContext } = world
+    const edit = await prepareToEditFunctionCall({ operation, kclManager })
+    if (isErr(edit)) throw edit
+    const height = await getKclCommandValue('20', instance, rustContext)
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: height },
+      })
+    ).toBeUndefined()
+  })
+
+  it('ignores an unchanged nested call while checking newly entered expressions', async () => {
+    const { world, operation } =
+      await loadFunctionCall(`@settings(kclVersion = 3.0)
+@(feature_tree = false)
+fn other(width) { return [width, width] }
+width = 2
+@(feature_tree = true)
+fn post(sizes, height) { return height + sizes[0] }
+a = post(sizes = other(width, width), height = 10)`)
+    const { kclManager, instance, rustContext } = world
+    const edit = await prepareToEditFunctionCall({ operation, kclManager })
+    if (isErr(edit)) throw edit
+    expect(edit.argDefaultValues).toEqual({ argument0: '10' })
+    const height = await getKclCommandValue('20', instance, rustContext)
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: height },
+      })
+    ).toBeUndefined()
+  })
+
+  it('skips an omitted optional argument named constructor', async () => {
+    const { world, operation } =
+      await loadFunctionCall(`@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn post(height, constructor? = 5) { return height }
+@(feature_tree = false)
+fn nothing(value?) { return value }
+answer = post(height = 10, constructor = nothing())`)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    expect(edit.argDefaultValues).toEqual({ argument0: '10' })
+  })
+
+  it('rejects a draft that relies on estimated geometry measurements', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = YZ) {
+  circle1 = circle(center = [0mm, 0mm], start = [5mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+body = extrude(profile, length = 10mm)
+p = planeOf(body, face = END)
+@(feature_tree = true)
+fn post(height) { return height }
+answer = post(height = 10mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const height = await getKclCommandValue(
+      'if p.origin[2] > 0mm { [1, 2] } else { 20mm }',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: height },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('geometry measurements are estimated'),
+    })
+  })
+
+  it('explains why mock validation cannot reach a geometry-dependent call', async () => {
+    const { world } = await loadFunctionCall(`@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn post(height) { return height }
+answer = post(height = 10mm)`)
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = YZ) {
+  circle1 = circle(center = [0mm, 0mm], start = [5mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+body = extrude(profile, length = 10mm)
+p = planeOf(body, face = END)
+@(feature_tree = true)
+fn post(height) { return height }
+answer = if p.origin[2] > 0mm { post(height = 10mm) } else { 42mm }`
+    const call = 'post(height = 10mm)'
+    expect(
+      await world.rustContext.validateProgram(
+        assertParse(source, world.instance),
+        {
+          start: source.indexOf(call),
+          editedArgumentRanges: [],
+          labels: ['height'],
+          implicitInput: false,
+          editable: ['height'],
+        }
+      )
+    ).toMatchObject({
+      message: expect.stringContaining('geometry measurements are estimated'),
+    })
+  })
+
+  it('uses the real zero-body self-subtraction count when checking an argument', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [5mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+target = extrude(profile, length = 10mm)
+result = subtract(target, tools = [target])
+heights = [20mm]
+@(feature_tree = true)
+fn post(height) { return height }
+answer = post(height = 10mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const review = async (input: string) =>
+      edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: {
+          argument0: await getKclCommandValue(
+            input,
+            world.instance,
+            world.rustContext
+          ),
+        },
+      })
+    expect(await review('heights[count(result)]')).toBeUndefined()
+    expect(await review('heights[1 - count(result)]')).toBeInstanceOf(Error)
+    expect(world.kclManager.code).toBe(source)
+  })
+
+  it('rejects a zero-instance circular sketch pattern before changing a call', async () => {
+    const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeCopies(instances) {
+  base = sketch(on = XY) {
+    circle1 = circle(center = [0mm, 0mm], start = [5mm, 0mm])
+  }
+  return patternCircular2d(base, instances = instances, center = [20mm, 0mm])
+}
+copies = makeCopies(instances = 3)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const zero = await getKclCommandValue(
+      '0',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: zero },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('There must be at least 1 instance'),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
+  it('counts copies of every solid in a circular pattern when checking an argument', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [5mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+first = extrude(profile, length = 10mm)
+profile2 = region(segments = [base.circle1])
+second = extrude(profile2, length = 20mm)
+copies = patternCircular3d([first, second], axis = Z, instances = 3)
+heights = [1mm, 2mm, 3mm, 4mm, 5mm]
+@(feature_tree = true)
+fn post(height) { return height }
+answer = post(height = 1mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const height = await getKclCommandValue(
+      'heights[count(copies)]',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: height },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining(
+        "The array doesn't have any item at index 6"
+      ),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
+  it('does not trust a pattern count when the callback skips a copy', async () => {
+    const source = `@settings(kclVersion = 3.0)
+fn transform(@i) { return { replicate = i != 1 } }
+base = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [5mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+body = extrude(profile, length = 10mm)
+copies = patternTransform(body, instances = 3, transform = transform)
+heights = [20mm]
+@(feature_tree = true)
+fn post(height) { return height }
+answer = post(height = 10mm)`
+    const { world } = await loadFunctionCall(source)
+    const operation = getAllOperations(
+      world.kclManager.lastSuccessfulOperations
+    ).find((op) => isFunctionCallOperation(op) && op.group.name === 'post')
+    if (!operation || !isFunctionCallOperation(operation))
+      throw new Error('Expected the post call')
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const height = await getKclCommandValue(
+      'heights[3 - count(copies)]',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: height },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('geometry measurements are estimated'),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
+  it('rejects a draft that indexes a missing patterned body', async () => {
+    const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeSolid(instances) {
+  base = sketch(on = XY) {
+    circle1 = circle(center = [0mm, 0mm], start = [5mm, 0mm])
+  }
+  profile = region(segments = [base.circle1])
+  body = extrude(profile, length = 10mm)
+  copies = patternLinear3d(body, instances = instances, distance = 15mm, axis = X)
+  return copies[2]
+}
+answer = makeSolid(instances = 3)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const two = await getKclCommandValue('2', world.instance, world.rustContext)
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: two },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('geometry measurements are estimated'),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
+  it('rejects a missing helix length during draft validation', async () => {
+    const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeCoil(sized) {
+  return if sized {
+    helix(revolutions = 5, angleStart = 0, radius = 3mm, length = 10mm, axis = Z)
+  } else {
+    helix(revolutions = 5, angleStart = 0, radius = 3mm, axis = Z)
+  }
+}
+coil = makeCoil(sized = true)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const sized = await getKclCommandValue(
+      'false',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: sized },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining(
+        'Length is required when creating a helix around an axis.'
+      ),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
+  it.each(['10mm / 0', '0mm / 0'])(
+    'rejects a non-finite call argument from %s before committing',
+    async (expression) => {
+      const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeCoil(height) {
+  return helix(revolutions = 5, angleStart = 0, radius = 3mm, length = height, axis = Z)
+}
+coil = makeCoil(height = 10mm)`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const height = await getKclCommandValue(
+        '10mm',
+        world.instance,
+        world.rustContext
+      )
+      const values = { argument0: { ...height, valueText: expression } }
+      expect(
+        await edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: values,
+        })
+      ).toMatchObject({
+        message: 'Enter a finite number for height.',
+      })
+      expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
+      expect(world.kclManager.code).toBe(source)
+    }
+  )
+
+  it('does not trust a region endpoint guessed from another circle', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [5mm, 0mm])
+  circle2 = circle(center = [30mm, 0mm], start = [35mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+@(feature_tree = true)
+fn post(height) { return height * 2 }
+answer = post(height = 10mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const height = await getKclCommandValue(
+      'if lastSegX(profile) < 20mm { [1, 2] } else { 22mm }',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: height },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('geometry measurements are estimated'),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
+  it('rejects duplicate shorthand in a newly entered nested call', async () => {
+    const { world, operation } =
+      await loadFunctionCall(`@settings(kclVersion = 3.0)
+@(feature_tree = false)
+fn other(width) { return width }
+width = 2
+@(feature_tree = true)
+fn post(height) { return height * 2 }
+a = post(height = 10)`)
+    const { kclManager, instance, rustContext } = world
+    const edit = await prepareToEditFunctionCall({ operation, kclManager })
+    if (isErr(edit)) throw edit
+    const height = await getKclCommandValue(
+      'other(width, width)',
+      instance,
+      rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: height },
+      })
+    ).toMatchObject({ message: expect.stringContaining('supplied twice') })
   })
 
   it('can reopen and edit a scalar pipe substitution', async () => {

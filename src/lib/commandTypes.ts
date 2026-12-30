@@ -17,7 +17,12 @@ import type { Node } from '@rust/kcl-lib/bindings/Node'
 
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { Artifact } from '@src/lang/std/artifactGraph'
-import type { Expr, Name, VariableDeclaration } from '@src/lang/wasm'
+import type {
+  Expr,
+  Name,
+  SourceRange,
+  VariableDeclaration,
+} from '@src/lang/wasm'
 import type { MachineManager } from '@src/lib/MachineManager'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type {
@@ -469,6 +474,10 @@ export type CommandArgument<
   | {
       expressionContext?: () => CommandExpressionContext
       inputType: 'kcl'
+      /** Resolve available variables at this source location instead of the current selection. */
+      completionSourceRange?: SourceRange
+      /** Hide value details when the input's local scope is unavailable. */
+      showCompletionValues?: boolean
       /** Check syntax here when the owning command evaluates the full program in context. */
       parseOnly?: KclExpressionSettings
       allowArrays?: boolean

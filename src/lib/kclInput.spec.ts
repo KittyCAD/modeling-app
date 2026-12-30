@@ -2,7 +2,9 @@ import type { WebSocketResponse } from '@kittycad/lib'
 import type { KclManager } from '@src/lang/KclManager'
 import { createKclManagerTestHarness } from '@src/lang/testHelpers/kclManagerTestHarness'
 import { getAllOperations } from '@src/lang/wasm'
+import { getArtifactFromRange } from '@src/lang/std/artifactGraph'
 import {
+  getFunctionCallNode,
   isFunctionCallOperation,
   prepareToEditFunctionCall,
 } from '@src/lib/operations'
@@ -105,28 +107,63 @@ a = `
     expect(inputs).toEqual([['10'], ['20']])
   })
 
+  it('keeps a moved call distinct from its cached range after rendering again', async () => {
+    const prefix = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn post(height) { return height }
+a = `
+    const before = `${prefix}${' '.repeat(23)}post(height = 100)`
+    const after = `${prefix}post(height = 100)
+s = sketch(on = XY) {}`
+    const { kclManager } = createKclManagerTestHarness(before)
+    mockEngine(kclManager)
+    await kclManager.executeCode()
+    kclManager.updateCodeEditor(after, {
+      shouldExecute: false,
+      shouldWriteToDisk: false,
+    })
+    await kclManager.executeCode()
+    await kclManager.executeCode()
+    const operation = getAllOperations(
+      kclManager.lastSuccessfulOperations
+    ).find(isFunctionCallOperation)
+    expect(operation).toBeDefined()
+    if (!operation) return
+    const call = getFunctionCallNode(
+      operation,
+      kclManager.ast,
+      await kclManager.wasmInstancePromise
+    )
+    expect(call).toBeDefined()
+    expect(operation.sourceRange[1]).not.toBe(call?.end)
+    expect(
+      getArtifactFromRange(operation.sourceRange, kclManager.artifactGraph)
+        ?.type
+    ).toBe('sketchBlock')
+  })
+
   it.each([
-    ['increment(10, by)', 'increment( 10, by)'],
-    ['increment(by, 10)', 'increment(by,  10)'],
+    ['increment(10, by)', 'increment( 10, by)', ['10', 'by']],
+    ['increment(by, 10)', 'increment(by,  10)', ['by', '10']],
     // The old first call range now coincides exactly with the second call.
     [
       ' '.repeat('increment(10) - '.length) + 'increment(10) - increment(20)',
       'increment(10) - increment(20)',
+      ['10'],
     ],
   ])(
-    'opens the first input in a reformatted cached wrapper using %s',
-    async (before, after) => {
+    'opens the first input in a reformatted top-level call using %s',
+    async (before, after, expected) => {
       const definitions = `@settings(kclVersion = 3.0)
 @(feature_tree = true)
 fn increment(@x, by? = 1) { return x + by }
-@(feature_tree = false)
-fn wrapper(by?) { return ${before} }
-`
+by = 2
+answer = `
       const inputs = await editableInputsAfterChange(
-        definitions,
-        definitions.replace(before, after) + 'answer = wrapper()'
+        definitions + before,
+        definitions + after
       )
-      expect(inputs[0]).toEqual(['10'])
+      expect(inputs[0]).toEqual(expected)
     }
   )
 

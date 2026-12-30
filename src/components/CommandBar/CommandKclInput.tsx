@@ -149,6 +149,7 @@ export function CommandKclInput({
   const completionSourceRange = useMemo<SourceRange>(
     () =>
       sourceRangeForPrevVariables ||
+      arg.completionSourceRange ||
       selectionRanges.graphSelections[0]?.codeRef?.range || [
         kclManager.codeSignal.value.length,
         kclManager.codeSignal.value.length,
@@ -157,6 +158,7 @@ export function CommandKclInput({
     [
       kclManager.ast.moduleId,
       kclManager.codeSignal.value.length,
+      arg.completionSourceRange,
       selectionRanges.graphSelections,
       sourceRangeForPrevVariables,
     ]
@@ -248,7 +250,10 @@ export function CommandKclInput({
     })()
     return {
       label: v.key,
-      detail: roundedWithUnits ?? String(roundOff(Number(v.value))),
+      detail:
+        arg.showCompletionValues === false
+          ? undefined
+          : (roundedWithUnits ?? String(roundOff(Number(v.value)))),
     }
   })
   const varMentionsExtension = varMentions(varMentionData)

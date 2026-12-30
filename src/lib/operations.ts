@@ -9,6 +9,8 @@ import type {
 } from '@rust/kcl-lib/bindings/Operation'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { KclManager } from '@src/lang/KclManager'
+import type { Editor } from '@src/lib/editors/registry/contract'
+import { documentChanges } from '@src/lib/editors/changes'
 import { toUtf16 } from '@src/lang/errors'
 import { updateModelingState } from '@src/lang/modelingWorkflows'
 import {
@@ -153,7 +155,8 @@ export function getFunctionCallNode(
     isErr(result) ||
     result.deepPath.length !== path.length ||
     result.node.type !== 'CallExpressionKw' ||
-    result.node.callee.name.name !== operation.group.name?.split('::').at(-1)
+    (operation.group.name != null &&
+      result.node.callee.name.name !== operation.group.name.split('::').at(-1))
   ) {
     return undefined
   }
@@ -163,9 +166,15 @@ export function getFunctionCallNode(
 export async function prepareToEditFunctionCall({
   operation,
   kclManager,
+  owningView,
 }: {
   operation: FunctionCallOperation
   kclManager: KclManager
+  owningView?: {
+    editor: Editor
+    render: () => Promise<void>
+    isCurrent: () => boolean
+  }
 }): Promise<
   { command: Command; argDefaultValues: Record<string, unknown> } | Error
 > {
@@ -174,7 +183,10 @@ export async function prepareToEditFunctionCall({
   const wasmInstance = await kclManager.wasmInstancePromise
   const isIdle = () => kclManager.modelingState?.matches('idle') === true
   const isCurrent = () =>
-    isIdle() && kclManager.code === code && kclManager.path === path
+    isIdle() &&
+    kclManager.code === code &&
+    kclManager.path === path &&
+    (owningView?.isCurrent() ?? true)
   const staleError = () =>
     new Error(
       'The code changed. Close this dialog and reopen the function to edit it.'
@@ -210,6 +222,15 @@ export async function prepareToEditFunctionCall({
       'This call runs multiple times. Edit it in the code editor to change all instances.'
     )
   }
+  if (
+    operation.nodePath.steps.some(
+      (step) =>
+        step.type === 'FunctionExpressionBody' ||
+        step.type === 'FunctionExpressionBodyItem'
+    )
+  ) {
+    return new Error('Edit calls inside function bodies in the code editor.')
+  }
   const parsed = parse(code, wasmInstance)
   if (isErr(parsed)) return parsed
   if (!resultIsOk(parsed)) return staleError()
@@ -225,6 +246,7 @@ export async function prepareToEditFunctionCall({
     to: number
     prefix: string
     source: string
+    expressionIndex: number
   }[] = []
   const commandArgs: NonNullable<Command['args']> = {}
   const argDefaultValues: Record<string, unknown> = {}
@@ -280,7 +302,10 @@ export async function prepareToEditFunctionCall({
   )
   const comments = Object.values(call.nonCodeMeta?.nonCodeNodes ?? {}).flat()
   let unlabeledIndex = 0
-  for (const { arg: expression, label } of expressions) {
+  for (const [
+    expressionIndex,
+    { arg: expression, label },
+  ] of expressions.entries()) {
     // A block or several expressions can supply the input. Resolve shorthand
     // first, then use the interpreter's position for a single explicit input.
     const position = label ? undefined : unlabeledIndex++
@@ -294,7 +319,12 @@ export async function prepareToEditFunctionCall({
     } else {
       continue
     }
-    const runtime = name === null ? unlabeledArg : labeledArgs[name]
+    const runtime =
+      name === null
+        ? unlabeledArg
+        : Object.hasOwn(labeledArgs, name)
+          ? labeledArgs[name]
+          : undefined
     if (!runtime || !['Number', 'Bool', 'String'].includes(runtime.value.type))
       continue
     const key = `argument${args.length}`
@@ -307,11 +337,13 @@ export async function prepareToEditFunctionCall({
     to += code.slice(to, close).match(/^(?:\s*\))+/)?.[0].length ?? 0
     const source = code.slice(from, to)
     const prefix = name !== null && !label ? `${name} = ` : ''
-    args.push({ key, name, from, to, prefix, source })
+    args.push({ key, name, from, to, prefix, source, expressionIndex })
     commandArgs[key] = {
       inputType: 'kcl',
       displayName: name ?? 'Unlabeled input',
       required: true,
+      completionSourceRange: [call.start, call.end, ROOT_MODULE_ID],
+      showCompletionValues: false,
       parseOnly: {
         kclVersion: parsed.kclVersion,
         experimentalFeatures: settings?.experimentalFeatures,
@@ -319,6 +351,16 @@ export async function prepareToEditFunctionCall({
       createVariable: 'disallow',
     }
     argDefaultValues[key] = source
+  }
+  const seenNames = new Set<string>()
+  for (const { name } of args) {
+    if (name === null) continue
+    if (seenNames.has(name)) {
+      return new Error(
+        `This call supplies ${name} more than once. Fix it in the code editor.`
+      )
+    }
+    seenNames.add(name)
   }
   if (!args.length) {
     return new Error(
@@ -369,10 +411,30 @@ export async function prepareToEditFunctionCall({
           parsedDraft.errors[0]?.message ?? 'Invalid function call.'
         )
       }
+      const draftCall = getFunctionCallNode(
+        operation,
+        parsedDraft.program,
+        wasmInstance
+      )
+      if (!draftCall) return staleError()
+      const draftExpressions = [
+        ...(draftCall.unlabeled ? [draftCall.unlabeled] : []),
+        ...draftCall.arguments.map(({ arg }) => arg),
+      ]
+      const editedArgumentRanges: [number, number][] = []
+      for (const arg of args) {
+        const value = argumentsToSubmit[arg.key]
+        if (!isKclCommandValue(value)) return staleError()
+        if (value.valueText === arg.source) continue
+        const expression = draftExpressions[arg.expressionIndex]
+        if (!expression) return staleError()
+        editedArgumentRanges.push([expression.start, expression.end])
+      }
       const error = await kclManager.rustContext.validateProgram(
         parsedDraft.program,
         {
           start: call.start,
+          editedArgumentRanges,
           labels: Object.keys(labeledArgs),
           implicitInput,
           editable: args.map(({ name }) => name),
@@ -390,6 +452,21 @@ export async function prepareToEditFunctionCall({
         )
       }
       if (validatedCode === code) return
+      if (owningView) {
+        const { editor, render } = owningView
+        if (
+          editor.signal.aborted ||
+          editor.readOnly.peek() ||
+          editor.contents.peek() !== code
+        )
+          return staleError()
+        editor.dispatch({
+          changes: documentChanges(editor.state.doc, validatedCode),
+          annotations: [isolateHistory.of('full')],
+        })
+        if (editor.contents.peek() !== validatedCode) return staleError()
+        return render()
+      }
       kclManager.updateCodeEditor(
         validatedCode,
         {
