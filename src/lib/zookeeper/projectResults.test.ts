@@ -881,6 +881,43 @@ it.for([
   }
 )
 
+it.for(['partial', 'saved'])(
+  'keeps the previous chunk after rejecting a mismatched retry (%s)',
+  async (mode, ctx) => {
+    const { transport, socket, submit, chunk, root, files } = await setup(ctx)
+    const write = vi.spyOn(files, 'createFile')
+    const file = chunk('velocity.obj', 'ab')
+    const frame = mode === 'partial' ? { ...file, data: btoa('a') } : file
+    expect(await submit(frame)).toMatchObject({ status: 'succeeded' })
+    socket.dispatchEvent(new Event('close'))
+    const next = new WebSocket('ws://example.invalid')
+    transport.advertise(next)
+    await transport.prepareTurn?.('turn', 'current', projectId)
+    for (const mismatch of [
+      { data: btoa('c') },
+      { transfer_id: crypto.randomUUID() },
+      { data: 'invalid!' },
+    ]) {
+      expect(await submit({ ...frame, ...mismatch }, next)).toMatchObject({
+        status: 'rejected',
+      })
+    }
+    expect(transport.savingResults?.peek()).toBe(true)
+    expect(await submit(frame, next)).toMatchObject({ status: 'succeeded' })
+    if (mode === 'partial')
+      expect(
+        await submit({ ...file, offset: 1, data: btoa('b') }, next)
+      ).toMatchObject({ status: 'succeeded' })
+    expect(write).toHaveBeenCalledOnce()
+    expect(await readFile(join(root, run, file.path), 'utf8')).toBe('ab')
+    await submit(chunk('summary.json', '{}'), next)
+    expect(await submit(chunk('report.md', '# Flow'), next)).toMatchObject({
+      status: 'succeeded',
+      result: { directory: run, sha256: { 'velocity.obj': file.sha256 } },
+    })
+  }
+)
+
 it('continues a local save across reconnects before and between chunks of the same turn', async (ctx) => {
   const { transport, socket, submit, chunk, root } = await setup(ctx)
   socket.dispatchEvent(new Event('close'))

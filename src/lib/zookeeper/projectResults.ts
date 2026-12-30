@@ -109,7 +109,12 @@ function decode(args: Record<string, unknown>, projectId: string) {
   ) {
     return invalid()
   }
-  const decoded = atob(data)
+  let decoded: string
+  try {
+    decoded = atob(data)
+  } catch {
+    return invalid()
+  }
   const end = offset + decoded.length
   const marker = path === 'report.md'
   if (
@@ -158,6 +163,22 @@ type Transfer = {
   total: number
   saved: Map<string, string>
   pending?: { path: string; sha256: string; bytes: Uint8Array; offset: number }
+}
+
+type Chunk = Exclude<ReturnType<typeof decode>, Error>
+
+function canAppend(active: Transfer, chunk: Chunk) {
+  if (active.id !== chunk.id || active.directory !== chunk.directory)
+    return false
+  const file = active.pending
+  return file
+    ? file.path === chunk.path &&
+        file.sha256 === chunk.sha256 &&
+        file.offset === chunk.offset &&
+        file.bytes.length === chunk.size
+    : chunk.offset === 0 &&
+        allowedFile(chunk.path, active.saved) &&
+        active.total + chunk.size <= maxResultBytes
 }
 
 /** One receiver per outgoing turn. Only save complete files, and publish the report last. */
@@ -301,16 +322,9 @@ export function createProjectResultReceiver({
     return false
   }
 
-  async function receive(
-    args: Record<string, unknown>,
-    isCurrent: () => boolean
-  ) {
+  async function receive(chunk: Chunk, isCurrent: () => boolean) {
     if (!isCurrent() || !writable()) {
       return invalid()
-    }
-    const chunk = decode(args, projectId)
-    if (isErr(chunk)) {
-      return chunk
     }
     const { id, directory, path, offset, size, bytes, sha256, final } = chunk
     if (!transfer) {
@@ -335,17 +349,8 @@ export function createProjectResultReceiver({
     const active = transfer
     const current = () =>
       transfer === active && isCurrent() && writable() && !!last?.connected()
-    if (!current() || active.id !== id || active.directory !== directory) {
-      return invalid()
-    }
+    if (!current() || !canAppend(active, chunk)) return invalid()
     if (!active.pending) {
-      if (
-        offset !== 0 ||
-        !allowedFile(path, active.saved) ||
-        active.total + size > maxResultBytes
-      ) {
-        return invalid()
-      }
       active.total += size
       if (!active.saved.size) {
         const dest = await reserve(directory, current)
@@ -362,14 +367,6 @@ export function createProjectResultReceiver({
       active.pending = { path, sha256, offset: 0, bytes: new Uint8Array(size) }
     }
     const file = active.pending
-    if (
-      file.path !== path ||
-      file.sha256 !== sha256 ||
-      file.offset !== offset ||
-      file.bytes.length !== size
-    ) {
-      return invalid()
-    }
     file.bytes.set(bytes, offset)
     file.offset += bytes.length
     if (file.offset !== size) {
@@ -453,6 +450,16 @@ export function createProjectResultReceiver({
         return last.response
       }
       if (busy || !canWrite) return invalid()
+      // On reconnect the broker can retry the last chunk or advance to
+      // the next one. Reject a mismatch before replacing the pending receipt.
+      const chunk = decode(args, projectId)
+      if (
+        transfer &&
+        last &&
+        !last.connected() &&
+        (isErr(chunk) || !canAppend(transfer, chunk))
+      )
+        return invalid()
       busy = true
       const reply = Promise.withResolvers<Awaited<ReturnType<typeof receive>>>()
       const completed = last?.completed ? last : undefined
@@ -463,7 +470,7 @@ export function createProjectResultReceiver({
         finish()
       }
       try {
-        const result = await receive(args, isCurrent)
+        const result = isErr(chunk) ? chunk : await receive(chunk, isCurrent)
         if (isErr(result)) rejectChunk()
         else if (result !== null) {
           if (last) last.completed = true
