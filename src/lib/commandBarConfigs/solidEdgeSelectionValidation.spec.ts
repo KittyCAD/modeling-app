@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createActor, createMachine } from 'xstate'
 import { modelingMachineCommandConfig } from '@src/lib/commandBarConfigs/modelingCommandConfig'
@@ -98,7 +99,7 @@ describe.each(['Fillet', 'Chamfer', 'GDT Straightness'] as const)(
         scopes: GLOBAL_COMMAND_SCOPES,
         needsReview: false,
         machineActor: modelingActor,
-        onSubmit: vi.fn(),
+        operation: deferOperation(vi.fn()),
         args: {
           [selectionKey]: {
             inputType: 'selection',

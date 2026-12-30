@@ -268,7 +268,7 @@ impl WebSocketTransport {
                             }) => {
                                 // Deleted, I don't think this was ever used.
                             }
-                            _ => {}
+                            WebSocketResponse::Success(_) => {}
                         }
 
                         if let Some(id) = id {
