@@ -85,9 +85,13 @@ import type { ActorRefFrom } from 'xstate'
 type ExecuteCommandEvent = CommandBarMachineEvent & {
   type: 'Find and select command'
 }
+type ExecuteCommandEventPayload = ExecuteCommandEvent['data']
+type PrepareToEditFailurePayload = { reason: string }
 type PrepareToEditCallback = (
-  props: EnterEditFlowProps
-) => Promise<ExecuteCommandEvent['data'] | { reason: string }>
+  props: Omit<EnterEditFlowProps, 'commandBarSend'>
+) =>
+  | ExecuteCommandEventPayload
+  | Promise<ExecuteCommandEventPayload | PrepareToEditFailurePayload>
 
 interface StdLibCallInfo {
   label: string
@@ -96,7 +100,10 @@ interface StdLibCallInfo {
    * There are operations which are honored by the feature tree
    * that do not yet have a corresponding modeling command.
    */
-  prepareToEdit?: PrepareToEditCallback
+  prepareToEdit?:
+    | ExecuteCommandEventPayload
+    | PrepareToEditCallback
+    | PrepareToEditFailurePayload
   supportsAppearance?: boolean
   supportsTransform?: boolean
   supportsTranslate?: boolean
@@ -2015,22 +2022,22 @@ const prepareToEditPatternLinear3d: PrepareToEditCallback = async ({
     return { reason: 'Wrong operation type' }
   }
 
-  const instances = await extractKclArgument(
-    code,
-    operation,
-    'instances',
-    rustContext
-  )
-  if ('error' in instances) return { reason: instances.error }
-  const distance = await extractKclArgument(
-    code,
-    operation,
-    'distance',
-    rustContext
-  )
-  if ('error' in distance) return { reason: distance.error }
-  const axis = extractRequiredStringArgument(code, operation, 'axis')
-  if (typeof axis !== 'string') return { reason: axis.error }
+  const nodeToEdit = pathToNodeFromRustNodePath(operation.nodePath)
+  const instancesText = extractStringArgument(code, operation, 'instances')
+  const distanceText = extractStringArgument(code, operation, 'distance')
+  const axis = extractStringArgument(code, operation, 'axis')
+  if (!instancesText || !distanceText || !axis) {
+    return { reason: 'Missing required linear pattern argument' }
+  }
+
+  const instances = await stringToKclExpression(instancesText, rustContext)
+  if (err(instances) || 'errors' in instances) {
+    return { reason: "Couldn't retrieve instances argument" }
+  }
+  const distance = await stringToKclExpression(distanceText, rustContext)
+  if (err(distance) || 'errors' in distance) {
+    return { reason: "Couldn't retrieve distance argument" }
+  }
 
   const argDefaultValues: ModelingCommandSchema['Pattern Linear 3D'] = {
     solids: retrieveUnlabeledSelectionsForEdit(operation, artifactGraph),
@@ -2038,7 +2045,7 @@ const prepareToEditPatternLinear3d: PrepareToEditCallback = async ({
     distance,
     axis,
     useOriginal: extractBooleanArgument(operation, 'useOriginal'),
-    nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
+    nodeToEdit,
   }
   return {
     name: 'Pattern Linear 3D',
@@ -3807,13 +3814,14 @@ export const staleEditMessage =
 // Cached operations keep their node path across formatting, but even an
 // unchanged call range can contain arguments that moved independently.
 function operationForEdit(
-  operation: Extract<Operation, { type: 'StdLibCall' | 'VariableDeclaration' }>,
+  operation: Operation,
   ast: Node<Program>,
   wasm: ModuleType
 ): Operation | undefined {
+  const isParameter = operation.type === 'VariableDeclaration'
+  if (!isParameter && operation.type !== 'StdLibCall') return operation
   if (!isTopLevelModule(operation.sourceRange)) return
 
-  const isParameter = operation.type === 'VariableDeclaration'
   const path = pathToNodeFromRustNodePath(operation.nodePath)
   const result = getNodeFromPath<Expr | VariableDeclarator>(
     ast,
@@ -3863,39 +3871,74 @@ function operationForEdit(
 
 export async function enterEditFlow({
   ast,
-  operation,
-  ...props
+  operation: cached,
+  code,
+  artifact,
+  rustContext,
+  artifactGraph,
 }: EnterEditFlowProps): Promise<Error | CommandBarMachineEvent> {
-  if (
-    operation.type !== 'VariableDeclaration' &&
-    operation.type !== 'StdLibCall'
-  ) {
+  const operation = ast
+    ? operationForEdit(cached, ast, await rustContext.wasmInstancePromise)
+    : cached
+  if (!operation) return new Error(staleEditMessage)
+
+  // Operate on VariableDeclarations differently from StdLibCall's
+  if (operation.type === 'VariableDeclaration') {
+    const eventPayload = await prepareToEditParameter({
+      operation,
+      rustContext,
+      code,
+      artifactGraph,
+    })
+
+    if ('reason' in eventPayload) {
+      return new Error(eventPayload.reason)
+    }
+
+    return {
+      type: 'Find and select command',
+      data: eventPayload,
+    }
+  }
+
+  // Begin StdLibCall processing
+  if (operation.type !== 'StdLibCall') {
     return new Error(
       'Feature tree editing not yet supported for user-defined functions or modules. Please edit in the code editor.'
     )
   }
-  const prepareToEdit =
-    operation.type === 'VariableDeclaration'
-      ? prepareToEditParameter
-      : stdLibMap[operation.name]?.prepareToEdit
-  if (!prepareToEdit) {
-    return new Error(
-      'Feature tree editing not yet supported for this operation. Please edit in the code editor.'
-    )
+  const stdLibInfo = stdLibMap[operation.name]
+
+  if (stdLibInfo && stdLibInfo.prepareToEdit) {
+    if (typeof stdLibInfo.prepareToEdit === 'function') {
+      const eventPayload = await stdLibInfo.prepareToEdit({
+        ast,
+        operation,
+        code,
+        artifact,
+        rustContext,
+        artifactGraph,
+      })
+      if ('reason' in eventPayload) {
+        return new Error(eventPayload.reason)
+      }
+      return {
+        type: 'Find and select command',
+        data: eventPayload,
+      }
+    } else {
+      return 'reason' in stdLibInfo.prepareToEdit
+        ? new Error(stdLibInfo.prepareToEdit.reason)
+        : {
+            type: 'Find and select command',
+            data: stdLibInfo.prepareToEdit,
+          }
+    }
   }
 
-  const current = ast
-    ? operationForEdit(
-        operation,
-        ast,
-        await props.rustContext.wasmInstancePromise
-      )
-    : operation
-  if (!current) return new Error(staleEditMessage)
-
-  const data = await prepareToEdit({ ...props, operation: current })
-  if ('reason' in data) return new Error(data.reason)
-  return { type: 'Find and select command', data }
+  return new Error(
+    'Feature tree editing not yet supported for this operation. Please edit in the code editor.'
+  )
 }
 
 async function prepareToEditTranslate({

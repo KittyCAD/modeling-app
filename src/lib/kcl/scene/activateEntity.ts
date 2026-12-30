@@ -124,9 +124,9 @@ export async function activateSceneEntityAtPoint(
     if (!isCurrent()) return
     await prepareEditCommand({
       ast: kclManager.ast,
-      artifactGraph: graph,
-      code,
-      commandBarActor,
+      artifactGraph: kclManager.artifactGraph,
+      code: kclManager.code,
+      commandBarActor: commandBarActor,
       operation,
       rustContext: kclManager.rustContext,
       artifact: directArtifact,

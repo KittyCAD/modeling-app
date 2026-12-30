@@ -736,16 +736,18 @@ async function prepareFeatureTreeEditCommand({
     return
   }
 
-  const { ast, artifactGraph, code } = kclManager
-  const artifactForEdit =
+  const artifactGraph = kclManager.artifactGraph
+  const artifactForEdit:
+    | NonNullable<ReturnType<typeof getArtifactFromRange>>
+    | undefined =
     operationToEdit === operation
       ? (artifact ?? undefined)
       : getFeatureTreeArtifactForEditOperation(operationToEdit, artifactGraph)
 
   return prepareEditCommand({
-    ast,
+    ast: systemDeps.kclManager.ast,
     artifactGraph,
-    code,
+    code: systemDeps.kclManager.code,
     commandBarActor,
     activateEditSource: () =>
       isCurrent(artifactGraph) && (systemDeps.activateEditSource?.() ?? true),
