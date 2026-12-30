@@ -1823,13 +1823,22 @@ impl ExecutorContext {
         program: &crate::Program,
         mock_config: &MockConfig,
     ) -> Result<(ExecState, EnvironmentRef), KclErrorWithOutputs> {
+        self.run_mock_in_state(program, mock_config, ExecState::new_mock(self, mock_config))
+            .await
+    }
+
+    async fn run_mock_in_state(
+        &self,
+        program: &crate::Program,
+        mock_config: &MockConfig,
+        mut exec_state: ExecState,
+    ) -> Result<(ExecState, EnvironmentRef), KclErrorWithOutputs> {
         assert!(
             self.is_mock(),
             "To use mock execution, instantiate via ExecutorContext::new_mock, not ::new"
         );
 
         let use_prev_memory = mock_config.use_prev_memory;
-        let mut exec_state = ExecState::new_mock(self, mock_config);
         exec_state.global.preview_sketch = mock_config.sketch_block_id;
         // Before the prelude runs below, so that `added_in` gating in std sees
         // the program's version rather than the default.
