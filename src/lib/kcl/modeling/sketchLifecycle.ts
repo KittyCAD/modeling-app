@@ -1,3 +1,4 @@
+import { sourceRangesEqual } from '@src/lang/sourceRange'
 import type { KclManager } from '@src/lang/KclManager'
 import type {
   ApiObject,
@@ -14,7 +15,7 @@ import {
   getSketchBlockArtifactForPathToNode,
   isFaceFromLegacySketch,
 } from '@src/lang/std/artifactGraph'
-import type { Artifact, ArtifactId, Program, SourceRange } from '@src/lang/wasm'
+import type { Artifact, ArtifactId, Program } from '@src/lang/wasm'
 import { errFromErrWithOutputs, recast } from '@src/lang/wasm'
 import { EXECUTION_TYPE_REAL } from '@src/lib/constants'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
@@ -39,10 +40,6 @@ import type {
   OffsetPlane,
 } from '@src/machines/modelingSharedTypes'
 import toast from 'react-hot-toast'
-
-function sourceRangesEqual(a: SourceRange, b: SourceRange) {
-  return a[0] === b[0] && a[1] === b[1] && a[2] === b[2]
-}
 
 function findSceneObjectForPlaneSelection(
   sceneGraphObjects: ApiObject[],

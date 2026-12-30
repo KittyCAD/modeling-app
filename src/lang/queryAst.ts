@@ -1,3 +1,4 @@
+import { sourceRangeContains } from '@src/lang/sourceRange'
 import {
   getEntityRefId,
   entityReferenceKey,
@@ -1908,23 +1909,12 @@ export function findOperationForArtifact({
         : undefined
 
     return (
-      rangeContains(
+      sourceRangeContains(
         stdlibEntrySourceRange ?? operation.sourceRange,
         artifactRange
-      ) || rangeContains(operation.sourceRange, artifactRange)
+      ) || sourceRangeContains(operation.sourceRange, artifactRange)
     )
   })
-}
-
-function rangeContains(
-  container: SourceRange,
-  contained: SourceRange
-): boolean {
-  return (
-    container[2] === contained[2] &&
-    container[0] <= contained[0] &&
-    container[1] >= contained[1]
-  )
 }
 
 export function findOperationPlaneArtifact(
