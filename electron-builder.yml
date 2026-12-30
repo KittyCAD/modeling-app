@@ -9,9 +9,6 @@ files:
   - "!node_modules/@napi-rs/**"
   - "!node_modules/@huggingface/**"
   - "!node_modules/onnxruntime-web/**"
-  - "!node_modules/onnxruntime-node/**"
-  - "!node_modules/sharp/**"
-  - "!node_modules/@img/**"
 extraResources:
   - from: assets/icon.png
     to: icon.png

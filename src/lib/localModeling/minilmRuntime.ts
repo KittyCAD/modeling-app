@@ -26,12 +26,8 @@ export async function prepareMiniLMIntent(
   try {
     const model = await loadMiniLM()
     signal?.throwIfAborted()
-    const embedding = await model.embed(input, {
-      pooling: 'mean',
-      normalize: true,
-    })
+    const vector = await model.embed([input])
     signal?.throwIfAborted()
-    const vector = embedding.data as Float32Array
     let bestIndex = -1
     let bestScore = -Infinity
     for (let index = 0; index < model.examples.length; index++) {

@@ -4,6 +4,8 @@ This draft replaces the local Qwen inference path of the
 [command pilot](local-modeling-command-pilot.md) with an Apache-2.0 licensed,
 quantized [all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2)
 sentence embedding model. It is a research comparison, not a rollout decision.
+The browser implementation uses the small `@huggingface/tokenizers` package
+and `onnxruntime-web` directly. It does not install a Node inference backend.
 
 The request enters the existing Zookeeper panel. MiniLM embeds the request and
 chooses the command whose labeled development example has the highest cosine
@@ -29,7 +31,7 @@ nor parses `2 mm` itself.
 | Path | Held-out supported requests | Unsupported requests rejected | Warm supported request p50 / p95 | Model assets |
 | --- | ---: | ---: | ---: | ---: |
 | Qwen2.5-0.5B Q4 + guard | 26/26 | 24/24 | 1.85 / 4.63 s | 398 MB GGUF + 10 MB WASM |
-| MiniLM Q8 + extraction + guard | 25/26 | 24/24 | 5 / 7 ms | 23 MB ONNX + 14 MB WASM; the renderer build also contains a 27 MB alternate ONNX WASM asset |
+| MiniLM Q8 + extraction + guard | 25/26 | 24/24 | 6 / 7 ms | 23 MB ONNX + 14 MB WASM; the renderer build also contains a 27 MB alternate ONNX WASM asset |
 | Catalog guard alone | 26/26 command choices | 24/24 | No model inference | No model assets |
 
 The development set contains 52 supported and 31 unsupported synthetic
@@ -46,7 +48,7 @@ MiniLM labeled only 8/24 held-out unsupported requests as unsupported.
 Qwen uses two constrained generative calls per supported request and about
 577 input / 38 output tokens at the median of the held-out set. MiniLM creates
 one embedding and emits no text tokens. Both run locally with zero provider API
-cost. Browser MiniLM readiness took 1.7–1.9 seconds in fresh local Chrome
+cost. Browser MiniLM readiness took about 1.5 seconds in fresh local Chrome
 context on this machine, including a model fetch from Hugging Face. That time
 depends on network and hardware. A Vercel preview preloads after sign-in, so
 deployment readiness does not preload each visitor's browser. Desktop packages
@@ -55,10 +57,12 @@ the pinned files and makes no model-weight request at first use.
 An arm64 macOS package served the pinned model through the local protocol and
 returned Fillet and Appearance proposals with zero Hugging Face requests. The
 packaged app loaded MiniLM and its 52 example vectors in about 0.8 seconds on
-this machine. Excluding unused Node-only inference dependencies from the
-Electron package reduced that package's uncompressed app size from 1.1 GB to
-731 MB; this is a packaging comparison within the prototype, not an installer
-size comparison against the Qwen branch.
+this machine. The arm64 app package is 730 MB uncompressed; that is not an
+installer size comparison against the Qwen branch.
+
+The Vercel preview currently loads the pinned model from Hugging Face after
+sign-in. The production CSP does not permit that connection, so model assets
+must be served from the Studio origin before production rollout.
 
 ## Direction
 
