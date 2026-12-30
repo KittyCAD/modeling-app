@@ -55,6 +55,7 @@ import {
   type OperationsByModule,
   type Program,
   getOperationsForModule,
+  kclSettings,
   parse,
   resultIsOk,
   ROOT_MODULE_ID,
@@ -81,7 +82,7 @@ import {
 } from '@src/lib/constants'
 import { isKclCommandValue } from '@src/lib/commandUtils'
 import { deferOperation } from '@src/lib/commands/operation'
-import { FILE_COMMAND_SCOPES } from '@src/registry/contracts/commands'
+import { MODE_MODELING_COMMAND_SCOPE } from '@src/registry/contracts/commands'
 import { getStringValue, stringToKclExpression } from '@src/lib/kclHelpers'
 import { isDefaultPlaneStr } from '@src/lib/planes'
 import type RustContext from '@src/lib/rustContext'
@@ -91,6 +92,7 @@ import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { CommandBarMachineEvent } from '@src/machines/commandBarMachine'
 import type { modelingMachine } from '@src/machines/modelingMachine'
 import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
+import isEqual from 'react-fast-compare'
 import type { ActorRefFrom } from 'xstate'
 
 type ExecuteCommandEvent = CommandBarMachineEvent & {
@@ -134,6 +136,30 @@ export function isFunctionCallOperation(
   )
 }
 
+// Whitespace changes can leave cached byte offsets behind. Use the same AST
+// path for the row's selection and the dialog's arguments.
+export function getFunctionCallNode(
+  operation: FunctionCallOperation,
+  program: Program,
+  wasmInstance: ModuleType
+) {
+  const path = pathToNodeFromRustNodePath(operation.nodePath)
+  const result = getNodeFromPath<Node<CallExpressionKw>>(
+    program,
+    path,
+    wasmInstance
+  )
+  if (
+    isErr(result) ||
+    result.deepPath.length !== path.length ||
+    result.node.type !== 'CallExpressionKw' ||
+    result.node.callee.name.name !== operation.group.name?.split('::').at(-1)
+  ) {
+    return undefined
+  }
+  return result.node
+}
+
 export async function prepareToEditFunctionCall({
   operation,
   kclManager,
@@ -146,11 +172,16 @@ export async function prepareToEditFunctionCall({
   const code = kclManager.lastSuccessfulCode
   const path = kclManager.path
   const wasmInstance = await kclManager.wasmInstancePromise
-  const isCurrent = () => kclManager.code === code && kclManager.path === path
+  const isIdle = () => kclManager.modelingState?.matches('idle') === true
+  const isCurrent = () =>
+    isIdle() && kclManager.code === code && kclManager.path === path
   const staleError = () =>
     new Error(
       'The code changed. Close this dialog and reopen the function to edit it.'
     )
+  if (!isIdle()) {
+    return new Error('Finish the current tool before editing a function call.')
+  }
   if (operation.sourceRange[2] !== ROOT_MODULE_ID) {
     return new Error(
       'Open the file containing this function call to edit its arguments.'
@@ -163,24 +194,29 @@ export async function prepareToEditFunctionCall({
   if (!isCurrent() || !operations.includes(operation)) {
     return new Error('Render your changes before editing this function call.')
   }
+  if (!operation.group.name) {
+    return new Error('Edit this callback in the code editor.')
+  }
+  if (
+    operations.some(
+      (other) =>
+        other !== operation &&
+        isFunctionCallOperation(other) &&
+        other.sourceRange[2] === operation.sourceRange[2] &&
+        isEqual(other.nodePath, operation.nodePath)
+    )
+  ) {
+    return new Error(
+      'This call runs multiple times. Edit it in the code editor to change all instances.'
+    )
+  }
   const parsed = parse(code, wasmInstance)
   if (isErr(parsed)) return parsed
   if (!resultIsOk(parsed)) return staleError()
-  const result = getNodeFromPath<Node<CallExpressionKw>>(
-    parsed.program,
-    pathToNodeFromRustNodePath(operation.nodePath),
-    wasmInstance,
-    'CallExpressionKw'
-  )
-  if (isErr(result)) return result
-  const call = result.node
-  if (
-    call.type !== 'CallExpressionKw' ||
-    call.start !== operation.sourceRange[0] ||
-    call.end !== operation.sourceRange[1]
-  ) {
-    return staleError()
-  }
+  const call = getFunctionCallNode(operation, parsed.program, wasmInstance)
+  if (!call) return staleError()
+  const settings = kclSettings(parsed.program, wasmInstance)
+  if (isErr(settings)) return settings
 
   const args: {
     key: string
@@ -192,28 +228,42 @@ export async function prepareToEditFunctionCall({
   }[] = []
   const commandArgs: NonNullable<Command['args']> = {}
   const argDefaultValues: Record<string, unknown> = {}
-  const { labeledArgs, unlabeledArg } = operation.group
-  const labels = new Map(
-    Object.entries(labeledArgs).map(([name, arg]) => [arg.sourceRange[0], name])
-  )
+  const { labeledArgs, unlabeledArg, inputIndex = 0 } = operation.group
   const expressions = call.unlabeled
     ? [{ arg: call.unlabeled, label: null }, ...call.arguments]
     : call.arguments
+  const explicitLabels = new Set(call.arguments.map(({ label }) => label?.name))
+  const implicitInput =
+    unlabeledArg?.sourceRange[0] === operation.sourceRange[0]
   const open = code.indexOf('(', toUtf16(call.callee.end, code))
   const close = code.lastIndexOf(
     ')',
     toUtf16(call.block?.commentStart ?? call.end, code) - 1
   )
   const comments = Object.values(call.nonCodeMeta?.nonCodeNodes ?? {}).flat()
+  let unlabeledIndex = 0
   for (const { arg: expression, label } of expressions) {
-    const name = labels.get(expression.start) ?? null
+    // A block or several expressions can supply the input. Resolve shorthand
+    // first, then use the interpreter's position for a single explicit input.
+    const position = label ? undefined : unlabeledIndex++
+    let name: string | null
+    if (label) {
+      name = label.name
+    } else if (
+      expression.type === 'Name' &&
+      !expression.abs_path &&
+      expression.path.length === 0 &&
+      !explicitLabels.has(expression.name.name) &&
+      Object.hasOwn(labeledArgs, expression.name.name)
+    ) {
+      name = expression.name.name
+    } else if (position === inputIndex && unlabeledArg && !implicitInput) {
+      name = null
+    } else {
+      continue
+    }
     const runtime = name === null ? unlabeledArg : labeledArgs[name]
-    if (
-      !runtime ||
-      runtime.sourceRange[0] !== expression.start ||
-      !['Number', 'Bool', 'String'].includes(runtime.value.type) ||
-      expression.type === 'PipeSubstitution'
-    )
+    if (!runtime || !['Number', 'Bool', 'String'].includes(runtime.value.type))
       continue
     const key = `argument${args.length}`
     // AST ranges can omit grouping parentheses on either side of an argument.
@@ -228,9 +278,12 @@ export async function prepareToEditFunctionCall({
     args.push({ key, name, from, to, prefix, source })
     commandArgs[key] = {
       inputType: 'kcl',
-      displayName: name ?? 'Input',
+      displayName: name ?? 'Unlabeled input',
       required: true,
-      allowUncalculated: true,
+      parseOnly: {
+        kclVersion: parsed.kclVersion,
+        experimentalFeatures: settings?.experimentalFeatures,
+      },
       createVariable: 'disallow',
     }
     argDefaultValues[key] = source
@@ -241,13 +294,29 @@ export async function prepareToEditFunctionCall({
     )
   }
 
+  const draftFor = (values: Record<string, unknown>) => {
+    let draft = code
+    for (const arg of args.toReversed()) {
+      const value = values[arg.key]
+      if (!isKclCommandValue(value)) {
+        return new Error(`Enter ${arg.name ?? 'the unlabeled input'}.`)
+      }
+      if (value.valueText === arg.source) continue
+      draft =
+        draft.slice(0, arg.from) +
+        arg.prefix +
+        value.valueText +
+        draft.slice(arg.to)
+    }
+    return draft
+  }
   let validationId = 0
   let validatedCode: string | undefined
   const command: Command = {
     name: 'Edit Function Call',
-    displayName: `Edit ${operation.group.name ?? 'function'}`,
+    displayName: `Edit ${operation.group.name}`,
     groupId: 'modeling',
-    scopes: FILE_COMMAND_SCOPES,
+    scopes: [MODE_MODELING_COMMAND_SCOPE],
     useModelingDialog: true,
     needsReview: true,
     args: commandArgs,
@@ -255,20 +324,12 @@ export async function prepareToEditFunctionCall({
       const id = ++validationId
       validatedCode = undefined
       if (!isCurrent()) return staleError()
-      let draft = code
-      for (const arg of args.toReversed()) {
-        const value = argumentsToSubmit[arg.key]
-        if (!isKclCommandValue(value)) {
-          return new Error(`Enter ${arg.name ?? 'Input'}.`)
-        }
-        if (value.valueText === arg.source) continue
-        draft =
-          draft.slice(0, arg.from) +
-          arg.prefix +
-          value.valueText +
-          draft.slice(arg.to)
+      const draft = draftFor(argumentsToSubmit)
+      if (isErr(draft)) return draft
+      if (draft === code) {
+        validatedCode = code
+        return
       }
-      if (draft === code) return
       const parsedDraft = parse(draft, wasmInstance)
       if (isErr(parsedDraft)) return parsedDraft
       if (!resultIsOk(parsedDraft)) {
@@ -277,15 +338,26 @@ export async function prepareToEditFunctionCall({
         )
       }
       const error = await kclManager.rustContext.validateProgram(
-        parsedDraft.program
+        parsedDraft.program,
+        {
+          start: call.start,
+          labels: Object.keys(labeledArgs),
+          implicitInput,
+          editable: args.map(({ name }) => name),
+        }
       )
       if (id !== validationId || !isCurrent()) return staleError()
       if (error) return error
       validatedCode = draft
     },
-    operation: deferOperation(() => {
+    operation: deferOperation((values: Record<string, unknown> = {}) => {
       if (!isCurrent()) return staleError()
-      if (validatedCode === undefined) return
+      if (validatedCode === undefined || draftFor(values) !== validatedCode) {
+        return new Error(
+          'Review the current arguments before submitting this edit.'
+        )
+      }
+      if (validatedCode === code) return
       kclManager.updateCodeEditor(
         validatedCode,
         {

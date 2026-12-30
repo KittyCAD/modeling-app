@@ -105,6 +105,13 @@ later = 50mm
     await operation.dblclick()
     await expect(modelingDialog.input('height')).toHaveText('24mm / (1 + 1)')
     await expect(modelingDialog.input('caption')).toHaveText('"XY"')
+    await modelingDialog.fillInput('caption', '[1, 2]')
+    await modelingDialog.submitButton.click()
+    await expect(modelingDialog.locator.getByRole('alert')).toContainText(
+      'number, boolean, or string'
+    )
+    expect(await readEditorCode(page)).toBe(edited)
+    await modelingDialog.fillInput('caption', '"XY"')
     await modelingDialog.fillInput('height', 'helper(size = 20mm, typo = 1)')
     await modelingDialog.submitButton.click()
     await expect(modelingDialog.locator.getByRole('alert')).toContainText(

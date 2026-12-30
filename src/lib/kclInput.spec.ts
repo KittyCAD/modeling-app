@@ -1,6 +1,11 @@
 import type { WebSocketResponse } from '@kittycad/lib'
 import type { KclManager } from '@src/lang/KclManager'
 import { createKclManagerTestHarness } from '@src/lang/testHelpers/kclManagerTestHarness'
+import { getAllOperations } from '@src/lang/wasm'
+import {
+  isFunctionCallOperation,
+  prepareToEditFunctionCall,
+} from '@src/lib/operations'
 import {
   getCalculatedKclExpressionValue,
   stringToKclExpression,
@@ -64,6 +69,67 @@ afterEach(() => {
 })
 
 describe('KCL inputs in the model context', () => {
+  async function editableInputsAfterChange(before: string, after: string) {
+    const { kclManager } = createKclManagerTestHarness(before)
+    mockEngine(kclManager)
+    await kclManager.executeCode()
+    kclManager.updateCodeEditor(after, {
+      shouldExecute: false,
+      shouldWriteToDisk: false,
+    })
+    await kclManager.executeCode()
+    vi.spyOn(kclManager, 'modelingState', 'get').mockReturnValue({
+      matches: (value: unknown) => value === 'idle',
+    } as unknown as typeof kclManager.modelingState)
+    const calls = getAllOperations(kclManager.lastSuccessfulOperations).filter(
+      isFunctionCallOperation
+    )
+    const inputs = []
+    for (const operation of calls) {
+      const edit = await prepareToEditFunctionCall({ operation, kclManager })
+      if (edit instanceof Error) throw edit
+      inputs.push(Object.values(edit.argDefaultValues))
+    }
+    return inputs
+  }
+
+  it('keeps distinct calls editable when a cached offset matches a new call', async () => {
+    const definitions = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn f(@x) { return x }
+a = `
+    const inputs = await editableInputsAfterChange(
+      definitions + ' '.repeat('f(10)\nb = '.length) + 'f(10)',
+      definitions + 'f(10)\nb = f(20)'
+    )
+    expect(inputs).toEqual([['10'], ['20']])
+  })
+
+  it.each([
+    ['increment(10, by)', 'increment( 10, by)'],
+    ['increment(by, 10)', 'increment(by,  10)'],
+    // The old first call range now coincides exactly with the second call.
+    [
+      ' '.repeat('increment(10) - '.length) + 'increment(10) - increment(20)',
+      'increment(10) - increment(20)',
+    ],
+  ])(
+    'opens the first input in a reformatted cached wrapper using %s',
+    async (before, after) => {
+      const definitions = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn increment(@x, by? = 1) { return x + by }
+@(feature_tree = false)
+fn wrapper(by?) { return ${before} }
+`
+      const inputs = await editableInputsAfterChange(
+        definitions,
+        definitions.replace(before, after) + 'answer = wrapper()'
+      )
+      expect(inputs[0]).toEqual(['10'])
+    }
+  )
+
   it.each([undefined, '1.0', '2.0', '"3.0-preview"'])(
     'uses model variables and units for KCL %s',
     async (version) => {
