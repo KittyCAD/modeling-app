@@ -190,6 +190,7 @@ type ProjectExplorerProps = {
 }
 
 export interface ProjectExplorerHost {
+  takeFocusRequest?: (path: string) => boolean
   commands: CommandSystemService
   fileOperations: FileOperationsRegistryService
   keymap?: KeymapService
@@ -1449,6 +1450,12 @@ export function ProjectExplorerTree({
     if (shouldSyncCurrentFileSelection) {
       setSelectedRowWrapper(requestedRowsToRender[currentFileRowIndex])
       setActiveIndexWrapper(currentFileRowIndex)
+      if (
+        host.takeFocusRequest?.(currentFileRow.path) &&
+        document.activeElement === document.body
+      ) {
+        fileExplorerContainer.current?.focus({ preventScroll: true })
+      }
       lastSyncedFilePathRef.current = file?.path
     }
     if (openedRowsChanged) {
