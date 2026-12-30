@@ -28,6 +28,7 @@ export const FILE_EXT = '.kcl'
 export const MAX_EDITOR_TEXT_FILE_BYTES = 10 * 1024 * 1024
 export const EXPERIMENTAL_POINT_AND_CLICK_FLAG: Feature =
   'sketch_experimental_features'
+export const NO_INPUT_PROVIDED_MESSAGE = 'No input provided'
 export const LEGACY_SKETCH_MODE_REMOVED_MESSAGE =
   'Editing of KCL 1.0 sketches is no longer supported.'
 /** Default file to open when a project is opened */

@@ -7,12 +7,13 @@ import {
 } from '@src/lang/modifyAst/deleteSelection'
 import { addHide } from '@src/lang/modifyAst/transforms'
 import { resolveToCodeRef } from '@src/lang/queryAst'
-import { EXECUTION_TYPE_REAL } from '@src/lib/constants'
+import {
+  EXECUTION_TYPE_REAL,
+  NO_INPUT_PROVIDED_MESSAGE,
+} from '@src/lib/constants'
 import type RustContext from '@src/lib/rustContext'
 import { err } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-
-const NO_INPUT_PROVIDED_MESSAGE = 'No input provided'
 
 export const deleteSelection = ({
   input: { selectionRanges, systemDeps },

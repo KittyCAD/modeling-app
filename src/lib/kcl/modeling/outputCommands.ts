@@ -12,6 +12,7 @@ import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
   EXPORT_TOAST_MESSAGES,
   MAKE_TOAST_MESSAGES,
+  NO_INPUT_PROVIDED_MESSAGE,
 } from '@src/lib/constants'
 import { exportMake } from '@src/lib/exportMake'
 import {
@@ -20,8 +21,6 @@ import {
 } from '@src/lib/kclProjectSource'
 import { exportSave } from '@src/lib/exportSave'
 import type RustContext from '@src/lib/rustContext'
-
-const NO_INPUT_PROVIDED_MESSAGE = 'No input provided'
 
 /** The export command borrows the source project, camera and one view's output. */
 export interface ExportSource
