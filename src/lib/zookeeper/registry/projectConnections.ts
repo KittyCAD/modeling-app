@@ -1,3 +1,4 @@
+import type { EditReceipts } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import {
@@ -75,7 +76,7 @@ export function createProjectConnections(
   const draining = new Map<string, Promise<void>>()
   let selections = new WeakMap<object, string | null>()
   let origins = new WeakMap<object, Map<string, string>>()
-  let submittedEdits = new WeakMap<object, Set<string>>()
+  let submittedEdits = new WeakMap<object, EditReceipts>()
   let disposed = false
   let generation = 0
   function close(path: string) {
@@ -128,11 +129,12 @@ export function createProjectConnections(
         () => entries.peek().get(path)?.binding === binding
       )
       // Returning to a retained opening may create a new controller.
-      const submittedEditIds = submittedEdits.get(opening) ?? new Set<string>()
-      submittedEdits.set(opening, submittedEditIds)
+      const editReceipts: EditReceipts =
+        submittedEdits.get(opening) ?? new Map()
+      submittedEdits.set(opening, editReceipts)
       controller = create({
         ...persistent,
-        submittedEditIds,
+        editReceipts,
         resumeConversationId: selections.get(opening),
         reasoningModes: reasoningModes?.peek(),
         notifications,

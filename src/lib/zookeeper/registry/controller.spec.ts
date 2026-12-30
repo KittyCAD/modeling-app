@@ -103,6 +103,10 @@ const recoveryCases = [
   'buffered acknowledged edit split during active turn',
   'buffered acknowledged edit paged split during active turn',
   'buffered acknowledged edit across prompts',
+  'buffered acknowledged edit after failed write',
+  'buffered acknowledged edit after failed write across prompts',
+  'buffered acknowledged edit after failed write to two files',
+  'buffered acknowledged edit after failed write without echo during active turn',
   'buffered acknowledged edit repeated intentionally',
   'buffered dual replay local first',
   'buffered dual replay foreign first',
@@ -142,6 +146,9 @@ const recoveryCases = [
   'buffered fresh queued history during encoding',
   'buffered settled replay edits',
   'buffered settled replay edits reversed',
+  'buffered settled replay edits pending reversed',
+  'buffered settled replay edits same file reversed',
+  'buffered settled replay edits same file pending reversed',
   'buffered return to earlier contents after resume',
   'buffered newer prompt after replay',
   'buffered newer prompt after replay mismatch',
@@ -517,9 +524,11 @@ async function exerciseEdit(
       const finishSetup = () =>
         peer.receive({ conversation_id: { conversation_id: conversationId } })
       if (scenario.includes('settled replay edits')) {
+        const sameFile = scenario.includes('same file')
+        const pending = scenario.includes('pending')
         const changes = [
           edit(initialCode, savedCode),
-          edit(initialCode, typed, part.name),
+          edit(initialCode, typed, sameFile ? mainFile.name : part.name),
         ]
         peer.receive({
           replay_page: {
@@ -536,12 +545,17 @@ async function exerciseEdit(
         peer.receive(request)
         for (const change of changes) {
           peer.receive(change)
-          await controller.waitForProjectEdits()
+          if (!pending) await controller.waitForProjectEdits()
         }
         peer.receive(end)
-        expect(writes).toBe(2)
-        expect(await readTextFile(operations, mainFile.path)).toBe(savedCode)
-        expect(await readTextFile(operations, part.path)).toBe(typed)
+        await controller.waitForProjectEdits()
+        expect(await readTextFile(operations, mainFile.path)).toBe(
+          sameFile ? typed : savedCode
+        )
+        expect(await readTextFile(operations, part.path)).toBe(
+          sameFile ? initialCode : typed
+        )
+        expect(writes).toBe(sameFile ? 1 : 2)
         return
       }
       if (scenario.includes('queued history')) {
@@ -866,6 +880,16 @@ async function exerciseEdit(
             }
         const old = edit(initialCode, savedCode)
         const updated = edit(savedCode, typed)
+        const failed = scenario.includes('failed write')
+        const twoFiles = scenario.endsWith('to two files')
+        if (twoFiles) {
+          const extra = edit(initialCode, savedCode, part.name).tool_output
+            .result
+          Object.assign(old.tool_output.result.outputs, extra.outputs)
+          old.tool_output.result.zookeeper_edit_patch.changed_files.push(
+            ...extra.zookeeper_edit_patch.changed_files
+          )
+        }
         const between = scenario.endsWith('across prompts')
           ? [end, secondRequest]
           : []
@@ -877,12 +901,20 @@ async function exerciseEdit(
           await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
           peer.receive(original)
         }
-        for (const frame of frames.slice(1)) peer.receive(frame)
+        if (failed) {
+          document.dispatch({ changes: { from: 0, insert: '// typing\n' } })
+          expect(saving.state(document).peek().dirty).toBe(true)
+          peer.receive(old)
+          await controller.waitForProjectEdits()
+          expect(writes).toBe(0)
+          saving.adopt(document, document.contents.peek())
+        }
+        for (const frame of frames.slice(failed ? 2 : 1)) peer.receive(frame)
         if (!active) peer.receive(end)
         if (pendingWrite) await vi.waitUntil(() => writes === 1)
         else {
           await controller.waitForProjectEdits()
-          expect(writes).toBe(2)
+          expect(writes).toBe(failed ? 1 : 2)
           expect(await readTextFile(operations, mainFile.path)).toBe(typed)
         }
 
@@ -921,6 +953,10 @@ async function exerciseEdit(
           await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
         }
         peer.receive(old)
+        if (failed && !scenario.includes('without echo')) {
+          for (const frame of between) peer.receive(frame)
+          peer.receive(updated)
+        }
         peer.receive(end)
         if (!afterSetup && !split) finishSetup()
         await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
@@ -942,7 +978,9 @@ async function exerciseEdit(
         expect(await readTextFile(operations, mainFile.path)).toBe(
           intentional ? savedCode : typed
         )
-        expect(writes).toBe(intentional ? 3 : 2)
+        if (twoFiles)
+          expect(await readTextFile(operations, part.path)).toBe(savedCode)
+        expect(writes).toBe(intentional ? 3 : failed && !twoFiles ? 1 : 2)
         return
       }
       if (scenario.includes('retry overlap')) {

@@ -16,7 +16,9 @@ import {
   editOverlap,
   editReceiptId,
   isResponseComplete,
+  laterEditIds,
   liveTurns,
+  type EditReceipts,
   type ZookeeperManagerActor,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { zookeeperProjectId } from '@src/lib/zookeeper/zookeeperPromptRequest'
@@ -30,7 +32,7 @@ import {
 } from '@src/lib/zookeeper/projectFiles'
 
 interface ZookeeperFileRequestProcessorDependencies {
-  submittedEditIds?: Set<string>
+  editReceipts?: EditReceipts
   initialLastMessageId?: number
   history?: ZookeeperEditPatchHistory
   getProject: () => Project | undefined
@@ -52,6 +54,7 @@ interface ZookeeperFileRequestProcessorDependencies {
 
 export type ZookeeperNewFileRequest = {
   editId?: string
+  laterEdits?: readonly string[]
   // This only ensures the order of the edits received; there is no guarantee the server is sending us edits in-order.
   orderedId: number
   toolOutput: MlToolResult
@@ -89,7 +92,7 @@ export class ZookeeperFileRequestProcessor {
     needsOlderPage: boolean
   }
   private readonly recoveredEdits = new WeakSet<MlCopilotServerMessage>()
-  private readonly submittedEditIds: Set<string>
+  private readonly editReceipts: EditReceipts
   private readonly receivedBatches = new WeakSet<BufferedMessages>()
 
   get needsOlderEditPage() {
@@ -125,7 +128,7 @@ export class ZookeeperFileRequestProcessor {
     private readonly deps: ZookeeperFileRequestProcessorDependencies
   ) {
     this.lastMessageId = deps.initialLastMessageId
-    this.submittedEditIds = deps.submittedEditIds ?? new Set()
+    this.editReceipts = deps.editReceipts ?? new Map()
   }
 
   dispose() {
@@ -286,20 +289,21 @@ export class ZookeeperFileRequestProcessor {
         continue
       }
 
-      // Never match a later occurrence against an already submitted edit.
-      // A suffix can still arrive live after a partially confirmed history.
-      const offset = exchange.responses.findLastIndex((response) =>
-        this.recoveredEdits.has(response)
-      )
-      // Prefer the exact replay occurrence chosen by the overlap check.
-      // A repeated A after A, B is a new write, even with identical contents.
-      const start = Math.max(offset + 1, exchange.responses.indexOf(edits[0]))
-      for (const response of exchange.responses.slice(start)) {
-        if (!isEqual(response, edits[0])) continue
+      // Separate files can be redelivered in reverse order. Match each
+      // occurrence independently, preferring the exact replay reference.
+      while (edits.length) {
+        const edit = edits[0]
+        const response = exchange.responses.includes(edit)
+          ? edit
+          : exchange.responses.find(
+              (candidate) =>
+                !this.recoveredEdits.has(candidate) && isEqual(candidate, edit)
+            )
+        if (!response) break
+        edits.shift()
+        if (this.recoveredEdits.has(response)) continue
         this.recoveredEdits.add(response)
         this.applyEdit(snapshot, response, index, projectId)
-        edits.shift()
-        if (!edits.length) break
       }
       if (edits.length) {
         // Live messages only extend the latest exchange. Don't wait for
@@ -367,12 +371,15 @@ export class ZookeeperFileRequestProcessor {
       exchange,
       lastResponse
     )
-    if (editId && this.submittedEditIds.has(editId)) return
+    if (editId && this.editReceipts.get(editId) !== undefined) return
     this.nextOrderedId += 1
     this.enqueue(
       {
         orderedId: this.nextOrderedId,
         editId,
+        laterEdits: this.recoveredEdits.has(lastResponse)
+          ? laterEditIds(snapshot.context, exchangeId, lastResponse)
+          : undefined,
         toolOutput: result,
         projectNameCurrentlyOpened: projectName,
         fileFocusedOnInEditor: snapshot.context.fileFocusedOnInEditor,
@@ -483,22 +490,10 @@ export class ZookeeperFileRequestProcessor {
             fsZds.relative(requestProjectPath, activeFilePath)
           )
         : ''
-    const activeFileDeleted =
-      activeRelativePath.length > 0 &&
-      payload.filesToDelete.some(
-        (file) =>
-          normalizeKCLFileDeletePath(file.requestedFileName) ===
-          activeRelativePath
-      )
     const shouldRecordHistory = Boolean(
       requestProjectPath &&
         !this.deps.isBackground() &&
         payload.zookeeperEditPatch?.changed_files?.length
-    )
-    const activeFileOutput = payload.files.find(
-      (file) =>
-        normalizeKCLFileDeletePath(file.requestedFileName) ===
-        activeRelativePath
     )
     if (shouldRecordHistory && requestProjectPath) {
       this.deps.history?.reserve({
@@ -508,6 +503,7 @@ export class ZookeeperFileRequestProcessor {
       })
     }
 
+    const fileCount = payload.files.length
     this.pendingRequestCount += 1
     const previousProgress = this.fileWriteProgressSignal.peek()
     this.fileWriteProgressSignal.value = {
@@ -519,10 +515,7 @@ export class ZookeeperFileRequestProcessor {
       if (!requestIsCurrent()) return
       const progress = this.fileWriteProgressSignal.peek()
       if (!progress) return
-      const nextWritten = Math.min(
-        payload.files.length,
-        Math.max(writtenCount, written)
-      )
+      const nextWritten = Math.min(fileCount, Math.max(writtenCount, written))
       if (nextWritten === writtenCount) return
       this.fileWriteProgressSignal.value = {
         ...progress,
@@ -535,7 +528,7 @@ export class ZookeeperFileRequestProcessor {
       Promise.withResolvers<undefined>()
     // Reserve the replay position now. A reconnect may redeliver the edit
     // while it is queued or before its disk write settles.
-    if (request.editId) this.submittedEditIds.add(request.editId)
+    if (request.editId) this.editReceipts.set(request.editId, [])
     this.queue.push({
       request,
       completed,
@@ -557,6 +550,47 @@ export class ZookeeperFileRequestProcessor {
             cancelHistory()
             return
           }
+          // A newer edit may have been queued when this retry arrived.
+          // Only its successful paths supersede files in this older batch.
+          if (request.laterEdits?.length) {
+            const written = new Set(
+              request.laterEdits.flatMap(
+                (id) => this.editReceipts.get(id) ?? []
+              )
+            )
+            const keep = (path: string) =>
+              !written.has(fsZds.join(requestProjectPath, path))
+            payload.files = payload.files.filter((file) =>
+              keep(file.requestedFileName)
+            )
+            payload.filesToDelete = payload.filesToDelete.filter((file) =>
+              keep(file.requestedFileName)
+            )
+            const patch = payload.zookeeperEditPatch
+            if (patch?.changed_files)
+              patch.changed_files = patch.changed_files.filter((file) =>
+                keep(file.path)
+              )
+            if (!payload.files.length && !payload.filesToDelete.length) {
+              committed = true
+              cancelHistory()
+              updateWriteProgress(fileCount)
+              onApplied()
+              return
+            }
+          }
+          const activeFileDeleted =
+            activeRelativePath.length > 0 &&
+            payload.filesToDelete.some(
+              (file) =>
+                normalizeKCLFileDeletePath(file.requestedFileName) ===
+                activeRelativePath
+            )
+          const activeFileOutput = payload.files.find(
+            (file) =>
+              normalizeKCLFileDeletePath(file.requestedFileName) ===
+              activeRelativePath
+          )
           const editorPath = kclManager?.path
           const editorCode = kclManager?.code
           if (shouldRecordHistory && payload.zookeeperEditPatch) {
@@ -596,7 +630,12 @@ export class ZookeeperFileRequestProcessor {
             ({ written }) => updateWriteProgress(written)
           )
           committed = true
-          updateWriteProgress(payload.files.length)
+          if (request.editId)
+            this.editReceipts.set(
+              request.editId,
+              edits.map((edit) => edit.path)
+            )
+          updateWriteProgress(fileCount)
           const modelPath = kclManager?.path
           const currentFile = edits.find((edit) => edit.path === modelPath)
           const canPublish = requestIsCurrent()
@@ -702,7 +741,7 @@ export class ZookeeperFileRequestProcessor {
           console.error('Failed to apply Zookeeper file edits.', error)
         } finally {
           if (!committed && request.editId)
-            this.submittedEditIds.delete(request.editId)
+            this.editReceipts.set(request.editId, undefined)
           releaseWrite?.()
           finish(undefined)
         }

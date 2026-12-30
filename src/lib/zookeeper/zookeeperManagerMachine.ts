@@ -458,7 +458,7 @@ export interface Exchange {
   // Keep these references only until a later final answer allows cleanup.
   appliedEditResponses?: MlCopilotServerMessage[]
   /** Keep replay positions after releasing large applied tool outputs. */
-  compactedEditPositions?: ReadonlySet<number>
+  compactedEditPositions?: ReadonlyMap<number, string | undefined>
 
   // BELOW:
   // An optimization. `delta` messages will be appended here.
@@ -472,7 +472,10 @@ export type Conversation = {
   exchanges: Exchange[]
 }
 
-function compactAppliedEdits(exchange: Exchange): Exchange {
+function compactAppliedEdits(
+  exchange: Exchange,
+  conversationId?: string
+): Exchange {
   if (!exchange.appliedEditResponses?.length) {
     return exchange
   }
@@ -483,10 +486,13 @@ function compactAppliedEdits(exchange: Exchange): Exchange {
       'end_of_stream' in response &&
       Boolean(response.end_of_stream.whole_response?.trim())
   )
-  const compactedEditPositions = new Set(exchange.compactedEditPositions)
+  const compactedEditPositions = new Map(exchange.compactedEditPositions)
   const responses = exchange.responses.filter((response, index) => {
     if (index < finalAnswerIndex && applied.delete(response)) {
-      compactedEditPositions.add(editOrdinal(exchange, response))
+      compactedEditPositions.set(
+        editOrdinal(exchange, response),
+        editReceiptId(conversationId, exchange, response)
+      )
       return false
     }
     return true
@@ -546,9 +552,13 @@ function collectReplayAttachmentIds(value: unknown): Record<string, string> {
   return ids
 }
 
+/** Reserve a position with an empty list, then record only paths written.
+ * A failed attempt is still recognizable on replay, but can be retried. */
+export type EditReceipts = Map<string, readonly string[] | undefined>
+
 export interface ZookeeperManagerContext {
   replyTo?: LivePrompt
-  submittedEditIds?: ReadonlySet<string>
+  editReceipts?: Pick<EditReceipts, 'has'>
   promptInputsChanged?: boolean
   migrationOriginals?: MigrationOriginal[]
   isSendingMigration?: boolean
@@ -597,14 +607,14 @@ export interface ZookeeperManagerContext {
 
 export const zookeeperDefaultContext = (args: {
   input?: {
-    submittedEditIds?: ReadonlySet<string>
+    editReceipts?: Pick<EditReceipts, 'has'>
     apiToken?: string
     projectPath?: string
     clientCommands?: ClientCommandTransport
     reasoningModes?: ReasoningModes
   } | null
 }): ZookeeperManagerContext => ({
-  submittedEditIds: args.input?.submittedEditIds,
+  editReceipts: args.input?.editReceipts,
   apiToken: args.input?.apiToken ?? '',
   projectPath: args.input?.projectPath,
   clientCommands: args.input?.clientCommands,
@@ -1127,7 +1137,8 @@ function isAttachmentResponse(response: MlCopilotServerMessage) {
 export function editReceiptId(
   conversationId: string | undefined,
   exchange: Exchange,
-  response: MlCopilotServerMessage
+  response: MlCopilotServerMessage,
+  position?: number
 ) {
   if (!conversationId || !('tool_output' in response) || !isEdit(response))
     return
@@ -1141,8 +1152,42 @@ export function editReceiptId(
       ? exchange.request.correlation_id
       : undefined
   if (!promptId && !runId) return
-  const ordinal = editOrdinal(exchange, response)
+  const ordinal = position ?? editOrdinal(exchange, response)
   return JSON.stringify([conversationId, promptId, runId, ordinal])
+}
+
+/** Original transcript order survives redelivery, paging and compaction. */
+export function laterEditIds(
+  context: ZookeeperManagerContext,
+  index: number,
+  response: MlCopilotServerMessage
+) {
+  const ids: string[] = []
+  const exchanges = context.conversation?.exchanges ?? []
+  for (let i = index; i < exchanges.length; i++) {
+    const exchange = exchanges[i]
+    const current = i === index
+    const position = current ? editOrdinal(exchange, response) : -1
+    for (const [ordinal, id] of exchange.compactedEditPositions ?? []) {
+      if (id && ordinal > position && context.editReceipts?.has(id))
+        ids.push(id)
+    }
+    const start = current ? exchange.responses.indexOf(response) + 1 : 0
+    let ordinal = position + 1
+    for (let j = start; j < exchange.responses.length; j++) {
+      const later = exchange.responses[j]
+      if (!isEdit(later)) continue
+      while (exchange.compactedEditPositions?.has(ordinal)) ordinal++
+      const id = editReceiptId(
+        context.conversationId,
+        exchange,
+        later,
+        ordinal++
+      )
+      if (id && context.editReceipts?.has(id)) ids.push(id)
+    }
+  }
+  return ids
 }
 
 // The server may omit a prompt echo, including between two replies.
@@ -1179,7 +1224,7 @@ function joinLiveEdits(
   exchanges: Exchange[],
   messages: LiveMessage[],
   morePages: boolean,
-  { conversationId, submittedEditIds }: ZookeeperManagerContext
+  { conversationId, editReceipts }: ZookeeperManagerContext
 ) {
   const liveMessages: LiveMessage[] = []
   const replayedEdits: LiveMessage[] = []
@@ -1259,7 +1304,7 @@ function joinLiveEdits(
         if (!isEqual(response, edits[0])) return false
         if (user && i === 0) return true
         const id = editReceiptId(conversationId, exchange, response)
-        return !!id && !!submittedEditIds?.has(id)
+        return !!id && !!editReceipts?.has(id)
       })
       if (position >= 0) {
         offset = position
@@ -1334,7 +1379,7 @@ export const zookeeperManagerMachine = setup({
       | 'clientCommands'
       | 'projectPath'
       | 'reasoningModes'
-      | 'submittedEditIds'
+      | 'editReceipts'
     >,
     events: {} as ZookeeperManagerEvents,
   },
@@ -1564,7 +1609,8 @@ export const zookeeperManagerMachine = setup({
           compactAppliedEdits(
             wholeResponse
               ? { ...lastExchange, deltasAggregated: wholeResponse }
-              : lastExchange
+              : lastExchange,
+            context.conversationId
           )
         if (
           lastExchange.migrationRequestId &&
@@ -3142,13 +3188,16 @@ export const zookeeperManagerMachine = setup({
           return {}
         }
         const exchanges = Array.from(context.conversation.exchanges)
-        exchanges[exchangeIndex] = compactAppliedEdits({
-          ...exchange,
-          appliedEditResponses: [
-            ...(exchange.appliedEditResponses ?? []),
-            event.response,
-          ],
-        })
+        exchanges[exchangeIndex] = compactAppliedEdits(
+          {
+            ...exchange,
+            appliedEditResponses: [
+              ...(exchange.appliedEditResponses ?? []),
+              event.response,
+            ],
+          },
+          context.conversationId
+        )
         // This is bookkeeping, not a new server message or a completed turn.
         return { conversation: { ...context.conversation, exchanges } }
       }),
@@ -3729,7 +3778,7 @@ export function createZookeeperManagerActor(
   clientCommands?: ClientCommandTransport,
   projectPath?: string,
   reasoningModes?: ReasoningModes,
-  submittedEditIds?: ReadonlySet<string>
+  editReceipts?: Pick<EditReceipts, 'has'>
 ): ZookeeperManagerActor {
   return createActor(zookeeperManagerMachine, {
     input: {
@@ -3737,7 +3786,7 @@ export function createZookeeperManagerActor(
       clientCommands,
       projectPath,
       reasoningModes,
-      submittedEditIds,
+      editReceipts,
     },
   }).start()
 }

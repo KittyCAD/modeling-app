@@ -46,6 +46,7 @@ import {
   createZookeeperManagerActor,
   hasBeenInterruptedOnLast,
   isMlCopilotUserRequest,
+  type EditReceipts,
   type MlCopilotModeId,
   stopZookeeperManagerActor,
   type ZookeeperManagerActor,
@@ -106,7 +107,7 @@ interface PendingTurn extends QuickPromptPreview {
 }
 
 export interface LegacyZookeeperSessionControllerDependencies {
-  submittedEditIds?: Set<string>
+  editReceipts?: EditReceipts
   accountId?: ReadonlySignal<string | undefined>
   canResumeConversation?: (
     id: string,
@@ -462,7 +463,7 @@ class SessionController implements ZookeeperSessionController {
   private thumbnailRender?: AbortController
   private readonly writingFiles = signal(false)
   private projectWriteRevision = 0
-  private readonly submittedEditIds: Set<string>
+  private readonly editReceipts: EditReceipts
   readonly hasPendingWork = computed(
     () =>
       this.promptRunning.value ||
@@ -500,7 +501,7 @@ class SessionController implements ZookeeperSessionController {
   }
 
   constructor(private readonly deps: ZookeeperSessionControllerDependencies) {
-    this.submittedEditIds = deps.submittedEditIds ?? new Set()
+    this.editReceipts = deps.editReceipts ?? new Map()
     this.editor =
       'projectHost' in deps
         ? (deps.projectHost.activeEditor() ?? undefined)
@@ -543,7 +544,7 @@ class SessionController implements ZookeeperSessionController {
       clientCommands,
       this.projectPath,
       deps.reasoningModes,
-      this.submittedEditIds
+      this.editReceipts
     )
     this.legacyHistory = this.createEditHistory()
     this.legacyFileRequestProcessor = this.createFileRequestProcessor()
@@ -639,7 +640,7 @@ class SessionController implements ZookeeperSessionController {
     const deps = this.deps
     return new ZookeeperFileRequestProcessor({
       initialLastMessageId,
-      submittedEditIds: this.submittedEditIds,
+      editReceipts: this.editReceipts,
       getProject: () => this.getProject(),
       history: this.legacyHistory,
       isEditorCurrent: () => {
