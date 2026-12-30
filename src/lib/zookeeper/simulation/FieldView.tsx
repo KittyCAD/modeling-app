@@ -21,12 +21,14 @@ export default function FieldView({
   mesh,
   field,
   onFields,
+  onUnavailable,
 }: {
   viewport: string
   onExpand?: () => void
   volume?: Asset
   mesh?: Asset
   field?: Field
+  onUnavailable?: () => void
   onFields: (data: { source: Asset; names: string[] }) => void
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -50,6 +52,9 @@ export default function FieldView({
       : undefined
     : null
   const [error, setError] = useState('')
+  useEffect(() => {
+    if (error) onUnavailable?.()
+  }, [error, onUnavailable])
   const [ready, setReady] = useState(false)
   const visible = ready && !error && grid !== undefined
   const value = field && grid?.fields[field]

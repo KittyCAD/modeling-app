@@ -44,7 +44,7 @@ type PublishDialogProps = {
   publishDisabled?: boolean
   publishRequiresUsername?: boolean
   willCloneProjectToCloud?: boolean
-  accountUrl: string
+  onOpenAccount: () => void
   publicationDetails?: CurrentProjectPublicationDetails | null
   isLoadingPublicationDetails?: boolean
   markdownEditorKeymap?: PublishDialogMarkdownEditorKeymap
@@ -65,7 +65,7 @@ export function PublishDialog({
   publishDisabled = false,
   publishRequiresUsername = false,
   willCloneProjectToCloud = false,
-  accountUrl,
+  onOpenAccount,
   publicationDetails = null,
   isLoadingPublicationDetails = false,
   markdownEditorKeymap,
@@ -480,15 +480,13 @@ export function PublishDialog({
               {publishRequiresUsername && (
                 <p className="mt-2 text-xs leading-5 text-destroy-60 dark:text-destroy-40">
                   Set a username in your{' '}
-                  <a
-                    href={accountUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={openExternalBrowserIfDesktop(accountUrl)}
-                    className="underline underline-offset-2"
+                  <button
+                    type="button"
+                    onClick={onOpenAccount}
+                    className="m-0 border-0 bg-transparent p-0 text-link underline underline-offset-2 [font:inherit] hover:bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                   >
                     account settings
-                  </a>{' '}
+                  </button>{' '}
                   before publishing to Aquarium.
                 </p>
               )}

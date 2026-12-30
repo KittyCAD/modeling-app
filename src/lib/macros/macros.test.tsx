@@ -1,7 +1,8 @@
+import { deferOperation, runCommand } from '@src/lib/commands/operation'
 import { isResourceName } from '@src/lib/resources/directory'
 import { planSequence } from '@src/lib/macros/run'
 import { Effect, Schema } from 'effect'
-import { defineOperation, operationCommand } from '@src/lib/commands/operation'
+import { defineOperation } from '@src/lib/commands/operation'
 import { expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { macroLibrary, type Macro } from '@src/lib/macros/library'
@@ -34,7 +35,7 @@ function input() {
     args: { length: { inputType: 'string', required: true } },
     previewArgument: { key: 'length', kind: 'length' },
     scopes: GLOBAL_COMMAND_SCOPES,
-    onSubmit: vi.fn(),
+    operation: deferOperation(vi.fn()),
     needsReview: true,
   }
   const other: Command = {
@@ -68,7 +69,7 @@ it('saves only command references and typed hints, then resolves the current com
   expect(action.explicit).toBe(true)
   await action.run(original.text)
   const [save] = original.commands.choose.mock.calls[0]
-  await save.onSubmit({ name: 'Rounded part' })
+  await runCommand(save, { name: 'Rounded part' })
   const raw = files.get('rounded-part.json')
   expect(raw).not.toContain('private prompt')
   expect(JSON.parse(raw!)).toEqual({
@@ -79,7 +80,7 @@ it('saves only command references and typed hints, then resolves the current com
       { id: 'modeling:Fillet', argument: { key: 'radius', value: '2mm' } },
     ],
   })
-  expect(await save.onSubmit({ name: 'Rounded Part' })).toBeInstanceOf(Error)
+  expect(await runCommand(save, { name: 'Rounded Part' })).toBeInstanceOf(Error)
   expect(files.get('rounded-part.json')).toBe(raw)
   const next = macroLibrary(directory)
   await next.refresh()
@@ -203,23 +204,19 @@ function sequenced() {
   const target = {}
   const calls: string[] = []
   const steps = [{ id: 'a' }, { id: 'b' }]
-  const options = steps.map(({ id }) =>
-    operationCommand(
-      {
-        name: id,
-        id,
-        groupId: 'demo',
-        scopes: GLOBAL_COMMAND_SCOPES,
-        needsReview: false,
-      },
-      {
-        ...defineOperation(Schema.Struct({}), () =>
-          Effect.sync(() => calls.push(id))
-        ),
-        sequenceTarget: () => target,
-      }
-    )
-  )
+  const options = steps.map<Command>(({ id }) => ({
+    name: id,
+    id,
+    groupId: 'demo',
+    scopes: GLOBAL_COMMAND_SCOPES,
+    needsReview: false,
+    operation: {
+      ...defineOperation(Schema.Struct({}), () =>
+        Effect.sync(() => calls.push(id))
+      ),
+      sequenceTarget: () => target,
+    },
+  }))
   return { options, calls, steps, target }
 }
 
@@ -237,7 +234,7 @@ it('offers explicit batch review without executing on search or selection', asyn
   const [review] = current.commands.choose.mock.calls[0]
   expect(calls).toEqual([])
   expect(review.description).toBe('a → b')
-  await review.onSubmit({})
+  await runCommand(review, {})
   expect(calls).toEqual(['a', 'b'])
 })
 
@@ -304,6 +301,6 @@ it('offers a reviewed sequence before saving and rejects a stale second step bef
   await action.run('')
   const [review] = current.commands.choose.mock.calls[0]
   options.pop()
-  expect(await review.onSubmit({})).toBeInstanceOf(Error)
+  expect(await runCommand(review, {})).toBeInstanceOf(Error)
   expect(calls).toEqual([])
 })

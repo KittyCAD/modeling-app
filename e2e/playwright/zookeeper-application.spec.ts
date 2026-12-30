@@ -1,3 +1,4 @@
+import { expectWorkspaceVisit } from '@e2e/playwright/lib/appTestUtils'
 import { openPane } from '@e2e/playwright/lib/paneSupport'
 import { openComposerProjectPicker } from '@e2e/playwright/lib/composerProject'
 import { openUserSettings } from '@e2e/playwright/lib/settingsSupport'
@@ -143,7 +144,7 @@ test(
       docs.getByRole('button', { name: 'Extrude Solid', exact: true })
     ).toBeVisible()
     expect(result.displayed).toBe(true)
-    await expect(page).toHaveURL(/workspace=modeling/)
+    await expectWorkspaceVisit(page, 'modeling')
     const inspection = (await command('workspaces.inspect'))?.result
     if (!isRecord(inspection)) throw new Error('No area context')
     expect(inspection.areaContext).toContainEqual(
@@ -166,7 +167,7 @@ test(
     await expect(
       docs.getByRole('article', { name: 'Extrude Solid' })
     ).toBeVisible()
-    await expect(page).toHaveURL(/workspace=modeling/)
+    await expectWorkspaceVisit(page, 'modeling')
     expect(await openDocs('https://example.org/docs')).toMatchObject({
       status: 'rejected',
     })
@@ -240,7 +241,7 @@ test(
         intent: 'proactive',
       })
     ).toMatchObject({ status: 'succeeded' })
-    await expect(page).toHaveURL(/workspace=modeling/)
+    await expectWorkspaceVisit(page, 'modeling')
     const modeling = (await command('workspaces.inspect'))?.result
     expect(JSON.stringify(modeling)).toContain('revealLine')
     const response = await command('application.area', {
@@ -257,7 +258,7 @@ test(
       tree.getByRole('treeitem', { name: 'main.kcl' })
     ).toHaveAttribute('aria-selected', 'true')
     await chat.getByRole('button', { name: 'Undo all' }).click()
-    await expect(page).toHaveURL(/workspace=modeling/)
+    await expectWorkspaceVisit(page, 'modeling')
     await expect(page.locator('[data-area-type="editors.code"]')).toBeHidden()
     const state = (await command('workspaces.inspect'))?.result
     if (!isRecord(state)) throw new Error('No Workspace snapshot')
@@ -642,7 +643,7 @@ sketch001 = sketch(on = XY) {
     await expect(
       viewer.getByRole('button', { name: 'Center Circle', pressed: true })
     ).toBeVisible({ timeout: 20000 })
-    await expect(page).toHaveURL(/workspace=modeling/)
+    await expectWorkspaceVisit(page, 'modeling')
     await expect(prompt).toBeVisible()
   }
 )
@@ -676,7 +677,7 @@ test(
     await select(project.title)
     const initial = await width()
     await page
-      .locator('[data-layout-divider]:has(+ [data-panel-id="modeling-scene"])')
+      .locator('[data-panel-id="ttc"] + [data-layout-divider]')
       .press('Shift+ArrowLeft')
     await expect.poll(width).toBeGreaterThan(initial)
     const resized = await width()
@@ -722,7 +723,7 @@ test(
     await expect(
       page.getByRole('button', { name: 'Send', exact: true })
     ).toBeVisible()
-    await expect(page).toHaveURL(/workspace=modeling/)
+    await expectWorkspaceVisit(page, 'modeling')
     await expect(viewer).toBeVisible()
     await page.getByRole('button', { name: 'New Home tab' }).click()
     await openComposerProjectPicker(page)
@@ -737,8 +738,8 @@ test(
     await prompt.waitFor()
     await expect(
       page.getByRole('button', { name: 'Expand Modeling' })
-    ).toBeVisible()
-    await expect(viewer).toHaveCount(0)
+    ).toHaveCount(0)
+    await expect(viewer).toBeVisible()
   }
 )
 

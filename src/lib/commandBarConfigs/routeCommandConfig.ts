@@ -1,10 +1,13 @@
-import type { NavigateFunction } from 'react-router-dom'
+import { deferOperation } from '@src/lib/commands/operation'
+import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
+import { openTelemetry } from '@src/lib/navigation/selection'
+import { openSettings } from '@src/lib/settings/navigation'
 
 import type { Command } from '@src/lib/commandTypes'
-import { PATHS, webSafeJoin } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 
 export function createRouteCommands(
-  navigate: NavigateFunction,
+  router: RouterRegistryService,
   scopes: Command['scopes']
 ) {
   const RouteTelemetryCommand: Command = {
@@ -15,10 +18,7 @@ export function createRouteCommands(
     groupId: 'routes',
     icon: 'settings',
     needsReview: false,
-    onSubmit: (_data) => {
-      const path = webSafeJoin([PATHS.HOME, PATHS.TELEMETRY])
-      void navigate(path)
-    },
+    operation: deferOperation(() => openTelemetry(router)),
   }
 
   const RouteHomeCommand: Command = {
@@ -29,9 +29,7 @@ export function createRouteCommands(
     groupId: 'routes',
     icon: 'settings',
     needsReview: false,
-    onSubmit: (_data) => {
-      void navigate(PATHS.HOME)
-    },
+    operation: deferOperation(() => router.navigate(PATHS.HOME)),
   }
 
   const RouteSettingsCommand: Command = {
@@ -42,9 +40,7 @@ export function createRouteCommands(
     groupId: 'routes',
     icon: 'settings',
     needsReview: false,
-    onSubmit: (_data) => {
-      void navigate(PATHS.HOME_SETTINGS)
-    },
+    operation: deferOperation(() => openSettings(router)),
   }
 
   return {

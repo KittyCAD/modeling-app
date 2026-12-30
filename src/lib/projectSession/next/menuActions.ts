@@ -1,3 +1,5 @@
+import { deferOperation } from '@src/lib/commands/operation'
+import type { ReadonlySignal } from '@preact/signals-core'
 import { isArray } from '@src/lib/utils'
 import { createAddFileToProjectCommand } from '@src/lib/projectSession/addFileToProject'
 import type { ActiveWorkspace } from '@src/lib/workspaces/tabs'
@@ -18,6 +20,7 @@ import type {
 export function createSessionImportCommand(
   session: OpenProjectSession,
   deps: {
+    projectCommandsHidden?: ReadonlySignal<boolean>
     projects: ProjectSessionService
     destination: () => Pick<ActiveWorkspace, 'tabId' | 'openFile'> | undefined
     files: FileOperationsRegistryService
@@ -26,10 +29,12 @@ export function createSessionImportCommand(
 ) {
   const project = session.project.peek()
   const root = project.contents.path
-  const canImport = () => session.project.value.metadata.readWriteAccess
+  const canImport = () =>
+    session.project.value.metadata.readWriteAccess &&
+    !deps.projectCommandsHidden?.value
   return createAddFileToProjectCommand({
     isAvailable: canImport,
-    onSubmit: async (data) => {
+    operation: deferOperation(async (data) => {
       if (session.signal.aborted) return new Error('The project is closed.')
       if (!canImport()) return new Error('Project is read-only')
       const destination = deps.destination()
@@ -99,6 +104,6 @@ export function createSessionImportCommand(
         deps.destination()?.tabId === destination.tabId
       )
         destination.openFile?.(source)
-    },
+    }),
   })
 }

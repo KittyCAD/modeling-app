@@ -1054,10 +1054,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 360.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -1328,10 +1328,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -1342,10 +1342,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -1356,10 +1356,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 90.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -1444,10 +1444,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -1458,10 +1458,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -1472,10 +1472,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 180.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -1560,10 +1560,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -1574,10 +1574,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -1588,10 +1588,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 270.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -2579,10 +2579,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 360.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -2853,10 +2853,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -2867,10 +2867,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -2881,10 +2881,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 90.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -3010,10 +3010,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -3024,10 +3024,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -3038,10 +3038,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 180.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -3167,10 +3167,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -3181,10 +3181,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -3195,10 +3195,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 270.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -4423,10 +4423,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -4437,10 +4437,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -4451,10 +4451,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 90.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -4539,10 +4539,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -4553,10 +4553,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -4567,10 +4567,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 180.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -4655,10 +4655,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -4669,10 +4669,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -4683,10 +4683,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 270.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -9589,10 +9589,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 180.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -10750,10 +10750,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": -180.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -11911,10 +11911,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 180.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -13072,10 +13072,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": -180.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -15752,10 +15752,10 @@ description: Operations executed saturn-v.kcl
             "type": "Number",
             "value": 360.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },

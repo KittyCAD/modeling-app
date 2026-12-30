@@ -2,7 +2,7 @@ import {
   composerInputsFacet,
   type ArgumentRenderer,
 } from '@src/lib/composer/registry/contract'
-import { defineOperation, operationCommand } from '@src/lib/commands/operation'
+import { defineOperation, deferOperation } from '@src/lib/commands/operation'
 import { Effect, Schema } from 'effect'
 import { COMMAND_PALETTE_USAGE_STORAGE_KEY } from '@src/lib/commandPaletteUsage'
 import type { Command } from '@src/lib/commandTypes'
@@ -51,7 +51,7 @@ function command(id: string, displayName: string): Command {
     displayName,
     scopes: GLOBAL_COMMAND_SCOPES,
     needsReview: false,
-    onSubmit: () => {},
+    operation: deferOperation(() => {}),
   }
 }
 
@@ -220,15 +220,13 @@ test('inline forms use a contributed renderer and run the same operation as a he
     Schema.Struct({ name: Schema.Trim }),
     ({ name }) => Effect.sync(() => run(name))
   )
-  const item = operationCommand(
-    {
-      ...command('rename', 'Rename'),
-      args: {
-        name: { inputType: 'string', renderer: 'demo.name', required: true },
-      },
+  const item: Command = {
+    ...command('rename', 'Rename'),
+    args: {
+      name: { inputType: 'string', renderer: 'demo.name', required: true },
     },
-    rename
-  )
+    operation: rename,
+  }
   mocks.renderers = [
     {
       id: 'demo.name',
@@ -268,10 +266,12 @@ test('capture commands stage images in the initiating palette without closing it
     ...command('capture.select', 'Capture screenshot'),
     id: 'capture.select',
     displayName: 'Capture screenshot',
-    onSubmit: vi
-      .fn<() => Promise<File | undefined>>()
-      .mockResolvedValueOnce(undefined)
-      .mockResolvedValueOnce(file),
+    operation: deferOperation(
+      vi
+        .fn<() => Promise<File | undefined>>()
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce(file)
+    ),
   }
   render(
     <CommandComposer

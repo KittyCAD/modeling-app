@@ -1,45 +1,75 @@
 import { Effect, Schema } from 'effect'
-import type { Command } from '@src/lib/commandTypes'
 
-/** A caller can inspect validated inputs before committing the operation.
- * Keeping execution lazy also lets a macro compose operations in one fiber. */
+/**
+ * A command can check its input and plan a change before the user confirms.
+ * Running the outer Effect produces the action to review. Keep that action
+ * so confirmation runs the same plan, even if focus has moved to another Area.
+ */
+export interface Operation<Input = unknown, Output = unknown> {
+  /** Opt into sequencing only if completion is observable. A changed target stops the remaining steps. */
+  sequenceTarget?: () => object | undefined
+  prepare: (raw: Input) => Effect.Effect<PreparedOperation<Output>, Error>
+}
+
+/**
+ * Running this Effect performs the action. If its target can change during
+ * review, the action must check that target again before writing.
+ */
+export type PreparedOperation<A = unknown> = Effect.Effect<A, Error>
+
+/**
+ * Decode external input with the schema. For example, a field can supply
+ * "2" while the action receives the number 2. Call invoke when the caller
+ * can prepare and run the action together.
+ */
 export function defineOperation<I, Encoded, A, E extends Error>(
   schema: Schema.Schema<I, Encoded>,
   execute: (input: I) => Effect.Effect<A, E>
 ) {
   const prepare = (raw: unknown) =>
     Schema.decodeUnknown(schema)(raw).pipe(
+      // Even calling execute can start work, so defer the call until confirmation.
       Effect.map((input) => Effect.suspend(() => execute(input)))
     )
   return { prepare, invoke: (input: Encoded) => Effect.flatten(prepare(input)) }
 }
 
-export interface Operation {
-  /** Opt in only when completion is observable and the input schema is
-   * sufficient to run without a dialog. Return the live target identity. */
-  sequenceTarget?: () => object | undefined
-  prepare: (raw: unknown) => Effect.Effect<Effect.Effect<unknown, Error>, Error>
+export function asError(cause: unknown) {
+  return cause instanceof Error ? cause : new Error(String(cause))
 }
 
-/** Older callers expect a returned Error on failure. */
-export function operationCommand(
-  metadata: Omit<Command, 'onSubmit' | 'operation'>,
-  operation: Operation
-): Command {
-  // Keep live getters such as camera availability lazy during registration.
-  return Object.assign(
-    Object.defineProperties(
-      {},
-      Object.getOwnPropertyDescriptors(metadata)
-    ) as typeof metadata,
-    {
-      operation,
-      async onSubmit(data?: Parameters<Command['onSubmit']>[0]) {
-        const result = await Effect.runPromise(
-          Effect.either(Effect.flatten(operation.prepare(data ?? {})))
+/**
+ * Use this for a callback whose caller already supplies typed input.
+ * Preparation captures the input. When the callback runs, a returned Error,
+ * a thrown exception and a rejected promise all fail the Effect.
+ */
+export function deferOperation<Input, A = unknown>(
+  execute: (input: Input) => A
+): Operation<Input, Awaited<A>> {
+  return {
+    prepare: (input) =>
+      Effect.succeed(
+        Effect.tryPromise<Awaited<A>, Error>({
+          try: () => Promise.resolve(execute(input)),
+          catch: asError,
+        }).pipe(
+          Effect.flatMap((value) =>
+            value instanceof Error ? Effect.fail(value) : Effect.succeed(value)
+          )
         )
-        return result._tag === 'Left' ? result.left : result.right
-      },
-    }
-  )
+      ),
+  }
+}
+
+/** Return an expected failure as an Error so the UI can display it beside the input. */
+export async function runOperation<A>(task: PreparedOperation<A>) {
+  const result = await Effect.runPromise(Effect.either(task))
+  return result._tag === 'Left' ? result.left : result.right
+}
+
+export function runCommand(
+  command: { operation: Operation<Record<string, unknown>> },
+  input: Record<string, unknown> = {}
+) {
+  return runOperation(Effect.flatten(command.operation.prepare(input)))
 }

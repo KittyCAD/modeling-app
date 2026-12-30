@@ -48,10 +48,11 @@ export function newProjectDestination(tabs: Tabs, project: ChatProject) {
     href,
     state: {
       ...projectTabHistory(active),
-      revealArea: tabs.requestArea(href, draft ? recentChats.areaId : 'ttc', {
-        workspace: 'modeling',
-        policy: draft ? 'preserve' : 'reveal',
-      }),
+      revealArea: tabs.requestArea(
+        href,
+        draft ? recentChats.areaId : 'ttc',
+        draft ? { keepVisibleIn: 'modeling' } : undefined
+      ),
     },
   }
 }

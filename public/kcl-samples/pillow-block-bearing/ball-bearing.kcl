@@ -2,7 +2,7 @@
 // The ball bearing for the pillow block bearing assembly
 
 // Set units
-@settings(defaultLengthUnit = in, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = in, kclVersion = 3.0, experimentalFeatures = allow)
 
 // Import Parameters
 import * from "parameters.kcl"
@@ -18,7 +18,7 @@ region001 = region(segments = [ballsSketch.arc1, ballsSketch.line2])
 // Revolve the ball to make a sphere and pattern around the inside wall
 balls = revolve(region001, axis = X)
   |> patternCircular3d(
-       arcDegrees = 360,
+       arcDegrees = 360deg,
        axis = [0, 0, 1],
        center = [0, 0, 0],
        instances = 16,
@@ -40,7 +40,7 @@ region002 = region(segments = [chainSketch.arc1, chainSketch.line2])
 // Revolve the chain sketch
 chainHead = revolve(region002, axis = X)
   |> patternCircular3d(
-       arcDegrees = 360,
+       arcDegrees = 360deg,
        axis = [0, 0, 1],
        center = [0, 0, 0],
        instances = 16,
@@ -67,7 +67,7 @@ sketch001 = sketch(on = XZ) {
   coincident([line5.end, line6.start])
 }
 region003 = region(segments = [sketch001.line1, sketch001.line2])
-bearingUpper = revolve(region003, angle = 360, axis = Y)
+bearingUpper = revolve(region003, angle = 360deg, axis = Y)
   |> appearance(color = "#121212")
 
 sketch002 = sketch(on = XZ) {
@@ -96,14 +96,14 @@ sketch002 = sketch(on = XZ) {
   coincident([line11.end, line12.start])
 }
 region004 = region(segments = [sketch002.line1, sketch002.line2])
-bearingLower = revolve(region004, angle = 360, axis = Y)
+bearingLower = revolve(region004, angle = 360deg, axis = Y)
   |> appearance(color = "#f0f0f0")
 
 region005 = region(segments = [linkSketch.circle1])
 // Revolve the link sketch
 revolve(region005, axis = Y, angle = 360 / 16)
   |> patternCircular3d(
-       arcDegrees = 360,
+       arcDegrees = 360deg,
        axis = [0, 0, 1],
        center = [0, 0, 0],
        instances = 16,

@@ -1,3 +1,4 @@
+import { waitFor } from '@testing-library/react'
 import {
   act,
   fireEvent,
@@ -124,6 +125,39 @@ it('distinguishes discovery from an empty list of writable projects', async () =
     projects.value = entries
   })
   expect(screen.getByRole('option', { name: 'Box' })).toBeVisible()
+})
+
+it('identifies same-named cloud projects before choosing a draft destination', async () => {
+  const cloud = (id: string, title: string): HomeProjectEntry => ({
+    id,
+    title,
+    name: id,
+    remoteProjectId: id,
+    projectPath: id,
+    libraryIds: ['personal'],
+    readWriteAccess: true,
+    source: 'remote',
+    status: 'cloud-only',
+  })
+  const other = cloud('second-22222222', 'E\u0301tau')
+  projects.value = [
+    cloud('first-11111111', 'Étau'),
+    other,
+    cloud('third-33333333', 'New project'),
+    cloud('fourth-44444444', 'Plate'),
+  ]
+  open.mockResolvedValue(true)
+  await chooseProject()
+  for (const name of ['11111111 · Étau', 'New project', 'Plate']) {
+    expect(screen.getByRole('option', { name })).toBeVisible()
+  }
+  await act(async () => {
+    fireEvent.click(
+      screen.getByRole('option', { name: '22222222 · E\u0301tau' })
+    )
+  })
+  expect(open).toHaveBeenCalledWith(other)
+  await waitFor(() => expect(screen.queryByRole('combobox')).toBeNull())
 })
 
 it('retargets a blank New chat only after the selected project opens', async () => {

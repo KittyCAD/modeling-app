@@ -1,3 +1,5 @@
+import { deferOperation } from '@src/lib/commands/operation'
+import { selectionEntry } from '@src/lib/navigation/selection'
 import { createContextualCommands } from '@src/lib/commands/contextual'
 import { paletteCommands } from '@src/lib/commands/paletteCommands'
 import { factory, provide, Registry, slot } from 'plankton'
@@ -15,18 +17,20 @@ import {
   commandSystemService,
   contextualCommandsService,
 } from '@src/registry/contracts/commands'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { settingsService } from '@src/registry/contracts/settings'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { signal } from '@preact/signals-core'
 import { settingsMachine } from '@src/machines/settingsMachine'
 
 let registry: Registry
 afterEach(() => registry.dispose())
 
-async function palette(command: Partial<Command> = {}) {
+async function palette(
+  command: Partial<Command> & { complete?: () => unknown } = {}
+) {
   registry = new Registry()
-  const submit = vi.fn(command.onSubmit ?? (() => undefined))
+  const submit = vi.fn(command.complete ?? (() => undefined))
   const actor = createActor(commandBarMachine, {
     input: {
       commands: [
@@ -37,22 +41,20 @@ async function palette(command: Partial<Command> = {}) {
           needsReview: false,
           args: { name: { inputType: 'string', required: true } },
           ...command,
-          onSubmit: submit,
+          operation: deferOperation(submit),
         },
       ],
       wasmInstancePromise: Promise.resolve({} as ModuleType),
     },
   }).start()
   const navigate = vi.fn()
-  const router = createRouterRegistryService()
-  router.seed({
-    navigate,
-    location: {
-      ...router.getLocation(),
-      pathname: '/project/cloud-id',
-      search: '?pool=existing',
-    },
+  const router = createNavigationService()
+  router.commit({
+    ...selectionEntry(router.selection.peek()),
+    pathname: '/project/cloud-id',
+    search: '?pool=existing',
   })
+  router.connect(navigate)
   const settings = createSettings()
   const current = signal(settings)
   const settingsActor = createActor(
@@ -228,7 +230,7 @@ it('opens settings at the relevant field without changing a restricted preferenc
   })
   await run({ id: 'settings:app.machineApi', arguments_json: '{"value":true}' })
   expect(navigate.mock.calls[0]?.[0]).toBe(
-    '/project/cloud-id/settings?pool=existing&tab=user#machineApi'
+    '/project/cloud-id?pool=existing&settings=user#machineApi'
   )
   expect(submit).not.toHaveBeenCalled()
 })
@@ -249,7 +251,7 @@ it('opens the instructions section within the active project', async () => {
   const { ask, navigate } = await palette()
   await ask('application.settings', { section: 'zookeeper' })
   expect(navigate.mock.calls[0]?.[0]).toBe(
-    '/project/cloud-id/settings?pool=existing&tab=user#zookeeperInstructions'
+    '/project/cloud-id?pool=existing&settings=user#zookeeperInstructions'
   )
 })
 
@@ -293,6 +295,43 @@ it('can show a view proactively but cannot run a scoped command that has become 
   })
   expect(await run(view)).toBeInstanceOf(ClientCommandError)
   expect(submit).toHaveBeenCalledOnce()
+})
+
+it.each([
+  ['Export', 'type'],
+  ['Make', 'machine'],
+])('describes %s inputs without running it', async (name, field) => {
+  const options = vi.fn(() => [])
+  const submit = vi.fn()
+  const prepared: Command = {
+    name,
+    groupId: 'modeling',
+    scopes: ['base'],
+    needsReview: true,
+    args: { [field]: { inputType: 'options', required: true, options } },
+    operation: deferOperation(submit),
+  }
+  const { ask, actor, activity } = await palette({
+    ...prepared,
+    args: undefined,
+    prepare: () => prepared,
+  })
+
+  const id = `modeling:${name}`
+  expect(await ask('application.search', { query: id })).toMatchObject({
+    commands: [
+      {
+        id,
+        permission: 'explicit',
+        review: true,
+        args: [{ name: field, type: 'options', required: true }],
+      },
+    ],
+  })
+  expect(options).not.toHaveBeenCalled()
+  expect(submit).not.toHaveBeenCalled()
+  expect(actor.getSnapshot().matches('Closed')).toBe(true)
+  expect(activity).not.toHaveBeenCalled()
 })
 
 it('does not expose personal choices or local files in command discovery', async () => {
@@ -358,7 +397,7 @@ it('waits for the native destructive confirmation before submitting and then wai
         options: [{ name: 'Bracket', value: 'project-1' }],
       },
     },
-    onSubmit: () => deletion.promise,
+    complete: () => deletion.promise,
   })
   const request = run({
     id: 'projects:Delete project',
@@ -414,7 +453,7 @@ it('offers the same view commands in the composer and automation when focus leav
         groupId: 'modeling',
         scopes: ['model'],
         needsReview: false,
-        onSubmit: vi.fn(),
+        operation: deferOperation(vi.fn()),
       },
     ]),
   })

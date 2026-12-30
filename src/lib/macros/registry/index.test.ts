@@ -1,3 +1,4 @@
+import { deferOperation, runCommand } from '@src/lib/commands/operation'
 import { signal } from '@preact/signals-core'
 import { provide, Registry } from 'plankton'
 import { expect, it, vi, onTestFinished } from 'vitest'
@@ -52,7 +53,7 @@ it('isolates the macro collection across account changes and rejects a stale sav
     groupId: 'test',
     needsReview: false,
     scopes: GLOBAL_COMMAND_SCOPES,
-    onSubmit: vi.fn(),
+    operation: deferOperation(vi.fn()),
   }
   const choose = vi.fn<(c: Command) => undefined>()
   const input = {
@@ -68,14 +69,14 @@ it('isolates the macro collection across account changes and rejects a stale sav
   }
   await behavior().actions!(input)[0].run('')
   const save = choose.mock.calls[0][0]
-  await save.onSubmit({ name: 'Test' })
+  await runCommand(save, { name: 'Test' })
   expect(await collection.directory()?.list()).toEqual(['test.json'])
   const list = () =>
     behavior().menu!({ ...input, text: '/macro' })?.map((row) => row.label)
   expect(list()).toEqual(['Macro · Test'])
   user.value = { id: 'two' }
   expect(list()).not.toContain('Macro · Test')
-  expect(await save.onSubmit({ name: 'Stale' })).toBeInstanceOf(Error)
+  expect(await runCommand(save, { name: 'Stale' })).toBeInstanceOf(Error)
   expect(await collection.directory()?.list()).toEqual([])
   user.value = { id: 'one' }
   await vi.waitFor(() => expect(list()).toEqual(['Macro · Test']))

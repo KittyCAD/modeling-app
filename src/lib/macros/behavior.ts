@@ -1,7 +1,7 @@
 import { planSequence } from '@src/lib/macros/run'
 import Fuse from 'fuse.js'
 import { Effect, Schema } from 'effect'
-import { defineOperation, operationCommand } from '@src/lib/commands/operation'
+import { defineOperation } from '@src/lib/commands/operation'
 import { commandKey } from '@src/lib/commandUtils'
 import type { Command } from '@src/lib/commandTypes'
 import type {
@@ -34,27 +34,25 @@ function saveCommand(
         return macro
       })
   )
-  return operationCommand(
-    {
-      name: 'save-macro',
-      groupId: 'commands',
-      displayName: 'Save as macro',
-      submitLabel: 'Save',
-      description: summary,
-      scopes: GLOBAL_COMMAND_SCOPES,
-      needsReview: false,
-      args: {
-        name: {
-          inputType: 'string',
-          displayName: 'Macro name',
-          required: true,
-          description: 'Find saved steps by typing /macro in Composer.',
-          validation: async ({ data }) => library.validate(data.name),
-        },
+  return {
+    name: 'save-macro',
+    groupId: 'commands',
+    displayName: 'Save as macro',
+    submitLabel: 'Save',
+    description: summary,
+    scopes: GLOBAL_COMMAND_SCOPES,
+    needsReview: false,
+    args: {
+      name: {
+        inputType: 'string',
+        displayName: 'Macro name',
+        required: true,
+        description: 'Find saved steps by typing /macro in Composer.',
+        validation: async ({ data }) => library.validate(data.name),
       },
     },
-    save
-  )
+    operation: save,
+  }
 }
 
 function sequenceActions(
@@ -74,21 +72,17 @@ function sequenceActions(
       label: 'Run all steps…',
       description: plan.labels.join(' → '),
       run: () => {
-        commands.choose(
-          operationCommand(
-            {
-              name: 'run-macro',
-              groupId: 'commands',
-              displayName: title,
-              description: plan.labels.join(' → '),
-              submitLabel: 'Run ' + plan.labels.length + ' steps',
-              needsReview: false,
-              args: {},
-              scopes: GLOBAL_COMMAND_SCOPES,
-            },
-            defineOperation(Schema.Struct({}), () => plan.execute)
-          )
-        )
+        commands.choose({
+          name: 'run-macro',
+          groupId: 'commands',
+          displayName: title,
+          description: plan.labels.join(' → '),
+          submitLabel: 'Run ' + plan.labels.length + ' steps',
+          needsReview: false,
+          args: {},
+          scopes: GLOBAL_COMMAND_SCOPES,
+          operation: defineOperation(Schema.Struct({}), () => plan.execute),
+        })
         return false
       },
     },

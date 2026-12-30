@@ -2,7 +2,7 @@
   "version": 1,
   "id": "manufacturing-review",
   "label": "Manufacturing Review",
-  "defaultScope": "file",
+  "defaultScope": "project",
   "defaultVersion": 1,
   "fileRules": [{ "kind": "extension", "extension": ".kcl" }],
   "layout": {
