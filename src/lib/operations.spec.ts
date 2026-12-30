@@ -2,6 +2,8 @@ import { join } from 'path'
 import type { NodePath } from '@rust/kcl-lib/bindings/NodePath'
 import type { OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
+import { addRevolve } from '@src/lang/modifyAst/sweeps'
+import { findOperationArtifact } from '@src/lang/queryAst'
 import { defaultSourceRange } from '@src/lang/sourceRange'
 import { topLevelRange } from '@src/lang/util'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
@@ -716,6 +718,71 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
       })
     }
   )
+
+  it('keeps Revolve symmetry linked to its parameter unless toggled', async () => {
+    const { instance, rustContext } = await buildTheWorldAndNoEngineConnection()
+    const code = `@settings(kclVersion = 3.0)
+active = false
+profile = sketch(on = XY) {
+  rim = circle(center = [0mm, 5mm], start = [1mm, 5mm])
+}
+ring = revolve(region(segments = [profile.rim]), axis = X, angle = 45deg, symmetric = active)`
+    async function execute(source: string) {
+      const ast = assertParse(source, instance)
+      const { operations, artifactGraph } = await enginelessExecutor(
+        ast,
+        rustContext
+      )
+      const operation = getAllOperations(operations).find(
+        (op) => op.type === 'StdLibCall' && op.name === 'revolve'
+      )
+      if (operation?.type !== 'StdLibCall') throw new Error('Missing Revolve')
+      return { ast, operation, artifactGraph }
+    }
+
+    const { ast, operation, artifactGraph } = await execute(code)
+    const edit = await enterEditFlow({
+      ast,
+      operation,
+      artifact: findOperationArtifact(operation, artifactGraph),
+      artifactGraph,
+      code,
+      rustContext,
+    })
+    if (isErr(edit)) throw edit
+    if (edit.type !== 'Find and select command')
+      throw new Error('Expected edit command')
+    const defaults = edit.data
+      .argDefaultValues as ModelingCommandSchema['Revolve']
+    const angle = await stringToKclExpression('90deg', rustContext)
+    if (isErr(angle) || 'errors' in angle) throw new Error('Invalid angle')
+    const save = (symmetric = defaults.symmetric) => {
+      const result = addRevolve({
+        ...defaults,
+        ast,
+        artifactGraph,
+        wasmInstance: instance,
+        angle,
+        symmetric,
+      })
+      if (isErr(result)) throw result
+      const output = recast(result.modifiedAst, instance)
+      if (isErr(output)) throw output
+      return output
+    }
+
+    const saved = save()
+    expect(saved).toContain('angle = 90deg')
+    expect(saved).toContain('symmetric = active')
+    const changed = await execute(
+      saved.replace('active = false', 'active = true')
+    )
+    expect(changed.operation.labeledArgs.symmetric?.value).toEqual({
+      type: 'Bool',
+      value: true,
+    })
+    expect(save(true)).toContain('symmetric = true')
+  })
 
   describe('tangent chain edit flow', () => {
     it.each(['fillet', 'chamfer'])(

@@ -154,6 +154,7 @@ export type LoftCommandArgs = Override<
 export type RevolveCommandArgs = Override<
   Omit<PointAndClickCommandArgs<'Revolve'>, 'axis'>,
   {
+    symmetricOnOpen?: boolean
     axisOrEdge: 'Axis' | 'Edge'
     axis: string | undefined
     edge: Selections | undefined

@@ -824,6 +824,7 @@ export function addRevolve({
   edge,
   tolerance,
   symmetric,
+  symmetricOnOpen,
   bidirectionalAngle,
   tagStart,
   tagEnd,
@@ -840,6 +841,7 @@ export function addRevolve({
   edge?: Selections
   tolerance?: KclCommandValue
   symmetric?: boolean
+  symmetricOnOpen?: boolean
   bidirectionalAngle?: KclCommandValue
   tagStart?: string
   tagEnd?: string
@@ -977,6 +979,7 @@ export function addRevolve({
 
   // 3. If edit, we assign the new function call declaration to the existing node,
   // otherwise just push to the end
+  const keepSymmetry = symmetric !== undefined && symmetric === symmetricOnOpen
   const pathToNode = setCallInAst({
     ast: modifiedAst,
     call,
@@ -985,7 +988,10 @@ export function addRevolve({
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.REVOLVE,
     // During edits, `axis` is set only for explicit X/Y/Z values. If it is
     // undefined, keep the existing selection-backed `axis` argument.
-    labeledSelectionArgNames: mNodeToEdit && !axis ? ['axis'] : [],
+    labeledSelectionArgNames: [
+      ...(mNodeToEdit && !axis ? ['axis'] : []),
+      ...(keepSymmetry ? ['symmetric'] : []),
+    ],
     wasmInstance,
   })
   if (err(pathToNode)) {

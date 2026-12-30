@@ -1827,6 +1827,7 @@ const prepareToEditRevolve: PrepareToEditCallback = async ({
     angle,
     tolerance,
     symmetric,
+    symmetricOnOpen: symmetric,
     bidirectionalAngle,
     tagStart,
     tagEnd,
