@@ -60,6 +60,27 @@ packaged app loaded MiniLM and its 52 example vectors in about 0.8 seconds on
 this machine. The arm64 app package is 730 MB uncompressed; that is not an
 installer size comparison against the Qwen branch.
 
+## Live Studio preview check
+
+Both Vercel previews were exercised in the signed-in Studio UI with identical
+KCL 3.0 rectangular blocks. These are manual end-to-end observations, separate
+from the synthetic inference benchmark above. The test projects are
+[MiniLM end-to-end test](https://modeling-app-git-harsh-minilm-command-prototype.vercel.dev.zoo.dev/project/46ba627b-9772-4ae9-b888-068c182d9e7c?file=main.kcl)
+and [Qwen end-to-end test](https://modeling-app-git-harsh-local-command-pilot.vercel.dev.zoo.dev/project/c9409660-6664-4793-b7ef-71cc82dc2899?file=main.kcl).
+
+| Request and context | MiniLM preview | Qwen preview |
+| --- | --- | --- |
+| `Change the colour of this model to blue`, no selection | Blue block; `appearance(block, color = "#0000FF")` | Blue block; `appearance(block, color = "#0000FF")` |
+| `Change blockHeight to 20 mm`, no selection | `blockHeight = 20mm`; taller block | `blockHeight = 20mm`; taller block |
+| `Round this edge by 2 mm`, one selected edge | `fillet(..., radius = 2mm)`; rounded edge | `fillet(..., radius = 2mm)`; rounded edge |
+
+Each edit produced a visible geometry or appearance change and left Studio at
+zero KCL errors and warnings. Both previews displayed `Mini ready` before the
+requests. The Qwen preview took several seconds to finish each command; this
+manual check did not capture calibrated latency. Local commands did not add
+messages to the Zookeeper chat in these sessions, so the model change and KCL
+were the observable result.
+
 The Vercel preview currently loads the pinned model from Hugging Face after
 sign-in. The production CSP does not permit that connection, so model assets
 must be served from the Studio origin before production rollout.
@@ -78,6 +99,8 @@ multi-step CAD work.
 
 The browser benchmark exercises local inference, extraction, and validation.
 The existing command application unit suite exercises native command handoff.
-An authenticated full Studio Playwright run remains outstanding because this
-checkout has no `VITE_ZOO_API_TOKEN`; these synthetic results cannot establish
-production accuracy or geometry success rates.
+The signed-in preview checks above establish that three representative commands
+can complete in Studio. An automated authenticated Studio Playwright run remains
+outstanding because this checkout has no `VITE_ZOO_API_TOKEN`. The synthetic
+corpus and three live cases do not establish production accuracy or geometry
+success rates across the full command catalog.
