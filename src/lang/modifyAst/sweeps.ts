@@ -5,7 +5,6 @@ import {
   createCallExpressionStdLibKw,
   createLabeledArg,
   createLiteral,
-  createLocalName,
   createName,
   createTagDeclarator,
 } from '@src/lang/create'
@@ -15,6 +14,9 @@ import {
   createPoint2dExpression,
   createVariableExpressionsArray,
   insertRegionVariablesAndOffsetPathToNode,
+  insertKclVariables,
+  literalOrExpression,
+  nameOrExpression,
   insertVariableAndOffsetPathToNode,
   setCallInAst,
 } from '@src/lang/modifyAst'
@@ -97,7 +99,7 @@ export function addExtrude({
   wasmInstance: ModuleType
   length?: KclCommandValue
   to?: Selections
-  symmetric?: boolean
+  symmetric?: boolean | KclCommandValue
   direction?: Selections
   bidirectionalLength?: KclCommandValue
   tagStart?: string
@@ -106,9 +108,9 @@ export function addExtrude({
   twistAngle?: KclCommandValue
   twistAngleStep?: KclCommandValue
   twistCenter?: KclCommandValue
-  method?: KclPreludeExtrudeMethod
-  hideSeams?: boolean
-  bodyType?: KclPreludeBodyType
+  method?: KclPreludeExtrudeMethod | KclCommandValue
+  hideSeams?: boolean | KclCommandValue
+  bodyType?: KclPreludeBodyType | KclCommandValue
   nodeToEdit?: PathToNode
 }):
   | {
@@ -268,7 +270,12 @@ export function addExtrude({
   }
   const symmetricExpr =
     symmetric !== undefined
-      ? [createLabeledArg('symmetric', createLiteral(symmetric, wasmInstance))]
+      ? [
+          createLabeledArg(
+            'symmetric',
+            literalOrExpression(symmetric, wasmInstance)
+          ),
+        ]
       : []
   let directionExpr: LabeledArg[] = []
   if (direction && !mNodeToEdit) {
@@ -319,14 +326,19 @@ export function addExtrude({
     twistCenterExpr = [createLabeledArg('twistCenter', twistCenterExpression)]
   }
   const methodExpr = method
-    ? [createLabeledArg('method', createLocalName(method))]
+    ? [createLabeledArg('method', nameOrExpression(method))]
     : []
   const hideSeamsExpr =
     hideSeams !== undefined
-      ? [createLabeledArg('hideSeams', createLiteral(hideSeams, wasmInstance))]
+      ? [
+          createLabeledArg(
+            'hideSeams',
+            literalOrExpression(hideSeams, wasmInstance)
+          ),
+        ]
       : []
   const bodyTypeExpr = bodyType
-    ? [createLabeledArg('bodyType', createLocalName(bodyType))]
+    ? [createLabeledArg('bodyType', nameOrExpression(bodyType))]
     : []
 
   const sketchesExpr = createVariableExpressionsArray(vars.exprs)
@@ -383,6 +395,12 @@ export function addExtrude({
     insertVariableAndOffsetPathToNode(twistCenter, modifiedAst, mNodeToEdit)
   }
 
+  insertKclVariables(
+    [symmetric, method, hideSeams, bodyType],
+    modifiedAst,
+    mNodeToEdit
+  )
+
   // 3. If edit, we assign the new function call declaration to the existing node,
   // otherwise just push to the end
   const pathToNode = setCallInAst({
@@ -434,14 +452,14 @@ export function addSweep({
   sketches: Selections
   path: Selections
   wasmInstance: ModuleType
-  sectional?: boolean
+  sectional?: boolean | KclCommandValue
   tolerance?: KclCommandValue
   relativeTo?: SweepRelativeTo
-  translateProfileToPath?: boolean
-  orientProfilePerpendicular?: boolean
+  translateProfileToPath?: boolean | KclCommandValue
+  orientProfilePerpendicular?: boolean | KclCommandValue
   tagStart?: string
   tagEnd?: string
-  bodyType?: KclPreludeBodyType
+  bodyType?: KclPreludeBodyType | KclCommandValue
   version?: KclCommandValue
   nodeToEdit?: PathToNode
 }):
@@ -544,7 +562,12 @@ export function addSweep({
   // Extra labeled args expressions
   const sectionalExpr =
     sectional !== undefined
-      ? [createLabeledArg('sectional', createLiteral(sectional, wasmInstance))]
+      ? [
+          createLabeledArg(
+            'sectional',
+            literalOrExpression(sectional, wasmInstance)
+          ),
+        ]
       : []
   const toleranceExpr = tolerance
     ? [createLabeledArg('tolerance', valueOrVariable(tolerance))]
@@ -563,7 +586,7 @@ export function addSweep({
       ? [
           createLabeledArg(
             'translateProfileToPath',
-            createLiteral(translateProfileToPath, wasmInstance)
+            literalOrExpression(translateProfileToPath, wasmInstance)
           ),
         ]
       : isEditing
@@ -579,7 +602,7 @@ export function addSweep({
       ? [
           createLabeledArg(
             'orientProfilePerpendicular',
-            createLiteral(orientProfilePerpendicular, wasmInstance)
+            literalOrExpression(orientProfilePerpendicular, wasmInstance)
           ),
         ]
       : isEditing
@@ -597,7 +620,7 @@ export function addSweep({
     ? [createLabeledArg('tagEnd', createTagDeclarator(tagEnd))]
     : []
   const bodyTypeExpr = bodyType
-    ? [createLabeledArg('bodyType', createLocalName(bodyType))]
+    ? [createLabeledArg('bodyType', nameOrExpression(bodyType))]
     : []
   const languageVersion = getKclLanguageVersion(ast, wasmInstance)
   if (err(languageVersion)) return languageVersion
@@ -637,6 +660,12 @@ export function addSweep({
   if (tolerance && 'variableName' in tolerance && tolerance.variableName) {
     insertVariableAndOffsetPathToNode(tolerance, modifiedAst, mNodeToEdit)
   }
+
+  insertKclVariables(
+    [sectional, translateProfileToPath, orientProfilePerpendicular, bodyType],
+    modifiedAst,
+    mNodeToEdit
+  )
 
   // 3. If edit, we assign the new function call declaration to the existing node,
   // otherwise just push to the end
@@ -678,12 +707,12 @@ export function addLoft({
   sketches: Selections
   wasmInstance: ModuleType
   vDegree?: KclCommandValue
-  bezApproximateRational?: boolean
+  bezApproximateRational?: boolean | KclCommandValue
   baseCurveIndex?: KclCommandValue
   tolerance?: KclCommandValue
   tagStart?: string
   tagEnd?: string
-  bodyType?: KclPreludeBodyType
+  bodyType?: KclPreludeBodyType | KclCommandValue
   nodeToEdit?: PathToNode
 }):
   | {
@@ -744,7 +773,7 @@ export function addLoft({
       ? [
           createLabeledArg(
             'bezApproximateRational',
-            createLiteral(bezApproximateRational, wasmInstance)
+            literalOrExpression(bezApproximateRational, wasmInstance)
           ),
         ]
       : []
@@ -761,7 +790,7 @@ export function addLoft({
     ? [createLabeledArg('tagEnd', createTagDeclarator(tagEnd))]
     : []
   const bodyTypeExpr = bodyType
-    ? [createLabeledArg('bodyType', createLocalName(bodyType))]
+    ? [createLabeledArg('bodyType', nameOrExpression(bodyType))]
     : []
 
   const sketchesExpr = createVariableExpressionsArray(vars.exprs)
@@ -793,6 +822,12 @@ export function addLoft({
   if (tolerance && 'variableName' in tolerance && tolerance.variableName) {
     insertVariableAndOffsetPathToNode(tolerance, modifiedAst, mNodeToEdit)
   }
+
+  insertKclVariables(
+    [bezApproximateRational, bodyType],
+    modifiedAst,
+    mNodeToEdit
+  )
 
   // 3. If edit, we assign the new function call declaration to the existing node,
   // otherwise just push to the end
@@ -839,11 +874,11 @@ export function addRevolve({
   axis?: string
   edge?: Selections
   tolerance?: KclCommandValue
-  symmetric?: boolean
+  symmetric?: boolean | KclCommandValue
   bidirectionalAngle?: KclCommandValue
   tagStart?: string
   tagEnd?: string
-  bodyType?: KclPreludeBodyType
+  bodyType?: KclPreludeBodyType | KclCommandValue
   nodeToEdit?: PathToNode
 }):
   | {
@@ -916,7 +951,12 @@ export function addRevolve({
   // Extra labeled args expressions
   const symmetricExpr =
     symmetric !== undefined
-      ? [createLabeledArg('symmetric', createLiteral(symmetric, wasmInstance))]
+      ? [
+          createLabeledArg(
+            'symmetric',
+            literalOrExpression(symmetric, wasmInstance)
+          ),
+        ]
       : []
   const toleranceExpr = tolerance
     ? [createLabeledArg('tolerance', valueOrVariable(tolerance))]
@@ -936,7 +976,7 @@ export function addRevolve({
     ? [createLabeledArg('tagEnd', createTagDeclarator(tagEnd))]
     : []
   const bodyTypeExpr = bodyType
-    ? [createLabeledArg('bodyType', createLocalName(bodyType))]
+    ? [createLabeledArg('bodyType', nameOrExpression(bodyType))]
     : []
 
   const sketchesExpr = createVariableExpressionsArray(vars.exprs)
@@ -974,6 +1014,8 @@ export function addRevolve({
       mNodeToEdit
     )
   }
+
+  insertKclVariables([symmetric, bodyType], modifiedAst, mNodeToEdit)
 
   // 3. If edit, we assign the new function call declaration to the existing node,
   // otherwise just push to the end

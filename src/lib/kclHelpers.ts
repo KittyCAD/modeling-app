@@ -35,6 +35,8 @@ function isStringValueItem(item: KclValueView): item is KclString {
   return item.type === 'String'
 }
 
+export type KclChoiceType = 'Bool' | 'String'
+
 /**
  * Calculate the value of the KCL expression,
  * given the value and the variables that are available in memory.
@@ -46,6 +48,7 @@ export async function getCalculatedKclExpressionValue(
   value: string,
   rustContext: KclExpressionRuntime,
   options?: {
+    choiceType?: KclChoiceType
     allowArrays?: boolean
     allowStringArrays?: boolean
   }
@@ -73,6 +76,12 @@ export async function getCalculatedKclExpressionValue(
     resultDeclaration?.type === 'VariableDeclaration' &&
     resultDeclaration?.declaration.init
   const varValue = execState.variables[DUMMY_VARIABLE_NAME]
+
+  if (options?.choiceType) {
+    const valueAsString =
+      varValue?.type === options.choiceType ? String(varValue.value) : 'NAN'
+    return { astNode: variableDeclaratorAstNode, valueAsString }
+  }
 
   // Handle array values when allowArrays is true
   if (

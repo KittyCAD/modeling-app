@@ -58,6 +58,33 @@ sketch001 = sketch(on = XZ) {
     )
   })
 
+  test('Extrude preserves KCL choices when reopened', async ({
+    homePage,
+    scene,
+    editor,
+    toolbar,
+    modelingDialog,
+  }) => {
+    await homePage.goToModelingScene()
+    await scene.waitForExecutionDoneAfter(() =>
+      editor.replaceCode('', profileCode)
+    )
+    await editor.selectText('region(')
+    await toolbar.extrudeButton.click()
+    await modelingDialog.locator
+      .getByRole('button', { name: /Use KCL for symmetric/i })
+      .click()
+    await modelingDialog.fillInput('symmetric', 'true')
+    await modelingDialog.variableCheckbox('symmetric').check()
+    await scene.waitForExecutionDoneAfter(() => modelingDialog.submit())
+    await editor.expectEditor.toContain('symmetric001 = true')
+    await editor.expectEditor.toContain('symmetric = symmetric001')
+
+    const extrude = await toolbar.getFeatureTreeOperation('Extrude', 0)
+    await extrude.dblclick()
+    await expect(modelingDialog.input('symmetric')).toHaveText('symmetric001')
+  })
+
   test(
     'Command palette opens Extrude dialog with variable and optional inputs',
     { tag: '@vcr' },

@@ -5,7 +5,7 @@ import { findAllPreviousVariables } from '@src/lang/queryAst'
 import { getSafeInsertIndex } from '@src/lang/queryAst/getSafeInsertIndex'
 import type { Expr, Program, SourceRange, VariableMap } from '@src/lang/wasm'
 import { getCalculatedKclExpressionValue } from '@src/lib/kclHelpers'
-import type { KclExpressionRuntime } from '@src/lib/kclHelpers'
+import type { KclChoiceType, KclExpressionRuntime } from '@src/lib/kclHelpers'
 import { getInVariableCase } from '@src/lib/utils'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -37,7 +37,11 @@ export function useCalculateKclExpression({
   code: string
   ast: Node<Program>
   variables: VariableMap
-  options?: { allowArrays?: boolean; allowStringArrays?: boolean }
+  options?: {
+    allowArrays?: boolean
+    allowStringArrays?: boolean
+    choiceType?: KclChoiceType
+  }
 }): {
   inputRef: React.RefObject<HTMLInputElement | null>
   setInputRef: React.RefCallback<HTMLInputElement>

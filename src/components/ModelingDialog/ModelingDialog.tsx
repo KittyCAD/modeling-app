@@ -135,17 +135,17 @@ export default function ModelingDialog({
       case 'vector2d':
       case 'vector3d':
         return validity[name] === false
+      case 'boolean':
+      case 'options':
+      case 'color':
+      case 'string':
       case 'camera':
         return (
           validity[name] === false ||
           (required && !hasValue(context.argumentsToSubmit[name]))
         )
       case 'selection':
-      case 'boolean':
-      case 'options':
-      case 'color':
       case 'tagDeclarator':
-      case 'string':
       case 'number':
       case 'text':
       case 'path':

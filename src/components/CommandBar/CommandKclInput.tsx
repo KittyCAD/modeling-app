@@ -29,7 +29,7 @@ import {
 } from '@src/lang/create'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { Program, VariableMap } from '@src/lang/wasm'
-import type { KclExpressionRuntime } from '@src/lib/kclHelpers'
+import type { KclChoiceType, KclExpressionRuntime } from '@src/lib/kclHelpers'
 
 /**
  * Source, parsed program, available variables, and evaluation APIs used by
@@ -98,6 +98,7 @@ export function CommandKclInput({
   placeholder: placeholderText,
   isRequired = true,
   inline = true,
+  choiceType,
   value,
   nodeToEdit,
   variableName,
@@ -120,6 +121,7 @@ export function CommandKclInput({
   placeholder?: string
   isRequired?: boolean
   inline?: boolean
+  choiceType?: KclChoiceType
   value: string
   nodeToEdit?: unknown
   variableName?: string
@@ -210,8 +212,8 @@ export function CommandKclInput({
   const allowArrays = arg.allowArrays ?? false
   const allowStringArrays = arg.allowStringArrays ?? false
   const options = useMemo(
-    () => ({ allowArrays, allowStringArrays }),
-    [allowArrays, allowStringArrays]
+    () => ({ allowArrays, allowStringArrays, choiceType }),
+    [allowArrays, allowStringArrays, choiceType]
   )
 
   const {
@@ -562,6 +564,8 @@ export function CommandKclInput({
                 arg.valueSummary(valueForSummary, wasmInstance)
               ) : calcResult === 'NAN' ? (
                 "Can't calculate"
+              ) : choiceType ? (
+                calcResult
               ) : (
                 roundOffWithUnits(calcResult, 4)
               )}

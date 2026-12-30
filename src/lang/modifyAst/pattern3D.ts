@@ -10,7 +10,9 @@ import {
 import {
   createVariableExpressionsArray,
   getSelectionVarsForCall,
+  insertKclVariables,
   insertVariableAndOffsetPathToNode,
+  literalOrExpression,
   setCallInAst,
 } from '@src/lang/modifyAst'
 import { valueOrVariable } from '@src/lang/queryAst'
@@ -44,8 +46,8 @@ export function addPatternCircular3D({
   center: KclCommandValue // Point3d [x, y, z]
   wasmInstance: ModuleType
   arcDegrees?: KclCommandValue
-  rotateDuplicates?: boolean
-  useOriginal?: boolean
+  rotateDuplicates?: boolean | KclCommandValue
+  useOriginal?: boolean | KclCommandValue
   nodeToEdit?: PathToNode
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   // Clone the ast and nodeToEdit so we can freely edit them
@@ -123,7 +125,7 @@ export function addPatternCircular3D({
       ? [
           createLabeledArg(
             'rotateDuplicates',
-            createLiteral(rotateDuplicates, wasmInstance)
+            literalOrExpression(rotateDuplicates, wasmInstance)
           ),
         ]
       : []
@@ -132,7 +134,7 @@ export function addPatternCircular3D({
       ? [
           createLabeledArg(
             'useOriginal',
-            createLiteral(useOriginal, wasmInstance)
+            literalOrExpression(useOriginal, wasmInstance)
           ),
         ]
       : []
@@ -176,6 +178,8 @@ export function addPatternCircular3D({
     insertVariableAndOffsetPathToNode(arcDegrees, modifiedAst, mNodeToEdit)
   }
 
+  insertKclVariables([rotateDuplicates, useOriginal], modifiedAst, mNodeToEdit)
+
   // Insert the function call into the AST at the appropriate location
   const pathToNode = setCallInAst({
     ast: modifiedAst,
@@ -213,7 +217,7 @@ export function addPatternLinear3D({
   distance: KclCommandValue // number(Length)
   axis: KclCommandValue | string // Can be named axis (X, Y, Z) or array [x, y, z]
   wasmInstance: ModuleType
-  useOriginal?: boolean
+  useOriginal?: boolean | KclCommandValue
   nodeToEdit?: PathToNode
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   // Clone the ast and nodeToEdit so we can freely edit them
@@ -266,7 +270,7 @@ export function addPatternLinear3D({
       ? [
           createLabeledArg(
             'useOriginal',
-            createLiteral(useOriginal, wasmInstance)
+            literalOrExpression(useOriginal, wasmInstance)
           ),
         ]
       : []
@@ -299,6 +303,8 @@ export function addPatternLinear3D({
   ) {
     insertVariableAndOffsetPathToNode(axis, modifiedAst, mNodeToEdit)
   }
+
+  insertKclVariables([useOriginal], modifiedAst, mNodeToEdit)
 
   // Insert the function call into the AST at the appropriate location
   const pathToNode = setCallInAst({

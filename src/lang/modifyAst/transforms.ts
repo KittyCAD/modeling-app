@@ -3,7 +3,6 @@ import type { Node } from '@rust/kcl-lib/bindings/Node'
 import {
   createCallExpressionStdLibKw,
   createLabeledArg,
-  createLiteral,
   createLocalName,
   createVariableDeclaration,
 } from '@src/lang/create'
@@ -11,7 +10,9 @@ import {
   createPathToNodeForLastVariable,
   createVariableExpressionsArray,
   getSelectionVarsForCall,
+  insertKclVariables,
   insertVariableAndOffsetPathToNode,
+  literalOrExpression,
   setCallInAst,
 } from '@src/lang/modifyAst'
 import { getPlaneExprFromSelection } from '@src/lang/modifyAst/faces'
@@ -54,7 +55,7 @@ export function addTranslate({
   x?: KclCommandValue
   y?: KclCommandValue
   z?: KclCommandValue
-  global?: boolean
+  global?: boolean | KclCommandValue
   xyz?: KclCommandValue
   nodeToEdit?: PathToNode
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
@@ -80,7 +81,7 @@ export function addTranslate({
   const zExpr = z ? [createLabeledArg('z', valueOrVariable(z))] : []
   const globalExpr =
     global !== undefined
-      ? [createLabeledArg('global', createLiteral(global, wasmInstance))]
+      ? [createLabeledArg('global', literalOrExpression(global, wasmInstance))]
       : []
   const xyzExpr = xyz ? [createLabeledArg('xyz', valueOrVariable(xyz))] : []
 
@@ -104,6 +105,8 @@ export function addTranslate({
   if (xyz && 'variableName' in xyz && xyz.variableName) {
     insertVariableAndOffsetPathToNode(xyz, modifiedAst, mNodeToEdit)
   }
+
+  insertKclVariables([global], modifiedAst, mNodeToEdit)
 
   // 3. If edit, we assign the new function call declaration to the existing node,
   // otherwise just push to the end
@@ -147,7 +150,7 @@ export function addRotate({
   yaw?: KclCommandValue
   axis?: string
   angle?: KclCommandValue
-  global?: boolean
+  global?: boolean | KclCommandValue
   nodeToEdit?: PathToNode
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   // 1. Clone the ast and nodeToEdit so we can freely edit them
@@ -178,7 +181,7 @@ export function addRotate({
     : []
   const globalExpr =
     global !== undefined
-      ? [createLabeledArg('global', createLiteral(global, wasmInstance))]
+      ? [createLabeledArg('global', literalOrExpression(global, wasmInstance))]
       : []
 
   const objectsExpr = createVariableExpressionsArray(vars.exprs)
@@ -208,6 +211,8 @@ export function addRotate({
   if (angle && 'variableName' in angle && angle.variableName) {
     insertVariableAndOffsetPathToNode(angle, modifiedAst, mNodeToEdit)
   }
+
+  insertKclVariables([global], modifiedAst, mNodeToEdit)
 
   // 3. If edit, we assign the new function call declaration to the existing node,
   // otherwise just push to the end
@@ -249,7 +254,7 @@ export function addScale({
   y?: KclCommandValue
   z?: KclCommandValue
   factor?: KclCommandValue
-  global?: boolean
+  global?: boolean | KclCommandValue
   nodeToEdit?: PathToNode
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   // 1. Clone the ast and nodeToEdit so we can freely edit them
@@ -277,7 +282,7 @@ export function addScale({
     : []
   const globalExpr =
     global !== undefined
-      ? [createLabeledArg('global', createLiteral(global, wasmInstance))]
+      ? [createLabeledArg('global', literalOrExpression(global, wasmInstance))]
       : []
 
   const objectsExpr = createVariableExpressionsArray(vars.exprs)
@@ -300,6 +305,8 @@ export function addScale({
   if (factor && 'variableName' in factor && factor.variableName) {
     insertVariableAndOffsetPathToNode(factor, modifiedAst, mNodeToEdit)
   }
+
+  insertKclVariables([global], modifiedAst, mNodeToEdit)
 
   // 3. If edit, we assign the new function call declaration to the existing node,
   // otherwise just push to the end
@@ -402,8 +409,8 @@ export function addAppearance({
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   objects: Selections
-  color: string
-  backfaceColor?: string
+  color: string | KclCommandValue
+  backfaceColor?: string | KclCommandValue
   wasmInstance: ModuleType
   metalness?: KclCommandValue
   roughness?: KclCommandValue
@@ -428,13 +435,13 @@ export function addAppearance({
   }
 
   const colorExpr = [
-    createLabeledArg('color', createLiteral(color, wasmInstance)),
+    createLabeledArg('color', literalOrExpression(color, wasmInstance)),
   ]
   const backfaceColorExpr = backfaceColor
     ? [
         createLabeledArg(
           'backfaceColor',
-          createLiteral(backfaceColor, wasmInstance)
+          literalOrExpression(backfaceColor, wasmInstance)
         ),
       ]
     : []
@@ -472,6 +479,8 @@ export function addAppearance({
   if (opacity && 'variableName' in opacity && opacity.variableName) {
     insertVariableAndOffsetPathToNode(opacity, modifiedAst, mNodeToEdit)
   }
+
+  insertKclVariables([color, backfaceColor], modifiedAst, mNodeToEdit)
 
   // 3. If edit, we assign the new function call declaration to the existing node,
   // otherwise just push to the end

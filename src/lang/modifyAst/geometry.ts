@@ -3,11 +3,12 @@ import type { Node } from '@rust/kcl-lib/bindings/Node'
 import {
   createCallExpressionStdLibKw,
   createLabeledArg,
-  createLiteral,
   createLocalName,
 } from '@src/lang/create'
 import {
+  insertKclVariables,
   insertVariableAndOffsetPathToNode,
+  literalOrExpression,
   setCallInAst,
 } from '@src/lang/modifyAst'
 import {
@@ -68,7 +69,7 @@ export function addHelix({
   angleStart: KclCommandValue
   radius?: KclCommandValue
   length?: KclCommandValue
-  ccw?: boolean
+  ccw?: boolean | KclCommandValue
   nodeToEdit?: PathToNode
 }):
   | {
@@ -124,7 +125,7 @@ export function addHelix({
   // Optional args
   const ccwExpr =
     ccw !== undefined
-      ? [createLabeledArg('ccw', createLiteral(ccw, wasmInstance))]
+      ? [createLabeledArg('ccw', literalOrExpression(ccw, wasmInstance))]
       : []
   const radiusExpr = radius
     ? [createLabeledArg('radius', valueOrVariable(radius))]
@@ -164,6 +165,8 @@ export function addHelix({
   if (length && 'variableName' in length && length.variableName) {
     insertVariableAndOffsetPathToNode(length, modifiedAst, mNodeToEdit)
   }
+
+  insertKclVariables([ccw], modifiedAst, mNodeToEdit)
 
   // 3. If edit, we assign the new function call declaration to the existing node,
   // otherwise just push to the end
