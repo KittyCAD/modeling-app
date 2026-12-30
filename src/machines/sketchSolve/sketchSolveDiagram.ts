@@ -679,7 +679,7 @@ export const sketchSolveMachine = setup({
                     await context.kclManager.wasmInstancePromise
                   )
                   if (!(distanceResult instanceof Error)) {
-                    distance = roundOff(distanceResult.distance)
+                    distance = distanceResult.distance
                   }
                 }
                 const constraint = buildCircularSizeDimensionConstraintInput({
