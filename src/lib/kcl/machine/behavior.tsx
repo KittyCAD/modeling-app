@@ -177,6 +177,7 @@ export function machineBehavior(
           },
           hasErrors: owner.results.hasErrors,
           isExecutingSignal: owner.results.isExecutingSignal,
+          captureOutput: owner.captureOutput,
           export: (...args) => owner.rust.export(...args),
         },
         signal: owner.signal,

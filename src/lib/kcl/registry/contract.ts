@@ -165,3 +165,14 @@ export const observations = inputs({
   modelingInteractionViewsFacet: observe(modelingInteractionViewsFacet),
   modelingStatusItemsFacet: observe(modelingStatusItemsFacet),
 })
+
+/** A command can only borrow the document of its originating view. */
+export function modelingDocumentForView(
+  contexts:
+    | ReadonlySignal<ReadonlyMap<EditorAreaGroup, ModelingViewContext>>
+    | undefined,
+  view: EditorAreaGroup | undefined
+) {
+  const document = view && contexts?.value.get(view)?.document?.value
+  return document && !document.signal.aborted ? document : undefined
+}

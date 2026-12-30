@@ -92,7 +92,9 @@ export interface ModelingDocument {
     ModelingResults,
     'ast' | 'currentFileName' | 'hasErrors' | 'isExecutingSignal'
   > &
-    Pick<InteractionInputs['rustContext'], 'export'>
+    Pick<InteractionInputs['rustContext'], 'export'> & {
+      captureOutput(): () => boolean
+    }
   readonly editor: ModelingEditor
   readonly references?: {
     lookup: SelectionReferenceHost

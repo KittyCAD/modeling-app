@@ -10,10 +10,10 @@ import {
   commandsFacet,
 } from '@src/registry/contracts/commands'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
-import { exportCurrentPartToSlicer } from '@src/registry/plugins/slicer/exportCurrentPartToSlicer'
-import slicer from '@src/registry/plugins/slicer'
+import { exportCurrentPartToSlicer } from '@src/lib/slicer/exportCurrentPartToSlicer'
+import slicer from '@src/lib/slicer/registry'
 
-vi.mock('@src/registry/plugins/slicer/exportCurrentPartToSlicer', () => ({
+vi.mock('@src/lib/slicer/exportCurrentPartToSlicer', () => ({
   exportCurrentPartToSlicer: vi.fn(),
 }))
 
@@ -29,6 +29,7 @@ it('keeps slicer arguments bound to their original view until it closes', async 
       currentFileName: owner.results.currentFileName,
       isExecutingSignal: owner.results.isExecutingSignal,
       hasErrors: owner.results.hasErrors,
+      captureOutput: owner.captureOutput,
       export: vi.fn(),
     },
     signal: lifetime.signal,

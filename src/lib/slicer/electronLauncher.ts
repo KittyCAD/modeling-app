@@ -5,7 +5,7 @@ import type {
   ElectronPluginContext,
   PluginIpcChannel,
 } from '@src/registry/pluginIpc'
-import type { SlicerLaunchResult } from '@src/registry/plugins/slicer/types'
+import type { SlicerLaunchResult } from '@src/lib/slicer/types'
 
 export type SlicerLauncherDefinition = {
   pluginId: string

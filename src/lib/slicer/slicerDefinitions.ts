@@ -1,7 +1,7 @@
 import type { CommandArgumentOption } from '@src/lib/commandTypes'
 import { CURA_SLICER_OPEN_STL_CHANNEL } from '@src/registry/plugins/curaSlicer/ipc'
 import { PRUSA_SLICER_OPEN_STL_CHANNEL } from '@src/registry/plugins/prusaSlicer/ipc'
-import type { ExportCurrentPartToSlicerOptions } from '@src/registry/plugins/slicer/exportCurrentPartToSlicer'
+import type { ExportCurrentPartToSlicerOptions } from '@src/lib/slicer/exportCurrentPartToSlicer'
 
 export type SlicerExportDefinition = ExportCurrentPartToSlicerOptions & {
   id: string

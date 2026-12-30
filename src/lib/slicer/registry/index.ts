@@ -22,7 +22,10 @@ import {
   type FileOperationsRegistryService,
 } from '@src/registry/contracts/fileOperations'
 import { observeService } from '@src/registry/inputs'
-import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
+import {
+  modelingDocumentForView,
+  modelingViewContextsService,
+} from '@src/lib/kcl/registry/contract'
 import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import {
@@ -31,13 +34,13 @@ import {
   EXPORT_TO_SLICER_COMMAND_ID,
   EXPORT_TO_SLICER_COMMAND_NAME,
   SLICER_PLUGIN_ID,
-} from '@src/registry/plugins/slicer/constants'
-import { exportCurrentPartToSlicer } from '@src/registry/plugins/slicer/exportCurrentPartToSlicer'
+} from '@src/lib/slicer/constants'
+import { exportCurrentPartToSlicer } from '@src/lib/slicer/exportCurrentPartToSlicer'
 import {
   getSlicerExportDefinition,
   SLICER_COMMAND_OPTIONS,
   type SlicerId,
-} from '@src/registry/plugins/slicer/slicerDefinitions'
+} from '@src/lib/slicer/slicerDefinitions'
 import {
   factory as defineFactory,
   contribute,
@@ -137,8 +140,7 @@ const exportToSlicerSidebarItem: Factory = defineFactory({
       const view =
         commandsInputs.contextualCommandsService.current.value?.commandSource
           .value?.view
-      const doc = view && views.current.value?.value.get(view)?.document?.value
-      return doc && !doc.signal.aborted ? doc : undefined
+      return modelingDocumentForView(views.current.value, view)
     }
     const getOutput = () => getDocument()?.output
     const exportToSlicerCommand = createExportToSlicerCommand({

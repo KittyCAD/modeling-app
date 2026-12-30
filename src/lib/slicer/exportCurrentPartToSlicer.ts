@@ -5,7 +5,7 @@ import { EXPORT_TOAST_MESSAGES } from '@src/lib/constants'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { PluginIpcChannel } from '@src/registry/pluginIpc'
-import type { SlicerLaunchResult } from '@src/registry/plugins/slicer/types'
+import type { SlicerLaunchResult } from '@src/lib/slicer/types'
 import toast from 'react-hot-toast'
 
 export type ExportCurrentPartToSlicerOptions = {
@@ -95,6 +95,15 @@ export async function exportCurrentPartToSlicer(
     `Exporting ${outputFileExtension.toUpperCase()} for ${slicerName}...`
   )
   try {
+    const current = output.captureOutput()
+    function canDeliver() {
+      if (current()) return true
+      toast.error('The model changed. Render it again and retry.', {
+        id: toastId,
+      })
+      return false
+    }
+    if (!canDeliver()) return
     const files = await output.export(
       outputFormat,
       {
@@ -107,6 +116,7 @@ export async function exportCurrentPartToSlicer(
       return
     }
 
+    if (!canDeliver()) return
     const file = files[0]
     if (!file) {
       toast.error(EXPORT_TOAST_MESSAGES.FAILED, { id: toastId })
@@ -123,8 +133,10 @@ export async function exportCurrentPartToSlicer(
     )
 
     await ensureDirectory(fileOperations, exportDir)
+    if (!canDeliver()) return
     await fileOperations.writeFile(exportPath, new Uint8Array(file.contents))
 
+    if (!canDeliver()) return
     const result = await electron.pluginIpc.invoke<SlicerLaunchResult>(
       ipcChannel,
       exportPath

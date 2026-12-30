@@ -1,3 +1,4 @@
+import { partialFixture } from '@src/test-setup/partialFixture'
 import { DefaultLayoutToolbarID } from '@src/lib/layout/configs/default'
 import {
   layoutActionLibraryFacet,
@@ -15,14 +16,14 @@ import {
   EXPORT_TO_SLICER_COMMAND_ID,
   EXPORT_TO_SLICER_COMMAND_NAME,
   SLICER_PLUGIN_ID,
-} from '@src/registry/plugins/slicer/constants'
+} from '@src/lib/slicer/constants'
 import { plugins, provide, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
 import slicer from '.'
 
 function createCommandSystemService(send: CommandSystemService['send']) {
   return {
-    actor: {} as CommandSystemService['actor'],
+    actor: partialFixture<CommandSystemService['actor']>({}),
     send,
     useState: vi.fn(),
   } satisfies CommandSystemService

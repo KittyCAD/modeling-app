@@ -411,6 +411,29 @@ export async function openMachineModelingOwner(
       engineCommandManager: manager,
       rustContext: rust,
     }
+    // Every output path belongs to this view, even while a file picker is open.
+    function captureOutput() {
+      const sources = scene.runtime.sources.peek()
+      if (!sources) return () => false
+      const evaluation: KclEvaluation = {
+        model: results.execState,
+        sources,
+      }
+      const document = context.editor.state.doc
+      return trackLiveEvaluation(scene, evaluation.model, () => {
+        const execution = context.execution.value
+        return (
+          !closed &&
+          !context.editor.signal.aborted &&
+          context.scene.value === scene &&
+          context.editor.state.doc === document &&
+          scene.runtime.sources.value === evaluation.sources &&
+          !execution.running &&
+          !execution.stale &&
+          !execution.error
+        )
+      })
+    }
     const actor = createModelingSession(
       {
         ...dialogInputsForView,
@@ -420,28 +443,7 @@ export async function openMachineModelingOwner(
           syncSketchSolveOutcome: (text, delta) =>
             lease.publish(text, execStateFromRust(delta.exec_outcome)),
         }),
-        captureOutput() {
-          const sources = scene.runtime.sources.peek()
-          if (!sources) return () => false
-          const evaluation: KclEvaluation = {
-            model: results.execState,
-            sources,
-          }
-          const document = context.editor.state.doc
-          return trackLiveEvaluation(scene, evaluation.model, () => {
-            const execution = context.execution.value
-            return (
-              !closed &&
-              !context.editor.signal.aborted &&
-              context.scene.value === scene &&
-              context.editor.state.doc === document &&
-              scene.runtime.sources.value === evaluation.sources &&
-              !execution.running &&
-              !execution.stale &&
-              !execution.error
-            )
-          })
-        },
+        captureOutput,
         output: {
           path: results.path,
           get code() {
@@ -1050,6 +1052,7 @@ export async function openMachineModelingOwner(
     published = true
     return {
       signal: lifetime.signal,
+      captureOutput,
       preview,
       sketchDisabledReason,
       activateSketchTool,

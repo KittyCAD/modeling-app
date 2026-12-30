@@ -2,12 +2,12 @@ import os from 'node:os'
 import path from 'path'
 import type { ElectronPluginContext } from '@src/registry/pluginIpc'
 import { CURA_SLICER_OPEN_STL_CHANNEL } from '@src/registry/plugins/curaSlicer/ipc'
-import { SLICER_PLUGIN_ID } from '@src/registry/plugins/slicer/constants'
+import { SLICER_PLUGIN_ID } from '@src/lib/slicer/constants'
 import {
   getChildDirectoryExecutableCandidates,
   getPathCandidatesFromEnvironment,
   registerSlicerLauncher,
-} from '@src/registry/plugins/slicer/electronLauncher'
+} from '@src/lib/slicer/electronLauncher'
 
 function getCuraSlicerCandidatePaths() {
   if (process.platform === 'darwin') {
