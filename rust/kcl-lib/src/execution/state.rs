@@ -623,10 +623,14 @@ impl ExecState {
         self.global.estimated_geometry = true;
     }
 
+    pub(crate) fn is_validating_draft(&self) -> bool {
+        self.global.unique_call_start.is_some()
+    }
+
     pub(crate) fn mark_unverified_geometry(&mut self) {
         // A draft must not trust a guessed mock geometry result. Ordinary engine
         // replays verify the actual result and keep their cache path.
-        if self.global.unique_call_start.is_some() {
+        if self.is_validating_draft() {
             self.mark_estimated_geometry();
         }
     }

@@ -67,7 +67,9 @@ pub(crate) async fn get_face_ids_for_edge(
     use_: FaceIdUse,
 ) -> Result<Vec<Uuid>, KclError> {
     if args.ctx.no_engine_commands().await {
-        if matches!(use_, FaceIdUse::Geometry) {
+        if matches!(use_, FaceIdUse::Geometry) || !exec_state.is_validating_draft() {
+            // Metadata IDs are harmless to draft validation, but ordinary
+            // engine replay must not reuse them as real face IDs.
             exec_state.mark_estimated_geometry();
         }
         // Return two so that anything that is expecting an edge on a solid
@@ -1293,5 +1295,41 @@ opposite = getOppositeEdge(profileRegion.tags.circle1)
         ctx.close().await;
 
         outcome.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn tagged_fillet_metadata_is_estimated_for_replay_but_allowed_in_drafts() {
+        let code = r#"@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  line1 = line(start = [0mm, 0mm], end = [10mm, 0mm])
+  line2 = line(start = [10mm, 0mm], end = [10mm, 10mm])
+  line3 = line(start = [10mm, 10mm], end = [0mm, 10mm])
+  line4 = line(start = [0mm, 10mm], end = [0mm, 0mm])
+}
+profile = region(point = [5mm, 5mm], sketch = base)
+body = extrude(profile, length = 10mm)
+rounded = fillet(body, radius = 1mm, tags = [profile.tags.line1])
+@(feature_tree = true)
+fn post(height) { return height }
+answer = post(height = 10mm)"#;
+        let program = crate::Program::parse_no_errs(code).unwrap();
+        let ctx = crate::ExecutorContext::new_mock(None).await;
+        let replay = ctx.run_mock(&program, &MockConfig::default()).await.unwrap();
+        let draft = ctx
+            .run_mock(
+                &program,
+                &MockConfig {
+                    unique_call_start: code.rfind("post(height = 10mm)"),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        ctx.close().await;
+
+        assert!(!replay.refactor_metadata.is_empty());
+        assert!(replay.estimated_geometry);
+        assert!(!draft.refactor_metadata.is_empty());
+        assert!(!draft.estimated_geometry);
     }
 }
