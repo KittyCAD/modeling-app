@@ -1,3 +1,5 @@
+import { createAssemblySession } from '@src/lib/kcl/exploded/session'
+import { ExplodedView } from '@src/lib/kcl/assemblyMap/ExplodedView'
 import { listProjectCardClassNames } from '@src/lib/designAreas/libraryListStyles'
 import { Menu } from '@headlessui/react'
 import {
@@ -24,18 +26,21 @@ import type {
   ExecutorCapability,
 } from '@src/lib/executors/registry/contract'
 import {
+  type ReactNode,
   type RefObject,
   useCallback,
   useContext,
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
 import styles from './VerticalView.module.css'
 import {
   verticalLayout,
+  sameAssemblyScene,
   fitVertical,
   type VerticalResult,
   type VerticalState,
@@ -116,11 +121,7 @@ export function VerticalContent({
         </Loading>
       </div>
     )
-  return (
-    <section className={styles.explorer} aria-label="Assembly Explorer">
-      <TreeView data={data} state={state} scroll={scroll} />
-    </section>
-  )
+  return <Explorer data={data} state={state} scroll={scroll} />
 }
 
 const cardClasses: ProjectCardClassNames = {
@@ -383,6 +384,56 @@ function Inspect({
 const minimumZoom = 0.1
 const clamp = (zoom: number) => Math.min(1.8, Math.max(minimumZoom, zoom))
 
+function Explorer({
+  data,
+  state,
+  scroll,
+}: Navigation & { data: VerticalResult }) {
+  useSignals()
+  const mode = state.value.mode ?? 'tree'
+  const [scene, setScene] = useState(data)
+  const unchanged = useMemo(() => sameAssemblyScene(scene, data), [scene, data])
+  if (!unchanged) setScene(data)
+  const session = useMemo(() => createAssemblySession(scene), [scene])
+  useLayoutEffect(() => () => session.dispose(), [session])
+  const switcher = (
+    <div className={styles.switcher}>
+      <div className={styles.view} role="group" aria-label="Assembly view">
+        {(['tree', 'exploded'] as const).map((id) => (
+          <ActionButton
+            key={id}
+            Element="button"
+            type="button"
+            variant="ghost"
+            size="sm"
+            tabIndex={0}
+            aria-pressed={mode === id}
+            onClick={() => {
+              state.value = { ...state.peek(), mode: id }
+            }}
+          >
+            {id === 'tree' ? 'Tree' : 'Exploded'}
+          </ActionButton>
+        ))}
+      </div>
+    </div>
+  )
+  return (
+    <section className={styles.explorer} aria-label="Assembly Explorer">
+      {mode === 'tree' ? (
+        <TreeView data={data} state={state} scroll={scroll}>
+          {switcher}
+        </TreeView>
+      ) : (
+        <>
+          {switcher}
+          <ExplodedView data={data} session={session} />
+        </>
+      )}
+    </section>
+  )
+}
+
 function Connectors({
   offset,
   count,
@@ -425,7 +476,8 @@ function TreeView({
   data,
   state,
   scroll,
-}: Navigation & { data: VerticalResult }) {
+  children,
+}: Navigation & { data: VerticalResult; children: ReactNode }) {
   useSignals()
   const { zoom: manualZoom, autoFit, all, branch } = state.value
   const importsId = useId()
@@ -562,6 +614,7 @@ function TreeView({
   }
   const toolbar = (
     <>
+      {children}
       {menuTarget && (
         <AreaMenu>
           <HeaderMenu buttonLabel="Assembly Explorer menu">

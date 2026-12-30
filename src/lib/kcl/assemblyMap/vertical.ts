@@ -1,3 +1,4 @@
+import type { PreviewCache } from '@src/lib/kcl/previews/cache'
 import { getKclLanguageVersion } from '@src/lang/kclLanguageVersion'
 import { getResolvedTheme } from '@src/lib/theme'
 import fsZds from '@src/lib/fs-zds'
@@ -9,13 +10,17 @@ import type {
   AssemblyGraph,
   AssemblyModule,
 } from '@src/lib/kcl/assemblyMap/importGraph'
-import type { OpenPart } from '@src/lib/kcl/assemblyMap/partPreview'
+import type {
+  OpenPart,
+  createModelLoader,
+} from '@src/lib/kcl/assemblyMap/partPreview'
 import {
   previewSources,
   type PreviewContext,
 } from '@src/lib/kcl/assemblyMap/previews'
 
 export type VerticalState = {
+  mode?: 'tree' | 'exploded'
   branch?: string[]
   zoom: number
   autoFit?: boolean
@@ -129,9 +134,48 @@ export function createThumbnailCapture(
 
 export type VerticalResult = {
   graph: AssemblyGraph
+  sceneInputs?: {
+    cache?: PreviewCache
+    wasm: PreviewContext['wasm']
+    execution: string
+  }
   index: Map<string, Metadata>
   load: ReturnType<typeof createImageLoader>
+  getSettings: () => SettingsRegistryService
+  loadModel: ReturnType<typeof createModelLoader>
   openPart: OpenPart
+}
+
+type AssemblyScene = Pick<VerticalResult, 'graph' | 'sceneInputs' | 'index'>
+
+export function sameAssemblyScene(a: AssemblyScene, b: AssemblyScene) {
+  if (a === b) return true
+  const first = a.sceneInputs
+  const next = b.sceneInputs
+  if (
+    !first ||
+    !next ||
+    first.cache !== next.cache ||
+    first.wasm !== next.wasm ||
+    first.execution !== next.execution ||
+    a.graph.root !== b.graph.root
+  )
+    return false
+  const files = a.graph.snapshot.files
+  const updated = b.graph.snapshot.files
+  if (files.size !== updated.size) return false
+  for (const [path, bytes] of files) {
+    const other = updated.get(path)
+    if (
+      !other ||
+      bytes.length !== other.length ||
+      a.index.get(path)?.title !== b.index.get(path)?.title
+    )
+      return false
+    if (bytes !== other && !bytes.every((byte, i) => byte === other[i]))
+      return false
+  }
+  return true
 }
 
 export function createImageLoader({

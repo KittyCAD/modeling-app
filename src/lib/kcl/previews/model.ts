@@ -1,3 +1,4 @@
+import fsZds from '@src/lib/fs-zds'
 import { localModelFormat } from '@src/clientSideScene/localRenderer/host'
 import type { LocalRendererProgress } from '@src/clientSideScene/localRenderer/LocalRendererLoading'
 import { DEFAULT_DEFAULT_LENGTH_UNIT } from '@src/lib/constants'
@@ -30,7 +31,18 @@ export async function capturePreviewModel({
     run.throwIfAborted()
     const { runtime, commands } = scene
     onProgress({ executing: runtime.executing, commands })
-    const result = await runtime.execute(sources, configuration)
+    // Body IDs are specific to one engine run. Persist them alongside that exact GLB.
+    const members = new Map<string, string[]>()
+    const result = await runtime.execute(
+      sources,
+      configuration,
+      sources.files.size > 1
+        ? (ids) => {
+            for (const [path, bodies] of Object.entries(ids))
+              members.set(fsZds.join(path), bodies)
+          }
+        : undefined
+    )
     run.throwIfAborted()
     const exported = await runtime.exportModel(localModelFormat)
     run.throwIfAborted()
@@ -38,6 +50,7 @@ export async function capturePreviewModel({
     if (!glb?.length) return new Error('No 3D geometry to display.')
     return {
       glb,
+      members,
       artifacts: result.artifactGraph,
       defaultPlanes: result.defaultPlanes,
       defaultView: result.namedViews?.batch.defaultView ?? {},

@@ -1,4 +1,5 @@
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { emptyExecState } from '@src/lang/wasm'
 import { IDBFactory } from 'fake-indexeddb'
 import { createPreviewCache } from '@src/lib/kcl/previews/cache'
 import { createPreviewStore } from '@src/lib/kcl/previews/store'
@@ -141,6 +142,7 @@ function fixture() {
     data,
     glb,
     settings,
+    loadModel,
   }
 }
 
@@ -162,7 +164,8 @@ it('executes only the selected subtree and waits for a drawn local frame before 
         ['child.kcl', files.get('child.kcl')],
       ]),
     },
-    {}
+    {},
+    expect.any(Function)
   )
   expect(
     controls.interactionGuards.rotate.callback(
@@ -250,6 +253,38 @@ it('reopens the actual GLB in a fresh viewport and only re-executes for changes 
   expect(scene.runtime.execute).toHaveBeenCalledTimes(2)
   expect(scene.runtime.exportModel).toHaveBeenCalledTimes(2)
   expect(disposed).toHaveBeenCalledTimes(3)
+})
+
+it('shares the GLB and matching solid IDs between Tree inspection and Exploded', async () => {
+  const { data, scene, mount, loadModel, glb } = fixture()
+  const db = new IDBFactory()
+  const assets = createPreviewCache('account', createPreviewStore(db))
+  onTestFinished(assets.dispose)
+  data.cache = { assets, execution: 'mm', streamed: 'dark' }
+  vi.mocked(scene.runtime.execute).mockImplementationOnce(
+    async (_src, _settings, onMembers) => {
+      onMembers?.({ 'child.kcl': ['body'] })
+      return emptyExecState()
+    }
+  )
+  const close = mount()
+  await vi.waitFor(() => expect(created).toHaveBeenCalledOnce())
+  close()
+  const reopened = createPreviewCache('account', createPreviewStore(db))
+  onTestFinished(reopened.dispose)
+  data.cache.assets = reopened
+  const model = await loadModel(
+    'part.kcl',
+    new AbortController().signal,
+    { width: 500, height: 300 },
+    vi.fn()
+  )
+  expect(model).toMatchObject({
+    glb,
+    members: new Map([['child.kcl', ['body']]]),
+  })
+  expect(scene.runtime.execute).toHaveBeenCalledOnce()
+  expect(scene.runtime.exportModel).toHaveBeenCalledOnce()
 })
 
 it('shows a cached child while its edited parent is still rendering', async () => {

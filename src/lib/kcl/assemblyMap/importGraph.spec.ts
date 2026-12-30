@@ -4,6 +4,7 @@ import {
   readImportGraph,
 } from '@src/lib/kcl/assemblyMap/importGraph'
 import { previewSources } from '@src/lib/kcl/assemblyMap/previews'
+import { sameAssemblyScene } from '@src/lib/kcl/assemblyMap/vertical'
 import { loadWasm } from '@src/unitTestUtils'
 import { beforeAll, expect, it, vi } from 'vitest'
 
@@ -144,4 +145,27 @@ it('preserves the importing file’s units when previewing a standalone mesh', a
   expect(previewSources(graph, graph.modules.get(mesh)!, attrs).code).toContain(
     '@(lengthUnit = m)\nimport "model.stl" as part'
   )
+})
+
+it('retains the exploded view only while its reachable files and settings match', async () => {
+  const src = '/project/main.kcl'
+  const scene = async (part: string, unrelated: string, execution = 'mm') => {
+    const encode = (code: string) =>
+      new TextEncoder().encode('@settings(kclVersion = 3.0)\n' + code)
+    const files = new Map([
+      [src, encode('import "part.kcl" as part')],
+      ['/project/part.kcl', encode(part)],
+      ['/project/other.kcl', encode(unrelated)],
+    ])
+    const graph = await readImportGraph(
+      { src, files },
+      wasm,
+      new AbortController().signal
+    )
+    return { graph, sceneInputs: { wasm, execution }, index: new Map() }
+  }
+  const first = await scene('r = 3', '')
+  expect(sameAssemblyScene(first, await scene('r = 3', 'n = 8'))).toBe(true)
+  expect(sameAssemblyScene(first, await scene('r = 4', ''))).toBe(false)
+  expect(sameAssemblyScene(first, await scene('r = 3', '', 'in'))).toBe(false)
 })

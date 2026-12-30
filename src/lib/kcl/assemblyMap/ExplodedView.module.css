@@ -1,0 +1,52 @@
+.map {
+  @apply relative flex min-h-0 min-w-0 col-span-full flex-col overflow-hidden text-default;
+  container: exploded / size;
+}
+
+.viewport {
+  @apply relative min-h-0 flex-1;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+
+.canvas canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.inspector {
+  @apply absolute rounded border b-4 bg-2 text-xs text-2 shadow-sm;
+  top: 12px;
+  left: 12px;
+  max-width: 55%;
+  padding: 6px 9px;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  @apply absolute pointer-events-none w-max text-center text-xs text-2;
+  max-width: calc(100% - 1rem);
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.canvas:focus-visible {
+  @apply outline outline-1 -outline-offset-1 outline-primary;
+}
+
+@container exploded (inline-size < 16rem) or (block-size < 10rem) {
+  .hint,
+  .inspector {
+    display: none;
+  }
+}

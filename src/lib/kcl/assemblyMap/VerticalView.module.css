@@ -1,13 +1,23 @@
 .explorer {
   @apply grid w-full h-full min-h-0 text-default select-none;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   container: assembly / size;
   font-size: 13px;
 }
+.switcher,
 .previewBar,
 .toolbar {
   @apply flex items-center gap-3 p-2 text-2 text-xs border-b b-4/50 whitespace-nowrap min-w-0;
+}
+.view {
+  @apply flex rounded-md bg-2;
+}
+.view button[aria-pressed="true"] {
+  @apply bg-3 text-default;
+}
+.view button[aria-pressed="false"]:hover {
+  @apply bg-transparent text-default;
 }
 .previewBar nav,
 .toolbar nav {
@@ -133,7 +143,8 @@
 }
 @container assembly (width < 520px) {
   .toolbar,
-  .previewBar {
+  .previewBar,
+  .switcher {
     padding-inline: 4px;
     gap: 4px;
   }
@@ -157,6 +168,9 @@
   }
 }
 @container assembly (width < 205px) {
+  .view button {
+    @apply px-1 text-xs;
+  }
   .toolbar {
     overflow-x: auto;
     justify-content: flex-start;
@@ -164,7 +178,8 @@
 }
 @container assembly (height < 70px) {
   .toolbar,
-  .previewBar {
+  .previewBar,
+  .switcher {
     @apply py-0;
   }
 }
