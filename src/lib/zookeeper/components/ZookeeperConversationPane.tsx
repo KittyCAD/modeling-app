@@ -105,6 +105,9 @@ export const ZookeeperConversationPane = (props: {
   const isSettingUp = useSelector(actor, (snapshot) => {
     return snapshot.matches(ZookeeperManagerStates.Setup)
   })
+  const ready = useSelector(actor, (snapshot) =>
+    snapshot.matches(ZookeeperManagerStates.Ready)
+  )
   const isAwaitingConnection = useSelector(actor, (snapshot) => {
     return snapshot.matches(S.Await)
   })
@@ -372,7 +375,7 @@ export const ZookeeperConversationPane = (props: {
         needsReconnect={needsReconnect}
         hasPromptCompleted={hasPromptCompleted}
         isProcessing={isPromptRunning || !!controller.savingResults?.value}
-        isEncodingPrompt={encoding}
+        canSteer={ready && !encoding}
         interruptedTurnAwaitingResume={interruptedTurnAwaitingResume}
         isResumingInterruptedTurn={isResumingInterruptedTurn}
         onResumeInterruptedTurn={() => controller.resumeInterruptedTurn()}

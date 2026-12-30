@@ -761,6 +761,8 @@ describe('ZookeeperConversation', () => {
     { home: false, stage: 'remount after ID' },
     { home: true, stage: 'failed attachment' },
     { home: false, stage: 'failed attachment' },
+    { home: true, stage: 'failed attachment offline' },
+    { home: false, stage: 'failed attachment offline' },
     { home: true, stage: 'steer during encoding' },
     { home: false, stage: 'steer during encoding' },
     { home: true, stage: 'remove queued' },
@@ -892,18 +894,33 @@ describe('ZookeeperConversation', () => {
           expect(controller.queue.peek()[0].text).toBe('Adjust the part')
           return
         }
-        if (stage === 'failed attachment') {
+        if (stage.startsWith('failed attachment')) {
           vi.spyOn(console, 'error').mockImplementation(() => {})
           first.reject(new Error('Cannot read attachment'))
           await vi.waitUntil(
             () => controller.queue.peek()[0]?.preparationFailed
           )
           await typeFollowUp()
-          const button = screen.getByRole('button', {
-            name: 'Retry queued message 1',
-          })
-          expect(button).toHaveTextContent('Retry')
-          fireEvent.click(button)
+          const button = () =>
+            screen.getByRole('button', {
+              name: 'Retry queued message 1',
+            })
+          expect(button()).toHaveTextContent('Retry')
+          if (stage === 'failed attachment offline') {
+            act(() => socket.closeWithCode(1006))
+            await waitFor(() => expect(button()).toBeDisabled())
+            fireEvent.click(button())
+            expect(
+              screen.getByRole('button', { name: 'Remove queued message 1' })
+            ).toBeEnabled()
+            act(() => controller.reconnect())
+            expect(button()).toBeDisabled()
+            socket = await connect()
+            await waitFor(() => expect(button()).toBeEnabled())
+            expect(read).toHaveBeenCalledOnce()
+            expectFollowUp()
+          }
+          fireEvent.click(button())
           await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2))
           expectFollowUp()
           await act(async () => retry.resolve(new ArrayBuffer(4)))

@@ -1156,15 +1156,18 @@ class SessionController implements ZookeeperSessionController {
   }
 
   steer(id: string) {
+    const snapshot = this.actor.getSnapshot()
     if (
       !this.active ||
+      this.showManualConnect.peek() ||
+      !snapshot.matches(ZookeeperManagerStates.Ready) ||
+      snapshot.context.abruptlyClosed ||
       this.isResumingInterruptedTurn.peek() ||
       !this.queueSignal.peek().some((message) => message.id === id)
     )
       return
     this.stopPendingResume()
     this.steeredId = id
-    const snapshot = this.actor.getSnapshot()
     if (snapshot.context.awaitingResponse) {
       this.actor.send({ type: ZookeeperManagerTransitions.Interrupt })
     } else if (this.isReadyForPrompt(snapshot)) {

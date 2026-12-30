@@ -132,7 +132,7 @@ export interface ZookeeperConversationProps {
   onOpenBilling?: () => void
   interruptedTurnAwaitingResume?: boolean
   isResumingInterruptedTurn?: boolean
-  isEncodingPrompt?: boolean
+  canSteer?: boolean
   onResumeInterruptedTurn?: () => void
   onDismissEditWarning?: () => void
   connectionError?: string
@@ -1809,8 +1809,10 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                           variant="ghost"
                           type="button"
                           disabled={
+                            props.disabled ||
+                            props.needsReconnect ||
                             props.isResumingInterruptedTurn ||
-                            props.isEncodingPrompt
+                            props.canSteer === false
                           }
                           onClick={() => props.onSteer(msg.id)}
                           className="shrink-0"
