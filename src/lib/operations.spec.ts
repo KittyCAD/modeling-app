@@ -1192,6 +1192,56 @@ result = ${name}(body, ${arg}, global = inWorld)`
     })
   })
 
+  it('keeps the Translate global expression unless the coordinate system changes', async () => {
+    const { instance, rustContext, kclManager } =
+      await buildTheWorldAndNoEngineConnection()
+    const code = `@settings(kclVersion = 3.0)
+useWorld = false
+profile = sketch(on = XY) {
+  circle(center = [5mm, 0mm], start = [6mm, 0mm])
+}
+body = extrude(region(point = [5mm, 0mm], sketch = profile), length = 2mm)
+result = translate(body, x = 5mm, global = useWorld)`
+    const ast = assertParse(code, instance)
+    const { operations, artifactGraph } = await enginelessExecutor(
+      ast,
+      rustContext
+    )
+    const operation = getAllOperations(operations).find(
+      (op) => op.type === 'StdLibCall' && op.name === 'translate'
+    )
+    if (!operation) throw new Error('Missing translate operation')
+    const edit = await enterEditFlow({
+      operation,
+      code,
+      artifactGraph,
+      rustContext,
+    })
+    if (isErr(edit)) throw edit
+    if (edit.type !== 'Find and select command')
+      throw new Error('Expected edit command')
+    const defaults = edit.data
+      .argDefaultValues as ModelingCommandSchema['Translate']
+    const x = await stringToKclExpression('8mm', rustContext)
+    if (isErr(x) || 'errors' in x) throw new Error('Invalid distance')
+
+    for (const [args, expected] of [
+      [{ ...defaults, x }, 'useWorld'],
+      [{ ...defaults, x, global: true }, 'true'],
+    ] as const) {
+      const result = await modelingCommandCodemods.Translate.run({
+        ast,
+        kclManager,
+        wasmInstance: instance,
+        args,
+      })
+      if (isErr(result)) throw result
+      expect(recast(result.modifiedAst, instance)).toContain(
+        `translate(body, x = 8mm, global = ${expected})`
+      )
+    }
+  })
+
   describe('GDT edit flow', () => {
     it.each([undefined, '0mm', '0.1mm'])(
       'opens Distance editing with tolerance %s',
