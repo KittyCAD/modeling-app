@@ -35,7 +35,6 @@ import type { CommandBarContext } from '@src/machines/commandBarMachine'
 import {
   KCL_AXIS_Z,
   KCL_DEFAULT_ROTATE_ANGLE,
-  KCL_DEFAULT_SCALE_FACTOR,
   KCL_DEFAULT_TRANSLATE_X,
 } from '@src/lib/constants'
 import {
@@ -824,7 +823,6 @@ describe('Transform arguments', () => {
       ['Translate', 'x', KCL_DEFAULT_TRANSLATE_X],
       ['Rotate', 'axis', KCL_AXIS_Z],
       ['Rotate', 'angle', KCL_DEFAULT_ROTATE_ANGLE],
-      ['Scale', 'factor', KCL_DEFAULT_SCALE_FACTOR],
     ] as const) {
       const commandConfig = modelingMachineCommandConfig[commandName]
       if (!commandConfig || isArray(commandConfig)) {

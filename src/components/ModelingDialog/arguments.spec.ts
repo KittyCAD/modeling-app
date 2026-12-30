@@ -52,6 +52,7 @@ describe('modeling dialog arguments', () => {
       { axis: undefined, angle: undefined, pitch: '90' },
       { axis: 'Z', angle: '45deg' },
     ],
+    ['Scale', { factor: undefined, x: '3' }, { factor: '2' }],
   ] as const)(
     'keeps omitted %s arguments empty on edit',
     async (name, edited, defaults) => {
