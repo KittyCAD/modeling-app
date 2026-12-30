@@ -1,3 +1,4 @@
+import { modelingContext } from '@src/lib/kcl/modeling/dialogContext'
 import type { ModelingCommands } from '@src/lib/kcl/modeling/dialogContext'
 import { modelExportActionMetadata } from '@src/lib/kcl/modeling/modelExportActions'
 import type {
@@ -542,9 +543,9 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
             commandContext.argumentsToSubmit.type
           ),
         defaultValue: (commandContext) => {
-          const machineContext =
+          const machineContext = modelingContext(
             commandContext.selectedCommand?.machineActor?.getSnapshot()
-              .context as ModelingDialogContext | undefined
+          )
           return (
             machineContext?.store.defaultUnit?.current ??
             DEFAULT_DEFAULT_LENGTH_UNIT

@@ -1,3 +1,4 @@
+import { modelingContext } from '@src/lib/kcl/modeling/dialogContext'
 import { useCommandSnapshot } from '@src/lib/commands/useCommandSnapshot'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -36,8 +37,9 @@ function CommandBarSelectionInput({
   const inputRef = useRef<HTMLInputElement>(null)
   const commandBarState = commands.useState()
   const [hasSubmitted, setHasSubmitted] = useState(false)
-  const rawSelection = useCommandSnapshot(arg.machineActor)?.context
-    ?.selectionRanges
+  const rawSelection = modelingContext(
+    useCommandSnapshot(arg.machineActor)
+  )?.selectionRanges
   const selection = useMemo(
     () =>
       coerceSelectionsForBodyOnlySelectionTypes(

@@ -1,3 +1,4 @@
+import { ModelingDialogSnapshot } from '@src/lib/kcl/modeling/dialogContext'
 import { computed } from '@preact/signals-core'
 import type { CommandTarget } from '@src/lib/commandTypes'
 import type {
@@ -12,10 +13,13 @@ export function modelingDialogTarget(
   session: Pick<ModelingSession, 'selection' | 'runCommand' | 'canRun'>,
   inputs: Omit<ModelingDialogContext, 'selectionRanges'>
 ): CommandTarget<ModelingCommands> {
-  const argumentsStore = computed(() => ({
-    context: { ...inputs, selectionRanges: session.selection.value },
-    can: ({ type }: { type: string }) => session.canRun(type),
-  }))
+  const argumentsStore = computed(
+    () =>
+      new ModelingDialogSnapshot(
+        { ...inputs, selectionRanges: session.selection.value },
+        ({ type }) => session.canRun(type)
+      )
+  )
   return {
     getSnapshot: () => argumentsStore.peek(),
     send: (command) => void session.runCommand(command),

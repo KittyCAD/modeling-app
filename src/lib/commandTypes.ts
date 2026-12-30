@@ -21,7 +21,7 @@ export type CommandSource = {
     state: never,
     event: { type: string },
     ...rest: never[]
-  ): { context: any }
+  ): { context: unknown }
 }
 export type CommandEvent<T extends CommandSource> = Parameters<
   T['transition']

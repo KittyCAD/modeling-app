@@ -1,5 +1,5 @@
 import { deferOperation } from '@src/lib/commands/operation'
-import type { ModelingController } from '@src/lib/kcl/modeling/interaction'
+import { bindViewCommand } from '@src/registry/extensions/commands/bindViewCommand'
 import type { SketchTool } from '@src/lib/kcl/sketch/workflow'
 import { builtInSketchTools } from '@src/lib/kcl/registry/sketchTools'
 import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
@@ -87,16 +87,7 @@ export function createToolbarCommands(
     )
   }
 
-  function withView(apply: (view: ModelingController) => void): true | Error {
-    const kclManager = getExecutingEditor()
-
-    if (!kclManager?.controller) {
-      return new Error('No active modeling context')
-    }
-
-    apply(kclManager.controller)
-    return true
-  }
+  const withView = bindViewCommand(getExecutingEditor)
 
   function createSketchSolveToolCommand({
     id,
@@ -159,33 +150,33 @@ export function createToolbarCommands(
   }
 
   async function enterSketch() {
-    const kclManager = getExecutingEditor()
-    if (!kclManager?.controller) {
+    const editor = getExecutingEditor()
+    if (!editor?.controller) {
       return new Error('No active modeling context')
     }
 
-    const path = kclManager.path
-    const wasmInstance = await kclManager.wasmInstancePromise
-    if (getExecutingEditor() !== kclManager || kclManager.path !== path) return
-    const state = kclManager.controller
+    const path = editor.path
+    const wasmInstance = await editor.wasmInstancePromise
+    if (getExecutingEditor() !== editor || editor.path !== path) return
+    const state = editor.controller
     if (!state) return new Error('No active modeling context')
     const isSketchBlock = isSketchBlockSelected(
       state.selection.value,
-      kclManager.artifactGraph
+      editor.artifactGraph
     )
     const selectedSketchTarget = getSelectedSketchTarget(state.selection.value)
 
     // Legacy KCL 1.0 sketch editing is no longer supported.
     if (
       isLegacySketchEditRequest(
-        kclManager.source.editorView?.hasFocus ?? false,
+        editor.source.editorView?.hasFocus ?? false,
         getCursorSketchPathId(
           state.selection.value,
-          kclManager.ast,
-          kclManager.artifactGraph,
+          editor.ast,
+          editor.artifactGraph,
           wasmInstance
         ),
-        kclManager.artifactGraph
+        editor.artifactGraph
       )
     ) {
       return
@@ -197,7 +188,7 @@ export function createToolbarCommands(
         forceNewSketch: true,
         keepDefaultPlaneVisibility: true,
       })
-      void selectSketchPlane(selectedSketchTarget, kclManager)
+      void selectSketchPlane(selectedSketchTarget, editor)
     }
     return true
   }

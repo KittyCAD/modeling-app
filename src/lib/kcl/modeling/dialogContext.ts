@@ -10,10 +10,23 @@ export type ModelingDialogContext = Pick<
   ModelingMachineInput,
   'fields' | 'results' | 'wasmInstance' | 'canExportSolidWorks'
 > & { store: Store; selectionRanges: Selections }
+
+/** The command bar handles unrelated command sources. Only this snapshot
+ * carries a Modeling view's fields, selection and unit preferences. */
+export class ModelingDialogSnapshot {
+  constructor(
+    readonly context: ModelingDialogContext,
+    readonly can: (event: { type: string }) => boolean
+  ) {}
+}
+
+export function modelingContext(snapshot: unknown) {
+  return snapshot instanceof ModelingDialogSnapshot
+    ? snapshot.context
+    : undefined
+}
+
 export type ModelingCommands = {
   id: string
-  transition: (
-    state: never,
-    event: ModelingCommand
-  ) => { context: ModelingDialogContext; can(event: { type: string }): boolean }
+  transition: (state: never, event: ModelingCommand) => ModelingDialogSnapshot
 }
