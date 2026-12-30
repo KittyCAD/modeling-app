@@ -52,6 +52,7 @@ type Options = Parameters<ProjectClientCommands['connect']>[0] & {
   inputs: ApplicationInputs
   activity: ReturnType<typeof createApplicationActivity>
   projects: ProjectSessionService
+  ownsOpening?: () => boolean
   files: FileOperationsRegistryService
   conversationId: () => string | undefined
   isResponding: () => boolean
@@ -248,15 +249,16 @@ export function connectApplication(
           'The originating response or tab is no longer active. Discard this action.'
         )
       if (id === simulationConsentCommand.id) {
-        const request = consent.request(requestId ?? '', args, isCurrent)
         const receiver = results.peek()
-        if (!receiver || request instanceof Error) return request
-        // The server can spend minutes computing before the first chunk.
-        // Keep the local project selected while the decision is saved too.
-        const release = receiver.expectResult()
-        const response = await request
-        if (response instanceof Error || response.decision === 'never')
-          release()
+        const response = await consent.request(requestId ?? '', args, isCurrent)
+        // Most runs deliver attachments. Approval alone is not a file write.
+        if (
+          !(response instanceof Error) &&
+          response.decision !== 'never' &&
+          isCurrent() &&
+          receiver === results.peek()
+        )
+          receiver?.approveResult()
         return response
       }
       if (args.intent === 'standing' && !personal)
@@ -480,6 +482,7 @@ export function connectApplication(
                 projectId,
                 opening: deps.opening,
                 projects: deps.projects,
+                ownsOpening: deps.ownsOpening,
                 files,
               })
             : undefined

@@ -26,7 +26,8 @@ type Binding = Pick<Dependencies, 'projectHost' | 'prepareModelReveal'> & {
 type Inputs = Dependencies &
   Binding & {
     connectCommands?: (
-      current: () => Binding | undefined
+      current: () => Binding | undefined,
+      ownsOpening: () => boolean
     ) => ClientCommandTransport
   }
 type Controller = ReturnType<typeof createZookeeperSessionController>
@@ -120,7 +121,10 @@ export function createProjectConnections(
     let controller: Controller
     let clientCommands: ClientCommandTransport | undefined
     try {
-      clientCommands = connectCommands?.(() => binding.value)
+      clientCommands = connectCommands?.(
+        () => binding.value,
+        () => entries.peek().get(path)?.binding === binding
+      )
       controller = create({
         ...persistent,
         resumeConversationId: selections.get(opening),

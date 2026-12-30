@@ -140,7 +140,7 @@ async function setup(cloud = false) {
 }
 
 it.each(['allow_once', 'always_allow', 'never'] as const)(
-  'protects a local simulation before its first result until the turn ends (%s)',
+  'allows switching after local consent when the server delivers attachments (%s)',
   async (decision) => {
     const { turn, request, response, transport } = await setup()
     const blocked = () =>
@@ -153,19 +153,19 @@ it.each(['allow_once', 'always_allow', 'never'] as const)(
           awaitingHistorySelection: false,
           isClearingChat: signal(false),
           savingResults: transport.savingResults,
+          pendingConsent: transport.pendingConsent,
         },
         '/other'
       )
     expect(blocked()).toBeUndefined()
     const id = request()
+    expect(blocked()).toMatch(/permission/)
     turn.simulation.peek()?.choose(decision)
+    expect(blocked()).toMatch(/permission/)
     expect(await response(id)).toMatchObject({ result: { decision } })
-    if (decision === 'never') expect(blocked()).toBeUndefined()
-    else {
-      expect(blocked()).toMatch(/simulation/)
-      transport.detach?.()
-      expect(blocked()).toMatch(/simulation/)
-    }
+    expect(blocked()).toBeUndefined()
+    transport.detach?.()
+    expect(blocked()).toBeUndefined()
     transport.endTurn?.()
     expect(blocked()).toBeUndefined()
   }

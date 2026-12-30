@@ -147,10 +147,12 @@ type Inputs = {
   projectId: string
   opening: OpenProjectSession
   projects: ProjectSessionService
+  ownsOpening?: () => boolean
   files: FileOperationsRegistryService
 }
 
 type Transfer = {
+  approved: boolean
   id: string
   directory: string
   total: number
@@ -163,11 +165,12 @@ export function createProjectResultReceiver({
   projectId,
   opening,
   projects,
+  ownsOpening,
   files,
 }: Inputs) {
   const root = opening.project.peek().contents.path
   const saving = signal(false)
-  let expected = 0
+  let approvals = 0
   let transfer: Transfer | undefined
   let last:
     | {
@@ -186,13 +189,24 @@ export function createProjectResultReceiver({
     transfer = undefined
     unsubscribe?.()
     unsubscribe = undefined
-    saving.value = expected > 0
+    saving.value = false
   }
 
   function discard() {
+    approvals = 0
     last?.wake?.()
     last = undefined
     finish()
+  }
+
+  // Only an explicit decision on this turn can authorize one late transfer
+  // to its original opening. A tab claim alone does not own the write lock.
+  function ownsApprovedResult() {
+    return (
+      (transfer?.approved ?? approvals > 0) &&
+      !!ownsOpening?.() &&
+      projects.findRetained({ type: 'local', path: root }) === opening
+    )
   }
 
   function writable() {
@@ -201,7 +215,7 @@ export function createProjectResultReceiver({
       projectId.startsWith('local:') &&
       projectId.length > 6 &&
       !opening.signal.aborted &&
-      projects.currentSession.peek() === opening &&
+      (projects.currentSession.peek() === opening || ownsApprovedResult()) &&
       project.contents.path === root &&
       !project.storage &&
       project.metadata.readWriteAccess
@@ -305,17 +319,15 @@ export function createProjectResultReceiver({
       }
       seen.add(id)
       transfer = {
+        approved: approvals > 0,
         id,
         directory,
         total: 0,
         saved: new Map(),
       }
-      // The local receiver requires the same active opening for all chunks,
-      // including the intervals between completed files and the final report.
-      if (expected) expected--
       saving.value = true
       unsubscribe = projects.currentSession.subscribe((session) => {
-        if (session !== opening) {
+        if (session !== opening && !ownsApprovedResult()) {
           discard()
         }
       })
@@ -344,6 +356,8 @@ export function createProjectResultReceiver({
         if (!current()) {
           return invalid()
         }
+        // A directory collision can be retried under a fresh transfer ID.
+        if (active.approved) approvals--
       }
       active.pending = { path, sha256, offset: 0, bytes: new Uint8Array(size) }
     }
@@ -398,13 +412,8 @@ export function createProjectResultReceiver({
   return {
     projectId,
     saving,
-    expectResult() {
-      expected++
-      saving.value = true
-      return () => {
-        if (expected) expected--
-        saving.value = expected > 0 || !!transfer
-      }
+    approveResult() {
+      approvals++
     },
     discard,
     async accept(
@@ -425,10 +434,10 @@ export function createProjectResultReceiver({
       ) {
         return invalid()
       }
-      const isCurrent = () => sameTurn() && attached()
+      const isCurrent = () => sameTurn() && (attached() || ownsApprovedResult())
       const canWrite = isCurrent() && writable()
-      // Only a completed receipt can be replayed away from the project.
-      // Even an identical in-flight chunk still needs the active opening.
+      // Replaying a verified receipt needs no new write. An in-flight chunk
+      // still requires permission for the original opening.
       if (
         last &&
         (last.completed || canWrite) &&
@@ -446,10 +455,16 @@ export function createProjectResultReceiver({
       if (busy || !canWrite) return invalid()
       busy = true
       const reply = Promise.withResolvers<Awaited<ReturnType<typeof receive>>>()
+      const completed = last?.completed ? last : undefined
       last = { args, connected, response: reply.promise }
+      function rejectChunk() {
+        // A bad retry cannot erase a verified receipt or revive a canceled turn.
+        if (last?.response === reply.promise) last = completed
+        finish()
+      }
       try {
         const result = await receive(args, isCurrent)
-        if (isErr(result)) discard()
+        if (isErr(result)) rejectChunk()
         else if (result !== null) {
           if (last) last.completed = true
           finish()
@@ -457,7 +472,7 @@ export function createProjectResultReceiver({
         reply.resolve(result)
       } catch {
         // Never expose filesystem paths, source text or chunk data over the socket.
-        discard()
+        rejectChunk()
         reply.resolve(
           new ClientCommandError('Could not save and verify project results.')
         )

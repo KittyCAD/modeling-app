@@ -838,7 +838,7 @@ describe('Zookeeper session controller', () => {
     }
   )
 
-  it('keeps an approved simulation active when reselecting the same chat before results arrive', async () => {
+  it('keeps an active result transfer when reselecting the same chat', async () => {
     const { controller, dependencies } = createHarness({
       scoped: true,
       actorContext: { conversationId: 'current', awaitingResponse: true },
@@ -2672,18 +2672,22 @@ conversation_ids = ["${id}"]
       onTestFinished(() => connections.dispose())
       const lifetime = new AbortController()
       const capturePromptOrigin = vi.fn()
+      let ownsOpening = () => false
       const attach = (view: AbortController, alternate = false) =>
         connections.connect(
           {
             ...base.dependencies,
             background: undefined,
             initialConversationId: 'bracket',
-            connectCommands: () => ({
-              capturePromptOrigin,
-              originTabId: () => 'independent-tab:part',
-              advertise: vi.fn(),
-              handleRequest: vi.fn(),
-            }),
+            connectCommands: (_, owns) => {
+              ownsOpening = owns
+              return {
+                capturePromptOrigin,
+                originTabId: () => 'independent-tab:part',
+                advertise: vi.fn(),
+                handleRequest: vi.fn(),
+              }
+            },
             opening,
             refreshOpening: async () => {},
             savedRevision: () => undefined,
@@ -2761,6 +2765,7 @@ conversation_ids = ["${id}"]
       }
       lifetime.abort()
       projects.suspend()
+      expect(ownsOpening()).toBe(true)
       const main = projectPath + '/' + nextFile
       if (replacement) {
         projects.applyFileMutation(opening, {
@@ -2958,6 +2963,7 @@ conversation_ids = ["${id}"]
       }
       await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce())
       expect(connections.forPath(projectPath)).toBeUndefined()
+      expect(ownsOpening()).toBe(false)
       expect(connections.originTabId(opening, 'bracket')).toBe(
         'independent-tab:part'
       )

@@ -178,7 +178,7 @@ export function ProjectZookeeperConnection({
           activeGroup: () => activeGroup.value,
           connectCommands:
             commands &&
-            ((current) =>
+            ((current, ownsOpening) =>
               connectApplication(commands, {
                 projects,
                 accountId: currentAccount,
@@ -200,6 +200,10 @@ export function ProjectZookeeperConnection({
                     ),
                 opening,
                 activeGroup: () => current()?.activeGroup?.(),
+                ownsOpening: () =>
+                  ownsOpening() &&
+                  currentAccount.value === accountId &&
+                  inputs.projectClientCommands.peek() === commands,
                 isCurrent: () =>
                   current()?.projectHost.identity() === opening &&
                   currentAccount.value === accountId &&

@@ -90,6 +90,7 @@ async function setup(
   const responding = signal(true)
   const activity = createApplicationActivity()
   const accountId = signal('account')
+  const ownsOpening = signal(true)
   const transport = connectApplication(
     {
       connect: (deps) =>
@@ -108,6 +109,7 @@ async function setup(
       activity,
       activeGroup: () => undefined,
       isCurrent: () => projects.currentSession.peek() === opening,
+      ownsOpening: () => ownsOpening.peek(),
       conversationId: () => conversationId.value,
       isResponding: () => responding.value,
       getApiToken: () => token,
@@ -162,6 +164,7 @@ async function setup(
     submit,
     chunk,
     socket,
+    ownsOpening,
     accountId,
     conversationId,
     responding,
@@ -420,7 +423,112 @@ it('rejects symlinked parents and never writes through them', async (ctx) => {
   expect((await readdir(root)).sort()).toEqual(['analysis', 'main.kcl'])
 })
 
-it('blocks leaving from approval through the last verified result chunk', async (ctx) => {
+it.for([
+  'approved',
+  'resumed',
+  'directory collision',
+  'no approval',
+  'different account',
+  'different owner',
+  'ended',
+  'closed',
+])(
+  'only delivers a late first result to the original approved opening (%s)',
+  async (mode, ctx) => {
+    const {
+      projects,
+      opening,
+      transport,
+      turn,
+      socket,
+      submit,
+      chunk,
+      root,
+      accountId,
+      ownsOpening,
+    } = await setup(ctx)
+    if (mode !== 'no approval') {
+      vi.stubGlobal('fetch', async () =>
+        Response.json({ permission: 'ask', version: 0 })
+      )
+      const approval = submit(
+        { project_id: projectId },
+        socket,
+        `consent-${crypto.randomUUID()}`,
+        'simulation.request_consent'
+      )
+      turn.simulation.peek()?.choose('allow_once')
+      expect(await approval).toMatchObject({
+        result: { decision: 'allow_once' },
+      })
+    }
+    if (mode !== 'closed') {
+      const release = projects.retain(opening)
+      if (release instanceof Error) throw release
+      ctx.onTestFinished(release)
+    }
+    const other = projects.openProject({
+      contents: { name: 'Other', path: '/other', children: [] },
+      metadata: { title: 'Other', readWriteAccess: true },
+    })
+    transport.detach?.()
+    if (mode === 'ended') transport.endTurn?.()
+    if (mode === 'different account') accountId.value = 'other'
+    if (mode === 'different owner') ownsOpening.value = false
+    let next = socket
+    if (mode === 'resumed') {
+      socket.dispatchEvent(new Event('close'))
+      next = new WebSocket('ws://example.invalid')
+      transport.advertise(next)
+      await transport.prepareTurn?.('turn', 'current', projectId)
+    }
+    if (mode === 'directory collision') {
+      const collision = `analysis/run-1797619106095-${crypto.randomUUID()}/${crypto.randomUUID()}`
+      await mkdir(join(root, dirname(collision)), { recursive: true })
+      expect(
+        await submit(
+          {
+            ...chunk('summary.json', '{}', collision),
+            transfer_id: crypto.randomUUID(),
+          },
+          next
+        )
+      ).toMatchObject({ status: 'rejected', error: 'directory_exists' })
+    }
+    const data = chunk('summary.json', '{}')
+    const result = await submit(data, next)
+    if (
+      mode !== 'approved' &&
+      mode !== 'resumed' &&
+      mode !== 'directory collision'
+    ) {
+      expect(result.status).toBe('rejected')
+      expect(await readdir(root)).toEqual(['main.kcl'])
+      return
+    }
+    expect(result.status).toBe('succeeded')
+    expect(transport.savingResults?.peek()).toBe(true)
+    expect(await submit(chunk('report.md', '# Saved'), next)).toMatchObject({
+      status: 'succeeded',
+    })
+    expect(transport.savingResults?.peek()).toBe(false)
+    expect(await readFile(join(root, run, 'report.md'), 'utf8')).toBe('# Saved')
+    expect(projects.currentSession.peek()).toBe(other)
+    expect(projects.listFiles()).toEqual([])
+    const fresh = `analysis/run-1797619106095-${crypto.randomUUID()}/${crypto.randomUUID()}`
+    expect(
+      await submit(
+        {
+          ...chunk('summary.json', '{}', fresh),
+          transfer_id: crypto.randomUUID(),
+        },
+        next
+      )
+    ).toMatchObject({ status: 'rejected' })
+  }
+)
+
+it('blocks leaving from the first through the last verified result chunk', async (ctx) => {
   const { transport, submit, chunk, root, socket, turn } = await setup(ctx)
   const activity = {
     projectPath: root,
@@ -444,7 +552,7 @@ it('blocks leaving from approval through the last verified result chunk', async 
   )
   turn.simulation.peek()?.choose('allow_once')
   expect(await approval).toMatchObject({ result: { decision: 'allow_once' } })
-  expect(blocked()).toMatch(/simulation/)
+  expect(blocked()).toBeUndefined()
   const part = chunk('velocity.obj', 'ab')
   expect(await submit({ ...part, data: btoa('a') })).toMatchObject({
     status: 'succeeded',
@@ -471,7 +579,7 @@ it.for([
   'canceled offline',
   'unidentified replay',
 ])(
-  'keeps simulation protection through manager reconnect until the result or completion (%s)',
+  'protects actual transfers through manager reconnect until the result or completion (%s)',
   async (when, ctx) => {
     const { transport, turn, chunk, root } = await setup(ctx)
     vi.stubGlobal('fetch', async () =>
@@ -582,12 +690,12 @@ it.for([
     await command({ project_id: projectId }, true)
     const file = chunk('velocity.obj', 'ab')
     const first = { ...file, data: btoa('a') }
-    if (when === 'between' || when.endsWith('during preparation'))
-      await command(first)
-    expect(transport.savingResults?.peek()).toBe(true)
+    const started = when === 'between' || when.endsWith('during preparation')
+    if (started) await command(first)
+    expect(transport.savingResults?.peek()).toBe(started)
     socket.closeWithCode(1006)
     expect(actor.getSnapshot().context.abruptlyClosed).toBe(true)
-    expect(transport.savingResults?.peek()).toBe(true)
+    expect(transport.savingResults?.peek()).toBe(started)
     if (when === 'canceled offline') {
       actor.send({ type: ZookeeperManagerTransitions.Cancel })
       expect(transport.savingResults?.peek()).toBe(false)
@@ -607,8 +715,9 @@ it.for([
       expect(transport.savingResults?.peek()).toBe(false)
       return
     }
-    expect(transport.savingResults?.peek()).toBe(true)
+    expect(transport.savingResults?.peek()).toBe(started)
     if (when === 'before') await command(first)
+    expect(transport.savingResults?.peek()).toBe(true)
     await command({ ...file, data: btoa('b'), offset: 1 })
     expect(await readFile(join(root, run, file.path), 'utf8')).toBe('ab')
     await command(chunk('summary.json', '{}'))
@@ -735,14 +844,12 @@ it.for([
     if (mode === 'other account') accountId.value = 'other'
     if (mode === 'other chat') conversationId.value = 'other'
     if (mode === 'completed') responding.value = false
-    if (mode !== 'attached') {
-      expect(
-        await submit({ ...frame, data: btoa('different') }, next)
-      ).toMatchObject({ status: 'rejected' })
-      expect(
-        await submit({ ...frame, transfer_id: crypto.randomUUID() }, next)
-      ).toMatchObject({ status: 'rejected' })
-    }
+    expect(
+      await submit({ ...frame, data: btoa('different') }, next)
+    ).toMatchObject({ status: 'rejected' })
+    expect(
+      await submit({ ...frame, transfer_id: crypto.randomUUID() }, next)
+    ).toMatchObject({ status: 'rejected' })
     if (mode !== 'attached' && mode !== 'away') {
       expect(await submit(frame, next)).toMatchObject({ status: 'rejected' })
       expect(write).toHaveBeenCalledOnce()
