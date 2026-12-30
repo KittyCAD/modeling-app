@@ -115,6 +115,28 @@ test('skips categories with only stored data when following a project category l
   expect(screen.getByTestId('defaultUnit')).toBeVisible()
 })
 
+test('About omits the desktop updater on web', () => {
+  openSettings('#settings-about')
+  expect(screen.getByText('About Design Studio')).toBeVisible()
+  expect(screen.queryByText('Check for Updates')).toBeNull()
+})
+
+test('About can still check for updates on desktop', () => {
+  const agent = vi
+    .spyOn(navigator, 'userAgent', 'get')
+    .mockReturnValue('Electron')
+  const appCheckForUpdates = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('electron', { appCheckForUpdates })
+  try {
+    openSettings('#settings-about')
+    fireEvent.click(screen.getByText('Check for Updates'))
+    expect(appCheckForUpdates).toHaveBeenCalledOnce()
+  } finally {
+    vi.unstubAllGlobals()
+    agent.mockRestore()
+  }
+})
+
 test('read-only projects still allow category navigation', () => {
   render(
     <TestNavigation initialEntries={['/settings?tab=project#settings-about']}>
