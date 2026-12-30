@@ -1,4 +1,6 @@
 import { readFile } from 'node:fs/promises'
+import { signal } from '@preact/signals-core'
+import { createModelingResults } from '@src/lib/kcl/execution/results'
 import { encode } from '@msgpack/msgpack'
 import type { EngineCommand } from '@src/lang/std/artifactGraph'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
@@ -1611,6 +1613,18 @@ it('runs one local capture, keeps the draft private and rejoins the completed mo
   expect(a.runtime.executionRevision.peek()).toBe(1)
   expect(open).toHaveBeenCalledOnce()
   expect(a.commands).not.toBe(b.commands)
+  const program = a.runtime.ast.peek()
+  if (!program) throw new Error('Expected an executed program')
+  const { results } = createModelingResults(
+    initial.src,
+    a.runtime.executedSource,
+    a.runtime,
+    signal(program)
+  )
+  const { execStateSignal, variablesSignal, logsSignal } = results
+  expect(execStateSignal.peek()).toBe(first)
+  expect(variablesSignal.peek()).toBe(first.variables)
+  expect(logsSignal.peek()).toBe(a.runtime.logs.peek())
   const editing = requireSuccess(
     a.runtime.borrowModel(async (): Promise<void> => editing.release())
   )
@@ -1623,6 +1637,9 @@ it('runs one local capture, keeps the draft private and rejoins the completed mo
   editing.source(text)
   editing.publish(text, { ...first, variables: {} })
   expect(a.runtime.state.peek().variables.width).toBeUndefined()
+  expect(execStateSignal.peek()).toBe(a.runtime.state.peek())
+  expect(variablesSignal.peek().width).toBeUndefined()
+  expect(logsSignal.peek()).toBe(a.runtime.logs.peek())
   expect(b.runtime.state.peek()).toBe(second)
   const updated = snapshot(text)
   await a.runtime.execute(updated)
@@ -1631,6 +1648,9 @@ it('runs one local capture, keeps the draft private and rejoins the completed mo
   expect(a.runtime.state.peek()).not.toBe(final)
   await a.rejoin()
   expect(a.runtime.state.peek()).toBe(final)
+  expect(execStateSignal.peek()).toBe(final)
+  expect(variablesSignal.peek()).toBe(final.variables)
+  expect(logsSignal.peek()).toBe(b.runtime.logs.peek())
   expect(released).toHaveBeenCalledOnce()
   await a.dispose()
   expect(released).toHaveBeenCalledOnce()

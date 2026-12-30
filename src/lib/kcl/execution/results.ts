@@ -8,6 +8,23 @@ import type { Node } from '@rust/kcl-lib/bindings/Node'
 import { type Program, type ExecState } from '@src/lang/wasm'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
 
+/** Derive file-specific data from any evaluated model, including a private sketch. */
+export function projectModel(path: string, state: ReadonlySignal<ExecState>) {
+  return {
+    variables: computed(() => state.value.variables),
+    artifactIndex: computed(() =>
+      buildArtifactIndex(state.value.artifactGraph)
+    ),
+    operations: computed(() =>
+      getOperationsForCurrentFile({
+        operationsByModule: state.value.operations,
+        filenames: state.value.filenames,
+        currentPath: path,
+      })
+    ),
+  }
+}
+
 type Results = {
   version: ReadonlySignal<ParseResult['kclVersion']>
   parseDiagnostics: ReadonlySignal<Diagnostic[]>
@@ -26,7 +43,9 @@ export function createModelingResults(
   runtime: Results,
   astSignal: ReadonlySignal<Node<Program>>
 ) {
-  const { state } = runtime
+  // Linked views switch runtimes when a sketch forks and rejoins. Keep the
+  // signal identities handed to consumers stable across both transitions.
+  const state = computed(() => runtime.state.value)
   const sketchDiagnostics = signal<Diagnostic[]>([])
   const diagnosticsSignal = computed(() =>
     runtime.parseDiagnostics.value.length
@@ -34,17 +53,14 @@ export function createModelingResults(
       : sketchDiagnostics.value
   )
   const errorsSignal = signal<KCLError[]>([])
-  const variablesSignal = computed(() => state.value.variables)
-  const artifactIndex = computed(() =>
-    buildArtifactIndex(state.value.artifactGraph)
-  )
+  const model = projectModel(path, state)
 
   const results = {
     hasEditsSinceLastExecutionSignal: computed(
       () => codeSignal.value !== runtime.executedSource.value
     ),
     diagnosticsSignal,
-    variablesSignal,
+    variablesSignal: model.variables,
     get errors() {
       return errorsSignal.value
     },
@@ -55,7 +71,7 @@ export function createModelingResults(
     hasParseErrors: () =>
       diagnosticsSignal.value.some((d) => d.severity === 'error'),
     get artifactIndex() {
-      return artifactIndex.value
+      return model.artifactIndex.value
     },
     get operationsByModule() {
       return state.value.operations
@@ -63,12 +79,12 @@ export function createModelingResults(
     get isExecuting() {
       return runtime.executing.value
     },
-    logsSignal: runtime.logs,
-    isExecutingSignal: runtime.executing,
+    logsSignal: computed(() => runtime.logs.value),
+    isExecutingSignal: computed(() => runtime.executing.value),
     engineSceneGenerationSignal: computed(
       () => state.value.engineSceneGeneration
     ),
-    kclProgramVersionSignal: runtime.version,
+    kclProgramVersionSignal: computed(() => runtime.version.value),
     get currentFileName() {
       return path.split(/[\\/]/).at(-1) ?? path
     },
@@ -94,11 +110,7 @@ export function createModelingResults(
       return state.value.artifactGraph
     },
     get operations() {
-      return getOperationsForCurrentFile({
-        operationsByModule: state.value.operations,
-        filenames: state.value.filenames,
-        currentPath: path,
-      })
+      return model.operations.value
     },
     get ast() {
       return astSignal.value
