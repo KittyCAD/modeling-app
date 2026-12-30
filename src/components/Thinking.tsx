@@ -27,7 +27,7 @@ import {
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import {
   collectActivityItems,
-  legacyAttachmentWarningText,
+  legacyWarningText,
   parseZookeeperActivity,
   type ActivityItem,
   type ZookeeperActivity,
@@ -557,7 +557,10 @@ const bytesToDataUrl = (data: number[], mimetype: string): string => {
 }
 
 export const isExportDownloadFile = (file: MlCopilotFile): boolean => {
-  return file.metadata?.export_format !== undefined
+  return (
+    file.metadata?.export_format !== undefined ||
+    file.mimetype === 'application/pdf'
+  )
 }
 
 /**
@@ -1166,7 +1169,7 @@ export const Thinking = (
         if (item.kind !== 'legacy' || !('reasoning' in item.message)) {
           return [item]
         }
-        const warningText = legacyAttachmentWarningText(item.message)
+        const warningText = legacyWarningText(item.message)
         if (warningText !== undefined)
           return [{ kind: 'warning', text: warningText }]
         const reasoning = item.message.reasoning

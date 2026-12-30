@@ -167,13 +167,8 @@ export async function waitForAppLoad(page: Page) {
     .getByRole('main', { name: 'Editor views' })
     .locator('[data-workspace-canvas]')
   const ready = home.or(project).first()
-  const continueInBrowser = page.getByTestId('continue-to-web-app-button')
-  await expect(ready.or(continueInBrowser)).toBeVisible({
-    timeout: 20_000,
-  })
-  if (await continueInBrowser.isVisible()) await continueInBrowser.click()
   await expect(ready).toBeVisible({ timeout: 20_000 })
-  // A completed document navigation does not await the deferred app bootstrap
+  // A completed document navigation does not await the app bootstrap
   // or its settings I/O. Fixture callers need the current, loaded actor.
   await page.waitForFunction(
     () => window.app?.settings.actor.getSnapshot().matches('idle'),

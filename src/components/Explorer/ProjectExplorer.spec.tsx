@@ -360,7 +360,7 @@ describe('ProjectExplorer', () => {
     })
     expect(onRowEnter.mock.calls[0][0].path).toBe(oneFile.path)
   })
-  it('should start renaming the active row with the F2 keymap shortcut', async () => {
+  it('returns focus to the tree when Escape cancels an F2 rename', async () => {
     project.children = [oneFile]
 
     render(
@@ -389,11 +389,15 @@ describe('ProjectExplorer', () => {
     fireEvent.click(screen.getByText('main.kcl'))
     fireEvent.keyDown(window, { key: 'F2' })
 
-    await waitFor(() => {
-      expect(
-        screen.getByRole('textbox', { name: 'Rename file' })
-      ).toHaveAttribute('placeholder', 'main.kcl')
-    })
+    const input = await screen.findByRole('textbox', { name: 'Rename file' })
+    expect(input).toHaveAttribute('placeholder', 'main.kcl')
+    await waitFor(() => expect(input).toHaveFocus())
+
+    fireEvent.change(input, { target: { value: 'draft.kcl' } })
+    fireEvent.keyDown(input, { key: 'Escape' })
+
+    await waitFor(() => expect(screen.getByRole('tree')).toHaveFocus())
+    expect(screen.getByRole('treeitem')).toHaveTextContent('main.kcl')
   })
   it('should enable paste after copying the active row with the keymap shortcut', async () => {
     project.children = [oneFile]

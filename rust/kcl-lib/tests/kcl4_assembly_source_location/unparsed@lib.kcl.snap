@@ -1,0 +1,12 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing tests/kcl4_assembly_source_location/lib.kcl
+---
+fn save(body: Block) {
+  return body
+}
+export fn make() {
+  return save() {
+    abs(later)
+  }
+}

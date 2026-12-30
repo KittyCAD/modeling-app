@@ -148,6 +148,7 @@ export function ModelingFeatureTree({
       className="relative flex min-h-0 min-w-0 flex-1 flex-col [&>div]:flex-1"
     >
       <FeatureTreeContents
+        program={state.program}
         model={{ operations, code: state.code, readOnly: state.readOnly }}
         operations={operations}
         running={state.running}
