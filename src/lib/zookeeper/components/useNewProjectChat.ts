@@ -1,4 +1,9 @@
-import { type RefObject, useRef, useState } from 'react'
+import {
+  type RefObject,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react'
 import { useApp } from '@src/lib/boot'
 import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
 import {
@@ -28,13 +33,43 @@ export function useNewProjectChat({
   const app = useApp()
   const navigation = useRecentChatNavigation()
   const [projectActivity, setProjectActivity] = useState<ProjectActivity>()
-  const creating = useRef<number>(undefined)
   const homeChat = app.registry.optional(homeComposerPrompts)?.homeChat.value
   const activity =
     projectActivity?.revision === homeChat?.revision
       ? projectActivity
       : undefined
 
+  const start = createProjectChatStarter({
+    app,
+    commandBarAnchor,
+    onError,
+    setProjectActivity,
+    openNewProject: navigation.openNewProject,
+  })
+  return { navigation, start, activity }
+}
+
+function createProjectChatStarter({
+  app,
+  commandBarAnchor,
+  onError,
+  setProjectActivity,
+  openNewProject,
+}: {
+  app: Pick<
+    ReturnType<typeof useApp>,
+    | 'settings'
+    | 'commands'
+    | 'registry'
+    | 'auth'
+    | 'getCreateProjectLibraryTargets'
+    | 'currentProjectLibraryIdSignal'
+  >
+  commandBarAnchor?: RefObject<HTMLElement | null>
+  onError?: (message: string) => void
+  setProjectActivity: Dispatch<SetStateAction<ProjectActivity | undefined>>
+  openNewProject: ReturnType<typeof useRecentChatNavigation>['openNewProject']
+}) {
   function defaultUnits() {
     return app.settings.current
       .peek()
@@ -67,7 +102,7 @@ export function useNewProjectChat({
     return details.promise
   }
 
-  async function start(
+  return async function start(
     text: string,
     mode: string | undefined,
     attachments: File[],
@@ -75,7 +110,10 @@ export function useNewProjectChat({
   ): Promise<boolean> {
     const handoff = app.registry.required(homeComposerPrompts)
     const { revision } = handoff.homeChat.peek()
-    if (creating.current === revision || !app.auth.isLoggedIn.peek())
+    if (
+      handoff.creatingProject.peek() === revision ||
+      !app.auth.isLoggedIn.peek()
+    )
       return false
     const router = app.registry.required(routerService)
     const from = router.selection.peek()
@@ -98,9 +136,10 @@ export function useNewProjectChat({
       return false
     }
     const details = await askForProject(title)
-    if (!details || !isCurrent()) return false
+    if (!details || !isCurrent() || handoff.creatingProject.peek() === revision)
+      return false
 
-    creating.current = revision
+    handoff.creatingProject.value = revision
     setProjectActivity({
       revision,
       kind: 'working',
@@ -132,7 +171,7 @@ export function useNewProjectChat({
         project.address.type === 'cloud'
           ? { kind: 'cloud' as const, id: project.address.projectId }
           : { kind: 'local' as const, path: project.address.path }
-      opened = await navigation.openNewProject(ref, {
+      opened = await openNewProject(ref, {
         projectPath: project.path,
         text,
         mode,
@@ -147,7 +186,8 @@ export function useNewProjectChat({
       )
       return false
     } finally {
-      if (creating.current === revision) creating.current = undefined
+      if (handoff.creatingProject.peek() === revision)
+        handoff.creatingProject.value = undefined
       // The router can resolve before Home unmounts. Don't replay the logo.
       if (!opened) {
         setProjectActivity((current) =>
@@ -158,6 +198,4 @@ export function useNewProjectChat({
       }
     }
   }
-
-  return { navigation, start, activity }
 }
