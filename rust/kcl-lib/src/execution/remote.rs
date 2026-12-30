@@ -35,6 +35,20 @@ impl ExecutorContext {
         let Some(result) = self.cache.unchanged_remote(program, &self.settings).await else {
             return Ok(None);
         };
+        // Equal digests can hide shifted diagnostics. Check both the highlight and any suggested edit.
+        let old = &result.program;
+        let ranges = result.outcome.issues.iter().flat_map(|issue| {
+            std::iter::once(issue.source_range).chain(issue.suggestion.as_ref().map(|s| s.source_range))
+        });
+        if !ranges.filter(SourceRange::is_top_level_module).all(|range| {
+            old.original_file_contents.get(..range.end()) == program.original_file_contents.get(..range.end())
+                || old.ast.get_expr_for_position(range.start()).is_some_and(|expr| {
+                    SourceRange::from(expr).contains_range(&range)
+                        && program.ast.get_expr_for_position(range.start()) == Some(expr)
+                })
+        }) {
+            return Ok(None);
+        }
         self.engine
             .validate_session(&self.engine_batch, SourceRange::default())
             .map_err(KclErrorWithOutputs::no_outputs)?;
@@ -855,6 +869,40 @@ mod tests {
         async fn close(&self) -> Result<(), crate::engine_connection::TransportCloseError> {
             Ok(())
         }
+    }
+
+    #[tokio::test]
+    async fn remote_warning_tracks_the_expression_after_indentation() {
+        let source = "@settings(kclVersion = 3.0)\na = PI * 2";
+        let program = Program::parse_no_errs(source).unwrap();
+        let mock = ExecutorContext::new_mock(None).await;
+        let outcome = mock.run_mock(&program, &Default::default()).await.unwrap();
+        let ctx = ExecutorContext::new_with_engine(Arc::new(EngineManager::new_mock()), Default::default())
+            .for_project_execution()
+            .await
+            .unwrap();
+        ctx.cache
+            .store_remote(crate::execution::cache::RemoteExecution {
+                program,
+                settings: ctx.settings.clone(),
+                outcome,
+                memory: mock.cache.read_old_memory().await.unwrap(),
+            })
+            .await;
+
+        let trailing = Program::parse_no_errs(&format!("{source}  \n")).unwrap();
+        let cached = ctx.reuse_remote(&trailing).await.unwrap().unwrap();
+        assert_eq!(cached.issues[0].tag, crate::errors::Tag::UnknownNumericUnits);
+
+        let same_position = Program::parse_no_errs("@settings(kclVersion = 3.0)\na  =PI * 2").unwrap();
+        assert!(ctx.reuse_remote(&same_position).await.unwrap().is_some());
+
+        let indented = "@settings(kclVersion = 3.0)\n    a = PI * 2";
+        let edited = Program::parse_no_errs(indented).unwrap();
+        let result = ctx.run_with_caching(edited).await.unwrap();
+        assert_eq!(result.issues[0].tag, crate::errors::Tag::UnknownNumericUnits);
+        let range = result.issues[0].source_range;
+        assert_eq!(&indented[range.start()..range.end()], "PI * 2");
     }
 
     #[tokio::test]
