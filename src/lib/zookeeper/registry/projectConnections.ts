@@ -1,4 +1,7 @@
-import { EditReceipts } from '@src/lib/zookeeper/registry/editReceipts'
+import {
+  EditReceipts,
+  EditWarnings,
+} from '@src/lib/zookeeper/registry/editReceipts'
 import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import {
@@ -77,7 +80,7 @@ export function createProjectConnections(
   let selections = new WeakMap<object, string | null>()
   let origins = new WeakMap<object, Map<string, string>>()
   let submittedEdits = new WeakMap<object, EditReceipts>()
-  let unverifiedEdits = signal<ReadonlySet<string>>(new Set())
+  let editWarnings = new EditWarnings()
   let disposed = false
   let generation = 0
   function close(path: string) {
@@ -93,7 +96,7 @@ export function createProjectConnections(
     selections = new WeakMap()
     origins = new WeakMap()
     submittedEdits = new WeakMap()
-    unverifiedEdits = signal<ReadonlySet<string>>(new Set())
+    editWarnings = new EditWarnings()
     for (const path of entries.peek().keys()) close(path)
   }
   function start(
@@ -132,7 +135,7 @@ export function createProjectConnections(
       )
       // Returning to a retained opening may create a new controller.
       const editReceipts =
-        submittedEdits.get(opening) ?? new EditReceipts(unverifiedEdits)
+        submittedEdits.get(opening) ?? new EditReceipts(editWarnings)
       submittedEdits.set(opening, editReceipts)
       controller = create({
         ...persistent,

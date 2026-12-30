@@ -276,10 +276,8 @@ export const ZookeeperConversationPane = (props: {
             : []
         }
         conversation={conversation}
-        onDismissUnverifiedEdits={
-          conversationId
-            ? controller.unverifiedEditWarning?.(conversationId)
-            : undefined
+        onDismissEditWarning={
+          conversationId ? controller.editWarning?.(conversationId) : undefined
         }
         canLoadOlderMessages={replayNextCursor !== undefined}
         isLoadingOlderMessages={replayPageRequestId !== undefined}

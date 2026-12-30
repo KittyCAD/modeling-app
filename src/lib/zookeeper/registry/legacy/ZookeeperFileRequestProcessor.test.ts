@@ -15,6 +15,10 @@ import {
 import { ZookeeperEditPatchHistory } from '@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import toast from 'react-hot-toast'
+import {
+  EditReceipts,
+  EditWarnings,
+} from '@src/lib/zookeeper/registry/editReceipts'
 
 vi.mock('@src/lib/fs-zds', () => ({ default: posix }))
 vi.mock('@src/lib/wasm_lib_wrapper', () => ({}))
@@ -89,7 +93,9 @@ function setupProcessor(
   }
   const onApplied = vi.fn()
   const reveal = vi.fn()
+  const editReceipts = new EditReceipts()
   const processor = new ZookeeperFileRequestProcessor({
+    editReceipts,
     getProject: () => state.project,
     isEditorCurrent: () => state.editorCurrent,
     isBackground: () => state.background,
@@ -190,6 +196,7 @@ function setupProcessor(
     vi.waitFor(() => expect(processor.hasPendingRequests).toBe(false))
   return {
     processor,
+    editReceipts,
     state,
     editor,
     applyEdits,
@@ -248,6 +255,40 @@ it('reveals only committed writes to the current cloud project without applying 
 
 describe('local project edits', () => {
   const setup = () => setupProcessor('local')
+
+  it('keeps a missing baseline warning with the chat across project openings', async () => {
+    const s = setup()
+    s.state.background = true
+    const notice = vi.spyOn(toast, 'error').mockReturnValue('error')
+    s.receive(1, s.requestFor(1, { modified: true }).toolOutput)
+    await s.idle()
+    expect(s.applyEdits).not.toHaveBeenCalled()
+    expect(notice).toHaveBeenCalledWith(
+      expect.stringContaining('Could not verify the original file in demo')
+    )
+    const { path } = s.state.project
+    const returned = new EditReceipts(s.editReceipts.warnings)
+    expect(returned.warnings.forChat(path, 'demo-chat')).toBeDefined()
+    expect(returned.warnings.forChat('/other', 'demo-chat')).toBeUndefined()
+    expect(returned.warnings.forChat(path, 'other-chat')).toBeUndefined()
+    expect(returned.paths.size).toBe(0)
+  })
+
+  it('clears only the matching failure on a successful retry', () => {
+    const warnings = new EditWarnings()
+    const chat = () => warnings.forChat('/demo', 'chat')
+    warnings.record('/demo', 'chat', 'first')
+    warnings.record('/demo', 'chat', 'second')
+    warnings.saved('/demo', 'chat', 'first')
+    expect(chat()).toBeDefined()
+    warnings.saved('/demo', 'chat', 'second')
+    expect(chat()).toBeUndefined()
+    warnings.record('/demo', 'chat')
+    warnings.saved('/demo', 'chat', 'first')
+    expect(chat()).toBeDefined()
+    chat()?.()
+    expect(chat()).toBeUndefined()
+  })
 
   it('names the background project when a write fails and clears the error after a successful retry', async () => {
     const s = setup()

@@ -1789,6 +1789,9 @@ async function exerciseEdit(
         expect(fs.peekText(part.path)).toBe(
           promptOnly || exhausted || timeout || cancel ? initialCode : typed
         )
+        expect(!!controller.editWarning?.(conversationId)).toBe(
+          !promptOnly && (exhausted || timeout || cancel)
+        )
         expect(controller.isResumingInterruptedTurn.peek()).toBe(false)
         expect(controller.hasPendingWork.peek()).toBe(false)
       }
@@ -1946,6 +1949,9 @@ async function exerciseEdit(
           )
         expect(await readTextFile(operations, target.path)).toBe(expected)
         expect(document.contents.peek()).toBe(expected)
+        activeProject.value = originalProject
+        expect(!!controller.editWarning?.(conversationId)).toBe(!unchanged)
+        expect(controller.editWarning?.('other')).toBeUndefined()
       }
 
       async function checkAfterDeletion() {
@@ -2091,6 +2097,7 @@ async function exerciseEdit(
         peer.receive(second)
         await controller.waitForProjectEdits()
         expect(fail).toHaveBeenCalledOnce()
+        expect(controller.editWarning?.(conversationId)).toBeDefined()
         peer.receive(end)
         const version = restore
           ? initialCode
@@ -2103,6 +2110,9 @@ async function exerciseEdit(
         await controller.waitForProjectEdits()
         expect(await readTextFile(operations, target)).toBe(
           manual || restore ? version : typed
+        )
+        expect(!!controller.editWarning?.(conversationId)).toBe(
+          manual || restore
         )
         expect(controller.hasPendingWork.peek()).toBe(false)
       }
@@ -2592,13 +2602,11 @@ async function exerciseEdit(
         )
         if (unconfirmed) {
           activeProject.value = originalProject
-          expect(controller.unverifiedEditWarning?.('other')).toBeUndefined()
-          const dismiss = controller.unverifiedEditWarning?.(conversationId)
+          expect(controller.editWarning?.('other')).toBeUndefined()
+          const dismiss = controller.editWarning?.(conversationId)
           expect(dismiss).toBeDefined()
           dismiss?.()
-          expect(
-            controller.unverifiedEditWarning?.(conversationId)
-          ).toBeUndefined()
+          expect(controller.editWarning?.(conversationId)).toBeUndefined()
         }
         if (repeated && !cancel) {
           await vi.waitUntil(() =>

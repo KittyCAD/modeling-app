@@ -717,14 +717,14 @@ describe('ZookeeperConversation', () => {
 
   test('shows a dismissible warning when returning to a chat with unverified edits', () => {
     const dismiss = vi.fn()
-    const view = renderComposer([], { onDismissUnverifiedEdits: dismiss })
+    const view = renderComposer([], { onDismissEditWarning: dismiss })
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Some edits could not be verified'
+      'Some edits could not be applied'
     )
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
     expect(dismiss).toHaveBeenCalledOnce()
-    view.update({ onDismissUnverifiedEdits: undefined })
-    expect(screen.queryByText('Some edits could not be verified')).toBeNull()
+    view.update({ onDismissEditWarning: undefined })
+    expect(screen.queryByText('Some edits could not be applied')).toBeNull()
   })
 
   test('offers reconnection when older history cannot be retried', () => {

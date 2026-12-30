@@ -270,7 +270,7 @@ export interface ZookeeperSessionController {
   ): Error | undefined
   readonly hasPendingWork: ReadonlySignal<boolean>
   activeFilePath?(): string | undefined
-  unverifiedEditWarning?(conversationId: string): (() => void) | undefined
+  editWarning?(conversationId: string): (() => void) | undefined
   waitForProjectEdits(): Promise<void>
   sendOrQueue(
     prompt: string,
@@ -565,6 +565,13 @@ class SessionController implements ZookeeperSessionController {
       deps.reasoningModes,
       {
         has: (id) => this.editReceipts.paths.has(id),
+        discarded: (conversationId) => {
+          this.editReceipts.warnings.record(this.projectPath, conversationId)
+          toast.error(
+            `Could not verify the late edits in ${getProjectDisplayName(this.getProject())}. Your saved work was kept.`,
+            { id: 'zookeeper-unverified-edits:' + conversationId }
+          )
+        },
         resume: (previous, files) =>
           this.editReceipts.resume(this.projectPath, previous, files),
         pending: (requestId, edit) =>
@@ -933,11 +940,8 @@ class SessionController implements ZookeeperSessionController {
       ? this.shellContext()?.path
       : this.editor?.path
   }
-  unverifiedEditWarning(conversationId: string) {
-    return this.editReceipts.unverifiedEditWarning(
-      this.projectPath,
-      conversationId
-    )
+  editWarning(conversationId: string) {
+    return this.editReceipts.warnings.forChat(this.projectPath, conversationId)
   }
   waitForProjectEdits() {
     return this.legacyFileRequestProcessor.waitForQueuedRequests()

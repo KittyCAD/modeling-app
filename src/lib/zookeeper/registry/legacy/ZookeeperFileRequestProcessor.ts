@@ -70,6 +70,7 @@ const skippedCreation = Symbol('skipped creation')
 type PreviousWrites = Map<string, string | null | typeof skippedCreation>
 
 export type ZookeeperNewFileRequest = {
+  conversationId?: string
   editId?: string
   verification?: {
     laterEdits: readonly LaterEdit[]
@@ -322,7 +323,7 @@ export class ZookeeperFileRequestProcessor {
     const reportUnverified = () => {
       const project = this.localProject()
       if (!project) return
-      this.editReceipts.markUnverified(project.path, conversationId)
+      this.editReceipts.warnings.record(project.path, conversationId)
       toast.error(
         `Could not verify the interrupted edits in ${getProjectDisplayName(project)}. Check the project files before continuing.`,
         { id: 'zookeeper-unverified-edits:' + conversationId }
@@ -568,6 +569,7 @@ export class ZookeeperFileRequestProcessor {
     this.enqueue(
       {
         orderedId: this.nextOrderedId,
+        conversationId: snapshot.context.conversationId,
         editId,
         verification: {
           batch,
@@ -719,6 +721,14 @@ export class ZookeeperFileRequestProcessor {
     }
 
     const { verification } = request
+    const warnSkipped = () => {
+      if (request.conversationId && requestIsCurrent())
+        this.editReceipts.warnings.record(
+          requestProjectPath,
+          request.conversationId,
+          request.editId
+        )
+    }
 
     if (this.deps.isEditorCurrent()) kclManager?.clearModelSelection()
 
@@ -964,8 +974,9 @@ export class ZookeeperFileRequestProcessor {
                 expectedContents.push(priorLive.before)
               if (!expectedContents.length) {
                 cancelHistory()
+                warnSkipped()
                 toast.error(
-                  'Could not verify the original file. Your saved work was kept.'
+                  `Could not verify the original file in ${getProjectDisplayName(project)}. Your saved work was kept.`
                 )
                 return
               }
@@ -1110,6 +1121,7 @@ export class ZookeeperFileRequestProcessor {
           }
         } catch (error) {
           cancelHistory()
+          if (!committed) warnSkipped()
           if (error instanceof UnsavedEditorChanges) {
             toast.error(
               `Zookeeper couldn't update ${getProjectDisplayName(project)} because it has unsaved edits. Save your changes and ask Zookeeper to try again.`,
@@ -1120,7 +1132,7 @@ export class ZookeeperFileRequestProcessor {
           if (error instanceof ProjectEditConflict) {
             const id = request.editId
             const notice = toast.error(
-              'The file changed since this reply. Your saved work was kept.',
+              `The file in ${getProjectDisplayName(project)} changed since this reply. Your saved work was kept.`,
               { id: id ? this.editReceipts.conflicts.get(id) : undefined }
             )
             if (id && verification?.batch && requestIsCurrent())
@@ -1136,6 +1148,12 @@ export class ZookeeperFileRequestProcessor {
           console.error('Failed to apply Zookeeper file edits.', error)
         } finally {
           if (committed && request.editId) {
+            if (request.conversationId)
+              this.editReceipts.warnings.saved(
+                requestProjectPath,
+                request.conversationId,
+                request.editId
+              )
             if (retry && writeErrorId) toast.dismiss(writeErrorId)
             const notice = this.editReceipts.committed(request.editId)
             if (notice) toast.dismiss(notice)

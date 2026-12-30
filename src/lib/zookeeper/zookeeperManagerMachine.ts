@@ -588,6 +588,7 @@ function collectReplayAttachmentIds(value: unknown): Record<string, string> {
 
 type EditProgress = {
   has: (id: string) => boolean
+  discarded?: (conversationId: string) => void
   resume?: (previous: object, files: Record<string, number[]>) => void
   /** Live edits buffered on the previous socket, before they had positions. */
   pending?: (
@@ -3485,10 +3486,14 @@ export const zookeeperManagerMachine = setup({
               isEdit(frame.response) &&
               (!unresolved || !rest.includes(frame))
           )
-        )
-          toast.error(
-            'Could not verify the late edits. Your saved work was kept.'
-          )
+        ) {
+          if (context.conversationId && context.editReceipts?.discarded)
+            context.editReceipts.discarded(context.conversationId)
+          else
+            toast.error(
+              'Could not verify the late edits. Your saved work was kept.'
+            )
+        }
       }),
     },
     [ZookeeperManagerTransitions.SocketFrame]: {

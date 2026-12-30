@@ -20,30 +20,48 @@ type PreparedEdit = NonNullable<
   ReturnType<typeof prepareZookeeperNewFileRequest>
 >
 
+/** Warnings follow the chat across openings for this account. Never retain
+ * file contents here. An unidentified edit needs explicit dismissal. */
+export class EditWarnings {
+  private readonly skipped = signal(
+    new Map<string, ReadonlySet<string | undefined>>()
+  )
+
+  record(path: string, conversationId: string, editId?: string) {
+    const key = conversationKey(path, conversationId)
+    const current = this.skipped.peek()
+    const ids = current.get(key)
+    if (ids?.has(editId)) return
+    this.skipped.value = new Map(current).set(key, new Set(ids).add(editId))
+  }
+
+  saved(path: string, conversationId: string, editId: string) {
+    const key = conversationKey(path, conversationId)
+    const ids = this.skipped.peek().get(key)
+    if (!ids?.has(editId)) return
+    const remaining = new Set(ids)
+    remaining.delete(editId)
+    const chats = new Map(this.skipped.peek())
+    if (remaining.size) chats.set(key, remaining)
+    else chats.delete(key)
+    this.skipped.value = chats
+  }
+
+  forChat(path: string, conversationId: string) {
+    const key = conversationKey(path, conversationId)
+    if (!this.skipped.value.has(key)) return
+    return () => {
+      const remaining = new Map(this.skipped.peek())
+      remaining.delete(key)
+      this.skipped.value = remaining
+    }
+  }
+}
+
 /** One project opening owns the receipts, even when its editor or socket
  * is replaced between two live edits. IDs include the conversation. */
 export class EditReceipts {
-  // Only the warning follows the chat if the opening is released.
-  // Write receipts and file contents stay with their original opening.
-  constructor(
-    private readonly unverified = signal<ReadonlySet<string>>(new Set())
-  ) {}
-
-  markUnverified(path: string, conversationId: string) {
-    const key = conversationKey(path, conversationId)
-    if (!this.unverified.peek().has(key))
-      this.unverified.value = new Set(this.unverified.peek()).add(key)
-  }
-
-  unverifiedEditWarning(path: string, conversationId: string) {
-    const key = conversationKey(path, conversationId)
-    if (!this.unverified.value.has(key)) return
-    return () => {
-      const remaining = new Set(this.unverified.peek())
-      remaining.delete(key)
-      this.unverified.value = remaining
-    }
-  }
+  constructor(readonly warnings = new EditWarnings()) {}
 
   // Reserve a position with an empty list, then record only paths written.
   // A failed attempt is still recognizable on replay, but can be retried.
