@@ -1,0 +1,158 @@
+import { ActionButton } from '@src/components/ActionButton'
+import { CustomIcon } from '@src/components/CustomIcon'
+import type { parseBillOfMaterials } from '@src/lib/billOfMaterials/billOfMaterials'
+import fsZds from '@src/lib/fs-zds'
+import { getRelativePathIfContained } from '@src/lib/paths'
+import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
+import { useEffect, useState } from 'react'
+import { createPortal, flushSync } from 'react-dom'
+import styles from './BillOfMaterials.module.css'
+
+export default function BillOfMaterialsReport({
+  source,
+  project,
+  result,
+}: {
+  source?: string
+  project?: { path: string; title: string }
+  result: ReturnType<typeof parseBillOfMaterials> | undefined
+}) {
+  const bom = result instanceof Error ? undefined : result
+  const [printing, setPrinting] = useState(false)
+  useEffect(() => {
+    if (!printing) {
+      return
+    }
+    const finish = () => setPrinting(false)
+    window.addEventListener('afterprint', finish)
+    return () => window.removeEventListener('afterprint', finish)
+  }, [printing])
+  if (bom && bom.parts.length === 0 && bom.total !== null) {
+    return (
+      <div className={`${styles.scroll} min-h-0 flex-1`}>
+        <div className="flex min-h-full flex-col items-center justify-center gap-3 p-3 text-center text-sm">
+          <CustomIcon name="clipboard" aria-hidden className="size-10 text-2" />
+          <h2 className="font-medium">No imported parts</h2>
+          <p className="max-w-xs text-2">
+            Open a KCL assembly that imports parts to see them here.
+          </p>
+        </div>
+      </div>
+    )
+  }
+  const contents = (
+    <>
+      {result instanceof Error ? (
+        <p role="alert">{result.message}</p>
+      ) : !bom ? (
+        <p>Open a KCL file to see its bill of materials.</p>
+      ) : (
+        <>
+          {bom.total === null && (
+            <p className="mb-3 text-2">
+              <strong>Partial BOM.</strong> Some parts or quantities could not
+              be determined from this file.
+            </p>
+          )}
+          {bom.parts.length === 0 ? (
+            <p>No parts could be identified.</p>
+          ) : (
+            <>
+              <table
+                className="w-full border-collapse text-left"
+                aria-label="Imported parts"
+              >
+                <thead>
+                  <tr className="border-b b-4 text-2">
+                    <th className="pb-2 font-medium">Part</th>
+                    <th className="pb-2 text-right font-medium">Qty</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bom.parts.map((part) => (
+                    <tr
+                      key={`${part.file}::${part.name}`}
+                      className="border-b b-4"
+                    >
+                      <td className="py-2 pr-2 [overflow-wrap:anywhere]">
+                        <span className="block first-letter:uppercase">
+                          {part.name}
+                        </span>
+                        <span className="text-xs text-2 break-all">
+                          {part.file}
+                        </span>
+                      </td>
+                      <td className="text-right align-middle tabular-nums">
+                        {part.quantity ?? 'Unknown'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {bom.total !== null && (
+                <p className={`${styles.total} mt-3 text-2`}>
+                  {bom.parts.length} {bom.parts.length === 1 ? 'part' : 'parts'}{' '}
+                  · {bom.total} {bom.total === 1 ? 'piece' : 'pieces'}
+                </p>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </>
+  )
+
+  const printButton = (
+    <ActionButton
+      Element="button"
+      type="button"
+      variant="secondary"
+      size="sm"
+      className="shrink-0"
+      aria-label="Print BOM"
+      disabled={!bom?.parts.length}
+      onClick={() => {
+        flushSync(() => setPrinting(true))
+        window.print()
+      }}
+      title="Print or save the bill of materials as a PDF"
+    >
+      <span>
+        Print<span className={styles.printSubject}> BOM</span>
+      </span>
+    </ActionButton>
+  )
+  return (
+    <>
+      <AreaMenu>{printButton}</AreaMenu>
+      <div
+        className={`${styles.report} min-h-0 min-w-0 flex-1 text-sm text-default`}
+      >
+        <div className={`${styles.scroll} h-full`}>
+          <div className={`${styles.contents} mx-auto flex flex-col`}>
+            {contents}
+          </div>
+        </div>
+      </div>
+      {printing &&
+        createPortal(
+          <article className={styles.printSheet}>
+            <h1>Bill of Materials</h1>
+            {source && <p>{printSource(source, project)}</p>}
+            {contents}
+          </article>,
+          document.body
+        )}
+    </>
+  )
+}
+
+function printSource(
+  source: string,
+  project?: { path: string; title: string }
+) {
+  const relative = project && getRelativePathIfContained(project.path, source)
+  return project && relative
+    ? `${project.title} / ${relative.replaceAll(fsZds.sep, ' / ')}`
+    : fsZds.basename(source)
+}
