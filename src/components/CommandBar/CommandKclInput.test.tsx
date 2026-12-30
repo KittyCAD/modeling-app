@@ -42,14 +42,14 @@ vi.mock('@src/lib/boot', () => ({
 }))
 vi.mock('@src/lib/kclHelpers', () => ({ stringToKclExpression: vi.fn() }))
 vi.mock('@src/lib/useCalculateKclExpression', () => ({
-  useCalculateKclExpression: () => {
+  useCalculateKclExpression: ({ value }: { value: string }) => {
     const [newVariableName, setName] = useState('length001')
     const setNewVariableName = useCallback((name: string) => {
       setName(name ? getInVariableCase(name) || '' : '')
     }, [])
     return {
       valueNode: mocks.valueNode,
-      calcResult: '5',
+      calcResult: value.startsWith('-') ? '-50mm' : '5',
       newVariableInsertIndex: 0,
       newVariableName,
       setNewVariableName,
@@ -119,11 +119,22 @@ describe('CommandKclInput', () => {
       source: 'calculation',
       value: expect.objectContaining({ valueText: '-(50mm)' }),
     })
+    expect(screen.getByText('50mm', { selector: 'span' })).toBeVisible()
     fireEvent.click(toggle)
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
     expect(onChange).toHaveBeenLastCalledWith({
       source: 'calculation',
       value: expect.objectContaining({ valueText: '50mm' }),
+    })
+    const input = screen.getByRole('textbox', { name: 'Length' })
+    const view = EditorView.findFromDOM(input)!
+    act(() => view.dispatch({ changes: { from: 0, to: 4, insert: '-50mm' } }))
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.blur(input)
+    expect(input).toHaveTextContent(/^50mm$/)
+    expect(onChange).toHaveBeenLastCalledWith({
+      source: 'calculation',
+      value: expect.objectContaining({ valueText: '-(50mm)' }),
     })
   })
 
