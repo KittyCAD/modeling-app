@@ -382,6 +382,33 @@ b = wrapper(f = hidden)`)
     ).toMatchObject({ message: expect.stringContaining('multiple') })
   })
 
+  it('rejects a shared call when the other execution calls the standard library', async () => {
+    const code = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn twice(@x) { return x * 2 }
+@(feature_tree = false)
+fn wrapper(f) { return f(10) }
+a = wrapper(f = twice)
+b = wrapper(f = abs)`
+    const { world, operation } = await loadFunctionCall(code)
+    const { kclManager, instance, rustContext } = world
+    expect(
+      getAllOperations(kclManager.lastSuccessfulOperations).filter(
+        isFunctionCallOperation
+      )
+    ).toHaveLength(1)
+    const edit = await prepareToEditFunctionCall({ operation, kclManager })
+    if (isErr(edit)) throw edit
+    const value = await getKclCommandValue('20', instance, rustContext)
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: value },
+      })
+    ).toMatchObject({ message: expect.stringContaining('multiple') })
+    expect(kclManager.code).toBe(code)
+  })
+
   it('directs a single map callback to the code editor', async () => {
     const { world, operation } =
       await loadFunctionCall(`@settings(kclVersion = 3.0)

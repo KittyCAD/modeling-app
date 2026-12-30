@@ -246,10 +246,7 @@ impl FunctionSource {
         args: Args<Sugary>,
         callsite: SourceRange,
     ) -> Result<(CallState, Args), KclError> {
-        if !self.is_std()
-            && callsite.module_id().is_top_level()
-            && exec_state.global.unique_call_start == Some(callsite.start())
-        {
+        if callsite.module_id().is_top_level() && exec_state.global.unique_call_start == Some(callsite.start()) {
             exec_state.global.unique_call_count += 1;
             if exec_state.global.unique_call_count > 1 {
                 return Err(KclError::new_argument(KclErrorDetails::new(
