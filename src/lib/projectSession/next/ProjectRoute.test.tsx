@@ -4701,10 +4701,10 @@ describe('project screen', () => {
     }
   )
   it.each([
-    ['api', 'interface-project'],
-    ['interface-project', 'interface-project'],
-    ['design', 'project'],
-    ['user.project.review', 'user.project.review'],
+    ['api', 'interface-project&scope=project'],
+    ['interface-project', 'interface-project&scope=project'],
+    ['design', 'design'],
+    ['user.project.review', 'user.project.review&scope=project'],
     ['account', undefined],
     ['home.preview', undefined],
   ])('opens projects in the right tab from %s', async (source, destination) => {
@@ -4735,8 +4735,7 @@ describe('project screen', () => {
     if (destination) await tabs.selectProject({ remoteProjectId: 'plate' })
     else await tabs.openProject({ remoteProjectId: 'plate' })
     expect(navigate).toHaveBeenCalledWith(
-      '/project/plate?workspace=' +
-        (destination ? destination + '&scope=project' : 'design'),
+      '/project/plate?workspace=' + (destination ?? 'design'),
       {
         state: destination
           ? { workspaceTabId: 'home', replaceProject: true }
@@ -4814,19 +4813,26 @@ describe('project screen', () => {
       expect(within(replacement).getByText(name)).toBeVisible()
     }
   )
-  it('opens Design from Home and reuses the same tab across different projects', async () => {
+  it('opens each project’s entrypoint in the same Design tab and leaves empty projects unbound', async () => {
     await services.replace(menuEntries, [workspaces, modelingArea])
     const tabs = services.required(workspaceTabsService)
     const projects = services.required(projectSessionService)
     const bracket = createSession('Bracket', [
       { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
     ])
-    const plate = createSession('Plate')
+    const plate = createSession('Plate', [
+      { name: 'main.kcl', path: '/projects/Plate/main.kcl', children: null },
+      { name: 'plate.kcl', path: '/projects/Plate/plate.kcl', children: null },
+    ])
+    plate.project.value.metadata.defaultFile = 'plate.kcl'
+    const empty = createSession('Empty')
     const loader = (address: ProjectAddress, input: LoadInput) => {
-      const project =
-        address.type === 'local' && address.path.endsWith('Bracket')
-          ? bracket
-          : plate
+      const project = [bracket, plate, empty].find(
+        (session) =>
+          address.type === 'local' &&
+          session.project.peek().contents.path === address.path
+      )
+      if (!project) throw new Error('Unexpected project')
       return loadRouteEditor(
         projects.openProject(project.project.peek(), { reuse: true }),
         input
@@ -4857,7 +4863,18 @@ describe('project screen', () => {
     )
     const id = tabs.activeId.peek()
     expect(tabs.items.peek()).toHaveLength(2)
-    await act(() => tabs.selectProject({ localProjectPath: '/projects/Plate' }))
+    const select = (name: string) =>
+      act(() => tabs.selectProject({ localProjectPath: '/projects/' + name }))
+    await select('Plate')
+    expect(readFile).toHaveBeenCalledWith('/projects/Plate/plate.kcl')
+    expect(tabs.activeId.peek()).toBe(id)
+    expect(tabs.selection.peek()?.workspace.id).toBe('modeling')
+    await select('Bracket')
+    expect(tabs.items.peek()).toMatchObject([
+      { scope: 'global' },
+      { id, file: 'main.kcl' },
+    ])
+    await select('Empty')
     await waitFor(() =>
       expect(tabs.selection.peek()?.workspace.id).toBe('project')
     )
@@ -4866,7 +4883,7 @@ describe('project screen', () => {
       { scope: 'global' },
       {
         scope: 'project',
-        href: '/local/%2Fprojects%2FPlate?workspace=project&scope=project',
+        href: '/local/%2Fprojects%2FEmpty?workspace=project',
       },
     ])
     router.dispose()
