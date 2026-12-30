@@ -122,21 +122,8 @@ pub(crate) fn sample_control_point_spline_points(controls: &[[f64; 2]], degree: 
 
     for span_index in 0..span_count {
         let start = span_index as f64;
-        let end = (span_index + 1) as f64;
-        let is_last_span = span_index + 1 == span_count;
-        let max_step = if is_last_span {
-            CONTROL_POINT_SPLINE_SAMPLES_PER_SPAN
-        } else {
-            CONTROL_POINT_SPLINE_SAMPLES_PER_SPAN - 1
-        };
-
-        for step in 1..=max_step {
-            let t = step as f64 / CONTROL_POINT_SPLINE_SAMPLES_PER_SPAN as f64;
-            let parameter = if is_last_span && step == CONTROL_POINT_SPLINE_SAMPLES_PER_SPAN {
-                end
-            } else {
-                start + t * (end - start)
-            };
+        for step in 1..=CONTROL_POINT_SPLINE_SAMPLES_PER_SPAN {
+            let parameter = start + step as f64 / CONTROL_POINT_SPLINE_SAMPLES_PER_SPAN as f64;
             samples.push(de_boor_point(parameter, degree, &knots, controls));
         }
     }
@@ -568,6 +555,14 @@ mod tests {
         assert!(sampled_points.len() > controls.len());
         assert_eq!(sampled_points.first(), Some(&controls[0]));
         assert_eq!(sampled_points.last(), Some(&controls[controls.len() - 1]));
+    }
+
+    #[test]
+    fn sample_control_point_spline_points_includes_span_join_once() {
+        let controls = [[-40.0, 0.0], [-20.0, 0.0], [0.0, 40.0], [20.0, 0.0], [40.0, 0.0]];
+        let samples = sample_control_point_spline_points(&controls, 3);
+
+        assert_eq!(samples.iter().filter(|&&point| point == [0.0, 20.0]).count(), 1);
     }
 
     fn test_arc_segment(sketch_id: uuid::Uuid, surface: SketchSurface, direction: ArcDirection) -> Segment {

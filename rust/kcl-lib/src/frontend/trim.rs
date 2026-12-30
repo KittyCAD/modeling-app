@@ -1671,21 +1671,8 @@ fn sample_control_point_spline_for_trim(controls: &[Coords2d], degree: usize) ->
 
     for span_index in 0..span_count {
         let start = span_index as f64;
-        let end = (span_index + 1) as f64;
-        let is_last_span = span_index + 1 == span_count;
-        let max_step = if is_last_span {
-            CONTROL_POINT_SPLINE_TRIM_SAMPLES_PER_SPAN
-        } else {
-            CONTROL_POINT_SPLINE_TRIM_SAMPLES_PER_SPAN - 1
-        };
-
-        for step in 1..=max_step {
-            let t = step as f64 / CONTROL_POINT_SPLINE_TRIM_SAMPLES_PER_SPAN as f64;
-            let parameter = if is_last_span && step == CONTROL_POINT_SPLINE_TRIM_SAMPLES_PER_SPAN {
-                end
-            } else {
-                start + t * (end - start)
-            };
+        for step in 1..=CONTROL_POINT_SPLINE_TRIM_SAMPLES_PER_SPAN {
+            let parameter = start + step as f64 / CONTROL_POINT_SPLINE_TRIM_SAMPLES_PER_SPAN as f64;
             samples.push(SampledCurvePoint {
                 parameter,
                 point: de_boor_point(parameter, degree, &knots, controls),
