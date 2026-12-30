@@ -45,6 +45,12 @@ export interface EditorUpdate {
   readonly docChanged: boolean
 }
 
+/** The history field is opaque to the Editor. Its positions are only valid for the captured text. */
+export interface EditorHistorySnapshot {
+  text: string
+  field: unknown
+}
+
 /** One live working document, independent of the views displaying it. */
 export interface Editor {
   /** Original storage bytes for a read-only file. Its empty text document is never a save source. */
@@ -265,7 +271,9 @@ export interface EditorsService {
   openEditor: (
     src: string | undefined,
     contents: string | { bytes: Uint8Array; approvedBytes?: number },
-    opening?: OpenProjectSession
+    opening?: OpenProjectSession,
+    /** Restore CodeMirror history only when reopening the exact text of an undone deletion. */
+    restoredHistory?: EditorHistorySnapshot
   ) => Editor | Error
   /** Update an editor's source after a rename or reassociation; performs no file IO. */
   setSource: (id: symbol, src: string) => Error | undefined

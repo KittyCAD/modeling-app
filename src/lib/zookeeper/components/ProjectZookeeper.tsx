@@ -14,6 +14,8 @@ import { useApp } from '@src/lib/boot'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
 import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import { projectHistoryService } from '@src/lib/projectSession/next/history'
+import { createExchangeRecorder } from '@src/lib/zookeeper/exchangeHistory'
 import { openingEdits } from '@src/lib/zookeeper/openingEdits'
 import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
 import { getProjectContents } from '@src/lib/projectSession/next/utils'
@@ -153,6 +155,9 @@ export function ProjectZookeeperConnection({
       const projectReference = project.peek()
       if (!projectReference) return
       const preview = createHomeModelReveal(registry, opening, lifetime.signal)
+      const history = registry
+        .optional(projectHistoryService)
+        ?.forSession(opening)
       const controller = await connections.connect(
         {
           initialConversationId: initial,
@@ -171,7 +176,17 @@ export function ProjectZookeeperConnection({
             opening,
             projectOperations,
             editors,
-            saving
+            saving,
+            history &&
+              createExchangeRecorder({
+                opening,
+                history,
+                files,
+                operations: projectOperations,
+                editors,
+                saving,
+                refresh: refreshProject,
+              })
           ),
           refreshOpening: refreshProject,
           prepareModelReveal: preview.prepare,

@@ -1,3 +1,4 @@
+import type { ExchangeRecorder } from '@src/lib/zookeeper/exchangeHistory'
 import { Transaction } from '@codemirror/state'
 import { batch } from '@preact/signals-core'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
@@ -6,15 +7,25 @@ import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
 import type { EditorSave } from '@src/lib/save/registry/contract'
 
+type ApplyEdits = ProjectOperationsService['applyEdits']
+export interface OpeningEdits {
+  recordExchange?: ExchangeRecorder
+  applyEdits: (
+    ...args: [...Parameters<ApplyEdits>, capture?: () => Promise<void>]
+  ) => ReturnType<ApplyEdits>
+}
+
 /** The opening owns these buffers even after its last presentation detaches. */
 export function openingEdits(
   opening: OpenProjectSession,
   operations: Pick<ProjectOperationsService, 'applyEdits'>,
   editors: Pick<EditorsService, 'editors' | 'openingFor' | 'closeEditor'>,
-  saving: Pick<EditorSave, 'state' | 'adopt' | 'withSourceLock'>
-): Pick<ProjectOperationsService, 'applyEdits'> {
+  saving: Pick<EditorSave, 'state' | 'adopt' | 'withSourceLock'>,
+  recordExchange?: ExchangeRecorder
+): OpeningEdits {
   return {
-    async applyEdits(root, edits, progress) {
+    recordExchange,
+    async applyEdits(root, edits, progress, capture) {
       const changes = new Map(edits.map((edit) => [edit.path, edit.contents]))
       const affected = () =>
         editors.editors
@@ -36,6 +47,13 @@ export function openingEdits(
             return new Error(
               'Save your edits before applying Zookeeper changes.'
             )
+          // Capture the bytes that this write will replace after earlier saves settle.
+          await capture?.()
+          if (
+            opening.signal.aborted ||
+            affected().some((editor) => saving.state(editor).peek().dirty)
+          )
+            return new Error('The project changed before the write.')
           await operations.applyEdits(root, edits, progress)
           if (opening.signal.aborted) return
           batch(() => {
@@ -44,6 +62,11 @@ export function openingEdits(
               if (contents === undefined || saving.state(editor).peek().dirty)
                 continue
               if (contents === null) {
+                if (capture)
+                  recordExchange?.rememberDeletion(
+                    editor,
+                    editor.src.peek() ?? ''
+                  )
                 editors.closeEditor(editor.id)
                 continue
               }

@@ -1,9 +1,7 @@
 import { getRelativePathIfContained } from '@src/lib/paths'
 import { isRecord } from '@src/lib/utils'
-import type {
-  ProjectFileEdit,
-  ProjectOperationsService,
-} from '@src/lib/projectSession/projectOperations'
+import type { OpeningEdits } from '@src/lib/zookeeper/openingEdits'
+import type { ProjectFileEdit } from '@src/lib/projectSession/projectOperations'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import { signal, type ReadonlySignal } from '@preact/signals-core'
 import type { MlCopilotServerMessage, MlToolResult } from '@kittycad/lib'
@@ -27,7 +25,7 @@ interface ZookeeperFileRequestProcessorDependencies {
   isBackground: () => boolean
   isSessionCurrent: () => boolean
   kclManager?: ZookeeperFileEditEditor
-  projectOperations: Pick<ProjectOperationsService, 'applyEdits'>
+  projectOperations: OpeningEdits
   refreshOpening?: () => Promise<void>
   session?: Pick<ProjectSessionService, 'refreshProject'> &
     Partial<Pick<ProjectSessionService, 'openFile'>>
@@ -271,7 +269,7 @@ export class ZookeeperFileRequestProcessor {
       )
     const shouldRecordHistory = Boolean(
       requestProjectPath &&
-        !this.deps.isBackground() &&
+        (!this.deps.isBackground() || !!projectOperations.recordExchange) &&
         payload.zookeeperEditPatch?.changed_files?.length
     )
     const activeFileOutput = payload.files.find(
@@ -365,11 +363,26 @@ export class ZookeeperFileRequestProcessor {
               contents: null,
             })),
           ]
-          await projectOperations.applyEdits(
-            requestProjectPath,
-            edits,
-            ({ written }) => updateWriteProgress(written)
-          )
+          const progress = ({ written }: BulkFileWriteProgress) =>
+            updateWriteProgress(written)
+          if (
+            shouldRecordHistory &&
+            projectOperations.recordExchange &&
+            this.deps.history
+          ) {
+            await projectOperations.applyEdits(
+              requestProjectPath,
+              edits,
+              progress,
+              this.deps.history.captureWrite(request.exchangeId, edits)
+            )
+          } else {
+            await projectOperations.applyEdits(
+              requestProjectPath,
+              edits,
+              progress
+            )
+          }
           updateWriteProgress(payload.files.length)
           const modelPath = kclManager?.path
           const currentFile = edits.find((edit) => edit.path === modelPath)
@@ -411,7 +424,10 @@ export class ZookeeperFileRequestProcessor {
               return
             }
             if (shouldRecordHistory && payload.zookeeperEditPatch) {
-              if (this.deps.isBackground()) {
+              if (
+                this.deps.isBackground() &&
+                !projectOperations.recordExchange
+              ) {
                 cancelHistory()
               } else {
                 await this.deps.history?.complete({
