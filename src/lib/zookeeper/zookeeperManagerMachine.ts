@@ -1320,9 +1320,17 @@ function isReplyProgress(response: MlCopilotServerMessage) {
   )
 }
 
-// Redelivery after a terminal frame must not reopen an edit that is
-// already waiting for verification. Keep repeats within a live turn.
-function repeatedAfterCompletion(
+function samePrompt(previous: LivePrompt, request: MlCopilotUserRequest) {
+  return (
+    !!request.correlation_id &&
+    previous.request.correlation_id === request.correlation_id &&
+    previous.request.project_id === request.project_id
+  )
+}
+
+// An echo of an open prompt must not split it from edits already waiting
+// for verification. A duplicate after completion must not reopen the turn.
+function repeatedFrame(
   messages: LiveMessage[],
   response: MlCopilotServerMessage | MlCopilotUserRequest,
   activePromptId?: string
@@ -1334,7 +1342,9 @@ function repeatedAfterCompletion(
   )
   // An echoed prompt after its answer isn't the start of another turn.
   // Keep the completion visible even if the first echo was omitted.
-  if (prompt)
+  if (prompt) {
+    const latest = messages.findLast((frame) => 'request' in frame)
+    if (latest && samePrompt(latest, response)) return true
     return (
       end >= 0 &&
       !!response.correlation_id &&
@@ -1347,6 +1357,7 @@ function repeatedAfterCompletion(
         (activePromptId === response.correlation_id &&
           !messages.some((frame) => 'request' in frame)))
     )
+  }
   return (
     end > 0 &&
     messages.some(
@@ -2645,7 +2656,7 @@ export const zookeeperManagerMachine = setup({
                     args.input.context.cachedSetup?.interruptedRequestId,
               }
               if (!setupResolved) {
-                if (repeatedAfterCompletion(liveMessages, response)) return
+                if (repeatedFrame(liveMessages, response)) return
                 liveMessages.push(frame)
               } else
                 theRefParentSend({
@@ -2859,7 +2870,7 @@ export const zookeeperManagerMachine = setup({
             ) {
               // Even a completion can precede the replay page containing its
               // prompt. Keep live frames in order and apply them to the replay.
-              if (repeatedAfterCompletion(liveMessages, response)) return
+              if (repeatedFrame(liveMessages, response)) return
               liveMessages.push({
                 type: ZookeeperManagerTransitions.ResponseReceive,
                 response,
@@ -3466,7 +3477,7 @@ export const zookeeperManagerMachine = setup({
           const batch = context.waitingForPrompt
           if (
             'request' in frame &&
-            repeatedAfterCompletion(
+            repeatedFrame(
               batch,
               frame.request,
               context.awaitingResponse && isMlCopilotUserRequest(last?.request)
@@ -3478,7 +3489,7 @@ export const zookeeperManagerMachine = setup({
           if ('response' in frame) {
             const { response } = frame
             if (earlierCompletion(exchanges, response)) return
-            if (repeatedAfterCompletion(batch, response)) return
+            if (repeatedFrame(batch, response)) return
             // Text and activity don't authorize file writes. Show them
             // while this prompt's edits wait for project verification.
             const request = last?.request
@@ -3506,6 +3517,11 @@ export const zookeeperManagerMachine = setup({
           context.replayNextCursor || context.replayPageError
         )
         if ('request' in frame) {
+          if (
+            context.replyTo?.unconfirmedEdits &&
+            samePrompt(context.replyTo, frame.request)
+          )
+            return
           frame = reconcileInterruptedEcho(frame, exchanges, morePages)
           if (
             morePages &&

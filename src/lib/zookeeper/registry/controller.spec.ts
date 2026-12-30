@@ -164,6 +164,50 @@ const recoveryGroups = [
       ['prompt only', 'detach', 'silent peer'],
       ['live prompt', 'delayed text', 'with edit', 'edit first'],
       ['live prompt', 'delayed text', 'with edit', 'edit first', 'timeout'],
+      [
+        'live prompt',
+        'delayed text',
+        'with edit',
+        'edit first',
+        'resume early',
+      ],
+      [
+        'live prompt',
+        'delayed text',
+        'with edit',
+        'edit first',
+        'resume later',
+      ],
+      [
+        'live prompt',
+        'delayed text',
+        'with edit',
+        'edit first',
+        'resume later',
+        'timeout',
+      ],
+      [
+        'live prompt',
+        'delayed text',
+        'with edit',
+        'edit first',
+        'repeat before lookup',
+      ],
+      [
+        'live prompt',
+        'delayed text',
+        'with edit',
+        'edit first',
+        'repeat after lookup',
+      ],
+      [
+        'live prompt',
+        'delayed text',
+        'with edit',
+        'edit first',
+        'repeat after lookup',
+        'timeout',
+      ],
       ['live prompt', 'delayed text', 'with edit', 'edit first', 'detach'],
       [
         'live prompt',
@@ -1544,6 +1588,7 @@ async function exerciseEdit(
         if (promptOnly || live || has('prompt and edit')) peer.receive(request)
         if (live && !lateText) peer.receive(delta)
         if (!promptOnly && (!lateText || editFirst)) peer.receive(delayed)
+        if (has('repeat before lookup')) peer.receive(request)
         const earlierPage = (messages: unknown[], next_cursor?: string) => {
           const request_id =
             controller.actor.getSnapshot().context.replayPageRequestId
@@ -1588,7 +1633,7 @@ async function exerciseEdit(
         if (has('silent peer'))
           vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
         const silentEcho = has('silent peer') && promptOnly
-        if (!lateText && !silentEcho) {
+        if ((!lateText && !silentEcho) || has('resume early')) {
           controller.resumeInterruptedTurn()
           expect(controller.isResumingInterruptedTurn.peek()).toBe(true)
         }
@@ -1646,6 +1691,12 @@ async function exerciseEdit(
               return
             }
             if (between) peer.receive(delayed)
+            if (has('repeat after lookup')) peer.receive(request)
+            if (has('resume later')) controller.resumeInterruptedTurn()
+            if (has('resume early') || has('resume later')) {
+              await new Promise((resolve) => setTimeout(resolve, 0))
+              expect(send).not.toHaveBeenCalledWith(command)
+            }
             peer.receive(finalOnly ? end : delta)
             if (!promptOnly && !editFirst && !between) peer.receive(delayed)
           }

@@ -1713,12 +1713,21 @@ class SessionController implements ZookeeperSessionController {
     })
   }
 
+  // An exhausted page lookup can leave a peer's edits waiting for its
+  // first live reply. Don't resume an older turn with those edits pending.
+  private waitingForEdits(snapshot: ZookeeperSnapshot) {
+    return (
+      !!snapshot.context.waitingForPrompt ||
+      !!snapshot.context.replyTo?.unconfirmedEdits?.length ||
+      this.legacyFileRequestProcessor.awaitingEditHistory
+    )
+  }
+
   // A clean file can change on disk without a draft or path change.
   private writesSettledAt(revision: number) {
     return (
-      !this.actor.getSnapshot().context.waitingForPrompt &&
+      !this.waitingForEdits(this.actor.getSnapshot()) &&
       !this.legacyFileRequestProcessor.hasPendingRequests &&
-      !this.legacyFileRequestProcessor.awaitingEditHistory &&
       this.projectWriteRevision === revision
     )
   }
@@ -2524,9 +2533,7 @@ class SessionController implements ZookeeperSessionController {
     const { replayNextCursor, replayPageRequestId, replayPageError } =
       snapshot.context
     if (replayPageRequestId || replayPageError) this.replayFetchQueued = false
-    const waitingForEdit =
-      !!snapshot.context.waitingForPrompt ||
-      this.legacyFileRequestProcessor.awaitingEditHistory
+    const waitingForEdit = this.waitingForEdits(snapshot)
     const needsPage =
       !!snapshot.context.waitingForPrompt ||
       !exchanges.at(-1)?.request ||
@@ -2833,9 +2840,8 @@ class SessionController implements ZookeeperSessionController {
   private isReadyForPrompt(snapshot: ZookeeperSnapshot) {
     return (
       !this.rebindInFlight &&
-      !snapshot.context.waitingForPrompt &&
+      !this.waitingForEdits(snapshot) &&
       !this.legacyFileRequestProcessor.hasPendingRequests &&
-      !this.legacyFileRequestProcessor.awaitingEditHistory &&
       snapshot.matches({
         [ZookeeperManagerStates.Ready]: {
           [ZookeeperManagerStates.Request]: S.Await,
