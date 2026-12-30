@@ -122,10 +122,12 @@ describe('createProjectZipArchive', () => {
 
     const filePath = fsZds.join(projectPath, 'saved.zip')
     const save = vi.fn().mockResolvedValue({ canceled: false, filePath })
+    const info = vi.fn()
     vi.stubGlobal('electron', { save, process: { env: {} } })
     try {
       await exportProjectZip({
         fileOperations: testFileOperations,
+        notifications: { info, scopeSignal: new AbortController().signal },
         project: makeProject(projectPath, {
           name: '550e8400-e29b-41d4-a716-446655440000',
           title: 'Human Project',
@@ -136,6 +138,11 @@ describe('createProjectZipArchive', () => {
       vi.unstubAllGlobals()
     }
 
+    expect(info).toHaveBeenCalledBefore(save)
+    expect(info).toHaveBeenCalledExactlyOnceWith(
+      'Human Project.zip is ready to save.',
+      { toast: false, push: { desktop: true } }
+    )
     expect(save).toHaveBeenCalledWith({
       defaultPath: 'Human Project.zip',
       filters: [{ name: 'model', extensions: ['zip'] }],

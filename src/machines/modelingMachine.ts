@@ -72,6 +72,7 @@ import {
 import { exportMake } from '@src/lib/exportMake'
 import { gatherKclProjectSource } from '@src/lib/kclProjectSource'
 import { exportSave } from '@src/lib/exportSave'
+import type ModelingAppFile from '@src/lib/modelingAppFile'
 import { toProjectRelativePath, webSafePathSplit } from '@src/lib/paths'
 import { toPlaneName } from '@src/lib/planes'
 import type { LegacyProjectMetadata } from '@src/lib/project'
@@ -1607,7 +1608,7 @@ export const modelingMachine = setup({
     exportFromEngine: fromPromise(
       async ({
         input,
-        signal,
+        signal: actorSignal,
       }: {
         input?:
           | {
@@ -1637,38 +1638,59 @@ export const modelingMachine = setup({
           return new Error(errorMessage)
         }
 
-        if (data.type === 'sldprt') {
+        const notifications =
+          window.electron && kclManager.systemDeps.notifications?.()
+        const signal = notifications
+          ? AbortSignal.any([actorSignal, notifications.scopeSignal])
+          : actorSignal
+        const exportModel = async (
+          generate: () => Promise<ModelingAppFile[] | undefined>
+        ) => {
           const toastId = toast.loading(EXPORT_TOAST_MESSAGES.START)
+          const fail = (message: string) => {
+            if (signal.aborted) return toast.dismiss(toastId)
+            if (!notifications) {
+              toast.error(message, { id: toastId })
+              return
+            }
+            toast.dismiss(toastId)
+            notifications.error(message, {
+              push: { desktop: { title: 'Export failed', body: fileName } },
+            })
+          }
           try {
-            const source = await gatherKclProjectSource(kclManager)
+            const files = await generate()
             signal.throwIfAborted()
-            const baseUnit = defaultUnit?.current ?? DEFAULT_DEFAULT_LENGTH_UNIT
-            const files = await rustContext.exportSolidWorks(
-              { type: 'sldprt', default_length_unit: baseUnit },
-              { settings: { modeling: { base_unit: baseUnit } } },
-              source
-            )
-            signal.throwIfAborted()
+            if (!files?.length) return fail('The export returned no files.')
             await exportSave({
               fileOperations: kclManager.systemDeps.fileOperations,
               files,
               toastId,
               fileName,
+              notifications,
+              signal,
+              onError: fail,
             })
           } catch (error) {
-            if (signal.aborted) {
-              toast.dismiss(toastId)
-              return
-            }
-            console.error(error)
-            toast.error(
+            fail(
               error instanceof Error
                 ? error.message
-                : EXPORT_TOAST_MESSAGES.FAILED,
-              { id: toastId }
+                : EXPORT_TOAST_MESSAGES.FAILED
             )
           }
-          return
+        }
+
+        if (data.type === 'sldprt') {
+          return exportModel(async () => {
+            const source = await gatherKclProjectSource(kclManager)
+            signal.throwIfAborted()
+            const baseUnit = defaultUnit?.current ?? DEFAULT_DEFAULT_LENGTH_UNIT
+            return rustContext.exportSolidWorks(
+              { type: 'sldprt', default_length_unit: baseUnit },
+              { settings: { modeling: { base_unit: baseUnit } } },
+              source
+            )
+          })
         }
 
         const { up, scale, schema, ...formatData } = data
@@ -1746,26 +1768,11 @@ export const modelingMachine = setup({
           format.selection = { type: 'default_scene' }
         }
 
-        const toastId = toast.loading(EXPORT_TOAST_MESSAGES.START)
-        const files = await rustContext.export(
-          format,
-          {
+        return exportModel(() =>
+          rustContext.export(format, {
             settings: { modeling: { base_unit: defaultUnit?.current ?? 'mm' } },
-          },
-          toastId
+          })
         )
-
-        if (files === undefined) {
-          // We already sent the toast message in the export function.
-          return
-        }
-
-        await exportSave({
-          fileOperations: kclManager.systemDeps.fileOperations,
-          files,
-          toastId,
-          fileName,
-        })
       }
     ),
     makeFromEngine: fromPromise(

@@ -4,6 +4,7 @@ import {
 } from '@src/lib/constants'
 import { exportSave } from '@src/lib/exportSave'
 import fsZds from '@src/lib/fs-zds'
+import type { Notifications } from '@src/lib/notifications/registry/contract'
 import { toProjectRelativePath, toWebSafePath } from '@src/lib/paths'
 import type { Project } from '@src/lib/project'
 import { getProjectDisplayName } from '@src/lib/projectDisplayName'
@@ -24,18 +25,21 @@ type ProjectZipEntry = ProjectZipFile
 
 export async function exportProjectZip({
   fileOperations,
+  notifications,
   project,
   currentFilePath,
   currentFileContents,
   wasmInstance,
 }: {
   fileOperations: FileOperationsRegistryService
+  notifications?: Pick<Notifications, 'info' | 'scopeSignal'>
   project: Project | undefined
   currentFilePath?: string | null
   currentFileContents?: string
   wasmInstance: ModuleType
 }) {
   const toastId = toast.loading(EXPORT_TOAST_MESSAGES.START)
+  const signal = notifications?.scopeSignal
   const archive = await createProjectZipArchive({
     fileOperations,
     project,
@@ -44,6 +48,7 @@ export async function exportProjectZip({
     wasmInstance,
   })
 
+  if (signal?.aborted) return toast.dismiss(toastId)
   if (isErr(archive)) {
     toast.error(archive.message, { id: toastId })
     return
@@ -51,6 +56,8 @@ export async function exportProjectZip({
 
   await exportSave({
     fileOperations,
+    notifications,
+    signal,
     files: [
       { name: archive.fileName, contents: new Uint8Array(archive.contents) },
     ],

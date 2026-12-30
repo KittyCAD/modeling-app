@@ -14,6 +14,8 @@ import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSour
 import { browserSaveFile } from '@src/lib/browserSaveFile'
 import { testCorrespondenceBridge } from '@src/lib/kcl/correspondence/testBridge'
 import { openMachineTestView } from '@src/lib/kcl/machine/hostTestUtils'
+import { createHistory } from '@src/lib/notifications/history'
+import { createNotifications } from '@src/lib/notifications/notifications'
 import { createMachineProjectMetadata } from '@src/lib/kcl/machine/projectMetadata'
 import { MachineModelingView } from '@src/lib/kcl/machine/View'
 import {
@@ -57,7 +59,8 @@ import {
   within,
 } from '@testing-library/react'
 import { Sprite, Vector2, Vector3 } from 'three'
-import { assert, expect, it, vi } from 'vitest'
+import { assert, expect, it, onTestFinished, vi } from 'vitest'
+import { waitFor } from 'xstate'
 vi.mock('@src/lib/browserSaveFile', () => ({
   browserSaveFile: vi.fn(async () => {}),
 }))
@@ -903,6 +906,72 @@ it.each([
     }
   }
 )
+
+async function setupDesktopExport() {
+  const view = await openMachineTestView('streamed', undefined, {
+    sourcePath: '/bracket.kcl',
+  })
+  onTestFinished(async () => {
+    vi.unstubAllGlobals()
+    await view.dispose()
+  })
+  const { actor, rust, model } = view.owner
+  const save = vi.fn().mockResolvedValue({ canceled: true })
+  vi.stubGlobal('electron', { path: { sep: '/' }, process: { env: {} }, save })
+  const show = vi.fn()
+  const publisher = createNotifications({ show, dismiss: vi.fn() })
+  model.systemDeps.notifications = () => publisher.notifications
+  const generate = vi
+    .spyOn(rust, 'export')
+    .mockResolvedValue([{ name: 'out.step', contents: new Uint8Array() }])
+  function run() {
+    actor.send({ type: 'Export', data: { type: 'step' } })
+    return waitFor(actor, (state) => state.matches('idle'))
+  }
+  return { run, generate, save, show, publisher }
+}
+
+it('notifies before the save dialog, stays quiet on cancel and reports export errors', async () => {
+  const { run, generate, save, show } = await setupDesktopExport()
+  await run()
+  expect(show).toHaveBeenCalledBefore(save)
+  expect(show).toHaveBeenCalledExactlyOnceWith(
+    expect.any(String),
+    'info',
+    'bracket.step is ready to save.',
+    { toast: false, push: { desktop: true } }
+  )
+  generate.mockRejectedValueOnce(new Error('Engine disconnected'))
+  await run()
+  expect(save).toHaveBeenCalledOnce()
+  expect(show).toHaveBeenCalledTimes(2)
+  expect(show).toHaveBeenLastCalledWith(
+    expect.any(String),
+    'error',
+    'Engine disconnected',
+    { push: { desktop: { title: 'Export failed', body: 'bracket.step' } } }
+  )
+})
+
+it.each(['success', 'failure'])(
+  'drops a late export %s after an account change',
+  async (outcome) => {
+    const { run, generate, save, show, publisher } = await setupDesktopExport()
+    const disconnect = publisher.connect(createHistory())
+    const next = createHistory()
+    if (outcome === 'failure')
+      generate.mockRejectedValueOnce(new Error('Late failure'))
+    const pending = run()
+    expect(generate).toHaveBeenCalledOnce()
+    disconnect()
+    publisher.connect(next)
+    await pending
+    expect(next.entries.value).toEqual([])
+    expect(show).not.toHaveBeenCalled()
+    expect(save).not.toHaveBeenCalled()
+  }
+)
+
 it('includes only reachable KCL imports when exporting an executor-owned project', async () => {
   const source =
     '@settings(kclVersion = 3.0)\nimport depth from "depth.kcl"\nanswer = depth\n'

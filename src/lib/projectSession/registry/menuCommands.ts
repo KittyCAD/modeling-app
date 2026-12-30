@@ -9,6 +9,7 @@ import { createSessionImportCommand } from '@src/lib/projectSession/next/menuAct
 import { createSessionArchive } from '@src/lib/projectSession/next/exportArchive'
 import { observations as projectsInput } from '@src/lib/projectSession/next/contract'
 import { observations as editorsInput } from '@src/lib/editors/registry/contract'
+import { notificationsService } from '@src/lib/notifications/registry/contract'
 import { observations as filesInput } from '@src/registry/contracts/fileOperations'
 import { observations as wasmInput } from '@src/registry/contracts/wasm'
 import {
@@ -40,6 +41,7 @@ const PROJECT_MENU_SCOPE = 'project-session.actions'
 export const projectMenuCommands = factory({
   dependencies: {
     tabs: observeService(workspaceTabsService),
+    notifications: observeService(notificationsService),
     projectCommandsHidden,
     projectsInput,
     editorsInput,
@@ -49,6 +51,7 @@ export const projectMenuCommands = factory({
   },
   create: ({
     tabs,
+    notifications,
     projectCommandsHidden,
     projectsInput,
     editorsInput,
@@ -124,6 +127,10 @@ export const projectMenuCommands = factory({
               if (!wasm)
                 return new Error('Missing WASM promise registry value.')
               const toastId = toast.loading(EXPORT_TOAST_MESSAGES.START)
+              const publisher = notifications.current.peek()
+              const signal = publisher
+                ? AbortSignal.any([session.signal, publisher.scopeSignal])
+                : session.signal
               try {
                 const archive = await createSessionArchive(
                   session,
@@ -136,21 +143,17 @@ export const projectMenuCommands = factory({
                   files,
                   wasm
                 )
-                if (session.signal.aborted) {
-                  toast.dismiss(toastId)
-                  return
-                }
+                if (signal.aborted) return toast.dismiss(toastId)
                 if (archive instanceof Error) {
                   toast.error(archive.message, { id: toastId })
                   return archive
                 }
                 const { exportSave } = await import('@src/lib/exportSave')
-                if (session.signal.aborted) {
-                  toast.dismiss(toastId)
-                  return
-                }
+                if (signal.aborted) return toast.dismiss(toastId)
                 await exportSave({
                   fileOperations: files,
+                  notifications: publisher,
+                  signal,
                   files: [
                     {
                       name: archive.fileName,
@@ -161,6 +164,7 @@ export const projectMenuCommands = factory({
                   toastId,
                 })
               } catch (error) {
+                if (signal.aborted) return toast.dismiss(toastId)
                 toast.error(
                   error instanceof Error
                     ? error.message

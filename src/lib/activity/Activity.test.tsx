@@ -92,9 +92,13 @@ it('keeps the current feed on runtime refresh and switches feeds when the app en
   if (companion.scope !== 'global') throw new Error('Expected global Activity')
   publisher.success('Exported')
   const progress = publisher.loading('Pending export')
+  const scope = publisher.scopeSignal
   current.value = { ...current.value }
+  expect(scope.aborted).toBe(false)
   expect(companion.present().badge).toBe(1)
   current.value = { ...current.value, environmentName: 'dev.zoo.dev' }
+  expect(scope.aborted).toBe(true)
+  expect(publisher.scopeSignal.aborted).toBe(false)
   expect(companion.present().badge).toBe(0)
   progress.success('Late result')
   expect(companion.present().badge).toBe(0)

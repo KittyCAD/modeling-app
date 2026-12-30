@@ -97,6 +97,7 @@ interface Dependencies {
   keymapTree: ReadonlySignal<KeymapTree>
   keymapScopes: ReadonlySignal<readonly KeymapScope[]>
   fileOperations: FileOperationsRegistryService
+  notifications?: ProjectSystemDeps['notifications']
   userFeatures: UserFeaturesService & UserFeaturesSettleService
   machineManager: MachineManager
   project: ProjectSystemDeps['project']
@@ -187,6 +188,7 @@ export async function openMachineModelingOwner(
         project: deps.project,
         projectPath: deps.projectPath,
         fileOperations: deps.fileOperations,
+        notifications: deps.notifications,
         // The document/save service observes source changes; project snapshots observe imports.
         // This manager must not install another filesystem watcher or persistence owner.
         textFileIO: createTextFileIO(deps.fileOperations, {
