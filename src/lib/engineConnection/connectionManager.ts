@@ -105,7 +105,10 @@ function hasImportPayload(command: EngineCommand) {
         command.requests.some(({ cmd }) => cmd.type === 'import_files')
 }
 
-function diagnosticCommand(command: EngineCommand) {
+function diagnosticCommand(command: PendingMessage['command']) {
+  if (command.type === 'exec_kcl_project') {
+    return { type: command.type, request_id: command.request_id }
+  }
   return hasImportPayload(command) ? 'import_files' : command
 }
 
@@ -1380,6 +1383,12 @@ export class ConnectionManager extends EventTarget {
       }
 
       const pending = this.pendingCommands[message.request_id]
+      if (pending?.command.type === 'exec_kcl_project') {
+        // The executor decodes the entire project result, including diagnostics.
+        delete this.pendingCommands[message.request_id]
+        pending.resolve([message])
+        return
+      }
       // A timed-out or superseded snapshot can arrive after its caller is gone.
       if (
         !pending &&
@@ -2094,7 +2103,7 @@ export class ConnectionManager extends EventTarget {
     }
 
     const range: SourceRange = JSON.parse(rangeStr)
-    const command: EngineCommand = JSON.parse(commandStr)
+    const command: PendingMessage['command'] = JSON.parse(commandStr)
     const idToRangeMap: { [key: string]: SourceRange } =
       JSON.parse(idToRangeStr)
     // Current execution is stale, going to interrupt, a new execution will trigger

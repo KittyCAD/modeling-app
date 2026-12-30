@@ -35,6 +35,8 @@ export interface EditorTool {
   title: string
   area: string
   needsExecution?: boolean
+  /** Submitted arguments can own the picks after a dialog releases its selection. */
+  selectionSource?: 'area' | 'input'
   refactoring: string
   collect: (snapshot: ToolSnapshot, input: unknown) => unknown
 }
@@ -170,7 +172,7 @@ export function createAreaTools(
       !previewOnly?.value &&
       editor.src.value === snapshot.src &&
       editor.contents.value === snapshot.source &&
-      selection.value === picked &&
+      (tool.selectionSource === 'input' || selection.value === picked) &&
       (!tool.needsExecution || execution?.value === model) &&
       available.value.filter((item) => item.id === id).length === 1 &&
       available.value.includes(tool) &&

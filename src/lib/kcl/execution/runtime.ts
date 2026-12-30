@@ -1,4 +1,5 @@
 import type { KclValueView } from '@src/lang/wasm'
+import { executeKclOnEngine } from '@src/lib/settings/settingsUtils'
 import { isExecutionInterruption } from '@src/lang/executionInterruption'
 import type { NativeContextHost } from '@src/lib/rustContext/nativeHost'
 import * as Cause from 'effect/Cause'
@@ -306,7 +307,8 @@ export async function createKclRuntime(
   }
   const executionProgram = (
     snapshot: KclSourceSnapshot,
-    configuration: string
+    configuration: string,
+    remote: boolean
   ) =>
     Effect.gen(function* () {
       machineFailure.value = undefined
@@ -355,7 +357,12 @@ export async function createKclRuntime(
       const annotation = getSettingsAnnotation(ast.program, wasm)
       if (disposed) return yield* Effect.fail(new Error('The KCL scene closed'))
       const delta: SceneGraphDelta = yield* fromPromise(() =>
-        native.execute(JSON.stringify(ast.program), snapshot.src, configuration)
+        native.execute(
+          JSON.stringify(ast.program),
+          snapshot.src,
+          configuration,
+          remote ? code : undefined
+        )
       )
       yield* fromPromise(() => engine.waitForAllModelingCommands()).pipe(
         // Unexpected command-drain rejections use the legacy Logs fallback.
@@ -420,6 +427,7 @@ export async function createKclRuntime(
     configuration: object = getSettings()
   ) => {
     const capturedSettings = JSON.stringify(configuration)
+    const remote = executeKclOnEngine(configuration)
     return enqueue(async () => {
       // The WASM Promise cannot be interrupted safely. Keep this Effect
       // uninterruptible so `enqueue` waits for native execution to settle before
@@ -441,7 +449,7 @@ export async function createKclRuntime(
             }, 100)
             return { stopTracking, started }
           }),
-          () => executionProgram(snapshot, capturedSettings),
+          () => executionProgram(snapshot, capturedSettings, remote),
           ({ stopTracking, started }, exit) =>
             Effect.sync(() => {
               const successful = Exit.isSuccess(exit)

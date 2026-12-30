@@ -1,6 +1,7 @@
 import { inputs, observeService, observe } from '@src/registry/inputs'
 import type { UserOrgInfo, UserResponse } from '@kittycad/lib'
 import type { ReadonlySignal } from '@preact/signals-core'
+import type { CustomIconName } from '@src/components/CustomIcon'
 import type { SessionExpiredNotice } from '@src/lib/sessionExpired'
 import type { authMachine } from '@src/machines/authMachine'
 import { contract, contribute, Facet, service } from 'plankton'
@@ -39,8 +40,18 @@ export type AuthRegistryService = {
   useToken: () => string
   useUser: () => UserResponse | undefined
 }
+export type AccountMenuLink = {
+  label: string
+  href: string
+  icon: CustomIconName
+}
+
 export const authContract = contract({
   authService: service<AuthRegistryService>('auth.service'),
+  accountMenuLinksFacet: new Facet<AccountMenuLink, readonly AccountMenuLink[]>(
+    'auth.account-menu-links',
+    (links) => links
+  ),
   /**
    * Ordered hooks called by the auth extension after a session-expired notice is
    * detected. The default listener moves auth into the session-expired state;
@@ -52,7 +63,11 @@ export const authContract = contract({
     readonly AuthSessionExpiredListener[]
   >('auth.session-expired-listeners', (inputs) => inputs),
 })
-export const { authService, authSessionExpiredListenersFacet } = authContract
+export const {
+  authService,
+  authSessionExpiredListenersFacet,
+  accountMenuLinksFacet,
+} = authContract
 export function provideAuthSessionExpiredListener(
   key: string,
   listener: AuthSessionExpiredListener
