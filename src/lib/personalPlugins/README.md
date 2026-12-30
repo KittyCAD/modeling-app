@@ -1,5 +1,7 @@
 # Personal plugins
 
+See [Plugin authoring checks](quality.md) for the diagnostic model and trust boundaries.
+
 A personal plugin can add a command to ZDS. Treat its source as untrusted,
 even when the user wrote it, installed it before, or recognizes its name.
 The author can choose a command title and request access. ZDS decides which

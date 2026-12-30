@@ -1,3 +1,5 @@
+import { languageServersFacet } from '@src/lib/lsp/registry/contract'
+import { pluginLanguageServer } from '@src/lib/personalPlugins/registry/language'
 import type { Signal } from '@preact/signals-core'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { openAndRevealArea } from '@src/lib/workspaces/automation'
@@ -410,6 +412,20 @@ export const createPersonalPluginsExtension = (
         exports: installations,
         items: [
           content,
+          ...(import.meta.env.VITE_PLUGIN_PACKAGES === '1'
+            ? [
+                contribute(languageServersFacet, () =>
+                  pluginLanguageServer(
+                    () => projects.current.value?.currentSession.value?.signal,
+                    (path) =>
+                      tabs.current
+                        .peek()
+                        ?.selection.peek()
+                        ?.openFile?.(path, { workspace: 'personalPlugins' })
+                  )
+                ),
+              ]
+            : []),
           provide(personalPluginsService, {
             ...installations.settings,
             settled: async () => {
