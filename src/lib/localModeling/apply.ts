@@ -155,11 +155,7 @@ async function recoverAppearanceToEdit(
       filenames: state.filenames,
       currentPath: kclManager.path,
     })
-    const directMatch = appearanceToEdit(operations, selection)
-    if (directMatch) return directMatch
-    return targetName
-      ? appearanceToEdit(operations, selection, kclManager.code, targetName)
-      : directMatch
+    return appearanceToEdit(operations, selection, kclManager.code, targetName)
   } catch {
     return null
   }

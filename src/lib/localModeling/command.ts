@@ -8,7 +8,6 @@ import {
   requestAxis,
   type LocalModelingCommand,
 } from '@src/lib/localModeling/catalog'
-import { findOneColor, findOneLength } from '@src/lib/localModeling/values'
 
 export type { LocalModelingCommand } from '@src/lib/localModeling/catalog'
 
@@ -91,20 +90,6 @@ function safeParameterTarget(
     )
   )
   return plausible.length === 1 && proposedName === plausible[0]
-}
-
-export function extractExplicitColor(input: string): string | undefined {
-  return possibleLocalModelingCommands(input).includes('Appearance')
-    ? findOneColor(input)
-    : undefined
-}
-
-export function extractExplicitDimension(input: string): string | undefined {
-  return possibleLocalModelingCommands(input).some(
-    (command) => command !== 'Appearance' && command !== 'unsupported'
-  )
-    ? findOneLength(input)
-    : undefined
 }
 
 export function possibleLocalModelingCommands(

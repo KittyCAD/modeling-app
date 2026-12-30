@@ -52,7 +52,7 @@ export const supported = [
   ['Set backface color of this body to blue', 'Appearance', '#0000FF'],
   ['Change blockHeight to 25mm', 'parameter.edit', '25mm'],
   ['Set gearCount to 6', 'parameter.edit', '6'],
-]
+] as const
 
 export const unsupported = [
   'Make this red with 2mm thickness',
@@ -86,7 +86,7 @@ export const unsupported = [
   'Scale this body by 120%',
   'Set opacity of this body to 140%',
   'Change this extrusion to 25mm',
-]
+] as const
 
 // This second set was written after the first scope guard and was not used to
 // tune it. It contains requests that are closer to the supported actions.
@@ -117,7 +117,7 @@ export const adversarialSupported = [
   ['Change this body backface colour to #C0FFEE', 'Appearance', '#C0FFEE'],
   ['Update gearCount = 12', 'parameter.edit', '12'],
   ['Set the variable blockHeight to 19mm', 'parameter.edit', '19mm'],
-]
+] as const
 export const adversarialUnsupported = [
   'Make the selected sketch 2mm wider',
   'Draw a 2mm radius arc along this edge',
@@ -143,4 +143,4 @@ export const adversarialUnsupported = [
   'Set this solid opacity to 60% and roughness to 20%',
   'Change this height to 25mm',
   'Make this body metallic',
-]
+] as const

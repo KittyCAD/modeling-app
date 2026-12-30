@@ -4,7 +4,7 @@ import {
   unsupported as developmentUnsupported,
   adversarialSupported,
   adversarialUnsupported,
-} from '@root/scripts/local-modeling-command-corpus.mjs'
+} from '@src/lib/localModeling/corpus'
 
 import {
   interpretLocalModelingResponse,

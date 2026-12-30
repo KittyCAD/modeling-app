@@ -75,11 +75,6 @@ creates one with the engine's plain-solid color and finish values (`#E6E6E6`,
 60% metalness, 40% roughness) as its base. Mini declines the edit if it cannot
 safely match an existing Appearance feature to the target.
 
-This draft does not create a new sketch or model, identify an unselected
-"outer edge," color only one face, perform multiple actions, or handle holes,
-mirrors, patterns, revolve, sweep, or loft. Those requests continue through
-Zookeeper. Material edits preserve other properties of a matching Appearance
-feature or create a new feature on a plain solid.
 Parameter edits cover one executed numeric variable in the active file, with
 an explicit nonzero length or positive unitless value up to 100. Qwen receives
 the current numeric parameter names and proposes one exact identifier. Studio
@@ -94,19 +89,6 @@ length. Adding a command requires a held-out evaluation of command, value,
 target, and resulting KCL, then selection and validation coverage for its native
 workflow.
 
-| Possible next work | What must be grounded first |
-| --- | --- |
-| Edit a sketch constraint or feature argument | A unique existing operation and its editable native argument |
-| Move a part relative to another body | A reference body, coordinate frame, and signed offset |
-| Add a hole or pattern | Compatible geometry roles and every required native command argument |
-| Create a multi-feature part from a description | Several dependent actions and geometry choices; keep in Zookeeper for now |
-
-The expansion gate is evidence from real prompt traces and a held-out set of
-actual Studio projects. Score whether the model chose the right command,
-arguments, and target, whether the native operation completed, and whether the
-resulting KCL matches the request. The current synthetic corpus tests the
-guard and command path but cannot establish production accuracy or demand.
-
 ## Model delivery
 
 Desktop packages include the pinned ~398 MB
@@ -120,31 +102,14 @@ Production web does not enable this pilot. Inference runs locally in Wllama's
 CPU WebAssembly worker and makes no model API request. The panel shows
 `Mini ready` after loading and offers a retry if loading fails.
 
-## Evaluation and testing
+## Evaluation
 
-Run the browser/WASM benchmark with
-`node scripts/local-modeling-command-benchmark.mjs`. It uses a persistent
-browser profile for model caching. If Playwright Chromium is absent, install it
-or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to an installed Chromium binary.
-
-On one M4 Pro, the expanded synthetic development set produced 52/52 accepted
-supported proposals and 0/31 unsupported suggestions. A second set with new
-phrasing for the added commands produced 26/26 accepted supported proposals and
-0/24 unsupported suggestions. Constraining the argument schema to catalog
-evidence prevented a plain blue request from becoming a backface edit, and
-explicit unit guidance kept an inch-valued plane offset in inches. Warm
-model-call latency was 1.82 s p50 / 3.54 s p95 on the development set, with
-573 / 37 local input/output tokens at p50. These are synthetic prompts, not a
-production accuracy estimate.
-Removing the guard in an earlier four-command probe caused 36/45 unsupported
-requests to produce a command suggestion, which is why the guarded path remains
-in this draft. See the
-[workflow comparison](local-modeling-workflow-comparison.md) for the Zookeeper
-baseline and KCL-writing pilot.
-
-The Desktop Playwright file covers selected Fillet, Chamfer, Shell, and Extrude,
-one unselected whole-model Appearance, one named parameter edit, and one
-unsupported request. These cases need `VITE_ZOO_API_TOKEN` for a fresh run.
-Before rollout, smoke test a
-packaged Desktop build and a Vercel preview, then run a held-out evaluation
-with real user phrasing and score command, parameter, target, and resulting KCL.
+The synthetic request corpus in `src/lib/localModeling/corpus.ts`
+checks routing and proposal validation. On one M4 Pro, the expanded Qwen probe
+accepted 52/52 development and 26/26 held-out supported prompts, with no
+command suggestions for 55 unsupported prompts. Warm model-call latency was
+1.82 s p50 / 3.54 s p95 on the development set. These prompts do not measure
+production accuracy or resulting CAD geometry. The Desktop Playwright cases
+cover representative commands and require `VITE_ZOO_API_TOKEN` for a fresh run.
+Before rollout, evaluate real user phrasing and Studio projects, scoring the
+command, parameters, target, and resulting KCL.
