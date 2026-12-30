@@ -207,6 +207,31 @@ describe('retained plugin installations', () => {
     expect(next.manager.settings.entries.value[0].installation.id).toBe(id)
   })
 
+  it('keeps an updated snapshot disabled until explicitly enabled after restart', async () => {
+    const h = harness()
+    const id = await install(h)
+    requireSuccess(await h.manager.settings.setEnabled(id, false))
+    requireSuccess(
+      await h.manager.install(
+        requireSuccess(await compiledHello('Updated')),
+        { kind: 'snapshot' },
+        new Set(['ui.notify'])
+      )
+    )
+    expect(h.runtimes.size).toBe(0)
+    await h.manager.dispose()
+
+    const next = harness(h.fixture)
+    requireSuccess(await next.manager.restore())
+    expect(next.manager.settings.entries.value[0].installation.enabled).toBe(
+      false
+    )
+    expect(next.runtimes.size).toBe(0)
+    requireSuccess(await next.manager.settings.setEnabled(id, true))
+    firstCommand(next.runtimes.get(id)!)()
+    expect(next.messages).toEqual(['Updated'])
+  })
+
   it('keeps the working installation when a replacement cannot be saved', async () => {
     const h = harness()
     const id = await install(h)

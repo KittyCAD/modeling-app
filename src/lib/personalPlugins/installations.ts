@@ -362,7 +362,7 @@ export function createPluginInstallations({
         ...(source.manifest.description
           ? { description: source.manifest.description }
           : {}),
-        enabled: true,
+        enabled: previous[0]?.enabled ?? true,
         source: installedSource,
         grants: review.permissions,
       }

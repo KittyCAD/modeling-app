@@ -63,7 +63,7 @@ Settings lists the unsupported request. If the user revoked a supported
 permission, Settings offers a new approval for that specific snapshot.
 
 Reinstalling a plugin with the same declared ID keeps the first installation's
-ID, enables it and replaces its grants with the new approval. ZDS removes any
+ID and enabled state and replaces its grants with the new approval. ZDS removes any
 duplicate installations without combining their grants.
 
 | Action in Settings | Effect after a successful save |
