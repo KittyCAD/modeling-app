@@ -249,6 +249,36 @@ describe('project file operations on MemoryFS', () => {
     }
   )
 
+  it.each(['\r\n', '\n'])(
+    'keeps the original %j line endings on a verified edit and retry',
+    async (eol) => {
+      const path = '/project/keep.kcl'
+      const other = eol === '\n' ? '\r\n' : '\n'
+      await scheduler.operations.writeFile(path, 'width = 2' + eol)
+      const writeFile = vi.fn(scheduler.operations.writeFile)
+      const projects = createProjectOperations({
+        operations: { ...scheduler.operations, writeFile },
+        wasm: vi.fn(),
+      })
+      const changes = [
+        {
+          path,
+          contents: 'width = 7' + other,
+          expectedContents: ['width = 2' + other],
+        },
+      ]
+      await projects.applyEdits('/project', changes)
+      await projects.applyEdits('/project', changes)
+      expect(writeFile).toHaveBeenCalledTimes(1)
+      expect(memory.peekText(path)).toBe('width = 7' + eol)
+      await scheduler.operations.writeFile(path, 'width = 5' + eol)
+      await expect(projects.applyEdits('/project', changes)).rejects.toThrow(
+        /changed/
+      )
+      expect(memory.peekText(path)).toBe('width = 5' + eol)
+    }
+  )
+
   it('applies matching edits and leaves an already recovered file alone', async () => {
     const writeFile = vi.fn(scheduler.operations.writeFile)
     const projects = createProjectOperations({

@@ -1,4 +1,5 @@
 import { type ReadonlySignal, signal } from '@preact/signals-core'
+import { isCodeTheSame, normalizeLineEndings } from '@src/lib/codeEditor'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
 import { getRelativePathIfContained } from '@src/lib/paths'
@@ -245,9 +246,24 @@ export function createProjectOperations(deps: ProjectOperationsDependencies) {
                 (error: unknown) =>
                   error instanceof FileNotFound ? null : Promise.reject(error)
               )
-              if (current === edit.contents) continue
-              if (!edit.expectedContents.includes(current))
+              const matches = (value: FileContents | null) =>
+                current === value ||
+                (current !== null &&
+                  typeof value === 'string' &&
+                  isCodeTheSame(current, value))
+              if (matches(edit.contents)) continue
+              if (!edit.expectedContents.some(matches))
                 return Promise.reject(new ProjectEditConflict())
+              // Editors submit LF even for files stored with CRLF. Preserve
+              // the existing convention when writing the verified text.
+              const eol = current?.match(/\r?\n/)?.[0]
+              if (eol && typeof edit.contents === 'string') {
+                pendingEdits.push({
+                  ...edit,
+                  contents: normalizeLineEndings(edit.contents, eol),
+                })
+                continue
+              }
             }
             pendingEdits.push(edit)
           }
