@@ -29,7 +29,10 @@ import {
   isOffsetPlane,
 } from '@src/lang/queryAst'
 import { sourceRangeFromRust } from '@src/lang/sourceRange'
-import { getArtifactFromRange } from '@src/lang/std/artifactGraph'
+import {
+  getArtifactFromRange,
+  getFaceCodeRef,
+} from '@src/lang/std/artifactGraph'
 import { topLevelRange } from '@src/lang/util'
 import {
   base64Decode,
@@ -107,6 +110,8 @@ import {
 import { projectSession } from '@src/registry/contracts/projectSession'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { routerService } from '@src/lib/navigation/registry/contract'
+
+const sourceRangeKey = (range: SourceRange) => range.join(':')
 
 export interface FeatureTreeRowHost {
   fileOperations: FileOperationsRegistryService
@@ -449,6 +454,20 @@ export function FeatureTreeContents({
     () => getHideOperations(getAllOperations(operations)),
     [operations]
   )
+  const artifactGraph = systemDeps.kclManager.artifactGraph
+  const sketchArtifactRanges = useMemo(() => {
+    const ranges = new Set<string>()
+    for (const artifact of artifactGraph.values()) {
+      if (
+        artifact.type !== 'sketchBlock' &&
+        artifact.type !== 'sketchBlockConstraint'
+      )
+        continue
+      const range = getFaceCodeRef(artifact)?.range
+      if (range) ranges.add(sourceRangeKey(range))
+    }
+    return ranges
+  }, [artifactGraph])
 
   return (
     <div className="relative">
@@ -528,6 +547,7 @@ export function FeatureTreeContents({
                 engineCommandManager={engineCommandManager}
                 onSelect={selectOperation}
                 visibilityOperations={visibilityOperations}
+                sketchArtifactRanges={sketchArtifactRanges}
                 editorSelection={editorSelection}
                 liveLatestOperationKey={liveLatestOperationKey}
               />
@@ -656,6 +676,7 @@ interface OperationProps {
   modelingActor: ReturnType<typeof useModelingContext>['actor']
   onSelect: (sourceRange: SourceRange, sourceOnly?: boolean) => void
   visibilityOperations: Operation[]
+  sketchArtifactRanges?: ReadonlySet<string>
   editorSelection: EditorSelection
   size?: 'default' | 'sm'
   isModuleOwned?: boolean
@@ -823,6 +844,7 @@ export const OperationItem = ({
   isModuleOwned = false,
   referenceModuleId,
   visibilityOperations,
+  sketchArtifactRanges,
   editorSelection,
   liveLatestOperationKey,
 }: OperationProps) => {
@@ -872,10 +894,12 @@ export const OperationItem = ({
   const callOverlapsSketch = useMemo(
     () =>
       isFunctionCallOperation(item) &&
-      ['sketchBlock', 'sketchBlockConstraint'].includes(
-        getArtifactFromRange(item.sourceRange, artifactGraph)?.type ?? ''
-      ),
-    [item, artifactGraph]
+      (sketchArtifactRanges
+        ? sketchArtifactRanges.has(sourceRangeKey(item.sourceRange))
+        : ['sketchBlock', 'sketchBlockConstraint'].includes(
+            getArtifactFromRange(item.sourceRange, artifactGraph)?.type ?? ''
+          )),
+    [item, artifactGraph, sketchArtifactRanges]
   )
   const unicodeBeforeCall =
     isFunctionCallOperation(item) &&
