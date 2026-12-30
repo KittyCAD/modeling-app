@@ -182,6 +182,7 @@ export const ZOO_DOMAIN_STAGING = 'dev.zoo.dev'
 export const ZOO_DOMAIN_PRODUCTION = 'zoo.dev'
 export const ZOO_DOMAIN_REGULATED = 'zoogov.dev'
 
+export const CONVERT_TO_KCL_LABEL = 'Convert to KCL'
 export const EXPORT_MODEL_LABEL = 'Export 3D model'
 export const EXPORT_MODEL_ICON = 'exportModel'
 export const EXPORT_PROJECT_ARCHIVE_LABEL = 'Export KCL project'
