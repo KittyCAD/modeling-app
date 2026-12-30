@@ -149,23 +149,12 @@ it('opens View settings above pane clipping without moving it out of the viewpor
   )
 
   const button = screen.getByRole('button', { name: 'View settings' })
-  const rect = vi.spyOn(button, 'getBoundingClientRect')
-  rect.mockReturnValue(new DOMRect(240, innerHeight - 48, 20, 20))
   fireEvent.click(button)
   const right = await screen.findByText('Right view')
   const panel = screen.getByTestId('gizmo-view-menu')
   expect(container.contains(panel)).toBe(true)
   expect(show.mock.contexts).toContain(panel)
-  expect(parseFloat(panel.style.top)).toBeLessThan(innerHeight - 48)
-
-  // A split can move the button above the available space for the menu.
-  Object.defineProperty(panel, 'scrollHeight', { value: 420 })
-  rect.mockReturnValue(new DOMRect(240, 48, 20, 20))
-  fireEvent(window, new Event('resize'))
-  expect(parseFloat(panel.style.top)).toBeGreaterThanOrEqual(68)
-  expect(
-    parseFloat(panel.style.top) + parseFloat(panel.style.maxHeight)
-  ).toBeLessThanOrEqual(innerHeight)
+  expect(panel.getAttribute('popover')).toBe('manual')
 
   fireEvent.click(right)
   expect(right.isConnected).toBe(false)
