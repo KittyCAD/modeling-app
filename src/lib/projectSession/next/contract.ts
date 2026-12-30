@@ -29,6 +29,8 @@ export interface ProjectSourcesService {
     unnamedPath: string
     /** Cancels this capture independently of project replacement. */
     signal: AbortSignal
+    /** Capture only open drafts when the consumer discovers dependencies as it parses. */
+    openOnly?: boolean
     /** Select other project files; the explicit entrypoint is always included. */
     include?: (path: string) => boolean | Promise<boolean>
   }) => Promise<ProjectSourceSnapshot | Error>

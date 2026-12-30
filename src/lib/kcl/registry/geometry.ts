@@ -1,4 +1,10 @@
-import { effect } from '@preact/signals-core'
+import { APP_VERSION } from '@src/lib/appVersion'
+import {
+  createPreviewCache,
+  type PreviewCache,
+} from '@src/lib/kcl/previews/cache'
+import { withAPIBaseURL } from '@src/lib/withBaseURL'
+import { computed, effect, signal } from '@preact/signals-core'
 import { kclGeometryService } from '@src/lib/kcl/registry/contract'
 import { factory, provide } from 'plankton'
 import { observations as auth } from '@src/lib/auth/registry/contract'
@@ -43,6 +49,34 @@ export const kclGeometryExtension = factory({
           return () => {
             current = undefined
             lifetime.abort()
+          }
+        }),
+    }
+  },
+})
+
+/** Read-only exports outlive an engine session. Never lend them as live, editable geometry. */
+export const kclPreviewCache = factory({
+  key: 'kcl.preview-cache',
+  dependencies: { auth },
+  create: ({ auth }) => {
+    const current = signal<PreviewCache | undefined>(undefined)
+    const account = computed(() => {
+      const session = auth.authService.current.value
+      return session?.isLoggedIn?.value ? session.user.value?.id : undefined
+    })
+    return {
+      exports: computed(() => current.value),
+      start: () =>
+        effect(() => {
+          const id = account.value
+          if (!id) return
+          const scope = JSON.stringify([withAPIBaseURL(''), APP_VERSION, id])
+          const cache = createPreviewCache(scope)
+          current.value = cache
+          return () => {
+            current.value = undefined
+            cache.dispose()
           }
         }),
     }

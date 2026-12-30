@@ -14,7 +14,10 @@ import {
   createLiveEditorGeometry,
   createReadOnlyGeometry,
 } from '@src/lib/kcl/execution/editorGeometry'
-import { kclGeometryExtension } from '@src/lib/kcl/registry/geometry'
+import {
+  kclGeometryExtension,
+  kclPreviewCache,
+} from '@src/lib/kcl/registry/geometry'
 import { sceneFactory } from '@src/lib/kcl/registry/scene'
 import {
   type SceneSource,
@@ -82,6 +85,8 @@ import {
   modelingViewContextsService,
 } from '@src/lib/kcl/registry/contract'
 import { kclLanguageServer } from '@src/lib/kcl/registry/languageServer'
+import { createVerticalAssembly } from '@src/lib/kcl/registry/assemblyArea'
+import { assemblyPane } from '@src/lib/kcl/registry/assemblyPane'
 import { createLogsView } from '@src/lib/kcl/registry/logs'
 import { machineBehaviorExtension } from '@src/lib/kcl/registry/machineBehavior'
 import { modelingViewActions } from '@src/lib/kcl/registry/projectMenu'
@@ -134,6 +139,7 @@ export const kclEditorsExtension = factory({
     camera: cameraCommands,
     render: renderCommands,
     bindGeometry: kclGeometryExtension,
+    previewCache: kclPreviewCache,
     nativeSettings: kclExecutionSettingsFactory,
     sources: projectSourcesExtension,
     projectsInput,
@@ -157,6 +163,7 @@ export const kclEditorsExtension = factory({
     camera,
     render,
     bindGeometry,
+    previewCache,
     nativeSettings,
     sources,
     projectsInput,
@@ -193,6 +200,18 @@ export const kclEditorsExtension = factory({
       })
       return Promise.all([captured, extensions]).then(([snapshot]) => snapshot)
     }, sources.revision)
+    const vertical = createVerticalAssembly({
+      previewCache,
+      attachRender: render.attach,
+      getProjects: () => projectsInput.projectSessionService.current.value,
+      sources,
+      getFiles: () => filesInput.fileOperationsService.required(),
+      getWasm,
+      nativeSettings,
+      getExecutors: () => executorsInput.executorsService.required(),
+      getSettings: () => settingsInput.settingsService.required(),
+      getToken: () => auth.authService.current.value?.token.peek(),
+    })
     const readTheme = () =>
       getResolvedTheme(
         settingsInput.settingsService.current.value?.current.value.app.theme
@@ -457,7 +476,9 @@ export const kclEditorsExtension = factory({
           previewTools,
           scene: session.resource,
           isSceneParked: session.isParked,
-          sourceRunning: computed(() => executor.output.value.running),
+          sourceRunning: computed(
+            () => executor.result(execution.capability).value.running
+          ),
           settings,
           get wasm() {
             return getWasm()
@@ -647,6 +668,9 @@ export const kclEditorsExtension = factory({
         contribute(workspaceAreasFacet, () => debug.contribution),
         contribute(workspaceAreasFacet, () => variablesView),
         contribute(workspaceAreasFacet, () => logs.view),
+        contribute(executorCapabilityFacet, () => vertical.capability),
+        contribute(workspaceAreasFacet, () => vertical.view),
+        ...assemblyPane(previewCache),
         withUserFeature(
           contribute(workspaceAreasFacet, () => drawingsView),
           'drawings'
