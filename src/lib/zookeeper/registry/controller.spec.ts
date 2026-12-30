@@ -57,6 +57,23 @@ const recoveryCases = [
   'buffered fresh live',
   'buffered fresh replay',
   'buffered fresh paged',
+  'buffered fresh saved file modified',
+  'buffered fresh saved file modified after setup',
+  'buffered fresh saved file created',
+  'buffered fresh saved file deleted',
+  'buffered fresh saved file missing diff',
+  'buffered fresh first edit after new prompt',
+  'buffered fresh first edit after new prompt before setup',
+  'buffered fresh first edit after new prompt split',
+  'buffered fresh first edit after new prompt with local edit',
+  'buffered fresh first edit after new prompt with local edit split',
+  'buffered fresh first edit after new prompt timestamped',
+  'buffered first edit after new prompt interrupted with local edit',
+  'buffered first edit after new prompt interrupted with local edit split',
+  'buffered first edit after new prompt interrupted with local edit before setup',
+  'buffered fresh local prompt with unavailable history',
+  'buffered fresh local prompt with unavailable history echo',
+  'buffered fresh local prompt with unavailable history timeout',
   'buffered paged mismatch',
   'buffered paged cancel',
   'buffered paged after setup',
@@ -160,6 +177,7 @@ const recoveryCases = [
   'buffered superseded edit anonymous',
   'buffered superseded edit different prompt',
   'buffered superseded edit other project',
+  'buffered superseded edit other project with manual save',
   'buffered superseded edit multiple files',
   'buffered superseded edit deleted file',
   'buffered superseded edit unfinished',
@@ -551,7 +569,11 @@ async function exerciseEdit(
     }
     if (scoped && !cloud && !buffered)
       controller.sendOrQueue('Add one more cube', undefined, [])
-    if (background && !scenario.includes('queued history'))
+    if (
+      background &&
+      !scenario.includes('queued history') &&
+      !scenario.includes('fresh local prompt')
+    )
       activeProject.value = undefined
     if (scenario === 'opening') model.value = kclManager
     const edit = (before: string, after: string, file = 'main.kcl') => ({
@@ -628,6 +650,189 @@ async function exerciseEdit(
       const end = { end_of_stream: { whole_response: 'Updated.' } }
       const finishSetup = () =>
         peer.receive({ conversation_id: { conversation_id: conversationId } })
+      if (scenario.includes('fresh saved file')) {
+        const change = edit(initialCode, savedCode, part.name)
+        const { result } = change.tool_output
+        const file = result.zookeeper_edit_patch.changed_files[0]
+        if (scenario.endsWith('deleted')) {
+          Object.assign(file, {
+            status: 'deleted',
+            previous_contents: initialCode,
+          })
+          result.outputs = {}
+        }
+        if (scenario.endsWith('created'))
+          Object.assign(file, { status: 'created', contents: savedCode })
+        if (scenario.endsWith('missing diff')) file.diff = ''
+        await fs.writeFile(part.path, new TextEncoder().encode(typed))
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            messages: [request, change, end].map(encodeReplayMessage),
+          },
+        })
+        const setup = async () => {
+          finishSetup()
+          await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        }
+        const late = scenario.endsWith('after setup')
+        if (late) await setup()
+        peer.receive(request)
+        peer.receive(change)
+        peer.receive(end)
+        if (!late) await setup()
+        await controller.waitForProjectEdits()
+        expect(fs.peekText(part.path)).toBe(typed)
+        expect(controller.hasPendingWork.peek()).toBe(false)
+        return
+      }
+      if (scenario.includes('fresh local prompt')) {
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            messages: [request, end].map(encodeReplayMessage),
+            next_cursor: 'unavailable',
+          },
+        })
+        finishSetup()
+        await vi.waitUntil(() =>
+          controller.actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
+        )
+        controller.sendOrQueue('Update this file', undefined, [])
+        await vi.waitUntil(() => originalId)
+        const current = {
+          ...secondRequest,
+          content: 'Update this file',
+          correlation_id: originalId,
+        }
+        activeProject.value = undefined
+        if (scenario.endsWith('echo')) peer.receive(current)
+        peer.receive(secondEdit)
+        peer.receive(end)
+        const request_id = await vi.waitUntil(
+          () => controller.actor.getSnapshot().context.replayPageRequestId
+        )
+        expect(writes).toBe(0)
+        if (scenario.endsWith('timeout'))
+          controller.actor.send({
+            type: ZookeeperManagerTransitions.ReplayPageTimeout,
+            requestId: request_id,
+          })
+        else
+          peer.receive({
+            replay_page_error: {
+              request_id,
+              code: 'load_failed',
+              detail: 'History unavailable',
+            },
+          })
+        peer = await vi.waitUntil(() => ControllableSetupWebSocket.instances[1])
+        peer.open()
+        await vi.waitUntil(() =>
+          peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+        )
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            messages: [request, end, current, secondEdit, end].map(
+              encodeReplayMessage
+            ),
+            next_cursor: 'unavailable',
+          },
+        })
+        finishSetup()
+        await vi.waitFor(() =>
+          expect(controller.actor.getSnapshot().context.ws).toBe(peer)
+        )
+        await controller.waitForProjectEdits()
+        expect(writes).toBe(1)
+        expect(await readTextFile(operations, mainFile.path)).toBe(typed)
+        expect(controller.hasPendingWork.peek()).toBe(false)
+        return
+      }
+      if (scenario.includes('first edit after new prompt')) {
+        const earlier = {
+          ...request,
+          project_id: 'local:other',
+          correlation_id: 'other',
+        }
+        const foreign = edit(initialCode, savedCode)
+        const prior = {
+          end_of_stream: {
+            completed_at: '2026-03-10T09:00:00Z',
+            whole_response: 'Earlier reply.',
+          },
+        }
+        const answer = {
+          end_of_stream: {
+            id: crypto.randomUUID(),
+            completed_at: scenario.endsWith('timestamped')
+              ? '2026-03-10T09:10:00Z'
+              : undefined,
+            whole_response: 'Done.',
+          },
+        }
+        const local = scenario.includes('with local edit')
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            messages: [request, prior].map(encodeReplayMessage),
+            next_cursor: 'other-project',
+          },
+        })
+        const setup = async () => {
+          finishSetup()
+          await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        }
+        const split = scenario.endsWith('split')
+        const before =
+          scenario.endsWith('before setup') || scenario.endsWith('timestamped')
+        if (!split && !before) await setup()
+        if (!scenario.endsWith('timestamped')) {
+          peer.receive(request)
+          peer.receive(prior)
+        }
+        const active = fresh
+          ? secondRequest
+          : { ...secondRequest, correlation_id: originalId }
+        peer.receive(active)
+        if (split) await setup()
+        if (!fresh && split) expect(controller.hasPendingWork.peek()).toBe(true)
+        peer.receive(foreign)
+        if (local) peer.receive(secondEdit)
+        peer.receive(answer)
+        if (before) await setup()
+        finishWrites.resolve(undefined)
+        await controller.waitForProjectEdits()
+        expect(writes).toBe(0)
+        const request_id =
+          controller.actor.getSnapshot().context.replayPageRequestId
+        expect(request_id).toBeTruthy()
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            request_id,
+            messages: [earlier, foreign, end].map(encodeReplayMessage),
+          },
+        })
+        await controller.waitForProjectEdits()
+        expect(writes).toBe(local ? 1 : 0)
+        expect(await readTextFile(operations, mainFile.path)).toBe(
+          local ? typed : initialCode
+        )
+        expect(
+          controller.actor.getSnapshot().context.conversation?.exchanges.at(-1)
+            ?.request
+        ).toMatchObject(active)
+        expect(
+          controller.actor
+            .getSnapshot()
+            .context.conversation?.exchanges.at(-1)
+            ?.responses.at(-1)
+        ).toEqual(answer)
+        expect(controller.hasPendingWork.peek()).toBe(false)
+        return
+      }
       if (scenario.includes('failed live write after completion')) {
         const change = edit(initialCode, savedCode)
         const active = { ...request, project_id: 'local:' + path }
@@ -703,7 +908,8 @@ async function exerciseEdit(
         return
       }
       if (scenario.includes('superseded edit')) {
-        const foreign = scenario.endsWith('other project')
+        const foreign = scenario.includes('other project')
+        const manual = scenario.endsWith('manual save')
         const multiple = scenario.endsWith('multiple files')
         const deleted = scenario.endsWith('deleted file')
         const original = { ...request, project_id: 'local:' + path }
@@ -729,7 +935,7 @@ async function exerciseEdit(
           newer.tool_output.result.zookeeper_edit_patch.changed_files[0].status =
             'deleted'
           await fs.rm(part.path)
-        } else
+        } else if (!foreign || manual)
           await fs.writeFile(mainFile.path, new TextEncoder().encode(typed))
         const between =
           foreign || scenario.endsWith('different prompt')
@@ -767,7 +973,7 @@ async function exerciseEdit(
         if (deleted) expect(fs.peekText(part.path)).toBeUndefined()
         if (!deleted)
           expect(await readTextFile(operations, mainFile.path)).toBe(
-            foreign ? savedCode : typed
+            foreign && !manual ? savedCode : typed
           )
         if (multiple)
           expect(await readTextFile(operations, part.path)).toBe(savedCode)
@@ -1342,58 +1548,43 @@ async function exerciseEdit(
             controller.sendOrQueue('Check the new file', undefined, [])
           }
         }
-        if (scenario.includes('without echo') && !timed) {
-          expect(writes).toBe(0)
-          if (scenario.endsWith('unavailable')) {
-            // A recheck of the newest page confirms this turn when the
-            // cursor for earlier messages can't be read.
-            peer = await vi.waitUntil(
-              () => ControllableSetupWebSocket.instances[2]
-            )
-            peer.open()
-            await vi.waitUntil(() =>
-              peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
-            )
-            peer.receive({
-              replay_page: {
-                conversation_id: conversationId,
-                messages: [earlier, priorEnd, ...frames].map(
-                  encodeReplayMessage
-                ),
-                next_cursor: 'unrelated-history',
-              },
-            })
-            finishSetup()
-            await vi.waitFor(() =>
-              expect(controller.actor.getSnapshot().context.ws).toBe(peer)
-            )
-          } else {
-            const request_id = await vi.waitUntil(
-              () => controller.actor.getSnapshot().context.replayPageRequestId
-            )
-            peer.receive({
-              replay_page: {
-                conversation_id: conversationId,
-                request_id,
-                messages: [],
-              },
-            })
-          }
-        }
-        if (timed && scenario.endsWith('before user')) {
-          // Don't have to wait for the slow older page to see the edit.
-          await controller.waitForProjectEdits()
-          expect(writes).toBe(1)
-          const request_id =
-            controller.actor.getSnapshot().context.replayPageRequestId
-          if (request_id)
-            peer.receive({
-              replay_page: {
-                conversation_id: conversationId,
-                request_id,
-                messages: [],
-              },
-            })
+        // A new prompt and a timestamp don't identify its first edit.
+        // Confirm ownership before saving, even across a setup boundary.
+        expect(writes).toBe(0)
+        if (scenario.endsWith('unavailable')) {
+          // A recheck of the newest page confirms this turn when the
+          // cursor for earlier messages can't be read.
+          peer = await vi.waitUntil(
+            () => ControllableSetupWebSocket.instances[2]
+          )
+          peer.open()
+          await vi.waitUntil(() =>
+            peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+          )
+          peer.receive({
+            replay_page: {
+              conversation_id: conversationId,
+              messages: [earlier, priorEnd, ...frames.slice(-3)].map(
+                encodeReplayMessage
+              ),
+              next_cursor: 'unrelated-history',
+            },
+          })
+          finishSetup()
+          await vi.waitFor(() =>
+            expect(controller.actor.getSnapshot().context.ws).toBe(peer)
+          )
+        } else {
+          const request_id = await vi.waitUntil(
+            () => controller.actor.getSnapshot().context.replayPageRequestId
+          )
+          peer.receive({
+            replay_page: {
+              conversation_id: conversationId,
+              request_id,
+              messages: [],
+            },
+          })
         }
         await controller.waitForProjectEdits()
         if (queued) {

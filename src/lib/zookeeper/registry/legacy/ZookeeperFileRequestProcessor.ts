@@ -1,8 +1,9 @@
 import { getRelativePathIfContained } from '@src/lib/paths'
 import { isRecord } from '@src/lib/utils'
-import type {
-  ProjectFileEdit,
-  ProjectOperationsService,
+import {
+  ProjectEditConflict,
+  type ProjectFileEdit,
+  type ProjectOperationsService,
 } from '@src/lib/projectSession/projectOperations'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import { signal, type ReadonlySignal } from '@preact/signals-core'
@@ -22,7 +23,10 @@ import {
   type ZookeeperManagerActor,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { zookeeperProjectId } from '@src/lib/zookeeper/zookeeperPromptRequest'
-import { isSuccessfulKclEdit } from '@src/lib/zookeeper/zookeeperEditPatch'
+import {
+  getZookeeperChangedFilePreviousCode,
+  isSuccessfulKclEdit,
+} from '@src/lib/zookeeper/zookeeperEditPatch'
 import isEqual from 'react-fast-compare'
 import toast from 'react-hot-toast'
 import { normalizeKCLFileDeletePath } from '@src/lib/projectSession/projectFiles'
@@ -54,7 +58,10 @@ interface ZookeeperFileRequestProcessorDependencies {
 
 export type ZookeeperNewFileRequest = {
   editId?: string
-  laterEdits?: Iterable<string | MlToolResult>
+  recovery?: {
+    laterEdits: Iterable<string | MlToolResult>
+    previousWrites: (root: string) => Map<string, string>
+  }
   // This only ensures the order of the edits received; there is no guarantee the server is sending us edits in-order.
   orderedId: number
   toolOutput: MlToolResult
@@ -345,6 +352,44 @@ export class ZookeeperFileRequestProcessor {
     this.interrupted = undefined
   }
 
+  // Streamed diffs can be cumulative. For a file already written by this
+  // opening, compare against the last acknowledged output in the transcript.
+  // Read receipts when the queued write runs, after earlier writes settle.
+  private previousWrites(
+    { context }: ZookeeperSnapshot,
+    response: MlCopilotServerMessage,
+    root: string
+  ) {
+    const saved = new Map<string, string>()
+    for (const exchange of context.conversation?.exchanges ?? []) {
+      let ordinal = 0
+      for (const item of exchange.responses) {
+        if (item === response) return saved
+        if (
+          !('tool_output' in item) ||
+          !isSuccessfulKclEdit(item.tool_output.result)
+        )
+          continue
+        while (exchange.compactedEditPositions?.has(ordinal)) ordinal++
+        const id = editReceiptId(
+          context.conversationId,
+          exchange,
+          item,
+          ordinal++
+        )
+        const paths = id && this.editReceipts.get(id)
+        if (!paths?.length) continue
+        for (const [file, contents] of Object.entries(
+          item.tool_output.result.outputs ?? {}
+        )) {
+          const path = fsZds.join(root, file)
+          if (paths.includes(path)) saved.set(path, contents)
+        }
+      }
+    }
+    return saved
+  }
+
   private applyEdit(
     snapshot: ZookeeperSnapshot,
     lastResponse: MlCopilotServerMessage,
@@ -398,13 +443,17 @@ export class ZookeeperFileRequestProcessor {
       {
         orderedId: this.nextOrderedId,
         editId,
-        laterEdits: this.recoveredEdits.has(lastResponse)
-          ? laterEdits(
-              snapshot.context,
-              exchangeId,
-              lastResponse,
-              zookeeperProjectId(project)
-            )
+        recovery: this.recoveredEdits.has(lastResponse)
+          ? {
+              previousWrites: (root) =>
+                this.previousWrites(snapshot, lastResponse, root),
+              laterEdits: laterEdits(
+                snapshot.context,
+                exchangeId,
+                lastResponse,
+                zookeeperProjectId(project)
+              ),
+            }
           : undefined,
         toolOutput: result,
         projectNameCurrentlyOpened: projectName,
@@ -517,7 +566,7 @@ export class ZookeeperFileRequestProcessor {
     // For queued writes, wait for the writer to report which paths succeeded.
     const laterIds: string[] = []
     const superseded = new Set<string>()
-    for (const later of request.laterEdits ?? []) {
+    for (const later of request.recovery?.laterEdits ?? []) {
       if (typeof later === 'string') {
         laterIds.push(later)
         continue
@@ -669,9 +718,41 @@ export class ZookeeperFileRequestProcessor {
               contents: null,
             })),
           ]
+          const checked: ProjectFileEdit[] = []
+          if (request.recovery) {
+            // A replay can match a completed reply even on a fresh opening.
+            // It isn't permission to replace a subsequent manual save.
+            const previous = request.recovery.previousWrites(requestProjectPath)
+            const changes = new Map(
+              payload.zookeeperEditPatch?.changed_files?.map((file) => [
+                fsZds.join(requestProjectPath, file.path),
+                file,
+              ])
+            )
+            for (const edit of edits) {
+              const file = changes.get(edit.path)
+              const expectedContents =
+                previous.get(edit.path) ??
+                (file?.status === 'created'
+                  ? null
+                  : file &&
+                    getZookeeperChangedFilePreviousCode(
+                      file,
+                      edit.contents ?? ''
+                    ))
+              if (expectedContents === undefined) {
+                cancelHistory()
+                toast.error(
+                  'Could not verify the original file. Your saved work was kept.'
+                )
+                return
+              }
+              checked.push({ ...edit, expectedContents })
+            }
+          }
           await projectOperations.applyEdits(
             requestProjectPath,
-            edits,
+            request.recovery ? checked : edits,
             ({ written }) => updateWriteProgress(written)
           )
           committed = true
@@ -783,6 +864,12 @@ export class ZookeeperFileRequestProcessor {
           }
         } catch (error) {
           cancelHistory()
+          if (error instanceof ProjectEditConflict) {
+            toast.error(
+              'The file changed since this reply. Your saved work was kept.'
+            )
+            return
+          }
           console.error('Failed to apply Zookeeper file edits.', error)
         } finally {
           if (!committed) {

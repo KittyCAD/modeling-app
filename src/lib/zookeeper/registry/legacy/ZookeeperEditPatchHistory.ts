@@ -15,7 +15,7 @@ import {
   mergeZookeeperEditPatches,
   normalizeZookeeperPatchPath,
   type ZookeeperEditPatch,
-  type ZookeeperEditPatchFile,
+  getZookeeperChangedFilePreviousCode,
 } from '@src/lib/zookeeper/zookeeperEditPatch'
 import {
   isResponseComplete,
@@ -23,7 +23,6 @@ import {
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { normalizeKCLFileDeletePath } from '@src/lib/projectSession/projectFiles'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import { applyPatch, parsePatch, reversePatch } from 'diff'
 
 type BeginZookeeperHistoryWriteProps = {
   activeFilePath?: string
@@ -495,31 +494,6 @@ function getZookeeperPatchPreviousCode(
   }
 
   return getZookeeperChangedFilePreviousCode(changedFile, currentCode)
-}
-
-function getZookeeperChangedFilePreviousCode(
-  changedFile: ZookeeperEditPatchFile,
-  currentCode: string
-): string | undefined {
-  if (changedFile.status === 'deleted') {
-    return changedFile.previous_contents ?? undefined
-  }
-  if (changedFile.status === 'created') {
-    return ''
-  }
-  if (!changedFile.diff) {
-    return
-  }
-
-  const parsedPatch = parsePatch(changedFile.diff)[0]
-  if (!parsedPatch) {
-    return
-  }
-
-  const previousCode = applyPatch(currentCode, reversePatch(parsedPatch), {
-    fuzzFactor: 0,
-  })
-  return previousCode === false ? undefined : previousCode
 }
 
 function getZookeeperCodeChangeTarget({

@@ -571,9 +571,6 @@ type EditProgress = Pick<EditReceipts, 'has'> & {
 
 export interface ZookeeperManagerContext {
   replyTo?: LivePrompt
-  /** A live prompt matched this socket's history. Later prompts cannot
-   * belong to pages older than that match. */
-  matchedLivePrompt?: boolean
   editReceipts?: EditProgress
   promptInputsChanged?: boolean
   migrationOriginals?: MigrationOriginal[]
@@ -1074,6 +1071,24 @@ function alreadyReceived(exchanges: Exchange[], request: MlCopilotUserRequest) {
   )
 }
 
+// A reconnect can replay only the previous completed turn. If all pages
+// agree that our interrupted prompt isn't there yet, keep its live echo
+// as the current turn without sending the prompt a second time.
+function reconcileInterruptedEcho(
+  frame: LivePrompt,
+  exchanges: Exchange[],
+  morePages: boolean
+): LivePrompt {
+  if (
+    frame.interruptedEcho &&
+    !morePages &&
+    exchanges.at(-1)?.responses.some(isResponseComplete) &&
+    !alreadyReceived(exchanges, frame.request)
+  )
+    return { ...frame, interruptedEcho: false }
+  return frame
+}
+
 function appendReceivedUser(
   exchanges: Exchange[],
   request: MlCopilotUserRequest
@@ -1326,23 +1341,6 @@ function earlierReply(
   }
 }
 
-// The server includes completion times on newer replies. A project ID or
-// correlation ID by itself cannot establish order across unseen pages.
-function finishesAfter(latest: Exchange | undefined, reply?: LiveResponse) {
-  const previous = latest?.responses.at(-1)
-  const current = reply?.response
-  if (
-    !previous ||
-    !('end_of_stream' in previous) ||
-    !current ||
-    !('end_of_stream' in current)
-  )
-    return false
-  const before = previous.end_of_stream.completed_at
-  const after = current.end_of_stream.completed_at
-  return !!before && !!after && Date.parse(after) > Date.parse(before)
-}
-
 // A setup batch can span several prompts already present in replay.
 // Only the active prompt can still receive live replies. Forward matching
 // edits to the writer with their original prompt, without replaying older
@@ -1399,6 +1397,7 @@ function joinLiveEdits(
       hint = { ...user, earlierEcho: true }
       user = undefined
     }
+    if (user) user = reconcileInterruptedEcho(user, exchanges, morePages)
     const id = user?.request.correlation_id
     const echo = user?.interruptedEcho
     replyTo = closed ? undefined : hint
@@ -1406,7 +1405,7 @@ function joinLiveEdits(
     const index = id ? prompts.get(id) : undefined
     if (
       index === undefined &&
-      (end <= lastAnchor || (echo && exchanges.at(-1)?.request))
+      (end <= lastAnchor || (echo && !morePages && latest?.request))
     ) {
       if (user) replayedEdits.push(user)
       replayedEdits.push(...responses)
@@ -1424,28 +1423,14 @@ function joinLiveEdits(
           responses.some((response) => isEqual(response, edits[0]))
         )
     }
-    // A frame following a known prompt or a later server completion
-    // doesn't need older history to establish ordering.
-    const newerPrompt =
-      user &&
-      index === undefined &&
-      !echo &&
-      ((lastAnchor >= 0 && end > lastAnchor) ||
-        (id &&
-          user.request.project_id &&
-          latest?.request &&
-          finishesAfter(latest, responses.at(-1))))
     if (morePages) {
-      // An echo identifies the prompt, not all the following edits. Each
-      // unfamiliar run could be a delayed write from an older project.
-      const runs = new Set(edits.map(editRunId).filter(isPresent))
-      const unknownRun = [...runs].some(
-        (run) => !latest || !hasEditRun(latest, run)
-      )
-      if (
-        (!exchange?.request && !newerPrompt && (edits.length || id)) ||
-        (unknownRun && (!newerPrompt || runs.size > 1))
-      )
+      // Neither a newer prompt nor its completion time identifies the
+      // intervening edits. Check every unfamiliar run, including the first.
+      const unfamiliar = edits.some((edit) => {
+        const run = editRunId(edit)
+        return run && (!latest || !hasEditRun(latest, run))
+      })
+      if (unfamiliar || (!exchange?.request && (edits.length || id)))
         return { waitingForPrompt: messages }
     }
     if (!user) exchange ??= exchanges.at(-1)
@@ -1519,7 +1504,6 @@ function joinLiveEdits(
   return {
     liveMessages,
     replyTo,
-    matchedLivePrompt: lastAnchor >= 0,
     replayedEdits: replayedEdits.length ? replayedEdits : undefined,
     waitingForPrompt: undefined,
   }
@@ -2073,7 +2057,6 @@ export const zookeeperManagerMachine = setup({
       return {
         ws: undefined,
         replyTo: undefined,
-        matchedLivePrompt: false,
         abruptlyClosed: false,
         resumeBlocked: false,
         setupFailed: false,
@@ -3094,7 +3077,7 @@ export const zookeeperManagerMachine = setup({
     [ZookeeperManagerTransitions.SocketFrame]: {
       actions: enqueueActions(({ context, event, enqueue, self }) => {
         if (context.ws !== event.webSocket) return
-        const { frame } = event
+        let { frame } = event
         // Downloads are keyed by attachment reference, independent of the
         // active prompt or any reply still waiting on an older page.
         if ('response' in frame && isAttachmentResponse(frame.response)) {
@@ -3104,38 +3087,18 @@ export const zookeeperManagerMachine = setup({
         const exchanges = context.conversation?.exchanges ?? []
         const last = exchanges.at(-1)
         if (context.waitingForPrompt) {
-          const messages = [...context.waitingForPrompt, frame]
-          // A complete, timestamped live reply can establish order even
-          // if the unrelated older page is unavailable or still loading.
-          const joined =
-            'response' in frame && finishesAfter(last, frame)
-              ? joinLiveEdits(exchanges, messages, true, context)
-              : undefined
-          if (!joined?.liveMessages) {
-            enqueue.assign({ waitingForPrompt: messages })
-            return
-          }
-          const {
-            liveMessages: [first, ...rest],
-            ...result
-          } = joined
-          enqueue.assign(result)
-          if (result.replayedEdits)
-            enqueue.sendTo(self, {
-              type: ZookeeperManagerTransitions.ReplayEditsDelivered,
-            })
-          if (first) enqueue.raise(first)
-          for (const message of rest) enqueue.sendTo(self, message)
+          enqueue.assign({
+            waitingForPrompt: [...context.waitingForPrompt, frame],
+          })
           return
         }
         const morePages = !!(
           context.replayNextCursor || context.replayPageError
         )
         if ('request' in frame) {
+          frame = reconcileInterruptedEcho(frame, exchanges, morePages)
           if (
             morePages &&
-            (!last?.liveProgress || last.responses.some(isResponseComplete)) &&
-            !context.matchedLivePrompt &&
             joinLiveEdits(exchanges, [frame], morePages, context)
               .waitingForPrompt
           ) {
@@ -3150,7 +3113,6 @@ export const zookeeperManagerMachine = setup({
             last.request.correlation_id !== frame.request.correlation_id
           enqueue.assign({
             replyTo: earlierEcho ? { ...frame, earlierEcho } : frame,
-            matchedLivePrompt: context.matchedLivePrompt || seen,
           })
           enqueue.raise(frame)
           return
@@ -3211,15 +3173,7 @@ export const zookeeperManagerMachine = setup({
             last?.responses.some(isResponseComplete))
         // Setup can split a prompt from its edit, or an anonymous edit
         // from its completion. Apply the same matching rules on either side.
-        // A live completion (including a duplicate) says nothing about
-        // which project owns the first edit that follows it.
-        const unknownRun =
-          morePages &&
-          run &&
-          last?.responses.some(
-            (item) => isEdit(item) || isResponseComplete(item)
-          ) &&
-          !hasEditRun(last, run)
+        const unknownRun = morePages && run && (!last || !hasEditRun(last, run))
         if (
           isEdit(response) &&
           (previousPrompt || !last?.liveProgress || unknownRun)
@@ -3368,8 +3322,6 @@ export const zookeeperManagerMachine = setup({
                 waitingForPrompt: undefined,
                 replayedEdits,
                 replyTo: joined.replyTo,
-                matchedLivePrompt:
-                  context.matchedLivePrompt || joined.matchedLivePrompt,
               })
               if (replayedEdits)
                 enqueue.sendTo(self, {
@@ -4031,7 +3983,6 @@ export const zookeeperManagerMachine = setup({
             return {
               waitingForPrompt: undefined,
               replyTo: undefined,
-              matchedLivePrompt: false,
               setupEdits: undefined,
               abruptlyClosed: false,
               setupFailed: false,

@@ -2502,25 +2502,25 @@ class SessionController implements ZookeeperSessionController {
     // A failed history read says nothing about whether the original turn
     // finished. Preserve its identity for both Retry and Reconnect.
     if ((interrupted || waitingForEdit) && needsPage && replayPageError) {
-      // Older servers omit timestamps. If the preceding page is unavailable,
-      // recheck the newest page once after the new reply has finished. The
-      // normal reconnect path retains the live edits until history confirms
-      // the prompt, its project and the exact edits.
+      // Recheck the newest page once after the buffered reply finishes.
+      // Our own prompt may already be visible, with no echo in the batch.
+      // Reconnect keeps the edits until history confirms their ownership.
       const batch = snapshot.context.waitingForPrompt
-      const first = batch?.[0]
+      const prompt = batch?.findLast((frame) => 'request' in frame)
+      const current = exchanges.at(-1)?.request
+      const promptId =
+        prompt?.request.correlation_id ??
+        (isMlCopilotUserRequest(current) ? current.correlation_id : undefined)
       const last = batch?.at(-1)
       if (
-        !interrupted &&
-        exchanges.at(-1)?.request &&
-        first &&
-        'request' in first &&
-        first.request.correlation_id &&
-        first.request.correlation_id !== this.lastRecheckedPrompt &&
+        current &&
+        promptId &&
+        promptId !== this.lastRecheckedPrompt &&
         last &&
         'response' in last &&
         isResponseComplete(last.response)
       ) {
-        this.lastRecheckedPrompt = first.request.correlation_id
+        this.lastRecheckedPrompt = promptId
         this.actor.send({ type: ZookeeperManagerTransitions.AbruptClose })
         this.reconnect()
         return
