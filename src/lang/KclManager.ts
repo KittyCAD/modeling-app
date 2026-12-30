@@ -435,6 +435,7 @@ export class KclManager extends File {
   private lastExecutedCode: string = ''
   private sketchSourceNeedsRefresh = false
   lastSuccessfulCode: string = ''
+  readonly lastSuccessfulAstSignal = signal<Node<Program> | null>(null)
   private sourceWithSavedThumbnail?: string
   captureProjectThumbnail?: (renderedCanvas?: HTMLCanvasElement) => void
   get code(): string {
@@ -848,6 +849,7 @@ export class KclManager extends File {
     this.setArtifactGraphState(emptyState.artifactGraph)
     this.lastExecutedCode = ''
     this.lastSuccessfulCode = ''
+    this.lastSuccessfulAstSignal.value = null
     this._hasEditsSinceLastExecution.value = false
     this.lastSuccessfulVariables = emptyState.variables
 
@@ -883,6 +885,7 @@ export class KclManager extends File {
     this.lastSuccessfulVariables = state.variables
     this.lastSuccessfulOperations = state.operations
     this.lastSuccessfulCode = code
+    this.lastSuccessfulAstSignal.value = ast
     this.markCodeAsExecuted(code)
     this.setArtifactGraphState(state.artifactGraph)
     this.rustContext
@@ -1079,6 +1082,7 @@ export class KclManager extends File {
     this.lastSuccessfulVariables = execState.variables
     this.lastSuccessfulOperations = execState.operations
     this.lastSuccessfulCode = code
+    this.lastSuccessfulAstSignal.value = null
     this.markCodeAsExecuted(code)
     void this.updateArtifactGraph(execState.artifactGraph)
   }
@@ -1089,13 +1093,15 @@ export class KclManager extends File {
     options: { refreshLintDiagnostics?: boolean }
   ): Promise<void> {
     const instance = await this.systemDeps.wasmInstancePromise
-    if (this.code !== code) {
+    if (this.lastSuccessfulOperations !== execState.operations) {
       return
     }
     const parseResult = parse(code, instance)
     if (err(parseResult) || !resultIsOk(parseResult)) {
       return
     }
+    this.lastSuccessfulAstSignal.value = parseResult.program
+    if (this.code !== code) return
 
     // Sketch tools skip normal execution, so keep the AST used by the feature
     // tree aligned with the source and operations returned by the sketch API.
@@ -2595,6 +2601,7 @@ export class KclManager extends File {
         this.lastSuccessfulVariables = execState.variables
         this.lastSuccessfulOperations = execState.operations
         this.lastSuccessfulCode = codeThatExecuted
+        this.lastSuccessfulAstSignal.value = ast
       }
       this.ast = structuredClone(ast)
       // updateArtifactGraph relies on updated executeState/variables
@@ -2828,6 +2835,7 @@ export class KclManager extends File {
       this.lastSuccessfulVariables = execState.variables
       this.lastSuccessfulOperations = execState.operations
       this.lastSuccessfulCode = codeThatExecuted
+      this.lastSuccessfulAstSignal.value = newAst
     }
     if (!isInterrupted) this.markCodeAsExecuted(codeThatExecuted)
     await this.updateArtifactGraph(execState.artifactGraph)
