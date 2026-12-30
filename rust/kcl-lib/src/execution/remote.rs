@@ -30,6 +30,10 @@ use crate::modules::ModulePath;
 use crate::modules::ModuleSource;
 use crate::parsing::ast::types::ImportPath;
 
+// The native interpreter shares the mock hooks, but only Studio consumes replay results.
+#[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
+pub(super) mod edges;
+
 impl ExecutorContext {
     pub(super) async fn reuse_remote(&self, program: &Program) -> Result<Option<ExecOutcome>, KclErrorWithOutputs> {
         let Some(result) = self.cache.unchanged_remote(program, &self.settings).await else {
@@ -98,7 +102,8 @@ impl ExecutorContext {
         let mut local = mock.clone();
         local.settings = ctx.settings.clone();
         local.execution_callbacks = None;
-        let Some((metadata, memory)) = local.replay_editor_project(program).await else {
+        let Some((mut metadata, mut memory, edges)) = local.replay_editor_project(program, Default::default()).await
+        else {
             return ctx.run_with_caching(program.clone()).await;
         };
         ctx.engine
@@ -110,12 +115,30 @@ impl ExecutorContext {
         let Some((mut outcome, _)) = ctx.execute_uploaded_project(program, &mut state, project).await? else {
             return ctx.run_with_caching(program.clone()).await;
         };
+        let Some(resolved) = edges.resolve(&metadata, &outcome) else {
+            return ctx.run_with_caching(program.clone()).await;
+        };
+        if !resolved.answers.is_empty() {
+            // Helpers can be stored in variables, closures and solids. Rebuild only
+            // the editor stack with Engine's answers before publishing any memory.
+            let Some((confirmed, stack, edges)) = local.replay_editor_project(program, resolved.answers.clone()).await
+            else {
+                return ctx.run_with_caching(program.clone()).await;
+            };
+            if edges.resolve(&confirmed, &outcome).as_ref() != Some(&resolved) {
+                return ctx.run_with_caching(program.clone()).await;
+            }
+            metadata = confirmed;
+            memory = stack;
+        }
         restore_sketch_argument_paths(&mut outcome.scene_objects, &metadata.scene_objects);
         // Sketch entry indexes the local stack by remote object ID. Never mix
         // results when the two executions assigned different objects to an ID.
         if !matching_scene(&outcome.scene_objects, &metadata.scene_objects) {
             return ctx.run_with_caching(program.clone()).await;
         }
+        outcome.refactor_metadata = metadata.refactor_metadata;
+        outcome.refactor_metadata.extend(resolved.metadata);
         ctx.cache.write_old_memory(memory.clone()).await;
         outcome.named_views = Some(crate::named_views::resolve_all(
             &outcome.artifact_graph,
@@ -124,7 +147,6 @@ impl ExecutorContext {
         ));
         outcome.source_range_to_object = metadata.source_range_to_object;
         outcome.var_solutions = metadata.var_solutions;
-        outcome.refactor_metadata = metadata.refactor_metadata;
         if !program.ast.has_import_statements() {
             ctx.cache
                 .store_remote(super::cache::RemoteExecution {
@@ -139,23 +161,30 @@ impl ExecutorContext {
     }
 
     #[cfg(any(target_arch = "wasm32", test))]
-    async fn replay_editor_project(&self, program: &Program) -> Option<(ExecOutcome, super::cache::SketchModeState)> {
+    async fn replay_editor_project(
+        &self,
+        program: &Program,
+        answers: IndexMap<SourceRange, uuid::Uuid>,
+    ) -> Option<(ExecOutcome, super::cache::SketchModeState, edges::ReplayEdges)> {
         let config = super::MockConfig {
             use_prev_memory: false,
             ..Default::default()
         };
         let mut state = ExecState::new_mock(self, &config);
+        state.global.replay_edges = Some(Box::new(edges::ReplayEdges::new(answers)));
         // Engine discovers project imports before loading the prelude. Assign the same
         // module IDs here so the replay stack and all its source ranges agree with Engine.
         if program.ast.has_import_statements() {
             self.get_universe(program, &mut state).await.ok()?;
         }
-        let (state, main) = self.run_mock_in_state(program, &config, state).await.ok()?;
+        let (mut state, main) = self.run_mock_in_state(program, &config, state).await.ok()?;
         // A placeholder face plane or guessed body type is not valid sketch memory.
         if state.global.estimated_geometry || state.issues().iter().any(|issue| issue.severity.is_err()) {
             return None;
         }
-        self.finish_mock(state, main).await.ok()
+        let edges = state.global.replay_edges.take()?;
+        let (outcome, memory) = self.finish_mock(state, main).await.ok()?;
+        Some((outcome, memory, *edges))
     }
 
     /// Execute KCL on the engine, retaining this connection for follow-up commands.
@@ -911,6 +940,122 @@ mod tests {
         ));
     }
 
+    const TAGGED_PLATE: &str = r#"@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+    bottom = line(start = [0mm, 0mm], end = [30mm, 0mm])
+    right = line(start = [30mm, 0mm], end = [30mm, 20mm])
+    top = line(start = [30mm, 20mm], end = [0mm, 20mm])
+    left = line(start = [0mm, 20mm], end = [0mm, 0mm])
+}
+r = region(point = [15mm, 10mm], sketch = profile)
+body = extrude(r, length = 12mm, tagEnd = $topCap)
+"#;
+
+    #[tokio::test]
+    async fn editor_replay_defers_edge_cuts_but_not_face_planes() {
+        let ctx = ExecutorContext::new_mock(None).await;
+        for cut in [
+            "fillet(body, radius = 1mm, tags = [r.tags.left, r.tags.right])",
+            "chamfer(body, length = 1mm, tags = [r.tags.left])",
+            "fillet(body, radius = 1mm, tags = [r.tags.left, getOppositeEdge(r.tags.left)])",
+            "chamfer(body, length = 1mm, tags = getCommonEdge(faces = [r.tags.right, topCap]))",
+        ] {
+            let program = Program::parse_no_errs(&format!("{TAGGED_PLATE}result = {cut}")).unwrap();
+            let (local, _, _) = ctx
+                .replay_editor_project(&program, Default::default())
+                .await
+                .expect(cut);
+            assert!(local.refactor_metadata.is_empty());
+        }
+        let program = Program::parse_no_errs(&format!("{TAGGED_PLATE}result = planeOf(body, face = END)")).unwrap();
+        assert!(ctx.replay_editor_project(&program, Default::default()).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn editor_uses_engine_edge_ids_for_tagged_cuts_and_stored_helpers() {
+        use kcl_api::EdgeCutView;
+        use kcl_api::KclValueView;
+
+        use crate::execution::KclValue;
+        use crate::execution::RefactorMetadata;
+
+        let mock = ExecutorContext::new_mock(None).await;
+        let direct = Program::parse_no_errs(&format!(
+            "{TAGGED_PLATE}result = fillet(body, radius = 1mm, tags = [r.tags.left, r.tags.right])"
+        ))
+        .unwrap();
+        let ctx = crate::test_server::new_context(true, None, true, direct.language_version().unwrap())
+            .await
+            .unwrap();
+        let outcome = ctx.execute_editor_project(&direct, &mock).await.unwrap();
+        assert!(ctx.reuse_remote(&direct).await.unwrap().is_some());
+        let [RefactorMetadata::DirectTagFillet(meta)] = outcome.refactor_metadata.as_slice() else {
+            panic!("expected direct tag metadata");
+        };
+        let KclValueView::Solid { value: solid } = &outcome.variables["result"] else {
+            panic!("expected a filleted solid");
+        };
+        assert_eq!(meta.tags.len(), 2);
+        assert_eq!(solid.edge_cuts.len(), 2);
+        for (tag, cut) in meta.tags.iter().zip(&solid.edge_cuts) {
+            let EdgeCutView::Fillet { edge_id, .. } = cut else {
+                panic!("expected fillet")
+            };
+            assert_eq!(tag.edge_id, *edge_id);
+            assert!(tag.face_ids.contains(&solid.start_cap_id.unwrap()));
+        }
+
+        let helpers = Program::parse_no_errs(&format!(
+            r#"{TAGGED_PLATE}saved = getPreviousAdjacentEdge(r.tags.left)
+alias = saved
+result = chamfer(body, length = 1mm, tags = [
+    getOppositeEdge(r.tags.left),
+    getNextAdjacentEdge(r.tags.left),
+    alias,
+    getCommonEdge(faces = [r.tags.right, topCap])
+])"#
+        ))
+        .unwrap();
+        let outcome = ctx.execute_editor_project(&helpers, &mock).await.unwrap();
+        let cached = ctx.reuse_remote(&helpers).await.unwrap().unwrap();
+        assert_eq!(cached.refactor_metadata, outcome.refactor_metadata);
+        let KclValueView::Solid { value: solid } = &outcome.variables["result"] else {
+            panic!("expected a chamfered solid");
+        };
+        assert_eq!(outcome.refactor_metadata.len(), 4);
+        assert_eq!(solid.edge_cuts.len(), 4);
+        for cut in &solid.edge_cuts {
+            let EdgeCutView::Chamfer { edge_id, .. } = cut else {
+                panic!("expected chamfer")
+            };
+            assert!(outcome.refactor_metadata.iter().any(|m|
+                matches!(m, RefactorMetadata::EdgeRefactor(meta) if meta.edge_id == *edge_id && meta.face_ids[0] != meta.face_ids[1])
+            ));
+        }
+        let EdgeCutView::Chamfer { edge_id, .. } = solid.edge_cuts[2] else {
+            panic!("expected chamfer")
+        };
+        for name in ["saved", "alias"] {
+            assert!(
+                matches!(ctx.cache.read_old_memory_var(name).await, Some(KclValue::Uuid { value, .. }) if value == edge_id)
+            );
+        }
+
+        let (local, _, edges) = mock.replay_editor_project(&helpers, Default::default()).await.unwrap();
+        // A stored helper and its alias must agree with the consumed edge.
+        let mut conflicting = cached;
+        conflicting.variables.insert(
+            "alias".into(),
+            KclValueView::Uuid {
+                value: uuid::Uuid::new_v4(),
+            },
+        );
+        assert!(edges.clone().resolve(&local, &conflicting).is_none());
+        let mut missing = outcome;
+        missing.artifact_graph = Default::default();
+        assert!(edges.resolve(&local, &missing).is_none());
+    }
+
     #[tokio::test]
     async fn editor_replay_assigns_import_ids_before_the_prelude() {
         let dir = tempfile::tempdir().unwrap();
@@ -936,7 +1081,7 @@ part = button()
         let mut settings = ExecutorSettings::default();
         settings.with_current_file(TypedPath(dir.path().join("main.kcl")));
         let ctx = ExecutorContext::new_mock(Some(settings)).await;
-        let (outcome, memory) = ctx.replay_editor_project(&program).await.unwrap();
+        let (outcome, memory, _) = ctx.replay_editor_project(&program, Default::default()).await.unwrap();
         let id = ModuleId::from_usize(1);
         assert!(matches!(&outcome.filenames[&id], ModulePath::Local { value, .. } if value.0 == path));
         assert_eq!(memory.path_to_source_id[&outcome.filenames[&id]], id);
@@ -957,10 +1102,13 @@ part = sketch(on = offsetPlane(XY, offset = 1mm)) {
         )
         .unwrap();
         let ctx = ExecutorContext::new_mock(None).await;
-        let (local, _) = ctx.replay_editor_project(&program).await.unwrap();
+        let (local, _, _) = ctx.replay_editor_project(&program, Default::default()).await.unwrap();
         let mut engine = ctx.clone();
         engine.node_path_format = crate::execution::NodePathFormat::LegacySketch;
-        let (legacy, _) = engine.replay_editor_project(&program).await.unwrap();
+        let (legacy, _, _) = engine
+            .replay_editor_project(&program, Default::default())
+            .await
+            .unwrap();
         // Decode the legacy wire tags just as the editor would.
         let wire = serde_json::to_vec(&legacy.scene_objects).unwrap();
         let mut remote: Vec<kcl_api::Object> = serde_json::from_slice(&wire).unwrap();

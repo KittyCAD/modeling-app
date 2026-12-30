@@ -137,6 +137,8 @@ pub(super) struct GlobalState {
     pub sketch_mode: bool,
     /// The mock had to guess a geometry query. Do not publish this replay as editor memory.
     pub estimated_geometry: bool,
+    /// Only editor replay may defer edge resolution to the uploaded project.
+    pub replay_edges: Option<Box<super::remote::edges::ReplayEdges>>,
     /// True when the engine being used for execution is CPU only with no graphical environment
     pub geometry_only: bool,
     /// Std's exported declarations skipped as not yet added. Set once by
@@ -1834,6 +1836,7 @@ impl GlobalState {
             prepared_sketch_input: None,
             sketch_mode: false,
             estimated_geometry: false,
+            replay_edges: None,
             geometry_only: settings.geometry_only,
             std_not_yet_added: Default::default(),
             #[cfg(test)]
