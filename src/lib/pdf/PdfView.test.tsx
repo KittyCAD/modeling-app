@@ -97,6 +97,12 @@ it('renders page navigation and zoom, transfers only a copy, and releases the wo
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600)
   await act(async () => resize())
   expect(document.renderPage).not.toHaveBeenCalled()
+
+  view.rerender(<PdfDocument bytes={bytes} name="renamed.pdf" />)
+  expect(getDocument).toHaveBeenCalledOnce()
+  expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
+  expect(screen.getByRole('combobox', { name: 'Zoom' })).toHaveValue('2')
+
   view.unmount()
   expect(task.destroy).toHaveBeenCalledOnce()
   expect(document.cancel).toHaveBeenCalled()

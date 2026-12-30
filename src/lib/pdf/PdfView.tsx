@@ -25,10 +25,9 @@ const navigationButton = getActionButtonClasses({
 
 type LoadedPdf = {
   bytes: Uint8Array
-  name: string
 } & (
   | { document: PDFDocumentProxy; error?: never }
-  | { error: string; document?: never }
+  | { error: 'password' | 'invalid'; document?: never }
 )
 
 export default function PdfView({ editor }: EditorSurfaceProps) {
@@ -52,8 +51,7 @@ export function PdfDocument({
   const [zoom, setZoom] = useState<number | 'fit'>('fit')
   const viewport = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
-  const current =
-    loaded?.bytes === bytes && loaded.name === name ? loaded : undefined
+  const current = loaded?.bytes === bytes ? loaded : undefined
   const pdf = current?.document
 
   useEffect(() => {
@@ -70,24 +68,23 @@ export function PdfDocument({
         useSystemFonts: false,
       })
       const document = await task.promise
-      if (!cancelled) setLoaded({ bytes, name, document })
+      if (!cancelled) setLoaded({ bytes, document })
     })().catch((error: unknown) => {
       if (cancelled) return
       reportRejection(error)
       setLoaded({
         bytes,
-        name,
         error:
           isErr(error) && error.name === 'PasswordException'
-            ? 'This PDF is password-protected. Open an unprotected copy to preview it.'
-            : `Unable to display ${name} as a PDF.`,
+            ? 'password'
+            : 'invalid',
       })
     })
     return () => {
       cancelled = true
       task?.destroy().catch(reportRejection)
     }
-  }, [bytes, name])
+  }, [bytes])
 
   useEffect(() => {
     const element = viewport.current
@@ -161,9 +158,16 @@ export function PdfDocument({
           </label>
         </div>
       )}
-      <div ref={viewport} className="min-h-0 flex-1 overflow-auto p-4">
+      <div
+        ref={viewport}
+        className="min-h-0 flex-1 overflow-auto p-4 [scrollbar-gutter:stable]"
+      >
         {current?.error ? (
-          <p role="alert">{current.error}</p>
+          <p role="alert">
+            {current.error === 'password'
+              ? 'This PDF is password-protected. Open an unprotected copy to preview it.'
+              : `Unable to display ${name} as a PDF.`}
+          </p>
         ) : pdf ? (
           <PdfPage
             pdf={pdf}
