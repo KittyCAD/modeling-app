@@ -96,7 +96,7 @@ interface ConversationDetails {
 }
 
 interface PendingTurn extends QuickPromptPreview {
-  messageId: string
+  message: QueuedPrompt
   exchangeCount: number
   sending?: boolean
 }
@@ -345,7 +345,7 @@ class SessionController implements ZookeeperSessionController {
   readonly queuedPromptCounts = computed(() => {
     const counts = new Map<string, number>()
     const currentId = this.currentConversationIdSignal.value
-    const pendingId = this.pendingTurn.value?.messageId
+    const pendingId = this.pendingTurn.value?.message.id
     for (const message of this.queueSignal.value) {
       const conversationId = message.quickConversationId ?? currentId
       if (
@@ -1075,7 +1075,7 @@ class SessionController implements ZookeeperSessionController {
   }
 
   removeQueued(id: string) {
-    if (this.pendingTurn.peek()?.messageId === id)
+    if (this.pendingTurn.peek()?.message.id === id)
       this.pendingTurn.value = undefined
     if (this.activeSubmission?.messageId === id) {
       this.activeSubmission = undefined
@@ -1112,7 +1112,7 @@ class SessionController implements ZookeeperSessionController {
     if (this.active) {
       this.stopPendingResume()
       const pending = this.pendingTurn.peek()
-      if (pending) this.removeQueued(pending.messageId)
+      if (pending) this.removeQueued(pending.message.id)
       this.actor.send({ type: ZookeeperManagerTransitions.Cancel })
     }
   }
@@ -1812,11 +1812,11 @@ class SessionController implements ZookeeperSessionController {
     return true
   }
 
-  private markPendingTurn(snapshot: ZookeeperSnapshot, message: QueuedMessage) {
+  private markPendingTurn(snapshot: ZookeeperSnapshot, message: QueuedPrompt) {
     const { conversationId, conversation } = snapshot.context
     if (!conversationId || !conversation) return
     this.pendingTurn.value = {
-      messageId: message.id,
+      message,
       conversationId,
       exchangeCount: conversation.exchanges.length,
       summary: summarizePrompt(message.text),
@@ -1846,7 +1846,23 @@ class SessionController implements ZookeeperSessionController {
             ZookeeperManagerTransitions.MessageSend,
         },
       })
+      // Leaving MessageSend on disconnect aborts encoding before the send.
+      // Restore the unsent prompt ahead of its follow-ups for retry or Cancel.
       if (
+        pending.sending &&
+        abruptlyClosed &&
+        !snapshot.context.resumeBlocked &&
+        !setupFailed &&
+        id === pending.conversationId
+      ) {
+        const { message } = pending
+        this.activeSubmission = undefined
+        this.queueSignal.value = [
+          message,
+          ...this.queueSignal.peek().filter((item) => item.id !== message.id),
+        ]
+        this.pendingTurn.value = { ...pending, sending: false }
+      } else if (
         id !== pending.conversationId ||
         (conversation &&
           conversation.exchanges.length > pending.exchangeCount) ||
@@ -2609,7 +2625,7 @@ class SessionController implements ZookeeperSessionController {
                 : message
             )
         }
-        if (this.pendingTurn.peek()?.messageId === next.id) {
+        if (this.pendingTurn.peek()?.message.id === next.id) {
           this.pendingTurn.value = undefined
           this.updateConversationSignals(this.actor.getSnapshot())
         }

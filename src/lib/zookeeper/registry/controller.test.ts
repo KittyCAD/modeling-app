@@ -2650,68 +2650,124 @@ conversation_ids = ["${id}"]
     }
   )
 
-  it('cancels a drawer prompt during encoding before sending it', async () => {
-    await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
-    vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
-    const actor = createActor(zookeeperManagerMachine, {
-      input: { apiToken: 'test' },
-    }).start()
-    onTestFinished(() => {
-      actor.stop()
-      vi.unstubAllGlobals()
-      ControllableSetupWebSocket.instances.length = 0
-      localStorage.removeItem(
-        `zookeeper.migrationRestoreCandidate.${projectPath}`
-      )
-    })
-    managerMocks.create.mockReturnValueOnce(actor)
-    const { controller } = createHarness()
-    const socket = await vi.waitUntil(() =>
-      ControllableSetupWebSocket.instances.shift()
-    )
-    socket.open()
-    await vi.waitUntil(() =>
-      socket.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
-    )
-    socket.receive({ conversation_id: { conversation_id: 'bracket' } })
-    await vi.waitUntil(() =>
-      actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
-    )
-    const before = [...socket.sentPayloads]
-    const bytes = Promise.withResolvers<ArrayBuffer>()
-    const data = new Blob(['test'])
-    const read = vi.spyOn(data, 'arrayBuffer').mockReturnValue(bytes.promise)
-    projectFilesMocks.collect.mockResolvedValueOnce([
-      { type: 'other', relPath: 'notes.md', data },
-    ])
-    controller.runConversationAction('bracket', {
-      type: 'prompt',
-      prompt: 'Change the width',
-    })
-    await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
-    expect(controller.hasPendingWork.peek()).toBe(true)
-    controller.cancel()
-    bytes.resolve(new ArrayBuffer(4))
-    await vi.waitUntil(() =>
-      actor.getSnapshot().matches({
-        [ZookeeperManagerStates.Ready]: {
-          [ZookeeperManagerStates.Request]: S.Await,
-        },
+  it.for([
+    'cancel',
+    'disconnect',
+    'disconnect and cancel',
+    'offline',
+    'closing socket',
+  ])(
+    'handles %s for a drawer prompt during encoding before sending it',
+    async (scenario) => {
+      await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+      vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
+      const actor = createActor(zookeeperManagerMachine, {
+        input: { apiToken: 'test' },
+      }).start()
+      onTestFinished(() => {
+        actor.stop()
+        vi.unstubAllGlobals()
+        ControllableSetupWebSocket.instances.length = 0
+        localStorage.removeItem(
+          `zookeeper.migrationRestoreCandidate.${projectPath}`
+        )
       })
-    )
-    expect(socket.sentPayloads).toEqual(before)
-    expect(controller.hasPendingWork.peek()).toBe(false)
-    expect(actor.getSnapshot().context.conversation?.exchanges).toHaveLength(0)
-    controller.runConversationAction('bracket', {
-      type: 'prompt',
-      prompt: 'Next prompt',
-    })
-    await vi.waitUntil(() => actor.getSnapshot().context.awaitingResponse)
-    expect(socket.sentPayloads).toHaveLength(before.length + 1)
-    expect(
-      actor.getSnapshot().context.conversation?.exchanges.at(-1)?.request
-    ).toMatchObject({ content: 'Next prompt' })
-  })
+      managerMocks.create.mockReturnValueOnce(actor)
+      const { controller } = createHarness()
+      const socket = await vi.waitUntil(() =>
+        ControllableSetupWebSocket.instances.shift()
+      )
+      socket.open()
+      await vi.waitUntil(() =>
+        socket.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+      )
+      socket.receive({ conversation_id: { conversation_id: 'bracket' } })
+      await vi.waitUntil(() =>
+        actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
+      )
+      const before = [...socket.sentPayloads]
+      const bytes = Promise.withResolvers<ArrayBuffer>()
+      const data = new Blob(['test'])
+      const read = vi.spyOn(data, 'arrayBuffer').mockReturnValue(bytes.promise)
+      projectFilesMocks.collect.mockResolvedValueOnce([
+        { type: 'other', relPath: 'notes.md', data },
+      ])
+      controller.runConversationAction('bracket', {
+        type: 'prompt',
+        prompt: 'Change the width',
+      })
+      await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
+      expect(controller.hasPendingWork.peek()).toBe(true)
+      if (scenario !== 'cancel') {
+        if (scenario === 'offline')
+          actor.send({ type: ZookeeperManagerTransitions.NetworkOffline })
+        else if (scenario === 'closing socket')
+          socket.readyState = WebSocket.CLOSING
+        else socket.closeWithCode(1006)
+        bytes.resolve(new ArrayBuffer(4))
+        if (scenario === 'closing socket') {
+          await new Promise((resolve) => setTimeout(resolve, 0))
+          expect(socket.sentPayloads).toEqual(before)
+          socket.closeWithCode(1006)
+        }
+        await vi.waitUntil(
+          () =>
+            actor.getSnapshot().matches(S.Await) ||
+            socket.sentPayloads.length > before.length
+        )
+        expect(actor.getSnapshot().matches(S.Await)).toBe(true)
+        expect(controller.queue.peek().map((item) => item.text)).toEqual([
+          'Change the width',
+        ])
+        const cancelled = scenario === 'disconnect and cancel'
+        if (cancelled) controller.cancel()
+        controller.reconnect()
+        const retry = await vi.waitUntil(() =>
+          ControllableSetupWebSocket.instances.shift()
+        )
+        retry.open()
+        await vi.waitUntil(() =>
+          retry.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+        )
+        retry.receive({ conversation_id: { conversation_id: 'bracket' } })
+        await vi.waitUntil(() =>
+          actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
+        )
+        if (!cancelled)
+          await vi.waitUntil(() => actor.getSnapshot().context.awaitingResponse)
+        expect(socket.sentPayloads).toEqual(before)
+        expect(
+          actor.getSnapshot().context.conversation?.exchanges
+        ).toHaveLength(cancelled ? 0 : 1)
+        expect(controller.queue.peek()).toHaveLength(0)
+        expect(controller.hasPendingWork.peek()).toBe(!cancelled)
+        return
+      }
+      controller.cancel()
+      bytes.resolve(new ArrayBuffer(4))
+      await vi.waitUntil(() =>
+        actor.getSnapshot().matches({
+          [ZookeeperManagerStates.Ready]: {
+            [ZookeeperManagerStates.Request]: S.Await,
+          },
+        })
+      )
+      expect(socket.sentPayloads).toEqual(before)
+      expect(controller.hasPendingWork.peek()).toBe(false)
+      expect(actor.getSnapshot().context.conversation?.exchanges).toHaveLength(
+        0
+      )
+      controller.runConversationAction('bracket', {
+        type: 'prompt',
+        prompt: 'Next prompt',
+      })
+      await vi.waitUntil(() => actor.getSnapshot().context.awaitingResponse)
+      expect(socket.sentPayloads).toHaveLength(before.length + 1)
+      expect(
+        actor.getSnapshot().context.conversation?.exchanges.at(-1)?.request
+      ).toMatchObject({ content: 'Next prompt' })
+    }
+  )
 
   it('keeps manual resume for a turn interrupted before this session', async () => {
     const collectedFiles = Promise.withResolvers<[]>()
@@ -2784,6 +2840,7 @@ conversation_ids = ["${id}"]
       'paged setup echo',
       'paged setup live prompt',
       'paged setup live prompt before replay',
+      'paged setup live prompt also replayed',
       'paged delta failure',
       'paged delta timeout',
       'paged delta Resume',
@@ -3010,12 +3067,21 @@ conversation_ids = ["${id}"]
           socket.receive({
             replay_page: {
               conversation_id: 'bracket',
-              messages: [progress],
+              messages:
+                resume === 'paged setup live prompt also replayed'
+                  ? [encodeReplayMessage(newPrompt), progress]
+                  : [progress],
               next_cursor: 'older',
             },
           })
           if (resume === 'paged setup echo') socket.receive(user)
-          if (resume === 'paged setup live prompt') socket.receive(newPrompt)
+          if (
+            resume === 'paged setup live prompt' ||
+            resume === 'paged setup live prompt also replayed'
+          ) {
+            socket.receive(newPrompt)
+            socket.receive({ delta: { delta: 'Checking the file' } })
+          }
         } else if (replay) {
           const prompt =
             resume === 'different replay'
@@ -3094,6 +3160,10 @@ conversation_ids = ["${id}"]
             () => !actor.getSnapshot().matches(ZookeeperManagerStates.Setup)
           )
           expect(actor.getSnapshot().context.awaitingResponse).toBe(true)
+          if (resume === 'paged setup live prompt also replayed')
+            expect(
+              actor.getSnapshot().context.conversation?.exchanges
+            ).toHaveLength(1)
           expect(
             actor.getSnapshot().context.conversation?.exchanges.at(-1)?.request
           ).toMatchObject(newPrompt)

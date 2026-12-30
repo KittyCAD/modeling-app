@@ -2082,7 +2082,9 @@ export const zookeeperManagerMachine = setup({
               !('conversation_id' in response) &&
               !('replay' in response)
             ) {
-              if (liveMessages.length) {
+              // A reconnected socket can deliver live edits for the original
+              // request without repeating its user frame.
+              if (liveMessages.length || 'tool_output' in response) {
                 liveMessages.push({
                   type: ZookeeperManagerTransitions.ResponseReceive,
                   response,
@@ -2353,6 +2355,9 @@ export const zookeeperManagerMachine = setup({
       if (encodedRequest.byteLength > ZOOKEEPER_MAX_MESSAGE_BYTES) {
         return Promise.reject(new ZookeeperProjectTooLargeError())
       }
+      // WebSocket.send silently discards data once closing has started.
+      if (context.ws.readyState !== WebSocket.OPEN)
+        return Promise.reject(new Error('Connection closed before sending.'))
       context.ws.send(encodedRequest)
       recordMigrationRestoreCandidate(
         event.projectForPromptOutput.path,
@@ -2839,7 +2844,7 @@ export const zookeeperManagerMachine = setup({
         src: ZookeeperManagerStates.Setup,
         onDone: {
           target: ZookeeperManagerStates.WaitForContinueCheck,
-          actions: enqueueActions(({ event, context, enqueue }) => {
+          actions: enqueueActions(({ event, context, enqueue, self }) => {
             const { liveMessages, ...output } = event.output
             enqueue.assign({
               ...output,
@@ -2857,9 +2862,11 @@ export const zookeeperManagerMachine = setup({
               pendingBackendShutdown: false,
             })
             enqueue('clearCacheSetup')
-            // Handle accepted prompts after replay, before subscribers can
-            // mistake a live reply for an interruption and release its project.
-            for (const message of liveMessages ?? []) enqueue.raise(message)
+            // Mark the live prompt or edit busy before publishing the replay.
+            // Publish each response separately so the editor sees every write.
+            const [first, ...responses] = liveMessages ?? []
+            if (first) enqueue.raise(first)
+            for (const message of responses) enqueue.sendTo(self, message)
           }),
         },
         onError: [
@@ -2927,7 +2934,28 @@ export const zookeeperManagerMachine = setup({
       // progress. ContinueCheck clears this when the send succeeds.
       entry: assign({ canRetryResume: true }),
       on: {
-        [ZookeeperManagerTransitions.UserReceive]: replaceInterruptedRequest,
+        [ZookeeperManagerTransitions.UserReceive]: [
+          replaceInterruptedRequest,
+          {
+            // A peer can be present in both history and live delivery.
+            // Keep the replayed transcript and follow its unfinished reply.
+            guard: ({ context, event }) => {
+              const exchanges = context.conversation?.exchanges ?? []
+              const last = exchanges.at(-1)
+              return (
+                !!event.request.correlation_id &&
+                isMlCopilotUserRequest(last?.request) &&
+                last.request.correlation_id === event.request.correlation_id &&
+                !last.responses.some(isResponseComplete)
+              )
+            },
+            target: ZookeeperManagerStates.Ready,
+            actions: [
+              'endClientTurn',
+              assign({ awaitingResponse: true, canRetryResume: false }),
+            ],
+          },
+        ],
         ...transitions([
           ZookeeperManagerStates.ContinueCheck,
           ZookeeperManagerTransitions.ConversationClose,
@@ -3067,6 +3095,10 @@ export const zookeeperManagerMachine = setup({
             },
             [ZookeeperManagerTransitions.MessageSend]: {
               on: {
+                ...transitions([
+                  ZookeeperManagerTransitions.AbruptClose,
+                  ZookeeperManagerTransitions.ConversationClose,
+                ]),
                 [ZookeeperManagerTransitions.Cancel]: {
                   target: S.Await,
                   actions: 'endClientTurn',
@@ -3111,7 +3143,16 @@ export const zookeeperManagerMachine = setup({
                     }),
                   ],
                 },
-                onError: { target: S.Await, actions: ['toastError'] },
+                onError: [
+                  {
+                    // Wait for the close event, which carries the reason and
+                    // determines whether this prompt can be retried.
+                    guard: ({ context }) =>
+                      context.ws?.readyState === WebSocket.CLOSING ||
+                      context.ws?.readyState === WebSocket.CLOSED,
+                  },
+                  { target: S.Await, actions: ['toastError'] },
+                ],
               },
             },
             [ZookeeperManagerTransitions.Cancel]: {

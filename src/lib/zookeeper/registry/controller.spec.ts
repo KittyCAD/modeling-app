@@ -35,6 +35,15 @@ it('sends saved KCL with a Projects follow-up after leaving the editor', () =>
 it('sends updated KCL with a queued follow-up when another Workspace chat is open', () =>
   exerciseEdit('detached'))
 
+it.each([
+  'buffered edits',
+  'buffered edits and completion',
+  'buffered original completion',
+] as const)(
+  'applies both files in order after reconnect with %s while detached',
+  exerciseEdit
+)
+
 it('shows edits and sends the saved KCL when Modeling opens mid-response', () =>
   exerciseEdit('opening'))
 
@@ -64,6 +73,9 @@ async function exerciseEdit(
     | 'cloud-workspace'
     | 'projects'
     | 'detached'
+    | 'buffered edits'
+    | 'buffered edits and completion'
+    | 'buffered original completion'
     | 'opening'
     | 'source'
     | 'typing'
@@ -73,7 +85,9 @@ async function exerciseEdit(
 ) {
   const scoped = scenario !== 'projects' && scenario !== 'cloud'
   const cloud = scenario === 'cloud' || scenario === 'cloud-workspace'
-  const background = scenario === 'projects' || scenario === 'detached'
+  const buffered = scenario.startsWith('buffered ')
+  const background =
+    scenario === 'projects' || scenario === 'detached' || buffered
   const typing = scenario === 'typing' || scenario === 'model-typing'
   const bound =
     scenario === 'closing' ||
@@ -93,6 +107,12 @@ async function exerciseEdit(
       ? { path: fs.join(path, 'index.kcl'), name: 'index.kcl', children: null }
       : mainFile
   const children = entry === mainFile ? [mainFile] : [mainFile, entry]
+  const part = {
+    path: fs.join(path, 'part.kcl'),
+    name: 'part.kcl',
+    children: null,
+  }
+  if (buffered) children.push(part)
   const project = createProjectForTest(path, {
     name: 'bracket',
     default_file: entry.path,
@@ -104,6 +124,8 @@ async function exerciseEdit(
   const savedCode = '@settings(kclVersion = 3.0)\ncubeCount = 20\n'
   await fs.mkdir(path, { recursive: true })
   await fs.writeFile(mainFile.path, new TextEncoder().encode(initialCode))
+  if (buffered)
+    await fs.writeFile(part.path, new TextEncoder().encode(initialCode))
   if (entry !== mainFile) await fs.writeFile(entry.path, new Uint8Array())
 
   const { kclManager, wasmInstance } = await buildModelingMachineInput()
@@ -157,10 +179,14 @@ async function exerciseEdit(
     openProject as ZDSProject
   )
   const typed = 'cubeCount = 7\n'
+  const finishWrites = Promise.withResolvers<undefined>()
+  let writes = 0
   const projectOperations = createProjectOperations({
     operations,
     wasm: async () => wasmInstance,
     batch: (_, write) => {
+      if (buffered && ++writes === 2)
+        return finishWrites.promise.then(() => write(operations))
       if (typing) {
         document.dispatch({
           changes: { from: 0, to: document.state.doc.length, insert: typed },
@@ -258,26 +284,31 @@ async function exerciseEdit(
     await waitFor(controller.actor, (state) => state.context.awaitingResponse, {
       timeout: 5_000,
     })
-    if (scoped && !cloud)
+    if (scoped && !cloud && !buffered)
       controller.sendOrQueue('Add one more cube', undefined, [])
     if (background) activeProject.value = undefined
     if (scenario === 'opening') model.value = kclManager
-    const receiveEdit = (before: string, after: string) =>
-      socket.receive({
+    const receiveEdit = (
+      before: string,
+      after: string,
+      target = socket,
+      file = 'main.kcl'
+    ) =>
+      target.receive({
         tool_output: {
           result: {
             type: 'edit_kcl_code',
             status_code: 200,
-            outputs: { 'main.kcl': after },
+            outputs: { [file]: after },
             zookeeper_edit_patch: {
               run_id: '12902000-0000-4000-8000-000000000093',
               changed_files: [
                 {
-                  path: 'main.kcl',
+                  path: file,
                   status: 'modified',
                   diff: createTwoFilesPatch(
-                    'a/main.kcl',
-                    'b/main.kcl',
+                    'a/' + file,
+                    'b/' + file,
                     before,
                     after
                   ),
@@ -287,6 +318,45 @@ async function exerciseEdit(
           },
         },
       })
+    if (buffered) {
+      socket.closeWithCode(1006)
+      controller.reconnect()
+      const peer = await vi.waitUntil(
+        () => ControllableSetupWebSocket.instances[1]
+      )
+      peer.open()
+      await vi.waitUntil(() =>
+        peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+      )
+      if (scenario !== 'buffered original completion')
+        peer.receive({
+          type: 'user',
+          content: 'Update both files',
+          correlation_id: 'peer-turn',
+        })
+      receiveEdit(initialCode, savedCode, peer)
+      receiveEdit(initialCode, typed, peer, part.name)
+      const end = { end_of_stream: { whole_response: 'Updated both files.' } }
+      const completed = scenario.endsWith('completion')
+      if (completed) peer.receive(end)
+      peer.receive({ conversation_id: { conversation_id: conversationId } })
+      await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+      if (!completed) peer.receive(end)
+      await vi.waitFor(() => expect(writes).toBe(2))
+      expect(await readTextFile(operations, mainFile.path)).toBe(savedCode)
+      expect(controller.hasPendingWork.peek()).toBe(true)
+      finishWrites.resolve(undefined)
+      await controller.waitForProjectEdits()
+      await vi.waitUntil(() =>
+        controller.actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
+      )
+      expect(await readTextFile(operations, part.path)).toBe(typed)
+      expect(controller.hasPendingWork.peek()).toBe(false)
+      expect(peer.sentPayloads).not.toContain(
+        JSON.stringify({ type: 'system', command: 'continue' })
+      )
+      return
+    }
     if (cloud) {
       for (const type of ['cloud_project_saved', 'project_write_file']) {
         socket.receive({
@@ -377,6 +447,7 @@ async function exerciseEdit(
       { text: 'Add one more cube', mainFile: expected },
     ])
   } finally {
+    finishWrites.resolve(undefined)
     await controller.dispose()
     vi.unstubAllGlobals()
     projects.closeProject()

@@ -1846,6 +1846,7 @@ describe('zookeeperManagerMachine', () => {
       const cloudTools =
         storage === 'cloud' && workerSupportsSave && Boolean(savedCloudRevision)
       const ws = new TestSocket() as TestWebSocket
+      ws.readyState = WebSocket.OPEN
       const send = vi.fn()
       ws.send = send
       const binaryFile = new Blob([new Uint8Array([0, 255, 128])])
@@ -1987,6 +1988,7 @@ describe('zookeeperManagerMachine', () => {
     additionalFiles?: File[]
   ) {
     const ws: TestWebSocket = new TestSocket() as TestWebSocket
+    ws.readyState = WebSocket.OPEN
     const send = vi.fn()
     ws.send = send
     const event: ZookeeperManagerEvents = {
