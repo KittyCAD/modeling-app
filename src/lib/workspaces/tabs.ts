@@ -184,12 +184,6 @@ export function isIndependentProjectTab(id: string) {
   return id.startsWith('independent-tab:')
 }
 
-// Tab order follows the strip, so remember visits separately, including independent files.
-const visitOrder = new WeakMap<WorkspaceTab, number>()
-export function mostRecentlyVisitedFirst(a: WorkspaceTab, b: WorkspaceTab) {
-  return (visitOrder.get(b) ?? 0) - (visitOrder.get(a) ?? 0)
-}
-
 export function isReusableProjectTab(
   tab: WorkspaceTab,
   opening?: OpenProjectSession
@@ -292,11 +286,12 @@ export function createWorkspaceTabs(
 
   const stopFollowing = new Map<string, () => void>()
   const releases = new Map<string, () => void>()
+  const visits = new Map<string, number>()
   let visit = 0
   function activate(tab: WorkspaceTab) {
     if (projectMenu.peek()?.tabId !== tab.id) projectMenu.value = undefined
     const previous = items.peek()
-    visitOrder.set(tab, ++visit)
+    visits.set(tab.id, ++visit)
     batch(() => {
       items.value = previous.some(({ id }) => id === tab.id)
         ? previous.map((item) => (item.id === tab.id ? tab : item))
@@ -338,6 +333,7 @@ export function createWorkspaceTabs(
       )
         editors.closeAreaGroup(view.id)
     }
+    visits.delete(id)
     releases.delete(id)
     release?.()
     if (!releases.size) {
@@ -361,6 +357,7 @@ export function createWorkspaceTabs(
       items.value = next
     },
     activeId,
+    lastVisit: (id: string) => visits.get(id) ?? 0,
     // Multi-scope layouts keep their identity. A family of distinct presets
     // can instead supply its own project layout (e.g. Design).
     get projectDestination() {
@@ -675,18 +672,15 @@ export function createWorkspaceTabs(
               path
             )
             const href = publish({ ...binding, file }, requestedWorkspace)
-            items.value = items.peek().map((tab) => {
-              if (
-                tab.id !== id ||
-                tab.scope === 'global' ||
-                tab.opening !== opening
+            items.value = items
+              .peek()
+              .map((tab) =>
+                tab.id === id &&
+                tab.scope !== 'global' &&
+                tab.opening === opening
+                  ? { ...tab, file, href }
+                  : tab
               )
-                return tab
-              // A rename changes the path without selecting the tab.
-              const moved = { ...tab, file, href }
-              visitOrder.set(moved, visitOrder.get(tab) ?? 0)
-              return moved
-            })
           })
         )
       }

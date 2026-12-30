@@ -144,9 +144,15 @@ it('keeps a Design text file when choosing its chat or returning from another pr
   expect(destination().href).toBe(
     '/local/%2Fa?file=main.kcl&workspace=modeling'
   )
-  open('/a', 'code', 'independent-tab:notes', 'notes.txt')
+  const source = signal('/a/notes.txt')
+  open('/a', 'code', 'independent-tab:notes', 'notes.txt', source)
   open('/b', 'modeling', 'project-tab:b')
   expect(destination()).toMatchObject(notes)
+  source.value = '/a/renamed.txt'
+  expect(destination()).toMatchObject({
+    ...notes,
+    href: '/local/%2Fa?file=renamed.txt&workspace=code',
+  })
   expect(chatDestination(tabs, project, true).href).toBe(
     '/local/%2Fa?workspace=home.preview'
   )
