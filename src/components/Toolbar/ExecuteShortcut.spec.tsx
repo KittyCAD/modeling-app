@@ -40,7 +40,7 @@ vi.mock('@src/hooks/useModelingContext', () => ({
 vi.mock('@src/hooks/usePlatform', () => ({ default: () => 'linux' }))
 
 import { Toolbar } from '@src/Toolbar'
-import { getCurrentModuleId } from '@src/lang/wasm'
+import { assertParse, getCurrentModuleId } from '@src/lang/wasm'
 import {
   countedExecution,
   executeBracketProject,
@@ -213,6 +213,28 @@ it('does not invent a Feature Tree shortcut when no keymap service is installed'
   expect(execute.querySelector('kbd')).toBeNull()
   fireEvent.click(execute)
   expect(environment.execute).toHaveBeenCalledOnce()
+})
+
+it('keeps function and sketch names from the displayed execution until render', async () => {
+  environment = await setup()
+  const { kclManager, rustContext, wasmInstance } = environment.input
+  const code = `@settings(kclVersion = 3.0)
+fn originalFn() { return 1 }
+originalSketch = sketch(on = XY) {}`
+  const ast = assertParse(code, wasmInstance)
+  const result = await rustContext.executeMock(ast, {}, undefined, false)
+  kclManager.adoptExecution(code, ast, result)
+  kclManager.ast = assertParse(
+    code.replaceAll('original', 'edited'),
+    wasmInstance
+  )
+  kclManager.hasEditsSinceLastExecutionSignal.value = true
+
+  await show(FeatureTreePaneContents)
+  expect(screen.getByText('originalFn')).toBeVisible()
+  expect(screen.getByText('originalSketch')).toBeVisible()
+  expect(screen.queryByText('editedFn')).toBeNull()
+  expect(screen.queryByText('editedSketch')).toBeNull()
 })
 
 it('opens an imported module at the beginning of its own file', async () => {

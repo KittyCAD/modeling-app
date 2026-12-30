@@ -291,7 +291,9 @@ export const FeatureTreePaneContents = memo(() => {
   return (
     <FeatureTreeContents
       program={
-        hasParseErrors ? kclManager.lastGoodAst : kclManager.astSignal.value
+        model.readOnly
+          ? kclManager.lastSuccessfulAstSignal.value
+          : kclManager.astSignal.value
       }
       model={model}
       running={running}
@@ -444,6 +446,7 @@ export function FeatureTreeContents({
             renderRow={(row) => (
               <OperationItem
                 {...row}
+                program={program}
                 rowHost={rowHost}
                 code={model.code}
                 isStaleReference={model.readOnly}
@@ -569,6 +572,7 @@ export function VariableTooltipContents({
 }
 
 interface OperationProps extends TreeRow {
+  program?: Program | null
   rowHost: FeatureTreeRowHost
   code: string
   isStaleReference?: boolean
@@ -636,6 +640,7 @@ async function prepareFeatureTreeEditCommand({
  */
 export const OperationItem = ({
   item,
+  program,
   getOperation,
   rowHost,
   code,
@@ -655,8 +660,6 @@ export const OperationItem = ({
   const { kclManager, commandBarActor } = systemDeps
   const { fileOperations, revealSource } = rowHost
   const diagnostics = kclManager.diagnosticsSignal.value
-  const liveAst = kclManager.astSignal.value
-  const ast = kclManager.hasParseErrors() ? kclManager.lastGoodAst : liveAst
   const wasmInstance = use(kclManager.wasmInstancePromise)
   const name = getOperationLabel(item)
   // Imported rows cannot select text in the active file.
@@ -687,11 +690,10 @@ export const OperationItem = ({
   const variableName = useMemo(() => {
     // Imported paths belong to a different AST. Only declarations carry
     // their variable name directly on the operation.
-    if (isModuleOwned && item.type !== 'VariableDeclaration') {
-      return undefined
-    }
-    return getOperationVariableName(item, ast, wasmInstance)
-  }, [item, ast, wasmInstance, isModuleOwned])
+    if (item.type === 'VariableDeclaration') return item.name
+    if (isModuleOwned || !program) return undefined
+    return getOperationVariableName(item, program, wasmInstance)
+  }, [item, program, wasmInstance, isModuleOwned])
 
   const errors = useMemo(() => {
     if (isStaleReference || isModuleOwned) {
