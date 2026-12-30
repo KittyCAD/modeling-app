@@ -473,6 +473,11 @@ describe('Zookeeper session controller', () => {
       Array.from(activeControllers, (controller) => controller.dispose())
     )
     activeControllers.clear()
+    // Every real send can change which migration is restorable, even
+    // when the test only switches tabs while collecting the files.
+    localStorage.removeItem(
+      `zookeeper.migrationRestoreCandidate.${projectPath}`
+    )
     zookeeperPromptRunningSignal.value = false
     vi.useRealTimers()
     vi.restoreAllMocks()
@@ -1832,9 +1837,6 @@ describe('Zookeeper session controller', () => {
         localStorage.removeItem(
           `zookeeper.migrationOriginals.${conversationId}`
         )
-        localStorage.removeItem(
-          `zookeeper.migrationRestoreCandidate.${projectPath}`
-        )
       })
       managerMocks.create.mockReturnValueOnce(actor)
       const { controller } = createHarness({
@@ -2720,9 +2722,6 @@ conversation_ids = ["${id}"]
         actor.stop()
         vi.unstubAllGlobals()
         ControllableSetupWebSocket.instances.length = 0
-        localStorage.removeItem(
-          `zookeeper.migrationRestoreCandidate.${projectPath}`
-        )
       })
       managerMocks.create.mockReturnValueOnce(actor)
       const { controller } = createHarness()
@@ -3245,11 +3244,6 @@ conversation_ids = ["${id}"]
       if (resume.startsWith('second tab unsent')) {
         await vi.waitUntil(() =>
           actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
-        )
-        onTestFinished(() =>
-          localStorage.removeItem(
-            `zookeeper.migrationRestoreCandidate.${projectPath}`
-          )
         )
         const attachment = new File(['part'], 'part.txt')
         const bytes = Promise.withResolvers<ArrayBuffer>()
@@ -3872,12 +3866,6 @@ conversation_ids = ["${id}"]
         return
       }
       if (resume.startsWith('finish') || resume.startsWith('error')) {
-        // A real follow-up marks prior migrations ineligible for Restore.
-        onTestFinished(() =>
-          localStorage.removeItem(
-            `zookeeper.migrationRestoreCandidate.${projectPath}`
-          )
-        )
         projects.openProject(opening.project.peek(), { reuse: true })
         expect(await attach(returning)).toBe(controller)
         controller.sendOrQueue('Check the corners', undefined, [])
