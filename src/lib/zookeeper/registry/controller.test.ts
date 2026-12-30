@@ -2597,6 +2597,12 @@ conversation_ids = ["${id}"]
       expected: 'width = 2',
     },
     {
+      resume: 'steer while encoding',
+      dirty: false,
+      saving: false,
+      expected: 'width = 2',
+    },
+    {
       resume: 'rename while encoding',
       dirty: false,
       saving: false,
@@ -2840,9 +2846,21 @@ conversation_ids = ["${id}"]
         resume.startsWith('rename') || resume.endsWith('after rename')
       const leaveAgain = resume === 'edit and leave again'
       const edit = resume.startsWith('edit')
-      if (edit || changeFile || secondTab) {
+      const reattach =
+        edit || changeFile || secondTab || resume === 'steer while encoding'
+      if (reattach) {
         projects.openProject(opening.project.peek(), { reuse: true })
         expect(await attach(returning, secondTab)).toBe(controller)
+        if (resume === 'steer while encoding') {
+          expect(controller.sendOrQueue('Change width', undefined, [])).toBe(
+            true
+          )
+          const queued = controller.queue.peek()[0]
+          controller.steer(queued.id)
+          expect(controller.isResumingInterruptedTurn.peek()).toBe(true)
+          expect(controller.queue.peek()).toEqual([queued])
+          controller.removeQueued(queued.id)
+        }
         if (changeFile) {
           const path = projectPath + '/mount.kcl'
           projects.applyFileMutation(opening, {
@@ -2928,7 +2946,7 @@ conversation_ids = ["${id}"]
       )
       expect(controller.hasPendingWork.peek()).toBe(true)
       socket.receive({ end_of_stream: { whole_response: 'Finished.' } })
-      if ((edit || changeFile || secondTab) && !leaveAgain) {
+      if (reattach && !leaveAgain) {
         await vi.waitFor(() =>
           expect(controller.hasPendingWork.peek()).toBe(false)
         )

@@ -1081,6 +1081,7 @@ class SessionController implements ZookeeperSessionController {
   steer(id: string) {
     if (
       !this.active ||
+      this.isResumingInterruptedTurn.peek() ||
       !this.queueSignal.peek().some((message) => message.id === id)
     )
       return

@@ -1786,6 +1786,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                           size="sm"
                           variant="ghost"
                           type="button"
+                          disabled={props.isResumingInterruptedTurn}
                           onClick={() => props.onSteer(msg.id)}
                           className="shrink-0"
                           aria-label={`Send queued message ${index + 1} now`}

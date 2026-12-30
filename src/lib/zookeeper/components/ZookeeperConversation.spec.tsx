@@ -1173,12 +1173,19 @@ describe('ZookeeperConversation', () => {
       <ZookeeperConversation
         {...conversationProps}
         isResumingInterruptedTurn={true}
+        queue={[{ id: 'later', text: 'Change width', attachments: [] }]}
       />
     )
 
     expect(screen.getByRole('status')).toHaveTextContent(
       'Resuming your request...'
     )
+    expect(
+      screen.getByRole('button', { name: 'Send queued message 1 now' })
+    ).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Remove queued message 1' })
+    ).toBeEnabled()
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(onCancel).toHaveBeenCalledOnce()
     expect(
