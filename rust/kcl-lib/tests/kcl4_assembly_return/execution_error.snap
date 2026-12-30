@@ -1,0 +1,14 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_assembly_return.kcl
+---
+KCL Semantic error
+
+  × semantic: Cannot return from a code block.
+   ╭─[5:5]
+ 4 │   value = if false {
+ 5 │     return 1
+   ·     ────┬───
+   ·         ╰── tests/kcl4_assembly_return/input.kcl
+ 6 │     2
+   ╰────

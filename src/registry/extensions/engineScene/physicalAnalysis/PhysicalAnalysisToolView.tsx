@@ -56,8 +56,6 @@ export const PhysicalAnalysisRunFailedContext = createContext(false)
 
 const physicalAnalysisFailedMessage = 'Physical analysis failed'
 const densityCommitDebounceMs = 400
-// Sized so every result fits without truncating or scrolling: content is
-// 289px tall at any width, and values stop being clipped at 380px wide.
 const defaultPanelWidth = 400
 const defaultPanelHeight = 300
 const panelMargin = 8
@@ -233,7 +231,7 @@ function AnalysisValue({
       <div className="text-[10px] leading-3 text-chalkboard-70 dark:text-chalkboard-40">
         {label}
       </div>
-      <div className="truncate text-sm font-medium tabular-nums">
+      <div className="whitespace-normal break-words text-sm font-medium leading-4 tabular-nums">
         {formatDistance(value)}
         <span className="ml-1 text-xs font-normal text-chalkboard-70 dark:text-chalkboard-40">
           {unit}
@@ -257,7 +255,7 @@ function AnalysisPointValue({
       <div className="text-[10px] leading-3 text-chalkboard-70 dark:text-chalkboard-40">
         {label}
       </div>
-      <div className="truncate text-sm font-medium tabular-nums">
+      <div className="whitespace-normal break-words text-sm font-medium leading-4 tabular-nums">
         {formatPoint3d(point)}
         <span className="ml-1 text-xs font-normal text-chalkboard-70 dark:text-chalkboard-40">
           {unit}
@@ -559,7 +557,7 @@ export function PhysicalAnalysisToolView({ host }: { host: SceneToolsHost }) {
           title="Copy physical analysis"
           onCopySuccess={showCopySuccess}
           onCopyError={showCopyError}
-          className={`${copyResultsButtonClassName} grid grid-cols-2 gap-3 border-t border-chalkboard-20 pt-2 dark:border-chalkboard-80`}
+          className={`${copyResultsButtonClassName} grid grid-cols-[auto_auto] gap-x-3 gap-y-2 border-t border-chalkboard-20 pt-2 dark:border-chalkboard-80`}
         >
           <AnalysisValue
             label="Volume"
