@@ -228,10 +228,12 @@ test('capture commands stage images in the initiating palette without closing it
     ...command('capture.select', 'Capture screenshot'),
     id: 'capture.select',
     displayName: 'Capture screenshot',
-    onSubmit: vi
-      .fn<() => Promise<File | undefined>>()
-      .mockResolvedValueOnce(undefined)
-      .mockResolvedValueOnce(file),
+    operation: deferOperation(
+      vi
+        .fn<() => Promise<File | undefined>>()
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce(file)
+    ),
   }
   render(
     <CommandComposer
