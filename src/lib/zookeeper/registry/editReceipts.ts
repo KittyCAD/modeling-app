@@ -1,5 +1,6 @@
 import type { MlCopilotServerMessage } from '@kittycad/lib'
 import fsZds from '@src/lib/fs-zds'
+import { isCodeTheSame } from '@src/lib/codeEditor'
 import { prepareZookeeperNewFileRequest } from '@src/lib/zookeeper/projectFiles'
 import {
   getZookeeperChangedFilePreviousCode,
@@ -23,6 +24,12 @@ export class EditReceipts {
   // Reserve a position with an empty list, then record only paths written.
   // A failed attempt is still recognizable on replay, but can be retried.
   readonly paths = new Map<string, readonly string[] | undefined>()
+  // Replay can omit the last saved output of a cumulative patch. The
+  // submitted files object changes on every new prompt and Continue.
+  readonly submittedWrites = new WeakMap<
+    object,
+    Map<string, { run: string; contents: string | null }>
+  >()
   // A verified edit can be skipped because a later output replaces it.
   // Pass its initial version only to that exact successor in the replay.
   private readonly skippedVersions = new Map<
@@ -32,6 +39,29 @@ export class EditReceipts {
   // Only a live, verified edit that hit a version conflict may be retried
   // when its predecessor arrives. Keep no snapshots or file payloads here.
   readonly conflicts = new Map<string, string>()
+
+  // Continue refreshes the snapshot. Only carry over acknowledged
+  // versions that were still on disk when the new context was sent.
+  resume(root: string, previous: object, files: Record<string, number[]>) {
+    const saved = this.submittedWrites.get(previous)
+    if (!saved) return
+    const current = new Map(saved)
+    for (const [path, { contents }] of saved) {
+      const bytes =
+        files[normalizeZookeeperPatchPath(fsZds.relative(root, path))]
+      if (
+        contents === null
+          ? bytes !== undefined
+          : !bytes ||
+            !isCodeTheSame(
+              contents,
+              new TextDecoder().decode(Uint8Array.from(bytes))
+            )
+      )
+        current.delete(path)
+    }
+    this.submittedWrites.set(files, current)
+  }
 
   previousVersions(id: string, path: string, original: string | null) {
     const skipped = this.skippedVersions.get(id)?.get(path)

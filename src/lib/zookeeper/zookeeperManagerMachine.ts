@@ -9,6 +9,7 @@ import {
   normalizeZookeeperPatchPath,
 } from '@src/lib/zookeeper/zookeeperEditPatch'
 import {
+  KCL_MIGRATION_PROMPT,
   type MigrationOriginal,
   forgetUnadmittedMigration,
   getMigrationOriginal,
@@ -36,6 +37,7 @@ import {
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { getKclVersion } from '@src/lib/kclVersion'
 import { Socket, SocketConnectionError } from '@src/lib/socket'
+import { v5 as uuid } from 'uuid'
 import { cleanErrs, isErr } from '@src/lib/trap'
 import { binaryToUuid, isArray, isRecord, uuidv4 } from '@src/lib/utils'
 import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
@@ -365,6 +367,7 @@ export type ZookeeperManagerEvents =
       type: ZookeeperManagerStates.ContinueCheck
       canContinue?: () => boolean
       projectId?: string
+      migrationProjectId?: string
       projectName: string
       projectFiles: FileMeta[]
       activeFile?: string
@@ -585,6 +588,7 @@ function collectReplayAttachmentIds(value: unknown): Record<string, string> {
 
 type EditProgress = {
   has: (id: string) => boolean
+  resume?: (previous: object, files: Record<string, number[]>) => void
   /** Live edits buffered on the previous socket, before they had positions. */
   pending?: (
     requestId: string | undefined,
@@ -1349,8 +1353,47 @@ function repeatedAfterCompletion(
   )
 }
 
-// Socket retries decode fresh objects. Identify a write by its position
-// within the original prompt, without keeping the file contents alive.
+// Replay can lag the socket by several edits. A position alone can
+// therefore identify a completely different write after reconnecting.
+// Keep a compact description of the changed files, not their contents.
+const editKeys = new WeakMap<MlCopilotServerMessage, string>()
+function editKey(response: MlCopilotServerMessage) {
+  const cached = editKeys.get(response)
+  if (cached) return cached
+  if (!('tool_output' in response)) return
+  const { result } = response.tool_output
+  if (!isSuccessfulKclEdit(result)) return
+  const patch = getZookeeperEditPatchFromToolOutput(result)
+  const outputs = new Map(
+    Object.entries(result.outputs ?? {}).map(([name, contents]) => [
+      normalizeZookeeperPatchPath(name),
+      contents,
+    ])
+  )
+  const describe = (code?: string) =>
+    code == null ? undefined : uuid(new TextEncoder().encode(code), uuid.URL)
+  const files = patch?.changed_files
+    ?.map((file) => {
+      const path = normalizeZookeeperPatchPath(file.path)
+      return JSON.stringify([
+        path,
+        file.status,
+        describe(outputs.get(path)),
+        describe(
+          file.status === 'deleted'
+            ? file.previous_contents
+            : file.status === 'modified'
+              ? file.diff
+              : file.contents
+        ),
+      ])
+    })
+    .sort()
+  const key = JSON.stringify([patch?.run_id, files])
+  editKeys.set(response, key)
+  return key
+}
+
 export function editReceiptId(
   conversationId: string | undefined,
   exchange: Exchange,
@@ -1367,8 +1410,21 @@ export function editReceiptId(
       ? exchange.request.correlation_id
       : undefined
   if (!promptId && !runId) return
-  const ordinal = position ?? editOrdinal(exchange, response)
-  return JSON.stringify([conversationId, promptId, runId, ordinal])
+  const key = editKey(response)
+  const prefix = JSON.stringify([conversationId, promptId, key]) + ':'
+  // Only repeats of this exact change need an occurrence number. An
+  // intentional A, B, A still has two distinct writes of A.
+  let occurrence = 0
+  for (const previous of exchange.responses) {
+    if (previous === response) break
+    if (editKey(previous) === key) occurrence++
+  }
+  if (exchange.compactedEditPositions?.size) {
+    const ordinal = position ?? editOrdinal(exchange, response)
+    for (const [index, id] of exchange.compactedEditPositions)
+      if (index < ordinal && id?.startsWith(prefix)) occurrence++
+  }
+  return prefix + occurrence
 }
 
 export type LaterEdit =
@@ -1380,22 +1436,33 @@ export type LaterEdit =
       received: boolean
     }
 
+// migrate_kcl replays as an uncorrelated user prompt. In that format
+// project_name holds the original namespaced project ID, not a label.
+export function matchesZookeeperProject(
+  request: Exchange['request'],
+  projectId: string,
+  migrationProjectId = projectId
+) {
+  if (!isMlCopilotUserRequest(request)) return true
+  if (request.project_id !== undefined) return request.project_id === projectId
+  if (!request.correlation_id && request.content === KCL_MIGRATION_PROMPT)
+    return request.project_name === migrationProjectId
+  return true
+}
+
 /** Original transcript order survives redelivery, paging and compaction. */
 export function* laterEdits(
   context: ZookeeperManagerContext,
   index: number,
   response: MlCopilotServerMessage,
-  projectId: string
+  projectId: string,
+  migrationProjectId?: string
 ) {
   const exchanges = context.conversation?.exchanges ?? []
   for (let i = index; i < exchanges.length; i++) {
     const exchange = exchanges[i]
     const request = exchange.request
-    if (
-      isMlCopilotUserRequest(request) &&
-      request.project_id !== undefined &&
-      request.project_id !== projectId
-    )
+    if (!matchesZookeeperProject(request, projectId, migrationProjectId))
       continue
     const current = i === index
     const position = current ? editOrdinal(exchange, response) : -1
@@ -3138,10 +3205,12 @@ export const zookeeperManagerMachine = setup({
       const exchange = context.conversation.exchanges.at(-1)
       const request = exchange?.request
       if (
-        isMlCopilotUserRequest(request) &&
-        request.project_id &&
         event.projectId &&
-        request.project_id !== event.projectId
+        !matchesZookeeperProject(
+          request,
+          event.projectId,
+          event.migrationProjectId
+        )
       ) {
         commands?.endTurn?.()
         return Promise.reject(
@@ -3230,6 +3299,15 @@ export const zookeeperManagerMachine = setup({
       context.ws.send(JSON.stringify(requestContinue))
       context.ws.send(encodedRequest)
 
+      const previous =
+        isMlCopilotUserRequest(request) &&
+        request.correlation_id &&
+        context.submittedFiles?.requestId === request.correlation_id &&
+        context.submittedFiles.projectId === event.projectId
+          ? context.submittedFiles
+          : undefined
+      if (previous)
+        context.editReceipts?.resume?.(previous.files, filesAsByteArrays)
       return {
         awaitingResponse: true,
         projectNameCurrentlyOpened: event.projectName,
@@ -3242,14 +3320,7 @@ export const zookeeperManagerMachine = setup({
                 requestId: request.correlation_id,
                 projectId: event.projectId,
                 files: filesAsByteArrays,
-                earlier: earlierSubmissions(
-                  exchange,
-                  context.submittedFiles?.requestId ===
-                    request.correlation_id &&
-                    context.submittedFiles.projectId === event.projectId
-                    ? context.submittedFiles
-                    : undefined
-                ),
+                earlier: earlierSubmissions(exchange, previous),
               }
             : undefined,
       }

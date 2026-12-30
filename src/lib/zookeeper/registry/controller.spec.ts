@@ -241,6 +241,25 @@ const recoveryCases = [
   'buffered acknowledged edit pending paged without echo during active turn',
   'buffered acknowledged edit migration without echo during active turn',
   'buffered acknowledged edit migration paged without echo during active turn',
+  'buffered replayed migration other project',
+  'buffered replayed migration other project after setup',
+  'buffered replayed migration no project',
+  'buffered replayed migration current project',
+  'buffered replayed migration current project after setup',
+  'buffered lagging replay',
+  'buffered lagging replay after setup',
+  'buffered lagging replay duplicate',
+  'buffered lagging replay duplicate after setup',
+  'buffered lagging replay same file',
+  'buffered lagging replay same file cumulative',
+  'buffered lagging replay same file cumulative after setup',
+  'buffered lagging replay same file cumulative restored',
+  'buffered lagging replay same file new run cumulative',
+  'buffered lagging replay same file manual save',
+  'buffered lagging replay same file cumulative manual save',
+  'buffered lagging replay same file cumulative duplicate',
+  'buffered lagging replay second reconnect',
+  'buffered lagging replay same file second reconnect',
   'buffered acknowledged edit split during active turn',
   'buffered acknowledged edit paged split during active turn',
   'buffered acknowledged edit across prompts',
@@ -460,7 +479,9 @@ async function exerciseEdit(
   const paged = scenario.includes('paged')
   const earlierWrite = scenario.includes('earlier write')
   const pendingWrite = scenario.includes('acknowledged edit pending')
-  const migration = scenario.includes('migration')
+  const replayedMigration = scenario.includes('replayed migration')
+  const migration = scenario.includes('migration') && !replayedMigration
+  const lagging = scenario.includes('lagging replay')
   const repeat =
     scenario.endsWith('repeated replay') || scenario.endsWith('repeated live')
   const twoPrompts = scenario.includes('two prompts')
@@ -615,7 +636,7 @@ async function exerciseEdit(
       saveProjectConversationId: async () => undefined,
     },
     fileOperations: operations,
-    projectId: fresh || migration ? 'bracket' : undefined,
+    projectId: fresh || migration || replayedMigration ? 'bracket' : undefined,
     projectReference: project,
     ...(scoped
       ? {
@@ -739,6 +760,15 @@ async function exerciseEdit(
     ) => target.receive(edit(before, after, file))
     if (buffered) {
       let peer = socket
+      if (replayedMigration)
+        socket.receive({
+          end_of_stream: { whole_response: 'Original answer.' },
+        })
+      if (lagging) {
+        receiveEdit(initialCode, savedCode)
+        await controller.waitForProjectEdits()
+        expect(fs.peekText(mainFile.path)).toBe(savedCode)
+      }
       const originalSocket =
         migration ||
         scenario.includes('buffered live edit') ||
@@ -788,6 +818,97 @@ async function exerciseEdit(
       const end = { end_of_stream: { whole_response: 'Updated.' } }
       const finishSetup = () =>
         peer.receive({ conversation_id: { conversation_id: conversationId } })
+      if (lagging || replayedMigration) {
+        const same = scenario.includes('same file')
+        const manual = scenario.endsWith('manual save')
+        const target = same || replayedMigration ? mainFile : part
+        const local = scenario.includes('current project')
+        const original = {
+          ...request,
+          project_id: 'local:' + path,
+          correlation_id: originalId,
+        }
+        const migrate = {
+          type: 'user',
+          content: KCL_MIGRATION_PROMPT,
+          project_name: scenario.endsWith('no project')
+            ? undefined
+            : local
+              ? 'local:bracket'
+              : 'local:other',
+          active_file: mainFile.name,
+        }
+        const next = edit(
+          same && !scenario.includes('cumulative') ? savedCode : initialCode,
+          typed,
+          target.name
+        )
+        const old = edit(initialCode, savedCode)
+        const newRun = scenario.includes('new run')
+        if (newRun)
+          next.tool_output.result.zookeeper_edit_patch.run_id =
+            crypto.randomUUID()
+        const history = replayedMigration
+          ? [original, end, migrate, next, end]
+          : [original]
+        const setup = async () => {
+          finishSetup()
+          await vi.waitFor(() =>
+            expect(controller.actor.getSnapshot().context.ws).toBe(peer)
+          )
+        }
+        finishWrites.resolve(undefined)
+        if (manual) await operations.writeFile(mainFile.path, 'manual = 1\n')
+        const restored = scenario.endsWith('restored')
+        if (restored) await operations.writeFile(mainFile.path, initialCode)
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            messages: history.map(encodeReplayMessage),
+          },
+        })
+        const late = scenario.endsWith('after setup')
+        if (late) await setup()
+        if (scenario.includes('duplicate')) peer.receive(old)
+        peer.receive(next)
+        peer.receive(end)
+        if (!late) await setup()
+        await controller.waitForProjectEdits()
+        const expected = manual
+          ? 'manual = 1\n'
+          : newRun
+            ? savedCode
+            : restored || (replayedMigration && !local)
+              ? initialCode
+              : typed
+        expect(fs.peekText(target.path)).toBe(expected)
+        if (lagging && !same) expect(fs.peekText(mainFile.path)).toBe(savedCode)
+        if (scenario.endsWith('second reconnect')) {
+          peer.closeWithCode(1006)
+          controller.reconnect()
+          peer = await vi.waitUntil(
+            () => ControllableSetupWebSocket.instances[2]
+          )
+          peer.open()
+          await vi.waitUntil(() =>
+            peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+          )
+          peer.receive({
+            replay_page: {
+              conversation_id: conversationId,
+              messages: [original, old, next, end].map(encodeReplayMessage),
+            },
+          })
+          peer.receive(next)
+          peer.receive(end)
+          await setup()
+          await controller.waitForProjectEdits()
+          expect(fs.peekText(target.path)).toBe(expected)
+        }
+        expect(writes).toBe(lagging ? 2 : local ? 1 : 0)
+        expect(controller.hasPendingWork.peek()).toBe(false)
+        return
+      }
       if (scenario.includes('dependent edits')) {
         const separate = scenario.includes('across prompts')
         const manual = scenario.endsWith('manual save')

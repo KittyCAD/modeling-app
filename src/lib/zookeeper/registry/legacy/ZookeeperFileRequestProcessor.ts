@@ -20,6 +20,7 @@ import {
   isResponseComplete,
   laterEdits,
   liveTurns,
+  matchesZookeeperProject,
   type LaterEdit,
   type ZookeeperManagerActor,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
@@ -41,6 +42,7 @@ import {
 
 interface ZookeeperFileRequestProcessorDependencies {
   editReceipts?: EditReceipts
+  migrationProjectId?: string
   initialLastMessageId?: number
   history?: ZookeeperEditPatchHistory
   getProject: () => Project | undefined
@@ -67,8 +69,7 @@ export type ZookeeperNewFileRequest = {
     retry: (response: MlCopilotServerMessage, exchangeId: number) => void
     previousWrites: (root: string) => Map<string, string | null>
     submitted?: Record<string, number[]>
-    // Only for reconstructing a missing diff. The new connection still
-    // needs its own record of which subsequent writes reached storage.
+    // The local snapshot identifies writes even if replay lags the socket.
     retainedSubmission?: Record<string, number[]>
     batch?: RecoveryBatch
     failed?: Map<string, FailedWrite>
@@ -505,7 +506,13 @@ export class ZookeeperFileRequestProcessor {
         ? exchange.request.project_id
         : undefined
     if (liveProjectId && liveProjectId !== zookeeperProjectId(project)) return
-    if (projectId !== undefined && projectId !== zookeeperProjectId(project))
+    if (
+      !matchesZookeeperProject(
+        exchange.request,
+        zookeeperProjectId(project),
+        this.deps.migrationProjectId
+      )
+    )
       return
     const projectName = projectId
       ? project.name
@@ -579,7 +586,8 @@ export class ZookeeperFileRequestProcessor {
                   snapshot.context,
                   exchangeId,
                   lastResponse,
-                  zookeeperProjectId(project)
+                  zookeeperProjectId(project),
+                  this.deps.migrationProjectId
                 )
               )
             : [],
@@ -858,6 +866,12 @@ export class ZookeeperFileRequestProcessor {
               expectedContents: (string | null)[]
             }
           > = []
+          const submission = verification?.retainedSubmission
+          const run = payload.zookeeperEditPatch?.run_id
+          const written =
+            submission && run
+              ? this.editReceipts.submittedWrites.get(submission)
+              : undefined
           if (verification) {
             // A user can autosave after sending the prompt, even if they
             // return before the live edit arrives. Compare inside the same
@@ -874,7 +888,12 @@ export class ZookeeperFileRequestProcessor {
             )
             for (const edit of edits) {
               const file = changes.get(edit.path)
-              const prior = previous.get(edit.path)
+              const saved = written?.get(edit.path)
+              const prior = previous.has(edit.path)
+                ? previous.get(edit.path)
+                : saved && saved.run === run
+                  ? saved.contents
+                  : undefined
               const original =
                 prior ??
                 (file?.status === 'created'
@@ -951,6 +970,14 @@ export class ZookeeperFileRequestProcessor {
               return Promise.reject(error)
             })
           committed = true
+          if (submission && run) {
+            const versions =
+              written ??
+              new Map<string, { run: string; contents: string | null }>()
+            for (const edit of checked)
+              versions.set(edit.path, { run, contents: edit.contents })
+            this.editReceipts.submittedWrites.set(submission, versions)
+          }
           for (const edit of checked)
             verification?.batch?.set(edit.path, {
               before: edit.expectedContents,

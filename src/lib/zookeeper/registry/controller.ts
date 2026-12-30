@@ -553,6 +553,8 @@ class SessionController implements ZookeeperSessionController {
       deps.reasoningModes,
       {
         has: (id) => this.editReceipts.paths.has(id),
+        resume: (previous, files) =>
+          this.editReceipts.resume(this.projectPath, previous, files),
         pending: (requestId, edit) =>
           this.legacyFileRequestProcessor.hasBufferedEdit(requestId, edit),
       }
@@ -652,6 +654,7 @@ class SessionController implements ZookeeperSessionController {
     return new ZookeeperFileRequestProcessor({
       initialLastMessageId,
       editReceipts: this.editReceipts,
+      migrationProjectId: this.migrationProjectId(),
       getProject: () => this.getProject(),
       history: this.legacyHistory,
       isEditorCurrent: () => {
@@ -2757,6 +2760,7 @@ class SessionController implements ZookeeperSessionController {
           },
           projectName: project.name,
           projectId: zookeeperProjectId(project),
+          migrationProjectId: this.migrationProjectId(),
           projectFiles,
           engineApiCallId:
             zdsProject || context.shell ? editor?.engineApiCallId : undefined,
