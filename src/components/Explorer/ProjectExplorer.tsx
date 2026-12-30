@@ -1314,11 +1314,12 @@ export function ProjectExplorerTree({
                 }
               }
             } else if (row.isFake) {
-              // create a new file. Respect a user-typed extension, otherwise
-              // assume the file is KCL.
-              const fileName = fileNameHasExtension(requestedName)
-                ? requestedName
-                : requestedName + FILE_EXT
+              // Preserve dotfiles and explicit extensions. Default bare names to KCL.
+              const fileName =
+                fileNameHasExtension(requestedName) ||
+                (requestedName.startsWith('.') && !requestedName.endsWith('.'))
+                  ? requestedName
+                  : requestedName + FILE_EXT
               const requestedAbsolutePath = joinOSPaths(
                 getParentAbsolutePath(row.path),
                 fileName
@@ -1341,7 +1342,9 @@ export function ProjectExplorerTree({
                       const createdPath = await fileOperations.createUniqueFile(
                         getParentAbsolutePath(requestedAbsolutePath),
                         {
-                          stem: fileName.slice(0, -extension.length),
+                          stem: extension
+                            ? fileName.slice(0, -extension.length)
+                            : fileName,
                           extension,
                         },
                         contents
