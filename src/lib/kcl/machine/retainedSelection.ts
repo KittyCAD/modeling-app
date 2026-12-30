@@ -1,12 +1,11 @@
 import { setSelectionFilter } from '@src/lib/selectionFilterUtils'
 import type { EntityType } from '@kittycad/lib'
+import { getFaceCodeRef, type CodeRef } from '@src/lang/std/artifactGraph'
 import {
-  getCodeRefsByArtifactId,
-  getFaceCodeRef,
-} from '@src/lang/std/artifactGraph'
-import type { CodeRef } from '@src/lang/std/artifactGraph'
+  artifactKey,
+  uniqueArtifactsBySource,
+} from '@src/lib/kcl/selection/artifactMatch'
 import { artifactToEntityRef } from '@src/lang/queryAst'
-import type { ArtifactGraph } from '@src/lang/wasm'
 import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
 import { sourceCapture } from '@src/lib/kcl/execution/sources'
 import type {
@@ -44,17 +43,6 @@ interface RetainedSelection {
   }>
   axes: Axis[]
   defaultPlanes: DefaultPlaneStr[]
-}
-
-export function artifactKey(graph: ArtifactGraph, id: string) {
-  const artifact = graph.get(id)
-  const refs = getCodeRefsByArtifactId(id, graph)
-  if (artifact && refs?.length)
-    return JSON.stringify([
-      artifact.type,
-      'subType' in artifact ? artifact.subType : undefined,
-      refs.map(({ range }) => range),
-    ])
 }
 
 /** Most picks have a direct source range. Derived geometry such as sweep
@@ -121,19 +109,14 @@ export function restoreModelingSelection(
   const sources = owner.scene.runtime.sources.peek()
   if (!sources || sourceCapture(sources) !== retained.capture) return
   const graph = owner.results.artifactGraph
-  const requested = new Set(
-    retained.graphSelections.map(({ artifactKey }) => artifactKey)
+  const bySource = uniqueArtifactsBySource(
+    graph,
+    retained.graphSelections.map((pick) => pick.artifactKey),
+    replayCandidates(owner, retained.graphSelections)
   )
-  const bySource = new Map<string, string | null>()
-  for (const id of replayCandidates(owner, retained.graphSelections)) {
-    const key = artifactKey(graph, id)
-    if (!key || !requested.has(key)) continue
-    bySource.set(key, bySource.has(key) ? null : id)
-  }
   const graphSelections = retained.graphSelections.flatMap<Selection>(
     ({ artifactKey, codeRef }) => {
-      const id = artifactKey && bySource.get(artifactKey)
-      const artifact = id ? graph.get(id) : undefined
+      const artifact = artifactKey && bySource.get(artifactKey)
       if (!artifact) return codeRef ? [{ codeRef }] : []
       return [
         {

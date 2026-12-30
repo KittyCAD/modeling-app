@@ -1165,7 +1165,7 @@ it('retires the old machine before external re-execution and creates a new owner
   }
 })
 
-it.each(['replay', 'new capture'])(
+it.each(['replay', 'ambiguous', 'new capture'])(
   'restores parked geometry only for the original source snapshot (%s)',
   async (input) => {
     const code = `@settings(kclVersion = 3.0)
@@ -1187,7 +1187,7 @@ profile = sketch(on = XY) {
       const sources = original.native.sources.peek()
       assert(sources)
       await replacement.native.execute(
-        input === 'replay'
+        input !== 'new capture'
           ? sources
           : { ...sources, files: new Map(sources.files) }
       )
@@ -1251,6 +1251,10 @@ profile = sketch(on = XY) {
       }
       replacementGraph.delete(replacementSegment.id)
       replacementGraph.set(replayed.id, replayed)
+      if (input === 'ambiguous') {
+        const duplicate = { ...replayed, id: 'another-segment' }
+        replacementGraph.set(duplicate.id, duplicate)
+      }
       replacement.native.state.value = {
         ...replacementState,
         artifactGraph: replacementGraph,
@@ -1274,9 +1278,14 @@ profile = sketch(on = XY) {
         const selected = host.owner
           .peek()
           ?.actor.selection.peek().graphSelections
-        expect(selected?.map(({ artifact }) => artifact?.id)).toEqual(
-          input === 'replay' ? [replayed.id, 'new-end'] : []
-        )
+        if (input === 'ambiguous') {
+          expect(selected?.[0]).toEqual({ codeRef })
+          expect(selected?.[1]?.artifact?.id).toBe('new-end')
+        } else {
+          expect(selected?.map(({ artifact }) => artifact?.id)).toEqual(
+            input === 'replay' ? [replayed.id, 'new-end'] : []
+          )
+        }
       })
     } finally {
       await host.dispose()

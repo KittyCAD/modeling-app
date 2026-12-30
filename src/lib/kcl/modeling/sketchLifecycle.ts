@@ -20,7 +20,7 @@ import { errFromErrWithOutputs, recast } from '@src/lang/wasm'
 import { EXECUTION_TYPE_REAL } from '@src/lib/constants'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import type { ModelingResults } from '@src/lib/kcl/execution/results'
-import { artifactKey } from '@src/lib/kcl/machine/retainedSelection'
+import { sketchArtifactId } from '@src/lib/kcl/selection/artifactMatch'
 import type { SceneInput } from '@src/lib/kcl/scene/controls'
 import { toPlaneName } from '@src/lib/planes'
 import type { LegacyProjectMetadata } from '@src/lib/project'
@@ -447,22 +447,20 @@ export const beginSketch = async ({
   if (fork && (result.type === 'offsetPlane' || primitiveFace)) {
     const previous =
       result.type === 'offsetPlane' ? result.planeId : primitiveFace?.solidId
-    if (previous && !fork.artifactGraph.has(previous)) {
-      const key = artifactKey(kclManager.artifactGraph, previous)
-      const matches = key
-        ? [...fork.artifactGraph.keys()].filter(
-            (id) => artifactKey(fork.artifactGraph, id) === key
-          )
-        : []
-      if (matches.length !== 1)
+    if (previous) {
+      const id = sketchArtifactId(
+        previous,
+        kclManager.artifactGraph,
+        fork.artifactGraph
+      )
+      if (!id)
         return reject(
           new Error(
             'Could not identify the selected geometry in the sketch model.'
           )
         )
-      if (result.type === 'offsetPlane')
-        result = { ...result, planeId: matches[0] }
-      else if (primitiveFace) primitiveFace.solidId = matches[0]
+      if (result.type === 'offsetPlane') result = { ...result, planeId: id }
+      else if (primitiveFace) primitiveFace.solidId = id
     }
   }
   const setProgramOutcome = await rustContext.hackSetProgram(
