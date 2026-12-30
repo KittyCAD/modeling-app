@@ -1702,6 +1702,7 @@ const prepareToEditHelix: PrepareToEditCallback = async ({
     radius,
     length,
     ccw,
+    ccwOnOpen: ccw,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
 
