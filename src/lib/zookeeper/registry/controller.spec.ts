@@ -106,6 +106,18 @@ const recoveryCases = [
   'buffered fresh peer baseline modification',
   'buffered fresh peer baseline modification restored',
   'buffered fresh peer baseline deletion same prompt',
+  'buffered fresh dependent edits',
+  'buffered fresh dependent edits manual save',
+  'buffered fresh dependent edits across prompts',
+  'buffered fresh dependent edits across prompts manual save',
+  'buffered fresh dependent edits reconnect',
+  'buffered fresh dependent edits reconnect manual save',
+  'buffered fresh dependent edits reconnect across prompts',
+  'buffered fresh dependent edits one run',
+  'buffered fresh dependent edits three runs',
+  'buffered fresh dependent edits unfinished',
+  'buffered fresh dependent edits mismatched',
+  'buffered fresh dependent edits replay only',
   'buffered fresh peer baseline deletion same run',
   'buffered fresh peer baseline failed modification',
   'buffered fresh peer baseline failed deletion',
@@ -281,6 +293,9 @@ const recoveryCases = [
   'buffered return with late stale echo after resume',
   'buffered return with late stale echo before completion after resume',
   'buffered return with late stale echo before completion and queue after resume',
+  'buffered return with late stale echo before completion identical and queue after resume',
+  'buffered return with late stale echo before completion identical activity after resume',
+  'buffered return with late stale echo before completion identical reasoning after resume',
   'buffered return with late stale echo and old completion after resume',
   'buffered return with late stale echo and new run after resume',
   'buffered return with late stale echo and first edit in new run after resume',
@@ -321,6 +336,8 @@ const recoveryCases = [
   'buffered delayed edit after duplicate completion intermediate page exhausted',
   'buffered answered during setup',
   'buffered answered during setup distinct text',
+  'buffered answered during setup identical text',
+  'buffered answered during setup identical text split',
   'buffered answered during setup new run',
   'buffered answered during setup split',
   'buffered answered during setup paged',
@@ -739,6 +756,93 @@ async function exerciseEdit(
       const end = { end_of_stream: { whole_response: 'Updated.' } }
       const finishSetup = () =>
         peer.receive({ conversation_id: { conversation_id: conversationId } })
+      if (scenario.includes('dependent edits')) {
+        const separate = scenario.includes('across prompts')
+        const manual = scenario.endsWith('manual save')
+        const mismatched = scenario.endsWith('mismatched')
+        const replayOnly = scenario.endsWith('replay only')
+        const first = edit(initialCode, 'cubeCount = 10\n')
+        const third = scenario.endsWith('three runs')
+        const middle = edit('cubeCount = 10\n', 'cubeCount = 15\n')
+        middle.tool_output.result.zookeeper_edit_patch.run_id =
+          crypto.randomUUID()
+        const next = edit(
+          mismatched
+            ? 'cubeCount = 11\n'
+            : third
+              ? 'cubeCount = 15\n'
+              : 'cubeCount = 10\n',
+          savedCode
+        )
+        if (!scenario.endsWith('one run'))
+          next.tool_output.result.zookeeper_edit_patch.run_id =
+            crypto.randomUUID()
+        const records = [
+          request,
+          first,
+          ...(third ? [middle] : []),
+          ...(separate ? [end, secondRequest] : []),
+          next,
+        ]
+        const unfinished = scenario.endsWith('unfinished')
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            messages: (unfinished ? records : [...records, end]).map(
+              encodeReplayMessage
+            ),
+          },
+        })
+        finishWrites.resolve(undefined)
+        if (!unfinished) {
+          finishSetup()
+          await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        }
+        peer.receive(request)
+        if (!replayOnly) {
+          peer.receive(first)
+          if (third) peer.receive(middle)
+          await controller.waitForProjectEdits()
+        }
+        expect(fs.peekText(mainFile.path)).toBe(initialCode)
+        if (manual) await operations.writeFile(mainFile.path, typed)
+        if (scenario.includes('reconnect')) {
+          peer.closeWithCode(1006)
+          controller.reconnect()
+          peer = await vi.waitUntil(
+            () => ControllableSetupWebSocket.instances[1]
+          )
+          peer.open()
+          await vi.waitUntil(() =>
+            peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+          )
+          peer.receive({
+            replay_page: {
+              conversation_id: conversationId,
+              messages: [...records, end].map(encodeReplayMessage),
+            },
+          })
+          finishSetup()
+          await vi.waitFor(() =>
+            expect(controller.actor.getSnapshot().context.ws).toBe(peer)
+          )
+          if (!separate) peer.receive(request)
+        }
+        if (separate) peer.receive(secondRequest)
+        peer.receive(next)
+        if (unfinished) {
+          peer.receive(end)
+          finishSetup()
+          await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        }
+        await controller.waitForProjectEdits()
+        expect(fs.peekText(mainFile.path)).toBe(
+          manual ? typed : mismatched || replayOnly ? initialCode : savedCode
+        )
+        expect(writes).toBe(1)
+        expect(controller.hasPendingWork.peek()).toBe(false)
+        return
+      }
       if (scenario.includes('peer baseline')) {
         finishSetup()
         await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
@@ -1979,20 +2083,23 @@ async function exerciseEdit(
         const foreign = edit(initialCode, 'foreign = 42\n')
         foreign.tool_output.result.zookeeper_edit_patch.run_id =
           crypto.randomUUID()
+        const identical = scenario.includes('identical text')
         const previous = {
           end_of_stream: {
-            id: crypto.randomUUID(),
+            id: identical ? undefined : crypto.randomUUID(),
             whole_response: 'Older result.',
           },
         }
-        const answer = {
-          end_of_stream: {
-            id: scenario.includes('distinct text')
-              ? undefined
-              : crypto.randomUUID(),
-            whole_response: 'Current result.',
-          },
-        }
+        const answer = identical
+          ? previous
+          : {
+              end_of_stream: {
+                id: scenario.includes('distinct text')
+                  ? undefined
+                  : crypto.randomUUID(),
+                whole_response: 'Current result.',
+              },
+            }
         const current = edit(initialCode, typed)
         const initial = scenario.includes('known current run')
           ? [edit(initialCode, savedCode)]
@@ -2018,6 +2125,7 @@ async function exerciseEdit(
           )
         }
         if (!mixed) peer.receive(older)
+        if (identical) peer.receive({ delta: { delta: 'Older result.' } })
         if (scenario.includes('with echo')) peer.receive(active)
         if (scenario.includes('after old edit') || reverse)
           peer.receive(foreign)
@@ -2082,12 +2190,15 @@ async function exerciseEdit(
         const completionOnly = scenario.includes('before completion')
         const foreignEdit = scenario.includes('foreign edit')
         const oldCompletion = scenario.includes('old completion')
-        const previousEnd = {
-          end_of_stream: {
-            id: crypto.randomUUID(),
-            whole_response: 'Earlier reply.',
-          },
-        }
+        const identical = scenario.includes('identical')
+        const previousEnd = identical
+          ? end
+          : {
+              end_of_stream: {
+                id: crypto.randomUUID(),
+                whole_response: 'Earlier reply.',
+              },
+            }
         const earlier = edit(initialCode, 'foreign = 42\n')
         earlier.tool_output.result.zookeeper_edit_patch.run_id =
           crypto.randomUUID()
@@ -2125,6 +2236,14 @@ async function exerciseEdit(
           )
         }
         if (completionOnly) {
+          if (identical)
+            peer.receive(
+              scenario.includes('activity')
+                ? { activity: { kind: 'commentary', text: 'Checking' } }
+                : scenario.includes('reasoning')
+                  ? { reasoning: { type: 'text', content: 'Checking' } }
+                  : { delta: { delta: 'Updated.' } }
+            )
           const queued = scenario.includes('and queue')
           if (queued) controller.sendOrQueue('Check my reply', undefined, [])
           peer.receive(end)

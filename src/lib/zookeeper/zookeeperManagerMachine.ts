@@ -1284,6 +1284,12 @@ function isAttachmentResponse(response: MlCopilotServerMessage) {
   return 'attachments' in response || 'attachments_error' in response
 }
 
+function isReplyProgress(response: MlCopilotServerMessage) {
+  return (
+    'delta' in response || 'activity' in response || 'reasoning' in response
+  )
+}
+
 // Redelivery after a terminal frame must not reopen an edit that is
 // already waiting for verification. Keep repeats within a live turn.
 function repeatedAfterCompletion(
@@ -1391,7 +1397,7 @@ export function* laterEdits(
         historyEdits.has(later) &&
         !context.editReceipts?.pending?.(requestId, later)
       )
-        yield later.tool_output.result
+        yield { id, result: later.tool_output.result }
     }
   }
 }
@@ -1525,6 +1531,8 @@ function joinLiveEdits(
         if (isEdit(frame.response)) replayedEdits.push(earlier, frame)
         continue
       }
+      if (isReplyProgress(frame.response) || isEdit(frame.response))
+        hint = undefined
       responses.push(frame)
       if (isEdit(frame.response)) edits.push(frame.response)
     }
@@ -1538,7 +1546,7 @@ function joinLiveEdits(
       !latest.responses.some(isResponseComplete) &&
       end > lastAnchor
     ) {
-      hint = { ...user, earlierEcho: true }
+      if (hint === user) hint = { ...user, earlierEcho: true }
       user = undefined
     }
     if (user) user = reconcileInterruptedEcho(user, exchanges, morePages)
@@ -3316,9 +3324,7 @@ export const zookeeperManagerMachine = setup({
             if (
               context.awaitingResponse &&
               isMlCopilotUserRequest(request) &&
-              ('delta' in response ||
-                'activity' in response ||
-                'reasoning' in response) &&
+              isReplyProgress(response) &&
               batch.every((item) =>
                 'request' in item
                   ? !!request.correlation_id &&
@@ -3403,7 +3409,12 @@ export const zookeeperManagerMachine = setup({
         const prompt = context.replyTo?.earlierEcho
           ? undefined
           : context.replyTo
-        if (context.replyTo?.earlierEcho && isEdit(response))
+        // A stale echo alone can't identify a completion by text once
+        // the current answer has started streaming.
+        if (
+          context.replyTo?.earlierEcho &&
+          (isEdit(response) || isReplyProgress(response))
+        )
           enqueue.assign({ replyTo: undefined })
         const request = last?.request
         const previousPrompt =

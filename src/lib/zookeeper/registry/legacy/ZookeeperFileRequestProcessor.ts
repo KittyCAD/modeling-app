@@ -62,7 +62,9 @@ interface ZookeeperFileRequestProcessorDependencies {
 export type ZookeeperNewFileRequest = {
   editId?: string
   verification?: {
-    laterEdits: Iterable<string | MlToolResult>
+    laterEdits: Iterable<
+      string | { id: string | undefined; result: MlToolResult }
+    >
     previousWrites: (root: string) => Map<string, string | null>
     submitted?: Record<string, number[]>
     // Only for reconstructing a missing diff. The new connection still
@@ -119,6 +121,9 @@ export class ZookeeperFileRequestProcessor {
   private readonly recoveredEdits = new WeakSet<MlCopilotServerMessage>()
   private readonly editReceipts: EditReceipts
   private readonly receivedBatches = new WeakSet<BufferedMessages>()
+  // A verified edit can be skipped because a later output replaces it.
+  // Pass its initial version only to that exact successor in the replay.
+  private readonly skippedVersions = new Map<string, RecoveryBatch>()
   // A subsequent patch in a peer's run can build on a failed local write.
   // The request object changes on every new prompt and socket replay.
   private failedWrites?: {
@@ -189,6 +194,7 @@ export class ZookeeperFileRequestProcessor {
     this.generation += 1
     this.interrupted = undefined
     this.failedWrites = undefined
+    this.skippedVersions.clear()
     this.fileWriteProgressSignal.value = undefined
     this.lastMessageId = undefined
     return this.waitForQueuedRequests()
@@ -680,6 +686,7 @@ export class ZookeeperFileRequestProcessor {
     // For queued writes, wait for the writer to report which paths succeeded.
     const laterIds: string[] = []
     const superseded = new Set<string>()
+    const successors = new Map<string, string | undefined>()
     const { verification } = request
     for (const later of verification?.laterEdits ?? []) {
       if (typeof later === 'string') {
@@ -687,12 +694,18 @@ export class ZookeeperFileRequestProcessor {
         continue
       }
       const change = prepareZookeeperNewFileRequest({
-        toolOutput: later,
+        toolOutput: later.result,
         projectNameCurrentlyOpened: project.name,
       })
       if (change && requestProjectPath)
-        for (const file of [...change.files, ...change.filesToDelete])
-          superseded.add(fsZds.join(requestProjectPath, file.requestedFileName))
+        for (const file of [...change.files, ...change.filesToDelete]) {
+          const path = fsZds.join(
+            requestProjectPath,
+            normalizeZookeeperPatchPath(file.requestedFileName)
+          )
+          superseded.add(path)
+          if (!successors.has(path)) successors.set(path, later.id)
+        }
     }
 
     if (this.deps.isEditorCurrent()) kclManager?.clearModelSelection()
@@ -765,8 +778,45 @@ export class ZookeeperFileRequestProcessor {
           }
           if (laterIds.length || superseded.size) {
             for (const id of laterIds)
-              for (const path of this.editReceipts.get(id) ?? [])
+              for (const path of this.editReceipts.get(id) ?? []) {
                 superseded.add(path)
+                successors.delete(path)
+              }
+            // A -> B -> C can save C directly over A, but only if both
+            // live edits were verified and their intermediate B agrees.
+            for (const file of payload.files) {
+              const path = fsZds.join(
+                requestProjectPath,
+                file.requestedFileName
+              )
+              const successor = successors.get(path)
+              if (!successor) continue
+              const change = payload.zookeeperEditPatch?.changed_files?.find(
+                (item) =>
+                  normalizeZookeeperPatchPath(item.path) ===
+                  file.requestedFileName
+              )
+              if (!change) continue
+              const original =
+                change.status === 'created'
+                  ? null
+                  : getZookeeperChangedFilePreviousCode(
+                      change,
+                      file.requestedCode
+                    )
+              if (original === undefined) continue
+              const prior =
+                request.editId &&
+                this.skippedVersions.get(request.editId)?.get(path)
+              const before =
+                prior && prior.after === original
+                  ? [...prior.before, original]
+                  : [original]
+              const versions: RecoveryBatch =
+                this.skippedVersions.get(successor) ?? new Map()
+              versions.set(path, { before, after: file.requestedCode })
+              this.skippedVersions.set(successor, versions)
+            }
             const keep = (path: string) =>
               !superseded.has(
                 fsZds.join(
@@ -874,6 +924,15 @@ export class ZookeeperFileRequestProcessor {
               if (prior === null && original !== null)
                 expectedContents.push(null)
               if (original !== undefined) expectedContents.push(original)
+              const skipped =
+                request.editId &&
+                this.skippedVersions.get(request.editId)?.get(edit.path)
+              if (
+                skipped &&
+                typeof original === 'string' &&
+                original === skipped.after
+              )
+                expectedContents.push(...skipped.before)
               if (!expectedContents.length && file) {
                 const submitted =
                   verification.retainedSubmission ?? verification.submitted
@@ -1050,6 +1109,8 @@ export class ZookeeperFileRequestProcessor {
           }
           console.error('Failed to apply Zookeeper file edits.', error)
         } finally {
+          if (committed && request.editId)
+            this.skippedVersions.delete(request.editId)
           if (!committed) {
             if (request.editId) this.editReceipts.set(request.editId, undefined)
             // A retry on this socket can reuse the same replay object.
