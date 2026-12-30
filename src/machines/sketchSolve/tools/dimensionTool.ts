@@ -27,14 +27,16 @@ import {
   subVec,
 } from '@src/lib/utils2d'
 import {
+  buildCircularSizeDimensionConstraintInput,
+  findMatchingDimensionConstraint,
+  getArcPoints,
   getLinePoints,
+  isArcSegment,
+  isCircleSegment,
+  isLineSegment,
   isPointSegment,
 } from '@src/machines/sketchSolve/constraints/constraintUtils'
 import { getCurrentSketchObjectsById } from '@src/machines/sketchSolve/sceneGraphUtils'
-import {
-  type SnappingCandidate,
-  getSnappingCandidates,
-} from '@src/machines/sketchSolve/snapping'
 import { toastSketchSolveError } from '@src/machines/sketchSolve/sketchSolveErrors'
 import type { SketchSolveMachineEvent } from '@src/machines/sketchSolve/sketchSolveImpl'
 import {
@@ -42,8 +44,12 @@ import {
   type SelectionCoordinates,
   type SketchSolveSelectionId,
 } from '@src/machines/sketchSolve/sketchSolveSelection'
+import {
+  getSnappingCandidates,
+  type SnappingCandidate,
+} from '@src/machines/sketchSolve/snapping'
 import type { BaseToolEvent } from '@src/machines/sketchSolve/tools/sharedToolTypes'
-import { setup } from 'xstate'
+import { fromPromise, setup } from 'xstate'
 
 type DimensionToolContext = {
   sceneInfra: SceneInfra
@@ -53,6 +59,7 @@ type DimensionToolContext = {
   initialSelectionIds: SketchSolveSelectionId[]
   initialSelectionCoordinates: SelectionCoordinates
   initialObjects: ApiObject[]
+  getCurrentObjects?: () => ApiObject[]
   keepSelection: boolean
   runtime: DraftRuntime
 }
@@ -65,12 +72,14 @@ type DimensionToolInput = {
   initialSelectionIds?: SketchSolveSelectionId[]
   initialSelectionCoordinates?: SelectionCoordinates
   initialObjects?: ApiObject[]
+  getCurrentObjects?: () => ApiObject[]
   sceneGraphDelta?: SceneGraphDelta
   keepSelection?: boolean
 }
 
 type DimensionToolEvent =
   | BaseToolEvent
+  | { type: 'invalidate' }
   | {
       type: 'done'
     }
@@ -95,11 +104,17 @@ export type PointSelection = {
   point: Coords2d
 }
 
-type DimensionSelection = LineSelection | PointSelection
+type CircularSelection = {
+  type: 'arc' | 'circle'
+  id: number
+  clickPoint: Coords2d
+}
+
+type DimensionSelection = LineSelection | PointSelection | CircularSelection
 
 type DimensionSnapCandidate = Omit<SnappingCandidate, 'target'> & {
   target:
-    | { type: 'line' | 'point'; id: number }
+    | { type: 'line' | 'point' | 'arc' | 'circle'; id: number }
     | { type: typeof ORIGIN_TARGET }
 }
 
@@ -109,6 +124,8 @@ function isDimensionToolCandidate(
   return (
     candidate.target.type === 'line' ||
     candidate.target.type === 'point' ||
+    candidate.target.type === 'arc' ||
+    candidate.target.type === 'circle' ||
     candidate.target.type === ORIGIN_TARGET
   )
 }
@@ -159,13 +176,19 @@ type DimensionDraftContext =
 
 type DraftRuntime = {
   firstSelection: DimensionSelection | null
+  secondSelection: DimensionSelection | null
   draftContext: DimensionDraftContext | null
   draftConstraintId: number | null
   lastDraftKey: string | null
-  previewInFlight: boolean
+  previewWork: Promise<void> | null
+  commitWork: Promise<void> | null
   queuedMousePoint: Coords2d | null
+  matchingConstraintId: number | null
+  pointerOnPlane: boolean
   // Used by async api calls in case tool got deactivated since
   active: boolean
+  cancelled: boolean
+  invalidated: boolean
 }
 
 type ApiAngleConstraint = Extract<ApiConstraint, { type: 'Angle' }>
@@ -176,13 +199,18 @@ type ApiDistanceConstraint = Extract<
 type ApiDimensionConstraint = ApiAngleConstraint | ApiDistanceConstraint
 export type DimensionDistanceType = ApiDistanceConstraint['type']
 
-const ANGLE_SECTORS = [1, 2, 3, 4] as const satisfies ReadonlyArray<AngleSector>
+const ANGLE_SECTORS = [1, 2, 3, 4] as const satisfies readonly AngleSector[]
 const DIMENSION_PLACEMENT_PROMPT_TOAST_ID = 'dimension-tool-placement-prompt'
+const DIMENSION_ALREADY_EXISTS_TOAST_ID = 'dimension-tool-already-exists'
 
 function getDefaultLengthUnit(kclManager: KclManager): NumericSuffix {
   return baseUnitToNumericSuffix(
     kclManager.fileSettings.defaultLengthUnit ?? 'mm'
   )
+}
+
+function getDimensionObjects(context: DimensionToolContext) {
+  return context.getCurrentObjects?.() ?? context.initialObjects
 }
 
 function sendParent(
@@ -195,12 +223,18 @@ function sendParent(
 function createRuntime(): DraftRuntime {
   return {
     firstSelection: null,
+    secondSelection: null,
     draftContext: null,
     draftConstraintId: null,
     lastDraftKey: null,
-    previewInFlight: false,
+    previewWork: null,
+    commitWork: null,
     queuedMousePoint: null,
+    matchingConstraintId: null,
+    pointerOnPlane: false,
     active: true,
+    cancelled: false,
+    invalidated: false,
   }
 }
 
@@ -377,6 +411,45 @@ function pointSelectionFromObject(object: ApiObject | undefined) {
       object.kind.segment.position.y.value,
     ] as Coords2d,
   }
+}
+
+function getLineLengthDraftContext(
+  selection: LineSelection,
+  objects: ApiObject[]
+): DimensionDraftContext | null {
+  const line = objects[selection.id]
+  if (!isLineSegment(line)) {
+    return null
+  }
+
+  const point0 = pointSelectionFromObject(objects[line.kind.segment.start])
+  const point1 = pointSelectionFromObject(objects[line.kind.segment.end])
+  if (!point0 || !point1) {
+    return null
+  }
+
+  return {
+    type: 'distance',
+    distance: { kind: 'pointPoint', point0, point1 },
+  }
+}
+
+function getCircularSizeDimensionConstraint(
+  selection: CircularSelection,
+  objects: ApiObject[],
+  units: NumericSuffix
+) {
+  const segment = objects[selection.id]
+  const arcPoints = getArcPoints(segment, objects)
+  if (!arcPoints || (!isArcSegment(segment) && !isCircleSegment(segment))) {
+    return null
+  }
+
+  return buildCircularSizeDimensionConstraintInput({
+    segment,
+    radius: roundOff(length2d(subVec(arcPoints.start, arcPoints.center))),
+    units,
+  })
 }
 
 function getInitialDistanceSelections(
@@ -634,7 +707,7 @@ function buildDimensionConstraint(
 
 function getConstraintIdFromResult(
   result: { sceneGraphDelta: SceneGraphDelta },
-  constraintType: ApiDimensionConstraint['type']
+  constraintType: ApiConstraint['type']
 ): number | null {
   return (
     [...result.sceneGraphDelta.new_objects].reverse().find((objectId) => {
@@ -645,6 +718,112 @@ function getConstraintIdFromResult(
       )
     }) ?? null
   )
+}
+
+function sendCommittedDimensionResult(
+  context: DimensionToolContext,
+  self: DimensionToolSelf,
+  result: Awaited<ReturnType<RustContext['addConstraint']>>,
+  constraintId: number | null
+) {
+  if (context.runtime.invalidated) {
+    return
+  }
+  sendParent(self, {
+    type: 'update sketch outcome',
+    data: {
+      origin: 'dimensionTool',
+      sourceDelta: result.kclSource,
+      sceneGraphDelta: result.sceneGraphDelta,
+      checkpointId: result.checkpointId ?? null,
+    },
+  })
+  sendParent(self, { type: 'clear draft entities' })
+  sendParent(self, {
+    type: 'update selected ids',
+    data: context.keepSelection
+      ? { duringAreaSelectIds: [] }
+      : { selectedIds: [], duringAreaSelectIds: [] },
+  })
+  sendParent(self, {
+    type: 'update hovered id',
+    data: { hoveredId: constraintId },
+  })
+  toastToolbar.dismiss(DIMENSION_PLACEMENT_PROMPT_TOAST_ID)
+  self.send({ type: 'done' })
+}
+
+function showMatchingDimension(
+  self: ParentSketchSolveSender,
+  constraintId: number,
+  { notify = false }: { notify?: boolean } = {}
+) {
+  sendParent(self, {
+    type: 'update hovered id',
+    data: { hoveredId: constraintId },
+  })
+  if (notify) {
+    toastToolbar('That dimension already exists.', {
+      id: DIMENSION_ALREADY_EXISTS_TOAST_ID,
+    })
+  }
+}
+
+async function commitCircularDimension(
+  runtime: DraftRuntime,
+  context: DimensionToolContext,
+  self: DimensionToolSelf,
+  selection: CircularSelection
+) {
+  if (!runtime.active) {
+    return
+  }
+
+  const constraint = getCircularSizeDimensionConstraint(
+    selection,
+    getDimensionObjects(context),
+    getDefaultLengthUnit(context.kclManager)
+  )
+  if (!constraint) {
+    runtime.firstSelection = null
+    return
+  }
+
+  const matchingConstraint = findMatchingDimensionConstraint(
+    constraint,
+    getDimensionObjects(context)
+  )
+  if (matchingConstraint) {
+    deactivateRuntime(runtime)
+    showMatchingDimension(self, matchingConstraint.id, { notify: true })
+    self.send({ type: 'done' })
+    return
+  }
+
+  try {
+    deactivateRuntime(runtime)
+    const result = await context.rustContext.addConstraint(
+      SKETCH_FILE_VERSION,
+      context.sketchId,
+      constraint,
+      jsAppSettings(context.rustContext.settingsActor),
+      true
+    )
+    sendCommittedDimensionResult(
+      context,
+      self,
+      result,
+      getConstraintIdFromResult(result, constraint.type)
+    )
+  } catch (error) {
+    if (!runtime.cancelled) {
+      runtime.active = true
+    }
+    runtime.firstSelection = null
+    if (!runtime.invalidated) {
+      toastSketchSolveError(error)
+    }
+  }
 }
 
 function getDraftKey(constraint: ApiDimensionConstraint) {
@@ -669,11 +848,17 @@ function getDraftKey(constraint: ApiDimensionConstraint) {
   ].join(':')
 }
 
-async function deleteInactivePreviewConstraint(
+async function deleteVisiblePreviewConstraint(
+  runtime: DraftRuntime,
   context: DimensionToolContext,
-  constraintId: number
+  self: ParentSketchSolveSender
 ) {
-  await context.rustContext.deleteObjects(
+  const constraintId = runtime.draftConstraintId
+  if (constraintId === null || runtime.invalidated) {
+    return
+  }
+
+  const result = await context.rustContext.deleteObjects(
     SKETCH_FILE_VERSION,
     context.sketchId,
     [constraintId],
@@ -681,6 +866,13 @@ async function deleteInactivePreviewConstraint(
     jsAppSettings(context.rustContext.settingsActor),
     false
   )
+  if (runtime.invalidated) {
+    return
+  }
+  runtime.draftConstraintId = null
+  runtime.lastDraftKey = null
+  sendPreviewResultToParent(self, result)
+  sendParent(self, { type: 'clear draft entities' })
 }
 
 function sendPreviewResultToParent(
@@ -694,6 +886,7 @@ function sendPreviewResultToParent(
   sendParent(self, {
     type: 'update sketch outcome',
     data: {
+      origin: 'dimensionTool',
       sourceDelta: result.kclSource,
       sceneGraphDelta: result.sceneGraphDelta,
       checkpointId: result.checkpointId ?? null,
@@ -750,6 +943,37 @@ async function updateDraftConstraint(
     mousePoint,
     getDefaultLengthUnit(context.kclManager)
   )
+  let matchingConstraint = findMatchingDimensionConstraint(
+    constraint,
+    getDimensionObjects(context),
+    runtime.draftConstraintId
+  )
+  if (matchingConstraint) {
+    await deleteVisiblePreviewConstraint(runtime, context, self)
+    if (!runtime.active || runtime.cancelled || !runtime.pointerOnPlane) {
+      return
+    }
+    matchingConstraint = findMatchingDimensionConstraint(
+      constraint,
+      getDimensionObjects(context),
+      runtime.draftConstraintId
+    )
+    if (matchingConstraint) {
+      if (runtime.matchingConstraintId !== matchingConstraint.id) {
+        showMatchingDimension(self, matchingConstraint.id)
+      }
+      runtime.matchingConstraintId = matchingConstraint.id
+      return
+    }
+  }
+  toastToolbar.dismiss(DIMENSION_ALREADY_EXISTS_TOAST_ID)
+  if (runtime.matchingConstraintId !== null) {
+    sendParent(self, {
+      type: 'update hovered id',
+      data: { hoveredId: null },
+    })
+    runtime.matchingConstraintId = null
+  }
   const draftKey = getDraftKey(constraint)
   // Skip constraint edits when the mouse moved too little to change the draft.
   if (draftKey === runtime.lastDraftKey) {
@@ -777,17 +1001,14 @@ async function updateDraftConstraint(
 
   const constraintId =
     existingConstraintId ?? getConstraintIdFromResult(result, constraint.type)
-  if (constraintId === null) {
+  if (constraintId === null || runtime.invalidated) {
     return
   }
-  if (!runtime.active) {
-    if (existingConstraintId === null) {
-      await deleteInactivePreviewConstraint(context, constraintId)
-    }
+  runtime.draftConstraintId = constraintId
+  if (runtime.cancelled) {
     return
   }
 
-  runtime.draftConstraintId = constraintId
   runtime.lastDraftKey = draftKey
 
   sendPreviewResultToParent(self, result)
@@ -813,12 +1034,11 @@ function requestDraftPreview(
   }
 
   runtime.queuedMousePoint = mousePoint
-  if (runtime.previewInFlight) {
+  if (runtime.previewWork) {
     return
   }
 
-  runtime.previewInFlight = true
-  void (async () => {
+  const previewWork = (async () => {
     try {
       while (runtime.active && runtime.queuedMousePoint) {
         const nextMousePoint = runtime.queuedMousePoint
@@ -826,11 +1046,14 @@ function requestDraftPreview(
         await updateDraftConstraint(runtime, context, self, nextMousePoint)
       }
     } catch (error) {
-      toastSketchSolveError(error)
+      if (!runtime.invalidated) {
+        toastSketchSolveError(error)
+      }
     } finally {
-      runtime.previewInFlight = false
+      runtime.previewWork = null
     }
   })()
+  runtime.previewWork = previewWork
 }
 
 async function commitDraftConstraint(
@@ -849,8 +1072,37 @@ async function commitDraftConstraint(
     getDefaultLengthUnit(context.kclManager)
   )
 
+  deactivateRuntime(runtime)
   try {
-    deactivateRuntime(runtime)
+    if (runtime.previewWork) {
+      await runtime.previewWork
+    }
+    if (runtime.cancelled) {
+      return
+    }
+
+    const matchingConstraint = findMatchingDimensionConstraint(
+      constraint,
+      getDimensionObjects(context),
+      runtime.draftConstraintId
+    )
+    if (matchingConstraint) {
+      await deleteVisiblePreviewConstraint(runtime, context, self)
+      if (runtime.cancelled) {
+        return
+      }
+      const currentMatch = findMatchingDimensionConstraint(
+        constraint,
+        getDimensionObjects(context),
+        runtime.draftConstraintId
+      )
+      if (currentMatch) {
+        showMatchingDimension(self, currentMatch.id, { notify: true })
+        self.send({ type: 'done' })
+        return
+      }
+    }
+
     const settings = jsAppSettings(context.rustContext.settingsActor)
     // This is normally never null, except for edge cases:
     // - click is faster than draft preview creation
@@ -876,30 +1128,14 @@ async function commitDraftConstraint(
     const constraintId =
       existingConstraintId ?? getConstraintIdFromResult(result, constraint.type)
     runtime.draftConstraintId = null
-    sendParent(self, {
-      type: 'update sketch outcome',
-      data: {
-        sourceDelta: result.kclSource,
-        sceneGraphDelta: result.sceneGraphDelta,
-        checkpointId: result.checkpointId ?? null,
-      },
-    })
-    sendParent(self, { type: 'clear draft entities' })
-    sendParent(self, {
-      type: 'update selected ids',
-      data: context.keepSelection
-        ? { duringAreaSelectIds: [] }
-        : { selectedIds: [], duringAreaSelectIds: [] },
-    })
-    sendParent(self, {
-      type: 'update hovered id',
-      data: { hoveredId: constraintId },
-    })
-    toastToolbar.dismiss(DIMENSION_PLACEMENT_PROMPT_TOAST_ID)
-    self.send({ type: 'done' })
+    sendCommittedDimensionResult(context, self, result, constraintId)
   } catch (error) {
-    runtime.active = true
-    toastSketchSolveError(error)
+    if (!runtime.cancelled) {
+      runtime.active = true
+    }
+    if (!runtime.invalidated) {
+      toastSketchSolveError(error)
+    }
   }
 }
 
@@ -908,7 +1144,7 @@ function getClosestDimensionSelection(
   context: DimensionToolContext
 ): DimensionSelection | null {
   const currentSketchObjects = getCurrentSketchObjectsById(
-    context.initialObjects,
+    getDimensionObjects(context),
     context.sketchId
   )
   const closestCandidate = getSnappingCandidates(
@@ -931,6 +1167,17 @@ function getClosestDimensionSelection(
     return pointSelection
   }
 
+  if (
+    closestCandidate.target.type === 'arc' ||
+    closestCandidate.target.type === 'circle'
+  ) {
+    return {
+      type: closestCandidate.target.type,
+      id: closestObject.id,
+      clickPoint: mousePoint,
+    }
+  }
+
   return {
     type: 'line',
     id: closestObject.id,
@@ -939,7 +1186,7 @@ function getClosestDimensionSelection(
 }
 
 function getSelectionPoint(selection: DimensionSelection) {
-  return selection.type === 'line' ? selection.clickPoint : selection.point
+  return selection.type === 'point' ? selection.point : selection.clickPoint
 }
 
 function getDimensionDraftContext(
@@ -1038,6 +1285,38 @@ function updateSelectedEntities(
   })
 }
 
+async function deselectDimensionEntity(
+  runtime: DraftRuntime,
+  context: DimensionToolContext,
+  self: ParentSketchSolveSender,
+  remainingSelection: DimensionSelection | null
+) {
+  deactivateRuntime(runtime)
+  try {
+    if (runtime.previewWork) {
+      await runtime.previewWork
+    }
+    if (runtime.cancelled) return
+    if (runtime.draftConstraintId !== null) {
+      await deleteVisiblePreviewConstraint(runtime, context, self)
+    }
+    if (runtime.cancelled) return
+    runtime.firstSelection = remainingSelection
+    runtime.secondSelection = null
+    runtime.draftContext = null
+    runtime.lastDraftKey = null
+    runtime.matchingConstraintId = null
+    toastToolbar.dismiss(DIMENSION_PLACEMENT_PROMPT_TOAST_ID)
+    toastToolbar.dismiss(DIMENSION_ALREADY_EXISTS_TOAST_ID)
+    updateSelectedEntities(self, remainingSelection ? [remainingSelection] : [])
+    sendParent(self, { type: 'update hovered id', data: { hoveredId: null } })
+  } catch (error) {
+    if (!runtime.invalidated) toastSketchSolveError(error)
+  } finally {
+    if (!runtime.cancelled) runtime.active = true
+  }
+}
+
 function addDimensionListener({
   context,
   self,
@@ -1047,7 +1326,29 @@ function addDimensionListener({
 }) {
   const runtime = context.runtime
   runtime.active = true
-  const initialObjects = context.initialObjects
+  runtime.cancelled = false
+  toastToolbar.dismiss(DIMENSION_ALREADY_EXISTS_TOAST_ID)
+  const initialObjects = getDimensionObjects(context)
+  if (context.initialSelectionIds.length === 1) {
+    const id = context.initialSelectionIds[0]
+    const points =
+      typeof id === 'number'
+        ? getLinePoints(initialObjects[id], initialObjects)
+        : null
+    if (typeof id === 'number' && points) {
+      const selection: LineSelection = {
+        type: 'line',
+        id,
+        clickPoint: context.initialSelectionCoordinates[id] ?? points[0],
+      }
+      runtime.firstSelection = selection
+      runtime.draftContext = getLineLengthDraftContext(
+        selection,
+        initialObjects
+      )
+      updateSelectedEntities(self, [selection])
+    }
+  }
   const initialSelections =
     getInitialAngleLineSelections(
       context.initialSelectionIds,
@@ -1068,6 +1369,7 @@ function addDimensionListener({
     )
     if (draftContext) {
       runtime.firstSelection = firstSelection
+      runtime.secondSelection = secondSelection
       runtime.draftContext = draftContext
       toastToolbar(
         draftContext.type === 'angle'
@@ -1090,7 +1392,7 @@ function addDimensionListener({
 
   context.sceneInfra.setCallbacks({
     onClick: (args) => {
-      if (!args || args.mouseEvent.which !== 1) {
+      if (!runtime.active || !args || args.mouseEvent.which !== 1) {
         return
       }
 
@@ -1100,16 +1402,59 @@ function addDimensionListener({
       }
 
       const mousePoint: Coords2d = [twoD.x, twoD.y]
+      runtime.pointerOnPlane = true
+      const selection = getClosestDimensionSelection(mousePoint, context)
+      if (
+        args.mouseEvent.shiftKey &&
+        selection &&
+        (selection.id === runtime.firstSelection?.id ||
+          selection.id === runtime.secondSelection?.id)
+      ) {
+        const remainingSelection =
+          selection.id === runtime.firstSelection?.id
+            ? runtime.secondSelection
+            : runtime.firstSelection
+        runtime.commitWork = deselectDimensionEntity(
+          runtime,
+          context,
+          self,
+          remainingSelection
+        )
+        return
+      }
       if (!runtime.firstSelection) {
-        // First click: choose either a line or a point.
-        const selection = getClosestDimensionSelection(mousePoint, context)
+        // First click: choose a line, point, arc, or circle.
         if (selection) {
           runtime.firstSelection = selection
           updateSelectedEntities(self, [selection])
+
+          if (selection.type === 'arc' || selection.type === 'circle') {
+            runtime.commitWork = commitCircularDimension(
+              runtime,
+              context,
+              self,
+              selection
+            )
+            return
+          }
+
+          if (selection.type === 'line' && !args.mouseEvent.shiftKey) {
+            const draftContext = getLineLengthDraftContext(
+              selection,
+              initialObjects
+            )
+            if (draftContext) {
+              runtime.draftContext = draftContext
+              sendParent(self, {
+                type: 'update hovered id',
+                data: { hoveredId: null },
+              })
+              requestDraftPreview(runtime, context, self, mousePoint)
+            }
+          }
         }
       } else if (!runtime.draftContext) {
         // Second click: complete a line/line, point/point, or point/line pair.
-        const selection = getClosestDimensionSelection(mousePoint, context)
         if (selection && selection.id !== runtime.firstSelection.id) {
           const draftContext = getDimensionDraftContext(
             runtime.firstSelection,
@@ -1118,6 +1463,7 @@ function addDimensionListener({
           )
 
           if (draftContext) {
+            runtime.secondSelection = selection
             runtime.draftContext = draftContext
             sendParent(self, {
               type: 'update hovered id',
@@ -1130,12 +1476,23 @@ function addDimensionListener({
       } else {
         // Third click: commit the chosen dimension type and label position.
         // If 2 compatible entities were preselected, this is the first click.
-        void commitDraftConstraint(runtime, context, self, mousePoint)
+        runtime.commitWork = commitDraftConstraint(
+          runtime,
+          context,
+          self,
+          mousePoint
+        )
       }
     },
     onMove: (args) => {
+      if (!runtime.active) {
+        return
+      }
       const twoD = args?.intersectionPoint?.twoD
+      runtime.pointerOnPlane = !!twoD
       if (!twoD) {
+        toastToolbar.dismiss(DIMENSION_ALREADY_EXISTS_TOAST_ID)
+        runtime.matchingConstraintId = null
         sendParent(self, {
           type: 'update hovered id',
           data: { hoveredId: null },
@@ -1164,11 +1521,59 @@ function removeDimensionListener({
   context: DimensionToolContext
 }) {
   deactivateRuntime(context.runtime)
+  context.runtime.cancelled = true
   toastToolbar.dismiss(DIMENSION_PLACEMENT_PROMPT_TOAST_ID)
   context.sceneInfra.setCallbacks({
     onClick: () => {},
     onMove: () => {},
   })
+}
+
+function invalidateDimensionRuntime({
+  context,
+  self,
+}: {
+  context: DimensionToolContext
+  self: ParentSketchSolveSender
+}) {
+  const runtime = context.runtime
+  deactivateRuntime(runtime)
+  runtime.cancelled = true
+  runtime.invalidated = true
+  runtime.firstSelection = null
+  runtime.secondSelection = null
+  runtime.draftContext = null
+  runtime.draftConstraintId = null
+  runtime.lastDraftKey = null
+  runtime.matchingConstraintId = null
+  toastToolbar.dismiss(DIMENSION_ALREADY_EXISTS_TOAST_ID)
+  sendParent(self, { type: 'clear draft entities' })
+  sendParent(self, {
+    type: 'update selected ids',
+    data: {
+      selectedIds: [],
+      duringAreaSelectIds: [],
+      replaceExistingSelection: true,
+      selectionCoordinates: {},
+    },
+  })
+  sendParent(self, { type: 'update hovered id', data: { hoveredId: null } })
+}
+
+async function deleteDraftEntitiesAfterPendingWork({
+  context,
+  self,
+}: {
+  context: DimensionToolContext
+  self: ParentSketchSolveSender
+}) {
+  await context.runtime.previewWork
+  await context.runtime.commitWork
+  try {
+    await deleteVisiblePreviewConstraint(context.runtime, context, self)
+  } catch {
+    await deleteVisiblePreviewConstraint(context.runtime, context, self)
+  }
 }
 
 export const machine = setup({
@@ -1180,11 +1585,19 @@ export const machine = setup({
   actions: {
     'add dimension listener': addDimensionListener,
     'remove dimension listener': removeDimensionListener,
-    'delete draft entities': ({ self }) =>
-      sendParent(self, { type: 'delete draft entities' }),
+    'invalidate dimension runtime': invalidateDimensionRuntime,
     'toast sketch solve error': ({ event }) => {
       toastSketchSolveError(event)
     },
+  },
+  actors: {
+    'delete draft entities': fromPromise(
+      ({
+        input,
+      }: {
+        input: { context: DimensionToolContext; self: DimensionToolSelf }
+      }) => deleteDraftEntitiesAfterPendingWork(input)
+    ),
   },
 }).createMachine({
   /** @xstate-layout N4IgpgJg5mDOIC5QBECWBbMA7WqD2WABAC554A2AxAK5ZgCO1qADgNoAMAuoqM3rsXxYeIAB6J2AGhABPCQF950tJhxCSZcgDoAhgHcdqQViiEAZqgBOsYoT6osxSjogQ7eB8Q7ckIPgKERcQQANgAWMK0AZgB2AFYYgE4ADhD2AEYQqIzpOQQo9PStGOT00rCQxMqAJijkuMVlDGxcAg0KXQMjQlgwAGMCN3tHZ1d3T28RfyNA32DwyNiElLTM7PTcxDC45K1qkLKQ5OqYqLj09iiwxpAVFvVSDoBhAgtLdAdTCGa1AlhKCAEMBaBwANzwAGtgXdfkRHtoXlg3h8TIRvqpWjgEGC8H0dIICN5Jr5pgThHNEHF2DE9ok4md9tUIuFkmFNghkjFqtFUiztmV9jcYZj2gjXlYUV8fpj-mBLJY8JYtMxyPizIr0FphQ9NFpEcjPmjpUJYNisOC8WSiVwpvwZgQglt2OwtCF6TFnYkomd0tU4uzStyyhF0lFEtVEuxqqzFEoQFg8BA4CJtW14baAg6KQgALRhZLsnOhorpL0xLKJeLh-NC41p3X6QzGUxvGzjRwZ+3k0DBKIHLThj0FCJxMIxMKxdm1bkxX1pEpxJnjhpx1NwhtdWy9AZYIYeDsku1kx35EI0kfsKkT9Ie8MhdkRGnHN3bdiRirR66ruvr57i96Gui9x-J2x7Zt6NJemEzp+icfr3rIiAHJEYTVDeo6ltUfqJIktYYjqHS0AwTDMMwnygbMPYSAGZwDr6VLjuElaLrG8hAA */
@@ -1197,19 +1610,22 @@ export const machine = setup({
     initialSelectionCoordinates: input.initialSelectionCoordinates ?? {},
     initialObjects:
       input.initialObjects ?? input.sceneGraphDelta?.new_graph.objects ?? [],
+    getCurrentObjects: input.getCurrentObjects,
     keepSelection: input.keepSelection ?? false,
     runtime: createRuntime(),
   }),
   id: 'Dimension tool',
   initial: 'selecting entities',
   on: {
+    invalidate: {
+      target: '#Dimension tool.cleaning up',
+      actions: 'invalidate dimension runtime',
+    },
     unequip: {
-      target: '#Dimension tool.unequipping',
-      actions: 'delete draft entities',
+      target: '#Dimension tool.cleaning up',
     },
     escape: {
-      target: '#Dimension tool.unequipping',
-      actions: 'delete draft entities',
+      target: '#Dimension tool.cleaning up',
     },
   },
   description: 'Creates dimension constraints from sketch selections.',
@@ -1222,6 +1638,19 @@ export const machine = setup({
         },
       },
       exit: 'remove dimension listener',
+    },
+    'cleaning up': {
+      on: {
+        unequip: {},
+        escape: {},
+        invalidate: { actions: 'invalidate dimension runtime' },
+      },
+      invoke: {
+        src: 'delete draft entities',
+        input: ({ context, self }) => ({ context, self }),
+        onDone: 'unequipping',
+        onError: { target: 'unequipping', actions: 'toast sketch solve error' },
+      },
     },
     unequipping: {
       type: 'final',

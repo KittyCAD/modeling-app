@@ -568,6 +568,14 @@ type ArcSizeDimensionConstraintInput =
   | Extract<ApiConstraint, { type: 'Radius' }>
   | Extract<ApiConstraint, { type: 'Diameter' }>
 
+type DimensionConstraintInput =
+  | ArcSizeDimensionConstraintInput
+  | Extract<ApiConstraint, { type: 'Angle' }>
+  | Extract<
+      ApiConstraint,
+      { type: 'Distance' | 'HorizontalDistance' | 'VerticalDistance' }
+    >
+
 type ArcSizeDimensionUnit = Extract<
   ApiConstraint,
   { type: 'Radius' }
@@ -612,6 +620,120 @@ export function buildCircularSizeDimensionConstraintInput({
   }
 
   return null
+}
+
+function haveMatchingConstraintSegments(
+  first: readonly ConstraintSegment[],
+  second: readonly ConstraintSegment[],
+  resolveSegment = (segment: ConstraintSegment) => segment
+) {
+  if (first.length !== second.length) {
+    return false
+  }
+
+  const unmatched = second.map(resolveSegment)
+  return first.every((segment) => {
+    const matchingIndex = unmatched.indexOf(resolveSegment(segment))
+    if (matchingIndex === -1) {
+      return false
+    }
+    unmatched.splice(matchingIndex, 1)
+    return true
+  })
+}
+
+function getCoincidentPointResolver(objects: readonly ApiObject[]) {
+  const targets = new Map<ConstraintSegment, ConstraintSegment>()
+  const resolve = (segment: ConstraintSegment): ConstraintSegment => {
+    let target = segment
+    let next = targets.get(target)
+    while (next !== undefined) {
+      target = next
+      next = targets.get(target)
+    }
+    return target
+  }
+
+  for (const object of objects) {
+    if (!isConstraint(object, 'Coincident')) continue
+    const segments = object.kind.constraint.segments
+    if (
+      !segments.every(
+        (segment) => segment === 'ORIGIN' || isPointSegment(objects[segment])
+      )
+    ) {
+      continue
+    }
+    const first = segments[0]
+    if (first === undefined) continue
+    const target = resolve(first)
+    for (const segment of segments.slice(1)) {
+      const otherTarget = resolve(segment)
+      if (otherTarget !== target) targets.set(otherTarget, target)
+    }
+  }
+
+  return resolve
+}
+
+function dimensionsConstrainSameTarget(
+  existing: ApiConstraint,
+  candidate: DimensionConstraintInput,
+  resolvePoint?: (segment: ConstraintSegment) => ConstraintSegment
+) {
+  switch (candidate.type) {
+    case 'Radius':
+    case 'Diameter':
+      return (
+        (existing.type === 'Radius' || existing.type === 'Diameter') &&
+        existing.arc === candidate.arc
+      )
+    case 'Angle':
+      return (
+        existing.type === 'Angle' &&
+        haveMatchingConstraintSegments(existing.lines, candidate.lines)
+      )
+    case 'Distance':
+    case 'HorizontalDistance':
+    case 'VerticalDistance':
+      return (
+        existing.type === candidate.type &&
+        haveMatchingConstraintSegments(
+          existing.segments,
+          candidate.segments,
+          resolvePoint
+        )
+      )
+  }
+}
+
+/**
+ * Finds a dimension that constrains the same geometric degree of freedom.
+ * Values, source expressions, and label positions do not make it distinct.
+ */
+export function findMatchingDimensionConstraint(
+  candidate: DimensionConstraintInput,
+  objects: readonly ApiObject[],
+  excludedConstraintId: number | null = null
+): ConstraintObject | null {
+  const resolvePoint =
+    candidate.type === 'Distance' ||
+    candidate.type === 'HorizontalDistance' ||
+    candidate.type === 'VerticalDistance'
+      ? getCoincidentPointResolver(objects)
+      : undefined
+  return (
+    objects.find(
+      (object): object is ConstraintObject =>
+        object?.kind.type === 'Constraint' &&
+        object.id !== excludedConstraintId &&
+        dimensionsConstrainSameTarget(
+          object.kind.constraint,
+          candidate,
+          resolvePoint
+        )
+    ) ?? null
+  )
 }
 
 export function buildEqualLengthConstraintInput(
