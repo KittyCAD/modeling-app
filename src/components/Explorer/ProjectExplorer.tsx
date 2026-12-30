@@ -1366,8 +1366,7 @@ export function ProjectExplorerTree({
                   ? requestedName
                   : requestedName +
                     (getVersionedCreoExtensionWithPeriod(name) ||
-                      fsZds.extname(name) ||
-                      FILE_EXT)
+                      fsZds.extname(name))
               const requestedAbsoluteFilePathWithExtension = joinOSPaths(
                 getParentAbsolutePath(row.path),
                 name
