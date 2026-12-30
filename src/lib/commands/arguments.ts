@@ -140,6 +140,7 @@ export function checkArguments(context: CommandBarContext) {
     const review = yield* Effect.either(checkReview(context))
     const error = review._tag === 'Left' ? review.left : undefined
     return {
+      command: context.selectedCommand,
       argumentsToSubmit: context.argumentsToSubmit,
       reviewValidationError: error?.message,
       reviewValidationDetails: error?.reviewDetails,
