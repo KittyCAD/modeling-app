@@ -92,15 +92,18 @@ export function getZookeeperChangedFilePreviousCode(
     return
   }
 
-  const parsedPatch = parsePatch(changedFile.diff)[0]
-  if (!parsedPatch) {
+  try {
+    const parsedPatch = parsePatch(changedFile.diff)[0]
+    if (!parsedPatch?.hunks.length) return
+    const previousCode = applyPatch(currentCode, reversePatch(parsedPatch), {
+      fuzzFactor: 0,
+    })
+    return previousCode === false ? undefined : previousCode
+  } catch {
+    // A malformed patch has no trustworthy baseline. The writer can
+    // still verify the file against the submitted or acknowledged version.
     return
   }
-
-  const previousCode = applyPatch(currentCode, reversePatch(parsedPatch), {
-    fuzzFactor: 0,
-  })
-  return previousCode === false ? undefined : previousCode
 }
 
 export function isZookeeperProjectEntrypointPath(path: string) {

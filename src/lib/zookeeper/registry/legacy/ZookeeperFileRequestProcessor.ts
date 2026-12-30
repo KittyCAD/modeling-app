@@ -64,12 +64,17 @@ interface ZookeeperFileRequestProcessorDependencies {
   onDetachedThumbnailNeeded?: () => void
 }
 
+// A skipped creation may already be on disk. A confirmed deletion
+// requires the file to remain absent, even if a cumulative diff names it.
+const skippedCreation = Symbol('skipped creation')
+type PreviousWrites = Map<string, string | null | typeof skippedCreation>
+
 export type ZookeeperNewFileRequest = {
   editId?: string
   verification?: {
     laterEdits: readonly LaterEdit[]
     retry: (response: MlCopilotServerMessage, exchangeId: number) => void
-    previousWrites: (root: string) => Map<string, string | null>
+    previousWrites: (root: string) => PreviousWrites
     submitted?: Record<string, number[]>
     // The local snapshot identifies writes even if replay lags the socket.
     retainedSubmission?: Record<string, number[]>
@@ -429,7 +434,7 @@ export class ZookeeperFileRequestProcessor {
     root: string,
     start: number
   ) {
-    const saved = new Map<string, string | null>()
+    const saved: PreviousWrites = new Map()
     const exchange = context.conversation?.exchanges[exchangeId]
     if (!exchange || !('tool_output' in response)) return saved
     const run = getZookeeperEditPatchFromToolOutput(
@@ -446,7 +451,8 @@ export class ZookeeperFileRequestProcessor {
         const written = this.editReceipts.paths.get(id)
         for (const file of creation.paths) {
           const path = fsZds.join(root, normalizeZookeeperPatchPath(file))
-          if (written && !written.includes(path)) saved.set(path, null)
+          if (written && !written.includes(path) && !saved.has(path))
+            saved.set(path, skippedCreation)
         }
       }
       if (item === response) break
@@ -469,7 +475,8 @@ export class ZookeeperFileRequestProcessor {
       // output can still create the file without writing a stale version.
       for (const file of patch.changed_files ?? []) {
         const path = fsZds.join(root, normalizeZookeeperPatchPath(file.path))
-        if (file.status === 'created' && !saved.has(path)) saved.set(path, null)
+        if (file.status === 'created' && !saved.has(path))
+          saved.set(path, skippedCreation)
       }
       const paths = id && this.editReceipts.paths.get(id)
       if (!paths?.length) continue
@@ -898,17 +905,18 @@ export class ZookeeperFileRequestProcessor {
                 (missingBaseline || (prior === undefined && saved.run === run))
               )
                 prior = saved.contents
-              const original =
-                prior ??
-                (file?.status === 'created'
-                  ? null
-                  : file &&
-                    getZookeeperChangedFilePreviousCode(
-                      file,
-                      edit.contents ?? ''
-                    ))
+              let original = prior === skippedCreation ? undefined : prior
+              if (original === undefined && file)
+                original =
+                  file.status === 'created'
+                    ? null
+                    : getZookeeperChangedFilePreviousCode(
+                        file,
+                        edit.contents ?? ''
+                      )
+              if (original === undefined) original = saved?.contents
               const expectedContents: (string | null)[] = []
-              if (prior === null && original !== null)
+              if (prior === skippedCreation && original !== null)
                 expectedContents.push(null)
               if (original !== undefined) expectedContents.push(original)
               if (request.editId && original !== undefined)

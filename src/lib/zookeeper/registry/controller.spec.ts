@@ -266,6 +266,22 @@ const recoveryGroups = [
       ['delete without previous contents'],
       ['delete without previous contents', 'restored'],
       ['delete without previous contents', 'manual save'],
+      ['malformed diff', 'unchanged on disk'],
+      ['malformed diff'],
+      ['malformed diff', 'second', 'unchanged on disk'],
+      ['malformed diff', 'second', 'restored'],
+    ],
+  },
+  {
+    kind: 'after deletion',
+    common: ['original socket'],
+    variants: [
+      [],
+      ['restored'],
+      ['reconnect'],
+      ['reconnect', 'restored'],
+      ['modify', 'restored'],
+      ['modify'],
     ],
   },
   {
@@ -1195,6 +1211,7 @@ async function exerciseEdit(
         'stalled edit during resume': checkStalledEditDuringResume,
         'resume snapshot': checkResumeSnapshot,
         'live edit': checkLiveEdit,
+        'after deletion': checkAfterDeletion,
         'retry recreated file': checkRetryRecreatedFile,
         retry: checkRetry,
         'recovered baseline': checkRecoveredBaseline,
@@ -1883,6 +1900,15 @@ async function exerciseEdit(
         if (has('empty diff run'))
           result.zookeeper_edit_patch.run_id = crypto.randomUUID()
         if (has('no diff') || has('empty diff run')) file.diff = ''
+        if (has('malformed diff')) {
+          result.zookeeper_edit_patch.run_id = crypto.randomUUID()
+          file.diff = '--- a/main.kcl\n+++ b/main.kcl\n@@ -1 +1 @@\n-old\n'
+          Object.assign(result.outputs, { 'new.kcl': typed })
+          const created = edit('', typed, 'new.kcl').tool_output.result
+            .zookeeper_edit_patch.changed_files[0]
+          Object.assign(created, { status: 'created', contents: typed })
+          result.zookeeper_edit_patch.changed_files.push(created)
+        }
         if (deleting) {
           await fs.writeFile(target.path, new TextEncoder().encode(typed))
           Object.assign(file, {
@@ -1896,8 +1922,80 @@ async function exerciseEdit(
         socket.receive(end)
         await controller.waitForProjectEdits()
         const expected = unchanged ? output : manual
+        if (has('malformed diff'))
+          expect(fs.peekText(fs.join(path, 'new.kcl'))).toBe(
+            unchanged ? typed : undefined
+          )
         expect(await readTextFile(operations, target.path)).toBe(expected)
         expect(document.contents.peek()).toBe(expected)
+      }
+
+      async function checkAfterDeletion() {
+        finishWrites.resolve(undefined)
+        const deletion = edit(initialCode, '', part.name)
+        const result = deletion.tool_output.result
+        result.outputs = {}
+        const removed = result.zookeeper_edit_patch.changed_files[0]
+        Object.assign(removed, {
+          status: 'deleted',
+          previous_contents: initialCode,
+          diff: undefined,
+        })
+        socket.receive(deletion)
+        await controller.waitForProjectEdits()
+        expect(fs.peekText(part.path)).toBeUndefined()
+        if (has('restored')) await operations.writeFile(part.path, initialCode)
+        const modify = has('modify')
+        const later = modify
+          ? edit(initialCode, savedCode, part.name)
+          : edit('', typed, 'new.kcl')
+        if (!modify) {
+          const patch = later.tool_output.result.zookeeper_edit_patch
+          Object.assign(patch.changed_files[0], {
+            status: 'created',
+            contents: typed,
+          })
+          patch.changed_files.push(removed)
+        }
+        const reconnect = has('reconnect')
+        if (reconnect) {
+          socket.closeWithCode(1006)
+          controller.reconnect()
+          peer = await vi.waitUntil(
+            () => ControllableSetupWebSocket.instances[1]
+          )
+          peer.open()
+          await vi.waitUntil(() =>
+            peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+          )
+          const original = {
+            ...request,
+            correlation_id: originalId,
+            project_id: 'local:' + path,
+          }
+          peer.receive({
+            replay_page: {
+              conversation_id: conversationId,
+              messages: [original, deletion, later, end].map(
+                encodeReplayMessage
+              ),
+            },
+          })
+          peer.receive(original)
+        }
+        peer.receive(later)
+        peer.receive(end)
+        if (reconnect) {
+          finishSetup()
+          await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        }
+        await controller.waitForProjectEdits()
+        expect(fs.peekText(part.path)).toBe(
+          has('restored') ? initialCode : modify ? savedCode : undefined
+        )
+        expect(fs.peekText(fs.join(path, 'new.kcl'))).toBe(
+          !modify && !has('restored') ? typed : undefined
+        )
       }
 
       async function checkRetryRecreatedFile() {
