@@ -4043,8 +4043,12 @@ impl Node<MemberExpression> {
                     // We don't do this in sketch mode execution since it's
                     // forbidden from contacting the engine, meaning array
                     // lengths are always accurate, and the OOB error is real.
-                    let value = arr.first();
-                    value.map(|value| value.to_owned().normal()).ok_or(oob_error)
+                    if let Some(value) = arr.first() {
+                        exec_state.mark_unverified_geometry();
+                        Ok(value.to_owned().normal())
+                    } else {
+                        Err(oob_error)
+                    }
                 } else {
                     Err(oob_error)
                 }

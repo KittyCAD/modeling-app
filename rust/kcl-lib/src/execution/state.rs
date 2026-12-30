@@ -135,7 +135,7 @@ pub(super) struct GlobalState {
     /// the entire execution, including while executing the body of the sketch
     /// block being edited.
     pub sketch_mode: bool,
-    pub reject_duplicate_arguments: bool,
+    pub edited_argument_ranges: Vec<(usize, usize)>,
     pub unique_call_start: Option<usize>,
     pub unique_call_count: usize,
     /// The mock had to guess a geometry query. Do not publish this replay as editor memory.
@@ -623,12 +623,20 @@ impl ExecState {
         self.global.estimated_geometry = true;
     }
 
+    pub(crate) fn mark_unverified_geometry(&mut self) {
+        // A draft must not trust a guessed mock geometry result. Ordinary engine
+        // replays verify the actual result and keep their cache path.
+        if self.global.unique_call_start.is_some() {
+            self.mark_estimated_geometry();
+        }
+    }
+
     pub fn new_mock(exec_context: &super::ExecutorContext, mock_config: &MockConfig) -> Self {
         let segment_ids_edited = mock_config.segment_ids_edited.clone();
         let mut global = GlobalState::new(&exec_context.settings, segment_ids_edited);
         global.drag_anchors = mock_config.drag_anchors.clone();
         global.sketch_mode = mock_config.sketch_block_id.is_some();
-        global.reject_duplicate_arguments = mock_config.reject_duplicate_arguments;
+        global.edited_argument_ranges = mock_config.edited_argument_ranges.clone();
         global.unique_call_start = mock_config.unique_call_start;
         ExecState {
             execution_callbacks: exec_context.execution_callbacks.clone(),
@@ -653,7 +661,7 @@ impl ExecState {
         let mut global = GlobalState::new(&exec_context.settings, segment_ids_edited);
         global.drag_anchors = mock_config.drag_anchors.clone();
         global.sketch_mode = mock_config.sketch_block_id.is_some();
-        global.reject_duplicate_arguments = mock_config.reject_duplicate_arguments;
+        global.edited_argument_ranges = mock_config.edited_argument_ranges.clone();
         global.unique_call_start = mock_config.unique_call_start;
         ExecState {
             execution_callbacks: exec_context.execution_callbacks.clone(),
@@ -899,6 +907,7 @@ impl ExecState {
         let operations = self.global.operations_by_module();
         let issues = collect_execution_issues(self.global.issues, self.global.named_views.as_ref());
         Ok(ExecOutcome {
+            estimated_geometry: self.global.estimated_geometry,
             variables,
             filenames,
             engine_scene_generation: ctx.cache.engine_scene_generation().await,
@@ -1840,7 +1849,7 @@ impl GlobalState {
             preview_sketch: None,
             prepared_sketch_input: None,
             sketch_mode: false,
-            reject_duplicate_arguments: false,
+            edited_argument_ranges: Vec::new(),
             unique_call_start: None,
             unique_call_count: 0,
             estimated_geometry: false,

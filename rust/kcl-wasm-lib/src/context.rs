@@ -63,15 +63,20 @@ pub(crate) enum ExecutionMode {
 #[serde(rename_all = "camelCase")]
 struct DraftCall {
     start: usize,
+    edited_argument_ranges: Vec<(usize, usize)>,
     labels: Vec<String>,
     implicit_input: bool,
     editable: Vec<Option<String>>,
 }
 
-#[derive(Clone, Copy)]
 enum MockMode {
-    Shared { use_prev_memory: bool },
-    Validate { call_start: Option<usize> },
+    Shared {
+        use_prev_memory: bool,
+    },
+    Validate {
+        call_start: Option<usize>,
+        edited_argument_ranges: Vec<(usize, usize)>,
+    },
 }
 
 #[wasm_bindgen]
@@ -364,6 +369,10 @@ impl Context {
                 settings,
                 MockMode::Validate {
                     call_start: call.as_ref().map(|call| call.start),
+                    edited_argument_ranges: call
+                        .as_ref()
+                        .map(|call| call.edited_argument_ranges.clone())
+                        .unwrap_or_default(),
                 },
             )
             .await
@@ -374,6 +383,11 @@ impl Context {
         let Some(call) = call else {
             return Ok(());
         };
+        if outcome.estimated_geometry {
+            return Err(JsError::new(
+                "The editor cannot verify this edit because geometry measurements are estimated. Edit the call in the code editor.",
+            ));
+        }
         let calls = outcome.operations.get(&kcl_lib::ModuleId::default());
         let Some((source_range, labeled_args, unlabeled_arg)) = calls.into_iter().flatten().find_map(|op| match op {
             kcl_api::Operation::GroupBegin {
@@ -414,10 +428,14 @@ impl Context {
             use kcl_api::OpKclValue::Bool;
             use kcl_api::OpKclValue::Number;
             use kcl_api::OpKclValue::String as Text;
-            if !matches!(
-                arg.map(kcl_api::OpArg::value),
-                Some(Bool { .. } | Number { .. } | Text { .. })
-            ) {
+            let value = arg.map(kcl_api::OpArg::value);
+            if matches!(value, Some(Number { value, .. }) if !value.is_finite()) {
+                return Err(JsError::new(&format!(
+                    "Enter a finite number for {}.",
+                    name.as_deref().unwrap_or("the unlabeled input")
+                )));
+            }
+            if !matches!(value, Some(Bool { .. } | Number { .. } | Text { .. })) {
                 return Err(JsError::new(&format!(
                     "Enter a number, boolean, or string for {}.",
                     name.as_deref().unwrap_or("the unlabeled input")
@@ -442,17 +460,21 @@ impl Context {
         let (_owner, ctx) = self
             .executor_for_operation(settings, path.as_deref(), ExecutionMode::Mock)
             .await?;
-        let (ctx, use_prev_memory) = match mode {
-            MockMode::Shared { use_prev_memory } => (ctx, use_prev_memory),
+        let (ctx, use_prev_memory) = match &mode {
+            MockMode::Shared { use_prev_memory } => (ctx, *use_prev_memory),
             MockMode::Validate { .. } => (ctx.with_cache(kcl_lib::Cache::default()), false),
+        };
+        let (unique_call_start, edited_argument_ranges) = match mode {
+            MockMode::Validate {
+                call_start,
+                edited_argument_ranges,
+            } => (call_start, edited_argument_ranges),
+            MockMode::Shared { .. } => (None, Vec::new()),
         };
         let mock_config = MockConfig {
             use_prev_memory,
-            reject_duplicate_arguments: matches!(mode, MockMode::Validate { .. }),
-            unique_call_start: match mode {
-                MockMode::Validate { call_start } => call_start,
-                MockMode::Shared { .. } => None,
-            },
+            edited_argument_ranges,
+            unique_call_start,
             ..Default::default()
         };
         ctx.run_mock(&program, &mock_config).await

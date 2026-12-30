@@ -100,6 +100,13 @@ pub async fn helix(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
         )));
     }
 
+    if matches!(axis.as_ref(), Some(Axis3dOrEdgeReference::Axis { .. })) && length.is_none() {
+        return Err(KclError::new_semantic(crate::errors::KclErrorDetails::new(
+            "Length is required when creating a helix around an axis.".to_string(),
+            vec![args.source_range],
+        )));
+    }
+
     let value = inner_helix(
         revolutions.n,
         angle_start.n,

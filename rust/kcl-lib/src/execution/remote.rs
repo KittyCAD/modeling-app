@@ -548,6 +548,7 @@ impl UploadedProject {
         let mut filenames = response.filenames;
         let source_files = self.sources(&mut filenames);
         Ok(ExecOutcome {
+            estimated_geometry: false,
             variables: response.variables,
             operations: OperationsByModule {
                 map: response.operations,

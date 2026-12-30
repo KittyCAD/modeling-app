@@ -345,6 +345,7 @@ async fn send_pattern_transform<T: GeometryTrait>(
     args: &Args,
 ) -> Result<Vec<T>, KclError> {
     let extra_instances = transforms.len();
+    let skips_replica = transforms.iter().flatten().any(|transform| !transform.replicate);
     let geometry_id = geometry.id(&args.ctx).await?;
     let entity_id = if use_original {
         geometry.topology_id()
@@ -372,6 +373,9 @@ async fn send_pattern_transform<T: GeometryTrait>(
     {
         &pattern_info.entity_face_edge_ids.iter().map(|x| x.object_id).collect()
     } else if args.ctx.no_engine_commands().await {
+        if skips_replica {
+            exec_state.mark_unverified_geometry();
+        }
         mock_ids.reserve(extra_instances);
         for _ in 0..extra_instances {
             mock_ids.push(exec_state.next_uuid());
@@ -986,9 +990,6 @@ async fn inner_pattern_circular_2d(
 ) -> Result<Vec<Sketch>, KclError> {
     let starting_sketches = sketch_set;
 
-    if args.ctx.context_type == crate::execution::ContextType::Mock {
-        return Ok(starting_sketches);
-    }
     let center = center.unwrap_or(POINT_ZERO_ZERO);
     let data = CircularPattern2dData {
         instances,
@@ -997,6 +998,10 @@ async fn inner_pattern_circular_2d(
         rotate_duplicates,
         use_original,
     };
+
+    if args.ctx.context_type == crate::execution::ContextType::Mock {
+        return execute_pattern_circular(CircularPattern::TwoD(data), starting_sketches, exec_state, args).await;
+    }
 
     let mut sketches = Vec::new();
     for sketch in starting_sketches.iter() {
@@ -1126,18 +1131,10 @@ async fn execute_pattern_circular<T: GeometryTrait>(
     T::flush_batch(&args, exec_state, &geometry_set).await?;
     let starting: Vec<T> = geometry_set.into();
     if args.ctx.context_type == crate::execution::ContextType::Mock {
-        let seed = starting
-            .first()
-            .cloned()
-            .ok_or(KclError::new_internal(KclErrorDetails::new(
-                "Unexpected empty set".to_owned(),
-                vec![args.source_range],
-            )))?;
-        let mut mock_responses = starting;
         let num_repetitions = match data.repetitions() {
             RepetitionsNeeded::More(n) => n,
             RepetitionsNeeded::None => {
-                return Ok(mock_responses);
+                return Ok(starting);
             }
             RepetitionsNeeded::Invalid => {
                 return Err(KclError::new_semantic(KclErrorDetails::new(
@@ -1146,12 +1143,16 @@ async fn execute_pattern_circular<T: GeometryTrait>(
                 )));
             }
         };
-        for _ in 0..num_repetitions {
-            let new_id = exec_state.next_uuid();
-            let mut new_geometry = seed.clone();
-            new_geometry.set_id(new_id);
-            new_geometry.set_artifact_id(new_id);
-            mock_responses.push(new_geometry);
+        let mut mock_responses = Vec::new();
+        for seed in starting {
+            mock_responses.push(seed.clone());
+            for _ in 0..num_repetitions {
+                let new_id = exec_state.next_uuid();
+                let mut new_geometry = seed.clone();
+                new_geometry.set_id(new_id);
+                new_geometry.set_artifact_id(new_id);
+                mock_responses.push(new_geometry);
+            }
         }
 
         return Ok(mock_responses);

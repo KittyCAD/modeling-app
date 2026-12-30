@@ -459,6 +459,7 @@ class RustContext {
     node: Node<Program>,
     call?: {
       start: number
+      editedArgumentRanges: [number, number][]
       labels: string[]
       implicitInput: boolean
       editable: (string | null)[]

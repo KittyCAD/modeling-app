@@ -373,6 +373,10 @@ impl PreserveMem {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct ExecOutcome {
+    /// Mock geometry queries used estimates, so this outcome cannot prove an edit is safe.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub estimated_geometry: bool,
     /// Variables in the top-level of the root module. Note that functions will have an invalid env ref.
     pub variables: IndexMap<String, KclValueView>,
     /// Runtime memory retained only for tests that need to verify internal behavior.
@@ -723,8 +727,8 @@ pub(crate) fn render_sketch_png_from_scene_objects(
 #[derive(Debug, Clone, PartialEq)]
 pub struct MockConfig {
     pub use_prev_memory: bool,
-    /// Reject edits where shorthand would silently replace another argument.
-    pub reject_duplicate_arguments: bool,
+    /// Also reject shorthand collisions inside argument expressions changed by the dialog.
+    pub edited_argument_ranges: Vec<(usize, usize)>,
     /// During draft validation, require this root-module call site to run once.
     pub unique_call_start: Option<usize>,
     /// The `ObjectId` of the sketch block to execute for sketch mode. Only the
@@ -752,7 +756,7 @@ impl Default for MockConfig {
         Self {
             // By default, use previous memory. This is usually what you want.
             use_prev_memory: true,
-            reject_duplicate_arguments: false,
+            edited_argument_ranges: Vec::new(),
             unique_call_start: None,
             sketch_block_id: None,
             freedom_analysis: true,

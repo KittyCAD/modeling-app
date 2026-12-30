@@ -1085,7 +1085,13 @@ fn type_check_params_kw(
     args.unlabeled = unlabeled_unlabeled;
     for (l, arg) in labeled_unlabeled {
         let label = l.unwrap();
-        if exec_state.global.reject_duplicate_arguments
+        if args.source_range.module_id().is_top_level()
+            && (exec_state.global.unique_call_start == Some(args.source_range.start())
+                || exec_state
+                    .global
+                    .edited_argument_ranges
+                    .iter()
+                    .any(|(start, end)| args.source_range.start() >= *start && args.source_range.end() <= *end))
             && let Some(previous) = args.labeled.get(&label)
         {
             return Err(KclError::new_argument(KclErrorDetails::new(

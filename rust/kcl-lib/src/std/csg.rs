@@ -121,6 +121,8 @@ pub(crate) async fn inner_union(
     let mut new_solids = vec![solid.clone()];
 
     if args.ctx.no_engine_commands().await {
+        // Union may return a different number of disconnected bodies in the engine.
+        exec_state.mark_unverified_geometry();
         record_consumed_solids(exec_state, &solids, ConsumedSolidOperation::Union, &new_solids);
         return Ok(new_solids);
     }
@@ -219,6 +221,8 @@ pub(crate) async fn inner_intersect(
     let mut new_solids = vec![solid.clone()];
 
     if args.ctx.no_engine_commands().await {
+        // Intersection may be empty or split into several bodies.
+        exec_state.mark_unverified_geometry();
         record_consumed_solids(exec_state, &solids, ConsumedSolidOperation::Intersect, &new_solids);
         return Ok(new_solids);
     }
@@ -308,6 +312,13 @@ pub(crate) async fn inner_subtract(
     let tool_ids = tools.iter().map(|s| s.id).collect::<Vec<_>>();
 
     if args.ctx.no_engine_commands().await {
+        if is_single_target_self_subtract(&target_ids, &tool_ids) {
+            record_consumed_solids(exec_state, &solids, ConsumedSolidOperation::Subtract, &[]);
+            record_consumed_solids(exec_state, &tools, ConsumedSolidOperation::Subtract, &[]);
+            return Ok(Vec::new());
+        }
+        // Other subtractions can produce zero, one, or several bodies.
+        exec_state.mark_unverified_geometry();
         // Output N new bodies, where N is the number of input target bodies.
         let new_solids = solids
             .iter()
@@ -454,6 +465,8 @@ pub(crate) async fn inner_imprint(
     let separate_bodies = !merge;
 
     if args.ctx.no_engine_commands().await {
+        // Split body counts depend on the engine's intersections.
+        exec_state.mark_unverified_geometry();
         if separate_bodies {
             let extra_solid_id = exec_state.next_uuid();
             let mut new_solid = body.clone();

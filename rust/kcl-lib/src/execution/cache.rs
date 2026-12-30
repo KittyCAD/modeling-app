@@ -373,6 +373,7 @@ impl GlobalState {
         let operations = self.exec_state.operations_by_module();
         let issues = exec_state::collect_execution_issues(self.exec_state.issues, self.exec_state.named_views.as_ref());
         Ok(ExecOutcome {
+            estimated_geometry: self.exec_state.estimated_geometry,
             variables,
             filenames,
             engine_scene_generation: ctx.cache.engine_scene_generation().await,
