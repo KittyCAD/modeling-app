@@ -1127,7 +1127,8 @@ function reconcileInterruptedEcho(
   if (
     frame.interruptedEcho &&
     !morePages &&
-    exchanges.at(-1)?.responses.some(isResponseComplete) &&
+    (!exchanges.length ||
+      exchanges.at(-1)?.responses.some(isResponseComplete)) &&
     !alreadyReceived(exchanges, frame.request)
   )
     return { ...frame, interruptedEcho: false }
@@ -3395,19 +3396,48 @@ export const zookeeperManagerMachine = setup({
     },
     [ZookeeperManagerTransitions.DiscardLateEdits]: {
       guard: ({ context, event }) => context.waitingForPrompt === event.batch,
-      actions: [
-        assign({ waitingForPrompt: undefined, replyTo: undefined }),
-        ({ event }) => {
-          if (
-            event.batch.some(
-              (frame) => 'response' in frame && isEdit(frame.response)
-            )
+      actions: enqueueActions(({ context, event, enqueue }) => {
+        enqueue.assign({ waitingForPrompt: undefined, replyTo: undefined })
+        const { batch } = event
+        const prompt = batch.findLast((frame) => 'request' in frame)
+        const exchanges = context.conversation?.exchanges ?? []
+        const rest = prompt ? batch.slice(batch.indexOf(prompt) + 1) : []
+        // A live peer can start a new reply while the saved chat is
+        // interrupted. Preserve its text and send edits back through
+        // the normal socket checks. An echo alone doesn't prove activity.
+        const live =
+          context.ws &&
+          prompt &&
+          !prompt.interruptedEcho &&
+          prompt.request.correlation_id &&
+          !alreadyReceived(exchanges, prompt.request) &&
+          rest.some(
+            (frame) => 'response' in frame && isReplyProgress(frame.response)
+          ) &&
+          !rest.some(
+            (frame) => 'response' in frame && isResponseComplete(frame.response)
           )
-            toast.error(
-              'Could not verify the late edits. Your saved work was kept.'
-            )
-        },
-      ],
+        if (live && context.ws && prompt) {
+          enqueue.raise(prompt)
+          for (const frame of rest)
+            enqueue.raise({
+              type: ZookeeperManagerTransitions.SocketFrame,
+              webSocket: context.ws,
+              frame,
+            })
+        }
+        if (
+          batch.some(
+            (frame) =>
+              'response' in frame &&
+              isEdit(frame.response) &&
+              (!live || !rest.includes(frame))
+          )
+        )
+          toast.error(
+            'Could not verify the late edits. Your saved work was kept.'
+          )
+      }),
     },
     [ZookeeperManagerTransitions.SocketFrame]: {
       actions: enqueueActions(({ context, event, enqueue, self }) => {
@@ -3667,6 +3697,15 @@ export const zookeeperManagerMachine = setup({
             context.conversation.exchanges,
             event.page.messages
           )
+          // Setup inserts an empty exchange for a page of deltas. Once
+          // the final page is empty too, the first live echo owns the turn.
+          if (
+            !event.page.next_cursor &&
+            exchanges.length === 1 &&
+            !exchanges[0].request &&
+            !exchanges[0].responses.length
+          )
+            exchanges.pop()
           const completionBeforeRecheck = restoreRecheckedCompletion(
             exchanges,
             context.completionBeforeRecheck,
@@ -3694,14 +3733,17 @@ export const zookeeperManagerMachine = setup({
             replayPageError: undefined,
           })
           if (context.waitingForPrompt) {
-            const joined = exchanges.at(-1)?.request
-              ? joinLiveEdits(
-                  exchanges,
-                  context.waitingForPrompt,
-                  !!event.page.next_cursor,
-                  context
-                )
-              : undefined
+            const first = context.waitingForPrompt[0]
+            const joined =
+              exchanges.at(-1)?.request ||
+              (!exchanges.length && first && 'request' in first)
+                ? joinLiveEdits(
+                    exchanges,
+                    context.waitingForPrompt,
+                    !!event.page.next_cursor,
+                    context
+                  )
+                : undefined
             // Even when the edit is still unresolved, this page may have
             // identified a completion as belonging to an older answer.
             if (joined?.waitingForPrompt)

@@ -80,6 +80,9 @@ const recoveryCases = [
   'buffered fresh local prompt with long history mixed',
   'buffered fresh local prompt with long history mixed echo',
   'buffered fresh local prompt with long history unconfirmed',
+  'buffered fresh local prompt with long history repeated batch unconfirmed',
+  'buffered fresh local prompt with long history repeated batch queued unconfirmed',
+  'buffered fresh local prompt with long history repeated batch timeout unconfirmed',
   'buffered fresh local prompt with long history without a prompt ID',
   'buffered fresh local prompt with long history without a prompt ID or project ID',
   'buffered fresh local prompt with long history without a prompt ID or project ID missing name',
@@ -159,6 +162,15 @@ const recoveryCases = [
   'buffered fresh stalled edit during resume prompt only cancel',
   'buffered fresh stalled edit during resume prompt only exhausted',
   'buffered fresh stalled edit during resume prompt and edit',
+  'buffered fresh stalled edit during resume live prompt',
+  'buffered fresh stalled edit during resume live prompt timeout',
+  'buffered fresh stalled edit during resume live prompt with edit',
+  'buffered fresh stalled edit during resume live prompt with edit timeout',
+  'buffered first prompt empty replay',
+  'buffered first prompt empty replay after setup',
+  'buffered first prompt empty replay with edit',
+  'buffered first prompt empty replay queued',
+  'buffered first prompt empty replay paged',
   'buffered resume snapshot modification after resume',
   'buffered resume snapshot modification restored after resume',
   'buffered resume snapshot deletion after resume',
@@ -829,6 +841,70 @@ async function exerciseEdit(
       const end = { end_of_stream: { whole_response: 'Updated.' } }
       const finishSetup = () =>
         peer.receive({ conversation_id: { conversation_id: conversationId } })
+      if (scenario.includes('first prompt empty replay')) {
+        const original = {
+          ...request,
+          content: 'Make 20 cubes',
+          correlation_id: originalId,
+          project_id: 'local:' + path,
+        }
+        const queued = scenario.endsWith('queued')
+        peer.receive({
+          replay_page: {
+            conversation_id: conversationId,
+            messages: [],
+            next_cursor: paged ? 'older' : undefined,
+          },
+        })
+        const late = scenario.endsWith('after setup')
+        if (!late) peer.receive(original)
+        finishSetup()
+        await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        if (late) peer.receive(original)
+        if (paged) {
+          const request_id = await vi.waitUntil(
+            () => controller.actor.getSnapshot().context.replayPageRequestId
+          )
+          peer.receive({
+            replay_page: {
+              conversation_id: conversationId,
+              request_id,
+              messages: [],
+            },
+          })
+        }
+        const { conversation, awaitingResponse } =
+          controller.actor.getSnapshot().context
+        expect(conversation?.exchanges.at(-1)?.request).toMatchObject(original)
+        expect(awaitingResponse).toBe(true)
+        expect(controller.hasPendingWork.peek()).toBe(true)
+        expect(peer.sentPayloads).not.toContain(
+          JSON.stringify({ type: 'system', command: 'continue' })
+        )
+        if (queued) {
+          activeProject.value = originalProject
+          controller.sendOrQueue('Check the new file', undefined, [])
+        }
+        const edited = scenario.endsWith('with edit')
+        if (edited) receiveEdit(initialCode, savedCode, peer)
+        peer.receive(end)
+        await controller.waitForProjectEdits()
+        expect(fs.peekText(mainFile.path)).toBe(
+          edited ? savedCode : initialCode
+        )
+        if (queued) {
+          await vi.waitUntil(() =>
+            peer.sentPayloads.some(
+              (value: unknown) =>
+                value instanceof Uint8Array &&
+                isMlCopilotUserRequest(decode(value))
+            )
+          )
+          peer.receive(end)
+        }
+        expect(controller.hasPendingWork.peek()).toBe(false)
+        return
+      }
       if (scenario.includes('nested deletion')) {
         const old = fs.join(path, 'parts', 'old.kcl')
         const created = fs.join(path, 'new.kcl')
@@ -1142,9 +1218,13 @@ async function exerciseEdit(
             .matches(ZookeeperManagerStates.WaitForContinueCheck)
         )
         const delayed = edit(initialCode, typed, part.name)
-        const promptOnly = scenario.includes('prompt only')
-        if (promptOnly || scenario.includes('prompt and edit'))
+        const live = scenario.includes('live prompt')
+        const promptOnly =
+          scenario.includes('prompt only') ||
+          (live && !scenario.includes('with edit'))
+        if (promptOnly || live || scenario.includes('prompt and edit'))
           peer.receive(request)
+        if (live) peer.receive({ delta: { delta: 'Working on the new part.' } })
         if (!promptOnly) peer.receive(delayed)
         const earlierPage = (messages: unknown[], next_cursor?: string) => {
           const request_id =
@@ -1177,7 +1257,7 @@ async function exerciseEdit(
             type: ZookeeperManagerTransitions.ReplayPageTimeout,
             requestId,
           })
-        } else if (exhausted || cancel) {
+        } else if (exhausted || cancel || live) {
           earlierPage(
             [{ ...request, correlation_id: 'unrelated-2' }, end],
             'third'
@@ -1185,6 +1265,44 @@ async function exerciseEdit(
         } else earlierPage([request, ...(promptOnly ? [] : [delayed]), end])
         await controller.waitForProjectEdits()
         const command = JSON.stringify({ type: 'system', command: 'continue' })
+        if (live) {
+          const current = controller.actor.getSnapshot().context
+          expect(current.conversation?.exchanges.at(-1)?.request).toMatchObject(
+            request
+          )
+          expect(current.conversation?.exchanges.at(-1)?.deltasAggregated).toBe(
+            'Working on the new part.'
+          )
+          expect(current.awaitingResponse).toBe(true)
+          expect(send).not.toHaveBeenCalledWith(command)
+          expect(writes).toBe(0)
+          peer.receive(end)
+          if (!promptOnly) {
+            peer = await vi.waitUntil(
+              () => ControllableSetupWebSocket.instances[1]
+            )
+            peer.open()
+            await vi.waitUntil(() =>
+              peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+            )
+            peer.receive({
+              replay_page: {
+                conversation_id: conversationId,
+                messages: [secondRequest, request, delayed, end].map(
+                  encodeReplayMessage
+                ),
+              },
+            })
+            finishSetup()
+            await vi.waitFor(() =>
+              expect(controller.actor.getSnapshot().context.ws).toBe(peer)
+            )
+            await controller.waitForProjectEdits()
+            expect(fs.peekText(part.path)).toBe(typed)
+          }
+          expect(controller.hasPendingWork.peek()).toBe(false)
+          return
+        }
         if (!cancel) {
           await vi.waitFor(() => expect(send).toHaveBeenCalledWith(command))
           peer.receive(end)
@@ -1752,6 +1870,7 @@ async function exerciseEdit(
           peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
         )
         const unconfirmed = scenario.endsWith('unconfirmed')
+        const repeatedBatch = scenario.includes('repeated batch')
         const newerPage = scenario.includes('newer page')
         const split = scenario.endsWith('split')
         const delayedEnd = scenario.includes('delayed completion')
@@ -1775,10 +1894,54 @@ async function exerciseEdit(
             next_cursor: 'unavailable',
           },
         })
+        if (repeatedBatch) {
+          peer.receive(secondEdit)
+          peer.receive(end)
+        }
         finishSetup()
         await vi.waitFor(() =>
           expect(controller.actor.getSnapshot().context.ws).toBe(peer)
         )
+        if (repeatedBatch) {
+          const queued = scenario.includes('queued')
+          if (queued) {
+            activeProject.value = originalProject
+            controller.sendOrQueue('Check the new file', undefined, [])
+          }
+          const request_id = await vi.waitUntil(
+            () => controller.actor.getSnapshot().context.replayPageRequestId
+          )
+          if (scenario.includes('timeout'))
+            controller.actor.send({
+              type: ZookeeperManagerTransitions.ReplayPageTimeout,
+              requestId: request_id,
+            })
+          else
+            peer.receive({
+              replay_page: {
+                conversation_id: conversationId,
+                request_id,
+                messages: [{ ...request, correlation_id: 'older' }, end].map(
+                  encodeReplayMessage
+                ),
+                next_cursor: 'older-again',
+              },
+            })
+          expect(
+            controller.actor.getSnapshot().context.waitingForPrompt
+          ).toBeUndefined()
+          expect(ControllableSetupWebSocket.instances).toHaveLength(2)
+          if (queued) {
+            await vi.waitUntil(() =>
+              peer.sentPayloads.some(
+                (value: unknown) =>
+                  value instanceof Uint8Array &&
+                  isMlCopilotUserRequest(decode(value))
+              )
+            )
+            peer.receive(end)
+          }
+        }
         if (newerPage || split) {
           const request_id =
             controller.actor.getSnapshot().context.replayPageRequestId

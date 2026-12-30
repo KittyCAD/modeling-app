@@ -2583,6 +2583,15 @@ class SessionController implements ZookeeperSessionController {
           this.reconnect()
           return
         }
+        // The newest page still doesn't contain this completed batch.
+        // Don't leave it blocking the queue with no lookup or timer left.
+        if (batch) {
+          this.actor.send({
+            type: ZookeeperManagerTransitions.DiscardLateEdits,
+            batch,
+          })
+          return
+        }
       }
       if (previous && !previous.paused)
         this.autoResumeAfterDisconnect.value = {
