@@ -5,6 +5,8 @@ import {
   composerLauncher,
   composerLauncherService,
   createComposerSessions,
+  homeComposerHandoff,
+  homeComposerPrompts,
 } from '@src/lib/zookeeper/registry/composer'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -33,6 +35,26 @@ it('skips a mounted composer that cannot take focus', async () => {
   launcher.attach(() => false)
   expect(registry.required(commandLauncherService).open()).toBe(true)
   expect(first).toHaveBeenCalledOnce()
+})
+
+it('shares one project creation per Home draft across chat and STEP conversion', async () => {
+  await using registry = new Registry()
+  await registry.configure([homeComposerHandoff])
+  const sessions = registry.required(homeComposerPrompts)
+  const first = sessions.homeChat.peek().revision
+  const finishFirst = sessions.beginProjectCreation(first)
+  expect(finishFirst).toBeDefined()
+  expect(sessions.beginProjectCreation(first)).toBeUndefined()
+
+  sessions.startHomeChat()
+  const next = sessions.homeChat.peek().revision
+  const finishNext = sessions.beginProjectCreation(next)
+  expect(finishNext).toBeDefined()
+  finishFirst?.()
+  expect(sessions.isCreatingProject(next)).toBe(true)
+  expect(sessions.beginProjectCreation(first)).toBeUndefined()
+  finishNext?.()
+  expect(sessions.isCreatingProject(next)).toBe(false)
 })
 
 it('leaves the shared Home draft and microphone alone until the last copy closes', () => {

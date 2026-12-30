@@ -110,10 +110,7 @@ function createProjectChatStarter({
   ): Promise<boolean> {
     const handoff = app.registry.required(homeComposerPrompts)
     const { revision } = handoff.homeChat.peek()
-    if (
-      handoff.creatingProject.peek() === revision ||
-      !app.auth.isLoggedIn.peek()
-    )
+    if (handoff.isCreatingProject(revision) || !app.auth.isLoggedIn.peek())
       return false
     const router = app.registry.required(routerService)
     const from = router.selection.peek()
@@ -136,10 +133,10 @@ function createProjectChatStarter({
       return false
     }
     const details = await askForProject(title)
-    if (!details || !isCurrent() || handoff.creatingProject.peek() === revision)
-      return false
+    if (!details || !isCurrent()) return false
+    const finishCreation = handoff.beginProjectCreation(revision)
+    if (!finishCreation) return false
 
-    handoff.creatingProject.value = revision
     setProjectActivity({
       revision,
       kind: 'working',
@@ -186,8 +183,7 @@ function createProjectChatStarter({
       )
       return false
     } finally {
-      if (handoff.creatingProject.peek() === revision)
-        handoff.creatingProject.value = undefined
+      finishCreation()
       // The router can resolve before Home unmounts. Don't replay the logo.
       if (!opened) {
         setProjectActivity((current) =>
