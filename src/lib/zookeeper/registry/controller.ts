@@ -542,7 +542,8 @@ class SessionController implements ZookeeperSessionController {
       deps.apiToken,
       clientCommands,
       this.projectPath,
-      deps.reasoningModes
+      deps.reasoningModes,
+      this.appliedEditIds
     )
     this.legacyHistory = this.createEditHistory()
     this.legacyFileRequestProcessor = this.createFileRequestProcessor()
@@ -2466,6 +2467,7 @@ class SessionController implements ZookeeperSessionController {
       !!snapshot.context.waitingForPrompt ||
       this.legacyFileRequestProcessor.awaitingEditHistory
     const needsPage =
+      !!snapshot.context.waitingForPrompt ||
       !exchanges.at(-1)?.request ||
       this.legacyFileRequestProcessor.needsOlderEditPage
     // A failed history read says nothing about whether the original turn

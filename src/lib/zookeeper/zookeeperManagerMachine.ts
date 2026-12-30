@@ -3,7 +3,10 @@ import {
   isInstructionFile,
   visiblePrompt,
 } from '@src/lib/zookeeper/applicationContext'
-import { isSuccessfulKclEdit } from '@src/lib/zookeeper/zookeeperEditPatch'
+import {
+  getZookeeperEditPatchFromToolOutput,
+  isSuccessfulKclEdit,
+} from '@src/lib/zookeeper/zookeeperEditPatch'
 import {
   type MigrationOriginal,
   forgetUnadmittedMigration,
@@ -367,6 +370,7 @@ export type ZookeeperManagerEvents =
   | {
       type: ZookeeperManagerTransitions.UserReceive
       request: MlCopilotUserRequest
+      interruptedEcho?: boolean
     }
   | {
       type: ZookeeperManagerTransitions.ResponseReceive
@@ -537,6 +541,7 @@ function collectReplayAttachmentIds(value: unknown): Record<string, string> {
 }
 
 export interface ZookeeperManagerContext {
+  appliedEditIds?: ReadonlySet<string>
   promptInputsChanged?: boolean
   migrationOriginals?: MigrationOriginal[]
   isSendingMigration?: boolean
@@ -585,12 +590,14 @@ export interface ZookeeperManagerContext {
 
 export const zookeeperDefaultContext = (args: {
   input?: {
+    appliedEditIds?: ReadonlySet<string>
     apiToken?: string
     projectPath?: string
     clientCommands?: ClientCommandTransport
     reasoningModes?: ReasoningModes
   } | null
 }): ZookeeperManagerContext => ({
+  appliedEditIds: args.input?.appliedEditIds,
   apiToken: args.input?.apiToken ?? '',
   projectPath: args.input?.projectPath,
   clientCommands: args.input?.clientCommands,
@@ -1079,6 +1086,37 @@ type ZookeeperConnectionSetupResult = Partial<ZookeeperManagerContext> & {
   liveMessages?: LiveMessage[]
 }
 
+function isEdit(response: MlCopilotServerMessage) {
+  return (
+    'tool_output' in response &&
+    isSuccessfulKclEdit(response.tool_output.result)
+  )
+}
+
+// Socket retries decode fresh objects. Identify a write by its position
+// within the original prompt, without keeping the file contents alive.
+export function editReceiptId(
+  conversationId: string | undefined,
+  exchange: Exchange,
+  response: MlCopilotServerMessage
+) {
+  if (!conversationId || !('tool_output' in response) || !isEdit(response))
+    return
+  const promptId =
+    exchange.migrationRequestId ??
+    (isMlCopilotUserRequest(exchange.request)
+      ? exchange.request.correlation_id
+      : undefined)
+  const runId = getZookeeperEditPatchFromToolOutput(
+    response.tool_output.result
+  )?.run_id
+  if (!promptId && !runId) return
+  const ordinal = exchange.responses
+    .slice(0, exchange.responses.indexOf(response))
+    .filter(isEdit).length
+  return JSON.stringify([conversationId, promptId, runId, ordinal])
+}
+
 // A setup batch can span several prompts already present in replay.
 // Only the active prompt can still receive live replies. Forward matching
 // edits to the writer with their original prompt, without replaying older
@@ -1086,13 +1124,11 @@ type ZookeeperConnectionSetupResult = Partial<ZookeeperManagerContext> & {
 function joinLiveEdits(
   exchanges: Exchange[],
   messages: LiveMessage[],
-  interruptedId?: string
+  morePages: boolean,
+  { conversationId, appliedEditIds }: ZookeeperManagerContext
 ) {
   const liveMessages: LiveMessage[] = []
   const replayedEdits: LiveMessage[] = []
-  const isEdit = (response: MlCopilotServerMessage) =>
-    'tool_output' in response &&
-    isSuccessfulKclEdit(response.tool_output.result)
   const prompts = new Map<string, number>()
   for (const [index, { request }] of exchanges.entries()) {
     if (isMlCopilotUserRequest(request) && request.correlation_id)
@@ -1110,7 +1146,7 @@ function joinLiveEdits(
     const first = messages[start]
     const user = 'request' in first ? first : undefined
     const id = user?.request.correlation_id
-    const echo = !!id && id === interruptedId
+    const echo = user?.interruptedEcho
     let end = start + 1
     while (end < messages.length && !('request' in messages[end])) end++
     const responses = messages.slice(user ? start + 1 : start, end)
@@ -1139,12 +1175,12 @@ function joinLiveEdits(
         exchange = exchanges.findLast(({ responses }) =>
           responses.some((response) => isEqual(response, edits[0]))
         )
-      if (exchange && !exchange.request && exchange !== exchanges.at(-1)) {
-        replayedEdits.push(...responses)
-        continue
-      }
-      exchange ??= exchanges.at(-1)
     }
+    // The entire edit, not just its prompt, may be on an older page.
+    // Keep prompt boundaries and completions together until the match is known.
+    if (morePages && edits.length && !exchange?.request)
+      return { waitingForPrompt: messages }
+    if (!user) exchange ??= exchanges.at(-1)
     if (!isMlCopilotUserRequest(exchange?.request)) {
       if (user && !echo) liveMessages.push(user)
       liveMessages.push(...responses)
@@ -1162,18 +1198,25 @@ function joinLiveEdits(
       exchange.responses.some(isResponseComplete)
     const history = exchange.responses.filter(isEdit)
     let overlap = editOverlap(history, edits)
-    let matched = history.slice(history.length - overlap)
-    // An echoed prompt can restart at the beginning of a turn even though
-    // replay has already advanced past the edits that were redelivered.
-    if (
-      user &&
-      !overlap &&
-      edits.length &&
-      edits.length < history.length &&
-      isEqual(history.slice(0, edits.length), edits)
-    ) {
-      overlap = edits.length
-      matched = history.slice(0, overlap)
+    let offset = history.length - overlap
+    // Delivery can restart before the end of replay, with or without an
+    // echoed prompt. Only reuse a prior position confirmed by the writer or
+    // a matching prompt boundary. A new edit can intentionally undo another.
+    if (!overlap && edits.length) {
+      const position = history.findLastIndex((response, i) => {
+        if (!isEqual(response, edits[0])) return false
+        if (user && i === 0) return true
+        const id = editReceiptId(conversationId, exchange, response)
+        return !!id && !!appliedEditIds?.has(id)
+      })
+      if (position >= 0) {
+        offset = position
+        while (
+          overlap < edits.length &&
+          isEqual(history[offset + overlap], edits[overlap])
+        )
+          overlap++
+      }
     }
     if (overlap || (past && edits.length)) {
       replayedEdits.push({
@@ -1182,6 +1225,7 @@ function joinLiveEdits(
       })
       // Use the replay references for acknowledgements and for deduplication
       // against any live edits still pending from a failed setup attempt.
+      const matched = history.slice(offset, offset + overlap)
       if (past) matched.push(...edits.slice(overlap))
       for (const response of matched) {
         replayedEdits.push({
@@ -1201,6 +1245,7 @@ function joinLiveEdits(
   return {
     liveMessages,
     replayedEdits: replayedEdits.length ? replayedEdits : undefined,
+    waitingForPrompt: undefined,
   }
 }
 
@@ -1233,16 +1278,20 @@ export const zookeeperManagerMachine = setup({
     context: {} as ZookeeperManagerContext,
     input: {} as Pick<
       ZookeeperManagerContext,
-      'apiToken' | 'clientCommands' | 'projectPath' | 'reasoningModes'
+      | 'apiToken'
+      | 'clientCommands'
+      | 'projectPath'
+      | 'reasoningModes'
+      | 'appliedEditIds'
     >,
     events: {} as ZookeeperManagerEvents,
   },
   guards: {
     newUserRequest: ({ context, event }) => {
       assertEvent(event, ZookeeperManagerTransitions.UserReceive)
-      return !alreadyReceived(
-        context.conversation?.exchanges ?? [],
-        event.request
+      return (
+        !event.interruptedEcho &&
+        !alreadyReceived(context.conversation?.exchanges ?? [], event.request)
       )
     },
     canRetrySetup: ({ context, event }) =>
@@ -1285,6 +1334,7 @@ export const zookeeperManagerMachine = setup({
     endClientTurn: ({ context }) => context.clientCommands?.endTurn?.(),
     receiveUser: assign(({ context, event }) => {
       assertEvent(event, ZookeeperManagerTransitions.UserReceive)
+      if (event.interruptedEcho) return {}
       const previous = context.conversation?.exchanges ?? []
       const exchanges = appendReceivedUser(previous, event.request)
       if (exchanges === previous) return {}
@@ -2021,24 +2071,16 @@ export const zookeeperManagerMachine = setup({
               if (!isMlCopilotUserRequest(response)) return
               // The original request may still be on an older replay page.
               // A live echo must not replace the turn we're recovering.
-              if (
-                setupResolved &&
-                response.correlation_id &&
-                response.correlation_id ===
-                  args.input.context.cachedSetup?.interruptedRequestId
-              )
-                return
-              if (!setupResolved) {
-                liveMessages.push({
-                  type: ZookeeperManagerTransitions.UserReceive,
-                  request: response,
-                })
-              } else {
-                theRefParentSend({
-                  type: ZookeeperManagerTransitions.UserReceive,
-                  request: response,
-                })
+              const frame: LiveMessage = {
+                type: ZookeeperManagerTransitions.UserReceive,
+                request: response,
+                interruptedEcho:
+                  !!response.correlation_id &&
+                  response.correlation_id ===
+                    args.input.context.cachedSetup?.interruptedRequestId,
               }
+              if (!setupResolved) liveMessages.push(frame)
+              else theRefParentSend(frame)
               return
             }
 
@@ -2288,7 +2330,8 @@ export const zookeeperManagerMachine = setup({
                 ...joinLiveEdits(
                   maybeReplayedExchanges,
                   liveMessages,
-                  args.input.context.cachedSetup?.interruptedRequestId
+                  !!replayNextCursor,
+                  args.input.context
                 ),
                 abruptlyClosed: false,
                 lastMessageId: undefined,
@@ -2834,11 +2877,16 @@ export const zookeeperManagerMachine = setup({
             replayPageError: undefined,
           })
           if (context.waitingForPrompt) {
-            if (exchanges.at(-1)?.request) {
-              const { liveMessages, replayedEdits } = joinLiveEdits(
-                exchanges,
-                context.waitingForPrompt
-              )
+            const joined = exchanges.at(-1)?.request
+              ? joinLiveEdits(
+                  exchanges,
+                  context.waitingForPrompt,
+                  !!event.page.next_cursor,
+                  context
+                )
+              : undefined
+            if (joined?.liveMessages) {
+              const { liveMessages, replayedEdits } = joined
               const [first, ...rest] = liveMessages
               enqueue.assign({ waitingForPrompt: undefined, replayedEdits })
               if (replayedEdits)
@@ -3054,7 +3102,6 @@ export const zookeeperManagerMachine = setup({
             const { liveMessages, ...output } = event.output
             enqueue.assign({
               ...output,
-              waitingForPrompt: undefined,
               setupEdits: undefined,
               migrationOriginals: output.conversationId
                 ? readMigrationOriginals(output.conversationId)
@@ -3170,11 +3217,16 @@ export const zookeeperManagerMachine = setup({
         },
         [ZookeeperManagerTransitions.UserReceive]: [
           {
-            guard: ({ context }) => !!context.waitingForPrompt,
+            guard: ({ context, event }) =>
+              !!context.waitingForPrompt ||
+              (!!event.interruptedEcho &&
+                !!(context.replayNextCursor || context.replayPageError) &&
+                !context.conversation?.exchanges.at(-1)?.request),
             actions: assign(({ context, event }) => ({
               waitingForPrompt: [...(context.waitingForPrompt ?? []), event],
             })),
           },
+          { guard: ({ event }) => !!event.interruptedEcho },
           replaceInterruptedRequest,
           {
             // A peer can be present in both history and live delivery.
@@ -3516,10 +3568,17 @@ export function createZookeeperManagerActor(
   apiToken: string,
   clientCommands?: ClientCommandTransport,
   projectPath?: string,
-  reasoningModes?: ReasoningModes
+  reasoningModes?: ReasoningModes,
+  appliedEditIds?: ReadonlySet<string>
 ): ZookeeperManagerActor {
   return createActor(zookeeperManagerMachine, {
-    input: { apiToken, clientCommands, projectPath, reasoningModes },
+    input: {
+      apiToken,
+      clientCommands,
+      projectPath,
+      reasoningModes,
+      appliedEditIds,
+    },
   }).start()
 }
 

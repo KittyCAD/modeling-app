@@ -89,6 +89,10 @@ const recoveryCases = [
   'buffered paged refreshed dropped setup',
   'buffered acknowledged edit',
   'buffered acknowledged edit during active turn',
+  'buffered acknowledged edit paged during active turn',
+  'buffered acknowledged edit paged after setup during active turn',
+  'buffered acknowledged edit paged without echo during active turn',
+  'buffered acknowledged edit without echo during active turn',
   'buffered acknowledged edit across prompts',
   'buffered acknowledged edit repeated intentionally',
   'buffered dual replay local first',
@@ -99,6 +103,9 @@ const recoveryCases = [
   'buffered dual replay paged anonymous three foreign first',
   'buffered dual replay paged anonymous three local first',
   'buffered dual replay paged anonymous no echo foreign first',
+  'buffered dual replay paged anonymous no echo older foreign first',
+  'buffered dual replay paged anonymous no echo older local first',
+  'buffered dual replay paged anonymous no echo older two pages foreign first',
   'buffered dual replay anonymous no echo local first',
   'buffered retry overlap completed',
   'buffered retry overlap echo',
@@ -426,12 +433,13 @@ async function exerciseEdit(
     ) => target.receive(edit(before, after, file))
     if (buffered) {
       let peer = socket
+      const originalSocket = paged && scenario.includes('acknowledged')
       let rebound: Promise<void> | undefined
       if (earlierWrite) {
         receiveEdit(initialCode, typed, socket, cover.name)
         await vi.waitUntil(() => startedEarlierWrite)
       }
-      if (!fresh) {
+      if (!fresh && !originalSocket) {
         socket.closeWithCode(1006)
         controller.reconnect()
         peer = await vi.waitUntil(() => ControllableSetupWebSocket.instances[1])
@@ -482,7 +490,12 @@ async function exerciseEdit(
           ...between,
           second,
         ]
-        const boundary = between.length ? frames.length - 1 : paged ? 1 : 0
+        const boundary =
+          between.length || scenario.includes('older')
+            ? frames.length - 1
+            : paged
+              ? 1
+              : 0
         peer.receive({
           replay_page: {
             conversation_id: conversationId,
@@ -496,15 +509,34 @@ async function exerciseEdit(
         finishSetup()
         await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
         if (paged) {
-          const request_id = await vi.waitUntil(
+          let request_id = await vi.waitUntil(
             () => controller.actor.getSnapshot().context.replayPageRequestId
           )
           expect(writes).toBe(0)
+          if (scenario.includes('two pages')) {
+            peer.receive({
+              replay_page: {
+                conversation_id: conversationId,
+                request_id,
+                messages: [encodeReplayMessage(end)],
+                next_cursor: 'earlier',
+              },
+            })
+            request_id = await vi.waitUntil(
+              () => controller.actor.getSnapshot().context.replayPageRequestId
+            )
+            expect(writes).toBe(0)
+          }
           peer.receive({
             replay_page: {
               conversation_id: conversationId,
               request_id,
-              messages: frames.slice(0, boundary).map(encodeReplayMessage),
+              messages: frames
+                .slice(
+                  0,
+                  scenario.includes('two pages') ? boundary - 1 : boundary
+                )
+                .map(encodeReplayMessage),
             },
           })
         }
@@ -521,7 +553,11 @@ async function exerciseEdit(
         return
       }
       if (scenario.includes('acknowledged')) {
-        const original = { ...request, project_id: 'local:' + path }
+        const original = {
+          ...request,
+          project_id: 'local:' + path,
+          correlation_id: paged ? originalId : request.correlation_id,
+        }
         const old = edit(initialCode, savedCode)
         const updated = edit(savedCode, typed)
         const between = scenario.endsWith('across prompts')
@@ -530,9 +566,12 @@ async function exerciseEdit(
         const active = scenario.endsWith('active turn')
         const frames = [original, old, ...between, updated]
         finishWrites.resolve(undefined)
-        finishSetup()
-        await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
-        for (const frame of frames) peer.receive(frame)
+        if (!originalSocket) {
+          finishSetup()
+          await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+          peer.receive(original)
+        }
+        for (const frame of frames.slice(1)) peer.receive(frame)
         if (!active) peer.receive(end)
         await controller.waitForProjectEdits()
         expect(writes).toBe(2)
@@ -540,27 +579,50 @@ async function exerciseEdit(
 
         peer.closeWithCode(1006)
         controller.reconnect()
-        peer = await vi.waitUntil(() => ControllableSetupWebSocket.instances[2])
+        peer = await vi.waitUntil(
+          () => ControllableSetupWebSocket.instances[originalSocket ? 1 : 2]
+        )
         peer.open()
         await vi.waitUntil(() =>
           peer.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
         )
         const intentional = scenario.endsWith('intentionally')
+        const afterSetup = scenario.includes('after setup')
         peer.receive({
           replay_page: {
             conversation_id: conversationId,
+            next_cursor: paged ? 'prompt' : undefined,
             messages: [
-              ...frames,
+              ...(paged ? [updated] : frames),
               ...(intentional ? [old] : []),
               ...(active ? [] : [end]),
             ].map(encodeReplayMessage),
           },
         })
-        peer.receive(original)
+        if (afterSetup) {
+          finishSetup()
+          await vi.waitUntil(
+            () => controller.actor.getSnapshot().context.replayPageRequestId
+          )
+        }
+        if (!scenario.includes('without echo')) peer.receive(original)
         peer.receive(old)
         peer.receive(end)
-        finishSetup()
+        if (!afterSetup) finishSetup()
         await vi.waitUntil(() => controller.actor.getSnapshot().context.ws)
+        if (paged) {
+          const request_id = await vi.waitUntil(
+            () => controller.actor.getSnapshot().context.replayPageRequestId
+          )
+          expect(writes).toBe(2)
+          peer.receive({
+            replay_page: {
+              conversation_id: conversationId,
+              request_id,
+              messages: [original, old].map(encodeReplayMessage),
+            },
+          })
+        }
         await controller.waitForProjectEdits()
         expect(await readTextFile(operations, mainFile.path)).toBe(
           intentional ? savedCode : typed

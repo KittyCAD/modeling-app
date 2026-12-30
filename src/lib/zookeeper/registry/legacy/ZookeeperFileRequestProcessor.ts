@@ -14,14 +14,12 @@ import type { FileEntry, Project } from '@src/lib/project'
 import type { ZookeeperEditPatchHistory } from '@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory'
 import {
   editOverlap,
+  editReceiptId,
   isResponseComplete,
   type ZookeeperManagerActor,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { zookeeperProjectId } from '@src/lib/zookeeper/zookeeperPromptRequest'
-import {
-  getZookeeperEditPatchFromToolOutput,
-  isSuccessfulKclEdit,
-} from '@src/lib/zookeeper/zookeeperEditPatch'
+import { isSuccessfulKclEdit } from '@src/lib/zookeeper/zookeeperEditPatch'
 import isEqual from 'react-fast-compare'
 import toast from 'react-hot-toast'
 import { normalizeKCLFileDeletePath } from '@src/lib/projectSession/projectFiles'
@@ -359,23 +357,12 @@ export class ZookeeperFileRequestProcessor {
       if (edit) reveal([edit])
       return
     }
-    // Socket retries decode fresh objects. Identify a write by its position
-    // within the original prompt, without keeping the file contents alive.
-    const { conversationId } = snapshot.context
-    const runId = getZookeeperEditPatchFromToolOutput(result)?.run_id
-    const promptId = exchange.migrationRequestId ?? requestId
-    let editId: string | undefined
-    if (conversationId && (promptId || runId) && isSuccessfulKclEdit(result)) {
-      const ordinal = exchange.responses
-        .slice(0, exchange.responses.indexOf(lastResponse))
-        .filter(
-          (response) =>
-            'tool_output' in response &&
-            isSuccessfulKclEdit(response.tool_output.result)
-        ).length
-      editId = JSON.stringify([conversationId, promptId, runId, ordinal])
-      if (this.appliedEditIds.has(editId)) return
-    }
+    const editId = editReceiptId(
+      snapshot.context.conversationId,
+      exchange,
+      lastResponse
+    )
+    if (editId && this.appliedEditIds.has(editId)) return
     this.nextOrderedId += 1
     this.enqueue(
       {
