@@ -1164,6 +1164,61 @@ describe('ConnectionManager', () => {
     expect(manager.pendingCommands).toEqual({})
   })
 
+  it('keeps uploaded project files out of timeout diagnostics', async () => {
+    vi.useFakeTimers()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const manager = createConnectionManager()
+    addConnectedState(manager).send = vi.fn()
+    const result = manager
+      .sendCommand('upload', {
+        command: {
+          type: 'exec_kcl_project',
+          request_id: 'upload',
+          project: {
+            entrypoint: 'private.kcl',
+            files: [{ path: 'private.kcl', contents: [70, 65, 67] }],
+          },
+        },
+        range: [0, 0, 0],
+        idToRangeMap: {},
+      })
+      .catch((reason) => reason)
+    await vi.advanceTimersByTimeAsync(PENDING_COMMAND_TIMEOUT)
+    const diagnostic = JSON.stringify([await result, error.mock.calls])
+    expect(diagnostic).toContain('exec_kcl_project')
+    expect(diagnostic).toContain('upload')
+    expect(diagnostic).not.toContain('private.kcl')
+    expect(diagnostic).not.toContain('70,65,67')
+    expect(manager.pendingCommands).toEqual({})
+  })
+
+  it('returns project execution results only to the waiting WASM executor', async () => {
+    vi.useFakeTimers()
+    const manager = createConnectionManager()
+    addConnectedState(manager).send = vi.fn()
+    const sendResponse = vi.fn(async () => {})
+    const receive = manager.createMessageHandler({ sendResponse })
+    const result = manager.sendModelingCommandFromWasm(
+      'project',
+      '[0,0,0]',
+      JSON.stringify({
+        type: 'exec_kcl_project',
+        request_id: 'project',
+        project: { files: [], entrypoint: 'main.kcl' },
+      }),
+      '{}'
+    )
+    const reply = {
+      success: true,
+      request_id: 'project',
+      resp: { type: 'exec_kcl_project', data: { result: { issues: [] } } },
+    }
+    receive(new MessageEvent('message', { data: JSON.stringify(reply) }))
+    expect(await result).toEqual(encode(reply))
+    expect(sendResponse).not.toHaveBeenCalled()
+    expect(manager.pendingCommands).toEqual({})
+  })
+
   it('delivers a scene snapshot without retaining the PNG in either runtime', async () => {
     vi.useFakeTimers()
     const manager = createConnectionManager()

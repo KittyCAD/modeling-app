@@ -5,6 +5,7 @@ import type { ComposerDestination } from '@src/lib/composer/registry/contract'
 import { useApp } from '@src/lib/boot'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { visibleHomeLibraries } from '@src/lib/homeProjects/visibility'
+import { projectLabels } from '@src/lib/projectDisplayName'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import type { Project } from '@src/lib/projectSession/next/types'
 import { recentChatsService } from '@src/lib/zookeeper/registry/recentChats'
@@ -73,6 +74,15 @@ function HomeProjectPicker({
       (entry.localProjectPath || entry.remoteProjectId) &&
       (!entry.libraryIds?.length || entry.libraryIds.some((id) => ids.has(id)))
   )
+  const options = [
+    { id: 'new', label: 'New project', icon: 'plus' as const },
+    ...projects.map((entry) => ({
+      id: entry.id,
+      label: getHomeProjectDisplayName(entry),
+      cloudId: entry.remoteProjectId,
+    })),
+  ]
+  const labels = projectLabels(options)
   const path = project?.contents.path
   const options = [
     ...(project ? [{ label: 'New project', entry: undefined }] : []),

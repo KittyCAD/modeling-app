@@ -1,30 +1,34 @@
-import { routerService } from '@src/registry/contracts/router'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { openHomeTab } from '@src/lib/workspaces/tabTransition'
 import { useSignals } from '@preact/signals-react/runtime'
 import UserSidebarMenu from '@src/lib/auth/UserSidebarMenu'
 import { isDesktop } from '@src/lib/isDesktop'
+import openWindow from '@src/lib/openWindow'
 import { reportRejection } from '@src/lib/trap'
+import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import {
   accountSettingsNavigation,
   type AccountSettingsSection,
 } from '@src/lib/settings/registry/accountSettings'
 import {
+  type AccountMenuLink,
+  accountMenuLinksFacet,
   authService,
   type AuthRegistryService,
 } from '@src/lib/auth/registry/contract'
-import { observeService } from '@src/registry/inputs'
+import { observe, observeService } from '@src/registry/inputs'
 import { contribute, factory } from 'plankton'
 import { useEffect, useState } from 'react'
 
 function AccountMenu({
   auth,
+  links,
   onOpenSettings,
   onOpenAccount,
 }: {
   auth: AuthRegistryService
-  onOpenAccount?: () => void
+  links: readonly AccountMenuLink[]
+  onOpenAccount: () => void
   onOpenSettings: (section: AccountSettingsSection) => void
 }) {
   const user = auth.useUser()
@@ -47,6 +51,7 @@ function AccountMenu({
   return (
     <UserSidebarMenu
       user={user}
+      links={links}
       hasMultipleEnvironments={hasMultipleEnvironments}
       onOpenSettings={onOpenSettings}
       onOpenAccount={onOpenAccount}
@@ -60,30 +65,24 @@ export default factory({
   key: 'auth.account-menu',
   dependencies: {
     auth: observeService(authService),
+    links: observe(accountMenuLinksFacet),
     settings: accountSettingsNavigation,
-    router: observeService(routerService),
     tabs: observeService(workspaceTabsService),
   },
-  create: ({ auth, settings, tabs, router }) => {
+  create: ({ auth, links, settings, tabs }) => {
+    const openAccount = () => {
+      void tabs
+        .required()
+        .openGlobal('account', 'account.profile')
+        .catch(reportRejection)
+    }
     function AccountMenuItem() {
       useSignals()
       const account = auth.current.value
-      const store = tabs.current.value
-      const navigation = router.current.value
-      const openAccount =
-        store && navigation
-          ? () => {
-              void openHomeTab(
-                store,
-                navigation.navigate,
-                'account',
-                'account.profile'
-              ).catch(reportRejection)
-            }
-          : undefined
       return account ? (
         <AccountMenu
           auth={account}
+          links={links.value}
           onOpenSettings={settings.open}
           onOpenAccount={openAccount}
         />
@@ -97,6 +96,12 @@ export default factory({
           Component: AccountMenuItem,
         })),
       ],
+      start: () =>
+        window.electron?.menuOn(({ menuLabel }) => {
+          if (menuLabel !== 'Help.Manage account') return
+          if (auth.current.peek()?.isLoggedIn.peek()) openAccount()
+          else openWindow(withSiteBaseURL('/account')).catch(reportRejection)
+        }),
     }
   },
 })

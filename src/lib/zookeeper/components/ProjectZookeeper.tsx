@@ -1,3 +1,5 @@
+import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
+import { createHomeModelReveal } from '@src/lib/zookeeper/registry/homeModelReveal'
 import { applicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
 import { connectApplication } from '@src/lib/zookeeper/applicationAutomation'
 import { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
@@ -23,8 +25,8 @@ import {
   type ZookeeperSessionController,
 } from '@src/lib/zookeeper/registry/controller'
 import { makeProjectZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
-import { useContext, useLayoutEffect } from 'react'
-import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
+import { useContext, useLayoutEffect, useState } from 'react'
+import { AreaCaptureContext } from '@src/lib/workspaces/AreaCaptureContext'
 import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import { matchesChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
@@ -143,6 +145,7 @@ export function ProjectZookeeperConnection({
       }
       const projectReference = project.peek()
       if (!projectReference) return
+      const preview = createHomeModelReveal(registry, opening, lifetime.signal)
       const controller = await connections.connect(
         {
           initialConversationId: initial,
@@ -164,6 +167,7 @@ export function ProjectZookeeperConnection({
             saving
           ),
           refreshOpening: refreshProject,
+          prepareModelReveal: preview.prepare,
           activeGroup: () => activeGroup.value,
           connectCommands:
             commands &&
@@ -213,7 +217,11 @@ export function ProjectZookeeperConnection({
                 path &&
                 projects.listFiles().find((entry) => entry.path === path)
               return project.value && active && file
-                ? { file, code: active.contents.value }
+                ? {
+                    file,
+                    code: active.contents.value,
+                    isBinary: !!active.binary,
+                  }
                 : undefined
             },
             activeFile: () => {
@@ -238,6 +246,7 @@ export function ProjectZookeeperConnection({
         return
       }
       output.value = controller
+      const stopCloudPreview = preview.watchCloud(controller.hasPendingWork)
       const stopKey = effect(() => {
         if (!homePrompts) return
         const started = hasStartedConversation(controller)
@@ -247,6 +256,7 @@ export function ProjectZookeeperConnection({
       lifetime.signal.addEventListener(
         'abort',
         () => {
+          stopCloudPreview?.()
           stopKey()
           if (!output.peek()) homePrompts?.setActiveKey(undefined)
         },
@@ -296,8 +306,8 @@ export function ProjectZookeeperPane({
   useSignals()
   const chat = useContext(ProjectZookeeperContext)
   const opening = chat?.opening
-  const preview = useContext(HomePreviewContext)
   const navigation = useRecentChatNavigation()
+  const preview = navigation.homeConversation
   const { registry } = useApp()
   const sessions = registry.optional(homeComposerPrompts)
   const loggedIn = chat?.auth.value?.isLoggedIn.value

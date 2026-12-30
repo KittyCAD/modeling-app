@@ -67,6 +67,20 @@
   );
 }
 
+.button.accent {
+  @apply text-white;
+  background-color: color-mix(in oklab, var(--primary) 92%, black);
+}
+
+.button.accent:hover {
+  background-color: color-mix(in oklab, var(--primary) 85%, black);
+}
+
+.button.accent:active {
+  background-color: color-mix(in oklab, var(--primary) 78%, black);
+  filter: none;
+}
+
 .button.secondary {
   @apply text-default;
   background-color: var(--secondary-button-bg, oklch(var(--_surface-2)));
@@ -118,6 +132,7 @@
   :global(:root[data-shininess="polished"])
     .button:is(
       .primary,
+      .accent,
       .zookeeper,
       .destructive,
       .secondary:not(.iconOnly),

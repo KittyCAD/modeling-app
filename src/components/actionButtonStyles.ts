@@ -2,6 +2,7 @@ import styles from './ActionButton.module.css'
 
 const variants = {
   primary: styles.primary,
+  accent: styles.accent,
   secondary: styles.secondary,
   zookeeper: styles.zookeeper,
   ghost: styles.ghost,
