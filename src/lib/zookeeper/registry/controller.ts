@@ -46,6 +46,7 @@ import {
   createZookeeperManagerActor,
   hasBeenInterruptedOnLast,
   isMlCopilotUserRequest,
+  isResponseComplete,
   type EditReceipts,
   type MlCopilotModeId,
   stopZookeeperManagerActor,
@@ -445,6 +446,7 @@ class SessionController implements ZookeeperSessionController {
   private autoResumeAttemptsForTurn = 0
   private readonly resumePageCursors = new Set<string>()
   private replayFetchQueued = false
+  private lastRecheckedPrompt?: string
   private resumeInterruptedTurnPending = false
   private requestedResumeId?: string
   private userStoppedTurn = false
@@ -2500,6 +2502,29 @@ class SessionController implements ZookeeperSessionController {
     // A failed history read says nothing about whether the original turn
     // finished. Preserve its identity for both Retry and Reconnect.
     if ((interrupted || waitingForEdit) && needsPage && replayPageError) {
+      // Older servers omit timestamps. If the preceding page is unavailable,
+      // recheck the newest page once after the new reply has finished. The
+      // normal reconnect path retains the live edits until history confirms
+      // the prompt, its project and the exact edits.
+      const batch = snapshot.context.waitingForPrompt
+      const first = batch?.[0]
+      const last = batch?.at(-1)
+      if (
+        !interrupted &&
+        exchanges.at(-1)?.request &&
+        first &&
+        'request' in first &&
+        first.request.correlation_id &&
+        first.request.correlation_id !== this.lastRecheckedPrompt &&
+        last &&
+        'response' in last &&
+        isResponseComplete(last.response)
+      ) {
+        this.lastRecheckedPrompt = first.request.correlation_id
+        this.actor.send({ type: ZookeeperManagerTransitions.AbruptClose })
+        this.reconnect()
+        return
+      }
       if (previous && !previous.paused)
         this.autoResumeAfterDisconnect.value = {
           ...previous,
