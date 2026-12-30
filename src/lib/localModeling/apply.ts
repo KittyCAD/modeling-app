@@ -6,6 +6,8 @@ import {
   resolveArguments,
 } from '@src/components/ModelingDialog/arguments'
 import type { KclManager } from '@src/lang/KclManager'
+import { toUtf16 } from '@src/lang/errors'
+import { getVariableNameFromNodePath } from '@src/lang/queryAst'
 import { sourceRangeFromRust } from '@src/lang/sourceRange'
 import { getOperationsForCurrentFile } from '@src/lang/wasm'
 import {
@@ -86,7 +88,12 @@ function appearanceSolidIds(value: OpKclValue): string[] | undefined {
   return ids
 }
 
-function appearanceToEdit(operations: Operation[], selection: Selections) {
+function appearanceToEdit(
+  operations: Operation[],
+  selection: Selections,
+  code?: string,
+  targetName?: string
+) {
   if (selection.otherSelections.length) return null
   const targetIds = new Set<string>()
   for (const item of selection.graphSelections) {
@@ -103,11 +110,18 @@ function appearanceToEdit(operations: Operation[], selection: Selections) {
     if (!operation.unlabeledArg) return null
     const ids = appearanceSolidIds(operation.unlabeledArg.value)
     if (!ids) return null
-    if (!ids.some((id) => targetIds.has(id))) continue
+    const [start, end] = operation.unlabeledArg.sourceRange
+    const matchesSource =
+      code &&
+      targetName &&
+      ids.length === 1 &&
+      code.slice(toUtf16(start, code), toUtf16(end, code)) === targetName
+    if (!ids.some((id) => targetIds.has(id)) && !matchesSource) continue
     if (
       operation.isError ||
-      ids.length !== targetIds.size ||
-      !ids.every((id) => targetIds.has(id)) ||
+      (!matchesSource &&
+        (ids.length !== targetIds.size ||
+          !ids.every((id) => targetIds.has(id)))) ||
       !operation.labeledArgs.color ||
       !operation.nodePath.steps.length
     )
@@ -128,14 +142,21 @@ async function recoverAppearanceToEdit(
       kclManager.path,
       false
     )
-    return appearanceToEdit(
-      getOperationsForCurrentFile({
-        operationsByModule: state.operations,
-        filenames: state.filenames,
-        currentPath: kclManager.path,
-      }),
-      selection
-    )
+    const operations = getOperationsForCurrentFile({
+      operationsByModule: state.operations,
+      filenames: state.filenames,
+      currentPath: kclManager.path,
+    })
+    const directMatch = appearanceToEdit(operations, selection)
+    if (directMatch) return directMatch
+    if (selection.graphSelections.length !== 1) return directMatch
+    const path = selection.graphSelections[0].codeRef?.pathToNode
+    if (!path?.length) return directMatch
+    const wasm = await kclManager.rustContext.wasmInstancePromise
+    const targetName = getVariableNameFromNodePath(path, kclManager.ast, wasm)
+    return targetName
+      ? appearanceToEdit(operations, selection, kclManager.code, targetName)
+      : directMatch
   } catch {
     return null
   }
@@ -329,7 +350,7 @@ export async function applyLocalModelingSuggestion(
       ? appearanceToEdit(kclManager.operations, selection)
       : undefined
   if (
-    appearanceMatch === undefined &&
+    !appearanceMatch &&
     suggestion.command === 'Appearance' &&
     sourceHasAppearance
   ) {
@@ -343,7 +364,7 @@ export async function applyLocalModelingSuggestion(
     )
   }
   if (
-    appearanceMatch === undefined &&
+    !appearanceMatch &&
     suggestion.command === 'Appearance' &&
     sourceHasAppearance
   ) {
