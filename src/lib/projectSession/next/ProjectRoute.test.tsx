@@ -684,6 +684,9 @@ describe('project screen', () => {
         }
       })
       expect(await screen.findByText('Update 50%')).toBeInTheDocument()
+      expect(
+        screen.queryByTestId('auto-update-download-progress-bar')
+      ).not.toBeInTheDocument()
       act(() => {
         autoUpdateReadySignal.value = { version: '1.2.3' }
       })

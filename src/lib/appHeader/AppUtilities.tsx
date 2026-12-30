@@ -30,7 +30,12 @@ export function AppUtilities() {
             onRestart={() => window.electron?.appRestart()}
           />
         ) : (
-          progress && <AutoUpdateDownloadStatus progress={progress} />
+          progress && (
+            <AutoUpdateDownloadStatus
+              progress={progress}
+              showProgressBar={false}
+            />
+          )
         ))}
     </>
   )
