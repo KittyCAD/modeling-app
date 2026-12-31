@@ -12,10 +12,8 @@ import {
 export type { LocalModelingCommand } from '@src/lib/localModeling/catalog'
 
 export async function preloadLocalModelingCommand(): Promise<void> {
-  const { preloadLocalModelingModel } = await import(
-    '@src/lib/localModeling/runtime'
-  )
-  await preloadLocalModelingModel()
+  const { preloadMiniLM } = await import('@src/lib/localModeling/minilmRuntime')
+  await preloadMiniLM()
 }
 
 export type LocalModelingSuggestion = {
@@ -35,128 +33,60 @@ export type LocalModelingResult =
 const unsupportedReason =
   'Describe one supported modeling edit with its target and explicit value.'
 const unsafeRequestPattern =
-  /\?|^\s*(?:what|how|why|when|where|can|could|should|i have|i want)\b|\b(?:do not|don't|dont|not|never|without|except|then|also|plus|more|less|again|previous|before|rounder|smoother|thinner|thicker|wider|narrower|taller|shorter|larger|smaller)\b/i
-const multipleActionPattern =
-  /\band\s+(?:make|set|change|round|fillet|chamfer|bevel|extrude|move|translate|rotate|scale|offset|paint|colou?r|create|delete|remove)\b|\b(?:round|fillet|chamfer|bevel|extrude|move|translate|rotate|scale|offset|paint)\b.*\band\s+(?:hollow|shell)\b/i
+  /\?|^\s*(?:what|how|why|when|where|can|could|should)\b|\b(?:do not|don't|dont|not|never|without|except|then|also|plus|more|less|again|previous|before)\b/i
 const otherActionPattern =
-  /\b(?:delete|duplicate|copy|hide|show|rename|save|generate|drill|hole|loft|revolve|sweep|mirror|pattern|union|subtract|boolean|render|export|texture|mesh|slot|bolt|sphere|cylinder|circle|groove|draw|trim|measure|measured|measurement|dialog)\b/i
-const colorMentionPattern =
-  /#[0-9a-f]{6}\b|\b(?:black|blue|cyan|gr[ae]y|green|magenta|orange|pink|purple|red|white|yellow)\b/i
-const explicitCommands: Partial<Record<LocalModelingCommand, RegExp>> = {
-  Fillet: /\b(?:fillet|round)\b/i,
-  Shell: /\b(?:shell|hollow)\b/i,
-  Extrude: /\b(?:extrude|extrusion)\b/i,
-  Appearance:
-    /\b(?:colou?r|paint|backface|metalness|roughness|opacity|opasity)\b/i,
-  Chamfer: /\b(?:chamfer|bevel)\b/i,
-  'Offset plane': /\boffset\b/i,
-  Translate: /\b(?:move|translate|shift)\b/i,
-  Rotate: /\brotate\b/i,
-  Scale: /\bscale\b/i,
-}
-const maximumParameterNames = 32
-
-function conflictsWithExplicitCommand(
-  input: string,
-  proposed: LocalModelingCommand
-): boolean {
-  return Object.entries(explicitCommands).some(
-    ([command, pattern]) => command !== proposed && pattern?.test(input)
-  )
-}
-
-function hasExplicitValue(input: string): boolean {
-  return (
-    findRequestValue(input, 'color') !== undefined ||
-    findRequestValue(input, 'numeric') !== undefined ||
-    findRequestValue(input, 'angle') !== undefined ||
-    findRequestValue(input, 'percent') !== undefined
-  )
-}
-
-function editDistance(left: string, right: string): number {
-  let previous = Array.from({ length: right.length + 1 }, (_, index) => index)
-  for (let leftIndex = 0; leftIndex < left.length; leftIndex++) {
-    const current = [leftIndex + 1]
-    for (let rightIndex = 0; rightIndex < right.length; rightIndex++) {
-      current.push(
-        Math.min(
-          current[rightIndex] + 1,
-          previous[rightIndex + 1] + 1,
-          previous[rightIndex] + Number(left[leftIndex] !== right[rightIndex])
-        )
-      )
-    }
-    previous = current
-  }
-  return previous[right.length]
-}
-
-function parameterNameParts(name: string): string[] {
-  return [
-    name.toLowerCase(),
-    ...name
-      .replace(/([a-z\d])([A-Z])/g, '$1 $2')
-      .split(/[^a-z\d]+/i)
-      .map((part) => part.toLowerCase()),
-  ]
-}
-
-function safeParameterTarget(
-  requestedName: string,
-  proposedName: unknown,
-  parameterNames: readonly string[]
-): proposedName is string {
-  if (typeof proposedName !== 'string') return false
-  if (!parameterNames.length) return proposedName === requestedName
-  if (!parameterNames.includes(proposedName)) return false
-  const exact = parameterNames.filter(
-    (name) => name.toLowerCase() === requestedName.toLowerCase()
-  )
-  if (exact.length) return exact.length === 1 && proposedName === exact[0]
-  const requested = requestedName.toLowerCase()
-  const maximumDistance = requested.length >= 5 ? 2 : 1
-  const plausible = parameterNames.filter((name) =>
-    parameterNameParts(name).some(
-      (part) =>
-        Math.abs(part.length - requested.length) <= maximumDistance &&
-        editDistance(requested, part) <= maximumDistance
-    )
-  )
-  return plausible.length === 1 && proposedName === plausible[0]
-}
-
-export function isLocalModelingCandidate(input: string): boolean {
-  return (
-    input.trim().length > 0 &&
-    input.length <= 320 &&
-    !/^\s*[+-]?(?:\d+(?:\.\d+)?|\.\d+)\s*(?:mm|cm|m|in|ft|%|deg|degrees?)?\s*$/i.test(
-      input
-    ) &&
-    !unsafeRequestPattern.test(input) &&
-    !multipleActionPattern.test(input) &&
-    hasExplicitValue(input)
-  )
-}
+  /\b(?:delete|duplicate|copy|hide|show|rename|save|generate|drill|hole|loft|revolve|sweep|mirror|pattern|union|subtract|boolean|render|export|texture|mesh|slot|bolt|sphere|cylinder|circle|groove|draw|measure|measured|measurement|dialog)\b|\band\s+(?:make|set|change|round|fillet|chamfer|bevel|extrude|move|translate|rotate|scale|offset|paint|colou?r|create|delete|remove)\b/i
 
 export function possibleLocalModelingCommands(
   input: string
 ): (LocalModelingCommand | 'unsupported')[] {
-  if (!isLocalModelingCandidate(input)) return ['unsupported']
-  const matchingValueType = (
-    Object.keys(localCommandCatalog) as LocalModelingCommand[]
-  ).filter((command) =>
-    commandDefinition(command).arguments.some(
-      (argument) => findRequestValue(input, argument.value) !== undefined
-    )
+  if (
+    !input.trim() ||
+    input.length > 160 ||
+    unsafeRequestPattern.test(input) ||
+    otherActionPattern.test(input)
   )
-  return [...matchingValueType, 'unsupported']
+    return ['unsupported']
+
+  const matches = (
+    Object.keys(localCommandCatalog) as LocalModelingCommand[]
+  ).filter((command) => {
+    const definition = commandDefinition(command)
+    if (
+      !definition.evidence.test(input) ||
+      !definition.target.test(input) ||
+      definition.rejectEvidence?.test(input)
+    )
+      return false
+    if (command === 'Appearance' && /\b(face|edge)\b/i.test(input)) return false
+    if (definition.namedTarget && !namedTarget(input)) return false
+    if (definition.axisRelation && !requestAxis(input, definition.axisRelation))
+      return false
+    return eligibleArguments(command, input).some((argument) => {
+      return findRequestValue(input, argument.value) !== undefined
+    })
+  })
+  if (matches.length !== 1) return ['unsupported']
+  return [...matches, 'unsupported']
+}
+
+export function isLocalModelingCandidate(
+  input: string,
+  hasSelection: boolean
+): boolean {
+  const command = possibleLocalModelingCommands(input)[0]
+  if (command === 'unsupported') return false
+  const definition = commandDefinition(command)
+  return (
+    hasSelection ||
+    definition.namedTarget ||
+    definition.unselectedEvidence?.test(input) === true
+  )
 }
 
 export function interpretLocalModelingResponse(
   input: string,
-  responseText: string,
-  parameterNames: readonly string[] = []
+  responseText: string
 ): LocalModelingResult {
   let parsed: unknown
   try {
@@ -177,36 +107,18 @@ export function interpretLocalModelingResponse(
     return { status: 'unsupported', reason: unsupportedReason }
   const parameters = proposal.parameters as Record<string, unknown>
   const target = proposal.target as Record<string, unknown>
-  const candidate = proposal.command
+  const candidate = possibleLocalModelingCommands(input)[0]
   if (
-    !possibleLocalModelingCommands(input).includes(
-      candidate as LocalModelingCommand
-    ) ||
-    unsafeRequestPattern.test(input) ||
-    otherActionPattern.test(input) ||
-    multipleActionPattern.test(input) ||
-    typeof candidate !== 'string' ||
-    !Object.hasOwn(localCommandCatalog, candidate) ||
+    candidate === 'unsupported' ||
+    proposal.command !== candidate ||
     typeof parameters.argument !== 'string' ||
     typeof parameters.value !== 'string' ||
     typeof target.scope !== 'string'
   )
     return { status: 'unsupported', reason: unsupportedReason }
 
-  const command = candidate as LocalModelingCommand
-  const definition = commandDefinition(command)
-  if (
-    definition.rejectEvidence?.test(input) ||
-    !definition.target.test(input) ||
-    conflictsWithExplicitCommand(input, command) ||
-    (command === 'Shell' && !/\b(?:shell|hollow|walls?)\b/i.test(input)) ||
-    (command === 'Offset plane' && !/\b(?:offset|parallel)\b/i.test(input)) ||
-    (colorMentionPattern.test(input) &&
-      findRequestValue(input, 'numeric') !== undefined) ||
-    (command === 'Appearance' && /\b(face|edge)\b/i.test(input))
-  )
-    return { status: 'unsupported', reason: unsupportedReason }
-  const argument = eligibleArguments(command, input).find(
+  const definition = commandDefinition(candidate)
+  const argument = eligibleArguments(candidate, input).find(
     (item) => item.name === parameters.argument
   )
   if (!argument) return { status: 'unsupported', reason: unsupportedReason }
@@ -218,12 +130,12 @@ export function interpretLocalModelingResponse(
 
   const expectedScope = definition.namedTarget
     ? 'named'
-    : command === 'Appearance' && /\bmodel\b/i.test(input)
+    : candidate === 'Appearance' && /\bmodel\b/i.test(input)
       ? 'model'
       : 'selected'
   const scopeIsSafe =
     target.scope === expectedScope ||
-    (command === 'Appearance' &&
+    (candidate === 'Appearance' &&
       expectedScope === 'selected' &&
       target.scope === 'model')
   if (!scopeIsSafe) return { status: 'unsupported', reason: unsupportedReason }
@@ -249,23 +161,19 @@ export function interpretLocalModelingResponse(
     (definition.axisRelation === 'along' &&
       parameters.argument !== axis?.toLowerCase()) ||
     (definition.axisRelation === 'around' && parameters.axis !== axis) ||
-    (definition.namedTarget &&
-      (!targetName ||
-        !safeParameterTarget(targetName, target.name, parameterNames)))
+    (definition.namedTarget && target.name !== targetName)
   )
     return { status: 'unsupported', reason: unsupportedReason }
 
   return {
     status: 'suggested',
     suggestion: {
-      command,
+      command: candidate,
       argument: parameters.argument,
       expression: proposedValue,
       scope: expectedScope,
       ...(definition.axisRelation === 'around' && axis ? { axis } : {}),
-      ...(definition.namedTarget && typeof target.name === 'string'
-        ? { targetName: target.name }
-        : {}),
+      ...(targetName ? { targetName } : {}),
     },
   }
 }
@@ -273,34 +181,18 @@ export function interpretLocalModelingResponse(
 export async function suggestLocalModelingCommand(
   input: string,
   signal?: AbortSignal,
-  onProgress?: (percent: number | undefined) => void,
-  parameterNames: readonly string[] = []
+  onProgress?: (percent: number | undefined) => void
 ): Promise<LocalModelingResult> {
-  if (!isLocalModelingCandidate(input))
-    return { status: 'unsupported', reason: unsupportedReason }
-  const currentParameterNames = [...new Set(parameterNames)]
-  if (
-    currentParameterNames.length > maximumParameterNames ||
-    currentParameterNames.join(', ').length > 800
-  )
+  if (possibleLocalModelingCommands(input)[0] === 'unsupported')
     return { status: 'unsupported', reason: unsupportedReason }
   try {
-    const { prepareLocalModelingIntent } = await import(
-      '@src/lib/localModeling/runtime'
+    const { prepareMiniLMIntent } = await import(
+      '@src/lib/localModeling/minilmRuntime'
     )
     signal?.throwIfAborted()
-    const response = await prepareLocalModelingIntent(
-      input,
-      signal,
-      onProgress,
-      currentParameterNames
-    )
+    const response = await prepareMiniLMIntent(input, signal, onProgress)
     signal?.throwIfAborted()
-    return interpretLocalModelingResponse(
-      input,
-      response,
-      currentParameterNames
-    )
+    return interpretLocalModelingResponse(input, response)
   } catch {
     return {
       status: 'unavailable',

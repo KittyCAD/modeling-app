@@ -20,6 +20,7 @@ const executeMock = vi.hoisted(() => vi.fn())
 const getVariableExprsFromSelection = vi.hoisted(() => vi.fn())
 const getVariableNameFromNodePath = vi.hoisted(() => vi.fn())
 const jsAppSettings = vi.hoisted(() => vi.fn(() => ({})))
+const embedNumericParameter = vi.hoisted(() => vi.fn())
 const kclManager = vi.hoisted(() => ({
   ast: {},
   artifactGraph: {},
@@ -57,6 +58,9 @@ vi.mock('@src/lang/queryAst', () => ({
 vi.mock('@src/lib/operations', () => ({ indexHideOperations, enterEditFlow }))
 vi.mock('@src/lib/kclHelpers', () => ({ stringToKclExpression }))
 vi.mock('@src/lib/settings/settingsUtils', () => ({ jsAppSettings }))
+vi.mock('@src/lib/localModeling/minilmModel', () => ({
+  loadMiniLM: async () => ({ embed: embedNumericParameter }),
+}))
 
 vi.mock('@src/lib/boot', () => ({
   app: {
@@ -95,6 +99,7 @@ beforeEach(() => {
   executeMock.mockReset()
   getVariableExprsFromSelection.mockReset().mockReturnValue({ exprs: [] })
   getVariableNameFromNodePath.mockReset()
+  embedNumericParameter.mockReset()
   kclManager.code = 'original KCL'
   kclManager.lastSuccessfulCode = 'original KCL'
   kclManager.operations = []
@@ -414,7 +419,7 @@ describe('local modeling application', () => {
     expect(sendCommand).not.toHaveBeenCalled()
   })
 
-  test('edits one named numeric parameter through its existing code command', async () => {
+  test('resolves and edits a numeric parameter through its existing code command', async () => {
     const onSubmit = vi.fn(() => {
       kclManager.code = 'blockHeight = 25mm'
       kclManager.lastSuccessfulCode = kclManager.code
@@ -449,6 +454,7 @@ describe('local modeling application', () => {
       valueCalculated: '25mm',
       valueText: '25mm',
     })
+    embedNumericParameter.mockResolvedValue(new Float32Array([1, 0, 0.83, 0]))
     waitForNextExecution.mockResolvedValue('completed')
     expect(
       await applyLocalModelingSuggestion(
@@ -457,7 +463,7 @@ describe('local modeling application', () => {
           argument: 'value',
           expression: '25mm',
           scope: 'named',
-          targetName: 'blockHeight',
+          targetName: 'height',
         },
         { graphSelections: [], otherSelections: [] },
         undefined,
@@ -468,12 +474,16 @@ describe('local modeling application', () => {
       nodeToEdit: expect.any(Array),
       value: expect.objectContaining({ valueText: '25mm' }),
     })
+    expect(embedNumericParameter).toHaveBeenCalled()
   })
 
   test('uses the active Design Workspace document to edit a named parameter', async () => {
     const editNumericParameter = vi.fn().mockResolvedValue(undefined)
     const currentDocument = () =>
-      ({ editNumericParameter }) as unknown as ModelingDocument
+      ({
+        getNumericParameterNames: () => ['blockHeight'],
+        editNumericParameter,
+      }) as unknown as ModelingDocument
     const result = await applyLocalModelingSuggestion(
       {
         command: 'parameter.edit',
@@ -496,6 +506,76 @@ describe('local modeling application', () => {
       })
     )
     expect(commandSnapshot).not.toHaveBeenCalled()
+  })
+
+  test('uses MiniLM to resolve an unambiguous parameter name in the active document', async () => {
+    const editNumericParameter = vi.fn().mockResolvedValue(undefined)
+    embedNumericParameter.mockResolvedValue(
+      new Float32Array([1, 0, 0.83, 0, 0.65, 0, 0.69, 0])
+    )
+    const currentDocument = () =>
+      ({
+        getNumericParameterNames: () => [
+          'blockHeight',
+          'blockWidth',
+          'blockDepth',
+        ],
+        editNumericParameter,
+      }) as unknown as ModelingDocument
+
+    const result = await applyLocalModelingSuggestion(
+      {
+        command: 'parameter.edit',
+        argument: 'value',
+        expression: '30mm',
+        scope: 'named',
+        targetName: 'height',
+      },
+      { graphSelections: [], otherSelections: [] },
+      undefined,
+      () => undefined,
+      currentDocument
+    )
+
+    expect(result).toEqual({ status: 'submitted' })
+    expect(embedNumericParameter).toHaveBeenCalledWith([
+      'Change height to 30mm',
+      'Change block height to 30mm',
+      'Change block width to 30mm',
+      'Change block depth to 30mm',
+    ])
+    expect(editNumericParameter).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'blockHeight', expression: '30mm' })
+    )
+  })
+
+  test('does not edit when MiniLM cannot distinguish two height parameters', async () => {
+    const editNumericParameter = vi.fn()
+    embedNumericParameter.mockResolvedValue(
+      new Float32Array([1, 0, 0.83, 0, 0.8, 0])
+    )
+    const currentDocument = () =>
+      ({
+        getNumericParameterNames: () => ['frontHeight', 'backHeight'],
+        editNumericParameter,
+      }) as unknown as ModelingDocument
+
+    const result = await applyLocalModelingSuggestion(
+      {
+        command: 'parameter.edit',
+        argument: 'value',
+        expression: '30mm',
+        scope: 'named',
+        targetName: 'height',
+      },
+      { graphSelections: [], otherSelections: [] },
+      undefined,
+      () => undefined,
+      currentDocument
+    )
+
+    expect(result.status).toBe('unavailable')
+    expect(editNumericParameter).not.toHaveBeenCalled()
   })
 
   test('recolors the same solid by editing its latest color feature', async () => {

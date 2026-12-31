@@ -7,15 +7,17 @@ files:
   - "!node_modules/win-ca/pem/**"
   - "!node_modules/*esbuild/**"
   - "!node_modules/@napi-rs/**"
+  - "!node_modules/@huggingface/**"
+  - "!node_modules/onnxruntime-web/**"
 extraResources:
   - from: assets/icon.png
     to: icon.png
-  - from: assets/models
-    to: models
-  - from: assets/qwen-model-LICENSE.txt
-    to: models/LICENSE.txt
-  - from: assets/qwen-model-NOTICE.txt
-    to: models/NOTICE.txt
+  - from: assets/models/Xenova/all-MiniLM-L6-v2
+    to: models/Xenova/all-MiniLM-L6-v2
+  - from: assets/minilm-model-LICENSE.txt
+    to: models/Xenova/all-MiniLM-L6-v2/LICENSE.txt
+  - from: assets/minilm-model-NOTICE.txt
+    to: models/Xenova/all-MiniLM-L6-v2/NOTICE.txt
 mac:
   category: public.app-category.developer-tools
   artifactName: "${productName}-${version}-universal-${os}.${ext}"

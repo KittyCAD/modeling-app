@@ -25,8 +25,8 @@ import ModalContainer from 'react-modal-promise'
 export function launchApp(root: Root) {
   if (window.electron || import.meta.env.VERCEL_ENV === 'preview') {
     const preloadMini = () => {
-      void import('@src/lib/localModeling/model')
-        .then(({ preloadLocalModelingModel }) => preloadLocalModelingModel())
+      void import('@src/lib/localModeling/minilmModel')
+        .then(({ preloadMiniLM }) => preloadMiniLM())
         .catch(reportRejection)
     }
     if (app.auth.isLoggedIn.peek()) {

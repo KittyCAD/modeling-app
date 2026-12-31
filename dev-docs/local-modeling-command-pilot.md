@@ -1,17 +1,17 @@
 # Local modeling command pilot
 
-This draft tests a local Qwen2.5-0.5B model in Studio's Zookeeper panel. It is
+This draft tests a local MiniLM decision model in Studio's Zookeeper panel. It is
 separate from the [KCL-writing pilot](https://github.com/KittyCAD/modeling-app/pull/15475).
 It expands the [four-command core](https://github.com/KittyCAD/modeling-app/pull/17199),
 which is stacked on [model delivery](https://github.com/KittyCAD/modeling-app/pull/17198).
-The request guard limits commands by the value type, without deciding the
-operation from action words. For example, a length request offers Qwen Fillet,
-Shell, Extrude, Chamfer, Offset plane, Translate, parameter.edit, and
-`unsupported`. Qwen chooses the command, argument, value, and target scope.
-Studio checks the proposal, resolves the current
-selection, and runs the existing modeling command. The native command updates
+The request guard narrows eligible native commands from the explicit target and
+value type. MiniLM selects a command by embedding similarity; the catalog
+extracts its argument, value, and target scope. For a numeric parameter edit,
+MiniLM also ranks the executed parameter names in the current file when the
+request does not use an exact name. Studio checks the proposal, resolves the
+current selection, and runs the existing modeling command. The native command updates
 KCL and provides undo. The mini model does not write KCL or choose geometry IDs.
-Each command's model guidance, argument types, target checks, and selection
+Each command's argument types, target evidence, and selection
 requirements live in one catalog. Shared validation covers common commands;
 Appearance and named KCL parameter edits retain small adapters for their
 distinct native edit flows.
@@ -34,8 +34,8 @@ distinct native edit flows.
 | `Set roughness of this body to 60%` | Face or edge on the body, or the only visible body | Appearance, `roughness = 60` | Edits an existing feature or creates one for a plain solid |
 | `Set metalness of this body to 75%` | Face or edge on the body, or the only visible body | Appearance, `metalness = 75` | Edits an existing feature or creates one for a plain solid |
 | `Set backface color of this body to blue` | Face or edge on the body, or the only visible body | Appearance, `backfaceColor = #0000FF` | Edits an existing feature or creates one for a plain solid |
-| `Change blockHeight to 25 mm` | One executed numeric parameter with that exact name in the active file | parameter.edit, `value = 25mm`, `targetName = blockHeight` | Edits the parameter through the native code command |
-| `Change Height to 10 mm` | One clearly matching executed numeric parameter, such as `blockHeight` | parameter.edit, `value = 10mm`, `targetName = blockHeight` | Qwen chooses from the current numeric names; the native edit uses that exact name |
+| `Change height to 25 mm` | One clearly matching executed numeric parameter, such as `blockHeight` | parameter.edit, `value = 25mm`, `targetName = blockHeight` | Edits the parameter through the native code command |
+| `Change height to 30 mm` | One clearly matching executed numeric parameter, such as `blockHeight` | parameter.edit, `value = 30mm`, `targetName = height`; MiniLM resolves `blockHeight` | Edits the resolved parameter |
 
 A selected face or edge can identify its owning solid for body commands.
 Face-only color requests are outside this pilot and go to Zookeeper.
@@ -44,24 +44,17 @@ An unprefixed request enters Mini only when all of these criteria hold:
 
 - Studio is editing a project in Desktop or a Vercel branch preview, and the
   local model has reached `Mini ready`.
-- The request is text only, at most 320 characters, and has one extractable
-  explicit value. The action is left for Qwen to classify. Transforms still
-  require a stated axis or scale factor before execution. Parameter edits
-  require one identifiable numeric variable in the active file.
-- A selection is not required to try Mini. Once Qwen proposes a command,
-  edge, face, sketch, and plane commands require a compatible selection. Body
-  commands can infer the target when exactly one visible body exists, and
+- The request is text only, at most 160 characters, and describes exactly one
+  supported action with an explicit value. Transforms require a stated axis or
+  scale factor. Parameter edits require a name or property that clearly matches
+  one executed numeric parameter in the current file.
+- Edge, face, sketch, and plane commands need a current compatible selection.
+  Body commands can infer the target when exactly one visible body exists, and
   whole-model color can target all visible bodies. A named parameter edit does
   not need a geometry selection.
 - The request is an instruction, not a question, negation, relative change, or
   sequence of actions. The pilot rejects other modeling operations even when
   they appear beside a supported one.
-
-Qwen can interpret paraphrases and misspellings within this set. Studio still
-rejects a proposal that conflicts with an explicitly named command, changes
-the user's stated value or axis, names an ambiguous parameter, or asks for a
-known unsupported operation. An unsupported or invalid proposal falls back to
-Zookeeper for an unprefixed request.
 
 The accepted colors are black, blue, cyan, gray/grey, green, magenta, orange,
 pink, purple, red, white, yellow, and six-digit hex values. Lengths may use mm,
@@ -84,46 +77,25 @@ creates one with the engine's plain-solid color and finish values (`#E6E6E6`,
 60% metalness, 40% roughness) as its base. Mini declines the edit if it cannot
 safely match an existing Appearance feature to the target.
 
-Parameter edits cover one executed numeric variable in the active file, with
-an explicit nonzero length or positive unitless value up to 100. Qwen receives
-the current numeric parameter names and proposes one exact identifier. Studio
-checks that it exists and that only one name closely matches the request.
-Names alone do not reveal KCL dependencies, so a
-vague feature such as "this extrusion" or a sketch constraint remains outside
-this pilot. A misspelling may resolve if Qwen can identify one name, but this
-needs an end-to-end evaluation before treating it as supported. Translate
-requires a named X/Y/Z axis, Rotate an axis and degree angle, Scale a positive
-unitless factor, Chamfer a single symmetric length, and Offset plane one signed
-length. Adding a command requires a held-out evaluation of command, value,
-target, and resulting KCL, then selection and validation coverage for its native
-workflow.
+Named parameter edits cover one executed numeric variable in the active file,
+with an explicit nonzero length or positive unitless value up to 100. MiniLM
+can rank a requested name against current parameter names, but declines an
+uncertain match. Names alone do not reveal KCL dependencies. Translate requires
+an X/Y/Z axis, Rotate an axis and degree angle, Scale a positive unitless
+factor, Chamfer a symmetric length, and Offset plane one signed length.
 
 ## Model delivery
 
-Desktop packages include the pinned ~398 MB
-[Q4 GGUF of Qwen2.5-0.5B-Instruct](https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF).
-The packaging script downloads and verifies it at build time. Desktop loads it
-after sign-in from installed resources, without a first-prompt transfer. A
-Vercel branch preview starts fetching the same model after sign-in and caches it
-in the browser's Origin Private File System. Vercel deployment readiness does
-not mean browser model readiness: each fresh browser must transfer ~398 MB once.
-Production web does not enable this pilot. Inference runs locally in Wllama's
-CPU WebAssembly worker and makes no model API request. The panel shows
-`Mini ready` after loading and offers a retry if loading fails.
+Desktop packages the pinned 23 MB MiniLM ONNX model and tokenizer. It loads
+after sign-in from installed resources. A Vercel branch preview downloads the
+same files after sign-in; each new browser still needs the transfer. Inference
+uses local ONNX WebAssembly with no model API request. Production web does not
+enable this pilot.
 
 ## Evaluation
 
-The synthetic request corpus in `src/lib/localModeling/corpus.ts` checks
-eligibility and proposal validation. The previous narrow-choice pilot accepted
-52/52 development and 26/26 held-out supported prompts, with no command
-suggestions for 55 unsupported prompts. Those figures do not measure the new
-value-type shortlist or production accuracy. An exploratory local probe with
-Qwen2.5-0.5B through Ollama validated 74/78 supported synthetic requests and
-rejected all 55 unsupported requests after Studio's proposal checks. It
-selected parameter.edit for three height phrasings, Fillet for a misspelled
-round-edge request, and Appearance for a misspelled opacity request. It also
-misclassified unsupported work before the checks, so the checks remain
-necessary. This was not a Wllama or full Studio end-to-end run. The Desktop
-Playwright cases cover representative commands and require `VITE_ZOO_API_TOKEN`
-for a fresh run. Before rollout, evaluate real user phrasing and Studio
-projects, scoring the command, parameters, target, and resulting KCL.
+The synthetic cases in `src/lib/localModeling/corpus.ts` check routing and
+proposal validation. See the [MiniLM prototype report](local-modeling-minilm-prototype.md)
+for comparative results and live preview checks. The Desktop Playwright cases
+require `VITE_ZOO_API_TOKEN` for a fresh run. Before rollout, evaluate real user
+phrasing and Studio projects, including resulting KCL and geometry.

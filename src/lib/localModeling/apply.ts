@@ -27,6 +27,7 @@ import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
 import { editNumericParameter } from '@src/lib/kcl/modeling/editNumericParameter'
 import { commandDefinition } from '@src/lib/localModeling/catalog'
 import type { LocalModelingSuggestion } from '@src/lib/localModeling/command'
+import { resolveNumericParameterTarget } from '@src/lib/localModeling/parameterTarget'
 import { enterEditFlow, indexHideOperations } from '@src/lib/operations'
 import { isErr } from '@src/lib/trap'
 import { getActorNextEvents } from '@src/lib/utils'
@@ -228,17 +229,41 @@ async function applyNamedParameterEdit(
       reason: 'Choose a named parameter to edit.',
     }
   }
+  const document = getCurrentModelingDocument?.()
+  const kclManager = document ? undefined : app.project?.executingEditor.peek()
+  const parameterNames = document
+    ? (document.getNumericParameterNames?.() ?? [])
+    : (kclManager?.operations.flatMap((operation) =>
+        operation.type === 'VariableDeclaration' &&
+        operation.value.type === 'Number'
+          ? [operation.name]
+          : []
+      ) ?? [])
+  const resolvedName = await resolveNumericParameterTarget(
+    targetName,
+    suggestion.expression,
+    parameterNames,
+    signal
+  )
+  signal?.throwIfAborted()
+  const change = contextChanged(getContextChange)
+  if (change) return change
+  if (!resolvedName)
+    return {
+      status: 'unavailable',
+      reason: `Mini could not identify one numeric parameter for “${targetName}”. Use its exact name.`,
+    }
   const beforeApply = () => {
     const change = contextChanged(getContextChange)
     return change ? new Error(change.reason) : undefined
   }
   const request = {
-    name: targetName,
+    name: resolvedName,
     expression: suggestion.expression,
     signal,
     beforeApply,
   }
-  const documentEdit = getCurrentModelingDocument?.()?.editNumericParameter
+  const documentEdit = document?.editNumericParameter
   if (documentEdit) {
     const error = await documentEdit(request)
     return error
@@ -246,7 +271,6 @@ async function applyNamedParameterEdit(
       : { status: 'submitted' }
   }
 
-  const kclManager = app.project?.executingEditor.peek()
   const commandSnapshot = app.commands.actor.getSnapshot()
   const command = commandSnapshot.context.commands.find(
     (candidate) =>
