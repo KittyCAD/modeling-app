@@ -505,6 +505,19 @@ impl Args {
         tag: &TagIdentifier,
         info: &crate::execution::TagEngineInfo,
     ) -> Result<(), KclError> {
+        if info
+            .surface
+            .as_ref()
+            .is_some_and(|surface| exec_state.draft_region_path_is_uncertain(surface.get_id()))
+        {
+            return Err(KclError::new_type(KclErrorDetails::new(
+                format!(
+                    "Cannot verify the region face with the tag `{}` while editing",
+                    tag.value
+                ),
+                vec![self.source_range],
+            )));
+        }
         if let Geometry::Solid(solid) = &info.geometry
             && let Some(surface) = &info.surface
             && exec_state.draft_face_was_removed(solid.id, surface.face_id())

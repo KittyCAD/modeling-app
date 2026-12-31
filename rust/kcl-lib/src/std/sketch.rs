@@ -3003,6 +3003,32 @@ const REGION_FROM_POINT_ENGINE_HELP: &str = "The engine found no closed boundary
 /// Guidance appended to engine rejections of `region(segments = [...])`.
 const REGION_FROM_SEGMENTS_ENGINE_HELP: &str = "The engine could not trace a closed boundary from those segments. Check that the segments belong to the same solved sketch and enclose an area. Use `intersectionIndex` and `direction` to choose between boundaries when more than one is possible.";
 
+fn mock_region_has_single_boundary(sketch: &Sketch) -> bool {
+    if !matches!(sketch.is_closed, ProfileClosed::Explicitly | ProfileClosed::Implicitly) {
+        return false;
+    }
+    let paths = sketch.paths.iter().collect::<Vec<_>>();
+    if paths.is_empty() {
+        return false;
+    }
+    if paths.len() == 1 {
+        return true;
+    }
+    let same_point = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6;
+    for (i, path) in paths.iter().enumerate() {
+        if !same_point(path.get_base().to, paths[(i + 1) % paths.len()].get_base().from) {
+            return false;
+        }
+        if paths[i + 1..]
+            .iter()
+            .any(|other| same_point(path.get_base().from, other.get_base().from))
+        {
+            return false;
+        }
+    }
+    true
+}
+
 /// Append region guidance to an engine rejection of a region command.
 ///
 /// Only `KclError::Engine` is enriched. Hangups and internal engine failures are
@@ -3039,7 +3065,7 @@ async fn inner_region(
         RegionVersion::V1
     };
 
-    let (sketch_or_segment, region_mapping) = match (point, segments) {
+    let (sketch_or_segment, region_mapping, known_paths) = match (point, segments) {
         (Some(point), None) => {
             let (sketch, pt) = region_from_point(point, sketch, &args)?;
 
@@ -3067,7 +3093,7 @@ async fn inner_region(
                 Default::default()
             };
 
-            (sketch, region_mapping)
+            (sketch, region_mapping, Vec::new())
         }
         (None, Some(segments)) => {
             if sketch.is_some() {
@@ -3134,7 +3160,8 @@ async fn inner_region(
                 Default::default()
             };
 
-            (SketchOrSegment::Segment(seg0), region_mapping)
+            let known_paths = vec![seg0.id, seg1.id];
+            (SketchOrSegment::Segment(seg0), region_mapping, known_paths)
         }
         (Some(_), Some(_)) => {
             return Err(KclError::new_semantic(KclErrorDetails::new(
@@ -3211,8 +3238,13 @@ async fn inner_region(
     let mut region_mapping = region_mapping;
     if args.ctx.no_engine_commands().await && region_mapping.is_empty() {
         let mut mock_mapping = HashMap::new();
+        let single_boundary = mock_region_has_single_boundary(&sketch);
         for path in &sketch.paths {
-            mock_mapping.insert(exec_state.next_uuid(), path.get_id());
+            let region_path_id = exec_state.next_uuid();
+            if !single_boundary && !known_paths.contains(&path.get_id()) {
+                exec_state.mark_draft_region_path_uncertain(region_path_id);
+            }
+            mock_mapping.insert(region_path_id, path.get_id());
         }
         region_mapping = mock_mapping;
     }
