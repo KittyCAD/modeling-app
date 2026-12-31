@@ -196,3 +196,22 @@ it('prepares a lazy editor operation and rejects a stale commit', async () => {
     await f.dispose()
   }
 })
+
+it('returns the exact committed edit while retaining its undo entry', async () => {
+  const f = await setup()
+  try {
+    const receipt = await f.markdown.runWithReceipt('list', 7)
+    assert(!(receipt instanceof Error))
+    expect(receipt).toEqual({
+      src: 'file.md',
+      version: 0,
+      before: 'a\n**b**\nc',
+      after: '- a\n- **b**\nc',
+      changed: true,
+    })
+    expect(f.editor.undo()).toBe(true)
+    expect(f.editor.contents.peek()).toBe(receipt.before)
+  } finally {
+    await f.dispose()
+  }
+})

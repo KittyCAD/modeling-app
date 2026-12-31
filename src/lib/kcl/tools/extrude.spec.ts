@@ -47,7 +47,7 @@ it.each([
         await view.behavior.wasm,
         view.owner.model.rustContext
       )
-      const run = vi.spyOn(view.behavior.tools, 'run')
+      const run = vi.spyOn(view.behavior.tools, 'runWithReceipt')
       if (change === 'replace before submission') {
         view.scene.selection.setModel({
           sceneId: Symbol(),
@@ -116,7 +116,12 @@ it.each([
         expect(view.view.context.render).not.toHaveBeenCalled()
         return
       }
-      expect(await result).toBeUndefined()
+      expect(await result).toMatchObject({
+        kind: 'modeling-edit',
+        command: 'Extrude',
+        commit: 'changed',
+        scene: 'succeeded',
+      })
       expect(view.view.editor.contents.peek()).toContain(
         'extrude(region001, length = 7)'
       )
@@ -148,7 +153,7 @@ it.each(['Fillet', 'Chamfer'])(
         await view.behavior.wasm,
         view.owner.model.rustContext
       )
-      const run = vi.spyOn(view.behavior.tools, 'run')
+      const run = vi.spyOn(view.behavior.tools, 'runWithReceipt')
       const result = runCommand(command, {
         selection: {
           graphSelections: [{ artifact: segment, codeRef: segment.codeRef }],

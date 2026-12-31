@@ -64,10 +64,19 @@ export interface ToolCatalog {
  */
 export interface ToolPreview extends ReturnType<typeof rewriteAction> {
   version: number
+  src?: string
   before: string
   after: string
   apply: PreparedOperation<undefined>
   cancel: () => void
+}
+
+export interface ToolReceipt {
+  src?: string
+  version: number
+  before: string
+  after: string
+  changed: boolean
 }
 
 export type AreaTools = ReturnType<typeof createAreaTools>
@@ -222,6 +231,7 @@ export function createAreaTools(
           changes
         ),
         version: snapshot.version,
+        src: snapshot.src,
         before: snapshot.source,
         after,
         cancel: finish,
@@ -283,6 +293,27 @@ export function createAreaTools(
     preview,
     dispose,
     cancel: () => cancel?.(),
+    async runWithReceipt(
+      id: string,
+      input?: unknown
+    ): Promise<ToolReceipt | Error> {
+      const proposal = await preview(id, input)
+      if (proposal instanceof Error) return proposal
+      const result = await runOperation(proposal.apply)
+      if (result instanceof Error) return result
+      if (
+        editor.src.peek() !== proposal.src ||
+        editor.contents.peek() !== proposal.after
+      )
+        return new Error('The editor changed after the tool was applied.')
+      return {
+        src: proposal.src,
+        version: proposal.version,
+        before: proposal.before,
+        after: proposal.after,
+        changed: proposal.before !== proposal.after,
+      }
+    },
     run(id: string, input?: unknown) {
       return runOperation(Effect.flatten(operation(id).prepare(input)))
     },
