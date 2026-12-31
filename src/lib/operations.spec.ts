@@ -1421,6 +1421,29 @@ result = makeBody(useGuide = false)`
       useAs: 'extrusion direction',
       action: 'extrude(profile, length = 5mm, direction = rail.a)',
     },
+    {
+      name: 'tagged helix axis',
+      useAs: 'helix axis',
+      action:
+        'helix(axis = rail.meta.sketch.tags.a, radius = 2mm, revolutions = 3, angleStart = 0deg, length = 10mm)',
+    },
+    {
+      name: 'tagged 3D mirror axis',
+      useAs: 'mirror axis',
+      action:
+        'mirror3d(extrude(profile, length = 5mm), across = rail.meta.sketch.tags.a)',
+    },
+    {
+      name: 'tagged 2D mirror axis',
+      useAs: 'mirror axis',
+      action: 'mirror2d(base, axis = rail.meta.sketch.tags.a)',
+    },
+    {
+      name: 'tagged extrusion direction',
+      useAs: 'extrusion direction',
+      action:
+        'extrude(profile, length = 5mm, direction = rail.meta.sketch.tags.a)',
+    },
   ])('does not validate a collapsed $name', async ({ action, useAs }) => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
@@ -1456,6 +1479,41 @@ result = makeBody(run = 10mm)`
       })
     ).toMatchObject({
       message: expect.stringContaining(`collapsed segment as a ${useAs}`),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
+  it('does not validate a zero direction vector for a helix', async () => {
+    const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeHelix(run) {
+  return helix(
+    axis = { direction = [0mm, 0mm, run], origin = [0mm, 0mm, 0mm] },
+    radius = 2mm,
+    revolutions = 3,
+    angleStart = 0deg,
+    length = 10mm,
+  )
+}
+result = makeHelix(run = 1mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const run = await getKclCommandValue(
+      '0mm',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: run },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('collapsed segment as a helix axis'),
     })
     expect(world.kclManager.code).toBe(source)
   })
