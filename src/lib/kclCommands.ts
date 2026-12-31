@@ -471,7 +471,7 @@ export function editParameterCommand(
       },
     },
     operation: {
-      prepare: (data) => {
+      prepare: (data, options) => {
         const pathAtPrepare = commandProps.kclManager.path
         const codeAtPrepare = commandProps.kclManager.code
         return deferOperation(async () => {
@@ -503,7 +503,8 @@ export function editParameterCommand(
           return await updateModelingState(
             newAst,
             EXECUTION_TYPE_REAL,
-            commandProps.kclManager
+            commandProps.kclManager,
+            options?.signal ? { signal: options.signal } : undefined
           )
         }).prepare(undefined)
       },

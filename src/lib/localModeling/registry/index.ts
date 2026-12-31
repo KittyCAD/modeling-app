@@ -3,32 +3,42 @@ import {
   type AuthRegistryService,
   authService,
 } from '@src/lib/auth/registry/contract'
+import { localMiniEnabled } from '@src/lib/localModeling/availability'
+import { createMiniHistory } from '@src/lib/localModeling/history'
 import { createLocalModelingModel } from '@src/lib/localModeling/model'
-import { miniModelService } from '@src/lib/localModeling/registry/contract'
+import {
+  miniHistoryService,
+  miniModelService,
+} from '@src/lib/localModeling/registry/contract'
+import { personalStorage } from '@src/lib/resources/registry/personal'
 import { reportRejection } from '@src/lib/trap'
 import { observeService } from '@src/registry/inputs'
 import { factory, provide } from 'plankton'
 
 const localModelingExtension = factory({
-  dependencies: { auth: observeService(authService) },
-  create: ({ auth }) => {
+  dependencies: {
+    auth: observeService(authService),
+    collection: personalStorage,
+  },
+  create: ({ auth, collection }) => {
     let generation = 0
     let active = true
     let modelStarted = false
     let activeAuth: AuthRegistryService | undefined
     let activeAccountId: string | undefined
     let stopping = Promise.resolve()
-    const enabled =
-      !!window.electron ||
-      import.meta.env.VERCEL_ENV === 'preview' ||
-      (import.meta.env.VERCEL_ENV === 'production' &&
-        !!import.meta.env.VITE_LOCAL_MODEL_ASSET_PATH)
+    const enabled = localMiniEnabled(!!window.electron)
     const model = createLocalModelingModel()
+    const history = createMiniHistory(collection('mini-modeling'))
 
     return {
-      items: [provide(miniModelService, model)],
-      start: () =>
-        effect(() => {
+      items: [
+        provide(miniHistoryService, history),
+        provide(miniModelService, model),
+      ],
+      start: () => {
+        const stopHistory = history.start()
+        const stopModel = effect(() => {
           const authSession = auth.current.value
           const accountId =
             enabled && authSession?.isLoggedIn.value
@@ -60,7 +70,12 @@ const localModelingExtension = factory({
               reportRejection(error)
             }
           })
-        }),
+        })
+        return () => {
+          stopHistory()
+          stopModel()
+        }
+      },
       dispose: async () => {
         active = false
         generation++

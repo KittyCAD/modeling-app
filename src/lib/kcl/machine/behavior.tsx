@@ -3,6 +3,7 @@ import type { SourceRange } from '@src/lang/wasm'
 import { selectionFromCodeRanges } from '@src/lib/selections'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import { createModelingEditor } from '@src/lib/kcl/modeling/document'
+import { editNumericParameter } from '@src/lib/kcl/modeling/editNumericParameter'
 import { computed } from '@preact/signals-core'
 import type {
   ModelingBehavior,
@@ -164,6 +165,61 @@ export function machineBehavior(
       if (!owner) return
       return {
         activateCommands: owner.commandSource.activate,
+        getModelingCommand: (name: string) =>
+          owner.signal.aborted
+            ? undefined
+            : owner.toolbarCommands
+                .peek()
+                .find(
+                  (candidate) =>
+                    candidate.groupId === 'modeling' &&
+                    candidate.name === name &&
+                    !candidate.disabled
+                ),
+        getNumericParameterNames: () =>
+          owner.model.operations.flatMap((operation) =>
+            operation.type === 'VariableDeclaration' &&
+            operation.value.type === 'Number'
+              ? [operation.name]
+              : []
+          ),
+        editNumericParameter: async (request) => {
+          const command = owner.toolbarCommands
+            .peek()
+            .find(
+              (candidate) =>
+                candidate.groupId === 'code' &&
+                candidate.name === 'parameter.edit' &&
+                !candidate.disabled
+            )
+          if (!command || owner.signal.aborted)
+            return new Error(
+              'Open an editable model before editing a parameter.'
+            )
+          if (!owner.commands.actor.getSnapshot().matches('Closed'))
+            return new Error(
+              'Finish the current command before editing a parameter.'
+            )
+          return editNumericParameter(
+            owner.model,
+            command,
+            {
+              ...request,
+              beforeApply: () => {
+                if (owner.signal.aborted)
+                  return new Error(
+                    'The selected editor is no longer available.'
+                  )
+                if (!owner.commands.actor.getSnapshot().matches('Closed'))
+                  return new Error(
+                    'Finish the current command before editing a parameter.'
+                  )
+                return request.beforeApply?.()
+              },
+            },
+            context.awaitNativeExecution
+          )
+        },
         editor: createModelingEditor(owner.model),
         sketchToolbar: owner.sketchToolbar,
         sketchTool: () =>

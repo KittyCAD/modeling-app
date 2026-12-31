@@ -83,6 +83,9 @@ export function ZookeeperConversationPaneWrapper(
       getCurrentFilePath={() =>
         projectSignal.value?.executingEditor.value?.path ?? ''
       }
+      getCurrentEditorIdentity={() =>
+        projectSignal.value?.executingEditor.value
+      }
       zookeeperMode={settingsValues.app.zookeeperMode}
       onMlCopilotModeChange={(mode: MlCopilotModeId | undefined) =>
         settings.actor.send({
@@ -109,6 +112,8 @@ export function ZookeeperPane(
         | 'selectionRanges'
         | 'getCurrentCode'
         | 'getCurrentFilePath'
+        | 'getCurrentModelingDocument'
+        | 'getCurrentEditorIdentity'
         | 'activateCurrentModelingCommands'
         | 'zookeeperMode'
         | 'onMlCopilotModeChange'
@@ -128,6 +133,8 @@ export function ZookeeperPane(
       selectionRanges={props.selectionRanges}
       getCurrentCode={props.getCurrentCode}
       getCurrentFilePath={props.getCurrentFilePath}
+      getCurrentModelingDocument={props.getCurrentModelingDocument}
+      getCurrentEditorIdentity={props.getCurrentEditorIdentity}
       activateCurrentModelingCommands={props.activateCurrentModelingCommands}
       zookeeperMode={props.zookeeperMode}
       onMlCopilotModeChange={props.onMlCopilotModeChange}

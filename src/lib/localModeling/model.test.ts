@@ -28,6 +28,24 @@ test('Vercel routes the pinned model through the owned asset endpoint', () => {
   })
 })
 
+test('reports ready only after the first inference has warmed the model', async () => {
+  window.electron = undefined
+  const warmup = Promise.withResolvers<unknown>()
+  createChatCompletion.mockReturnValueOnce(warmup.promise)
+  const { createLocalModelingModel } = await import(
+    '@src/lib/localModeling/model'
+  )
+  const model = createLocalModelingModel()
+
+  const loading = model.preload()
+  await vi.waitFor(() => expect(createChatCompletion).toHaveBeenCalledOnce())
+  expect(model.readiness.value).toEqual({ status: 'loading' })
+  warmup.resolve(undefined)
+  await loading
+
+  expect(model.readiness.value).toEqual({ status: 'ready' })
+})
+
 beforeEach(() => {
   vi.resetModules()
   loadModel.mockReset().mockResolvedValue(undefined)
@@ -239,6 +257,36 @@ test('aborts a browser download when its owner is disposed', async () => {
 
   expect(exit).toHaveBeenCalledOnce()
   expect(model.readiness.value).toEqual({ status: 'idle' })
+})
+
+test('cancels a waiting request without stopping the shared model preload', async () => {
+  window.electron = undefined
+  const loading = Promise.withResolvers<undefined>()
+  loadModelFromUrl.mockReturnValueOnce(loading.promise)
+  const { createLocalModelingModel } = await import(
+    '@src/lib/localModeling/model'
+  )
+  const model = createLocalModelingModel()
+  const controller = new AbortController()
+  const run = vi.fn()
+  const request = model.withModel(run, controller.signal)
+  const outcome = request.then(
+    () => 'ran',
+    () => 'cancelled'
+  )
+
+  controller.abort()
+  const beforeReady = await Promise.race([
+    outcome,
+    new Promise<string>((resolve) => setTimeout(() => resolve('waiting'), 100)),
+  ])
+  loading.resolve(undefined)
+
+  expect(beforeReady).toBe('cancelled')
+  await expect(request).rejects.toMatchObject({ name: 'AbortError' })
+  await model.preload()
+  expect(run).not.toHaveBeenCalled()
+  expect(loadModelFromUrl).toHaveBeenCalledOnce()
 })
 
 test('serializes inference on the shared model', async () => {

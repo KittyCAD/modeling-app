@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 import { runCommand, runOperation } from '@src/lib/commands/operation'
 import { updateModelingState } from '@src/lang/modelingWorkflows'
+import * as queryAst from '@src/lang/queryAst'
 import {
   activeTextFileSignal,
   clearActiveTextFile,
@@ -41,6 +42,38 @@ it('rejects a prepared parameter edit when its document changes', async () => {
     message: 'The model changed before the parameter edit.',
   })
   expect(updateModelingState).not.toHaveBeenCalled()
+})
+
+it('passes cancellation to a named parameter edit before it commits', async () => {
+  const variable = { type: 'VariableDeclarator', init: {} }
+  const lookup = vi
+    .spyOn(queryAst, 'getNodeFromPath')
+    .mockReturnValue({ node: variable } as never)
+  const model = { path: 'main.kcl', code: 'blockHeight = 12mm', ast: {} }
+  const command = editParameterCommand({
+    kclManager: model,
+    wasmInstance: {},
+    isCurrentEditor: () => true,
+  } as unknown as Parameters<typeof editParameterCommand>[0])
+  const abort = new AbortController()
+
+  try {
+    expect(
+      await runCommand(
+        command,
+        { nodeToEdit: [], value: { valueAst: {} } },
+        { signal: abort.signal }
+      )
+    ).not.toBeInstanceOf(Error)
+    expect(updateModelingState).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      model,
+      { signal: abort.signal }
+    )
+  } finally {
+    lookup.mockRestore()
+  }
 })
 
 it.each([

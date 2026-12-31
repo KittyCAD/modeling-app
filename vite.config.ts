@@ -129,8 +129,10 @@ export default defineConfig(({ command, mode }) => {
         { find: '@rust', replacement: '/rust' },
         { find: '@e2e', replacement: '/e2e' },
         ...(mode === 'development' ||
-        process.env.VERCEL_ENV === 'preview' ||
+        (process.env.VERCEL_ENV === 'preview' &&
+          process.env.VITE_LOCAL_MINI_ENABLED !== 'false') ||
         (process.env.VERCEL_ENV === 'production' &&
+          process.env.VITE_LOCAL_MINI_ENABLED === 'true' &&
           !!process.env.VITE_LOCAL_MODEL_ASSET_PATH)
           ? []
           : [
