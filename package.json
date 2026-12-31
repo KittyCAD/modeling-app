@@ -109,7 +109,7 @@
     "start": "vite --port=3000 --host=0.0.0.0",
     "start:prod": "vite preview --port=3000",
     "serve": "vite serve --port=3000",
-    "build": "npm run install:rust && . ./scripts/load-rust-env.sh && npm run install:wasm-pack:sh && npm run build:wasm:all && npm run build:preview-reader && vite build",
+    "build": "node scripts/verify-local-model-asset.mjs && npm run install:rust && . ./scripts/load-rust-env.sh && npm run install:wasm-pack:sh && npm run build:wasm:all && npm run build:preview-reader && vite build",
     "build:e2e:web": "cross-env NODE_ENV=development E2E_USE_PREBUILT_APP=1 vite build --mode=development",
     "build:wasm": "./scripts/build-wasm.sh",
     "build:wasm:all": "npm run build:wasm && npm run build:display-tessellation",
