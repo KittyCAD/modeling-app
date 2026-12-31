@@ -635,64 +635,92 @@ async fn inner_extrude(
         }
     }
 
-    if exec_state.is_validating_draft()
-        && let Some(Point3dAxis3dOrGeometryReference::Plane(reference)) = &to
-    {
-        for target in &extrudables {
-            let Extrudable::Sketch(sketch) = target else {
-                exec_state.mark_unverified_geometry();
-                continue;
-            };
-            if exec_state.draft_sketch_was_transformed(sketch.id) {
-                exec_state.mark_unverified_geometry();
-                continue;
+    if exec_state.is_validating_draft() {
+        let reference = match &to {
+            Some(Point3dAxis3dOrGeometryReference::Plane(reference)) => Some(reference),
+            Some(Point3dAxis3dOrGeometryReference::Sketch(sketch)) => {
+                if exec_state.draft_sketch_was_transformed(sketch.id) {
+                    exec_state.mark_unverified_geometry();
+                    None
+                } else if let SketchSurface::Plane(reference) = &sketch.on {
+                    Some(reference)
+                } else {
+                    exec_state.mark_unverified_geometry();
+                    None
+                }
             }
-            let SketchSurface::Plane(source) = &sketch.on else {
+            Some(
+                Point3dAxis3dOrGeometryReference::Edge(_)
+                | Point3dAxis3dOrGeometryReference::Face(_)
+                | Point3dAxis3dOrGeometryReference::Solid(_)
+                | Point3dAxis3dOrGeometryReference::TaggedEdgeOrFace(_)
+                | Point3dAxis3dOrGeometryReference::EdgeToReference(_),
+            ) => {
+                // Mock references without a known plane have no verified extrusion height.
                 exec_state.mark_unverified_geometry();
-                continue;
-            };
-            let (Some(source_units), Some(reference_units)) = (source.info.origin.units, reference.info.origin.units)
-            else {
-                exec_state.mark_unverified_geometry();
-                continue;
-            };
-            let source_origin = [source.info.origin.x, source.info.origin.y, source.info.origin.z].map(|value| {
-                crate::execution::types::adjust_length(source_units, value, kcl_api::UnitLength::Millimeters).0
-            });
-            let reference_origin = [
-                reference.info.origin.x,
-                reference.info.origin.y,
-                reference.info.origin.z,
-            ]
-            .map(|value| {
-                crate::execution::types::adjust_length(reference_units, value, kcl_api::UnitLength::Millimeters).0
-            });
-            let source_normal = source.info.x_axis.axes_cross_product(&source.info.y_axis);
-            let reference_normal = reference.info.x_axis.axes_cross_product(&reference.info.y_axis);
-            let cross = source_normal.axes_cross_product(&reference_normal);
-            let source_length = f64::sqrt(source_normal.x.powi(2) + source_normal.y.powi(2) + source_normal.z.powi(2));
-            let reference_length =
-                f64::sqrt(reference_normal.x.powi(2) + reference_normal.y.powi(2) + reference_normal.z.powi(2));
-            let cross_length = f64::sqrt(cross.x.powi(2) + cross.y.powi(2) + cross.z.powi(2));
-            if !source_length.is_finite()
-                || !reference_length.is_finite()
-                || source_length <= 1e-12
-                || reference_length <= 1e-12
-                || cross_length > 1e-12 * source_length * reference_length
-            {
-                exec_state.mark_unverified_geometry();
-                continue;
+                None
             }
-            let normal = [source_normal.x, source_normal.y, source_normal.z];
-            let distance = (0..3)
-                .map(|i| (reference_origin[i] - source_origin[i]) * normal[i])
-                .sum::<f64>()
-                / source_length;
-            if distance.abs() <= DEFAULT_TOLERANCE_MM {
-                return Err(KclError::new_semantic(KclErrorDetails::new(
-                    "Extrusion reference is on the sketch plane while editing".to_owned(),
-                    vec![args.source_range],
-                )));
+            _ => None,
+        };
+        if let Some(reference) = reference {
+            for target in &extrudables {
+                let Extrudable::Sketch(sketch) = target else {
+                    exec_state.mark_unverified_geometry();
+                    continue;
+                };
+                if exec_state.draft_sketch_was_transformed(sketch.id) {
+                    exec_state.mark_unverified_geometry();
+                    continue;
+                }
+                let SketchSurface::Plane(source) = &sketch.on else {
+                    exec_state.mark_unverified_geometry();
+                    continue;
+                };
+                let (Some(source_units), Some(reference_units)) =
+                    (source.info.origin.units, reference.info.origin.units)
+                else {
+                    exec_state.mark_unverified_geometry();
+                    continue;
+                };
+                let source_origin = [source.info.origin.x, source.info.origin.y, source.info.origin.z].map(|value| {
+                    crate::execution::types::adjust_length(source_units, value, kcl_api::UnitLength::Millimeters).0
+                });
+                let reference_origin = [
+                    reference.info.origin.x,
+                    reference.info.origin.y,
+                    reference.info.origin.z,
+                ]
+                .map(|value| {
+                    crate::execution::types::adjust_length(reference_units, value, kcl_api::UnitLength::Millimeters).0
+                });
+                let source_normal = source.info.x_axis.axes_cross_product(&source.info.y_axis);
+                let reference_normal = reference.info.x_axis.axes_cross_product(&reference.info.y_axis);
+                let cross = source_normal.axes_cross_product(&reference_normal);
+                let source_length =
+                    f64::sqrt(source_normal.x.powi(2) + source_normal.y.powi(2) + source_normal.z.powi(2));
+                let reference_length =
+                    f64::sqrt(reference_normal.x.powi(2) + reference_normal.y.powi(2) + reference_normal.z.powi(2));
+                let cross_length = f64::sqrt(cross.x.powi(2) + cross.y.powi(2) + cross.z.powi(2));
+                if !source_length.is_finite()
+                    || !reference_length.is_finite()
+                    || source_length <= 1e-12
+                    || reference_length <= 1e-12
+                    || cross_length > 1e-12 * source_length * reference_length
+                {
+                    exec_state.mark_unverified_geometry();
+                    continue;
+                }
+                let normal = [source_normal.x, source_normal.y, source_normal.z];
+                let distance = (0..3)
+                    .map(|i| (reference_origin[i] - source_origin[i]) * normal[i])
+                    .sum::<f64>()
+                    / source_length;
+                if distance.abs() <= DEFAULT_TOLERANCE_MM {
+                    return Err(KclError::new_semantic(KclErrorDetails::new(
+                        "Extrusion reference is on the sketch plane while editing".to_owned(),
+                        vec![args.source_range],
+                    )));
+                }
             }
         }
     }

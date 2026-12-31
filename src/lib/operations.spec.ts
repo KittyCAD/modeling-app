@@ -4609,22 +4609,33 @@ result = makeBody(h = 10mm)`
       body: 'return extrude(profile, to = offsetPlane(XY, offset = h))',
       changed: '0mm',
       message: 'Extrusion reference is on the sketch plane',
+      valid: '20mm',
+    },
+    {
+      name: 'coincident target sketch',
+      body: `target = circle(offsetPlane(XY, offset = h), center = [0mm, 0mm], radius = 3mm)
+  return extrude(profile, to = target)`,
+      changed: '0mm',
+      message: 'Extrusion reference is on the sketch plane',
+      valid: '20mm',
     },
     {
       name: 'tilted axis through the profile',
       body: 'return extrude(profile, to = { origin = [1mm, 0mm, h], direction = [1, 0, 1] })',
       changed: '1mm',
       message: 'geometry measurements are estimated',
+      valid: undefined,
     },
     {
       name: 'point on a translated profile',
       body: 'moved = translate(profile, z = 5mm, global = true)\n  return extrude(moved, to = [0mm, 0mm, h])',
       changed: '5mm',
       message: 'geometry measurements are estimated',
+      valid: undefined,
     },
   ])(
     'does not validate extrusion to a $name',
-    async ({ body, changed, message }) => {
+    async ({ body, changed, message, valid }) => {
       const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
   c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
@@ -4641,19 +4652,21 @@ result = makeBody(h = 10mm)`
         kclManager: world.kclManager,
       })
       if (isErr(edit)) throw edit
-      const validation = await edit.command.reviewValidation?.({
-        ...world.commandBarActor.getSnapshot().context,
-        argumentsToSubmit: {
-          argument0: await getKclCommandValue(
-            changed,
-            world.instance,
-            world.rustContext
-          ),
-        },
-      })
-      expect(validation).toMatchObject({
+      const review = async (value: string) =>
+        edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: {
+            argument0: await getKclCommandValue(
+              value,
+              world.instance,
+              world.rustContext
+            ),
+          },
+        })
+      expect(await review(changed)).toMatchObject({
         message: expect.stringContaining(message),
       })
+      if (valid) expect(await review(valid)).toBeUndefined()
       expect(world.kclManager.code).toBe(source)
     }
   )
