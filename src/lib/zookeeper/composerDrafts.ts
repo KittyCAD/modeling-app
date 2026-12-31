@@ -232,10 +232,12 @@ function createDraft(store: DraftStore, conversation?: string) {
     text: () => text,
     cursor: () => cursor,
     startSpeech(start: number, end: number) {
+      // Textarea selection offsets count each line break as one character.
+      const value = text.replace(/\r\n?/g, '\n')
       insertion = {
-        prefix: text.slice(0, start),
-        prior: text.slice(start, end),
-        suffix: text.slice(end),
+        prefix: value.slice(0, start),
+        prior: value.slice(start, end),
+        suffix: value.slice(end),
       }
     },
     insertSpeech(words: string, final: boolean) {
