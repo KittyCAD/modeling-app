@@ -6,7 +6,6 @@ import { Themes } from '@src/lib/theme'
 import { settingsMachine } from '@src/machines/settingsMachine'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
 import { createActor } from 'xstate'
-import { MachineManager } from '@src/lib/MachineManager'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -54,7 +53,6 @@ function sceneFixture() {
   const commands = createActor(commandBarMachine, {
     input: {
       commands: [],
-      machineManager: new MachineManager(),
       wasmInstancePromise: wasm,
     },
   })
