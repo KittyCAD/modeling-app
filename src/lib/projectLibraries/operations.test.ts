@@ -62,6 +62,12 @@ describe('createProjectInLocalDirectory', () => {
       configured: true,
     },
     {
+      scenario: 'opens a game in Play without adding a KCL entrypoint',
+      paths: ['play/game.ts'],
+      entrypointFilePath: '',
+      configured: true,
+    },
+    {
       scenario: 'skips documentation folders without creating a main.kcl',
       paths: [
         'docs/README.md',
@@ -74,17 +80,16 @@ describe('createProjectInLocalDirectory', () => {
   ])(
     'imports and reopens a folder and $scenario',
     async ({ paths, entrypointFilePath, configured }) => {
+      const toml = entrypointFilePath
+        ? `default_file = "${entrypointFilePath}"`
+        : 'default_workspace = "playground"'
       const imported = await readProjectImport({
         kind: 'folder',
         name: 'Bracket',
         files: [...paths, ...(configured ? ['project.toml'] : [])].map(
           (path) => {
             const file = new File(
-              [
-                path === 'project.toml'
-                  ? `default_file = "${entrypointFilePath}"`
-                  : 'x = 1\n',
-              ],
+              [path === 'project.toml' ? toml : 'x = 1\n'],
               fsZds.basename(path)
             )
             Object.defineProperty(file, 'webkitRelativePath', {
@@ -124,9 +129,15 @@ describe('createProjectInLocalDirectory', () => {
           project.path,
           wasmInstance
         )
-        expect(reopened.default_file).toBe(
-          fsZds.join(project.path, entrypointFilePath)
-        )
+        if (entrypointFilePath) {
+          expect(reopened.default_file).toBe(
+            fsZds.join(project.path, entrypointFilePath)
+          )
+        } else {
+          expect(reopened.defaultWorkspace).toBe('playground')
+          expect(reopened.default_file).toBe('')
+          expect(await fsZds.readdir(project.path)).not.toContain('main.kcl')
+        }
         if (!configured) {
           expect(await fsZds.readdir(fsZds.join(project.path, 'docs'))).toEqual(
             ['README.md']

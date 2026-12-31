@@ -47,6 +47,7 @@ import { HDR_ENV_MAP_URL } from '@src/clientSideScene/localRenderer/maps'
 import { SelectionHighlightRenderer } from '@src/clientSideScene/localRenderer/SelectionHighlightRenderer'
 import { MbdRenderer } from '@src/clientSideScene/localRenderer/mbd/MbdRenderer'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
+import { exportVisualGlb } from '@src/clientSideScene/localRenderer/visualGlb'
 import {
   SceneExecutionEvents,
   type SceneExecutionDoneDetail,
@@ -2597,28 +2598,10 @@ export class LocalRenderer {
     this.rebuildSelectionTargets()
     if (this.executionPreviewModel) this.showPreviewDuringFinalLoad()
     try {
-      const files = await this.host.exportModel(
-        {
-          type: 'gltf',
-          storage: 'binary',
-          presentation: 'compact',
-          tessellation: { mode: 'visual' },
-          // UUIDs link the exported geometry to the artifact graph.
-          extras: ['geometry_uuids', 'sketches', 'regions'],
-        },
-        { includeNamedViewGeometry }
-      )
+      const bytes = await exportVisualGlb(this.host, {
+        includeNamedViewGeometry,
+      })
       if (!isCurrent()) return
-
-      const file = files?.find((file) => file.name.endsWith('.glb'))
-      if (!file) {
-        this.handleModelLoadError(
-          new Error('Engine export returned no GLB file.')
-        )
-        return
-      }
-
-      const bytes = file.contents
       const gltf = (await this.gltfLoader.parseAsync(
         bytes.byteLength === bytes.buffer.byteLength
           ? bytes.buffer

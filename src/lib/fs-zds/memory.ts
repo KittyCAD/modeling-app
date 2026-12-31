@@ -1,3 +1,4 @@
+import { isPrivateProjectPath } from '@src/lib/fileSystem/pathContainment'
 import type {
   IStat,
   IZooDesignStudioFS,
@@ -117,6 +118,8 @@ export function createMemoryFileSystem(
   ): Promise<void> => {
     source = key(source)
     destination = key(destination)
+    if (options?.excludePrivateProjectFiles && isPrivateProjectPath(source))
+      return
     if (
       destination === source ||
       destination.startsWith(descendantPrefix(source))

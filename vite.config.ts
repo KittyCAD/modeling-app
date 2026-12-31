@@ -7,6 +7,8 @@ import version from 'vite-plugin-package-version'
 import topLevelAwait from 'vite-plugin-top-level-await'
 import viteTsconfigPaths from 'vite-tsconfig-paths'
 import { configDefaults, defineConfig } from 'vitest/config'
+import { createCodexHost } from './src/lib/playground/codexHost'
+import { playgroundCodex } from './src/lib/playground/devServer'
 import { createCustomLogger, indexHtmlCsp } from './vite.base.config'
 import { wasmFactory } from './vite.wasm-factory'
 
@@ -134,6 +136,8 @@ export default defineConfig(({ command, mode }) => {
       ],
     },
     plugins: [
+      process.env.ZOO_PLAYGROUND_CODEX === '1' &&
+        playgroundCodex(createCodexHost),
       wasmFactory(),
       nodePolyfills({
         include: ['path'],

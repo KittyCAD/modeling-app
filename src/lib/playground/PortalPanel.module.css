@@ -1,0 +1,109 @@
+.panel {
+  width: min(404px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 20px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+  border-radius: 12px;
+  box-shadow: 0 12px 40px #0003;
+  font: inherit;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+.panel::backdrop {
+  background: #0006;
+}
+.panel form {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+}
+.panel header,
+.panel footer,
+.destination,
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.panel header,
+.destination {
+  justify-content: space-between;
+}
+.panel h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.panel header span,
+.panel p {
+  color: var(--muted);
+  font-size: 12px;
+}
+.panel header span {
+  font-variant-numeric: tabular-nums;
+}
+.panel label {
+  display: block;
+  font-weight: 600;
+}
+.panel input {
+  display: block;
+  width: 100%;
+  margin: 6px 0;
+  padding: 7px 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+}
+.panel input:focus {
+  outline: 1px solid var(--muted);
+}
+.destination {
+  margin: 6px 0;
+  padding: 10px;
+  border-radius: 6px;
+  background: var(--raised);
+}
+.project {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+.destination .actions {
+  gap: 2px;
+}
+.panel .choose {
+  border: 1px solid var(--stroke);
+}
+.panel [role="alert"],
+.panel output {
+  color: var(--ink);
+  font-weight: 500;
+}
+.panel footer {
+  justify-content: flex-end;
+}
+.panel footer button {
+  min-height: 32px;
+  padding: 0 12px;
+}
+.panel footer .edit {
+  margin-right: auto;
+  padding: 0 4px;
+}
+.panel footer .primary {
+  background: var(--ink);
+  color: var(--surface);
+  font-weight: 600;
+}
+.panel footer .primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 85%, var(--surface));
+  color: var(--surface);
+}

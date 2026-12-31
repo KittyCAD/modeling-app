@@ -1,6 +1,7 @@
 import type { ExecState } from '@src/lang/wasm'
 import type { ModelingCmd, ModelingCmdReq } from '@kittycad/lib'
 import type { SceneConnection } from '@src/lib/kcl/scene/connection'
+import type { KclGeometryResource } from '@src/lib/kcl/scene/open'
 import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
@@ -27,6 +28,11 @@ export interface KclGeometryService {
     snapshot: KclSourceSnapshot,
     signal: AbortSignal
   ): Promise<GeometrySummary>
+  /** Execute a saved snapshot independently of any open Modeling view. */
+  exportGlb?(
+    snapshot: KclSourceSnapshot,
+    signal: AbortSignal
+  ): Promise<Uint8Array>
 }
 export interface Inputs {
   wasm: Promise<ModuleType>
@@ -79,58 +85,106 @@ async function describeBodies(send: SceneConnection['send'], ids: string[]) {
   })
 }
 
-export async function inspectBody(
-  { wasm, settings, nativeSettings, token }: Inputs,
+export async function withDetachedGeometry<T>(
+  inputs: Inputs,
   snapshot: KclSourceSnapshot,
   signal: AbortSignal,
-  publish: (result: ExecState) => void
-): Promise<GeometrySummary | undefined> {
-  const { openKclGeometryExecution } = await import('@src/lib/kcl/scene/open')
+  read: (
+    scene: KclGeometryResource & Pick<SceneConnection, 'send'>,
+    run: AbortSignal,
+    result: ExecState
+  ) => Promise<T>,
+  onModelingVisibility?: (id: string, hidden: boolean) => void
+): Promise<T> {
+  signal.throwIfAborted()
   const source = snapshot.files.get(snapshot.src)
-  if (!source) return
+  if (!source) {
+    return Promise.reject(
+      new Error('Missing KCL entrypoint in the source snapshot.')
+    )
+  }
   const { readKclVersion } = await import('@src/lib/kcl/execution/nativeInputs')
   const kclVersion = await readKclVersion(
     new TextDecoder().decode(source),
-    wasm
+    inputs.wasm
   )
-  if (isErr(kclVersion)) return
-  const disconnected = new AbortController()
-  const disconnectFailure = (fallback?: Error) => {
-    const failure: unknown = disconnected.signal.reason ?? fallback
-    if (failure instanceof SceneDisconnected && failure.retryable)
-      return 'unavailable' as const
+  signal.throwIfAborted()
+  if (isErr(kclVersion)) {
+    return Promise.reject(kclVersion)
   }
+  const { openKclGeometryExecution } = await import('@src/lib/kcl/scene/open')
+  const disconnected = new AbortController()
   const run = AbortSignal.any([signal, disconnected.signal])
   run.throwIfAborted()
-  // Observe KCL's actual visibility targets. The engine also hides tools used by
-  // merged extrusions, and two KCL names can refer to the same finished body.
-  const hiddenByModel = new Set<string>()
   const scene = await openKclGeometryExecution({
-    onModelingVisibility: (id, hidden) => {
-      if (hidden) hiddenByModel.add(id)
-      else hiddenByModel.delete(id)
-    },
-    wasm,
-    settings,
-    nativeSettings,
-    token,
+    ...inputs,
+    onModelingVisibility,
     kclVersion,
     size: { width: 256, height: 256 },
     signal: run,
     onDisconnect: (error) => disconnected.abort(error),
   })
-  if (isErr(scene)) return disconnectFailure(scene)
+  if (isErr(scene)) {
+    run.throwIfAborted()
+    return Promise.reject(scene)
+  }
   try {
     run.throwIfAborted()
-    if (!scene.isConnected()) return
+    if (!scene.isConnected()) {
+      return Promise.reject(
+        new SceneDisconnected('The geometry connection closed.')
+      )
+    }
     const result = await scene.runtime.execute(snapshot)
-    const summary = await inspectScene(scene, run, hiddenByModel)
-    if (summary === 'solid') publish(result)
-    return summary
-  } catch {
-    return disconnectFailure()
+    run.throwIfAborted()
+    const value = await read(scene, run, result)
+    run.throwIfAborted()
+    return value
+  } catch (error) {
+    run.throwIfAborted()
+    return Promise.reject(
+      isErr(error)
+        ? error
+        : new Error('KCL geometry execution failed.', { cause: error })
+    )
   } finally {
     await scene.dispose()
+  }
+}
+
+export async function inspectBody(
+  inputs: Inputs,
+  snapshot: KclSourceSnapshot,
+  signal: AbortSignal,
+  publish: (result: ExecState) => void
+): Promise<GeometrySummary | undefined> {
+  // Observe KCL's actual visibility targets. The engine also hides tools used by
+  // merged extrusions, and two KCL names can refer to the same finished body.
+  const hiddenByModel = new Set<string>()
+  try {
+    return await withDetachedGeometry(
+      inputs,
+      snapshot,
+      signal,
+      async (scene, run, result) => {
+        const summary = await inspectScene(scene, run, hiddenByModel)
+        if (summary === 'solid') {
+          publish(result)
+        }
+        return summary
+      },
+      (id, hidden) => {
+        if (hidden) {
+          hiddenByModel.add(id)
+        } else {
+          hiddenByModel.delete(id)
+        }
+      }
+    )
+  } catch (error) {
+    if (error instanceof SceneDisconnected && error.retryable) {
+      return 'unavailable'
+    }
   }
 }
 

@@ -30,6 +30,7 @@ async function setup() {
   const token = signal('first')
   const executeRevision = signal('mm')
   const lifetime = new AbortController()
+  const exportModel = vi.fn()
   const send = vi.fn(async ({ cmd }) => ({
     success: true,
     resp: {
@@ -49,7 +50,7 @@ async function setup() {
     send,
     dispose: dispose.mockReset(),
     isConnected: () => true,
-    runtime: { execute: execute.mockReset() },
+    runtime: { execute: execute.mockReset(), exportModel },
   })
   let bind!: BindGeometry
   await registry.configure([
@@ -82,6 +83,13 @@ async function setup() {
     bind,
     send,
     lifetime,
+    exportModel,
+    exportGlb: (src = 'main.kcl') => {
+      if (!service.exportGlb) {
+        throw new Error('Expected geometry export support')
+      }
+      return service.exportGlb({ src, files }, lifetime.signal)
+    },
     inspect: (src = 'main.kcl') =>
       service.inspect({ src, files }, lifetime.signal),
   }
@@ -237,6 +245,81 @@ it('does not borrow a scene after its native model has changed', async () => {
   model.state.value = emptyExecState()
   expect(await context.inspect()).toBe('solid')
   expect(open).toHaveBeenCalledOnce()
+})
+
+it('exports the captured files on a separate connection even with a matching Modeling view', async () => {
+  const context = await setup()
+  const model = view(context, 'interactive')
+  await model.run()
+  const bytes = new Uint8Array([1, 2, 3])
+  context.exportModel.mockResolvedValueOnce([
+    { name: 'other.bin', contents: new Uint8Array() },
+    { name: 'model.glb', contents: bytes },
+  ])
+  const exportResult = context.exportGlb()
+  context.files.get('helper.kcl')?.fill(9)
+  expect(await exportResult).toBe(bytes)
+  expect(open).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ token: 'first', kclVersion: '3.0' })
+  )
+  expect(execute).toHaveBeenCalledExactlyOnceWith({
+    src: 'main.kcl',
+    files: new Map([
+      ['main.kcl', new Uint8Array([1])],
+      ['helper.kcl', new Uint8Array([2])],
+    ]),
+  })
+  expect(context.exportModel).toHaveBeenCalledExactlyOnceWith(
+    {
+      type: 'gltf',
+      storage: 'binary',
+      presentation: 'compact',
+      tessellation: { mode: 'visual' },
+      extras: ['geometry_uuids', 'sketches', 'regions'],
+    },
+    { includeNamedViewGeometry: false }
+  )
+  expect(model.execute).toHaveBeenCalledOnce()
+  expect(dispose).toHaveBeenCalledOnce()
+})
+
+it('rejects missing inputs and canceled requests before acquiring an engine', async () => {
+  const { exportGlb, lifetime } = await setup()
+  await expect(exportGlb('gone.kcl')).rejects.toThrow(/entrypoint/)
+  lifetime.abort()
+  await expect(exportGlb()).rejects.toMatchObject({ name: 'AbortError' })
+  expect(open).not.toHaveBeenCalled()
+})
+
+it('drops late GLBs after a credential change and releases the old connection', async () => {
+  const { exportGlb, exportModel, token } = await setup()
+  const pending =
+    Promise.withResolvers<{ name: string; contents: Uint8Array }[]>()
+  exportModel.mockReturnValueOnce(pending.promise)
+  const result = exportGlb()
+  await vi.waitFor(() => expect(exportModel).toHaveBeenCalledOnce())
+  token.value = 'next'
+  pending.resolve([{ name: 'model.glb', contents: new Uint8Array([1]) }])
+  await expect(result).rejects.toMatchObject({ name: 'AbortError' })
+  expect(dispose).toHaveBeenCalledOnce()
+})
+
+it('skips export when the caller leaves during execution', async () => {
+  const { exportGlb, exportModel, lifetime } = await setup()
+  execute.mockImplementationOnce(async () => lifetime.abort())
+  await expect(exportGlb()).rejects.toMatchObject({ name: 'AbortError' })
+  expect(exportModel).not.toHaveBeenCalled()
+  expect(dispose).toHaveBeenCalledOnce()
+})
+
+it('releases a detached model after execution failure or missing GLB', async () => {
+  const { exportGlb, exportModel } = await setup()
+  execute.mockRejectedValueOnce(new Error('Bad sketch'))
+  await expect(exportGlb()).rejects.toThrow('Bad sketch')
+  expect(exportModel).not.toHaveBeenCalled()
+  exportModel.mockResolvedValueOnce([])
+  await expect(exportGlb()).rejects.toThrow(/no GLB/)
+  expect(dispose).toHaveBeenCalledTimes(2)
 })
 
 it('only exports from the live owner of the requested solid IDs', async () => {

@@ -3,6 +3,7 @@ import {
   PROJECT_SETTINGS_FILE_NAME,
 } from '@src/lib/constants'
 import { exportSave } from '@src/lib/exportSave'
+import { isPrivateProjectPath } from '@src/lib/fileSystem/projectPath'
 import fsZds from '@src/lib/fs-zds'
 import { toProjectRelativePath, toWebSafePath } from '@src/lib/paths'
 import type { Project } from '@src/lib/project'
@@ -105,7 +106,9 @@ export async function collectProjectZipEntries({
 }): Promise<ProjectZipEntry[] | Error> {
   try {
     const selectedFilePath =
-      currentFilePath && currentFileContents !== undefined
+      currentFilePath &&
+      currentFileContents !== undefined &&
+      !isPrivateProjectPath(currentFilePath)
         ? currentFilePath
         : undefined
     const projectFiles = await collectProjectFiles({

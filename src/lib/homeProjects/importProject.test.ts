@@ -1,6 +1,9 @@
 import { runCommand } from '@src/lib/commands/operation'
 import { posix } from '@chainner/node-path'
-import { readProjectImport } from '@src/lib/homeProjects/importProject'
+import {
+  readCloudProjectImport,
+  readProjectImport,
+} from '@src/lib/homeProjects/importProject'
 import { createImportProjectCommand } from '@src/lib/homeProjects/importProjectCommand'
 import JSZip from 'jszip'
 import { expect, test, vi } from 'vitest'
@@ -62,6 +65,42 @@ test('imports a folder without project.toml', async () => {
   })
 })
 
+test('imports an opted-in local game without KCL or private Play history', async () => {
+  const chat = folderFile('.zoo/playground/chats/private.json', 'private')
+  const readChat = vi.spyOn(chat, 'arrayBuffer')
+  const source = {
+    kind: 'folder' as const,
+    name: 'Bracket',
+    files: [
+      folderFile('project.toml', 'default_workspace = "playground"'),
+      folderFile('play/game.ts', 'start()'),
+      folderFile('.zoo/playground/world.git/HEAD', 'main'),
+      chat,
+    ],
+  }
+  await expect(readProjectImport(source)).resolves.toMatchObject({
+    entrypointFilePath: '',
+    files: [{ relativePath: 'project.toml' }, { relativePath: 'play/game.ts' }],
+  })
+  await expect(readCloudProjectImport(source)).resolves.toBeInstanceOf(Error)
+  expect(readChat).not.toHaveBeenCalled()
+})
+
+test('requires both local Play metadata and the game source to omit KCL', async () => {
+  for (const files of [
+    [folderFile('project.toml', 'default_workspace = "playground"')],
+    [folderFile('play/game.ts', 'start()')],
+    [
+      folderFile('project.toml', 'default_file = "play/game.ts"'),
+      folderFile('play/game.ts', 'start()'),
+    ],
+  ]) {
+    await expect(
+      readProjectImport({ kind: 'folder', name: 'Bracket', files })
+    ).resolves.toBeInstanceOf(Error)
+  }
+})
+
 test('excludes ignored files from the dropped project file limit', async () => {
   const fileEntry = (file: File, name = file.name) =>
     ({
@@ -103,6 +142,8 @@ test('strips the enclosing folder from a project ZIP', async () => {
   const zip = new JSZip()
   zip.file('Bracket/project.toml', toml)
   zip.file('Bracket/main.kcl', code)
+  zip.file('Bracket/.zoo/playground/world.git/HEAD', 'main')
+  zip.file('Bracket/projects/bay/.zoo/playground/chats/turn.json', 'private')
   const archive = await zip.generateAsync({ type: 'arraybuffer' })
   const file = new File([archive], 'Bracket.zip')
   const encode = new TextEncoder()

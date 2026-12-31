@@ -46,7 +46,7 @@ import {
   ZookeeperManagerTransitions,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { activeFileRelativeToProject } from '@src/lib/zookeeper/zookeeperPromptRequest'
-import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
+import { beginZookeeperUsage } from '@src/lib/zookeeper/usage'
 import { projectBuffersAreSaved } from '@src/lib/projectSession/projectBuffersAreSaved'
 import { isSavedResult } from '@src/lib/zookeeper/simulation/run'
 import { collectProjectFiles } from '@src/lib/projectSession/projectFiles'
@@ -263,7 +263,6 @@ export function hasStartedConversation(controller: ZookeeperSessionController) {
 
 type ZookeeperSnapshot = SnapshotFrom<ZookeeperManagerActor>
 const MAX_AUTO_RESUMES_PER_TURN = 5
-const runningByBilling = new Map<BillingRegistryService, number>()
 
 function promptResultPreview(reply = '') {
   const text = reply.trim().replace(/\s+/g, ' ')
@@ -399,6 +398,7 @@ class SessionController implements ZookeeperSessionController {
   private readonly fileWriteToastId =
     `zookeeper-file-write:${crypto.randomUUID()}`
   private readonly promptRunning = signal(false)
+  private endUsage?: () => void
   private restoringMigration = false
 
   private thumbnailEditPending = false
@@ -1747,16 +1747,14 @@ class SessionController implements ZookeeperSessionController {
     }
 
     this.promptRunning.value = isPromptRunning
-    const { billing } = this.deps
-    const previous = runningByBilling.get(billing) ?? 0
-    const running = previous + (isPromptRunning ? 1 : -1)
-    if (running) runningByBilling.set(billing, running)
-    else runningByBilling.delete(billing)
-    zookeeperPromptRunningSignal.value = runningByBilling.size > 0
-    if (!previous) billing.send({ type: BillingTransition.UsageStarted })
-    else if (!running) {
-      billing.send({ type: BillingTransition.UsageEnded })
-      billing.send({ type: BillingTransition.Update, apiToken: this.apiToken })
+    if (isPromptRunning) {
+      this.endUsage = beginZookeeperUsage(
+        this.deps.billing,
+        () => this.apiToken
+      )
+    } else {
+      this.endUsage?.()
+      this.endUsage = undefined
     }
   }
 

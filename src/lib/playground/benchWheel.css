@@ -1,0 +1,164 @@
+/* Pinewater workbench dial — all colors and layout live here. */
+.pw-bench-wheel {
+  --bench-ink: #182329;
+  --bench-slate: #293941;
+  --bench-paper: #fff3d9;
+  --bench-brass: #d7ae70;
+  --bench-selection: #f4d28e;
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  container-type: size;
+  pointer-events: auto;
+  overscroll-behavior: contain;
+  user-select: none;
+  color: var(--bench-paper);
+  font-family: system-ui, sans-serif;
+}
+
+.pw-bench-wheel__menu {
+  position: absolute;
+  left: 50%;
+  bottom: 40%;
+  width: min(360px, 94cqw, 56cqh);
+  transform: translateX(-50%);
+  outline: none;
+}
+.pw-bench-wheel__dial {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 6px 8px rgb(15 20 19 / 38%));
+}
+.pw-bench-wheel__plate {
+  fill: #594431;
+  stroke: #211e19;
+  stroke-width: 2;
+  pointer-events: fill;
+}
+.pw-bench-wheel__bezel {
+  fill: none;
+  stroke: var(--bench-brass);
+  stroke-width: 1.2;
+}
+.pw-bench-wheel__menu:focus-visible .pw-bench-wheel__bezel {
+  stroke: var(--bench-paper);
+  stroke-width: 2;
+}
+.pw-bench-wheel__tick {
+  stroke: var(--bench-brass);
+  stroke-width: 0.9;
+  opacity: 0.65;
+}
+.pw-bench-wheel__tick--major {
+  stroke-width: 1.5;
+  opacity: 1;
+}
+
+.pw-bench-wheel__item {
+  color: var(--bench-paper);
+}
+.pw-bench-wheel__wedge {
+  fill: var(--bench-slate);
+  stroke: #9f8157;
+  stroke-width: 1.15;
+  pointer-events: fill;
+  cursor: pointer;
+}
+.pw-bench-wheel__item[aria-current="true"] {
+  color: var(--bench-ink);
+}
+.pw-bench-wheel__item[aria-current="true"] .pw-bench-wheel__wedge {
+  fill: var(--bench-selection);
+}
+.pw-bench-wheel__item[aria-disabled="true"] .pw-bench-wheel__wedge {
+  cursor: progress;
+}
+.pw-bench-wheel__item.is-unavailable .pw-bench-wheel__wedge {
+  fill: #202c32;
+  cursor: default;
+}
+.pw-bench-wheel__item.is-unavailable .pw-bench-wheel__art {
+  visibility: hidden;
+}
+.pw-bench-wheel__art {
+  pointer-events: none;
+}
+.pw-bench-wheel__icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pw-bench-wheel__label {
+  fill: currentColor;
+  font-size: 13px;
+  font-weight: 660;
+  text-anchor: middle;
+}
+
+.pw-bench-wheel__hub {
+  fill: var(--bench-ink);
+  stroke: var(--bench-brass);
+  stroke-width: 1.35;
+}
+.pw-bench-wheel__hub-rule {
+  stroke: var(--bench-brass);
+  opacity: 0.65;
+}
+.pw-bench-wheel__hub-copy {
+  box-sizing: border-box;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  text-align: center;
+}
+.pw-bench-wheel__maker {
+  color: var(--bench-brass);
+  font:
+    700 8px / 1 system-ui,
+    sans-serif;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+.pw-bench-wheel__project {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  color: var(--bench-paper);
+  font:
+    700 12px / 1.13 system-ui,
+    sans-serif;
+}
+.pw-bench-wheel__issue {
+  position: absolute;
+  bottom: 4%;
+  left: 50%;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  max-height: 15cqh;
+  margin: 0;
+  padding: 3px 8px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--bench-brass);
+  border-radius: 5px;
+  background: var(--bench-ink);
+  color: var(--bench-paper);
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.25;
+  pointer-events: auto;
+}
+.pw-bench-wheel__issue:empty {
+  opacity: 0;
+  pointer-events: none;
+}

@@ -1,4 +1,7 @@
-import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
+import {
+  assertProjectPathWithoutSymlinks,
+  isPrivateProjectPath,
+} from '@src/lib/fileSystem/projectPath'
 import toast from 'react-hot-toast'
 import { markProjectThumbnailWritten } from '@src/lib/projectThumbnailRevision'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
@@ -60,7 +63,7 @@ import {
 } from '@src/lib/projectLibraries'
 import {
   getCloudProjectIdFromProjectTomlContents,
-  getProjectDefaultFileFromProjectTomlContents,
+  getProjectDefaultsFromProjectTomlContents,
   getProjectIdFromProjectTomlContents,
   getProjectTitleFromProjectTomlContents,
   preserveProjectTomlMetadataInProjectSettingsContents,
@@ -145,7 +148,7 @@ async function readProjectTomlMetadata(
     const projectToml = await readTextFile(fileOperations, projectTomlPath)
     const environmentName = getEnvironmentNameFromEnv(env())
     return {
-      defaultFile: getProjectDefaultFileFromProjectTomlContents(projectToml),
+      ...getProjectDefaultsFromProjectTomlContents(projectToml),
       title: getProjectTitleFromProjectTomlContents(projectToml),
       projectId: getProjectIdFromProjectTomlContents(projectToml),
       cloudProjectId: getCloudProjectIdFromProjectTomlContents(
@@ -156,6 +159,7 @@ async function readProjectTomlMetadata(
   } catch {
     return {
       defaultFile: undefined,
+      defaultWorkspace: undefined,
       title: undefined,
       projectId: undefined,
       cloudProjectId: undefined,
@@ -475,6 +479,7 @@ const collectAllFilesRecursiveFrom = async (
   projectRoot: string,
   canReadWritePath: boolean,
   showAllFiles: boolean,
+  playProject: boolean,
   gitignoreStack: GitignoreStackEntry[]
 ) => {
   const configurationFileNames = new Set([
@@ -536,14 +541,21 @@ const collectAllFilesRecursiveFrom = async (
     }
 
     const ePath = fsZds.join(targetPath, e)
+    const relativePath = fsZds.relative(projectRoot, ePath).replace(/\\/g, '/')
+    if (isPrivateProjectPath(relativePath)) continue
+    const playSource =
+      playProject &&
+      (relativePath === 'play' || relativePath.startsWith('play/'))
     let eStats: FileStat
     try {
-      eStats = await fileOperations.stat(ePath)
+      eStats = playSource
+        ? await fileOperations.stat(ePath, { followSymlinks: false })
+        : await fileOperations.stat(ePath)
+      if (eStats.kind === 'symlink') continue
     } catch {
       continue
     }
     const isEDir = eStats.kind === 'directory'
-    const relativePath = fsZds.relative(projectRoot, ePath).replace(/\\/g, '/')
     const isArtifacts = relativePath.startsWith(PROJECT_ARTIFACTS_DIRECTORY)
     if (
       !(showAllFiles && isArtifacts) &&
@@ -565,6 +577,7 @@ const collectAllFilesRecursiveFrom = async (
         projectRoot,
         canReadWritePath,
         showAllFiles,
+        playProject,
         childGitignoreStack
       )
       children.push(subChildren)
@@ -685,6 +698,28 @@ const directoryCount = (file: FileEntry) => {
   return count
 }
 
+// Older worlds existed only in a private repository. Never enumerate its objects.
+async function hasLegacyPlayWorld(
+  fileOperations: FileOperationsRegistryService,
+  projectPath: string
+) {
+  let path = projectPath
+  const folders = [PROJECT_ARTIFACTS_DIRECTORY, 'playground', 'world.git']
+  const options = { followSymlinks: false }
+  try {
+    for (const name of folders) {
+      path = fsZds.join(path, name)
+      if ((await fileOperations.stat(path, options)).kind !== 'directory') {
+        return false
+      }
+    }
+    const head = await fileOperations.stat(fsZds.join(path, 'HEAD'), options)
+    return head.kind === 'file'
+  } catch {
+    return false
+  }
+}
+
 export async function getProjectInfo(
   fileOperations: FileOperationsRegistryService,
   projectPath: string,
@@ -724,22 +759,40 @@ export async function getProjectInfo(
     projectPath
   )
 
-  // Return walked early if canReadWriteProjectPath is false
+  const {
+    defaultFile: configuredDefault,
+    defaultWorkspace,
+    ...projectTomlMetadata
+  } = canReadWriteProjectPath
+    ? await readProjectTomlMetadata(fileOperations, projectPath)
+    : {}
+
+  const playProject = defaultWorkspace === 'playground'
   const walked = await collectAllFilesRecursiveFrom(
     fileOperations,
     projectPath,
     projectPath,
     canReadWriteProjectPath,
     showAllFiles,
+    playProject,
     gitignoreStack
   )
 
-  const { defaultFile: configuredDefault, ...projectTomlMetadata } =
-    canReadWriteProjectPath
-      ? await readProjectTomlMetadata(fileOperations, projectPath)
-      : {}
+  const kclFiles = kclFileCount(walked)
+  const hasPlaySource =
+    playProject &&
+    walked.children
+      ?.find((child) => child.name === 'play')
+      ?.children?.some(
+        (child) => child.name === 'game.ts' && child.children === null
+      )
+  const preferPlay =
+    canReadWriteProjectPath &&
+    (kclFiles === 0 || playProject) &&
+    (hasPlaySource || (await hasLegacyPlayWorld(fileOperations, projectPath)))
+  const playOnly = preferPlay && kclFiles === 0
 
-  // If the projectPath does not have read write permissions, the default_file is empty string
+  // Play-only projects can open without creating or pointing at a missing main.kcl.
   let default_file = ''
   if (canReadWriteProjectPath) {
     if (configuredDefault) {
@@ -751,7 +804,7 @@ export async function getProjectInfo(
         if (configuredStat?.kind === 'file') default_file = configuredPath
       }
     }
-    if (!default_file) {
+    if (!default_file && !playOnly) {
       default_file = await getDefaultKclFileForDir(
         fileOperations,
         projectPath,
@@ -762,23 +815,17 @@ export async function getProjectInfo(
     }
   }
 
-  const project = {
+  return {
     ...walked,
     ...projectTomlMetadata,
     metadata: convertFileStatToFileMetadata(stats ?? null),
-    kcl_file_count: 0,
-    directory_count: 0,
+    kcl_file_count: kclFiles,
+    ...(playOnly && { playOnly }),
+    ...(preferPlay && !options.readOnly && { defaultWorkspace: 'playground' }),
+    directory_count: directoryCount(walked),
     default_file,
     readWriteAccess: canReadWriteProjectPath && !options.readOnly,
   }
-
-  // Populate the number of KCL files in the project.
-  project.kcl_file_count = kclFileCount(project)
-
-  //Populate the number of directories in the project.
-  project.directory_count = directoryCount(project)
-
-  return project
 }
 
 // Write project settings file.

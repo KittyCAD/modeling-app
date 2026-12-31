@@ -1,0 +1,327 @@
+// Warehouse 01. Concept geometry in metres, southwest grid datum at finished floor.
+// The schedule is the interface to Play. Each row drives a sketch, extrusion
+// and orthogonal repeats. Size is local, at is the first solid's centre.
+@settings(defaultLengthUnit = m, kclVersion = 3.0)
+
+// Choose whole station counts from 1 to 8. Assembly and shipping share
+// the south row with packing. Reserve the north ends for office and portals.
+manufacturingCount = 3
+assemblyCount = 2
+deliveryCount = 2
+
+assert(manufacturingCount, isGreaterThanOrEqual = 1, isLessThanOrEqual = 8, isEqualTo = floor(manufacturingCount), error = "manufacturingCount must be an integer from 1 to 8")
+assert(assemblyCount, isGreaterThanOrEqual = 1, isLessThanOrEqual = 8, isEqualTo = floor(assemblyCount), error = "assemblyCount must be an integer from 1 to 8")
+assert(deliveryCount, isGreaterThanOrEqual = 1, isLessThanOrEqual = 8, isEqualTo = floor(deliveryCount), error = "deliveryCount must be an integer from 1 to 8")
+
+sections = max([manufacturingCount + 2, assemblyCount + deliveryCount + 1, 4])
+spacing = 12
+width = spacing * sections
+depth = 48
+apronX = width - spacing * deliveryCount
+firstDock = apronX + spacing / 2
+
+manufacturing = { x = 13.5, y = 28, width = 9, depth = 12, stations = manufacturingCount }
+assembly = { x = 1.5, y = 7, width = 9, depth = 8, stations = assemblyCount }
+delivery = { x = firstDock - 3, y = 3, width = 6, depth = 12, stations = deliveryCount }
+packing = { x = apronX - 10, y = 7, width = 8, depth = 8 }
+office = { x = 3, y = 28, width = 8, depth = 11 }
+portalLabels = ["Portal 1", "Portal 2", "Portal 3"]
+fn portalPad(@i) {
+  padDepth = manufacturing.depth / 3
+  return { label = portalLabels[i], x = width - 11, y = manufacturing.y + (2 - i) * padDepth, width = 8, depth = padDepth }
+}
+portalPads = map([0..<3], f = portalPad)
+desk = [office.x + office.width / 2, office.y + 8]
+walk = [[0, 4], [apronX - 1.2, 4], [apronX - 1.2, 26], [width - 1.75, 26], [width - 1.75, 44], [0, 44]]
+
+concrete = { id = "concrete", color = "#A8A39B" }
+gravel = { id = "gravel", color = "#726C61" }
+vapor = { id = "vapor", color = "#55869E" }
+steel = { id = "steel", color = "#465462" }
+zinc = { id = "zinc", color = "#83909B" }
+metal = { id = "metal", color = "#D8DAD3" }
+trim = { id = "trim", color = "#354557" }
+glass = { id = "glass", color = "#91C2D1" }
+insulation = { id = "insulation", color = "#E2DFD2" }
+rubber = { id = "rubber", color = "#282A2E" }
+yellow = { id = "yellow", color = "#FFBC22" }
+asphalt = { id = "asphalt", color = "#57585A" }
+roof = { id = "roof", color = "#90999E" }
+shutter = { id = "shutter", color = "#A6AEB5" }
+checker = { id = "checker", color = "#556168" }
+
+fn member(@id: string, finish, at: [number(m); 3], size: [number(m); 3], roll?: number(deg) = 0deg, pitch?: number(deg) = 0deg, nx?: number(Count) = 1, ny?: number(Count) = 1, sx?: number(m) = 12, sy?: number(m) = 24) {
+  return { id = id, finish = finish, at = at, size = size, roll = roll, pitch = pitch, grid = [nx, ny], spacing = [sx, sy] }
+}
+
+fn build(@part) {
+  halfX = part.size[0] / 2
+  halfY = part.size[1] / 2
+  profile = sketch(on = XY) {
+    a = line(start = [-halfX, -halfY], end = [halfX, -halfY])
+    b = line(start = [halfX, -halfY], end = [halfX, halfY])
+    c = line(start = [halfX, halfY], end = [-halfX, halfY])
+    d = line(start = [-halfX, halfY], end = [-halfX, -halfY])
+  }
+  return region(segments = [profile.a, profile.b, profile.c, profile.d])
+    |> extrude(length = part.size[2])
+    |> translate(z = -part.size[2] / 2, global = true)
+    |> rotate(roll = part.roll, pitch = part.pitch, global = true)
+    |> translate(xyz = part.at, global = true)
+    |> appearance(color = part.finish.color)
+    |> patternLinear3d(axis = X, distance = part.spacing[0], instances = part.grid[0])
+    |> patternLinear3d(axis = Y, distance = part.spacing[1], instances = part.grid[1])
+}
+
+// F01. Pad and pedestal grid. Grade beams sit below the exterior panels.
+slabDepth = 0.20
+membrane = 0.0003
+stoneDepth = 0.25
+beamHeight = 1.5 - slabDepth
+// Two full strips between support rows and short returns between piers.
+fn fillLayer(@id, finish, depth, elevation) {
+  return [
+    member(id, finish = finish, at = [width / 2, 12, elevation], size = [width - 0.2, 23.15, depth], ny = 2),
+    member(id, finish = finish, at = [6, 0.2625, elevation], size = [11.15, 0.325, depth], nx = sections, ny = 2, sy = depth - 0.525),
+    member(id, finish = finish, at = [6, 24, elevation], size = [11.15, 0.85, depth], nx = sections),
+  ]
+}
+stone = fillLayer("subbase", finish = gravel, depth = stoneDepth, elevation = -slabDepth - membrane - stoneDepth / 2)
+sheet = fillLayer("vaporBarrier", finish = vapor, depth = membrane, elevation = -slabDepth - membrane / 2)
+
+foundation = [
+  member("footing", finish = concrete, at = [0, 0, -1.8], size = [2.4, 2.4, 0.6], nx = sections + 1, ny = 3),
+  member("pedestal", finish = concrete, at = [0, 0, -1.5 + beamHeight / 2], size = [0.85, 0.85, beamHeight], nx = sections + 1, ny = 3),
+  member("gradeBeam", finish = concrete, at = [6, -0.175, -1.5 + beamHeight / 2], size = [11.15, 0.55, beamHeight], nx = sections),
+  member("gradeBeam", finish = concrete, at = [6, depth + 0.175, -1.5 + beamHeight / 2], size = [11.15, 0.55, beamHeight], nx = sections),
+  member("gradeBeam", finish = concrete, at = [-0.175, 12, -1.5 + beamHeight / 2], size = [0.55, 23.15, beamHeight], ny = 2),
+  member("gradeBeam", finish = concrete, at = [width + 0.175, 12, -1.5 + beamHeight / 2], size = [0.55, 23.15, beamHeight], ny = 2),
+  member("slab", finish = concrete, at = [width / 2, 24, -slabDepth / 2], size = [width + 0.9, depth + 0.9, slabDepth]),
+  member("apron", finish = asphalt, at = [(width + apronX) / 2, -18.225, -1.3], size = [width - apronX, 35.55, 0.20]),
+]
+
+// S01. Built-up columns bear on the slab thickened over the pedestals.
+plateDepth = 0.035
+seatLevel = 10.4
+shaftHeight = seatLevel - 2 * plateDepth
+columns = [
+  member("basePlate", finish = steel, at = [0, 0, plateDepth / 2], size = [0.6, 0.7, plateDepth], nx = sections + 1, ny = 3),
+  member("anchor", finish = zinc, at = [-0.24, -0.29, 0.065], size = [0.055, 0.055, 0.06], nx = sections + 1, ny = 3),
+  member("anchor", finish = zinc, at = [0.24, -0.29, 0.065], size = [0.055, 0.055, 0.06], nx = sections + 1, ny = 3),
+  member("anchor", finish = zinc, at = [-0.24, 0.29, 0.065], size = [0.055, 0.055, 0.06], nx = sections + 1, ny = 3),
+  member("anchor", finish = zinc, at = [0.24, 0.29, 0.065], size = [0.055, 0.055, 0.06], nx = sections + 1, ny = 3),
+  member("columnWeb", finish = steel, at = [0, 0, seatLevel / 2], size = [0.022, 0.402, shaftHeight], nx = sections + 1, ny = 3),
+  member("columnFlange", finish = steel, at = [0, -0.213, seatLevel / 2], size = [0.36, 0.024, shaftHeight], nx = sections + 1, ny = 3),
+  member("columnFlange", finish = steel, at = [0, 0.213, seatLevel / 2], size = [0.36, 0.024, shaftHeight], nx = sections + 1, ny = 3),
+  member("capPlate", finish = steel, at = [0, 0, seatLevel - plateDepth / 2], size = [0.46, 0.5, plateDepth], nx = sections + 1, ny = 3),
+]
+
+// S02. Warren trusses with alternating diagonals meeting the pitched top chord.
+slope = 0.03
+incline = atan(slope)
+ridge = depth / 2
+bottom = seatLevel + 0.12
+top = 12.15
+panel = 2
+fn diagonal(@i) {
+  y1 = i * panel
+  y2 = y1 + panel
+  first = if i % 2 == 0 { bottom } else { top + slope * (ridge - abs(y1 - ridge)) }
+  second = if i % 2 == 0 { top + slope * (ridge - abs(y2 - ridge)) } else { bottom }
+  tilted = atan((second - first) / panel)
+  return member("trussWeb", finish = steel, at = [0, (y1 + y2) / 2, (first + second) / 2], size = [0.135, panel / cos(tilted), 0.115], roll = tilted, nx = sections + 1)
+}
+
+trusses = [
+  member("trussBottom", finish = steel, at = [0, 12, bottom], size = [0.27, 24, 0.24], nx = sections + 1, ny = 2),
+  member("trussTop", finish = steel, at = [0, 12, top + 12 * slope], size = [0.3, ridge / cos(incline), 0.18], nx = sections + 1, roll = incline),
+  member("trussTop", finish = steel, at = [0, 36, top + 12 * slope], size = [0.3, ridge / cos(incline), 0.18], nx = sections + 1, roll = -incline),
+  member("trussPost", finish = steel, at = [0, 0, (top + bottom) / 2], size = [0.2, 0.22, top - bottom], nx = sections + 1, ny = 2, sy = depth),
+  member("trussPost", finish = steel, at = [0, ridge, (top + ridge * slope + bottom) / 2], size = [0.2, 0.22, top + ridge * slope - bottom], nx = sections + 1),
+]
+webs = map([0..<24], f = diagonal)
+
+fn purlinRow(@i) {
+  station = i * 1.5
+  rise = (ridge - abs(station - ridge)) * slope
+  return member("purlin", finish = zinc, at = [width / 2, station, top + 0.21 + rise], size = [width + 0.6, 0.10, 0.24])
+}
+purlins = map([0..32], f = purlinRow)
+
+// A03. The exterior deck and liner overhang the eaves by 0.35 m.
+roofRun = ridge + 0.8
+roofMid = ridge - roofRun / 2
+roofLength = roofRun / cos(incline)
+roofBase = top + 0.33 + roofMid * slope
+roofing = [
+  member("roofLiner", finish = insulation, at = [width / 2, roofMid, roofBase + 0.05], size = [width + 1.4, roofLength, 0.10], roll = incline),
+  member("roofLiner", finish = insulation, at = [width / 2, depth - roofMid, roofBase + 0.05], size = [width + 1.4, roofLength, 0.10], roll = -incline),
+  member("roofSheet", finish = roof, at = [width / 2, roofMid, roofBase + 0.11], size = [width + 1.4, roofLength, 0.02], roll = incline),
+  member("roofSheet", finish = roof, at = [width / 2, depth - roofMid, roofBase + 0.11], size = [width + 1.4, roofLength, 0.02], roll = -incline),
+  member("ridgeCap", finish = trim, at = [width / 2, ridge, top + ridge * slope + 0.48], size = [width + 1.5, 0.52, 0.065]),
+  member("gutter", finish = trim, at = [width / 2, -0.91, 12.46], size = [width + 1.4, 0.22, 0.21], ny = 2, sy = depth + 1.82),
+  member("downpipe", finish = zinc, at = [0, -0.57, 6.05], size = [0.16, 0.16, 12.1], nx = sections + 1, ny = 2, sy = depth + 1.14),
+  member("downpipe", finish = zinc, at = [apronX, -0.57, -0.6], size = [0.16, 0.16, 1.2], nx = deliveryCount + 1),
+  member("downpipe", finish = zinc, at = [0, -0.74, 12.22], size = [0.16, 0.46, 0.16], nx = sections + 1, roll = -45deg),
+  member("downpipe", finish = zinc, at = [0, depth + 0.74, 12.22], size = [0.16, 0.46, 0.16], nx = sections + 1, roll = 45deg),
+]
+
+// A04. Wall runs are interrupted by clear openings. The jambs sit outside them.
+// East and west are between the north and south skin returns.
+sill = 7
+head = 9.4
+exitHeight = 2.3
+dockHeight = 3.6
+overheadHeight = 5
+walls = [
+  member("wall", finish = metal, at = [2.425, -0.375, sill / 2], size = [5.75, 0.15, sill], ny = 2, sy = depth + 0.75),
+  member("wall", finish = metal, at = [6, -0.375, (sill + exitHeight) / 2], size = [1.4, 0.15, sill - exitHeight], ny = 2, sy = depth + 0.75),
+  member("wall", finish = metal, at = [(width + 7.15) / 2, depth + 0.375, sill / 2], size = [width - 6.25, 0.15, sill]),
+  member("wall", finish = metal, at = [(apronX + 6.7) / 2, -0.375, sill / 2], size = [apronX - 6.7, 0.15, sill]),
+  member("wall", finish = metal, at = [firstDock - 3.8, -0.375, sill / 2], size = [4.4, 0.15, sill], nx = deliveryCount),
+  member("wall", finish = metal, at = [firstDock, -0.375, (sill + dockHeight) / 2], size = [3.2, 0.15, sill - dockHeight], nx = deliveryCount),
+  member("wall", finish = metal, at = [firstDock + 3.8, -0.375, sill / 2], size = [4.4, 0.15, sill], nx = deliveryCount),
+  member("wall", finish = metal, at = [width + 0.225, -0.375, sill / 2], size = [0.45, 0.15, sill]),
+  member("wall", finish = metal, at = [-0.375, 1.5, sill / 2], size = [0.15, 3.6, sill], nx = 2, sx = width + 0.75, ny = 2, sy = 45),
+  member("wall", finish = metal, at = [-0.375, 4, (sill + exitHeight) / 2], size = [0.15, 1.4, sill - exitHeight], nx = 2, sx = width + 0.75, ny = 2, sy = 40),
+  member("wall", finish = metal, at = [width + 0.375, 24, sill / 2], size = [0.15, 38.6, sill]),
+  member("wall", finish = metal, at = [-0.375, 11.1, sill / 2], size = [0.15, 12.8, sill]),
+  member("wall", finish = metal, at = [-0.375, 20, (sill + overheadHeight) / 2], size = [0.15, 5, sill - overheadHeight]),
+  member("wall", finish = metal, at = [-0.375, 32.9, sill / 2], size = [0.15, 20.8, sill]),
+  member("wall", finish = metal, at = [width / 2, -0.375, (12.48 + head) / 2], size = [width + 0.9, 0.15, 12.48 - head], ny = 2, sy = depth + 0.75),
+  member("wall", finish = metal, at = [-0.375, 24, (12.4 + head) / 2], size = [0.15, depth + 0.6, 12.4 - head], nx = 2, sx = width + 0.75),
+  member("gable", finish = trim, at = [-0.375, 11.85, 12.325], size = [0.18, 24.3 / cos(incline), 0.84], nx = 2, sx = width + 0.75, roll = incline),
+  member("gable", finish = trim, at = [-0.375, 36.15, 12.325], size = [0.18, 24.3 / cos(incline), 0.84], nx = 2, sx = width + 0.75, roll = -incline),
+]
+
+lights = [
+  member("clerestory", finish = glass, at = [width / 2, -0.375, (head + sill) / 2], size = [width + 0.9, 0.035, head - sill], ny = 2, sy = depth + 0.75),
+  member("clerestory", finish = glass, at = [-0.375, 24, (head + sill) / 2], size = [0.035, depth + 0.6, head - sill], nx = 2, sx = width + 0.75),
+  member("mullion", finish = trim, at = [0, -0.375, (head + sill) / 2], size = [0.085, 0.14, head - sill], nx = 4 * sections + 1, sx = 3, ny = 2, sy = depth + 0.75),
+  member("mullion", finish = trim, at = [-0.375, 0, (head + sill) / 2], size = [0.14, 0.085, head - sill], nx = 2, sx = width + 0.75, ny = 17, sy = 3),
+  member("mullion", finish = trim, at = [-0.375, -0.375, (head + sill) / 2], size = [0.16, 0.16, head - sill], nx = 2, sx = width + 0.75, ny = 2, sy = depth + 0.75),
+  member("transom", finish = trim, at = [width / 2, -0.375, head], size = [width + 0.9, 0.17, 0.12], ny = 2, sy = depth + 0.75),
+  member("transom", finish = trim, at = [width / 2, -0.375, sill], size = [width + 0.9, 0.17, 0.12], ny = 2, sy = depth + 0.75),
+  member("transom", finish = trim, at = [-0.375, 24, head], size = [0.17, depth + 0.6, 0.12], nx = 2, sx = width + 0.75),
+  member("transom", finish = trim, at = [-0.375, 24, sill], size = [0.17, depth + 0.6, 0.12], nx = 2, sx = width + 0.75),
+  member("girt", finish = zinc, at = [width / 2, -0.26, 5.8], size = [width + 0.3, 0.08, 0.17], ny = 2, sy = depth + 0.52),
+  member("girt", finish = zinc, at = [-0.24, 24, 5.8], size = [0.12, depth + 0.4, 0.17], nx = 2, sx = width + 0.48),
+  member("girt", finish = zinc, at = [width / 2, -0.26, 10], size = [width + 0.3, 0.08, 0.17], ny = 2, sy = depth + 0.52),
+  member("girt", finish = zinc, at = [-0.24, 24, 10], size = [0.12, depth + 0.4, 0.17], nx = 2, sx = width + 0.48),
+]
+
+// A05. Six walk-through exits and one raised sectional door at grade.
+entries = [
+  member("exitFrame", finish = trim, at = [5.25, -0.375, exitHeight / 2], size = [0.10, 0.24, exitHeight], nx = 2, sx = 1.5, ny = 2, sy = depth + 0.75),
+  member("exitFrame", finish = trim, at = [6, -0.375, exitHeight + 0.06], size = [1.6, 0.24, 0.12], ny = 2, sy = depth + 0.75),
+  member("exitFrame", finish = trim, at = [-0.375, 3.25, exitHeight / 2], size = [0.24, 0.10, exitHeight], nx = 2, sx = width + 0.75, ny = 2, sy = 40),
+  member("exitFrame", finish = trim, at = [-0.375, 4.75, exitHeight / 2], size = [0.24, 0.10, exitHeight], nx = 2, sx = width + 0.75, ny = 2, sy = 40),
+  member("exitFrame", finish = trim, at = [-0.375, 4, exitHeight + 0.06], size = [0.24, 1.6, 0.12], nx = 2, sx = width + 0.75, ny = 2, sy = 40),
+  member("exitLeaf", finish = steel, at = [4.61, -0.53, 1.15], size = [1.38, 0.07, 2.28], ny = 2, sy = depth + 1.06),
+  member("exitLeaf", finish = steel, at = [-0.53, 2.61, 1.15], size = [0.07, 1.38, 2.28], nx = 2, sx = width + 1.06, ny = 2, sy = 40),
+  member("pushBar", finish = zinc, at = [4.61, -0.61, 1.05], size = [1.22, 0.09, 0.095], ny = 2, sy = depth + 1.22),
+  member("pushBar", finish = zinc, at = [-0.61, 2.61, 1.05], size = [0.09, 1.22, 0.095], nx = 2, sx = width + 1.22, ny = 2, sy = 40),
+  member("overheadFrame", finish = trim, at = [-0.375, 17.4, overheadHeight / 2], size = [0.28, 0.2, overheadHeight], ny = 2, sy = 5.2),
+  member("overheadFrame", finish = trim, at = [-0.375, 20, overheadHeight + 0.15], size = [0.28, 5.4, 0.30]),
+  member("overheadDoor", finish = shutter, at = [2.35, 20, overheadHeight + 0.25], size = [5, 5, 0.1]),
+  member("overheadTrack", finish = zinc, at = [2.45, 17.45, overheadHeight + 0.25], size = [5.3, 0.10, 0.16], ny = 2, sy = 5.1),
+  member("overheadTrack", finish = zinc, at = [2.45, 17.45, 9.03], size = [0.05, 0.05, 7.4], nx = 2, sx = 2.55),
+  member("overheadTrack", finish = zinc, at = [2.45, 22.55, 9.10], size = [0.05, 0.05, 7.54], nx = 2, sx = 2.55),
+  member("overheadTrack", finish = zinc, at = [2.45, 17.725, 12.755], size = [0.08, 0.65, 0.05], nx = 2, sx = 2.55),
+  member("overheadTrack", finish = zinc, at = [2.45, 22.525, 12.89], size = [0.08, 0.65, 0.05], nx = 2, sx = 2.55),
+]
+
+// A06. One closed door per delivery station, compression seals and trailer bumpers.
+docks = [
+  member("dockFrame", finish = trim, at = [firstDock - 1.7, -0.375, dockHeight / 2], size = [0.20, 0.28, dockHeight], nx = deliveryCount),
+  member("dockFrame", finish = trim, at = [firstDock + 1.7, -0.375, dockHeight / 2], size = [0.20, 0.28, dockHeight], nx = deliveryCount),
+  member("dockFrame", finish = trim, at = [firstDock, -0.375, dockHeight + 0.15], size = [3.6, 0.28, 0.30], nx = deliveryCount),
+  member("dockDoor", finish = shutter, at = [firstDock, -0.35, dockHeight / 2], size = [3.2, 0.10, dockHeight], nx = deliveryCount),
+  member("dockSeal", finish = rubber, at = [firstDock - 1.75, -0.71, dockHeight / 2], size = [0.3, 0.39, dockHeight], nx = deliveryCount),
+  member("dockSeal", finish = rubber, at = [firstDock + 1.75, -0.71, dockHeight / 2], size = [0.3, 0.39, dockHeight], nx = deliveryCount),
+  member("dockSeal", finish = rubber, at = [firstDock, -0.71, dockHeight + 0.2], size = [3.8, 0.39, 0.4], nx = deliveryCount),
+  member("dockBumper", finish = rubber, at = [firstDock - 1.47, -0.59, -0.31], size = [0.32, 0.28, 0.53], nx = deliveryCount),
+  member("dockBumper", finish = rubber, at = [firstDock + 1.47, -0.59, -0.31], size = [0.32, 0.28, 0.53], nx = deliveryCount),
+  member("dockGuard", finish = yellow, at = [firstDock - 1.75, -0.91, 1.2], size = [0.09, 0.01, 1.7], nx = deliveryCount),
+  member("dockGuard", finish = yellow, at = [firstDock + 1.75, -0.91, 1.2], size = [0.09, 0.01, 1.7], nx = deliveryCount),
+  member("dockLeveller", finish = checker, at = [firstDock, 0.98, 0.005], size = [2.08, 2.54, 0.01], nx = deliveryCount),
+  member("dockLip", finish = steel, at = [firstDock, -0.473, -0.21], size = [2.08, 0.046, 0.42], nx = deliveryCount),
+  member("dockEdge", finish = yellow, at = [firstDock - 1.09, 0.98, 0.005], size = [0.1, 2.54, 0.01], nx = deliveryCount),
+  member("dockEdge", finish = yellow, at = [firstDock + 1.09, 0.98, 0.005], size = [0.1, 2.54, 0.01], nx = deliveryCount),
+]
+
+// A07. The office looks over production and the loading aisle. The west
+// door opens onto the protected pedestrian side of the room.
+officeGlass = { id = "officeGlass", color = "#90C9D6" }
+roomX = office.x + office.width / 2
+roomY = office.y + office.depth / 2
+west = office.x + 0.075
+east = office.x + office.width - 0.075
+south = office.y + 0.075
+clearSide = office.depth - 0.30
+jambRun = (clearSide - 1.6) / 2
+officeShell = [
+  member("officeRoof", finish = roof, at = [roomX, roomY, 3.425], size = [office.width, office.depth, 0.15]),
+  member("officeWall", finish = metal, at = [west, office.y + 0.15 + jambRun / 2, 1.675], size = [0.15, jambRun, 3.35], ny = 2, sy = jambRun + 1.6),
+  member("officeWall", finish = metal, at = [west, roomY, 2.825], size = [0.15, 1.6, 1.05]),
+  member("officeFrame", finish = trim, at = [west, roomY - 0.85, 1.15], size = [0.20, 0.10, 2.3], ny = 2, sy = 1.7),
+  member("officeFrame", finish = trim, at = [west, roomY, 2.35], size = [0.20, 1.8, 0.10]),
+  member("officeWall", finish = metal, at = [roomX, south, 0.45], size = [office.width, 0.15, 0.9], ny = 2, sy = office.depth - 0.15),
+  member("officeWall", finish = metal, at = [roomX, south, 3.125], size = [office.width, 0.15, 0.45], ny = 2, sy = office.depth - 0.15),
+  member("officeWall", finish = metal, at = [east, roomY, 0.45], size = [0.15, clearSide, 0.9]),
+  member("officeWall", finish = metal, at = [east, roomY, 3.125], size = [0.15, clearSide, 0.45]),
+  member("officeGlass", finish = officeGlass, at = [roomX, south, 1.9], size = [office.width - 0.15, 0.03, 2], ny = 2, sy = office.depth - 0.15),
+  member("officeGlass", finish = officeGlass, at = [east, roomY, 1.9], size = [0.03, office.depth - 0.15, 2]),
+  member("officeFrame", finish = trim, at = [west, south, 1.9], size = [0.09, 0.15, 2], nx = 5, sx = (east - west) / 4, ny = 2, sy = office.depth - 0.15),
+  member("officeFrame", finish = trim, at = [east, south + (office.depth - 0.15) / 6, 1.9], size = [0.15, 0.09, 2], ny = 5, sy = (office.depth - 0.15) / 6),
+  member("officeFrame", finish = trim, at = [roomX, south, 0.9], size = [office.width, 0.17, 0.08], ny = 2, sy = office.depth - 0.15),
+  member("officeFrame", finish = trim, at = [roomX, south, 2.9], size = [office.width, 0.17, 0.08], ny = 2, sy = office.depth - 0.15),
+  member("officeFrame", finish = trim, at = [east, roomY, 0.9], size = [0.17, clearSide, 0.08], ny = 2, sy = 2),
+]
+
+// E01. Fixed packing bench between assembly and dispatch.
+benchX = packing.x + packing.width / 2
+benchY = packing.y + packing.depth / 2
+bench = [
+  member("packTop", finish = zinc, at = [benchX, benchY, 0.91], size = [3.6, 1.2, 0.08]),
+  member("packFrame", finish = steel, at = [benchX - 1.66, benchY - 0.46, 0.435], size = [0.08, 0.08, 0.87], nx = 2, sx = 3.32, ny = 2, sy = 0.92),
+  member("packFrame", finish = steel, at = [benchX, benchY - 0.46, 0.81], size = [3.24, 0.08, 0.12], ny = 2, sy = 0.92),
+  member("packFrame", finish = steel, at = [benchX - 1.66, benchY, 0.2], size = [0.08, 0.84, 0.08], nx = 2, sx = 3.32),
+  member("packFrame", finish = steel, at = [benchX, benchY, 0.2], size = [3.24, 0.08, 0.08]),
+]
+
+// E02. Keep all marking strips inside the clear bay envelopes.
+fn tape(@bay, finish, count) {
+  return [
+    member(finish.id, finish = finish, at = [bay.x + bay.width / 2, bay.y + 0.065, 0.001], size = [bay.width, 0.13, 0.002], nx = count, sx = spacing, ny = 2, sy = bay.depth - 0.13),
+    member(finish.id, finish = finish, at = [bay.x + 0.065, bay.y + bay.depth / 2, 0.001], size = [0.13, bay.depth - 0.26, 0.002], nx = count, sx = spacing),
+    member(finish.id, finish = finish, at = [bay.x + bay.width - 0.065, bay.y + bay.depth / 2, 0.001], size = [0.13, bay.depth - 0.26, 0.002], nx = count, sx = spacing),
+  ]
+}
+mTape = tape(manufacturing, finish = { id = "manufacturingTape", color = "#E9E6D8" }, count = manufacturing.stations)
+aTape = tape(assembly, finish = { id = "assemblyTape", color = "#7CBCEC" }, count = assembly.stations)
+dTape = tape(delivery, finish = { id = "deliveryTape", color = "#FFCB39" }, count = delivery.stations)
+pTape = tape(packing, finish = { id = "packingTape", color = "#42C4A6" }, count = 1)
+tTape = map(portalPads, f = fn(@pad) {
+  return tape(pad, finish = { id = "portalTape", color = "#A3B7BE" }, count = 1)
+}) |> flatten()
+
+schedule = concat(foundation, items = columns)
+  |> concat(items = stone)
+  |> concat(items = sheet)
+  |> concat(items = trusses)
+  |> concat(items = webs)
+  |> concat(items = purlins)
+  |> concat(items = roofing)
+  |> concat(items = walls)
+  |> concat(items = lights)
+  |> concat(items = entries)
+  |> concat(items = docks)
+  |> concat(items = officeShell)
+  |> concat(items = bench)
+  |> concat(items = mTape)
+  |> concat(items = aTape)
+  |> concat(items = dTape)
+  |> concat(items = pTape)
+  |> concat(items = tTape)
+structure = map(schedule, f = build)

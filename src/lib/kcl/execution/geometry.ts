@@ -1,4 +1,5 @@
 import { effect, type ReadonlySignal } from '@preact/signals-core'
+import { exportVisualGlb } from '@src/clientSideScene/localRenderer/visualGlb'
 import type { ExecState } from '@src/lang/wasm'
 import {
   type Inputs,
@@ -6,6 +7,7 @@ import {
   inspectScene,
   type KclGeometryService,
   sameSource,
+  withDetachedGeometry,
 } from '@src/lib/kcl/execution/inspectGeometry'
 import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
 import type { KclSession } from '@src/lib/kcl/modeling/session'
@@ -70,18 +72,21 @@ export function createGeometryExecution(inputs: Inputs, lifetime: AbortSignal) {
       }
     }
   }
+  function capture(snapshot: KclSourceSnapshot): KclSourceSnapshot {
+    return {
+      src: snapshot.src,
+      files: new Map(
+        [...snapshot.files].map(([path, bytes]) => [path, bytes.slice()])
+      ),
+    }
+  }
   const inspect: KclGeometryService['inspect'] = async (snapshot, signal) => {
     const run = AbortSignal.any([lifetime, signal])
     run.throwIfAborted()
     if (saved && sameSource(saved.sources, snapshot)) {
       return 'solid'
     }
-    const captured = {
-      src: snapshot.src,
-      files: new Map(
-        [...snapshot.files].map(([path, bytes]) => [path, bytes.slice()])
-      ),
-    }
+    const captured = capture(snapshot)
     await waitForExecution(captured, run)
     const evaluation = matching(captured)
     if (evaluation) {
@@ -111,6 +116,19 @@ export function createGeometryExecution(inputs: Inputs, lifetime: AbortSignal) {
   }
   return {
     inspect,
+    async exportGlb(snapshot: KclSourceSnapshot, signal: AbortSignal) {
+      const run = AbortSignal.any([lifetime, signal])
+      run.throwIfAborted()
+      const bytes = await withDetachedGeometry(
+        inputs,
+        capture(snapshot),
+        run,
+        (scene) =>
+          exportVisualGlb(scene.runtime, { includeNamedViewGeometry: false })
+      )
+      run.throwIfAborted()
+      return bytes
+    },
     // A cached result alone cannot export solids. Only the runtime that
     // produced these entity IDs can supply the corresponding mesh and AST.
     runtimeFor(result: ExecState): GeometryAccess | undefined {

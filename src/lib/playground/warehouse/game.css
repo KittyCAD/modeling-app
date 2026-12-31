@@ -1,0 +1,234 @@
+#root,
+#world,
+#hud {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#world {
+  display: block;
+  outline: none;
+  cursor: crosshair;
+  touch-action: none;
+}
+#hud {
+  color: white;
+  font:
+    500 13px / 1.4 Inter,
+    system-ui,
+    sans-serif;
+  pointer-events: none;
+  user-select: none;
+}
+.views,
+.tour,
+.hint,
+.element,
+[data-play-look-hint] {
+  position: absolute;
+  border: 1px solid #fff3;
+  border-radius: 8px;
+  box-shadow: 0 2px 10px #0a17252b;
+  background: #0f202fe8;
+  color: #f6f8f7;
+  font:
+    500 13px / 1.5 Inter,
+    system-ui,
+    sans-serif;
+  padding: 7px 12px;
+  max-width: 90%;
+}
+.views {
+  top: 16px;
+  left: 16px;
+  display: flex;
+  padding: 3px;
+  gap: 2px;
+}
+#hud button {
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 5px;
+  font: inherit;
+  cursor: pointer;
+  padding: 5px 11px;
+  pointer-events: auto;
+}
+#hud button:hover {
+  background: #ffffff24;
+}
+#hud button[aria-pressed="true"] {
+  background: #f2f5f6;
+  color: #102335;
+}
+.tour {
+  bottom: 20px;
+  right: 16px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 12px 14px;
+  width: min(350px, 90% - 28px);
+  border-top: 3px solid #ffc14a;
+}
+.tour[hidden] {
+  display: none;
+}
+.tour strong {
+  color: #ffd17b;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 11px;
+}
+.tour span {
+  grid-column: 1;
+}
+#hud .tour button:first-of-type {
+  background: #ffc14a;
+  color: #102335;
+  font-weight: 650;
+  padding: 6px 12px;
+}
+#hud .tour button:first-of-type:hover {
+  background: #ffe2a9;
+}
+#hud .tour button:last-of-type {
+  grid-area: 1 / 2;
+  justify-self: end;
+  padding: 0 5px;
+  font-size: 18px;
+  line-height: 1;
+}
+.hint,
+[data-play-look-hint] {
+  left: 50%;
+  bottom: 10%;
+  transform: translateX(-50%);
+  text-align: center;
+  width: max-content;
+  white-space: pre-wrap;
+}
+.element {
+  top: 65px;
+  left: 16px;
+  white-space: pre;
+  font:
+    500 13px / 1.65 Consolas,
+    monospace;
+  border-left: 3px solid #ffbb29;
+}
+.hint:empty,
+.element:empty {
+  display: none;
+}
+#hud[data-view="Plan"] .hint {
+  bottom: 2%;
+}
+#hud .destinations button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  background: #122939;
+  border: 1px solid #f6f8f7;
+  padding: 3px 6px;
+  font-weight: 700;
+  box-shadow: 0 2px 6px #0004;
+  font-size: clamp(9px, 1.3vw, 14px);
+}
+.portal-editor {
+  width: min(320px, 80vw);
+  background: #112537;
+  color: #f6f8f7;
+  border: 1px solid #ffffff42;
+  border-top: 4px solid #a3b7be;
+  border-radius: 10px;
+  padding: 20px;
+  pointer-events: auto;
+}
+.portal-editor::backdrop {
+  background: #09132388;
+}
+.portal-editor strong {
+  font-size: 18px;
+}
+.portal-editor label {
+  display: block;
+  margin-top: 16px;
+}
+.portal-editor input {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  padding: 8px;
+  background: #fff;
+  color: #122939;
+  font: inherit;
+  border-radius: 4px;
+  outline-color: #a3b7be;
+}
+.portal-editor p {
+  color: #d2dce6;
+  margin: 8px 0 18px;
+}
+.portal-editor div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+#hud .portal-editor .save {
+  background: #ffbf33;
+  color: #122939;
+  font-weight: 700;
+}
+#hud .destinations button:hover,
+#hud .destinations button:focus-visible {
+  background: #ffbf33;
+  color: #122939;
+}
+.destinations i {
+  position: absolute;
+  width: 16px;
+  height: 20px;
+  background: #ff492a;
+  clip-path: polygon(50% 0%, 100% 100%, 50% 78%, 0 100%);
+}
+#hud[data-view="Walk"]::after {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 4px;
+  height: 4px;
+  border: 1px solid #17354d8a;
+  border-radius: 50%;
+  background: #fff;
+  transform: translate(-50%, -50%);
+}
+@media (width < 1050px) {
+  .tour {
+    bottom: 64px;
+    right: 6px;
+  }
+  .hint {
+    bottom: 10px;
+  }
+}
+@media (width < 600px) {
+  .views {
+    top: 6px;
+    left: 6px;
+  }
+  #hud button {
+    padding: 4px 7px;
+  }
+  .element {
+    top: 48px;
+    left: 6px;
+  }
+  #hud .destinations button {
+    padding: 3px;
+    font-size: 9px;
+  }
+}

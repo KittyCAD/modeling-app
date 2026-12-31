@@ -1,6 +1,7 @@
 // This filesystem derives its functions from NodeJS.
 // This is primarily used for unit tests.
 import type { IZooDesignStudioFS } from '@src/lib/fs-zds/interface'
+import { copy } from '@src/lib/fs-zds/copy'
 import noopfs from '@src/lib/fs-zds/noopfs'
 import { readFileBounded } from '@src/lib/fs-zds/readFileBounded'
 
@@ -29,7 +30,7 @@ if (typeof process !== 'undefined' && process.title !== 'browser') {
     dirname: path.dirname.bind(path),
     getPath,
     access: fs.access,
-    cp: fs.cp,
+    cp: copy,
     readFile: fs.readFile,
     readFileBounded,
     rename: fs.rename,

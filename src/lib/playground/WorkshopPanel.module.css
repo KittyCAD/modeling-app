@@ -1,0 +1,85 @@
+.panel {
+  position: absolute;
+  z-index: 1;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(278px, calc(100% - 32px));
+  background: var(--surface);
+  color: var(--ink);
+  padding: 14px 16px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--stroke);
+  box-shadow: 0 6px 24px #0003;
+  max-height: calc(100% - 24px);
+  font-size: 13px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.panel header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--muted);
+}
+.panel h3 {
+  margin: 10px 0 3px;
+  font-size: 18px;
+  line-height: 1.25;
+}
+.panel p {
+  margin: 0;
+  color: var(--muted);
+}
+.panel > button,
+.panel .open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px;
+  width: 100%;
+  justify-content: flex-start;
+}
+.panel .open {
+  margin: 16px 0 7px;
+  font-weight: 600;
+  background: var(--ink);
+  color: var(--surface);
+  text-decoration: none;
+  border-radius: 6px;
+  justify-content: center;
+}
+.panel .open kbd {
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  padding: 1px 4px;
+  font:
+    500 11px / 1.3 Inter,
+    system-ui,
+    sans-serif;
+}
+.panel .open:hover {
+  background: color-mix(in srgb, var(--ink) 85%, var(--surface));
+  color: var(--surface);
+}
+.panel [role="alert"] {
+  color: var(--ink);
+  margin-top: 8px;
+}
+@container (max-width: 680px) {
+  .panel {
+    top: auto;
+    bottom: 10px;
+    transform: none;
+    right: 10px;
+    left: 10px;
+    width: auto;
+    max-height: 47%;
+  }
+  .panel h3 {
+    margin-top: 0;
+  }
+  .panel .open {
+    margin: 7px 0 2px;
+  }
+}

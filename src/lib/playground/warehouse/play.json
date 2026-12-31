@@ -1,0 +1,24 @@
+{
+  "travel": [
+    { "id": "hall", "label": "Main aisle" },
+    { "id": "droids", "label": "Work droids" },
+    { "id": "plan", "label": "Floor plan" },
+    { "id": "arrival", "label": "Visitor entrance" },
+    { "id": "main", "label": "Overseer’s office" },
+    { "id": "d01", "label": "Receiving" },
+    { "id": "m01", "label": "Manufacturing" },
+    { "id": "portals", "label": "DFM portals" },
+    { "id": "a01", "label": "Assembly" },
+    { "id": "pack", "label": "Packaging" },
+    { "id": "shipping", "label": "Shipping" },
+    { "id": "yard", "label": "Truck court" },
+    { "id": "foundation", "label": "Foundations" }
+  ],
+  "controls": [
+    "Click to look around. Walk with WASD, run with Shift and release the mouse with Esc.",
+    "Tab chats with Zookeeper. T opens or closes her tour. F switches between wait and follow. Press G for a wave or Shift+G for a salute.",
+    "P opens the floor plan. Select a bay to go there. Press E inside a bay or at the office desk to open its project.",
+    "Select a portal on the plan or visit DFM portals in Travel. Press E on the pad to rename it or link a local project in Zoo. Walk through a linked gate to visit.",
+    "I inspects the building element at the centre of the view. In Foundations, point at an element to inspect it."
+  ]
+}

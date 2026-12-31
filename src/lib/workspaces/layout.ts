@@ -52,6 +52,8 @@ export interface Workspace {
   layout: Layout
   statusBar?: StatusLayout
   defaultVersion: number
+  /** A preset can adapt a saved arrangement from an older default version. */
+  upgradeLayout?: (root: Layout, fromVersion: number) => Layout | undefined
 }
 
 const id = Schema.NonEmptyTrimmedString
@@ -498,17 +500,26 @@ export function createArrangement(
         parsed.version === 1
           ? migrateV1(previous ?? pair ?? layout, parsed.root)
           : parsed.root
+      const upgrade =
+        parsed.workspace === workspace.id &&
+        parsed.defaultVersion < workspace.defaultVersion &&
+        workspace.upgradeLayout &&
+        restored &&
+        validLayout(restored)
+          ? workspace.upgradeLayout(restored, parsed.defaultVersion)
+          : undefined
       if (
         parsed.workspace === workspace.id &&
         (pair ||
           previousHome ||
           previous ||
           upgradeInterface ||
+          (upgrade && validLayout(upgrade)) ||
           parsed.defaultVersion === workspace.defaultVersion) &&
         restored &&
         validLayout(restored)
       ) {
-        let updated = restored
+        let updated = upgrade ?? restored
         if (
           previousHome &&
           restored.kind === 'area' &&

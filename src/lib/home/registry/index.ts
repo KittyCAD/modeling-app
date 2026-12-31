@@ -2,7 +2,12 @@ import { libraryResource } from '@src/lib/projectLibraries/navigation'
 import { lazy } from 'react'
 import { contribute, factory, provide } from 'plankton'
 import { computed, effect, signal } from '@preact/signals-core'
-import { homeInvitation } from '@src/lib/home/registry/contract'
+import {
+  homeInvitation,
+  projectSamplesFacet,
+} from '@src/lib/home/registry/contract'
+import { isDesktop } from '@src/lib/isDesktop'
+import { downloadKclSample, everyKclSample } from '@src/lib/kclSamples'
 import { authService } from '@src/lib/auth/registry/contract'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import { settingsService } from '@src/registry/contracts/settings'
@@ -36,6 +41,16 @@ const homeAreas: AreaContribution[] = [
 ]
 
 export default [
+  contribute(projectSamplesFacet, () =>
+    everyKclSample.map(
+      ({ title, pathFromProjectDirectoryToFirstFile: value }) => ({
+        value,
+        name: title,
+        load: () =>
+          downloadKclSample(value, { assetUrlPrefix: isDesktop() ? '.' : '' }),
+      })
+    )
+  ),
   factory({
     dependencies: {
       router: observeService(routerService),

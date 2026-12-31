@@ -4,6 +4,7 @@ import type { PromisifyProps } from '@src/lib/types'
 export interface CopyOptions {
   readonly recursive?: boolean
   readonly force?: boolean
+  readonly excludePrivateProjectFiles?: boolean
 }
 
 /** Whether metadata describes a link's target (default) or the link itself. */

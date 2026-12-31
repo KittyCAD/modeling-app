@@ -248,7 +248,9 @@ export function createTabActions(
       entry: RecentProject,
       contributedWorkspace?: string
     ) => {
-      const href = recentProjectHref(entry, contributedWorkspace ?? 'design')
+      const href = recentProjectHref(entry, contributedWorkspace, {
+        fallbackWorkspace: 'design',
+      })
       const router = getRouter()
       if (!href || !router) return
       const tab = store.items
@@ -273,11 +275,9 @@ export function createTabActions(
       if (!active || !destination) return
       const tab = store.items.peek().find((item) => item.id === active.tabId)
       if (!tab || tab.id !== store.activeId.peek()) return
-      const href = recentProjectHref(
-        entry,
-        destination,
-        destination !== 'design'
-      )
+      const href = recentProjectHref(entry, destination, {
+        projectOnly: destination !== 'design',
+      })
       if (href)
         await (activateOpenProject(entry, destination) ??
           leaveTabs([tab], href))

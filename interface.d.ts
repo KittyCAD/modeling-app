@@ -7,6 +7,12 @@ import type path from 'path'
 import type { AutoUpdateDownloadProgress } from '@src/lib/autoUpdate'
 import type { ElectronLifecycleReport } from '@src/lib/electronLifecycle'
 import type { DesktopNotification } from '@src/lib/notifications/registry/contract'
+import type {
+  AgentRequest,
+  AgentProgress,
+  AgentResponse,
+  WrappedRequest,
+} from '@src/lib/playground/agentProtocol'
 import type { PluginIpcChannel } from '@src/registry/pluginIpc'
 import type { dialog, shell } from 'electron'
 import type { WebContentSendPayload } from 'menu/channels'
@@ -36,6 +42,10 @@ export interface IElectronAPI {
   openExternal: typeof shell.openExternal
   openInNewWindow: (href: string) => Promise<void>
   showInFolder: typeof shell.showItemInFolder
+  playgroundCodex: (
+    input: AgentRequest | WrappedRequest,
+    onProgress?: (update: AgentProgress) => void
+  ) => Promise<AgentResponse>
   pluginIpc: {
     invoke: <T>(channel: PluginIpcChannel, payload?: unknown) => Promise<T>
     syncActivePlugins: (pluginIds: readonly string[]) => Promise<void>

@@ -121,7 +121,8 @@ export interface FileSystemService {
   readonly copy: (
     source: string,
     destination: string,
-    overwrite?: boolean
+    overwrite?: boolean,
+    excludePrivateProjectFiles?: boolean
   ) => Effect.Effect<void, FileSystemError>
   /** Write a file only when its parent directory already exists. */
   readonly writeFile: (
@@ -319,7 +320,7 @@ export function makeFileSystem(backing: IZooDesignStudioFS): FileSystemService {
     makeDirectory,
     readDirectory: (path) =>
       tryBacking('read-directory', path, () => backing.readdir(path)),
-    copy: (source, destination, overwrite) =>
+    copy: (source, destination, overwrite, excludePrivateProjectFiles) =>
       tryBacking(
         'copy',
         source,
@@ -327,6 +328,7 @@ export function makeFileSystem(backing: IZooDesignStudioFS): FileSystemService {
           backing.cp(source, destination, {
             recursive: true,
             ...(overwrite === undefined ? {} : { force: overwrite }),
+            ...(excludePrivateProjectFiles && { excludePrivateProjectFiles }),
           }),
         destination
       ).pipe(Effect.asVoid),

@@ -1,5 +1,6 @@
 import { desktopLaunchPath } from '@src/lib/navigation/desktop'
 import os from 'node:os'
+import { pathToFileURL } from 'node:url'
 import path from 'path'
 // Some of the following was taken from bits and pieces of the vite-typescript
 // template that ElectronJS provides.
@@ -9,10 +10,12 @@ import { Bonjour } from 'bonjour-service'
 import dotenv from 'dotenv'
 import {
   BrowserWindow,
+  type IpcMainInvokeEvent,
   Menu,
   app,
   dialog,
   ipcMain,
+  nativeImage,
   nativeTheme,
   protocol,
   screen,
@@ -37,6 +40,7 @@ import { getAppFolderNameFromBuild } from '@src/lib/appFolderName'
 import type { AutoUpdateDownloadProgress } from '@src/lib/autoUpdate'
 import {
   OAUTH2_DEVICE_CLIENT_ID,
+  PROJECT_FOLDER,
   ZOO_STUDIO_PROTOCOL,
 } from '@src/lib/constants'
 import { registerFileProtocolCsp } from '@src/lib/csp'
@@ -59,6 +63,16 @@ import { getAllowedExternalURL } from '@src/lib/externalUrls'
 import getCurrentProjectFile from '@src/lib/getCurrentProjectFile'
 import { prepareMacUpdateInstall } from '@src/lib/macUpdateInstall'
 import { showDesktopNotification } from '@src/lib/notifications/desktopNotification'
+import { createCodexHost } from '@src/lib/playground/codexHost'
+import {
+  PLAYGROUND_CODEX_CHANNEL,
+  createPlaygroundDesktop,
+} from '@src/lib/playground/desktop'
+import {
+  createProjectStudio,
+  installExample,
+} from '@src/lib/playground/projectWorld'
+import { previewDraft } from '@src/lib/playground/standalone/draftPreview'
 import { reportRejection } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -81,6 +95,37 @@ const electronPluginModules: Record<string, ElectronPluginModule> =
   })
 
 const activeElectronPluginIds = new Set<string>()
+const playgroundDirectory = path.join(
+  __dirname,
+  '../renderer',
+  MAIN_WINDOW_VITE_NAME
+)
+const playground = createPlaygroundDesktop(
+  createCodexHost,
+  (projectRoot) => {
+    const readSeed = () =>
+      JSON.parse(
+        fs.readFileSync(path.join(playgroundDirectory, 'world.json'), 'utf8')
+      )
+    return createProjectStudio(projectRoot, readSeed, {
+      preview: (script, signal, mode, appearance) =>
+        previewDraft(script, signal, playgroundDirectory, mode, appearance),
+    })
+  },
+  (example, current) =>
+    installExample(
+      {
+        file: path.join(playgroundDirectory, 'examples.json'),
+        directory: path.join(app.getPath('documents'), PROJECT_FOLDER),
+        thumbnailToPng: (thumbnail) =>
+          nativeImage
+            .createFromBuffer(Buffer.from(thumbnail, 'base64'))
+            .toPNG(),
+      },
+      example,
+      current
+    )
+)
 
 function isPluginEnabled(pluginId: string) {
   return activeElectronPluginIds.has(pluginId)
@@ -89,10 +134,12 @@ function isPluginEnabled(pluginId: string) {
 function handlePluginInvoke(
   pluginId: string,
   channel: PluginIpcChannel,
-  handler: PluginIpcHandler
+  handler: PluginIpcHandler,
+  enabled: (event: IpcMainInvokeEvent) => boolean = () =>
+    isPluginEnabled(pluginId)
 ) {
   ipcMain.handle(channel, (event, ...args) => {
-    if (!isPluginEnabled(pluginId)) {
+    if (!enabled(event)) {
       return {
         ok: false,
         error: `The ${pluginId} plugin is disabled.`,
@@ -386,10 +433,15 @@ const createWindow = (
     __dirname,
     `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`
   )
-  if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
-    newWindow
-      .loadURL(`${MAIN_WINDOW_VITE_DEV_SERVER_URL}/#${hash ?? '/'}`)
-      .catch(reportRejection)
+  const devEntry = MAIN_WINDOW_VITE_DEV_SERVER_URL
+    ? `${MAIN_WINDOW_VITE_DEV_SERVER_URL}/`
+    : undefined
+  playground.attach(
+    newWindow.webContents,
+    devEntry ?? pathToFileURL(startIndex).href
+  )
+  if (devEntry) {
+    newWindow.loadURL(`${devEntry}#${hash ?? '/'}`).catch(reportRejection)
   } else if (hash) {
     newWindow.loadFile(startIndex, { hash }).catch(reportRejection)
   } else {
@@ -724,7 +776,7 @@ ipcMain.handle('app.getPath', (event, data) => {
 
 ipcMain.handle(
   PLUGIN_IPC_SYNC_ACTIVE_PLUGINS_CHANNEL,
-  (_event, pluginIds: unknown) => {
+  (event, pluginIds: unknown) => {
     if (!isArray(pluginIds)) {
       return
     }
@@ -740,10 +792,17 @@ ipcMain.handle(
     for (const pluginId of pluginIds) {
       activeElectronPluginIds.add(pluginId)
     }
+    playground.setEnabled(event, pluginIds.includes('playground'))
   }
 )
 
 registerElectronPluginModules()
+handlePluginInvoke(
+  'playground',
+  PLAYGROUND_CODEX_CHANNEL,
+  playground.request,
+  playground.isEnabled
+)
 
 ipcMain.handle('dialog.showOpenDialog', (event, data) => {
   const targetWindow = BrowserWindow.fromWebContents(event.sender)

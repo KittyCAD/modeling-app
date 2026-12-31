@@ -2,11 +2,25 @@ import { tmpdir } from 'node:os'
 import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import {
   createNewProjectDirectory,
+  getProjectInfo,
   overwriteProjectTomlWithNewSettings,
 } from '@src/lib/desktop'
+import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
+import {
+  homeProjectOpenTarget,
+  recentProjectHref,
+} from '@src/lib/homeProjects/openTarget'
+import { normalizeLibraryPath } from '@src/lib/projectLibraries'
+import { readProjectsFromProjectDirectory } from '@src/lib/projectLibraries/directoryScanner'
+import { projectLibraryRealizationFromProject } from '@src/lib/projectLibraries/realizations'
+import { readProject } from '@src/lib/projectSession/next/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { combineHomeProjectEntryContributions } from '@src/registry/contracts/homeProjects'
+import { combineProjectLibraryRealizationContributions } from '@src/registry/contracts/projectLibraries'
+import { deriveHomeProjectEntryContributions } from '@src/registry/extensions/homeProjects'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 const createdProjectDirectoryPaths: string[] = []
@@ -30,6 +44,183 @@ beforeAll(async () => {
 
 const createTempDirectoryPath = () =>
   fsZds.join(tmpdir(), `create-project-${crypto.randomUUID()}`)
+
+it('discovers a Play-only project without inventing a KCL entrypoint', async () => {
+  const memory = createMemoryFileSystem(fsZds)
+  const scheduler = createFileOperationsScheduler(memory)
+  const library = fsZds.resolve('projects')
+  const repo = (name: string) =>
+    fsZds.join(library, name, '.zoo', 'playground', 'world.git')
+  const wasm = { default_app_settings: () => ({}) } as unknown as ModuleType
+  try {
+    await memory.mkdir(repo('lake'), { recursive: true })
+    await memory.writeFile(
+      fsZds.join(repo('lake'), 'HEAD'),
+      new TextEncoder().encode('ref: refs/heads/main\n')
+    )
+    await memory.mkdir(repo('incomplete'), { recursive: true })
+    await memory.mkdir(fsZds.join(repo('folder'), 'HEAD'), { recursive: true })
+    await memory.mkdir(fsZds.join(library, 'empty'))
+    const projects = await readProjectsFromProjectDirectory({
+      fileOperations: scheduler.operations,
+      projectDirectoryPath: library,
+      wasmInstancePromise: Promise.resolve(wasm),
+    })
+    expect(projects).toMatchObject([
+      {
+        name: 'lake',
+        playOnly: true,
+        defaultWorkspace: 'playground',
+        kcl_file_count: 0,
+        default_file: '',
+        children: [],
+      },
+    ])
+    const opened = await getProjectInfo(
+      scheduler.operations,
+      projects[0].path,
+      wasm,
+      { createMissingEntrypoint: true }
+    )
+    expect(opened.default_file).toBe('')
+    expect(await memory.readdir(opened.path)).toEqual(['.zoo'])
+
+    const readDirectory = vi.spyOn(scheduler.operations, 'readDirectory')
+    const showAll = {
+      default_app_settings: () => ({
+        settings: { app: { show_all_files: true } },
+      }),
+    } as unknown as ModuleType
+    const visible = await getProjectInfo(
+      scheduler.operations,
+      opened.path,
+      showAll
+    )
+    const session = await readProject(scheduler.operations, opened.path)
+    for (const tree of [visible, session.contents]) {
+      expect(tree.children).toMatchObject([{ name: '.zoo', children: [] }])
+    }
+    expect(readDirectory).not.toHaveBeenCalledWith(fsZds.dirname(repo('lake')))
+  } finally {
+    await scheduler.dispose()
+  }
+})
+
+it('opens an opted-in Play source project without history, play.json, or KCL', async () => {
+  const memory = createMemoryFileSystem(fsZds)
+  const scheduler = createFileOperationsScheduler(memory)
+  const files = scheduler.operations
+  const library = fsZds.resolve('projects')
+  const path = fsZds.join(library, 'lake')
+  const source = fsZds.join(path, 'play', 'game.ts')
+  const wasm = { default_app_settings: () => ({}) } as unknown as ModuleType
+  try {
+    await memory.mkdir(fsZds.dirname(source), { recursive: true })
+    await memory.writeFile(source, new Uint8Array())
+    expect((await getProjectInfo(files, path, wasm)).playOnly).toBeUndefined()
+    await memory.writeFile(
+      fsZds.join(path, PROJECT_SETTINGS_FILE_NAME),
+      new TextEncoder().encode('default_workspace = "playground"')
+    )
+    const read = vi.spyOn(files, 'readFile')
+    const stat = vi.spyOn(files, 'stat')
+    const [project] = await readProjectsFromProjectDirectory({
+      fileOperations: files,
+      projectDirectoryPath: library,
+      wasmInstancePromise: Promise.resolve(wasm),
+    })
+    expect(project).toMatchObject({
+      playOnly: true,
+      defaultWorkspace: 'playground',
+      default_file: '',
+    })
+    expect(stat.mock.calls.map(([file]) => file)).not.toContain(
+      fsZds.join(path, '.zoo')
+    )
+    expect(stat).toHaveBeenCalledWith(source, { followSymlinks: false })
+    const reopened = await getProjectInfo(files, project.path, wasm, {
+      createMissingEntrypoint: true,
+    })
+    expect(reopened.default_file).toBe('')
+    const session = await readProject(files, path)
+    expect(session.metadata.defaultFile).toBeUndefined()
+    expect(read.mock.calls.map(([file]) => file)).not.toContain(source)
+    expect(await memory.readdir(path)).toEqual(['play', 'project.toml'])
+  } finally {
+    await scheduler.dispose()
+  }
+})
+
+it('only probes a KCL project for Play when project.toml opts in', async () => {
+  const memory = createMemoryFileSystem(fsZds)
+  const scheduler = createFileOperationsScheduler(memory)
+  const stat = vi.spyOn(scheduler.operations, 'stat')
+  const path = fsZds.resolve('projects', 'warehouse')
+  const main = fsZds.join(path, 'main.kcl')
+  const artifacts = fsZds.join(path, '.zoo')
+  const repo = fsZds.join(artifacts, 'playground', 'world.git')
+  const writeToml = (text: string) =>
+    memory.writeFile(
+      fsZds.join(path, PROJECT_SETTINGS_FILE_NAME),
+      new TextEncoder().encode(text)
+    )
+  const wasm = { default_app_settings: () => ({}) } as unknown as ModuleType
+  const inspect = () => getProjectInfo(scheduler.operations, path, wasm)
+  try {
+    await memory.mkdir(repo, { recursive: true })
+    await memory.writeFile(main, new Uint8Array())
+    await writeToml('default_file = "main.kcl"')
+    expect((await inspect()).defaultWorkspace).toBeUndefined()
+    await writeToml('default_workspace = "other"')
+    expect((await inspect()).defaultWorkspace).toBeUndefined()
+    expect(stat.mock.calls.map(([target]) => target)).not.toContain(artifacts)
+
+    await writeToml(
+      'default_file = "main.kcl"\ndefault_workspace = "playground"'
+    )
+    expect((await inspect()).defaultWorkspace).toBeUndefined()
+    await memory.writeFile(
+      fsZds.join(repo, 'HEAD'),
+      new TextEncoder().encode('ref: refs/heads/main\n')
+    )
+    expect((await inspect()).defaultWorkspace).toBe('playground')
+    await memory.rm(artifacts, { recursive: true, force: true })
+    await memory.mkdir(fsZds.join(path, 'play'))
+    await memory.writeFile(
+      fsZds.join(path, 'play', 'play.json'),
+      new Uint8Array()
+    )
+    expect((await inspect()).defaultWorkspace).toBeUndefined()
+    await memory.writeFile(
+      fsZds.join(path, 'play', 'game.ts'),
+      new Uint8Array()
+    )
+    const project = await inspect()
+    expect(project.default_file).toBe(main)
+    expect(project.playOnly).toBeUndefined()
+    const realizations = combineProjectLibraryRealizationContributions([
+      projectLibraryRealizationFromProject(project),
+    ])
+    const [entry] = combineHomeProjectEntryContributions(
+      deriveHomeProjectEntryContributions({ realizations })
+    )
+    const href = `/local/${encodeURIComponent(normalizeLibraryPath(path))}`
+    const navigate = vi.fn()
+    const target = homeProjectOpenTarget(
+      entry,
+      { canOpen: () => true },
+      navigate
+    )
+    if (target?.kind !== 'workspace') throw new Error('Expected workspace link')
+    await target.open()
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(
+      `${href}?workspace=playground&scope=project`
+    )
+    expect(recentProjectHref(entry, 'design')).toBe(`${href}?workspace=design`)
+  } finally {
+    await scheduler.dispose()
+  }
+})
 
 describe('createNewProjectDirectory', () => {
   afterEach(async () => {

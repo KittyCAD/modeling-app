@@ -118,6 +118,42 @@ describe('duplicateProjectInDirectory', () => {
     ).resolves.toBe('disk = true')
   })
 
+  it('duplicates game source and nested CAD files without Play history or open chats', async () => {
+    const project = await makeProject({
+      projectToml: 'default_workspace = "playground"\n',
+    })
+    const chat = '.zoo/playground/chats/turn.json'
+    for (const name of [
+      'play/game.ts',
+      '.zoo/thumbnail.png',
+      'projects/a/main.kcl',
+      chat,
+      'projects/a/.zoo/playground/world.git/HEAD',
+    ]) {
+      const path = fsZds.join(project.sourcePath, name)
+      await fsZds.mkdir(fsZds.dirname(path), { recursive: true })
+      await testFileOperations.writeFile(path, name)
+    }
+    const { targetPath } = await duplicateSourceProject({
+      ...project,
+      currentFilePath: fsZds.join(project.sourcePath, chat),
+      currentFileContents: 'private',
+    })
+    for (const name of [
+      'play/game.ts',
+      '.zoo/thumbnail.png',
+      'projects/a/main.kcl',
+    ]) {
+      expect(await readText(fsZds.join(targetPath, name))).toBe(name)
+    }
+    for (const folder of [targetPath, fsZds.join(targetPath, 'projects/a')]) {
+      expect(
+        await testFileOperations.exists(fsZds.join(folder, '.zoo/playground'))
+      ).toBe(false)
+    }
+    expect(await readText(fsZds.join(project.sourcePath, chat))).toBe(chat)
+  })
+
   it('keeps duplicated project metadata even when project.toml is the active file', async () => {
     const conversationId = 'b9e0a35a-56b8-4cb4-9c67-afc14bdf820f'
     const project = await makeProject({

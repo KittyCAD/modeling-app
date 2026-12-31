@@ -53,6 +53,8 @@ export type FileContents = string | Uint8Array
 export interface CopyOptions {
   /** Whether an existing destination entry may be replaced. */
   readonly overwrite?: boolean
+  /** Duplicate project source without its private history or chats. */
+  readonly excludePrivateProjectFiles?: boolean
 }
 
 const textEncoder = new TextEncoder()
@@ -217,7 +219,7 @@ const makeFileOperations = (
         })
       )
     // Keep the operation's captured snapshot through every lock wait and primitive.
-    const fileSystem = {
+    const fileSystem: typeof backingFileSystem = {
       ...backingFileSystem,
       writeFile: (path: string, contents: OwnedFileContents) =>
         validateMutation(path, backingFileSystem.writeFile(path, contents)),
@@ -229,10 +231,15 @@ const makeFileOperations = (
         validateMutation(path, backingFileSystem.remove(path)),
       rename: (source: string, destination: string) =>
         validateMutation(source, backingFileSystem.rename(source, destination)),
-      copy: (source: string, destination: string, overwrite?: boolean) =>
+      copy: (source, destination, overwrite, excludePrivateProjectFiles) =>
         validateMutation(
           destination,
-          backingFileSystem.copy(source, destination, overwrite)
+          backingFileSystem.copy(
+            source,
+            destination,
+            overwrite,
+            excludePrivateProjectFiles
+          )
         ),
     }
     const pending = yield* SubscriptionRef.make(0)
@@ -525,7 +532,12 @@ const makeFileOperations = (
       copy: (source, destination, options) =>
         coordinateMutation(
           [source, destination],
-          fileSystem.copy(source, destination, options?.overwrite)
+          fileSystem.copy(
+            source,
+            destination,
+            options?.overwrite,
+            options?.excludePrivateProjectFiles
+          )
         ),
       move: (source, destination) =>
         coordinateMutation(

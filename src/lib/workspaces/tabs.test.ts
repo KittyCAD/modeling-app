@@ -375,6 +375,14 @@ it('selects a project in the same Tab independently of the layout and opens a se
     () => undefined,
     () => undefined
   )
+  await actions.openProject({
+    localProjectPath: '/local-model',
+    defaultWorkspace: 'inspection',
+  })
+  expect(navigate).toHaveBeenLastCalledWith(
+    '/local/%2Flocal-model?workspace=inspection&scope=project',
+    { state: { newWorkspaceTab: true } }
+  )
   const entry = { remoteProjectId: 'bracket' }
   await actions.openProject(entry)
   expect(navigate).toHaveBeenLastCalledWith(
@@ -486,7 +494,10 @@ it('keeps files together when reordering and closing projects with matching file
   expect(tabs.items.peek()).toEqual([home, lamp, paper])
   await actions.openProject({ localProjectPath: '/lamp' })
   expect(navigate).not.toHaveBeenCalled()
-  await actions.openProject({ localProjectPath: '/paperweight' })
+  await actions.openProject({
+    localProjectPath: '/paperweight',
+    defaultWorkspace: 'inspection',
+  })
   expect(navigate).toHaveBeenCalledWith(paper.href, {
     state: expect.objectContaining({ workspaceTabId: paper.id }),
   })

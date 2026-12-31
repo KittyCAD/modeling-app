@@ -1,6 +1,7 @@
 import { isPathNotFoundError } from '@src/lib/desktop'
 import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import type { Editor } from '@src/lib/editors/registry/contract'
+import { isPrivateProjectPath } from '@src/lib/fileSystem/projectPath'
 import fsZds from '@src/lib/fs-zds'
 import { getRelativePathIfContained } from '@src/lib/paths'
 import { createProjectZipFromEntries } from '@src/lib/projectSession/archive'
@@ -24,7 +25,7 @@ export async function createSessionArchive(
     if (editor.binary) continue
     const src = editor.src.peek()
     const relative = src && getRelativePathIfContained(root, src)
-    if (relative)
+    if (relative && !isPrivateProjectPath(relative))
       buffers.set(relative.replaceAll('\\', '/'), editor.contents.peek())
   }
   const entries = new Map<string, Uint8Array>()

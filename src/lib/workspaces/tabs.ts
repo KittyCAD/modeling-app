@@ -85,7 +85,7 @@ function homeTab(
 
 export type RecentProject = Pick<
   HomeProjectEntry,
-  'localProjectPath' | 'remoteProjectId'
+  'localProjectPath' | 'remoteProjectId' | 'defaultWorkspace'
 >
 
 export function recentProjectRef(entry: RecentProject): ProjectRef | undefined {
@@ -97,15 +97,21 @@ export function recentProjectRef(entry: RecentProject): ProjectRef | undefined {
 export function recentProjectHref(
   entry: RecentProject,
   requestedWorkspace?: string,
-  projectOnly = false
+  options: { projectOnly?: boolean; fallbackWorkspace?: string } = {}
 ) {
   const project = recentProjectRef(entry)
-  return (
-    project &&
-    projectWorkspaceHref(
-      { scope: 'project', project, projectOnly },
-      requestedWorkspace
-    )
+  if (!project) return
+  const preferred =
+    project.kind === 'local' && requestedWorkspace === undefined
+      ? entry.defaultWorkspace
+      : undefined
+  return projectWorkspaceHref(
+    {
+      scope: 'project',
+      project,
+      projectOnly: options.projectOnly || !!preferred,
+    },
+    requestedWorkspace ?? preferred ?? options.fallbackWorkspace
   )
 }
 export function projectWorkspaceHref(
