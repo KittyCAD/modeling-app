@@ -3,6 +3,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  realpath,
   rename,
   rm,
   writeFile,
@@ -14,18 +15,29 @@ import { runnerImport } from 'vite'
 import { compileWorld } from '../src/lib/playground/worldCompiler.ts'
 import { warehouseExample, warehouseSeed } from './playground-examples.mjs'
 import { playgroundPages } from './playground-pages.mjs'
+import { warehouseDrawings } from './warehouse-drawings.mjs'
 import { warehouseIfc } from './warehouse-ifc.mjs'
 
 export { warehouseSeed }
 
 async function repository(project, seed) {
-  const { module } = await runnerImport('./src/lib/playground/worldRepo.ts', {
+  const { module } = await runnerImport('./src/lib/playground/worldSource.ts', {
     configFile: false,
   })
-  return module.openWorldRepo(
-    join(project, '.zoo', 'playground', 'world.git'),
-    seed
+  const root = await realpath(project)
+  return module.openWorldSource(
+    join(root, '.zoo', 'playground', 'world.git'),
+    seed,
+    join(root, 'play')
   )
+}
+
+async function lstatIfPresent(path) {
+  try {
+    return await lstat(path)
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+  }
 }
 
 export async function createWarehouse(project) {
@@ -42,13 +54,7 @@ export async function createWarehouse(project) {
       await writeFile(file, content)
     }
     await repository(temp, game)
-    if (
-      await lstat(project).catch((error) => {
-        if (error.code !== 'ENOENT') {
-          throw error
-        }
-      })
-    ) {
+    if (await lstatIfPresent(project)) {
       throw new Error(`Use a new project folder. ${project} already exists.`)
     }
     await rename(temp, project)
@@ -65,14 +71,22 @@ async function currentWarehouse(project) {
     dirname(repoPath),
     repoPath,
   ]) {
-    if (!(await lstat(folder)).isDirectory()) {
+    const entry = await lstatIfPresent(folder)
+    if (!entry) break
+    if (!entry.isDirectory()) {
       throw new Error('Expected a local warehouse project')
     }
   }
   const main = join(project, 'main.kcl')
+  const play = join(project, 'play')
+  const history = await lstatIfPresent(join(repoPath, 'refs', 'heads', 'main'))
+  const source =
+    (await lstatIfPresent(play))?.isDirectory() &&
+    (await lstatIfPresent(join(play, 'game.ts')))?.isFile() &&
+    (await lstatIfPresent(join(play, 'building.json')))?.isFile()
   if (
-    !(await lstat(main)).isFile() ||
-    !(await lstat(join(repoPath, 'refs', 'heads', 'main'))).isFile()
+    !(await lstatIfPresent(main))?.isFile() ||
+    (!history?.isFile() && !source)
   ) {
     throw new Error('Missing warehouse source or Play history')
   }
@@ -86,14 +100,80 @@ async function currentWarehouse(project) {
 
 export async function rebuild(project) {
   const { repo, before, main } = await currentWarehouse(project)
-  const { convertWarehouse } = await import('./warehouse-cad.mjs')
-  const building = await convertWarehouse(await readFile(main, 'utf8'))
+  const { convertHub } = await import('./warehouse-cad.mjs')
+  const { building, layout } = await convertHub(await readFile(main, 'utf8'))
+  const prior = JSON.parse(before.files['layout.json'])
+  for (const [id, families] of Object.entries(prior.placements)) {
+    const bay = layout.bays.find((item) => item.id === id)
+    if (!bay) {
+      throw new Error(
+        `Clear the placement in ${id.toUpperCase()} before removing that station.`
+      )
+    }
+    checkEnvelope(bay, families)
+    layout.placements[id] = families
+  }
   const next = {
     ...before.files,
     'building.json': `${JSON.stringify(building)}\n`,
+    'layout.json': `${JSON.stringify(layout, null, 2)}\n`,
   }
   compileWorld(next)
-  return repo.commit(next, 'Update warehouse from main.kcl', before.version)
+  const design = {
+    ...warehouseDrawings(building, layout),
+    'design/warehouse.ifc': warehouseIfc(building),
+  }
+  // Shrinking a row retires a link, never the user's underlying ZDS folder.
+  const projects = join(project, 'projects')
+  await localFolder(projects)
+  const station = await readFile(
+    new URL('../src/lib/playground/warehouse/cad/station.kcl', import.meta.url),
+    'utf8'
+  )
+  for (const { id } of layout.bays) {
+    const folder = join(projects, id)
+    await localFolder(folder)
+    const file = join(folder, 'main.kcl')
+    try {
+      await writeFile(file, station, { flag: 'wx' })
+    } catch (error) {
+      if (error.code !== 'EEXIST' || !(await lstat(file)).isFile()) throw error
+    }
+  }
+  const root = join(project, 'design')
+  await localFolder(root)
+  const revision = await repo.commit(
+    next,
+    'Update warehouse from main.kcl',
+    before.version
+  )
+  // Leave issued sheets (including annotations) untouched. An unchanged
+  // schedule can be rebuilt again without creating extra revisions.
+  const destination = join(root, `play-v${revision.version}`)
+  await localFolder(destination)
+  for (const [name, content] of Object.entries(design)) {
+    const file = join(destination, basename(name))
+    try {
+      await writeFile(file, content, { flag: 'wx' })
+    } catch (error) {
+      if (
+        error.code !== 'EEXIST' ||
+        revision.version !== before.version ||
+        !(await lstat(file)).isFile()
+      )
+        throw error
+    }
+  }
+  return revision
+}
+
+async function localFolder(folder) {
+  try {
+    await mkdir(folder)
+  } catch (error) {
+    if (error.code !== 'EEXIST' || !(await lstat(folder)).isDirectory())
+      throw error
+  }
 }
 
 // A conservative visual fit check for this game. Leave a landing strip
@@ -132,8 +212,8 @@ export function checkEnvelope(bay, families) {
 }
 
 export async function place(project, station, remove = false) {
-  if (!/^[am]0[1-6]$/.test(station)) {
-    throw new Error('Choose a machining or assembly bay')
+  if (!/^[am]0[1-8]$/.test(station)) {
+    throw new Error('Choose a manufacturing or assembly bay')
   }
   const { repo, before } = await currentWarehouse(project)
   const layout = JSON.parse(before.files['layout.json'])
@@ -174,12 +254,13 @@ export async function place(project, station, remove = false) {
 // Exercise the same opaque frame and compiled modules without a desktop account.
 async function preview() {
   const files = await warehouseSeed()
+  const name = 'Warehouse 01'
   const html = await readFile('build/playground/playground.html', 'utf8')
   const world = playgroundPages(html)['world.html']
   const data = JSON.stringify({
     type: 'start-world',
     script: compileWorld(files),
-    projectName: 'Warehouse 01',
+    projectName: name,
     saved: '[]',
     boot: true,
   })
@@ -187,23 +268,29 @@ async function preview() {
   await writeFile(
     'build/warehouse/index.html',
     `<!DOCTYPE html>
-<meta charset="utf-8"><title>Warehouse 01</title>
+<meta charset="utf-8"><title>${name}</title>
 <style>body{margin:0;background:#102435}iframe{width:100vw;height:100dvh;border:0;display:block}output{position:fixed;bottom:12px;left:12px;background:#102435;color:white;padding:8px 12px;border-radius:6px;font:13px system-ui;pointer-events:none}output:empty{display:none}</style>
-<iframe title="Warehouse 01" sandbox="allow-scripts allow-pointer-lock"></iframe><output></output>
+<iframe title="${name}" sandbox="allow-scripts allow-pointer-lock"></iframe><output></output>
 <script>
 const frame=document.querySelector('iframe'), note=document.querySelector('output')
 const {port1,port2}=new MessageChannel()
+const start=${data.replaceAll('<', '\\u003c')}
+const key='zoo.warehouse.preview'
+try { start.saved=localStorage.getItem(key) ?? start.saved } catch {}
 let timer
 port1.onmessage=({data})=>{
-  if(data.type==='ready')frame.focus()
+  if(data.type==='ready')port1.postMessage({type:'focus'})
   if(data.type==='fault')note.textContent=data.value
+  if(data.type==='saved' && typeof data.value==='string' && data.value.length<8000){
+    try { localStorage.setItem(key,data.value) } catch { note.textContent='Could not save preview changes.' }
+  }
   if(data.type==='inspectBench'||data.type==='chat'){
     clearTimeout(timer)
-    note.textContent='Open Warehouse 01 in Zoo Design Studio for KCL projects and chat.'
+    note.textContent='Open ${name} in Zoo Design Studio for KCL projects and chat.'
     timer=setTimeout(()=>note.textContent='',4000)
   }
 }
-frame.onload=()=>frame.contentWindow.postMessage(${data.replaceAll('<', '\\u003c')},'*',[port2])
+frame.onload=()=>frame.contentWindow.postMessage(start,'*',[port2])
 frame.srcdoc=${JSON.stringify(world).replaceAll('<', '\\u003c')}
 </script>`
   )

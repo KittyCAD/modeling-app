@@ -1,5 +1,7 @@
 import { decode } from '@msgpack/msgpack'
 import { BillingTransition } from '@src/lib/billing'
+import type { ZooSteer } from '@src/lib/playground/bridge'
+import portals from '@src/lib/playground/warehouse/portals.json'
 import { zooTurn } from '@src/lib/playground/zooTurn'
 import {
   encodeReplayMessage,
@@ -37,6 +39,8 @@ async function connect(
   const controller = new AbortController()
   onTestFinished(() => controller.abort())
   const send = vi.fn()
+  const current = vi.fn(() => true)
+  let steer: ZooSteer | undefined
   const result = zooTurn(
     { send },
     'test-token',
@@ -53,7 +57,13 @@ async function connect(
     projectId,
     files,
     controller.signal,
-    vi.fn()
+    vi.fn(),
+    {
+      current,
+      setSteer(next) {
+        steer = next
+      },
+    }
   )
   const socket = Socket.instances[0]
   socket.open()
@@ -103,8 +113,105 @@ async function connect(
       })
     )
   }
-  return { socket, result, send, controller, ready, edit }
+  return {
+    socket,
+    result,
+    send,
+    controller,
+    ready,
+    edit,
+    current,
+    get steer() {
+      return steer
+    },
+    messages: () =>
+      socket.sentPayloads
+        .filter((data) => typeof data !== 'string')
+        .map((data) => decode(data)),
+  }
 }
+
+it.each(['early', 'late'])(
+  'handles %s stream completion on the same connection and publishes only the corrected draft',
+  async (end) => {
+    const turn = await connect({
+      projectId: 'warehouse',
+      version: 6,
+      prompt: 'Improve the doors',
+      files: { 'game.ts': 'doors("west")' },
+      references: ['data:image/png;base64,iVBORw=='],
+    })
+    const { socket, ready, result, edit, send, messages } = turn
+    expect(turn.steer).toBeUndefined()
+    await ready()
+    await edit({ path: 'game.ts', before: 'west', after: 'east' })
+    const steer = turn.steer
+    expect(steer?.('Every door')).toBe(true)
+    expect(turn.steer).toBeUndefined()
+    expect(steer?.('Duplicate')).toBe(false)
+    expect(socket.sentPayloads.at(-1)).toBe(
+      JSON.stringify({ type: 'system', command: 'interrupt' })
+    )
+    if (end === 'late') await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(messages()).toHaveLength(1)
+    socket.receive({ end_of_stream: { whole_response: 'Only the east door.' } })
+    await vi.waitFor(() => expect(turn.steer).toBeDefined())
+    expect(Socket.instances).toHaveLength(1)
+    expect(messages()).toHaveLength(2)
+    expect(messages()[1]).toMatchObject({
+      type: 'user',
+      content: 'Every door',
+      project_id: 'local:play-warehouse',
+      additional_files: [{ name: 'APP_USAGE.md' }],
+    })
+    await edit({ path: 'game.ts', before: 'east', after: 'all' })
+    socket.receive({ end_of_stream: { whole_response: 'Every door.' } })
+    expect(await result).toEqual({
+      say: 'Every door.',
+      summary: 'Every door.',
+      changes: { 'game.ts': 'doors("all")' },
+    })
+    expect(turn.steer).toBeUndefined()
+    expect(steer?.('Too late')).toBe(false)
+    expect(send.mock.calls.map(([event]) => event.type)).toEqual([
+      BillingTransition.UsageStarted,
+      BillingTransition.UsageEnded,
+      BillingTransition.Update,
+      BillingTransition.UsageStarted,
+      BillingTransition.UsageEnded,
+      BillingTransition.Update,
+    ])
+  }
+)
+
+it.each(['cancel', 'disconnect', 'billing', 'error', 'tab'])(
+  'stops on %s while interrupting without sending the correction',
+  async (reason) => {
+    const turn = await connect()
+    const { socket, ready, result, controller, current, messages, send } = turn
+    await ready()
+    expect(turn.steer?.('Change course')).toBe(true)
+    if (reason === 'cancel') controller.abort()
+    if (reason === 'disconnect') socket.closeWithCode(1006)
+    if (reason === 'billing')
+      socket.receive({
+        access_denied: {
+          code: 'billing_threshold_reached',
+          detail: 'Limit reached.',
+          retryable: false,
+        },
+      })
+    if (reason === 'error') socket.receive({ error: { detail: 'Failed' } })
+    if (reason === 'tab') {
+      current.mockReturnValue(false)
+      socket.receive({ end_of_stream: { whole_response: 'Stale.' } })
+    }
+    expect(await result).toBeInstanceOf(Error)
+    expect(turn.steer).toBeUndefined()
+    expect(messages()).toHaveLength(1)
+    expect(send).toHaveBeenCalledTimes(3)
+  }
+)
 
 it('authenticates, sends only a Play project, receives an edit and refreshes usage once', async () => {
   const { socket, result, send, ready, edit } = await connect()
@@ -174,6 +281,45 @@ it('sends the rendered player view and references as separate image attachments 
   expect(await result).toMatchObject({
     say: expect.stringContaining('I see them.'),
     changes: {},
+  })
+})
+
+it('stages a new warehouse gate and its child game in one native Zoo turn', async () => {
+  const path = 'portals.json'
+  const before = JSON.stringify(portals)
+  const after = JSON.stringify({
+    ...portals,
+    t04: { label: 'Welding', destination: 'welding' },
+  })
+  const child = 'portals/welding/game.ts'
+  const content = `const play = window.playground
+play.canvas.onclick = () => play.exitPortal()
+play.hud.textContent = 'Welding. Click to return.'
+play.ready()`
+  const { ready, edit, socket, result } = await connect({
+    projectId: 'warehouse',
+    version: 1,
+    prompt: 'Make a welding world and add a new portal to it.',
+    files: {
+      'game.ts': 'warehouse()',
+      'portalNames.ts': 'export function portalEditor() {}',
+      [path]: before,
+    },
+  })
+  const message = (await ready()) as {
+    additional_files: { data: number[] }[]
+  }
+  const instructions = new TextDecoder().decode(
+    Uint8Array.from(message.additional_files[0].data)
+  )
+  expect(instructions).toContain('portalCapacity')
+  await edit({ path, before, after })
+  await edit({ path: child, content })
+  socket.receive({ end_of_stream: { whole_response: 'Welding at T04.' } })
+  expect(await result).toEqual({
+    say: 'Welding at T04.',
+    summary: 'Welding at T04.',
+    changes: { [path]: after, [child]: content },
   })
 })
 

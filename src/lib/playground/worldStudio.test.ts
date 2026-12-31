@@ -105,6 +105,32 @@ it('reads the current Play source and publishes a hosted edit without starting C
   expect(run).not.toHaveBeenCalled()
 }, 20_000)
 
+it('checks a new portal as an independent project before saving the hosted edit', async () => {
+  const { host } = await setup()
+  const changes = {
+    'portals.json': '{"t04":{"destination":"welding"}}',
+    'portals/welding/game.ts': "import './torch'",
+    'torch.ts': 'globalThis.torch = true',
+  }
+  const attempt = await host.request({ ...apply, changes })
+  expect(attempt).toMatchObject({
+    ok: false,
+    error: expect.stringContaining('portals/welding/game.ts'),
+  })
+  expect(await host.request({ type: 'source', version: 1 })).toMatchObject({
+    files: seed,
+  })
+  const saved = await host.request({
+    ...apply,
+    changes: {
+      ...changes,
+      'portals/welding/torch.ts': 'globalThis.flame = true',
+    },
+  })
+  expect(revision(saved).version).toBe(2)
+  expect(revision(saved).script).not.toContain('globalThis.flame')
+}, 20_000)
+
 it('keeps unsupported source out of hosted requests', async () => {
   const { host } = await setup({ ...seed, 'secrets.json': 'private' })
   const response = await host.request({ type: 'source', version: 1 })
@@ -967,11 +993,21 @@ it('gives the agent private reference files and actual draft feedback before com
     }
     return JSON.stringify({ ...result, summary: 'Tailor jacket' })
   })
-  const v = revision(await studio.request({ ...design, references: [image] }))
+  const sharedKeeper = { hairStyle: 'bob', hairColor: '#3377d6' } as const
+  const v = revision(
+    await studio.request({ ...design, references: [image], sharedKeeper })
+  )
   expect(v.version).toBe(2)
   expect(v.script).toContain('jacket')
   expect(preview).toHaveBeenCalledTimes(2)
   expect(preview.mock.calls[0][0]).toContain('coat')
+  expect(preview).toHaveBeenNthCalledWith(
+    1,
+    expect.any(String),
+    expect.anything(),
+    'preview',
+    sharedKeeper
+  )
   expect(preview).toHaveBeenLastCalledWith(v.script, expect.anything(), 'boot')
   expect(paths.some((file) => existsSync(file))).toBe(false)
   const snapshot = await (await openWorldRepo(root, {})).head()
@@ -1073,7 +1109,8 @@ it('reuses an exact preview that successfully started without staging it again',
   expect(preview).toHaveBeenCalledExactlyOnceWith(
     script,
     expect.anything(),
-    'preview'
+    'preview',
+    undefined
   )
 }, 20_000)
 

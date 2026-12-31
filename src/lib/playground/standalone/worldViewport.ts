@@ -1,4 +1,5 @@
 import type { GameRevision } from '@src/lib/playground/agentProtocol'
+import type { KeeperAppearance } from '@src/lib/playground/keeperAppearance'
 import { isReferenceImage } from '@src/lib/playground/referenceImages'
 import {
   type Events,
@@ -134,6 +135,7 @@ export function worldViewport(
   let fallback: Fallback | undefined
   let generation = 0
   let chatOpen = false
+  let appearance: KeeperAppearance = {}
   let stage:
     | {
         visibility: ReturnType<typeof watchValidation>
@@ -372,6 +374,11 @@ export function worldViewport(
       portal: (id, returnView) => {
         if (current === layer) events.portal?.(id, returnView)
       },
+      projectPortal: events.projectPortal
+        ? (request) => {
+            if (current === layer) events.projectPortal?.(request)
+          }
+        : undefined,
       resume: () => {
         if (current === layer) events.resume()
       },
@@ -403,6 +410,7 @@ export function worldViewport(
         stage.finish('')
       },
     })
+    game.setAppearance(appearance)
     const layer: Layer = {
       frame,
       game,
@@ -445,6 +453,11 @@ export function worldViewport(
     setChatOpen(open: boolean) {
       chatOpen = open
       current?.game.setChatOpen(open)
+    },
+    setAppearance(next: KeeperAppearance) {
+      appearance = { ...next }
+      current?.game.setAppearance(appearance)
+      pending?.game.setAppearance(appearance)
     },
     close() {
       cancelPending()

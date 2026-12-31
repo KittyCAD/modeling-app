@@ -19,6 +19,7 @@ const events = {
   resume: vi.fn(),
   chat: vi.fn(),
   portal: vi.fn(),
+  projectPortal: vi.fn(),
   fault: vi.fn(),
   activity: vi.fn(),
   looking: vi.fn(),
@@ -34,6 +35,7 @@ function setup(initialView?: unknown) {
     close: vi.fn(),
     activate: vi.fn(),
     setChatOpen: vi.fn(),
+    setAppearance: vi.fn(),
     bench: {
       inspect: vi.fn().mockReturnValue({ location: 'Forest' }),
       execute: vi.fn(),
@@ -57,6 +59,32 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   vi.clearAllMocks()
+})
+
+it('shares appearance across active and pending worlds without replacing either', async () => {
+  const { viewport } = setup()
+  const initial = { hairColor: '#aa4422' }
+  viewport.setAppearance(initial)
+  await viewport.show(revision(1))
+  const current = open.mock.results[0].value
+  expect(current.setAppearance).toHaveBeenCalledExactlyOnceWith(initial)
+  await open.mock.calls[0][3].ready()
+  await viewport.show(revision(2))
+  const next = open.mock.results[1].value
+  expect(next.setAppearance).toHaveBeenCalledExactlyOnceWith(initial)
+  const updated = { hairStyle: 'bob' } as const
+  viewport.setAppearance(updated)
+  expect(current.setAppearance).toHaveBeenLastCalledWith(updated)
+  expect(next.setAppearance).toHaveBeenLastCalledWith(updated)
+  open.mock.calls[1][3].portrait('new portrait')
+  expect(events.portrait).not.toHaveBeenCalledWith('new portrait')
+  await open.mock.calls[1][3].ready()
+  expect(events.portrait).toHaveBeenLastCalledWith('new portrait')
+  viewport.setAppearance({})
+  expect(next.setAppearance).toHaveBeenLastCalledWith({})
+  expect(current.setAppearance).toHaveBeenCalledTimes(2)
+  expect(open).toHaveBeenCalledTimes(2)
+  viewport.close()
 })
 
 it('publishes bench reach on activation and clears it for a game without a bench', async () => {
@@ -150,10 +178,20 @@ it('only travels from the active frame and never reuses a different project’s 
     project: { id: 'first', name: 'Lake' },
   })
   const [, , view, first] = open.mock.calls[0]
+  const request = {
+    id: 't01',
+    name: 'Welding',
+    defaultName: 'Portal 1',
+    enter: true,
+  }
   expect(view.current).toBe(pose)
+  first.projectPortal?.(request)
+  expect(events.projectPortal).not.toHaveBeenCalled()
   first.portal?.('moonvale', pose)
   expect(events.portal).not.toHaveBeenCalled()
   await first.ready()
+  first.projectPortal?.(request)
+  expect(events.projectPortal).toHaveBeenCalledExactlyOnceWith(request)
   first.portal?.('moonvale', pose)
   expect(events.portal).toHaveBeenCalledWith('moonvale', pose)
   await viewport.show({
@@ -165,6 +203,8 @@ it('only travels from the active frame and never reuses a different project’s 
   await second.ready()
   expect(open.mock.results[1].value.syncView).not.toHaveBeenCalled()
   first.portal?.('other')
+  first.projectPortal?.(request)
+  expect(events.projectPortal).toHaveBeenCalledOnce()
   expect(events.portal).toHaveBeenCalledOnce()
   second.portal?.(null)
   expect(events.portal).toHaveBeenLastCalledWith(null, undefined)
@@ -403,6 +443,7 @@ it.each(['fault', 'discard', 'timeout'])(
     const checked = viewport.prepare(revision(2))
     await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2))
     const candidate = open.mock.calls[1][3]
+    viewport.setAppearance({ hairStyle: 'ponytail' })
     if (cause === 'discard') viewport.discard()
     else if (cause === 'fault') candidate.fault('Bad draft')
     else {
@@ -414,6 +455,9 @@ it.each(['fault', 'discard', 'timeout'])(
     expect(container.querySelectorAll('iframe')).toHaveLength(1)
     expect(open.mock.calls[2][1]).toEqual(revision(1))
     expect(open.mock.calls[2][2].current).toEqual(view.current)
+    expect(open.mock.results[2].value.setAppearance).toHaveBeenCalledWith({
+      hairStyle: 'ponytail',
+    })
     await open.mock.calls[2][3].ready()
     expect(container.childElementCount).toBe(1)
     expect(events.fault).not.toHaveBeenCalled()

@@ -51,7 +51,7 @@ export const start = { x: -4.15, z: 13.35, yaw: -0.145, pitch: -0.014 }
 export const places = {
   Clearing: start,
   House: { x: -5, z: 1.85, yaw: 0, pitch: -0.095 },
-  Workshop: { x: 5.46, z: -3.64, yaw: -0.025, pitch: -0.088 },
+  Workshop: { x: 5.5, z: -3.49, yaw: 0, pitch: -0.078 },
   Dock: { x: -13, z: 6, yaw: 1.68, pitch: -0.085 },
 }
 export type Place = keyof typeof places

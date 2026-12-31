@@ -1,236 +1,320 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="841mm" height="594mm" viewBox="0 0 1682 1188" role="img" aria-labelledby="title desc">
-  <title id="title">Warehouse 01 / Floor plan and material flow</title>
-  <desc id="desc">Ground floor on a 96 by 60 metre grid. Six machining zones north of the main aisle. Assembly to the southwest and three loading docks to the southeast. Six pedestrian openings, a west drive-in door and a KCL station.</desc>
-  <defs>
-    <style>
-      text{font:15px Arial,sans-serif;fill:#163442}
-      .small,.dim,.tag,.minor,.key{font:14px Consolas,monospace}
-      .small,.minor{fill:#456175}
-      .eyebrow{font:bold 14px Arial,sans-serif;letter-spacing:2.3px}
-      .heading{font:bold 22px Arial,sans-serif}
-      .title{font:bold 41px Arial,sans-serif;letter-spacing:-1.2px}
-      .id{font:bold 21px Consolas,monospace}
-      .mid,.dim,.minor,.tag{text-anchor:middle}
-      .end{text-anchor:end}
-      .tag,.key{font-weight:bold}
-      .minor{font-size:12px}
-      .accent{fill:#ac3b14}
-      .light{fill:white}
-      .rule,.measure,.grid,.outline{fill:none;stroke:#aebfc4}
-      .measure{stroke:#607b89}
-      .outline{stroke:#163442;stroke-width:2}
-      .grid{stroke:#8b9ca0;stroke-dasharray:12 4 2 4}
-    </style>
-    <pattern id="yard" width="12" height="12" patternUnits="userSpaceOnUse">
-      <path d="M0 12L12 0" stroke="#d9dfe0" fill="none"/>
-    </pattern>
-    <pattern id="stripe" width="7" height="10" patternUnits="userSpaceOnUse">
-      <path d="M0 5h7" stroke="#17776c" stroke-width="4"/>
-    </pattern>
-    <pattern id="assembly" width="10" height="10" patternUnits="userSpaceOnUse">
-      <rect width="10" height="10" fill="#f8edcb"/>
-      <circle cx="5" cy="5" r=".8" fill="#c5ad65"/>
-    </pattern>
-    <g id="machine">
-      <rect width="100" height="150" fill="#dceaf3" stroke="#346b93" stroke-width="1.4"/>
-      <path d="M8 22V8h14M78 8h14v14M8 128v14h14M78 142h14v-14" stroke="#346b93" stroke-width="2" fill="none"/>
-      <text x="50" y="97" class="minor">150 m²</text>
-    </g>
-    <g id="bench">
-      <rect width="100" height="80" fill="url(#assembly)" stroke="#976307" stroke-width="1.4"/>
-      <text x="50" y="62" class="minor">80 m²</text>
-    </g>
-    <g id="dock">
-      <rect x="-30" y="-160" width="60" height="120" fill="#f9dfd1" stroke="#b95224" stroke-width="1.4"/>
-      <path d="M-23-149h46M-23-51h46" stroke="#b95224" stroke-width="2"/>
-      <text x="0" y="-79" class="minor">72 m²</text>
-      <path d="M-16 2h32" stroke="white" stroke-width="8"/>
-      <path d="M-16 2h32" stroke="#b95224" stroke-width="4"/>
-      <path d="M-21 0v9h6M21 0v9h-6" fill="none" stroke="#163442" stroke-width="4"/>
-      <path d="M-15 48v-25l-5 5m5-5 5 5M15 22v26l-5-5m5 5 5-5" stroke="#b95224" stroke-width="2" fill="none"/>
-      <path d="M-24 14v64M24 14v64" stroke="#b95224" stroke-dasharray="6 5"/>
-    </g>
-    <g id="col"><rect x="-5" y="-5" width="10" height="10" fill="#163442" stroke="white" stroke-width="1.25"/></g>
-    <g id="columns">
-      <use href="#col"/><use href="#col" x="120"/><use href="#col" x="240"/><use href="#col" x="360"/>
-      <use href="#col" x="480"/><use href="#col" x="600"/><use href="#col" x="720"/><use href="#col" x="840"/><use href="#col" x="960"/>
-    </g>
-    <g id="exit">
-      <path d="M-7 2h14" stroke="white" stroke-width="9"/>
-      <path d="M0-13V18m-6-7 6 7 6-7" stroke="#086a61" stroke-width="2.6" fill="none"/>
-    </g>
-    <g id="tick"><path d="M-4 4l8-8" stroke="#163442" stroke-width="1.6"/></g>
-    <g id="axis">
-      <path d="M0-44v68" class="rule"/>
-      <use href="#tick"/><use href="#tick" y="-30"/>
-      <path d="M0 50v644" class="grid"/>
-      <circle cy="34" r="13" fill="white" stroke="#163442"/>
-    </g>
-    <g id="pair">
-      <path d="M0 0h76m-8-8 8 8-8 8M0 0l8-8M0 0l8 8" fill="none" stroke="#9d5b14" stroke-width="2"/>
-    </g>
-    <g id="section">
-      <path d="M-26 0L-9-10V10Z" fill="#163442"/>
-      <circle r="13" fill="white" stroke="#163442" stroke-width="1.5"/>
-      <text y="5" class="tag">1</text>
-    </g>
-  </defs>
-  <rect width="1682" height="1188" fill="white"/>
-  <path d="M50 38H1632M50 143H1632M50 1086H1632" class="outline"/>
-  <rect x="50" y="38" width="110" height="8" fill="#d75324"/>
-  <text x="50" y="77" class="eyebrow accent">ZOO DESIGN STUDIO   /   WAREHOUSE 01</text>
-  <text x="50" y="121" class="title">Floor plan and material flow</text>
-  <text x="1188" y="78" class="eyebrow">GROUND FLOOR</text>
-  <text x="1188" y="114" class="small">1 : 200 AT A1   /   METRES</text>
-  <text x="1632" y="111" class="title end">A-101</text>
-
-  <!-- Origin at the southwest structural grid intersection. Each metre spans 10 drawing units. -->
-  <g transform="translate(145 878)">
-    <rect x="600" y="4.5" width="360" height="88" fill="url(#yard)"/>
-    <path d="M600 6v91l60-5 52 5 60-5 53 5 55-5 80 5V6" class="measure"/>
-    <text class="tag" x="780" y="76">TRUCK COURT   /   −1.20</text>
-    <path d="M0-600H960V0H0Z" fill="#f9faf9"/>
-
-    <!-- Structural axes and dimension strings -->
-    <g transform="translate(0 -672)">
-      <path d="M-8-30H968M-8 0H968" class="measure"/>
-      <use href="#axis"/><use href="#axis" x="120"/><use href="#axis" x="240"/><use href="#axis" x="360"/>
-      <use href="#axis" x="480"/><use href="#axis" x="600"/><use href="#axis" x="720"/><use href="#axis" x="840"/><use href="#axis" x="960"/>
-      <g class="mid">
-        <text x="480" y="-37" class="dim">96.00</text>
-        <text x="60" y="-7" class="dim">12.00</text><text x="180" y="-7" class="dim">12.00</text>
-        <text x="300" y="-7" class="dim">12.00</text><text x="420" y="-7" class="dim">12.00</text>
-        <text x="540" y="-7" class="dim">12.00</text><text x="660" y="-7" class="dim">12.00</text>
-        <text x="780" y="-7" class="dim">12.00</text><text x="900" y="-7" class="dim">12.00</text>
-        <text x="0" y="39" class="tag">1</text><text x="120" y="39" class="tag">2</text><text x="240" y="39" class="tag">3</text>
-        <text x="360" y="39" class="tag">4</text><text x="480" y="39" class="tag">5</text><text x="600" y="39" class="tag">6</text>
-        <text x="720" y="39" class="tag">7</text><text x="840" y="39" class="tag">8</text><text x="960" y="39" class="tag">9</text>
-      </g>
-    </g>
-    <path d="M-86-600H-5M-86-300H-5M-86 0H-5M-78-608V8M-54-608V8" class="measure"/>
-    <path d="M-20-600H980M-20-300H980M-20 0H980" class="grid"/>
-    <use href="#tick" x="-78"/><use href="#tick" x="-78" y="-600"/>
-    <use href="#tick" x="-54"/><use href="#tick" x="-54" y="-300"/><use href="#tick" x="-54" y="-600"/>
-    <g transform="rotate(-90)">
-      <text x="300" y="-85" class="dim">60.00</text>
-      <text x="150" y="-61" class="dim">30.00</text>
-      <text x="450" y="-61" class="dim">30.00</text>
-    </g>
-    <g fill="white" stroke="#163442">
-      <circle cx="-25" cy="-600" r="13"/><circle cx="-25" cy="-300" r="13"/><circle cx="-25" cy="0" r="13"/>
-    </g>
-    <text x="-25" y="-595" class="tag">C</text><text x="-25" y="-295" class="tag">B</text><text x="-25" y="5" class="tag">A</text>
-
-    <!-- Clear zones and crossings -->
-    <path d="M0-240H930V-180H0ZM395-590H445V-10H395Z" fill="#f9e7c4" fill-rule="nonzero"/>
-    <path d="M0-240H395V-590H445V-240H930V-180H445V-10H395V-180H0" stroke="#bc7c1c" fill="none" stroke-width="1.6"/>
-    <path d="M0-540H960M20-540V-60H0M20-60H560V-270H940M940-540V-60H960" stroke="#bce0d7" fill="none" stroke-width="20"/>
-    <path d="M0-540H960M20-540V-60H0M20-60H560V-270H940M940-540V-60H960" stroke="#17776c" stroke-dasharray="8 5" fill="none"/>
-    <rect x="10" y="-240" width="20" height="60" fill="url(#stripe)"/>
-    <rect x="550" y="-240" width="20" height="60" fill="url(#stripe)"/>
-    <rect x="930" y="-240" width="20" height="60" fill="url(#stripe)"/>
-    <rect transform="translate(395 -530) rotate(-90)" width="20" height="50" fill="url(#stripe)"/>
-    <rect transform="translate(395 -50) rotate(-90)" width="20" height="50" fill="url(#stripe)"/>
-    <use href="#pair" x="63" y="-210"/><use href="#pair" x="279" y="-210"/>
-    <use href="#pair" x="620" y="-210"/><use href="#pair" x="815" y="-210"/>
-    <text x="209" y="-205" class="tag">6.0 m SPINE</text>
-    <text x="756" y="-205" class="tag">FREIGHT</text>
-    <text transform="translate(425 -414) rotate(-90)" class="tag">5.0 m CROSS AISLE</text>
-    <use href="#pair" transform="translate(420 -320) rotate(90) scale(.65)"/>
-    <use href="#pair" transform="translate(420 -153) rotate(90) scale(.65)"/>
-
-    <!-- Reservation outlines -->
-    <use href="#machine" x="50" y="-490"/><use href="#machine" x="170" y="-490"/><use href="#machine" x="290" y="-490"/>
-    <use href="#machine" x="530" y="-490"/><use href="#machine" x="650" y="-490"/><use href="#machine" x="770" y="-490"/>
-    <g class="mid">
-      <text x="100" y="-419" class="id">M01</text><text x="220" y="-419" class="id">M02</text><text x="340" y="-419" class="id">M03</text>
-      <text x="580" y="-419" class="id">M04</text><text x="700" y="-419" class="id">M05</text><text x="820" y="-419" class="id">M06</text>
-    </g>
-    <use href="#bench" x="50" y="-160"/><use href="#bench" x="170" y="-160"/><use href="#bench" x="290" y="-160"/>
-    <g class="mid">
-      <text x="100" y="-123" class="id">A01</text><text x="220" y="-123" class="id">A02</text><text x="340" y="-123" class="id">A03</text>
-    </g>
-    <path d="M50-493v-27M150-493v-27M50-511h100M873-490h38M873-340h38M900-490v150" class="measure"/>
-    <use href="#tick" x="50" y="-511"/><use href="#tick" x="150" y="-511"/>
-    <use href="#tick" x="900" y="-490"/><use href="#tick" x="900" y="-340"/>
-    <text x="100" y="-516" class="dim">10.00</text><text transform="translate(893 -415) rotate(-90)" class="dim">15.00</text>
-    <g transform="translate(500 -130)">
-      <circle r="14" fill="#163442"/><path d="M-7 0H7M0-7V7" stroke="white" stroke-width="2"/>
-      <text y="36" class="tag">KCL</text>
-    </g>
-
-    <!-- Envelope, personnel and freight openings -->
-    <rect x="-3.75" y="-603.75" width="967.5" height="607.5" fill="none" stroke="#163442" stroke-width="4"/>
-    <use href="#columns"/><use href="#columns" y="-300"/><use href="#columns" y="-600"/>
-    <path d="M-4-235v50" stroke="white" stroke-width="10"/>
-    <path d="M-5-235v50" stroke="#a96211" stroke-width="2" stroke-dasharray="5 3"/>
-    <path d="M-44-210H-9m-8-7 8 7-8 7" stroke="#9d5b14" stroke-width="2" fill="none"/>
-    <text x="-28" y="-222" class="tag">G1</text>
-    <use href="#exit" transform="translate(0 -540) rotate(90)"/><use href="#exit" transform="translate(0 -60) rotate(90)"/>
-    <use href="#exit" transform="translate(960 -540) rotate(-90)"/><use href="#exit" transform="translate(960 -60) rotate(-90)"/>
-    <use href="#exit" transform="translate(420 -600) rotate(180)"/><use href="#exit" x="420"/>
-    <text x="-34" y="-535" class="tag">E1</text><text x="-34" y="-55" class="tag">E6</text>
-    <text x="994" y="-535" class="tag">E3</text><text x="994" y="-55" class="tag">E4</text>
-    <text x="420" y="-625" class="tag">E2</text><text x="420" y="36" class="tag">E5</text>
-    <use href="#dock" x="660"/><use href="#dock" x="780"/><use href="#dock" x="900"/>
-    <g class="mid">
-      <text x="660" y="-104" class="id">D01</text><text x="780" y="-104" class="id">D02</text><text x="900" y="-104" class="id">D03</text>
-    </g>
-    <path d="M480-613V36" stroke="#163442" stroke-width="1.6" stroke-dasharray="19 4 2 4"/>
-    <use href="#section" x="480" y="43"/>
-    <text x="503" y="48" class="small">S-201</text>
-    <path d="M0 13v44h36" class="measure"/>
-    <text x="46" y="62" class="small">1/A   (0, 0)    FLOOR ±0.00</text>
-    <path d="M660 98v29M780 98v29M900 98v29M660 119H900" class="measure"/>
-    <use href="#tick" x="660" y="119"/><use href="#tick" x="780" y="119"/><use href="#tick" x="900" y="119"/>
-    <text x="720" y="113" class="dim">12.00</text><text x="840" y="113" class="dim">12.00</text>
-  </g>
-  <g transform="translate(146 1017)">
-    <text x="-1" y="-34" class="key">N</text>
-    <path d="M3-26L-9 16 3 8 15 16Z" fill="#163442"/><path d="M3-17V6l8 6Z" fill="white"/>
-    <rect x="63" y="0" width="200" height="9" class="outline"/>
-    <path d="M63 0h50v9H63ZM163 0h50v9h-50Z" fill="#163442"/>
-    <text x="63" y="-10" class="dim">0</text><text x="113" y="-10" class="dim">5</text>
-    <text x="163" y="-10" class="dim">10</text><text x="263" y="-10" class="dim">20 m</text>
-  </g>
-
-  <g transform="translate(1188 0)">
-    <path d="M-31 167V1056M0 283H444M0 562H444M0 808H444" class="rule"/>
-    <text y="192" class="eyebrow accent">STRUCTURAL GRID</text>
-    <text y="239" class="title">5,760 m²</text>
-    <text y="265" class="small">96 × 60 m    /    8 × 2 BAYS</text>
-
-    <text y="321" class="heading">Reserved floor space</text>
-    <text y="357" class="small">USE</text><text x="290" y="357" class="small end">EACH</text><text x="442" y="357" class="small end">SUBTOTAL</text>
-    <rect y="376" width="18" height="18" fill="#dceaf3" stroke="#346b93"/>
-    <rect y="418" width="18" height="18" fill="url(#assembly)" stroke="#976307"/>
-    <rect y="460" width="18" height="18" fill="#f9dfd1" stroke="#b95224"/>
-    <text x="31" y="391">6   Machining</text><text x="290" y="391" class="end">10 × 15 m</text><text x="442" y="391" class="end">900 m²</text>
-    <text x="31" y="433">3   Assembly</text><text x="290" y="433" class="end">10 × 8 m</text><text x="442" y="433" class="end">240 m²</text>
-    <text x="31" y="475">3   Staging</text><text x="290" y="475" class="end">6 × 12 m</text><text x="442" y="475" class="end">216 m²</text>
-    <path d="M0 493H444" class="rule"/>
-    <text y="530" class="key">TOTAL   /   23.5% OF GRID</text><text x="442" y="530" class="heading end">1,356 m²</text>
-
-    <text y="604" class="heading">Circulation</text>
-    <path d="M0 637H45" stroke="#bce0d7" stroke-width="14"/><path d="M0 637H45" stroke="#17776c" stroke-dasharray="8 4"/>
-    <text x="64" y="643">2 m pedestrian path around staging</text>
-    <path d="M0 673H45" stroke="#f9e7c4" stroke-width="16"/><use href="#pair" transform="translate(4 673) scale(.5)"/>
-    <text x="64" y="679">Material handling and cross aisle</text>
-    <rect y="701" width="45" height="16" fill="#bce0d7"/><rect y="701" width="45" height="16" fill="url(#stripe)"/>
-    <text x="64" y="715">Review pedestrian crossings</text>
-    <use href="#col" x="22" y="745"/><text x="64" y="751">Steel column at grid intersection</text>
-    <circle cx="22" cy="781" r="10" fill="#163442"/><path d="M17 781H27M22 776V786" stroke="white" stroke-width="2"/>
-    <text x="64" y="787">KCL station at (50, 13)</text>
-
-    <text y="850" class="heading">Wall openings</text>
-    <text y="885" class="small">MARK</text><text x="110" y="885" class="small">PURPOSE</text><text x="442" y="885" class="small end">WIDTH × HEIGHT</text>
-    <text y="920" class="key">E1–E6</text><text x="110" y="920">Pedestrian</text><text x="442" y="920" class="end">1.4 × 2.3 m</text>
-    <text y="955" class="key">G1</text><text x="110" y="955">Drive-in</text><text x="442" y="955" class="end">5.0 × 5.0 m</text>
-    <text y="990" class="key">D01–D03</text><text x="110" y="990">Dock, closed</text><text x="442" y="990" class="end">3.2 × 3.6 m</text>
-    <text y="1029" class="small">Nominal openings only. Verify door hardware,</text>
-    <text y="1050" class="small">clear widths and discharge paths separately.</text>
-  </g>
-  <text x="50" y="1133" class="eyebrow accent">SIMULATION CONCEPT ONLY</text>
-  <text x="387" y="1133" class="small">FOR SPATIAL REVIEW   /   NO CONSTRUCTION OR LOAD APPROVAL</text>
-  <text x="1632" y="1133" class="key end">WAREHOUSE 01   /   01 OF 02</text>
+<title id="title">Warehouse 01 / Floor plan and site access</title>
+<desc id="desc">60 by 48 metre grid. The northwest office overlooks manufacturing. Three unlinked DFM portal pads occupy the northeast corner. Assembly, packing and 2 dock positions line the south side.</desc>
+<defs>
+  <style>
+    text{font-family:Arial,sans-serif;font-size:16px}
+    .title{font-size:40px;font-weight:bold;letter-spacing:-1px}
+    .head{font-size:22px;font-weight:bold}
+    .cap{font-size:14px;font-weight:bold;letter-spacing:2px}
+    .small,.tag,.tiny,.id{font-family:Consolas,monospace;font-size:14px}
+    .tag,.id{font-weight:bold}
+    .tiny{font-size:11px}
+    .id{font-size:21px}
+  </style>
+  <pattern id="sand" width="7" height="7" patternUnits="userSpaceOnUse">
+    <rect width="7" height="7" fill="#e6e3dc"/><circle cx="2" cy="3" r="0.8" fill="#887963"/>
+  </pattern>
+  <pattern id="pad" width="11" height="11" patternUnits="userSpaceOnUse">
+    <rect width="11" height="11" fill="#dce7ec"/><path d="M0 11L11 0" stroke="#a1b5be" />
+  </pattern>
+</defs>
+<rect x="0" y="0" width="1682" height="1188" fill="white" stroke="none" stroke-width="1"/>
+<rect x="27" y="27" width="1628" height="1134" fill="none" stroke="#153545" stroke-width="1.6"/>
+<rect x="50" y="58" width="7" height="64" fill="#a63e19" stroke="none" stroke-width="1"/>
+<text x="76" y="74" class="cap" text-anchor="start" fill="#a63e19">ZOO DESIGN STUDIO   /   WAREHOUSE 01</text>
+<text x="74" y="119" class="title" text-anchor="start" fill="#153545">Floor plan and site access</text>
+<text x="1140" y="78" class="cap" text-anchor="start" fill="#153545">GROUND FLOOR</text>
+<text x="1140" y="113" class="small" text-anchor="start" fill="#597483">SCALES AT A1   /   METRES</text>
+<text x="1632" y="113" class="title" text-anchor="end" fill="#153545">A-101</text>
+<line x1="50" y1="145" x2="1632" y2="145" stroke="#153545" stroke-width="1.6"/>
+<line x1="1087" y1="166" x2="1087" y2="1080" stroke="#aec2c9" stroke-width="1"/>
+<circle cx="1122" cy="184" r="12" fill="white" stroke="#a63e19" stroke-width="1.3"/><text x="1122" y="189" class="tag" text-anchor="middle" fill="#a63e19">1</text><text x="1145" y="191" class="head" text-anchor="start" fill="#153545">Ground floor</text>
+<text x="1632" y="191" class="small" text-anchor="end" fill="#597483">1 : 150</text>
+<text x="1110" y="230" class="small" text-anchor="start" fill="#597483">60 × 48 m    /    5 × 2 SPANS</text>
+<text x="1632" y="230" class="head" text-anchor="end" fill="#153545">2,880 m²</text>
+<text x="1110" y="276" class="tag" text-anchor="start" fill="#153545">USE</text>
+<text x="1430" y="276" class="small" text-anchor="end" fill="#597483">QTY</text>
+<text x="1532" y="276" class="small" text-anchor="end" fill="#597483">UNIT (m)</text>
+<text x="1632" y="276" class="small" text-anchor="end" fill="#597483">AREA (m²)</text>
+<line x1="1110" y1="286" x2="1632" y2="286" stroke="#aec2c9" stroke-width="1"/>
+<rect x="1111" y="294" width="16" height="14" fill="#dbe6ec" stroke="#47687c" stroke-width="1"/>
+<text x="1140" y="307" class="" text-anchor="start" fill="#153545">Manufacturing</text>
+<text x="1430" y="307" class="small" text-anchor="end" fill="#597483">3</text>
+<text x="1532" y="307" class="small" text-anchor="end" fill="#597483">9 × 12</text>
+<text x="1632" y="307" class="tag" text-anchor="end" fill="#153545">324</text>
+<line x1="1110" y1="318" x2="1632" y2="318" stroke="#aec2c9" stroke-width="1"/>
+<rect x="1111" y="326" width="16" height="14" fill="#d9eeff" stroke="#337eb4" stroke-width="1"/>
+<text x="1140" y="339" class="" text-anchor="start" fill="#153545">Assembly</text>
+<text x="1430" y="339" class="small" text-anchor="end" fill="#597483">2</text>
+<text x="1532" y="339" class="small" text-anchor="end" fill="#597483">9 × 8</text>
+<text x="1632" y="339" class="tag" text-anchor="end" fill="#153545">144</text>
+<line x1="1110" y1="350" x2="1632" y2="350" stroke="#aec2c9" stroke-width="1"/>
+<rect x="1111" y="358" width="16" height="14" fill="#fff1c8" stroke="#c27818" stroke-width="1"/>
+<text x="1140" y="371" class="" text-anchor="start" fill="#153545">Delivery</text>
+<text x="1430" y="371" class="small" text-anchor="end" fill="#597483">2</text>
+<text x="1532" y="371" class="small" text-anchor="end" fill="#597483">6 × 12</text>
+<text x="1632" y="371" class="tag" text-anchor="end" fill="#153545">144</text>
+<line x1="1110" y1="382" x2="1632" y2="382" stroke="#aec2c9" stroke-width="1"/>
+<rect x="1111" y="390" width="16" height="14" fill="#d5f1eb" stroke="#147568" stroke-width="1"/>
+<text x="1140" y="403" class="" text-anchor="start" fill="#153545">Packing</text>
+<text x="1430" y="403" class="small" text-anchor="end" fill="#597483">1</text>
+<text x="1532" y="403" class="small" text-anchor="end" fill="#597483">8 × 8</text>
+<text x="1632" y="403" class="tag" text-anchor="end" fill="#153545">64</text>
+<line x1="1110" y1="414" x2="1632" y2="414" stroke="#aec2c9" stroke-width="1"/>
+<rect x="1111" y="422" width="16" height="14" fill="#e5e4ee" stroke="#605b87" stroke-width="1"/>
+<text x="1140" y="435" class="" text-anchor="start" fill="#153545">Overseer’s office</text>
+<text x="1430" y="435" class="small" text-anchor="end" fill="#597483">1</text>
+<text x="1532" y="435" class="small" text-anchor="end" fill="#597483">8 × 11</text>
+<text x="1632" y="435" class="tag" text-anchor="end" fill="#153545">88</text>
+<line x1="1110" y1="446" x2="1632" y2="446" stroke="#aec2c9" stroke-width="1"/>
+<rect x="1111" y="454" width="16" height="14" fill="#e8eff1" stroke="#536d77" stroke-width="1"/>
+<text x="1140" y="467" class="" text-anchor="start" fill="#153545">DFM portal pads</text>
+<text x="1430" y="467" class="small" text-anchor="end" fill="#597483">3</text>
+<text x="1532" y="467" class="small" text-anchor="end" fill="#597483">8 × 4</text>
+<text x="1632" y="467" class="tag" text-anchor="end" fill="#153545">96</text>
+<line x1="1110" y1="480" x2="1632" y2="480" stroke="#153545" stroke-width="1"/>
+<text x="1110" y="510" class="tag" text-anchor="start" fill="#153545">RESERVED   /   29.9% OF GRID</text>
+<text x="1632" y="510" class="head" text-anchor="end" fill="#153545">860 m²</text>
+<text x="1110" y="537" class="small" text-anchor="start" fill="#597483">D01 receives goods. All other docks ship orders.</text>
+<line x1="1110" y1="557" x2="1632" y2="557" stroke="#aec2c9" stroke-width="1"/>
+<circle cx="1122" cy="589" r="12" fill="white" stroke="#a63e19" stroke-width="1.3"/><text x="1122" y="594" class="tag" text-anchor="middle" fill="#a63e19">2</text><text x="1145" y="596" class="head" text-anchor="start" fill="#153545">Site access</text>
+<text x="1632" y="596" class="small" text-anchor="end" fill="#597483">NORTH UP   /   1 : 1000</text>
+<rect x="1216" y="930" width="304" height="18" fill="#b6c6cd" stroke="none" stroke-width="1"/>
+<rect x="1216" y="650" width="22" height="280" fill="#b6c6cd" stroke="none" stroke-width="1"/>
+<rect x="1394" y="898" width="24" height="32" fill="#b6c6cd" stroke="none" stroke-width="1"/>
+<rect x="1238" y="622" width="264" height="276" fill="#f0f3f5" stroke="#597483" stroke-width="1"/>
+<rect x="1250" y="625" width="240" height="34" fill="#dcebdc" stroke="none" stroke-width="1"/>
+<rect x="1247" y="777" width="46" height="102" fill="#dcebdc" stroke="none" stroke-width="1"/>
+<rect x="1456" y="665" width="40" height="210" fill="#dcebdc" stroke="none" stroke-width="1"/>
+<rect x="1270" y="700" width="32" height="20" fill="#dcebdc" stroke="none" stroke-width="1"/>
+<rect x="1270" y="662" width="32" height="12" fill="#dcebdc" stroke="none" stroke-width="1"/>
+<rect x="1382" y="778" width="48" height="72" fill="#f9e4af" stroke="#c27818" stroke-width="1"/>
+<rect x="1382" y="850" width="48" height="30" fill="url(#pad)" stroke="#c27818" stroke-width="1"/>
+<rect x="1310" y="682" width="120" height="96" fill="white" stroke="#153545" stroke-width="1.6"/>
+<rect x="1301.2" y="684.6" width="8" height="10.8" fill="#153545" stroke="none" stroke-width="1"/>
+<line x1="1226" y1="690" x2="1310" y2="690" stroke="#147568" stroke-width="4"/>
+<line x1="1226" y1="738" x2="1310" y2="738" stroke="#326385" stroke-width="4"/>
+<line x1="1406" y1="938" x2="1406" y2="834" stroke="#a63e19" stroke-width="4"/>
+<text x="1370" y="735" class="id" text-anchor="middle" fill="#153545">01</text>
+<rect x="1252" y="714" width="12" height="6" fill="white" stroke="#326385" stroke-width="0.7"/>
+<rect x="1252" y="708" width="12" height="6" fill="white" stroke="#326385" stroke-width="0.7"/>
+<rect x="1252" y="702" width="12" height="6" fill="white" stroke="#326385" stroke-width="0.7"/>
+<rect x="1252" y="696" width="12" height="6" fill="white" stroke="#326385" stroke-width="0.7"/>
+<rect x="1252" y="678" width="12" height="6" fill="white" stroke="#326385" stroke-width="0.7"/>
+<rect x="1252" y="672" width="12" height="6" fill="white" stroke="#326385" stroke-width="0.7"/>
+<rect x="1252" y="666" width="12" height="6" fill="white" stroke="#326385" stroke-width="0.7"/>
+<rect x="1252" y="660" width="12" height="6" fill="white" stroke="#326385" stroke-width="0.7"/>
+<rect x="1390.8" y="778" width="6.4" height="4" fill="#c27818" stroke="none" stroke-width="1"/>
+<rect x="1414.8" y="778" width="6.4" height="4" fill="#c27818" stroke="none" stroke-width="1"/>
+<circle cx="1226" cy="690" r="12" fill="white" stroke="#147568" stroke-width="1.3"/><text x="1226" y="695" class="tag" text-anchor="middle" fill="#147568">V</text>
+<circle cx="1226" cy="738" r="12" fill="white" stroke="#326385" stroke-width="1.3"/><text x="1226" y="743" class="tag" text-anchor="middle" fill="#326385">G</text>
+<circle cx="1406" cy="932" r="12" fill="white" stroke="#a63e19" stroke-width="1.3"/><text x="1406" y="937" class="tag" text-anchor="middle" fill="#a63e19">T</text>
+<circle cx="1124" cy="983" r="12" fill="white" stroke="#147568" stroke-width="1.3"/><text x="1124" y="988" class="tag" text-anchor="middle" fill="#147568">V</text>
+<text x="1149" y="988" class="" text-anchor="start" fill="#153545">West visitors</text>
+<text x="1632" y="988" class="small" text-anchor="end" fill="#597483">8 stalls • canopy • E1 check-in</text>
+<circle cx="1124" cy="1022" r="12" fill="white" stroke="#326385" stroke-width="1.3"/><text x="1124" y="1027" class="tag" text-anchor="middle" fill="#326385">G</text>
+<text x="1149" y="1027" class="" text-anchor="start" fill="#153545">West freight</text>
+<text x="1632" y="1027" class="small" text-anchor="end" fill="#597483">G1 drive-in at floor level</text>
+<circle cx="1124" cy="1061" r="12" fill="white" stroke="#a63e19" stroke-width="1.3"/><text x="1124" y="1066" class="tag" text-anchor="middle" fill="#a63e19">T</text>
+<text x="1149" y="1066" class="" text-anchor="start" fill="#153545">South trucks</text>
+<text x="1632" y="1066" class="small" text-anchor="end" fill="#597483">15 m ramp to court at −1.20 m</text>
+<rect x="173" y="258" width="800" height="640" fill="#f9fbfc" stroke="none" stroke-width="1"/>
+<line x1="173" y1="180" x2="973" y2="180" stroke="#597483" stroke-width="1"/>
+<line x1="109" y1="258" x2="109" y2="898" stroke="#597483" stroke-width="1"/>
+<g transform="translate(95 578) rotate(-90)"><text x="0" y="0" class="small" text-anchor="middle" fill="#153545">48.00</text></g>
+<line x1="173" y1="236" x2="173" y2="911" stroke="#aec2c9" stroke-width="1" stroke-dasharray="11 4 2 4"/>
+<circle cx="173" cy="230" r="12" fill="white" stroke="#153545" stroke-width="1.3"/><text x="173" y="235" class="tag" text-anchor="middle" fill="#153545">1</text>
+<line x1="173" y1="175" x2="173" y2="185" stroke="#597483" stroke-width="1"/>
+<line x1="169" y1="184" x2="177" y2="176" stroke="#597483" stroke-width="1.3"/>
+<text x="253" y="173" class="small" text-anchor="middle" fill="#153545">12.00</text>
+<line x1="333" y1="236" x2="333" y2="911" stroke="#aec2c9" stroke-width="1" stroke-dasharray="11 4 2 4"/>
+<circle cx="333" cy="230" r="12" fill="white" stroke="#153545" stroke-width="1.3"/><text x="333" y="235" class="tag" text-anchor="middle" fill="#153545">2</text>
+<line x1="333" y1="175" x2="333" y2="185" stroke="#597483" stroke-width="1"/>
+<line x1="329" y1="184" x2="337" y2="176" stroke="#597483" stroke-width="1.3"/>
+<text x="413" y="173" class="small" text-anchor="middle" fill="#153545">12.00</text>
+<line x1="493" y1="236" x2="493" y2="911" stroke="#aec2c9" stroke-width="1" stroke-dasharray="11 4 2 4"/>
+<circle cx="493" cy="230" r="12" fill="white" stroke="#153545" stroke-width="1.3"/><text x="493" y="235" class="tag" text-anchor="middle" fill="#153545">3</text>
+<line x1="493" y1="175" x2="493" y2="185" stroke="#597483" stroke-width="1"/>
+<line x1="489" y1="184" x2="497" y2="176" stroke="#597483" stroke-width="1.3"/>
+<text x="573" y="173" class="small" text-anchor="middle" fill="#153545">12.00</text>
+<line x1="653" y1="236" x2="653" y2="911" stroke="#aec2c9" stroke-width="1" stroke-dasharray="11 4 2 4"/>
+<circle cx="653" cy="230" r="12" fill="white" stroke="#153545" stroke-width="1.3"/><text x="653" y="235" class="tag" text-anchor="middle" fill="#153545">4</text>
+<line x1="653" y1="175" x2="653" y2="185" stroke="#597483" stroke-width="1"/>
+<line x1="649" y1="184" x2="657" y2="176" stroke="#597483" stroke-width="1.3"/>
+<text x="733" y="173" class="small" text-anchor="middle" fill="#153545">12.00</text>
+<line x1="813" y1="236" x2="813" y2="911" stroke="#aec2c9" stroke-width="1" stroke-dasharray="11 4 2 4"/>
+<circle cx="813" cy="230" r="12" fill="white" stroke="#153545" stroke-width="1.3"/><text x="813" y="235" class="tag" text-anchor="middle" fill="#153545">5</text>
+<line x1="813" y1="175" x2="813" y2="185" stroke="#597483" stroke-width="1"/>
+<line x1="809" y1="184" x2="817" y2="176" stroke="#597483" stroke-width="1.3"/>
+<text x="893" y="173" class="small" text-anchor="middle" fill="#153545">12.00</text>
+<line x1="973" y1="236" x2="973" y2="911" stroke="#aec2c9" stroke-width="1" stroke-dasharray="11 4 2 4"/>
+<circle cx="973" cy="230" r="12" fill="white" stroke="#153545" stroke-width="1.3"/><text x="973" y="235" class="tag" text-anchor="middle" fill="#153545">6</text>
+<line x1="973" y1="175" x2="973" y2="185" stroke="#597483" stroke-width="1"/>
+<line x1="969" y1="184" x2="977" y2="176" stroke="#597483" stroke-width="1.3"/>
+<line x1="104" y1="898" x2="983" y2="898" stroke="#aec2c9" stroke-width="1" stroke-dasharray="11 4 2 4"/>
+<line x1="105" y1="902" x2="113" y2="894" stroke="#597483" stroke-width="1.3"/>
+<circle cx="138" cy="898" r="12" fill="white" stroke="#153545" stroke-width="1.3"/><text x="138" y="903" class="tag" text-anchor="middle" fill="#153545">A</text>
+<g transform="translate(127 738) rotate(-90)"><text x="0" y="0" class="small" text-anchor="middle" fill="#153545">24.00</text></g>
+<line x1="104" y1="578" x2="983" y2="578" stroke="#aec2c9" stroke-width="1" stroke-dasharray="11 4 2 4"/>
+<line x1="105" y1="582" x2="113" y2="574" stroke="#597483" stroke-width="1.3"/>
+<circle cx="138" cy="578" r="12" fill="white" stroke="#153545" stroke-width="1.3"/><text x="138" y="583" class="tag" text-anchor="middle" fill="#153545">B</text>
+<g transform="translate(127 418) rotate(-90)"><text x="0" y="0" class="small" text-anchor="middle" fill="#153545">24.00</text></g>
+<line x1="104" y1="258" x2="983" y2="258" stroke="#aec2c9" stroke-width="1" stroke-dasharray="11 4 2 4"/>
+<line x1="105" y1="262" x2="113" y2="254" stroke="#597483" stroke-width="1.3"/>
+<circle cx="138" cy="258" r="12" fill="white" stroke="#153545" stroke-width="1.3"/><text x="138" y="263" class="tag" text-anchor="middle" fill="#153545">C</text>
+<path d="M73 235L86 189L99 235L86 225Z" fill="#153545"/>
+<text x="86" y="181" class="tag" text-anchor="middle" fill="#153545">N</text>
+<rect x="173" y="604.667" width="757.333" height="53.333" fill="#fff0cf" stroke="#c27818" stroke-width="1.3"/>
+<text x="346.333" y="636.333" class="tag" text-anchor="middle" fill="#a63e19">4 m FREIGHT AISLE</text>
+<rect x="653" y="898" width="320" height="53.333" fill="url(#pad)" stroke="none" stroke-width="1"/>
+<polyline points="173,844.667 637,844.667 637,551.333 949.667,551.333 949.667,311.333 173,311.333" fill="none" stroke="#77b7ab" stroke-width="21.6" stroke-linejoin="round" />
+<polyline points="196.333,674.667 196.333,311.333" fill="none" stroke="#77b7ab" stroke-width="21.6" stroke-linejoin="round" />
+<polyline points="196.333,451.333 231.667,451.333" fill="none" stroke="#77b7ab" stroke-width="21.6" stroke-linejoin="round" />
+<polyline points="949.667,551.333 949.667,844.667 973,844.667" fill="none" stroke="#77b7ab" stroke-width="21.6" stroke-linejoin="round" />
+<polyline points="949.667,311.333 973,311.333" fill="none" stroke="#77b7ab" stroke-width="21.6" stroke-linejoin="round" />
+<polyline points="253,898 253,844.667" fill="none" stroke="#77b7ab" stroke-width="21.6" stroke-linejoin="round" />
+<polyline points="253,311.333 253,258" fill="none" stroke="#77b7ab" stroke-width="21.6" stroke-linejoin="round" />
+<rect x="175.533" y="684.667" width="14.933" height="160" fill="#77b7ab" stroke="none" stroke-width="1"/>
+<line x1="183" y1="688" x2="196.333" y2="670" stroke="#77b7ab" stroke-width="14.933"/>
+<rect x="184.333" y="653.6" width="24" height="4.4" fill="white" stroke="none" stroke-width="1"/>
+<rect x="184.333" y="642.933" width="24" height="4.4" fill="white" stroke="none" stroke-width="1"/>
+<rect x="184.333" y="632.267" width="24" height="4.4" fill="white" stroke="none" stroke-width="1"/>
+<rect x="184.333" y="621.6" width="24" height="4.4" fill="white" stroke="none" stroke-width="1"/>
+<rect x="184.333" y="610.933" width="24" height="4.4" fill="white" stroke="none" stroke-width="1"/>
+<rect x="625" y="653.6" width="24" height="4.4" fill="white" stroke="none" stroke-width="1"/>
+<rect x="625" y="642.933" width="24" height="4.4" fill="white" stroke="none" stroke-width="1"/>
+<rect x="625" y="632.267" width="24" height="4.4" fill="white" stroke="none" stroke-width="1"/>
+<rect x="625" y="621.6" width="24" height="4.4" fill="white" stroke="none" stroke-width="1"/>
+<rect x="625" y="610.933" width="24" height="4.4" fill="white" stroke="none" stroke-width="1"/>
+<rect x="937.667" y="653.6" width="24" height="4.4" fill="white" stroke="none" stroke-width="1"/>
+<rect x="937.667" y="642.933" width="24" height="4.4" fill="white" stroke="none" stroke-width="1"/>
+<rect x="937.667" y="632.267" width="24" height="4.4" fill="white" stroke="none" stroke-width="1"/>
+<rect x="937.667" y="621.6" width="24" height="4.4" fill="white" stroke="none" stroke-width="1"/>
+<rect x="937.667" y="610.933" width="24" height="4.4" fill="white" stroke="none" stroke-width="1"/>
+<rect x="353" y="364.667" width="120" height="160" fill="#dbe6ec" stroke="#47687c" stroke-width="1.5"/>
+<text x="413" y="444.667" class="id" text-anchor="middle" fill="#153545">M01</text>
+<text x="413" y="466.667" class="small" text-anchor="middle" fill="#597483">108 m²</text>
+<rect x="513" y="364.667" width="120" height="160" fill="#dbe6ec" stroke="#47687c" stroke-width="1.5"/>
+<text x="573" y="444.667" class="id" text-anchor="middle" fill="#153545">M02</text>
+<text x="573" y="466.667" class="small" text-anchor="middle" fill="#597483">108 m²</text>
+<rect x="673" y="364.667" width="120" height="160" fill="#dbe6ec" stroke="#47687c" stroke-width="1.5"/>
+<text x="733" y="444.667" class="id" text-anchor="middle" fill="#153545">M03</text>
+<text x="733" y="466.667" class="small" text-anchor="middle" fill="#597483">108 m²</text>
+<rect x="193" y="698" width="120" height="106.667" fill="#d9eeff" stroke="#337eb4" stroke-width="1.5"/>
+<text x="253" y="751.333" class="id" text-anchor="middle" fill="#153545">A01</text>
+<text x="253" y="773.333" class="small" text-anchor="middle" fill="#597483">72 m²</text>
+<rect x="353" y="698" width="120" height="106.667" fill="#d9eeff" stroke="#337eb4" stroke-width="1.5"/>
+<text x="413" y="751.333" class="id" text-anchor="middle" fill="#153545">A02</text>
+<text x="413" y="773.333" class="small" text-anchor="middle" fill="#597483">72 m²</text>
+<rect x="693" y="698" width="80" height="160" fill="#fff1c8" stroke="#c27818" stroke-width="1.5"/>
+<text x="733" y="778" class="id" text-anchor="middle" fill="#153545">D01</text>
+<text x="733" y="800" class="small" text-anchor="middle" fill="#597483">72 m²</text>
+<rect x="853" y="698" width="80" height="160" fill="#fff1c8" stroke="#c27818" stroke-width="1.5"/>
+<text x="893" y="778" class="id" text-anchor="middle" fill="#153545">D02</text>
+<text x="893" y="800" class="small" text-anchor="middle" fill="#597483">72 m²</text>
+<rect x="519.667" y="698" width="106.667" height="106.667" fill="#d5f1eb" stroke="#147568" stroke-width="1.5"/>
+<rect x="549" y="743.333" width="48" height="16" fill="#153545" stroke="none" stroke-width="1"/>
+<text x="573" y="736.333" class="id" text-anchor="middle" fill="#153545">P01</text>
+<text x="573" y="773.333" class="small" text-anchor="middle" fill="#597483">64 m²</text>
+<rect x="826.333" y="364.667" width="106.667" height="53.333" fill="#e8eff1" stroke="#536d77" stroke-width="1.5"/>
+<text x="879.667" y="398.333" class="id" text-anchor="middle" fill="#536d77">T01</text>
+<rect x="826.333" y="418" width="106.667" height="53.333" fill="#e8eff1" stroke="#536d77" stroke-width="1.5"/>
+<text x="879.667" y="451.667" class="id" text-anchor="middle" fill="#536d77">T02</text>
+<rect x="826.333" y="471.333" width="106.667" height="53.333" fill="#e8eff1" stroke="#536d77" stroke-width="1.5"/>
+<text x="879.667" y="505" class="id" text-anchor="middle" fill="#536d77">T03</text>
+<rect x="213" y="378" width="106.667" height="146.667" fill="#e5e4ee" stroke="#605b87" stroke-width="1"/>
+<rect x="250.333" y="411.6" width="32" height="12.8" fill="#153545" stroke="none" stroke-width="1"/>
+<text x="266.333" y="464.667" class="tag" text-anchor="middle" fill="#605b87">OVERSEER</text>
+<text x="266.333" y="483.667" class="small" text-anchor="middle" fill="#605b87">KCL desk</text>
+<rect x="167" y="902" width="76.667" height="2" fill="#153545" stroke="#153545" stroke-width="1.25"/>
+<rect x="167" y="252" width="76.667" height="2" fill="#153545" stroke="#153545" stroke-width="1.25"/>
+<rect x="262.333" y="252" width="716.667" height="2" fill="#153545" stroke="#153545" stroke-width="1.25"/>
+<rect x="262.333" y="902" width="390.667" height="2" fill="#153545" stroke="#153545" stroke-width="1.25"/>
+<rect x="653" y="902" width="58.667" height="2" fill="#153545" stroke="#153545" stroke-width="1.25"/>
+<rect x="813" y="902" width="58.667" height="2" fill="#153545" stroke="#153545" stroke-width="1.25"/>
+<rect x="754.333" y="902" width="58.667" height="2" fill="#153545" stroke="#153545" stroke-width="1.25"/>
+<rect x="914.333" y="902" width="58.667" height="2" fill="#153545" stroke="#153545" stroke-width="1.25"/>
+<rect x="973" y="902" width="6" height="2" fill="#153545" stroke="#153545" stroke-width="1.25"/>
+<rect x="167" y="854" width="2" height="48" fill="#153545" stroke="#153545" stroke-width="1.25"/>
+<rect x="977" y="854" width="2" height="48" fill="#153545" stroke="#153545" stroke-width="1.25"/>
+<rect x="167" y="254" width="2" height="48" fill="#153545" stroke="#153545" stroke-width="1.25"/>
+<rect x="977" y="254" width="2" height="48" fill="#153545" stroke="#153545" stroke-width="1.25"/>
+<rect x="977" y="320.667" width="2" height="514.667" fill="#153545" stroke="#153545" stroke-width="1.25"/>
+<rect x="167" y="664.667" width="2" height="170.667" fill="#153545" stroke="#153545" stroke-width="1.25"/>
+<rect x="167" y="320.667" width="2" height="277.333" fill="#153545" stroke="#153545" stroke-width="1.25"/>
+<rect x="213" y="462" width="2" height="60.667" fill="#153545" stroke="#153545" stroke-width="1.25"/>
+<rect x="213" y="380" width="2" height="60.667" fill="#153545" stroke="#153545" stroke-width="1.25"/>
+<rect x="213" y="522.667" width="106.667" height="2" fill="#153545" stroke="#153545" stroke-width="1.25"/>
+<rect x="213" y="378" width="106.667" height="2" fill="#153545" stroke="#153545" stroke-width="1.25"/>
+<rect x="317.667" y="380" width="2" height="142.667" fill="#153545" stroke="#153545" stroke-width="1.25"/>
+<rect x="169" y="894" width="8" height="8" fill="#153545" stroke="none" stroke-width="1"/>
+<rect x="329" y="894" width="8" height="8" fill="#153545" stroke="none" stroke-width="1"/>
+<rect x="489" y="894" width="8" height="8" fill="#153545" stroke="none" stroke-width="1"/>
+<rect x="649" y="894" width="8" height="8" fill="#153545" stroke="none" stroke-width="1"/>
+<rect x="809" y="894" width="8" height="8" fill="#153545" stroke="none" stroke-width="1"/>
+<rect x="969" y="894" width="8" height="8" fill="#153545" stroke="none" stroke-width="1"/>
+<rect x="169" y="574" width="8" height="8" fill="#153545" stroke="none" stroke-width="1"/>
+<rect x="329" y="574" width="8" height="8" fill="#153545" stroke="none" stroke-width="1"/>
+<rect x="489" y="574" width="8" height="8" fill="#153545" stroke="none" stroke-width="1"/>
+<rect x="649" y="574" width="8" height="8" fill="#153545" stroke="none" stroke-width="1"/>
+<rect x="809" y="574" width="8" height="8" fill="#153545" stroke="none" stroke-width="1"/>
+<rect x="969" y="574" width="8" height="8" fill="#153545" stroke="none" stroke-width="1"/>
+<rect x="169" y="254" width="8" height="8" fill="#153545" stroke="none" stroke-width="1"/>
+<rect x="329" y="254" width="8" height="8" fill="#153545" stroke="none" stroke-width="1"/>
+<rect x="489" y="254" width="8" height="8" fill="#153545" stroke="none" stroke-width="1"/>
+<rect x="649" y="254" width="8" height="8" fill="#153545" stroke="none" stroke-width="1"/>
+<rect x="809" y="254" width="8" height="8" fill="#153545" stroke="none" stroke-width="1"/>
+<rect x="969" y="254" width="8" height="8" fill="#153545" stroke="none" stroke-width="1"/>
+<rect x="711.667" y="902" width="42.667" height="1.333" fill="#a63e19" stroke="#a63e19" stroke-width="2"/>
+<rect x="871.667" y="902" width="42.667" height="1.333" fill="#a63e19" stroke="#a63e19" stroke-width="2"/>
+<rect x="719.133" y="868" width="27.733" height="33.867" fill="#597483" stroke="none" stroke-width="1"/>
+<rect x="879.133" y="868" width="27.733" height="33.867" fill="#597483" stroke="none" stroke-width="1"/>
+<text x="156" y="320.333" class="tag" text-anchor="end" fill="#147568">E1</text>
+<text x="253" y="248" class="tag" text-anchor="middle" fill="#147568">E2</text>
+<text x="990" y="316.333" class="tag" text-anchor="start" fill="#147568">E3</text>
+<text x="990" y="849.667" class="tag" text-anchor="start" fill="#147568">E4</text>
+<text x="253" y="927" class="tag" text-anchor="middle" fill="#147568">E5</text>
+<text x="156" y="846.667" class="tag" text-anchor="end" fill="#147568">E6</text>
+<text x="156" y="640.333" class="tag" text-anchor="end" fill="#a63e19">G1</text>
+<text x="733" y="927" class="tag" text-anchor="middle" fill="#a63e19">IN</text>
+<text x="893" y="927" class="tag" text-anchor="middle" fill="#a63e19">OUT</text>
+<line x1="50" y1="966" x2="1065" y2="966" stroke="#aec2c9" stroke-width="1"/>
+<text x="52" y="987" class="cap" text-anchor="start" fill="#536d77">UNLINKED DFM PORTALS</text>
+<text x="312" y="987" class="tag" text-anchor="start" fill="#536d77">T01</text>
+<text x="348" y="986" class="small" text-anchor="start" fill="#153545">Portal 1</text>
+<text x="562" y="987" class="tag" text-anchor="start" fill="#536d77">T02</text>
+<text x="598" y="986" class="small" text-anchor="start" fill="#153545">Portal 2</text>
+<text x="812" y="987" class="tag" text-anchor="start" fill="#536d77">T03</text>
+<text x="848" y="986" class="small" text-anchor="start" fill="#153545">Portal 3</text>
+<line x1="50" y1="996" x2="1065" y2="996" stroke="#aec2c9" stroke-width="1"/>
+<g transform="translate(0 9)">
+<text x="52" y="1005" class="cap" text-anchor="start" fill="#153545">PLAN KEY</text>
+<rect x="52" y="1022" width="34" height="10" fill="#77b7ab" stroke="none" stroke-width="1"/>
+<text x="99" y="1033" class="" text-anchor="start" fill="#153545">Walkway</text>
+<rect x="52" y="1055" width="34" height="10" fill="#fff0cf" stroke="#c27818" stroke-width="1"/>
+<text x="99" y="1066" class="" text-anchor="start" fill="#153545">Freight aisle</text>
+<rect x="245" y="1022" width="10" height="10" fill="#153545" stroke="none" stroke-width="1"/>
+<text x="266" y="1033" class="" text-anchor="start" fill="#153545">Steel column</text>
+<rect x="245" y="1055" width="10" height="10" fill="#e5e4ee" stroke="#605b87" stroke-width="1"/>
+<text x="266" y="1066" class="" text-anchor="start" fill="#153545">Office</text>
+<text x="445" y="1005" class="cap" text-anchor="start" fill="#153545">NOMINAL OPENINGS</text>
+<text x="445" y="1033" class="small" text-anchor="start" fill="#153545">E1–E6    1.4 × 2.3 m</text>
+<text x="445" y="1058" class="small" text-anchor="start" fill="#153545">G1       5.0 × 5.0 m</text>
+<text x="445" y="1083" class="small" text-anchor="start" fill="#153545">DOCKS    3.2 × 3.6 m</text>
+<text x="726" y="1005" class="tag" text-anchor="start" fill="#153545">GRID DATUM   /   1-A   ±0.00</text>
+<rect x="726" y="1055" width="66.667" height="10" fill="#153545" stroke="#153545" stroke-width="1"/>
+<text x="726" y="1045" class="small" text-anchor="middle" fill="#153545">0</text>
+<rect x="792.667" y="1055" width="66.667" height="10" fill="white" stroke="#153545" stroke-width="1"/>
+<text x="792.667" y="1045" class="small" text-anchor="middle" fill="#153545">5</text>
+<rect x="859.333" y="1055" width="66.667" height="10" fill="#153545" stroke="#153545" stroke-width="1"/>
+<text x="859.333" y="1045" class="small" text-anchor="middle" fill="#153545">10</text>
+<rect x="926" y="1055" width="66.667" height="10" fill="white" stroke="#153545" stroke-width="1"/>
+<text x="926" y="1045" class="small" text-anchor="middle" fill="#153545">15</text>
+<text x="992.667" y="1045" class="small" text-anchor="middle" fill="#153545">20 m</text>
+</g>
+<line x1="50" y1="1101" x2="1632" y2="1101" stroke="#153545" stroke-width="1.6"/>
+<text x="50" y="1138" class="cap" text-anchor="start" fill="#a63e19">SIMULATION CONCEPT ONLY</text>
+<text x="386" y="1138" class="small" text-anchor="start" fill="#597483">FOR SPATIAL REVIEW   /   NO CONSTRUCTION OR LOAD APPROVAL</text>
+<text x="1632" y="1138" class="tag" text-anchor="end" fill="#153545">WAREHOUSE 01   /   01 OF 02</text>
 </svg>

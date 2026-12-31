@@ -136,17 +136,24 @@ export function getProjectDefaultFileFromProjectTomlContents(contents: string) {
 }
 
 /** Parse descriptive metadata without creating configuration or applying app settings. */
-export function readProjectMetadataFromToml(
-  contents: string
-): { title?: string; defaultFile?: string; hasSettings?: true } | Error {
+export function readProjectMetadataFromToml(contents: string):
+  | {
+      title?: string
+      defaultFile?: string
+      defaultWorkspace?: string
+      hasSettings?: true
+    }
+  | Error {
   const table = parseProjectToml(contents)
   if (!table) return new Error('Unable to parse project.toml')
   if (table.title !== undefined && typeof table.title !== 'string') {
     return new Error('Project title in project.toml must be a string')
   }
   const defaultFile = getNonEmptyString(table.default_file)
+  const defaultWorkspace = getNonEmptyString(table.default_workspace)
   return {
     title: getNonEmptyString(table.title),
+    ...(defaultWorkspace && { defaultWorkspace }),
     ...(isTomlTable(table.settings) && !isEmptyTomlTable(table.settings)
       ? { hasSettings: true as const }
       : {}),
@@ -320,6 +327,7 @@ export function prepareProjectTomlForDuplication(
 
   table.title = title
   if (defaultFile) table.default_file = normalizeProjectTomlPath(defaultFile)
+  else if (defaultFile === '') delete table.default_file
   delete table.cloud
 
   if (!isTomlTable(table.settings)) {

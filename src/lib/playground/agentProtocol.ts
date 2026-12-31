@@ -1,4 +1,5 @@
 import type { KclTask } from '@src/lib/playground/bridge'
+import type { KeeperAppearance } from '@src/lib/playground/keeperAppearance'
 import type { ToyKind } from '@src/lib/playground/toys'
 
 // Shared with the CLI host, which runs outside the renderer and the app registry.
@@ -54,7 +55,7 @@ export type ChatSummary = {
   updatedAt: number
   archived: boolean
 }
-export type ChatTurn = Exchange & { includeInContext: boolean }
+export type ChatTurn = Exchange & { includeInContext: boolean; turnId?: string }
 export type ChatRequest = { type: 'chat' } & (
   | { action: 'list'; resume?: string | null }
   | { action: 'open'; chatId: string }
@@ -82,7 +83,19 @@ export function isPortalId(id: unknown): id is string {
     !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(id)
   )
 }
+
+// A project suggestion names one sibling folder, never a path or device.
+export function isPortalProjectName(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    /^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._()&'-]{0,127}$/u.test(value) &&
+    !/[. ]$/.test(value) &&
+    !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/i.test(value)
+  )
+}
+
 export type PlayTools = {
+  portalProjects?: Record<string, string>
   controls?: string[]
   travel?: { id: string; label: string }[]
   objects?: boolean
@@ -129,6 +142,7 @@ export type StudioRequest =
       type: 'design'
       id: string
       version: number
+      sharedKeeper?: KeeperAppearance
       prompt: string
       context: string
       history: Exchange[]
@@ -136,7 +150,15 @@ export type StudioRequest =
       // Opt in only when this viewport can validate and reuse a staged game.
       stage?: true
     }
-export type PlayExample = 'warehouse' | 'pinewater'
+export const playExampleNames = Object.freeze({
+  warehouse: 'Warehouse 01',
+  pinewater: 'Pinewater Lake',
+})
+export type PlayExample = keyof typeof playExampleNames
+export function isPlayExample(value: unknown): value is PlayExample {
+  return typeof value === 'string' && Object.hasOwn(playExampleNames, value)
+}
+
 export type AgentRequest =
   | { type: 'createExample'; example: PlayExample }
   | ChatRequest

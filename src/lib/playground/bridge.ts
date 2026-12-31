@@ -9,6 +9,13 @@ export type GamePrompt = Extract<StudioRequest, { type: 'design' }> & {
   playerView?: string
 }
 
+export type ZooSteer = (guidance: string) => boolean
+
+export type ZooTurnControls = {
+  current: () => boolean
+  setSteer: (steer: ZooSteer | undefined) => void
+}
+
 export type ZooAgent = {
   current: () => boolean
   run: (
@@ -16,7 +23,8 @@ export type ZooAgent = {
     projectId: string,
     files: Record<string, string>,
     signal: AbortSignal,
-    report: (status: string) => void
+    report: (status: string) => void,
+    controls: ZooTurnControls
   ) => Promise<ZooProposal | Error>
 }
 
@@ -43,7 +51,28 @@ export type WorkshopProject = {
   open: () => Promise<Error | undefined>
 }
 
+export type PortalProject = {
+  title: string
+  workspace: 'playground' | 'design'
+}
+
+export type PortalProjects = {
+  load: (id: string, suggested?: string) => PortalProject | undefined
+  choose: () => Promise<PortalProject | Error | undefined>
+  save: (
+    id: string,
+    project: PortalProject | undefined,
+    suggested?: string
+  ) => Error | undefined
+  open: (
+    id: string,
+    project: PortalProject,
+    signal?: AbortSignal
+  ) => Promise<Error | undefined>
+}
+
 export type WorkshopProjects = {
+  portals?: PortalProjects
   load: (station?: string) => Promise<WorkshopProject | undefined>
   choose: (station?: string) => Promise<WorkshopProject | Error | undefined>
 }

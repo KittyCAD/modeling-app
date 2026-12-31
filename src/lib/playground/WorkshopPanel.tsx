@@ -1,4 +1,4 @@
-import BenchWheel from '@src/lib/playground/BenchWheel'
+import { createBenchWheel } from '@src/lib/playground/benchWheel'
 import type {
   WorkshopProject,
   WorkshopProjects,
@@ -6,11 +6,46 @@ import type {
 import PlayIcon from '@src/lib/playground/PlayIcon'
 import type { PlayerScene } from '@src/lib/playground/standalone/remoteScene'
 import {
+  type BenchAction,
+  type BenchMenu,
   keyboardProject,
   keyboardUrl,
 } from '@src/lib/playground/workshopProject'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import css from './WorkshopPanel.module.css'
+
+function BenchActions({
+  present,
+  act,
+  title,
+  canChoose,
+  busy,
+  issue,
+}: BenchMenu & {
+  present: PlayerScene['setBenchMenu']
+  act: (action: BenchAction) => void
+}) {
+  const local = useRef<HTMLDivElement>(null)
+  const show = useRef<((menu: BenchMenu) => void) | undefined>(undefined)
+  const onAction = useRef(act)
+  useLayoutEffect(() => {
+    onAction.current = act
+  }, [act])
+  useLayoutEffect(() => {
+    const dispatch = (action: BenchAction) => onAction.current(action)
+    // The read-only demo and older saves have no game-side menu hook.
+    const display = present ?? createBenchWheel(local.current!, dispatch)
+    show.current = (menu) => display(menu, dispatch)
+    return () => {
+      show.current = undefined
+      display(null)
+    }
+  }, [present])
+  useLayoutEffect(() => {
+    show.current?.({ title, canChoose, busy, issue })
+  }, [present, title, canChoose, busy, issue])
+  return present ? null : <div ref={local} data-hud="workshop" />
+}
 
 export default function WorkshopPanel({
   station,
@@ -115,18 +150,23 @@ export default function WorkshopPanel({
   if (!expanded) return null
   if (!station && !inspecting) {
     return (
-      <BenchWheel
+      <BenchActions
+        present={scene?.setBenchMenu}
         title={model?.title ?? 'Loading…'}
         busy={busy}
         issue={issue}
-        inspect={() => setInspecting(true)}
-        open={() => {
-          if (selected) void run(selected.open)
-          else if (demo)
-            window.open(keyboardUrl, '_blank', 'noopener,noreferrer')
+        canChoose={!!projects}
+        act={(action) => {
+          if (busy) return
+          if (action === 'close') close()
+          if (action === 'inspect') setInspecting(true)
+          if (action === 'choose' && projects) void run(() => projects.choose())
+          if (action === 'open') {
+            if (selected) void run(selected.open)
+            else if (demo)
+              window.open(keyboardUrl, '_blank', 'noopener,noreferrer')
+          }
         }}
-        choose={projects ? () => void run(() => projects.choose()) : undefined}
-        close={close}
       />
     )
   }

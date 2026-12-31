@@ -18,6 +18,21 @@ beforeEach(async () => {
 })
 afterEach(async () => scheduler.dispose())
 
+it('excludes private directories on project duplication and preserves them on ordinary copies', async () => {
+  const folder = '/projects/source/.zoo/playground'
+  await memory.mkdir(folder, { recursive: true })
+  await memory.writeFile(folder + '/chat.json', new Uint8Array([1]))
+  const files = scheduler.operations
+  await files.copy('/projects/source', '/projects/duplicate', {
+    excludePrivateProjectFiles: true,
+  })
+  await files.copy('/projects/source', '/projects/copy')
+  expect(await files.exists('/projects/duplicate/.zoo/playground')).toBe(false)
+  expect(await files.exists('/projects/copy/.zoo/playground/chat.json')).toBe(
+    true
+  )
+})
+
 it('keeps the destination absent until population finishes, then publishes its bytes', async () => {
   const ready = Promise.withResolvers<undefined>()
   const release = Promise.withResolvers<undefined>()

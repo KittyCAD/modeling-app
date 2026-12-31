@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { compileWorld } from '../src/lib/playground/worldCompiler.ts'
+import {
+  characterChanged,
+  compileWorld,
+} from '../src/lib/playground/worldCompiler.ts'
 import { isDraftPath } from '../src/lib/playground/worldPath.ts'
 import { playgroundAssets } from './playground-assets.mjs'
-import { projectSeed } from './playground-seed.mjs'
+import { projectSeed, worldSeed } from './playground-seed.mjs'
 
-test('the desktop bundle keeps the blank starter separate from both editable examples', async () => {
+test('the desktop bundle keeps the blank starter separate from the editable examples', async () => {
   const assets = new Map()
   await playgroundAssets().generateBundle.call({
     emitFile: ({ fileName, source }) => assets.set(fileName, source),
@@ -35,7 +38,7 @@ test('the desktop bundle keeps the blank starter separate from both editable exa
   const source = new URL('../src/lib/playground/warehouse/', import.meta.url)
   const text = (name) => readFile(new URL(name, source), 'utf8')
   const { bays } = JSON.parse(game['layout.json'])
-  assert.equal(bays.length, 12)
+  assert.equal(bays.length, 7)
   assert.equal(files['main.kcl'], await text('cad/main.kcl'))
   const station = await text('cad/station.kcl')
   for (const { id } of bays) {
@@ -46,4 +49,36 @@ test('the desktop bundle keeps the blank starter separate from both editable exa
   }
   assert.match(files['design/warehouse.ifc'], /IFCFOOTING/)
   assert.equal(Object.keys(files).length, bays.length + 6)
+})
+
+test('every hub uses the sandbox keeper, while the blank game stays independent', async () => {
+  const assets = new Map()
+  await playgroundAssets().generateBundle.call({
+    emitFile: ({ fileName, source }) => assets.set(fileName, source),
+  })
+  const { pinewater, warehouse } = JSON.parse(assets.get('examples.json'))
+  for (const [game, outfit] of [
+    [pinewater.game, 'ranger'],
+    [await worldSeed(), 'ranger'],
+    [warehouse.game, 'workwear'],
+  ]) {
+    assert.match(compileWorld(game), /require\("@zoo\/keeper"\)/)
+    assert.ok(game['keeper.ts'].includes(`'${outfit}'`))
+    assert.ok(!Object.keys(game).some((file) => file.startsWith('ranger')))
+  }
+  assert.ok(!(await projectSeed())['keeper.ts'])
+  assert.equal(
+    characterChanged(warehouse.game, {
+      ...warehouse.game,
+      'layout.json': '{}',
+    }),
+    false
+  )
+  assert.equal(
+    characterChanged(warehouse.game, {
+      ...warehouse.game,
+      'keeper.ts': pinewater.game['keeper.ts'],
+    }),
+    true
+  )
 })

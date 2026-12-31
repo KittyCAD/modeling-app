@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import Playground from '@src/lib/playground/Playground'
+import * as demo from '@src/lib/playground/scene'
 import { installFrame } from '@src/lib/playground/standalone/frame'
 
 const root = document.getElementById('root')
@@ -11,6 +12,9 @@ if (root) {
     installFrame(root)
   else
     createRoot(root).render(
-      <Playground studio={!!window.electron?.playgroundCodex} />
+      <Playground
+        loadDemo={() => Promise.resolve(demo)}
+        studio={!!window.electron?.playgroundCodex}
+      />
     )
 }

@@ -151,7 +151,6 @@ export function openScene(
   keeper.root.traverse((node) => {
     if (node.castShadow) castsShadow = true
   })
-  keeper.root.name = 'Zookeeper'
   const bot = keeper.root.position
   const keys = new Set<string>()
   let pitch = start.pitch
@@ -469,18 +468,26 @@ export function openScene(
     updateLake(time, camera)
     gate?.draw(time)
     renderer.render(scene, workshop.view())
-    if (firstFrame) {
+    if (firstFrame && keeper.materialReady()) {
       firstFrame = false
       onFirstFrame()
     }
   })
   return {
+    hasKeeper: true,
+    setAppearance: keeper.setAppearance,
     resumeLook: () => look.start(),
     visit: (place: Place) => visit(place, bench.following()),
     setWorkshop: workshop.update,
     setWorkshopGeometry: workshop.setGeometry,
     view: () => ({
       ...describeView(scene, pos, yaw, pitch),
+      keeper: {
+        x: bot.x,
+        z: bot.z,
+        outfit: keeper.root.userData.outfit,
+        following: bench.following(),
+      },
       workshop: workshop.context(),
       atToy,
       jumpVelocity: jump.velocity,
@@ -494,6 +501,7 @@ export function openScene(
       gate?.map.dispose()
       workshop.dispose()
       bench.close()
+      keeper.dispose()
       scene.traverse((node) => {
         if (node instanceof T.InstancedMesh) node.dispose()
         if (node instanceof T.DirectionalLight) node.dispose()

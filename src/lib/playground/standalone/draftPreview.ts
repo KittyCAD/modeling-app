@@ -1,11 +1,16 @@
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import type { KeeperAppearance } from '@src/lib/playground/keeperAppearance'
 import { validReferences } from '@src/lib/playground/referenceFiles'
 import { BrowserWindow } from 'electron'
 
 // Runs in an empty, sandboxed parent without a preload. The only frame that
 // receives game code has an opaque origin and the normal packaged world CSP.
-export function renderDraft(script: string, boot: boolean) {
+export function renderDraft(
+  script: string,
+  boot: boolean,
+  appearance?: KeeperAppearance
+) {
   return new Promise((resolve, reject) => {
     const frame = document.querySelector('iframe')
     if (!frame || !frame.contentWindow) {
@@ -50,7 +55,14 @@ export function renderDraft(script: string, boot: boolean) {
       }
     }
     frame.contentWindow.postMessage(
-      { type: 'start-world', script, saved: '[]', preview: !boot, boot },
+      {
+        type: 'start-world',
+        script,
+        saved: '[]',
+        preview: !boot,
+        boot,
+        appearance,
+      },
       '*',
       [port2]
     )
@@ -65,7 +77,8 @@ export async function previewDraft(
   script: string,
   signal: AbortSignal,
   directory = __dirname,
-  mode: 'boot' | 'preview' = 'preview'
+  mode: 'boot' | 'preview' = 'preview',
+  appearance?: KeeperAppearance
 ) {
   signal.throwIfAborted()
   const { promise: stopped, reject } = Promise.withResolvers<never>()
@@ -80,7 +93,14 @@ export async function previewDraft(
     const slot = Promise.withResolvers<undefined>()
     rendering = slot.promise
     release = () => slot.resolve(undefined)
-    return await runPreview(script, directory, mode === 'boot', stopped, reject)
+    return await runPreview(
+      script,
+      directory,
+      mode === 'boot',
+      stopped,
+      reject,
+      appearance
+    )
   } finally {
     signal.removeEventListener('abort', abort)
     if (release) {
@@ -95,7 +115,8 @@ async function runPreview(
   directory: string,
   boot: boolean,
   stopped: Promise<never>,
-  reject: (error: Error) => void
+  reject: (error: Error) => void,
+  appearance?: KeeperAppearance
 ) {
   // Boot only needs a real first draw and a responsive game. Keep the
   // aspect ratio but leave the full-size buffer for screenshots.
@@ -145,6 +166,8 @@ async function runPreview(
         JSON.stringify(script) +
         ',' +
         String(boot) +
+        ',' +
+        JSON.stringify(appearance ?? {}) +
         ')'
     )
   }

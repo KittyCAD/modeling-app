@@ -1,3 +1,4 @@
+import { effect, type ReadonlySignal, signal } from '@preact/signals-core'
 import {
   type PlayTools,
   referenceLimits,
@@ -8,18 +9,26 @@ import {
   type WorkshopProjects,
   type ZooConnection,
 } from '@src/lib/playground/bridge'
+import {
+  type KeeperProfile,
+  temporaryProfile,
+} from '@src/lib/playground/keeperAppearance'
 import { isChatToggle } from '@src/lib/playground/lookControls'
 import PlayChatHistory from '@src/lib/playground/PlayChatHistory'
 import PlaygroundMenu, { type Menu } from '@src/lib/playground/PlaygroundMenu'
 import PlayIcon from '@src/lib/playground/PlayIcon'
 import { pinewaterTools } from '@src/lib/playground/playTools'
+import PortalPanel from '@src/lib/playground/PortalPanel'
 import {
   isReferenceImage,
   needsPlayerView,
   referenceFromFile,
 } from '@src/lib/playground/referenceImages'
-import { openScene } from '@src/lib/playground/scene'
-import type { PlayerScene } from '@src/lib/playground/standalone/remoteScene'
+import type { openScene } from '@src/lib/playground/scene'
+import type {
+  PlayerScene,
+  PortalRequest,
+} from '@src/lib/playground/standalone/remoteScene'
 import { worldViewport } from '@src/lib/playground/standalone/worldViewport'
 import { type PlayAgent, useKeeper } from '@src/lib/playground/useKeeper'
 import { type Activity, initialActivity } from '@src/lib/playground/workbench'
@@ -37,6 +46,8 @@ import {
 import css from './Playground.module.css'
 
 type Props = {
+  loadDemo?: () => Promise<{ openScene: typeof openScene }>
+  profile?: ReadonlySignal<KeeperProfile>
   bridge?: PlaygroundBridge
   workshop?: WorkshopProjects
   studio?: boolean
@@ -61,6 +72,7 @@ function ElapsedTime({ start }: { start: number }) {
 }
 
 export default function Playground(props: Props) {
+  const [guest] = useState(() => signal(temporaryProfile()))
   const [selection, selectAgent] = useState<PlayAgent>()
   const agent = selection ?? (props.studio ? props.zoo?.agent : undefined)
   const [destination, setDestination] = useState<Destination>()
@@ -78,6 +90,7 @@ export default function Playground(props: Props) {
     <PlaySession
       key={destination?.id ?? ''}
       {...props}
+      profile={props.profile ?? guest}
       agent={agent}
       selectAgent={selectAgent}
       destination={destination}
@@ -90,6 +103,8 @@ export default function Playground(props: Props) {
 }
 
 function PlaySession({
+  loadDemo,
+  profile,
   bridge,
   workshop,
   agent,
@@ -103,6 +118,7 @@ function PlaySession({
   drafts,
   selections,
 }: Props & {
+  profile: ReadonlySignal<KeeperProfile>
   agent?: PlayAgent
   selectAgent: (agent: PlayAgent) => void
   destination?: Destination
@@ -121,7 +137,8 @@ function PlaySession({
     resumeId,
     () => game.current?.bench,
     () => viewport.current,
-    agent
+    agent,
+    () => (game.current?.hasKeeper ? profile.peek() : undefined)
   )
   const { hosted } = keeper
   const projectName =
@@ -221,6 +238,8 @@ function PlaySession({
   const [benchOpen, showBench] = useState<boolean | string>(false)
   const station = typeof benchOpen === 'string' ? benchOpen : undefined
   const [benchScene, setBenchScene] = useState<PlayerScene>()
+  const projects = destination ? undefined : workshop?.portals
+  const [portalRequest, setPortalRequest] = useState<PortalRequest>()
   const inWorkshop =
     !destination && (station || location === placeLabel('Workshop'))
   const [tools, setTools] = useState<PlayTools>(studio ? {} : pinewaterTools)
@@ -299,14 +318,24 @@ function PlaySession({
         frame.current,
         {
           portal: (id, view) => portal.current(id, view),
+          projectPortal: projects
+            ? (request) => {
+                if (!bridge?.isCurrent?.()) return
+                setPortalRequest((current) => current ?? request)
+              }
+            : undefined,
           portrait: setPortrait,
           activity: activityChanged,
           location: setLocation,
-          benchNearby: setBenchNearby,
+          benchNearby: (nearby) => {
+            setBenchNearby(nearby)
+            if (!nearby) showBench((open) => (open === true ? false : open))
+          },
           inspectBench: (station) => showBench(station ?? true),
           chat,
           looking: setLooking,
           suspend: () => {
+            setPortalRequest(undefined)
             detach?.()
             detach = undefined
             game.current = undefined
@@ -315,6 +344,7 @@ function PlaySession({
           },
           ready: (instance, shown) => {
             showBench(false)
+            setPortalRequest(undefined)
             if (game.current !== instance) {
               detach?.()
               detach = bridge?.attach(instance.bench, (station) => {
@@ -331,6 +361,12 @@ function PlaySession({
               })
               setCanPause(!!instance.pause)
               setPaused(false)
+            }
+            if (projects) {
+              for (const id of instance.portalIds ?? []) {
+                const suggested = shown.tools?.portalProjects?.[id]
+                instance.setPortal?.(id, !!projects.load(id, suggested))
+              }
             }
             game.current = instance
             setBenchScene(instance)
@@ -358,7 +394,11 @@ function PlaySession({
         initialView
       )
       viewport.current = manager
+      const stop = effect(() =>
+        manager.setAppearance(profile.value.appearance.value)
+      )
       return () => {
+        stop()
         viewport.current = undefined
         game.current = undefined
         detach?.()
@@ -366,47 +406,66 @@ function PlaySession({
       }
     }
     const element = canvas.current
-    if (!element) return
-    try {
-      const instance = openScene(
-        element,
-        bridge?.projectId ?? 'preview',
-        activityChanged,
-        setLocation,
-        chat,
-        setLooking,
-        () => setReady(true),
-        undefined,
-        undefined,
-        () => showBench(true),
-        setBenchNearby
-      )
-      game.current = {
-        ...instance,
-        visit: (place) => {
-          if (Object.hasOwn(places, place)) instance.visit(place as Place)
-        },
-        focus: () => element.focus({ preventScroll: true }),
-      }
-      setBenchScene(game.current)
-      const detach = bridge?.attach(instance.bench)
-      if (!bridge) element.focus({ preventScroll: true })
-      return () => {
-        detach?.()
-        game.current = undefined
-        instance.close()
-      }
-    } catch (reason) {
-      console.error('Playground could not start', reason)
-      setError(true)
+    if (!element || !loadDemo) return
+    // The read-only demo is the only host-side scene. Editable worlds load
+    // their rig and renderer in the sandbox, never in this workspace.
+    let disposed = false
+    let cleanup: (() => void) | undefined
+    void loadDemo()
+      .then(({ openScene }) => {
+        if (disposed) return
+        const instance = openScene(
+          element,
+          bridge?.projectId ?? 'preview',
+          activityChanged,
+          setLocation,
+          chat,
+          setLooking,
+          () => setReady(true),
+          undefined,
+          undefined,
+          () => showBench(true),
+          setBenchNearby
+        )
+        game.current = {
+          ...instance,
+          visit: (place) => {
+            if (Object.hasOwn(places, place)) instance.visit(place as Place)
+          },
+          focus: () => element.focus({ preventScroll: true }),
+        }
+        setBenchScene(game.current)
+        const stop = effect(() =>
+          instance.setAppearance(profile.value.appearance.value)
+        )
+        const detach = bridge?.attach(instance.bench)
+        if (!bridge) element.focus({ preventScroll: true })
+        cleanup = () => {
+          stop()
+          detach?.()
+          game.current = undefined
+          instance.close()
+        }
+      })
+      .catch((reason: unknown) => {
+        if (disposed) return
+        console.error('Playground could not start', reason)
+        setError(true)
+      })
+    return () => {
+      disposed = true
+      cleanup?.()
     }
   }, [
     bridge,
     studio,
+    loadDemo,
+    profile,
     setWorldError,
     setRunningVersion,
     initialView,
     destination,
+    projects,
   ])
   useEffect(() => {
     if (studio && revision)
@@ -469,6 +528,7 @@ function PlaySession({
   const canAttach = studio && connected
   const canSteer = (text: string) =>
     keeper.canSteer &&
+    !expired &&
     !!text.trim() &&
     keeper.currentPrompt.length + 2 + text.trim().length <= 4000
   const steerDraft = canSteer(draft.text) && !references.length && !disabled
@@ -540,6 +600,7 @@ function PlaySession({
       data-docked={docked}
       className={css.world}
       onKeyDown={(e) => {
+        if (portalRequest) return
         if (isChatToggle(e)) {
           e.preventDefault()
           e.stopPropagation()
@@ -555,6 +616,25 @@ function PlaySession({
         }
       }}
     >
+      {portalRequest && projects && (
+        <PortalPanel
+          request={portalRequest}
+          suggested={tools.portalProjects?.[portalRequest.id]}
+          projects={projects}
+          blocked={switchingBlocked}
+          close={(saved) => {
+            setPortalRequest(undefined)
+            if (saved) {
+              game.current?.setPortal?.(
+                portalRequest.id,
+                saved.linked,
+                saved.name
+              )
+            }
+            game.current?.focus()
+          }}
+        />
+      )}
       <Header {...(docked ? { persistent: true } : {})}>
         <div className={docked ? css.world + ' ' + css.docked : css.inline}>
           <nav
@@ -745,7 +825,12 @@ function PlaySession({
                 station={station}
                 projects={workshop}
                 scene={benchScene}
-                expanded={!!benchOpen && !chatting && !menu}
+                expanded={
+                  !!benchOpen &&
+                  !chatting &&
+                  !menu &&
+                  (!!station || !benchScene?.setBenchMenu || benchNearby)
+                }
                 close={resume}
                 ask={
                   workshop && connected
@@ -910,7 +995,11 @@ function PlaySession({
                   {keeper.log.map(({ prompt, reply }, index) => (
                     <div className={css.exchange} key={index}>
                       <p className={css.player}>{prompt}</p>
-                      <p className={css.reply}>{reply}</p>
+                      {reply ? (
+                        <p className={css.reply}>{reply}</p>
+                      ) : (
+                        <p className={css.status}>No reply received</p>
+                      )}
                     </div>
                   ))}
                   {pending && <p className={css.player}>{pending}</p>}
@@ -990,11 +1079,13 @@ function PlaySession({
                           >
                             Retry
                           </button>
-                        ) : !hosted &&
-                          keeper.currentPrompt &&
-                          !item.references?.length ? (
+                        ) : keeper.currentPrompt && !item.references?.length ? (
                           <button
-                            title="Apply this follow-up to the current task now"
+                            title={
+                              hosted
+                                ? 'Steer the current task using Zoo credits'
+                                : 'Apply this follow-up to the current task now'
+                            }
                             disabled={!canSteer(item.prompt)}
                             onClick={() => keeper.steer(item.prompt, item.id)}
                           >
@@ -1083,8 +1174,10 @@ function PlaySession({
                   {hosted && !expired && (
                     <span className={css.referenceStatus}>
                       {needsPlayerView(draft.text, references.length) &&
-                        'Includes the current game view when available. '}
-                      Messages and retries may use Zoo credits.
+                        (followingUp
+                          ? 'Queued messages include the game view when available. '
+                          : 'Includes the current game view when available. ')}
+                      Messages, steering and retries may use Zoo credits.
                     </span>
                   )}
                   <div className={css.tools}>
@@ -1110,7 +1203,6 @@ function PlaySession({
                         ) {
                           event.preventDefault()
                           if (
-                            !hosted &&
                             keeper.currentPrompt &&
                             (event.ctrlKey || event.metaKey)
                           ) {
@@ -1135,7 +1227,7 @@ function PlaySession({
                             : 'Message Zookeeper…'
                       }
                     />
-                    {!hosted && keeper.currentPrompt && (
+                    {keeper.currentPrompt && (
                       <button
                         className={css.steer}
                         type="button"
@@ -1147,7 +1239,9 @@ function PlaySession({
                                   2 >
                                 4000
                               ? 'This correction is too long. Queue it as a follow-up.'
-                              : 'Apply this guidance to the current task now (Ctrl+Enter)'
+                              : hosted
+                                ? 'Steer the current task using Zoo credits (Ctrl+Enter)'
+                                : 'Apply this guidance to the current task now (Ctrl+Enter)'
                         }
                         disabled={!steerDraft}
                         onClick={() => sendMessage(true)}

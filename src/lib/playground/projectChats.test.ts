@@ -125,3 +125,66 @@ it('retains overlapping writes from two windows and ignores unfinished records',
     },
   })
 })
+
+it('reopens an interrupted turn with all guidance and no private draft data', async () => {
+  const folder = await project()
+  const chatId = randomUUID()
+  const append = { type: 'chat', action: 'append', chatId }
+  const start = {
+    turnId: randomUUID(),
+    prompt: turn.prompt,
+    reply: '',
+    includeInContext: false,
+  }
+  const guided = { ...start, prompt: `${start.prompt}\n\nTo the west dock` }
+  await requestChat(folder, {
+    ...append,
+    turn: { ...start, references: ['image-data'], playerView: 'scene' },
+  })
+  await requestChat(folder, { ...append, turn: guided })
+  await requestChat(folder, { ...append, turn: start })
+  const dir = join(folder, 'chats', chatId)
+  const files = (await readdir(dir)).sort()
+  expect(files).toHaveLength(3)
+  expect(JSON.parse(await readFile(join(dir, files[0]), 'utf8'))).toEqual(start)
+  const conversation = { id: chatId, turns: [guided] }
+  expect(await requestChat(folder, list)).toMatchObject({ conversation })
+  expect(
+    await requestChat(folder, { ...list, action: 'open', chatId })
+  ).toMatchObject({ conversation })
+})
+
+it('keeps each window’s reply in its original position despite late checkpoints', async () => {
+  const folder = await project()
+  const chatId = randomUUID()
+  const append = { type: 'chat', action: 'append', chatId }
+  const first = { ...turn, turnId: randomUUID(), includeInContext: false }
+  const second = { ...turn, turnId: randomUUID() }
+  const pending = { ...first, reply: '' }
+  await requestChat(folder, { ...append, turn: pending })
+  await requestChat(folder, { ...append, turn })
+  await Promise.all(
+    [first, second].map((turn) => requestChat(folder, { ...append, turn }))
+  )
+  await requestChat(folder, { ...append, turn: pending })
+  await requestChat(folder, { ...append, turn })
+  const other = randomUUID()
+  await requestChat(folder, { ...append, chatId: other, turn: pending })
+  expect(await requestChat(folder, { ...list, resume: chatId })).toMatchObject({
+    conversation: { id: chatId, turns: [first, turn, second, turn] },
+  })
+  expect(await requestChat(folder, { ...list, resume: other })).toMatchObject({
+    conversation: { id: other, turns: [pending] },
+  })
+})
+
+it('rejects invalid turn IDs before recording a checkpoint or reply', async () => {
+  const folder = await project()
+  const append = { type: 'chat', action: 'append', chatId: randomUUID() }
+  for (const turnId of [null, 1, '', '../outside', [randomUUID()]]) {
+    expect(
+      await requestChat(folder, { ...append, turn: { ...turn, turnId } })
+    ).toMatchObject({ ok: false })
+  }
+  expect(await requestChat(folder, list)).toMatchObject({ chats: [] })
+})

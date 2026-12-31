@@ -1,4 +1,8 @@
-import type { PlayTools } from '@src/lib/playground/agentProtocol'
+import {
+  isPortalId,
+  isPortalProjectName,
+  type PlayTools,
+} from '@src/lib/playground/agentProtocol'
 import pinewaterTools from '@src/lib/playground/standalone/play.json'
 import { isArray, isRecord } from '@src/lib/utils'
 
@@ -33,6 +37,25 @@ export function playTools(files: Record<string, string>): PlayTools {
   }
   if (!isRecord(data)) return {}
   const tools: PlayTools = {}
+  if (files['portals.json']) {
+    try {
+      const portals: unknown = JSON.parse(files['portals.json'])
+      if (isRecord(portals)) {
+        for (const [id, entry] of Object.entries(portals)) {
+          if (
+            !isPortalId(id) ||
+            !isRecord(entry) ||
+            !isPortalProjectName(entry.project)
+          )
+            continue
+          tools.portalProjects ??= {}
+          tools.portalProjects[id] = entry.project
+        }
+      }
+    } catch {
+      // A malformed portal list should not remove the other game controls.
+    }
+  }
   if (data.objects === true) tools.objects = true
   if (isArray(data.controls)) {
     tools.controls = data.controls.filter(label).slice(0, 24)

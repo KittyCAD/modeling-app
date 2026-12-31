@@ -7,13 +7,19 @@ import { projectSamplesFacet } from '@src/lib/home/registry/contract'
 import { kclGeometryService } from '@src/lib/kcl/registry/contract'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import {
+  type PlayExample,
+  playExampleNames,
+} from '@src/lib/playground/agentProtocol'
+import {
   kclPrompt,
   operations,
   type PlaygroundBridge,
   type ZooAgent,
   type ZooConnection,
 } from '@src/lib/playground/bridge'
+import { temporaryProfile } from '@src/lib/playground/keeperAppearance'
 import { isChatToggle, isGameKey } from '@src/lib/playground/lookControls'
+import { keeperProfile } from '@src/lib/playground/registry/keeperProfile'
 import { workshopProjects } from '@src/lib/playground/registry/workshop'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { DEFAULT_PROJECT_LIBRARY_ID } from '@src/lib/projectLibraries'
@@ -21,6 +27,7 @@ import { resolveProjectEntrypoint } from '@src/lib/projectSession/next/fileTree'
 import { projectOrigin } from '@src/lib/projectSession/next/types'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import { reportRejection } from '@src/lib/trap'
+import { unsafeTypedKeys } from '@src/lib/utils'
 import {
   type Layout,
   type LayoutLeaf,
@@ -46,20 +53,12 @@ import { contribute, factory } from 'plankton'
 import { createElement, lazy, useMemo, useRef } from 'react'
 
 const ProjectPlay = lazy(() => import('@src/lib/playground/ProjectPlay'))
-const samples = [
-  {
-    example: 'warehouse',
-    name: 'Warehouse 01',
-    description:
-      'Tour the factory with Zookeeper or open a bay’s KCL project in Design.',
-  },
-  {
-    example: 'pinewater',
-    name: 'Pinewater Lake',
-    description:
-      'Visit the workshop, paddle the lake or step through a game portal.',
-  },
-] as const
+const descriptions: Record<PlayExample, string> = {
+  warehouse:
+    'Tour the factory with Zookeeper or open a bay’s KCL project in Design.',
+  pinewater:
+    'Visit the workshop, paddle the lake or step through a game portal.',
+}
 
 // The Area picker swaps a single placement. Keep Design's rails available
 // when the player switches that placement back to Modeling.
@@ -104,6 +103,7 @@ function upgradePlayLayout(root: Layout, version: number) {
 
 const integration = factory({
   dependencies: {
+    keeperProfile,
     auth: observeService(authService),
     billing: observeService(billingService),
     files: observeService(fileOperationsService),
@@ -118,6 +118,7 @@ const integration = factory({
     prompts: observeService(zookeeperQuickPromptService),
   },
   create({
+    keeperProfile,
     auth,
     billing,
     files,
@@ -137,6 +138,11 @@ const integration = factory({
     let disposed = false
     const lifetime = new AbortController()
     const user = computed(() => auth.current.value?.user.value?.id)
+    const profile = computed(() => {
+      // A guest look must also expire when accounts change without a file provider.
+      void user.value
+      return keeperProfile.value ?? temporaryProfile()
+    })
     const organization = computed(
       () => auth.current.value?.organization.current.value?.id
     )
@@ -150,7 +156,7 @@ const integration = factory({
       void organization.value
       const agent: ZooAgent = {
         current: () => !disposed && account.peek() === agent,
-        async run(request, projectId, files, signal, report) {
+        async run(request, projectId, files, signal, report, controls) {
           const changed = new AbortController()
           const stop = effect(() => {
             if (account.value !== agent) changed.abort()
@@ -164,7 +170,8 @@ const integration = factory({
               projectId,
               files,
               AbortSignal.any([signal, lifetime.signal, changed.signal]),
-              report
+              report,
+              controls
             )
           } finally {
             stop()
@@ -358,6 +365,7 @@ const integration = factory({
           createElement(ProjectPlay, {
             key: projectId,
             bridge,
+            profile,
             workshop,
             zoo,
             title: project.metadata.title,
@@ -370,10 +378,10 @@ const integration = factory({
         contribute(workspaceAreasFacet, () => worldArea),
         contribute(projectSamplesFacet, () =>
           typeof window !== 'undefined' && window.electron?.playgroundCodex
-            ? samples.map(({ example, name, description }) => ({
+            ? unsafeTypedKeys(playExampleNames).map((example) => ({
                 value: 'playground.' + example,
-                name,
-                description,
+                name: playExampleNames[example],
+                description: descriptions[example],
                 async createLocal() {
                   const store = tabs.required()
                   const tab = store.activeId.peek()

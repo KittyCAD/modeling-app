@@ -7,7 +7,9 @@ import {
   Box3,
   BoxGeometry,
   Mesh,
+  MeshBasicMaterial,
   PerspectiveCamera,
+  PointLight,
   Scene,
   Vector3,
 } from 'three'
@@ -71,10 +73,23 @@ it('focuses one model at real bench scale, then clears it on a project switch', 
   const controller = new AbortController()
   const inspect = vi.fn()
   const workshop = addWorkshop(root, camera, canvas, controller.signal, inspect)
+  const lamp = root.getObjectByName('Bench light')
+  const mat = root.getObjectByName('Cutting mat')
+  if (
+    !(lamp instanceof PointLight) ||
+    !(mat instanceof Mesh) ||
+    !(mat.material instanceof MeshBasicMaterial) ||
+    !mat.material.map
+  ) {
+    throw new Error('Missing bench lighting or cutting mat')
+  }
+  const disposeMat = vi.spyOn(mat.material.map, 'dispose')
   onTestFinished(() => {
     mock.mockRestore()
     controller.abort()
     workshop.dispose()
+    expect(root.children).not.toContain(lamp)
+    expect(disposeMat).toHaveBeenCalledOnce()
   })
   const enter = () =>
     canvas.dispatchEvent(
@@ -135,6 +150,8 @@ it('focuses one model at real bench scale, then clears it on a project switch', 
   expect(root.getObjectByName('Canoe')).toBeDefined()
   workshop.setGeometry(null)
   expect(root.getObjectByName('Canoe')).toBeUndefined()
+  expect(root.getObjectByName('Bench light')).toBe(lamp)
+  expect(disposeMat).not.toHaveBeenCalled()
   controller.abort()
   expect(enter()).toBe(true)
 })

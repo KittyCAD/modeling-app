@@ -73,6 +73,19 @@ describe('Playground desktop agent', () => {
     expect(createProjectHost).not.toHaveBeenCalled()
   })
 
+  it('accepts the Pinewater Lake sample ID only as a string', async () => {
+    const { desktop, event, createExample } = setup()
+    desktop.setEnabled(event, true)
+    const request = { ...example, example: 'pinewater' }
+    const invalid = { ...request, example: ['pinewater'] }
+    expect((await desktop.request(event, invalid)).ok).toBe(false)
+    expect(await desktop.request(event, request)).toBe(installed)
+    expect(createExample).toHaveBeenCalledExactlyOnceWith(
+      'pinewater',
+      expect.any(Function)
+    )
+  })
+
   it('probes only the active local project through the project host', async () => {
     const { desktop, event, createHost, createProjectHost } = setup()
     desktop.setEnabled(event, true)

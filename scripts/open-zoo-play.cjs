@@ -17,7 +17,10 @@ if (!lake && !existsSync(project)) {
     { cwd: join(__dirname, '..'), windowsHide: true }
   )
 }
-if (!existsSync(join(project, '.zoo', 'playground', 'world.git', 'HEAD'))) {
+if (
+  !existsSync(join(project, 'play', 'game.ts')) &&
+  !existsSync(join(project, '.zoo', 'playground', 'world.git', 'HEAD'))
+) {
   throw new Error('Play project missing at ' + project)
 }
 app.setAsDefaultProtocolClient = () => false

@@ -6,11 +6,14 @@ import type {
 } from '@src/lib/playground/agentProtocol'
 import type { ZooAgent } from '@src/lib/playground/bridge'
 import { useKeeper } from '@src/lib/playground/useKeeper'
+import { zooTurn } from '@src/lib/playground/zooTurn'
+import { ControllableSetupWebSocket as Socket } from '@src/lib/zookeeper/testUtils'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  Socket.instances = []
 })
 
 async function hostedGame() {
@@ -86,7 +89,8 @@ it('edits the current portal with Zoo without Codex and keeps rollbacks local', 
     'forest-id',
     { 'game.ts': 'title = "A"' },
     expect.any(AbortSignal),
-    expect.any(Function)
+    expect.any(Function),
+    expect.objectContaining({ setSteer: expect.any(Function) })
   )
   expect(calls).toContainEqual(
     expect.objectContaining({ type: 'apply', version: 3, changes })
@@ -101,6 +105,129 @@ it('edits the current portal with Zoo without Codex and keeps rollbacks local', 
   expect(agent.run).toHaveBeenCalledOnce()
   expect(captureView).not.toHaveBeenCalled()
   expect(calls.some(({ type }) => type === 'design')).toBe(false)
+})
+
+it('steers a queued instruction in the current Zoo portal and saves one corrected revision', async () => {
+  vi.stubGlobal('WebSocket', Socket)
+  const { agent, result, calls } = await hostedGame()
+  agent.run.mockImplementation((...args) =>
+    zooTurn({ send: vi.fn() }, 'test-token', ...args)
+  )
+  let done: Promise<void> | undefined
+  act(() => {
+    done = result.current.submit('Rename', undefined)
+  })
+  await waitFor(() => expect(Socket.instances).toHaveLength(1))
+  const socket = Socket.instances[0]
+  socket.open()
+  await waitFor(() =>
+    expect(socket.sentPayloads).toContainEqual(
+      expect.stringContaining('update_client_command_schema')
+    )
+  )
+  socket.receive({ conversation_id: { conversation_id: crypto.randomUUID() } })
+  await waitFor(() => expect(result.current.canSteer).toBe(true))
+  await act(() => result.current.submit('Use C', undefined))
+  const item = result.current.queue[0]
+  act(() => {
+    expect(result.current.steer(item.prompt, item.id)).toBe(true)
+  })
+  expect(result.current.queue).toEqual([])
+  expect(result.current.canSteer).toBe(false)
+  const finish = (title: string) =>
+    socket.receive({
+      end_of_stream: {
+        whole_response: JSON.stringify({
+          changes: { 'game.ts': 'title = "' + title + '"' },
+          say: title,
+          summary: title,
+        }),
+      },
+    })
+  finish('B')
+  await waitFor(() => expect(result.current.canSteer).toBe(true))
+  expect(calls.some(({ type }) => type === 'apply')).toBe(false)
+  await act(async () => {
+    finish('C')
+    await done
+  })
+  expect(calls.filter(({ type }) => type === 'apply')).toMatchObject([
+    { version: 3, changes: { 'game.ts': 'title = "C"' } },
+  ])
+  expect(result.current.log).toEqual([
+    { prompt: 'Rename\n\nUse C', reply: 'C\nSaved v4' },
+  ])
+  expect(result.current.canSteer).toBe(false)
+  expect(agent.run).toHaveBeenCalledOnce()
+})
+
+it('retains a failed Zoo correction for manual retry ahead of other follow-ups', async () => {
+  const { agent, result } = await hostedGame()
+  const pending = Promise.withResolvers<Error>()
+  agent.run.mockImplementationOnce((...args) => {
+    args[5].setSteer(() => true)
+    return pending.promise
+  })
+  let done: Promise<void> | undefined
+  act(() => {
+    done = result.current.submit('Rename', undefined)
+  })
+  await waitFor(() => expect(result.current.canSteer).toBe(true))
+  await act(() => result.current.submit('Next', undefined))
+  act(() => {
+    expect(result.current.steer('Use C')).toBe(true)
+  })
+  await act(async () => {
+    pending.resolve(new Error('Limit reached'))
+    await done
+  })
+  expect(result.current.queue).toMatchObject([
+    { prompt: 'Rename\n\nUse C', error: 'Limit reached' },
+    { prompt: 'Next' },
+  ])
+  expect(agent.run).toHaveBeenCalledOnce()
+})
+
+it('archives the latest guidance before cancellation without sending an incomplete turn as history', async () => {
+  const { agent, result, calls } = await hostedGame()
+  const pending = Promise.withResolvers<Error>()
+  agent.run.mockImplementationOnce((...args) => {
+    args[5].setSteer(() => true)
+    return pending.promise
+  })
+  let done: Promise<void> | undefined
+  act(() => {
+    done = result.current.submit('Fix the doors', undefined, [
+      'data:image/png;base64,AA==',
+    ])
+  })
+  await waitFor(() => expect(result.current.canSteer).toBe(true))
+  await act(async () => {
+    expect(result.current.steer('Every door')).toBe(true)
+  })
+  const writes = calls.filter((r) => r.type === 'chat' && r.action === 'append')
+  const id = writes[0].turn.turnId
+  expect(id).toBeTruthy()
+  expect(writes.map((r) => r.turn)).toEqual([
+    { turnId: id, prompt: 'Fix the doors', reply: '', includeInContext: false },
+    {
+      turnId: id,
+      prompt: 'Fix the doors\n\nEvery door',
+      reply: '',
+      includeInContext: false,
+    },
+  ])
+  await act(async () => {
+    result.current.cancel()
+    pending.resolve(new Error('Cancelled'))
+    await done
+  })
+  expect(result.current.log).toMatchObject([
+    { prompt: 'Fix the doors\n\nEvery door', reply: '' },
+  ])
+  agent.run.mockResolvedValueOnce({ say: 'Ready', changes: {}, summary: '' })
+  await act(() => result.current.submit('Next', undefined))
+  expect(agent.run.mock.calls[1][0].history).toEqual([])
 })
 
 it('attaches a fresh view and matching telemetry on retry without archiving the pixels', async () => {
@@ -207,14 +334,21 @@ it.each(['cancel', 'account', 'tab', 'unmount'])(
       })
       await turn
     })
+    expect(calls.some((r) => r.type === 'apply' || r.type === 'design')).toBe(
+      false
+    )
     expect(
-      calls.some(
-        (r) =>
-          r.type === 'apply' ||
-          r.type === 'design' ||
-          (r.type === 'chat' && r.action === 'append')
-      )
-    ).toBe(false)
+      calls.filter((r) => r.type === 'chat' && r.action === 'append')
+    ).toEqual([
+      expect.objectContaining({
+        turn: {
+          turnId: expect.any(String),
+          prompt: 'Change',
+          reply: '',
+          includeInContext: false,
+        },
+      }),
+    ])
   }
 )
 
@@ -264,7 +398,7 @@ it('shows a plan during edits and ignores late progress after cancellation', asy
     await turn
   })
   expect(result.current.progress).toBeUndefined()
-  expect(result.current.log).toEqual([])
+  expect(result.current.log).toMatchObject([{ prompt: 'Update', reply: '' }])
 })
 
 function draftViewport() {
@@ -558,7 +692,14 @@ it('steers the active edit and dispatches follow-ups in order on the newly visib
     })
   )
   expect(turns).toHaveLength(1)
-  expect(append.mock.calls[0][0].turn.prompt).toBe('Add a boat\n\nKeep it red')
+  expect(append.mock.calls.map(([request]) => request.turn)).toMatchObject([
+    { prompt: 'Add a boat', reply: '', includeInContext: false },
+    { prompt: 'Add a boat\n\nKeep it red', reply: '', includeInContext: false },
+    { prompt: 'Add a boat\n\nKeep it red', includeInContext: true },
+  ])
+  expect(
+    new Set(append.mock.calls.map(([request]) => request.turn.turnId)).size
+  ).toBe(1)
   world.inspect.mockReturnValue({ ...world.inspect(), location: 'New dock' })
   act(() => result.current.setRunningVersion(2))
   await waitFor(() => expect(result.current.log).toHaveLength(3))

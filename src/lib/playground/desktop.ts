@@ -1,9 +1,10 @@
-import type {
-  AgentProgress,
-  AgentRequest,
-  AgentResponse,
-  PlayExample,
-  WrappedRequest,
+import {
+  type AgentProgress,
+  type AgentRequest,
+  type AgentResponse,
+  isPlayExample,
+  type PlayExample,
+  type WrappedRequest,
 } from '@src/lib/playground/agentProtocol'
 import type { IpcMainInvokeEvent, IpcRenderer, WebContents } from 'electron'
 
@@ -205,7 +206,7 @@ export function createPlaygroundDesktop(
             projectRoot ||
             !createExample ||
             Object.keys(input).length !== 2 ||
-            (id !== 'warehouse' && id !== 'pinewater')
+            !isPlayExample(id)
           ) {
             return { ok: false, error: 'Choose a bundled Play example.' }
           }

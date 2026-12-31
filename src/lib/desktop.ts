@@ -1,4 +1,7 @@
-import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
+import {
+  assertProjectPathWithoutSymlinks,
+  isPrivateProjectPath,
+} from '@src/lib/fileSystem/projectPath'
 import toast from 'react-hot-toast'
 import { markProjectThumbnailWritten } from '@src/lib/projectThumbnailRevision'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
@@ -476,6 +479,7 @@ const collectAllFilesRecursiveFrom = async (
   projectRoot: string,
   canReadWritePath: boolean,
   showAllFiles: boolean,
+  playProject: boolean,
   gitignoreStack: GitignoreStackEntry[]
 ) => {
   const configurationFileNames = new Set([
@@ -537,14 +541,21 @@ const collectAllFilesRecursiveFrom = async (
     }
 
     const ePath = fsZds.join(targetPath, e)
+    const relativePath = fsZds.relative(projectRoot, ePath).replace(/\\/g, '/')
+    if (isPrivateProjectPath(relativePath)) continue
+    const playSource =
+      playProject &&
+      (relativePath === 'play' || relativePath.startsWith('play/'))
     let eStats: FileStat
     try {
-      eStats = await fileOperations.stat(ePath)
+      eStats = playSource
+        ? await fileOperations.stat(ePath, { followSymlinks: false })
+        : await fileOperations.stat(ePath)
+      if (eStats.kind === 'symlink') continue
     } catch {
       continue
     }
     const isEDir = eStats.kind === 'directory'
-    const relativePath = fsZds.relative(projectRoot, ePath).replace(/\\/g, '/')
     const isArtifacts = relativePath.startsWith(PROJECT_ARTIFACTS_DIRECTORY)
     if (
       !(showAllFiles && isArtifacts) &&
@@ -566,6 +577,7 @@ const collectAllFilesRecursiveFrom = async (
         projectRoot,
         canReadWritePath,
         showAllFiles,
+        playProject,
         childGitignoreStack
       )
       children.push(subChildren)
@@ -686,9 +698,8 @@ const directoryCount = (file: FileEntry) => {
   return count
 }
 
-// The normal file tree omits .zoo. Probe only the bare repository marker,
-// without following links or enumerating the game's Git objects.
-async function hasPlayWorld(
+// Older worlds existed only in a private repository. Never enumerate its objects.
+async function hasLegacyPlayWorld(
   fileOperations: FileOperationsRegistryService,
   projectPath: string
 ) {
@@ -748,16 +759,6 @@ export async function getProjectInfo(
     projectPath
   )
 
-  // Return walked early if canReadWriteProjectPath is false
-  const walked = await collectAllFilesRecursiveFrom(
-    fileOperations,
-    projectPath,
-    projectPath,
-    canReadWriteProjectPath,
-    showAllFiles,
-    gitignoreStack
-  )
-
   const {
     defaultFile: configuredDefault,
     defaultWorkspace,
@@ -766,11 +767,29 @@ export async function getProjectInfo(
     ? await readProjectTomlMetadata(fileOperations, projectPath)
     : {}
 
+  const playProject = defaultWorkspace === 'playground'
+  const walked = await collectAllFilesRecursiveFrom(
+    fileOperations,
+    projectPath,
+    projectPath,
+    canReadWriteProjectPath,
+    showAllFiles,
+    playProject,
+    gitignoreStack
+  )
+
   const kclFiles = kclFileCount(walked)
+  const hasPlaySource =
+    playProject &&
+    walked.children
+      ?.find((child) => child.name === 'play')
+      ?.children?.some(
+        (child) => child.name === 'game.ts' && child.children === null
+      )
   const preferPlay =
     canReadWriteProjectPath &&
-    (kclFiles === 0 || defaultWorkspace === 'playground') &&
-    (await hasPlayWorld(fileOperations, projectPath))
+    (kclFiles === 0 || playProject) &&
+    (hasPlaySource || (await hasLegacyPlayWorld(fileOperations, projectPath)))
   const playOnly = preferPlay && kclFiles === 0
 
   // Play-only projects can open without creating or pointing at a missing main.kcl.

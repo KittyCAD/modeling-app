@@ -18,9 +18,19 @@ import type {
   PlaygroundBridge,
   PlaygroundWorld,
   ZooAgent,
+  ZooSteer,
 } from '@src/lib/playground/bridge'
+import type {
+  KeeperAppearancePatch,
+  KeeperProfile,
+} from '@src/lib/playground/keeperAppearance'
+import {
+  changeKeeperHair,
+  directHairRequest,
+  requestedHairChange,
+} from '@src/lib/playground/keeperHair'
 import { needsPlayerView } from '@src/lib/playground/referenceImages'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 type ReportProgress = (update: AgentProgress) => void
 
@@ -75,10 +85,11 @@ type Connection =
   | 'signedOut'
   | 'connected'
   | 'unavailable'
-type Review = { task: KclTask; prompt: string }
+type Review = { task: KclTask; prompt: string; turnId?: string }
 type FollowUp = {
   id: string
   prompt: string
+  profile?: KeeperProfile
   references?: string[]
   error?: string
 }
@@ -100,6 +111,7 @@ type Draft = {
   ready: boolean
 }
 type ActiveEdit = FollowUp & {
+  turnId: string
   hosted?: AbortController
   steering?: Promise<void>
   cancelling?: boolean
@@ -123,7 +135,8 @@ export function useKeeper(
   resume?: string | null,
   readWorld?: () => PlaygroundWorld | undefined,
   getViewport?: () => DraftViewport | undefined,
-  agent?: PlayAgent
+  agent?: PlayAgent,
+  readProfile?: () => KeeperProfile | undefined
 ) {
   const zoo = typeof agent === 'object' ? agent : undefined
   const projectRoot = bridge?.projectRoot
@@ -193,13 +206,27 @@ export function useKeeper(
   const [queue, setQueue] = useState<FollowUp[]>([])
   const [currentPrompt, setCurrentPrompt] = useState('')
   const [steering, setSteering] = useState(false)
+  const [zooSteer, setZooSteer] = useState<ZooSteer>()
   const edit = useRef<ActiveEdit>(undefined)
   const [message, setMessage] = useState('')
   const [review, setReview] = useState<Review>()
   const pending = useRef<string>(undefined)
   const history = useRef<Exchange[]>([])
   // Local commands are visible in the panel but stay out of agent context.
-  const [log, setLog] = useState<Exchange[]>([])
+  const [log, setLog] = useState<(Exchange & { turnId?: string })[]>([])
+  // The active prompt, failed queue item and CAD review have their own UI.
+  const activeTurn = edit.current?.turnId
+  const visibleLog = useMemo(
+    () =>
+      log.filter(
+        ({ turnId }) =>
+          !turnId ||
+          (turnId !== activeTurn &&
+            turnId !== review?.turnId &&
+            !queue.some((item) => item.id === turnId))
+      ),
+    [log, activeTurn, review, queue]
+  )
   const [chats, setChats] = useState<ChatSummary[]>([])
   const [chatId, setChatId] = useState<string>()
   const [chatBusy, setChatBusy] = useState(studio)
@@ -303,9 +330,31 @@ export function useKeeper(
       }
     }
   }
-  async function record(exchange: Exchange, includeInContext = true) {
+  function savePrompt({ turnId, prompt }: ActiveEdit) {
+    if (!activeChat.current) return
+    setLog((items) => [
+      ...items.filter((item) => item.turnId !== turnId),
+      { turnId, prompt, reply: '' },
+    ])
+    void chatRequest({
+      type: 'chat',
+      action: 'append',
+      chatId: activeChat.current,
+      turn: { turnId, prompt, reply: '', includeInContext: false },
+    })
+  }
+  async function record(
+    exchange: Exchange,
+    includeInContext = true,
+    turnId?: string
+  ) {
     setLog((items) =>
-      studio ? [...items, exchange] : [...items, exchange].slice(-12)
+      studio
+        ? [
+            ...items.filter((item) => !turnId || item.turnId !== turnId),
+            exchange,
+          ]
+        : [...items, exchange].slice(-12)
     )
     if (includeInContext) {
       history.current = [...history.current, exchange].slice(studio ? -12 : -4)
@@ -320,7 +369,7 @@ export function useKeeper(
       type: 'chat',
       action: 'append',
       chatId: id,
-      turn: { ...exchange, includeInContext },
+      turn: { ...exchange, includeInContext, turnId },
     })
   }
 
@@ -371,6 +420,7 @@ export function useKeeper(
     setQueue([])
     setCurrentPrompt('')
     setSteering(false)
+    setZooSteer(undefined)
     setBusy(undefined)
     setRunningVersion(undefined)
     setNotice(undefined)
@@ -436,13 +486,23 @@ export function useKeeper(
     const active = edit.current
     if (
       !active ||
-      active.hosted ||
       active.cancelling ||
       active.steering ||
       !prompt.trim() ||
       active.prompt.length + 2 + prompt.length > 4000
     )
       return false
+    function accepted(turn: ActiveEdit) {
+      turn.prompt += '\n\n' + prompt
+      setCurrentPrompt(turn.prompt)
+      savePrompt(turn)
+      if (queuedId) removeQueued(queuedId)
+    }
+    if (active.hosted) {
+      if (!zooSteer?.(prompt)) return false
+      accepted(active)
+      return true
+    }
     setSteering(true)
     // If publication wins this race, keep the correction as a follow-up.
     const id = queuedId ?? crypto.randomUUID()
@@ -454,11 +514,12 @@ export function useKeeper(
           if (active.draft === draft) {
             discardDraft(active)
           }
-          active.prompt += '\n\n' + prompt
-          setCurrentPrompt(active.prompt)
-          if (queuedId) removeQueued(queuedId)
+          accepted(active)
         } else if (!queuedId) {
-          setQueue((items) => [{ id, prompt }, ...items])
+          setQueue((items) => [
+            { id, prompt, profile: active.profile },
+            ...items,
+          ])
         }
         active.steering = undefined
         setSteering(false)
@@ -487,7 +548,7 @@ export function useKeeper(
       !signal.aborted &&
       pending.current === id &&
       agent.current() &&
-      bridge?.isCurrent?.()
+      !!bridge?.isCurrent?.()
     const stale = {
       ok: false,
       error:
@@ -518,7 +579,13 @@ export function useKeeper(
         projectId,
         source.files,
         signal,
-        (status) => report({ id, status })
+        (status) => report({ id, status }),
+        {
+          current,
+          setSteer(steer) {
+            if (pending.current === id) setZooSteer(() => steer)
+          },
+        }
       )
       if (!current()) return stale
       if (proposal instanceof Error)
@@ -541,14 +608,16 @@ export function useKeeper(
     prompt: string,
     world?: PlaygroundWorld,
     target?: number,
-    references?: string[]
+    references?: string[],
+    profile?: KeeperProfile,
+    turnId: string = crypto.randomUUID()
   ) {
     if (!revision || pending.current || writing.current || reloading) {
       return
     }
     const id = crypto.randomUUID()
     pending.current = id
-    const active: ActiveEdit = { id, prompt, references }
+    const active: ActiveEdit = { id, turnId, prompt, references, profile }
     if (target === undefined) {
       if (zoo) active.hosted = new AbortController()
       edit.current = active
@@ -557,6 +626,7 @@ export function useKeeper(
         activeChat.current = crypto.randomUUID()
         setChatId(activeChat.current)
       }
+      savePrompt(active)
     }
     setBusy('turn')
     setMessage('')
@@ -654,6 +724,9 @@ export function useKeeper(
         id,
         version,
         prompt,
+        ...(profile && profile === readProfile?.()
+          ? { sharedKeeper: profile.appearance.peek() }
+          : {}),
         ...(viewport ? { stage: true } : {}),
         ...(references?.length ? { references } : {}),
         history: history.current,
@@ -700,7 +773,7 @@ export function useKeeper(
     if (!response.ok) {
       if (target === undefined) {
         setQueue((items) => [
-          { id, prompt, references, error: response.error },
+          { id: turnId, prompt, references, profile, error: response.error },
           ...items,
         ])
         return
@@ -715,7 +788,7 @@ export function useKeeper(
       return setMessage('Could not load the updated world.')
     }
     if (response.cad && bridge?.requestKcl) {
-      setReview({ task: response.cad, prompt })
+      setReview({ task: response.cad, prompt, turnId })
       return
     }
     if (response.cad) {
@@ -732,6 +805,20 @@ export function useKeeper(
         !response.say?.startsWith(response.revision.summary)
       )
         result += ' · ' + response.revision.summary
+    } else if (response.command?.startsWith('zk.hair')) {
+      const patch = requestedHairChange(prompt, response.command)
+      if (
+        !patch ||
+        !profile ||
+        profile !== readProfile?.() ||
+        world !== readWorld?.() ||
+        bridge?.isCurrent?.() === false
+      ) {
+        return setMessage(
+          'I couldn’t change my hair. Ask me again in a hub with Zookeeper.'
+        )
+      }
+      return updateHair(prompt, profile, patch, turnId)
     } else if (response.command && world) {
       const command = response.command
       const text = await runCommand(() => world.execute(command))
@@ -747,7 +834,18 @@ export function useKeeper(
     if (!response.revision) {
       setMessage(exchange.reply)
     }
-    await record(exchange)
+    await record(exchange, true, turnId)
+  }
+  async function updateHair(
+    prompt: string,
+    profile: KeeperProfile,
+    patch: KeeperAppearancePatch,
+    turnId?: string
+  ) {
+    const reply = await runCommand(() => changeKeeperHair(profile, patch))
+    if (reply === undefined || readProfile?.() !== profile) return
+    setMessage(reply)
+    await record({ prompt, reply }, true, turnId)
   }
   // Start only after React has applied the previous revision and the archive
   // append has finished. Read the current viewport, even after a full reload.
@@ -768,13 +866,21 @@ export function useKeeper(
     )
       return
     removeQueued(next.id)
-    void design(next.prompt, readWorld?.(), undefined, next.references)
+    void design(
+      next.prompt,
+      readWorld?.(),
+      undefined,
+      next.references,
+      next.profile,
+      next.id
+    )
   })
   async function submit(
     prompt: string,
     world: PlaygroundWorld | undefined,
     references?: string[]
   ) {
+    const profile = readProfile?.()
     if (
       prompt &&
       studio &&
@@ -782,7 +888,7 @@ export function useKeeper(
       (edit.current || queue.length)
     ) {
       const id = crypto.randomUUID()
-      setQueue((items) => [...items, { id, prompt, references }])
+      setQueue((items) => [...items, { id, prompt, references, profile }])
       return
     }
     if (!prompt || busy || writing.current || connection === 'checking') {
@@ -790,12 +896,20 @@ export function useKeeper(
     }
     setReview(undefined)
     setMessage('')
+    if (profile && world && !references?.length) {
+      const patch = directHairRequest(prompt)
+      if (patch) {
+        if (bridge?.isCurrent?.() === false)
+          return setMessage('Return to the original hub to try again.')
+        return updateHair(prompt, profile, patch)
+      }
+    }
     if (
       studio &&
       (connection === 'connected' ||
         /^(?:please )?(?:roll\s*back|revert|restore|go back)\b/i.test(prompt))
     ) {
-      return design(prompt, world, undefined, references)
+      return design(prompt, world, undefined, references, profile)
     }
     if (!world) {
       return setMessage('Connect Codex to repair the saved game.')
@@ -883,7 +997,7 @@ export function useKeeper(
         return
       }
       setMessage(reply)
-      await record({ prompt: review.prompt, reply }, false)
+      await record({ prompt: review.prompt, reply }, false, review.turnId)
     } catch {
       setMessage('Check the project chat before retrying this request.')
     }
@@ -915,7 +1029,7 @@ export function useKeeper(
     steer,
     steering,
     canSteer:
-      !zoo &&
+      (!zoo || !!zooSteer) &&
       !!currentPrompt &&
       !!edit.current &&
       !edit.current.cancelling &&
@@ -924,7 +1038,7 @@ export function useKeeper(
     setWorldError,
     restore: (target: number) =>
       design(`Restore v${String(target)}`, undefined, target),
-    log,
+    log: visibleLog,
     chats,
     chatId,
     chatError,

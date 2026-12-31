@@ -7,6 +7,7 @@ import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { testFileOperations as files } from '@src/lib/fileSystem/testScheduler'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { readProjectImport } from '@src/lib/homeProjects/importProject'
 import { createSessionArchive } from '@src/lib/projectSession/next/exportArchive'
 import { createSessionImportCommand } from '@src/lib/projectSession/next/menuActions'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
@@ -259,6 +260,45 @@ it('exports all unsaved project documents, preserves binary bytes, and excludes 
   expect(Object.keys(zip.files).some((path) => path.includes('private'))).toBe(
     false
   )
+})
+
+it('round-trips local game source without the private repository or chat buffers', async () => {
+  const { root, session, editors } = await setup()
+  await files.writeFile(
+    join(root, 'project.toml'),
+    'default_workspace = "playground"'
+  )
+  await files.createDirectory(join(root, 'play'))
+  await files.writeFile(join(root, 'play', 'game.ts'), 'start()')
+  await files.createDirectory(join(root, '.zoo'))
+  const privateDir = join(root, '.zoo', 'playground')
+  await files.createDirectory(privateDir)
+  await files.writeFile(join(privateDir, 'world.git'), 'private')
+  requireValue(editors.openEditor(join(privateDir, 'chat.json'), 'private'))
+  const archive = requireValue(
+    await createSessionArchive(
+      session,
+      editors.editors.value,
+      files,
+      new Promise(() => {})
+    )
+  )
+  const zip = await JSZip.loadAsync(archive.contents)
+  expect(
+    Object.keys(zip.files).some((path) => path.includes('.zoo/playground'))
+  ).toBe(false)
+  const file = new File([archive.contents], archive.fileName)
+  await expect(
+    readProjectImport({ kind: 'zip', name: file.name, file })
+  ).resolves.toMatchObject({
+    entrypointFilePath: '',
+    files: expect.arrayContaining([
+      {
+        relativePath: 'play/game.ts',
+        data: new TextEncoder().encode('start()'),
+      },
+    ]),
+  })
 })
 
 it('preserves the original binary bytes after the file has been opened in a text editor', async () => {

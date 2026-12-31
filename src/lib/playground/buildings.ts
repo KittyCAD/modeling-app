@@ -1,3 +1,4 @@
+import { workshopInterior } from '@src/lib/playground/workshopInterior'
 import * as THREE from 'three'
 
 type Footprint = { minX: number; maxX: number; minZ: number; maxZ: number }
@@ -518,38 +519,6 @@ export function addBuildings(scene: THREE.Scene): Footprint[] {
     })
   }
 
-  function workbench() {
-    block(0, -5.27, 4.23, 1.12)
-    box(walnut, 0, 0.99, -5.28, 4.2, 0.14, 1.06)
-    box(honey, 0, 1.08, -5.28, 4.25, 0.08, 1.1)
-    box(iron, 0, 1.97, -5.78, 3.81, 1.53, 0.09)
-    box(0xb98858, 0, 1.97, -5.72, 3.68, 1.4, 0.06)
-    for (let i = -11; i <= 11; i++) {
-      for (let row = 0; row < 8; row++) {
-        box(walnut, i * 0.15, 1.43 + row * 0.15, -5.683, 0.022, 0.022, 0.018)
-      }
-    }
-    for (const s of sides) {
-      for (const z of [-5.67, -4.91]) {
-        box(iron, s * 1.88, 0.52, z, 0.15, 0.94, 0.15)
-      }
-      lantern(s * 1.95, 2.17, -5.71)
-    }
-    box(iron, 0, 2.056, -5.637, 1.63, 0.95, 0.102)
-    box(0x366795, -1.39, 1.21, -4.938, 0.46, 0.21, 0.38)
-    for (const s of sides) {
-      box(0x31577b, -1.39, 1.36, -4.938 + s * 0.114, 0.38, 0.17, 0.12)
-      box(steel, -1.39, 1.43, -4.938 + s * 0.0575, 0.38, 0.064, 0.02)
-    }
-    box(iron, -1.39, 1.21, -4.696, 0.12, 0.14, 0.12, 0, quarter, 'disc')
-    box(steel, -1.39, 1.21, -4.64, 0.04, 0.36, 0.05, 0.63)
-    box(red, 1.04, 0.52, -5.18, 1.31, 0.78, 0.78)
-    for (let row = 0; row < 4; row++) {
-      box(iron, 1.04, 0.31 + row * 0.16, -4.77, 1.14, 0.07, 0.03)
-      box(steel, 1.04, 0.32 + row * 0.16, -4.75, 0.78, 0.045, 0.03)
-    }
-  }
-
   function workshop() {
     shell(3.5, 3.45, 1.76, 3.6, true)
     sign()
@@ -577,35 +546,10 @@ export function addBuildings(scene: THREE.Scene): Footprint[] {
       box(iron, x - s * 0.66, 1.3, 0.34, 0.06, 0.48, 0.09)
       lantern(x, 2.24, 0.33)
       block(s * 2.95, -4.91, 0.72, 1.78)
-      for (const pos of sides) {
-        box(iron, s * 2.95, 1.39, -4.91 + 0.79 * pos, 0.54, 2.58, 0.08)
-      }
-      for (let row = 0; row < 4; row++) {
-        const y = 0.25 + row * 0.62
-        box(honey, s * 2.95, y, -4.91, 0.66, 0.08, 1.79)
-        for (let bin = 0; bin < 3; bin++) {
-          const z = -4.91 + 0.5 * (bin - 1)
-          box(
-            [red, spruce, iron][(row + bin) % 3],
-            s * 2.95,
-            y + 0.24,
-            z,
-            0.51,
-            0.39,
-            0.44
-          )
-          box(chalk, s * 2.69, y + 0.26, z, 0.02, 0.11, 0.24)
-        }
-      }
     }
-    workbench()
+    block(0, -5.27, 4.23, 1.12)
+    workshopInterior(box, lantern)
     block(-2.77, -1.52, 0.94, 1.92)
-    for (let i = 0; i < 6; i++) {
-      const x = -2.76 + ((i % 3) - 1) * 0.31
-      const y = 0.24 + Math.floor(i / 3) * 0.32
-      box(walnut, x, y, -1.53, 0.32, 1.83, 0.32, 0, quarter, 'disc')
-      box(honey, x, y, -0.6, 0.26, 0.045, 0.26, 0, quarter, 'disc')
-    }
   }
 
   at(-5, 0, 0, cabin)

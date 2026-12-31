@@ -108,8 +108,8 @@ const playground = createPlaygroundDesktop(
         fs.readFileSync(path.join(playgroundDirectory, 'world.json'), 'utf8')
       )
     return createProjectStudio(projectRoot, readSeed, {
-      preview: (script, signal, mode) =>
-        previewDraft(script, signal, playgroundDirectory, mode),
+      preview: (script, signal, mode, appearance) =>
+        previewDraft(script, signal, playgroundDirectory, mode, appearance),
     })
   },
   (example, current) =>

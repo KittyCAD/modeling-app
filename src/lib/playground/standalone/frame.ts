@@ -1,6 +1,11 @@
+import {
+  type KeeperAppearance,
+  parseAppearance,
+} from '@src/lib/playground/keeperAppearance'
 import { isChatToggle } from '@src/lib/playground/lookControls'
 import { captureWorld } from '@src/lib/playground/referenceImages'
 import { characterPreview } from '@src/lib/playground/standalone/characterPreview'
+import * as keeper from '@src/lib/playground/standalone/hubKeeper'
 import * as humanoid from '@src/lib/playground/standalone/humanoid'
 import {
   applyPatch,
@@ -9,9 +14,12 @@ import {
   type Replacements,
 } from '@src/lib/playground/standalone/liveLayers'
 import type { Activity, Bench } from '@src/lib/playground/workbench'
+import type { PortalRequest } from '@src/lib/playground/standalone/remoteScene'
 import type {
+  BenchAction,
   BenchDisplay,
   BenchGeometry,
+  BenchMenu,
 } from '@src/lib/playground/workshopProject'
 import * as react from 'react'
 import * as client from 'react-dom/client'
@@ -28,8 +36,11 @@ export type Game = {
   syncView?: (view: unknown) => void
   execute?: (command: string) => string | Promise<string>
   visit?: (place: string) => void
+  portalIds?: string[]
+  setPortal?: (id: string, linked: boolean, name?: string) => void
   setWorkshop?: (display: BenchDisplay) => void
   setWorkshopGeometry?: (geometry: BenchGeometry | null) => void
+  setBenchMenu?: (menu: BenchMenu | null) => void
   resumeLook?: () => void
   pause?: (paused: boolean) => void
   live?: LiveScene
@@ -144,7 +155,10 @@ export function installFrame(root: HTMLElement) {
       window.addEventListener(
         'keydown',
         (e) => {
-          if (!isChatToggle(e)) {
+          if (
+            !isChatToggle(e) ||
+            (e.target instanceof Element && e.target.closest('dialog[open]'))
+          ) {
             return
           }
           e.preventDefault()
@@ -179,9 +193,85 @@ export function installFrame(root: HTMLElement) {
       let layers: ReturnType<typeof liveLayers> | undefined
       let snapshots: number | undefined
       let attached: Game | undefined
+      let menuOpen = false
+      let gesture: KeyboardEvent | MouseEvent | undefined
+      function rememberGesture(e: KeyboardEvent | MouseEvent) {
+        gesture = menuOpen && e.isTrusted ? e : undefined
+      }
+      for (const type of ['keydown', 'click', 'pointerdown'] as const) {
+        window.addEventListener(type, rememberGesture, {
+          capture: true,
+          signal,
+        })
+      }
+      function benchAction(action: BenchAction) {
+        const e = gesture
+        gesture = undefined
+        // A gesture is valid once, during its dispatch only.
+        if (!e?.eventPhase || e.altKey || e.ctrlKey || e.metaKey) return
+        if (e instanceof KeyboardEvent) {
+          if (e.repeat || !['e', 'E', 'Enter', ' ', 'Escape'].includes(e.key))
+            return
+          if (e.key === 'Escape' && action !== 'close') return
+        } else if (
+          e.button !== 0 ||
+          (e.type !== 'click' && action !== 'close')
+        ) {
+          return
+        }
+        send('benchAction', action)
+      }
       const releaseGraphics = trackGraphicsContexts()
       const script = document.createElement('script')
+      const preview = event.data.preview === true
+      const portraits = !preview && !event.data.boot
+      let scenes: three.Scene[] | undefined = []
+      let appearance = parseAppearance(event.data.appearance) ?? {}
+      const keepers = new Set<{
+        scene: three.Scene
+        setAppearance: (next: KeeperAppearance) => void
+        dispose: () => void
+      }>()
+      // A hub chooses the uniform. Only the host supplies personal edits.
+      function createKeeper(scene: three.Scene, outfit?: keeper.KeeperOutfit) {
+        const { setAppearance, dispose, ...avatar } = keeper.createKeeper(
+          scene,
+          outfit,
+          appearance
+        )
+        const binding = { scene, setAppearance, dispose }
+        keepers.add(binding)
+        if (keepers.size === 1) {
+          send('hasKeeper', true)
+          if (!scenes) refreshPortrait(scene)
+        }
+        return {
+          ...avatar,
+          dispose() {
+            if (!keepers.delete(binding)) return
+            if (!keepers.size) send('hasKeeper', false)
+            dispose()
+          },
+        }
+      }
+      let portraitFrame: number | undefined
+      function refreshPortrait(scene: three.Scene) {
+        if (!portraits) return
+        if (portraitFrame !== undefined) cancelAnimationFrame(portraitFrame)
+        portraitFrame = requestAnimationFrame(() => {
+          portraitFrame = undefined
+          if (signal.aborted) return
+          try {
+            const [portrait] = characterPreview(scene, true)
+            if (portrait) send('portrait', portrait)
+          } catch {
+            // Custom rigs may not support a portrait.
+          }
+        })
+      }
       function detach(next?: Game) {
+        menuOpen = false
+        gesture = undefined
         window.clearInterval(snapshots)
         try {
           layers?.close()
@@ -211,6 +301,15 @@ export function installFrame(root: HTMLElement) {
           channel.onmessage = null
           channel.close()
           detach()
+          if (portraitFrame !== undefined) cancelAnimationFrame(portraitFrame)
+          for (const binding of keepers) {
+            try {
+              binding.dispose()
+            } catch (error) {
+              console.warn('Zookeeper cleanup failed', error)
+            }
+          }
+          keepers.clear()
           releaseGraphics()
           URL.revokeObjectURL(script.src)
         },
@@ -252,6 +351,15 @@ export function installFrame(root: HTMLElement) {
           }
           if (type === 'chatOpen') {
             hud.toggleAttribute('data-chat-open', value === true)
+            return
+          }
+          if (type === 'setAppearance') {
+            const next = parseAppearance(value)
+            if (!next) return
+            appearance = next
+            for (const binding of keepers) binding.setAppearance(next)
+            const first = keepers.values().next().value
+            if (!scenes && first) refreshPortrait(first.scene)
             return
           }
           if (type === 'snapshot') {
@@ -327,8 +435,16 @@ export function installFrame(root: HTMLElement) {
           }
           if (type === 'setWorkshop') game.setWorkshop?.(value)
           if (type === 'setWorkshopGeometry') game.setWorkshopGeometry?.(value)
+          if (type === 'setBenchMenu') {
+            gesture = undefined
+            menuOpen = !!value
+            game.setBenchMenu?.(value)
+          }
           if (type === 'visit') {
             game.visit?.(value)
+          }
+          if (type === 'setPortal') {
+            game.setPortal?.(value.id, value.linked, value.name)
           }
           if (type === 'play' || type === 'execute') {
             let result = 'This project does not support that command.'
@@ -349,15 +465,17 @@ export function installFrame(root: HTMLElement) {
           }
           snapshot()
         }
-        send('capabilities', { pause: typeof game.pause === 'function' })
+        send('capabilities', {
+          pause: typeof game.pause === 'function',
+          benchMenu: typeof game.setBenchMenu === 'function',
+          portalIds: game.portalIds,
+        })
         snapshot()
         if (game.view || game.bench?.inspect) {
           snapshots = window.setInterval(snapshot, 350)
         }
       }
       // Identify the avatar at first draw without retaining discarded scenes.
-      const preview = event.data.preview === true
-      let scenes: three.Scene[] | undefined = []
       class PreviewScene extends three.Scene {
         constructor() {
           super()
@@ -380,21 +498,7 @@ export function installFrame(root: HTMLElement) {
         const scene = scenes?.find((s) => s.getObjectByName('Zookeeper'))
         scenes = undefined
         if (!preview) {
-          if (scene && !event.data.boot) {
-            requestAnimationFrame(() => {
-              if (signal.aborted) {
-                return
-              }
-              try {
-                const [portrait] = characterPreview(scene, true)
-                if (portrait) {
-                  send('portrait', portrait)
-                }
-              } catch {
-                // Custom rigs may not support a portrait.
-              }
-            })
-          }
+          if (scene) refreshPortrait(scene)
           return
         }
         const images = [captureWorld(root, attached?.capture?.())].filter(
@@ -409,6 +513,7 @@ export function installFrame(root: HTMLElement) {
         __libraries: {
           three: { ...three, Scene: PreviewScene },
           '@zoo/humanoid': humanoid,
+          '@zoo/keeper': { ...keeper, createKeeper },
           'three/examples/jsm/utils/SkeletonUtils.js': skeleton,
           react,
           'react-dom/client': client,
@@ -436,9 +541,13 @@ export function installFrame(root: HTMLElement) {
           chat,
           inspectBench: (station?: string) =>
             send('inspectBench', station ?? true),
+          benchAction,
           benchNearby: (nearby: boolean) => send('benchNearby', nearby),
           portal: (id: string, returnView?: unknown) =>
             send('portal', { id, returnView }),
+          projectPortal: event.data.projectPortals
+            ? (request: PortalRequest) => send('projectPortal', request)
+            : undefined,
           exitPortal: () => send('portal', { id: null }),
           looking: (value: boolean) => {
             canvas.dataset.playgroundLooking = String(value)

@@ -169,7 +169,6 @@ export function openScene(
   keeper.root.traverse((node) => {
     if (node.castShadow) castsShadow = true
   })
-  keeper.root.name = 'Zookeeper'
   const bot = keeper.root.position
   const keys = new Set<string>()
   let pitch = start.pitch
@@ -181,14 +180,17 @@ export function openScene(
   const jump = playerJump()
   const target = new T.Vector3()
   let time = 0
-  const gestures = ['idle','wave','present','scout']
+  const gestures = ['idle','wave','salute','present','scout']
   let poseIndex = 0
   let posedAt = -1
   function currentGesture(){
     if (time - butterflyAt < 8.25) return time - butterflyAt > 6.8 ? 'wave' : 'idle'
     // A greeting as she arrives, then an occasional look over the lake.
-    // G keeps the chosen pose until the next press. Work and travel override it.
-    if (posedAt >= 0) return gestures[poseIndex]
+    // Keep the selection so G advances to Present even after the salute ends.
+    if (posedAt >= 0) {
+      const gesture = gestures[poseIndex]
+      return gesture === 'salute' && time - posedAt >= 2 ? 'idle' : gesture
+    }
     if(time>.9 && time<3.35) return 'wave'
     const beat=time%37
     if(beat>17 && beat<20.5) return 'scout'
@@ -693,7 +695,7 @@ export function openScene(
       atToy, jumpVelocity: jump.velocity,
           ...(canoe.active()?{location,canoe:canoe.save()}:{}),
       time,
-      keeper:{x:bot.x,z:bot.z,yaw:keeper.root.rotation.y,following:bench.following()},
+      keeper:{x:bot.x,z:bot.z,yaw:keeper.root.rotation.y,following:bench.following(),outfit:keeper.root.userData.outfit},
     }),
     bench,
     close() {
@@ -704,6 +706,9 @@ export function openScene(
       workshop.dispose()
       clock.dispose()
       bench.close()
+      const insect=keeper.root.getObjectByName('Bluewing')
+      if(insect)scene.add(insect)
+      keeper.dispose()
       scene.traverse((node) => {
         if (node instanceof T.InstancedMesh) node.dispose()
         if (node instanceof T.DirectionalLight) node.dispose()

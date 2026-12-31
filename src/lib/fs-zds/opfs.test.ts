@@ -1,6 +1,12 @@
 import path from 'path'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
+// OPFS is rooted at / regardless of the test host's drive or separator.
+vi.mock('path', async (importOriginal) => {
+  const paths = await importOriginal<{ posix: typeof path }>()
+  return { ...paths, default: paths.posix }
+})
+
 const workerRead = vi.hoisted(() =>
   vi.fn<(path: string) => Promise<Uint8Array<ArrayBuffer>>>()
 )
@@ -493,6 +499,31 @@ describe('opfs', () => {
         encoding: 'utf-8',
       })
     ).resolves.toBe('cube = 1')
+  })
+
+  test('omits private history only when copying a project', async () => {
+    const projects = root.addDirectory('projects')
+    const source = projects.addDirectory('source')
+    const play = source.addDirectory('.zoo').addDirectory('playground')
+    play.addFile('chat.json', 'private')
+    const reads = vi.spyOn(play, 'entries')
+    const opfs = await getOpfs()
+    for (const excludePrivateProjectFiles of [true, false]) {
+      const target = projects.addDirectory(
+        excludePrivateProjectFiles ? 'duplicate' : 'copy'
+      )
+      await opfs.impl.cp(
+        path.resolve('/', 'projects', 'source'),
+        path.resolve('/', 'projects', target.name),
+        {
+          recursive: true,
+          excludePrivateProjectFiles,
+        }
+      )
+      const zoo = await target.getDirectoryHandle('.zoo')
+      expect(zoo.children.has('playground')).toBe(!excludePrivateProjectFiles)
+      expect(reads).toHaveBeenCalledTimes(excludePrivateProjectFiles ? 0 : 1)
+    }
   })
 
   test('requires recursive mode to copy a directory', async () => {

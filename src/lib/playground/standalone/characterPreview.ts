@@ -14,10 +14,15 @@ export function characterPreview(scene: T.Scene, portraitOnly = false) {
   studio.add(new T.HemisphereLight(0xfff8f0, 0xdec8be, 1.5), sun, rim)
   if (portraitOnly) {
     const copy = clone(subject)
+    // A cutaway view can hide the live guide while chat still needs her portrait.
+    copy.visible = true
     subject.updateWorldMatrix(true, false)
     subject.matrixWorld.decompose(copy.position, copy.quaternion, copy.scale)
     studio.add(copy)
-  } else studio.attach(subject)
+  } else {
+    studio.attach(subject)
+    subject.visible = true
+  }
   const renderer = new T.WebGLRenderer({ antialias: true })
   const camera = new T.PerspectiveCamera(24, 1, 0.01, 20)
   const base = subject.getWorldPosition(new T.Vector3())

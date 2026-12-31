@@ -2,6 +2,7 @@ import path from 'path'
 import { reportClientError } from '@src/lib/clientErrors'
 import { fsZdsConstants } from '@src/lib/fs-zds/constants'
 import { conservativePathLockKey } from '@src/lib/fileSystem/pathLocking'
+import { isPrivateProjectPath } from '@src/lib/fileSystem/pathContainment'
 // The Origin Private File System. Used for browser environments.
 import type { IStat, IZooDesignStudioFS } from '@src/lib/fs-zds/interface'
 import { resolveOPFSHandle as walk } from '@src/lib/fs-zds/opfsHandle'
@@ -120,7 +121,7 @@ const scan = async (
   onVisit?: (
     cwd: string,
     handle: [string, FileSystemDirectoryHandle | FileSystemFileHandle]
-  ) => Promise<void>
+  ) => Promise<boolean>
 ): Promise<[string, string][]> => {
   const startingPoint = await walk(targetPath)
 
@@ -141,7 +142,7 @@ const scan = async (
     if (asyncIter === undefined) break
     const [cwd, handles] = asyncIter
     for await (const current of handles) {
-      await onVisit?.(cwd, current)
+      if ((await onVisit?.(cwd, current)) === false) continue
       visited.push([cwd, current[0]])
       if (current[1] instanceof FileSystemDirectoryHandle) {
         asyncIters.push([path.resolve(cwd, current[0]), current[1].entries()])
@@ -500,6 +501,8 @@ const cp: IZooDesignStudioFS['cp'] = async (
   targetPath,
   options
 ) => {
+  if (options?.excludePrivateProjectFiles && isPrivateProjectPath(sourcePath))
+    return
   const handleSource = await walk(sourcePath)
   if (handleSource === undefined) return Promise.reject('ENOENT')
 
@@ -517,6 +520,11 @@ const cp: IZooDesignStudioFS['cp'] = async (
   } else {
     if (options?.recursive !== true) return Promise.reject('EISDIR')
     await scan(sourcePath, async (cwd, handle) => {
+      if (
+        options.excludePrivateProjectFiles &&
+        isPrivateProjectPath(path.join(cwd, handle[0]))
+      )
+        return false
       const relativePathToSourcePath = path.relative(sourcePath, cwd)
       const absolutePath = path.resolve(
         targetPath,
@@ -530,12 +538,13 @@ const cp: IZooDesignStudioFS['cp'] = async (
           options.force === false &&
           (await walk(absolutePath)) !== undefined
         ) {
-          return
+          return true
         }
         const sourceFile = await handle[1].getFile()
         const data = await sourceFile.arrayBuffer()
         await writeFile(absolutePath, new Uint8Array(data))
       }
+      return true
     })
   }
   return undefined

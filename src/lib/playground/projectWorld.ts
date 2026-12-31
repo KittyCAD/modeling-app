@@ -17,14 +17,17 @@ import {
   type AgentResponse,
   isPortalId,
   type PlayExample,
+  playExampleNames,
 } from '@src/lib/playground/agentProtocol'
 import { requestChat } from '@src/lib/playground/projectChats'
+import { materialize, portalSeed } from '@src/lib/playground/worldDraft'
 import {
   checkedFiles,
   hasSavedWorld,
   openWorldRepo,
   type WorldFiles,
 } from '@src/lib/playground/worldRepo'
+import { openWorldSource } from '@src/lib/playground/worldSource'
 import { createStudioHost } from '@src/lib/playground/worldStudio'
 import { isArray, isRecord } from '@src/lib/utils'
 
@@ -142,11 +145,18 @@ function validProject(project: string) {
 }
 
 async function hasWorld(project: string, readSeed: () => WorldFiles) {
-  if (!validProject(project)) {
+  if (!validProject(project) || !(await stat(project))?.isDirectory()) {
     return false
   }
-  let path = project
-  for (const segment of ['.zoo', 'playground', 'world.git', 'HEAD']) {
+  const source = join(project, 'play')
+  const info = await stat(source)
+  if (info) {
+    return (
+      info.isDirectory() && !!(await stat(join(source, 'game.ts')))?.isFile()
+    )
+  }
+  let path = join(project, '.zoo')
+  for (const segment of ['playground', 'world.git', 'HEAD']) {
     if (!(await stat(path))?.isDirectory()) {
       return false
     }
@@ -181,7 +191,7 @@ async function storage(
   const id = createHash('sha256')
     .update(process.platform === 'win32' ? root.toLowerCase() : root)
     .digest('hex')
-  return { folder, repo, id, name: basename(root) }
+  return { folder, repo, source: join(root, 'play'), id, name: basename(root) }
 }
 
 type Place = Awaited<ReturnType<typeof storage>> & { seed: WorldFiles }
@@ -197,18 +207,31 @@ async function destination(parent: Place, slug: string): Promise<Place> {
   // Only the parent game's versioned files can declare a destination.
   // They provide its initial source, never the child's saved history.
   await verify(parent)
-  const current = await (await openWorldRepo(parent.repo, parent.seed)).head()
-  const prefix = `portals/${slug}/`
-  if (!Object.hasOwn(current.files, `${prefix}game.ts`)) {
+  const current = await (
+    await openWorldSource(parent.repo, parent.seed, parent.source)
+  ).head()
+  const seed = portalSeed(current.files, slug)
+  if (!Object.hasOwn(seed, 'game.ts')) {
     return Promise.reject(new Error('Unknown portal'))
   }
-  const seed = Object.fromEntries(
-    Object.entries(current.files)
-      .filter(([name]) => name.startsWith(prefix))
-      .map(([name, text]) => [name.slice(prefix.length), text])
+  const projects = await directory(
+    join(dirname(parent.source), 'projects'),
+    true
   )
-  const portals = await directory(join(parent.folder, 'portals'), true)
-  const project = await directory(join(portals, slug), true)
+  let project = join(projects, slug)
+  if (await stat(project)) {
+    await directory(project, false)
+    await directory(join(project, 'play'), false)
+  } else {
+    const portals = join(parent.folder, 'portals')
+    if (await stat(portals)) await directory(portals, false)
+    const previous = join(portals, slug)
+    if (await stat(previous)) {
+      project = await directory(previous, false)
+    } else {
+      await directory(project, true)
+    }
+  }
   const name = slug
     .replace(/-/g, ' ')
     .replace(/\b[a-z]/g, (s) => s.toUpperCase())
@@ -225,7 +248,7 @@ const stale: AgentResponse = {
 }
 
 // The main process selects both the bundled source and the destination library.
-// Only expose the project once its CAD files and initial game revision are ready.
+// Only expose the project once its CAD files and game source are ready.
 export async function installExample(
   examples: {
     file: string
@@ -246,7 +269,7 @@ export async function installExample(
   if (entries instanceof Error || !game['game.ts']) return invalid
   if (!current()) return stale
   const parent = await directory(examples.directory, true)
-  const name = id === 'warehouse' ? 'Warehouse 01' : 'Pinewater Lake'
+  const name = playExampleNames[id]
   const staged = await mkdtemp(join(parent, '.play-'))
   try {
     for (const [file, text] of entries) {
@@ -257,12 +280,11 @@ export async function installExample(
       await writeFile(path, text, { flag: 'wx' })
     }
     if (!current()) return stale
-    const zoo = join(staged, '.zoo')
-    const folder = join(zoo, 'playground')
-    await openWorldRepo(join(folder, 'world.git'), game)
+    await materialize(join(staged, 'play'), game)
     if (!current()) return stale
     const png = thumbnail && examples.thumbnailToPng?.(thumbnail)
     if (png?.length) {
+      const zoo = await directory(join(staged, '.zoo'), true)
       await writeFile(join(zoo, 'thumbnail.png'), png, { flag: 'wx' })
     }
     for (let n = 1; current(); n++) {
@@ -295,9 +317,9 @@ export function createProjectStudio(
   let root: Promise<Place> | undefined
   let closed = false
   function open(slug: string) {
-    root ??= storage(project, options).then((place) => ({
+    root ??= storage(project, options).then(async (place) => ({
       ...place,
-      seed: readSeed(),
+      seed: (await stat(place.source)) ? {} : readSeed(),
     }))
     const folder = slug
       ? root.then((parent) => destination(parent, slug))
@@ -375,13 +397,20 @@ export function createProjectStudio(
         place.repo,
         place.seed,
         options.run,
-        options.preview
+        options.preview,
+        place.source
       )
       const answer = await owner.host.request(input, onProgress)
       if (closed || current !== owner) {
         return stale
       }
       if (answer.ok && answer.type === 'world' && answer.revision) {
+        const settings = join(dirname(place.source), 'project.toml')
+        if (!(await stat(settings))) {
+          await writeFile(settings, 'default_workspace = "playground"\n', {
+            flag: 'wx',
+          })
+        }
         answer.revision.project = { id: place.id, name: place.name }
         if (!slug && options.legacy) {
           answer.revision.project.legacy = true

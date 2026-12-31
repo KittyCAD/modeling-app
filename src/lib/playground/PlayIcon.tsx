@@ -1,6 +1,4 @@
 const paths = {
-  inspect: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6M7 10h6M10 7v6',
-  folder: 'M3 7V5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v2M3 7v12h16l3-9H6l-3 9',
   external: 'M14 4h6v6m0-6L10 14m0-9H4v15h15v-6',
   play: 'M6 4l13 8-13 8Z',
   spark:

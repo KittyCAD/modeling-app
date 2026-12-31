@@ -1,9 +1,10 @@
 import type { BenchDisplay } from '@src/lib/playground/workshopProject'
 import * as T from 'three'
 
-const ink = '#e4f4ed'
-const line = '#70c9dd'
-const brass = '#fcce75'
+const ink = '#edfbff'
+const line = '#84dcef'
+const brass = '#ffd58b'
+const navy = '#092538'
 
 function draw(
   c: CanvasRenderingContext2D,
@@ -19,7 +20,7 @@ function draw(
     width = 1400
   ) {
     c.fillStyle = color
-    c.font = `bold ${size}px Consolas,monospace`
+    c.font = `bold ${size}px "Segoe UI",sans-serif`
     c.fillText(label, x, y, width)
   }
   function stroke(d: string, color = ink, width = 4) {
@@ -41,18 +42,33 @@ function draw(
     c.lineWidth = 4
     c.stroke()
   }
-  c.fillStyle = '#103449'
+  const wash = c.createRadialGradient(440, 440, 0, 440, 440, 870)
+  wash.addColorStop(0, '#165575')
+  wash.addColorStop(1, navy)
+  c.fillStyle = wash
   c.fillRect(0, 0, 1600, 900)
-  for (let i = 0; i <= 1600; i += 40)
-    stroke(`M${i} 0v900 M0 ${i}h1600`, '#193f54', 1)
+  for (let i = 0; i <= 1600; i += 40) {
+    stroke(`M${i} 0v900 M0 ${i}h1600`, i % 200 ? '#73dbff19' : '#73dbff33', 2)
+  }
+  // The project and units share a title block with the drawing.
+  c.fillStyle = navy
+  c.fillRect(25, 25, 1550, 106)
+  c.fillRect(25, 783, 1550, 92)
   box(25, 25, 1550, 850, 1, line)
-  stroke('M25 127H1575 M25 783H1575', line, 3)
-  text('KCL', 61, 98, 64, brass)
-  text('/ ' + project.title, 196, 96, 56, ink, 1110)
-  text(size || project.demo ? 'MM' : 'CAD', 1442, 96, 46, line)
+  stroke('M25 131H1575 M25 783H1575 M1400 25V131', line, 3)
+  c.fillStyle = brass
+  c.fillRect(24, 24, 177, 109)
+  text('KCL', 56, 101, 60, navy)
+  text(project.title, 238, 99, 62, ink, 1120)
+  text(size || project.demo ? 'MM' : 'CAD', 1438, 98, 50, brass, 105)
   if (!project.demo) {
     if (size) {
-      stroke('M892 170V737 M947 347H1506 M947 534H1506', line, 2)
+      stroke('M890 131V783 M890 348H1575 M890 565H1575', '#62aaba', 3)
+      for (const x of [85, 828]) {
+        for (const y of [192, 724]) {
+          stroke(`M${x - 17} ${y}h34 m-17 -17v34`, line, 4)
+        }
+      }
       for (const [i, [label, value]] of (
         [
           ['WIDTH', size.x],
@@ -60,21 +76,35 @@ function draw(
           ['HEIGHT', size.y],
         ] as const
       ).entries()) {
-        text(label, 962, 229 + 187 * i, 38, line)
+        const y = 212 + 217 * i
+        text(label, 957, y, 45, line)
+        c.save()
+        c.translate(1458, y + 31)
+        c.rotate([0, -Math.PI / 4, -Math.PI / 2][i])
+        stroke(
+          'M-66 -26V26 M66 -26V26 M-66 0H66 M-45 -14L-66 0 -45 14 M45 -14L66 0 45 14',
+          brass,
+          5
+        )
+        c.restore()
         text(
           String(Number((value * 1000).toFixed(3))),
-          959,
-          309 + 187 * i,
-          74,
+          952,
+          y + 92,
+          90,
           ink,
-          510
+          400
         )
       }
     } else {
-      text(project.title, 110, 454, 84, ink, 1350)
-      text('KCL PROJECT', 110, 550, 44, line)
+      text(project.file || 'KCL', 110, 454, 84, ink, 1350)
+      text('PROJECT DRAWING', 110, 550, 44, line)
     }
-    text(project.file, 68, 844, 40, ink, 1430)
+    if (size) text(project.file, 63, 846, 46, ink, 778)
+    c.fillStyle = line
+    for (let i = 0; i <= 40; i++) {
+      c.fillRect(890 + 16 * i, 875, 4, i % 5 ? -19 : -43)
+    }
     return
   }
   // Plan view of the 64.5 × 81.6 mm case, drawn at 6 px/mm.
@@ -116,7 +146,7 @@ function draw(
     c.save()
     c.translate(0, y)
     c.scale(w, w)
-    c.fillStyle = '#103449'
+    c.fillStyle = navy
     const path = 'M-142 0L-20 -48L142 -10L19 41Z'
     c.fill(new Path2D(path))
     stroke(path, color)
@@ -160,19 +190,44 @@ export function addBlueprint(scene: T.Scene, renderer?: T.WebGLRenderer) {
   const face = new T.Mesh(new T.PlaneGeometry(1.56, 0.8775), material)
   face.position.set(5.5, 2.056, -5.582)
   scene.add(face)
-  // Print an axonometric view of the same mesh once per successful export.
+  // Print face normals once per export. Neighboring normals give the drawing
+  // crisp visible edges without tracing every triangle in a large CAD model.
   const print = new T.WebGLRenderTarget(800, 640)
+  const normals = new T.MeshNormalMaterial({ side: T.DoubleSide })
   const proof = new T.Mesh(
     new T.PlaneGeometry(0.78, 0.624),
-    new T.MeshBasicMaterial({
-      map: print.texture,
+    new T.ShaderMaterial({
+      uniforms: { relief: { value: print.texture } },
+      vertexShader: `
+        varying vec2 paper;
+        void main() {
+          paper = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D relief;
+        varying vec2 paper;
+        void main() {
+          vec2 stepUV = clamp(fwidth(paper) * 0.4, vec2(0.0015), vec2(0.006));
+          vec4 center = texture2D(relief, paper);
+          vec4 across = texture2D(relief, paper - vec2(stepUV.x, 0.))
+                      - texture2D(relief, paper + vec2(stepUV.x, 0.));
+          vec4 down = texture2D(relief, paper - vec2(0., stepUV.y))
+                    - texture2D(relief, paper + vec2(0., stepUV.y));
+          float edge = smoothstep(0.08, 0.4, max(length(across), length(down)));
+          float shade = dot(2. * center.rgb - 1., vec3(-0.4, 0.8, 0.35));
+          vec3 blue = mix(vec3(0.01, 0.08, 0.16), vec3(0.06, 0.48, 0.65), max(0., shade));
+          gl_FragColor = vec4(mix(blue, vec3(0.8, 1., 1.), edge), max(center.a, edge));
+          #include <colorspace_fragment>
+        }
+      `,
       transparent: true,
       depthWrite: false,
     })
   )
   proof.position.set(5.16, 2.056, -5.579)
   scene.add(proof)
-  const ink = new T.MeshPhongMaterial({ color: 0xa5d9f1, side: T.DoubleSide })
   function update(project: BenchDisplay, geometry?: T.BufferGeometry) {
     const bounds = geometry?.boundingBox
     const size = bounds?.getSize(new T.Vector3())
@@ -183,12 +238,10 @@ export function addBlueprint(scene: T.Scene, renderer?: T.WebGLRenderer) {
     proof.visible = false
     if (!renderer || !geometry || !bounds || !size?.length()) return
     const illustration = new T.Scene()
-    const sun = new T.DirectionalLight(0xffffff, 2.3)
-    sun.position.set(-3, 5, 1)
-    const mesh = new T.Mesh(geometry, ink)
+    const mesh = new T.Mesh(geometry, normals)
     mesh.scale.setScalar(2 / size.length())
     bounds.getCenter(mesh.position).multiplyScalar(-mesh.scale.x)
-    illustration.add(mesh, sun, new T.AmbientLight(0xb2ddff, 1.05))
+    illustration.add(mesh)
     const camera = new T.OrthographicCamera(-1.25, 1.25, 1, -1, 0.1, 10)
     camera.position.set(-1.5, 2.4, 2)
     camera.lookAt(0, 0, 0)
@@ -202,13 +255,12 @@ export function addBlueprint(scene: T.Scene, renderer?: T.WebGLRenderer) {
     } finally {
       renderer.setRenderTarget(previous)
       renderer.setClearAlpha(alpha)
-      sun.dispose()
     }
   }
   return {
     update,
     dispose() {
-      ink.dispose()
+      normals.dispose()
       print.dispose()
       map.dispose()
     },

@@ -7,7 +7,10 @@ import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
 import { FILE_EXT } from '@src/lib/constants'
 import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
-import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
+import {
+  assertProjectPathWithoutSymlinks,
+  isPrivateProjectPath,
+} from '@src/lib/fileSystem/projectPath'
 import fsZds from '@src/lib/fs-zds'
 import {
   appendGitignoreForDirectoryWithFs,
@@ -74,6 +77,7 @@ export async function walkProjectFiles(
       }
       const path = fsZds.join(directory, entry)
       const relativePath = normalize(fsZds.relative(projectRoot, path))
+      if (isPrivateProjectPath(relativePath)) continue
       let isDirectory: boolean
       try {
         const stat = await fileOperations.stat(path, {

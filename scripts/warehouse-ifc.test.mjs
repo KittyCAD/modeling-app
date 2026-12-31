@@ -49,6 +49,14 @@ test('every KCL member appears in the ground floor with a typed product, materia
   assert.equal(categories.get('footing-14'), 'IFCFOOTING')
   assert.equal(categories.get('trussWeb-1'), 'IFCMEMBER')
   assert.equal(categories.get('dockDoor-1'), 'IFCDOOR')
+  assert.equal(categories.get('officeWall-1'), 'IFCWALL')
+  assert.equal(categories.get('officeGlass-1'), 'IFCWINDOW')
+  assert.equal(categories.get('officeRoof-1'), 'IFCSLAB')
+  assert.equal(categories.get('packTop-1'), 'IFCPLATE')
+  assert.equal(categories.get('deliveryTape-1'), 'IFCCOVERING')
+  for (let i = 1; i <= 12; i++) {
+    assert.equal(categories.get(`portalTape-${i}`), 'IFCCOVERING')
+  }
   for (const rel of [
     'IFCRELCONTAINEDINSPATIALSTRUCTURE',
     'IFCRELASSOCIATESMATERIAL',

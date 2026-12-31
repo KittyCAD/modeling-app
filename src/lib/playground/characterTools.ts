@@ -2,7 +2,13 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import model from '@src/lib/playground/standalone/mannequin.json'
 
-const guide = `Rig kit for realistic or stylized human avatars (optional)
+const guide = `Zookeeper in a Play hub
+import { createKeeper } from '@zoo/keeper'
+const keeper = createKeeper(scene, 'ranger') // or 'workwear' for the factory
+Each call adds Zookeeper to this scene. Use one per hub. Her rig, face, hair, clothing and gestures come from Play. Keep outfit selection, local attachments and navigation in keeper.ts. Respect existing custom characters. Do not duplicate her body or change other projects.
+Set keeper.root.position.x and .z, keeping root Y at zero. Each frame call keeper.animate(elapsedSeconds, dtSeconds, targetVector3, moving, working, floorHeight, gesture). Gestures are 'idle', 'wave', 'salute', 'present' and 'scout'. Switch from 'salute' back to 'idle' after two seconds. For scene props use keeper.h.anchor(boneName). Keep her head bone and root name intact. After a rendered frame with keeper.materialReady() call playground.ready() once. Remove your own props and call keeper.dispose() in close(). Use playground.chat(true) to open chat from mouse look.
+
+Rig kit for other human avatars (optional)
 This is a built-in module, available even if the game's older README omits it.
 import { createHuman } from '@zoo/humanoid'
 const h = createHuman() // synchronous. Add h.root (THREE.Group) to your group. Starts with skeleton only.

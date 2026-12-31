@@ -8,13 +8,17 @@ Each game chooses its renderer, camera, controls, objectives and interface. **Re
 
 In Pinewater Lake, choose **Travel → KCL Workshop**. Approach the workbench and press **E** or click the mat. Scroll or use the arrow keys, then press **E**, **Enter** or click to choose an action. **Inspect** lets you drag to orbit the model and adapt tools with Zookeeper. **Open in Modeling** opens the original file in a new Design tab. **Open a different project** lets you pick another local KCL file and remembers it for this game. Press **E** during inspection to reopen the wheel or **Escape** to return to the workshop.
 
+Ask Zookeeper in Play to restyle the workbench wheel or change its controls. The game saves the artwork and input in `benchWheel.ts` and `benchWheel.css`, so **World history** can restore earlier designs. The read-only demo and older saves without a menu hook use the bundled wheel.
+
 While you’re in the workshop, Design Studio watches the local project, including imported parts and open edits. It runs the selected file using your Zoo session and requests the same visual glTF export as local rendering. The game receives the mesh and colors. Larger models scale down to fit the mat, and the wall drawing shows the original dimensions in millimeters. A failed edit leaves the last successful model in place. Correct the file or use **Retry render** to try again.
 
 Press Tab to talk to Zookeeper over the game. Recent messages appear above the input and scroll without changing the camera view. Enter sends a message and Shift+Enter inserts a line break. Press Tab again to return to play with your draft intact.
 
-During desktop edits, chat shows the elapsed time, current activity and Zookeeper’s short plan when available. Only the final exchange goes into the project archive. Mark temporary hints and controls inside `#hud` with `data-play-prompt` to hide them during chat. The host sets `data-chat-open` on the HUD while chat is open.
+During desktop edits, chat shows the elapsed time, current activity and Zookeeper’s short plan when available. Play saves your message when the edit starts and adds each accepted correction to the same entry. If you cancel or lose the connection, you can still find the message in chat history. A retry fills in the reply on that entry. Only completed exchanges can become context for future requests.
 
-While Zookeeper is working, **Enter** queues a follow-up. With Codex, **Steer** or **Ctrl+Enter** applies a text correction to the current draft. Play stops the current Codex attempt and resumes work in the same unpublished folder with the updated instructions. Once saving starts, late corrections become follow-ups. Queued requests run in order using the latest game and chat. **Cancel** stops the current request. A failed request pauses the queue until you retry or remove it. The queue lives in the open Play area and survives closing chat with Tab.
+While Zookeeper is working, use **Steer** or **Ctrl+Enter** to redirect the current draft with a text correction. You can also choose **Steer** beside a queued text message. Zoo interrupts the current response and sends the correction in the same conversation, keeping staged edits. Codex resumes in the same unpublished folder. Play checks and saves the corrected draft once.
+
+Use **Enter** to queue a separate follow-up, including image attachments or corrections after saving starts. Queued requests run in order using the latest game and chat. **Cancel** stops the current request. A failed request pauses the queue until you retry or remove it. The queue lives in the open Play area and survives closing chat with Tab.
 
 Play checks startup for full game replacements before saving an edit. A startup check can wait for Play to become visible again. You can cancel the edit while it waits. Closing the project or quitting ZDS ends that session.
 
@@ -24,7 +28,9 @@ The standalone Windows player and desktop workspace share a project format, game
 
 ## Game interface
 
-Home opens game-only projects directly in Play. A hub with KCL can opt in by setting `default_workspace = "playground"` in its root `project.toml`. Explicit file and workspace choices take priority. Pinewater looks for `projects/diy-macro-keyboard/main.kcl` inside its own folder and otherwise uses the bundled preview. A file picked explicitly at the bench takes priority.
+Mark temporary hints and controls inside `#hud` with `data-play-prompt` to hide them during chat. The host sets `data-chat-open` on the HUD while chat is open.
+
+Home opens a local project directly in Play when its root `project.toml` sets `default_workspace = "playground"` and it has a `play/game.ts` entry point. KCL is optional. Explicit file and workspace choices take priority. Pinewater looks for `projects/diy-macro-keyboard/main.kcl` inside its own folder and otherwise uses the bundled preview. A file picked explicitly at the bench takes priority.
 
 The [starter](standalone/starter/README.md) shows the project API. Draw a game using the sandbox's canvas or DOM, then call `window.playground.ready()`. Tab chat, world history and project switching work without custom hooks. The optional `attach()` hooks carry state across updates and expose game-specific actions. Games can supply their own `play.json` for help text, Travel destinations and the optional object workbench. See [Pinewater's menus](standalone/play.json). Menus follow the active game revision on load, edit and restore. Older lake saves keep their original menus.
 
@@ -36,7 +42,9 @@ With no argument, the player opens **Zoo/Pinewater Lake** under the system Docum
 
 ## Project storage
 
-Install Git on PATH. The host maintains a dedicated bare Git repository at `<project>/.zoo/playground/world.git`. It commits compiled changes directly to the game's main branch and displays the revision number in the toolbar. To restore earlier source as a new revision, ask Zookeeper to roll back or open **World history**. History works offline.
+Keep the editable game in `play/`, including `game.ts`, optional `play.json` and supporting files. Play records external source edits when it next reads the world. Saves and restores update those same files. Share the project without `.zoo/playground/` to leave local history and chats behind.
+
+Install Git on PATH. On first use, Play creates local history in `.zoo/playground/world.git`. Opening a legacy game extracts its latest revision into `play/`. To restore earlier source as a new revision, ask Zookeeper to roll back or open **World history**. History works offline.
 
 Completed Play conversations are kept as text in `<project>/.zoo/playground/chats/`. **Chat history** shows recent and archived conversations. Reopen a recent conversation, restore an archived one, or use **New chat** for a fresh context. Reopening the app loads the most recent unarchived conversation. Chat messages and archive actions create no game commits. Rolling back a game leaves its chats intact. Attachments and unsent drafts are held in memory. Project folders in a synced directory can sync their local Git and chat files.
 
@@ -44,11 +52,26 @@ Completed Play conversations are kept as text in `<project>/.zoo/playground/chat
 
 A local ZDS hub can hold its own `main.kcl`, nested project folders and a Play game. [Warehouse 01](../../../ZOO-PLAY.md#warehouse-01) is the default Windows hub. The game can call `playground.inspectBench('main')` to show the building project or `playground.inspectBench('m01')` for `projects/m01/main.kcl`. Station names use the same portable slug rules as portals. The host resolves files and requires an explicit click to open Design. Each station can remember an independent file selection per hub. Returning to Play calls `visit` with the station ID. No station path or file contents go to the game.
 
+### One Zookeeper across hubs
+
+Hair color and style belong to the player’s [Zookeeper profile](registry/keeperProfile.ts). Play’s integration keeps one profile across projects. It uses `personalStorage` for the signed-in account and environment on this device. A separate session profile covers guests. Signing out releases the saved profile. The same user can reopen either hub to pick up the saved look. See [the chat examples](../../../ZOO-PLAY.md#one-zookeeper-two-uniforms).
+
+Only Play chat can save an appearance change. The host handles short requests directly and accepts a validated `zk.hair` command from a connected agent for a hair request in the original hub. It checks the active project and profile before applying the change. Only the style and color reach the rig and its portrait. Outfit, position and interactions stay local to the game. A hair change creates no game revision.
+
+Every supplied hub uses [the same avatar factory](standalone/hubKeeper.ts). Its stable sandbox import is `@zoo/keeper`. In a hub’s editable `keeper.ts`, import `createKeeper` and pass it a Three.js scene and `'ranger'` or `'workwear'`. Keep scene navigation and interactions separate from that file. For example, the warehouse owns [following and gestures](warehouse/shiftGuide.ts), while Pinewater owns canoe and butterfly behavior. Blank games and independent portal games choose their own characters.
+
+- [Play’s Plankton integration](registry/index.ts) owns the project area, observes the active account and project services, and cancels pending account work when the provider changes or Play closes. The project bridge owns KCL access. Character code receives no credentials, file handles or shared chat state.
+- [The frame](standalone/frame.ts) supplies one library implementation alongside `@zoo/humanoid`. The read-only demo imports it directly when it opens. These are two ways to run the same code. No mutable character lives in the registry. A project’s history can change her outfit without editing another project.
+- Each call creates a new skeleton, materials, pose and animation state. Set `root.position.x` and `.z` and call `animate(time, dt, target, moving, working, floorHeight, gesture)` in seconds and metres. Draw a frame with `materialReady()` before signaling ready. Use the named Zookeeper root and head for portraits. Save navigation in the project view. On close, detach any local props, call `dispose()` and release the renderer.
+- The shared implementation follows the installed Play build. Git versions track the local adapter, not the application binary. Earlier saves that supply their own `keeper.ts` and rig still compile unchanged. To adopt the shared rig in a customized game, preserve local attachments and behavior, swap the constructor, update any pose imports and verify the result in a new revision before retiring old assets.
+
 ## Portal projects
+
+Warehouse 01 supports both local project links and new Play worlds. Press **E** on a pad to change its name or link a project folder. See [DFM portals](../../../ZOO-PLAY.md#dfm-portals). The warehouse declares gate IDs on attachment and uses `playground.projectPortal` to request the host's edit or open dialog. Only the active parent game can request this dialog. The desktop host owns the picker, confirmation and tab navigation. It sends the frame only the ID, link status and player-entered name. A local link takes precedence over the shared destination in `play/portals.json`. Unlinking restores the shared destination.
 
 The Moonvale gate on the east treeline opens a 2D platformer in the same Play area. It switches the running game, agent context, chat and Git history. Use **A/D** to run, **Space** to jump, and either gate or the toolbar back button to return. A return restores the landing pose, selected conversation and draft in the parent. Finish a pending edit before switching.
 
-Each parent can declare multiple destinations. Include a self-contained `portals/<slug>/game.ts` and its dependencies in the parent game. Use `playground.portal(slug, returnView)` at the crossing and `playground.exitPortal()` in the destination. The host accepts only a declared lowercase slug from the active game. It initializes a separate local Play project at `<project>/.zoo/playground/portals/<slug>/` once, then reopens its existing Git and chats on subsequent visits. Edit the destination from inside it. The parent template affects first visits only. The current implementation supports one level of destinations and return trips.
+Declare a destination with a self-contained `play/portals/<slug>/game.ts` and its dependencies. Use `playground.portal(slug, returnView)` at the crossing and `playground.exitPortal()` in the destination. The host accepts only a declared lowercase slug from the active game. The template seeds a new `projects/<slug>/` project on first visit. Subsequent visits use that project's own source, history and chats. Older destinations in `.zoo/playground/portals/` still open if there is no matching subproject. The current implementation supports one level of destinations and return trips.
 
 ### Live changes in Ranger
 
@@ -64,13 +87,13 @@ For decorative glows, use an emissive surface or a transparent sprite. Changing 
 
 In writable local projects in desktop ZDS, Play defaults to hosted Zookeeper when you’re signed in to Zoo. **Zookeeper connection** beside chat lets you switch to Codex or local commands. Your selection lasts for the open Play area, including portal visits. If your account changes, choose a connection again. If you start drafting before Zoo connects, that chat stays on its current connection until you switch. Standalone and browser previews have no hosted game editor.
 
-Hosted messages use your Zoo plan and may incur charges. Check the usage meter in the ZDS header, or open **Usage and billing** in the connection menu. Each send, queued follow-up and retry starts a separate request. Play stops on a connection or billing error. It never automatically resends a hosted request through Codex. Usage can accrue even if you cancel or the draft fails validation. **World history** and direct version restores run locally.
+Hosted messages use your Zoo plan and may incur charges. Check the usage meter in the ZDS header, or open **Usage and billing** in the connection menu. Each send, steering correction, queued follow-up and retry starts a separate request. Play stops on a connection or billing error. It never automatically resends a hosted request through Codex. Usage can accrue even if you cancel or the draft fails validation. **World history** and direct version restores run locally.
 
 Play sends the prompt, attached images, scene data, up to 12 recent exchanges from this chat and the entry source for small games. For requests that refer to your view, like “what am I looking at?” or “remove the flowers right here”, the composer indicates that Play will include a compact image of the game canvas. Play captures it when that turn starts, including on a retry. Other prompts skip the capture. The image excludes the chat panel, other ZDS areas and the desktop. If the canvas is unavailable or you attached six images, Zookeeper can still use the scene data and your attachments. Use **Capture game view** to pin a particular moment before moving.
 
-The agent can read and change game files through Play tools. Choose **New chat** before switching agents if you want to start without previous messages. Keep secrets out of game files and chat. Each turn uses a separate hosted conversation. The local Play archive provides continuity and omits images.
+The agent can read and change game files through Play tools. Choose **New chat** before switching agents if you want to start without previous messages. Keep secrets out of game files and chat. Each turn uses a separate hosted conversation. Steering continues that conversation with the original view and references. Queue a follow-up to capture a fresh view. The local Play archive provides continuity and omits images.
 
-Stay in the same game while Zookeeper responds. Play checks the saved version before applying edits, compiles the change and checks startup for full replacements. Use **World history** to undo an edit. The hosted agent has no CLI, automatic preview passes or mid-turn steering. Use a follow-up for corrections. Explicit CAD handoffs start a separate project request after review.
+Stay in the same game while Zookeeper responds. Play checks the saved version before applying edits, compiles the change and checks startup for full replacements. Use **World history** to undo an edit. The hosted agent has no CLI or automatic preview passes. Explicit CAD handoffs start a separate project request after review.
 
 ### Editing with Codex
 
@@ -86,7 +109,9 @@ For humanoids, the standalone world provides `@zoo/humanoid` and Three.js Skelet
 
 The agent can request up to two visual previews per turn. Editing the keeper, a module that uses the humanoid kit or one of their dependencies triggers an initial preview automatically. The app renders the draft from spawn in a muted, temporary window with no native bridge. It sends the game view and available character views back to Codex for refinement. Humanoid views cover the full body, three-quarter portrait, back, front of the face and profile. Additional passes use Codex usage. Only the finished revision goes into Git. Check moving poses and controls separately.
 
-In the Ranger desktop playtest, press **G** to cycle through Wave, Present, Scout and Idle. From world revision 12, press **B** to call a butterfly. Zookeeper waits until she stops moving, offers her finger and waves as it leaves. Running and working take priority.
+In the Pinewater Lake example, press **G** to cycle through Wave, Salute, Present, Scout and Idle. The salute lasts two seconds. In Warehouse 01, press **G** for a wave or **Shift+G** for the same brief salute.
+
+In Pinewater Lake and in the Ranger desktop playtest from world revision 12, press **B** to call a butterfly. Zookeeper waits until she stops moving, offers her finger and waves as it leaves. Running and working take priority.
 
 In Ranger world revision 13, walk to the pier or choose **Travel → Dock**, then press **E** to board the red canoe. Use **W/S** to paddle forward or back, **A/D** to steer and **Shift** for speed. Look around independently with the mouse or arrow keys. **E** returns you to the pier from anywhere on the lake. Zookeeper waits on shore and **Tab** still opens chat. Travel and playtest actions that move the camera to a toy end the trip.
 

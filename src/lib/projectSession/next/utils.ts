@@ -4,6 +4,7 @@ import type { ProjectLibraryOwnership } from '@src/lib/projectLibraryOwnership'
 import { readProjectMetadataFromToml } from '@src/lib/projectTomlMetadata'
 import { isErr } from '@src/lib/trap'
 import type { FileStat } from '@src/lib/fileSystem/fileOperations'
+import { isPrivateProjectPath } from '@src/lib/fileSystem/projectPath'
 import fsZds from '@src/lib/fs-zds'
 import type { FileEntry, FileMetadata } from '@src/lib/project'
 import type {
@@ -25,7 +26,7 @@ function convertFileStatToFileMetadata(stats: FileStat): FileMetadata {
 }
 
 /**
- * Read a directory tree, including configuration, hidden, and gitignored entries.
+ * Include configuration, hidden, and gitignored entries except private Play history.
  * Unlike the explorer reader, this does not filter for display or require write access.
  * File bytes are read separately; symlinks are recorded as leaf entries, not followed.
  * The request signal stops a cancelled opening from traversing the remaining tree.
@@ -49,6 +50,7 @@ export async function getProjectContents(
   for (const name of await fileOperations.readDirectory(projectPath)) {
     signal?.throwIfAborted()
     const path = fsZds.join(projectPath, name)
+    if (isPrivateProjectPath(path)) continue
     const childStats = await fileOperations.stat(path, {
       followSymlinks: false,
     })

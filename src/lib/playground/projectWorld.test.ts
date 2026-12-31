@@ -19,6 +19,7 @@ import {
   standaloneProject,
 } from '@src/lib/playground/projectWorld'
 import { openWorldRepo } from '@src/lib/playground/worldRepo'
+import { openWorldSource } from '@src/lib/playground/worldSource'
 import { expect, it, onTestFinished, vi } from 'vitest'
 
 const seed = {
@@ -37,7 +38,7 @@ const moon = (request: unknown = world) => ({
 })
 const storage = (project: string) => join(project, '.zoo', 'playground')
 const repo = (project: string) => join(storage(project), 'world.git')
-const child = (project: string) => join(storage(project), 'portals', 'moonvale')
+const child = (project: string) => join(project, 'projects', 'moonvale')
 const revision = (answer: AgentResponse) => {
   if (!answer.ok || answer.type !== 'world' || !answer.revision) {
     throw Error('Missing world')
@@ -133,6 +134,10 @@ it('installs independent editable examples without opening or overwriting an exi
     'bay'
   )
   expect(existsSync(repo(project))).toBe(false)
+  expect(existsSync(repo(path))).toBe(false)
+  expect(await readFile(join(path, 'play', 'game.ts'), 'utf8')).toBe(
+    seed['game.ts']
+  )
   const lake = await installExample(examples, 'pinewater', () => true)
   const lakePath = join(examples.directory, 'Pinewater Lake')
   expect(lake).toEqual({ ok: true, type: 'example', path: lakePath })
@@ -145,7 +150,7 @@ it('installs independent editable examples without opening or overwriting an exi
   onTestFinished(() => opened.close())
   expect(await opened.request(probe)).toEqual(present)
   const game = revision(await opened.request(world))
-  expect(readSeed).toHaveBeenCalledOnce()
+  expect(readSeed).not.toHaveBeenCalled()
   expect(game.version).toBe(1)
   expect(game.script).toContain('globalThis.lake')
   const request = { type: 'createExample', example: 'warehouse' }
@@ -173,6 +178,48 @@ it('rejects a bundled example with unsafe CAD paths', async () => {
   )
   expect(existsSync(examples.directory)).toBe(false)
 })
+
+it('round trips external edits, saves and restores without overwriting stale files', async () => {
+  const project = await temporaryProject()
+  const play = join(project, 'play')
+  const game = join(play, 'game.ts')
+  const files = await openWorldSource(repo(project), seed, play)
+  await writeFile(game, 'edited')
+  await writeFile(join(play, '.local'), 'mine')
+  await expect(files.commit(seed, 'Stale', 1)).rejects.toThrow('World changed')
+  expect((await files.head()).version).toBe(2)
+  expect(await readFile(game, 'utf8')).toBe('edited')
+  const changed = { 'game.ts': 'new', 'assets/sign.svg': '<svg/>' }
+  await files.commit(changed, 'Add sign', 2)
+  expect(await readFile(join(play, 'assets/sign.svg'), 'utf8')).toBe('<svg/>')
+  expect(existsSync(join(play, 'portals/moonvale/game.ts'))).toBe(false)
+  await files.rollback(1, 3)
+  expect(await readFile(game, 'utf8')).toBe(seed['game.ts'])
+  expect(await readFile(join(play, '.local'), 'utf8')).toBe('mine')
+  expect(existsSync(join(play, 'assets/sign.svg'))).toBe(false)
+  expect((await files.head()).version).toBe(4)
+  const legacy = await openWorldRepo(repo(project), {})
+  await legacy.commit(changed, 'Older player', 4)
+  await writeFile(game, 'local edit')
+  await expect(files.head()).rejects.toThrow('Play files changed')
+  expect((await files.head()).files['game.ts']).toBe('local edit')
+  expect((await legacy.head(5)).files).toEqual(changed)
+}, 30000)
+
+it('preserves case-only file renames on save and restore', async () => {
+  const project = await temporaryProject()
+  const play = join(project, 'play')
+  const original = { 'game.ts': 'import "./Door"', 'Door.ts': 'open()' }
+  const renamed = { 'game.ts': 'import "./door"', 'door.ts': 'close()' }
+  const files = await openWorldSource(repo(project), original, play)
+  await files.commit(renamed, 'Rename door', 1)
+  expect(await readdir(play)).toContain('door.ts')
+  const reopened = await openWorldSource(repo(project), {}, play)
+  expect(await reopened.head()).toMatchObject({ version: 2, files: renamed })
+  await reopened.rollback(1, 2)
+  expect(await readdir(play)).toContain('Door.ts')
+  expect(await files.head()).toMatchObject({ version: 3, files: original })
+}, 15000)
 
 it('cleans up the staged game and CAD files if the window changes before publication', async () => {
   const project = await temporaryProject()
@@ -211,6 +258,12 @@ it('migrates exactly once, preserving versions and keeping explicit projects ind
   const host = createProjectStudio(opts.project, seed, opts)
   const first = revision(await host.request(world))
   expect(first.version).toBe(2)
+  expect(await readFile(join(opts.project, 'play', 'game.ts'), 'utf8')).toEqual(
+    v2['game.ts']
+  )
+  expect(await readFile(join(opts.project, 'project.toml'), 'utf8')).toEqual(
+    'default_workspace = "playground"\n'
+  )
   expect(first.project?.name).toBe('Pinewater Lake')
   expect(
     await readFile(join(repo(opts.project), 'refs', 'heads', 'main'), 'utf8')
@@ -220,6 +273,9 @@ it('migrates exactly once, preserving versions and keeping explicit projects ind
       await host.request({ type: 'restore', version: 2, id: 'undo', target: 1 })
     ).version
   ).toBe(3)
+  expect(await readFile(join(opts.project, 'play', 'game.ts'), 'utf8')).toEqual(
+    seed['game.ts']
+  )
   host.close()
   const opened = createProjectStudio(opts.project, seed, opts)
   expect(revision(await opened.request(world))).toMatchObject({
@@ -323,6 +379,9 @@ it('opens child history and chat separately, preserves child edits on return and
     version: 2,
     project: destination.project,
   })
+  expect(await readFile(join(child(dir), 'play', 'game.ts'), 'utf8')).toBe(
+    'globalThis.moon=2'
+  )
   studio.close()
 }, 30000)
 

@@ -1,26 +1,34 @@
 import { readFile } from 'node:fs/promises'
 import { pinewaterSeed } from './pinewater.mjs'
+import { worldSource } from './playground-seed.mjs'
 import { warehouseIfc } from './warehouse-ifc.mjs'
 
 const source = new URL('../src/lib/playground/warehouse/', import.meta.url)
 const text = (name) => readFile(new URL(name, source), 'utf8')
+const metadata = { 'project.toml': 'default_workspace = "playground"\n' }
 
 export async function warehouseSeed() {
   const game = {}
   for (const name of [
     'game.ts',
-    'environment.ts',
     'site.ts',
+    'play.json',
+    'README.md',
+    'keeper.ts',
+    'shiftGuide.ts',
+    'portalNames.ts',
+    'droid.ts',
+    'droidLine.ts',
+    'droidStations.ts',
+    'environment.ts',
+    'portals.json',
     'markings.ts',
     'layout.json',
     'building.json',
     'pallet.json',
-    'play.json',
-    'README.md',
   ]) {
-    game[name] = (await text(name))
-      .replaceAll('@src/lib/playground/warehouse/', './')
-      .replaceAll('@src/lib/playground/', './')
+    const content = await text(name)
+    game[name] = worldSource(content.replaceAll('@src/lib/playground/warehouse/', './'))
   }
   game['lookControls.ts'] = await text('../lookControls.ts')
   game['game.css'] =
@@ -32,6 +40,7 @@ export async function warehouseSeed() {
 export async function warehouseExample() {
   const game = await warehouseSeed()
   const files = {
+    ...metadata,
     'main.kcl': await text('cad/main.kcl'),
     'design/warehouse.ifc': warehouseIfc(JSON.parse(game['building.json'])),
   }
@@ -52,11 +61,9 @@ export async function playgroundExamples() {
   const thumbnail = (name) =>
     readFile(new URL(`../${name}-example.jpg`, source), 'base64')
   const warehouse = await warehouseExample()
-  const metadata = { 'project.toml': 'default_workspace = "playground"\n' }
   return {
     warehouse: {
       ...warehouse,
-      files: { ...warehouse.files, ...metadata },
       thumbnail: await thumbnail('warehouse'),
     },
     pinewater: {

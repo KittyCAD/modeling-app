@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises'
+import { copy } from '@src/lib/fs-zds/copy'
 import type { StatOptions } from '@src/lib/fs-zds/interface'
 import { readFileBounded } from '@src/lib/fs-zds/readFileBounded'
 import os from 'node:os'
@@ -445,5 +446,5 @@ contextBridge.exposeInMainWorld('electron', {
   enableMenu,
   disableMenu,
   menuOn,
-  cp: fs.cp,
+  cp: copy,
 })

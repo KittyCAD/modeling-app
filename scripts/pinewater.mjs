@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import { worldSource } from './playground-seed.mjs'
 
 const sample = new URL('./playground/pinewater/', import.meta.url)
 const shared = new URL('../src/lib/playground/', import.meta.url)
@@ -24,7 +25,6 @@ export async function pinewaterSeed() {
     'gate.ts',
     'grove.ts',
     'homestead.ts',
-    'keeper.ts',
     'lake.ts',
     'live/fishing.ts',
     'live/flock.json',
@@ -37,15 +37,6 @@ export async function pinewaterSeed() {
     'lookControls.ts',
     'pier.ts',
     'play.json',
-    'rangerAtlas.json',
-    'rangerCloth.ts',
-    'rangerFace.ts',
-    'rangerGear.ts',
-    'rangerHair.ts',
-    'rangerMotion.ts',
-    'rangerPatterns.ts',
-    'rangerPoses.ts',
-    'rangerShape.ts',
     'scene.ts',
     'stands.json',
     'surfaces.ts',
@@ -69,17 +60,22 @@ export async function pinewaterSeed() {
   }
   for (const name of [
     'bench.ts',
+    'benchWheel.ts',
+    'benchWheel.css',
     'jump.ts',
+    'keeper.ts',
     'macroKeyboard.ts',
     'requests.ts',
     'route.ts',
     'solderingIron.ts',
     'toys.ts',
     'workshop.ts',
+    'workshopInterior.ts',
+    'workshopStorage.ts',
+    'workshopSurfaces.ts',
+    'workshopTools.ts',
   ]) {
-    files[name] = (await readFile(new URL(name, shared), 'utf8'))
-      .replaceAll('@src/lib/playground/', './')
-      .replaceAll('@src/lib/utils', './utils')
+    files[name] = worldSource(await readFile(new URL(name, shared), 'utf8'))
   }
   for (const name of ['game.css', 'interface.css']) {
     files[name] = await readFile(new URL('standalone/' + name, shared), 'utf8')

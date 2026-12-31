@@ -5,6 +5,7 @@ import model from '@src/lib/playground/standalone/mannequin.json'
 // See mannequin.md for the mesh, skin weights and garment provenance.
 const point = (p: number[]) =>
   new T.Vector3().fromArray(p).multiplyScalar(0.0001)
+export type Human = ReturnType<typeof createHuman>
 type Cut = {
   pick?: (center: T.Vector3, a: number, b: number, c: number) => number
   edit?: (p: T.Vector3, n: T.Vector3, index: number) => void

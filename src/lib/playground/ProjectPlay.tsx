@@ -1,15 +1,18 @@
+import type { ReadonlySignal } from '@preact/signals-core'
 import { ActionButton } from '@src/components/ActionButton'
 import type {
   PlaygroundBridge,
   WorkshopProjects,
   ZooConnection,
 } from '@src/lib/playground/bridge'
+import type { KeeperProfile } from '@src/lib/playground/keeperAppearance'
 import { lazy, useEffect, useState } from 'react'
 
 const Playground = lazy(() => import('@src/lib/playground/Playground'))
 
 type Props = {
   bridge: PlaygroundBridge
+  profile?: ReadonlySignal<KeeperProfile>
   workshop?: WorkshopProjects
   zoo?: ZooConnection
   title?: string

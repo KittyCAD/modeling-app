@@ -56,7 +56,17 @@ export function applyWorldChanges(
   return validateDraftFiles(files) ?? files
 }
 
-async function materialize(cwd: string, files: WorldFiles) {
+// Compile a new portal against exactly the files it gets on its first visit.
+export function portalSeed(files: WorldFiles, slug: string): WorldFiles {
+  const prefix = `portals/${slug}/`
+  return Object.fromEntries(
+    Object.entries(files)
+      .filter(([name]) => name.startsWith(prefix))
+      .map(([name, text]) => [name.slice(prefix.length), text])
+  )
+}
+
+export async function materialize(cwd: string, files: WorldFiles) {
   const error = validateDraftFiles(files)
   if (error) return Promise.reject(error)
   for (const [name, text] of Object.entries(files)) {
@@ -112,7 +122,7 @@ async function readText(path: string, expected: Stats) {
   }
 }
 
-async function collect(cwd: string, root: Stats): Promise<WorldFiles> {
+export async function collect(cwd: string, root: Stats): Promise<WorldFiles> {
   const files: WorldFiles = {}
   let bytes = 0
   let count = 0

@@ -7,6 +7,8 @@ import {
   parse_wasm,
 } from '../rust/kcl-wasm-lib/pkg/kcl_wasm_lib.js'
 
+import { warehouseDrawings } from './warehouse-drawings.mjs'
+
 const warehouse = new URL('../src/lib/playground/warehouse/', import.meta.url)
 const wasm = new URL(
   '../rust/kcl-wasm-lib/pkg/kcl_wasm_lib_bg.wasm',
@@ -45,8 +47,7 @@ async function evaluateKcl(source) {
 
 // The same typed schedule feeds build() in ZDS and the instanced geometry
 // in Play. KCL handles arithmetic, unit conversion and solid generation.
-export async function convertWarehouse(source) {
-  const { schedule, structure } = await evaluateKcl(source)
+function convertMembers({ schedule, structure }) {
   if (
     !schedule?.value?.length ||
     schedule.value.length !== structure?.value?.length
@@ -100,17 +101,83 @@ export async function convertWarehouse(source) {
   return { units: 'm', families: [...families.values()] }
 }
 
+export async function convertWarehouse(source) {
+  return convertMembers(await evaluateKcl(source))
+}
+
+function point(pair) {
+  return pair.value.map((n) => n.value)
+}
+
+function footprint({ value }) {
+  return {
+    x: value.x.value,
+    y: value.y.value,
+    width: value.width.value,
+    depth: value.depth.value,
+  }
+}
+
+// Keep station IDs stable when another row grows or the dock line moves.
+export async function convertHub(source) {
+  const values = await evaluateKcl(source)
+  const building = convertMembers(values)
+  if (!values.manufacturing || !values.assembly || !values.delivery) {
+    throw new Error(
+      'Missing warehouse station rows. Use the parametric warehouse main.kcl to rebuild the hub.'
+    )
+  }
+  function row(prefix, zone) {
+    const bounds = footprint(zone)
+    return Array.from({ length: zone.value.stations.value }, (_, i) => ({
+      id: prefix + String(i + 1).padStart(2, '0'),
+      ...bounds,
+      x: bounds.x + i * values.spacing.value,
+    }))
+  }
+  const layout = {
+    width: values.width.value,
+    depth: values.depth.value,
+    bays: [
+      ...row('m', values.manufacturing),
+      ...row('a', values.assembly),
+      ...row('d', values.delivery),
+    ],
+    portals: values.portalPads?.value.map((pad, i) => ({
+      id: `t${String(i + 1).padStart(2, '0')}`,
+      label: pad.value.label.value,
+      ...footprint(pad),
+    })),
+    walk: values.walk.value.map(point),
+    desk: point(values.desk),
+    office: footprint(values.office),
+    packing: footprint(values.packing),
+    apronX: values.apronX.value,
+    placements: {},
+  }
+  return { building, layout }
+}
+
 if (
   process.argv[1] &&
   pathToFileURL(process.argv[1]).href === import.meta.url
 ) {
-  for (const [source, target] of [
-    ['main', 'building'],
-    ['station', 'pallet'],
-  ]) {
-    const model = await convertWarehouse(
-      await readFile(new URL(`cad/${source}.kcl`, warehouse), 'utf8')
-    )
+  const { building, layout } = await convertHub(
+    await readFile(new URL('cad/main.kcl', warehouse), 'utf8')
+  )
+  const pallet = await convertWarehouse(
+    await readFile(new URL('cad/station.kcl', warehouse), 'utf8')
+  )
+  await writeFile(
+    new URL('layout.json', warehouse),
+    `${JSON.stringify(layout, null, 2)}\n`
+  )
+  for (const [file, drawing] of Object.entries(
+    warehouseDrawings(building, layout)
+  )) {
+    await writeFile(new URL(file, warehouse), drawing)
+  }
+  for (const [target, model] of Object.entries({ building, pallet })) {
     await writeFile(
       new URL(`${target}.json`, warehouse),
       `${JSON.stringify(model)}\n`

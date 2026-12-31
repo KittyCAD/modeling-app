@@ -1,5 +1,6 @@
 import { writeFileWithParents } from '@src/lib/fileSystem/writeFile'
 import { createStagedProject } from '@src/lib/fileSystem/createStagedProject'
+import { isPrivateProjectPath } from '@src/lib/fileSystem/projectPath'
 import { getRelativePathIfContained } from '@src/lib/paths'
 import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
@@ -43,6 +44,7 @@ function getProjectRelativeCurrentFilePath({
   )
   if (
     !relativeCurrentFilePath ||
+    isPrivateProjectPath(relativeCurrentFilePath) ||
     relativeCurrentFilePath === PROJECT_SETTINGS_FILE_NAME
   ) {
     return undefined
@@ -117,7 +119,9 @@ export async function duplicateProjectInDirectory({
     fileOperations,
     targetPath,
     async (temporaryPath) => {
-      await fileOperations.copy(source.path, temporaryPath)
+      await fileOperations.copy(source.path, temporaryPath, {
+        excludePrivateProjectFiles: true,
+      })
       // Overlay the editor snapshot on the copy without bypassing source-file
       // conflict detection or racing its pending autosave.
       if (relativeCurrentFilePath && currentFileContents !== undefined) {

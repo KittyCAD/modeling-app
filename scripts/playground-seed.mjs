@@ -1,6 +1,14 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
+// The game imports a sandbox library. Never ship a second rig in a project.
+export function worldSource(source) {
+  return source
+    .replaceAll('@src/lib/playground/standalone/hubKeeper', '@zoo/keeper')
+    .replaceAll('@src/lib/playground/', './')
+    .replaceAll('@src/lib/utils', './utils')
+}
+
 // Every writable project can start independently, without the sample game's API.
 export async function projectSeed() {
   const files = {}
@@ -32,7 +40,12 @@ export async function worldSeed() {
     'buildings',
     'workbench',
     'bench',
+    'benchWheel',
     'workshop',
+    'workshopInterior',
+    'workshopStorage',
+    'workshopSurfaces',
+    'workshopTools',
     'workshopProject',
     'macroKeyboard',
     'solderingIron',
@@ -41,10 +54,9 @@ export async function worldSeed() {
     'agentProtocol',
     'bridge',
   ]) {
-    files[`${name}.ts`] = (await read(`${name}.ts`))
-      .replaceAll('@src/lib/playground/', './')
-      .replaceAll('@src/lib/utils', './utils')
+    files[`${name}.ts`] = worldSource(await read(`${name}.ts`))
   }
+  files['benchWheel.css'] = await read('benchWheel.css')
   for (const file of ['game.ts', 'game.css', 'interface.css', 'play.json']) {
     files[file] = (await read(`standalone/${file}`)).replaceAll(
       '@src/lib/playground/',

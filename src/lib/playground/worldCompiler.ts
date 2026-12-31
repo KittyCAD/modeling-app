@@ -6,6 +6,7 @@ import type { WorldPatch } from '@src/lib/playground/agentProtocol'
 const libraries = new Set([
   'three',
   '@zoo/humanoid',
+  '@zoo/keeper',
   'three/examples/jsm/utils/SkeletonUtils.js',
   'three/examples/jsm/geometries/RoundedBoxGeometry.js',
   'three/examples/jsm/utils/BufferGeometryUtils.js',
@@ -189,13 +190,16 @@ export function characterChanged(
   files: Record<string, string>,
   cache: ModuleCache = new Map()
 ) {
-  const dependencies = new Set(
-    Object.keys(files).filter(
-      (file) =>
+  const dependencies = new Set<string>()
+  for (const source of [before, files]) {
+    for (const [file, contents] of Object.entries(source)) {
+      if (
         file === 'keeper.ts' ||
-        (/\.[jt]sx?$/.test(file) && files[file].includes('@zoo/humanoid'))
-    )
-  )
+        (/\.[jt]sx?$/.test(file) && /@zoo\/(humanoid|keeper)\b/.test(contents))
+      )
+        dependencies.add(file)
+    }
+  }
   try {
     for (const file of dependencies) {
       if (before[file] !== files[file]) return true

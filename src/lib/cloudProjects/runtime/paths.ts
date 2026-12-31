@@ -1,5 +1,8 @@
 import fsZds from '@src/lib/fs-zds'
-import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
+import {
+  getContainedRelativePath,
+  isPrivateProjectPath,
+} from '@src/lib/fileSystem/pathContainment'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 import { webSafePathSplit, webSafeJoin } from '@src/lib/pathUtils'
 const EXCLUDED_PROJECT_PATH_PARTS = new Set([
@@ -25,6 +28,7 @@ export function normalizeRelativePath(relativePath: string) {
 }
 
 export function isExcludedProjectPath(targetPath: string) {
+  if (isPrivateProjectPath(targetPath)) return true
   return webSafePathSplit(normalizeProjectPath(targetPath)).some((part) =>
     EXCLUDED_PROJECT_PATH_PARTS.has(part)
   )

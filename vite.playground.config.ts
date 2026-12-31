@@ -57,7 +57,10 @@ export default defineConfig({
     },
   ],
   resolve: {
-    alias: { '@src': fileURLToPath(new URL('./src', import.meta.url)) },
+    alias: {
+      '@src': fileURLToPath(new URL('./src', import.meta.url)),
+      '@public': fileURLToPath(new URL('./public', import.meta.url)),
+    },
   },
   esbuild: { jsx: 'automatic' },
   server: { host: '127.0.0.1', open: false },

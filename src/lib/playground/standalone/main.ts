@@ -29,8 +29,8 @@ const desktop = createPlaygroundDesktop(() => {
     ),
     {
       ...options,
-      preview: (script, signal, mode) =>
-        previewDraft(script, signal, __dirname, mode),
+      preview: (script, signal, mode, appearance) =>
+        previewDraft(script, signal, __dirname, mode, appearance),
     }
   )
 })

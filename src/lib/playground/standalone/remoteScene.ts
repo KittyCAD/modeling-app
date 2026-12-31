@@ -5,17 +5,39 @@ import {
   type WorldPatch,
 } from '@src/lib/playground/agentProtocol'
 import type { PlaygroundWorld } from '@src/lib/playground/bridge'
+import {
+  type KeeperAppearance,
+  parseAppearance,
+} from '@src/lib/playground/keeperAppearance'
 import type { Activity, Bench } from '@src/lib/playground/workbench'
 import type {
+  BenchAction,
   BenchDisplay,
   BenchGeometry,
+  BenchMenu,
 } from '@src/lib/playground/workshopProject'
 import { isArray, isRecord } from '@src/lib/utils'
 
+export type PortalRequest = {
+  id: string
+  name: string
+  defaultName: string
+  destination?: string
+  enter: boolean
+}
+
 export type PlayerScene = {
+  readonly hasKeeper?: boolean
+  setAppearance?: (appearance: KeeperAppearance) => void
   visit: (place: string) => void
+  readonly portalIds?: string[]
+  setPortal?: (id: string, linked: boolean, name?: string) => void
   setWorkshop?: (display: BenchDisplay) => void
   setWorkshopGeometry?: (geometry: BenchGeometry | null) => void
+  setBenchMenu?: (
+    menu: BenchMenu | null,
+    action?: (value: BenchAction) => void
+  ) => void
   resumeLook: () => void
   close: () => void
   bench: PlaygroundWorld & Pick<Bench, 'play' | 'choose'>
@@ -31,6 +53,7 @@ export type Events = {
   inspectBench?: (station?: string) => void
   benchNearby?: (nearby: boolean) => void
   portal?: (id: string | null, returnView?: unknown) => void
+  projectPortal?: (request: PortalRequest) => void
   looking: (value: boolean) => void
   ready: () => void | Promise<void>
   resume: () => void
@@ -80,6 +103,7 @@ export function openRemoteScene(
   syncView: (pose: unknown) => Promise<string>
   activate: () => void
   setChatOpen: (open: boolean) => void
+  setAppearance: (appearance: KeeperAppearance) => void
 } {
   const { port1, port2 } = new MessageChannel()
   const key = revision.project
@@ -89,7 +113,13 @@ export function openRemoteScene(
   let serial = 0
   let active = false
   let closed = false
+  let launched = false
+  let hasKeeper = false
+  let appearance: KeeperAppearance = {}
   let pause: PlayerScene['pause']
+  let hasBenchMenu = false
+  let portalIds: string[] = []
+  let benchAction: ((value: BenchAction) => void) | undefined
   let snapshot: SceneSummary = {
     location: revision.project?.name ?? 'Game world',
     following: true,
@@ -101,6 +131,21 @@ export function openRemoteScene(
   function send(type: string, value?: unknown) {
     if (closed) return
     port1.postMessage({ type, value })
+  }
+  function setBenchMenu(
+    menu: BenchMenu | null,
+    action?: (value: BenchAction) => void
+  ) {
+    if (!active || !hasBenchMenu) return
+    benchAction =
+      menu && action
+        ? (value) => {
+            if (menu.busy && value !== 'close') return
+            if (value === 'choose' && !menu.canChoose) return
+            action(value)
+          }
+        : undefined
+    send('setBenchMenu', menu)
   }
   function execute(type: string, value?: unknown) {
     if (closed) return Promise.resolve('')
@@ -136,6 +181,9 @@ export function openRemoteScene(
     }
     const { type, value, id } = data
     switch (type) {
+      case 'hasKeeper':
+        hasKeeper = value === true
+        break
       case 'portrait':
         if (
           typeof value === 'string' &&
@@ -152,6 +200,12 @@ export function openRemoteScene(
         }
         break
       case 'capabilities':
+        hasBenchMenu = isRecord(value) && value.benchMenu === true
+        portalIds =
+          events.projectPortal && isRecord(value) && isArray(value.portalIds)
+            ? value.portalIds.slice(0, 64).filter(isPortalId)
+            : []
+        benchAction = undefined
         pause =
           isRecord(value) && value.pause === true
             ? (paused) => send('pause', paused)
@@ -209,6 +263,41 @@ export function openRemoteScene(
           else events.inspectBench?.()
         }
         break
+      case 'benchAction':
+        if (!active || !benchAction) break
+        if (value === 'open' || value === 'choose') {
+          if (
+            document.activeElement === frame &&
+            navigator.userActivation?.isActive
+          )
+            benchAction(value)
+        } else if (value === 'inspect' || value === 'close') {
+          benchAction(value)
+        }
+        break
+      case 'projectPortal':
+        // The game can request a dialog. Only the host can pick or open a folder.
+        if (
+          active &&
+          isRecord(value) &&
+          isPortalId(value.id) &&
+          portalIds.includes(value.id) &&
+          typeof value.name === 'string' &&
+          value.name.length <= 64 &&
+          typeof value.defaultName === 'string' &&
+          value.defaultName.length <= 64 &&
+          typeof value.enter === 'boolean' &&
+          (value.destination === undefined || isPortalId(value.destination))
+        ) {
+          events.projectPortal?.({
+            id: value.id,
+            name: value.name,
+            defaultName: value.defaultName,
+            destination: value.destination,
+            enter: value.enter,
+          })
+        }
+        break
       case 'portal':
         if (active && isRecord(value)) {
           if (value.id === null) {
@@ -236,6 +325,7 @@ export function openRemoteScene(
     }
   }
   function launch() {
+    launched = true
     let saved = '[]'
     try {
       if (key) {
@@ -251,8 +341,10 @@ export function openRemoteScene(
       {
         type: 'start-world',
         projectName: revision.project?.name,
+        projectPortals: !!events.projectPortal,
         script: revision.script,
         previousView: view.current,
+        appearance,
         saved,
       },
       '*',
@@ -270,12 +362,29 @@ export function openRemoteScene(
     syncView: (pose) => execute('syncView', pose),
     focus: () => send('focus'),
     setChatOpen: (open) => send('chatOpen', open),
+    get hasKeeper() {
+      return hasKeeper
+    },
+    setAppearance(next) {
+      appearance = parseAppearance(next) ?? {}
+      if (launched) send('setAppearance', appearance)
+    },
     get pause() {
       return pause
+    },
+    get setBenchMenu() {
+      return hasBenchMenu ? setBenchMenu : undefined
     },
     capture: (mode) => execute('capture', mode),
     resumeLook: () => send('look'),
     visit: (place) => send('visit', place),
+    get portalIds() {
+      return portalIds
+    },
+    setPortal(id, linked, name) {
+      if (active && portalIds.includes(id))
+        send('setPortal', { id, linked, name })
+    },
     setWorkshop: (display) => send('setWorkshop', display),
     setWorkshopGeometry(value) {
       if (closed) return
@@ -295,6 +404,8 @@ export function openRemoteScene(
     close() {
       closed = true
       active = false
+      hasKeeper = false
+      benchAction = undefined
       port1.onmessage = null
       stopWatching()
       frame.removeEventListener('load', launch)

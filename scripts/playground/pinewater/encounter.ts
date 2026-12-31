@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {poseArm} from './rangerPoses'
+import {poseArm} from '@zoo/keeper'
 import {createBluewing} from './bluewing'
 const mix=T.MathUtils.lerp, step=T.MathUtils.smootherstep
 const v=(x:number,y:number,z:number)=>new T.Vector3(x,y,z)

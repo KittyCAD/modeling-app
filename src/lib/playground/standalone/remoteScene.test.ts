@@ -1,8 +1,12 @@
 import type { GameRevision } from '@src/lib/playground/agentProtocol'
+import type { KeeperAppearance } from '@src/lib/playground/keeperAppearance'
 import { openRemoteScene } from '@src/lib/playground/standalone/remoteScene'
 import { expect, it, onTestFinished, vi } from 'vitest'
 
-function frameGame(project: GameRevision['project']) {
+function frameGame(
+  project: GameRevision['project'],
+  appearance?: KeeperAppearance
+) {
   const frame = document.createElement('iframe')
   Object.defineProperties(frame, {
     clientWidth: { value: 800 },
@@ -15,6 +19,7 @@ function frameGame(project: GameRevision['project']) {
   const events = {
     inspectBench: vi.fn(),
     benchNearby: vi.fn(),
+    projectPortal: vi.fn(),
     portal: vi.fn(),
     location: vi.fn(),
     ready: vi.fn(),
@@ -39,9 +44,11 @@ function frameGame(project: GameRevision['project']) {
     events
   )
   onTestFinished(() => game.close())
+  if (appearance) game.setAppearance(appearance)
   frame.dispatchEvent(new Event('load'))
   const [launch, , [port]] = start.mock.calls[0]
   return {
+    frame,
     game,
     events,
     launch,
@@ -54,6 +61,37 @@ function frameGame(project: GameRevision['project']) {
     },
   }
 }
+
+it('keeps shared appearance separate from project saves and sends only hair edits to the sandbox', async () => {
+  const initial = { hairStyle: 'ponytail' } as const
+  const { game, launch, send, flush, port } = frameGame(undefined, initial)
+  expect(launch.appearance).toEqual(initial)
+  expect(launch.saved).toBe('[]')
+  const commands = vi.fn()
+  port.onmessage = ({ data }) => commands(data)
+  send('hasKeeper', 'yes')
+  send('setAppearance', { hairStyle: 'bob' })
+  await flush()
+  expect(game.hasKeeper).toBe(false)
+  expect(commands).not.toHaveBeenCalled()
+  send('hasKeeper', true)
+  await flush()
+  expect(game.hasKeeper).toBe(true)
+  const edit = { hairColor: '#d15239' }
+  game.setAppearance(edit)
+  game.setAppearance({})
+  await vi.waitFor(() =>
+    expect(commands.mock.calls).toEqual([
+      [{ type: 'setAppearance', value: edit }],
+      [{ type: 'setAppearance', value: {} }],
+    ])
+  )
+  send('hasKeeper', false)
+  await flush()
+  expect(game.hasKeeper).toBe(false)
+  const extra = { ...initial, accountId: 'private' }
+  expect(frameGame(undefined, extra).launch.appearance).toEqual({})
+})
 
 it('only counts time spent in a visible Play window toward startup timeout', () => {
   vi.useFakeTimers()
@@ -124,6 +162,125 @@ it('only lets the active game request the bench and ignores any supplied path', 
   send('inspectBench', 'm03')
   await flush()
   expect(events.inspectBench).toHaveBeenLastCalledWith('m03')
+})
+
+it('routes only supported actions from the active workbench menu and keeps its callback in the host', async () => {
+  const { game, port, send, flush } = frameGame(undefined)
+  const command = vi.fn()
+  const action = vi.fn()
+  const menu = { title: 'Gear', canChoose: true, busy: false, issue: '' }
+  port.onmessage = ({ data }) => command(data)
+  expect(game.setBenchMenu).toBeUndefined()
+  send('capabilities', { benchMenu: true })
+  await flush()
+  game.setBenchMenu?.(menu, action)
+  send('benchAction', 'inspect')
+  await flush()
+  expect(action).not.toHaveBeenCalled()
+  expect(command).not.toHaveBeenCalled()
+  game.activate()
+  game.setBenchMenu?.(menu, action)
+  send('benchAction', { type: 'open', file: 'main.kcl' })
+  send('benchAction', 'unknown')
+  send('benchAction', 'inspect')
+  await flush()
+  expect(command).toHaveBeenCalledExactlyOnceWith({
+    type: 'setBenchMenu',
+    value: menu,
+  })
+  game.setBenchMenu?.({ ...menu, busy: true }, action)
+  send('benchAction', 'inspect')
+  send('benchAction', 'close')
+  await flush()
+  game.setBenchMenu?.(null)
+  send('benchAction', 'inspect')
+  await flush()
+  expect(command).toHaveBeenLastCalledWith({
+    type: 'setBenchMenu',
+    value: null,
+  })
+  expect(action.mock.calls).toEqual([['inspect'], ['close']])
+  send('capabilities', { benchMenu: false })
+  await flush()
+  expect(game.setBenchMenu).toBeUndefined()
+})
+
+it('requires focus and current user activation before requesting a project or opening Modeling', async () => {
+  const { game, frame, send, flush } = frameGame(undefined)
+  const userActivation = { isActive: false }
+  vi.stubGlobal('navigator', { userActivation })
+  const focus = vi
+    .spyOn(document, 'activeElement', 'get')
+    .mockReturnValue(frame)
+  onTestFinished(() => {
+    focus.mockRestore()
+    vi.unstubAllGlobals()
+  })
+  const action = vi.fn()
+  const menu = { title: 'Gear', canChoose: false, busy: false, issue: '' }
+  send('capabilities', { benchMenu: true })
+  await flush()
+  game.activate()
+  game.setBenchMenu?.(menu, action)
+  send('benchAction', 'open')
+  await flush()
+  userActivation.isActive = true
+  send('benchAction', 'choose')
+  await flush()
+  focus.mockReturnValue(document.body)
+  game.setBenchMenu?.({ ...menu, canChoose: true }, action)
+  send('benchAction', 'choose')
+  await flush()
+  expect(action).not.toHaveBeenCalled()
+  focus.mockReturnValue(frame)
+  send('benchAction', 'open')
+  send('benchAction', 'choose')
+  await flush()
+  expect(action.mock.calls).toEqual([['open'], ['choose']])
+})
+
+it('allows only declared project dialogs from an active scene and returns no project details', async () => {
+  const { game, events, send, flush, port } = frameGame({
+    id: 'hub',
+    name: 'Warehouse',
+  })
+  const input = {
+    id: 't01',
+    name: 'Welding',
+    defaultName: 'Portal 1',
+    enter: false,
+  }
+  const received = vi.fn()
+  port.onmessage = ({ data }) => received(data)
+  send('capabilities', { portalIds: ['t01', '../other', 3] })
+  send('projectPortal', input)
+  await flush()
+  expect(game.portalIds).toEqual(['t01'])
+  expect(events.projectPortal).not.toHaveBeenCalled()
+  game.activate()
+  for (const change of [
+    { id: 't02' },
+    { id: '../other' },
+    { destination: '../other' },
+    { name: 4 },
+    { enter: 'open' },
+  ])
+    send('projectPortal', { ...input, ...change })
+  send('projectPortal', {
+    ...input,
+    path: 'some-file',
+    project: { title: 'wrong' },
+  })
+  await flush()
+  expect(events.projectPortal).toHaveBeenCalledExactlyOnceWith(input)
+  game.setPortal?.('t02', true)
+  game.setPortal?.('t01', true, 'Welding')
+  await vi.waitFor(() =>
+    expect(received).toHaveBeenCalledExactlyOnceWith({
+      type: 'setPortal',
+      value: { id: 't01', linked: true, name: 'Welding' },
+    })
+  )
 })
 
 it('only forwards portable destination slugs and exit from the active game', async () => {

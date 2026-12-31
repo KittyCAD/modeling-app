@@ -16,6 +16,7 @@ import {
 import { normalizeLibraryPath } from '@src/lib/projectLibraries'
 import { readProjectsFromProjectDirectory } from '@src/lib/projectLibraries/directoryScanner'
 import { projectLibraryRealizationFromProject } from '@src/lib/projectLibraries/realizations'
+import { readProject } from '@src/lib/projectSession/next/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { combineHomeProjectEntryContributions } from '@src/registry/contracts/homeProjects'
 import { combineProjectLibraryRealizationContributions } from '@src/registry/contracts/projectLibraries'
@@ -83,6 +84,68 @@ it('discovers a Play-only project without inventing a KCL entrypoint', async () 
     )
     expect(opened.default_file).toBe('')
     expect(await memory.readdir(opened.path)).toEqual(['.zoo'])
+
+    const readDirectory = vi.spyOn(scheduler.operations, 'readDirectory')
+    const showAll = {
+      default_app_settings: () => ({
+        settings: { app: { show_all_files: true } },
+      }),
+    } as unknown as ModuleType
+    const visible = await getProjectInfo(
+      scheduler.operations,
+      opened.path,
+      showAll
+    )
+    const session = await readProject(scheduler.operations, opened.path)
+    for (const tree of [visible, session.contents]) {
+      expect(tree.children).toMatchObject([{ name: '.zoo', children: [] }])
+    }
+    expect(readDirectory).not.toHaveBeenCalledWith(fsZds.dirname(repo('lake')))
+  } finally {
+    await scheduler.dispose()
+  }
+})
+
+it('opens an opted-in Play source project without history, play.json, or KCL', async () => {
+  const memory = createMemoryFileSystem(fsZds)
+  const scheduler = createFileOperationsScheduler(memory)
+  const files = scheduler.operations
+  const library = fsZds.resolve('projects')
+  const path = fsZds.join(library, 'lake')
+  const source = fsZds.join(path, 'play', 'game.ts')
+  const wasm = { default_app_settings: () => ({}) } as unknown as ModuleType
+  try {
+    await memory.mkdir(fsZds.dirname(source), { recursive: true })
+    await memory.writeFile(source, new Uint8Array())
+    expect((await getProjectInfo(files, path, wasm)).playOnly).toBeUndefined()
+    await memory.writeFile(
+      fsZds.join(path, PROJECT_SETTINGS_FILE_NAME),
+      new TextEncoder().encode('default_workspace = "playground"')
+    )
+    const read = vi.spyOn(files, 'readFile')
+    const stat = vi.spyOn(files, 'stat')
+    const [project] = await readProjectsFromProjectDirectory({
+      fileOperations: files,
+      projectDirectoryPath: library,
+      wasmInstancePromise: Promise.resolve(wasm),
+    })
+    expect(project).toMatchObject({
+      playOnly: true,
+      defaultWorkspace: 'playground',
+      default_file: '',
+    })
+    expect(stat.mock.calls.map(([file]) => file)).not.toContain(
+      fsZds.join(path, '.zoo')
+    )
+    expect(stat).toHaveBeenCalledWith(source, { followSymlinks: false })
+    const reopened = await getProjectInfo(files, project.path, wasm, {
+      createMissingEntrypoint: true,
+    })
+    expect(reopened.default_file).toBe('')
+    const session = await readProject(files, path)
+    expect(session.metadata.defaultFile).toBeUndefined()
+    expect(read.mock.calls.map(([file]) => file)).not.toContain(source)
+    expect(await memory.readdir(path)).toEqual(['play', 'project.toml'])
   } finally {
     await scheduler.dispose()
   }
@@ -119,6 +182,18 @@ it('only probes a KCL project for Play when project.toml opts in', async () => {
     await memory.writeFile(
       fsZds.join(repo, 'HEAD'),
       new TextEncoder().encode('ref: refs/heads/main\n')
+    )
+    expect((await inspect()).defaultWorkspace).toBe('playground')
+    await memory.rm(artifacts, { recursive: true, force: true })
+    await memory.mkdir(fsZds.join(path, 'play'))
+    await memory.writeFile(
+      fsZds.join(path, 'play', 'play.json'),
+      new Uint8Array()
+    )
+    expect((await inspect()).defaultWorkspace).toBeUndefined()
+    await memory.writeFile(
+      fsZds.join(path, 'play', 'game.ts'),
+      new Uint8Array()
     )
     const project = await inspect()
     expect(project.default_file).toBe(main)

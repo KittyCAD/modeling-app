@@ -377,9 +377,13 @@ export async function openWorldRepo(directory: string, seed: WorldFiles) {
   }
 
   return {
-    async head(): Promise<WorldSnapshot> {
+    async head(version?: number): Promise<WorldSnapshot> {
       const log = await revisions()
-      return snapshot(log, await readFiles(log[0].tree))
+      if (version === undefined)
+        return snapshot(log, await readFiles(log[0].tree))
+      const index = log.findIndex((item) => item.version === version)
+      if (index < 0) return Promise.reject(new Error('Unknown world version.'))
+      return snapshot(log.slice(index), await readFiles(log[index].tree))
     },
     async history(at?: WorldSnapshot): Promise<WorldVersion[]> {
       const log = (at && histories.get(at)) ?? (await revisions())

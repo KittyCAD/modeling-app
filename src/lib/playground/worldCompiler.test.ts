@@ -27,6 +27,28 @@ it('reuses only unchanged world modules and follows additions that shadow import
   expect(run(compileWorld(files, cache)).name).toBe('old')
 })
 
+it('keeps shared avatar imports in the sandbox and reviews outfit edits and removals', () => {
+  const files = {
+    'game.ts':
+      "import {createKeeper} from '@zoo/keeper';globalThis.costume=createKeeper('workwear')",
+  }
+  const libraries = {
+    '@zoo/keeper': { createKeeper: (costume: string) => costume },
+  }
+  expect(run(compileWorld(files), { __libraries: libraries }).costume).toBe(
+    'workwear'
+  )
+  expect(
+    characterChanged(files, {
+      'game.ts': files['game.ts'].replace('workwear', 'ranger'),
+    })
+  ).toBe(true)
+  expect(characterChanged(files, { 'game.ts': '' })).toBe(true)
+  expect(() =>
+    compileWorld({ 'game.ts': "import '@zoo/keeper/host'" })
+  ).toThrow()
+})
+
 it('sends changes to imported face geometry for review without reviewing unrelated scenery', () => {
   const files = {
     'keeper.ts': "import './character/face'",

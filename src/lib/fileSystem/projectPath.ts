@@ -3,6 +3,8 @@ import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import fsZds from '@src/lib/fs-zds'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 
+export { isPrivateProjectPath } from '@src/lib/fileSystem/pathContainment'
+
 /** Reject existing links before project-owned I/O. External filesystem writers can still race these checks. */
 export async function assertProjectPathWithoutSymlinks(
   operations: Pick<FileOperationsRegistryService, 'stat'>,

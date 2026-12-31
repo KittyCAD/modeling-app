@@ -1,3 +1,4 @@
+import { workshopInterior } from './workshopInterior'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { weave } from './weave'
 import * as THREE from 'three'
@@ -10,7 +11,6 @@ const honey = 0xdaa366
 const walnut = 0x72492f
 const dark = 0x332b29
 const iron = 0x293945
-const steel = 0x98a9ad
 const chalk = 0xebd6ad
 const red = 0xc54730
 const spruce = 0x415b51
@@ -773,54 +773,6 @@ export function addBuildings(scene: THREE.Scene): Footprint[] {
     }
   }
 
-  function workbench() {
-    block(0, -5.27, 4.23, 1.12)
-    box(walnut, 0, 0.99, -5.28, 4.2, 0.14, 1.06)
-    box(honey, 0, 1.08, -5.28, 4.25, 0.08, 1.1)
-    box(iron, 0, 1.97, -5.78, 3.81, 1.53, 0.09)
-    box(0xb98858, 0, 1.97, -5.72, 3.68, 1.4, 0.06)
-    for (let i = -11; i <= 11; i++) {
-      for (let row = 0; row < 8; row++) {
-        box(walnut, i * 0.15, 1.43 + row * 0.15, -5.683, 0.022, 0.022, 0.018)
-      }
-    }
-    for (const s of sides) {
-      for (const z of [-5.67, -4.91]) {
-        box(iron, s * 1.88, 0.52, z, 0.15, 0.94, 0.15)
-      }
-      lantern(s * 1.95, 2.17, -5.71)
-    }
-    // Swivelling vice with a sliding tommy bar.
-    box(iron, -1.39, 1.145, -4.956, 0.39, 0.05, 0.39, 0, 0, 'disc')
-    box(0x31577b, -1.39, 1.19, -4.956, 0.333, 0.06, 0.333, 0, 0, 'disc')
-    box(0x35608a, -1.39, 1.262, -4.932, 0.238, 0.134, 0.437)
-    for (const t of sides) {
-      const z = -4.938 + t * 0.1255
-      box(0x35608a, -1.39, 1.349, z, 0.235, 0.163, 0.107)
-      box(0x31577b, -1.39, 1.424, z, 0.369, 0.078, 0.134)
-      box(steel, -1.39, 1.428, z - t * 0.067, 0.374, 0.064, 0.022)
-      box(
-        steel,
-        -1.39 + 0.085 * t,
-        1.278 - 0.143 * t,
-        -4.627,
-        0.037,
-        0.043,
-        0.037,
-        0.54,
-        0,
-        'disc'
-      )
-    }
-    box(iron, -1.39, 1.278, -4.683, 0.116, 0.154, 0.116, 0, quarter, 'disc')
-    box(steel, -1.39, 1.278, -4.627, 0.023, 0.342, 0.023, 0.54, 0, 'disc')
-    box(red, 1.04, 0.52, -5.18, 1.31, 0.78, 0.78)
-    for (let row = 0; row < 4; row++) {
-      box(iron, 1.04, 0.31 + row * 0.16, -4.77, 1.14, 0.07, 0.03)
-      box(steel, 1.04, 0.32 + row * 0.16, -4.75, 0.78, 0.025, 0.03)
-    }
-  }
-
   function workshop() {
     shell(3.5, 3.45, 1.76, 3.6, true)
     sign()
@@ -883,35 +835,10 @@ export function addBuildings(scene: THREE.Scene): Footprint[] {
       box(iron, x - s * 0.66, 1.3, 0.388, 0.053, 0.436, 0.053, 0, 0, 'disc')
       lantern(x, 2.24, 0.33)
       block(s * 2.95, -4.91, 0.72, 1.78)
-      for (const pos of sides) {
-        box(iron, s * 2.95, 1.39, -4.91 + 0.79 * pos, 0.54, 2.58, 0.08)
-      }
-      for (let row = 0; row < 4; row++) {
-        const y = 0.25 + row * 0.62
-        box(honey, s * 2.95, y, -4.91, 0.66, 0.08, 1.79)
-        for (let bin = 0; bin < 3; bin++) {
-          const z = -4.91 + 0.5 * (bin - 1)
-          box(
-            [red, spruce, iron][(row + bin) % 3],
-            s * 2.95,
-            y + 0.24,
-            z,
-            0.51,
-            0.39,
-            0.44
-          )
-          box(chalk, s * 2.69, y + 0.26, z, 0.02, 0.11, 0.24)
-        }
-      }
     }
-    workbench()
+    block(0, -5.27, 4.23, 1.12)
+    workshopInterior(box, lantern)
     block(-2.77, -1.52, 0.94, 1.92)
-    for (let i = 0; i < 6; i++) {
-      const x = -2.76 + ((i % 3) - 1) * 0.31
-      const y = 0.24 + Math.floor(i / 3) * 0.32
-      box(walnut, x, y, -1.53, 0.32, 1.83, 0.32, 0, quarter, 'disc')
-      box(honey, x, y, -0.6, 0.26, 0.045, 0.26, 0, quarter, 'disc')
-    }
   }
 
   at(-5, 0, 0, cabin)

@@ -24,6 +24,24 @@ test('the example is editable and excludes local project data', async () => {
   assert.match(files['portals/pocket-rally/README.md'], /The MIT License/)
 })
 
+test('the saved game owns the workbench wheel and accepts live style edits', async () => {
+  const { module } = await runnerImport('./src/lib/playground/worldCompiler.ts', {
+    configFile: false,
+  })
+  const files = await pinewaterSeed()
+  const cache = new Map()
+  module.compileWorld(files, cache)
+  assert.ok(cache.has('benchWheel.ts'))
+  assert.ok(cache.has('benchWheel.css'))
+  const css = files['benchWheel.css'] + '\n.pw-bench-wheel { color: gold }'
+  const patch = module.worldPatch(
+    { version: 1, files },
+    { ...files, 'benchWheel.css': css },
+    cache
+  )
+  assert.deepEqual(patch?.styles, { 'benchWheel.css': css })
+})
+
 test('Pinewater and both portals compile as independent, fresh projects', async (t) => {
   const { module } = await runnerImport(
     './src/lib/playground/projectWorld.ts',

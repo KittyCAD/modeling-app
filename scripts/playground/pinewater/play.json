@@ -8,6 +8,7 @@
   ],
   "controls": [
     "Click the world to look around. Press Esc to release the mouse. Walk with WASD, hold Shift to run and press Space to jump.",
+    "Press G to cycle through Wave, Salute, Present, Scout and Idle. The salute lasts two seconds. Press B to call a butterfly.",
     "Walk or jump into the lake to swim. Use WASD to swim, hold Shift for faster strokes and move onto shore or the dock to climb out.",
     "Walk up to the workbench and press E. Scroll through the actions, press E to select or Escape to go back.",
     "Aim the dot at an object and click to select it. Adjust the power and press My turn to launch.",

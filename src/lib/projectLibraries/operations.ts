@@ -16,10 +16,7 @@ import {
   getProjectDirectoryNameFromTitle,
   getProjectTitleFromUniqueDirectoryName,
 } from '@src/lib/projectName'
-import {
-  prepareProjectTomlForDuplication,
-  setProjectDefaultFileInProjectTomlContents,
-} from '@src/lib/projectTomlMetadata'
+import { prepareProjectTomlForDuplication } from '@src/lib/projectTomlMetadata'
 import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
@@ -160,17 +157,13 @@ async function createProjectFromFilesInLocalDirectory({
       const sourceProjectToml = initialProject.files.find(
         (file) => file.requestedFileName === PROJECT_SETTINGS_FILE_NAME
       )
-      const projectTomlWithEntrypoint =
-        setProjectDefaultFileInProjectTomlContents(
-          sourceProjectToml
-            ? new TextDecoder().decode(sourceProjectToml.requestedData)
-            : '',
-          initialProject.entrypointFilePath
-        )
       const projectToml = prepareProjectTomlForDuplication(
-        projectTomlWithEntrypoint,
+        sourceProjectToml
+          ? new TextDecoder().decode(sourceProjectToml.requestedData)
+          : '',
         projectTitle,
-        v4()
+        v4(),
+        initialProject.entrypointFilePath
       )
       if (isErr(projectToml)) {
         return Promise.reject(projectToml)

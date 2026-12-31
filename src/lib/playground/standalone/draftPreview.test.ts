@@ -32,7 +32,7 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 
-function start(boot: boolean) {
+function start(boot: boolean, appearance?: Parameters<typeof renderDraft>[2]) {
   vi.useFakeTimers()
   const frame = document.createElement('iframe')
   const remove = vi.spyOn(frame, 'remove')
@@ -61,12 +61,13 @@ function start(boot: boolean) {
     channel.port1.onmessage?.(
       new MessageEvent('message', { data: { type, value, id: 1 } })
     )
-  execute.mockImplementationOnce(() => renderDraft('game', boot))
+  execute.mockImplementationOnce(() => renderDraft('game', boot, appearance))
   const result = previewDraft(
     'game',
     new AbortController().signal,
     '/test',
-    boot ? 'boot' : undefined
+    boot ? 'boot' : undefined,
+    appearance
   )
   return { startWorld, send, respond, result, remove }
 }
@@ -107,9 +108,14 @@ it('reports first-tick faults even when ready fired first', async () => {
   expect(destroy).toHaveBeenCalledOnce()
 })
 
-it('returns captures for the default visual preview', async () => {
-  const { respond, result } = start(false)
+it('previews Zookeeper wearing the current hairstyle', async () => {
+  const appearance = { hairStyle: 'bob' } as const
+  const { respond, result, startWorld } = start(false, appearance)
   await vi.advanceTimersByTimeAsync(0)
+  expect(execute).toHaveBeenCalledWith(
+    expect.stringContaining(JSON.stringify(appearance))
+  )
+  expect(startWorld.mock.calls[0][0].appearance).toEqual(appearance)
   expect(create).toHaveBeenCalledWith(
     expect.objectContaining({ show: false, width: 1024, height: 680 })
   )

@@ -410,6 +410,10 @@ it('contributes local projects to Home and respects switching tabs during creati
   const pending = lake.createLocal()
   tabs.activeId.value = 'B'
   await pending
+  expect(playgroundCodex).toHaveBeenLastCalledWith({
+    type: 'createExample',
+    example: 'pinewater',
+  })
   expect(navigate).toHaveBeenCalledOnce()
 })
 
@@ -451,13 +455,14 @@ async function setupWorkshop(name = 'camp') {
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => saved.get(key) ?? null,
     setItem: (key: string, value: string) => saved.set(key, value),
+    removeItem: (key: string) => saved.delete(key),
   })
   onTestFinished(() => {
     vi.unstubAllGlobals()
   })
   const scene = await setup(undefined, scheduler.operations, root)
   const workshop = projectsPanel.mock.lastCall?.[0]
-  assert(workshop)
+  assert(workshop?.portals)
   async function add(path: string, contents = '// Original') {
     await memory.mkdir(dirname(path), { recursive: true })
     await memory.writeFile(path, new TextEncoder().encode(contents))
@@ -468,6 +473,7 @@ async function setupWorkshop(name = 'camp') {
     ...scene,
     root,
     workshop,
+    portals: workshop.portals,
     memory,
     dialog,
     saved,
@@ -476,6 +482,220 @@ async function setupWorkshop(name = 'camp') {
     keyboard,
   }
 }
+
+it('saves a portal only on confirmation and returns to its approach after a Play visit', async () => {
+  const { root, portals, dialog, add, saved, navigate, bridge } =
+    await setupWorkshop('Warehouse 01')
+  const folder = resolve('/projects', 'Other #1 & 2')
+  await add(join(folder, 'main.kcl'))
+  await add(join(folder, 'play', 'game.ts'))
+  dialog.mockResolvedValueOnce({ canceled: false, filePaths: [folder] })
+  const picked = await portals.choose()
+  assert(picked && !(picked instanceof Error))
+  expect(dialog).toHaveBeenCalledWith(
+    expect.objectContaining({ properties: ['openDirectory'] })
+  )
+  expect(picked).toEqual({ title: 'Other #1 & 2', workspace: 'playground' })
+  expect(saved.size).toBe(0)
+  expect(portals.load('t01')).toBeUndefined()
+  expect(portals.save('t01', picked)).toBeUndefined()
+  expect([...saved.keys()]).toEqual([
+    `zoo.playground.portal:${JSON.stringify([root, 't01'])}`,
+  ])
+  expect(await portals.choose()).toBeUndefined()
+  const displayed = portals.load('t01')
+  assert(displayed)
+  expect(displayed).toEqual(picked)
+  expect(portals.load('t02')).toBeUndefined()
+  expect(navigate).not.toHaveBeenCalled()
+  expect(await portals.open('t01', displayed)).toBeUndefined()
+  const [href, options] = navigate.mock.calls[0]
+  assert(typeof href === 'string')
+  const url = new URL(href, 'https://app.zoo.dev')
+  expect(decodeURIComponent(url.pathname)).toBe('/local/' + folder)
+  expect(url.searchParams.get('workspace')).toBe('playground')
+  expect(url.searchParams.get('scope')).toBe('project')
+  expect(url.searchParams.has('file')).toBe(false)
+  expect(options?.state).toEqual({ newWorkspaceTab: 'independent' })
+  const resume = vi.fn()
+  bridge.attach({ inspect: vi.fn(), execute: vi.fn() }, resume)
+  expect(resume).toHaveBeenCalledWith('t01')
+  expect(portals.save('t01', undefined)).toBeUndefined()
+  expect(saved.size).toBe(0)
+  expect(await portals.open('t01', displayed)).toBeInstanceOf(Error)
+  expect(navigate).toHaveBeenCalledOnce()
+})
+
+it('resolves a named sibling only when opening an existing Play project', async () => {
+  const { root, portals, add, memory, saved, navigate } =
+    await setupWorkshop('Warehouse 01')
+  const name = 'Pinewater Lake'
+  const sibling = join(dirname(root), name)
+  const stat = vi.spyOn(memory, 'stat')
+  for (const invalid of [
+    '..',
+    '../Other',
+    'sub/Other',
+    'sub\\Other',
+    'Warehouse 01',
+    sibling,
+  ]) {
+    expect(portals.load('t01', invalid)).toBeUndefined()
+  }
+  const project = portals.load('t01', name)
+  assert(project)
+  expect(project).toEqual({ title: name, workspace: 'playground' })
+  expect(stat).not.toHaveBeenCalled()
+  expect(saved.size).toBe(0)
+  expect(await portals.open('t01', project)).toBeInstanceOf(Error)
+  await add(join(sibling, 'main.kcl'))
+  expect(await portals.open('t01', project)).toBeInstanceOf(Error)
+  expect(navigate).not.toHaveBeenCalled()
+  await add(join(sibling, 'play', 'game.ts'))
+  expect(await portals.open('t01', project)).toBeUndefined()
+  const [href] = navigate.mock.calls[0]
+  assert(typeof href === 'string')
+  const url = new URL(href, 'https://app.zoo.dev')
+  expect(decodeURIComponent(url.pathname)).toBe('/local/' + sibling)
+  expect(url.searchParams.get('workspace')).toBe('playground')
+})
+
+it('prefers a manual link and only skips the unlinked sibling for the same portal', async () => {
+  const { portals, add, dialog } = await setupWorkshop()
+  const name = 'Pinewater Lake'
+  const folder = resolve('/designs', 'Foundry')
+  await add(join(folder, 'main.kcl'))
+  dialog.mockResolvedValueOnce({ canceled: false, filePaths: [folder] })
+  const picked = await portals.choose()
+  assert(picked && !(picked instanceof Error))
+  expect(portals.save('t01', picked, name)).toBeUndefined()
+  expect(portals.load('t01', name)).toEqual(picked)
+  expect(portals.save('t01', undefined, name)).toBeUndefined()
+  expect(portals.load('t01', name)).toBeUndefined()
+  expect(portals.load('t02', name)?.title).toBe(name)
+  expect(portals.load('t01', 'River')?.title).toBe('River')
+  expect(portals.load('t01', name)).toBeUndefined()
+})
+
+it('rejects a sibling suggestion changed before or during navigation', async () => {
+  const { root, portals, add, navigate } = await setupWorkshop()
+  const name = 'Pinewater Lake'
+  await add(join(dirname(root), name, 'play', 'game.ts'))
+  const project = portals.load('t01', name)
+  assert(project)
+  const pending = portals.open('t01', project)
+  portals.load('t01', 'River')
+  expect((await pending)?.message).toMatch(/link changed/)
+  expect((await portals.open('t01', project))?.message).toMatch(/link changed/)
+  expect(navigate).not.toHaveBeenCalled()
+})
+
+it('opens a CAD-only portal in Design and lets the user replace a missing target', async () => {
+  const { portals, add, memory, dialog, navigate } = await setupWorkshop()
+  const folder = resolve('/projects', 'Foundry')
+  const main = join(folder, 'main.kcl')
+  await add(main)
+  dialog.mockResolvedValueOnce({ canceled: false, filePaths: [folder] })
+  const project = await portals.choose()
+  assert(project && !(project instanceof Error))
+  expect(project).toEqual({ title: 'Foundry', workspace: 'design' })
+  expect(portals.save('t02', project)).toBeUndefined()
+  expect(await portals.open('t02', project)).toBeUndefined()
+  const [href] = navigate.mock.calls[0]
+  assert(typeof href === 'string')
+  const url = new URL(href, 'https://app.zoo.dev')
+  expect(url.searchParams.get('file')).toBe('main.kcl')
+  expect(url.searchParams.get('workspace')).toBe('design')
+  await memory.rm(main)
+  expect(portals.load('t02')).toEqual(project)
+  expect(await portals.open('t02', project)).toBeInstanceOf(Error)
+  expect(navigate).toHaveBeenCalledOnce()
+})
+
+it('rejects untrusted portal links, the hub itself, and a Play folder replaced by a link', async () => {
+  const { root, portals, add, memory, dialog, saved, navigate } =
+    await setupWorkshop()
+  const folder = resolve('/projects', 'Lab')
+  const play = join(folder, 'play')
+  await add(join(play, 'game.ts'))
+  await add(join(root, 'play', 'game.ts'))
+  for (const path of [root, 'relative', play]) {
+    dialog.mockResolvedValueOnce({ canceled: false, filePaths: [path] })
+    expect(await portals.choose()).toBeInstanceOf(Error)
+  }
+  dialog.mockResolvedValue({ canceled: false, filePaths: [folder] })
+  const picked = await portals.choose()
+  assert(picked && !(picked instanceof Error))
+  expect(portals.save('../other', picked)).toBeInstanceOf(Error)
+  expect(portals.save('t03', { ...picked })).toBeInstanceOf(Error)
+  expect(saved.size).toBe(0)
+  expect(portals.save('t03', picked)).toBeUndefined()
+  const stat = memory.stat
+  vi.spyOn(memory, 'stat').mockImplementation(async (path, options) => {
+    const entry = await stat(path, options)
+    return path === play && options?.followSymlinks === false
+      ? { ...entry, mode: 0o120777 }
+      : entry
+  })
+  expect(await portals.choose()).toBeInstanceOf(Error)
+  expect(await portals.open('t03', picked)).toBeInstanceOf(Error)
+  expect(navigate).not.toHaveBeenCalled()
+})
+
+it('ignores a portal picker or navigation completed after a tab or link change', async () => {
+  const { portals, add, tabs, dialog, navigate, saved } = await setupWorkshop()
+  const folder = resolve('/projects', 'Foundry')
+  await add(join(folder, 'main.kcl'))
+  dialog.mockResolvedValue({ canceled: false, filePaths: [folder] })
+  const choosing = portals.choose()
+  tabs.activeId.value = 'B'
+  expect(await choosing).toBeUndefined()
+  tabs.activeId.value = 'A'
+  const picked = await portals.choose()
+  assert(picked && !(picked instanceof Error))
+  expect(portals.save('t01', picked)).toBeUndefined()
+  const unlinked = portals.open('t01', picked)
+  portals.save('t01', undefined)
+  expect(await unlinked).toBeInstanceOf(Error)
+  expect(saved.size).toBe(0)
+  portals.save('t01', picked)
+  const switched = portals.open('t01', picked)
+  tabs.activeId.value = 'B'
+  expect(portals.load('t01')).toBeUndefined()
+  expect(portals.save('t01', undefined)).toBeInstanceOf(Error)
+  expect(await switched).toBeInstanceOf(Error)
+  expect(navigate).not.toHaveBeenCalled()
+})
+
+it('checks the confirmed destination before and after disk access and honors Cancel', async () => {
+  const { portals, add, dialog, saved, navigate } = await setupWorkshop()
+  const folder = resolve('/projects', 'Foundry')
+  const other = resolve('/archive', 'Foundry')
+  await add(join(folder, 'main.kcl'))
+  await add(join(other, 'main.kcl'))
+  dialog.mockResolvedValueOnce({ canceled: false, filePaths: [folder] })
+  const picked = await portals.choose()
+  assert(picked && !(picked instanceof Error))
+  expect(portals.save('t01', picked)).toBeUndefined()
+  const displayed = portals.load('t01')
+  assert(displayed)
+  const [[key, original]] = [...saved]
+  const replacement = JSON.stringify({ folder: other, workspace: 'design' })
+  saved.set(key, replacement)
+  expect((await portals.open('t01', displayed))?.message).toMatch(
+    /link changed/
+  )
+  saved.set(key, original)
+  const opening = portals.open('t01', displayed)
+  saved.set(key, replacement)
+  expect((await opening)?.message).toMatch(/link changed/)
+  saved.set(key, original)
+  const controller = new AbortController()
+  const canceled = portals.open('t01', displayed, controller.signal)
+  controller.abort()
+  expect(await canceled).toBeInstanceOf(Error)
+  expect(navigate).not.toHaveBeenCalled()
+})
 
 it('chooses one local KCL entrypoint and opens the original in an independent Design tab', async () => {
   const { workshop, root, add, file, memory, dialog, saved, navigate, bridge } =

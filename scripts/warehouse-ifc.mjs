@@ -45,6 +45,17 @@ const classes = {
   dockLeveller: ['IFCPLATE', '.USERDEFINED.'],
   dockLip: ['IFCPLATE', '.USERDEFINED.'],
   dockEdge: ['IFCPLATE', '.USERDEFINED.'],
+  officeRoof: ['IFCSLAB', '.ROOF.'],
+  officeWall: ['IFCWALL', '.STANDARD.'],
+  officeFrame: ['IFCMEMBER', '.MULLION.'],
+  officeGlass: ['IFCWINDOW', '$,$,.WINDOW.,$,$'],
+  packTop: ['IFCPLATE', '.USERDEFINED.'],
+  packFrame: ['IFCMEMBER', '.MEMBER.'],
+  manufacturingTape: ['IFCCOVERING', '.FLOORING.'],
+  assemblyTape: ['IFCCOVERING', '.FLOORING.'],
+  deliveryTape: ['IFCCOVERING', '.FLOORING.'],
+  packingTape: ['IFCCOVERING', '.FLOORING.'],
+  portalTape: ['IFCCOVERING', '.FLOORING.'],
 }
 
 // IFC encodes a 128-bit GlobalId with 22 digits from its own base-64 alphabet.

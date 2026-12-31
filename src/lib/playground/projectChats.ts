@@ -23,19 +23,20 @@ function chatTurn(value: unknown): ChatTurn | undefined {
   if (!isRecord(value)) {
     return
   }
-  const { prompt, reply, includeInContext } = value
+  const { prompt, reply, includeInContext, turnId } = value
   if (
     typeof prompt !== 'string' ||
     !prompt.trim() ||
     prompt.length > 4000 ||
     typeof reply !== 'string' ||
     reply.length > 4000 ||
-    typeof includeInContext !== 'boolean'
+    typeof includeInContext !== 'boolean' ||
+    (turnId !== undefined && (typeof turnId !== 'string' || !uuid.test(turnId)))
   ) {
     return
   }
   // Never copy references, scene snapshots or arbitrary IPC fields to disk.
-  return { prompt, reply, includeInContext }
+  return { prompt, reply, includeInContext, ...(turnId && { turnId }) }
 }
 
 async function readTurn(folder: string, name: string) {
@@ -181,10 +182,20 @@ export async function requestChat(
     }
     const folder = join(root, selected.id)
     const { files } = await inspect(folder)
-    const turns: ChatTurn[] = []
+    const turns = new Map<string, ChatTurn>()
     try {
       for (const file of files) {
-        turns.push(await readTurn(folder, file))
+        const turn = await readTurn(folder, file)
+        const key = turn.turnId ?? file
+        const previous = turns.get(key)
+        // Checkpoints can arrive after the reply or a later correction.
+        if (
+          !previous ||
+          (!previous.reply &&
+            (turn.reply || turn.prompt.length > previous.prompt.length))
+        ) {
+          turns.set(key, turn)
+        }
       }
     } catch {
       const error = 'Could not read this conversation. Try another chat.'
@@ -197,7 +208,7 @@ export async function requestChat(
       type: 'chat',
       chats,
       warning,
-      conversation: { id: selected.id, turns },
+      conversation: { id: selected.id, turns: [...turns.values()] },
     }
   } catch {
     return {

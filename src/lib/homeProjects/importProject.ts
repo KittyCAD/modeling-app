@@ -13,6 +13,7 @@ import {
 } from '@src/lib/cloudProjects/runtime/directories'
 import { isExcludedProjectPath } from '@src/lib/cloudProjects/runtime/paths'
 import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
+import { isPrivateProjectPath } from '@src/lib/fileSystem/projectPath'
 import { readDroppedDirectoryEntries } from '@src/lib/fileSystem/readDroppedDirectoryEntries'
 import {
   createGitignoreStackFromFiles,
@@ -65,7 +66,11 @@ async function* walkDroppedProject(
   root: string
 ): AsyncGenerator<{ relativePath: string; file: File }> {
   for await (const entry of readDroppedDirectoryEntries(directory)) {
-    if (isExcludedProjectPath(entry.name)) continue
+    if (
+      isExcludedProjectPath(entry.name) ||
+      isPrivateProjectPath(entry.fullPath)
+    )
+      continue
     if (entry.isDirectory) {
       yield* walkDroppedProject(entry as FileSystemDirectoryEntry, root)
     } else if (entry.isFile) {
@@ -195,7 +200,12 @@ async function readImport(source: ProjectImportSource, cloud: boolean) {
   if (files.length + directories.length > PROJECT_ARCHIVE_LIMITS.maxEntries)
     return new Error('Project archive exceeds the file count limit.')
 
-  const paths = new Set(files.map(({ relativePath }) => relativePath))
+  const paths = new Set<string>()
+  let hasKcl = false
+  for (const { relativePath } of files) {
+    paths.add(relativePath)
+    if (relativePath.toLowerCase().endsWith('.kcl')) hasKcl = true
+  }
   paths.add(PROJECT_SETTINGS_FILE_NAME)
   if (directories.some((path) => paths.has(path)))
     return new Error(
@@ -230,8 +240,15 @@ async function readImport(source: ProjectImportSource, cloud: boolean) {
     ? readProjectMetadataFromToml(new TextDecoder().decode(toml.data))
     : undefined
   if (metadata instanceof Error) return metadata
-  const entrypointFilePath = getProjectArchiveEntrypointPath(files)
-  if (!entrypointFilePath) {
+  const entrypointFilePath = hasKcl
+    ? getProjectArchiveEntrypointPath(files)
+    : undefined
+  if (
+    !entrypointFilePath &&
+    (cloud ||
+      metadata?.defaultWorkspace !== 'playground' ||
+      !paths.has('play/game.ts'))
+  ) {
     return new Error('The project must contain a KCL file.')
   }
   return {
@@ -239,6 +256,6 @@ async function readImport(source: ProjectImportSource, cloud: boolean) {
       metadata?.title ??
       (source.kind === 'zip' ? source.name.slice(0, -4) : source.name),
     files,
-    entrypointFilePath,
+    entrypointFilePath: entrypointFilePath ?? '',
   }
 }

@@ -5,6 +5,15 @@ export const keyboardProject = {
   file: 'main.kcl',
   keyboard: true,
 }
+
+export type BenchAction = 'inspect' | 'open' | 'choose' | 'close'
+export type BenchMenu = {
+  title: string
+  busy: boolean
+  issue: string
+  canChoose: boolean
+}
+
 export type BenchGeometry = {
   positions: Float32Array<ArrayBuffer>
   normals: Float32Array<ArrayBuffer>
