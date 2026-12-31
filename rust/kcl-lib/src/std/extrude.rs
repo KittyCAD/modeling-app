@@ -556,6 +556,10 @@ async fn inner_extrude(
                 exec_state.mark_unverified_geometry();
                 continue;
             };
+            if exec_state.draft_sketch_was_transformed(sketch.id) {
+                exec_state.mark_unverified_geometry();
+                continue;
+            }
             let SketchSurface::Plane(plane) = &sketch.on else {
                 exec_state.mark_unverified_geometry();
                 continue;
@@ -589,6 +593,102 @@ async fn inner_extrude(
                 (0..3).map(|i| axis[i] * normal[i]).sum::<f64>().abs() <= 1e-12 * axis_length * normal_length
             });
             if point_distance.abs() <= DEFAULT_TOLERANCE_MM && axis_is_in_plane {
+                return Err(KclError::new_semantic(KclErrorDetails::new(
+                    "Extrusion reference is on the sketch plane while editing".to_owned(),
+                    vec![args.source_range],
+                )));
+            }
+            if !axis_is_in_plane && let Some(direction) = axis {
+                let direction = direction.clone().map(|value| value.unwrap_to_mm());
+                let axis_dot_normal = (0..3).map(|i| direction[i] * normal[i]).sum::<f64>();
+                let point_dot_normal = (0..3).map(|i| (point[i] - origin[i]) * normal[i]).sum::<f64>();
+                let intersection = (0..3)
+                    .map(|i| point[i] - point_dot_normal / axis_dot_normal * direction[i])
+                    .collect::<Vec<_>>();
+                let known_outside_circle = if sketch.paths.len() == 1 {
+                    if let Path::Circle { center, radius, .. } = &sketch.paths[0] {
+                        let center = crate::std::utils::untyped_point_to_mm(*center, sketch.units);
+                        let x_axis = [plane.info.x_axis.x, plane.info.x_axis.y, plane.info.x_axis.z];
+                        let y_axis = [plane.info.y_axis.x, plane.info.y_axis.y, plane.info.y_axis.z];
+                        let center_3d = (0..3)
+                            .map(|i| origin[i] + center[0] * x_axis[i] + center[1] * y_axis[i])
+                            .collect::<Vec<_>>();
+                        let radius = crate::execution::types::adjust_length(
+                            sketch.units,
+                            *radius,
+                            kcl_api::UnitLength::Millimeters,
+                        )
+                        .0
+                        .abs();
+                        (0..3).map(|i| (intersection[i] - center_3d[i]).powi(2)).sum::<f64>()
+                            > (radius + DEFAULT_TOLERANCE_MM).powi(2)
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                };
+                if !known_outside_circle {
+                    exec_state.mark_unverified_geometry();
+                }
+            }
+        }
+    }
+
+    if exec_state.is_validating_draft()
+        && let Some(Point3dAxis3dOrGeometryReference::Plane(reference)) = &to
+    {
+        for target in &extrudables {
+            let Extrudable::Sketch(sketch) = target else {
+                exec_state.mark_unverified_geometry();
+                continue;
+            };
+            if exec_state.draft_sketch_was_transformed(sketch.id) {
+                exec_state.mark_unverified_geometry();
+                continue;
+            }
+            let SketchSurface::Plane(source) = &sketch.on else {
+                exec_state.mark_unverified_geometry();
+                continue;
+            };
+            let (Some(source_units), Some(reference_units)) = (source.info.origin.units, reference.info.origin.units)
+            else {
+                exec_state.mark_unverified_geometry();
+                continue;
+            };
+            let source_origin = [source.info.origin.x, source.info.origin.y, source.info.origin.z].map(|value| {
+                crate::execution::types::adjust_length(source_units, value, kcl_api::UnitLength::Millimeters).0
+            });
+            let reference_origin = [
+                reference.info.origin.x,
+                reference.info.origin.y,
+                reference.info.origin.z,
+            ]
+            .map(|value| {
+                crate::execution::types::adjust_length(reference_units, value, kcl_api::UnitLength::Millimeters).0
+            });
+            let source_normal = source.info.x_axis.axes_cross_product(&source.info.y_axis);
+            let reference_normal = reference.info.x_axis.axes_cross_product(&reference.info.y_axis);
+            let cross = source_normal.axes_cross_product(&reference_normal);
+            let source_length = f64::sqrt(source_normal.x.powi(2) + source_normal.y.powi(2) + source_normal.z.powi(2));
+            let reference_length =
+                f64::sqrt(reference_normal.x.powi(2) + reference_normal.y.powi(2) + reference_normal.z.powi(2));
+            let cross_length = f64::sqrt(cross.x.powi(2) + cross.y.powi(2) + cross.z.powi(2));
+            if !source_length.is_finite()
+                || !reference_length.is_finite()
+                || source_length <= 1e-12
+                || reference_length <= 1e-12
+                || cross_length > 1e-12 * source_length * reference_length
+            {
+                exec_state.mark_unverified_geometry();
+                continue;
+            }
+            let normal = [source_normal.x, source_normal.y, source_normal.z];
+            let distance = (0..3)
+                .map(|i| (reference_origin[i] - source_origin[i]) * normal[i])
+                .sum::<f64>()
+                / source_length;
+            if distance.abs() <= DEFAULT_TOLERANCE_MM {
                 return Err(KclError::new_semantic(KclErrorDetails::new(
                     "Extrusion reference is on the sketch plane while editing".to_owned(),
                     vec![args.source_range],

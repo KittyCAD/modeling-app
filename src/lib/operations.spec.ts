@@ -4439,6 +4439,61 @@ result = makeBody(h = 10mm)`
     }
   )
 
+  it.each([
+    {
+      name: 'coincident target plane',
+      body: 'return extrude(profile, to = offsetPlane(XY, offset = h))',
+      changed: '0mm',
+      message: 'Extrusion reference is on the sketch plane',
+    },
+    {
+      name: 'tilted axis through the profile',
+      body: 'return extrude(profile, to = { origin = [1mm, 0mm, h], direction = [1, 0, 1] })',
+      changed: '1mm',
+      message: 'geometry measurements are estimated',
+    },
+    {
+      name: 'point on a translated profile',
+      body: 'moved = translate(profile, z = 5mm, global = true)\n  return extrude(moved, to = [0mm, 0mm, h])',
+      changed: '5mm',
+      message: 'geometry measurements are estimated',
+    },
+  ])(
+    'does not validate extrusion to a $name',
+    async ({ body, changed, message }) => {
+      const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.c])
+@(feature_tree = true)
+fn makeBody(h) {
+  ${body}
+}
+result = makeBody(h = 10mm)`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const validation = await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: {
+          argument0: await getKclCommandValue(
+            changed,
+            world.instance,
+            world.rustContext
+          ),
+        },
+      })
+      expect(validation).toMatchObject({
+        message: expect.stringContaining(message),
+      })
+      expect(world.kclManager.code).toBe(source)
+    }
+  )
+
   it('does not trust a loft wall inferred from only its first section', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
