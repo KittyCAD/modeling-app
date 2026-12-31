@@ -1,22 +1,35 @@
-import type { ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Loading from '@src/components/Loading'
 import type { EditorAreaProps } from '@src/lib/editors/registry/contract'
-import type { ExecutionResult } from '@src/lib/executors/registry/contract'
+import { acquireAutomaticExecution } from '@src/lib/executors/automatic'
+import type {
+  Executor,
+  ExecutorCapability,
+} from '@src/lib/executors/registry/contract'
 import { Grid } from '@src/lib/table/Grid'
 import type { TableData } from '@src/lib/table/sheet'
+import { useAreaVisibility } from '@src/lib/workspaces/AreaPlacement'
 import styles from './TableView.module.css'
 
-type TableContext = { result: ReadonlySignal<ExecutionResult<TableData>> }
+type TableContext = {
+  executor: Executor
+  capability: ExecutorCapability<TableData>
+}
 
 export default function TableView({
-  context,
+  active,
+  context: { executor, capability },
   editor,
 }: EditorAreaProps<TableContext>) {
   useSignals()
   const [selected, select] = useState<string>()
-  const result = context.result.value
+  const visible = useAreaVisibility()
+  useEffect(() => {
+    if (active && visible)
+      return acquireAutomaticExecution(executor, capability)
+  }, [active, visible, executor, capability])
+  const result = executor.result(capability).value
   if (result.stale && (editor.binary || !result.data)) {
     return (
       <div role="status" className="m-auto">
@@ -43,10 +56,7 @@ export default function TableView({
       inert={result.stale}
     >
       {sheet.columnCount ? (
-        <Grid
-          key={`${sheet.name}-${sheet.rows.length}-${sheet.columnCount}`}
-          sheet={sheet}
-        />
+        <Grid key={sheet.name} sheet={sheet} />
       ) : (
         <p className="m-auto p-4 text-sm text-2">This sheet is empty.</p>
       )}

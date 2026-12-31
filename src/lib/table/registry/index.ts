@@ -11,6 +11,7 @@ import {
   observations as executorInputs,
 } from '@src/lib/executors/registry/contract'
 import { csvPreview, xlsxPreview, xlsxMediaType } from '@src/lib/table/executor'
+import { isErr } from '@src/lib/trap'
 import { area, withFiles } from '@src/lib/workspaces/presets'
 import {
   workspaceAreasFacet,
@@ -27,13 +28,14 @@ const formats = [
 export default factory({
   dependencies: { executors: executorInputs },
   create: ({ executors }) => {
-    const table = defineEditorArea((host) =>
-      executionContext(
-        host.editor.binary ? xlsxPreview : csvPreview,
-        () => executors.executorsService.required(),
-        () => true
+    const table = defineEditorArea((host) => {
+      const capability = host.editor.binary ? xlsxPreview : csvPreview
+      const execution = executionContext(capability, () =>
+        executors.executorsService.required()
       )(host)
-    )({
+      if (isErr(execution)) return execution
+      return { executor: execution.executor, capability }
+    })({
       id: 'table',
       label: 'Table',
       icon: 'file',
