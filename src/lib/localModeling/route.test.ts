@@ -20,10 +20,11 @@ describe('Zookeeper panel research router', () => {
     })
   })
 
-  it('tries the ready local model for bounded requests with an explicit value', () => {
+  it('tries the ready local model for a single supported operation', () => {
     expect(
       routeZookeeperPrompt('Round this edge by 2 mm', true, {
         modelReady: true,
+        hasSelection: true,
       })
     ).toEqual({
       route: 'mini',
@@ -38,21 +39,25 @@ describe('Zookeeper panel research router', () => {
     expect(
       routeZookeeperPrompt('Change the colour of this part to blue', true, {
         modelReady: true,
+        hasSelection: true,
       })
     ).toMatchObject({ route: 'mini', fallbackToZookeeper: true })
     expect(
       routeZookeeperPrompt('change the colour of this to green', true, {
         modelReady: true,
+        hasSelection: true,
       })
     ).toMatchObject({ route: 'mini', fallbackToZookeeper: true })
     expect(
       routeZookeeperPrompt('Bevel these edges by 2 mm', true, {
         modelReady: true,
+        hasSelection: true,
       })
     ).toMatchObject({ route: 'mini', fallbackToZookeeper: true })
     expect(
       routeZookeeperPrompt('Move this body 5 mm along X', true, {
         modelReady: true,
+        hasSelection: true,
       })
     ).toMatchObject({ route: 'mini', fallbackToZookeeper: true })
     for (const prompt of [
@@ -79,23 +84,32 @@ describe('Zookeeper panel research router', () => {
         modelReady: true,
       })
     ).toMatchObject({ route: 'mini', fallbackToZookeeper: true })
-    const misspelledHeight = ['hei', 'gth'].join('')
-    expect(
-      routeZookeeperPrompt(`Change the ${misspelledHeight} to 10 mm`, true, {
-        modelReady: true,
-      })
-    ).toMatchObject({ route: 'mini', fallbackToZookeeper: true })
-    expect(
-      routeZookeeperPrompt('Drill a 2 mm hole', true, {
-        modelReady: true,
-      })
-    ).toMatchObject({ route: 'mini', fallbackToZookeeper: true })
   })
 
-  it('leaves unready, attached, and non-actionable prompts on Zookeeper', () => {
+  it('leaves ordinary, attached, and not-yet-ready prompts on Zookeeper', () => {
     expect(routeZookeeperPrompt('Round this edge by 2 mm', true)).toEqual({
       route: 'zookeeper',
     })
+    expect(
+      routeZookeeperPrompt('Round this edge by 2 mm', true, {
+        modelReady: true,
+      })
+    ).toEqual({ route: 'zookeeper' })
+    expect(
+      routeZookeeperPrompt('Change the colour of this part to blue', true, {
+        modelReady: true,
+      })
+    ).toEqual({ route: 'zookeeper' })
+    expect(
+      routeZookeeperPrompt('Bevel these edges by 2 mm', true, {
+        modelReady: true,
+      })
+    ).toEqual({ route: 'zookeeper' })
+    expect(
+      routeZookeeperPrompt('change the colour of this to green', true, {
+        modelReady: true,
+      })
+    ).toEqual({ route: 'zookeeper' })
     expect(
       routeZookeeperPrompt('Round this edge by 2 mm', true, {
         modelReady: true,
@@ -103,7 +117,7 @@ describe('Zookeeper panel research router', () => {
       })
     ).toEqual({ route: 'zookeeper' })
     expect(
-      routeZookeeperPrompt('Drill a hole', true, {
+      routeZookeeperPrompt('Create a 40 mm cube', true, {
         modelReady: true,
       })
     ).toEqual({ route: 'zookeeper' })

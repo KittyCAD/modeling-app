@@ -79,6 +79,10 @@ export const ZookeeperConversationPane = (props: {
     !props.composer?.home &&
     (isDesktop() || import.meta.env.VERCEL_ENV === 'preview')
   const localModelingReadiness = localModelingReadinessSignal.value
+  const hasLocalSelection =
+    (props.selectionRanges?.graphSelections.length ?? 0) +
+      (props.selectionRanges?.otherSelections.length ?? 0) >
+    0
 
   useEffect(() => {
     return () => localModelingRequest.current?.abort()
@@ -115,6 +119,7 @@ export const ZookeeperConversationPane = (props: {
     const route = routeZookeeperPrompt(prompt, localPilotEnabled, {
       modelReady: localModelingReadinessSignal.value.status === 'ready',
       hasAttachments: attachments.length > 0,
+      hasSelection: hasLocalSelection,
     })
     if (route.route === 'zookeeper')
       return sendToZookeeper(prompt, mode, attachments)
