@@ -118,6 +118,19 @@ it('restores one result from paged history, preserves the answer and opens in 3D
   expect(fetch).toHaveBeenLastCalledWith(file.attachment_ref)
 })
 
+it('keeps space in the chat for an expanded result and releases it on close', () => {
+  render(<SimulationCard run={{ job, files: [file] }} />)
+  const card = screen.getByRole('article', { name: 'Simulation result' })
+  const dialog = screen.getByRole('dialog')
+  Object.defineProperty(card, 'offsetHeight', { value: 249 })
+  Object.assign(dialog, { showModal: vi.fn(), show: vi.fn(), close: vi.fn() })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Expand result' }))
+  expect(card.style.height).toBe('249px')
+  fireEvent.click(screen.getByRole('button', { name: 'Close expanded view' }))
+  expect(card.style.height).toBe('')
+})
+
 it('opens a surface-only replay and falls back to the plot on a failed transfer', ({
   onTestFinished,
 }) => {
