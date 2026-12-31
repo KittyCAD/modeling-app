@@ -43,6 +43,7 @@ vi.mock('@src/lib/fs-zds', async () => ({
 
 afterEach(() => {
   localStorage.clear()
+  sessionStorage.clear()
   environment.name = 'zoo.dev'
   vi.restoreAllMocks()
 })
@@ -137,17 +138,27 @@ it('retains a released dismissal if the marker cannot be written', async () => {
   const legacy = 'zoo.popup.dismissed.alex.release'
   localStorage.setItem(legacy, 'true')
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  const dismissals = createDismissals({
+  const collection = {
     accountId: 'alex',
     environment: 'zoo.dev',
     directory: {
       read: async () => undefined,
       create: async () => Promise.reject(new Error('Storage full')),
     },
-  })
+  }
+  const dismissals = createDismissals(collection)
   expect(await dismissals.shouldShow(marker('release'))).toBe(false)
   expect(warn).toHaveBeenCalledOnce()
   expect(localStorage.getItem(legacy)).toBe('true')
   await dismissals.dismiss(marker('next'))
   expect(await dismissals.shouldShow(marker('next'))).toBe(false)
+  const create = vi.fn(async () => true)
+  const reloaded = createDismissals({
+    ...collection,
+    directory: { ...collection.directory, create },
+  })
+  expect(await reloaded.shouldShow(marker('other'))).toBe(true)
+  expect(await reloaded.shouldShow(marker('next'))).toBe(false)
+  expect(create).toHaveBeenCalledWith(marker('next').name, 'true')
+  expect(sessionStorage.getItem(reloaded.key + marker('next').name)).toBeNull()
 })

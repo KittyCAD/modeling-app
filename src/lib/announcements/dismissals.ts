@@ -33,6 +33,17 @@ export function createDismissals({
       dismissed.value = new Set([...dismissed.peek(), id])
   }
   async function save(name: ResourceName) {
+    const saved = write(name)
+    // Reloading can interrupt the file write after the popup disappears.
+    try {
+      sessionStorage.setItem(key + name, 'true')
+      if (await saved) sessionStorage.removeItem(key + name)
+    } catch {
+      // Keep the original write running if session storage is blocked.
+    }
+    return saved
+  }
+  async function write(name: ResourceName) {
     try {
       await directory.create(name, 'true')
       return true
@@ -59,6 +70,15 @@ export function createDismissals({
     dismissed: (id: string) => dismissed.value.has(id),
     async shouldShow({ id, name }: DismissalMarker) {
       if (dismissed.peek().has(id)) return false
+      try {
+        if (sessionStorage.getItem(key + name) === 'true') {
+          remember(id)
+          await save(name)
+          return false
+        }
+      } catch {
+        // File storage can still be available.
+      }
       try {
         if ((await directory.read(name)) !== undefined) return false
         // Released versions stored dismissals by account and popup ID.
