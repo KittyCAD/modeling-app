@@ -37,19 +37,39 @@ if (enabled) {
   }
 
   const response = await fetch(destination, {
-    method: 'HEAD',
+    headers: { Range: 'bytes=0-3' },
     signal: AbortSignal.timeout(15_000),
   })
-  if (!response.ok) {
+  if (response.status !== 206) {
+    await response.body?.cancel()
     throw new Error(
-      `The pinned Mini model asset is unavailable: HTTP ${response.status} at ${destination}`
+      response.ok
+        ? `The pinned Mini model asset must support byte ranges: HTTP ${response.status} at ${destination}`
+        : `The pinned Mini model asset is unavailable: HTTP ${response.status} at ${destination}`
     )
   }
-  const size = Number(response.headers.get('content-length'))
-  if (size !== model.sizeBytes) {
+  const contentRange = response.headers.get('content-range')
+  if (contentRange !== `bytes 0-3/${model.sizeBytes}`) {
+    await response.body?.cancel()
     throw new Error(
-      `The pinned Mini model asset has size ${size}; expected ${model.sizeBytes}`
+      `The pinned Mini model asset has an invalid Content-Range: ${contentRange}`
     )
+  }
+  const etag = response.headers.get('etag')
+  if (!etag || etag.startsWith('W/')) {
+    await response.body?.cancel()
+    throw new Error('The pinned Mini model asset requires a strong ETag')
+  }
+  const size = Number(response.headers.get('content-length'))
+  if (size !== 4) {
+    await response.body?.cancel()
+    throw new Error(
+      `The pinned Mini model asset returned ${size} bytes; expected 4`
+    )
+  }
+  const magic = new TextDecoder().decode(await response.arrayBuffer())
+  if (magic !== 'GGUF') {
+    throw new Error('The pinned Mini model asset is not a GGUF file')
   }
   console.log(`Verified pinned Mini model asset: ${destination}`)
 }
