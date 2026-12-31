@@ -1,3 +1,7 @@
+/** Provider ID and capability name, e.g. fasteners/catalog. Omit version suffixes. */
+export type CapabilityId = `${string}/${string}`
+
+/** Public authoring contracts contain guest values, never live ZDS services or React components. */
 /**
  * Write metadata as literal fields so ZDS can show the permission request
  * before running any module code. A plugin ID identifies updates. It cannot
@@ -11,6 +15,10 @@ export interface PluginMetadata {
   version?: string
   /** Bundle private code into this file. Runtime dependencies are unsupported. */
   dependencies?: never
+  /** Declare capabilities under this plugin's ID. No data or permission transfer. */
+  provides?: readonly CapabilityId[]
+  /** These named capabilities must be available before activation. */
+  requires?: readonly CapabilityId[]
   /** Selects the host API independently of your plugin's release version. */
   apiVersion: 1
   /** List the operations you need. The user must approve them separately. */
@@ -120,6 +128,21 @@ export interface Contributions {
 
 /** Register commands during activation. Wait until a command runs to show notifications. */
 export interface PluginAPI {
+  /** Register during activation or call from an installed command. */
+  services: <Contracts>() => {
+    provide<K extends keyof Contracts & CapabilityId>(
+      id: K,
+      methods: Contracts[K]
+    ): void
+    call<
+      K extends keyof Contracts & CapabilityId,
+      M extends keyof Contracts[K] & string,
+    >(
+      id: K,
+      method: M,
+      input: Contracts[K][M] extends (input: infer I) => unknown ? I : never
+    ): Contracts[K][M] extends (...args: never[]) => infer R ? R : never
+  }
   contribute: <K extends keyof Contributions>(
     kind: K,
     value: Contributions[K]

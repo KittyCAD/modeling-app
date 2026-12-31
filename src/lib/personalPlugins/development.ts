@@ -37,13 +37,19 @@ export function reviewBuild(
     const supported = source?.manifest.permissions.kind === 'supported'
     const permissionKey = JSON.stringify([
       source?.manifest.id,
+      source?.manifest.requires,
+      source?.manifest.provides,
+      source?.manifest.interfaces?.signature,
       [...permissions].sort(),
     ])
     const approved =
       permissions.length === 0 || approvedPermissions === permissionKey
-    const canPreview = !!source && supported && approved
+    const missing = source && installations.checkRequirements(source)
+    const conflict = source && installations.checkInstall(source)
+    const canPreview = !!source && supported && approved && !missing
     const canInstall =
       canPreview &&
+      !conflict &&
       installations.settings.ready.value &&
       !installations.settings.busy.value
     const installed = installations.settings.entries.value.find(
@@ -59,6 +65,8 @@ export function reviewBuild(
       canPreview,
       canInstall,
       installedMode,
+      conflict,
+      missing,
       installedEnabled: installed?.installation.enabled,
       installedStatus: installed?.status,
       ready: installations.settings.ready.value,
@@ -66,7 +74,7 @@ export function reviewBuild(
       issue: installations.settings.error.value,
 
       async preview() {
-        if (source && canPreview && current()) {
+        if (source && canPreview && !conflict && current()) {
           const review = reviewPlugin(source, new Set(permissions))
           if (review.kind === 'approved') await session.start(review)
         }

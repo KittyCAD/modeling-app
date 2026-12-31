@@ -1,3 +1,4 @@
+import { CapabilitySummary } from '@src/lib/personalPlugins/CapabilitySummary'
 import { useSignals } from '@preact/signals-react/runtime'
 import { Toggle } from '@src/components/Toggle/Toggle'
 import { SettingsSection } from '@src/lib/settings/components/SettingsSection'
@@ -118,7 +119,7 @@ export function InstalledPlugins({
                     Development source: {installation.source.path}
                   </p>
                 )}
-
+                <CapabilitySummary contracts={installation} />
                 <p className="mt-2 text-sm text-2">
                   {entry.grants.length
                     ? entry.grants

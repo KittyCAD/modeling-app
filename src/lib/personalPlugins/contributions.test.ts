@@ -84,6 +84,7 @@ describe('personal contribution adapters', () => {
     expect(
       prepareContributions(
         {
+          source,
           pluginName: source.manifest.name,
           allows: runtimeAccess(source, new Set(['ui.notify'])).allows,
           contributions: [{ contract: 'command@1', definition: {} }],

@@ -1,5 +1,6 @@
 import type { PluginMetadata as PluginManifest } from '@zoo/zds-plugin'
 import { ActionButton } from '@src/components/ActionButton'
+import { CapabilitySummary } from '@src/lib/personalPlugins/CapabilitySummary'
 import { isolateHistory } from '@codemirror/commands'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useState } from 'react'
@@ -70,7 +71,9 @@ export function PluginAuthoring({ editor }: { editor: Editor }) {
             {path ?? 'Unsaved source'}
           </span>
         </div>
-
+        <div>
+          <CapabilitySummary contracts={manifest} />
+        </div>
         {manifest && (
           <details className="mt-1">
             <summary className="cursor-pointer text-xs text-2 hover:text-default py-1.5">
