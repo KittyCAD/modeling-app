@@ -2,7 +2,10 @@ import { deferOperation } from '@src/lib/commands/operation'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, test, vi } from 'vitest'
 
-import { COMMAND_PALETTE_USAGE_STORAGE_KEY } from '@src/lib/commandPaletteUsage'
+import {
+  COMMAND_PALETTE_USAGE_STORAGE_KEY,
+  recordCommandPaletteUsage,
+} from '@src/lib/commandPaletteUsage'
 import type { Command } from '@src/lib/commandTypes'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 
@@ -62,6 +65,7 @@ test('promotes a selected search result after remounting, including keyboard ord
   firstRender.unmount()
 
   render(<CommandComboBox options={options} />)
+  expect(screen.getAllByRole('option')[0]).toHaveTextContent('Reset view')
   searchForReset()
 
   expect(screen.getAllByRole('option')[0]).toHaveTextContent('Reset view')
@@ -78,6 +82,29 @@ test('promotes a selected search result after remounting, including keyboard ord
     type: 'Select command',
     data: { command: resetLayout },
   })
+})
+
+test('orders available commands by recency only when the search is empty', () => {
+  const layout = command('reset-layout', 'Reset layout')
+  const view = command('reset-view', 'Reset view')
+  const disabled = command('reset-all', 'Reset all')
+  disabled.disabled = true
+  recordCommandPaletteUsage(layout, 100)
+  recordCommandPaletteUsage(view, 200)
+  recordCommandPaletteUsage(disabled, 300)
+
+  render(<CommandComboBox options={[layout, view, disabled]} />)
+  const labels = () =>
+    screen.getAllByRole('option').map((option) => option.textContent?.trim())
+  expect(labels()).toEqual(['Reset view', 'Reset layout', 'Reset all'])
+
+  searchForReset()
+  expect(labels()).toEqual(['Reset layout', 'Reset view', 'Reset all'])
+
+  fireEvent.change(screen.getByTestId('cmd-bar-search'), {
+    target: { value: '' },
+  })
+  expect(labels()).toEqual(['Reset view', 'Reset layout', 'Reset all'])
 })
 
 test('keyboard selection follows filtered order and skips disabled commands', async () => {

@@ -33,7 +33,7 @@ function getLocalStorage(): CommandUsageStorage | undefined {
   }
 }
 
-function usageKey(command: Command) {
+export function usageKey(command: Command) {
   const key = commandKey(command)
   return !command.id && command.displayName
     ? `${key}:${command.displayName}`
