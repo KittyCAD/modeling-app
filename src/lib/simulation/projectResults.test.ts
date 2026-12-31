@@ -1,7 +1,7 @@
 import { turnCommandsFacet } from '@src/lib/clientCommands/registry/contract'
 import { catalog as bindCommands } from '@src/lib/clientCommands/catalog'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
-import simulation from '@src/lib/simulation/registry/contribution'
+import simulation from '@src/lib/simulation/registry'
 import { collectProjectFiles } from '@src/lib/projectSession/projectFiles'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
 import { isSavedResult } from '@src/lib/simulation/run'

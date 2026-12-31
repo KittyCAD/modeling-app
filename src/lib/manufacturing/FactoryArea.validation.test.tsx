@@ -16,7 +16,7 @@ import {
   mockCloudQuote,
   cloudProjectId,
 } from '@src/lib/manufacturing/FactoryAreaFixtures'
-import { zookeeperQuickPromptService } from '@src/lib/zookeeper/registry/contract'
+import { zookeeperQuickPromptService } from '@src/lib/zookeeper/next/registry/contract'
 import {
   BodyCheckError,
   MultipleSolidsError,
@@ -192,9 +192,6 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
     workspaces,
     provide(zookeeperQuickPromptService, {
       forProject,
-      attach: vi.fn(),
-      openWithPrompt: vi.fn(),
-      openWithDraft: vi.fn(),
     }),
   ])
   const navigate = vi.fn()

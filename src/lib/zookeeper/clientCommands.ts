@@ -3,7 +3,8 @@ import type { TurnInstructions } from '@src/lib/zookeeper/applicationContext'
 import { isRecord } from '@src/lib/utils'
 
 /** Only errors intended for the remote caller may cross the socket. */
-export class ClientCommandError extends Error {}
+import { ClientCommandError } from '@src/lib/clientCommands/transport'
+export { ClientCommandError }
 
 export type ClientCommandDefinition = {
   id: string

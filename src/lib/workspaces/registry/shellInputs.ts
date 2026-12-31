@@ -17,7 +17,6 @@ import {
   statusBarLocalItemsFacet,
 } from '@src/lib/statusBar/registry/contract'
 import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
-import { projectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import { settingsService } from '@src/registry/contracts/settings'
@@ -50,7 +49,6 @@ export function workspaceShellInputs(registry: Registry) {
     session: computed(
       () => registry.optional(projectSessionService)?.currentSession.value
     ),
-    conversation: projectConversationInputs(registry),
     commands: computed(() => registry.required(commandSystemService)),
     modelingContexts: computed(() =>
       registry.optional(modelingViewContextsService)

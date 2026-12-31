@@ -1,7 +1,6 @@
 import type { BrowserWindow } from 'electron'
 
 import {
-  CONVERT_TO_KCL_LABEL,
   EXPORT_MODEL_LABEL,
   EXPORT_PROJECT_ARCHIVE_LABEL,
 } from '@src/lib/constants'
@@ -20,14 +19,6 @@ export const newWindowMenuItem = ({
   id: 'File.New window',
   accelerator: 'CommandOrControl+Shift+N',
   click: openNewWindow,
-})
-
-const convertMenuItem = (
-  mainWindow: BrowserWindow
-): ZooMenuItemConstructorOptions => ({
-  label: CONVERT_TO_KCL_LABEL,
-  id: 'File.Convert',
-  click: sendMenuAction(mainWindow, 'File.Convert'),
 })
 
 const importProjectMenuItem = (
@@ -80,7 +71,6 @@ export const projectFileRole = (
         id: 'File.Add file to project',
         click: sendMenuAction(mainWindow, 'File.Add file to project'),
       },
-      convertMenuItem(mainWindow),
       { type: 'separator' },
       {
         label: 'Preferences',
@@ -159,7 +149,6 @@ export const modelingFileRole = (
         id: 'File.Add file to project',
         click: sendMenuAction(mainWindow, 'File.Add file to project'),
       },
-      convertMenuItem(mainWindow),
       {
         label: EXPORT_MODEL_LABEL,
         id: 'File.Export current part',

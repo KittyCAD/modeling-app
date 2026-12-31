@@ -1,3 +1,4 @@
+import { preparationPlan } from '@src/lib/manufacturing/preparationPlan'
 import {
   getActionButtonClasses,
   type ActionButtonVariant,
@@ -6,7 +7,7 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import { ActionButton } from '@src/components/ActionButton'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useState } from 'react'
-import { zookeeperQuickPromptService } from '@src/lib/zookeeper/registry/contract'
+import { zookeeperQuickPromptService } from '@src/lib/zookeeper/next/registry/contract'
 import { useApp } from '@src/lib/boot'
 import {
   MultipleSolidsError,
@@ -94,16 +95,6 @@ function SolidHelp({ issue }: { issue: MultipleSolidsError }) {
 
   const asked = request?.issue === issue && request.sent
 
-  function helpPrompt() {
-    return [
-      'How can I get this project ready to submit to Zoo Manufacturing?',
-      'ZDS found multiple solid bodies in ' + JSON.stringify(issue.entry) + '.',
-      'Review the project and suggest how to prepare one solid body per KCL file while keeping the assembly intact.',
-      'Which files and quantities should I select? Ask me if the intended parts are unclear.',
-      'Give me a plan only. Do not edit files or submit a job.',
-    ].join(' ')
-  }
-
   if (asked && chat.visible)
     return (
       <p className="m-0 text-sm" role="status">
@@ -119,7 +110,9 @@ function SolidHelp({ issue }: { issue: MultipleSolidsError }) {
         size="sm"
         className="self-start"
         onClick={() => {
-          const problem = asked ? chat.reveal() : chat.ask(helpPrompt())
+          const problem = asked
+            ? chat.reveal()
+            : chat.ask(preparationPlan(issue.entry))
           setRequest({
             issue,
             problem: problem?.message,

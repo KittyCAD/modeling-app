@@ -2,7 +2,7 @@ import { signal, type Signal } from '@preact/signals-core'
 import type { View } from '@src/lib/docs/navigation'
 import { createElement, lazy } from 'react'
 import type { DocsReader } from '@src/lib/docs/Docs'
-import { areaLookupsFacet } from '@src/lib/zookeeper/registry/contract'
+import { areaLookupsFacet } from '@src/lib/clientCommands/registry/contract'
 import instructions from '@src/lib/docs/APP_USAGE.md?raw'
 import {
   docsCommand,

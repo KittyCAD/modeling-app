@@ -1,4 +1,3 @@
-import { useConvertIntoProject } from '@src/lib/zookeeper/components/useConvertIntoProject'
 import { libraryLink } from '@src/lib/home/libraryLink'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -234,7 +233,6 @@ export function ProjectCardList({
   density = 'default',
   className = 'grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4',
 }: ProjectCardListProps) {
-  const convert = useConvertIntoProject()
   const list = useRef<HTMLUListElement>(null)
   const focused = useRef<string | undefined>(undefined)
   useEffect(() => {
@@ -255,7 +253,6 @@ export function ProjectCardList({
 
         return (
           <AppProjectCard
-            onConvert={convert}
             list
             key={project.id}
             data-focus-project={project.id === focusProjectId || undefined}

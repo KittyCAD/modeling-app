@@ -28,7 +28,7 @@ import {
   type Workspace,
 } from '@src/lib/workspaces/layout'
 import { insertArea } from '@src/lib/workspaces/layoutEdits'
-import { projectClientCommandsService } from '@src/lib/zookeeper/registry/contract'
+import { projectClientCommandsService } from '@src/lib/clientCommands/registry/contract'
 import {
   area,
   homeModelColumn,

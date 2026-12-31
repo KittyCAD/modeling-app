@@ -1,3 +1,4 @@
+import { creationTargets } from '@src/lib/homeProjects/create'
 import { computed, effect, type Signal, signal } from '@preact/signals-core'
 import { buildFSHistoryExtension } from '@src/editor/plugins/fs'
 import { KclManager } from '@src/lang/KclManager'
@@ -33,10 +34,6 @@ import { reportRejection } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { onActiveWasmInstance } from '@src/lib/wasmLifecycle'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import {
-  buildZookeeperHistoryExtension,
-  type PreparedZookeeperPatchFileReplay,
-} from '@src/lib/zookeeper/editorPlugin'
 import { getOnlySettingsFromContext } from '@src/machines/settingsMachine'
 import {
   UserFeaturesTransition,
@@ -65,7 +62,6 @@ import {
 import { keymapService } from '@src/registry/contracts/keymap'
 import { machineManagerService } from '@src/registry/contracts/machineManager'
 import {
-  getProjectLibraryCreateProjectOperation,
   projectLibrariesService,
   projectLibraryTypesFacet,
 } from '@src/registry/contracts/projectLibraries'
@@ -110,26 +106,6 @@ const activeWasmSlot = createSlot([], Symbol())
 type AppRegistryOptions = {
   registryOverrides?: readonly Extension[]
 }
-function zookeeperReplayChangesProjectFileSet(
-  replayFiles: readonly PreparedZookeeperPatchFileReplay[]
-) {
-  return replayFiles.some(
-    (replayFile) =>
-      replayFile.previousContent === null || replayFile.nextContent === null
-  )
-}
-function getZookeeperReplayFallbackFilePath(
-  project: ZDSProject,
-  deletedPaths: Set<string>
-) {
-  const defaultFile = project.projectIORefSignal.value.default_file
-  const candidates = [
-    defaultFile,
-    ...project.files.map((file) => file.path),
-  ].filter((path, index, paths) => paths.indexOf(path) === index)
-  return candidates.find((path) => path && !deletedPaths.has(path))
-}
-
 // The boot layer exposes the app for debugging and E2E tests.
 declare global {
   interface Window {
@@ -396,40 +372,8 @@ export class App implements AppSubsystems {
         },
         executingEditor
       )
-      const disposeZookeeperHistory = buildZookeeperHistoryExtension({
-        fileOperations: this.fileOperations,
-        kclManager: executingEditor,
-        onCurrentFileDelete: async (deletedPaths) => {
-          const fallbackPath = getZookeeperReplayFallbackFilePath(
-            project,
-            deletedPaths
-          )
-          if (!fallbackPath) {
-            return Promise.reject(
-              new Error(
-                'Cannot replay this Zookeeper edit because no fallback KCL file is available.'
-              )
-            )
-          }
-          await project.openEditor(fallbackPath, executingEditor)
-        },
-        onActiveFileRestore: async (restoredPath, restoredContents) => {
-          await project.openEditor(
-            restoredPath,
-            executingEditor,
-            restoredContents
-          )
-        },
-        onProjectFilesReplay: async (replayFiles) => {
-          await project.syncReplayedFilesToRust(replayFiles)
-          if (zookeeperReplayChangesProjectFileSet(replayFiles)) {
-            this.projectLibraries.refreshProjects().catch(reportRejection)
-          }
-        },
-      })
       return () => {
         disposeFSHistory()
-        disposeZookeeperHistory()
       }
     })
     return this.project
@@ -499,29 +443,14 @@ export class App implements AppSubsystems {
     const settings = getOnlySettingsFromContext(
       this.settings.actor.getSnapshot().context
     )
-    const libraries = projectLibrariesFromSettings(
+    const targets = creationTargets(
       settings.app.libraries.current,
       libraryTypes
     )
-    const targets = libraries.flatMap((library) => {
-      const createProject = getProjectLibraryCreateProjectOperation(
-        libraryTypes.get(library.type),
-        library
-      )
-      return createProject
-        ? [
-            {
-              library,
-              createProject,
-            },
-          ]
-        : []
-    })
-
     // Configured libraries exist but none can create a project — the user would
     // see an actionless Home. This should not happen (the cloud and directory
     // types are always-on); surface it rather than silently returning nothing.
-    if (targets.length === 0 && libraries.length > 0) {
+    if (targets.length === 0 && settings.app.libraries.current.length > 0) {
       console.warn(
         'No project library can create projects; the configured libraries have no available createProject handler.'
       )
