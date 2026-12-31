@@ -169,6 +169,16 @@ startup took 11.1 seconds and left a first color request at 4.6 seconds.
 These cases are a startup and regression probe, not evidence of real-user
 accuracy.
 
+An untouched December 25 Opik time slice contained 245 traces and 171
+distinct requests of at most 320 characters. With no project or selection
+context, the pinned GGUF proposed no commands, returned `unsupported` for all
+171, and had no model errors. After startup warmup, median/p95 inference was
+0.85/1.83 seconds. Only a few requests mentioned supported-command terms, and
+those included creation or multiple actions, lacked a numeric value, or lacked
+the target context needed for a safe edit. This measures rejection in that
+time slice; it cannot measure supported-command recall or CAD execution.
+Raw prompts and trace IDs remain outside this repository.
+
 Before enabling Mini in production, run a held-out evaluation with real request
 phrasing and the corresponding editable project and selection. Score command,
 argument, target, KCL result, undo, and unsupported rejection separately.
