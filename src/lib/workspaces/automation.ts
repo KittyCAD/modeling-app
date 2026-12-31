@@ -27,7 +27,7 @@ export type Intent = 'explicit' | 'standing' | 'proactive'
 export type AvailableArea = Pick<
   AreaContribution,
   'id' | 'label' | 'scope' | 'zookeeper'
-> & { canReuse?: (placementId: string) => boolean }
+> & { placementPrefix?: string; canReuse?: (placementId: string) => boolean }
 
 function matchesPlacement(
   area: AvailableArea,
@@ -206,7 +206,11 @@ export function openLayout(
       ...collapsed,
       collapsed: false,
     }))
-  const item = area(crypto.randomUUID(), choice.scope, choice.id)
+  const item = area(
+    (choice.placementPrefix ?? '') + crypto.randomUUID(),
+    choice.scope,
+    choice.id
+  )
   const vacant = items.find(
     (a) => a.areaId === emptyId && (!target || a.id === target)
   )
@@ -298,13 +302,29 @@ export function revealEditorArea(
   opening?: OpenProjectSession,
   pinned?: EditorAreaGroup
 ) {
+  const prefix = pinned && choice.placementPrefix
+  const view = (id: string) =>
+    opening && arrangement.fileLocks.get(opening, id, choice.id)?.view
+  const placements = prefix
+    ? leaves(arrangement.get()).filter(
+        (item) => item.scope === 'file' && item.areaId === choice.id
+      )
+    : []
+  const unlocked = placements.filter((item) => !view(item.id))
+  const spare =
+    prefix && !placements.some((item) => view(item.id) === pinned)
+      ? unlocked.find(
+          (item) =>
+            item.id.startsWith(prefix) &&
+            unlocked.some((other) => other !== item && !other.collapsed)
+        )
+      : undefined
   // A locked pane stays on its own file when a problem in another file is revealed.
   const area =
     opening && choice.scope === 'file'
       ? {
           ...choice,
-          canReuse: (id: string) =>
-            arrangement.fileLocks.get(opening, id, choice.id)?.view === pinned,
+          canReuse: (id: string) => view(id) === pinned || id === spare?.id,
         }
       : choice
   const below = arrangement.definition.areas?.[area.id]?.preferBelow

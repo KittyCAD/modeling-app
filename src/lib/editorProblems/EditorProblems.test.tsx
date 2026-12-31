@@ -418,3 +418,42 @@ it('keeps the importer open while selecting the failing range in a reusable lock
     mounted.unmount()
   }
 })
+
+it('reuses the imported error editor after reopening the saved layout', async () => {
+  let saved: string | null = null
+  const storage = {
+    getItem: () => saved,
+    setItem: (_key: string, value: string) => {
+      saved = value
+    },
+  }
+  let target: string | undefined
+  for (let visit = 0; visit < 4; visit++) {
+    await using registry = new Registry()
+    const { workspace, editors, path } = await importedProblem(registry)
+    const { opening, active, areas } = workspace
+    const arrangement = createArrangement(
+      workspace.arrangement.definition,
+      undefined,
+      storage
+    )
+    expect(arrangement.fileLocks.hasLocks(opening)).toBe(false)
+    const [choice] = recoveryChoices(
+      { opening, group: active, editors, arrangement },
+      areas,
+      registry.get(diagnosticSources)(active)
+    )
+    expect(await choice.run(new AbortController().signal)).toBeUndefined()
+    const ids = leaves(arrangement.get()).map((item) => item.id)
+    target ??= ids[1]
+    expect(ids).toEqual(['main', target])
+    expect(arrangement.reveal.peek()?.placementId).toBe(target)
+    expect(
+      arrangement.fileLocks.get(opening, target, 'editors.code')?.path
+    ).toBe(path)
+    expect(
+      arrangement.fileLocks.get(opening, 'main', 'editors.code')
+    ).toBeUndefined()
+    expect(saved).not.toContain(path)
+  }
+})

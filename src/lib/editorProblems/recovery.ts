@@ -168,6 +168,11 @@ function reveal(
     imported ??
     (compact &&
       arrangement.fileLocks.get(opening, compact.id, compact.areaId)?.view)
-  const result = revealEditorArea(arrangement, area, opening, pinned)
+  const result = revealEditorArea(
+    arrangement,
+    imported ? { ...area, placementPrefix: 'imported-error-' } : area,
+    opening,
+    pinned
+  )
   if (isErr(result)) return result
 }
