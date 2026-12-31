@@ -1619,9 +1619,72 @@ result = makeHelix(value = ${value})`
       })
     ).toMatchObject({
       message: expect.stringContaining(
-        'Helix radius, length, and revolutions must be nonzero'
+        'Helix radius and explicit-axis length must be nonzero'
       ),
     })
+    expect(world.kclManager.code).toBe(source)
+  })
+
+  it.each([
+    {
+      name: 'zero cylinder turns',
+      setup: `base = sketch(on = XY) {
+  c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.c])
+body = extrude(profile, length = 10mm)`,
+      call: 'cylinder = body, revolutions = val, angleStart = 0deg',
+      changed: '0',
+      rejects: true,
+    },
+    {
+      name: 'too many explicit-axis turns',
+      setup: '',
+      call: 'axis = Z, radius = 2mm, length = 10mm, revolutions = val, angleStart = 0deg',
+      changed: '12001',
+      rejects: true,
+    },
+    {
+      name: 'edge-derived length',
+      setup: `rail = sketch(on = XY) {
+  a = line(start = [0mm, 0mm], end = [0mm, 10mm])
+}`,
+      call: 'axis = rail.a, radius = 2mm, length = 0mm, revolutions = val, angleStart = 0deg',
+      changed: '4',
+      rejects: false,
+    },
+  ])('handles helix $name', async ({ setup, call, changed, rejects }) => {
+    const source = `@settings(kclVersion = 3.0)
+${setup}
+@(feature_tree = true)
+fn makeHelix(val) {
+  return helix(${call})
+}
+result = makeHelix(val = 3)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const val = await getKclCommandValue(
+      changed,
+      world.instance,
+      world.rustContext
+    )
+    const validation = await edit.command.reviewValidation?.({
+      ...world.commandBarActor.getSnapshot().context,
+      argumentsToSubmit: { argument0: val },
+    })
+    if (rejects) {
+      expect(validation).toMatchObject({
+        message: expect.stringContaining(
+          'revolutions must be nonzero and at most 12000'
+        ),
+      })
+    } else {
+      expect(validation).toBeUndefined()
+    }
     expect(world.kclManager.code).toBe(source)
   })
 
