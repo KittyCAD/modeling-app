@@ -180,14 +180,14 @@ test('aborts a browser download when its owner is disposed', async () => {
 
 test('serializes inference on the shared model', async () => {
   window.electron = undefined
-  const { preloadLocalModelingModel, useLocalModelingModel } = await import(
+  const { preloadLocalModelingModel, withLocalModelingModel } = await import(
     '@src/lib/localModeling/model'
   )
   await preloadLocalModelingModel()
 
   const started = Promise.withResolvers<undefined>()
   let finishFirst: () => void = () => undefined
-  const first = useLocalModelingModel(
+  const first = withLocalModelingModel(
     () =>
       new Promise<string>((resolve) => {
         finishFirst = () => resolve('first')
@@ -196,7 +196,7 @@ test('serializes inference on the shared model', async () => {
   )
   await started.promise
   const secondRun = vi.fn().mockResolvedValue('second')
-  const second = useLocalModelingModel(secondRun)
+  const second = withLocalModelingModel(secondRun)
   await Promise.resolve()
   expect(secondRun).not.toHaveBeenCalled()
 
@@ -210,13 +210,13 @@ test('cancels inference and waits before releasing the model', async () => {
   window.electron = undefined
   const {
     preloadLocalModelingModel,
-    useLocalModelingModel,
+    withLocalModelingModel,
     disposeLocalModelingModel,
   } = await import('@src/lib/localModeling/model')
   await preloadLocalModelingModel()
 
   const started = Promise.withResolvers<undefined>()
-  const inference = useLocalModelingModel(async (_model, signal) => {
+  const inference = withLocalModelingModel(async (_model, signal) => {
     started.resolve(undefined)
     await new Promise<void>((_resolve, reject) => {
       signal.addEventListener('abort', () => reject(signal.reason), {
