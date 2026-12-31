@@ -5,11 +5,18 @@ import { localModelingReadinessSignal } from '@src/lib/localModeling/readiness'
 
 const bundledModelUrl = `zoo-mini-model://bundled/${localModel.filename}`
 
-let modelPromise: Promise<Wllama> | undefined
+type ModelRuntime = {
+  model: Wllama
+  abort: AbortController
+  promise: Promise<Wllama>
+}
+
+let runtime: ModelRuntime | undefined
 let downloadPercent: number | undefined
 const progressListeners = new Set<(percent: number | undefined) => void>()
 
-function reportProgress(percent: number | undefined) {
+function reportProgress(owner: ModelRuntime, percent: number | undefined) {
+  if (runtime !== owner) return
   downloadPercent = percent
   localModelingReadinessSignal.value = {
     status: 'loading',
@@ -27,22 +34,31 @@ export function subscribeModelProgress(
 }
 
 export function loadLocalModelingModel(): Promise<Wllama> {
-  if (!modelPromise) {
+  if (!runtime) {
     const model = new Wllama(
       { default: wasmUrl },
       { suppressNativeLog: true, allowOffline: true }
     )
-    reportProgress(0)
+    const owner: ModelRuntime = {
+      model,
+      abort: new AbortController(),
+      promise: Promise.resolve(model),
+    }
+    runtime = owner
+    reportProgress(owner, 0)
     const params = { n_gpu_layers: 0, n_ctx: 1024 }
-    modelPromise = (async () => {
+    owner.promise = (async () => {
       if (window.electron) {
-        const response = await fetch(bundledModelUrl).catch(
-          (error: unknown) => {
-            if (import.meta.env.MODE !== 'development')
-              return Promise.reject(error)
-            return undefined
-          }
-        )
+        const response = await fetch(bundledModelUrl, {
+          signal: owner.abort.signal,
+        }).catch((error: unknown) => {
+          if (
+            owner.abort.signal.aborted ||
+            import.meta.env.MODE !== 'development'
+          )
+            return Promise.reject(error)
+          return undefined
+        })
         if (response?.ok) {
           await model.loadModel([await response.blob()], params)
           return
@@ -56,33 +72,57 @@ export function loadLocalModelingModel(): Promise<Wllama> {
       await model.loadModelFromUrl(localModel.url, {
         ...params,
         useCache: true,
+        signal: owner.abort.signal,
         progressCallback: ({ loaded, total }) => {
-          if (total > 0) reportProgress(Math.round((loaded / total) * 100))
+          if (total > 0)
+            reportProgress(owner, Math.round((loaded / total) * 100))
         },
       })
     })()
       .then(() => {
+        owner.abort.signal.throwIfAborted()
         downloadPercent = undefined
         localModelingReadinessSignal.value = { status: 'ready' }
         return model
       })
       .catch(async (error: unknown) => {
-        modelPromise = undefined
-        downloadPercent = undefined
-        localModelingReadinessSignal.value = {
-          status: 'error',
-          reason:
-            error instanceof Error
-              ? error.message
-              : 'The mini model could not load.',
+        if (runtime === owner) {
+          downloadPercent = undefined
+          localModelingReadinessSignal.value = {
+            status: 'error',
+            reason:
+              error instanceof Error
+                ? error.message
+                : 'The mini model could not load.',
+          }
         }
-        await model.exit()
+        try {
+          await model.exit()
+        } finally {
+          if (runtime === owner) runtime = undefined
+        }
         return Promise.reject(error)
       })
   }
-  return modelPromise
+  return runtime.promise
 }
 
 export async function preloadLocalModelingModel(): Promise<void> {
   await loadLocalModelingModel()
+}
+
+export async function disposeLocalModelingModel(): Promise<void> {
+  const owner = runtime
+  if (!owner) return
+  runtime = undefined
+  downloadPercent = undefined
+  localModelingReadinessSignal.value = { status: 'idle' }
+  for (const listener of progressListeners) listener(undefined)
+  owner.abort.abort()
+  try {
+    await owner.promise
+  } catch {
+    return
+  }
+  await owner.model.exit()
 }
