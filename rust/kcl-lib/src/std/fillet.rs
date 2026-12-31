@@ -294,6 +294,9 @@ async fn inner_fillet(
     for (edge_ref, source_range) in &tags {
         let ids = edge_ref.get_all_engine_ids(&solid, exec_state, &args)?;
         edge_ids.extend(ids.iter().copied());
+        if exec_state.defer_cut_faces(args.source_range, edge_ref) {
+            continue;
+        }
         let tag_identifier = match edge_ref {
             EdgeReference::Tag(t) => t.value.clone(),
             EdgeReference::Uuid(_) => String::new(),

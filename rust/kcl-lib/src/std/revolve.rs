@@ -64,6 +64,7 @@ pub async fn revolve(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
     } else {
         None
     };
+    exec_state.defer_axis(args.source_range, "revolve", &axis_value);
     let axis: Axis2dOrEdgeReference = if edge::is_edge_specifier_object(&axis_value) {
         let spec = edge::parse_edge_specifier_value(&axis_value, &args)?;
         let edge_reference =

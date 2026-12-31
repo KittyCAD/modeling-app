@@ -1789,7 +1789,25 @@ impl ExecutorContext {
 
     /// Evaluate an expression using the cached model without replacing sketch state.
     pub(crate) async fn evaluate_mock(&self, program: &crate::Program) -> Result<ExecOutcome, KclErrorWithOutputs> {
-        let (state, main_ref) = self.run_mock_returning_state(program, &MockConfig::default()).await?;
+        let version = program.language_version().map_err(KclErrorWithOutputs::no_outputs)?;
+        let (state, main_ref) = if let Some(inputs) = self.cache.command_inputs(version).await {
+            assert!(self.is_mock(), "Command inputs require a mock executor");
+            let mut state = ExecState::new_mock(self, &MockConfig::default());
+            state
+                .set_entry_point_kcl_version(program)
+                .map_err(KclErrorWithOutputs::no_outputs)?;
+            self.prepare_mem(&mut state).await?;
+            for (name, value) in inputs {
+                state
+                    .mut_stack()
+                    .add(name, value, SourceRange::synthetic())
+                    .map_err(KclErrorWithOutputs::no_outputs)?;
+            }
+            let main = self.run_mock_with_memory(program, &mut state).await?;
+            (state, main)
+        } else {
+            self.run_mock_returning_state(program, &MockConfig::default()).await?
+        };
         state
             .into_exec_outcome(main_ref, self)
             .await

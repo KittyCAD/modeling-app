@@ -170,6 +170,8 @@ pub(super) struct GlobalState {
     draft_mock_copies: AHashSet<Uuid>,
     /// Imports may execute in a different order. Calls within each module must agree.
     pub boolean_results: AHashMap<ModuleId, VecDeque<BooleanResult>>,
+    /// Only editor replay may defer edge resolution to the uploaded project.
+    pub replay_edges: Option<Box<super::remote::edges::ReplayEdges>>,
     /// True when the engine being used for execution is CPU only with no graphical environment
     pub geometry_only: bool,
     /// Std's exported declarations skipped as not yet added. Set once by
@@ -2095,6 +2097,7 @@ impl GlobalState {
             draft_transformed_sketches: Default::default(),
             draft_source_caps: Default::default(),
             draft_mock_copies: Default::default(),
+            replay_edges: None,
             boolean_results: AHashMap::default(),
             geometry_only: settings.geometry_only,
             std_not_yet_added: Default::default(),
