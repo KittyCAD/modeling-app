@@ -57,7 +57,11 @@ import type {
   HelixModes,
   ModelingCommandSchema,
 } from '@src/lib/commandBarConfigs/modelingCommandConfig'
-import type { KclCommandValue, KclExpression } from '@src/lib/commandTypes'
+import type {
+  KclChoiceType,
+  KclCommandValue,
+  KclExpression,
+} from '@src/lib/commandTypes'
 import {
   EXECUTION_TYPE_REAL,
   KCL_DEFAULT_CONSTANT_PREFIXES,
@@ -333,18 +337,35 @@ function retrieveFaceSelectionsForEdit(
   return isErr(result) ? emptySelections() : result.faces
 }
 
-async function parseChoice<T extends string | boolean>(
+async function parseChoiceExpression(
+  text: string,
+  rustContext: RustContext,
+  choiceType: KclChoiceType
+) {
+  const expression = await stringToKclExpression(text, rustContext, {
+    choiceType,
+  })
+  if (isErr(expression) || 'errors' in expression)
+    return new Error(`Couldn't parse KCL expression ${text}`)
+  return expression
+}
+
+function parseChoice<T extends string>(
   text: string | undefined,
   rustContext: RustContext,
   choices: readonly T[]
 ) {
   if (text === undefined) return undefined
-  const choice = choices.find((value) => String(value) === text)
-  if (choice !== undefined) return choice
-  const expression = await stringToKclExpression(text, rustContext)
-  if (isErr(expression) || 'errors' in expression)
-    return new Error(`Couldn't parse KCL expression ${text}`)
-  return expression
+  return (
+    choices.find((choice) => choice === text) ??
+    parseChoiceExpression(text, rustContext, choices)
+  )
+}
+
+function parseBoolean(text: string | undefined, rustContext: RustContext) {
+  if (text === undefined) return undefined
+  if (text === 'true' || text === 'false') return text === 'true'
+  return parseChoiceExpression(text, rustContext, 'boolean')
 }
 
 function readBoolean(
@@ -353,11 +374,7 @@ function readBoolean(
   name: string,
   rustContext: RustContext
 ) {
-  return parseChoice(
-    extractStringArgument(code, operation, name),
-    rustContext,
-    [true, false]
-  )
+  return parseBoolean(extractStringArgument(code, operation, name), rustContext)
 }
 
 function extractStringArgument(
@@ -2040,10 +2057,9 @@ const prepareToEditPatternLinear3d: PrepareToEditCallback = async ({
     return { reason: "Couldn't retrieve distance argument" }
   }
 
-  const useOriginal = await parseChoice(
+  const useOriginal = await parseBoolean(
     argumentText('useOriginal'),
-    rustContext,
-    [true, false]
+    rustContext
   )
   if (isErr(useOriginal)) return { reason: useOriginal.message }
 
@@ -4153,7 +4169,7 @@ async function prepareToEditAppearance({
     const text = extractStringArgument(code, operation, name)
     if (text === undefined) return undefined
     if (/^['"]#[0-9a-f]{6}['"]$/i.test(text)) return stripQuotes(text)
-    return parseChoice(text, rustContext, [])
+    return parseChoiceExpression(text, rustContext, 'color')
   }
   const color = await extractColor('color')
   if (!color || isErr(color))

@@ -93,6 +93,11 @@ sketch001 = sketch(on = XZ) {
     await extrude.dblclick()
     await expect(modelingDialog.input('symmetric')).toHaveText('bothSides')
     await expect(modelingDialog.submitButton).toBeEnabled()
+    await modelingDialog.fillInput('symmetric', 'missingValue')
+    await expect(
+      modelingDialog.locator.getByText("Can't calculate", { exact: true })
+    ).toBeVisible()
+    await expect(modelingDialog.submitButton).toBeDisabled()
     await toggle.click()
     await expect(modelingDialog.selectedOption('symmetric')).toHaveText('On')
     await modelingDialog.fillInput(/^length$/i, '7')
