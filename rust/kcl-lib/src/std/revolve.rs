@@ -17,6 +17,7 @@ use crate::errors::KclError;
 use crate::errors::KclErrorDetails;
 use crate::execution::ExecState;
 use crate::execution::ExecutorContext;
+use crate::execution::ExtrudeSurface;
 use crate::execution::KclValue;
 use crate::execution::ModelingCmdMeta;
 use crate::execution::SegmentKind;
@@ -308,8 +309,8 @@ async fn inner_revolve(
             break;
         }
 
-        let axis_paths = if exec_state.is_validating_draft() {
-            let axis_line = match &axis {
+        let draft_axis_line = if exec_state.is_validating_draft() {
+            match &axis {
                 Axis2dOrEdgeReference::Axis { origin, .. } => Some((
                     [origin[0].unwrap_to_mm(), origin[1].unwrap_to_mm()],
                     [direction.x, direction.y],
@@ -334,8 +335,12 @@ async fn inner_revolve(
                 _ => axis_segment.and_then(|(start, end, surface_id)| {
                     (surface_id == sketch.on.id()).then_some((start, [end[0] - start[0], end[1] - start[1]]))
                 }),
-            };
-            if let Some((origin, axis_direction)) = axis_line {
+            }
+        } else {
+            None
+        };
+        let axis_paths = if exec_state.is_validating_draft() {
+            if let Some((origin, axis_direction)) = draft_axis_line {
                 let axis_length =
                     (axis_direction[0] * axis_direction[0] + axis_direction[1] * axis_direction[1]).sqrt();
                 let on_axis = |point: [TyF64; 2]| {
@@ -374,6 +379,40 @@ async fn inner_revolve(
             crate::std::extrude::BeingExtruded::Sketch,
         )
         .await?;
+        if exec_state.is_validating_draft() {
+            for surface in &mut solid.value {
+                let Some(path) = sketch
+                    .paths
+                    .iter()
+                    .chain(sketch.inner_paths.iter())
+                    .find(|path| path.get_id() == surface.get_id())
+                else {
+                    continue;
+                };
+                // Sweeping a straight edge is planar only when it is perpendicular to the axis.
+                let planar = path.is_straight_line()
+                    && draft_axis_line.is_some_and(|(_, axis_direction)| {
+                        let [from, to] = [path.get_from(), path.get_to()];
+                        let edge = [
+                            to[0].unwrap_to_mm() - from[0].unwrap_to_mm(),
+                            to[1].unwrap_to_mm() - from[1].unwrap_to_mm(),
+                        ];
+                        let edge_length = libm::hypot(edge[0], edge[1]);
+                        let axis_length = libm::hypot(axis_direction[0], axis_direction[1]);
+                        edge_length > 1e-8
+                            && axis_length > 1e-8
+                            && (edge[0] * axis_direction[0] + edge[1] * axis_direction[1]).abs()
+                                <= 1e-10 * edge_length * axis_length
+                    });
+                if !planar && let ExtrudeSurface::ExtrudePlane(plane) = surface {
+                    *surface = ExtrudeSurface::ExtrudeArc(crate::execution::ExtrudeArc {
+                        face_id: plane.face_id,
+                        tag: plane.tag.clone(),
+                        geo_meta: plane.geo_meta.clone(),
+                    });
+                }
+            }
+        }
         solid.draft_missing_edges = axis_paths.clone();
         for path_id in &axis_paths {
             exec_state.mark_draft_swept_path_missing(*path_id);

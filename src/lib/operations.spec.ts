@@ -2340,6 +2340,49 @@ result = makeBody(useWall = false)`
     ).toMatchObject({ message: expect.stringContaining('non-planar surface') })
   })
 
+  it.each([
+    { face: 'right', planar: false },
+    { face: 'top', planar: true },
+  ])('checks the swept $face face of a revolve', async ({ face, planar }) => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
+  right = line(start = [10mm, 0mm], end = [10mm, 10mm])
+  top = line(start = [10mm, 10mm], end = [0mm, 10mm])
+  left = line(start = [0mm, 10mm], end = [0mm, 0mm])
+}
+profile = region(segments = [base.bottom])
+@(feature_tree = true)
+fn makeBody(useFace) {
+  body = revolve(profile, axis = Y, angle = 180deg)
+  child = if useFace { faceOf(body, face = body.sketch.tags.${face}) } else { faceOf(body, face = END) }
+  return body
+}
+result = makeBody(useFace = false)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const useFace = await getKclCommandValue(
+      'true',
+      world.instance,
+      world.rustContext
+    )
+    const result = await edit.command.reviewValidation?.({
+      ...world.commandBarActor.getSnapshot().context,
+      argumentsToSubmit: { argument0: useFace },
+    })
+    if (planar) {
+      expect(result).toBeUndefined()
+    } else {
+      expect(result).toMatchObject({
+        message: expect.stringContaining('non-planar surface'),
+      })
+    }
+  })
+
   it.each(
     [
       { name: 'selected segment', region: 'region(segments = [base.circle1])' },
