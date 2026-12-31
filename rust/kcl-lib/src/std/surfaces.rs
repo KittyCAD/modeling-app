@@ -181,20 +181,7 @@ async fn inner_delete_face(
     // Mock execution only tracks removed caps while validating an edit.
     let no_engine_commands = args.ctx.no_engine_commands().await;
     if no_engine_commands {
-        if exec_state.is_validating_draft() {
-            if body
-                .start_cap_id
-                .is_some_and(|id| exec_state.draft_face_was_removed(body.id, id))
-            {
-                body.start_cap_id = None;
-            }
-            if body
-                .end_cap_id
-                .is_some_and(|id| exec_state.draft_face_was_removed(body.id, id))
-            {
-                body.end_cap_id = None;
-            }
-        }
+        exec_state.apply_draft_removed_caps(&mut body);
         if face_indices.is_some() {
             exec_state.mark_unverified_geometry();
         }

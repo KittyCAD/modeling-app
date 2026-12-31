@@ -103,6 +103,9 @@ async fn inner_clone(
                     .await?;
 
                 let mut new_solid = solid.clone();
+                // The engine clones the current entity. An older KCL binding
+                // may still describe a cap removed earlier in this draft.
+                exec_state.apply_draft_removed_caps(&mut new_solid);
                 // Sweep-backed solids have separate engine entity and body
                 // artifact IDs. Preserve that split so the cloned Path and
                 // Sweep can coexist. Pattern copies replace `artifact_id`

@@ -44,6 +44,7 @@ use crate::execution::OperationCallbackArgs;
 use crate::execution::OperationsByModule;
 use crate::execution::ProgramLookup;
 use crate::execution::SketchVarId;
+use crate::execution::Solid;
 use crate::execution::UnsolvedSegment;
 use crate::execution::annotations;
 use crate::execution::block::BlockLanguage;
@@ -638,8 +639,23 @@ impl ExecState {
         }
     }
 
-    pub(crate) fn draft_face_was_removed(&self, solid_id: Uuid, face_id: Uuid) -> bool {
-        self.global.draft_removed_faces.contains(&(solid_id, face_id))
+    pub(crate) fn apply_draft_removed_caps(&self, solid: &mut Solid) {
+        if !self.is_validating_draft() {
+            return;
+        }
+        let removed = &self.global.draft_removed_faces;
+        let mut changed = false;
+        if solid.start_cap_id.is_some_and(|id| removed.contains(&(solid.id, id))) {
+            solid.start_cap_id = None;
+            changed = true;
+        }
+        if solid.end_cap_id.is_some_and(|id| removed.contains(&(solid.id, id))) {
+            solid.end_cap_id = None;
+            changed = true;
+        }
+        if changed {
+            solid.best_guess_body_type = Some(kittycad_modeling_cmds::shared::BodyType::Surface);
+        }
     }
 
     pub(crate) fn mark_draft_face_removed(&mut self, solid_id: Uuid, face_id: Uuid) {
