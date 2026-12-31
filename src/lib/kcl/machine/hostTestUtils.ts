@@ -102,6 +102,8 @@ export async function openMachineTestView(
 ) {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   const world = await buildTheWorldAndNoEngineConnection()
+  // This transport only simulates individual modeling commands and batches.
+  world.settingsActor.getSnapshot().context.modeling.executeKclOnEngine.user = false
   // The harness's original manager lends the scene, not its sketch-owned objects.
   world.kclManager.sceneEntitiesManager.sketchSolveGroup.removeFromParent()
   world.kclManager.sceneEntitiesManager.intersectionPlane.removeFromParent()

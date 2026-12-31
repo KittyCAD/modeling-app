@@ -42,7 +42,7 @@ import { withAPIBaseURL } from '@src/lib/withBaseURL'
 import { xstateEventError } from '@src/machines/utils'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { assign, fromPromise, setup } from 'xstate'
-import { IS_STAGING_OR_DEBUG } from '@src/routes/utils'
+import { IS_STAGING_OR_DEBUG } from '@src/lib/appVersion'
 
 const NO_TOKEN_FOUND_MESSAGE = 'No token found'
 

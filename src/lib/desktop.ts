@@ -71,7 +71,7 @@ import type { DeepPartial } from '@src/lib/types'
 import { getInVariableCase, isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import { IS_STAGING, IS_STAGING_OR_DEBUG } from '@src/routes/utils'
+import { IS_STAGING, IS_STAGING_OR_DEBUG } from '@src/lib/appVersion'
 
 function getProjectSettingsSection(
   config: DeepPartial<Configuration> | Configuration

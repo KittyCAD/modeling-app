@@ -1168,6 +1168,7 @@ profile = sketch(on = XY) {
       // The mock engine supplies sketch segments. Add both caps of one sweep
       // so the two faces deliberately resolve to the same source range.
       function addCaps(target: typeof graph, endId: string) {
+        const sweepId = `sweep-${endId}`
         target.set('profile', {
           type: 'path',
           id: 'profile',
@@ -1175,13 +1176,13 @@ profile = sketch(on = XY) {
           codeRef,
           planeId: 'plane',
           segIds: [],
-          sweepId: 'sweep',
+          sweepId,
           trajectorySweepId: null,
           consumed: true,
         })
-        target.set('sweep', {
+        target.set(sweepId, {
           type: 'sweep',
-          id: 'sweep',
+          id: sweepId,
           subType: 'extrusion',
           codeRef,
           pathId: 'profile',
@@ -1197,7 +1198,7 @@ profile = sketch(on = XY) {
             type: 'cap',
             id,
             subType,
-            sweepId: 'sweep',
+            sweepId,
             pathIds: [],
             edgeCutEdgeIds: [],
             cmdId: 'command',
@@ -1228,6 +1229,11 @@ profile = sketch(on = XY) {
             graphSelections: [
               { artifact: segment, codeRef },
               { artifact: cap, codeRef },
+              // A Bodies row sends a solid reference and code range without an artifact.
+              {
+                entityRef: { type: 'solid3d', solid3d_id: 'sweep-old-end' },
+                codeRef,
+              },
             ],
           },
         },
@@ -1241,7 +1247,7 @@ profile = sketch(on = XY) {
         const selected = host.owner.peek()?.actor.getSnapshot().context
           .selectionRanges.graphSelections
         expect(selected?.map(({ artifact }) => artifact?.id)).toEqual(
-          input === 'replay' ? [replayed.id, 'new-end'] : []
+          input === 'replay' ? [replayed.id, 'new-end', 'sweep-new-end'] : []
         )
       })
     } finally {

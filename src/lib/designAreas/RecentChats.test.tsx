@@ -353,9 +353,38 @@ it('keeps the view and search local to each Chats Area', () => {
   fireEvent.change(screen.getAllByRole('searchbox')[0], {
     target: { value: 'missing' },
   })
-  expect(screen.getByText('No matching chats')).toBeVisible()
+  expect(screen.getByText('No matches in loaded chats')).toBeVisible()
   expect(screen.getByText('Adjust teeth')).toBeVisible()
-  expect(screen.getByText('Load older chats')).toBeVisible()
+  expect(
+    screen.getAllByRole('button', { name: 'Load older chats' })
+  ).toHaveLength(2)
+})
+
+it('loads older chats without discarding a search', () => {
+  render(<RecentChats />)
+  const search = screen.getByRole('searchbox')
+  fireEvent.change(search, { target: { value: 'bearing' } })
+  expect(history.loadMore).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Load older chats' }))
+  expect(history.loadMore).toHaveBeenCalledTimes(1)
+  act(() => {
+    rows.value = [
+      ...chats,
+      {
+        key: 'b',
+        projectName: 'Gear',
+        label: 'Size the bearing',
+        status: 'idle',
+      },
+    ]
+    history.hasMore.value = false
+  })
+  expect(search).toHaveValue('bearing')
+  expect(screen.getByText('Size the bearing')).toBeVisible()
+  expect(screen.queryByText('Adjust teeth')).toBeNull()
+  expect(screen.queryByText('Load older chats')).toBeNull()
+  fireEvent.change(search, { target: { value: 'missing' } })
+  expect(screen.getByText('No matching chats')).toBeVisible()
 })
 
 it('loads older chats only when requested', () => {
@@ -370,6 +399,8 @@ it('keeps older history accessible when there are no local chats', () => {
   rows.value = []
   render(<RecentChats />)
   expect(screen.getByText('Load older chats')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'New chat' })).toBeVisible()
+  expect(screen.getByRole('status')).toHaveTextContent('No chats loaded yet')
   expect(screen.queryByText('No recent chats')).toBeNull()
 })
 
