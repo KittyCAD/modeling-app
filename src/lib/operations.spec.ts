@@ -1183,6 +1183,60 @@ result = makeBody(reuse = false)`
     }
   )
 
+  it.each([
+    {
+      name: 'extrusion target',
+      action: 'extrude(section, to = body.faces.lid)',
+    },
+    {
+      name: 'helix axis',
+      action:
+        'helix(axis = { sideFaces = [region001.tags.bottom, body.faces.lid] }, radius = 2mm, revolutions = 3, angleStart = 0deg, length = 10mm)',
+    },
+  ])('does not use a deleted cap in a $name', async ({ action }) => {
+    const source = `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  bottom = line(start = [0mm, 0mm], end = [30mm, 0mm])
+  right = line(start = [30mm, 0mm], end = [30mm, 20mm])
+  top = line(start = [30mm, 20mm], end = [0mm, 20mm])
+  left = line(start = [0mm, 20mm], end = [0mm, 0mm])
+}
+region001 = region(point = [15mm, 10mm], sketch = profile)
+section = region(point = [15mm, 10mm], sketch = profile)
+@(feature_tree = true)
+fn makeBody(reuse) {
+  body = extrude(region001, length = 10mm, tagEnd = $lid)
+  openBody = deleteFace(body, faces = [END])
+  child = if reuse { ${action} } else { 0 }
+  return openBody
+}
+result = makeBody(reuse = false)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const reuse = await getKclCommandValue(
+      'true',
+      world.instance,
+      world.rustContext
+    )
+    const values = { argument0: reuse }
+    const undoDepth = world.kclManager.undoDepth.value
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: values,
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('Expected a face with the tag `lid`'),
+    })
+    expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
+    expect(world.kclManager.code).toBe(source)
+    expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+  })
+
   it('allows duplicate cap entries while editing an unrelated argument', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {

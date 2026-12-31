@@ -466,11 +466,13 @@ impl Args {
         exec_state: &mut ExecState,
         tag: &TagIdentifier,
     ) -> Result<crate::execution::TagEngineInfo, KclError> {
-        if let Some(info) = tag.get_cur_info() {
-            return Ok(info.clone());
-        }
-
-        self.get_tag_info_from_memory(exec_state, tag)
+        let info = if let Some(info) = tag.get_cur_info() {
+            info.clone()
+        } else {
+            self.get_tag_info_from_memory(exec_state, tag)?
+        };
+        self.check_draft_tag_face(exec_state, tag, &info)?;
+        Ok(info)
     }
 
     // TODO: Move this to the modeling module.
@@ -480,21 +482,39 @@ impl Args {
         tag: &TagIdentifier,
     ) -> Result<crate::execution::TagEngineInfo, KclError> {
         let info = tag.get_cur_info();
-        if let Some(info) = info
+        let resolved = if let Some(info) = info
             && info.surface.is_some()
         {
-            return Ok(info.clone());
-        }
+            info.clone()
+        } else {
+            self.get_tag_info_from_memory(exec_state, tag).map_err(|err| {
+                if err.is_undefined_value() {
+                    self.tag_requires_face_error(tag, info)
+                } else {
+                    err
+                }
+            })?
+        };
+        self.check_draft_tag_face(exec_state, tag, &resolved)?;
+        Ok(resolved)
+    }
 
-        self.get_tag_info_from_memory(exec_state, tag).map_err(|err| {
-            if err.is_undefined_value() {
-                // Looking the tag up in memory didn't find it. Provide a more
-                // helpful message.
-                self.tag_requires_face_error(tag, info)
-            } else {
-                err
-            }
-        })
+    fn check_draft_tag_face(
+        &self,
+        exec_state: &ExecState,
+        tag: &TagIdentifier,
+        info: &crate::execution::TagEngineInfo,
+    ) -> Result<(), KclError> {
+        if let Geometry::Solid(solid) = &info.geometry
+            && let Some(surface) = &info.surface
+            && exec_state.draft_face_was_removed(solid.id, surface.face_id())
+        {
+            return Err(KclError::new_type(KclErrorDetails::new(
+                format!("Expected a face with the tag `{}`", tag.value),
+                vec![self.source_range],
+            )));
+        }
+        Ok(())
     }
 
     fn tag_requires_face_error(&self, tag: &TagIdentifier, info: Option<&crate::execution::TagEngineInfo>) -> KclError {
