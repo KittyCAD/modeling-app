@@ -6,6 +6,12 @@
       "staging": true
     }
   },
+  "rewrites": [
+    {
+      "source": "/mini-models/6eb923e7d26e9cea28811e1a8e852009b21242fb157b26149d3b188f3a8c8653/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
+      "destination": "https://dl.zoo.dev/mini-models/6eb923e7d26e9cea28811e1a8e852009b21242fb157b26149d3b188f3a8c8653/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf"
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",
