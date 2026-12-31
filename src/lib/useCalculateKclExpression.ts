@@ -4,8 +4,10 @@ import type { PrevVariable } from '@src/lang/queryAst'
 import { findAllPreviousVariables } from '@src/lang/queryAst'
 import { getSafeInsertIndex } from '@src/lang/queryAst/getSafeInsertIndex'
 import type { Expr, Program, SourceRange, VariableMap } from '@src/lang/wasm'
+import { parse, resultIsOk } from '@src/lang/wasm'
 import { getCalculatedKclExpressionValue } from '@src/lib/kclHelpers'
 import type { KclExpressionRuntime } from '@src/lib/kclHelpers'
+import { isErr } from '@src/lib/trap'
 import { getInVariableCase } from '@src/lib/utils'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -108,9 +110,10 @@ export function useCalculateKclExpression({
     ) {
       setIsNewVariableNameUnique(false)
     } else {
-      setIsNewVariableNameUnique(true)
+      const declaration = parse(`${newVariableName} = 0`, wasmInstance)
+      setIsNewVariableNameUnique(!isErr(declaration) && resultIsOk(declaration))
     }
-  }, [variables, newVariableName])
+  }, [variables, newVariableName, wasmInstance])
 
   const calculationInput = useMemo(
     () => ({ value, availableVarInfo, code, rustContext, options, ast }),
