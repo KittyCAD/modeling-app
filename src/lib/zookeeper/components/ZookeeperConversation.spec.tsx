@@ -229,9 +229,58 @@ describe('ZookeeperConversation', () => {
       update: (overrides: Partial<ZookeeperConversationProps>) =>
         mounted.rerender(conversation(overrides)),
       onProcess,
-      prompt: screen.getByRole('textbox', { name: 'Ask Zookeeper' }),
+      prompt: screen.getByRole('textbox', {
+        name: props.assistant === 'mini' ? 'Ask Mini locally' : 'Ask Zookeeper',
+      }),
     }
   }
+
+  test('shows saved Mini turns separately from the cloud conversation', () => {
+    const cloud = {
+      exchanges: [
+        {
+          request: { type: 'user' as const, content: 'Create a block' },
+          responses: [
+            { end_of_stream: { whole_response: 'Cloud block created.' } },
+          ],
+          deltasAggregated: 'Cloud block created.',
+        },
+      ],
+    }
+    const miniTurns = [
+      {
+        id: 'mini-1',
+        at: 1_797_000_000_000,
+        request: 'Round this edge by 2 mm',
+        status: 'applied' as const,
+        message: 'Applied Fillet. The model updated.',
+      },
+    ]
+    const { update } = renderComposer([], {
+      assistant: 'mini',
+      localPilotEnabled: true,
+      miniTurns,
+      conversation: cloud,
+      canLoadOlderMessages: true,
+    })
+    expect(screen.getByTestId('mini-local-turn')).toHaveTextContent(
+      'Applied Fillet. The model updated.'
+    )
+    expect(screen.queryByText('Cloud block created.')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Load older messages' })
+    ).not.toBeInTheDocument()
+
+    update({ assistant: 'mini', miniBusy: true })
+    expect(screen.getByText('Mini is working locally...')).toBeInTheDocument()
+
+    update({ assistant: 'zookeeper' })
+    expect(screen.getByText('Cloud block created.')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Load older messages' })
+    ).toBeInTheDocument()
+    expect(screen.queryByTestId('mini-local-turn')).not.toBeInTheDocument()
+  })
 
   test('keeps the prompt and attachments when the controller cannot accept a send', async () => {
     const { prompt, onProcess } = renderComposer([])

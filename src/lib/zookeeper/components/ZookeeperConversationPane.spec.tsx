@@ -1,4 +1,5 @@
 import { useNavigation } from '@src/lib/navigation/NavigationView'
+import localModel from '@root/local-modeling-model.json'
 import { TestNavigation } from '@src/test-setup/navigation'
 import { signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -9,9 +10,12 @@ const conversationRender = vi.hoisted(() => vi.fn())
 const suggestLocalModelingCommand = vi.hoisted(() => vi.fn())
 const applyLocalModelingSuggestion = vi.hoisted(() => vi.fn())
 const toastError = vi.hoisted(() => vi.fn())
+const toastSuccess = vi.hoisted(() => vi.fn())
 const isDesktop = vi.hoisted(() => vi.fn(() => true))
 
-vi.mock('react-hot-toast', () => ({ default: { error: toastError } }))
+vi.mock('react-hot-toast', () => ({
+  default: { error: toastError, success: toastSuccess },
+}))
 vi.mock('@src/lib/localModeling/command', async (importOriginal) => ({
   ...(await importOriginal<typeof LocalModelingCommandModule>()),
   suggestLocalModelingCommand,
@@ -37,6 +41,7 @@ import type {
   ZookeeperConversationProps,
 } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperConversationPane } from '@src/lib/zookeeper/components/ZookeeperConversationPane'
+import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
 import { localModelingReadinessSignal } from '@src/lib/localModeling/readiness'
 import {
   KCL_MIGRATION_PROMPT,
@@ -254,6 +259,7 @@ beforeEach(() => {
   suggestLocalModelingCommand.mockReset()
   applyLocalModelingSuggestion.mockReset()
   toastError.mockReset()
+  toastSuccess.mockReset()
   localModelingReadinessSignal.value = { status: 'idle' }
 })
 
@@ -264,6 +270,7 @@ describe('ZookeeperConversationPane', () => {
     isDesktop.mockReturnValue(false)
     vi.stubEnv('VERCEL_ENV', 'production')
     vi.stubEnv('VITE_LOCAL_MODEL_ASSET_PATH', '/mini-models')
+    vi.stubEnv('VITE_LOCAL_MINI_ENABLED', 'true')
     const fake = createFakeController()
     render(
       <TestNavigation>
@@ -272,6 +279,19 @@ describe('ZookeeperConversationPane', () => {
     )
 
     expect(latestConversationProps().localPilotEnabled).toBe(true)
+  })
+
+  test('keeps Mini out of an installed production build before rollout', () => {
+    vi.stubEnv('MODE', 'production')
+    const fake = createFakeController()
+    render(
+      <TestNavigation>
+        <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+      </TestNavigation>
+    )
+
+    expect(latestConversationProps().localPilotEnabled).toBe(false)
+    expect(latestConversationProps().assistant).toBe('zookeeper')
   })
 
   test('sends an edit to Zookeeper when the cloud assistant is selected', () => {
@@ -307,7 +327,15 @@ describe('ZookeeperConversationPane', () => {
         scope: 'selected',
       },
     })
-    applyLocalModelingSuggestion.mockResolvedValue({ status: 'submitted' })
+    applyLocalModelingSuggestion.mockResolvedValue({
+      status: 'applied',
+      receipt: {
+        kind: 'modeling-edit',
+        command: 'Fillet',
+        commit: 'changed',
+        scene: 'succeeded',
+      },
+    })
     const fake = createFakeController()
     render(
       <TestNavigation>
@@ -338,16 +366,29 @@ describe('ZookeeperConversationPane', () => {
         },
         expect.objectContaining({ graphSelections: [expect.any(Object)] }),
         expect.any(AbortSignal),
-        expect.any(Function)
+        expect.any(Function),
+        undefined
       )
     )
     expect(suggestLocalModelingCommand).toHaveBeenCalledWith(
       'Round this edge by 2 mm',
-      expect.any(AbortSignal)
+      expect.any(AbortSignal),
+      []
     )
     expect(fake.sendOrQueue).not.toHaveBeenCalled()
     expect(toastError).not.toHaveBeenCalled()
     expect(await accepted).toBe(true)
+    expect(toastSuccess).toHaveBeenCalledWith(
+      'Mini updated the model, but could not save this turn locally.'
+    )
+    expect(latestConversationProps().miniTurns?.at(-1)).toMatchObject({
+      request: 'Round this edge by 2 mm',
+      status: 'applied',
+      message: 'Applied Fillet. The model updated.',
+      command: 'Fillet',
+      durationMs: expect.any(Number),
+      modelSha256: localModel.sha256,
+    })
   })
 
   test('routes whole-model color without a selection through Mini', async () => {
@@ -361,14 +402,24 @@ describe('ZookeeperConversationPane', () => {
         scope: 'model',
       },
     })
-    applyLocalModelingSuggestion.mockResolvedValue({ status: 'submitted' })
+    applyLocalModelingSuggestion.mockResolvedValue({
+      status: 'applied',
+      receipt: {
+        kind: 'modeling-edit',
+        command: 'Appearance',
+        commit: 'changed',
+        scene: 'succeeded',
+      },
+    })
     const fake = createFakeController()
     const activateCurrentModelingCommands = vi.fn()
+    const getCurrentModelingDocument = vi.fn(() => undefined)
     render(
       <TestNavigation>
         <ZookeeperConversationPane
           {...createPaneProps(fake.controller, {
             activateCurrentModelingCommands,
+            getCurrentModelingDocument,
           })}
         />
       </TestNavigation>
@@ -385,7 +436,8 @@ describe('ZookeeperConversationPane', () => {
         expect.objectContaining({ command: 'Appearance', scope: 'model' }),
         { graphSelections: [], otherSelections: [] },
         expect.any(AbortSignal),
-        expect.any(Function)
+        expect.any(Function),
+        getCurrentModelingDocument
       )
     )
     expect(activateCurrentModelingCommands).toHaveBeenCalledOnce()
@@ -393,6 +445,64 @@ describe('ZookeeperConversationPane', () => {
       activateCurrentModelingCommands.mock.invocationCallOrder[0]
     ).toBeLessThan(applyLocalModelingSuggestion.mock.invocationCallOrder[0])
     expect(fake.sendOrQueue).not.toHaveBeenCalled()
+    expect(await accepted).toBe(true)
+  })
+
+  test('gives Mini the active document’s numeric parameter names', async () => {
+    localModelingReadinessSignal.value = { status: 'ready' }
+    suggestLocalModelingCommand.mockResolvedValue({
+      status: 'suggested',
+      suggestion: {
+        command: 'parameter.edit',
+        argument: 'value',
+        expression: '10mm',
+        scope: 'named',
+        targetName: 'blockHeight',
+      },
+    })
+    applyLocalModelingSuggestion.mockResolvedValue({
+      status: 'applied',
+      receipt: {
+        kind: 'modeling-edit',
+        command: 'parameter.edit',
+        commit: 'changed',
+        scene: 'succeeded',
+      },
+    })
+    const fake = createFakeController()
+    const documentSignal = new AbortController().signal
+    const getCurrentModelingDocument = () =>
+      ({
+        signal: documentSignal,
+        getNumericParameterNames: () => [
+          'blockWidth',
+          'blockDepth',
+          'blockHeight',
+        ],
+      }) as unknown as ModelingDocument
+    render(
+      <TestNavigation>
+        <ZookeeperConversationPane
+          {...createPaneProps(fake.controller, {
+            getCurrentModelingDocument,
+          })}
+        />
+      </TestNavigation>
+    )
+
+    selectMini()
+    const accepted = latestConversationProps().onProcess(
+      'Change Height to 10 mm',
+      'auto',
+      []
+    )
+    await waitFor(() =>
+      expect(suggestLocalModelingCommand).toHaveBeenCalledWith(
+        'Change Height to 10 mm',
+        expect.any(AbortSignal),
+        ['blockWidth', 'blockDepth', 'blockHeight']
+      )
+    )
     expect(await accepted).toBe(true)
   })
 
@@ -425,7 +535,9 @@ describe('ZookeeperConversationPane', () => {
     expect(await accepted).toBe(false)
     expect(fake.sendOrQueue).not.toHaveBeenCalled()
     expect(applyLocalModelingSuggestion).not.toHaveBeenCalled()
-    expect(toastError).toHaveBeenCalledWith('Unsupported request.')
+    expect(toastError).toHaveBeenCalledWith(
+      'Unsupported request. This turn was not saved.'
+    )
   })
 
   test('does not send a selected Mini request if the model becomes unready', () => {
@@ -514,6 +626,58 @@ describe('ZookeeperConversationPane', () => {
     expect(fake.sendOrQueue).not.toHaveBeenCalled()
   })
 
+  test('reports a native edit that finishes after cancellation', async () => {
+    localModelingReadinessSignal.value = { status: 'ready' }
+    suggestLocalModelingCommand.mockResolvedValue({
+      status: 'suggested',
+      suggestion: {
+        command: 'Fillet',
+        argument: 'radius',
+        expression: '2mm',
+        scope: 'selected',
+      },
+    })
+    let finishEdit: (value: unknown) => void = () => {}
+    applyLocalModelingSuggestion.mockReturnValue(
+      new Promise((resolve) => {
+        finishEdit = resolve
+      })
+    )
+    const fake = createFakeController()
+    render(
+      <TestNavigation>
+        <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+      </TestNavigation>
+    )
+
+    selectMini()
+    const accepted = latestConversationProps().onProcess(
+      'Round this edge by 2 mm',
+      'auto',
+      []
+    )
+    await waitFor(() =>
+      expect(applyLocalModelingSuggestion).toHaveBeenCalledOnce()
+    )
+    act(() => latestConversationProps().onCancel())
+    await act(async () => {
+      finishEdit({
+        status: 'applied',
+        receipt: {
+          kind: 'modeling-edit',
+          command: 'Fillet',
+          commit: 'changed',
+          scene: 'succeeded',
+        },
+      })
+      expect(await accepted).toBe(true)
+    })
+    expect(toastSuccess).toHaveBeenCalledWith(
+      'Mini updated the model, but could not save this turn locally.'
+    )
+    expect(fake.sendOrQueue).not.toHaveBeenCalled()
+  })
+
   test('retains a failed Mini request for the composer to retry', async () => {
     localModelingReadinessSignal.value = { status: 'ready' }
     suggestLocalModelingCommand.mockResolvedValue({
@@ -544,7 +708,7 @@ describe('ZookeeperConversationPane', () => {
     )
     expect(await accepted).toBe(false)
     expect(toastError).toHaveBeenCalledWith(
-      'Select the edges to use, then retry.'
+      'Select the edges to use, then retry. This turn was not saved.'
     )
     expect(fake.sendOrQueue).not.toHaveBeenCalled()
   })

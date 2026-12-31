@@ -20,6 +20,8 @@ import {
 import { noAutofillInputProps } from '@src/lib/autofill'
 import { useApp, useSingletons } from '@src/lib/boot'
 import { isImageMimetype } from '@src/lib/mimeTypes'
+import type { MiniTurn } from '@src/lib/localModeling/history'
+import { MiniTurnCard } from '@src/lib/localModeling/MiniTurnCard'
 import type { LocalModelingReadiness } from '@src/lib/localModeling/readiness'
 import { fileNameHasExtension, getEXTWithPeriod } from '@src/lib/paths'
 import { dataUrlToFile } from '@src/lib/screenshot'
@@ -130,6 +132,7 @@ export interface ZookeeperConversationProps {
   assistant?: 'zookeeper' | 'mini'
   onAssistantChange?: (assistant: 'zookeeper' | 'mini') => void
   miniBusy?: boolean
+  miniTurns?: readonly MiniTurn[]
   onCancel: () => void
   onMigrateKcl?: () => void
   onRestoreMigration?: () => void
@@ -1278,14 +1281,21 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const atBottom = useRef(true)
   const previousSpace = useRef(0)
   const { active, follow, stop } = useConversationMotion()
-  const exchangesLength = props.conversation?.exchanges.length ?? 0
+  const isMini = props.assistant === 'mini'
+  const visibleQueue = isMini ? [] : props.queue
+  const transcriptKey = `${props.draftKey ?? ''}:${props.assistant ?? 'zookeeper'}`
+  const exchangesLength = isMini
+    ? (props.miniTurns?.length ?? 0)
+    : (props.conversation?.exchanges.length ?? 0)
   const hasMessages = exchangesLength > 0
-  const lastExchange = exchangesLength
-    ? props.conversation?.exchanges[exchangesLength - 1]
-    : undefined
+  const lastExchange =
+    !isMini && exchangesLength
+      ? props.conversation?.exchanges[exchangesLength - 1]
+      : undefined
   const isEndOfStream =
-    hasMessages &&
-    !hasBeenInterruptedOnLast(props.conversation?.exchanges ?? [])
+    isMini ||
+    (hasMessages &&
+      !hasBeenInterruptedOnLast(props.conversation?.exchanges ?? []))
   const lastResponse = lastExchange?.responses.at(-1)
   const failed = lastResponse && 'error' in lastResponse
   const lastResponseCount = lastExchange?.responses.length ?? 0
@@ -1295,7 +1305,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     ) ?? false
 
   const previousScrollState = useRef({
-    draftKey: props.draftKey,
+    draftKey: transcriptKey,
     length: 0,
     queued: 0,
     loaded: false,
@@ -1323,7 +1333,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     if (
       !scroll ||
       !hasMessages ||
-      (previousScrollState.current.draftKey === props.draftKey &&
+      (previousScrollState.current.draftKey === transcriptKey &&
         previousScrollState.current.loaded)
     )
       return
@@ -1341,7 +1351,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
       showLatest()
     })
     return stopResize
-  }, [props.draftKey, hasMessages, stop])
+  }, [transcriptKey, hasMessages, stop])
 
   useLayoutEffect(() => {
     const scroll = refScroll.current
@@ -1371,15 +1381,15 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
       previousHeight = height
       previousSpace.current = space
     })
-  }, [hasMessages, stop, props.draftKey])
+  }, [hasMessages, stop, transcriptKey])
 
   useLayoutEffect(() => {
     const previous = previousScrollState.current
-    const switchedChat = previous.draftKey !== props.draftKey
+    const switchedChat = previous.draftKey !== transcriptKey
     previousScrollState.current = {
-      draftKey: props.draftKey,
+      draftKey: transcriptKey,
       length: exchangesLength,
-      queued: props.queue.length,
+      queued: visibleQueue.length,
       loaded: !props.isLoading,
       isEndOfStream,
       lastResponseCount,
@@ -1425,7 +1435,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
         stop()
         scroll.scrollTo({ top: scroll.scrollHeight, behavior: 'instant' })
       }
-    } else if (props.queue.length > previous.queued) {
+    } else if (visibleQueue.length > previous.queued) {
       atBottom.current = true
       follow(scroll)
     } else if (
@@ -1443,11 +1453,11 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     isEndOfStream,
     lastResponseCount,
     hasStructuredActivity,
-    props.draftKey,
+    transcriptKey,
     props.conversation,
     props.isLoading,
     props.isProcessing,
-    props.queue.length,
+    visibleQueue.length,
     lastExchange?.request,
     failed,
     follow,
@@ -1545,7 +1555,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     home &&
     !props.composer?.existingChat &&
     !hasMessages &&
-    !props.queue.length &&
+    !visibleQueue.length &&
     !props.isProcessing &&
     !props.isLoading &&
     !props.isLoadingAttachments &&
@@ -1557,13 +1567,17 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
       !hasMessages &&
       !props.isLoading &&
       !props.isProcessing &&
-      !props.queue.length &&
+      !visibleQueue.length &&
       !props.isLoadingAttachments &&
       !props.needsReconnect &&
       !props.showManualConnect &&
       !props.canLoadOlderMessages)
   const shouldShowWelcomeMessage =
-    !home && !floating && !hasMessages && isNonNullable(props.welcomeMessage)
+    !isMini &&
+    !home &&
+    !floating &&
+    !hasMessages &&
+    isNonNullable(props.welcomeMessage)
 
   const { registry } = useApp()
   const scene =
@@ -1579,11 +1593,11 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const firstQueued =
     home &&
     !hasMessages &&
-    props.queue.length === 1 &&
+    visibleQueue.length === 1 &&
     !props.needsReconnect &&
     !props.showManualConnect &&
     !props.isLoadingAttachments
-      ? props.queue[0].id
+      ? visibleQueue[0].id
       : undefined
   const [waitingFor, setWaitingFor] = useState<string>()
   useEffect(() => {
@@ -1645,7 +1659,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                 shouldFollowActivityRef.current = distance < 64
               }}
             >
-              {props.showManualConnect ? (
+              {!isMini && props.showManualConnect ? (
                 <ConnectionRecovery
                   className="h-full min-h-[12rem] w-full"
                   title={props.connectionError ?? 'No internet connection.'}
@@ -1653,7 +1667,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                   onReconnect={props.onReconnect}
                   reconnectDisabled={props.isClearingChat}
                 />
-              ) : props.needsReconnect && props.connectionFailed ? (
+              ) : !isMini && props.needsReconnect && props.connectionFailed ? (
                 <ZookeeperConnectionErrorBanner
                   connectionError={props.connectionError}
                   accessDeniedCode={props.accessDeniedCode}
@@ -1663,55 +1677,61 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                   onCheckBilling={props.onCheckBilling}
                   onOpenBilling={props.onOpenBilling}
                 />
-              ) : starting ? null : props.isLoading === false ? (
+              ) : starting ? null : isMini || props.isLoading === false ? (
                 <>
                   {shouldShowWelcomeMessage && (
                     <div data-testid="ml-ephant-conversation-welcome-section">
                       {props.welcomeMessage}
                     </div>
                   )}
-                  {(props.canLoadOlderMessages || props.olderMessagesError) && (
-                    <div className="m-3 flex flex-col items-center gap-2">
-                      {props.olderMessagesError && (
-                        <p role="alert" className="text-sm text-2">
-                          {props.olderMessagesError}
-                        </p>
-                      )}
-                      {!props.canLoadOlderMessages &&
-                        props.olderMessagesError && (
+                  {!isMini &&
+                    (props.canLoadOlderMessages ||
+                      props.olderMessagesError) && (
+                      <div className="m-3 flex flex-col items-center gap-2">
+                        {props.olderMessagesError && (
+                          <p role="alert" className="text-sm text-2">
+                            {props.olderMessagesError}
+                          </p>
+                        )}
+                        {!props.canLoadOlderMessages &&
+                          props.olderMessagesError && (
+                            <ActionButton
+                              Element="button"
+                              variant="secondary"
+                              size="sm"
+                              type="button"
+                              onClick={props.onReconnect}
+                              disabled={props.isClearingChat}
+                            >
+                              Reconnect
+                            </ActionButton>
+                          )}
+                        {props.canLoadOlderMessages && (
                           <ActionButton
                             Element="button"
                             variant="secondary"
                             size="sm"
                             type="button"
-                            onClick={props.onReconnect}
-                            disabled={props.isClearingChat}
+                            tabIndex={-1}
+                            onClick={loadOlderMessages}
+                            disabled={
+                              props.isLoadingOlderMessages ||
+                              props.needsReconnect ||
+                              props.isClearingChat
+                            }
                           >
-                            Reconnect
+                            {props.isLoadingOlderMessages
+                              ? 'Loading older messages...'
+                              : 'Load older messages'}
                           </ActionButton>
                         )}
-                      {props.canLoadOlderMessages && (
-                        <ActionButton
-                          Element="button"
-                          variant="secondary"
-                          size="sm"
-                          type="button"
-                          tabIndex={-1}
-                          onClick={loadOlderMessages}
-                          disabled={
-                            props.isLoadingOlderMessages ||
-                            props.needsReconnect ||
-                            props.isClearingChat
-                          }
-                        >
-                          {props.isLoadingOlderMessages
-                            ? 'Loading older messages...'
-                            : 'Load older messages'}
-                        </ActionButton>
-                      )}
-                    </div>
-                  )}
-                  {hasMessages ? (
+                      </div>
+                    )}
+                  {isMini ? (
+                    props.miniTurns?.map((turn) => (
+                      <MiniTurnCard key={turn.id} turn={turn} />
+                    ))
+                  ) : hasMessages ? (
                     <>
                       {exchangeCards}
                       {lastExchange &&
@@ -1761,17 +1781,24 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                   </Loading>
                 </div>
               )}
-              {props.isLoadingAttachments && (
+              {isMini && props.miniBusy && (
+                <div role="status" className="mx-auto p-4 text-center">
+                  <Loading isDummy={true} className="!text-chat">
+                    Mini is working locally...
+                  </Loading>
+                </div>
+              )}
+              {!isMini && props.isLoadingAttachments && (
                 <p role="status" className="px-4 py-2 text-xs text-2">
                   Progressively loading attachments into context...
                 </p>
               )}
-              {!starting && props.queue.length > 0 && (
+              {!starting && visibleQueue.length > 0 && (
                 <div
                   className={`${styles.queue} flex flex-col gap-1 bg-default py-1`}
                 >
                   <span className="text-xs text-3">Queued</span>
-                  {props.queue.map((msg, index) => (
+                  {visibleQueue.map((msg, index) => (
                     <div
                       key={msg.id}
                       className="flex flex-wrap items-center gap-x-1 rounded-md bg-2 py-1 pl-2 pr-1 text-xs"
@@ -1897,9 +1924,9 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               prompt={prompt}
               composer={props.composer}
               contexts={props.contexts}
-              disabled={props.disabled || props.isLoading}
+              disabled={props.disabled || (!isMini && props.isLoading)}
               hasPromptCompleted={props.hasPromptCompleted}
-              needsReconnect={props.needsReconnect}
+              needsReconnect={!isMini && props.needsReconnect}
               onProcess={(...args) => {
                 if (scene === 'welcome' && column.current)
                   prepareHomeChatTransition(
@@ -1917,10 +1944,10 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               onRestoreMigration={props.onRestoreMigration}
               defaultPrompt={props.defaultPrompt}
               hasAlreadySentPrompts={hasMessages}
-              isProcessing={props.isProcessing}
+              isProcessing={!isMini && props.isProcessing}
               assistant={props.assistant}
               miniBusy={props.miniBusy}
-              queue={props.queue}
+              queue={visibleQueue}
               onRemoveFromQueue={props.onRemoveFromQueue}
               modeOptions={props.modeOptions}
               modeScopeKey={props.modeScopeKey}

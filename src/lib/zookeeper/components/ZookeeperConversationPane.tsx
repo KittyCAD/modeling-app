@@ -1,26 +1,33 @@
-import { promptLaunch } from '@src/lib/zookeeper/registry/launch'
-import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
+import localModel from '@root/local-modeling-model.json'
 import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
+import { useApp } from '@src/lib/boot'
 import { isDesktop } from '@src/lib/isDesktop'
+import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
+import { localMiniEnabled } from '@src/lib/localModeling/availability'
+import type { MiniTurn } from '@src/lib/localModeling/history'
 import { localModelingReadinessSignal } from '@src/lib/localModeling/readiness'
+import { miniHistoryService } from '@src/lib/localModeling/registry/contract'
+import { runLocalModelingRequest } from '@src/lib/localModeling/request'
 import { useLaunchRequest } from '@src/lib/navigation/routeInputs'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { reportRejection } from '@src/lib/trap'
-import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
 import {
   ZookeeperConversation,
   type ZookeeperConversationProps,
 } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
+import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
 import {
   getMigrationOriginal,
   getRestorableMigrationOriginal,
 } from '@src/lib/zookeeper/kclMigrationRestore'
+import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import {
   hasStartedConversation,
   type ZookeeperSessionController,
 } from '@src/lib/zookeeper/registry/controller'
+import { promptLaunch } from '@src/lib/zookeeper/registry/launch'
 import type { MlCopilotModeId } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import {
   hasBeenInterruptedOnLast,
@@ -30,24 +37,8 @@ import {
 import type { ModelingMachineContext } from '@src/machines/modelingSharedTypes'
 import { S } from '@src/machines/utils'
 import { useSelector } from '@xstate/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
-
-function selectionKey(
-  selection: ModelingMachineContext['selectionRanges'] | null
-): string {
-  return JSON.stringify({
-    graph: (selection?.graphSelections ?? []).map((item) => ({
-      target:
-        item.engineEntityId ??
-        item.entityRef ??
-        item.artifact?.id ??
-        item.codeRef?.range,
-      patternIndex: item.patternIndex,
-    })),
-    other: selection?.otherSelections ?? [],
-  })
-}
 
 export const ZookeeperConversationPane = (props: {
   composer?: ZookeeperConversationProps['composer']
@@ -56,6 +47,7 @@ export const ZookeeperConversationPane = (props: {
   selectionRanges: ModelingMachineContext['selectionRanges'] | null
   getCurrentCode?: () => string
   getCurrentFilePath?: () => string
+  getCurrentModelingDocument?: () => ModelingDocument | undefined
   activateCurrentModelingCommands?: () => void
   zookeeperMode: SettingsType['app']['zookeeperMode']
   onMlCopilotModeChange?: (mode: MlCopilotModeId | undefined) => void
@@ -74,8 +66,22 @@ export const ZookeeperConversationPane = (props: {
   latestSelection.current = props.selectionRanges
   const launch = useLaunchRequest(promptLaunch)
   const controller = props.controller
+  const miniHistory = useApp().registry.optional(miniHistoryService)
+  const miniHistorySignal = useMemo(
+    () => miniHistory?.forProject(controller.projectPath),
+    [miniHistory, controller.projectPath]
+  )
+  const miniTurns = miniHistorySignal?.value ?? []
+  useEffect(() => {
+    void miniHistory?.load(controller.projectPath).catch(reportRejection)
+  }, [miniHistory, controller.projectPath])
+  const localPilotEnabled =
+    !!props.getCurrentCode &&
+    !!props.getCurrentFilePath &&
+    !props.composer?.home &&
+    localMiniEnabled(isDesktop())
   const assistant =
-    assistantChoice.projectPath === controller.projectPath
+    localPilotEnabled && assistantChoice.projectPath === controller.projectPath
       ? assistantChoice.assistant
       : 'zookeeper'
   const setAssistant = (choice: 'zookeeper' | 'mini') =>
@@ -84,14 +90,6 @@ export const ZookeeperConversationPane = (props: {
       assistant: choice,
     })
   const actor = controller.actor
-  const localPilotEnabled =
-    !!props.getCurrentCode &&
-    !!props.getCurrentFilePath &&
-    !props.composer?.home &&
-    (isDesktop() ||
-      import.meta.env.VERCEL_ENV === 'preview' ||
-      (import.meta.env.VERCEL_ENV === 'production' &&
-        !!import.meta.env.VITE_LOCAL_MODEL_ASSET_PATH))
   const localModelingReadiness = localModelingReadinessSignal.value
 
   useEffect(() => {
@@ -150,57 +148,89 @@ export const ZookeeperConversationPane = (props: {
       toast.error('Open an editable model before using Mini.')
       return false
     }
-    const codeAtRequest = getCurrentCode()
-    const fileAtRequest = getCurrentFilePath()
-    const selectionAtRequest = selectionKey(props.selectionRanges)
-    const getContextChange = () => {
-      if (getCurrentFilePath() !== fileAtRequest) return 'file' as const
-      if (getCurrentCode() !== codeAtRequest) return 'code' as const
-      if (selectionKey(latestSelection.current) !== selectionAtRequest)
-        return 'selection' as const
-      return undefined
-    }
     const request = new AbortController()
+    const startedAt = performance.now()
+    const historyGeneration = miniHistory?.generation()
     localModelingRequest.current = request
     setMiniBusy(true)
     return (async () => {
-      try {
-        const { suggestLocalModelingCommand } = await import(
-          '@src/lib/localModeling/command'
-        )
-        if (request.signal.aborted) return false
-        const result = await suggestLocalModelingCommand(prompt, request.signal)
-        if (request.signal.aborted) return false
-        if (result.status === 'suggested' && !getContextChange())
-          props.activateCurrentModelingCommands?.()
-        const application =
-          result.status === 'suggested'
-            ? await import('@src/lib/localModeling/apply').then(
-                ({ applyLocalModelingSuggestion }) =>
-                  applyLocalModelingSuggestion(
-                    result.suggestion,
-                    props.selectionRanges ?? {
-                      graphSelections: [],
-                      otherSelections: [],
-                    },
-                    request.signal,
-                    getContextChange
-                  )
-              )
-            : undefined
-        if (request.signal.aborted) return false
-        if (result.status !== 'suggested') {
-          toast.error(result.reason)
+      const record = async (
+        status: MiniTurn['status'],
+        message: string,
+        command?: string
+      ) => {
+        if (!miniHistory || historyGeneration === undefined) return false
+        try {
+          return (
+            (await miniHistory.append(
+              controller.projectPath,
+              {
+                id: crypto.randomUUID(),
+                at: Date.now(),
+                request: prompt,
+                status,
+                message,
+                ...(command ? { command } : {}),
+                durationMs: Math.min(
+                  86_400_000,
+                  Math.max(0, Math.round(performance.now() - startedAt))
+                ),
+                modelSha256: localModel.sha256,
+              },
+              historyGeneration
+            )) === 'saved'
+          )
+        } catch {
           return false
         }
-        if (application?.status === 'submitted') return true
-        if (application) toast.error(application.reason)
+      }
+      try {
+        const result = await runLocalModelingRequest(
+          prompt,
+          {
+            getCurrentCode,
+            getCurrentFilePath,
+            getSelection: () => latestSelection.current,
+            getCurrentModelingDocument: props.getCurrentModelingDocument,
+            activateCurrentModelingCommands:
+              props.activateCurrentModelingCommands,
+          },
+          request.signal
+        )
+        if (result.status === 'applied') {
+          const command =
+            result.receipt.command === 'parameter.edit'
+              ? 'the named parameter'
+              : result.receipt.command
+          const saved = await record(
+            'applied',
+            `Applied ${command}. The model updated.`,
+            result.receipt.command
+          )
+          toast.success(
+            saved
+              ? 'Mini updated the model.'
+              : 'Mini updated the model, but could not save this turn locally.'
+          )
+          return true
+        }
+        const saved = await record(result.status, result.reason)
+        toast.error(
+          saved ? result.reason : `${result.reason} This turn was not saved.`
+        )
         return false
       } catch {
-        if (!request.signal.aborted)
-          toast.error(
+        if (!request.signal.aborted) {
+          const saved = await record(
+            'unavailable',
             'The local model could not run. Check the connection and retry.'
           )
+          toast.error(
+            saved
+              ? 'The local model could not run. Check the connection and retry.'
+              : 'The local model could not run, and this turn was not saved.'
+          )
+        }
         return false
       } finally {
         if (localModelingRequest.current === request) {
@@ -417,6 +447,7 @@ export const ZookeeperConversationPane = (props: {
         assistant={assistant}
         onAssistantChange={setAssistant}
         miniBusy={miniBusy}
+        miniTurns={miniTurns}
         onReconnect={() => {
           if (
             actor.getSnapshot().context.replayPageError &&
@@ -467,10 +498,11 @@ export const ZookeeperConversationPane = (props: {
         }
         disabled={
           restoring ||
-          needsReconnect ||
           isClearingChat ||
-          interruptedTurnAwaitingResume ||
-          isResumingInterruptedTurn
+          (assistant === 'zookeeper' &&
+            (needsReconnect ||
+              interruptedTurnAwaitingResume ||
+              isResumingInterruptedTurn))
         }
         needsReconnect={needsReconnect}
         hasPromptCompleted={hasPromptCompleted}

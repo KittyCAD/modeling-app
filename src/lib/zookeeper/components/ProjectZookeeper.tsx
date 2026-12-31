@@ -430,6 +430,7 @@ export function ProjectZookeeperPane({
             chat.document.peek()?.editor.codeSignal.peek() ?? ''
           }
           getCurrentFilePath={() => chat.document.peek()?.editor.path ?? ''}
+          getCurrentModelingDocument={() => chat.document.peek()}
           activateCurrentModelingCommands={() =>
             chat.document.peek()?.activateCommands?.()
           }

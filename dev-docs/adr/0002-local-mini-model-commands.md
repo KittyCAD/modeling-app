@@ -1,0 +1,179 @@
+# Run local Mini requests through modeling operations
+
+The Mini model interprets a short modeling request on the user's device and
+proposes one typed command. The modeling command owns validation, execution,
+KCL updates, and undo. The model never writes KCL or invokes the command bar's
+dialog state machine. Zookeeper remains a separate, explicitly chosen cloud
+assistant; an unsupported or unavailable Mini request does not silently become
+a Zookeeper request.
+
+## Ownership
+
+- `localModeling` owns the model runtime, readiness, proposal schema, request
+  orchestration, and local result. It receives a read-only snapshot of the
+  active document, selection, and available numeric parameters. It does not
+  own modeling selections or KCL writes. The composer owns the active request's
+  cancel control and busy state.
+- Modeling commands expose a direct operation that checks arguments and target
+  availability, runs the existing command behavior, and resolves only when the
+  edit is committed or fails. The palette and Mini call the same operation.
+  Shared field and review checks belong with this command operation, not in
+  either caller.
+- The KCL document owns named parameter edits. Mini may propose the parameter
+  name and value from the document's available numeric parameters; the document
+  checks the binding and applies the edit against the captured document version.
+- The composer displays which assistant will receive a request. Switching to
+  Zookeeper is an explicit user action. Selection, file, or code changes during
+  inference invalidate the proposal before it can be applied.
+
+The request path is:
+
+```text
+user request + bounded document context
+    -> local Qwen inference
+    -> typed command proposal
+    -> schema and source-value validation
+    -> modeling/KCL operation preparation
+    -> native Geometry Tool, KCL commit, scene execution outcome
+```
+
+The local request operation captures the file, code, selection, and available
+numeric parameter names synchronously when the user submits. It checks the
+captured context again before applying the proposal. The Modeling document
+supplies commands from its own owner; a replacement document with the same
+file name and code still invalidates the request. Its result is a typed
+`applied`, `needs-selection`, `unsupported`, or `unavailable` outcome. The
+composer renders that result and never decides how to route or execute a Mini
+proposal.
+
+The production boundary is a prepared operation owned by Modeling, with the
+active document identity, code version, resolved selection, and validated
+arguments captured before confirmation. Both the palette and Mini call the
+same Geometry Tool operation. It plans the codemod against the captured model,
+checks the proposed KCL, commits through the editor's undo history, and awaits
+the subsequent render. Mini does not observe machine state to infer success.
+The KCL document provides a separate operation for a named parameter edit.
+
+Modeling commands now wait for the KCL scene to execute the exact captured
+source and return native execution failures. The Geometry Tool returns a typed
+receipt for the committed code and scene result; Mini accepts a successful
+receipt only for its proposed command. The receipt does not yet identify the
+undo entry. Mini displays each outcome in its own conversation view and saves
+the last 50 turns per project in per-user device storage. The legacy
+`updateModelingState` path can still write KCL while
+catching execution errors for other commands. Production results need to
+distinguish code commit, engine execution, and undo as separate facts, while
+preserving the palette's recovery behavior.
+
+The local-model runtime is preloaded and disposed by an application owner in
+`localModeling/registry/`. Its runtime method serializes inference across panes
+and waits for active inference before releasing Wllama on sign-out or application
+disposal; cached browser weights survive. Readiness still uses a module signal,
+so moving the shared capability into the owner remains a cleanup task. An
+inference request captures a document and selection snapshot and carries
+cancellation through proposal, validation, and commit. A late result cannot
+edit a switched or closed file.
+
+The command catalog describes command names, argument types, target kinds, and
+availability. It supplies Qwen's schema and the UI's supported-command list.
+Command-specific target handling stays with the owning operation. Parsing rules
+should only enforce facts the model cannot be trusted to decide, such as value
+units, numeric bounds, and whether a selected artifact is a valid target. A new
+command should require a catalog entry and, only when its native behavior is
+unique, a small operation adapter.
+
+## Model delivery and lifetime
+
+Desktop packages the pinned model, license, and notice in app resources. The
+packaged files are checked against the pinned digest during the build. On app
+startup, a shared Mini runtime loads the bundled weights and publishes `loading`,
+`ready`, or `error`. Closing the runtime releases Wllama and its memory.
+
+Web has a same-origin Vercel route for the pinned digest that proxies Zoo's
+download host and caches the weights under a digest-versioned URL in the
+browser. The asset must be uploaded to the public download bucket, the route
+tested with a full transfer,
+and both `VITE_LOCAL_MODEL_ASSET_PATH=/mini-models` and
+`VITE_LOCAL_MINI_ENABLED=true` set in the production Vercel environment before
+enabling Mini there. Installed production Desktop builds also require
+`VITE_LOCAL_MINI_ENABLED=true`; development builds and Vercel previews remain
+available for testing. Setting the flag to `false` disables Mini in previews.
+The model starts fetching when the application
+opens and only labels Mini ready after Wllama has loaded the model. A fresh
+browser must still transfer the weights once; a ready Vercel deployment cannot
+preload every user's browser. A failed download stays a visible Mini error and
+does not send the request to a server.
+
+## Release gates
+
+Modeling commands now invoke the shared Geometry Tool, which captures the
+source and target, checks the proposed edit, commits through editor history,
+and waits for the native scene result. A named parameter edit awaits its
+native KCL result. The Geometry Tool returns a typed commit and scene receipt,
+and Mini still owns some argument and review checks. The release
+work is split by owner:
+
+| Owner | Current implementation | Required release state |
+| --- | --- | --- |
+| Model delivery | Pinned desktop resource; registry-owned startup and cleanup; serialized inference; same-origin browser route configured but asset not yet uploaded | Verify packaged installers, expose a registry capability, and test the uploaded web asset, cache, and CSP |
+| Modeling commands | Palette and Mini await the same Geometry Tool, which returns a typed commit and scene receipt; its editor commit records undo history; named parameter edits await their KCL result | Move field and review validation into the shared operation, verify undo/redo, and identify the undo entry in the receipt |
+| Local Mini | Qwen proposes a command and values; Studio checks the proposal | Evaluate the pinned GGUF in Wllama on held-out real requests and geometry contexts; keep only commands that meet the release thresholds |
+| Composer | Explicit Mini or Zookeeper choice; Mini turns are saved locally and shown separately from cloud chat | Verify cancellation and storage failure behavior across account changes, and keep local requests out of cloud chat |
+
+The operation's prepared action must capture the document and target identity,
+recheck their version before writing, and return a success or failure only after
+the native modeling edit finishes. A palette submission and a Mini proposal
+must use this same path. A command is available to Mini only when its native
+operation can meet this contract; the catalog must not promise a command based
+solely on a dialog definition.
+
+1. Move Mini's remaining field and review checks into the shared command
+   operation. Palette and Mini now await the same Geometry Tool; verify
+   equivalent behavior and undo/redo, then identify the undo entry in its
+   typed execution result.
+2. Keep the composer’s explicit local/cloud choice and verify that attachments,
+   unsupported requests, loading, and cancellation never trigger a hidden cloud
+   handoff.
+3. Verify the real pinned weights against an offline evaluation set drawn from
+   production request categories and deliberate ambiguity cases. Include
+   misspelled parameter names, missing selections, stale documents, repeated
+   material edits, cancellation, and unsupported requests. Record intent,
+   argument, target, execution, latency, and memory results separately.
+4. Exercise the same command through the palette and Mini in an editable model.
+   Confirm equivalent KCL, undo/redo, and project isolation across file changes.
+5. Check packaged model presence and startup on macOS, Windows, and Linux;
+   check a fresh and cached browser session under the deployed CSP. Publish
+   supported hardware and web download requirements from measurements.
+6. Mini's per-user device history records command, status, elapsed time, and
+   pinned model digest. Prompt text and KCL stay on device unless a user
+   explicitly opts into sharing them. Review failures from opted-in reports
+   before defaulting Mini on.
+
+The existing three-PR stack is a prototype until these gates pass. The delivery
+PR can remain independently reviewable; the command-core PR should provide
+shared operations; the Qwen PR should contain inference, proposal validation,
+and the small local UI integration. Additional command categories can follow
+after the shared path is proven.
+
+To reach that structure, keep the stack in this order:
+
+1. Model delivery: replace the browser's Hugging Face runtime URL with an
+   owned, immutable asset keyed by model digest. Verify its checksum, browser
+   cache behavior, CSP, and packaged Desktop files. Expose readiness and
+   inference through the existing disposable owner.
+2. Command core: keep the native Geometry Tool path and build on the common
+   command-operation API in
+   [#16369](https://github.com/KittyCAD/modeling-app/pull/16369). The
+   temporary machine-state observer and direct-codemod bypass are gone; move
+   field and review validation to the operation owner and extend the typed
+   commit and execution result with undo identity.
+3. Qwen adapter: keep the bounded prompt, typed proposal, and checks of stated
+   values and target identity. Remove duplicated command-dialog validation
+   after the operation owns it. Keep special handling only for Appearance
+   feature reuse and named parameters until those behaviors have native
+   operations.
+4. Release: freeze a held-out set of real requests and project contexts before
+   tuning prompts. Measure command, arguments, target, KCL result, undo,
+   unsupported rejection, latency, and memory separately. Enable commands
+   only after their own end-to-end results pass review; roll out behind the
+   feature flag with local error diagnostics.

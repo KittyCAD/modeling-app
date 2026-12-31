@@ -1,12 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
-
 import {
-  extractExplicitColor,
-  extractExplicitDimension,
   interpretLocalModelingResponse,
   isLocalModelingCandidate,
+  possibleLocalModelingCommands,
   suggestLocalModelingCommand,
 } from '@src/lib/localModeling/command'
+import { describe, expect, it, vi } from 'vitest'
 
 const classify = vi.hoisted(() => vi.fn())
 vi.mock('@src/lib/localModeling/runtime', () => ({
@@ -26,48 +24,6 @@ const response = (
   })
 
 describe('local modeling command guard', () => {
-  it.each([
-    ['Change the colour of this model to green', '#00FF00'],
-    ['Paint this solid #1a2b3c', '#1A2B3C'],
-  ])('extracts one explicit color from %s', (prompt, expression) => {
-    expect(extractExplicitColor(prompt)).toBe(expression)
-  })
-
-  it.each([
-    'Make this model red and blue',
-    'Change the colour of this face to green',
-    'Set this model to #12345',
-    'Paint this body red with 2mm coating',
-    'Make this body green and set roughness to 50',
-    'What colour should this model be?',
-    'Make this model green and delete it',
-  ])('declines ambiguous or out-of-scope color in %s', (prompt) => {
-    expect(extractExplicitColor(prompt)).toBeUndefined()
-  })
-
-  it.each([
-    ['Round these edges by 2 mm', '2mm'],
-    ['Hollow this with 1.5 millimetres walls', '1.5mm'],
-    ['Extrude this sketch .5 inches', '0.5in'],
-  ])('extracts an exact dimension from %s', (prompt, expression) => {
-    expect(extractExplicitDimension(prompt)).toBe(expression)
-  })
-
-  it.each([
-    'Round these edges by -2mm',
-    'Round these edges by 0mm',
-    'Round these edges by 2mm and 3mm',
-    'Round these edges by 2mm more',
-    'Round these edges by 2',
-    'Draw a 2mm radius arc along this edge',
-    'I want the 2mm radius of this edge measured',
-    'What is a 2mm fillet?',
-    'Round these edges by 2mm and delete the body',
-    'Round these edges by 2mm and create a cylinder',
-  ])('declines an unsafe or incomplete dimension in %s', (prompt) => {
-    expect(extractExplicitDimension(prompt)).toBeUndefined()
-  })
-
   it.each([
     ['Round these edges by 2mm', 'Fillet', 'radius', '2mm', 'selected'],
     [
@@ -107,6 +63,14 @@ describe('local modeling command guard', () => {
       'green',
       'model',
     ],
+    ['Could you make this model blue?', 'Appearance', 'color', 'blue', 'model'],
+    [
+      'Change the color of this model to blue without changing its geometry',
+      'Appearance',
+      'color',
+      'blue',
+      'model',
+    ],
   ] as const)(
     'accepts the native command, argument and value in %s',
     (prompt, command, argument, value, scope) => {
@@ -138,18 +102,60 @@ describe('local modeling command guard', () => {
     ).toBe('unsupported')
   })
 
+  it('keeps round and bevel requests on their distinct edge operations', () => {
+    expect(possibleLocalModelingCommands('Round this edge by 2 mm')).toEqual([
+      'Fillet',
+      'unsupported',
+    ])
+    expect(
+      possibleLocalModelingCommands('Put a 2 mm radius on this edge')
+    ).toEqual(['Fillet', 'unsupported'])
+    expect(possibleLocalModelingCommands('Bevel this edge by 2 mm')).toEqual([
+      'Chamfer',
+      'unsupported',
+    ])
+    expect(
+      possibleLocalModelingCommands('Chamfer this edge with a 2 mm radius')
+    ).toEqual(['unsupported'])
+    expect(
+      interpretLocalModelingResponse(
+        'Put a 2 mm radius on this edge',
+        response('Chamfer', 'length', '2 mm')
+      ).status
+    ).toBe('unsupported')
+  })
+
   it.each([
     "Don't round these edges by 2mm",
     'Round these edges by 2mm and hollow this body',
     'Round these edges by 2mm, then shell the body',
     'Round these edges by 2mm and delete the body',
-  ])('keeps multi-step or negated work out of Mini: %s', (prompt) => {
-    expect(isLocalModelingCandidate(prompt, true)).toBe(false)
+  ])('rejects multi-step or negated model proposals: %s', (prompt) => {
+    expect(isLocalModelingCandidate(prompt)).toBe(true)
     expect(
       interpretLocalModelingResponse(
         prompt,
         response('Fillet', 'radius', '2mm')
       ).status
+    ).toBe('unsupported')
+  })
+
+  it.each([
+    ['Make this red with 2mm thickness', 'Shell', 'thickness'],
+    ['Make edges 2mm rounder', 'Fillet', 'radius'],
+    ['Change this extrusion to 2mm', 'Extrude', 'length'],
+    ['Make the selected sketch 2mm wider', 'Extrude', 'length'],
+    ['Create a 2mm rounded rectangle', 'Fillet', 'radius'],
+    ['Trim the selected profile by 2mm', 'Extrude', 'length'],
+    ['Add 2mm thickness to the selected face', 'Shell', 'thickness'],
+    ['Create a 2mm plane', 'Offset plane', 'offset'],
+    ['I have a 2mm fillet', 'Fillet', 'radius'],
+    ['Set wall thickness to 2mm', 'Shell', 'thickness'],
+    ['Give this profile a 2mm radius', 'Fillet', 'radius'],
+  ])('rejects a wrong command proposal for %s', (prompt, command, argument) => {
+    expect(
+      interpretLocalModelingResponse(prompt, response(command, argument, '2mm'))
+        .status
     ).toBe('unsupported')
   })
 
@@ -167,15 +173,38 @@ describe('local modeling command guard', () => {
         scope: 'selected',
       },
     })
-    expect(classify).toHaveBeenCalledWith('Round these edges by 2 mm', signal)
+    expect(classify).toHaveBeenCalledWith(
+      'Round these edges by 2 mm',
+      signal,
+      []
+    )
   })
 
-  it('never calls the model for a clear out-of-scope request', async () => {
+  it('lets Mini classify a request without a value and rejects unsupported work', async () => {
     classify.mockClear()
+    classify.mockResolvedValueOnce('{"command":"unsupported"}')
+    expect(await suggestLocalModelingCommand('Drill a hole')).toMatchObject({
+      status: 'unsupported',
+    })
+    expect(classify).toHaveBeenCalledWith('Drill a hole', undefined, [])
+  })
+
+  it('lets Qwen classify a novel phrasing and rejects an unsupported action', async () => {
+    classify.mockResolvedValueOnce(response('Fillet', 'radius', '2mm'))
+    expect(
+      await suggestLocalModelingCommand('Rouund these edges by 2mm')
+    ).toMatchObject({ status: 'suggested', suggestion: { command: 'Fillet' } })
+    classify.mockResolvedValueOnce('{"command":"unsupported"}')
     expect(await suggestLocalModelingCommand('Drill a 2mm hole')).toMatchObject(
       { status: 'unsupported' }
     )
-    expect(classify).not.toHaveBeenCalled()
+    expect(classify).toHaveBeenLastCalledWith('Drill a 2mm hole', undefined, [])
+    expect(
+      interpretLocalModelingResponse(
+        'Drill a 2mm hole',
+        response('Fillet', 'radius', '2mm')
+      ).status
+    ).toBe('unsupported')
   })
 
   it('classifies an appearance request with the local model', async () => {
@@ -197,6 +226,35 @@ describe('local modeling command guard', () => {
     })
   })
 
+  it('uses explicit whole-model scope when Qwen proposes a selected color edit', () => {
+    expect(
+      interpretLocalModelingResponse(
+        'Could you make this model blue?',
+        response('Appearance', 'color', 'blue', 'selected')
+      )
+    ).toMatchObject({
+      status: 'suggested',
+      suggestion: { command: 'Appearance', scope: 'model' },
+    })
+  })
+
+  it('accepts a percentage property inferred from a synonym or typo', () => {
+    for (const prompt of [
+      'Make this body 40% transparent',
+      'Set opasitty of this body to 40%',
+    ]) {
+      expect(
+        interpretLocalModelingResponse(
+          prompt,
+          response('Appearance', 'opacity', '40%')
+        )
+      ).toMatchObject({
+        status: 'suggested',
+        suggestion: { command: 'Appearance', argument: 'opacity' },
+      })
+    }
+  })
+
   it('keeps an ambiguous appearance request on the selected target', () => {
     expect(
       interpretLocalModelingResponse(
@@ -216,8 +274,112 @@ describe('local modeling command guard', () => {
       interpretLocalModelingResponse(
         'change the colour of this model to green',
         response('Appearance', 'color', 'green', 'selected')
+      )
+    ).toMatchObject({
+      status: 'suggested',
+      suggestion: { scope: 'model' },
+    })
+  })
+
+  it('accepts Qwen choosing an existing parameter for a shorter name', () => {
+    const prompt = 'Change Height to 10 mm'
+    const proposal = JSON.stringify({
+      command: 'parameter.edit',
+      parameters: { argument: 'value', value: '10 mm' },
+      target: { scope: 'named', name: 'blockHeight' },
+    })
+    expect(
+      interpretLocalModelingResponse(prompt, proposal, [
+        'blockWidth',
+        'blockDepth',
+        'blockHeight',
+      ])
+    ).toEqual({
+      status: 'suggested',
+      suggestion: {
+        command: 'parameter.edit',
+        argument: 'value',
+        expression: '10mm',
+        scope: 'named',
+        targetName: 'blockHeight',
+      },
+    })
+    expect(interpretLocalModelingResponse(prompt, proposal).status).toBe(
+      'unsupported'
+    )
+    expect(
+      interpretLocalModelingResponse('Change the height to 10 mm', proposal, [
+        'blockWidth',
+        'blockHeight',
+      ]).status
+    ).toBe('suggested')
+    expect(
+      interpretLocalModelingResponse(
+        'Change the block height to 10 mm',
+        proposal,
+        ['blockWidth', 'blockHeight']
+      ).status
+    ).toBe('suggested')
+    expect(
+      interpretLocalModelingResponse(
+        'Change the hig\u0068t of the block to 10 mm',
+        proposal,
+        ['blockWidth', 'blockHeight']
+      ).status
+    ).toBe('suggested')
+    expect(
+      interpretLocalModelingResponse(prompt, proposal, [
+        'frontHeight',
+        'backHeight',
+        'blockHeight',
+      ]).status
+    ).toBe('unsupported')
+    expect(
+      interpretLocalModelingResponse(prompt, proposal, [
+        'blockWidth',
+        'blockDepth',
+      ]).status
+    ).toBe('unsupported')
+    expect(
+      interpretLocalModelingResponse(
+        ['Change Hei', 'gth to 10 mm'].join(''),
+        proposal,
+        ['blockWidth', 'blockDepth', 'blockHeight']
+      ).status
+    ).toBe('suggested')
+    expect(
+      interpretLocalModelingResponse('Change flying to 10 mm', proposal, [
+        'blockWidth',
+        'blockDepth',
+        'blockHeight',
+      ]).status
+    ).toBe('unsupported')
+  })
+
+  it('rejects a Qwen target that conflicts with an exact parameter name', () => {
+    expect(
+      interpretLocalModelingResponse(
+        'Change blockHeight to 10 mm',
+        JSON.stringify({
+          command: 'parameter.edit',
+          parameters: { argument: 'value', value: '10 mm' },
+          target: { scope: 'named', name: 'blockWidth' },
+        }),
+        ['blockHeight', 'blockWidth']
       ).status
     ).toBe('unsupported')
+  })
+
+  it('accepts an explicit axis described as a direction', () => {
+    expect(
+      interpretLocalModelingResponse(
+        'Translate the selected body 4mm in the X direction',
+        response('Translate', 'x', '4 mm')
+      )
+    ).toMatchObject({
+      status: 'suggested',
+      suggestion: { command: 'Translate', argument: 'x', expression: '4mm' },
+    })
   })
 
   it('discards inference when the request is cancelled', async () => {

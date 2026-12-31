@@ -31,6 +31,7 @@ test('preloads after sign-in and releases the model on sign-out and removal', as
     localModelingExtension,
     provide(authService, {
       isLoggedIn: loggedIn,
+      user: signal({ id: 'test-user' }),
     } as unknown as AuthRegistryService),
   ])
   try {
@@ -51,11 +52,13 @@ test('preloads in production when a same-origin model asset is configured', asyn
   window.electron = undefined
   vi.stubEnv('VERCEL_ENV', 'production')
   vi.stubEnv('VITE_LOCAL_MODEL_ASSET_PATH', '/mini-models')
+  vi.stubEnv('VITE_LOCAL_MINI_ENABLED', 'true')
   const registry = new Registry()
   await registry.configure([
     localModelingExtension,
     provide(authService, {
       isLoggedIn: signal(true),
+      user: signal({ id: 'test-user' }),
     } as unknown as AuthRegistryService),
   ])
   try {
@@ -64,4 +67,20 @@ test('preloads in production when a same-origin model asset is configured', asyn
     await registry.dispose()
   }
   expect(dispose).toHaveBeenCalledTimes(1)
+})
+
+test('does not preload an installed production model before rollout', async () => {
+  window.electron = {} as NonNullable<typeof window.electron>
+  vi.stubEnv('MODE', 'production')
+  const registry = new Registry()
+  await registry.configure([
+    localModelingExtension,
+    provide(authService, {
+      isLoggedIn: signal(true),
+      user: signal({ id: 'test-user' }),
+    } as unknown as AuthRegistryService),
+  ])
+  await registry.dispose()
+  expect(preload).not.toHaveBeenCalled()
+  expect(dispose).not.toHaveBeenCalled()
 })

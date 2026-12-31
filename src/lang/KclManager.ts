@@ -1071,6 +1071,39 @@ export class KclManager extends File {
     })
   }
 
+  waitForNextExecution(
+    signal?: AbortSignal,
+    timeoutMs = 120_000
+  ): Promise<ExecutionCompletionStatus> {
+    signal?.throwIfAborted()
+    return new Promise((resolve, reject) => {
+      const waiter = {
+        afterGeneration: this._executionGeneration,
+        resolve: (completion: ExecutionCompletionResult) => {
+          clearTimeout(timeout)
+          signal?.removeEventListener('abort', onAbort)
+          resolve(completion.status)
+        },
+      }
+      const removeWaiter = () => {
+        this._executionCompletionWaiters =
+          this._executionCompletionWaiters.filter((item) => item !== waiter)
+        clearTimeout(timeout)
+        signal?.removeEventListener('abort', onAbort)
+      }
+      const onAbort = () => {
+        removeWaiter()
+        reject(signal?.reason)
+      }
+      const timeout = setTimeout(() => {
+        removeWaiter()
+        reject(new Error('Timed out waiting for KCL execution'))
+      }, timeoutMs)
+      this._executionCompletionWaiters.push(waiter)
+      signal?.addEventListener('abort', onAbort, { once: true })
+    })
+  }
+
   private async waitForExecutionQueueToIdle(): Promise<void> {
     while (!this.closed && (this.isExecuting || this.executeIsStale)) {
       const generationBeforeWait = this._executionGeneration

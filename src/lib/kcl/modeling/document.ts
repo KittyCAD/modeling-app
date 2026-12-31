@@ -2,6 +2,8 @@ import type { KclManager } from '@src/lang/KclManager'
 import type { getSelectionReferences } from '@src/lib/selections'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { ReadonlySignal } from '@preact/signals-core'
+import type { NumericParameterEdit } from '@src/lib/kcl/modeling/editNumericParameter'
+import type { Command } from '@src/lib/commandTypes'
 
 export type ResolveSelectionReferences = (
   input: Pick<
@@ -55,6 +57,11 @@ export type ModelingEditor = ReturnType<typeof createModelingEditor>
 
 export interface ModelingDocument {
   readonly activateCommands?: () => void
+  readonly getModelingCommand?: (name: string) => Command | undefined
+  readonly getNumericParameterNames?: () => string[]
+  readonly editNumericParameter?: (
+    request: NumericParameterEdit
+  ) => Promise<Error | undefined>
   readonly sketchToolbar?: (
     tool: string,
     sketchName?: string,

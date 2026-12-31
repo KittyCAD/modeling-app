@@ -2608,6 +2608,89 @@ it('highlights scene hover ranges in the mounted Code editor without moving its 
   }
 })
 
+it('resolves and commits named parameter edits against the active Design Workspace document', async () => {
+  const opened = await openMachineTestView(
+    'local',
+    '@settings(kclVersion = 3.0)\nblockHeight = 12mm'
+  )
+  try {
+    const document = machineBehavior(
+      {
+        owner: signal(opened.owner),
+        error: signal(undefined),
+        closeDialog: () => {},
+        dispose: async () => {},
+      },
+      opened.behavior
+    ).document?.value
+    assert(document?.editNumericParameter)
+    assert(document.getNumericParameterNames)
+    expect(document.getNumericParameterNames()).toEqual(['blockHeight'])
+    const result = await document.editNumericParameter({
+      name: 'missingHeight',
+      expression: '20mm',
+    })
+    expect(result?.message).toBe(
+      'Find one executed numeric parameter named missingHeight, then retry.'
+    )
+    const engineCommit = Promise.withResolvers<undefined>()
+    const execute = vi.spyOn(opened.owner.model, 'executeAst')
+    execute.mockImplementation(async () => {
+      await engineCommit.promise
+      opened.owner.model.lastSuccessfulCode = opened.owner.model.code
+    })
+    const edit = document.editNumericParameter({
+      name: 'blockHeight',
+      expression: '20mm',
+    })
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce())
+    const finished = vi.fn()
+    void edit.then(finished)
+    expect(finished).not.toHaveBeenCalled()
+    engineCommit.resolve(undefined)
+    expect(await edit).toBeUndefined()
+    expect(opened.owner.model.code).toContain('blockHeight = 20mm')
+    expect(opened.owner.model.lastSuccessfulCode).toContain(
+      'blockHeight = 20mm'
+    )
+    opened.owner.model.undo()
+    await vi.waitFor(() =>
+      expect(opened.view.editor.contents.peek()).toContain('blockHeight = 12mm')
+    )
+    opened.owner.model.redo()
+    await vi.waitFor(() =>
+      expect(opened.view.editor.contents.peek()).toContain('blockHeight = 20mm')
+    )
+  } finally {
+    await opened.dispose()
+  }
+})
+
+it('offers Mini commands from the owning Modeling document only', async () => {
+  const first = await openMachineTestView('local')
+  const second = await openMachineTestView('local')
+  try {
+    const document = machineBehavior(
+      {
+        owner: signal(first.owner),
+        error: signal(undefined),
+        closeDialog: () => {},
+        dispose: async () => {},
+      },
+      first.behavior
+    ).document?.value
+    assert(document?.getModelingCommand)
+    const command = document.getModelingCommand('Appearance')
+    expect(command?.machineActor).toBe(first.owner.actor)
+    expect(command?.machineActor).not.toBe(second.owner.actor)
+    await first.owner.dispose()
+    expect(document.getModelingCommand('Appearance')).toBeUndefined()
+  } finally {
+    await first.dispose()
+    await second.dispose()
+  }
+})
+
 it('opens an edit in the originating Modeling view when the row loses focus during preparation', async () => {
   const opened = await openMachineTestView(
     'streamed',
