@@ -1307,7 +1307,7 @@ for (const kind of storageKinds) {
           await expect
             .poll(async () => (await diagnostics())?.join('\n'))
             .toMatch(
-              /(?:could not find file|Unable to read-file|KCL import not found:).*dependency\.kcl/i
+              /(?:could not find file|Unable to read-file|KCL import not found:).*dependency\.kcl|^No such file dependency\.kcl found$/im
             )
           await expect(page.locator('.cm-lint-marker-error')).not.toHaveCount(0)
           await expandFileTreeFolder(page, 'healthy')

@@ -175,6 +175,11 @@ impl Cache {
         }
     }
 
+    pub(crate) async fn has_remote_execution(&self) -> bool {
+        let inner = self.storage.inner().read().await;
+        self.owns(&inner) && inner.remote.is_some()
+    }
+
     pub(super) async fn unchanged_remote(
         &self,
         program: &crate::Program,

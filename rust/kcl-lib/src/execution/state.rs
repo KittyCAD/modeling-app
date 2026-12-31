@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::collections::VecDeque;
 use std::str::FromStr;
 use std::sync::Arc;
 
@@ -140,6 +141,8 @@ pub(super) struct GlobalState {
     pub sketch_mode: bool,
     /// The mock had to guess a geometry query. Do not publish this replay as editor memory.
     pub estimated_geometry: bool,
+    /// Imports may execute in a different order. Calls within each module must agree.
+    pub boolean_results: AHashMap<ModuleId, VecDeque<BooleanResult>>,
     /// True when the engine being used for execution is CPU only with no graphical environment
     pub geometry_only: bool,
     /// Std's exported declarations skipped as not yet added. Set once by
@@ -623,6 +626,23 @@ impl ExecState {
 
     pub(crate) fn mark_estimated_geometry(&mut self) {
         self.global.estimated_geometry = true;
+    }
+
+    pub(crate) fn take_boolean_result(
+        &mut self,
+        range: SourceRange,
+        operation: CompositeSolidSubType,
+    ) -> Option<BooleanResult> {
+        let result = self
+            .global
+            .boolean_results
+            .get_mut(&self.mod_local.module_id)
+            .and_then(VecDeque::pop_front)
+            .filter(|call| call.source_range == range && call.operation == operation);
+        if result.is_none() {
+            self.mark_estimated_geometry();
+        }
+        result
     }
 
     pub fn new_mock(exec_context: &super::ExecutorContext, mock_config: &MockConfig) -> Self {
@@ -1857,6 +1877,7 @@ impl GlobalState {
             prepared_sketch_input: None,
             sketch_mode: false,
             estimated_geometry: false,
+            boolean_results: AHashMap::default(),
             geometry_only: settings.geometry_only,
             std_not_yet_added: Default::default(),
             #[cfg(test)]
