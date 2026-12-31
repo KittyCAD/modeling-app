@@ -474,8 +474,7 @@ export async function applyLocalModelingSuggestion(
   if (
     suggestion.command === 'Appearance' &&
     (appearanceMatch === null ||
-      (suggestion.argument !== 'color' &&
-        appearanceMatch === undefined &&
+      (appearanceMatch === undefined &&
         sourceHasAppearance &&
         !unrelatedAppearancesAreKnown))
   ) {

@@ -855,6 +855,33 @@ describe('local modeling application', () => {
     expect(operationCall).not.toHaveBeenCalled()
   })
 
+  test('does not add a second color feature when Appearance metadata is missing', async () => {
+    prepareAppearance()
+    const selection = selectedBody('body-1')
+    filterDialogSelection.mockReturnValue(selection)
+    kclManager.code = 'appearance(block, color = "#00FF00")'
+    kclManager.lastSuccessfulCode = kclManager.code
+    executeMock.mockResolvedValue({
+      operations: { map: { 0: [] } },
+      filenames: {},
+    })
+
+    const result = await applyLocalModelingSuggestion(
+      {
+        command: 'Appearance',
+        argument: 'color',
+        expression: '#0000FF',
+        scope: 'selected',
+      },
+      selection,
+      undefined,
+      () => undefined
+    )
+
+    expect(result.status).toBe('unavailable')
+    expect(operationCall).not.toHaveBeenCalled()
+  })
+
   test('colors every visible solid when the model is the target and nothing is selected', async () => {
     const { emitModel } = prepareAppearance()
     const body = (id: string) => ({
