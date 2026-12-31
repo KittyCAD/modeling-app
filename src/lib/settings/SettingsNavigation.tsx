@@ -1,5 +1,11 @@
 import { reportRejection } from '@src/lib/trap'
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   readSettingsSection,
   settingsLink,
@@ -28,14 +34,18 @@ export function SettingsNavigation({ children }: { children: ReactNode }) {
   const { entry: location, navigate } = useNavigation()
   const [initial] = useState(() => readSettingsSection(location))
   const visit = settingsVisit(location.state)
+  const { tab, target } = visit?.section ?? initial
+  const [repeat, setRepeat] = useState(0)
   const navigation: Navigation = {
-    section: visit?.section ?? initial,
+    // Reveal the row on each selection, even when the URL stays the same.
+    section: useMemo(() => ({ tab, target, repeat }), [tab, target, repeat]),
     select(section) {
       const { to, state } = settingsLink(location, section)
       if (to !== location.pathname + location.search + location.hash)
         void Promise.resolve(navigate(to, { state, replace: true })).catch(
           reportRejection
         )
+      else if (section.target) setRepeat((count) => count + 1)
     },
     close() {
       if (visit?.fromApp)
