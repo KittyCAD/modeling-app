@@ -8,6 +8,7 @@ import { inputs, observe } from '@src/registry/inputs'
 
 export interface LanguageConnection {
   transport: Transport
+  openDocument?: (uri: string) => boolean
   requireDiagnosticVersion?: boolean
   diagnostic?: (item: Diagnostic, data: unknown, doc: Text) => Diagnostic
   extensions?: readonly LSPClientExtension[]
@@ -20,7 +21,8 @@ export interface LanguageServer {
   matches: EditorMatcher
   connect: (
     files: FileReadOperations,
-    publish: (connection: LanguageConnection | undefined) => void
+    publish: (connection: LanguageConnection | undefined) => void,
+    opening?: AbortSignal
   ) => () => void
 }
 

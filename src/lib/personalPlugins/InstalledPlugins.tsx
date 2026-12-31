@@ -1,3 +1,4 @@
+import { CapabilitySummary } from '@src/lib/personalPlugins/CapabilitySummary'
 import { useSignals } from '@preact/signals-react/runtime'
 import { Toggle } from '@src/components/Toggle/Toggle'
 import { SettingsSection } from '@src/lib/settings/components/SettingsSection'
@@ -9,6 +10,7 @@ import {
 import { personalPluginsService } from '@src/lib/personalPlugins/registry/contract'
 import type { InstalledPluginSettings } from '@src/lib/personalPlugins/installations'
 import { useSettingsNavigation } from '@src/lib/settings/SettingsNavigation'
+import { pluginPermissionLabels } from '@src/lib/personalPlugins/permissions'
 import { reportRejection } from '@src/lib/trap'
 import type { Registry } from 'plankton'
 
@@ -117,10 +119,16 @@ export function InstalledPlugins({
                     Development source: {installation.source.path}
                   </p>
                 )}
-
+                <CapabilitySummary contracts={installation} />
                 <p className="mt-2 text-sm text-2">
-                  {entry.grants.includes('ui.notify')
-                    ? 'Can show notifications in ZDS.'
+                  {entry.grants.length
+                    ? entry.grants
+                        .map((permission) =>
+                          permission === 'ui.notify'
+                            ? 'Can show notifications in ZDS.'
+                            : pluginPermissionLabels[permission].description
+                        )
+                        .join(' ')
                     : 'No permissions approved.'}
                 </p>
                 {review && (

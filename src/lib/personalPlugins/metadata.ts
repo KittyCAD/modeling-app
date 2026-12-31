@@ -1,7 +1,7 @@
 import { typescriptLanguage } from '@codemirror/lang-javascript'
 import type { SyntaxNode } from '@lezer/common'
 
-function children(node: SyntaxNode): SyntaxNode[] {
+export function children(node: SyntaxNode): SyntaxNode[] {
   const result: SyntaxNode[] = []
   for (let child = node.firstChild; child; child = child.nextSibling) {
     if (child.name !== 'LineComment' && child.name !== 'BlockComment')
@@ -16,7 +16,8 @@ function children(node: SyntaxNode): SyntaxNode[] {
  * metadata field so a later property or spread cannot override the first one.
  * QuickJS checks the actual activate function when the plugin starts.
  */
-export function findPluginMetadata(source: string): SyntaxNode | Error {
+export function findPluginDeclaration(source: string) {
+  let editor: SyntaxNode | undefined
   const invalid = new Error(
     'Export a default plugin object with literal metadata and an activate method.'
   )
@@ -40,18 +41,30 @@ export function findPluginMetadata(source: string): SyntaxNode | Error {
       const name = propertyName(source, key)
       if (!name || names.has(name)) return invalid
       names.add(name)
-      if (name === 'metadata') {
+      if (name === 'metadata' || name === 'editor') {
         if (separator?.name !== ':' || !initializer || extra.length)
           return invalid
-        metadata = objectLiteral(initializer)
-        if (!metadata) return invalid
+        const literal = objectLiteral(initializer)
+        if (!literal) return invalid
+        if (name === 'metadata') metadata = literal
+        else editor = literal
       } else if (name !== 'activate') {
         return invalid
       }
     }
-    if (!metadata || !names.has('activate')) return invalid
+    if (!metadata || names.has('activate') === !!editor) return invalid
   }
-  return metadata ?? invalid
+  return metadata ? { metadata, editor } : invalid
+}
+
+export function findPluginMetadata(source: string): SyntaxNode | Error {
+  const declaration = findPluginDeclaration(source)
+  if (declaration instanceof Error) return declaration
+  if (declaration.editor)
+    return Error(
+      'Open this editor plugin in Plugin Builder. Multi-file plugins are preview only.'
+    )
+  return declaration.metadata
 }
 
 function propertyName(source: string, key: SyntaxNode) {
@@ -60,8 +73,6 @@ function propertyName(source: string, key: SyntaxNode) {
     : readString(source, key)
 }
 
-// Parentheses and TypeScript annotations leave the object intact. Stop at
-// anything that would require evaluating JavaScript to discover the fields.
 function objectLiteral(initializer: SyntaxNode): SyntaxNode | undefined {
   let node: SyntaxNode | undefined = initializer
   while (node) {
@@ -87,8 +98,6 @@ function objectLiteral(initializer: SyntaxNode): SyntaxNode | undefined {
   }
 }
 
-// The editor parser recovers from incomplete code. Check punctuation as well
-// as values so a missing entry or an unexpected expression cannot disappear.
 function elements(node: SyntaxNode, open: string, close: string, kind: string) {
   const [first, ...rest] = children(node)
   if (first?.name !== open || rest.pop()?.name !== close) return
@@ -110,7 +119,7 @@ const escapes = new Map([
 // Decode escapes before comparing field names. A quoted key can spell the
 // same name as an earlier key using a Unicode escape. Reject ambiguous escapes
 // without asking a JavaScript engine to evaluate the author's text.
-function readString(source: string, node: SyntaxNode) {
+export function readString(source: string, node: SyntaxNode) {
   const literal = source.slice(node.from, node.to)
   const quote = literal[0]
   if (
@@ -151,8 +160,6 @@ function readString(source: string, node: SyntaxNode) {
   return invalid ? undefined : value
 }
 
-// This pass accepts a small set of literal shapes. readManifestFields decides
-// which fields API v1 understands and what each value means.
 export function readPluginMetadata(
   source: string,
   object: SyntaxNode
@@ -205,9 +212,7 @@ export function readPluginMetadata(
   return Object.fromEntries(fields)
 }
 
-// Check after compilation so type imports have disappeared. This gives authors
-// an early error for common imports. QuickJS has no host module loader even
-// when the syntax check misses an indirect call.
+/** Check emitted JS so erased type imports remain valid. The sandbox independently omits a loader. */
 export function moduleLoadError(javascript: string): Error | undefined {
   let found = false
   typescriptLanguage.parser.parse(javascript).iterate({

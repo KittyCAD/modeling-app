@@ -58,7 +58,8 @@ function start(
         .catch((error) => {
           if (request === revision) reportRejection(error)
         })
-    }
+    },
+    opening.signal
   )
   return {
     current,

@@ -1,3 +1,8 @@
+import {
+  extractInterfaces,
+  type TypedContracts,
+} from '@src/lib/personalPlugins/interfaces'
+import { readContracts } from '@src/lib/personalPlugins/capabilities'
 import { isErr } from '@src/lib/trap'
 import { isArray, isRecord } from '@src/lib/utils'
 import {
@@ -25,7 +30,7 @@ export function isPluginDescription(text: unknown): text is string {
   return typeof text === 'string' && text.length <= 2000
 }
 
-export interface PluginManifest {
+export interface PluginManifest extends TypedContracts {
   readonly id: PluginId
   readonly name: string
   readonly version?: string
@@ -52,7 +57,31 @@ export function parsePluginManifest(source: string): PluginManifest | Error {
     return new Error('Plugin source exceeds 128 KB.')
   const object = findPluginMetadata(source)
   if (isErr(object)) return object
-  return readManifestFields(readPluginMetadata(source, object))
+  const manifest = readManifestFields(readPluginMetadata(source, object))
+  if (isErr(manifest)) return manifest
+  const interfaces = extractInterfaces(source, manifest)
+  if (isErr(interfaces)) return interfaces
+  const permissions: readonly string[] = manifest.permissions.permissions
+  if (
+    permissions.includes('plugin.serve') &&
+    (permissions.length !== 1 ||
+      !manifest.provides?.length ||
+      !manifest.provides.every((id) => interfaces?.services.has(id)))
+  )
+    return new Error(
+      'Service plugins must describe every provided service and request only plugin.serve.'
+    )
+  if (
+    permissions.includes('plugin.call') &&
+    (permissions.some((p) => p !== 'plugin.call' && p !== 'ui.notify') ||
+      !manifest.requires?.some((id) => interfaces?.services.has(id)))
+  )
+    return new Error(
+      'Declare a typed service requirement. Calling plugins can only request plugin.call and ui.notify.'
+    )
+  if (permissions.includes('plugin.call')) manifest.exchange = 'call'
+  if (permissions.includes('plugin.serve')) manifest.exchange = 'serve'
+  return interfaces ? { ...manifest, interfaces } : manifest
 }
 
 /** Local releases use three decimal components. A digest still identifies the reviewed bytes. */
@@ -66,7 +95,7 @@ export function isReleaseVersion(value: unknown): value is string {
 
 // Keep unfamiliar permission names visible for review. Installation rejects
 // unsupported requests. Silently dropping them would hide what the author asked for.
-function readManifestFields(value: unknown): PluginManifest | Error {
+export function readManifestFields(value: unknown): PluginManifest | Error {
   if (isErr(value)) return value
   if (!isRecord(value)) return new Error('Expected a plugin metadata object.')
   if (
@@ -100,6 +129,8 @@ function readManifestFields(value: unknown): PluginManifest | Error {
           'name',
           'description',
           'version',
+          'provides',
+          'requires',
           'apiVersion',
           'permissions',
         ].includes(key)
@@ -107,7 +138,10 @@ function readManifestFields(value: unknown): PluginManifest | Error {
   ) {
     return new Error('Unknown plugin metadata field.')
   }
+  const contracts = readContracts(value.id, value)
+  if (isErr(contracts)) return contracts
   return {
+    ...contracts,
     id: value.id,
     name: value.name,
     ...(value.version ? { version: value.version } : {}),

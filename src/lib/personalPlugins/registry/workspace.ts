@@ -10,7 +10,10 @@ import {
 } from '@src/lib/workspaces/registry/contract'
 import { area, statusBar } from '@src/lib/workspaces/presets'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
-import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import {
+  type OpenProjectSession,
+  projectSessionService,
+} from '@src/lib/projectSession/next/contract'
 import { observeService } from '@src/registry/inputs'
 import {
   GLOBAL_COMMAND_SCOPES,
@@ -20,6 +23,7 @@ import { deferOperation } from '@src/lib/commands/operation'
 import fsZds from '@src/lib/fs-zds'
 import { matchesPluginSource } from '@src/lib/personalPlugins/authoring'
 import { createBuilderSource } from '@src/lib/personalPlugins/builderSource'
+import { packageEntry } from '@src/lib/personalPlugins/PackageBuilder'
 import hello from '@src/lib/personalPlugins/examples/hello.zds.ts?raw'
 
 function preference(title: string, description: string, tomlKey: string) {
@@ -90,8 +94,11 @@ const workspace = {
   },
 } satisfies WorkspaceCandidate['workspace']
 
-/** Only compound plugin suffixes should change the default for a file. */
-export function pluginWorkspace(automatic: boolean): WorkspaceCandidate[] {
+/** An entry and its discovered imports share the Plugins workspace. */
+export function pluginWorkspace(
+  automatic: boolean,
+  opening?: OpenProjectSession | null
+): WorkspaceCandidate[] {
   return [
     {
       workspace,
@@ -99,7 +106,12 @@ export function pluginWorkspace(automatic: boolean): WorkspaceCandidate[] {
       matches: ({ tab }) =>
         tab.scope === 'project' &&
         !!tab.file &&
-        matchesPluginSource({ src: tab.file }),
+        (matchesPluginSource({ src: tab.file }) ||
+          (!!opening &&
+            !!packageEntry(
+              opening,
+              fsZds.join(opening.project.value.contents.path, tab.file)
+            ))),
     },
     {
       workspace,
@@ -165,7 +177,8 @@ export const pluginWorkspaceExtension = factory({
         contribute(workspaceDefinitionsFacet, () =>
           pluginWorkspace(
             settings.current.value?.current.value.pluginAuthoring
-              ?.openPluginWorkspace?.currentSignal.value !== false
+              ?.openPluginWorkspace?.currentSignal.value !== false,
+            projects.current.value?.currentSession.value
           )
         ),
         newPlugin('personalPlugins.new', 'New personal plugin'),

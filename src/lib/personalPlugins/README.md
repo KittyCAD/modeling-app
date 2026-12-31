@@ -1,5 +1,7 @@
 # Personal plugins
 
+See [Plugin authoring checks](quality.md) for the diagnostic model and trust boundaries.
+
 A personal plugin can add a command to ZDS. Treat its source as untrusted,
 even when the user wrote it, installed it before, or recognizes its name.
 The author can choose a command title and request access. ZDS decides which
@@ -11,6 +13,10 @@ on or off. Expand **Manage access and installation** to review permissions or
 uninstall a plugin. Snapshot files stay in the current browser profile or
 desktop app. Each account has its own installations and grants in each
 environment. Opening a project gives its files no permission to run.
+
+[Keeping design data local](../../dev-docs/adr/0002-personal-contributions-and-authority.md#keeping-design-data-local)
+explains how the runtime limits communication and what a future plugin editor
+must enforce before it can receive model data.
 
 ## Follow one command
 
@@ -136,3 +142,39 @@ Undo in the Text Editor also reverses profile and permission edits made in Plugi
 **User > Plugin Authoring** controls automatic Workspace selection, preview reloads and whether a failed build leaves the previous preview running.
 
 Development follows the open buffer, including unsaved changes. After a restart, reopen the linked file to resume. The installation stores only the link and its approvals. Save source edits in the project to keep them.
+
+## Document executors and editor views
+
+Open `src/lib/personalPlugins/examples/line-count.zds.ts` in Plugin Builder.
+Approve its permissions and start a preview. Open a Markdown file in the
+same project and choose **Line count**. The view counts the lines in the live
+buffer and offers an action to append a blank line.
+
+- `document.read` authorizes a snapshot of the open document, including unsaved
+  text, when the user chooses **Run on this document**. An editor view can call
+  an executor contributed by the same installation.
+- `document.runAutomatically` lets a view declare `runAutomatically: true`. ZDS
+  runs it when the view becomes active on a matching file and refreshes it as
+  the buffer changes.
+- `document.write` enables explicit edit actions. The plugin proposes ordered
+  UTF-16 changes for the authorized revision. ZDS applies the patch through the
+  editor's undo history and respects read-only buffers.
+
+## Trying two capabilities from one plugin
+
+1. Install a plugin with ID `fasteners` and add
+   `provides: ["fasteners/catalog", "fasteners/prices"]` to its metadata
+   before installation. Its release label can be `"2.4.0"`.
+2. Install two plugins with different IDs. Give one
+   `requires: ["fasteners/catalog"]` and the other
+   `requires: ["fasteners/prices"]`. Both can run with one provider.
+3. Try replacing Fasteners with a release that drops the catalog. The
+   review identifies the affected plugin. Disable that consumer before
+   proceeding or keep the installed version.
+4. Disable Fasteners. Dependent commands disappear. Restore the provider and
+   enabled consumers resume after ZDS rechecks their own grants.
+
+Only installed plugins satisfy requirements. A preview cannot supply a contract.
+Changing a development plugin's declarations requires reinstalling it. To
+exchange data, both plugins also need typed methods and separate approvals.
+See [Calling an installed service](../../../packages/zds-plugin/API-V1.md#calling-an-installed-service).

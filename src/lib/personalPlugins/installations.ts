@@ -1,4 +1,7 @@
+import { routeCall } from '@src/lib/personalPlugins/broker'
 import {
+  effect,
+  untracked,
   computed,
   signal,
   type Signal,
@@ -36,6 +39,12 @@ import {
   readPluginSetting,
 } from '@src/lib/personalPlugins/settings/schema'
 
+import {
+  installationError,
+  requirementsError,
+  sameContracts,
+} from '@src/lib/personalPlugins/capabilities'
+
 /** A snapshot keeps the build reviewed in Plugin Builder. A development
  * link remembers which file to follow when an editor opens it. */
 export type InstallationTarget =
@@ -47,6 +56,7 @@ type StopAction = 'disable' | 'revoke permissions' | 'uninstall'
 // For example, a failed disable write leaves the saved record enabled while
 // the session stays stopped. failedAction lets the user retry that write.
 interface InstalledPlugin {
+  waiting: Signal<boolean>
   failedAction: Signal<StopAction | undefined>
   installation: PluginInstallation
   session: PluginSession
@@ -150,11 +160,36 @@ export function createPluginInstallations({
       (runtime) => publish(installation.id, runtime),
       notify,
       (key, contributions) =>
-        readPluginSetting(contributions, key, settingsValues.peek())
+        readPluginSetting(contributions, key, settingsValues.peek()),
+      (request, origin) => {
+        const live = entries
+          .peek()
+          .filter((e) => !e.suspended && e.installation.enabled)
+        const caller = live
+          .find(
+            (e) =>
+              e.installation.id === installation.id &&
+              e.installation.grants.includes('plugin.call')
+          )
+          ?.session.published.peek()
+        if (disposed || !caller || caller.source !== origin)
+          return new Error('This plugin is no longer active.')
+        return routeCall(
+          caller.source.manifest,
+          request,
+          live.flatMap((e) => {
+            const current = e.session.published.peek()
+            return current && e.installation.grants.includes('plugin.serve')
+              ? [current]
+              : []
+          })
+        )
+      }
     )
     const issue = signal<string | undefined>(undefined)
     const failedAction = signal<StopAction | undefined>(undefined)
     return {
+      waiting: signal(false),
       failedAction,
       installation,
       session,
@@ -178,6 +213,16 @@ export function createPluginInstallations({
   // A saved installation can outlive its source. Keep it visible if loading
   // fails so the user can retry or remove it. Stopping the installation increments
   // the epoch so a late read cannot start code.
+  const providers = computed(() =>
+    entries.value.map((entry) => ({
+      installation: entry.installation,
+      running: entry.session.running.value && entry.installation.enabled,
+    }))
+  )
+  const checkRequirements = (source: PluginSource) =>
+    requirementsError(source.manifest, providers.value)
+  const checkInstall = (source: PluginSource) =>
+    installationError(source.manifest, providers.value)
   const reconcile = async (
     entry: InstalledPlugin,
     snapshotSource?: PluginSource
@@ -210,6 +255,19 @@ export function createPluginInstallations({
           'The source now declares a different plugin. Install it separately.'
         return
       }
+      entry.review.value = undefined
+      if (!sameContracts(compiled.manifest, installation)) {
+        entry.issue.value =
+          'Capability declarations changed. Reinstall to review the new contracts.'
+        return
+      }
+      const missing = checkRequirements(compiled)
+      if (missing) {
+        entry.issue.value = missing.message
+        entry.waiting.value = true
+        return
+      }
+      entry.waiting.value = false
       const review = reviewPlugin(compiled, new Set(installation.grants))
       entry.review.value = review.kind === 'requested' ? review : undefined
       if (review.kind !== 'approved') {
@@ -244,6 +302,35 @@ export function createPluginInstallations({
         .catch(reportRejection)
     }
   }
+  // Published instances are the source of availability. Withdrawal stops downstream
+  // callbacks immediately. Recheck queued starts against the latest opening and grants.
+  const stopWatching = effect(() => {
+    const available = providers.value
+    for (const entry of entries.value) {
+      const waiting = entry.waiting.value
+      const published = entry.session.published.value
+      if (entry.suspended || (!waiting && !published)) continue
+      const missing = requirementsError(entry.installation, available)
+      untracked(() => {
+        if (missing && published) {
+          entry.epoch++
+          entry.issue.value = missing.message
+          entry.waiting.value = true
+          void entry.session.stop().catch(reportRejection)
+        } else if (waiting && !missing) {
+          entry.waiting.value = false
+          void enqueue(async () => {
+            if (
+              find(entry.installation.id) === entry &&
+              !entry.session.running.peek()
+            )
+              await reconcile(entry)
+            return undefined
+          }).catch(reportRejection)
+        }
+      })
+    }
+  })
   function suspend(entry: InstalledPlugin) {
     entry.review.value = undefined
     entry.suspended = true
@@ -348,6 +435,8 @@ export function createPluginInstallations({
       // An author can copy another plugin's ID. Use it to find what an
       // explicit reinstall replaces. Keep the first installation's command
       // namespace and replace all old grants with the new approval.
+      const incompatible = checkInstall(source)
+      if (incompatible) return incompatible
       const previous = snapshot.preferences.installations.filter(
         (item) => item.pluginId === source.manifest.id
       )
@@ -379,7 +468,19 @@ export function createPluginInstallations({
           : {}),
         enabled: previous[0]?.enabled ?? true,
         source: installedSource,
+        ...(source.manifest.interfaces
+          ? { interfaces: source.manifest.interfaces }
+          : {}),
+        ...(source.manifest.provides
+          ? { provides: source.manifest.provides }
+          : {}),
+        ...(source.manifest.requires
+          ? { requires: source.manifest.requires }
+          : {}),
         grants: review.permissions,
+        ...(source.manifest.exchange
+          ? { exchange: source.manifest.exchange }
+          : {}),
       }
       const failed = await save(
         {
@@ -458,6 +559,8 @@ export function createPluginInstallations({
             version,
             description,
             enabled,
+            provides: entry.installation.provides,
+            requires: entry.installation.requires,
             source: entry.installation.source,
           },
           grants,
@@ -558,6 +661,8 @@ export function createPluginInstallations({
   }
 
   return {
+    checkInstall,
+    checkRequirements,
     settings,
     install,
     restore,
@@ -579,6 +684,7 @@ export function createPluginInstallations({
       if (active) refreshDevelopment(buffer.path, true)
     },
     dispose: async () => {
+      stopWatching()
       disposed = true
       unsubscribe?.()
       unsubscribe = undefined
@@ -625,6 +731,8 @@ export interface InstalledPluginSettings {
           | 'description'
           | 'enabled'
           | 'source'
+          | 'provides'
+          | 'requires'
         >
       >
       grants: PluginInstallation['grants']

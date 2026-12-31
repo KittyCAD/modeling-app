@@ -1,4 +1,8 @@
+import { languageServersFacet } from '@src/lib/lsp/registry/contract'
+import { pluginLanguageServer } from '@src/lib/personalPlugins/registry/language'
 import type { Signal } from '@preact/signals-core'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { openAndRevealArea } from '@src/lib/workspaces/automation'
 import {
   pluginWorkspaceExtension,
   authoringPreferences,
@@ -36,7 +40,17 @@ import {
   type PersonalContributionOwner,
 } from '@src/lib/personalPlugins/registry/contributions'
 import { isErr, reportRejection } from '@src/lib/trap'
+import { createPersonalDocumentAdapters } from '@src/lib/personalPlugins/documentContributions'
 import { pluginCompiler } from '@src/lib/personalPlugins/executor'
+import {
+  PackageBuilder,
+  packageEntry,
+  packagePreviews,
+} from '@src/lib/personalPlugins/PackageBuilder'
+import {
+  projectSourcesService,
+  projectSessionService,
+} from '@src/lib/projectSession/next/contract'
 import { PluginBuilder } from '@src/lib/personalPlugins/PluginBuilder'
 import {
   createPluginSession,
@@ -79,10 +93,17 @@ export const createPersonalPluginsExtension = (
       enqueue: registryReplacements,
       preferences: observeService(settingsService),
       editors: observeService(editorsService),
+      projects: observeService(projectSessionService),
+      sources: observeService(projectSourcesService),
+      tabs: observeService(workspaceTabsService),
       executors: executorsObservations,
     },
-    create: ({ enqueue, preferences, editors, executors }, scope) => {
+    create: (
+      { enqueue, preferences, editors, executors, projects, sources, tabs },
+      scope
+    ) => {
       const { content, replace } = createPluginPublication(scope)
+      const areas = scope.observe(workspaceAreasFacet)
       const palette = scope.observe(commandsFacet)
       const linkFor = (editor: Editor) =>
         developmentLink(
@@ -103,13 +124,21 @@ export const createPersonalPluginsExtension = (
           }
         >()
       )
+      const capabilities = scope.observe(executorCapabilityFacet)
       const retiring = new Set<Promise<void>>()
       let nextInstallation = 0
       const adapters = {
         'command@1': commandAdapter,
         'settings@1': settingsContributionAdapter,
+        ...createPersonalDocumentAdapters({
+          capabilities: () => capabilities.peek(),
+          executors: () => executors.executorsService.required(),
+          projects: () => projects.current.peek(),
+        }),
       }
+
       const lifetime = new AbortController()
+      const previews = packagePreviews(lifetime.signal)
       let publicationRevision = 0
       const publish = (
         namespace: string,
@@ -119,6 +148,10 @@ export const createPersonalPluginsExtension = (
         publicationRevision++
         return enqueue(
           async () => {
+            if (runtime) {
+              const missing = installations.checkRequirements(runtime.source)
+              if (missing) return missing
+            }
             if (!runtime) return replace(namespace, undefined)
             const items = prepareContributions(
               runtime,
@@ -183,6 +216,13 @@ export const createPersonalPluginsExtension = (
             executor: lease.executor,
             namespace,
           })
+          const stopWatching = effect(() => {
+            const preview = session.published.value
+            if (preview && installations.checkRequirements(preview.source))
+              untracked(() => {
+                void session.stop().catch(reportRejection)
+              })
+          })
           let lastCompletion: symbol | undefined
           let previousLink: string | undefined
           const unsubscribe = effect(() => {
@@ -217,6 +257,7 @@ export const createPersonalPluginsExtension = (
             })
           })
           onDispose(() => {
+            stopWatching()
             unsubscribe()
             releaseAutomatic()
             lease.release()
@@ -243,13 +284,81 @@ export const createPersonalPluginsExtension = (
             'Open a .zds.ts or .zds.js file, or choose New personal plugin from the command palette.'
           ),
         icon: 'function',
-        matches: matchesPluginSource,
+        matches: (context) =>
+          matchesPluginSource(context) ||
+          !!packageEntry(
+            projects.current.value?.currentSession.value,
+            context.src
+          ),
         Component: ({ editor }) => {
           useSignals()
+          const src = editor.src.value
+          const entry =
+            src &&
+            packageEntry(
+              projects.current.value?.currentSession.value,
+              src,
+              editor.contents.value
+            )
+          if (src && entry) {
+            const owner = projects.current.value
+            const opening = editors.current.value?.openingFor(editor)
+            const inputs = sources.current.value
+            if (
+              !owner ||
+              !opening ||
+              opening !== owner.currentSession.value ||
+              !inputs
+            )
+              return createElement(
+                'p',
+                { className: 'p-4 text-sm' },
+                'Select this project to preview the plugin.'
+              )
+            return createElement(PackageBuilder, {
+              key: src,
+              editor,
+              src,
+              session: previews(opening, entry),
+              inputs,
+              owner,
+              open: (path) => {
+                if (
+                  owner.currentSession.peek() === opening &&
+                  !opening.signal.aborted
+                )
+                  tabs.current
+                    .peek()
+                    ?.selection.peek()
+                    ?.openFile?.(path, { workspace: 'personalPlugins' })
+              },
+            })
+          }
           const development = sessions.value.get(editor)
           if (!development) return null
           const completion = development.executor.result(pluginCompiler).value
+          const selected = tabs.current.value?.selection.value
+          const views = areas.value
+            .filter((area) =>
+              area.id.startsWith(development.namespace + '.view.')
+            )
+            .map((area) => ({
+              id: area.id,
+              label: area.label,
+              open: selected?.fileAreas?.some((item) => item.id === area.id)
+                ? () => {
+                    if (
+                      tabs.current.peek()?.selection.peek() !== selected ||
+                      !areas.peek().includes(area)
+                    )
+                      return
+                    const result = openAndRevealArea(selected.arrangement, area)
+                    if (result instanceof Error) toast(result.message)
+                  }
+                : undefined,
+            }))
           return createElement(PluginBuilder, {
+            views,
             source: completion.stale ? undefined : completion.data?.source,
             error: completion.stale ? undefined : completion.error,
             session: development.session,
@@ -303,6 +412,16 @@ export const createPersonalPluginsExtension = (
         exports: installations,
         items: [
           content,
+          contribute(languageServersFacet, () =>
+            pluginLanguageServer(
+              () => projects.current.value?.currentSession.value?.signal,
+              (path) =>
+                tabs.current
+                  .peek()
+                  ?.selection.peek()
+                  ?.openFile?.(path, { workspace: 'personalPlugins' })
+            )
+          ),
           provide(personalPluginsService, {
             ...installations.settings,
             settled: async () => {
@@ -332,7 +451,12 @@ export const createPersonalPluginsExtension = (
                 !result ||
                 result.stale ||
                 !result.error ||
-                !editor.contents.value.trim()
+                !editor.contents.value.trim() ||
+                !!packageEntry(
+                  projects.current.value?.currentSession.value,
+                  editor.src.value ?? '',
+                  editor.contents.value
+                )
               )
                 return []
               return [

@@ -1,5 +1,6 @@
 import type { PluginMetadata as PluginManifest } from '@zoo/zds-plugin'
 import { ActionButton } from '@src/components/ActionButton'
+import { CapabilitySummary } from '@src/lib/personalPlugins/CapabilitySummary'
 import { isolateHistory } from '@codemirror/commands'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useState } from 'react'
@@ -9,7 +10,7 @@ import {
 } from '@src/lib/personalPlugins/builderSource'
 import {
   supportedPluginPermissions,
-  type PluginPermission,
+  pluginPermissionLabels as permissionLabels,
 } from '@src/lib/personalPlugins/permissions'
 import {
   MAX_PLUGIN_SOURCE_LENGTH,
@@ -20,16 +21,6 @@ import { isErr } from '@src/lib/trap'
 
 const panel = 'border-t b-4 pt-3'
 const field = 'w-full rounded-md border b-4 bg-default px-2 py-1.5 text-sm'
-const permissionLabels: Record<
-  PluginPermission,
-  { title: string; description: string }
-> = {
-  'ui.notify': {
-    title: 'Show notifications',
-    description: 'Display a message in ZDS when a user runs a plugin command.',
-  },
-}
-
 export function PluginAuthoring({ editor }: { editor: Editor }) {
   useSignals()
   const source = editor.contents.value
@@ -80,7 +71,9 @@ export function PluginAuthoring({ editor }: { editor: Editor }) {
             {path ?? 'Unsaved source'}
           </span>
         </div>
-
+        <div>
+          <CapabilitySummary contracts={manifest} />
+        </div>
         {manifest && (
           <details className="mt-1">
             <summary className="cursor-pointer text-xs text-2 hover:text-default py-1.5">

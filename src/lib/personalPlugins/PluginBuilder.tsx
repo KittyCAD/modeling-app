@@ -1,4 +1,5 @@
 import type { Signal } from '@preact/signals-core'
+import { PluginConflict } from '@src/lib/personalPlugins/CapabilitySummary'
 import type { InstallationTarget } from '@src/lib/personalPlugins/installations'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useId } from 'react'
@@ -11,7 +12,10 @@ import type { PluginSession } from '@src/lib/personalPlugins/session'
 import type { ReviewBuild } from '@src/lib/personalPlugins/development'
 import { ActionButton } from '@src/components/ActionButton'
 
-import { isPluginPermission } from '@src/lib/personalPlugins/permissions'
+import {
+  isPluginPermission,
+  pluginPermissionLabels,
+} from '@src/lib/personalPlugins/permissions'
 import { reportRejection } from '@src/lib/trap'
 import styles from './PluginBuilder.module.css'
 
@@ -23,6 +27,7 @@ export function PluginBuilder({
   review,
   approval,
   run,
+  views,
   path,
   editor,
 }: {
@@ -32,6 +37,7 @@ export function PluginBuilder({
     PluginSession,
     'enabled' | 'running' | 'published' | 'stop' | 'status'
   >
+  views: readonly { id: string; label: string; open?: () => void }[]
   approval: Signal<string | undefined>
   review: ReviewBuild
   run: (id: string) => Promise<void>
@@ -60,7 +66,7 @@ export function PluginBuilder({
   }
   const install = (target: InstallationTarget) =>
     void approve().install(target).catch(reportRejection)
-
+  const blocked = model.conflict ?? model.missing
   return (
     <section aria-label="Plugin Builder" className={styles.root}>
       <div className={styles.body}>
@@ -119,7 +125,12 @@ export function PluginBuilder({
                   {status}
                 </p>
               )}
-
+              {blocked && <PluginConflict error={blocked} />}
+              {source?.manifest.exchange && (
+                <p className="text-xs text-2">
+                  Install both plugins to try calls.
+                </p>
+              )}
               {permissions.length > 0 && (
                 <section
                   id={access}
@@ -145,7 +156,27 @@ export function PluginBuilder({
                         ? 'Can show notifications'
                         : 'Requests access to show notifications'}
                     </span>
-                  ) : null}
+                  ) : (
+                    <div className="space-y-2">
+                      {permissions.filter(isPluginPermission).map((p) => (
+                        <p key={p}>{pluginPermissionLabels[p].description}</p>
+                      ))}
+                      <label className="flex cursor-pointer items-center gap-2 font-medium text-default">
+                        <input
+                          type="checkbox"
+                          aria-label="Approve the requested plugin permissions"
+                          className="size-4 shrink-0 accent-primary"
+                          checked={approved}
+                          onChange={(e) =>
+                            (approval.value = e.target.checked
+                              ? permissionKey
+                              : undefined)
+                          }
+                        />
+                        Allow these permissions
+                      </label>
+                    </div>
+                  )}
                 </section>
               )}
               {(!running || previous) && source && (
@@ -173,7 +204,11 @@ export function PluginBuilder({
                 </ActionButton>
               )}
             </section>
-            <PluginContributionSummary run={run} session={session} />
+            <PluginContributionSummary
+              views={views}
+              run={run}
+              session={session}
+            />
           </div>
           {source && (
             <section aria-label="Installation" className={styles.install}>
