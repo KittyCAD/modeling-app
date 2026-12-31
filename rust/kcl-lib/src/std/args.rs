@@ -312,7 +312,7 @@ impl Args {
             KclError::new_semantic(KclErrorDetails::new(message, arg.source_ranges()))
         })?;
 
-        if has_non_finite_draft_input(&arg) {
+        if self.draft_geometry_input && has_non_finite_draft_input(&arg) {
             exec_state.mark_unverified_geometry();
         }
 
@@ -445,7 +445,7 @@ impl Args {
             KclError::new_semantic(KclErrorDetails::new(message, arg.source_ranges()))
         })?;
 
-        if has_non_finite_draft_input(&arg) {
+        if self.draft_geometry_input && has_non_finite_draft_input(&arg) {
             exec_state.mark_unverified_geometry();
         }
 
