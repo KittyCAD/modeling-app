@@ -640,16 +640,20 @@ impl ExecState {
     }
 
     pub(crate) fn apply_draft_removed_caps(&self, solid: &mut Solid) {
+        self.apply_draft_removed_caps_from(solid, solid.id);
+    }
+
+    pub(crate) fn apply_draft_removed_caps_from(&self, solid: &mut Solid, source_id: Uuid) {
         if !self.is_validating_draft() {
             return;
         }
         let removed = &self.global.draft_removed_faces;
         let mut changed = false;
-        if solid.start_cap_id.is_some_and(|id| removed.contains(&(solid.id, id))) {
+        if solid.start_cap_id.is_some_and(|id| removed.contains(&(source_id, id))) {
             solid.start_cap_id = None;
             changed = true;
         }
-        if solid.end_cap_id.is_some_and(|id| removed.contains(&(solid.id, id))) {
+        if solid.end_cap_id.is_some_and(|id| removed.contains(&(source_id, id))) {
             solid.end_cap_id = None;
             changed = true;
         }
