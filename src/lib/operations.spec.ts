@@ -3267,6 +3267,44 @@ result = makeBody(railRadius = 20mm)`
     }
   )
 
+  it('does not trust closure of a mirrored sweep path', async () => {
+    const source = `@settings(kclVersion = 3.0)
+profileSketch = sketch(on = XZ) {
+  c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [profileSketch.c])
+@(feature_tree = true)
+fn makeBody(endpoint) {
+  rail = sketch(on = XY) {
+    a = line(start = [0mm, 0mm], end = [10mm, 0mm])
+    b = line(start = [10mm, 0mm], end = [endpoint, 10mm])
+  }
+  mirrored = mirror2d(rail, axis = Y)
+  return sweep(profile, path = mirrored)
+}
+result = makeBody(endpoint = 20mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const endpoint = await getKclCommandValue(
+      '5mm',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: endpoint },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('geometry measurements are estimated'),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
   it.each(['[pathSketch.a, pathSketch.b]', 'pathSketch'])(
     'does not validate a sweep across disconnected segments with path = %s',
     async (path) => {

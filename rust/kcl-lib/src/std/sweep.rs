@@ -177,6 +177,7 @@ pub async fn sweep(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
         })),
         SweepPath::Sketch(sketch)
             if !sketch.synthetic_jump_path_ids.is_empty()
+                || exec_state.draft_profile_closure_unverified(sketch)
                 || sketch
                     .paths
                     .iter()
