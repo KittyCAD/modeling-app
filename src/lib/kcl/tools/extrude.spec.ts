@@ -128,6 +128,10 @@ it.each([
       expect(view.view.context.render).toHaveBeenCalledOnce()
       expect(view.view.editor.undo()).toBe(true)
       expect(view.view.editor.contents.peek()).toBe(source)
+      expect(view.view.editor.redo()).toBe(true)
+      expect(view.view.editor.contents.peek()).toContain(
+        'extrude(region001, length = 7)'
+      )
     } finally {
       await view.dispose()
     }
@@ -206,6 +210,8 @@ it('keeps a command pending until the scene confirms the edit', async () => {
     expect(outcome.message).toContain(
       'The KCL edit was saved, but the model did not finish updating: Scene failed to render.'
     )
+    expect(view.view.editor.undo()).toBe(true)
+    expect(view.view.editor.contents.peek()).toBe(source)
   } finally {
     await view.dispose()
   }
