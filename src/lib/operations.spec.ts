@@ -2628,6 +2628,41 @@ result = makeBody(twist = 0deg)`
     })
   })
 
+  it('rejects a twisted wall reached through body.faces', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  right = line(start = [10mm, 0mm], end = [10mm, 10mm])
+}
+@(feature_tree = true)
+fn makeWall(twist) {
+  body = extrude(base.right, length = 10mm, twistAngle = twist, bodyType = SURFACE)
+  wallSketch = sketch(on = faceOf(body, face = body.faces.right)) {
+    circle1 = circle(center = [0mm, 0mm], start = [1mm, 0mm])
+  }
+  return body
+}
+result = makeWall(twist = 0deg)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const twist = await getKclCommandValue(
+      '90deg',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: twist },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('non-planar surface'),
+    })
+  })
+
   it.each([
     { face: 'right', planar: false },
     { face: 'top', planar: true },

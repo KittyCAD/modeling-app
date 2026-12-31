@@ -951,19 +951,7 @@ async fn inner_extrude(
             )
             .await?;
             if draft_has_twist {
-                let cap_ids = [solid.start_cap_id, solid.end_cap_id];
-                for surface in &mut solid.value {
-                    if cap_ids.contains(&Some(surface.face_id())) {
-                        continue;
-                    }
-                    if let ExtrudeSurface::ExtrudePlane(plane) = surface {
-                        *surface = ExtrudeSurface::ExtrudeArc(crate::execution::ExtrudeArc {
-                            face_id: plane.face_id,
-                            tag: plane.tag.clone(),
-                            geo_meta: plane.geo_meta.clone(),
-                        });
-                    }
-                }
+                mark_draft_swept_walls_nonplanar(&mut solid);
             }
             solids.push(solid);
         } else if is_edge {
@@ -1009,6 +997,42 @@ async fn inner_extrude(
     }
 
     Ok(solids)
+}
+
+/// Mock sweeps use the profile's edges to classify side faces. A twisted or
+/// curved trajectory can make those faces non-planar even for a straight edge.
+pub(crate) fn mark_draft_swept_walls_nonplanar(solid: &mut Solid) {
+    let cap_ids = [solid.start_cap_id, solid.end_cap_id];
+    for surface in &mut solid.value {
+        if cap_ids.contains(&Some(surface.face_id())) {
+            continue;
+        }
+        if let ExtrudeSurface::ExtrudePlane(plane) = surface {
+            *surface = ExtrudeSurface::ExtrudeArc(crate::execution::ExtrudeArc {
+                face_id: plane.face_id,
+                tag: plane.tag.clone(),
+                geo_meta: plane.geo_meta.clone(),
+            });
+        }
+    }
+
+    if solid.faces.is_empty() {
+        return;
+    }
+    let mut snapshot = solid.clone();
+    snapshot.faces.clear();
+    if let Some(sketch) = snapshot.sketch_mut() {
+        sketch.tags.clear();
+    }
+    for tag in solid.faces.values_mut() {
+        let Some((_, info)) = tag.info.last_mut() else {
+            continue;
+        };
+        if let Some(surface) = solid.value.iter().find(|surface| surface.get_id() == info.id) {
+            info.surface = Some(surface.clone());
+            info.geometry = Geometry::Solid(snapshot.clone());
+        }
+    }
 }
 
 #[derive(Debug, Default)]
