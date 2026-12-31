@@ -263,8 +263,8 @@ Unsigned distributables also built: a universal macOS DMG and ZIP, a combined
 Windows x64/arm64 NSIS installer, and separate Linux x64 and arm64 AppImages.
 The DMG mounted; its app had both CPU architectures, both WASM variants, and
 the exact pinned model SHA-256. Extracting the model from the Windows installer
-also reproduced that SHA-256. Signed/notarized release packages, installed
-startup, and Linux AppImage extraction remain unverified.
+and both Linux AppImages reproduced that SHA-256. Signed/notarized release
+packages and installed startup remain unverified.
 
 Before enabling Mini in production, run a held-out evaluation with real request
 phrasing and the corresponding editable project and selection. Score command,
