@@ -58,6 +58,9 @@ async fn inner_mirror_3d(
     let unmapped_mirrored_bodies = bodies.clone();
 
     if args.ctx.no_engine_commands().await {
+        if let MirrorAcross3d::Edge(edge) = &across {
+            edge.get_engine_id(exec_state, &args)?;
+        }
         if let MirrorAcross3d::EdgeSpecifier(specifier) = &across {
             crate::std::edge::resolve_edge_specifier_with_adjacent_faces_or_tag_ids(specifier, exec_state, &args)
                 .await?;

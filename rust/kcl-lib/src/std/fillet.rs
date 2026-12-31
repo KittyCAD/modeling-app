@@ -60,6 +60,9 @@ impl EdgeReference {
                     // Fallback to single ID lookup (checks the stack).
                     Ok(vec![args.get_tag_engine_info(exec_state, tag)?.id])
                 } else {
+                    for info in &infos {
+                        args.check_draft_tag_face(exec_state, tag, info)?;
+                    }
                     Ok(infos.iter().map(|i| i.id).collect())
                 }
             }

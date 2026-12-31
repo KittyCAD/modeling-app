@@ -499,7 +499,7 @@ impl Args {
         Ok(resolved)
     }
 
-    fn check_draft_tag_face(
+    pub(crate) fn check_draft_tag_face(
         &self,
         exec_state: &ExecState,
         tag: &TagIdentifier,

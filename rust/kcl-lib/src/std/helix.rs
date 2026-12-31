@@ -148,6 +148,9 @@ async fn inner_helix(
     });
 
     if args.ctx.no_engine_commands().await {
+        if let Some(Axis3dOrEdgeReference::Edge(edge)) = &axis {
+            edge.get_engine_id(exec_state, &args)?;
+        }
         return Ok(helix_result);
     }
 

@@ -1201,6 +1201,23 @@ result = makeBody(reuse = false)`
       action:
         'mirror3d(openBody, across = { sideFaces = [region001.tags.bottom, body.faces.lid] })',
     },
+    {
+      name: 'mirror direct tag',
+      action: 'mirror3d(openBody, across = body.faces.lid)',
+    },
+    {
+      name: 'helix direct tag',
+      action:
+        'helix(axis = body.faces.lid, radius = 2mm, revolutions = 3, angleStart = 0deg, length = 10mm)',
+    },
+    {
+      name: 'fillet direct tag',
+      action: 'fillet(openBody, tags = [lid], radius = 1mm)',
+    },
+    {
+      name: 'chamfer direct tag',
+      action: 'chamfer(openBody, tags = [lid], length = 1mm)',
+    },
   ])('does not use a deleted cap in a $name', async ({ action }) => {
     const source = `@settings(kclVersion = 3.0)
 profile = sketch(on = XY) {
