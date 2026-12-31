@@ -5,8 +5,10 @@ import {
 import {
   kclPrompt,
   type PlaygroundBridge,
+  type WorkshopProjects,
   type ZooConnection,
 } from '@src/lib/playground/bridge'
+import ExamplePicker from '@src/lib/playground/ExamplePicker'
 import { isChatToggle } from '@src/lib/playground/lookControls'
 import PlayChatHistory from '@src/lib/playground/PlayChatHistory'
 import PlaygroundMenu, { type Menu } from '@src/lib/playground/PlaygroundMenu'
@@ -14,6 +16,7 @@ import PlayIcon from '@src/lib/playground/PlayIcon'
 import { pinewaterTools } from '@src/lib/playground/playTools'
 import {
   isReferenceImage,
+  needsPlayerView,
   referenceFromFile,
 } from '@src/lib/playground/referenceImages'
 import { openScene } from '@src/lib/playground/scene'
@@ -21,7 +24,8 @@ import type { PlayerScene } from '@src/lib/playground/standalone/remoteScene'
 import { worldViewport } from '@src/lib/playground/standalone/worldViewport'
 import { type PlayAgent, useKeeper } from '@src/lib/playground/useKeeper'
 import { type Activity, initialActivity } from '@src/lib/playground/workbench'
-import { type Place, places } from '@src/lib/playground/world'
+import WorkshopPanel from '@src/lib/playground/WorkshopPanel'
+import { type Place, placeLabel, places } from '@src/lib/playground/world'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import {
   Fragment,
@@ -35,6 +39,7 @@ import css from './Playground.module.css'
 
 type Props = {
   bridge?: PlaygroundBridge
+  workshop?: WorkshopProjects
   studio?: boolean
   title?: string
   zoo?: ZooConnection
@@ -106,6 +111,7 @@ export default function Playground(props: Props) {
 
 function PlaySession({
   bridge,
+  workshop,
   agent,
   selectAgent,
   zoo,
@@ -231,6 +237,12 @@ function PlaySession({
   const [activity, setActivity] = useState(initialActivity)
   const [portrait, setPortrait] = useState<string>()
   const [location, setLocation] = useState('')
+  const [benchNearby, setBenchNearby] = useState(false)
+  const [benchOpen, showBench] = useState<boolean | string>(false)
+  const station = typeof benchOpen === 'string' ? benchOpen : undefined
+  const [benchScene, setBenchScene] = useState<PlayerScene>()
+  const inWorkshop =
+    !destination && (station || location === placeLabel('Workshop'))
   const [tools, setTools] = useState<PlayTools>(studio ? {} : pinewaterTools)
   const [menu, setMenu] = useState<Menu>()
   const [chatting, setChatting] = useState(false)
@@ -243,6 +255,16 @@ function PlaySession({
   const [ready, setReady] = useState(false)
   const [canPause, setCanPause] = useState(false)
   const [paused, setPaused] = useState(false)
+  const [examplesOpen, setExamplesOpen] = useState<boolean>()
+  const openExample = !destination && studio ? bridge?.openExample : undefined
+  const showExamples = !!(
+    openExample &&
+    ready &&
+    !keeper.worldError &&
+    (examplesOpen ?? revision?.starter) &&
+    !chatting &&
+    !menu
+  )
   const [docked, setDocked] = useState(false)
   useLayoutEffect(() => {
     const element = root.current
@@ -294,6 +316,7 @@ function PlaySession({
       setHidden(!state.message)
     }
     const chat = (restore = false) => {
+      showBench(false)
       returnToLook.current = restore
       setMenu(undefined)
       setHistoryOpen(false)
@@ -309,6 +332,8 @@ function PlaySession({
           portrait: setPortrait,
           activity: activityChanged,
           location: setLocation,
+          benchNearby: setBenchNearby,
+          inspectBench: (station) => showBench(station ?? true),
           chat,
           looking: setLooking,
           suspend: () => {
@@ -319,13 +344,26 @@ function PlaySession({
             setLooking(false)
           },
           ready: (instance, shown) => {
+            showBench(false)
             if (game.current !== instance) {
               detach?.()
-              detach = bridge?.attach(instance.bench)
+              detach = bridge?.attach(instance.bench, (station) => {
+                if (station && !destination) {
+                  instance.visit(station)
+                  return
+                }
+                if (
+                  !destination &&
+                  shown.tools?.travel?.some((place) => place.id === 'Workshop')
+                ) {
+                  instance.visit('Workshop')
+                }
+              })
               setCanPause(!!instance.pause)
               setPaused(false)
             }
             game.current = instance
+            setBenchScene(instance)
             setRunningVersion(shown.version)
             setWorldError('')
             setTools(shown.tools ?? {})
@@ -338,6 +376,7 @@ function PlaySession({
             setReady(true)
           },
           resume: () => {
+            showBench(false)
             setMenu(undefined)
             setChatting(false)
           },
@@ -366,7 +405,11 @@ function PlaySession({
         setLocation,
         chat,
         setLooking,
-        () => setReady(true)
+        () => setReady(true),
+        undefined,
+        undefined,
+        () => showBench(true),
+        setBenchNearby
       )
       game.current = {
         ...instance,
@@ -375,6 +418,7 @@ function PlaySession({
         },
         focus: () => element.focus({ preventScroll: true }),
       }
+      setBenchScene(game.current)
       const detach = bridge?.attach(instance.bench)
       if (!bridge) element.focus({ preventScroll: true })
       return () => {
@@ -386,7 +430,14 @@ function PlaySession({
       console.error('Playground could not start', reason)
       setError(true)
     }
-  }, [bridge, studio, setWorldError, setRunningVersion, initialView])
+  }, [
+    bridge,
+    studio,
+    setWorldError,
+    setRunningVersion,
+    initialView,
+    destination,
+  ])
   useEffect(() => {
     if (studio && revision)
       void viewport.current?.show(revision, fromDisk ? 'reload' : 'update')
@@ -398,11 +449,15 @@ function PlaySession({
   }, [activity])
 
   function resume() {
+    setExamplesOpen(false)
+    showBench(false)
     setMenu(undefined)
     setChatting(false)
     game.current?.focus()
   }
   function toggleChat() {
+    setExamplesOpen(false)
+    showBench(false)
     if (chatting) {
       resume()
       if (returnToLook.current) game.current?.resumeLook()
@@ -419,6 +474,8 @@ function PlaySession({
     else resume()
   }
   function toggle(next: Menu) {
+    setExamplesOpen(false)
+    showBench(false)
     if (menu === next) closeMenu()
     else setMenu(next)
   }
@@ -583,6 +640,22 @@ function PlaySession({
                 {replacing && !keeper.worldError && ` → v${revision.version}`}
               </button>
             )}
+            {openExample && (
+              <button
+                type="button"
+                aria-label="Examples"
+                title="Examples"
+                aria-expanded={showExamples}
+                disabled={!ready || switchingBlocked}
+                onClick={() => {
+                  resume()
+                  setExamplesOpen(!showExamples)
+                }}
+              >
+                <PlayIcon name="examples" />
+                <span>Examples</span>
+              </button>
+            )}
             <div className={css.spacer} />
             {studio && (
               <div
@@ -699,7 +772,7 @@ function PlaySession({
       <div className={css.content}>
         <div className={css.stage}>
           {studio ? (
-            <div className={css.viewport} ref={frame} />
+            <div className={css.viewport} ref={frame} inert={showExamples} />
           ) : (
             <canvas
               ref={canvas}
@@ -714,6 +787,53 @@ function PlaySession({
             <style>{worldStyle}</style>
           )}
           {looking && <div className={css.reticle} aria-hidden />}
+          {showExamples && openExample && (
+            <ExamplePicker
+              open={openExample}
+              starter={!!revision?.starter}
+              close={revision?.starter ? toggleChat : resume}
+            />
+          )}
+          {inWorkshop && !keeper.worldError && (
+            <>
+              <WorkshopPanel
+                key={station}
+                station={station}
+                projects={workshop}
+                scene={benchScene}
+                expanded={!!benchOpen && !chatting && !menu}
+                close={resume}
+                ask={
+                  workshop && connected
+                    ? (title) => {
+                        if (!draft.text && !keeper.review)
+                          updateDraft({
+                            ...draft,
+                            text:
+                              'Adapt the workbench and workshop tools for ' +
+                              title +
+                              '. ',
+                          })
+                        toggleChat()
+                      }
+                    : undefined
+                }
+              />
+              {benchNearby &&
+                !benchOpen &&
+                !chatting &&
+                !menu &&
+                !showExamples && (
+                  <button
+                    type="button"
+                    className={css.focusBench}
+                    onClick={() => showBench(true)}
+                  >
+                    <kbd>E</kbd> Use workbench
+                  </button>
+                )}
+            </>
+          )}
 
           {!ready && !keeper.worldError && (
             <div className={css.loading} role="status">
@@ -1022,6 +1142,8 @@ function PlaySession({
 
                   {hosted && !expired && (
                     <span className={css.referenceStatus}>
+                      {needsPlayerView(draft.text, references.length) &&
+                        'Includes the current game view when available. '}
                       Messages and retries may use Zoo credits.
                     </span>
                   )}

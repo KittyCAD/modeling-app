@@ -47,6 +47,77 @@ async function temporaryProject() {
   return project
 }
 
+it('creates independent editable examples without overwriting any existing project', async () => {
+  const project = await temporaryProject()
+  const examples = {
+    directory: join(project, 'Zoo'),
+    file: join(project, 'examples.json'),
+  }
+  const existing = join(examples.directory, 'Warehouse 01')
+  await mkdir(existing, { recursive: true })
+  await writeFile(join(existing, 'main.kcl'), 'original')
+  const files = { 'main.kcl': 'hall', 'projects/m01/main.kcl': 'bay' }
+  await writeFile(
+    examples.file,
+    JSON.stringify({
+      warehouse: { game: seed, files },
+      pinewater: { game: seed, files: {} },
+    })
+  )
+  const blank = { 'game.ts': 'globalThis.blank=true' }
+  const studio = createProjectStudio(project, blank, { examples })
+  onTestFinished(() => studio.close())
+  expect(revision(await studio.request(world)).starter).toBe(true)
+  const request = { type: 'createExample', example: 'warehouse' }
+  expect(
+    await studio.request({ ...request, example: '../evil' })
+  ).toMatchObject({ ok: false })
+  const result = await studio.request(request)
+  const path = join(examples.directory, 'Warehouse 01 (2)')
+  expect(result).toEqual({ ok: true, type: 'example', path })
+  expect(await readFile(join(existing, 'main.kcl'), 'utf8')).toBe('original')
+  expect(await readFile(join(path, 'projects/m01/main.kcl'), 'utf8')).toBe(
+    'bay'
+  )
+  expect((await (await openWorldRepo(repo(project), {})).head()).files).toEqual(
+    blank
+  )
+  const lake = await studio.request({ ...request, example: 'pinewater' })
+  const lakePath = join(examples.directory, 'Pinewater Lake')
+  expect(lake).toEqual({ ok: true, type: 'example', path: lakePath })
+  const opened = createProjectStudio(lakePath, blank, { examples })
+  onTestFinished(() => opened.close())
+  const game = revision(await opened.request(world))
+  expect(game.starter).toBeUndefined()
+  expect(game.version).toBe(1)
+  expect(game.script).toContain('globalThis.lake')
+  expect(revision(await opened.request(moon())).script).toContain(
+    'globalThis.moon'
+  )
+  expect(await opened.request(moon(request))).toMatchObject({ ok: false })
+}, 30000)
+
+it('rejects a bundled example with unsafe CAD paths and keeps the current world available', async () => {
+  const project = await temporaryProject()
+  const examples = {
+    directory: join(project, 'Zoo'),
+    file: join(project, 'examples.json'),
+  }
+  await writeFile(
+    examples.file,
+    JSON.stringify({
+      warehouse: { game: seed, files: { '../other.kcl': 'invalid' } },
+    })
+  )
+  const studio = createProjectStudio(project, seed, { examples })
+  onTestFinished(() => studio.close())
+  expect(
+    await studio.request({ type: 'createExample', example: 'warehouse' })
+  ).toMatchObject({ ok: false })
+  expect(existsSync(examples.directory)).toBe(false)
+  expect(revision(await studio.request(world)).version).toBe(1)
+}, 30000)
+
 it('migrates exactly once, preserving versions and keeping explicit projects independent', async () => {
   const dir = await temporaryProject()
   const opts = standaloneProject([], dir, dir)

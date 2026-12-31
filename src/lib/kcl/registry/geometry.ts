@@ -22,6 +22,13 @@ export const kclGeometryExtension = factory({
         if (!current) return 'unknown'
         return current.inspect(snapshot, signal)
       },
+      async exportGlb(snapshot, signal) {
+        signal.throwIfAborted()
+        if (!current) {
+          return Promise.reject(new Error('KCL geometry is unavailable.'))
+        }
+        return current.exportGlb(snapshot, signal)
+      },
     }
     return {
       exports: geometrySession.bind(null, () => current),

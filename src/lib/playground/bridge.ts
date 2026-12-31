@@ -1,10 +1,14 @@
 import type {
+  PlayExample,
   SceneSummary,
   StudioRequest,
 } from '@src/lib/playground/agentProtocol'
+import type { BenchGeometry } from '@src/lib/playground/workshopProject'
 import type { ZooProposal } from '@src/lib/playground/zooTools'
 
-export type GamePrompt = Extract<StudioRequest, { type: 'design' }>
+export type GamePrompt = Extract<StudioRequest, { type: 'design' }> & {
+  playerView?: string
+}
 
 export type ZooAgent = {
   current: () => boolean
@@ -27,6 +31,24 @@ export type PlaygroundWorld = {
   execute: (text: string) => Promise<string>
 }
 
+export type WorkshopRender =
+  | { state: 'loading' }
+  | { state: 'ready'; geometry: BenchGeometry }
+  | { state: 'error'; message: string }
+
+export type WorkshopProject = {
+  title: string
+  file: string
+  keyboard: boolean
+  watch: (report: (render: WorkshopRender) => void) => () => void
+  open: () => Promise<Error | undefined>
+}
+
+export type WorkshopProjects = {
+  load: (station?: string) => Promise<WorkshopProject | undefined>
+  choose: (station?: string) => Promise<WorkshopProject | Error | undefined>
+}
+
 export type KclTask = 'generate' | 'import' | 'export'
 
 export const operations: Record<KclTask, string> = {
@@ -47,8 +69,12 @@ export function kclPrompt(task: KclTask, request: string) {
 export type PlaygroundBridge = {
   readonly projectId: string
   readonly projectRoot?: string
-  attach: (world: PlaygroundWorld) => () => void
+  attach: (
+    world: PlaygroundWorld,
+    returnToWorkshop?: (station?: string) => void
+  ) => () => void
   isCurrent?: () => boolean
+  openExample?: (example: PlayExample) => Promise<Error | undefined>
   /** Called by the approval UI with the original request. Returns submission status only. */
   requestKcl?: (task: KclTask, request: string) => Promise<string>
 }

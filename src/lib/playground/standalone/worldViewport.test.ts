@@ -23,6 +23,7 @@ const events = {
   activity: vi.fn(),
   looking: vi.fn(),
   location: vi.fn(),
+  benchNearby: vi.fn(),
   portrait: vi.fn(),
 }
 function setup(initialView?: unknown) {
@@ -33,7 +34,12 @@ function setup(initialView?: unknown) {
     close: vi.fn(),
     activate: vi.fn(),
     setChatOpen: vi.fn(),
-    bench: {} as ReturnType<typeof openRemoteScene>['bench'],
+    bench: {
+      inspect: vi.fn().mockReturnValue({ location: 'Forest' }),
+      execute: vi.fn(),
+      play: vi.fn(),
+      choose: vi.fn(),
+    },
     refresh: vi.fn().mockResolvedValue('ok'),
     syncView: vi.fn().mockResolvedValue('ok'),
     patch: vi.fn().mockResolvedValue(true),
@@ -51,6 +57,28 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   vi.clearAllMocks()
+})
+
+it('publishes bench reach on activation and clears it for a game without a bench', async () => {
+  const { viewport } = setup()
+  await viewport.show(revision(1))
+  const first = open.mock.calls[0][3]
+  first.benchNearby?.(true)
+  expect(events.benchNearby).not.toHaveBeenCalled()
+  await first.ready()
+  expect(events.benchNearby).toHaveBeenCalledExactlyOnceWith(true)
+  first.benchNearby?.(false)
+  first.benchNearby?.(true)
+  await viewport.show(revision(2))
+  await open.mock.calls[1][3].ready()
+  first.benchNearby?.(true)
+  expect(events.benchNearby.mock.calls).toEqual([
+    [true],
+    [false],
+    [true],
+    [false],
+  ])
+  viewport.close()
 })
 
 it.each([
@@ -210,10 +238,10 @@ it('falls back to the compiled revision when the game declines a patch', async (
   viewport.close()
 })
 
-async function runningCanvas() {
+async function runningCanvas(project?: GameRevision['project']) {
   vi.spyOn(HTMLImageElement.prototype, 'decode').mockResolvedValue(undefined)
   const { container, viewport } = setup()
-  await viewport.show(revision(1))
+  await viewport.show({ ...revision(1), project })
   const [frame, , view, first] = open.mock.calls[0]
   const original = open.mock.results[0].value
   view.current = { x: 4, z: 9, yaw: 1.2 }
@@ -221,6 +249,31 @@ async function runningCanvas() {
   await first.ready()
   return { container, viewport, frame, view, original }
 }
+
+it('captures only the visible, current game at the requested revision', async () => {
+  const { viewport, original } = await runningCanvas({
+    id: 'forest',
+    name: 'Forest',
+  })
+  const show = visibilityControl()
+  expect(await viewport.captureView('lake', 1)).toBeUndefined()
+  expect(await viewport.captureView('forest', 2)).toBeUndefined()
+  show(false)
+  expect(await viewport.captureView('forest', 1)).toBeUndefined()
+  expect(original.capture).not.toHaveBeenCalled()
+  show(true)
+  expect(await viewport.captureView('forest', 1)).toEqual({
+    image: 'data:image/png;base64,AA==',
+    scene: { location: 'Forest' },
+  })
+  vi.mocked(original.capture).mockResolvedValueOnce(
+    'https://example.invalid/pixels'
+  )
+  expect(await viewport.captureView('forest', 1)).toBeUndefined()
+  const late = viewport.captureView('forest', 1)
+  viewport.close()
+  expect(await late).toBeUndefined()
+})
 
 function visibilityControl() {
   const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)

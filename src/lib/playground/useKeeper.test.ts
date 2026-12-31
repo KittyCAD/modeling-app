@@ -52,18 +52,28 @@ async function hostedGame() {
       return { ok: true, type: 'world', say: 'Done' }
     },
   })
+  const captureView = vi.fn().mockResolvedValue(undefined)
+  const viewport = { ...draftViewport(), captureView }
   const { result, unmount } = renderHook(() =>
-    useKeeper(bridge, true, 'forest', undefined, undefined, undefined, agent)
+    useKeeper(
+      bridge,
+      true,
+      'forest',
+      undefined,
+      undefined,
+      () => viewport,
+      agent
+    )
   )
   await waitFor(() =>
     expect(result.current.codexConnection).toBe('unavailable')
   )
   expect(result.current.connection).toBe('connected')
-  return { agent, bridge, result, unmount, calls }
+  return { agent, bridge, result, unmount, calls, captureView }
 }
 
 it('edits the current portal with Zoo without Codex and keeps rollbacks local', async () => {
-  const { agent, result, calls } = await hostedGame()
+  const { agent, result, calls, captureView } = await hostedGame()
   const changes = { 'game.ts': 'title = "B"' }
   agent.run.mockResolvedValue({
     say: 'New title',
@@ -89,7 +99,70 @@ it('edits the current portal with Zoo without Codex and keeps rollbacks local', 
     expect.objectContaining({ type: 'restore', target: 2, version: 4 })
   )
   expect(agent.run).toHaveBeenCalledOnce()
+  expect(captureView).not.toHaveBeenCalled()
   expect(calls.some(({ type }) => type === 'design')).toBe(false)
+})
+
+it('attaches a fresh view and matching telemetry on retry without archiving the pixels', async () => {
+  const { agent, result, calls, captureView } = await hostedGame()
+  const first = 'data:image/png;base64,AA=='
+  const second = 'data:image/png;base64,AQ=='
+  const references = ['data:image/jpeg;base64,Ag==']
+  captureView
+    .mockResolvedValueOnce({ image: first, scene: { yaw: 1 } })
+    .mockResolvedValueOnce({ image: second, scene: { yaw: 2 } })
+  agent.run
+    .mockResolvedValueOnce(new Error('Disconnected'))
+    .mockResolvedValueOnce({ say: 'Lilacs', changes: {}, summary: '' })
+  await act(() => result.current.submit('What is here?', undefined, references))
+  expect(captureView).toHaveBeenCalledWith('forest-id', 3)
+  const original = agent.run.mock.calls[0][0]
+  expect(original).toMatchObject({ playerView: first, references })
+  expect(JSON.parse(original.context).scene).toEqual({ yaw: 1 })
+  expect(JSON.stringify(result.current.queue)).not.toContain(first)
+  act(() => result.current.retryQueued(result.current.queue[0].id))
+  await waitFor(() => expect(result.current.log).toHaveLength(1))
+  const retry = agent.run.mock.calls[1][0]
+  expect(retry).toMatchObject({ playerView: second, references })
+  expect(JSON.parse(retry.context).scene).toEqual({ yaw: 2 })
+  expect(JSON.stringify([calls, result.current.log])).not.toContain(
+    'data:image'
+  )
+})
+
+it('uses telemetry when capture fails and keeps all six manual references', async () => {
+  const { agent, result, captureView } = await hostedGame()
+  agent.run.mockResolvedValue({ say: 'OK', changes: {}, summary: '' })
+  const world = {
+    inspect: vi.fn().mockReturnValue({ location: 'Forest' }),
+    execute: vi.fn(),
+  }
+  captureView.mockRejectedValueOnce(new Error('Frame unavailable'))
+  await act(() => result.current.submit('What am I looking at?', world))
+  const first = agent.run.mock.calls[0][0]
+  expect(first.playerView).toBeUndefined()
+  expect(JSON.parse(first.context).scene).toEqual({ location: 'Forest' })
+  const references = Array<string>(6).fill('data:image/png;base64,AA==')
+  await act(() => result.current.submit('Can you see them?', world, references))
+  expect(captureView).toHaveBeenCalledOnce()
+  expect(agent.run.mock.calls[1][0].references).toEqual(references)
+})
+
+it('does not send a late frame after the Zoo account changes', async () => {
+  const { agent, result, captureView } = await hostedGame()
+  const pending = Promise.withResolvers<unknown>()
+  captureView.mockReturnValueOnce(pending.promise)
+  let turn: Promise<void> | undefined
+  act(() => {
+    turn = result.current.submit('Look here', undefined)
+  })
+  await waitFor(() => expect(captureView).toHaveBeenCalledOnce())
+  agent.current.mockReturnValue(false)
+  await act(async () => {
+    pending.resolve({ image: 'data:image/png;base64,AA==', scene: {} })
+    await turn
+  })
+  expect(agent.run).not.toHaveBeenCalled()
 })
 
 it('pauses the queue on a billing stop without sending a second request', async () => {

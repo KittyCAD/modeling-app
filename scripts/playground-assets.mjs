@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { build } from 'vite'
+import { playgroundExamples } from './playground-examples.mjs'
 import { playgroundPages } from './playground-pages.mjs'
 import { projectSeed } from './playground-seed.mjs'
 
@@ -15,12 +16,15 @@ async function buildAssets() {
   const html = output.output.find(
     (asset) => asset.fileName === 'playground.html'
   )
-  if (html?.type !== 'asset') throw new Error('Missing Playground HTML')
+  if (html?.type !== 'asset') {
+    throw new Error('Missing Playground HTML')
+  }
   const pages = playgroundPages(String(html.source))
   return {
     'world.html': pages['world.html'],
     'draft.html': pages['draft.html'],
     'world.json': JSON.stringify(await projectSeed()),
+    'examples.json': JSON.stringify(await playgroundExamples()),
   }
 }
 
@@ -43,7 +47,9 @@ export function playgroundAssets() {
         await writeFile(join(directory, fileName), source)
       }
       server.middlewares.use((req, res, next) => {
-        if (req.url !== '/world.html') return next()
+        if (req.url !== '/world.html') {
+          return next()
+        }
         res.setHeader('Content-Type', 'text/html; charset=utf-8')
         res.end(assets['world.html'])
       })

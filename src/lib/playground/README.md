@@ -2,7 +2,13 @@
 
 Open a local project in the desktop build of Zoo Design Studio. Click the area name (such as **Modeling** or **3D Viewer**) and choose **Design → Play**. This replaces only that area. Choose **Modeling** to switch back. The **Play** workspace starts with Design’s side panels collapsed. Click a side icon to expand a panel, or choose **Design** beside the project name to return to your saved Design layout. A folder containing only a Play game can appear in Local Projects without a KCL file. Ranger opens only the game.
 
-Play runs the selected project's saved `game.ts`. Pinewater Lake is one game. A new writable project starts on a blank canvas with the project's name. Tell Zookeeper what you want to play. Each game chooses its renderer, camera, controls, objectives and interface. **Restart** starts the loaded game over. **Reload** reads the latest saved revision and offers the previous state to the game. **Pause** appears when the game supports it.
+Play runs the selected project's saved `game.ts`. In a new writable project, select **Warehouse 01** or **Pinewater Lake** to open a fresh copy in a new tab, or choose **Create a game in this project** to start with Zookeeper. Use **Examples** beside **World history** to open another copy. Each copy gets a separate folder in `Documents/Zoo` and its own history. Existing projects are preserved.
+
+Each game chooses its renderer, camera, controls, objectives and interface. **Restart** starts the loaded game over. **Reload** reads the latest saved revision and offers the previous state to the game. **Pause** appears when the game supports it.
+
+In Pinewater Lake, choose **Travel → KCL Workshop**. Approach the workbench and press **E** or click the mat. Scroll or use the arrow keys, then press **E**, **Enter** or click to choose an action. **Inspect** lets you drag to orbit the model and adapt tools with Zookeeper. **Open in Modeling** opens the original file in a new Design tab. **Open a different project** lets you pick another local KCL file and remembers it for this game. Press **E** during inspection to reopen the wheel or **Escape** to return to the workshop.
+
+While you’re in the workshop, Design Studio watches the local project, including imported parts and open edits. It runs the selected file using your Zoo session and requests the same visual glTF export as local rendering. The game receives the mesh and colors. Larger models scale down to fit the mat, and the wall drawing shows the original dimensions in millimeters. A failed edit leaves the last successful model in place. Correct the file or use **Retry render** to try again.
 
 Press Tab to talk to Zookeeper over the game. Recent messages appear above the input and scroll without changing the camera view. Enter sends a message and Shift+Enter inserts a line break. Press Tab again to return to play with your draft intact.
 
@@ -32,6 +38,10 @@ Install Git on PATH. The host maintains a dedicated bare Git repository at `<pro
 
 Completed Play conversations are kept as text in `<project>/.zoo/playground/chats/`. **Chat history** shows recent and archived conversations. Reopen a recent conversation, restore an archived one, or use **New chat** for a fresh context. Reopening the app loads the most recent unarchived conversation. Chat messages and archive actions create no game commits. Rolling back a game leaves its chats intact. Attachments and unsent drafts are held in memory. Project folders in a synced directory can sync their local Git and chat files.
 
+## Hub projects
+
+A local ZDS hub can hold its own `main.kcl`, nested project folders and a Play game. [Warehouse 01](../../../ZOO-PLAY.md#warehouse-01) is the default Windows hub. The game can call `playground.inspectBench('main')` to show the building project or `playground.inspectBench('m01')` for `projects/m01/main.kcl`. Station names use the same portable slug rules as portals. The host resolves files and requires an explicit click to open Design. Each station can remember an independent file selection per hub. Returning to Play calls `visit` with the station ID. No station path or file contents go to the game.
+
 ## Portal projects
 
 The Moonvale gate on the east treeline opens a 2D platformer in the same Play area. It switches the running game, agent context, chat and Git history. Use **A/D** to run, **Space** to jump, and either gate or the toolbar back button to return. A return restores the landing pose, selected conversation and draft in the parent. Finish a pending edit before switching.
@@ -54,7 +64,9 @@ In writable local projects in desktop ZDS, Play defaults to hosted Zookeeper whe
 
 Hosted messages use your Zoo plan and may incur charges. Check the usage meter in the ZDS header, or open **Usage and billing** in the connection menu. Each send, queued follow-up and retry starts a separate request. Play stops on a connection or billing error. It never automatically resends a hosted request through Codex. Usage can accrue even if you cancel or the draft fails validation. **World history** and direct version restores run locally.
 
-Play sends the prompt, attached images, game view, up to 12 recent exchanges from this chat and the entry source for small games. The agent can read and change game files through Play tools. Choose **New chat** before switching agents if you want to start without previous messages. Keep secrets out of game files and chat. Each turn uses a separate hosted conversation. The local Play archive provides continuity.
+Play sends the prompt, attached images, scene data, up to 12 recent exchanges from this chat and the entry source for small games. For requests that refer to your view, like “what am I looking at?” or “remove the flowers right here”, the composer indicates that Play will include a compact image of the game canvas. Play captures it when that turn starts, including on a retry. Other prompts skip the capture. The image excludes the chat panel, other ZDS areas and the desktop. If the canvas is unavailable or you attached six images, Zookeeper can still use the scene data and your attachments. Use **Capture game view** to pin a particular moment before moving.
+
+The agent can read and change game files through Play tools. Choose **New chat** before switching agents if you want to start without previous messages. Keep secrets out of game files and chat. Each turn uses a separate hosted conversation. The local Play archive provides continuity and omits images.
 
 Stay in the same game while Zookeeper responds. Play checks the saved version before applying edits, compiles the change and checks startup for full replacements. Use **World history** to undo an edit. The hosted agent has no CLI, automatic preview passes or mid-turn steering. Use a follow-up for corrections. Explicit CAD handoffs start a separate project request after review.
 

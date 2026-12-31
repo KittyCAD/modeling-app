@@ -33,7 +33,9 @@ it('leaves Moonvale reachable through the east treeline and returns on clear gro
   const { x, z } = position
   expect(x).toBeGreaterThan(10)
   expect(canWalk(landing.x, landing.z, walls)).toBe(true)
-  expect(clearPath(places.Workshop, landing, walls)).toBe(true)
+  const porch = { x: 5.5, z: 1.9 }
+  expect(clearPath(places.Workshop, porch, walls)).toBe(true)
+  expect(clearPath(porch, landing, walls)).toBe(true)
   for (const side of [-0.9, 0, 0.9]) {
     const from = { x: landing.x, z: z + side }
     const beyond = new Vector3(x + 1, 1.65, z + side)

@@ -2,6 +2,9 @@ import { computed, effect } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { authService } from '@src/lib/auth/registry/contract'
 import { billingService } from '@src/lib/billing/registry/contract'
+import { editorsService } from '@src/lib/editors/registry/contract'
+import { kclGeometryService } from '@src/lib/kcl/registry/contract'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import {
   kclPrompt,
   operations,
@@ -10,7 +13,10 @@ import {
   type ZooConnection,
 } from '@src/lib/playground/bridge'
 import { isChatToggle, isGameKey } from '@src/lib/playground/lookControls'
+import { workshopProjects } from '@src/lib/playground/registry/workshop'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { projectOrigin } from '@src/lib/projectSession/next/types'
+import { editorSaveService } from '@src/lib/save/registry/contract'
 import { reportRejection } from '@src/lib/trap'
 import {
   type Layout,
@@ -19,6 +25,8 @@ import {
 } from '@src/lib/workspaces/layout'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import { area, designLayout } from '@src/lib/workspaces/presets'
+import { openNewTab } from '@src/lib/workspaces/tabTransition'
+import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
 import {
   type AreaContribution,
   workspaceAreasFacet,
@@ -26,9 +34,11 @@ import {
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
 import { zookeeperQuickPromptService } from '@src/lib/zookeeper/registry/contract'
+import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { keymapEventOwnersFacet } from '@src/registry/contracts/keymap'
+import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
-import { observeService } from '@src/registry/inputs'
+import { observe, observeService } from '@src/registry/inputs'
 import { contribute, factory } from 'plankton'
 import { createElement, lazy, useMemo, useRef } from 'react'
 
@@ -79,10 +89,32 @@ const integration = factory({
   dependencies: {
     auth: observeService(authService),
     billing: observeService(billingService),
+    files: observeService(fileOperationsService),
+    editors: observeService(editorsService),
+    save: observeService(editorSaveService),
+    geometry: observeService(kclGeometryService),
+    wasm: observe(wasmPromiseFacet),
+    projects: observeService(projectSessionService),
+    router: observeService(routerService),
     tabs: observeService(workspaceTabsService),
     prompts: observeService(zookeeperQuickPromptService),
   },
-  create({ auth, billing, tabs, prompts }) {
+  create({
+    auth,
+    billing,
+    files,
+    editors,
+    save,
+    geometry,
+    wasm,
+    projects,
+    router,
+    tabs,
+    prompts,
+  }) {
+    let workshopReturn:
+      | { projectId: string; tab: string; station?: string }
+      | undefined
     let disposed = false
     const lifetime = new AbortController()
     const user = computed(() => auth.current.value?.user.value?.id)
@@ -192,9 +224,19 @@ const integration = factory({
           return {
             projectId,
             projectRoot: local,
-            attach() {
+            attach(_, returnToWorkshop) {
               const owner = { tabId: tabs.current.peek()?.activeId.peek() }
               attachment = owner
+              if (
+                owner.tabId &&
+                workshopReturn?.projectId === projectId &&
+                workshopReturn.tab === owner.tabId &&
+                isCurrent()
+              ) {
+                const { station } = workshopReturn
+                workshopReturn = undefined
+                returnToWorkshop?.(station)
+              }
               return () => {
                 if (attachment === owner) {
                   attachment = undefined
@@ -202,6 +244,63 @@ const integration = factory({
               }
             },
             isCurrent,
+            openExample: local
+              ? async (example) => {
+                  const store = tabs.current.peek()
+                  const navigation = router.current.peek()
+                  const active = () =>
+                    isCurrent() &&
+                    tabs.current.peek() === store &&
+                    router.current.peek() === navigation
+                  if (
+                    !store ||
+                    !navigation?.isReady.peek() ||
+                    !window.electron ||
+                    !active()
+                  ) {
+                    return new Error(
+                      'Return to the original Play tab to open an example.'
+                    )
+                  }
+                  const result = await window.electron.playgroundCodex({
+                    type: 'project',
+                    projectRoot: local,
+                    request: { type: 'createExample', example },
+                  })
+                  if (!result.ok) return new Error(result.error)
+                  if (result.type !== 'example')
+                    return new Error('Could not create this example.')
+                  const href = projectWorkspaceHref(
+                    {
+                      scope: 'project',
+                      project: { kind: 'local', path: result.path },
+                      projectOnly: true,
+                    },
+                    'playground'
+                  )
+                  let opened = false
+                  if (active()) {
+                    await openNewTab(
+                      store,
+                      (to, options) => {
+                        if (!active()) return
+                        return navigation.navigate(to, {
+                          ...options,
+                          onCommit() {
+                            opened = true
+                          },
+                        })
+                      },
+                      href,
+                      { newWorkspaceTab: 'independent' }
+                    )
+                  }
+                  if (!opened)
+                    return new Error(
+                      `Open the new project from ${result.path}.`
+                    )
+                }
+              : undefined,
             async requestKcl(task, request) {
               if (
                 !Object.hasOwn(operations, task) ||
@@ -226,6 +325,29 @@ const integration = factory({
             },
           }
         }, [opening, local, projectId])
+        const workshop = useMemo(() => {
+          if (!local) return
+          return workshopProjects({
+            root: local,
+            isCurrent: () =>
+              !!bridge.isCurrent?.() &&
+              projects.current.peek()?.currentSession.peek() === opening,
+            storage: files.current,
+            rendering: {
+              editors: editors.current,
+              save: save.current,
+              geometry: geometry.current,
+              wasm,
+              signedIn: () => !!auth.current.value?.token.value,
+            },
+            tabs: tabs.current,
+            router: router.current,
+            onOpen(tab, station) {
+              // Selecting the new Design tab unmounts the Play area.
+              workshopReturn = { projectId, tab, station }
+            },
+          })
+        }, [local, opening, bridge, projectId])
         return createElement(
           'div',
           {
@@ -236,6 +358,7 @@ const integration = factory({
           createElement(Playground, {
             key: projectId,
             bridge,
+            workshop,
             zoo,
             studio: !!local,
             title: project.metadata.title,

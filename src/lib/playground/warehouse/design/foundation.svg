@@ -1,0 +1,201 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="841mm" height="594mm" viewBox="0 0 1682 1188" role="img" aria-labelledby="title desc">
+  <title id="title">Warehouse 01 / Foundation and transverse section</title>
+  <desc id="desc">Twenty-seven concrete pads on a three-by-nine structural grid, linked by perimeter grade beams. Section through a typical interior column. South-to-north cut through two 30 metre roof spans.</desc>
+  <defs>
+    <style>
+      text{font:15px Arial,sans-serif;fill:#163442}
+      .small,.dim,.tag,.key{font:14px Consolas,monospace}
+      .small{fill:#456175}
+      .eyebrow{font:bold 14px Arial,sans-serif;letter-spacing:2.3px}
+      .heading{font:bold 22px Arial,sans-serif}
+      .title{font:bold 41px Arial,sans-serif;letter-spacing:-1.2px}
+      .mid,.dim,.tag{text-anchor:middle}
+      .end{text-anchor:end}
+      .tag,.key{font-weight:bold}
+      .accent{fill:#ac3b14}
+      .rule,.measure,.grid,.outline,.leader{fill:none;stroke:#aebfc4}
+      .measure{stroke:#607b89}
+      .outline{stroke:#163442;stroke-width:2}
+      .grid{stroke:#8b9ca0;stroke-dasharray:12 4 2 4}
+      .leader{stroke:#456175;marker-start:url(#dot)}
+    </style>
+    <pattern id="fill" patternUnits="userSpaceOnUse" width="18" height="18">
+      <rect width="18" height="18" fill="#f7f5ee"/>
+      <path d="M-1 1L1-1M-1 19L19-1M17 19L19 17" stroke="#dbd7c8"/>
+    </pattern>
+    <pattern id="concrete" patternUnits="userSpaceOnUse" width="22" height="22">
+      <rect width="22" height="22" fill="#dfe7ea"/>
+      <path d="M4 4l4 1-3 3ZM14 16l4-4 1 5Z" fill="#a3b6bd"/>
+      <circle cx="5" cy="16" r="1" fill="#95aab3"/>
+      <circle cx="17" cy="4" r=".8" fill="#95aab3"/>
+    </pattern>
+    <pattern id="stone" patternUnits="userSpaceOnUse" width="18" height="13">
+      <rect width="18" height="13" fill="#e7dcbd"/>
+      <path d="M0 4L4 1 9 4 6 8 1 7ZM9 8L13 6 17 10 12 12Z" stroke="#9d8b60" fill="none"/>
+    </pattern>
+    <pattern id="glazing" patternUnits="userSpaceOnUse" width="60" height="48">
+      <rect width="60" height="48" fill="#e4f3f5"/>
+      <path d="M0 0V48" stroke="#8aabb7" stroke-width="2"/>
+      <path d="M22 32L35 19M29 33L37 25" stroke="white" stroke-width="1.6"/>
+    </pattern>
+    <marker id="dot" markerWidth="5" markerHeight="5" refX="2.5" refY="2.5">
+      <circle cx="2.5" cy="2.5" r="2.5" fill="#456175"/>
+    </marker>
+    <g id="tick"><path d="M-4 4l8-8" stroke="#163442" stroke-width="1.6"/></g>
+    <g id="fd">
+      <rect x="-8" y="-8" width="16" height="16" fill="#d3e0e5" stroke="#163442" stroke-width="1.4"/>
+      <rect x="-2.83" y="-2.83" width="5.66" height="5.66" fill="#163442"/>
+    </g>
+    <g id="row">
+      <use href="#fd"/><use href="#fd" x="80"/><use href="#fd" x="160"/><use href="#fd" x="240"/>
+      <use href="#fd" x="320"/><use href="#fd" x="400"/><use href="#fd" x="480"/><use href="#fd" x="560"/><use href="#fd" x="640"/>
+    </g>
+    <g id="axis">
+      <path d="M0-23V420" class="grid"/>
+      <circle cy="-27" r="12" fill="white" stroke="#163442"/>
+    </g>
+    <g id="post">
+      <rect x="-24" y="30" width="48" height="12" fill="#d3e0e5" stroke="#163442" stroke-width="1.6"/>
+      <rect x="-8.5" y="4" width="17" height="26" fill="#d3e0e5" stroke="#163442" stroke-width="1.6"/>
+      <rect x="-4.5" y="-208" width="9" height="208" fill="#163442"/>
+      <path d="M-7-1H7M-5-207H5" stroke="#163442" stroke-width="2"/>
+    </g>
+    <g id="truss" stroke="#163442" fill="none">
+      <path d="M0-210.4L50-244.5 100-210.4 150-247.5 200-210.4 250-250.5 300-210.4 350-253.5 400-210.4 450-256.5 500-210.4 550-259.5 600-210.4" stroke-width="2.3"/>
+      <path d="M0-210.4H600" stroke-width="4.8"/>
+      <path d="M0-210.4V-243L600-261V-210.4" stroke-width="3.6"/>
+      <g transform="matrix(1 -.03 0 1 0 -247.2)" stroke="#627e8c" stroke-width="2">
+        <path d="M0-2.4v4.8M30-2.4v4.8M60-2.4v4.8M90-2.4v4.8M120-2.4v4.8M150-2.4v4.8M180-2.4v4.8M210-2.4v4.8M240-2.4v4.8M270-2.4v4.8M300-2.4v4.8M330-2.4v4.8M360-2.4v4.8M390-2.4v4.8M420-2.4v4.8M450-2.4v4.8M480-2.4v4.8M510-2.4v4.8M540-2.4v4.8M570-2.4v4.8M600-2.4v4.8"/>
+      </g>
+      <path d="M-16-250.32L600-268.8" stroke-width="2.4"/>
+    </g>
+    <g id="ref"><circle r="13" fill="white" stroke="#163442" stroke-width="1.5"/></g>
+  </defs>
+  <rect width="1682" height="1188" fill="white"/>
+  <path d="M50 38H1632M50 143H1632M50 1086H1632" class="outline"/>
+  <rect x="50" y="38" width="110" height="8" fill="#d75324"/>
+  <text x="50" y="77" class="eyebrow accent">ZOO DESIGN STUDIO   /   WAREHOUSE 01</text>
+  <text x="50" y="121" class="title">Foundation and transverse section</text>
+  <text x="1188" y="78" class="eyebrow">STRUCTURE</text>
+  <text x="1188" y="114" class="small">SCALES AT A1   /   METRES</text>
+  <text x="1632" y="111" class="title end">S-201</text>
+  <path d="M50 678H1632M825 168V655" class="rule"/>
+
+  <!-- Foundation plan at 1:300. One 12 m bay spans 80 drawing units. -->
+  <text x="50" y="187" class="heading">Foundation plan</text>
+  <text x="789" y="187" class="small end">NORTH UP   /   1 : 300</text>
+  <g transform="translate(141 249)">
+    <rect width="640" height="400" fill="#f8faf9"/>
+    <path d="M0-1.17H640M0 401.17H640M-1.17 0V400M641.17 0V400" stroke="#758e9b" stroke-width="3.67"/>
+    <path d="M-40 0H660M-40 200H660M-40 400H660" class="grid"/>
+    <use href="#axis"/><use href="#axis" x="80"/><use href="#axis" x="160"/><use href="#axis" x="240"/>
+    <use href="#axis" x="320"/><use href="#axis" x="400"/><use href="#axis" x="480"/><use href="#axis" x="560"/><use href="#axis" x="640"/>
+    <text x="0" y="-22" class="tag">1</text><text x="80" y="-22" class="tag">2</text><text x="160" y="-22" class="tag">3</text>
+    <text x="240" y="-22" class="tag">4</text><text x="320" y="-22" class="tag">5</text><text x="400" y="-22" class="tag">6</text>
+    <text x="480" y="-22" class="tag">7</text><text x="560" y="-22" class="tag">8</text><text x="640" y="-22" class="tag">9</text>
+    <use href="#ref" x="-32"/><use href="#ref" x="-32" y="200"/><use href="#ref" x="-32" y="400"/>
+    <text x="-32" y="5" class="tag">C</text><text x="-32" y="205" class="tag">B</text><text x="-32" y="405" class="tag">A</text>
+    <path d="M-70 0H-49M-70 200H-49M-70 400H-49M-60-8V408" class="measure"/>
+    <use href="#tick" x="-60"/><use href="#tick" x="-60" y="200"/><use href="#tick" x="-60" y="400"/>
+    <text transform="translate(-68 100) rotate(-90)" class="dim">30.00</text>
+    <text transform="translate(-68 300) rotate(-90)" class="dim">30.00</text>
+    <use href="#row"/><use href="#row" y="200"/><use href="#row" y="400"/>
+    <path d="M0 16V55M80 16V55M160 16V55M0 45H160" class="measure"/>
+    <use href="#tick" y="45"/><use href="#tick" x="80" y="45"/><use href="#tick" x="160" y="45"/>
+    <text x="40" y="38" class="dim">12.00</text><text x="120" y="38" class="dim">12.00</text>
+    <path d="M525-1L494 62H346" class="leader"/>
+    <rect x="340" y="38" width="154" height="22" fill="#f8faf9"/>
+    <text x="346" y="54" class="key">GB1 / PERIMETER</text>
+    <rect x="196" y="98" width="248" height="53" fill="#f8faf9"/>
+    <text x="320" y="120" class="tag">27 COLUMN LOCATIONS</text>
+    <text x="320" y="143" class="dim">9 FRAMES   /   2 SPANS</text>
+    <circle cx="320" cy="200" r="21" fill="none" stroke="#ce5727" stroke-width="2"/>
+    <path d="M336 214l44 43h120" stroke="#ce5727" stroke-width="1.5" fill="none"/>
+    <text x="385" y="248" class="key accent">2   /   5-B</text>
+    <path d="M85 205l36 56h162" class="leader"/>
+    <rect x="126" y="237" width="150" height="22" fill="#f8faf9"/>
+    <text x="130" y="253" class="key">F1 / TYPICAL PAD</text>
+    <path d="M0 322H640" class="measure"/>
+    <use href="#tick" y="322"/><use href="#tick" x="640" y="322"/>
+    <rect x="254" y="296" width="132" height="23" fill="#f8faf9"/>
+    <text x="320" y="314" class="dim">8 × 12 = 96.00</text>
+  </g>
+
+  <!-- Interior column at 1:20. Cut follows the north-south grid axis. -->
+  <use href="#ref" x="874" y="180"/><text x="874" y="185" class="tag">2</text>
+  <text x="901" y="187" class="heading">Interior column base</text>
+  <text x="1632" y="187" class="small end">GRID 5-B   /   1 : 20</text>
+  <g transform="translate(1114 332)">
+    <rect x="-172" y="45" width="344" height="190" fill="url(#fill)"/>
+    <rect x="-172" y="20" width="344" height="25" fill="url(#stone)" stroke="#958661"/>
+    <path d="M-172 20H172" stroke="#086a61" stroke-width="3"/>
+    <rect x="-172" y="0" width="344" height="19" fill="url(#concrete)" stroke="#163442" stroke-width="1.5"/>
+    <rect x="-42.5" y="20" width="85" height="130" fill="url(#concrete)" stroke="#163442" stroke-width="2"/>
+    <rect x="-120" y="150" width="240" height="60" fill="url(#concrete)" stroke="#163442" stroke-width="2"/>
+    <path d="M-35-1.75H35" stroke="#163442" stroke-width="3.5"/>
+    <path d="M-29-3.5v-6M29-3.5v-6" stroke="#607b89" stroke-width="5.5"/>
+    <path d="M-22.5-3.5V-99l11.25 4L0-103l11.25 8 11.25-4V-3.5Z" fill="#456175" stroke="#163442" stroke-width="2"/>
+    <path d="M-20-98V-4M20-98V-4" stroke="#b7c8d2"/>
+    <path d="M0-119V263" class="grid"/>
+    <path d="M-216-7V217M-225 0H-176M-225 150H-125M-225 210H-125M-120 215V260M120 215V260M-127 253H127" class="measure"/>
+    <use href="#tick" x="-216"/><use href="#tick" x="-216" y="150"/><use href="#tick" x="-216" y="210"/>
+    <use href="#tick" x="-120" y="253"/><use href="#tick" x="120" y="253"/>
+    <text transform="translate(-224 75) rotate(-90)" class="dim">1.50</text>
+    <text transform="translate(-224 180) rotate(-90)" class="dim">0.60</text>
+    <text y="247" class="dim">2.40</text>
+    <path d="M-174 0v-9h-10Z" fill="#163442"/>
+    <text x="-148" y="-16" class="tag">±0.00</text>
+    <path d="M19-72L67-97H202M30-4L81-60H202M133 9L167-23H202M142 20L183 14H202M152 35L181 51H202M29 91L74 88H202M82 190L173 160H202" class="leader"/>
+    <text x="215" y="-92">0.36 × 0.45 steel column</text>
+    <text x="215" y="-55">0.60 × 0.70 × 0.035 base plate</text>
+    <text x="215" y="-18">0.20 concrete slab</text>
+    <text x="215" y="19">0.3 mm vapor barrier</text>
+    <text x="215" y="56">0.25 granular subbase</text>
+    <text x="215" y="93">0.85 square pedestal</text>
+    <text x="215" y="165">F1    2.40 square footing</text>
+    <text x="215" y="189" class="small">Underside at −2.10</text>
+    <text x="215" y="244" class="small">GB1    0.55 wide × 1.30 deep</text>
+  </g>
+  <path d="M860 603H1632" class="rule"/>
+  <text x="860" y="631" class="small">Schematic interfaces. Membrane thickness exaggerated. Ground conditions unknown.</text>
+  <text x="860" y="653" class="small">Column foundations only. Machine reactions, joints, reinforcement and anchors need design.</text>
+
+  <!-- Transverse cut at grid 5, looking west. Glazing and doors beyond in elevation. -->
+  <use href="#ref" x="63" y="710"/><text x="63" y="715" class="tag">1</text>
+  <text x="88" y="717" class="heading">Transverse section</text>
+  <text x="1632" y="717" class="small end">GRID 5   /   LOOKING WEST   /   1 : 100</text>
+  <g transform="translate(110 1025)">
+    <rect width="1200" y="-208" height="208" fill="#f8faf9"/>
+    <rect width="1200" y="-188" height="48" fill="url(#glazing)" stroke="#8aabb7"/>
+    <path d="M96-116H1104M0-200H1200" class="rule"/>
+    <path d="M106 0v-46h28V0M370 0v-100h100V0M1066 0v-46h28V0" fill="white" stroke="#8aabb7" stroke-width="2"/>
+    <path d="M-9-249.6H-6V0H-9ZM1206-249.6H1209V0H1206Z" fill="#163442"/>
+    <rect x="-9" width="1218" height="4" fill="#456175"/>
+    <use href="#post"/><use href="#post" x="600"/><use href="#post" x="1200"/>
+    <use href="#truss"/><use href="#truss" transform="translate(1200) scale(-1 1)"/>
+    <path d="M-3-260V-275M600-276V-286M1200-260V-275" class="grid"/>
+    <use href="#ref" y="-278"/><text y="-273" class="tag">A</text>
+    <use href="#ref" x="600" y="-298"/><text x="600" y="-293" class="tag">B</text>
+    <use href="#ref" x="1200" y="-278"/><text x="1200" y="-273" class="tag">C</text>
+    <text x="265" y="-272" class="tag">3% FALL TO SOUTH</text>
+    <text x="938" y="-272" class="tag">3% FALL TO NORTH</text>
+    <path d="M-42-208H-8M-42 0H-13M-34-215V6M24 20H576M624 20H1176" class="measure"/>
+    <use href="#tick" x="-34" y="-208"/><use href="#tick" x="-34"/>
+    <text transform="translate(-42 -104) rotate(-90)" class="dim">10.40 TO TRUSS</text>
+    <text x="300" y="15" class="dim">30.00</text><text x="900" y="15" class="dim">30.00</text>
+    <text x="416" y="-63" class="tag">G1</text>
+    <text x="300" y="-45" class="small end">SOUTH</text>
+    <text x="900" y="-45" class="small">NORTH</text>
+    <path d="M1229-270h38M1229-252h38M1229-208h38M1229-188h38M1229-140h38M1229 0h38M1229 42h38" class="measure"/>
+    <text x="1278" y="-266" class="key">+13.50</text><text x="1356" y="-266">Roof at ridge</text>
+    <text x="1278" y="-247" class="key">+12.60</text><text x="1356" y="-247">Roof at eave grid</text>
+    <text x="1278" y="-204" class="key">+10.40</text><text x="1356" y="-204">Truss underside</text>
+    <text x="1278" y="-183" class="key"> +9.40</text><text x="1356" y="-183">Glazing head</text>
+    <text x="1278" y="-135" class="key"> +7.00</text><text x="1356" y="-135">Glazing sill</text>
+    <text x="1278" y="5" class="key"> ±0.00</text><text x="1356" y="5">Finished floor</text>
+    <text x="1278" y="47" class="key"> −2.10</text><text x="1356" y="47">Footing base</text>
+  </g>
+  <text x="50" y="1133" class="eyebrow accent">SIMULATION CONCEPT ONLY</text>
+  <text x="387" y="1133" class="small">FOR SPATIAL REVIEW   /   NO CONSTRUCTION OR LOAD APPROVAL</text>
+  <text x="1632" y="1133" class="key end">WAREHOUSE 01   /   02 OF 02</text>
+</svg>

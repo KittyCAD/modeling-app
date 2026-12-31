@@ -6,6 +6,7 @@ import { createKeeper } from '@src/lib/playground/keeper'
 import { bindMouseLook, isGameKey } from '@src/lib/playground/lookControls'
 import { distance, route } from '@src/lib/playground/route'
 import { type Activity, workbench } from '@src/lib/playground/workbench'
+import { addWorkshop } from '@src/lib/playground/workshop'
 import {
   canWalk,
   groundHeight,
@@ -113,7 +114,9 @@ export function openScene(
   setLooking: (active: boolean) => void,
   onFirstFrame: () => void,
   previousView?: ViewPose,
-  portal?: (id: string, returnView: ViewPose) => void
+  portal?: (id: string, returnView: ViewPose) => void,
+  inspectBench?: () => void,
+  benchNearby?: (nearby: boolean) => void
 ) {
   const renderer = new T.WebGLRenderer({
     canvas,
@@ -130,6 +133,16 @@ export function openScene(
   const updateLake = addGrove(scene, walls)
   const gate = portal ? moonGate(scene) : undefined
   const camera = new T.PerspectiveCamera(61, 1, 0.045, 270)
+  const controller = new AbortController()
+  const workshop = addWorkshop(
+    scene,
+    camera,
+    canvas,
+    controller.signal,
+    inspectBench,
+    renderer,
+    benchNearby
+  )
   camera.rotation.order = 'YXZ'
   const pos = camera.position
   const keeper = createKeeper(scene)
@@ -228,7 +241,6 @@ export function openScene(
     focus,
     () => location
   )
-  const controller = new AbortController()
   const events = { signal: controller.signal }
   const ray = new T.Raycaster()
   function pick(x: number, y: number) {
@@ -456,7 +468,7 @@ export function openScene(
     }
     updateLake(time, camera)
     gate?.draw(time)
-    renderer.render(scene, camera)
+    renderer.render(scene, workshop.view())
     if (firstFrame) {
       firstFrame = false
       onFirstFrame()
@@ -465,8 +477,11 @@ export function openScene(
   return {
     resumeLook: () => look.start(),
     visit: (place: Place) => visit(place, bench.following()),
+    setWorkshop: workshop.update,
+    setWorkshopGeometry: workshop.setGeometry,
     view: () => ({
       ...describeView(scene, pos, yaw, pitch),
+      workshop: workshop.context(),
       atToy,
       jumpVelocity: jump.velocity,
     }),
@@ -477,6 +492,7 @@ export function openScene(
       renderer.setAnimationLoop(null)
       clock.dispose()
       gate?.map.dispose()
+      workshop.dispose()
       bench.close()
       scene.traverse((node) => {
         if (node instanceof T.InstancedMesh) node.dispose()

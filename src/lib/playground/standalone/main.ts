@@ -10,7 +10,8 @@ import {
   standaloneProject,
 } from '@src/lib/playground/projectWorld'
 import { previewDraft } from '@src/lib/playground/standalone/draftPreview'
-import { app, BrowserWindow, ipcMain, Menu } from 'electron'
+import { keyboardUrl } from '@src/lib/playground/workshopProject'
+import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron'
 
 const desktop = createPlaygroundDesktop(() => {
   const { project, ...options } = standaloneProject(
@@ -54,7 +55,16 @@ function openPlayer() {
   })
   const contents = win.webContents
   desktop.attach(contents, url)
-  contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  contents.setWindowOpenHandler(({ url: target }) => {
+    if (target === keyboardUrl) {
+      void shell
+        .openExternal(target)
+        .catch((error) =>
+          console.error('Could not open Zoo Design Studio', error)
+        )
+    }
+    return { action: 'deny' }
+  })
   contents.on('will-navigate', (event) => event.preventDefault())
   contents.on('will-frame-navigate', (event) => {
     if (event.url !== pathToFileURL(join(__dirname, 'world.html')).href) {

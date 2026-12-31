@@ -4,23 +4,31 @@ import {
   lstat,
   mkdir,
   mkdtemp,
+  readFile,
   readdir,
   realpath,
   rename,
   rm,
+  writeFile,
 } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import {
   type AgentProgress,
   type AgentResponse,
   isPortalId,
+  type PlayExample,
 } from '@src/lib/playground/agentProtocol'
 import { requestChat } from '@src/lib/playground/projectChats'
-import { openWorldRepo, type WorldFiles } from '@src/lib/playground/worldRepo'
+import {
+  checkedFiles,
+  openWorldRepo,
+  type WorldFiles,
+} from '@src/lib/playground/worldRepo'
 import { createStudioHost } from '@src/lib/playground/worldStudio'
 import { isArray, isRecord } from '@src/lib/utils'
 
 type Options = {
+  examples?: { file: string; directory: string }
   legacy?: string
   createProject?: boolean
   preview?: Parameters<typeof createStudioHost>[3]
@@ -194,6 +202,50 @@ const stale: AgentResponse = {
   error: 'The Play project changed. Reopen the game and try again.',
 }
 
+// The main process selects both the bundled source and the destination library.
+// Only expose the project once its CAD files and initial game revision are ready.
+async function installExample(
+  examples: NonNullable<Options['examples']>,
+  id: PlayExample,
+  current: () => boolean
+): Promise<AgentResponse> {
+  const { game, files } = JSON.parse(await readFile(examples.file, 'utf8'))[
+    id
+  ] as {
+    game: WorldFiles
+    files: WorldFiles
+  }
+  const entries = checkedFiles(files)
+  if (entries instanceof Error || !game['game.ts']) return invalid
+  const parent = await directory(examples.directory, true)
+  const name = id === 'warehouse' ? 'Warehouse 01' : 'Pinewater Lake'
+  const staged = await mkdtemp(join(parent, '.play-'))
+  try {
+    for (const [file, text] of entries) {
+      if (!current()) return stale
+      if (file.startsWith('.')) return invalid
+      const path = join(staged, file)
+      await mkdir(dirname(path), { recursive: true })
+      await writeFile(path, text, { flag: 'wx' })
+    }
+    await openWorldRepo(join(staged, '.zoo', 'playground', 'world.git'), game)
+    for (let n = 1; current(); n++) {
+      const path = join(parent, n === 1 ? name : `${name} (${n})`)
+      if (await stat(path)) continue
+      if (!current()) return stale
+      try {
+        await rename(staged, path)
+        return { ok: true, type: 'example', path }
+      } catch (error) {
+        if (!(await stat(path))) return Promise.reject(error)
+      }
+    }
+    return stale
+  } finally {
+    await rm(staged, { recursive: true, force: true, maxRetries: 3 })
+  }
+}
+
 export function createProjectStudio(
   project: string,
   seed: WorldFiles,
@@ -254,6 +306,27 @@ export function createProjectStudio(
       await verify(place)
       if (closed || owner !== current) {
         return stale
+      }
+      if (input.type === 'createExample') {
+        if (
+          slug ||
+          !options.examples ||
+          (input.example !== 'warehouse' && input.example !== 'pinewater')
+        )
+          return invalid
+        try {
+          return await installExample(
+            options.examples,
+            input.example,
+            () => !closed && owner === current
+          )
+        } catch {
+          return {
+            ok: false,
+            error:
+              'Could not create the example. Check that Git is installed and Documents/Zoo is writable.',
+          }
+        }
       }
       if (input.type === 'chat') {
         const reply = await requestChat(place.folder, input)

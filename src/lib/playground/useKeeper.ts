@@ -10,6 +10,7 @@ import {
   isDecision,
   restoreTarget,
   routeDecision,
+  type SceneSummary,
 } from '@src/lib/playground/agentProtocol'
 import type {
   GamePrompt,
@@ -18,6 +19,7 @@ import type {
   PlaygroundWorld,
   ZooAgent,
 } from '@src/lib/playground/bridge'
+import { needsPlayerView } from '@src/lib/playground/referenceImages'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 type ReportProgress = (update: AgentProgress) => void
@@ -81,6 +83,10 @@ type FollowUp = {
   error?: string
 }
 type DraftViewport = {
+  captureView?: (
+    projectId: string,
+    version: number
+  ) => Promise<{ image: string; scene: SceneSummary } | undefined>
   prepare: (
     revision: GameRevision,
     onVisibility: (visible: boolean) => void
@@ -460,6 +466,14 @@ export function useKeeper(
     )
     return true
   }
+  function gameContext(scene?: SceneSummary) {
+    return JSON.stringify({
+      runtimeError: worldError,
+      savedVersion: revision?.version,
+      runningVersion,
+      scene,
+    }).slice(0, 12000)
+  }
   async function hostedDesign(
     agent: ZooAgent,
     projectId: string | undefined,
@@ -482,12 +496,25 @@ export function useKeeper(
     if (!projectId || !current()) return stale
     if (target !== undefined)
       return host({ type: 'restore', id, version, target })
-    const source = await host({ type: 'source', version })
+    const [source, view] = await Promise.all([
+      host({ type: 'source', version }),
+      needsPlayerView(prompt, request.references?.length)
+        ? getViewport?.()
+            ?.captureView?.(projectId, version)
+            .catch(() => undefined)
+        : undefined,
+    ])
     if (!source.ok) return source
     if (source.type !== 'source' || !current()) return stale
     try {
       const proposal = await agent.run(
-        request,
+        view
+          ? {
+              ...request,
+              playerView: view.image,
+              context: gameContext(view.scene),
+            }
+          : request,
         projectId,
         source.files,
         signal,
@@ -630,12 +657,7 @@ export function useKeeper(
         ...(viewport ? { stage: true } : {}),
         ...(references?.length ? { references } : {}),
         history: history.current,
-        context: JSON.stringify({
-          runtimeError: worldError,
-          savedVersion: version,
-          runningVersion,
-          scene: world?.inspect(),
-        }).slice(0, 12000),
+        context: gameContext(world?.inspect()),
       }
       response =
         zoo && active.hosted

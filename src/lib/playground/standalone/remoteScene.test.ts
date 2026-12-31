@@ -13,6 +13,8 @@ function frameGame(project: GameRevision['project']) {
     value: { postMessage: start },
   })
   const events = {
+    inspectBench: vi.fn(),
+    benchNearby: vi.fn(),
     portal: vi.fn(),
     location: vi.fn(),
     ready: vi.fn(),
@@ -98,6 +100,32 @@ it('exposes pause at ready only when the game supplies a hook', async () => {
   expect(game.pause).toBeUndefined()
 })
 
+it('accepts boolean bench reach reports before and after game activation', async () => {
+  const { game, events, send, flush } = frameGame(undefined)
+  send('benchNearby', true)
+  send('benchNearby', 'false')
+  await flush()
+  expect(events.benchNearby).toHaveBeenCalledExactlyOnceWith(true)
+  game.activate()
+  send('benchNearby', false)
+  await flush()
+  expect(events.benchNearby).toHaveBeenLastCalledWith(false)
+})
+
+it('only lets the active game request the bench and ignores any supplied path', async () => {
+  const { game, events, send, flush } = frameGame(undefined)
+  send('inspectBench', true)
+  await flush()
+  expect(events.inspectBench).not.toHaveBeenCalled()
+  game.activate()
+  send('inspectBench', '../design.kcl')
+  await flush()
+  expect(events.inspectBench).toHaveBeenCalledExactlyOnceWith()
+  send('inspectBench', 'm03')
+  await flush()
+  expect(events.inspectBench).toHaveBeenLastCalledWith('m03')
+})
+
 it('only forwards portable destination slugs and exit from the active game', async () => {
   const { game, events, send, flush } = frameGame({ id: 'abc', name: 'One' })
   send('portal', { id: 'moonvale' })
@@ -148,4 +176,33 @@ it('keeps saved objects scoped and only reads old saves for the default world', 
   expect(frameGame(moon).launch.saved).toBe('[2]')
   expect(frameGame(root).launch.saved).toBe('[1]')
   expect(frameGame({ id: 'other', name: 'Lake' }).launch.saved).toBe('[]')
+})
+
+it('transfers just the model buffers once, independently of the orbit controls', async () => {
+  const { game, port } = frameGame(undefined)
+  const messages: MessageEvent['data'][] = []
+  port.onmessage = ({ data }) => messages.push(data)
+  const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])
+  game.setWorkshopGeometry?.({
+    positions,
+    normals: new Float32Array(9),
+    colors: new Float32Array(9),
+  })
+  game.setWorkshop?.({
+    title: 'Test',
+    file: 'part.kcl',
+    keyboard: false,
+    focused: true,
+  })
+  game.setWorkshopGeometry?.(null)
+  await vi.waitFor(() => expect(messages).toHaveLength(3))
+  expect(positions.byteLength).toBe(0)
+  expect(messages[0].value.positions.length).toBe(9)
+  expect(Object.keys(messages[0].value)).toEqual([
+    'positions',
+    'normals',
+    'colors',
+  ])
+  expect(messages[1].value).not.toHaveProperty('positions')
+  expect(messages[2]).toEqual({ type: 'setWorkshopGeometry', value: null })
 })

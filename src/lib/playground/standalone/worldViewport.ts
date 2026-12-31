@@ -90,23 +90,27 @@ function watchValidation(
 
 // Never wait on a suspended RAF or an unreadable/DOM-only game. In that case
 // keep the original frame visible until a replacement actually draws.
-async function stillFrame(game: PlayerScene) {
+async function stillFrame(game: PlayerScene, mode?: 'player') {
   if (!game.capture || document.hidden) return
   let timer: ReturnType<typeof setTimeout> | undefined
   async function read() {
-    const uri = await game.capture?.()
+    const uri = await game.capture?.(mode)
     if (!uri || !isReferenceImage(uri)) return
+    const scene = game.bench.inspect()
     const image = new Image()
     image.alt = ''
     image.src = uri
     await image.decode()
-    return image
+    return { image, scene }
   }
   try {
     return await Promise.race([
       read(),
       new Promise<undefined>((resolve) => {
-        timer = setTimeout(() => resolve(undefined), 600)
+        timer = setTimeout(
+          () => resolve(undefined),
+          mode === 'player' ? 1500 : 600
+        )
       }),
     ])
   } catch {
@@ -240,7 +244,7 @@ export function worldViewport(
           stillFrame(current.game),
           current.game.refresh(),
         ])
-        return still
+        return still?.image
       }
       const still = stage
         ? await stage.visibility.whileVisible(capture)
@@ -284,6 +288,7 @@ export function worldViewport(
     }
     let portrait: string | undefined
     let location: string | undefined
+    let benchNearby = false
     let activity: Parameters<Events['activity']>[0] | undefined
     let started = false
     function activate(published: GameRevision) {
@@ -311,6 +316,7 @@ export function worldViewport(
       fallback = undefined
       if (activity || replacing) events.activity(activity ?? initialActivity)
       if (location || replacing) events.location(location ?? '')
+      events.benchNearby?.(benchNearby)
       events.portrait(portrait)
       events.looking(layer.looking)
       events.ready(game, published)
@@ -353,6 +359,15 @@ export function worldViewport(
       },
       chat: (restore) => {
         if (current === layer) events.chat(restore)
+      },
+      inspectBench: (station) => {
+        if (current === layer) events.inspectBench?.(station)
+      },
+      benchNearby: (nearby) => {
+        benchNearby = nearby
+        if (current === layer) {
+          events.benchNearby?.(nearby)
+        }
       },
       portal: (id, returnView) => {
         if (current === layer) events.portal?.(id, returnView)
@@ -403,6 +418,30 @@ export function worldViewport(
     show,
     prepare,
     discard,
+    async captureView(projectId: string, version: number) {
+      const layer = current
+      const token = generation
+      if (
+        !layer ||
+        layer.revision.project?.id !== projectId ||
+        layer.revision.version !== version ||
+        layer.dirty ||
+        pending ||
+        stage ||
+        !container.clientWidth ||
+        !container.clientHeight
+      )
+        return
+      const frame = await stillFrame(layer.game, 'player')
+      if (
+        !frame ||
+        token !== generation ||
+        layer !== current ||
+        document.hidden
+      )
+        return
+      return { image: frame.image.src, scene: frame.scene }
+    },
     setChatOpen(open: boolean) {
       chatOpen = open
       current?.game.setChatOpen(open)

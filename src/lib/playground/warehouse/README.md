@@ -1,0 +1,8 @@
+# Warehouse 01
+
+One metre in Play is one metre in Design. The warehouse's main.kcl and the individual projects/<station>/main.kcl files live in the local ZDS project, outside this game revision. The machine and assembly stations are reserved floor envelopes. They have no assigned load capacity. Do not infer equipment suitability from the drawing or game.
+
+- Press P for a plan or choose Foundations for the substructure. Select any bay or KCL station on the plan to walk there. Use E to open that station's KCL project in the desktop host. Esc releases mouse look. Arrow keys also turn. I inspects the CAD member at the crosshair. Tab opens chat.
+- The building.json schedule is a projection of the KCL member schedule. Each element contains its centre X, Y, Z, local width, depth, height in metres, then local X, Y, Z rotation in degrees. The southwest floor datum is zero. X is east, Y north and Z up. Render centres as (X, Z, -Y). Keep CAD changes in Design. A manual rebuild from saved KCL replaces only building.json.
+- layout.json locates bays, the pedestrian route and the KCL desk. Keep IDs stable. The host resolves inspectBench(id) to the station's local project or the user's selection. Only the host opens CAD files. A project link does not place the machine automatically.
+- site.ts builds instanced geometry, obstacles and travel targets. markings.ts draws wayfinding and receiving stock. environment.ts owns lights, materials, building services and the yard. game.ts owns controls, rendering, inspections and state transfer. Keep operations local to this frame and stop resources in close(). The host owns chat, navigation and history.

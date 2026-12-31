@@ -7,7 +7,11 @@ if not exist "node_modules\electron\dist\electron.exe" goto missing
 if not exist ".vite\build\main.cjs" goto missing
 if not exist ".vite\build\preload.cjs" goto missing
 if not exist ".vite\renderer\main_window\world.html" goto missing
-start "Zoo Design Studio" "node_modules\electron\dist\electron.exe" "scripts\open-zoo-play.cjs"
+if /i "%~1"=="--pinewater" (
+  start "Zoo Design Studio" "node_modules\electron\dist\electron.exe" "scripts\open-zoo-play.cjs" --pinewater
+) else (
+  start "Zoo Design Studio" "node_modules\electron\dist\electron.exe" "scripts\open-zoo-play.cjs"
+)
 exit /b
 
 :missing

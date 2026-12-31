@@ -1,0 +1,17 @@
+{
+  "travel": [
+    { "id": "hall", "label": "Main aisle" },
+    { "id": "plan", "label": "Floor plan" },
+    { "id": "m01", "label": "Machining" },
+    { "id": "a01", "label": "Assembly" },
+    { "id": "d02", "label": "Receiving & dispatch" },
+    { "id": "main", "label": "KCL station" },
+    { "id": "yard", "label": "Truck court" },
+    { "id": "foundation", "label": "Foundations" }
+  ],
+  "controls": [
+    "Click to look around. Walk with WASD, run with Shift and release the mouse with Esc.",
+    "P opens the floor plan. Select a bay to go there. Press E inside a bay or at the KCL station to open its project.",
+    "I inspects the building element at the centre of the view. In Foundations, point at an element to inspect it."
+  ]
+}

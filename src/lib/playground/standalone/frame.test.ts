@@ -1,3 +1,4 @@
+import * as referenceImages from '@src/lib/playground/referenceImages'
 import { type Game, installFrame } from '@src/lib/playground/standalone/frame'
 import type { Replacements } from '@src/lib/playground/standalone/liveLayers'
 import { PerspectiveCamera, Scene } from 'three'
@@ -69,12 +70,26 @@ it('suppresses only opt-in prompts under chat and preserves game styling', async
 })
 
 it('asks an idle game for a fresh drawing before capturing its view', async () => {
-  const { playground, request } = start()
+  const { playground, request, send } = start()
+  const pixels = 'data:image/png;base64,AA=='
+  vi.spyOn(referenceImages, 'captureWorld').mockReturnValue(pixels)
   const capture = vi.fn(() => playground.canvas)
-  playground.attach({ capture })
-  await request('capture')
+  let yaw = 0
+  playground.attach({ capture, view: () => ({ yaw }) })
+  send.mockClear()
+  await request('capture', 'player')
+  yaw = 1.5
   vi.advanceTimersByTime(20)
   expect(capture).toHaveBeenCalledOnce()
+  expect(referenceImages.captureWorld).toHaveBeenCalledWith(
+    expect.any(HTMLElement),
+    playground.canvas,
+    true
+  )
+  expect(send.mock.calls).toEqual([
+    [{ type: 'snapshot', value: expect.objectContaining({ view: { yaw } }) }],
+    [{ type: 'result', id: 1, value: pixels }],
+  ])
 })
 
 it('closes layers, the game and its existing contexts once, in order', () => {

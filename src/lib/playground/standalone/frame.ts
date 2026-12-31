@@ -9,6 +9,10 @@ import {
   type Replacements,
 } from '@src/lib/playground/standalone/liveLayers'
 import type { Activity, Bench } from '@src/lib/playground/workbench'
+import type {
+  BenchDisplay,
+  BenchGeometry,
+} from '@src/lib/playground/workshopProject'
 import * as react from 'react'
 import * as client from 'react-dom/client'
 import * as three from 'three'
@@ -24,6 +28,8 @@ export type Game = {
   syncView?: (view: unknown) => void
   execute?: (command: string) => string | Promise<string>
   visit?: (place: string) => void
+  setWorkshop?: (display: BenchDisplay) => void
+  setWorkshopGeometry?: (geometry: BenchGeometry | null) => void
   resumeLook?: () => void
   pause?: (paused: boolean) => void
   live?: LiveScene
@@ -296,7 +302,9 @@ export function installFrame(root: HTMLElement) {
               }
               let image = ''
               try {
-                image = captureWorld(root, game.capture?.())
+                image = captureWorld(root, game.capture?.(), value === 'player')
+                // Deliver this draw's camera and game state before its pixels.
+                if (image && value === 'player') snapshot()
               } catch {
                 // A tainted canvas cannot be read. Let the composer show this.
               }
@@ -317,6 +325,8 @@ export function installFrame(root: HTMLElement) {
           if (type === 'choose') {
             game.bench?.choose?.(value)
           }
+          if (type === 'setWorkshop') game.setWorkshop?.(value)
+          if (type === 'setWorkshopGeometry') game.setWorkshopGeometry?.(value)
           if (type === 'visit') {
             game.visit?.(value)
           }
@@ -424,6 +434,9 @@ export function installFrame(root: HTMLElement) {
             send('location', value)
           },
           chat,
+          inspectBench: (station?: string) =>
+            send('inspectBench', station ?? true),
+          benchNearby: (nearby: boolean) => send('benchNearby', nearby),
           portal: (id: string, returnView?: unknown) =>
             send('portal', { id, returnView }),
           exitPortal: () => send('portal', { id: null }),

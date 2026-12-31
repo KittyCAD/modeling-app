@@ -9,17 +9,22 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
 let portal: Parameters<typeof worldViewport>[1]['portal']
+const setWorkshop = vi.fn()
+let gameEvents: Parameters<typeof worldViewport>[1]
 vi.mock('@src/lib/playground/standalone/worldViewport', () => ({
   worldViewport: (
     _: HTMLElement,
     events: Parameters<typeof worldViewport>[1]
   ) => {
     portal = events.portal
+    gameEvents = events
     return {
       show: (revision: GameRevision) =>
         events.ready(
           {
             visit: vi.fn(),
+            setWorkshop,
+            setWorkshopGeometry: vi.fn(),
             resumeLook: vi.fn(),
             close: vi.fn(),
             focus: vi.fn(),
@@ -39,15 +44,33 @@ vi.mock('@src/lib/playground/standalone/worldViewport', () => ({
 }))
 
 afterEach(() => {
+  setWorkshop.mockClear()
   vi.unstubAllGlobals()
 })
 
 const click = (name: string) =>
   fireEvent.click(screen.getByRole('button', { name }))
 
-function setup(signedIn = true) {
+function setup(signedIn = true, starter = false) {
+  const workshop = {
+    load: vi.fn(async () => ({
+      title: 'DIY Macro Keyboard',
+      file: 'main.kcl',
+      keyboard: true,
+      watch: vi.fn(() => vi.fn()),
+      open: vi.fn(),
+    })),
+    choose: vi.fn(async () => ({
+      title: 'Canoe',
+      file: 'hull.kcl',
+      keyboard: false,
+      watch: vi.fn(() => vi.fn()),
+      open: vi.fn(),
+    })),
+  }
   const agent = { current: () => true, run: vi.fn<ZooAgent['run']>() }
   const bridge = {
+    openExample: vi.fn(async () => new Error('Could not create the example.')),
     projectId: 'lake',
     projectRoot: '/lake',
     attach: () => vi.fn(),
@@ -71,7 +94,8 @@ function setup(signedIn = true) {
           ok: true,
           type: 'world',
           revision: {
-            version: 40,
+            version: starter ? 1 : 40,
+            starter,
             project: { id: 'lake', name: 'Pinewater' },
             history: [],
           },
@@ -88,13 +112,123 @@ function setup(signedIn = true) {
     <Playground
       studio
       bridge={bridge}
+      workshop={workshop}
       zoo={{ agent: account, openBilling: vi.fn() }}
     />
   )
   const { rerender } = render(view(signedIn ? agent : undefined))
-  click('Open Zookeeper chat')
-  return { agent, changeAccount: (next?: ZooAgent) => rerender(view(next)) }
+  if (!starter) click('Open Zookeeper chat')
+  return {
+    bridge,
+    agent,
+    workshop,
+    changeAccount: (next?: ZooAgent) => rerender(view(next)),
+  }
 }
+
+it('offers both examples on a blank game, handles failures and lets the author start here', async () => {
+  const { bridge, agent } = setup(true, true)
+  await screen.findByRole('button', { name: 'Warehouse 01' })
+  click('Warehouse 01')
+  expect(bridge.openExample).toHaveBeenCalledWith('warehouse')
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Could not create the example.'
+  )
+  click('Pinewater Lake')
+  expect(bridge.openExample).toHaveBeenCalledWith('pinewater')
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: 'Create a game in this project' })
+    ).toBeEnabled()
+  )
+  click('Create a game in this project')
+  expect(screen.getByLabelText('Ask Zookeeper with Zoo')).toBeVisible()
+  expect(agent.run).not.toHaveBeenCalled()
+  click('Close Zookeeper chat')
+  expect(screen.queryByRole('region', { name: 'Play examples' })).toBeNull()
+  click('Examples')
+  expect(screen.getByRole('region', { name: 'Play examples' })).toBeVisible()
+})
+
+it('changes the single bench project without opening a tab or replacing the chat draft', async () => {
+  const { agent, workshop } = setup()
+  const input = screen.getByLabelText('Ask Zookeeper with Zoo')
+  await waitFor(() => expect(input).not.toHaveAttribute('readonly'))
+  fireEvent.change(input, { target: { value: 'Make a paddle' } })
+  click('Close Zookeeper chat')
+  expect(workshop.load).not.toHaveBeenCalled()
+  act(() => {
+    gameEvents.location('KCL Workshop')
+    gameEvents.inspectBench?.()
+  })
+  await screen.findByText('DIY Macro Keyboard')
+  const menu = screen.getByRole('menu', { name: 'Workbench actions' })
+  expect(menu).toHaveFocus()
+  const active = () => screen.getByRole('menuitem', { current: true })
+  expect(active()).toHaveAccessibleName('Inspect')
+  fireEvent.wheel(menu, { deltaY: -100 })
+  expect(active()).toHaveAccessibleName('Open a different project')
+  expect(workshop.choose).not.toHaveBeenCalled()
+  fireEvent.keyDown(menu, { key: 'e', code: 'KeyE' })
+  await screen.findByText('hull.kcl')
+  expect(screen.queryByText('DIY Macro Keyboard')).toBeNull()
+  const project = await workshop.choose.mock.results[0].value
+  expect(project.open).not.toHaveBeenCalled()
+  click('E Workbench actions')
+  const wheel = screen.getByRole('menu')
+  fireEvent.wheel(wheel, { deltaY: 100 })
+  expect(active()).toHaveAccessibleName('Open in Modeling')
+  fireEvent.keyDown(wheel, { key: 'Enter' })
+  expect(project.open).toHaveBeenCalledOnce()
+  await waitFor(() => expect(wheel).toHaveAttribute('aria-busy', 'false'))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Inspect' }))
+  expect(project.watch).toHaveBeenCalledOnce()
+  click('Adapt tools with Zookeeper')
+  expect(screen.getByLabelText('Ask Zookeeper with Zoo')).toHaveValue(
+    'Make a paddle'
+  )
+  expect(agent.run).not.toHaveBeenCalled()
+})
+
+it('offers the wheel within reach and enters the inspection camera only on selection', async () => {
+  const { workshop } = setup()
+  await waitFor(() =>
+    expect(screen.getByLabelText('Ask Zookeeper with Zoo')).not.toHaveAttribute(
+      'readonly'
+    )
+  )
+  click('Close Zookeeper chat')
+  act(() => gameEvents.location('KCL Workshop'))
+  await waitFor(() => expect(workshop.load).toHaveBeenCalledOnce())
+  expect(screen.queryByText('Use workbench')).toBeNull()
+  act(() => gameEvents.benchNearby?.(true))
+  click('E Use workbench')
+  const menu = screen.getByRole('menu')
+  expect(screen.getAllByRole('menuitem')).toHaveLength(3)
+  expect(setWorkshop).toHaveBeenLastCalledWith(
+    expect.objectContaining({ focused: false })
+  )
+  fireEvent.keyDown(menu, { key: 'ArrowRight' })
+  fireEvent.keyDown(menu, { key: 'ArrowLeft' })
+  fireEvent.keyDown(menu, { key: 'e', code: 'KeyE', repeat: true })
+  expect(menu).toBeVisible()
+  fireEvent.keyDown(menu, { key: 'Enter' })
+  expect(setWorkshop).toHaveBeenLastCalledWith(
+    expect.objectContaining({ focused: true })
+  )
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Close workbench' }), {
+    key: 'e',
+    code: 'KeyE',
+  })
+  expect(setWorkshop).toHaveBeenLastCalledWith(
+    expect.objectContaining({ focused: false })
+  )
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+  expect(screen.queryByRole('menu')).toBeNull()
+  expect(workshop.choose).not.toHaveBeenCalled()
+  act(() => gameEvents.benchNearby?.(false))
+  expect(screen.queryByText('Use workbench')).toBeNull()
+})
 
 it('sends the first game prompt through the signed-in Zoo account by default', async () => {
   const { agent } = setup()

@@ -7,13 +7,24 @@ import {
   billingService,
   type BillingRegistryService,
 } from '@src/lib/billing/registry/contract'
+import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
+import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
+import type { Navigate } from '@src/lib/navigation/entry'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import type {
   KclTask,
   PlaygroundBridge,
+  WorkshopProjects,
   ZooConnection,
 } from '@src/lib/playground/bridge'
 import playground from '@src/lib/playground/registry'
-import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import {
+  type OpenProjectSession,
+  projectSessionService,
+} from '@src/lib/projectSession/next/contract'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import type { Project } from '@src/lib/projectSession/next/types'
 import { areaPickerGroups } from '@src/lib/workspaces/areaPickerGroups'
 import {
@@ -37,22 +48,31 @@ import {
   zookeeperQuickPromptService,
 } from '@src/lib/zookeeper/registry/contract'
 import { commandsFacet } from '@src/registry/contracts/commands'
+import {
+  type FileOperationsRegistryService,
+  fileOperationsService,
+} from '@src/registry/contracts/fileOperations'
 import { act, render, waitFor } from '@testing-library/react'
+import { dirname, join, resolve } from 'node:path'
 import { plugins, provide, Registry } from 'plankton'
 import { Suspense, useEffect } from 'react'
 import { assert, expect, it, onTestFinished, vi } from 'vitest'
 
 const mounted = vi.fn<(bridge: PlaygroundBridge) => void>()
 const connection = vi.fn<(zoo?: ZooConnection) => void>()
+const projectsPanel = vi.fn<(projects?: WorkshopProjects) => void>()
 vi.mock('@src/lib/playground/Playground', () => ({
   default: function Scene({
     bridge,
+    workshop,
     zoo,
   }: {
     bridge: PlaygroundBridge
+    workshop?: WorkshopProjects
     zoo?: ZooConnection
   }) {
     connection(zoo)
+    projectsPanel(workshop)
     useEffect(() => {
       mounted(bridge)
       return bridge.attach({ inspect: vi.fn(), execute: vi.fn() })
@@ -61,7 +81,11 @@ vi.mock('@src/lib/playground/Playground', () => ({
   },
 }))
 
-async function setup(account?: AuthRegistryService) {
+async function setup(
+  account?: AuthRegistryService,
+  files?: FileOperationsRegistryService,
+  root = '/camp'
+) {
   mounted.mockClear()
   const registry = new Registry()
   onTestFinished(() => registry.dispose())
@@ -69,11 +93,15 @@ async function setup(account?: AuthRegistryService) {
   const none = () => undefined
   const actions = createTabActions(tabs, none, none, none)
   const project = signal<Project>({
-    contents: { name: 'Camp', path: '/camp', children: [] },
+    contents: { name: 'Camp', path: root, children: [] },
     metadata: { readWriteAccess: true, title: 'Camp' },
   })
   const lifetime = new AbortController()
-  const opening: OpenProjectSession = {
+  const projects = files && createProjectSessionService(files)
+  const router = createNavigationService()
+  const navigate = vi.fn<Navigate>((_, options) => options?.onCommit?.())
+  onTestFinished(router.connect(navigate))
+  const opening: OpenProjectSession = projects?.openProject(project.peek()) ?? {
     signal: lifetime.signal,
     project,
     files: { read: vi.fn(), readBytes: vi.fn(), write: vi.fn() },
@@ -84,6 +112,13 @@ async function setup(account?: AuthRegistryService) {
   )
   await registry.configure([
     playground,
+    provide(routerService, router),
+    ...(projects && files
+      ? [
+          provide(projectSessionService, projects),
+          provide(fileOperationsService, files),
+        ]
+      : []),
     ...(account
       ? [
           provide(authService, account),
@@ -138,6 +173,9 @@ async function setup(account?: AuthRegistryService) {
     area,
     tabs,
     opening,
+    navigate,
+    bridge,
+    projects,
     arrangement,
     lifetime,
     project,
@@ -296,6 +334,39 @@ it('uses the project root to switch games even when the titles match', async () 
   expect(second?.isCurrent?.()).toBe(true)
 })
 
+it('opens a new example in Play and leaves the active tab alone if the user switches projects', async () => {
+  const playgroundCodex = vi.fn().mockResolvedValue({
+    ok: true,
+    type: 'example',
+    path: '/Zoo/Warehouse 01 (2)',
+  })
+  vi.stubGlobal('electron', { playgroundCodex })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const { bridge, navigate, tabs } = await setup()
+  assert(bridge.openExample)
+  expect(await bridge.openExample('warehouse')).toBeUndefined()
+  expect(playgroundCodex).toHaveBeenCalledWith({
+    type: 'project',
+    projectRoot: '/camp',
+    request: { type: 'createExample', example: 'warehouse' },
+  })
+  const [href, options] = navigate.mock.calls[0]
+  assert(typeof href === 'string')
+  const url = new URL(href, 'https://app.zoo.dev')
+  expect(decodeURIComponent(url.pathname)).toEqual(
+    '/local//Zoo/Warehouse 01 (2)'
+  )
+  expect(url.searchParams.get('workspace')).toEqual('playground')
+  expect(url.searchParams.get('scope')).toEqual('project')
+  expect(options?.state).toEqual({ newWorkspaceTab: 'independent' })
+  const pending = bridge.openExample('pinewater')
+  tabs.activeId.value = 'B'
+  expect(await pending).toBeInstanceOf(Error)
+  expect(navigate).toHaveBeenCalledOnce()
+})
+
 it('binds the desktop game to the writable local project and retires it on access loss', async () => {
   vi.stubGlobal('electron', { playgroundCodex: vi.fn() })
   onTestFinished(() => {
@@ -303,6 +374,7 @@ it('binds the desktop game to the writable local project and retires it on acces
   })
   const { project, isCurrent } = await setup()
   expect(mounted.mock.lastCall?.[0].projectRoot).toBe('/camp')
+  expect(projectsPanel.mock.lastCall?.[0]).toBeDefined()
   act(() => {
     project.value = {
       ...project.peek(),
@@ -313,6 +385,215 @@ it('binds the desktop game to the writable local project and retires it on acces
     expect(mounted.mock.lastCall?.[0].projectRoot).toBeUndefined()
   )
   expect(isCurrent()).toBe(false)
+  expect(projectsPanel.mock.lastCall?.[0]).toBeUndefined()
+  expect(mounted.mock.lastCall?.[0].openExample).toBeUndefined()
+})
+
+async function setupWorkshop(name = 'camp') {
+  await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+  const root = resolve('/play', name)
+  const memory = createMemoryFileSystem(fsZds)
+  await memory.mkdir(root, { recursive: true })
+  memory.readFileBounded = async (path) => memory.readFile(path)
+  const scheduler = createFileOperationsScheduler(memory)
+  onTestFinished(() => scheduler.dispose())
+  const dialog = vi.fn(async () => ({
+    canceled: true,
+    filePaths: [] as string[],
+  }))
+  vi.stubGlobal('electron', { playgroundCodex: vi.fn(), open: dialog })
+  const saved = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => saved.set(key, value),
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const scene = await setup(undefined, scheduler.operations, root)
+  const workshop = projectsPanel.mock.lastCall?.[0]
+  assert(workshop)
+  async function add(path: string, contents = '// Original') {
+    await memory.mkdir(dirname(path), { recursive: true })
+    await memory.writeFile(path, new TextEncoder().encode(contents))
+  }
+  const keyboard = resolve(
+    '/documents',
+    'zoo-design-studio-projects',
+    'diy-macro-keyboard',
+    'main.kcl'
+  )
+  const file = resolve('/designs', 'Lake & dock', 'rail #1.KCL')
+  return {
+    ...scene,
+    root,
+    workshop,
+    memory,
+    dialog,
+    saved,
+    add,
+    file,
+    keyboard,
+  }
+}
+
+it('chooses one local KCL entrypoint and opens the original in an independent Design tab', async () => {
+  const { workshop, root, add, file, memory, dialog, saved, navigate, bridge } =
+    await setupWorkshop()
+  await add(file)
+  dialog.mockResolvedValueOnce({ canceled: false, filePaths: [file] })
+  const chosen = await workshop.choose()
+  assert(chosen && !(chosen instanceof Error))
+  expect(dialog).toHaveBeenCalledWith(
+    expect.objectContaining({
+      properties: ['openFile'],
+      filters: [{ name: 'KCL files', extensions: ['kcl'] }],
+    })
+  )
+  expect(JSON.parse(JSON.stringify(chosen))).toEqual({
+    title: 'Lake & dock',
+    file: 'rail #1.KCL',
+    keyboard: false,
+  })
+  expect([...saved]).toEqual([[`zoo.playground.workshop:${root}`, file]])
+  expect(navigate).not.toHaveBeenCalled()
+  expect(await workshop.choose()).toBeUndefined()
+  const restored = await workshop.load()
+  assert(restored)
+  expect(restored.title).toBe(chosen.title)
+  expect(await restored.open()).toBeUndefined()
+  expect(navigate).toHaveBeenCalledOnce()
+  const [href, options] = navigate.mock.calls[0]
+  assert(typeof href === 'string')
+  const url = new URL(href, 'https://app.zoo.dev')
+  expect(decodeURIComponent(url.pathname)).toBe('/local/' + dirname(file))
+  expect(url.searchParams.get('file')).toBe('rail #1.KCL')
+  expect(url.searchParams.get('workspace')).toBe('design')
+  expect(options?.state).toEqual({ newWorkspaceTab: 'independent' })
+  expect(memory.peekText(file)).toBe('// Original')
+  const resume = vi.fn()
+  bridge.attach({ inspect: vi.fn(), execute: vi.fn() }, resume)
+  bridge.attach({ inspect: vi.fn(), execute: vi.fn() }, resume)
+  expect(resume).toHaveBeenCalledOnce()
+})
+
+it('keeps the building, nested projects and linked station files independent', async () => {
+  const { workshop, root, add, dialog, file, navigate, bridge } =
+    await setupWorkshop('Hub')
+  await add(join(root, 'main.kcl'))
+  for (const id of ['m01', 'm02'])
+    await add(join(root, 'projects', id, 'main.kcl'))
+  expect((await workshop.load('main'))?.title).toBe('Hub')
+  const first = await workshop.load('m01')
+  assert(first)
+  expect(first.title).toBe('m01')
+  await add(file)
+  dialog.mockResolvedValueOnce({ canceled: false, filePaths: [file] })
+  await workshop.choose('m01')
+  expect((await workshop.load('m01'))?.file).toBe('rail #1.KCL')
+  const second = await workshop.load('m02')
+  assert(second)
+  expect(second.title).toBe('m02')
+  expect(await first.open()).toBeInstanceOf(Error)
+  expect(await second.open()).toBeUndefined()
+  const [href] = navigate.mock.calls[0]
+  assert(typeof href === 'string')
+  expect(
+    decodeURIComponent(new URL(href, 'https://app.zoo.dev').pathname)
+  ).toBe('/local/' + join(root, 'projects', 'm02'))
+  const resume = vi.fn()
+  bridge.attach({ inspect: vi.fn(), execute: vi.fn() }, resume)
+  expect(resume).toHaveBeenCalledWith('m02')
+  expect(await workshop.load('../sibling')).toBeUndefined()
+  expect(await workshop.choose('C:/other')).toBeInstanceOf(Error)
+  expect(dialog).toHaveBeenCalledOnce()
+})
+
+it('loads the local keyboard only for Pinewater and prefers a remembered selection', async () => {
+  const { workshop, file, keyboard, add, dialog, memory, navigate } =
+    await setupWorkshop('Pinewater Lake')
+  expect(await workshop.load()).toBeUndefined()
+  await add(keyboard)
+  const example = await workshop.load()
+  assert(example)
+  expect(example).toMatchObject({
+    title: 'DIY Macro Keyboard',
+    file: 'main.kcl',
+    keyboard: true,
+  })
+  await add(file)
+  dialog.mockResolvedValueOnce({ canceled: false, filePaths: [file] })
+  const chosen = await workshop.choose()
+  assert(chosen && !(chosen instanceof Error))
+  expect((await workshop.load())?.file).toBe('rail #1.KCL')
+  expect(await example.open()).toBeInstanceOf(Error)
+  await memory.rm(file)
+  expect(await chosen.open()).toBeInstanceOf(Error)
+  expect(await workshop.load()).toBeUndefined()
+  expect(navigate).not.toHaveBeenCalled()
+})
+
+it('does not auto-select the keyboard for other games or persist invalid files', async () => {
+  const { workshop, file, add, keyboard, dialog, saved } = await setupWorkshop()
+  await add(keyboard)
+  expect(await workshop.load()).toBeUndefined()
+  const other = resolve('/designs', 'notes.txt')
+  await add(other)
+  for (const path of [other, file, '../other.kcl']) {
+    dialog.mockResolvedValueOnce({ canceled: false, filePaths: [path] })
+    expect(await workshop.choose()).toBeInstanceOf(Error)
+  }
+  expect(saved.size).toBe(0)
+})
+
+it('rejects late selections and navigation after a Play tab switch', async () => {
+  const { workshop, file, add, dialog, saved, tabs, navigate } =
+    await setupWorkshop()
+  await add(file)
+  dialog.mockResolvedValue({ canceled: false, filePaths: [file] })
+  const choosing = workshop.choose()
+  tabs.activeId.value = 'B'
+  expect(await choosing).toBeUndefined()
+  expect(saved.size).toBe(0)
+  tabs.activeId.value = 'A'
+  const selected = await workshop.choose()
+  assert(selected && !(selected instanceof Error))
+  const opening = selected.open()
+  tabs.activeId.value = 'B'
+  expect(await opening).toBeInstanceOf(Error)
+  expect(navigate).not.toHaveBeenCalled()
+})
+
+it('retains the workshop adapter across metadata updates and returns only after committed navigation', async () => {
+  const { workshop, file, add, dialog, projects, opening, navigate, bridge } =
+    await setupWorkshop()
+  await add(file)
+  dialog.mockResolvedValueOnce({ canceled: false, filePaths: [file] })
+  const selected = await workshop.choose()
+  assert(selected && !(selected instanceof Error))
+  act(() => projects?.updateMetadata(opening, { title: 'Renamed' }))
+  expect(projectsPanel.mock.lastCall?.[0]).toBe(workshop)
+  navigate.mockImplementationOnce(() => {})
+  expect(await selected.open()).toBeInstanceOf(Error)
+  const resume = vi.fn()
+  bridge.attach({ inspect: vi.fn(), execute: vi.fn() }, resume)
+  expect(resume).not.toHaveBeenCalled()
+})
+
+it('reports a disconnected bench without opening Design or showing a placeholder', async () => {
+  const { workshop, file, add, dialog, navigate } = await setupWorkshop()
+  await add(file)
+  dialog.mockResolvedValueOnce({ canceled: false, filePaths: [file] })
+  const selected = await workshop.choose()
+  assert(selected && !(selected instanceof Error))
+  const report = vi.fn()
+  const stop = selected.watch(report)
+  expect(report).toHaveBeenCalledWith({
+    state: 'error',
+    message: expect.stringContaining('Sign in'),
+  })
+  expect(navigate).not.toHaveBeenCalled()
+  stop()
 })
 
 it('keeps game tools out of the CAD project connection', async () => {

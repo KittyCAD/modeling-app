@@ -96,6 +96,10 @@ const playground = createPlaygroundDesktop(createCodexHost, (projectRoot) => {
     fs.readFileSync(path.join(directory, 'world.json'), 'utf8')
   )
   return createProjectStudio(projectRoot, seed, {
+    examples: {
+      file: path.join(directory, 'examples.json'),
+      directory: path.join(app.getPath('documents'), 'Zoo'),
+    },
     preview: (script, signal, mode) =>
       previewDraft(script, signal, directory, mode),
   })

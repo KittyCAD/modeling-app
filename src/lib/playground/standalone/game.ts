@@ -13,6 +13,8 @@ const {
   ready,
   previousView,
   portal,
+  inspectBench,
+  benchNearby,
   attach,
 } = (
   window as unknown as {
@@ -25,6 +27,8 @@ const {
       ready: ParametersOfScene[6]
       previousView: ParametersOfScene[7]
       portal: ParametersOfScene[8]
+      inspectBench: ParametersOfScene[9]
+      benchNearby: ParametersOfScene[10]
       attach: (game: Game) => void
     }
   }
@@ -38,6 +42,8 @@ const game = openScene(
   looking,
   ready,
   previousView,
-  portal
+  portal,
+  inspectBench,
+  benchNearby
 )
 attach(game)

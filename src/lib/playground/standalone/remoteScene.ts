@@ -6,22 +6,30 @@ import {
 } from '@src/lib/playground/agentProtocol'
 import type { PlaygroundWorld } from '@src/lib/playground/bridge'
 import type { Activity, Bench } from '@src/lib/playground/workbench'
+import type {
+  BenchDisplay,
+  BenchGeometry,
+} from '@src/lib/playground/workshopProject'
 import { isArray, isRecord } from '@src/lib/utils'
 
 export type PlayerScene = {
   visit: (place: string) => void
+  setWorkshop?: (display: BenchDisplay) => void
+  setWorkshopGeometry?: (geometry: BenchGeometry | null) => void
   resumeLook: () => void
   close: () => void
   bench: PlaygroundWorld & Pick<Bench, 'play' | 'choose'>
   focus: () => void
   pause?: (paused: boolean) => void
-  capture?: () => Promise<string>
+  capture?: (mode?: 'player') => Promise<string>
 }
 export type Events = {
   portrait: (image: string) => void
   activity: (value: Activity) => void
   location: (value: string) => void
   chat: (restore: boolean) => void
+  inspectBench?: (station?: string) => void
+  benchNearby?: (nearby: boolean) => void
   portal?: (id: string | null, returnView?: unknown) => void
   looking: (value: boolean) => void
   ready: () => void | Promise<void>
@@ -190,6 +198,17 @@ export function openRemoteScene(
       case 'chat':
         events.chat(!!value)
         break
+      case 'benchNearby':
+        if (typeof value === 'boolean') {
+          events.benchNearby?.(value)
+        }
+        break
+      case 'inspectBench':
+        if (active) {
+          if (isPortalId(value)) events.inspectBench?.(value)
+          else events.inspectBench?.()
+        }
+        break
       case 'portal':
         if (active && isRecord(value)) {
           if (value.id === null) {
@@ -254,9 +273,19 @@ export function openRemoteScene(
     get pause() {
       return pause
     },
-    capture: () => execute('capture'),
+    capture: (mode) => execute('capture', mode),
     resumeLook: () => send('look'),
     visit: (place) => send('visit', place),
+    setWorkshop: (display) => send('setWorkshop', display),
+    setWorkshopGeometry(value) {
+      if (closed) return
+      if (!value) return send('setWorkshopGeometry', null)
+      port1.postMessage({ type: 'setWorkshopGeometry', value }, [
+        value.positions.buffer,
+        value.normals.buffer,
+        value.colors.buffer,
+      ])
+    },
     bench: {
       inspect: () => snapshot,
       choose: (index) => send('choose', index),

@@ -1,0 +1,49 @@
+// Unit load study. Model origin is the centre of the pallet underside.
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+palletLength = 1200
+palletWidth = 1000
+palletHeight = 144
+board = 22
+bearerWidth = 145
+deckWidth = 120
+deckCount = 7
+
+blockHeight = palletHeight - 3 * board
+xPitch = (palletLength - bearerWidth) / 2
+yPitch = (palletWidth - bearerWidth) / 2
+deckPitch = (palletWidth - deckWidth) / (deckCount - 1)
+
+pine = { id = "timber", color = "#DEB688" }
+endGrain = { id = "block", color = "#986847" }
+
+// Normalize the schedule to metres while keeping shop dimensions in mm.
+fn timber(@id: string, finish, at: [number(m); 3], size: [number(m); 3], nx?: number(Count) = 1, ny?: number(Count) = 1, sx?: number(m) = 1m, sy?: number(m) = 1m) {
+  return { id = id, finish = finish, at = at, size = size, grid = [nx, ny], spacing = [sx, sy], roll = 0deg, pitch = 0deg }
+}
+
+schedule = [
+  timber("skids", finish = pine, at = [0, -yPitch, board / 2], size = [palletLength, bearerWidth, board], ny = 3, sy = yPitch),
+  timber("blocks", finish = endGrain, at = [-xPitch, -yPitch, board + blockHeight / 2], size = [bearerWidth, bearerWidth, blockHeight], nx = 3, sx = xPitch, ny = 3, sy = yPitch),
+  timber("rails", finish = pine, at = [-xPitch, 0, palletHeight - 1.5 * board], size = [bearerWidth, palletWidth, board], nx = 3, sx = xPitch),
+  timber("deck", finish = pine, at = [0, (deckWidth - palletWidth) / 2, palletHeight - board / 2], size = [palletLength, deckWidth, board], ny = deckCount, sy = deckPitch),
+]
+
+fn cut(@part) {
+  u = part.size[0] / 2
+  v = part.size[1] / 2
+  profile = sketch(on = XY) {
+    a = line(start = [-u, -v], end = [u, -v])
+    b = line(start = [u, -v], end = [u, v])
+    c = line(start = [u, v], end = [-u, v])
+    d = line(start = [-u, v], end = [-u, -v])
+  }
+  return region(segments = [profile.a, profile.b, profile.c, profile.d])
+    |> extrude(length = part.size[2])
+    |> translate(x = part.at[0], y = part.at[1], z = part.at[2] - part.size[2] / 2, global = true)
+    |> appearance(color = part.finish.color)
+    |> patternLinear3d(axis = X, instances = part.grid[0], distance = part.spacing[0])
+    |> patternLinear3d(axis = Y, instances = part.grid[1], distance = part.spacing[1])
+}
+
+structure = map(schedule, f = cut)

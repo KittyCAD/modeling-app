@@ -88,6 +88,7 @@ export type PlayTools = {
   objects?: boolean
 }
 export type GameRevision = GameVersion & {
+  starter?: boolean
   tools?: PlayTools
   project?: { id: string; name: string; legacy?: true }
   script: string
@@ -136,7 +137,9 @@ export type StudioRequest =
       // Opt in only when this viewport can validate and reuse a staged game.
       stage?: true
     }
+export type PlayExample = 'warehouse' | 'pinewater'
 export type AgentRequest =
+  | { type: 'createExample'; example: PlayExample }
   | ChatRequest
   | StudioRequest
   | { type: 'destination'; path: string[]; request: AgentRequest }
@@ -155,6 +158,7 @@ export type WrappedRequest = {
   request: AgentRequest
 }
 export type AgentResponse =
+  | { ok: true; type: 'example'; path: string }
   | { ok: true; type: 'source'; files: Record<string, string> }
   | {
       ok: true

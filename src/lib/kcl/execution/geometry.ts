@@ -1,5 +1,6 @@
 import { effect, type ReadonlySignal } from '@preact/signals-core'
 import type { ExecState } from '@src/lang/wasm'
+import { exportVisualGlb } from '@src/clientSideScene/localRenderer/visualGlb'
 import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
 import type { KclSession } from '@src/lib/kcl/modeling/session'
 import type {
@@ -10,6 +11,7 @@ import {
   inspectBody,
   inspectScene,
   sameSource,
+  withDetachedGeometry,
   type Inputs,
   type KclGeometryService,
 } from '@src/lib/kcl/execution/inspectGeometry'
@@ -65,16 +67,19 @@ export function createGeometryExecution(inputs: Inputs, lifetime: AbortSignal) {
         return evaluation
     }
   }
-  const inspect: KclGeometryService['inspect'] = async (snapshot, signal) => {
-    const run = AbortSignal.any([lifetime, signal])
-    run.throwIfAborted()
-    if (saved && sameSource(saved.sources, snapshot)) return 'solid'
-    const captured = {
+  function capture(snapshot: KclSourceSnapshot): KclSourceSnapshot {
+    return {
       src: snapshot.src,
       files: new Map(
         [...snapshot.files].map(([path, bytes]) => [path, bytes.slice()])
       ),
     }
+  }
+  const inspect: KclGeometryService['inspect'] = async (snapshot, signal) => {
+    const run = AbortSignal.any([lifetime, signal])
+    run.throwIfAborted()
+    if (saved && sameSource(saved.sources, snapshot)) return 'solid'
+    const captured = capture(snapshot)
     await waitForExecution(captured, run)
     const evaluation = matching(captured)
     if (evaluation) {
@@ -100,6 +105,18 @@ export function createGeometryExecution(inputs: Inputs, lifetime: AbortSignal) {
   }
   return {
     inspect,
+    async exportGlb(snapshot: KclSourceSnapshot, signal: AbortSignal) {
+      const run = AbortSignal.any([lifetime, signal])
+      run.throwIfAborted()
+      const bytes = await withDetachedGeometry(
+        inputs,
+        capture(snapshot),
+        run,
+        (scene) => exportVisualGlb(scene.runtime)
+      )
+      run.throwIfAborted()
+      return bytes
+    },
     release(session: Session) {
       live.delete(session)
     },
