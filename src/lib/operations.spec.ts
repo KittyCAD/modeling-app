@@ -1411,6 +1411,54 @@ result = makeBody(offset = -15mm)`
     })
   })
 
+  it.each([
+    { index: 0, estimated: false },
+    { index: 1, estimated: true },
+  ])(
+    'tracks transformed coordinates on pattern copy $index',
+    async ({ index, estimated }) => {
+      const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
+  right = line(start = [10mm, 0mm], end = [10mm, 10mm])
+  top = line(start = [10mm, 10mm], end = [0mm, 10mm])
+  left = line(start = [0mm, 10mm], end = [0mm, 0mm])
+}
+profile = region(point = [5mm, 5mm], sketch = base)
+@(feature_tree = true)
+fn makeBody(offset) {
+  moved = patternLinear2d(profile, instances = 2, axis = [-1, 0], distance = offset)[${index}]
+  body = revolve(moved, axis = base.left, angle = 90deg)
+  return fillet(body, tags = [body.sketch.tags.right], radius = 0.2mm)
+}
+result = makeBody(offset = 15mm)`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const offset = await getKclCommandValue(
+        '10mm',
+        world.instance,
+        world.rustContext
+      )
+      const result = await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: offset },
+      })
+      if (estimated) {
+        expect(result).toMatchObject({
+          message: expect.stringContaining(
+            'geometry measurements are estimated'
+          ),
+        })
+      } else {
+        expect(result).toBeUndefined()
+      }
+    }
+  )
+
   it.each(['Y', 'base.left'] as const)(
     'keeps an offset revolve edge available for editing around %s',
     async (axis) => {

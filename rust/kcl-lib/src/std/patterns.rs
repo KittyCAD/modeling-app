@@ -415,6 +415,7 @@ async fn send_pattern_transform<T: GeometryTrait>(
         }
         new_geometry.set_id(id);
         new_geometry.set_artifact_id(id);
+        new_geometry.mark_draft_transformed(exec_state);
         if args.ctx.no_engine_commands().await {
             new_geometry.rebind_mock_face_tags(entity_id, exec_state);
         }
@@ -599,6 +600,7 @@ pub trait GeometryTrait: Clone {
         self.apply_draft_removed_caps_from(exec_state, source_id);
     }
     fn rebind_mock_face_tags(&mut self, _: Uuid, _: &ExecState) {}
+    fn mark_draft_transformed(&self, _: &mut ExecState) {}
     fn array_to_point3d(
         val: &KclValue,
         source_ranges: Vec<SourceRange>,
@@ -610,6 +612,9 @@ pub trait GeometryTrait: Clone {
 
 impl GeometryTrait for Sketch {
     type Set = Vec<Sketch>;
+    fn mark_draft_transformed(&self, exec_state: &mut ExecState) {
+        exec_state.mark_draft_sketch_transformed(self.id);
+    }
     fn set_id(&mut self, id: Uuid) {
         self.id = id;
     }
