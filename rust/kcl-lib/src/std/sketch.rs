@@ -3290,9 +3290,15 @@ async fn inner_region(
     if args.ctx.no_engine_commands().await && region_mapping.is_empty() {
         let mut mock_mapping = HashMap::new();
         let single_boundary = exec_state.is_validating_draft() && mock_region_has_single_boundary(&sketch);
+        let selected_circle = known_paths.iter().all(|id| {
+            sketch
+                .paths
+                .iter()
+                .any(|path| path.get_id() == *id && matches!(path, Path::Circle { .. }))
+        });
         for path in &sketch.paths {
             let region_path_id = exec_state.next_uuid();
-            if !single_boundary && !known_paths.contains(&path.get_id()) {
+            if !single_boundary && !(selected_circle && known_paths.contains(&path.get_id())) {
                 exec_state.mark_draft_region_path_uncertain(region_path_id);
             }
             mock_mapping.insert(region_path_id, path.get_id());
