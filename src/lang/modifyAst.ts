@@ -27,6 +27,7 @@ import {
   stringifyPathToNode,
   valueOrVariable,
 } from '@src/lang/queryAst'
+import { getSafeInsertIndex } from '@src/lang/queryAst/getSafeInsertIndex'
 import { ARG_INDEX_FIELD, LABELED_ARG_FIELD } from '@src/lang/queryAstConstants'
 import type {
   ArtifactGraph,
@@ -335,8 +336,12 @@ export function insertVariableAndOffsetPathToNode(
   pathToNode?: PathToNode
 ) {
   if ('variableName' in variable && variable.variableName) {
+    const { insertIndex, valueAst } = variable
+    // Earlier inputs may have shifted the declarations this expression uses.
     modifiedAst.body.splice(
-      variable.insertIndex,
+      insertIndex > 0
+        ? Math.max(insertIndex, getSafeInsertIndex(valueAst, modifiedAst))
+        : insertIndex,
       0,
       variable.variableDeclarationAst
     )
