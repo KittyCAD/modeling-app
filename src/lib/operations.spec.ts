@@ -3951,6 +3951,39 @@ result = makeBody(twist = 0deg)`
     })
   })
 
+  it('does not validate a zero-length twist extrusion', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.c])
+@(feature_tree = true)
+fn makeBody(height) {
+  return extrude(profile, length = height, twistAngle = 90deg)
+}
+result = makeBody(height = 10mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const height = await getKclCommandValue(
+      '0mm',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: height },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('Twist extrusion length cannot be zero'),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
   it('does not trust a loft wall inferred from only its first section', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {

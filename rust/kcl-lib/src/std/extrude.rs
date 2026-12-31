@@ -187,6 +187,15 @@ pub async fn extrude(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
     let twist_angle_step: Option<TyF64> = args.get_kw_arg_opt("twistAngleStep", &RuntimeType::degrees(), exec_state)?;
     let twist_center: Option<[TyF64; 2]> = args.get_kw_arg_opt("twistCenter", &RuntimeType::point2d(), exec_state)?;
     let tolerance: Option<TyF64> = args.get_kw_arg_opt("tolerance", &RuntimeType::length(), exec_state)?;
+    if exec_state.is_validating_draft()
+        && twist_angle.is_some()
+        && length.as_ref().is_some_and(|value| value.unwrap_to_mm() == 0.0)
+    {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            "Twist extrusion length cannot be zero while editing".to_owned(),
+            vec![args.source_range],
+        )));
+    }
     let method: Option<String> = args.get_kw_arg_opt("method", &RuntimeType::string(), exec_state)?;
     let hide_seams: Option<bool> = args.get_kw_arg_opt("hideSeams", &RuntimeType::bool(), exec_state)?;
     let body_type: Option<BodyType> = args.get_kw_arg_opt("bodyType", &RuntimeType::string(), exec_state)?;
