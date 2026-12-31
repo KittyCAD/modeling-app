@@ -1747,6 +1747,36 @@ answer = post(height = 10mm)`
     expect(world.kclManager.code).toBe(source)
   })
 
+  it('allows a call edit alongside extrusion direction metadata', async () => {
+    const source = `@settings(kclVersion = 3.0)
+sketch002 = sketch(on = XY) {
+  line1 = line(start = [0mm, 0mm], end = [10mm, 0mm])
+  line2 = line(start = [10mm, 0mm], end = [10mm, 10mm])
+}
+sheet = extrude(sketch002.line2, length = 5mm, bodyType = SURFACE, direction = sketch002.line1)
+@(feature_tree = true)
+fn post(height) { return height }
+answer = post(height = 10mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const height = await getKclCommandValue(
+      '20mm',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: height },
+      })
+    ).toBeUndefined()
+    expect(world.kclManager.code).toBe(source)
+  })
+
   it('explains why mock validation cannot reach a geometry-dependent call', async () => {
     const { world } = await loadFunctionCall(`@settings(kclVersion = 3.0)
 @(feature_tree = true)

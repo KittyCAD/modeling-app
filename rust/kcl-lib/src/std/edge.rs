@@ -118,7 +118,9 @@ pub(crate) async fn get_refactor_meta_for_edge(
     stdlib_fn: EdgeRefactorStdlibFn,
 ) -> Result<EdgeRefactorMeta, KclError> {
     if args.ctx.no_engine_commands().await {
-        exec_state.mark_estimated_geometry();
+        if !exec_state.is_validating_draft() {
+            exec_state.mark_estimated_geometry();
+        }
         return Ok(EdgeRefactorMeta {
             edge_id,
             face_ids: [exec_state.next_uuid(), exec_state.next_uuid()],
