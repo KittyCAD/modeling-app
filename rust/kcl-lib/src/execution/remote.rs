@@ -91,7 +91,7 @@ impl ExecutorContext {
         Ok(Some(outcome))
     }
 
-    /// Preflight the sketch state without publishing it or replacing a warm scene.
+    /// Build the scene and keep a matching interpreter stack for sketch edits.
     #[cfg(any(target_arch = "wasm32", test))]
     pub async fn execute_editor_project(
         &self,
@@ -113,8 +113,15 @@ impl ExecutorContext {
         let mut local = mock.clone();
         local.settings = ctx.settings.clone();
         local.execution_callbacks = None;
-        let Some((metadata, mut memory)) = local.replay_editor_project(program).await else {
-            return ctx.run_with_caching(program.clone()).await;
+        // A mock cannot predict how many bodies a Boolean returns. Defer that
+        // replay until Engine has answered, even if a later expression indexes a body.
+        let preflight = if project.has_booleans {
+            None
+        } else {
+            let Some(replay) = local.replay_editor_project(program, None).await else {
+                return ctx.run_with_caching(program.clone()).await;
+            };
+            Some(replay)
         };
         ctx.engine
             .validate_session(&ctx.engine_batch, SourceRange::default())
@@ -125,33 +132,29 @@ impl ExecutorContext {
         let Some((mut outcome, _)) = ctx.execute_uploaded_project(program, &mut state, project).await? else {
             return ctx.run_with_caching(program.clone()).await;
         };
-        restore_sketch_argument_paths(&mut outcome.scene_objects, &metadata.scene_objects);
-        // Sketch entry indexes the local stack by remote object ID. Never mix
-        // results when the two executions assigned different objects to an ID.
-        if !matching_scene(&outcome.scene_objects, &metadata.scene_objects) {
-            return ctx.run_with_caching(program.clone()).await;
-        }
-        // A matching scene can still have different Boolean results in sketch memory.
-        use super::KclValueView as View;
-        for (name, remote) in &outcome.variables {
-            if matches!(remote, View::Number { .. } | View::HomArray { .. })
-                && metadata.variables.get(name).is_some_and(|local| local != remote)
-            {
-                memory
-                    .stack
-                    .update(name, |value, _| {
-                        restore_sketch_value(value, remote, &outcome.artifact_graph)
-                    })
-                    .map_err(KclErrorWithOutputs::no_outputs)?;
-            }
-        }
-        memory.scene_objects.clone_from(&outcome.scene_objects);
-        ctx.cache.write_old_memory(memory.clone()).await;
         outcome.named_views = Some(crate::named_views::resolve_all(
             &outcome.artifact_graph,
             &outcome.operations.map,
             &outcome.filenames,
         ));
+        let (metadata, mut memory) = if let Some(replay) = preflight {
+            replay
+        } else {
+            let replay = local.replay_editor_project(program, Some(&outcome)).await;
+            ctx.engine
+                .validate_session(&ctx.engine_batch, SourceRange::default())
+                .map_err(KclErrorWithOutputs::no_outputs)?;
+            let Some(replay) = replay else { return Ok(outcome) };
+            replay
+        };
+        restore_sketch_argument_paths(&mut outcome.scene_objects, &metadata.scene_objects);
+        // Sketch entry indexes the local stack by remote object ID. Never mix
+        // results when the two executions assigned different objects to an ID.
+        if !matching_scene(&outcome.scene_objects, &metadata.scene_objects) {
+            return Ok(outcome);
+        }
+        memory.scene_objects.clone_from(&outcome.scene_objects);
+        ctx.cache.write_old_memory(memory.clone()).await;
         outcome.source_range_to_object = metadata.source_range_to_object;
         outcome.var_solutions = metadata.var_solutions;
         outcome.refactor_metadata = metadata.refactor_metadata;
@@ -169,12 +172,17 @@ impl ExecutorContext {
     }
 
     #[cfg(any(target_arch = "wasm32", test))]
-    async fn replay_editor_project(&self, program: &Program) -> Option<(ExecOutcome, super::cache::SketchModeState)> {
+    async fn replay_editor_project(
+        &self,
+        program: &Program,
+        remote: Option<&ExecOutcome>,
+    ) -> Option<(ExecOutcome, super::cache::SketchModeState)> {
         let config = super::MockConfig {
             use_prev_memory: false,
             ..Default::default()
         };
         let mut state = ExecState::new_mock(self, &config);
+        state.global.boolean_results = remote.map(boolean_results);
         // Engine discovers project imports before loading the prelude. Assign the same
         // module IDs here so the replay stack and all its source ranges agree with Engine.
         if program.ast.has_import_statements() {
@@ -301,50 +309,61 @@ impl ExecutorContext {
 }
 
 #[cfg(any(target_arch = "wasm32", test))]
-fn restore_sketch_value(local: &mut super::KclValue, remote: &super::KclValueView, graph: &super::ArtifactGraph) {
+fn boolean_results(outcome: &ExecOutcome) -> super::state::BooleanResults {
     use kcl_api::artifact::CompositeSolidSubType;
 
-    use super::KclValue as Value;
+    use super::Artifact;
     use super::KclValueView as View;
 
-    match (local, remote) {
-        // Keep the local source metadata and array types.
-        (Value::Number { value, ty, .. }, View::Number { value: n, ty: units }) => (*value, *ty) = (*n, *units),
-        (Value::HomArray { value, .. }, View::HomArray { value: items }) => {
-            if let (Some(Value::Solid { value: target }), Some(View::Solid { value: first })) =
-                (value.first(), items.first())
-            {
-                // Rebuild only the ordered outputs of one split. Other arrays can mix unrelated bodies.
-                let Some(super::Artifact::CompositeSolid(split)) = graph.get(&first.artifact_id) else {
-                    return;
-                };
-                let mut pieces = Vec::with_capacity(items.len());
-                for (index, item) in items.iter().enumerate() {
-                    let View::Solid { value: body } = item else { return };
-                    let Some(super::Artifact::CompositeSolid(piece)) = graph.get(&body.artifact_id) else {
-                        return;
-                    };
-                    if piece.sub_type != CompositeSolidSubType::Split
-                        || piece.output_index != Some(index)
-                        || piece.code_ref.range != split.code_ref.range
-                        || piece.solid_ids != split.solid_ids
-                        || piece.id != super::ArtifactId::new(body.id)
+    // A helper can execute the same call several times. Its targets distinguish
+    // the invocations, and split pieces carry their own index within each one.
+    let mut calls = IndexMap::new();
+    for artifact in outcome.artifact_graph.values() {
+        if let Artifact::CompositeSolid(body) = artifact {
+            let key = (body.code_ref.range, &body.solid_ids);
+            calls.entry(key).or_insert_with(Vec::new).push(body);
+        }
+    }
+    let mut results = super::state::BooleanResults::default();
+    for ((range, targets), mut bodies) in calls {
+        let outputs = results.entry(range).or_default();
+        let multi_subtract = bodies[0].sub_type == CompositeSolidSubType::Subtract && targets.len() > 1;
+        if !multi_subtract {
+            bodies.sort_by_key(|body| body.output_index);
+            if bodies.len() == 1 || bodies.iter().enumerate().all(|(i, body)| body.output_index == Some(i)) {
+                outputs.push_back(bodies.iter().map(|body| body.id.into()).collect());
+            }
+            continue;
+        }
+
+        // Subtract may reuse a target's graph key and its old source range.
+        // Only the returned array tells us the order of the new and reused IDs.
+        for value in outcome.variables.values() {
+            let View::HomArray { value } = value else { continue };
+            if value.len() != targets.len() {
+                continue;
+            }
+            let mut remaining: ahash::AHashSet<_> = bodies.iter().map(|body| body.id).collect();
+            let ids: Option<Vec<_>> = value
+                .iter()
+                .map(|item| match item {
+                    View::Solid { value }
+                        if remaining.remove(&value.artifact_id) || targets.contains(&value.id.into()) =>
                     {
-                        return;
+                        Some(value.id)
                     }
-                    pieces.push(Value::Solid {
-                        value: Box::new(crate::std::csg::split_piece(target, body.id, first.id)),
-                    });
-                }
-                *value = pieces;
-            } else if value.len() == items.len() {
-                for (element, item) in value.iter_mut().zip(items) {
-                    restore_sketch_value(element, item, graph);
-                }
+                    _ => None,
+                })
+                .collect();
+            if let Some(ids) = ids
+                && remaining.is_empty()
+            {
+                outputs.push_back(ids);
+                break;
             }
         }
-        _ => {}
     }
+    results
 }
 
 /// Engine still encodes the value of `sketch(on = ...)` as `SketchBlockArgs`,
@@ -411,6 +430,8 @@ struct UploadedProject {
     /// Original client filenames in the same order as the upload files.
     original_paths: IndexMap<String, TypedPath>,
     inline: bool,
+    #[cfg(any(target_arch = "wasm32", test))]
+    has_booleans: bool,
 }
 
 impl UploadedProject {
@@ -436,6 +457,8 @@ impl UploadedProject {
         }));
         let mut files = IndexMap::new();
         files.insert(root.clone(), program.original_file_contents.as_bytes().to_vec());
+        #[cfg(any(target_arch = "wasm32", test))]
+        let has_booleans = std::cell::Cell::new(false);
         let mut pending = VecDeque::from([(root.clone(), Cow::Borrowed(program), Vec::<TypedPath>::new())]);
         while let Some((path, program, ancestors)) = pending.pop_front() {
             #[cfg(not(target_arch = "wasm32"))]
@@ -449,6 +472,12 @@ impl UploadedProject {
             }
             let imports = std::cell::RefCell::new(Vec::new());
             crate::walk::walk(&program.ast, |node| {
+                #[cfg(any(target_arch = "wasm32", test))]
+                if let crate::walk::Node::Name(name) = node
+                    && matches!(name.name.name.as_str(), "split" | "subtract" | "union" | "intersect")
+                {
+                    has_booleans.set(true);
+                }
                 if let crate::walk::Node::ImportStatement(import) = node {
                     match &import.path {
                         ImportPath::Kcl { filename } => imports.borrow_mut().push((filename.clone(), true)),
@@ -528,6 +557,8 @@ impl UploadedProject {
             request: KclProject::new(upload_files, entrypoint),
             original_paths,
             inline: ctx.settings.current_file.is_none(),
+            #[cfg(any(target_arch = "wasm32", test))]
+            has_booleans: has_booleans.get(),
         })
     }
 
@@ -1017,7 +1048,7 @@ part = button()
         let mut settings = ExecutorSettings::default();
         settings.with_current_file(TypedPath(dir.path().join("main.kcl")));
         let ctx = ExecutorContext::new_mock(Some(settings)).await;
-        let (outcome, memory) = ctx.replay_editor_project(&program).await.unwrap();
+        let (outcome, memory) = ctx.replay_editor_project(&program, None).await.unwrap();
         let id = ModuleId::from_usize(1);
         assert!(matches!(&outcome.filenames[&id], ModulePath::Local { value, .. } if value.0 == path));
         assert_eq!(memory.path_to_source_id[&outcome.filenames[&id]], id);
@@ -1038,10 +1069,10 @@ part = sketch(on = offsetPlane(XY, offset = 1mm)) {
         )
         .unwrap();
         let ctx = ExecutorContext::new_mock(None).await;
-        let (local, _) = ctx.replay_editor_project(&program).await.unwrap();
+        let (local, _) = ctx.replay_editor_project(&program, None).await.unwrap();
         let mut engine = ctx.clone();
         engine.node_path_format = crate::execution::NodePathFormat::LegacySketch;
-        let (legacy, _) = engine.replay_editor_project(&program).await.unwrap();
+        let (legacy, _) = engine.replay_editor_project(&program, None).await.unwrap();
         // Decode the legacy wire tags just as the editor would.
         let wire = serde_json::to_vec(&legacy.scene_objects).unwrap();
         let mut remote: Vec<kcl_api::Object> = serde_json::from_slice(&wire).unwrap();

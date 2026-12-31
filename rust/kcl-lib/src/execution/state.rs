@@ -81,6 +81,8 @@ pub struct ExecState {
 
 pub type ModuleInfoMap = IndexMap<ModuleId, ModuleInfo>;
 
+pub(super) type BooleanResults = AHashMap<SourceRange, std::collections::VecDeque<Vec<Uuid>>>;
+
 #[derive(Debug, Clone)]
 pub(super) struct GlobalState {
     /// The deepest machine-executor call depth reached by executions sharing
@@ -137,6 +139,8 @@ pub(super) struct GlobalState {
     pub sketch_mode: bool,
     /// The mock had to guess a geometry query. Do not publish this replay as editor memory.
     pub estimated_geometry: bool,
+    /// Ordered body IDs for each invocation during editor replay only.
+    pub boolean_results: Option<BooleanResults>,
     /// True when the engine being used for execution is CPU only with no graphical environment
     pub geometry_only: bool,
     /// Std's exported declarations skipped as not yet added. Set once by
@@ -618,6 +622,19 @@ impl ExecState {
 
     pub(crate) fn mark_estimated_geometry(&mut self) {
         self.global.estimated_geometry = true;
+    }
+
+    pub(crate) fn take_boolean_result(&mut self, range: SourceRange) -> Option<Vec<Uuid>> {
+        let ids = self
+            .global
+            .boolean_results
+            .as_mut()?
+            .get_mut(&range)
+            .and_then(|calls| calls.pop_front());
+        if ids.is_none() {
+            self.mark_estimated_geometry();
+        }
+        ids
     }
 
     pub fn new_mock(exec_context: &super::ExecutorContext, mock_config: &MockConfig) -> Self {
@@ -1834,6 +1851,7 @@ impl GlobalState {
             prepared_sketch_input: None,
             sketch_mode: false,
             estimated_geometry: false,
+            boolean_results: None,
             geometry_only: settings.geometry_only,
             std_not_yet_added: Default::default(),
             #[cfg(test)]
