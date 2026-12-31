@@ -1,3 +1,4 @@
+import { controllerModule } from '../controllerModule'
 import variant from '@jitl/quickjs-singlefile-cjs-release-sync'
 import { newQuickJSWASMModuleFromVariant } from 'quickjs-emscripten-core'
 import { transform } from 'sucrase'
@@ -91,7 +92,7 @@ self.onmessage = async ({ data: files }) => {
       globalThis.setTimeout=()=>0
       globalThis.clearTimeout=()=>{}
       ${GUEST}
-      guest.load(${compile(files.view)},${literal(names)})
+      guest.load(${compile(files.view)},${literal(names)},${literal(controllerModule(files.controller.entry))})
       guest.render(${literal({ state })})
     `)
     self.postMessage({

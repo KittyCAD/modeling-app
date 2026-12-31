@@ -163,3 +163,19 @@ export default function Editor(){
   )
   assert.equal(controls(await send([button.props.onClick]))[0].props.value, 5)
 })
+
+test('the view can import its generated hook by controller filename', async (t) => {
+  const { first, send } = await launch(
+    t,
+    'let value=0; export function state(){return {value}}; export function increment(){value++}',
+    `import React from 'react'
+    import {useController} from './logic.generated'
+    export default function View(){
+      const {state,actions}=useController()
+      return <button onClick={()=>actions.increment()}>{state.value}</button>
+    }`
+  )
+  assert.equal(first.failure, undefined)
+  const result = await send([first.tree[0].props.onClick])
+  assert.deepEqual(result.tree[0].children, ['1'])
+})

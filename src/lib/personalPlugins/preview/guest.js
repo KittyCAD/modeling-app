@@ -101,7 +101,8 @@ function encode(node) {
   }
   return { tag: node.tag, props, children: node.children.map(encode) }
 }
-export function load(init, names) {
+export function load(init, names, controllerId) {
+  const hook = { useController: () => snapshot }
   const exports = {}
   const modules = new Map([
     ['react', React],
@@ -116,7 +117,8 @@ export function load(init, names) {
         NumberField: 'number-field',
       },
     ],
-    ['./controller.generated', { useController: () => snapshot }],
+    ['./controller.generated', hook],
+    [controllerId, hook],
   ])
   init(exports, (id) => {
     if (!modules.has(id)) throw Error('Unknown view module: ' + id)

@@ -1,3 +1,4 @@
+import { controllerModule } from '@src/lib/personalPlugins/controllerModule'
 import { typescriptLanguage, tsxLanguage } from '@codemirror/lang-javascript'
 import fsZds from '@src/lib/fs-zds'
 import type { ProjectSourcesService } from '@src/lib/projectSession/next/contract'
@@ -123,6 +124,12 @@ export async function capturePackage(
   if (logic instanceof Error) return logic
   const panel = resolve(manifest.view)
   if (panel instanceof Error) return panel
+  const viewImports = new Set([
+    'react',
+    '@zoo/ui',
+    './controller.generated',
+    controllerModule(logic),
+  ])
   async function graph(root: string, other: string, view: boolean) {
     const files: Record<string, string> = {}
     const pending = new Set([root])
@@ -137,8 +144,7 @@ export async function capturePackage(
       const dependencies = imports(file, text)
       if (dependencies instanceof Error) return dependencies
       for (const id of dependencies) {
-        if (view && ['react', '@zoo/ui', './controller.generated'].includes(id))
-          continue
+        if (view && viewImports.has(id)) continue
         const dependency = resolve(id)
         if (dependency instanceof Error) return dependency
         pending.add(dependency)

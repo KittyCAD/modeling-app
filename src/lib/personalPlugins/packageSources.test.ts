@@ -112,3 +112,16 @@ it('rejects dynamic entry paths, ambiguous imports and permission requests', asy
     )
   ).toBeInstanceOf(Error)
 })
+
+it('only exposes the declared controller alias to view modules', async () => {
+  const view = "import { useController } from './logic.generated'"
+  const result = await capture(source, { 'panel.tsx': view })
+  if (result instanceof Error) throw result
+  expect(result.sources.view.files).toEqual({ 'panel.tsx': view })
+  expect(
+    await capture(source, { 'panel.tsx': "import './other.generated'" })
+  ).toBeInstanceOf(Error)
+  expect(
+    await capture(source, { 'logic.ts': "import './logic.generated'" })
+  ).toBeInstanceOf(Error)
+})

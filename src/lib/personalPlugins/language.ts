@@ -1,3 +1,4 @@
+import { controllerModule } from '@src/lib/personalPlugins/controllerModule'
 import viewSdk from '@src/lib/personalPlugins/editorApi.d.ts.txt?raw'
 // The app pins a browser-capable compiler API alongside the native tsc CLI.
 import ts from 'typescript-eslint-typescript'
@@ -7,11 +8,20 @@ import collection from 'typescript-eslint-typescript/lib/lib.es2015.collection.d
 import iterable from 'typescript-eslint-typescript/lib/lib.es2015.iterable.d.ts?raw'
 import symbols from 'typescript-eslint-typescript/lib/lib.es2015.symbol.d.ts?raw'
 import objects from 'typescript-eslint-typescript/lib/lib.es2017.object.d.ts?raw'
+import arrays from 'typescript-eslint-typescript/lib/lib.es2019.array.d.ts?raw'
 import sdk from '/packages/zds-plugin/index.d.ts?raw'
 import { checkSource, rules } from '@src/lib/personalPlugins/quality'
 import type { Diagnostic, Position } from 'vscode-languageserver-protocol'
 
-const standard = [es5, core, collection, iterable, symbols, objects].join('\n')
+const standard = [
+  es5,
+  core,
+  collection,
+  iterable,
+  symbols,
+  objects,
+  arrays,
+].join('\n')
 const defaults = new Map([
   ['/lib.d.ts', standard],
   ['/sdk.d.ts', `declare module '@zoo/zds-plugin' {\n${sdk}\n}`],
@@ -158,9 +168,7 @@ export function createLanguageProject() {
 export function viewProject(controller: string, modules: Map<string, string>) {
   const files = new Map(modules)
   files.set('/view-sdk.d.ts', viewSdk)
-  files.set(
-    '/controller.generated.d.ts',
-    `
+  const declaration = `
 type Controller = typeof import('./${controller.replace(/\.tsx?$/, '')}')
 type Actions<T> = {[K in keyof T]: T[K] extends (...args:infer Args)=>unknown ? (...args:Args)=>void:never}
 type Action = Exclude<{[K in keyof Controller]: Controller[K] extends (...args:never[])=>unknown ? K:never}[keyof Controller],'state'>
@@ -170,6 +178,7 @@ export declare function useController():{
  pending:boolean
  error:string|null
 }`
-  )
+  files.set('/controller.generated.d.ts', declaration)
+  files.set(controllerModule(controller).slice(1) + '.d.ts', declaration)
   return files
 }

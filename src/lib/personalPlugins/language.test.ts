@@ -112,3 +112,47 @@ it('checks the complete desktop example against the same SDK as a new editor', (
     service.dispose()
   }
 })
+
+it('types the generated hook named for the declared controller', () => {
+  const service = createLanguageProject()
+  try {
+    service.update(
+      viewProject(
+        'designController.ts',
+        new Map([
+          ['/designController.ts', 'export function state(){return {size:3}}'],
+          [
+            '/view.tsx',
+            "import {useController} from './designController.generated'\nconst size:number=useController().state.size",
+          ],
+        ])
+      )
+    )
+    expect(service.diagnostics('/view.tsx')).toEqual([])
+  } finally {
+    service.dispose()
+  }
+})
+
+it('accepts keyed editor controls and flatMap in the preview runtime', () => {
+  const service = createLanguageProject()
+  try {
+    service.update(
+      viewProject(
+        'logic.ts',
+        new Map([
+          ['/logic.ts', 'export function state() {return {}}'],
+          [
+            '/view.tsx',
+            `import React from 'react'
+import { Toolbar } from '@zoo/ui'
+const controls = [1, 2].flatMap(i => [<Toolbar key={i}>Group</Toolbar>])`,
+          ],
+        ])
+      )
+    )
+    expect(service.diagnostics('/view.tsx')).toEqual([])
+  } finally {
+    service.dispose()
+  }
+})
