@@ -45,3 +45,16 @@ it.each(['hello.zds.ts', 'hello.zds.js'])(
       expect(withProfile).toContain('} satisfies Plugin')
   }
 )
+
+it('explains the plugin ID format when a profile contains a space', () => {
+  const source = createBuilderSource('hello.zds.ts')
+  const manifest = requireSuccess(parsePluginManifest(source))
+  const edit = editBuilderManifest(source, {
+    ...manifest,
+    permissions: manifest.permissions.permissions,
+    id: 'hello disc',
+  })
+  expect(edit).toMatchObject({
+    message: expect.stringMatching(/Plugin ID.*hyphen/),
+  })
+})
