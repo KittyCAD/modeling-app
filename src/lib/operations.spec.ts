@@ -1513,6 +1513,59 @@ result = finish(useOpposite = false, edgeIndex = 0)`
     }
   )
 
+  it.each([
+    {
+      name: 'mirror axis',
+      action: 'mirror3d(body, across = edge)',
+    },
+    {
+      name: 'helix axis',
+      action:
+        'helix(axis = edge, radius = 2mm, revolutions = 3, angleStart = 0deg, length = 10mm)',
+    },
+    {
+      name: 'extrusion direction',
+      action: 'extrude(secondProfile, length = 5mm, direction = edge)',
+    },
+  ])('does not trust an out-of-range $name edge index', async ({ action }) => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
+  right = line(start = [10mm, 0mm], end = [10mm, 10mm])
+  top = line(start = [10mm, 10mm], end = [0mm, 10mm])
+  left = line(start = [0mm, 10mm], end = [0mm, 0mm])
+}
+profile = region(point = [5mm, 5mm], sketch = base)
+body = extrude(profile, length = 10mm)
+secondProfile = region(point = [5mm, 5mm], sketch = base)
+@(feature_tree = true)
+fn makeBody(edgeIndex) {
+  edge = { sideFaces = [body.sketch.tags.bottom, body.sketch.tags.right], index = edgeIndex }
+  return ${action}
+}
+result = makeBody(edgeIndex = 0)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const edgeIndex = await getKclCommandValue(
+      '99',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: edgeIndex },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('geometry measurements are estimated'),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
   it('does not trust original profile coordinates after moving it before revolve', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {

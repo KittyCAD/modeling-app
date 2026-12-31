@@ -1025,10 +1025,9 @@ async fn resolve_edge_specifiers_with_face_tags(
             vec![args.source_range],
         )));
     }
-    if solid.is_some() {
-        // The mock has face IDs, but cannot prove they share an edge or that its index exists.
-        exec_state.mark_unverified_geometry();
-    }
+    // The mock has face IDs, but cannot prove they share an edge or that its index exists.
+    // This also applies when the caller has no target solid, such as an extrusion direction.
+    exec_state.mark_unverified_geometry();
     Ok(references)
 }
 
@@ -1073,6 +1072,9 @@ pub(crate) async fn resolve_edge_specifier_with_adjacent_faces_or_tag_ids(
     for value in &unresolved.end_faces {
         end_faces.push(resolve_as_adjacent_face_or_tag_id(value, exec_state, args).await?);
     }
+    // Mirror, helix and revolve use this resolver. Their edge must be checked by
+    // the engine before a draft can be accepted.
+    exec_state.mark_unverified_geometry();
     Ok(kcmc::shared::EdgeSpecifier::builder()
         .side_faces(side_faces)
         .end_faces(end_faces)
