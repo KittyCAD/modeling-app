@@ -8859,8 +8859,14 @@ probe = sketch(on = XY) {
                 position: point_expr_mm(x, y),
             })
         };
+        let named_point = SegmentCtor::Point(PointCtor {
+            position: Point2d {
+                x: Expr::Variable("width".to_owned()),
+                y: point_expr_mm(0.0, 8.0).y,
+            },
+        });
         let (_, added) = frontend
-            .add_segment(&mock, Version(0), sketch, point(5.0, 8.0), None)
+            .add_segment(&mock, Version(0), sketch, named_point, None)
             .await
             .unwrap();
         assert!(
@@ -8881,7 +8887,13 @@ probe = sketch(on = XY) {
             )
             .await
             .unwrap();
-        assert_point_position_close(point_position(&moved.new_graph, id), point_number_mm(15.0, 22.0));
+        assert_point_position_close(point_position(&moved.new_graph, id), point_number_mm(40.0, 22.0));
+        assert!(
+            frontend
+                .program
+                .original_file_contents
+                .contains("at = [width, var 22mm]")
+        );
         let before = frontend
             .create_sketch_checkpoint(&ctx.cache, moved.exec_outcome)
             .await
