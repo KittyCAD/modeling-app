@@ -5142,6 +5142,52 @@ copies = makeCopies(instances = 3)`
     expect(world.kclManager.code).toBe(source)
   })
 
+  it.each([
+    { instances: 3, axisZ: '0', rejects: true },
+    { instances: 3, axisZ: '2', rejects: false },
+    { instances: 1, axisZ: '0', rejects: false },
+  ])(
+    'handles a 3D circular pattern axis $axisZ with $instances instances',
+    async ({ instances, axisZ, rejects }) => {
+      const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.c])
+body = extrude(profile, length = 10mm)
+@(feature_tree = true)
+fn makeCopies(axisZ) {
+  return patternCircular3d(body, instances = ${instances}, axis = [0, 0, axisZ])
+}
+copies = makeCopies(axisZ = 1)`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const axis = await getKclCommandValue(
+        axisZ,
+        world.instance,
+        world.rustContext
+      )
+      const validation = await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: axis },
+      })
+      if (rejects) {
+        expect(validation).toMatchObject({
+          message: expect.stringContaining(
+            'Circular pattern axis cannot be zero'
+          ),
+        })
+      } else {
+        expect(validation).toBeUndefined()
+      }
+      expect(world.kclManager.code).toBe(source)
+    }
+  )
+
   it('does not trust a circular sketch count when checking a call argument', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {

@@ -1152,6 +1152,12 @@ pub async fn pattern_circular_3d(exec_state: &mut ExecState, args: Args) -> Resu
         exec_state,
     )?;
     let axis = axis.to_point3d();
+    if exec_state.is_validating_draft() && instances > 1 && axis.iter().all(|component| component.n == 0.0) {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            "Circular pattern axis cannot be zero while editing".to_owned(),
+            vec![args.source_range],
+        )));
+    }
 
     // The center about which to make the pattern. This is a 3D vector.
     let center: Option<[TyF64; 3]> = args.get_kw_arg_opt("center", &RuntimeType::point3d(), exec_state)?;
