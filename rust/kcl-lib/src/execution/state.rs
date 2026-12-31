@@ -11,6 +11,8 @@ use kcl_api::ObjectId;
 use kcl_api::ObjectKind;
 use kcl_api::UnitAngle;
 use kcl_api::UnitLength;
+use kcl_api::artifact::BooleanResult;
+use kcl_api::artifact::CompositeSolidSubType;
 pub use kittycad_modeling_cmds::KclVersion;
 use serde::Deserialize;
 use serde::Serialize;
@@ -43,6 +45,7 @@ use crate::execution::OperationCallbackArgs;
 use crate::execution::OperationsByModule;
 use crate::execution::ProgramLookup;
 use crate::execution::SketchVarId;
+use crate::execution::Solid;
 use crate::execution::UnsolvedSegment;
 use crate::execution::annotations;
 use crate::execution::block::BlockLanguage;
@@ -326,6 +329,8 @@ pub struct ModuleArtifactState {
     /// into the artifact graph.
     #[serde(skip)]
     pub unprocessed_commands: Vec<ArtifactCommand>,
+    #[serde(skip)]
+    pub(crate) unprocessed_boolean_results: Vec<BooleanResult>,
     /// Outgoing engine commands.
     pub commands: Vec<ArtifactCommand>,
     /// Incoming engine commands.
@@ -1296,6 +1301,23 @@ impl ExecState {
         self.mod_local.artifacts.unprocessed_commands.push(command);
     }
 
+    pub(crate) fn record_boolean_result(
+        &mut self,
+        source_range: SourceRange,
+        operation: CompositeSolidSubType,
+        command_id: Uuid,
+        outputs: &[Solid],
+    ) {
+        let result = BooleanResult {
+            module_id: self.mod_local.module_id,
+            source_range,
+            operation,
+            command_id,
+            output_ids: outputs.iter().map(|solid| solid.id).collect(),
+        };
+        self.mod_local.artifacts.unprocessed_boolean_results.push(result);
+    }
+
     pub(super) fn next_module_id(&self) -> ModuleId {
         ModuleId::from_usize(self.global.path_to_source_id.len())
     }
@@ -1564,14 +1586,16 @@ impl ExecState {
     ) -> Result<(), KclError> {
         let mut new_commands = Vec::new();
         let mut new_exec_artifacts = IndexMap::new();
+        let mut initial_graph = self.global.artifacts.graph.clone();
+        let mut boolean_results = std::mem::take(&mut initial_graph.boolean_results);
         for module in self.global.module_infos.values_mut() {
             match &mut module.repr {
                 ModuleRepr::Kcl(_, Some(outcome)) => {
-                    new_commands.extend(Arc::make_mut(outcome).artifacts.process_commands());
+                    new_commands.extend(Arc::make_mut(outcome).artifacts.process_commands(&mut boolean_results));
                     new_exec_artifacts.extend(outcome.artifacts.artifacts.clone());
                 }
                 ModuleRepr::Foreign(_, Some((_, module_artifacts))) => {
-                    new_commands.extend(module_artifacts.process_commands());
+                    new_commands.extend(module_artifacts.process_commands(&mut boolean_results));
                     new_exec_artifacts.extend(module_artifacts.artifacts.clone());
                 }
                 ModuleRepr::Root | ModuleRepr::Kcl(_, None) | ModuleRepr::Foreign(_, None) | ModuleRepr::Dummy => {}
@@ -1579,7 +1603,7 @@ impl ExecState {
         }
         // Take from the module artifacts so that we don't try to process them
         // again next time due to execution caching.
-        new_commands.extend(self.global.root_module_artifacts.process_commands());
+        new_commands.extend(self.global.root_module_artifacts.process_commands(&mut boolean_results));
         // Note: These will get re-processed, but since we're just adding them
         // to a map, it's fine.
         new_exec_artifacts.extend(self.global.root_module_artifacts.artifacts.clone());
@@ -1593,8 +1617,6 @@ impl ExecState {
             // paths yet.
             self.global.artifacts.artifacts.entry(id).or_insert(exec_artifact);
         }
-
-        let initial_graph = self.global.artifacts.graph.clone();
 
         // Build the artifact graph.
         let graph_result = crate::execution::artifact::build_artifact_graph(
@@ -1613,7 +1635,8 @@ impl ExecState {
             self.global.root_module_artifacts.responses.extend(new_responses);
         }
 
-        let artifact_graph = graph_result?;
+        let mut artifact_graph = graph_result?;
+        artifact_graph.boolean_results = boolean_results;
         self.global.artifacts.graph = artifact_graph;
 
         Ok(())
@@ -1915,6 +1938,7 @@ impl ModuleArtifactState {
     pub(crate) fn clear(&mut self) {
         self.artifacts.clear();
         self.unprocessed_commands.clear();
+        self.unprocessed_boolean_results.clear();
         self.commands.clear();
         self.operations.clear();
         self.refactor_metadata.clear();
@@ -1965,6 +1989,8 @@ impl ModuleArtifactState {
     pub(crate) fn extend(&mut self, other: ModuleArtifactState) {
         self.artifacts.extend(other.artifacts);
         self.unprocessed_commands.extend(other.unprocessed_commands);
+        self.unprocessed_boolean_results
+            .extend(other.unprocessed_boolean_results);
         self.commands.extend(other.commands);
         self.operations.extend(other.operations);
         if other.scene_objects.len() > self.scene_objects.len() {
@@ -1979,10 +2005,9 @@ impl ModuleArtifactState {
         self.gdt_edge_owners.extend(other.gdt_edge_owners);
     }
 
-    // Move unprocessed artifact commands so that we don't try to process them
-    // again next time due to execution caching.  Returns a clone of the
-    // commands that were moved.
-    pub(crate) fn process_commands(&mut self) -> Vec<ArtifactCommand> {
+    // Drain both lists so cached executions don't process the same calls twice.
+    fn process_commands(&mut self, boolean_results: &mut Vec<BooleanResult>) -> Vec<ArtifactCommand> {
+        boolean_results.append(&mut self.unprocessed_boolean_results);
         let unprocessed = std::mem::take(&mut self.unprocessed_commands);
         let new_module_commands = unprocessed.clone();
         self.commands.extend(unprocessed);
