@@ -2,9 +2,13 @@ import { signal } from '@preact/signals-core'
 import localModel from '@root/local-modeling-model.json'
 import { app } from '@src/lib/boot'
 import type * as LocalModelingCommandModule from '@src/lib/localModeling/command'
+import { createMiniHistory } from '@src/lib/localModeling/history'
 import type { LocalModelingModel } from '@src/lib/localModeling/model'
 import type { LocalModelingReadiness } from '@src/lib/localModeling/readiness'
-import { miniModelService } from '@src/lib/localModeling/registry/contract'
+import {
+  miniHistoryService,
+  miniModelService,
+} from '@src/lib/localModeling/registry/contract'
 import { useNavigation } from '@src/lib/navigation/NavigationView'
 import { TestNavigation } from '@src/test-setup/navigation'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -264,9 +268,14 @@ const miniModel = {
 
 beforeEach(() => {
   const originalOptional = app.registry.optional.bind(app.registry)
+  const miniHistory = createMiniHistory(signal(undefined))
   vi.spyOn(app.registry, 'optional').mockImplementation(
     (service: Parameters<typeof app.registry.optional>[0]) =>
-      service === miniModelService ? miniModel : originalOptional(service)
+      service === miniModelService
+        ? miniModel
+        : service === miniHistoryService
+          ? miniHistory
+          : originalOptional(service)
   )
   isDesktop.mockReturnValue(true)
   conversationRender.mockClear()
