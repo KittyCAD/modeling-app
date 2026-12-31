@@ -1,7 +1,11 @@
 import { BillingState, BillingTransition } from '@src/lib/billing/machine'
 import billingRegistryItem from '@src/lib/billing/registry'
-import { billingService } from '@src/lib/billing/registry/contract'
-import { Registry } from 'plankton'
+import {
+  billingService,
+  billableUsage,
+} from '@src/lib/billing/registry/contract'
+import { signal } from '@preact/signals-core'
+import { Registry, contribute } from 'plankton'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 describe('billing extension', () => {
@@ -9,6 +13,25 @@ describe('billing extension', () => {
   afterEach(async () => {
     await registry?.dispose()
     registry = undefined
+  })
+  it('measures overlapping contributions as one interval', async () => {
+    registry = new Registry()
+    const a = signal(false),
+      b = signal(false)
+    await registry.configure([
+      billingRegistryItem,
+      contribute(billableUsage, () => a.value),
+      contribute(billableUsage, () => b.value),
+    ])
+    const billing = registry.required(billingService)
+    a.value = true
+    const since = billing.context.value.usageStartedAt
+    expect(since).toBeInstanceOf(Date)
+    b.value = true
+    a.value = false
+    expect(billing.context.value.usageStartedAt).toBe(since)
+    b.value = false
+    expect(billing.context.value.usageStartedAt).toBeUndefined()
   })
   it('provides billing actor state and context through the registry', async () => {
     registry = new Registry()

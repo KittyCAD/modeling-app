@@ -1,9 +1,11 @@
+import { ActivityList } from '@src/lib/activity/ActivityList'
+import { liveActivitiesFacet } from '@src/lib/activity/registry/contract'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { Launcher } from '@src/lib/workspaces/Launcher'
 import { useSignals } from '@preact/signals-react/runtime'
 import { createElement } from 'react'
 import { factory, contribute } from 'plankton'
-import { observeService } from '@src/registry/inputs'
+import { observe, observeService } from '@src/registry/inputs'
 import {
   workspaceAreasFacet,
   type AreaContribution,
@@ -16,20 +18,28 @@ import { Activity } from '@src/lib/activity/Activity'
 import { notificationHistoryService } from '@src/lib/notifications/registry/contract'
 
 export const activityItems = factory({
-  dependencies: { feed: observeService(notificationHistoryService) },
-  create: ({ feed }) => {
+  dependencies: {
+    live: observe(liveActivitiesFacet),
+    feed: observeService(notificationHistoryService),
+  },
+  create: ({ live, feed }) => {
     function ActivityArea() {
       useSignals()
       const current = feed.current.value?.value
-      return current ? createElement(Activity, { history: current }) : null
+      return current
+        ? createElement(Activity, { history: current, live: live.value })
+        : createElement(ActivityList, { items: live.value })
     }
     function present() {
       const history = feed.current.value?.value
       return {
         icon: 'logs' as const,
         label: 'Activity',
-        badge: history?.unread.value,
-        detail: history?.entries.value[0]?.message ?? 'No recent activity',
+        badge: (history?.unread.value ?? 0) + live.value.length,
+        detail:
+          live.value[0]?.summary ??
+          history?.entries.value[0]?.message ??
+          'No recent activity',
       }
     }
     function ActivityTray() {
