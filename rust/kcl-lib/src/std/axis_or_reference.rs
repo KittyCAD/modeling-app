@@ -61,21 +61,21 @@ pub(crate) fn check_draft_construction_edge(
                     path.get_to().map(|v| v.unwrap_to_mm()),
                 )
             }),
-        _ => value
-            .as_object()
-            .and_then(|object| object.get("direction"))
-            .and_then(|direction| {
-                <[TyF64; 3]>::from_kcl_val(direction)
-                    .map(|[x, y, z]| libm::hypot(libm::hypot(x.unwrap_to_mm(), y.unwrap_to_mm()), z.unwrap_to_mm()))
-                    .or_else(|| {
-                        <[TyF64; 2]>::from_kcl_val(direction)
-                            .map(|[x, y]| libm::hypot(x.unwrap_to_mm(), y.unwrap_to_mm()))
-                    })
-            }),
+        _ => {
+            let direction = value
+                .as_object()
+                .and_then(|object| object.get("direction"))
+                .unwrap_or(value);
+            <[TyF64; 3]>::from_kcl_val(direction)
+                .map(|[x, y, z]| libm::hypot(libm::hypot(x.unwrap_to_mm(), y.unwrap_to_mm()), z.unwrap_to_mm()))
+                .or_else(|| {
+                    <[TyF64; 2]>::from_kcl_val(direction).map(|[x, y]| libm::hypot(x.unwrap_to_mm(), y.unwrap_to_mm()))
+                })
+        }
     };
     if length.is_some_and(|length| !length.is_finite() || length <= DEFAULT_TOLERANCE_MM) {
         return Err(KclError::new_semantic(KclErrorDetails::new(
-            format!("Cannot use a collapsed segment as a {use_as} while editing"),
+            format!("Cannot use a collapsed {use_as} while editing"),
             vec![args.source_range],
         )));
     }

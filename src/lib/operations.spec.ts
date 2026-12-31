@@ -1263,7 +1263,7 @@ result = makeBody(height = 10mm)`
         argumentsToSubmit: { argument0: height },
       })
     ).toMatchObject({
-      message: expect.stringContaining('collapsed segment as a revolve axis'),
+      message: expect.stringContaining('collapsed revolve axis'),
     })
     expect(world.kclManager.code).toBe(source)
   })
@@ -1478,7 +1478,7 @@ result = makeBody(run = 10mm)`
         argumentsToSubmit: { argument0: run },
       })
     ).toMatchObject({
-      message: expect.stringContaining(`collapsed segment as a ${useAs}`),
+      message: expect.stringContaining(`collapsed ${useAs}`),
     })
     expect(world.kclManager.code).toBe(source)
   })
@@ -1513,7 +1513,40 @@ result = makeHelix(run = 1mm)`
         argumentsToSubmit: { argument0: run },
       })
     ).toMatchObject({
-      message: expect.stringContaining('collapsed segment as a helix axis'),
+      message: expect.stringContaining('collapsed helix axis'),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
+  it('does not validate a zero extrusion direction vector', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.c])
+@(feature_tree = true)
+fn makeBody(run) {
+  return extrude(profile, length = 5mm, direction = [0mm, 0mm, run])
+}
+result = makeBody(run = 1mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const run = await getKclCommandValue(
+      '0mm',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: run },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('collapsed extrusion direction'),
     })
     expect(world.kclManager.code).toBe(source)
   })
