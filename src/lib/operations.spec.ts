@@ -1374,6 +1374,43 @@ result = finish(radius = 0.5mm)`
     ).toBeUndefined()
   })
 
+  it('does not trust original profile coordinates after moving it before revolve', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
+  right = line(start = [10mm, 0mm], end = [10mm, 10mm])
+  top = line(start = [10mm, 10mm], end = [0mm, 10mm])
+  left = line(start = [0mm, 10mm], end = [0mm, 0mm])
+}
+profile = region(point = [5mm, 5mm], sketch = base)
+@(feature_tree = true)
+fn makeBody(offset) {
+  moved = translate(clone(profile), x = offset, global = true)
+  body = revolve(moved, axis = base.left, angle = 90deg)
+  return fillet(body, tags = [body.sketch.tags.right], radius = 0.2mm)
+}
+result = makeBody(offset = -15mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const offset = await getKclCommandValue(
+      '-10mm',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: offset },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('geometry measurements are estimated'),
+    })
+  })
+
   it.each(['Y', 'base.left'] as const)(
     'keeps an offset revolve edge available for editing around %s',
     async (axis) => {

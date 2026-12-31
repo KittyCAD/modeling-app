@@ -202,6 +202,15 @@ async fn inner_revolve(
 
     let mut solids = Vec::new();
     for sketch in &sketches {
+        let draft_profile_was_transformed = exec_state.draft_sketch_was_transformed(sketch.id)
+            || sketch
+                .origin_sketch_id
+                .is_some_and(|id| exec_state.draft_sketch_was_transformed(id));
+        if draft_profile_was_transformed {
+            // Mock transforms do not move path coordinates, so axis-edge and surface
+            // classification from those coordinates would be a guess.
+            exec_state.mark_unverified_geometry();
+        }
         let new_solid_id = exec_state.next_uuid();
         let tolerance = tolerance
             .as_ref()
@@ -309,7 +318,7 @@ async fn inner_revolve(
             break;
         }
 
-        let draft_axis_line = if exec_state.is_validating_draft() {
+        let draft_axis_line = if exec_state.is_validating_draft() && !draft_profile_was_transformed {
             match &axis {
                 Axis2dOrEdgeReference::Axis { origin, .. } => Some((
                     [origin[0].unwrap_to_mm(), origin[1].unwrap_to_mm()],

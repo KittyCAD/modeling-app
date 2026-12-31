@@ -3556,6 +3556,10 @@ async fn inner_region(
             }
         }
     };
+    if exec_state.draft_sketch_was_transformed(sketch.id) {
+        exec_state.mark_unverified_geometry();
+        exec_state.mark_draft_sketch_transformed(region_id);
+    }
     sketch.origin_sketch_id = Some(sketch.id);
     sketch.id = region_id;
     sketch.original_id = region_id;

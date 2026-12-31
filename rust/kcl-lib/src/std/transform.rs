@@ -32,6 +32,14 @@ fn transform_by<T>(property: T, set: bool, origin: OriginType) -> shared::Transf
         .build()
 }
 
+fn mark_transformed_sketches(objects: &SolidOrSketchOrImportedGeometry, exec_state: &mut ExecState) {
+    if let SolidOrSketchOrImportedGeometry::SketchSet(sketches) = objects {
+        for sketch in sketches {
+            exec_state.mark_draft_sketch_transformed(sketch.id);
+        }
+    }
+}
+
 fn validate_rotation_angle(angle: &Option<TyF64>, argument_name: &str, args: &Args) -> Result<(), KclError> {
     let Some(angle) = angle else {
         return Ok(());
@@ -156,6 +164,7 @@ async fn inner_scale(
             .await?;
     }
 
+    mark_transformed_sketches(&objects, exec_state);
     Ok(objects)
 }
 
@@ -261,6 +270,7 @@ async fn inner_translate(
             .await?;
     }
 
+    mark_transformed_sketches(&objects, exec_state);
     Ok(objects)
 }
 
@@ -451,6 +461,7 @@ async fn inner_rotate(
         }
     }
 
+    mark_transformed_sketches(&objects, exec_state);
     Ok(objects)
 }
 

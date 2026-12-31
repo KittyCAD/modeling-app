@@ -161,6 +161,8 @@ pub(super) struct GlobalState {
     pub(crate) draft_uncertain_region_paths: AHashSet<Uuid>,
     /// Missing swept edges keyed by the sketch that owns each path. Mock clones can share path IDs.
     pub(crate) draft_missing_swept_paths: AHashSet<(Uuid, Uuid)>,
+    /// Mock transforms leave sketch path coordinates unchanged.
+    draft_transformed_sketches: AHashSet<Uuid>,
     /// Caps before a draft deletion, keyed by source topology for useOriginal copies.
     draft_source_caps: AHashMap<Uuid, DraftSourceCaps>,
     /// True when the engine being used for execution is CPU only with no graphical environment
@@ -762,6 +764,16 @@ impl ExecState {
     pub(crate) fn mark_draft_swept_path_missing(&mut self, sketch_id: Uuid, path_id: Uuid) {
         if self.is_validating_draft() {
             self.global.draft_missing_swept_paths.insert((sketch_id, path_id));
+        }
+    }
+
+    pub(crate) fn draft_sketch_was_transformed(&self, sketch_id: Uuid) -> bool {
+        self.is_validating_draft() && self.global.draft_transformed_sketches.contains(&sketch_id)
+    }
+
+    pub(crate) fn mark_draft_sketch_transformed(&mut self, sketch_id: Uuid) {
+        if self.is_validating_draft() {
+            self.global.draft_transformed_sketches.insert(sketch_id);
         }
     }
 
@@ -2033,6 +2045,7 @@ impl GlobalState {
             draft_removed_faces: Default::default(),
             draft_uncertain_region_paths: Default::default(),
             draft_missing_swept_paths: Default::default(),
+            draft_transformed_sketches: Default::default(),
             draft_source_caps: Default::default(),
             geometry_only: settings.geometry_only,
             std_not_yet_added: Default::default(),
