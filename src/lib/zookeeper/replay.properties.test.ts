@@ -374,3 +374,67 @@ it('keeps compact details with the correct answer across arbitrary page boundari
     )
   )
 })
+
+const snapshot = { name: 'view.jpg', mimetype: 'image/jpeg', data: [1, 2] }
+function replayWithNotices(notices: number, pageSize: number) {
+  const history = transcript(() => {})
+  const frames = [
+    { type: 'user', content: 'inspect', additional_files: [snapshot] },
+    { files: { files: [snapshot] } },
+    ...Array.from({ length: notices }, (_, i) => ({
+      info: { text: 'notice ' + i },
+    })),
+    { end_of_stream: { whole_response: 'done' } },
+  ].map(encode)
+  let request_id: string | undefined
+  const ws = {
+    send(text: string) {
+      request_id = JSON.parse(text).request_id
+    },
+  } as WebSocket
+  let initial = true
+  while (frames.length) {
+    if (!initial) history.older(ws)
+    const messages = frames.splice(-pageSize)
+    history.receive(
+      {
+        replay_page: {
+          conversation_id: 'chat',
+          messages,
+          request_id,
+          next_cursor: frames.length ? 'older' : undefined,
+        },
+      },
+      'chat',
+      initial
+    )
+    initial = false
+  }
+  return [...history.messages.peek()]
+}
+
+it('restores an image on its answer when the next page starts with a notice', () => {
+  const rows = replayWithNotices(1, 2)
+  expect(rows[1].results).toBeUndefined()
+  expect(rows[2].results).toMatchObject([{ files: { files: [snapshot] } }])
+})
+
+it('keeps uploads and returned images on their owners across pages of notices', () => {
+  fc.assert(
+    fc.property(
+      fc.integer({ min: 0, max: 15 }),
+      fc.integer({ min: 1, max: 8 }),
+      (notices, size) => {
+        const rows = replayWithNotices(notices, size)
+        expect(rows[0].attachments).toMatchObject([snapshot])
+        expect(rows.slice(1, -1).map((row) => [row.text, row.results])).toEqual(
+          Array.from({ length: notices }, (_, i) => ['notice ' + i, undefined])
+        )
+        expect(rows.at(-1)).toMatchObject({
+          text: 'done',
+          results: [{ files: { files: [snapshot] } }],
+        })
+      }
+    )
+  )
+})

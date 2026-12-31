@@ -136,6 +136,11 @@ export function MessageLog({
       }}
     >
       <div className="mt-auto shrink-0 text-center" ref={header}>
+        {chat.loadingChat.value && (
+          <p className="py-3 text-sm text-2" role="status">
+            Loading conversation…
+          </p>
+        )}
         {chat.history.cursor.value && (
           <ActionButton
             Element="button"

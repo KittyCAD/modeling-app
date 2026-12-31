@@ -13,6 +13,9 @@ export function drafts(directory: Pick<ResourceDirectory, 'read' | 'write'>) {
   const problem = signal('')
   const name = parseResourceName('text.json')
   let disposed = false
+  // Never replace the collection until its previous contents are known.
+  let saved: Map<string, string> | undefined
+  const edited = new Set<string>()
   let writes = Promise.resolve()
   let timer: ReturnType<typeof setTimeout> | undefined
   const cleanups = new Set<() => void>()
@@ -20,13 +23,23 @@ export function drafts(directory: Pick<ResourceDirectory, 'read' | 'write'>) {
     clearTimeout(timer)
     timer = undefined
     if (name instanceof Error) return
-    const data = JSON.stringify(
-      [...entries].flatMap(([key, value]) =>
-        value.peek() ? [{ key, text: value.peek() }] : []
-      )
+    const changes = [...edited].map(
+      (key) => [key, entries.get(key)!.peek()] as const
     )
     writes = writes
-      .then(() => directory.write(name, data))
+      .then(async () => {
+        await loaded
+        saved ??= await read()
+        for (const [key, text] of changes) {
+          if (text) saved.set(key, text)
+          else saved.delete(key)
+        }
+        await directory.write(
+          name,
+          JSON.stringify(Array.from(saved, ([key, text]) => ({ key, text })))
+        )
+        problem.value = ''
+      })
       .catch(() => {
         problem.value = 'Could not save drafts.'
       })
@@ -42,6 +55,7 @@ export function drafts(directory: Pick<ResourceDirectory, 'read' | 'write'>) {
         const text = draft.value
         if (disposed || text === previous) return
         previous = text
+        edited.add(key)
         clearTimeout(timer)
         if (!text) flush()
         else timer = setTimeout(flush, 200)
@@ -49,21 +63,30 @@ export function drafts(directory: Pick<ResourceDirectory, 'read' | 'write'>) {
     )
     return draft
   }
-  const loaded = (async () => {
-    if (name instanceof Error) return
+  async function read() {
+    if (name instanceof Error) return Promise.reject(name)
     const raw = await directory.read(name)
-    if (disposed || !raw) return
+    const data = new Map<string, string>()
+    if (!raw) return data
     const rows: unknown = JSON.parse(raw)
-    if (!isArray(rows)) return
+    if (!isArray(rows))
+      return Promise.reject(new Error('Expected a draft list'))
     for (const row of rows) {
       if (
         isRecord(row) &&
         typeof row.key === 'string' &&
         typeof row.text === 'string'
       )
-        get(row.key, row.text)
+        data.set(row.key, row.text)
     }
-  })()
+    return data
+  }
+  const loaded = read()
+    .then((data) => {
+      saved = data
+      if (disposed) return
+      for (const [key, text] of data) get(key, text)
+    })
     .catch(() => {
       problem.value = 'Could not load drafts.'
     })

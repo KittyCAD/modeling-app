@@ -108,6 +108,7 @@ export function conversation(inputs: ConversationInputs) {
   const { messages, append } = history
   const disconnected = signal(false)
   const busy = signal(false)
+  const loadingChat = signal(false)
   const answering = signal(false)
   const error = signal('')
   const denial = signal<{ code: string; detail: string }>()
@@ -128,6 +129,9 @@ export function conversation(inputs: ConversationInputs) {
   const draftFor = inputs.draftFor ?? (() => draft)
   const destination = signal<string>()
   const id = signal<string>()
+  // A disconnect can reconnect. A disposed chat belongs to a retired account
+  // or project, even if a pending Composer callback still holds a reference.
+  let disposed = false
   let lifetime = new AbortController()
   let tools: ClientCommandTransport | undefined
   let cloudSave = false
@@ -156,6 +160,7 @@ export function conversation(inputs: ConversationInputs) {
     done?.()
   }
   function disconnect() {
+    loadingChat.value = false
     clearTimeout(timer)
     reflected = false
     downloads.reset()
@@ -295,6 +300,7 @@ export function conversation(inputs: ConversationInputs) {
     async function prepare(ws: WebSocket) {
       const key = id.peek()
       if (!prompt || !key) {
+        loadingChat.value = false
         busy.value = reflected
         return
       }
@@ -377,9 +383,14 @@ export function conversation(inputs: ConversationInputs) {
       const original = draftFor(destination.peek())
       if (!queued && !request && original.peek().trim() === originalText)
         original.value = ''
-      if (!destination.peek() && original.peek()) {
+      // The server assigns the first chat ID while the user can already
+      // be composing a follow-up. Move its text and files together.
+      if (!destination.peek() && (original.peek() || selection.peek().length)) {
         const next = draftFor(id.peek())
-        if (next !== original && !next.peek()) {
+        const nextFiles = attachments(next)
+        if (next !== original && !next.peek() && !nextFiles.peek().length) {
+          nextFiles.value = selection.peek()
+          selection.value = []
           next.value = original.peek()
           original.value = ''
         }
@@ -491,8 +502,9 @@ export function conversation(inputs: ConversationInputs) {
               ?.requestId === requestId
           )
             return
-          if (group) {
-            // Tool frames carry no sender. Never apply a peer's patch to our turn.
+          // Local work spans capture, streaming and the final write. A peer's
+          // end frame must never unlock the composer or drain our queue.
+          if (busy.peek() && !loadingChat.peek() && !reflected) {
             lost(new Error('Another client started a reply. Checking history.'))
             return
           }
@@ -562,10 +574,11 @@ export function conversation(inputs: ConversationInputs) {
     request?: ProjectRequest,
     originalText = prompt
   ) {
-    if ((!queued && busy.peek()) || (prompt && !retain())) return
+    if (disposed || (!queued && busy.peek()) || (prompt && !retain())) return
     recovery.cancel()
     denial.value = undefined
     disconnected.value = false
+    loadingChat.value = !prompt && !!id.peek()
     busy.value = true
     error.value = ''
     // An open socket cannot change credentials. Finish any active reply and
@@ -664,6 +677,7 @@ export function conversation(inputs: ConversationInputs) {
       if (socket) history.older(socket)
     },
     busy,
+    loadingChat,
     answering,
     error,
     get draft() {
@@ -699,7 +713,10 @@ export function conversation(inputs: ConversationInputs) {
       run(text, activeFile, undefined, references, undefined, originalText)
     },
     select(key?: string) {
-      if (busy.peek() || queue.peek().length) return
+      if (disposed) return
+      if ((busy.peek() && !loadingChat.peek()) || queue.peek().length) return
+      // A history request can be superseded. A live turn must finish first.
+      if (loadingChat.peek()) busy.value = false
       select(key)
       void inputs.selected?.(key).catch(() => {
         if (id.peek() === key)
@@ -719,6 +736,7 @@ export function conversation(inputs: ConversationInputs) {
       }
     },
     dispose() {
+      disposed = true
       edits.abort()
       close()
     },

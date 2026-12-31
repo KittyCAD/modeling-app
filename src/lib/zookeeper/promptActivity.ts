@@ -31,9 +31,16 @@ export function promptActivity(
         )
           next.set(entry.key, entry.labels)
       }
+      // Activity recorded while storage was unavailable is newer than the saved labels.
+      for (const [key, local] of labels.peek()) {
+        const previous = next.get(key) ?? []
+        next.delete(key)
+        next.set(key, [...previous, ...local])
+        if (next.size > 200) next.delete(next.keys().next().value!)
+      }
       labels.value = next
     })().catch(() => {
-      /* History is optional when personal storage is offline. */
+      loaded = undefined
     }))
   }
   return {
@@ -52,7 +59,7 @@ export function promptActivity(
           next.set(key, [...list, label])
           if (next.size > 200) next.delete(next.keys().next().value!)
           labels.value = next
-          if (!(name instanceof Error))
+          if (loaded && !(name instanceof Error))
             await directory.write(
               name,
               JSON.stringify(

@@ -1,4 +1,5 @@
 import { attachments } from '@src/lib/zookeeper/attachments'
+import fc from 'fast-check'
 import { decode } from '@msgpack/msgpack'
 import { signal } from '@preact/signals-core'
 import { expect, it, vi } from 'vitest'
@@ -52,6 +53,44 @@ function fixture() {
   }
   return { chat, inputs, ws, send, close, finish, frame, start }
 }
+it('ignores a prepared prompt delivered after the conversation owner signs out', () => {
+  const { chat, inputs } = fixture()
+  chat.draft.value = 'private draft'
+  chat.dispose()
+  chat.send(undefined, [], 'prepared private draft')
+  expect(inputs.connect).not.toHaveBeenCalled()
+  expect(chat.draft.peek()).toBe('private draft')
+})
+
+it('never reopens a retired conversation through delayed callbacks', async () => {
+  await fc.assert(
+    fc.asyncProperty(
+      fc.array(
+        fc.constantFrom('send', 'reconnect', 'select', 'new', 'cancel'),
+        { minLength: 1, maxLength: 12 }
+      ),
+      async (actions) => {
+        const { inputs } = fixture()
+        const selected = vi.fn(async () => {})
+        const chat = conversation({ ...inputs, selected })
+        chat.select('original')
+        chat.dispose()
+        inputs.connect.mockClear()
+        selected.mockClear()
+        for (const action of actions) {
+          if (action === 'select') chat.select('another')
+          else if (action === 'new') chat.select()
+          else if (action === 'send') chat.send(undefined, [], 'prepared')
+          else chat[action]()
+          await Promise.resolve()
+        }
+        expect(inputs.connect).not.toHaveBeenCalled()
+        expect(selected).not.toHaveBeenCalled()
+      }
+    )
+  )
+})
+
 it('streams answers and finishes the turn only after the last project write', async () => {
   const { chat, inputs, finish, frame, start, send } = fixture()
   const write = Promise.withResolvers<undefined>()
@@ -978,6 +1017,170 @@ it.each(['disconnect', 'cancel', 'dispose', 'failed write'] as const)(
       ])
     if (reason === 'failed write')
       expect(chat.error.peek()).toBe('write failed')
+    chat.dispose()
+  }
+)
+
+it('supersedes a slow replay without letting late messages replace the selected chat', async () => {
+  const { chat, inputs, ws, close } = fixture()
+  const second = { send: vi.fn(), close: vi.fn() } as unknown as WebSocket
+  inputs.connect.mockResolvedValueOnce(ws).mockResolvedValueOnce(second)
+  chat.select('first')
+  await vi.waitFor(() => expect(ws.onmessage).toBeTruthy())
+  chat.select('second')
+  expect(close).toHaveBeenCalledOnce()
+  expect(chat.loadingChat.peek()).toBe(true)
+  await vi.waitFor(() => expect(second.onmessage).toBeTruthy())
+  const helloFor = (id: string) =>
+    new MessageEvent('message', {
+      data: JSON.stringify({ conversation_id: { conversation_id: id } }),
+    })
+  ws.onmessage?.(helloFor('first'))
+  expect(chat.loadingChat.peek()).toBe(true)
+  second.onmessage?.(helloFor('second'))
+  expect(chat.loadingChat.peek()).toBe(false)
+  expect(chat.id.peek()).toBe('second')
+  expect(chat.error.peek()).toBe('')
+  chat.dispose()
+})
+
+it('keeps an unsent prompt when a peer completes a turn during file capture', async () => {
+  const { chat, frame, send, inputs, start } = fixture()
+  const capture =
+    Promise.withResolvers<Awaited<ReturnType<typeof inputs.capture>>>()
+  inputs.capture.mockReturnValueOnce(capture.promise)
+  try {
+    await start()
+    frame({ type: 'user', content: 'another question', correlation_id: 'peer' })
+    frame(answer)
+    capture.resolve({
+      project_name: 'test',
+      project_id: 'local:abc',
+      current_files: { 'main.kcl': [65] },
+    })
+    await capture.promise
+    expect(
+      send.mock.calls.filter(([data]) => data instanceof Uint8Array)
+    ).toHaveLength(0)
+    expect(chat.draft.peek()).toBe('make a part')
+    expect(chat.disconnected.peek()).toBe(true)
+  } finally {
+    chat.dispose()
+  }
+})
+
+it('keeps the project open through the last local write when a peer replies', async () => {
+  const { inputs, frame, ws, finish } = fixture()
+  const released = vi.fn()
+  const chat = conversation({ ...inputs, retain: () => released })
+  const write = Promise.withResolvers<undefined>()
+  inputs.apply.mockReturnValueOnce(write.promise)
+  try {
+    chat.draft.value = 'first'
+    chat.send()
+    await vi.waitFor(() => expect(ws.onmessage).toBeTruthy())
+    frame(hello)
+    await vi.waitFor(() => expect(chat.answering.peek()).toBe(true))
+    chat.draft.value = 'follow-up'
+    chat.send()
+    frame(tool)
+    frame(answer)
+    await vi.waitFor(() => expect(inputs.apply).toHaveBeenCalledOnce())
+    frame({ type: 'user', content: 'another question', correlation_id: 'peer' })
+    frame(answer)
+    expect(chat.busy.peek()).toBe(true)
+    expect(released).not.toHaveBeenCalled()
+    write.resolve(undefined)
+    await vi.waitFor(() => expect(released).toHaveBeenCalledOnce())
+    expect(finish).toHaveBeenCalledBefore(released)
+    expect(chat.draft.peek()).toBe('follow-up')
+    expect(inputs.capture).toHaveBeenCalledOnce()
+  } finally {
+    write.resolve(undefined)
+    chat.dispose()
+  }
+})
+
+it('restores each surviving follow-up in delivery order when the turn stops', async () => {
+  const operation = fc.oneof(
+    fc.record({
+      kind: fc.constant('add' as const),
+      text: fc.constantFrom('same', '二', 'a\nb'),
+    }),
+    fc.record({
+      kind: fc.constantFrom('remove' as const, 'steer' as const),
+      index: fc.nat(5),
+    })
+  )
+  await fc.assert(
+    fc.asyncProperty(
+      fc.array(operation, { minLength: 1, maxLength: 40 }),
+      fc.constantFrom('cancel', 'disconnect'),
+      async (steps, stop) => {
+        const { chat, ws, send, frame } = fixture()
+        try {
+          chat.draft.value = 'start'
+          chat.send()
+          await Promise.resolve()
+          frame(hello)
+          await Promise.resolve()
+          const waiting: string[] = []
+          let next: string | undefined
+          for (const step of steps) {
+            if (step.kind === 'add') {
+              waiting.push(step.text)
+              chat.draft.value = step.text
+              chat.send(undefined, undefined, step.text + ' with context')
+            } else if (step.kind === 'steer') {
+              chat.steer(step.index)
+              if (!next) next = waiting.splice(step.index, 1)[0]
+            } else {
+              chat.removeQueued(step.index)
+              if (!next) waiting.splice(step.index, 1)
+              else if (step.index) waiting.splice(step.index - 1, 1)
+            }
+          }
+          chat.draft.value = 'unsent'
+          if (stop === 'cancel') chat.cancel()
+          else ws.onclose?.(new CloseEvent('close'))
+          const restored = next ? [next, ...waiting] : waiting
+          expect(chat.draft.peek()).toBe([...restored, 'unsent'].join('\n\n'))
+          expect(
+            send.mock.calls.filter(([payload]) => payload instanceof Uint8Array)
+          ).toHaveLength(1)
+        } finally {
+          chat.dispose()
+        }
+      }
+    )
+  )
+})
+
+it.each(['', 'next'])(
+  'keeps files added during the first send with follow-up text %j',
+  async (text) => {
+    const { inputs, frame, ws, send } = fixture()
+    const pending = signal('first')
+    const followUp = signal('')
+    const chat = conversation({
+      ...inputs,
+      draftFor: (id) => (id ? followUp : pending),
+    })
+    const original = new File(['A'], 'part.txt')
+    const added = new File(['B'], 'part.txt')
+    attachments(pending).value = [original]
+    chat.send()
+    await vi.waitFor(() => expect(ws.onmessage).toBeTruthy())
+    attachments(pending).value = [original, added]
+    pending.value = text
+    frame(hello)
+    await vi.waitFor(() => expect(chat.answering.peek()).toBe(true))
+    expect(decode(send.mock.calls.at(-1)![0])).toMatchObject({
+      additional_files: [{ data: [65] }],
+    })
+    expect(chat.draft.peek()).toBe(text)
+    expect(attachments(chat.draft).peek()[0]).toBe(added)
+    expect(attachments(pending).peek()).toEqual([])
     chat.dispose()
   }
 )

@@ -56,3 +56,27 @@ it('keeps projects with identical names separate when searching recent chats', a
   expect(groupChats(rows, 'BRACKET').size).toBe(2)
   expect([...groupChats(rows, 'hole').values()][0].items).toEqual([row])
 })
+
+it('keeps untouched drafts when the initial read fails and a new draft is saved after recovery', async () => {
+  let data = JSON.stringify([{ key: 'a', text: 'previous' }])
+  let offline = true
+  const storage = {
+    async read() {
+      if (offline) throw new Error('Offline')
+      return data
+    },
+    async write(_: string, text: string) {
+      data = text
+    },
+  }
+  const store = drafts(storage)
+  await store.loaded
+  offline = false
+  store.get('b').value = 'new'
+  await store.dispose()
+  const next = drafts(storage)
+  await next.loaded
+  expect(next.get('a').peek()).toBe('previous')
+  expect(next.get('b').peek()).toBe('new')
+  await next.dispose()
+})

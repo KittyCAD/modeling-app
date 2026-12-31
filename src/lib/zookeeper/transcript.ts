@@ -30,7 +30,7 @@ export type Message = {
  * negative offsets, so loading history never renumbers an existing page. */
 type Page = { start: number; rows: readonly Message[] }
 
-function rowAt(pages: readonly Page[], offset: number) {
+function pageIndex(pages: readonly Page[], offset: number) {
   let low = 0
   let high = pages.length
   while (low + 1 < high) {
@@ -38,7 +38,11 @@ function rowAt(pages: readonly Page[], offset: number) {
     if (pages[mid].start <= offset) low = mid
     else high = mid
   }
-  const page = pages[low]
+  return low
+}
+
+function rowAt(pages: readonly Page[], offset: number) {
+  const page = pages[pageIndex(pages, offset)]
   return page.rows[offset - page.start]
 }
 
@@ -75,19 +79,23 @@ export class MessageHistory {
     }
   }
 
-  prepend(rows: readonly Message[], joined?: Message) {
+  prepend(rows: readonly Message[], joined?: Message, joinIndex = 0) {
     const count = this.prepended + rows.length
     const pages = this.pages.slice()
     if (joined) {
-      const first = pages[0]
-      pages[0] = { start: first.start, rows: [joined, ...first.rows.slice(1)] }
+      const offset = joinIndex - this.prepended
+      const index = pageIndex(pages, offset)
+      const page = pages[index]
+      const updated = page.rows.slice()
+      updated[offset - page.start] = joined
+      pages[index] = { start: page.start, rows: updated }
     }
     if (rows.length) pages.unshift({ start: -count, rows })
     return new MessageHistory(
       pages,
       count,
       this.length + rows.length,
-      joined && this.length === 1 ? joined : this.reply
+      joined && joinIndex === this.length - 1 ? joined : this.reply
     )
   }
 
@@ -215,7 +223,9 @@ export function transcript(
   // an earlier exchange. Keep its leading results for the next prepend.
   const pendingPages: ReplyFact[][] = []
   // An error owns the preceding results even if a partial answer follows.
-  let startsWithAnswer = false
+  // Notices occupy rows but do not end an exchange. Remember the location
+  // of the first answer so older results can skip even whole pages of notices.
+  let firstAnswer: number | undefined
   let unresolved = true
 
   function include(frames: readonly unknown[], older: boolean, more: boolean) {
@@ -223,6 +233,7 @@ export function transcript(
     const following = older ? messages.peek() : new MessageHistory()
     let results: ReplyFact[] = []
     let firstBoundary: Event | undefined
+    let leadingNotices = 0
     let project: string | undefined
     for (const event of events(frames, interpret)) {
       if ('result' in event) {
@@ -230,6 +241,7 @@ export function transcript(
         continue
       }
       if ('answer' in event && event.notice === 'info') {
+        if (!firstBoundary) leadingNotices++
         preceding.push({
           key: nextKey++,
           role: 'assistant',
@@ -262,9 +274,11 @@ export function transcript(
       }
       results = []
     }
-    const join = startsWithAnswer
+    const join = firstAnswer
     if (!older || firstBoundary)
-      startsWithAnswer = !!firstBoundary && 'answer' in firstBoundary
+      firstAnswer =
+        firstBoundary && 'answer' in firstBoundary ? leadingNotices : undefined
+    else if (firstAnswer !== undefined) firstAnswer += leadingNotices
     if (!older || unresolved) {
       // Pages arrive newest first. Flatten once on resume instead of copying
       // the whole unfinished turn each time the user asks for older history.
@@ -274,13 +288,17 @@ export function transcript(
       unresolved = !firstBoundary
       interrupted.value = project
       needsPrompt.value = unresolved && more
-    } else if (join && results.length) {
-      const first = following.at(0)
+    } else if (join !== undefined && results.length) {
+      const first = following.at(join)
       if (first?.role === 'assistant') {
-        messages.value = following.prepend(preceding, {
-          ...first,
-          results: [...results, ...(first.results ?? [])],
-        })
+        messages.value = following.prepend(
+          preceding,
+          {
+            ...first,
+            results: [...results, ...(first.results ?? [])],
+          },
+          join
+        )
         return
       }
     }
@@ -297,7 +315,7 @@ export function transcript(
   }
   function reset() {
     pendingPages.length = 0
-    startsWithAnswer = false
+    firstAnswer = undefined
     unresolved = true
     needsPrompt.value = false
     interrupted.value = undefined

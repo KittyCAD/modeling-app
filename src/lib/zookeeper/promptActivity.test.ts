@@ -66,3 +66,31 @@ it('restores visible context without retaining project snapshots or instruction 
   expect(rows.at(2)).toMatchObject({ notice: 'info', text: 'Stopped' })
   expect(history.interrupted.peek()).toBeUndefined()
 })
+
+it('preserves previous activity when storage recovers after a failed read', async () => {
+  let data = ''
+  let offline = false
+  const storage = {
+    async read() {
+      if (offline) throw new Error('Offline')
+      return data
+    },
+    async write(_: string, text: string) {
+      data = text
+    },
+  }
+  await promptActivity(storage).record('a', '1', 'Opened Files')
+  const activity = promptActivity(storage)
+  offline = true
+  await activity.load()
+  await activity.record('a', '1', 'Opened Chat')
+  offline = false
+  await activity.record('a', '1', 'Opened Code')
+  const reopened = promptActivity(storage)
+  await reopened.load()
+  expect(reopened.lookup('a', '1')).toEqual([
+    'Opened Files',
+    'Opened Chat',
+    'Opened Code',
+  ])
+})

@@ -186,7 +186,9 @@ export function projectConversation({
       const recorded = recent.remember({
         id,
         project: ref,
-        projectName: opening.project.peek().contents.name,
+        projectName:
+          opening.project.peek().metadata.title ||
+          opening.project.peek().contents.name,
         title: text.slice(0, 72),
         updated: Date.now(),
       })

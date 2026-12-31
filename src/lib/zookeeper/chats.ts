@@ -62,7 +62,10 @@ export function recentChats(
     }
   }
   function loadChoices() {
-    return (loaded ??= readChoices())
+    return (loaded ??= readChoices().catch((error) => {
+      loaded = undefined
+      return Promise.reject(error)
+    }))
   }
   function select(project: ChatProject, id: string | null) {
     const save = async () => {
@@ -70,8 +73,12 @@ export function recentChats(
       if (active instanceof Error) return Promise.reject(active)
       const key = projectKey(project)
       if (choices.get(key) === id) return
+      // A failed write must not make a retry look like a saved selection.
+      await directory.write(
+        active,
+        JSON.stringify({ ...Object.fromEntries(choices), [key]: id })
+      )
       choices.set(key, id)
-      await directory.write(active, JSON.stringify(Object.fromEntries(choices)))
     }
     const next = writes.then(save, save)
     writes = next
@@ -148,16 +155,22 @@ export function chats(
   bind: (opening: OpenProjectSession) => ConversationInputs,
   onBusy: (value: boolean) => void
 ) {
-  const sessions = new Map<OpenProjectSession, Conversation>()
+  let disposed = false
+  const sessions = signal(new Map<OpenProjectSession, Conversation>())
 
   const working = new Set<Conversation>()
   const answering = new Set<Conversation>()
   const generating = signal(false)
   function get(opening: OpenProjectSession) {
-    const existing = sessions.get(opening)
+    const existing = sessions.peek().get(opening)
     if (existing) return existing
     const chat = conversation(bind(opening))
-    sessions.set(opening, chat)
+    // An Area effect can run after its account or project has closed.
+    if (disposed || opening.signal.aborted) {
+      chat.dispose()
+      return chat
+    }
+    sessions.value = new Map(sessions.peek()).set(opening, chat)
     const stop = effect(() => {
       if (chat.busy.value) working.add(chat)
       else working.delete(chat)
@@ -173,7 +186,9 @@ export function chats(
       generating.value = answering.size > 0
       working.delete(chat)
       onBusy(working.size > 0)
-      sessions.delete(opening)
+      const remaining = new Map(sessions.peek())
+      remaining.delete(opening)
+      sessions.value = remaining
       cleanup.delete(release)
       chat.dispose()
     }
@@ -198,6 +213,8 @@ export function chats(
       prepared?: string
     } = {}
   ) {
+    if (disposed || opening.signal.aborted)
+      return new Error('The destination project is no longer active.')
     const chat = get(opening)
     if (chat.busy.peek())
       return new Error('Wait for the current reply to finish.')
@@ -215,10 +232,13 @@ export function chats(
   }
   return {
     get,
+    // Reading Chats alone must never start a socket or restore a transcript.
+    existing: (opening: OpenProjectSession) => sessions.value.get(opening),
     generating,
     ask,
     deliver(opening: OpenProjectSession | undefined, request: Destination) {
       if (
+        disposed ||
         !opening ||
         opening.signal.aborted ||
         !matchesChatProject(opening.project.peek(), request.project)
@@ -227,12 +247,13 @@ export function chats(
       if ('prompt' in request) return ask(opening, request.prompt, request)
       const chat = get(opening)
       if (chat.id.peek() === request.id) return
-      if (chat.busy.peek())
+      if (chat.busy.peek() && !chat.loadingChat.peek())
         return new Error('Stop the current reply before opening another chat.')
       chat.select(request.id)
       return undefined
     },
     dispose() {
+      disposed = true
       for (const release of cleanup) release()
     },
   }

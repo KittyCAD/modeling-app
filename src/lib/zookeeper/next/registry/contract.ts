@@ -43,6 +43,7 @@ export const zookeeperQuickPromptService = service<{
 }>('zookeeper.quickPrompt')
 
 export interface ChatService {
+  opening: ReadonlySignal<OpenProjectSession | undefined>
   catalog: ReturnType<typeof createConversationCatalog>
   loadCatalog(): Promise<void>
   drafts: ReturnType<typeof drafts>

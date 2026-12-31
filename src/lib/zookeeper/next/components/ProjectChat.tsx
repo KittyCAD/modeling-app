@@ -61,7 +61,7 @@ export function ProjectChatArea({ opening, active }: ProjectAreaProps) {
           size="sm"
           iconOnly
           aria-label="New chat"
-          disabled={busy}
+          disabled={busy && !chat.loadingChat.value}
           onClick={() => chat.select()}
         >
           <CustomIcon name="plus" aria-hidden />
@@ -158,7 +158,10 @@ export function ProjectChatArea({ opening, active }: ProjectAreaProps) {
               return false
             }}
             queue={chat.answering.value}
-            cancel={busy ? () => chat.cancel() : undefined}
+            disabled={chat.loadingChat.value}
+            cancel={
+              busy && !chat.loadingChat.value ? () => chat.cancel() : undefined
+            }
           />
         </ReasoningContext.Provider>
       )}

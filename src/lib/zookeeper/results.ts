@@ -49,8 +49,18 @@ export function transfers(socket: () => WebSocket | undefined) {
     pending.delete(key)
     states.value = { ...states.peek(), [key]: result }
   }
-  function fail(key: string) {
-    finish(key, { status: 'error', message: 'Attachment unavailable.' })
+  function fail(key: string, detail?: unknown) {
+    const message =
+      typeof detail === 'string' && detail.trim()
+        ? detail
+        : 'Attachment unavailable.'
+    finish(key, { status: 'error', message })
+  }
+  // A retry can use an ID learned from replay after a positional fetch timed out.
+  // Match the request that is in flight, even when both point to the same file.
+  function matches(key: string, attachmentId?: string) {
+    const state = states.peek()[key]
+    return state?.status === 'loading' && state.attachmentId === attachmentId
   }
   return {
     states,
@@ -65,7 +75,7 @@ export function transfers(socket: () => WebSocket | undefined) {
               ? binaryToUuid(raw.prompt_id)
               : raw.prompt_id,
         }
-        if (validRef(ref)) ids.set(getZookeeperAttachmentKey(ref), id)
+        if (id && validRef(ref)) ids.set(getZookeeperAttachmentKey(ref), id)
       }
     },
     reset() {
@@ -110,15 +120,10 @@ export function transfers(socket: () => WebSocket | undefined) {
       const response = frame.attachment_by_id ?? frame.attachment_by_id_error
       if (isRecord(response) && typeof response.attachment_id === 'string') {
         for (const key of pending.keys()) {
-          const state = states.peek()[key]
-          if (
-            state?.status !== 'loading' ||
-            state.attachmentId !== response.attachment_id
-          )
-            continue
+          if (!matches(key, response.attachment_id)) continue
           if (resultFile(response.file))
             finish(key, { status: 'loaded', file: response.file })
-          else fail(key)
+          else fail(key, response.detail)
         }
         return true
       }
@@ -126,18 +131,19 @@ export function transfers(socket: () => WebSocket | undefined) {
       if (isRecord(error) && isArray(error.indices)) {
         for (const index of error.indices) {
           const ref = { ...error, index }
-          if (validRef(ref)) fail(getZookeeperAttachmentKey(ref))
+          if (!validRef(ref)) continue
+          const key = getZookeeperAttachmentKey(ref)
+          if (matches(key)) fail(key, error.detail)
         }
         return true
       }
       if (!isRecord(frame.attachments) || !isArray(frame.attachments.files))
         return false
-      for (const file of frame.attachments.files)
-        if (resultFile(file) && file.attachment_ref)
-          finish(getZookeeperAttachmentKey(file.attachment_ref), {
-            status: 'loaded',
-            file,
-          })
+      for (const file of frame.attachments.files) {
+        if (!resultFile(file) || !file.attachment_ref) continue
+        const key = getZookeeperAttachmentKey(file.attachment_ref)
+        if (matches(key)) finish(key, { status: 'loaded', file })
+      }
       return true
     },
   }
