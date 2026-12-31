@@ -39,7 +39,7 @@ it('toggles the KCL File Area and executor without losing edits', async () => {
     expect(state.value.available).toContainEqual(
       expect.objectContaining({
         id: areaId,
-        label: 'Bill of Materials',
+        label: 'Bill of Materials (BOM)',
         scope: 'file',
         icon: 'clipboard',
       })

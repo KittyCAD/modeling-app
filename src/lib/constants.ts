@@ -28,6 +28,7 @@ export const FILE_EXT = '.kcl'
 export const MAX_EDITOR_TEXT_FILE_BYTES = 10 * 1024 * 1024
 export const EXPERIMENTAL_POINT_AND_CLICK_FLAG: Feature =
   'sketch_experimental_features'
+export const NO_INPUT_PROVIDED_MESSAGE = 'No input provided'
 export const LEGACY_SKETCH_MODE_REMOVED_MESSAGE =
   'Editing of KCL 1.0 sketches is no longer supported.'
 /** Default file to open when a project is opened */
@@ -182,6 +183,7 @@ export const ZOO_DOMAIN_STAGING = 'dev.zoo.dev'
 export const ZOO_DOMAIN_PRODUCTION = 'zoo.dev'
 export const ZOO_DOMAIN_REGULATED = 'zoogov.dev'
 
+export const CONVERT_TO_KCL_LABEL = 'Convert to KCL'
 export const EXPORT_MODEL_LABEL = 'Export 3D model'
 export const EXPORT_MODEL_ICON = 'exportModel'
 export const EXPORT_PROJECT_ARCHIVE_LABEL = 'Export KCL project'

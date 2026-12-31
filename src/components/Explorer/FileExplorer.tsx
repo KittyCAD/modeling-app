@@ -267,8 +267,8 @@ function RenameForm({
     if ('key' in e && e.key !== 'Enter') {
       return
     }
-    // To get out of the renaming state, without this the current file is still in renaming mode
-    onSubmit(e)
+    // Enter on an empty name cancels like Escape, including restoring tree focus.
+    onSubmit('key' in e && inputRef.current?.value === '' ? null : e)
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {

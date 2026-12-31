@@ -1,8 +1,13 @@
 import { readFileSync } from 'node:fs'
+import { signal } from '@preact/signals-core'
 import { assertParse } from '@src/lang/wasm'
 import { initialiseWasmNode } from '@src/lang/wasmUtilsNode'
 import { billOfMaterials } from '@src/lib/billOfMaterials/billOfMaterials'
 import bomPlugin from '@src/lib/billOfMaterials/registry'
+import {
+  diagnosticSources,
+  type FileDiagnostic,
+} from '@src/lib/editorProblems/registry/contract'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { area } from '@src/lib/workspaces/presets'
@@ -27,7 +32,7 @@ import {
   screen,
   within,
 } from '@testing-library/react'
-import { plugins, provide, Registry } from 'plankton'
+import { contribute, plugins, provide, Registry } from 'plankton'
 import { beforeAll, expect, it, vi } from 'vitest'
 
 let wasm: ModuleType
@@ -246,7 +251,12 @@ it('shares a calculation across visible BOM Areas, catches up after hidden edits
       contents: { name: 'assembly', path: mount, children: [] },
       metadata: { title: 'Roller assembly', readWriteAccess: false },
     })
+    const diagnostics = signal<readonly FileDiagnostic[]>([])
     await registry.configure([
+      contribute(diagnosticSources, () => ({
+        kind: 'execution' as const,
+        read: () => diagnostics.value,
+      })),
       provide(projectSessionService, projects),
       editorsExtension,
       executorsExtension,
@@ -283,6 +293,25 @@ it('shares a calculation across visible BOM Areas, catches up after hidden edits
     )
     const { rerender } = render(surfaces(true))
     expect(await screen.findAllByText('1 part · 1 piece')).toHaveLength(2)
+    const problem = { from: 0, to: 1, message: 'Expected a length' }
+    await act(async () => {
+      diagnostics.value = [{ ...problem, severity: 'error' }]
+    })
+    const buttons = screen.getAllByRole('button', { name: 'Print BOM' })
+    expect(buttons).toHaveLength(2)
+    for (const button of buttons) expect(button).toBeDisabled()
+    expect(screen.queryAllByText('1 part · 1 piece')).toHaveLength(0)
+    expect(screen.getAllByRole('alert')).toHaveLength(2)
+
+    await act(async () => {
+      diagnostics.value = [{ ...problem, severity: 'warning' }]
+    })
+    expect(screen.getAllByText('1 part · 1 piece')).toHaveLength(2)
+    for (const button of buttons) expect(button).toBeEnabled()
+    await act(async () => {
+      diagnostics.value = []
+    })
+
     expect(execute).toHaveBeenCalledTimes(1)
     rerender(surfaces(false))
     await act(async () => {
@@ -321,7 +350,9 @@ it('shares a calculation across visible BOM Areas, catches up after hidden edits
       expect(button).toBeDisabled()
     replace(carWheel)
     await screen.findAllByText('Partial BOM.')
-    const reports = screen.getAllByRole('region', { name: 'Bill of Materials' })
+    const reports = screen.getAllByRole('region', {
+      name: 'Bill of Materials (BOM)',
+    })
     expect(reports).toHaveLength(2)
     for (const report of reports) {
       const header = within(report)

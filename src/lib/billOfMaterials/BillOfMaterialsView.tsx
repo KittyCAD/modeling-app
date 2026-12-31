@@ -11,11 +11,13 @@ export default function BillOfMaterialsView({
   active,
   executor,
   getProject,
+  hasErrors,
   capability,
 }: {
   active: boolean
   executor: Executor
   getProject: () => Project | undefined
+  hasErrors: () => boolean
   capability: BillOfMaterialsCapability
 }) {
   useSignals()
@@ -38,7 +40,12 @@ export default function BillOfMaterialsView({
           title: project.metadata.title,
         }
       }
-      result={result.error ?? result.data}
+      result={
+        result.error ??
+        (hasErrors()
+          ? new Error('Fix the KCL errors to update the bill of materials.')
+          : result.data)
+      }
     />
   )
 }

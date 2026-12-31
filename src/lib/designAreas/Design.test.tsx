@@ -1,3 +1,5 @@
+import { stepConversionService } from '@src/lib/zookeeper/registry/contract'
+import type { Conversion } from '@src/lib/zookeeper/stepConversion'
 import { TestNavigation } from '@src/test-setup/navigation'
 import {
   workspaceDefinitionsFacet,
@@ -54,6 +56,7 @@ const tabStore = {
     requestId: 'request',
   }),
 }
+const convert = vi.fn<(target: Conversion) => void>()
 const workspaceTabs = vi.fn()
 const send = vi.fn()
 const destinations = ['manufacture', 'api', 'account'].map((id) => ({
@@ -136,6 +139,7 @@ vi.mock('@src/lib/boot', () => ({
     },
     registry: {
       get: (facet: unknown) => {
+        if (facet === homeProjectEntriesFacet) return entries
         return facet === workspaceDefinitionsFacet ? destinations : []
       },
       observe: (facet: unknown) => ({
@@ -151,6 +155,8 @@ vi.mock('@src/lib/boot', () => ({
                   : [],
       }),
       optional: (service: unknown) => {
+        if (service === stepConversionService) return { convert }
+        if (service === homeProjectActionsService) return actions
         if (service === workspaceTabsService) return workspaceTabs()
         if (service === routerService)
           return { selection: signal({ shell: { base: '/' }, options: [] }) }
@@ -190,6 +196,7 @@ afterEach(() => {
   actions.canOpen.mockReset()
   actions.canDuplicateToLibrary.mockReset()
   send.mockClear()
+  convert.mockClear()
   tabStore.openProject.mockReset()
   tabStore.openLibraries.mockClear()
   workspaceTabs.mockReset()
@@ -258,6 +265,36 @@ it('filters hidden libraries in Projects and Libraries while keeping shared entr
   } finally {
     entries.splice(-2)
   }
+})
+
+it('keeps the Libraries preview for a whitespace-only search', () => {
+  workspaceTabs.mockReturnValue({
+    ...tabStore,
+    activeId: signal('libraries'),
+    items: signal([{ id: 'libraries', scope: 'global', query: signal('') }]),
+  })
+  const extra = Array.from({ length: 7 }, (_, i) => ({
+    ...entries[1],
+    id: String(i),
+    name: 'Plate ' + i,
+  }))
+  entries.push(...extra)
+  onTestFinished(() => {
+    entries.splice(-extra.length)
+  })
+  render(
+    <TestNavigation>
+      <Libraries />
+    </TestNavigation>
+  )
+
+  const search = screen.getByPlaceholderText(/Search projects/)
+  const preview = screen.getByRole('link', { name: 'View all 8 projects' })
+  fireEvent.change(search, { target: { value: ' ' } })
+  expect(search).toHaveValue(' ')
+  expect(preview).toBeInTheDocument()
+  fireEvent.change(search, { target: { value: 'Plate' } })
+  expect(screen.getAllByText(/^Plate /)).toHaveLength(7)
 })
 
 it('opens the registered Libraries workspace from the project filter', async () => {
@@ -351,6 +388,33 @@ function projectAction(name: string) {
   return screen.getByRole('menuitem', { name })
 }
 
+it('opens project actions on right-click without selecting or opening the project', async () => {
+  render(
+    <TestNavigation>
+      <Projects />
+    </TestNavigation>
+  )
+  fireEvent.contextMenu(screen.getByRole('button', { name: /Bearing/ }))
+  expect(
+    await screen.findByRole('menuitem', { name: 'Convert to KCL' })
+  ).toBeEnabled()
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Convert to KCL' }))
+  expect(convert).toHaveBeenCalledOnce()
+  const [target] = convert.mock.calls[0]
+  expect(target.isCurrent()).toBe(true)
+  const original = entries[0]
+  try {
+    entries[0] = { ...original, readWriteAccess: false }
+    expect(target.isCurrent()).toBe(false)
+    expect(
+      await target.start('Reconstruct', new File(['data'], 'bearing.step'))
+    ).toBe(false)
+  } finally {
+    entries[0] = original
+  }
+  expect(tabStore.openProject).not.toHaveBeenCalled()
+})
+
 it('opens the selected project in its library from the actions menu', async () => {
   const user = userEvent.setup()
   render(
@@ -362,7 +426,12 @@ it('opens the selected project in its library from the actions menu', async () =
   await user.click(projectActionsMenu())
   expect(
     screen.getAllByRole('menuitem').map((item) => item.textContent)
-  ).toEqual(['Rename Project', 'Manage in Libraries...', 'Delete Project'])
+  ).toEqual([
+    'Convert to KCL',
+    'Rename Project',
+    'Manage in Libraries...',
+    'Delete Project',
+  ])
   await user.click(
     screen.getByRole('menuitem', { name: 'Manage in Libraries...' })
   )

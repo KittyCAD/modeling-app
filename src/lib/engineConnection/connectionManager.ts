@@ -52,6 +52,7 @@ import {
   EngineConnectionEvents,
   EngineConnectionManagerEvents,
   EngineConnectionStateType,
+  getModelingData,
   getResponseErrorMessage,
   isExecutionBoundaryCommand,
   REJECTED_TOO_EARLY_WEBSOCKET_MESSAGE,
@@ -2202,6 +2203,35 @@ export class ConnectionManager extends EventTarget {
         hidden: hidden,
       },
     })
+  }
+
+  /** Return hidden flags for objects that still exist in the engine scene. */
+  async getObjectsHidden(objectIds: string[]): Promise<Map<string, boolean>> {
+    const flags = new Map<string, boolean>()
+    if (!objectIds.length) return flags
+    const response = await this.sendSceneCommand({
+      type: 'modeling_cmd_req',
+      cmd_id: uuidv4(),
+      cmd: { type: 'object_is_hidden', object_ids: objectIds },
+    })
+    const result = getModelingData(
+      response,
+      'object_is_hidden',
+      'Could not read object visibility.'
+    )
+    if (result.type === 'error') return Promise.reject(result.error)
+    const hidden = result.data?.hidden
+    if (!isArray(hidden) || hidden.length !== objectIds.length)
+      return Promise.reject(new Error('Incomplete object visibility response.'))
+    for (const [index, id] of objectIds.entries()) {
+      const state = hidden[index]
+      // A deleted pattern copy can remain in the named view's visibility map.
+      if (state === 'no_such_object') continue
+      if (state !== 'hidden' && state !== 'visible')
+        return Promise.reject(new Error(`Unknown visibility for object ${id}.`))
+      flags.set(id, state === 'hidden')
+    }
+    return flags
   }
 
   /**

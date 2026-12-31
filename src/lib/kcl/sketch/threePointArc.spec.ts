@@ -57,6 +57,44 @@ describe('Three-Point Arc', () => {
   })
 
   describe('finalizeArc', () => {
+    it('keeps the draft when the three points are collinear', async () => {
+      const rustContext = createMockRustContext()
+      // The circle helper falls back to the centroid with a nonzero radius.
+      Object.defineProperty(rustContext, 'wasmInstancePromise', {
+        value: Promise.resolve({
+          calculate_circle_from_3_points: () => ({
+            center_x: 3,
+            center_y: 0,
+            radius: 4,
+          }),
+        }),
+      })
+      const edit = vi.spyOn(rustContext, 'editSegments').mockResolvedValue({
+        kclSource: { text: '' },
+        sceneGraphDelta: createSceneGraphDelta([]),
+        checkpointId: null,
+      })
+      const remove = vi.spyOn(rustContext, 'deleteObjects')
+
+      const result = await finalizeArc({
+        arcId: 7,
+        startPoint: [0, 0],
+        startPointId: 1,
+        throughPoint: [2, 0],
+        throughPointId: 2,
+        endPoint: [7, 0],
+        rustContext,
+        fileSettings: { defaultLengthUnit: 'mm' },
+        sketchId: 7,
+      })
+
+      expect(result).toEqual({
+        error: 'Cannot create arc from collinear points',
+      })
+      expect(edit).not.toHaveBeenCalled()
+      expect(remove).not.toHaveBeenCalled()
+    })
+
     it('adds coincident constraints for snapped arc endpoints before draft point cleanup', async () => {
       const rustContext = createMockRustContext()
       Object.defineProperty(rustContext, 'wasmInstancePromise', {
