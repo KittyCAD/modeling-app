@@ -9016,6 +9016,93 @@ probe = sketch(on = XY) {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_on_a_default_plane_keeps_the_previous_split_and_can_resize_a_spline() {
+        let program = Program::parse_no_errs(SPLIT_PROBE).unwrap();
+        let ctx = ExecutorContext::new_geometry_only_with_version(program.language_version().unwrap())
+            .await
+            .unwrap();
+        let mock = ExecutorContext::new_mock(None).await.with_cache(ctx.cache.clone());
+        let mut frontend = FrontendState::new();
+        let build = ctx.execute_editor_project(&program, &mock).await;
+        let graph = frontend.accept_execution(program, build).unwrap().new_graph;
+        let rail_end = graph
+            .objects
+            .iter()
+            .rev()
+            .find_map(|o| match &o.kind {
+                ObjectKind::Segment {
+                    segment: Segment::Line(line),
+                } => Some(line.end),
+                _ => None,
+            })
+            .unwrap();
+        let generation = ctx.cache.engine_scene_generation().await;
+        let (_, draft, sketch) = frontend
+            .new_sketch(
+                &ctx,
+                ProjectId(0),
+                FileId(0),
+                Version(0),
+                SketchCtor {
+                    on: Plane::Default(PlaneName::Xy),
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            point_position(&draft.new_graph, rail_end),
+            point_position(&graph, rail_end)
+        );
+        let spline = |count| {
+            SegmentCtor::ControlPointSpline(ControlPointSplineCtor {
+                points: (0..count)
+                    .map(|x| point_expr_mm(f64::from(x), f64::from(x * x)))
+                    .collect(),
+                construction: None,
+            })
+        };
+        let (_, placed) = frontend
+            .add_segment(&mock, Version(0), sketch, spline(3), None)
+            .await
+            .unwrap();
+        let id = *placed.new_objects.last().unwrap();
+        for count in [4, 3] {
+            let (_, changed) = frontend
+                .edit_segments(
+                    &mock,
+                    Version(0),
+                    sketch,
+                    vec![ExistingSegmentCtor {
+                        id,
+                        ctor: spline(count),
+                    }],
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                point_position(&changed.new_graph, rail_end),
+                point_position(&graph, rail_end)
+            );
+            let ObjectKind::Segment {
+                segment: Segment::ControlPointSpline(s),
+            } = &changed.new_graph.objects[id.0].kind
+            else {
+                panic!("Expected a spline")
+            };
+            assert_eq!(s.controls.len(), count as usize);
+            assert_point_position_close(
+                point_position(&changed.new_graph, s.controls[2]),
+                point_number_mm(2.0, 4.0),
+            );
+        }
+        frontend.exit_sketch(&ctx, Version(0), sketch).await.unwrap();
+        assert_eq!(ctx.cache.engine_scene_generation().await, generation);
+        let rebuilt = ctx.execute_editor_project(&frontend.program, &mock).await.unwrap();
+        assert!(rebuilt.scene_objects.iter().any(|o| matches!(&o.kind, ObjectKind::Segment { segment: Segment::ControlPointSpline(s) } if s.controls.len() == 3)));
+        ctx.close().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn remote_sketch_label_drag_keeps_a_zero_body_count_and_hides_later_sketches() {
         let program = Program::parse_no_errs(
             r#"@settings(kclVersion = 3.0, experimentalFeatures = allow)

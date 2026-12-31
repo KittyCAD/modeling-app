@@ -885,26 +885,28 @@ mod tests {
         );
         let mock = ExecutorContext::new_mock(None).await;
         let program = Program::parse_no_errs("@settings(kclVersion = 3.0)\nwidth = 42").unwrap();
-        ctx.execute_editor_project(&program, &mock).await.unwrap();
+        let outcome = ctx.execute_editor_project(&program, &mock).await.unwrap();
         assert!(ctx.cache.read_old_memory_var("width").await.is_some());
         assert!(!ctx.cache.has_cached_execution().await);
         let count = requests.lock().await.len();
         let whitespace = Program::parse_no_errs("@settings(kclVersion = 3.0)\nwidth = 42\n  \n").unwrap();
         ctx.execute_editor_project(&whitespace, &mock).await.unwrap();
-        let draft = Program::parse_no_errs(
-            "@settings(kclVersion = 3.0)\nwidth = 42\ns = sketch(on = XY) {\n  p = point(at = [var 0mm, width * 1mm])\n}",
-        )
-        .unwrap();
-        let outcome = ctx.draft_on_default_plane(&program, &draft).await.unwrap().unwrap();
         let mut frontend = crate::frontend::FrontendState::new();
-        frontend.accept_execution(draft, Ok(outcome)).unwrap();
-        let sketch = frontend
-            .scene_graph()
-            .objects
-            .iter()
-            .find(|object| matches!(object.kind, kcl_api::ObjectKind::Sketch(_)))
-            .unwrap()
-            .id;
+        frontend.accept_execution(program.clone(), Ok(outcome)).unwrap();
+        let (_, _, sketch) = frontend
+            .new_sketch(
+                &ctx,
+                ProjectId(0),
+                FileId(0),
+                Version(0),
+                kcl_api::SketchCtor {
+                    on: kcl_api::Plane::Default(crate::engine::PlaneName::Xy),
+                },
+            )
+            .await
+            .unwrap();
+        assert!(ctx.cache.prepared_drag().await.is_some());
+        assert!(ctx.cache.read_old_memory_var("width").await.is_some());
         let local = mock.clone().with_cache(ctx.cache.clone());
         frontend
             .edit_sketch(&local, ProjectId(0), FileId(0), Version(0), sketch)
