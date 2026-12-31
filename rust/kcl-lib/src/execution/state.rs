@@ -83,6 +83,13 @@ pub struct ExecState {
 
 pub type ModuleInfoMap = IndexMap<ModuleId, ModuleInfo>;
 
+#[derive(Debug, Clone, Copy)]
+struct DraftSourceCaps {
+    start: Option<Uuid>,
+    end: Option<Uuid>,
+    body_type: Option<kittycad_modeling_cmds::shared::BodyType>,
+}
+
 #[derive(Debug, Clone)]
 pub(super) struct GlobalState {
     /// The deepest machine-executor call depth reached by executions sharing
@@ -145,14 +152,7 @@ pub(super) struct GlobalState {
     /// Face IDs removed while validating a draft, including uses through older solid bindings.
     pub(crate) draft_removed_faces: AHashSet<(Uuid, Uuid)>,
     /// Caps before a draft deletion, keyed by source topology for useOriginal copies.
-    pub(crate) draft_source_caps: AHashMap<
-        Uuid,
-        (
-            Option<Uuid>,
-            Option<Uuid>,
-            Option<kittycad_modeling_cmds::shared::BodyType>,
-        ),
-    >,
+    draft_source_caps: AHashMap<Uuid, DraftSourceCaps>,
     /// True when the engine being used for execution is CPU only with no graphical environment
     pub geometry_only: bool,
     /// Std's exported declarations skipped as not yet added. Set once by
@@ -673,19 +673,22 @@ impl ExecState {
 
     pub(crate) fn record_draft_source_caps(&mut self, solid: &Solid) {
         if self.is_validating_draft() {
-            self.global.draft_source_caps.entry(solid.topology_id()).or_insert((
-                solid.start_cap_id,
-                solid.end_cap_id,
-                solid.best_guess_body_type,
-            ));
+            self.global
+                .draft_source_caps
+                .entry(solid.topology_id())
+                .or_insert(DraftSourceCaps {
+                    start: solid.start_cap_id,
+                    end: solid.end_cap_id,
+                    body_type: solid.best_guess_body_type,
+                });
         }
     }
 
     pub(crate) fn apply_draft_source_caps(&self, solid: &mut Solid, source_id: Uuid) {
-        if let Some((start, end, body_type)) = self.global.draft_source_caps.get(&source_id) {
-            solid.start_cap_id = *start;
-            solid.end_cap_id = *end;
-            solid.best_guess_body_type = *body_type;
+        if let Some(caps) = self.global.draft_source_caps.get(&source_id) {
+            solid.start_cap_id = caps.start;
+            solid.end_cap_id = caps.end;
+            solid.best_guess_body_type = caps.body_type;
         }
         self.apply_draft_removed_caps_from(solid, source_id);
     }
