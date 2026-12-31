@@ -1,6 +1,10 @@
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
-import type { parseBillOfMaterials } from '@src/lib/billOfMaterials/billOfMaterials'
+import type { RowSelection } from '@src/lib/billOfMaterials/navigation'
+import type {
+  BomPart,
+  parseBillOfMaterials,
+} from '@src/lib/billOfMaterials/billOfMaterials'
 import fsZds from '@src/lib/fs-zds'
 import { getRelativePathIfContained } from '@src/lib/paths'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
@@ -12,7 +16,11 @@ export default function BillOfMaterialsReport({
   source,
   project,
   result,
+  sourceAction,
+  selections,
 }: {
+  sourceAction?: (file: string) => (() => void) | undefined
+  selections?: Map<BomPart, RowSelection>
   source?: string
   project?: { path: string; title: string }
   result: ReturnType<typeof parseBillOfMaterials> | undefined
@@ -72,24 +80,59 @@ export default function BillOfMaterialsReport({
                   </tr>
                 </thead>
                 <tbody>
-                  {bom.parts.map((part) => (
-                    <tr
-                      key={`${part.file}::${part.name}`}
-                      className="border-b b-4"
-                    >
-                      <td className="py-2 pr-2 [overflow-wrap:anywhere]">
-                        <span className="block first-letter:uppercase">
-                          {part.name}
-                        </span>
-                        <span className="text-xs text-2 break-all">
-                          {part.file}
-                        </span>
-                      </td>
-                      <td className="text-right align-middle tabular-nums">
-                        {part.quantity ?? 'Unknown'}
-                      </td>
-                    </tr>
-                  ))}
+                  {bom.parts.map((part) => {
+                    const selection = printing
+                      ? undefined
+                      : selections?.get(part)
+                    const open = printing
+                      ? undefined
+                      : sourceAction?.(part.file)
+                    return (
+                      <tr
+                        key={`${part.file}::${part.name}`}
+                        className={
+                          selection?.selected
+                            ? 'border-b b-4 bg-primary/10'
+                            : 'border-b b-4'
+                        }
+                      >
+                        <td className="py-2 pr-2 [overflow-wrap:anywhere]">
+                          {selection ? (
+                            <button
+                              type="button"
+                              className={styles.part}
+                              aria-pressed={selection.selected}
+                              title="Select in Modeling"
+                              onClick={selection.select}
+                            >
+                              {part.name}
+                            </button>
+                          ) : (
+                            <span className="block first-letter:uppercase">
+                              {part.name}
+                            </span>
+                          )}
+                          {open ? (
+                            <button
+                              type="button"
+                              className={`${styles.file} text-xs text-2`}
+                              title={`Open ${part.file} in a new tab`}
+                              onClick={open}
+                            >
+                              {part.file}
+                            </button>
+                          ) : (
+                            <span className="text-xs text-2 break-all">
+                              {part.file}
+                            </span>
+                          )}
+                        </td>
+                        <td className="text-right align-middle tabular-nums">
+                          {part.quantity ?? 'Unknown'}
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
               <p className="mt-2 text-xs text-2">

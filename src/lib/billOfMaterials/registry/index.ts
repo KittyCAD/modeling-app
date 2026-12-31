@@ -4,7 +4,13 @@ import {
   executorCapabilityFacet,
   observations as executorInputs,
 } from '@src/lib/executors/registry/contract'
-import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import { editorsService } from '@src/lib/editors/registry/contract'
+import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
+import { observeService } from '@src/registry/inputs'
+import {
+  workspaceTabsService,
+  workspaceAreasFacet,
+} from '@src/lib/workspaces/registry/contract'
 import { defineEditorArea } from '@src/lib/editors/areas'
 import { observations as projectInputs } from '@src/lib/projectSession/next/contract'
 import { observations as wasmInputs } from '@src/registry/contracts/wasm'
@@ -22,8 +28,11 @@ const fileArea = factory({
     wasm: wasmInputs,
     executors: executorInputs,
     projects: projectInputs,
+    models: observeService(modelingViewContextsService),
+    editors: observeService(editorsService),
+    tabs: observeService(workspaceTabsService),
   },
-  create: ({ wasm, executors, projects }) => {
+  create: ({ wasm, executors, projects, models, editors, tabs }) => {
     const capability = createBillOfMaterialsCapability(wasm.wasmPromiseFacet)
     const bom = defineEditorArea(
       executionContext(capability, () => executors.executorsService.required())
@@ -33,14 +42,32 @@ const fileArea = factory({
       icon: 'clipboard',
       matches: '.kcl',
       priority: -200,
-      Component: ({ active, context }) =>
-        createElement(BillOfMaterialsView, {
+      Component: ({ active, context, instance, editor }) => {
+        const opening = () => editors.current.value?.openingFor(editor)
+        return createElement(BillOfMaterialsView, {
           active,
           executor: context.executor,
           getProject: () =>
+            opening()?.project.value ??
             projects.projectSessionService.current.value?.currentProject.value,
+          getOpenFile: () => {
+            const workspace = tabs.current.value
+            const selected = workspace?.selection.value
+            const tab = workspace?.items.value.find(
+              (item) => item.id === selected?.tabId
+            )
+            if (tab && tab.scope !== 'global' && tab.opening === opening())
+              return selected?.openFile
+          },
+          getModeling: () => {
+            const target =
+              editors.current.value?.areaTarget(instance.id, 'kcl.modeling') ??
+              instance
+            return models.current.value?.value.get(target)
+          },
           capability,
-        }),
+        })
+      },
     })
     return {
       items: [

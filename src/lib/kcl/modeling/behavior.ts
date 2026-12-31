@@ -1,3 +1,4 @@
+import type { SceneSelection } from '@src/lib/kcl/scene/selection'
 import type { SketchCatalog } from '@src/lib/kcl/sketch/workflow'
 import type { AreaTools } from '@src/lib/editors/tools/tools'
 import type { SourceRange } from '@src/lang/wasm'
@@ -42,6 +43,7 @@ export interface ModelingBehaviorContext {
 /** A behavior supplies its controls and input policy without exposing its controller. */
 export interface ModelingBehaviorPresentation {
   importFile?: (projectRelativePath: string) => void
+  selectEntities?: (items: readonly SceneSelection[]) => void
   selectSource?: (ranges: readonly SourceRange[]) => void
   Component: ComponentType
   Bodies?: ComponentType

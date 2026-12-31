@@ -27,10 +27,34 @@
   }
 }
 
-@container workspaceArea (inline-size < 14rem) {
+@container workspaceArea (inline-size < 24rem) {
   .printSubject {
     display: none;
   }
+}
+
+.part,
+.file {
+  display: block;
+  max-inline-size: 100%;
+  background: transparent;
+  padding: 0;
+  border: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.part::first-letter {
+  text-transform: uppercase;
+}
+
+:is(.part, .file):is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+
+.part[aria-pressed="true"] {
+  font-weight: 600;
 }
 
 .printSheet {

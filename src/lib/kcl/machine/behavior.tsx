@@ -1,3 +1,4 @@
+import type { SceneSelection } from '@src/lib/kcl/scene/selection'
 import { selectCommand } from '@src/lib/commandUtils'
 import type { SourceRange } from '@src/lang/wasm'
 import { selectionFromCodeRanges } from '@src/lib/selections'
@@ -63,6 +64,22 @@ export function machinePresentation(
         name: 'Import',
         groupId: 'code',
         argDefaultValues: { path },
+      })
+    },
+    selectEntities: (items: readonly SceneSelection[]) => {
+      const current = owner.scene.selection
+      if (
+        context.scene.peek() !== owner.scene ||
+        current.dialogOpen.peek() ||
+        !current.pickingEnabled.peek() ||
+        items.some((item) => item.model !== current.model.peek())
+      )
+        return
+      owner.applyCodeSelection({
+        graphSelections: items.map(({ reference }) => ({
+          entityRef: reference,
+        })),
+        otherSelections: [],
       })
     },
     selectSource: (ranges: readonly SourceRange[]) => {
