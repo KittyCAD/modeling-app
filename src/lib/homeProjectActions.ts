@@ -39,6 +39,10 @@ export function getHomeProjectOpenState(
     busyReason,
     openDisabledReason,
     readOnlyProjectDescription,
+    editDisabledReason:
+      openDisabledReason ??
+      readOnlyProjectDescription ??
+      (!project.readWriteAccess ? 'This project is read-only.' : undefined),
     hasCloudConflict: Boolean(project.conflict && project.localProjectPath),
     hasCloudSyncFailure: Boolean(project.syncFailure),
     hasDuplicateProjectId: Boolean(project.duplicateProjectIdPaths?.length),
