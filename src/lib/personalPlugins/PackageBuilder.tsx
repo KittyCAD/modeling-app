@@ -1,3 +1,4 @@
+import { registerPluginFeedback } from '@src/lib/personalPlugins/feedback'
 import {
   checkSource,
   currentFindings,
@@ -270,6 +271,29 @@ export function PackageBuilder({
               : []),
           ]
         : []
+  const [shared, setShared] = useState<{
+    revision: unknown
+    result: Report
+    rules: Rule[]
+  }>()
+  const include =
+    !!shared &&
+    shared.revision === revision &&
+    shared.result === result &&
+    shared.rules.join() === live.join()
+  useEffect(
+    () =>
+      registerPluginFeedback(editor, () => {
+        if (
+          !include ||
+          inputs.revision.peek() !== revision ||
+          session.status.peek()?.result !== shared.result
+        )
+          return []
+        return shared.rules
+      }),
+    [editor, include, inputs, revision, session, shared]
+  )
   function stop() {
     session.stop()
     select(undefined)
@@ -398,6 +422,22 @@ export function PackageBuilder({
           {live.map((rule) => (
             <p key={rule}>{rules[rule]}</p>
           ))}
+          {live.length > 0 && result && (
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={include}
+                onChange={(event) =>
+                  setShared(
+                    event.target.checked
+                      ? { revision, result, rules: live }
+                      : undefined
+                  )
+                }
+              />
+              Include these preview checks in ZooKeeper prompts for this file
+            </label>
+          )}
           {!live.length && !sourceIssues.length && (
             <p className="text-2">
               {stale

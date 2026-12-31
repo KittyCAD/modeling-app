@@ -114,6 +114,34 @@ describe('constructZookeeperUserPromptRequest', () => {
     }
   )
 
+  it('attaches Studio feedback to a plugin module without adding files or changing the user prompt', async () => {
+    const request = await constructZookeeperUserPromptRequest({
+      prompt: userPrompt,
+      selections: null,
+      projectFiles: [],
+      applicationProjectDirectory: '/projects',
+      artifactGraph: new Map(),
+      projectName: 'zoo-project',
+      currentFile: {
+        entry: {
+          path: '/projects/zoo-project/view.tsx',
+          name: 'view.tsx',
+          children: null,
+        },
+        content: '<button>Confidential label</button>',
+        pluginChecks: ['theme/contrast'],
+      },
+      kclVersion: '3.0.0',
+    })
+    if (isErr(request)) throw request
+    expect(request.body.prompt).toBe(userPrompt)
+    expect(request.files).toEqual([])
+    const context = request.body.source_ranges?.[0]?.prompt
+    expect(context).toContain('theme/contrast')
+    expect(context).toContain('controller.generated')
+    expect(context).not.toContain('Confidential')
+  })
+
   it('builds a prompt with Markdown as the active file without engine context', async () => {
     const content = '# Design notes'
     const entry = {

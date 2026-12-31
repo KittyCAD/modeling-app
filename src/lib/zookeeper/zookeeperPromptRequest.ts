@@ -13,10 +13,8 @@ import {
 } from '@src/lang/std/artifactGraph'
 import type { Artifact, ArtifactGraph, SourceRange } from '@src/lang/wasm'
 import { parentPathRelativeToProject, toWebSafePath } from '@src/lib/paths'
-import {
-  matchesPluginSource,
-  pluginAuthoringContext,
-} from '@src/lib/personalPlugins/authoring'
+import type { Rule as PluginRule } from '@src/lib/personalPlugins/quality'
+import { pluginPrompt } from '@src/lib/personalPlugins/authoring'
 import type { FileEntry } from '@src/lib/project'
 import {
   getUnresolvedEnginePrimitiveSelections,
@@ -47,7 +45,11 @@ export type ConstructZookeeperUserPromptRequestArgs = {
   projectFiles: FileMeta[]
   includeProjectFiles?: boolean
   projectName: string
-  currentFile: { entry: FileEntry; content: string }
+  currentFile: {
+    entry: FileEntry
+    content: string
+    pluginChecks?: PluginRule[]
+  }
   artifactGraph: ArtifactGraph
   kclVersion: string
 } & PromptSelection
@@ -758,9 +760,13 @@ export async function constructZookeeperUserPromptRequest({
     currentKclFile?.relPath ||
     toWebSafePath(currentFile.entry.name)
 
-  const plugin = matchesPluginSource({ src: activeFile })
+  const plugin = pluginPrompt(
+    activeFile,
+    currentFile.content,
+    currentFile.pluginChecks
+  )
   const currentFilePrompt: SourceRangePrompt = {
-    prompt: plugin ? pluginAuthoringContext : 'This is the active file',
+    prompt: plugin ?? 'This is the active file',
     range: convertAppRangeToApiRange(
       [0, currentFile.content.length, 0],
       currentFile.content
