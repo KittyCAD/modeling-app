@@ -6,7 +6,6 @@ export function routeZookeeperPrompt(
   options: {
     modelReady?: boolean
     hasAttachments?: boolean
-    hasSelection?: boolean
   } = {}
 ):
   | { route: 'mini'; prompt: string; fallbackToZookeeper: boolean }
@@ -21,7 +20,7 @@ export function routeZookeeperPrompt(
     }
   return options.modelReady &&
     !options.hasAttachments &&
-    isLocalModelingCandidate(request, options.hasSelection ?? false)
+    isLocalModelingCandidate(request)
     ? { route: 'mini', prompt: request, fallbackToZookeeper: true }
     : { route: 'zookeeper' }
 }

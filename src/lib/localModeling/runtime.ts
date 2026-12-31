@@ -2,6 +2,7 @@ import {
   commandDefinition,
   eligibleArguments,
   localCommandCatalog,
+  namedTarget,
   type LocalModelingCommand,
 } from '@src/lib/localModeling/catalog'
 import { possibleLocalModelingCommands } from '@src/lib/localModeling/command'
@@ -56,8 +57,8 @@ function parameterSchema(
         type: 'string',
         enum: definition.namedTarget
           ? ['named']
-          : command === 'Appearance' && /\bmodel\b/i.test(input)
-            ? ['model']
+          : command === 'Appearance'
+            ? ['selected', 'model']
             : ['selected'],
       },
       ...extra,
@@ -67,7 +68,7 @@ function parameterSchema(
   }
 }
 
-const commandPrompt = `Choose one native CAD command for the user's single-step request. Target type matters. If the request is unsupported, ambiguous, or asks multiple actions, choose unsupported. Never invent geometry. Available commands:\n${Object.entries(
+const commandPrompt = `Choose one native CAD command for the user's single-step request. Infer the command from the user's intent, including common paraphrases and misspellings. Target type matters. If the request is unsupported, ambiguous, or asks multiple actions, choose unsupported. Never invent geometry. Available commands:\n${Object.entries(
   localCommandCatalog
 )
   .map(
@@ -76,7 +77,7 @@ const commandPrompt = `Choose one native CAD command for the user's single-step 
   )
   .join(
     '\n'
-  )}\nExamples of unsupported requests: drill a hole; move a part without an axis; change a sketch width; multi-step work. Reply using the required JSON schema.`
+  )}\nA request to change the height of a block may be parameter.edit when an existing height parameter is available. Examples of unsupported requests: drill a hole; move a part without an axis; multi-step work. Reply using the required JSON schema.`
 
 function parameterPrompt(
   command: LocalModelingCommand,
@@ -103,7 +104,7 @@ export async function prepareLocalModelingIntent(
         { role: 'system', content: commandPrompt },
         {
           role: 'user',
-          content: `REQUEST: ${input}\nChoose one: ${possibleLocalModelingCommands(input).join(', ')}.`,
+          content: `REQUEST: ${input}${namedTarget(input) && parameterNames.length ? `\nAVAILABLE NUMERIC PARAMETERS: ${parameterNames.join(', ')}` : ''}`,
         },
       ],
       temperature: 0,
@@ -136,10 +137,11 @@ export async function prepareLocalModelingIntent(
     if (parsedCommand.command === 'unsupported') return commandText
     if (!Object.hasOwn(localCommandCatalog, parsedCommand.command)) return ''
     const command = parsedCommand.command as LocalModelingCommand
+    const namesForCommand = command === 'parameter.edit' ? parameterNames : []
     signal?.throwIfAborted()
     const parameters = await model.createChatCompletion({
       messages: [
-        { role: 'system', content: parameterPrompt(command, parameterNames) },
+        { role: 'system', content: parameterPrompt(command, namesForCommand) },
         { role: 'user', content: `COMMAND: ${command}; REQUEST: ${input}` },
       ],
       temperature: 0,
@@ -148,7 +150,7 @@ export async function prepareLocalModelingIntent(
         type: 'json_schema',
         json_schema: {
           name: 'parameters',
-          schema: parameterSchema(command, input, parameterNames),
+          schema: parameterSchema(command, input, namesForCommand),
           strict: true,
         },
       },

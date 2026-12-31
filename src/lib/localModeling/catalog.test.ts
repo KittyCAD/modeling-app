@@ -1,15 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   supported as developmentSupported,
-  unsupported as developmentUnsupported,
   adversarialSupported,
-  adversarialUnsupported,
 } from '@src/lib/localModeling/corpus'
 
 import {
   interpretLocalModelingResponse,
   isLocalModelingCandidate,
-  possibleLocalModelingCommands,
 } from '@src/lib/localModeling/command'
 
 const supported = [
@@ -34,23 +31,15 @@ const supported = [
 describe('catalog proposal validation', () => {
   it.each([...developmentSupported, ...adversarialSupported])(
     'keeps a supported prompt eligible for Mini: %s',
-    (prompt, command) => {
-      expect(possibleLocalModelingCommands(prompt)[0]).toBe(command)
-    }
-  )
-
-  it.each([...developmentUnsupported, ...adversarialUnsupported])(
-    'keeps an unsupported prompt with Zookeeper: %s',
     (prompt) => {
-      expect(possibleLocalModelingCommands(prompt)).toEqual(['unsupported'])
+      expect(isLocalModelingCandidate(prompt)).toBe(true)
     }
   )
 
   it.each(supported)(
     'lets Mini supply the parameter for %s',
     (prompt, command, argument, expression) => {
-      expect(possibleLocalModelingCommands(prompt)).toContain(command)
-      expect(isLocalModelingCandidate(prompt, true)).toBe(true)
+      expect(isLocalModelingCandidate(prompt)).toBe(true)
       const proposal = {
         command,
         parameters: {
@@ -103,9 +92,15 @@ describe('catalog proposal validation', () => {
     'Set this to 25 mm',
     'Drill a 2 mm hole in this body',
     'Fillet this edge 2 mm and make it red',
-  ])('keeps incomplete or multi-action work with Zookeeper: %s', (prompt) => {
-    expect(possibleLocalModelingCommands(prompt)).toEqual(['unsupported'])
-    expect(isLocalModelingCandidate(prompt, true)).toBe(false)
+  ])('rejects unsafe or incomplete proposals for %s', (prompt) => {
+    const proposal = JSON.stringify({
+      command: 'Fillet',
+      parameters: { argument: 'radius', value: '2mm' },
+      target: { scope: 'selected' },
+    })
+    expect(interpretLocalModelingResponse(prompt, proposal).status).toBe(
+      'unsupported'
+    )
   })
 
   it('rejects a model change to the axis, property, target, or value', () => {

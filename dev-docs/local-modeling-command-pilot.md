@@ -4,12 +4,14 @@ This draft tests a local Qwen2.5-0.5B model in Studio's Zookeeper panel. It is
 separate from the [KCL-writing pilot](https://github.com/KittyCAD/modeling-app/pull/15475).
 It expands the [four-command core](https://github.com/KittyCAD/modeling-app/pull/17199),
 which is stacked on [model delivery](https://github.com/KittyCAD/modeling-app/pull/17198).
-The request guard narrows eligible native commands from the explicit target and
-value type. The model selects a command from that set and proposes its argument,
-value, and target scope. Studio checks the proposal, resolves the current
+The request guard limits commands by the value type, without deciding the
+operation from action words. For example, a length request offers Qwen Fillet,
+Shell, Extrude, Chamfer, Offset plane, Translate, parameter.edit, and
+`unsupported`. Qwen chooses the command, argument, value, and target scope.
+Studio checks the proposal, resolves the current
 selection, and runs the existing modeling command. The native command updates
 KCL and provides undo. The mini model does not write KCL or choose geometry IDs.
-Each command's model guidance, argument types, target evidence, and selection
+Each command's model guidance, argument types, target checks, and selection
 requirements live in one catalog. Shared validation covers common commands;
 Appearance and named KCL parameter edits retain small adapters for their
 distinct native edit flows.
@@ -42,17 +44,24 @@ An unprefixed request enters Mini only when all of these criteria hold:
 
 - Studio is editing a project in Desktop or a Vercel branch preview, and the
   local model has reached `Mini ready`.
-- The request is text only, at most 160 characters, and describes exactly one
-  supported action with an explicit value. Transforms require a stated axis or
-  scale factor. Parameter edits require one identifiable numeric variable in the
-  active file.
-- Edge, face, sketch, and plane commands need a current compatible selection.
-  Body commands can infer the target when exactly one visible body exists, and
+- The request is text only, at most 320 characters, and has one extractable
+  explicit value. The action is left for Qwen to classify. Transforms still
+  require a stated axis or scale factor before execution. Parameter edits
+  require one identifiable numeric variable in the active file.
+- A selection is not required to try Mini. Once Qwen proposes a command,
+  edge, face, sketch, and plane commands require a compatible selection. Body
+  commands can infer the target when exactly one visible body exists, and
   whole-model color can target all visible bodies. A named parameter edit does
   not need a geometry selection.
 - The request is an instruction, not a question, negation, relative change, or
   sequence of actions. The pilot rejects other modeling operations even when
   they appear beside a supported one.
+
+Qwen can interpret paraphrases and misspellings within this set. Studio still
+rejects a proposal that conflicts with an explicitly named command, changes
+the user's stated value or axis, names an ambiguous parameter, or asks for a
+known unsupported operation. An unsupported or invalid proposal falls back to
+Zookeeper for an unprefixed request.
 
 The accepted colors are black, blue, cyan, gray/grey, green, magenta, orange,
 pink, purple, red, white, yellow, and six-digit hex values. Lengths may use mm,
@@ -104,12 +113,17 @@ CPU WebAssembly worker and makes no model API request. The panel shows
 
 ## Evaluation
 
-The synthetic request corpus in `src/lib/localModeling/corpus.ts`
-checks routing and proposal validation. On one M4 Pro, the expanded Qwen probe
-accepted 52/52 development and 26/26 held-out supported prompts, with no
-command suggestions for 55 unsupported prompts. Warm model-call latency was
-1.82 s p50 / 3.54 s p95 on the development set. These prompts do not measure
-production accuracy or resulting CAD geometry. The Desktop Playwright cases
-cover representative commands and require `VITE_ZOO_API_TOKEN` for a fresh run.
-Before rollout, evaluate real user phrasing and Studio projects, scoring the
-command, parameters, target, and resulting KCL.
+The synthetic request corpus in `src/lib/localModeling/corpus.ts` checks
+eligibility and proposal validation. The previous narrow-choice pilot accepted
+52/52 development and 26/26 held-out supported prompts, with no command
+suggestions for 55 unsupported prompts. Those figures do not measure the new
+value-type shortlist or production accuracy. An exploratory local probe with
+Qwen2.5-0.5B through Ollama validated 74/78 supported synthetic requests and
+rejected all 55 unsupported requests after Studio's proposal checks. It
+selected parameter.edit for three height phrasings, Fillet for a misspelled
+round-edge request, and Appearance for a misspelled opacity request. It also
+misclassified unsupported work before the checks, so the checks remain
+necessary. This was not a Wllama or full Studio end-to-end run. The Desktop
+Playwright cases cover representative commands and require `VITE_ZOO_API_TOKEN`
+for a fresh run. Before rollout, evaluate real user phrasing and Studio
+projects, scoring the command, parameters, target, and resulting KCL.
