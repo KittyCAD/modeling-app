@@ -231,6 +231,18 @@ fn is_lengths(nums: &[TyF64]) -> bool {
     nums.iter().all(|num| num.is_length_compatible())
 }
 
+fn has_non_finite_draft_input(value: &KclValue) -> bool {
+    match value {
+        KclValue::Number { value, .. } => !value.is_finite(),
+        KclValue::SketchVar { value } => !value.initial_value.is_finite(),
+        KclValue::Tuple { value, .. } | KclValue::HomArray { value, .. } => {
+            value.iter().any(has_non_finite_draft_input)
+        }
+        KclValue::Object { value, .. } => value.values().any(has_non_finite_draft_input),
+        _ => false,
+    }
+}
+
 impl Args {
     pub(crate) fn get_kw_arg_opt<T>(
         &self,
@@ -299,6 +311,10 @@ impl Args {
             }
             KclError::new_semantic(KclErrorDetails::new(message, arg.source_ranges()))
         })?;
+
+        if has_non_finite_draft_input(&arg) {
+            exec_state.mark_unverified_geometry();
+        }
 
         T::from_kcl_val(&arg).ok_or_else(|| {
             KclError::new_internal(KclErrorDetails::new(
@@ -428,6 +444,10 @@ impl Args {
             }
             KclError::new_semantic(KclErrorDetails::new(message, arg.source_ranges()))
         })?;
+
+        if has_non_finite_draft_input(&arg) {
+            exec_state.mark_unverified_geometry();
+        }
 
         T::from_kcl_val(&arg).ok_or_else(|| {
             KclError::new_internal(KclErrorDetails::new(

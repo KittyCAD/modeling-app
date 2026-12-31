@@ -4222,6 +4222,36 @@ coil = makeCoil(value = 1)`
     expect(world.kclManager.code).toBe(source)
   })
 
+  it('rejects an infinite radius inside a hidden modeling call', async () => {
+    const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeRing(divisor) {
+  profile = circle(XY, center = [0mm, 0mm], radius = 10mm / divisor)
+  return extrude(profile, length = 5mm)
+}
+ring = makeRing(divisor = 1)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const zero = await getKclCommandValue(
+      '0',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: zero },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('geometry measurements are estimated'),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
   it('does not trust a region endpoint guessed from another circle', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {

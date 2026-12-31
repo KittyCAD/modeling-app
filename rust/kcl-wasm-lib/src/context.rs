@@ -408,9 +408,6 @@ impl Context {
                     }
                 }
             })?;
-        if call.is_some() && outcome.estimated_geometry {
-            return Err(JsError::new(UNVERIFIED_GEOMETRY_EDIT));
-        }
         if let Some(issue) = outcome.errors().next() {
             return Err(JsError::new(&issue.message));
         }
@@ -433,6 +430,9 @@ impl Context {
             }
             _ => None,
         }) else {
+            if outcome.estimated_geometry {
+                return Err(JsError::new(UNVERIFIED_GEOMETRY_EDIT));
+            }
             return Err(JsError::new("Cannot find this function call in the draft."));
         };
 
@@ -488,6 +488,9 @@ impl Context {
                     .any(|arg| has_non_finite_draft_number(arg.value()))
         }) {
             return Err(JsError::new("This edit produces a non-finite number."));
+        }
+        if outcome.estimated_geometry {
+            return Err(JsError::new(UNVERIFIED_GEOMETRY_EDIT));
         }
         Ok(())
     }
