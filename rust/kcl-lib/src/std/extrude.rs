@@ -1113,6 +1113,7 @@ pub(crate) async fn after_surface_creation(
         best_guess_body_type: Some(BodyType::Surface),
         artifact_id: extrude_cmd_id,
         value: new_value,
+        draft_missing_edges: Vec::new(),
         faces: Default::default(),
         meta: vec![args.source_range.into()],
         // Normally, we would propagate the units of the sketch. But an edge
@@ -1429,6 +1430,7 @@ pub(crate) async fn do_post_extrude<'a>(
         best_guess_body_type: Some(body_type),
         artifact_id: extrude_cmd_id,
         value: new_value,
+        draft_missing_edges: Vec::new(),
         faces: Default::default(),
         meta,
         units,

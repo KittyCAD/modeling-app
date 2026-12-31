@@ -19,6 +19,8 @@ use crate::execution::ExecState;
 use crate::execution::ExecutorContext;
 use crate::execution::KclValue;
 use crate::execution::ModelingCmdMeta;
+use crate::execution::SegmentKind;
+use crate::execution::SegmentRepr;
 use crate::execution::Sketch;
 use crate::execution::Solid;
 use crate::execution::types::ArrayLen;
@@ -45,6 +47,17 @@ pub async fn revolve(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
 
     // axis accepts: (1) Edge or Axis2d (legacy), or (2) an object with sideFaces (edge reference payload)
     let axis_value: KclValue = args.get_kw_arg("axis", &RuntimeType::any(), exec_state)?;
+    let axis_segment = if let KclValue::Segment { value } = &axis_value
+        && let SegmentRepr::Solved { segment } = &value.repr
+        && let SegmentKind::Line { start, end, .. } = &segment.kind
+    {
+        Some((
+            [start[0].unwrap_to_mm(), start[1].unwrap_to_mm()],
+            [end[0].unwrap_to_mm(), end[1].unwrap_to_mm()],
+        ))
+    } else {
+        None
+    };
     let axis: Axis2dOrEdgeReference = if edge::is_edge_specifier_object(&axis_value) {
         let spec = edge::parse_edge_specifier_value(&axis_value, &args)?;
         let edge_reference =
@@ -84,6 +97,7 @@ pub async fn revolve(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
     let value = inner_revolve(
         sketches,
         axis,
+        axis_segment,
         angle.map(|t| t.n),
         tolerance,
         tag_start,
@@ -102,6 +116,7 @@ pub async fn revolve(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
 async fn inner_revolve(
     sketches: Vec<Sketch>,
     axis: Axis2dOrEdgeReference,
+    axis_segment: Option<([f64; 2], [f64; 2])>,
     angle: Option<f64>,
     tolerance: Option<TyF64>,
     tag_start: Option<TagNode>,
@@ -292,12 +307,19 @@ async fn inner_revolve(
         }
 
         let axis_paths = if exec_state.is_validating_draft() {
-            if let Axis2dOrEdgeReference::Axis { origin, .. } = &axis {
-                let origin = [origin[0].unwrap_to_mm(), origin[1].unwrap_to_mm()];
-                let axis_length = (direction.x * direction.x + direction.y * direction.y).sqrt();
+            let axis_line = match &axis {
+                Axis2dOrEdgeReference::Axis { origin, .. } => Some((
+                    [origin[0].unwrap_to_mm(), origin[1].unwrap_to_mm()],
+                    [direction.x, direction.y],
+                )),
+                _ => axis_segment.map(|(start, end)| (start, [end[0] - start[0], end[1] - start[1]])),
+            };
+            if let Some((origin, axis_direction)) = axis_line {
+                let axis_length =
+                    (axis_direction[0] * axis_direction[0] + axis_direction[1] * axis_direction[1]).sqrt();
                 let on_axis = |point: [TyF64; 2]| {
                     let offset = [point[0].unwrap_to_mm() - origin[0], point[1].unwrap_to_mm() - origin[1]];
-                    (offset[0] * direction.y - offset[1] * direction.x).abs() <= tolerance * axis_length
+                    (offset[0] * axis_direction[1] - offset[1] * axis_direction[0]).abs() <= tolerance * axis_length
                 };
                 sketch
                     .paths
@@ -306,7 +328,8 @@ async fn inner_revolve(
                     .map(|path| path.get_id())
                     .collect::<Vec<_>>()
             } else {
-                Vec::new()
+                // Mock execution cannot identify which profile edges lie on an unresolved axis.
+                sketch.paths.iter().map(|path| path.get_id()).collect::<Vec<_>>()
             }
         } else {
             Vec::new()
@@ -329,6 +352,7 @@ async fn inner_revolve(
             crate::std::extrude::BeingExtruded::Sketch,
         )
         .await?;
+        solid.draft_missing_edges = axis_paths.clone();
         for surface in solid
             .value
             .iter()

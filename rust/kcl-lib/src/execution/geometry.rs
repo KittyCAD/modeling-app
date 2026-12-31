@@ -1322,6 +1322,10 @@ pub struct Solid {
     pub artifact_id: ArtifactId,
     /// The extrude surfaces.
     pub value: Vec<ExtrudeSurface>,
+    /// Sketch edges that disappear on this revolved body's axis during draft validation.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub(crate) draft_missing_edges: Vec<uuid::Uuid>,
     /// Tag identifiers for the faces of this body, declared via tag arguments
     /// (e.g. `tag`, `tagStart`, `tagEnd`) on the call that created it.
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]

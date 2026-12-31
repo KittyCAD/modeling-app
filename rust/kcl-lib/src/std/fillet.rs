@@ -51,22 +51,34 @@ impl EdgeReference {
 
     /// Get all engine IDs for this edge reference.
     /// For region-mapped tags, returns multiple IDs (one per region segment).
-    pub fn get_all_engine_ids(&self, exec_state: &mut ExecState, args: &Args) -> Result<Vec<uuid::Uuid>, KclError> {
-        match self {
-            EdgeReference::Uuid(uuid) => Ok(vec![*uuid]),
+    pub fn get_all_engine_ids(
+        &self,
+        solid: &Solid,
+        exec_state: &mut ExecState,
+        args: &Args,
+    ) -> Result<Vec<uuid::Uuid>, KclError> {
+        let ids = match self {
+            EdgeReference::Uuid(uuid) => vec![*uuid],
             EdgeReference::Tag(tag) => {
                 let infos = tag.get_all_cur_info();
                 if infos.is_empty() {
                     // Fallback to single ID lookup (checks the stack).
-                    Ok(vec![args.get_tag_engine_info(exec_state, tag)?.id])
+                    vec![args.get_tag_engine_info(exec_state, tag)?.id]
                 } else {
                     for info in &infos {
                         args.check_draft_tag_face(exec_state, tag, info)?;
                     }
-                    Ok(infos.iter().map(|i| i.id).collect())
+                    infos.iter().map(|i| i.id).collect()
                 }
             }
+        };
+        if exec_state.is_validating_draft() && ids.iter().any(|id| solid.draft_missing_edges.contains(id)) {
+            return Err(KclError::new_type(KclErrorDetails::new(
+                "Expected an edge that still exists after the revolve".to_owned(),
+                vec![args.source_range],
+            )));
         }
+        Ok(ids)
     }
 }
 
@@ -241,7 +253,7 @@ async fn inner_fillet(
     let mut edge_ids = Vec::new();
     let mut tag_entries: Vec<crate::execution::DirectTagFilletTagEntry> = Vec::new();
     for (edge_ref, source_range) in &tags {
-        let ids = edge_ref.get_all_engine_ids(exec_state, &args)?;
+        let ids = edge_ref.get_all_engine_ids(&solid, exec_state, &args)?;
         edge_ids.extend(ids.iter().copied());
         let tag_identifier = match edge_ref {
             EdgeReference::Tag(t) => t.value.clone(),

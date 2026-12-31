@@ -226,6 +226,7 @@ mod tests {
             best_guess_body_type: None,
             artifact_id: ArtifactId::new(id),
             value: vec![],
+            draft_missing_edges: Vec::new(),
             faces: Default::default(),
             creator: SolidCreator::Procedural,
             start_cap_id: None,

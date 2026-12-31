@@ -249,7 +249,7 @@ async fn inner_chamfer(
         });
     }
     for (edge_tag, _) in tags {
-        let edge_ids = edge_tag.get_all_engine_ids(exec_state, &args)?;
+        let edge_ids = edge_tag.get_all_engine_ids(&solid, exec_state, &args)?;
         for edge_id in edge_ids {
             let id = exec_state.next_uuid();
             exec_state
@@ -379,7 +379,7 @@ async fn inner_chamfer_v2(
     let mut edge_ids = Vec::new();
     let mut tag_entries: Vec<crate::execution::DirectTagFilletTagEntry> = Vec::new();
     for (edge_ref, source_range) in &tags {
-        let ids = edge_ref.get_all_engine_ids(exec_state, &args)?;
+        let ids = edge_ref.get_all_engine_ids(&solid, exec_state, &args)?;
         edge_ids.extend(ids.iter().copied());
         let tag_identifier = match edge_ref {
             EdgeReference::Tag(t) => t.value.clone(),
