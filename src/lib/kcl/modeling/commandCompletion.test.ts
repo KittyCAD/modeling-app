@@ -2,7 +2,6 @@ import { Effect } from 'effect'
 import { createActor, createMachine } from 'xstate'
 import { afterEach, describe, expect, test } from 'vitest'
 import type { KclManager } from '@src/lang/KclManager'
-import type { Command } from '@src/lib/commandTypes'
 import {
   deferOperation,
   runCommand,
@@ -58,7 +57,7 @@ function fixture(
       scopes: ['mode-modeling'],
       machineActor: actor,
       operation: deferOperation(() => actor.send({ type: 'Appearance' })),
-    } as Command,
+    },
     model as KclManager,
     () => undefined
   )

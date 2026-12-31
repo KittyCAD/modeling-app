@@ -42,19 +42,23 @@ export function withModelingCommandCompletion(
               try: async () => {
                 const unavailable = unavailableReason()
                 if (unavailable) {
-                  throw new Error(unavailable)
+                  return Promise.reject(new Error(unavailable))
                 }
                 if (
                   model.path !== pathAtPrepare ||
                   !isCodeTheSame(model.code, codeAtPrepare)
                 ) {
-                  throw new Error(
-                    'The model changed before this command could run. Retry it.'
+                  return Promise.reject(
+                    new Error(
+                      'The model changed before this command could run. Retry it.'
+                    )
                   )
                 }
                 if (!actor.getSnapshot().can({ type: command.name })) {
-                  throw new Error(
-                    'That modeling command is unavailable in the current context.'
+                  return Promise.reject(
+                    new Error(
+                      'That modeling command is unavailable in the current context.'
+                    )
                   )
                 }
 
@@ -75,11 +79,15 @@ export function withModelingCommandCompletion(
                   const result = await Effect.runPromise(execute)
                   await completed
                   if (isCodeTheSame(model.code, before)) {
-                    throw new Error('The command did not change the model.')
+                    return Promise.reject(
+                      new Error('The command did not change the model.')
+                    )
                   }
                   if (!isCodeTheSame(model.code, model.lastSuccessfulCode)) {
-                    throw new Error(
-                      'The code changed, but the model did not finish executing.'
+                    return Promise.reject(
+                      new Error(
+                        'The code changed, but the model did not finish executing.'
+                      )
                     )
                   }
                   return result
