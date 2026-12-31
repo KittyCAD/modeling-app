@@ -3,6 +3,7 @@ import type {
   LocalModelingApplication,
   LocalModelingContextChange,
 } from '@src/lib/localModeling/apply'
+import type { LocalModelingModel } from '@src/lib/localModeling/model'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 
 type RequestContext = {
@@ -32,6 +33,7 @@ function selectionKey(selection: Selections | null): string {
 }
 
 export async function runLocalModelingRequest(
+  localModel: LocalModelingModel,
   input: string,
   context: RequestContext,
   signal: AbortSignal
@@ -68,6 +70,7 @@ export async function runLocalModelingRequest(
     '@src/lib/localModeling/command'
   )
   const proposal = await suggestLocalModelingCommand(
+    localModel,
     input,
     signal,
     parameterNames

@@ -1,5 +1,6 @@
-import { expect, test, vi } from 'vitest'
 import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
+import type { LocalModelingModel } from '@src/lib/localModeling/model'
+import { expect, test, vi } from 'vitest'
 
 const suggest = vi.hoisted(() => vi.fn())
 const apply = vi.hoisted(() => vi.fn())
@@ -35,6 +36,7 @@ test('does not activate commands for a replacement document with identical code'
   let current = first
   const activate = vi.fn()
   const request = runLocalModelingRequest(
+    {} as LocalModelingModel,
     'Change blockHeight to 20mm',
     {
       getCurrentCode: () => 'blockHeight = 12mm',

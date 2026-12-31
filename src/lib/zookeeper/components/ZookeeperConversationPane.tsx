@@ -1,13 +1,15 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import localModel from '@root/local-modeling-model.json'
+import modelManifest from '@root/local-modeling-model.json'
 import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
 import { useApp } from '@src/lib/boot'
 import { isDesktop } from '@src/lib/isDesktop'
 import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
 import { localMiniEnabled } from '@src/lib/localModeling/availability'
 import type { MiniTurn } from '@src/lib/localModeling/history'
-import { localModelingReadinessSignal } from '@src/lib/localModeling/readiness'
-import { miniHistoryService } from '@src/lib/localModeling/registry/contract'
+import {
+  miniHistoryService,
+  miniModelService,
+} from '@src/lib/localModeling/registry/contract'
 import { runLocalModelingRequest } from '@src/lib/localModeling/request'
 import { useLaunchRequest } from '@src/lib/navigation/routeInputs'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
@@ -66,7 +68,9 @@ export const ZookeeperConversationPane = (props: {
   latestSelection.current = props.selectionRanges
   const launch = useLaunchRequest(promptLaunch)
   const controller = props.controller
-  const miniHistory = useApp().registry.optional(miniHistoryService)
+  const registry = useApp().registry
+  const miniHistory = registry.optional(miniHistoryService)
+  const localModel = registry.optional(miniModelService)
   const miniHistorySignal = useMemo(
     () => miniHistory?.forProject(controller.projectPath),
     [miniHistory, controller.projectPath]
@@ -76,6 +80,7 @@ export const ZookeeperConversationPane = (props: {
     void miniHistory?.load(controller.projectPath).catch(reportRejection)
   }, [miniHistory, controller.projectPath])
   const localPilotEnabled =
+    !!localModel &&
     !!props.getCurrentCode &&
     !!props.getCurrentFilePath &&
     !props.composer?.home &&
@@ -90,16 +95,16 @@ export const ZookeeperConversationPane = (props: {
       assistant: choice,
     })
   const actor = controller.actor
-  const localModelingReadiness = localModelingReadinessSignal.value
+  const localModelingReadiness = localModel?.readiness.value ?? {
+    status: 'idle' as const,
+  }
 
   useEffect(() => {
     return () => localModelingRequest.current?.abort()
   }, [controller])
 
   function retryLocalModeling() {
-    void import('@src/lib/localModeling/command')
-      .then(({ preloadLocalModelingCommand }) => preloadLocalModelingCommand())
-      .catch(reportRejection)
+    void localModel?.preload().catch(reportRejection)
   }
 
   function sendToZookeeper(
@@ -134,7 +139,7 @@ export const ZookeeperConversationPane = (props: {
       toast.error('Mini accepts text only. Remove attachments and retry.')
       return false
     }
-    if (localModelingReadinessSignal.value.status !== 'ready') {
+    if (!localModel || localModel.readiness.value.status !== 'ready') {
       toast.error('Mini is still preparing. Retry when Mini ready appears.')
       return false
     }
@@ -175,7 +180,7 @@ export const ZookeeperConversationPane = (props: {
                   86_400_000,
                   Math.max(0, Math.round(performance.now() - startedAt))
                 ),
-                modelSha256: localModel.sha256,
+                modelSha256: modelManifest.sha256,
               },
               historyGeneration
             )) === 'saved'
@@ -186,6 +191,7 @@ export const ZookeeperConversationPane = (props: {
       }
       try {
         const result = await runLocalModelingRequest(
+          localModel,
           prompt,
           {
             getCurrentCode,

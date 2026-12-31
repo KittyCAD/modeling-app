@@ -1,18 +1,23 @@
 import { signal } from '@preact/signals-core'
-import { provide, Registry } from 'plankton'
-import { afterEach, expect, test, vi } from 'vitest'
 import {
-  authService,
   type AuthRegistryService,
+  authService,
 } from '@src/lib/auth/registry/contract'
 import localModelingExtension from '@src/lib/localModeling/registry'
+import { miniModelService } from '@src/lib/localModeling/registry/contract'
+import { provide, Registry } from 'plankton'
+import { afterEach, expect, test, vi } from 'vitest'
 
 const preload = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 const dispose = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 
 vi.mock('@src/lib/localModeling/model', () => ({
-  preloadLocalModelingModel: preload,
-  disposeLocalModelingModel: dispose,
+  createLocalModelingModel: () => ({
+    readiness: signal({ status: 'idle' }),
+    preload,
+    dispose,
+    withModel: vi.fn(),
+  }),
 }))
 
 const originalElectron = window.electron
@@ -35,6 +40,11 @@ test('preloads after sign-in and releases the model on sign-out and removal', as
     } as unknown as AuthRegistryService),
   ])
   try {
+    expect(registry.optional(miniModelService)).toMatchObject({
+      readiness: expect.any(Object),
+      preload: expect.any(Function),
+      dispose: expect.any(Function),
+    })
     expect(preload).not.toHaveBeenCalled()
     loggedIn.value = true
     await vi.waitFor(() => expect(preload).toHaveBeenCalledTimes(1))

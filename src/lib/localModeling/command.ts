@@ -8,15 +8,9 @@ import {
   normalizeProposedValue,
   requestAxis,
 } from '@src/lib/localModeling/catalog'
+import type { LocalModelingModel } from '@src/lib/localModeling/model'
 
 export type { LocalModelingCommand } from '@src/lib/localModeling/catalog'
-
-export async function preloadLocalModelingCommand(): Promise<void> {
-  const { preloadLocalModelingModel } = await import(
-    '@src/lib/localModeling/runtime'
-  )
-  await preloadLocalModelingModel()
-}
 
 export type LocalModelingSuggestion = {
   command: LocalModelingCommand
@@ -287,6 +281,7 @@ export function interpretLocalModelingResponse(
 }
 
 export async function suggestLocalModelingCommand(
+  localModel: LocalModelingModel,
   input: string,
   signal?: AbortSignal,
   parameterNames: readonly string[] = []
@@ -305,6 +300,7 @@ export async function suggestLocalModelingCommand(
     )
     signal?.throwIfAborted()
     const response = await prepareLocalModelingIntent(
+      localModel,
       input,
       signal,
       currentParameterNames

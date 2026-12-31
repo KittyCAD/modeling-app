@@ -2,7 +2,11 @@ import { effect } from '@preact/signals-core'
 import { authService } from '@src/lib/auth/registry/contract'
 import { localMiniEnabled } from '@src/lib/localModeling/availability'
 import { createMiniHistory } from '@src/lib/localModeling/history'
-import { miniHistoryService } from '@src/lib/localModeling/registry/contract'
+import { createLocalModelingModel } from '@src/lib/localModeling/model'
+import {
+  miniHistoryService,
+  miniModelService,
+} from '@src/lib/localModeling/registry/contract'
 import { personalStorage } from '@src/lib/resources/registry/personal'
 import { reportRejection } from '@src/lib/trap'
 import { observeService } from '@src/registry/inputs'
@@ -19,11 +23,14 @@ const localModelingExtension = factory({
     let modelStarted = false
     let stopping = Promise.resolve()
     const enabled = localMiniEnabled(!!window.electron)
-    const loadModel = () => import('@src/lib/localModeling/model')
+    const model = createLocalModelingModel()
     const history = createMiniHistory(collection('mini-modeling'))
 
     return {
-      items: [provide(miniHistoryService, history)],
+      items: [
+        provide(miniHistoryService, history),
+        provide(miniModelService, model),
+      ],
       start: () => {
         const stopHistory = history.start()
         const stopModel = effect(() => {
@@ -32,20 +39,14 @@ const localModelingExtension = factory({
           if (!loggedIn) {
             if (modelStarted) {
               modelStarted = false
-              stopping = loadModel()
-                .then(({ disposeLocalModelingModel }) =>
-                  disposeLocalModelingModel()
-                )
-                .catch(reportRejection)
+              stopping = model.dispose().catch(reportRejection)
             }
             return
           }
           modelStarted = true
           void (async () => {
-            const { preloadLocalModelingModel } = await loadModel()
             await stopping
-            if (active && current === generation)
-              await preloadLocalModelingModel()
+            if (active && current === generation) await model.preload()
           })().catch((error: unknown) => {
             if (active && current === generation) reportRejection(error)
           })
@@ -63,8 +64,7 @@ const localModelingExtension = factory({
           return
         }
         await stopping
-        const { disposeLocalModelingModel } = await loadModel()
-        await disposeLocalModelingModel()
+        await model.dispose()
       },
     }
   },

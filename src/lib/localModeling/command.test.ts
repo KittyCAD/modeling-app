@@ -4,9 +4,11 @@ import {
   possibleLocalModelingCommands,
   suggestLocalModelingCommand,
 } from '@src/lib/localModeling/command'
+import type { LocalModelingModel } from '@src/lib/localModeling/model'
 import { describe, expect, it, vi } from 'vitest'
 
 const classify = vi.hoisted(() => vi.fn())
+const localModel = {} as LocalModelingModel
 vi.mock('@src/lib/localModeling/runtime', () => ({
   prepareLocalModelingIntent: classify,
 }))
@@ -235,7 +237,11 @@ describe('local modeling command guard', () => {
     classify.mockResolvedValueOnce(response('Fillet', 'radius', '2 mm'))
     const signal = new AbortController().signal
     expect(
-      await suggestLocalModelingCommand('Round these edges by 2 mm', signal)
+      await suggestLocalModelingCommand(
+        localModel,
+        'Round these edges by 2 mm',
+        signal
+      )
     ).toMatchObject({
       status: 'suggested',
       suggestion: {
@@ -246,6 +252,7 @@ describe('local modeling command guard', () => {
       },
     })
     expect(classify).toHaveBeenCalledWith(
+      localModel,
       'Round these edges by 2 mm',
       signal,
       []
@@ -255,22 +262,34 @@ describe('local modeling command guard', () => {
   it('lets Mini classify a request without a value and rejects unsupported work', async () => {
     classify.mockClear()
     classify.mockResolvedValueOnce('{"command":"unsupported"}')
-    expect(await suggestLocalModelingCommand('Drill a hole')).toMatchObject({
+    expect(
+      await suggestLocalModelingCommand(localModel, 'Drill a hole')
+    ).toMatchObject({
       status: 'unsupported',
     })
-    expect(classify).toHaveBeenCalledWith('Drill a hole', undefined, [])
+    expect(classify).toHaveBeenCalledWith(
+      localModel,
+      'Drill a hole',
+      undefined,
+      []
+    )
   })
 
   it('lets Qwen classify a novel phrasing and rejects an unsupported action', async () => {
     classify.mockResolvedValueOnce(response('Fillet', 'radius', '2mm'))
     expect(
-      await suggestLocalModelingCommand('Rouund these edges by 2mm')
+      await suggestLocalModelingCommand(localModel, 'Rouund these edges by 2mm')
     ).toMatchObject({ status: 'suggested', suggestion: { command: 'Fillet' } })
     classify.mockResolvedValueOnce('{"command":"unsupported"}')
-    expect(await suggestLocalModelingCommand('Drill a 2mm hole')).toMatchObject(
-      { status: 'unsupported' }
+    expect(
+      await suggestLocalModelingCommand(localModel, 'Drill a 2mm hole')
+    ).toMatchObject({ status: 'unsupported' })
+    expect(classify).toHaveBeenLastCalledWith(
+      localModel,
+      'Drill a 2mm hole',
+      undefined,
+      []
     )
-    expect(classify).toHaveBeenLastCalledWith('Drill a 2mm hole', undefined, [])
     expect(
       interpretLocalModelingResponse(
         'Drill a 2mm hole',
@@ -285,6 +304,7 @@ describe('local modeling command guard', () => {
     )
     expect(
       await suggestLocalModelingCommand(
+        localModel,
         'Change the colour of this model to green'
       )
     ).toMatchObject({
@@ -483,6 +503,7 @@ describe('local modeling command guard', () => {
     })
     expect(
       await suggestLocalModelingCommand(
+        localModel,
         'Round these edges by 2mm',
         request.signal
       )

@@ -6,9 +6,7 @@ import {
   namedTarget,
 } from '@src/lib/localModeling/catalog'
 import { possibleLocalModelingCommands } from '@src/lib/localModeling/command'
-import { withLocalModelingModel } from '@src/lib/localModeling/model'
-
-export { preloadLocalModelingModel } from '@src/lib/localModeling/model'
+import type { LocalModelingModel } from '@src/lib/localModeling/model'
 
 function commandSchema(input: string, parameterNames: readonly string[]) {
   return {
@@ -85,11 +83,12 @@ function parameterPrompt(
 }
 
 export async function prepareLocalModelingIntent(
+  localModel: LocalModelingModel,
   input: string,
   signal?: AbortSignal,
   parameterNames: readonly string[] = []
 ): Promise<string> {
-  return withLocalModelingModel(async (model, activeSignal) => {
+  return localModel.withModel(async (model, activeSignal) => {
     activeSignal.throwIfAborted()
     const classification = await model.createChatCompletion({
       messages: [
