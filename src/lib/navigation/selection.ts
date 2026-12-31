@@ -7,10 +7,7 @@ import {
 import type { Entry } from '@src/lib/navigation/entry'
 import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
-import {
-  ASK_TO_OPEN_QUERY_PARAM,
-  PROJECT_ID_QUERY_PARAM,
-} from '@src/lib/constants'
+import { PROJECT_ID_QUERY_PARAM } from '@src/lib/constants'
 
 export function shellAddress(pathname: string, search = '') {
   const match = /^(\/home|\/(project|local)\/([^/]+))\/?$/.exec(pathname)
@@ -78,7 +75,6 @@ export function openProjectFile(
   const params = new URLSearchParams(router.selection.peek().options)
   params.delete('file')
   if (file) params.set('file', file)
-  params.delete(ASK_TO_OPEN_QUERY_PARAM)
   params.delete(PROJECT_ID_QUERY_PARAM)
   return router.navigate(
     projectRoute(address) + (params.size ? '?' + params.toString() : '')

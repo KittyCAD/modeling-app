@@ -1,22 +1,41 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { describe, expect, it } from 'vitest'
 
 import {
+  getSearchScopes,
   isCommandVisibleInSearch,
   paletteOptions,
 } from '@src/components/CommandBar/commandSearchVisibility'
 import type { Command } from '@src/lib/commandTypes'
-import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
+import {
+  CODE_EDITOR_FOCUSED_COMMAND_SCOPE,
+  DEFAULT_COMMAND_SCOPES,
+  GLOBAL_COMMAND_SCOPES,
+  MODE_MODELING_COMMAND_SCOPE,
+  SETTINGS_COMMAND_SCOPE,
+} from '@src/registry/contracts/commands'
 
 function command(overrides: Partial<Command> = {}): Command {
   return {
     name: 'Test command',
     groupId: 'test',
     needsReview: false,
-    onSubmit: () => undefined,
+    operation: deferOperation(() => undefined),
     ...overrides,
     scopes: overrides.scopes ?? GLOBAL_COMMAND_SCOPES,
   }
 }
+
+it('keeps Modeling commands searchable alongside Code only when offered', () => {
+  const code = CODE_EDITOR_FOCUSED_COMMAND_SCOPE
+  const modeling = MODE_MODELING_COMMAND_SCOPE
+  const search = (...active: string[]) =>
+    getSearchScopes(active, DEFAULT_COMMAND_SCOPES)
+  expect(search(modeling, code)).toContain(modeling)
+  expect(search(modeling, code)).toContain(code)
+  expect(search(code)).not.toContain(modeling)
+  expect(search(modeling, code, SETTINGS_COMMAND_SCOPE)).not.toContain(modeling)
+})
 
 describe('isCommandVisibleInSearch', () => {
   it('shows ordinary commands', () => {
@@ -68,6 +87,7 @@ describe('paletteOptions', () => {
   const file = command({ id: 'zds.view.reset', displayName: 'Reset view' })
   const pane = command({
     id: 'kcl.camera.reset',
+    replacesInSearch: file.id,
     displayName: 'Reset view',
     scopes: ['pane'],
   })

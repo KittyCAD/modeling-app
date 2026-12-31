@@ -1,6 +1,28 @@
 import type { Command } from '@src/lib/commandTypes'
-import { isCommandSearchable } from '@src/registry/contracts/commands'
 import { isDesktop } from '@src/lib/isDesktop'
+import {
+  CODE_EDITOR_FOCUSED_COMMAND_SCOPE,
+  type CommandScope,
+  getEffectiveCommandScopeSet,
+  isCommandSearchable,
+  MODE_MODELING_COMMAND_SCOPE,
+} from '@src/registry/contracts/commands'
+
+export function getSearchScopes(
+  active: readonly string[],
+  registered: readonly CommandScope[]
+) {
+  const scopes = getEffectiveCommandScopeSet(active, registered)
+  // Code wins for typing shortcuts. In search, also show commands from
+  // the Modeling view that offered them when the palette opened.
+  if (
+    scopes.has(CODE_EDITOR_FOCUSED_COMMAND_SCOPE) &&
+    active.includes(MODE_MODELING_COMMAND_SCOPE)
+  ) {
+    scopes.add(MODE_MODELING_COMMAND_SCOPE)
+  }
+  return scopes
+}
 
 export function isCommandVisibleInSearch(
   command: Command,
@@ -21,13 +43,11 @@ export function paletteOptions(
     (command) =>
       isCommandVisibleInSearch(command) && isCommandSearchable(command, scopes)
   )
-  // The file action also works outside Modeling. Only suppress it when
-  // the focused pane offers its own usable Reset view.
-  if (
-    !options.some(
-      (command) => command.id === 'kcl.camera.reset' && !command.disabled
-    )
-  )
-    return options
-  return options.filter((command) => command.id !== 'zds.view.reset')
+  const replaced = new Set<string>()
+  for (const command of options) {
+    if (command.replacesInSearch && !command.disabled) {
+      replaced.add(command.replacesInSearch)
+    }
+  }
+  return options.filter((command) => !command.id || !replaced.has(command.id))
 }

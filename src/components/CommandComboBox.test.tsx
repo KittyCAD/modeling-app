@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, test, vi } from 'vitest'
 
@@ -23,7 +24,7 @@ function command(id: string, displayName: string): Command {
     displayName,
     scopes: GLOBAL_COMMAND_SCOPES,
     needsReview: false,
-    onSubmit: () => {},
+    operation: deferOperation(() => {}),
   }
 }
 
@@ -38,11 +39,20 @@ beforeEach(() => {
   globalThis.localStorage.removeItem(COMMAND_PALETTE_USAGE_STORAGE_KEY)
 })
 
+test('Escape returns focus to the control that opened Commands', () => {
+  render(<button autoFocus>Commands</button>)
+  const { unmount } = render(<CommandComboBox options={[]} />)
+  fireEvent.keyDown(screen.getByTestId('cmd-bar-search'), { key: 'Escape' })
+  unmount()
+  expect(screen.getByText('Commands')).toHaveFocus()
+})
+
 test('promotes a selected search result after remounting, including keyboard order', async () => {
   const resetLayout = command('reset-layout', 'Reset layout')
   const resetView = command('reset-view', 'Reset view')
   const options = [resetLayout, resetView]
 
+  render(<button autoFocus>Commands</button>)
   const firstRender = render(<CommandComboBox options={options} />)
   searchForReset()
 
@@ -59,6 +69,7 @@ test('promotes a selected search result after remounting, including keyboard ord
   ).not.toBeNull()
 
   firstRender.unmount()
+  expect(screen.getByText('Commands')).not.toHaveFocus()
 
   render(<CommandComboBox options={options} />)
   searchForReset()
@@ -77,6 +88,15 @@ test('promotes a selected search result after remounting, including keyboard ord
     type: 'Select command',
     data: { command: resetLayout },
   })
+})
+
+test('leaving command search for Cancel does not select a command', () => {
+  render(<CommandComboBox options={[command('reset', 'Reset view')]} />)
+  searchForReset()
+  fireEvent.blur(screen.getByTestId('cmd-bar-search'), {
+    relatedTarget: document.createElement('button'),
+  })
+  expect(mocks.send).not.toHaveBeenCalled()
 })
 
 test('keyboard selection follows filtered order and skips disabled commands', async () => {
@@ -107,3 +127,18 @@ test('keyboard selection follows filtered order and skips disabled commands', as
     data: { command: resetView },
   })
 })
+
+test.each(['reset', 'nomatches'])(
+  'keeps the query on Enter with no enabled result for %s',
+  (query) => {
+    const reset = command('reset-view', 'Reset view')
+    reset.disabled = true
+    render(<CommandComboBox options={[reset, command('open', 'Open')]} />)
+    const input = screen.getByTestId('cmd-bar-search')
+    fireEvent.change(input, { target: { value: query } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    expect(input).toHaveValue(query)
+    expect(mocks.send).not.toHaveBeenCalled()
+  }
+)
