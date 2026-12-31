@@ -457,7 +457,18 @@ export async function prepareToEditFunctionCall({
         }
       )
       if (id !== validationId || !isCurrent()) return staleError()
-      if (error) return error
+      if (error) {
+        const location = error.message.match(/ \(source offset (\d+)\)$/)
+        if (location) {
+          const line = draft
+            .slice(0, toUtf16(Number(location[1]), draft))
+            .split('\n').length
+          return new Error(
+            `${error.message.slice(0, -location[0].length)} (line ${line})`
+          )
+        }
+        return error
+      }
       validatedCode = draft
     },
     operation: deferOperation((values: Record<string, unknown> = {}) => {

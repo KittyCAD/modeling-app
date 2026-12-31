@@ -800,6 +800,38 @@ answer = post(height = 10mm)`
     })
   })
 
+  it('names an unrelated union that prevents whole-file validation', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circleA = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+  circleB = circle(center = [8mm, 0mm], start = [10mm, 0mm])
+}
+left = extrude(region(segments = [base.circleA]), length = 5mm)
+right = extrude(region(segments = [base.circleB]), length = 5mm)
+combined = union([left, right])
+@(feature_tree = true)
+fn post(height) { return height }
+answer = post(height = 10mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const height = await getKclCommandValue(
+      '20mm',
+      world.instance,
+      world.rustContext
+    )
+    const error = await edit.command.reviewValidation?.({
+      ...world.commandBarActor.getSnapshot().context,
+      argumentsToSubmit: { argument0: height },
+    })
+    expect(error?.message).toContain('`union`')
+    expect(error?.message).toContain('line 8')
+    expect(world.kclManager.code).toBe(source)
+  })
+
   it('does not use original circle coordinates after mirroring', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {

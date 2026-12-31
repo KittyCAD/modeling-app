@@ -382,7 +382,21 @@ impl Context {
                 if call.is_some() && err.estimated_geometry {
                     JsError::new(UNVERIFIED_GEOMETRY_EDIT)
                 } else {
-                    JsError::new(&err.error.get_message())
+                    let message = err.error.get_message();
+                    if call.is_some() && err.error.message().starts_with("Cannot verify `") {
+                        if let Some(range) = err
+                            .error
+                            .source_ranges()
+                            .first()
+                            .filter(|range| range.module_id() == kcl_lib::ModuleId::default())
+                        {
+                            JsError::new(&format!("{message} (source offset {})", range.start()))
+                        } else {
+                            JsError::new(&message)
+                        }
+                    } else {
+                        JsError::new(&message)
+                    }
                 }
             })?;
         if call.is_some() && outcome.estimated_geometry {
