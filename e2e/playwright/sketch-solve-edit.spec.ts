@@ -874,7 +874,8 @@ dragSketch = sketch(on = XY) {
         const [line1Start] = scene.makeMouseHelpers(0.3, 0.4, {
           format: 'ratio',
         })
-        const [line1End] = scene.makeMouseHelpers(0.3, 0.8, {
+        // Keep the endpoint above the Local Renderer notification at 1200 × 500.
+        const [line1End] = scene.makeMouseHelpers(0.3, 0.65, {
           format: 'ratio',
         })
 
