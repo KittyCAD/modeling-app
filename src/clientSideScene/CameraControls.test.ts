@@ -472,6 +472,29 @@ function makeSketchCamera() {
 describe('immediate camera changes', () => {
   afterEach(() => vi.useRealTimers())
 
+  it.each([99, 100, 101])(
+    'zooms in without crossing the target on a %i px upward drag',
+    (pixels) => {
+      const canvas = makeCanvas(256, 256)
+      canvas.setPointerCapture = vi.fn()
+      const { controls } = makeCameraControls(canvas)
+      controls.localCameraMode = true
+      controls.camera.position.set(100, 0, 0)
+      controls.camera.lookAt(controls.target)
+      const start = { buttons: 2, ctrlKey: true, clientY: 128 }
+      const end = { ...start, clientY: start.clientY - pixels }
+
+      controls.onMouseDown(new PointerEvent('pointerdown', start))
+      controls.onMouseMove(new PointerEvent('pointermove', end))
+      expect(controls.camera.position.x).toBeGreaterThan(0)
+      expect(controls.camera.position.x).toBeLessThan(100)
+
+      controls.onMouseMove(new PointerEvent('pointermove', start))
+      expect(controls.camera.position.x).toBeCloseTo(100)
+      controls.dispose()
+    }
+  )
+
   it('enters sketch mode without motion or a fixed wait, then awaits camera synchronization', async () => {
     vi.useFakeTimers()
     const manager = makeConnectionManager({ width: 256, height: 256 })
