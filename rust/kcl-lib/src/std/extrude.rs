@@ -1191,6 +1191,7 @@ async fn inner_extrude(
             if exec_state.is_validating_draft()
                 && matches!(body_type, BodyType::Solid)
                 && matches!(post_extr_sketch.on, SketchSurface::Plane(_))
+                && !exec_state.draft_sketch_was_transformed(post_extr_sketch.id)
                 && length.is_some()
                 && to.is_none()
                 && direction.is_none()

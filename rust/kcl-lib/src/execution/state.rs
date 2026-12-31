@@ -796,6 +796,10 @@ impl ExecState {
         self.is_validating_draft() && self.global.draft_known_cylinders.contains(&solid_id)
     }
 
+    pub(crate) fn invalidate_draft_known_cylinder(&mut self, solid_id: Uuid) {
+        self.global.draft_known_cylinders.remove(&solid_id);
+    }
+
     pub(crate) fn draft_swept_path_is_missing(&self, geometry: &Geometry, path_id: Uuid) -> bool {
         if !self.is_validating_draft() {
             return false;

@@ -164,7 +164,17 @@ async fn inner_scale(
             .await?;
     }
 
-    mark_transformed_sketches(&objects, exec_state);
+    let factors = [x.unwrap_or(1.0), y.unwrap_or(1.0), z.unwrap_or(1.0)];
+    if factors != [1.0; 3] {
+        mark_transformed_sketches(&objects, exec_state);
+    }
+    if (!factors[0].is_finite() || factors[0] == 0.0 || factors[0] != factors[1] || factors[1] != factors[2])
+        && let SolidOrSketchOrImportedGeometry::SolidSet(solids) = &objects
+    {
+        for solid in solids {
+            exec_state.invalidate_draft_known_cylinder(solid.id);
+        }
+    }
     Ok(objects)
 }
 

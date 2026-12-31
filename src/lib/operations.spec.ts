@@ -1921,6 +1921,58 @@ result = makeHelix(useOther = false, turns = 3)`
 
   it.each([
     {
+      name: 'scaled body',
+      body: `body = extrude(profile, length = 10mm)
+  cylinder = scale(body, x = stretch)`,
+    },
+    {
+      name: 'scaled profile',
+      body: `scaled = scale(profile, x = stretch)
+  cylinder = extrude(scaled, length = 10mm)`,
+    },
+  ])('does not validate a helix on a $name', async ({ body }) => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.c])
+@(feature_tree = true)
+fn makeHelix(stretch, turns) {
+  ${body}
+  return helix(cylinder = cylinder, revolutions = turns, angleStart = 0deg)
+}
+result = makeHelix(stretch = 1, turns = 3)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const review = async (stretch: string, turns: string) =>
+      edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: {
+          argument0: await getKclCommandValue(
+            stretch,
+            world.instance,
+            world.rustContext
+          ),
+          argument1: await getKclCommandValue(
+            turns,
+            world.instance,
+            world.rustContext
+          ),
+        },
+      })
+    expect(await review('1', '4')).toBeUndefined()
+    expect(await review('2', '3')).toMatchObject({
+      message: expect.stringContaining('geometry measurements are estimated'),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
+  it.each([
+    {
       name: 'mirror axis',
       action:
         'mirror3d(body, across = { sideFaces = [body.sketch.tags.left, body.sketch.tags.bottom] })',
