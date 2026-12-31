@@ -8566,6 +8566,20 @@ layout = sketch(on = XY) {
         check_remote_line_drag(&source, expr, 4.0).await;
     }
 
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_subtract_keeps_a_body_that_reuses_a_union_id() {
+        let source = SUBTRACT_PROBE.replace(
+            "notched = subtract([left, right], tools = [tool])",
+            r#"tail = sketch(on = XY) {
+  c = circle(center = [30mm, 0mm], start = [34mm, 0mm])
+}
+extension = extrude(region(segments = [tail.c]), length = 5mm)
+rightUnion = union([right, extension])
+notched = subtract([left, rightUnion], tools = [tool])"#,
+        );
+        check_body_ids(&source, "notched").await;
+    }
+
     const SPLIT_PROBE: &str = r#"@settings(kclVersion = 3.0, experimentalFeatures = allow)
 
 plate = sketch(on = XY) {
@@ -8631,6 +8645,22 @@ probe = sketch(on = XY) {
             "fn measure(@part) { return count(split([part], tools = [tool])) * 10mm }\nwidth = measure(target)",
         );
         check_remote_line_drag(&source, "width", 40.0).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_drag_keeps_each_call_to_the_same_split_helper() {
+        let source = SPLIT_PROBE.replace(
+            "pieces = split([target], tools = [tool])\nwidth = count(pieces) * 10mm",
+            r#"fn divide(@part, cutterBody, together) {
+  return split([part], tools = [cutterBody], merge = together)
+}
+first = divide(target, cutterBody = tool, together = false)
+nextTarget = extrude(region(segments = [plate.c]), length = 4mm)
+nextTool = extrude(region(segments = [cutter.c]), length = 4mm)
+second = divide(nextTarget, cutterBody = nextTool, together = true)
+width = count(first) * 10mm + count(flatten([second])) * 1mm"#,
+        );
+        check_remote_line_drag(&source, "width", 41.0).await;
     }
 
     #[tokio::test(flavor = "multi_thread")]
