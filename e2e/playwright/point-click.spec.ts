@@ -548,7 +548,7 @@ extrude001 = extrude(region001, length = 100)`
             sideFaces = [region001.tags.line3, capEnd001]
           },
           revolutions = 20,
-          angleStart = 0,
+          angleStart = 0deg,
           radius = 1,
           ccw = true,
         )`,
@@ -584,7 +584,7 @@ extrude001 = extrude(region001, length = 100)`
             sideFaces = [region001.tags.line3, capEnd001]
           },
           revolutions = 20,
-          angleStart = 0,
+          angleStart = 0deg,
           radius = 5,
           ccw = false,
         )`,
