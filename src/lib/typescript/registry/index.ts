@@ -1,5 +1,5 @@
 import { javascript } from '@codemirror/lang-javascript'
-import { editorTypeScriptHighlight } from '@src/editor/plugins/theme'
+import { editorTypeScriptHighlight } from '@src/lib/editors/theme'
 import {
   codeEditorsExtensionFacet,
   editorLanguagesFacet,

@@ -1,6 +1,6 @@
 import { Compartment } from '@codemirror/state'
 import { ViewPlugin } from '@codemirror/view'
-import { editorVisualTheme } from '@src/editor/plugins/theme'
+import { editorVisualTheme } from '@src/lib/editors/theme'
 
 /** Follow the app's resolved theme, including detached buffers, without owning app settings. */
 export function editorAppearance() {

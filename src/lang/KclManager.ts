@@ -179,7 +179,7 @@ import {
   editorTheme,
   settingsUpdateAnnotation,
   themeCompartment,
-} from '@src/editor/plugins/theme'
+} from '@src/lib/editors/theme'
 import { requestWriteToFile } from '@src/editor/plugins/write'
 import { zookeeperHistoryExtension } from '@src/lib/zookeeper/editorPlugin'
 import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'

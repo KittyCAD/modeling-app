@@ -10,7 +10,7 @@ import {
   editorMarkdownHighlight,
   editorTheme,
   editorVisualTheme,
-} from '@src/editor/plugins/theme'
+} from '@src/lib/editors/theme'
 import { describe, expect, it } from 'vitest'
 
 // The plain-text/Markdown pane (TextFileEditor) layers a Markdown highlight

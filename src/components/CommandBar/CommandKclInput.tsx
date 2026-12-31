@@ -61,7 +61,7 @@ import { varMentions } from '@src/lib/varCompletionExtension'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 
 import { Compartment, EditorState } from '@codemirror/state'
-import { editorTheme } from '@src/editor/plugins/theme'
+import { editorTheme } from '@src/lib/editors/theme'
 import {
   noAutofillInputProps,
   setNoAutofillAttributes,
