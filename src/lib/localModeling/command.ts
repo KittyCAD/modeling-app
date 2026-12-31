@@ -126,14 +126,19 @@ export function possibleLocalModelingCommands(
   if (!isLocalModelingCandidate(input)) return ['unsupported']
   const matchingValueType = (
     Object.keys(localCommandCatalog) as LocalModelingCommand[]
-  ).filter(
-    (command) =>
+  ).filter((command) => {
+    const definition = commandDefinition(command)
+    return (
       (command !== 'parameter.edit' || parameterNames.length > 0) &&
-      commandDefinition(command).target.test(input) &&
-      commandDefinition(command).arguments.some(
+      definition.target.test(input) &&
+      (!definition.evidence || definition.evidence.test(input)) &&
+      (!definition.axisRelation ||
+        requestAxis(input, definition.axisRelation) !== undefined) &&
+      definition.arguments.some(
         (argument) => findRequestValue(input, argument.value) !== undefined
       )
-  )
+    )
+  })
   if (commandDefinition('Fillet').target.test(input)) {
     const round = /\b(?:fillet|round(?:ed|ing|over)?|radius)\b/i.test(input)
     const bevel = /\b(?:chamfer|bevel(?:ed|ing)?)\b/i.test(input)
@@ -197,10 +202,9 @@ export function interpretLocalModelingResponse(
   const definition = commandDefinition(command)
   if (
     definition.rejectEvidence?.test(input) ||
+    (definition.evidence && !definition.evidence.test(input)) ||
     !definition.target.test(input) ||
     conflictsWithExplicitCommand(input, command) ||
-    (command === 'Shell' && !/\b(?:shell|hollow|walls?)\b/i.test(input)) ||
-    (command === 'Offset plane' && !/\b(?:offset|parallel)\b/i.test(input)) ||
     (colorMentionPattern.test(input) &&
       findRequestValue(input, 'numeric') !== undefined &&
       findRequestValue(input, 'color') === undefined) ||

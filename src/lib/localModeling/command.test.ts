@@ -155,6 +155,24 @@ describe('local modeling command guard', () => {
     ).toEqual(['parameter.edit', 'unsupported'])
   })
 
+  it('only offers transforms with their required axis and Shell with wall intent', () => {
+    expect(possibleLocalModelingCommands('Pull this profile up 5cm')).toEqual([
+      'Extrude',
+      'unsupported',
+    ])
+    expect(
+      possibleLocalModelingCommands(
+        'Give the selected sketch 3 inches of depth'
+      )
+    ).toEqual(['Extrude', 'unsupported'])
+    expect(
+      possibleLocalModelingCommands('Move this body 5mm along X')
+    ).toContain('Translate')
+    expect(
+      possibleLocalModelingCommands('Can you shell this with 2mm walls')
+    ).toContain('Shell')
+  })
+
   it.each([
     "Don't round these edges by 2mm",
     'Round these edges by 2mm and hollow this body',

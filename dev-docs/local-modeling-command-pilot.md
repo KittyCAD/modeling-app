@@ -180,15 +180,18 @@ the target context needed for a safe edit. This measures rejection in that
 time slice; it cannot measure supported-command recall or CAD execution.
 Raw prompts and trace IDs remain outside this repository.
 
-The pinned GGUF also ran against all 133 prompts in the existing synthetic
-command corpus. It returned 129 results matching the original labels, with no
-model errors. Three supported Extrude paraphrases were rejected: pulling a
-profile up, giving a sketch depth, and projecting a profile into a solid. The
-fourth mismatch was “Can you shell this with 2mm walls”: the corpus labels it
-unsupported, while the model proposed Shell. This is a plausible polite action
-request, so its label needs review before using the corpus as an accuracy gate.
-Warm inference median/p95 was 1.63/4.24 seconds. These prompts have no actual
-selection or KCL context and do not verify command execution.
+The pinned GGUF ran against all 133 prompts in the existing synthetic command
+corpus. The first run matched 129 original labels, with no model errors. Three
+Extrude paraphrases were initially rejected because Qwen chose Translate
+without a requested movement axis; Studio rejected those unsafe proposals.
+The catalog now withholds axis-dependent commands when no axis is stated. The
+fourth mismatch was “Can you shell this with 2mm walls”: the corpus had labeled
+this unsupported, while the model proposed Shell. The wording is a polite
+action request, so the corrected corpus labels it supported. A full browser
+rerun with the pinned GGUF then matched 133/133 corrected labels, including 54
+unsupported requests, with no model errors. Warm inference median/p95 was
+1.60/4.04 seconds. These prompts have no actual selection or KCL context and
+do not verify command execution or real-user accuracy.
 
 Before enabling Mini in production, run a held-out evaluation with real request
 phrasing and the corresponding editable project and selection. Score command,

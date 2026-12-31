@@ -31,6 +31,7 @@ type CommandDefinition = {
   example: string
   parameterGuidance: string
   target: RegExp
+  evidence?: RegExp
   rejectEvidence?: RegExp
   arguments: readonly Argument[]
   selection?: { name: string; label: string }
@@ -59,6 +60,7 @@ export const localCommandCatalog = {
     parameterGuidance:
       'Copy the explicit wall thickness to value. Use argument "thickness" and scope "selected". Example: Hollow this body with 3mm walls -> {"argument":"thickness","value":"3mm","scope":"selected"}.',
     target: /\b(this|selected|body|part|face|solid|enclosure)\b/i,
+    evidence: /\b(?:shell|hollow|walls?)\b/i,
     arguments: [{ name: 'thickness', value: 'length' }],
     selection: { name: 'faces', label: 'faces' },
   },
@@ -110,6 +112,7 @@ export const localCommandCatalog = {
     parameterGuidance:
       'Copy the offset length, unit, and sign exactly. A positive request stays positive; do not invent a minus sign or convert units. Use argument "offset" and scope "selected". Examples: Offset this face by 2mm -> {"argument":"offset","value":"2mm","scope":"selected"}; Offset this plane by -10 mm -> {"argument":"offset","value":"-10 mm","scope":"selected"}; Offset the selected plane 0.25 in -> {"argument":"offset","value":"0.25 in","scope":"selected"}.',
     target: /\b(plane|face)\b/i,
+    evidence: /\b(?:offset|parallel)\b/i,
     arguments: [{ name: 'offset', value: 'signedLength' }],
     selection: { name: 'plane', label: 'planes or faces' },
   },
