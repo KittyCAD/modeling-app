@@ -266,6 +266,14 @@ impl SketchSolveInput {
         &self.point_variables
     }
 
+    pub(crate) fn update_guesses(&mut self, values: &HashMap<ezpz::Id, f64>) {
+        for (id, guess) in &mut self.initial_guesses {
+            if let Some(value) = values.get(id) {
+                *guess = *value;
+            }
+        }
+    }
+
     fn config(&self) -> ezpz::Config {
         ezpz::Config::default()
             .with_max_iterations(50)

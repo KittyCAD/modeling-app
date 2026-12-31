@@ -130,6 +130,8 @@ pub(super) struct GlobalState {
     pub drag_anchors: Vec<SegmentDragAnchor>,
     pub(super) preview_sketch: Option<ObjectId>,
     pub(super) prepared_sketch_input: Option<super::sketch_solve::SketchSolveInput>,
+    /// Bindings collected during the editor's existing project preflight.
+    pub(super) editor_sketch_inputs: Option<IndexMap<ObjectId, super::sketch_solve::SketchSolveInput>>,
     /// True if this execution is sketch mode execution, executing a single
     /// sketch block. Unlike [`ModuleState::sketch_mode`], this is constant for
     /// the entire execution, including while executing the body of the sketch
@@ -1832,6 +1834,7 @@ impl GlobalState {
             drag_anchors: Vec::new(),
             preview_sketch: None,
             prepared_sketch_input: None,
+            editor_sketch_inputs: None,
             sketch_mode: false,
             estimated_geometry: false,
             geometry_only: settings.geometry_only,

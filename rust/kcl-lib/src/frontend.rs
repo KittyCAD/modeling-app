@@ -111,16 +111,22 @@ pub(crate) mod api;
 pub(crate) mod modify;
 pub(crate) mod sketch;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct PreparedPointDrag {
     sketch: ObjectId,
     input: SketchSolveInput,
     outcome: ExecOutcome,
+    from_remote: bool,
 }
 
 impl PreparedPointDrag {
     pub(crate) fn new(sketch: ObjectId, input: SketchSolveInput, outcome: ExecOutcome) -> Self {
-        Self { sketch, input, outcome }
+        Self {
+            sketch,
+            input,
+            outcome,
+            from_remote: false,
+        }
     }
 }
 
@@ -931,7 +937,7 @@ impl SketchApi for FrontendState {
         let sketch_object = self.scene_graph.objects.get(sketch.0).ok_or_else(|| {
             KclErrorWithOutputs::no_outputs(KclError::refactor(format!("Sketch not found: {sketch:?}")))
         })?;
-        let ObjectKind::Sketch(_) = &sketch_object.kind else {
+        let ObjectKind::Sketch(block) = &sketch_object.kind else {
             return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
                 "Object is not a sketch, it is {}",
                 sketch_object.kind.human_friendly_kind_with_article()
@@ -941,6 +947,57 @@ impl SketchApi for FrontendState {
 
         // Enter sketch mode by setting the sketch_mode.
         self.scene_graph.sketch_mode = Some(sketch);
+
+        // The engine already solved this sketch. Replaying it here would replace
+        // expression coordinates with estimates from mock Boolean operations.
+        if let Some(remote) = ctx.cache.remote_execution().await
+            && remote.program.ast == self.program.ast
+            && let Some(input) = remote.sketch_inputs.get(&sketch)
+        {
+            let last = block
+                .segments
+                .iter()
+                .chain(&block.constraints)
+                .map(|id| id.0)
+                .max()
+                .unwrap_or(sketch.0);
+            self.scene_graph.objects.truncate(last + 1);
+            let mut outcome = remote.outcome.clone();
+            outcome.scene_objects.clear();
+            outcome.named_views = None;
+            let mut input = input.clone();
+            let mut values = HashMap::new();
+            for (id, axes) in input.point_variables() {
+                if let Some(Object {
+                    kind:
+                        ObjectKind::Segment {
+                            segment: Segment::Point(point),
+                        },
+                    ..
+                }) = self.scene_graph.objects.get(id.0)
+                {
+                    for (axis, number) in axes.iter().zip([point.position.x, point.position.y]) {
+                        if let Some(axis) = axis {
+                            values.insert(*axis, number_value_in_default_length_units(number, input.units()));
+                        }
+                    }
+                }
+            }
+            input.update_guesses(&values);
+            let prepared = PreparedPointDrag {
+                sketch,
+                input,
+                outcome: outcome.clone(),
+                from_remote: true,
+            };
+            ctx.cache.write_prepared_drag(Some(std::sync::Arc::new(prepared))).await;
+            return Ok(SceneGraphDelta::new(
+                self.scene_graph_for_ui(),
+                Vec::new(),
+                false,
+                outcome,
+            ));
+        }
 
         // Truncate after the sketch block for mock execution.
         let mut truncated_program = self.program.clone();
@@ -984,6 +1041,12 @@ impl SketchApi for FrontendState {
             );
         }
         self.scene_graph.sketch_mode = None;
+
+        // The editor executes the final source on the engine after draft cleanup.
+        // A local build here would also prevent that remote execution.
+        if ctx.cache.remote_execution().await.is_some() {
+            return Ok(self.scene_graph_for_ui());
+        }
 
         // Execute.
         let outcome = ctx.run_with_caching(self.program.clone()).await?;
@@ -1763,6 +1826,21 @@ impl SketchApi for FrontendState {
             sketch_block_ref_from_id(&self.scene_graph, sketch).map_err(KclErrorWithOutputs::no_outputs)?;
 
         let mut new_ast = self.program.ast.clone();
+        if self.scene_graph.sketch_mode == Some(sketch)
+            && let Some(prepared) = ctx.cache.prepared_drag().await
+            && prepared.from_remote
+            && prepared.sketch == sketch
+        {
+            return self.commit_drag(
+                new_ast,
+                self.scene_graph.clone(),
+                [ConstraintLabelPositionEdit {
+                    constraint_id,
+                    label_position,
+                }],
+                prepared.outcome.clone(),
+            );
+        }
         self.mutate_constraint_label_position(&mut new_ast, constraint_id, label_position)
             .map_err(KclErrorWithOutputs::no_outputs)?;
         let commit_solved_initial_guesses = self.next_edit_commits_solver_solutions.take().unwrap_or(true);
@@ -5153,8 +5231,20 @@ impl FrontendState {
             return Ok(None);
         };
         let ast = self.draft_point_drag_ast(&pose)?;
-        let units = pose.prepared.input.units();
         let mut graph = self.scene_graph_for_ui();
+        if Self::apply_drag_pose(&mut graph, &pose).is_none() {
+            return Ok(None);
+        }
+        Ok(Some((
+            SourceDelta {
+                text: source_from_ast(&ast),
+            },
+            SceneGraphDelta::new(graph, Vec::new(), false, pose.prepared.outcome.clone()),
+        )))
+    }
+
+    fn apply_drag_pose(graph: &mut SceneGraph, pose: &PointDragPose) -> Option<()> {
+        let units = pose.prepared.input.units();
         for (id, [x, y]) in pose.prepared.input.point_variables() {
             let Some(Object {
                 kind: ObjectKind::Segment {
@@ -5163,7 +5253,7 @@ impl FrontendState {
                 ..
             }) = graph.objects.get_mut(id.0)
             else {
-                return Ok(None);
+                return None;
             };
             if let Some(value) = x.and_then(|id| pose.solved.get(&id)) {
                 point.position.x = (*value, units).into();
@@ -5173,15 +5263,10 @@ impl FrontendState {
             }
         }
 
-        Ok(Some((
-            SourceDelta {
-                text: source_from_ast(&ast),
-            },
-            SceneGraphDelta::new(graph, Vec::new(), false, pose.prepared.outcome.clone()),
-        )))
+        Some(())
     }
 
-    /// Execute the pose that was previewed, starting the interpreter from its solved variables.
+    /// Commit the pose that was previewed, keeping the solved variables for the next drag.
     pub async fn commit_point_drag(
         &mut self,
         ctx: &ExecutorContext,
@@ -5201,6 +5286,21 @@ impl FrontendState {
                 ))
             })?;
         let mut ast = self.draft_point_drag_ast(&pose)?;
+        if pose.prepared.from_remote {
+            let mut graph = self.scene_graph.clone();
+            Self::apply_drag_pose(&mut graph, &pose).ok_or_else(|| {
+                KclErrorWithOutputs::no_outputs(KclError::refactor(
+                    "The sketch has changed during the drag.".to_owned(),
+                ))
+            })?;
+            let mut prepared = pose.prepared;
+            let result = self.commit_drag(ast, graph, options.constraint_label_edits, prepared.outcome.clone())?;
+            std::sync::Arc::make_mut(&mut prepared)
+                .input
+                .update_guesses(&pose.solved);
+            ctx.cache.write_prepared_drag(Some(prepared)).await;
+            return Ok(result);
+        }
         for edit in options.constraint_label_edits {
             self.mutate_constraint_label_position(&mut ast, edit.constraint_id, edit.label_position)
                 .map_err(KclErrorWithOutputs::no_outputs)?;
@@ -5220,6 +5320,35 @@ impl FrontendState {
             },
         )
         .await
+    }
+
+    fn commit_drag(
+        &mut self,
+        mut ast: ast::Node<ast::Program>,
+        mut graph: SceneGraph,
+        labels: impl IntoIterator<Item = ConstraintLabelPositionEdit>,
+        outcome: ExecOutcome,
+    ) -> ExecResult<(SourceDelta, SceneGraphDelta)> {
+        for edit in labels {
+            self.mutate_constraint_label_position(&mut ast, edit.constraint_id, edit.label_position.clone())
+                .map_err(KclErrorWithOutputs::no_outputs)?;
+            Self::move_constraint_label(&mut graph, edit.constraint_id, edit.label_position).ok_or_else(|| {
+                KclErrorWithOutputs::no_outputs(KclError::refactor(
+                    "The constraint label changed during the drag.".to_owned(),
+                ))
+            })?;
+        }
+        let text = source_from_ast(&ast);
+        self.program = parse_frontend_mutation_source(
+            &text,
+            "Error parsing KCL source after editing",
+            "No AST produced after editing",
+        )?;
+        self.scene_graph = graph;
+        Ok((
+            SourceDelta { text },
+            SceneGraphDelta::new(self.scene_graph_for_ui(), Vec::new(), false, outcome),
+        ))
     }
 
     async fn solve_point_drag(
@@ -5378,23 +5507,9 @@ impl FrontendState {
             return Ok(None);
         }
         let mut graph = self.scene_graph_for_ui();
-        let Some(Object {
-            kind: ObjectKind::Constraint { constraint },
-            ..
-        }) = graph.objects.get_mut(constraint_id.0)
-        else {
+        if Self::move_constraint_label(&mut graph, constraint_id, position.clone()).is_none() {
             return Ok(None);
-        };
-        let label_position = match constraint {
-            Constraint::Distance(distance)
-            | Constraint::HorizontalDistance(distance)
-            | Constraint::VerticalDistance(distance) => &mut distance.label_position,
-            Constraint::Angle(angle) => &mut angle.label_position,
-            Constraint::Diameter(diameter) => &mut diameter.label_position,
-            Constraint::Radius(radius) => &mut radius.label_position,
-            _ => return Ok(None),
-        };
-        *label_position = Some(position.clone());
+        }
         let mut ast = self.program.ast.clone();
         self.mutate_constraint_label_position(&mut ast, constraint_id, position)
             .map_err(KclErrorWithOutputs::no_outputs)?;
@@ -5404,6 +5519,27 @@ impl FrontendState {
             },
             SceneGraphDelta::new(graph, Vec::new(), false, prepared.outcome.clone()),
         )))
+    }
+
+    fn move_constraint_label(graph: &mut SceneGraph, constraint_id: ObjectId, position: Point2d<Number>) -> Option<()> {
+        let Some(Object {
+            kind: ObjectKind::Constraint { constraint },
+            ..
+        }) = graph.objects.get_mut(constraint_id.0)
+        else {
+            return None;
+        };
+        let label_position = match constraint {
+            Constraint::Distance(distance)
+            | Constraint::HorizontalDistance(distance)
+            | Constraint::VerticalDistance(distance) => &mut distance.label_position,
+            Constraint::Angle(angle) => &mut angle.label_position,
+            Constraint::Diameter(diameter) => &mut diameter.label_position,
+            Constraint::Radius(radius) => &mut radius.label_position,
+            _ => return None,
+        };
+        *label_position = Some(position);
+        Some(())
     }
 
     fn mutate_constraint_label_position(
