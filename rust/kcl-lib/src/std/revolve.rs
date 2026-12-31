@@ -313,13 +313,25 @@ async fn inner_revolve(
                     [origin[0].unwrap_to_mm(), origin[1].unwrap_to_mm()],
                     [direction.x, direction.y],
                 )),
+                Axis2dOrEdgeReference::Edge(edge) if axis_segment.is_none() => {
+                    let edge_id = edge.get_engine_id(exec_state, &args)?;
+                    sketch
+                        .paths
+                        .iter()
+                        .find(|path| path.get_id() == edge_id && path.is_straight_line())
+                        .map(|path| {
+                            let [start, end] = [path.get_from(), path.get_to()];
+                            (
+                                [start[0].unwrap_to_mm(), start[1].unwrap_to_mm()],
+                                [
+                                    end[0].unwrap_to_mm() - start[0].unwrap_to_mm(),
+                                    end[1].unwrap_to_mm() - start[1].unwrap_to_mm(),
+                                ],
+                            )
+                        })
+                }
                 _ => axis_segment.and_then(|(start, end, surface_id)| {
-                    if surface_id != sketch.on.id() {
-                        exec_state.mark_unverified_geometry();
-                        None
-                    } else {
-                        Some((start, [end[0] - start[0], end[1] - start[1]]))
-                    }
+                    (surface_id == sketch.on.id()).then_some((start, [end[0] - start[0], end[1] - start[1]]))
                 }),
             };
             if let Some((origin, axis_direction)) = axis_line {
@@ -337,7 +349,8 @@ async fn inner_revolve(
                     .collect::<Vec<_>>()
             } else {
                 // Mock execution cannot identify which profile edges lie on an unresolved axis.
-                sketch.paths.iter().map(|path| path.get_id()).collect::<Vec<_>>()
+                exec_state.mark_unverified_geometry();
+                Vec::new()
             }
         } else {
             Vec::new()

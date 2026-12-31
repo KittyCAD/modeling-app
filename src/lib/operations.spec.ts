@@ -1095,6 +1095,31 @@ result = makeBody(useWall = false)`
     }
   )
 
+  it('keeps the offset edge available around a region tag axis', async () => {
+    const source = revolveAxisSource(
+      'profile.tags.left',
+      'fillet(body, tags = [body.sketch.tags.right], radius = 0.2mm)',
+      'body'
+    )
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const useWall = await getKclCommandValue(
+      'true',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: useWall },
+      })
+    ).toBeUndefined()
+  })
+
   it.each(
     (['Y', 'base.left'] as const).flatMap((axis) => [
       {
