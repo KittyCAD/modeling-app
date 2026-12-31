@@ -547,7 +547,15 @@ export function MeasurementToolView({ host }: { host: SceneToolsHost }) {
     volumeUnit,
   ])
 
-  if (!isIdle || !graphSelectionsAreCurrent) {
+  if (!isIdle) {
+    return (
+      <div className="p-2 text-xs">
+        Measure needs a ready model. Finish any active sketch or tool first.
+      </div>
+    )
+  }
+
+  if (!graphSelectionsAreCurrent) {
     return null
   }
 
