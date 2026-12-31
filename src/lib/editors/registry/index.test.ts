@@ -1,4 +1,4 @@
-import { openingEdits } from '@src/lib/zookeeper/openingEdits'
+import { projectEdits } from '@src/lib/projectSession/projectEdits'
 import { createEditorSave } from '@src/lib/save/save'
 import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
 import {
@@ -149,7 +149,7 @@ describe('editors extension', () => {
     saving.setup({ editor, onDispose: (stop) => cleanup.push(stop) })
     const started = Promise.withResolvers<undefined>()
     const write = Promise.withResolvers<undefined>()
-    const edits = openingEdits(
+    const edits = projectEdits(
       opening,
       {
         applyEdits: async () => {

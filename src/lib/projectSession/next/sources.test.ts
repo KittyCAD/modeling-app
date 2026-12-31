@@ -210,3 +210,20 @@ it.each(['stored', 'different text', '\ufffd'])(
     expect(sources.revision.value).not.toBe(original)
   }
 )
+
+it('captures a retained opening while another project is selected and stops on release', async () => {
+  const { projects, sources, request } = setup()
+  const opening = projects.currentSession.peek()!
+  const release = projects.retain(opening)
+  if (release instanceof Error) return Promise.reject(release)
+  const bound = sources.forOpening(opening)
+  const version = bound.revision.peek()
+  projects.openProject(project('/elsewhere'))
+  expect(bound.revision.peek()).toBe(version)
+  const result = await bound.capture(request)
+  if (result instanceof Error) return Promise.reject(result)
+  expect(result.files.get('/model/module.kcl')).toEqual(bytes('stored'))
+  expect(result.files.has('/elsewhere/main.kcl')).toBe(false)
+  release()
+  expect(await bound.capture(request)).toBeInstanceOf(Error)
+})

@@ -12,19 +12,25 @@ import {
 } from '@codemirror/state'
 import {
   history,
+  historyField,
   isolateHistory,
   undo,
   redo,
   undoDepth,
 } from '@codemirror/commands'
 import { batch, signal } from '@preact/signals-core'
-import type { Editor, EditorUpdate } from '@src/lib/editors/registry/contract'
+import type {
+  Editor,
+  EditorUpdate,
+  EditorHistorySnapshot,
+} from '@src/lib/editors/registry/contract'
 import { documentChanges } from '@src/lib/editors/changes'
 
 export type HistoryDirection = 'undo' | 'redo'
 
 /** A coordinator can separate edit groups and track local replay without owning the buffer. */
 export interface DocumentHistoryObserver {
+  canReplay?: (direction: HistoryDirection) => boolean
   isolate: () => boolean
   record: (discarded: number) => void
   replayed: (direction: HistoryDirection) => void
@@ -34,13 +40,17 @@ export interface DocumentHistoryObserver {
 export function createEditorDocument(
   contents: string,
   canEdit: () => boolean = () => true,
-  observer?: DocumentHistoryObserver
+  observer?: DocumentHistoryObserver,
+  restoredHistory?: EditorHistorySnapshot
 ) {
   const lifetime = new AbortController()
   let state = EditorState.create({
     doc: contents,
     extensions: [
       history(),
+      ...(restoredHistory?.text === contents
+        ? [historyField.init(() => restoredHistory.field)]
+        : []),
       interactiveEditHistory,
       EditorState.allowMultipleSelections.of(true),
     ],
@@ -185,6 +195,7 @@ export function createEditorDocument(
     undo: () =>
       !lifetime.signal.aborted &&
       canEdit() &&
+      (observer?.canReplay?.('undo') ?? true) &&
       undo({
         get state() {
           return state
@@ -194,6 +205,7 @@ export function createEditorDocument(
     redo: () =>
       !lifetime.signal.aborted &&
       canEdit() &&
+      (observer?.canReplay?.('redo') ?? true) &&
       redo({
         get state() {
           return state
