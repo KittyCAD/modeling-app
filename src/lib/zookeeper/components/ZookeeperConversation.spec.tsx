@@ -42,20 +42,6 @@ const bootMockState = vi.hoisted<{
   registry: undefined,
 }))
 
-// Mock modules that access localStorage at import time
-vi.mock('@src/routes/utils', () => ({
-  getAppVersion: () => 'test',
-  isPlaywrightTestEnv: false,
-  IS_STAGING_OR_DEBUG: true,
-}))
-
-vi.mock('@src/lib/desktop', () => ({
-  getDesktopAppInfo: () => null,
-  isDesktop: () => false,
-  openExternalBrowserIfDesktop: vi.fn(),
-  DESKTOP_OS_INFO: null,
-}))
-
 vi.mock('@src/lib/announcements/useAnnouncements', () => ({
   useAnnouncements: () => ({ banners: [], loading: false, failed: false }),
 }))

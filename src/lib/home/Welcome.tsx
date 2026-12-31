@@ -7,28 +7,18 @@ import { selectCommand } from '@src/lib/commandUtils'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { homeSidebarItemsFacet } from '@src/registry/contracts/homeSidebar'
-import { keymapService } from '@src/registry/contracts/keymap'
-import { useMemo } from 'react'
 import HomeInvitation from '@src/lib/home/HomeInvitation'
 import { useHomeLibraries } from '@src/lib/home/useHomeLibraries'
-import { librarySearch } from '@src/lib/home/librarySearch'
 export default function Welcome() {
   useSignals()
-  const { auth, commands, registry } = useApp()
+  const { commands, registry } = useApp()
   const {
     selectedProjectLibrary,
     projectLibraries,
     canCreateInLibrary,
     openCreateProjectCommand,
     openImportProjectCommand,
-    navigation,
   } = useHomeLibraries()
-  const { query } = useMemo(() => librarySearch(registry), [registry])
-  const keymap = registry.optional(keymapService)
-  const apiToken = auth.useToken()
-  const userId = auth.useUser()?.id
-  const homeSidebarItems = registry.observe(homeSidebarItemsFacet).value
   const sidebarButtonClasses = '!justify-start text-left'
   return (
     <div className="h-full overflow-auto p-4 lg:p-6">
@@ -97,25 +87,8 @@ export default function Welcome() {
         </ul>
         <ul className="flex flex-col gap-1">
           <li className="contents">
-            <Announcements
-              token={apiToken}
-              suspendShortcuts={keymap?.suspendListening}
-              popupUserId={
-                navigation.dashboard &&
-                !query &&
-                commands.actor.getSnapshot().matches('Closed')
-                  ? userId
-                  : undefined
-              }
-            />
+            <Announcements />
           </li>
-          {homeSidebarItems
-            .filter((item) => item.isVisible?.() ?? true)
-            .map(({ id, Component }) => (
-              <li key={id} className="contents">
-                <Component className={sidebarButtonClasses} />
-              </li>
-            ))}
           <li className="contents">
             <ActionButton
               variant="ghost"
