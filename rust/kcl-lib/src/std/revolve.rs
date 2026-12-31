@@ -195,12 +195,17 @@ async fn inner_revolve(
         .unwrap_or(DEFAULT_TOLERANCE_MM);
     let angle = angle.unwrap_or(360.0);
     // A computed full turn can land a few floating-point steps below 360.
-    let cap_tolerance = if exec_state.is_validating_draft() {
-        if tolerance > 1e-9 { tolerance } else { 1e-9 }
-    } else {
-        1e-9
-    };
-    let full_turn = (angle + angle.signum() * bidirectional_angle.unwrap_or(0.0)).abs() >= 360.0 - cap_tolerance;
+    let cap_tolerance = if tolerance > 1e-9 { tolerance } else { 1e-9 };
+    let full_turn = (angle.abs() - 360.0).abs() <= cap_tolerance;
+    if exec_state.is_validating_draft()
+        && bidirectional_angle.is_some()
+        && !full_turn
+        && ((angle + angle.signum() * bidirectional_angle.unwrap_or(0.0)).abs() - 360.0).abs() <= 1e-9
+    {
+        // The engine adds caps based on the primary angle, but the side sweep
+        // closes on itself. Mock topology cannot verify faces at this seam.
+        exec_state.mark_unverified_geometry();
+    }
     let angle = Angle::from_degrees(angle);
 
     let bidirectional_angle = bidirectional_angle.map(Angle::from_degrees);

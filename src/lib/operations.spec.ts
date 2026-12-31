@@ -3720,12 +3720,19 @@ result = makeBody(width = 10mm)`
       error: 'Expected an end cap ID',
     },
     {
+      name: 'near-full primary turn with a negative bidirectional angle',
+      initialTurn: '180deg',
+      nextTurn: '359.999deg',
+      body: 'return revolve(profile, axis = Y, angle = turn, bidirectionalAngle = -90deg, tolerance = 0.01mm, tagEnd = $endCap)',
+      error: 'Expected an end cap ID',
+    },
+    {
       name: 'two-direction full turn',
       initialTurn: '90deg',
       nextTurn: '180deg',
       body: `body = revolve(profile, axis = Y, angle = turn, bidirectionalAngle = 180deg)
   return deleteFace(body, faces = [END])`,
-      error: 'Expected an end face',
+      error: 'geometry measurements are estimated',
     },
   ])(
     'rejects a $name with a missing cap',
@@ -3761,6 +3768,37 @@ result = makeRing(turn = ${initialTurn})`
       expect(world.kclManager.code).toBe(source)
     }
   )
+
+  it('keeps the cap on a near-full bidirectional revolve', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  c = circle(center = [1500mm, 0mm], start = [1520mm, 0mm])
+}
+profile = region(segments = [base.c])
+@(feature_tree = true)
+fn makeRing(turn) {
+  return revolve(profile, axis = Y, angle = turn, bidirectionalAngle = 90deg, tolerance = 0.01mm, tagEnd = $endCap)
+}
+result = makeRing(turn = 180deg)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const turn = await getKclCommandValue(
+      '269.995deg',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: turn },
+      })
+    ).toBeUndefined()
+    expect(world.kclManager.code).toBe(source)
+  })
 
   it('rejects a face edit that treats a curved wall as planar', async () => {
     const source = `@settings(kclVersion = 3.0)
