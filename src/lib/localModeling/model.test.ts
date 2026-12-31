@@ -215,6 +215,35 @@ test('aborts a browser download when its owner is disposed', async () => {
   expect(localModelingReadinessSignal.value).toEqual({ status: 'idle' })
 })
 
+test('cancels a waiting request without stopping the shared model preload', async () => {
+  window.electron = undefined
+  const loading = Promise.withResolvers<undefined>()
+  loadModelFromUrl.mockReturnValueOnce(loading.promise)
+  const { preloadLocalModelingModel, withLocalModelingModel } = await import(
+    '@src/lib/localModeling/model'
+  )
+  const controller = new AbortController()
+  const run = vi.fn()
+  const request = withLocalModelingModel(run, controller.signal)
+  const outcome = request.then(
+    () => 'ran',
+    () => 'cancelled'
+  )
+
+  controller.abort()
+  const beforeReady = await Promise.race([
+    outcome,
+    new Promise<string>((resolve) => setTimeout(() => resolve('waiting'), 100)),
+  ])
+  loading.resolve(undefined)
+
+  expect(beforeReady).toBe('cancelled')
+  await expect(request).rejects.toMatchObject({ name: 'AbortError' })
+  await preloadLocalModelingModel()
+  expect(run).not.toHaveBeenCalled()
+  expect(loadModelFromUrl).toHaveBeenCalledOnce()
+})
+
 test('serializes inference on the shared model', async () => {
   window.electron = undefined
   const { preloadLocalModelingModel, withLocalModelingModel } = await import(

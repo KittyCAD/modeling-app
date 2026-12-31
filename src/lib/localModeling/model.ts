@@ -118,11 +118,35 @@ export async function preloadLocalModelingModel(): Promise<void> {
   await loadLocalModelingModel()
 }
 
+async function loadModelForRequest(signal?: AbortSignal): Promise<Wllama> {
+  signal?.throwIfAborted()
+  const loading = loadLocalModelingModel()
+  if (!signal) return loading
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      signal.removeEventListener('abort', onAbort)
+      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    void loading.then(
+      (model) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(model)
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      }
+    )
+    if (signal.aborted) onAbort()
+  })
+}
+
 export async function withLocalModelingModel<T>(
   run: (model: Wllama, signal: AbortSignal) => Promise<T>,
   signal?: AbortSignal
 ): Promise<T> {
-  const model = await loadLocalModelingModel()
+  const model = await loadModelForRequest(signal)
   const owner = runtime
   if (!owner || owner.model !== model) {
     return Promise.reject(
