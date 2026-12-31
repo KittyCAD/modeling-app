@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::collections::VecDeque;
 use std::str::FromStr;
 use std::sync::Arc;
 
@@ -165,6 +166,8 @@ pub(super) struct GlobalState {
     draft_transformed_sketches: AHashSet<Uuid>,
     /// Caps before a draft deletion, keyed by source topology for useOriginal copies.
     draft_source_caps: AHashMap<Uuid, DraftSourceCaps>,
+    /// Imports may execute in a different order. Calls within each module must agree.
+    pub boolean_results: AHashMap<ModuleId, VecDeque<BooleanResult>>,
     /// True when the engine being used for execution is CPU only with no graphical environment
     pub geometry_only: bool,
     /// Std's exported declarations skipped as not yet added. Set once by
@@ -798,6 +801,23 @@ impl ExecState {
         self.global
             .draft_removed_faces
             .extend(removed_face_ids.iter().map(|face_id| (copy_id, *face_id)));
+    }
+
+    pub(crate) fn take_boolean_result(
+        &mut self,
+        range: SourceRange,
+        operation: CompositeSolidSubType,
+    ) -> Option<BooleanResult> {
+        let result = self
+            .global
+            .boolean_results
+            .get_mut(&self.mod_local.module_id)
+            .and_then(VecDeque::pop_front)
+            .filter(|call| call.source_range == range && call.operation == operation);
+        if result.is_none() {
+            self.mark_estimated_geometry();
+        }
+        result
     }
 
     pub fn new_mock(exec_context: &super::ExecutorContext, mock_config: &MockConfig) -> Self {
@@ -2047,6 +2067,7 @@ impl GlobalState {
             draft_missing_swept_paths: Default::default(),
             draft_transformed_sketches: Default::default(),
             draft_source_caps: Default::default(),
+            boolean_results: AHashMap::default(),
             geometry_only: settings.geometry_only,
             std_not_yet_added: Default::default(),
             #[cfg(test)]

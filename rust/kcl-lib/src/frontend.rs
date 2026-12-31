@@ -985,11 +985,9 @@ impl SketchApi for FrontendState {
         }
         self.scene_graph.sketch_mode = None;
 
-        // Execute.
-        let outcome = ctx.run_with_caching(self.program.clone()).await?;
-
-        // exit_sketch doesn't run freedom analysis, just clears sketch_mode
-        self.update_state_after_exec(outcome, false);
+        if let Some(outcome) = ctx.sketch_exit_outcome(&self.program).await? {
+            self.update_state_after_exec(outcome, false);
+        }
 
         Ok(self.scene_graph_for_ui())
     }
@@ -8448,6 +8446,792 @@ sketch(on = XY) {
             .unwrap();
         assert!(ctx.cache.read_old_memory().await.is_none());
 
+        ctx.close().await;
+    }
+
+    async fn check_remote_line_drag(source: &str, fixed_x: &str, expected_x: f64) {
+        let program = Program::parse_no_errs(source).unwrap();
+        let ctx = ExecutorContext::for_remote_sketch_tests();
+        let mock = ExecutorContext::new_mock(None).await.with_cache(ctx.cache.clone());
+        let mut frontend = FrontendState::new();
+        let build = ctx.execute_editor_project(&program, &mock).await.unwrap();
+        let generation = build.engine_scene_generation;
+        let original = frontend.accept_execution(program.clone(), Ok(build)).unwrap().new_graph;
+        let sketch = original
+            .objects
+            .iter()
+            .rfind(|obj| matches!(obj.kind, ObjectKind::Sketch(_)))
+            .unwrap()
+            .id;
+        let line = original
+            .objects
+            .iter()
+            .rev()
+            .find_map(|obj| match &obj.kind {
+                ObjectKind::Segment {
+                    segment: Segment::Line(line),
+                } => Some(line),
+                _ => None,
+            })
+            .unwrap();
+        let before = point_position(&original, line.end);
+        assert_eq!(before.x, point_number_mm(expected_x, 0.0).x);
+
+        // Follow the editor's entry sequence, including the cache hit before edit_sketch.
+        let loaded = frontend.hack_set_program(&ctx, program).await.unwrap();
+        assert!(matches!(loaded, SetProgramOutcome::Success { .. }));
+        assert!(ctx.cache.has_remote_execution().await);
+        let entered = frontend
+            .edit_sketch(&mock, ProjectId(0), FileId(0), Version(0), sketch)
+            .await
+            .unwrap();
+        assert_eq!(point_position(&entered.new_graph, line.end), before);
+        let baseline = frontend
+            .create_sketch_checkpoint(&ctx.cache, entered.exec_outcome)
+            .await
+            .unwrap();
+
+        let drag = point_expr_mm(99.0, 17.0);
+        let expected = point_number_mm(before.x.value, 17.0);
+        for (source, delta) in preview_and_commit_point_drag(&mut frontend, &mock, sketch, line.end, drag).await {
+            assert_point_position_close(point_position(&delta.new_graph, line.end), expected.clone());
+            let expected_end = format!("end = [{fixed_x}, var 17mm]");
+            assert!(
+                source
+                    .text
+                    .replace(char::is_whitespace, "")
+                    .contains(&expected_end.replace(char::is_whitespace, "")),
+                "{}",
+                source.text
+            );
+        }
+
+        // Moving the other end must keep the first drag, even when its literal changed length.
+        let second = point_expr_mm(3.0, 8.0);
+        for (_, delta) in preview_and_commit_point_drag(&mut frontend, &mock, sketch, line.start, second).await {
+            assert_point_position_close(point_position(&delta.new_graph, line.end), expected.clone());
+        }
+        frontend.restore_sketch_checkpoint(&ctx.cache, baseline).await.unwrap();
+        assert_eq!(point_position(frontend.scene_graph(), line.end), before);
+        preview_and_commit_point_drag(&mut frontend, &mock, sketch, line.end, point_expr_mm(99.0, 17.0)).await;
+        let exited = frontend.exit_sketch(&ctx, Version(0), sketch).await.unwrap();
+        assert_eq!(exited.sketch_mode, None);
+        // The editor executes the final source after tearing down sketch mode.
+        assert_eq!(ctx.cache.engine_scene_generation().await, generation);
+        let rebuilt = ctx.execute_editor_project(&frontend.program, &mock).await.unwrap();
+        assert!(rebuilt.engine_scene_generation > generation);
+        assert!(ctx.cache.has_remote_execution().await);
+        let graph = frontend
+            .accept_execution(frontend.program.clone(), Ok(rebuilt))
+            .unwrap()
+            .new_graph;
+        assert_point_position_close(point_position(&graph, line.end), expected);
+        ctx.close().await;
+    }
+
+    const SUBTRACT_PROBE: &str = r#"@settings(kclVersion = 3.0, experimentalFeatures = allow)
+
+leftPost = sketch(on = XY) {
+  a = circle(center = [0mm, 0mm], start = [4mm, 0mm])
+}
+rightPost = sketch(on = XY) {
+  b = circle(center = [12mm, 0mm], start = [16mm, 0mm])
+}
+clearance = sketch(on = XY) {
+  c = circle(center = [6mm, 0mm], start = [10mm, 0mm])
+}
+
+left = extrude(region(segments = [leftPost.a]), length = 5mm)
+right = extrude(region(segments = [rightPost.b]), length = 5mm)
+tool = extrude(region(segments = [clearance.c]), length = 8mm)
+notched = subtract([left, right], tools = [tool])
+
+railEnd = profileStartX(notched[1].sketch)
+layout = sketch(on = XY) {
+  reference = line(start = [10mm, 10mm], end = [10mm, 20mm])
+  rail = line(start = [0mm, 15mm], end = [railEnd, var 13.464281570348mm])
+}
+"#;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_drag_keeps_the_profile_start_after_multi_target_subtraction() {
+        check_remote_line_drag(SUBTRACT_PROBE, "railEnd", 4.0).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_uses_the_second_cut_when_a_helper_reuses_an_earlier_body_id() {
+        let source = SUBTRACT_PROBE.replace(
+            "notched = subtract([left, right], tools = [tool])\n\nrailEnd = profileStartX(notched[1].sketch)",
+            r#"fn trim(@items, cut) { return subtract(items, tools = [cut]) }
+first = trim(left, cut = tool)
+drillProfile = sketch(on = XY) {
+  c = circle(center = [0mm, 0mm], start = [1mm, 0mm])
+}
+drill = extrude(region(segments = [drillProfile.c]), length = 8mm)
+second = trim([first, right], cut = drill)
+railEnd = count(second) * 10mm"#,
+        );
+        check_remote_line_drag(&source, "railEnd", 20.0).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_ignores_an_earlier_array_containing_reused_cut_bodies() {
+        let source = SUBTRACT_PROBE.replace(
+            "notched = subtract([left, right], tools = [tool])\n\nrailEnd = profileStartX(notched[1].sketch)",
+            r#"pieces = subtract([left, right], tools = [tool])
+history = [left, pieces[0], pieces[1]]
+railEnd = count(pieces) * 10mm
+drillProfile = sketch(on = XY) {
+  c = circle(center = [0mm, 0mm], start = [1mm, 0mm])
+}
+drill = extrude(region(segments = [drillProfile.c]), length = 8mm)
+notched = subtract(pieces, tools = [drill])"#,
+        );
+        check_remote_line_drag(&source, "railEnd", 20.0).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_drag_reads_the_second_subtract_body_directly() {
+        let expr = "profileStartX(notched[1].sketch)";
+        let source = SUBTRACT_PROBE
+            .replace(&format!("railEnd = {expr}\n"), "")
+            .replace("railEnd", expr);
+        check_remote_line_drag(&source, expr, 4.0).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_subtract_keeps_a_body_that_reuses_a_union_id() {
+        let source = SUBTRACT_PROBE.replace(
+            "notched = subtract([left, right], tools = [tool])",
+            r#"tail = sketch(on = XY) {
+  c = circle(center = [30mm, 0mm], start = [34mm, 0mm])
+}
+extension = extrude(region(segments = [tail.c]), length = 5mm)
+rightUnion = union([right, extension])
+notched = subtract([left, rightUnion], tools = [tool])"#,
+        );
+        check_body_ids(&source, "notched").await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_keeps_both_split_pieces_when_a_later_cut_reuses_one() {
+        let source = SUBTRACT_PROBE.replace(
+            "notched = subtract([left, right], tools = [tool])\n\nrailEnd = profileStartX(notched[1].sketch)",
+            r#"pieces = split([left, right], tools = [tool], merge = true)
+railEnd = count(pieces) * 10mm
+drillProfile = sketch(on = XY) {
+  c = circle(center = [0mm, 0mm], start = [1mm, 0mm])
+}
+drill = extrude(region(segments = [drillProfile.c]), length = 8mm)
+notched = subtract(pieces, tools = [drill])"#,
+        );
+        check_remote_line_drag(&source, "railEnd", 20.0).await;
+        check_body_ids(&source, "pieces").await;
+        let reversed = source.replace("subtract(pieces,", "subtract([pieces[1], pieces[0]],");
+        check_body_ids(&reversed, "pieces").await;
+    }
+
+    const SPLIT_PROBE: &str = r#"@settings(kclVersion = 3.0, experimentalFeatures = allow)
+
+plate = sketch(on = XY) {
+  c = circle(start = [10mm, 0mm], center = [0mm, 0mm])
+}
+
+cutter = sketch(on = XY) {
+  c = circle(start = [15mm, 0mm], center = [5mm, 0mm])
+}
+
+target = extrude(region(segments = [plate.c]), length = 4mm)
+tool = extrude(region(segments = [cutter.c]), length = 4mm)
+
+pieces = split([target], tools = [tool])
+width = count(pieces) * 10mm
+
+probe = sketch(on = XY) {
+  reference = line(start = [30mm, 0mm], end = [30mm, 10mm])
+  line1 = line(start = [var 0mm, var 5mm], end = [width, var 5mm])
+}
+"#;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_drag_keeps_the_width_from_the_split_body_count() {
+        check_remote_line_drag(SPLIT_PROBE, "width", 40.0).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_drag_keeps_an_inline_split_count() {
+        let source = SPLIT_PROBE
+            .replace("width = count(pieces) * 10mm\n", "")
+            .replace("width", "count(pieces) * 10mm");
+        check_remote_line_drag(&source, "count(pieces) * 10mm", 40.0).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_drag_reads_a_guide_drawn_from_the_split_width() {
+        let guide = r#"guide = sketch(on = XY) {
+  edge1 = line(start = [0mm, 0mm], end = [width, 0mm])
+}
+"#;
+        let source = SPLIT_PROBE
+            .replace("probe = sketch", &format!("{guide}probe = sketch"))
+            .replace("[width, var", "[guide.edge1.end.at[0], var");
+        check_remote_line_drag(&source, "guide.edge1.end.at[0]", 40.0).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_drag_can_index_the_fourth_mapped_split_piece() {
+        let source = SPLIT_PROBE
+            .replace(
+                "width = count(pieces) * 10mm",
+                "lengths = map(pieces, f = fn(@part) { return profileStartX(part.sketch) })",
+            )
+            .replace("width", "lengths[3]");
+        check_remote_line_drag(&source, "lengths[3]", 10.0).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_drag_keeps_the_count_of_an_unnamed_split_in_a_function() {
+        let source = SPLIT_PROBE.replace(
+            "pieces = split([target], tools = [tool])\nwidth = count(pieces) * 10mm",
+            "fn measure(@part) { return count(split([part], tools = [tool])) * 10mm }\nwidth = measure(target)",
+        );
+        check_remote_line_drag(&source, "width", 40.0).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_drag_keeps_each_call_to_the_same_split_helper() {
+        let source = SPLIT_PROBE.replace(
+            "pieces = split([target], tools = [tool])\nwidth = count(pieces) * 10mm",
+            r#"fn divide(@part, cutterBody, together) {
+  return split([part], tools = [cutterBody], merge = together)
+}
+first = divide(target, cutterBody = tool, together = false)
+nextTarget = extrude(region(segments = [plate.c]), length = 4mm)
+nextTool = extrude(region(segments = [cutter.c]), length = 4mm)
+second = divide(nextTarget, cutterBody = nextTool, together = true)
+width = count(first) * 10mm + count(flatten([second])) * 1mm"#,
+        );
+        check_remote_line_drag(&source, "width", 41.0).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_drag_counts_an_empty_subtraction_inline() {
+        let expr = "count(flatten([pieces])) * 10mm";
+        let source = SPLIT_PROBE
+            .replace("split([target], tools = [tool])", "subtract(target, tools = [target])")
+            .replace("width = count(pieces) * 10mm\n", "")
+            .replace("width", expr)
+            .replace("var 0mm", "var -5mm");
+        check_remote_line_drag(&source, expr, 0.0).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn sketch_memory_preserves_the_order_and_identity_of_split_pieces() {
+        check_body_ids(SPLIT_PROBE, "pieces").await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn sketch_memory_preserves_the_order_and_identity_of_subtract_bodies() {
+        check_body_ids(SUBTRACT_PROBE, "notched").await;
+    }
+
+    async fn check_body_ids(source: &str, name: &str) {
+        let program = Program::parse_no_errs(source).unwrap();
+        let ctx = ExecutorContext::for_remote_sketch_tests();
+        let mock = ExecutorContext::new_mock(None).await;
+        let build = ctx.execute_editor_project(&program, &mock).await.unwrap();
+        let KclValueView::HomArray { value: pieces } = &build.variables[name] else {
+            panic!("Expected Engine to return an array of bodies");
+        };
+        let Some(crate::execution::KclValue::HomArray { value: cached, .. }) =
+            ctx.cache.read_old_memory_var(name).await
+        else {
+            panic!("Missing pieces in sketch memory");
+        };
+        assert_eq!(cached.len(), pieces.len());
+        let first = cached[0].as_solid().unwrap();
+        let call = build
+            .artifact_graph
+            .boolean_results
+            .iter()
+            .find(|call| call.command_id == first.value_id)
+            .expect("the cached bodies must keep the engine command ID");
+        assert_eq!(
+            call.output_ids,
+            cached
+                .iter()
+                .map(|piece| piece.as_solid().unwrap().id)
+                .collect::<Vec<_>>()
+        );
+        for (local, remote) in cached.iter().zip(pieces) {
+            let KclValueView::Solid { value: body } = remote else {
+                panic!("Expected a solid")
+            };
+            let solid = local.as_solid().unwrap();
+            assert_eq!(solid.id, body.id);
+            assert_eq!(solid.topology_id(), body.topology_id);
+            assert_eq!(solid.artifact_id, body.artifact_id);
+            assert_eq!(solid.sketch_id(), Some(body.id));
+            assert_eq!(solid.value_id, first.value_id);
+        }
+        ctx.close().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_drag_keeps_a_split_dimension_read_from_an_array() {
+        let source = SPLIT_PROBE
+            .replace("width = count(pieces) * 10mm", "dimensions = [count(pieces) * 10mm]")
+            .replace("width", "dimensions[0]");
+        check_remote_line_drag(&source, "dimensions[0]", 40.0).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_add_line_and_change_constraints_preserve_split_width() {
+        let program = Program::parse_no_errs(SPLIT_PROBE).unwrap();
+        let ctx = ExecutorContext::for_remote_sketch_tests();
+        let mock = ExecutorContext::new_mock(None).await.with_cache(ctx.cache.clone());
+        let mut frontend = FrontendState::new();
+        let build = ctx.execute_editor_project(&program, &mock).await;
+        let graph = frontend.accept_execution(program, build).unwrap().new_graph;
+        let probe = graph
+            .objects
+            .iter()
+            .rfind(|o| matches!(o.kind, ObjectKind::Sketch(_)))
+            .unwrap();
+        let sketch = probe.id;
+        let ObjectKind::Segment {
+            segment: Segment::Line(rail),
+        } = &graph.objects[expect_sketch(probe).segments.last().unwrap().0].kind
+        else {
+            panic!("Expected the probe line");
+        };
+        let width = point_position(&graph, rail.end).x;
+        frontend
+            .edit_sketch(&mock, ProjectId(0), FileId(0), Version(0), sketch)
+            .await
+            .unwrap();
+        let line_ctor = |x| {
+            SegmentCtor::Line(LineCtor {
+                start: point_expr_mm(x, 2.0),
+                end: point_expr_mm(x + 10.0, 5.0),
+                construction: None,
+            })
+        };
+        let (_, added) = frontend
+            .add_segment(&mock, Version(0), sketch, line_ctor(0.0), None)
+            .await
+            .unwrap();
+        assert_eq!(point_position(&added.new_graph, rail.end).x, width);
+        let [start, end, line] = added.new_objects[..] else {
+            panic!("Expected two points and a line")
+        };
+        let (_, aligned) = frontend
+            .add_constraint(
+                &mock,
+                Version(0),
+                sketch,
+                Constraint::Horizontal(Horizontal::Line { line }),
+            )
+            .await
+            .unwrap();
+        let horizontal = aligned.new_objects[0];
+        assert_eq!(point_position(&aligned.new_graph, rail.end).x, width);
+        let (_, dimensioned) = frontend
+            .add_constraint(
+                &mock,
+                Version(0),
+                sketch,
+                Constraint::HorizontalDistance(Distance {
+                    segments: vec![start.into(), end.into()],
+                    distance: point_number_mm(15.0, 0.0).x,
+                    label_position: None,
+                    source: Default::default(),
+                }),
+            )
+            .await
+            .unwrap();
+        let dimension = dimensioned.new_objects[0];
+        let (_, resized) = frontend
+            .edit_constraint_value(&mock, Version(0), sketch, dimension, "18mm".into())
+            .await
+            .unwrap();
+        for (delta, length) in [(&dimensioned, 15.0), (&resized, 18.0)] {
+            let a = point_position(&delta.new_graph, start);
+            let b = point_position(&delta.new_graph, end);
+            assert_point_position_close(b, point_number_mm(a.x.value + length, a.y.value));
+            assert_eq!(point_position(&delta.new_graph, rail.end).x, width);
+        }
+        frontend
+            .chain_segment(&mock, Version(0), sketch, end, line_ctor(15.0), None)
+            .await
+            .unwrap();
+        let (_, deleted) = frontend
+            .delete_objects(&mock, Version(0), sketch, vec![horizontal], vec![])
+            .await
+            .unwrap();
+        let block = expect_sketch(&deleted.new_graph.objects[sketch.0]);
+        let ObjectKind::Segment {
+            segment: Segment::Line(line),
+        } = &deleted.new_graph.objects[block.segments.last().unwrap().0].kind
+        else {
+            panic!("Expected the chained line")
+        };
+        let joint = line.start;
+        for (_, delta) in
+            preview_and_commit_point_drag(&mut frontend, &mock, sketch, end, point_expr_mm(20.0, 25.0)).await
+        {
+            let a = point_position(&delta.new_graph, start);
+            let b = point_position(&delta.new_graph, end);
+            assert!((a.y.value - b.y.value).abs() > 1.0);
+            assert_point_position_close(point_position(&delta.new_graph, joint), b);
+            assert_eq!(point_position(&delta.new_graph, rail.end).x, width);
+        }
+        let expected = point_position(frontend.scene_graph(), end);
+        frontend.exit_sketch(&ctx, Version(0), sketch).await.unwrap();
+        let rebuilt = ctx.execute_editor_project(&frontend.program, &mock).await.unwrap();
+        let final_graph = frontend
+            .accept_execution(frontend.program.clone(), Ok(rebuilt))
+            .unwrap()
+            .new_graph;
+        assert_point_position_close(point_position(&final_graph, end), expected);
+        assert_eq!(point_position(&final_graph, rail.end).x, width);
+        ctx.close().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_uses_the_engine_dimension_when_placing_a_point() {
+        let source = SPLIT_PROBE.replace(
+            "line1 = line(start = [var 0mm, var 5mm], end = [width, var 5mm])",
+            "a = point(at = [var 0mm, var 1mm])\n  b = point(at = [var 40mm, var 2mm])\n  horizontalDistance([a, b]) == width",
+        );
+        let program = Program::parse_no_errs(&source).unwrap();
+        let ctx = ExecutorContext::for_remote_sketch_tests();
+        let mock = ExecutorContext::new_mock(None).await.with_cache(ctx.cache.clone());
+        let mut frontend = FrontendState::new();
+        let build = ctx.execute_editor_project(&program, &mock).await;
+        let graph = frontend.accept_execution(program, build).unwrap().new_graph;
+        let probe = graph
+            .objects
+            .iter()
+            .rfind(|o| matches!(o.kind, ObjectKind::Sketch(_)))
+            .unwrap();
+        let sketch = probe.id;
+        let block = expect_sketch(probe);
+        let [.., a, b] = block.segments[..] else {
+            panic!("Expected two points")
+        };
+        let dimension = block.constraints[0];
+        let width = |graph: &SceneGraph| point_position(graph, b).x.value - point_position(graph, a).x.value;
+        assert!((width(&graph) - 40.0).abs() < 1e-6);
+        frontend
+            .edit_sketch(&mock, ProjectId(0), FileId(0), Version(0), sketch)
+            .await
+            .unwrap();
+        let named_point = SegmentCtor::Point(PointCtor {
+            position: Point2d {
+                x: Expr::Variable("width".to_owned()),
+                y: point_expr_mm(0.0, 8.0).y,
+            },
+        });
+        let (_, added) = frontend
+            .add_segment(&mock, Version(0), sketch, named_point, None)
+            .await
+            .unwrap();
+        assert!(
+            (width(&added.new_graph) - width(&graph)).abs() < 1e-6,
+            "width became {}",
+            width(&added.new_graph)
+        );
+        let id = added.new_objects[0];
+        assert_point_position_close(point_position(&added.new_graph, id), point_number_mm(40.0, 8.0));
+        let drag = preview_and_commit_point_drag(&mut frontend, &mock, sketch, id, point_expr_mm(15.0, 22.0)).await;
+        for (source, delta) in &drag {
+            assert_point_position_close(point_position(&delta.new_graph, id), point_number_mm(40.0, 22.0));
+            assert!(source.text.contains("at = [width, var 22mm]"));
+        }
+        let [_, (_, moved)] = drag;
+        let before = frontend
+            .create_sketch_checkpoint(&ctx.cache, moved.exec_outcome)
+            .await
+            .unwrap();
+        let (source, halved) = frontend
+            .edit_constraint_value(&mock, Version(0), sketch, dimension, "width / 2".into())
+            .await
+            .unwrap();
+        assert!((width(&halved.new_graph) - 20.0).abs() < 1e-6);
+        assert!(source.text.contains("horizontalDistance([a, b]) == width / 2"));
+        let (_, resized) = frontend
+            .edit_constraint_value(&mock, Version(0), sketch, dimension, "1.2cm".into())
+            .await
+            .unwrap();
+        assert!((width(&resized.new_graph) - 12.0).abs() < 1e-6);
+        let original_source = frontend.program.original_file_contents.clone();
+        frontend
+            .edit_constraint_value(&mock, Version(0), sketch, dimension, "bad_variable".into())
+            .await
+            .unwrap_err();
+        assert_eq!(frontend.program.original_file_contents, original_source);
+        frontend.restore_sketch_checkpoint(&ctx.cache, before).await.unwrap();
+        let (source, removed) = frontend
+            .delete_objects(&mock, Version(0), sketch, vec![], vec![id])
+            .await
+            .unwrap();
+        assert!((width(&removed.new_graph) - width(&graph)).abs() < 1e-6);
+        assert!(source.text.contains("horizontalDistance([a, b]) == width"));
+        assert!(!source.text.contains("var 22mm"));
+        ctx.close().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_places_a_draft_line_and_keeps_the_circle_radius_after_deleting_it() {
+        let program = Program::parse_no_errs(SPLIT_PROBE).unwrap();
+        let ctx = ExecutorContext::for_remote_sketch_tests();
+        let mock = ExecutorContext::new_mock(None).await.with_cache(ctx.cache.clone());
+        let mut frontend = FrontendState::new();
+        let build = ctx.execute_editor_project(&program, &mock).await;
+        let graph = frontend.accept_execution(program, build).unwrap().new_graph;
+        let sketch = graph
+            .objects
+            .iter()
+            .rfind(|o| matches!(o.kind, ObjectKind::Sketch(_)))
+            .unwrap()
+            .id;
+        frontend
+            .edit_sketch(&mock, ProjectId(0), FileId(0), Version(0), sketch)
+            .await
+            .unwrap();
+
+        // The line tool starts with both ends at the cursor.
+        let mut ctor = LineCtor {
+            start: point_expr_mm(0.0, 0.0),
+            end: point_expr_mm(0.0, 0.0),
+            construction: None,
+        };
+        let (_, draft) = frontend
+            .add_segment(&mock, Version(0), sketch, SegmentCtor::Line(ctor.clone()), None)
+            .await
+            .unwrap();
+        let [_, end, line] = draft.new_objects[..] else {
+            panic!("Expected a line")
+        };
+        ctor.end = point_expr_mm(-7.0, 9.0);
+        ctor.construction = Some(true);
+        let (source, placed) = frontend
+            .edit_segments(
+                &mock,
+                Version(0),
+                sketch,
+                vec![ExistingSegmentCtor {
+                    id: line,
+                    ctor: SegmentCtor::Line(ctor),
+                }],
+            )
+            .await
+            .unwrap();
+        assert!(source.text.contains("construction = true"));
+        assert_point_position_close(point_position(&placed.new_graph, end), point_number_mm(-7.0, 9.0));
+
+        let circle = SegmentCtor::Circle(CircleCtor {
+            center: point_expr_mm(1.0, 2.0),
+            start: point_expr_mm(5.0, 2.0),
+            construction: None,
+        });
+        let (_, added) = frontend
+            .add_segment(&mock, Version(0), sketch, circle, None)
+            .await
+            .unwrap();
+        let [_, _, arc] = added.new_objects[..] else {
+            panic!("Expected a circle")
+        };
+        frontend
+            .add_constraint(
+                &mock,
+                Version(0),
+                sketch,
+                Constraint::Radius(Radius {
+                    arc,
+                    radius: point_number_mm(6.0, 0.0).x,
+                    label_position: None,
+                    source: Default::default(),
+                }),
+            )
+            .await
+            .unwrap();
+        let (_, deleted) = frontend
+            .delete_objects(&mock, Version(0), sketch, vec![], vec![end])
+            .await
+            .unwrap();
+        let block = expect_sketch(&deleted.new_graph.objects[sketch.0]);
+        let radius = block.constraints[0];
+        let ObjectKind::Segment {
+            segment: Segment::Circle(circle),
+        } = &deleted.new_graph.objects[block.segments.last().unwrap().0].kind
+        else {
+            panic!("Expected the remaining circle")
+        };
+        let (source, changed) = frontend
+            .edit_constraint_value(&mock, Version(0), sketch, radius, "9mm".into())
+            .await
+            .unwrap();
+        assert!(!source.text.contains("construction = true"));
+        let a = point_position(&changed.new_graph, circle.start);
+        let b = point_position(&changed.new_graph, circle.center);
+        assert!((libm::hypot(a.x.value - b.x.value, a.y.value - b.y.value) - 9.0).abs() < 1e-6);
+        frontend.exit_sketch(&ctx, Version(0), sketch).await.unwrap();
+        let rebuilt = ctx.execute_editor_project(&frontend.program, &mock).await.unwrap();
+        let ObjectKind::Sketch(block) = &rebuilt.scene_objects[sketch.0].kind else {
+            panic!("Expected a sketch")
+        };
+        let ObjectKind::Constraint {
+            constraint: Constraint::Radius(r),
+        } = &rebuilt.scene_objects[block.constraints[0].0].kind
+        else {
+            panic!("Expected a radius")
+        };
+        assert_eq!(r.radius, point_number_mm(9.0, 0.0).x);
+        ctx.close().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_on_a_default_plane_keeps_the_previous_split_and_can_resize_a_spline() {
+        let program = Program::parse_no_errs(SPLIT_PROBE).unwrap();
+        let ctx = ExecutorContext::for_remote_sketch_tests();
+        let mock = ExecutorContext::new_mock(None).await.with_cache(ctx.cache.clone());
+        let mut frontend = FrontendState::new();
+        let build = ctx.execute_editor_project(&program, &mock).await;
+        let graph = frontend.accept_execution(program, build).unwrap().new_graph;
+        let rail_end = graph
+            .objects
+            .iter()
+            .rev()
+            .find_map(|o| match &o.kind {
+                ObjectKind::Segment {
+                    segment: Segment::Line(line),
+                } => Some(line.end),
+                _ => None,
+            })
+            .unwrap();
+        let generation = ctx.cache.engine_scene_generation().await;
+        let (_, draft, sketch) = frontend
+            .new_sketch(
+                &ctx,
+                ProjectId(0),
+                FileId(0),
+                Version(0),
+                SketchCtor {
+                    on: Plane::Default(PlaneName::Xy),
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            point_position(&draft.new_graph, rail_end),
+            point_position(&graph, rail_end)
+        );
+        let spline = |count| {
+            SegmentCtor::ControlPointSpline(ControlPointSplineCtor {
+                points: (0..count)
+                    .map(|x| point_expr_mm(f64::from(x), f64::from(x * x)))
+                    .collect(),
+                construction: None,
+            })
+        };
+        let (_, placed) = frontend
+            .add_segment(&mock, Version(0), sketch, spline(3), None)
+            .await
+            .unwrap();
+        let mut id = *placed.new_objects.last().unwrap();
+        for count in [4, 3] {
+            let (_, changed) = frontend
+                .edit_segments(
+                    &mock,
+                    Version(0),
+                    sketch,
+                    vec![ExistingSegmentCtor {
+                        id,
+                        ctor: spline(count),
+                    }],
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                point_position(&changed.new_graph, rail_end),
+                point_position(&graph, rail_end)
+            );
+            let block = expect_sketch(&changed.new_graph.objects[sketch.0]);
+            id = *block.segments.last().unwrap();
+            let ObjectKind::Segment {
+                segment: Segment::ControlPointSpline(s),
+            } = &changed.new_graph.objects[id.0].kind
+            else {
+                panic!("Expected a spline")
+            };
+            assert_eq!(s.controls.len(), count as usize);
+            assert_point_position_close(
+                point_position(&changed.new_graph, s.controls[2]),
+                point_number_mm(2.0, 4.0),
+            );
+        }
+        frontend.exit_sketch(&ctx, Version(0), sketch).await.unwrap();
+        assert_eq!(ctx.cache.engine_scene_generation().await, generation);
+        let rebuilt = ctx.execute_editor_project(&frontend.program, &mock).await.unwrap();
+        assert!(rebuilt.scene_objects.iter().any(|o| matches!(&o.kind, ObjectKind::Segment { segment: Segment::ControlPointSpline(s) } if s.controls.len() == 3)));
+        ctx.close().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_label_drag_keeps_a_zero_body_count_and_hides_later_sketches() {
+        let program = Program::parse_no_errs(
+            r#"@settings(kclVersion = 3.0, experimentalFeatures = allow)
+profile = sketch(on = XY) {
+  c = circle(start = [10mm, 0mm], center = [0mm, 0mm])
+}
+target = extrude(region(segments = [profile.c]), length = 5mm)
+result = subtract(target, tools = [target])
+bodyCount = count(flatten([result]))
+probe = sketch(on = XY) {
+  p = point(at = [var 20mm, bodyCount * 10mm])
+  a = point(at = [var 0mm, var 0mm])
+  b = point(at = [var 10mm, var 0mm])
+  distance([a, b]) == 10mm
+}
+later = sketch(on = XY) {
+  point(at = [var 0mm, var 0mm])
+}
+"#,
+        )
+        .unwrap();
+        let ctx = ExecutorContext::for_remote_sketch_tests();
+        let mock = ExecutorContext::new_mock(None).await.with_cache(ctx.cache.clone());
+        let mut frontend = FrontendState::new();
+        let build = ctx.execute_editor_project(&program, &mock).await;
+        let original = frontend.accept_execution(program, build).unwrap().new_graph;
+        let mut sketches = original
+            .objects
+            .iter()
+            .filter(|object| matches!(object.kind, ObjectKind::Sketch(_)));
+        let probe = sketches.nth(1).unwrap();
+        let later = sketches.next().unwrap().id;
+        let point = expect_sketch(probe).segments[0];
+        let label = expect_sketch(probe).constraints[0];
+        let entered = frontend
+            .edit_sketch(&mock, ProjectId(0), FileId(0), Version(0), probe.id)
+            .await
+            .unwrap();
+        assert!(entered.new_graph.objects.get(later.0).is_none());
+        let position = point_number_mm(2.0, 3.0);
+        let (_, delta) = frontend
+            .edit_distance_constraint_label_position(&mock, Version(0), probe.id, label, position.clone(), vec![])
+            .await
+            .unwrap();
+        assert_eq!(point_position(&delta.new_graph, point), point_number_mm(20.0, 0.0));
+        let ObjectKind::Constraint {
+            constraint: Constraint::Distance(distance),
+        } = &delta.new_graph.objects[label.0].kind
+        else {
+            panic!("Expected the distance constraint");
+        };
+        assert_eq!(distance.label_position.as_ref(), Some(&position));
         ctx.close().await;
     }
 
@@ -16123,9 +16907,8 @@ sketch2 = sketch(on = XY) {
         mock_ctx.close().await;
     }
 
-    #[tokio::test(flavor = "multi_thread")]
-    async fn test_exit_sketch_without_changes_allows_entering_next_sketch() {
-        let source = r#"sketch001 = sketch(on = XZ) {
+    const TWO_SKETCHES: &str = r#"@settings(kclVersion = 3.0, experimentalFeatures = allow)
+sketch001 = sketch(on = XZ) {
   circle1 = circle(start = [var -1.96mm, var 2.77mm], center = [var -2.69mm, var 3.44mm])
 }
 sketch002 = sketch(on = XY) {
@@ -16145,9 +16928,28 @@ sketch002 = sketch(on = XY) {
 }
 "#;
 
-        let program = Program::parse(source).unwrap().0.unwrap();
-        let mut frontend = FrontendState::new();
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_exit_sketch_without_changes_allows_entering_next_sketch() {
         let ctx = ExecutorContext::new_with_engine(sync::Arc::new(EngineManager::new_mock()), Default::default());
+        check_unchanged_sketch_exit(ctx, Program::parse_no_errs(TWO_SKETCHES).unwrap()).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_exit_without_changes_restores_the_next_sketch() {
+        let program = Program::parse_no_errs(TWO_SKETCHES).unwrap();
+        let ctx = ExecutorContext::new_geometry_only_with_version(program.language_version().unwrap())
+            .await
+            .unwrap();
+        let mock = ExecutorContext::new_mock(None).await;
+        let initial = ctx.execute_editor_project(&program, &mock).await.unwrap();
+        assert!(ctx.cache.has_remote_execution().await);
+        let cache = ctx.cache.clone();
+        check_unchanged_sketch_exit(ctx, program).await;
+        assert_eq!(cache.engine_scene_generation().await, initial.engine_scene_generation);
+    }
+
+    async fn check_unchanged_sketch_exit(ctx: ExecutorContext, program: Program) {
+        let mut frontend = FrontendState::new();
         let mock_ctx = ExecutorContext::new_mock(None).await.with_cache(ctx.cache.clone());
         let version = Version(0);
         let project_id = ProjectId(0);
@@ -16164,12 +16966,16 @@ sketch002 = sketch(on = XY) {
 
         let sketch1_id = sketch_objects[0].id;
         let sketch2_id = sketch_objects[1].id;
+        let full_scene_len = frontend.scene_graph.objects.len();
 
-        frontend
+        let entered = frontend
             .edit_sketch(&mock_ctx, project_id, file_id, version, sketch1_id)
             .await
             .unwrap();
-        frontend.exit_sketch(&ctx, version, sketch1_id).await.unwrap();
+        assert!(entered.new_graph.objects.get(sketch2_id.0).is_none());
+        let exited = frontend.exit_sketch(&ctx, version, sketch1_id).await.unwrap();
+        assert_eq!(exited.objects.len(), full_scene_len);
+        assert!(matches!(exited.objects[sketch2_id.0].kind, ObjectKind::Sketch(_)));
 
         let scene_delta = frontend
             .edit_sketch(&mock_ctx, project_id, file_id, version, sketch2_id)

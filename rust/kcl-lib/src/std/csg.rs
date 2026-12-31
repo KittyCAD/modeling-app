@@ -1,6 +1,7 @@
 //! Constructive Solid Geometry (CSG) operations.
 
 use anyhow::Result;
+use kcl_api::artifact::BooleanResult;
 use kcl_api::artifact::CompositeSolidSubType as Csg;
 use kcl_error::CompilationIssue;
 use kcmc::ModelingCmd;
@@ -136,6 +137,9 @@ pub(crate) async fn inner_union(
     if args.ctx.no_engine_commands().await {
         // Union may return a different number of disconnected bodies in the engine.
         require_engine_for_draft(exec_state, &args, "union")?;
+        if let Some(call) = exec_state.take_boolean_result(args.source_range, Csg::Union) {
+            new_solids = boolean_pieces(&solid, call);
+        }
         record_consumed_solids(exec_state, &solids, ConsumedSolidOperation::Union, &new_solids);
         return Ok(new_solids);
     }
@@ -237,6 +241,9 @@ pub(crate) async fn inner_intersect(
     if args.ctx.no_engine_commands().await {
         // Intersection may be empty or split into several bodies.
         require_engine_for_draft(exec_state, &args, "intersect")?;
+        if let Some(call) = exec_state.take_boolean_result(args.source_range, Csg::Intersect) {
+            new_solids = boolean_pieces(&solid, call);
+        }
         record_consumed_solids(exec_state, &solids, ConsumedSolidOperation::Intersect, &new_solids);
         return Ok(new_solids);
     }
@@ -321,39 +328,46 @@ pub(crate) async fn inner_subtract(
 ) -> Result<Vec<Solid>, KclError> {
     let combined_solids = solids.iter().chain(tools.iter()).cloned().collect::<Vec<Solid>>();
     validate_solids_not_consumed(&combined_solids, exec_state, args.source_range)?;
-
     let solid_out_id = exec_state.next_uuid();
     let target_ids = solids.iter().map(|s| s.id).collect::<Vec<_>>();
     let tool_ids = tools.iter().map(|s| s.id).collect::<Vec<_>>();
 
     if args.ctx.no_engine_commands().await {
-        if is_single_target_self_subtract(&target_ids, &tool_ids) {
+        if exec_state.is_validating_draft() && is_single_target_self_subtract(&target_ids, &tool_ids) {
             record_consumed_solids(exec_state, &solids, ConsumedSolidOperation::Subtract, &[]);
             record_consumed_solids(exec_state, &tools, ConsumedSolidOperation::Subtract, &[]);
             return Ok(Vec::new());
         }
         // Other subtractions can produce zero, one, or several bodies.
         require_engine_for_draft(exec_state, &args, "subtract")?;
-        // Output N new bodies, where N is the number of input target bodies.
-        let new_solids = solids
-            .iter()
-            .enumerate()
-            .map(|(index, solid)| {
-                // The first ID is set by the user, subsequent IDs are not.
-                // This matches the usual production normal execution path.
-                let output_id = if index == 0 {
-                    solid_out_id
-                } else {
-                    exec_state.next_uuid()
-                };
-                let mut new_solid = solid.clone();
-                let first = vec![solid];
-                inherit_face_tags(&mut new_solid, first.into_iter().chain(tools.iter()));
-                new_solid.set_id(output_id);
-                new_solid.become_new_body(output_id, output_id.into(), NewBodyKind::Replacement);
-                new_solid
-            })
-            .collect::<Vec<_>>();
+        let new_solids = if let Some(call) = exec_state.take_boolean_result(args.source_range, Csg::Subtract) {
+            let mut body = solids[0].clone();
+            inherit_face_tags(&mut body, tools.iter());
+            boolean_pieces(&body, call)
+        } else if is_single_target_self_subtract(&target_ids, &tool_ids) {
+            Vec::new()
+        } else {
+            // Output N new bodies, where N is the number of input target bodies.
+            solids
+                .iter()
+                .enumerate()
+                .map(|(index, solid)| {
+                    // The first ID is set by the user, subsequent IDs are not.
+                    // This matches the usual production normal execution path.
+                    let output_id = if index == 0 {
+                        solid_out_id
+                    } else {
+                        exec_state.next_uuid()
+                    };
+                    let mut new_solid = solid.clone();
+                    let first = vec![solid];
+                    inherit_face_tags(&mut new_solid, first.into_iter().chain(tools.iter()));
+                    new_solid.set_id(output_id);
+                    new_solid.become_new_body(output_id, output_id.into(), NewBodyKind::Replacement);
+                    new_solid
+                })
+                .collect::<Vec<_>>()
+        };
         record_consumed_solids(exec_state, &solids, ConsumedSolidOperation::Subtract, &new_solids);
         record_consumed_solids(exec_state, &tools, ConsumedSolidOperation::Subtract, &[]);
         return Ok(new_solids);
@@ -456,6 +470,22 @@ pub async fn split(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
     Ok(body.into())
 }
 
+/// All outputs share the command ID, even when the first body reuses a target ID.
+fn boolean_pieces(target: &Solid, call: BooleanResult) -> Vec<Solid> {
+    call.output_ids
+        .into_iter()
+        .map(|id| boolean_piece(target, id, call.command_id))
+        .collect()
+}
+
+fn boolean_piece(target: &Solid, id: uuid::Uuid, value_id: uuid::Uuid) -> Solid {
+    let mut piece = target.clone();
+    piece.set_id(id);
+    piece.value_id = value_id;
+    piece.become_new_body(id, id.into(), NewBodyKind::Replacement);
+    piece
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn inner_imprint(
     targets: Vec<Solid>,
@@ -471,30 +501,23 @@ pub(crate) async fn inner_imprint(
     if let Some(tools) = tools.as_ref() {
         validate_solids_not_consumed(tools, exec_state, args.source_range)?;
     }
+    let consumed = tools.as_deref().filter(|_| !keep_tools).unwrap_or_default();
 
     let body_out_id = exec_state.next_uuid();
 
-    let mut body = targets[0].clone();
-    body.set_id(body_out_id);
-    body.become_new_body(body_out_id, body_out_id.into(), NewBodyKind::Replacement);
-    let mut new_solids = vec![body.clone()];
+    let mut new_solids = vec![boolean_piece(&targets[0], body_out_id, body_out_id)];
     let separate_bodies = !merge;
 
     if args.ctx.no_engine_commands().await {
         // Split body counts depend on the engine's intersections.
         require_engine_for_draft(exec_state, &args, "split")?;
-        if separate_bodies {
-            let extra_solid_id = exec_state.next_uuid();
-            let mut new_solid = body.clone();
-            new_solid.set_id(extra_solid_id);
-            new_solid.value_id = body_out_id;
-            new_solid.become_new_body(extra_solid_id, extra_solid_id.into(), NewBodyKind::Replacement);
-            new_solids.push(new_solid);
+        if let Some(call) = exec_state.take_boolean_result(args.source_range, Csg::Split) {
+            new_solids = boolean_pieces(&targets[0], call);
+        } else if separate_bodies {
+            new_solids.push(boolean_piece(&targets[0], exec_state.next_uuid(), body_out_id));
         }
         record_consumed_solids(exec_state, &targets, ConsumedSolidOperation::Split, &new_solids);
-        if !keep_tools && let Some(tools) = tools.as_ref() {
-            record_consumed_solids(exec_state, tools, ConsumedSolidOperation::Split, &[]);
-        }
+        record_consumed_solids(exec_state, consumed, ConsumedSolidOperation::Split, &[]);
         return Ok(new_solids);
     }
 
@@ -549,18 +572,12 @@ pub(crate) async fn inner_imprint(
         if extra_solid_id == body_out_id {
             continue;
         }
-        let mut new_solid = body.clone();
-        new_solid.set_id(extra_solid_id);
-        new_solid.value_id = body_out_id;
-        new_solid.become_new_body(extra_solid_id, extra_solid_id.into(), NewBodyKind::Replacement);
-        new_solids.push(new_solid);
+        new_solids.push(boolean_piece(&targets[0], extra_solid_id, body_out_id));
     }
 
     exec_state.record_boolean_result(args.source_range, Csg::Split, body_out_id, &new_solids);
     record_consumed_solids(exec_state, &targets, ConsumedSolidOperation::Split, &new_solids);
-    if !keep_tools && let Some(tools) = tools.as_ref() {
-        record_consumed_solids(exec_state, tools, ConsumedSolidOperation::Split, &[]);
-    }
+    record_consumed_solids(exec_state, consumed, ConsumedSolidOperation::Split, &[]);
 
     Ok(new_solids)
 }

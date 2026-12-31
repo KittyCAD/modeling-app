@@ -170,7 +170,7 @@ it('does not retry a disconnected project upload as modeling commands', async ()
   expect(commands).toEqual(['exec_kcl_project'])
 })
 
-it('routes planeOf to normal execution before uploading a project', async () => {
+it('uploads planeOf before falling back for an unsupported peer', async () => {
   const requests: EngineCommand[] = []
   const model = await runtime(wasm, createSettings(), requests, {
     geometryOnly: true,
@@ -184,13 +184,11 @@ p = planeOf(body, face = END)
 `)
   // The recording peer cannot answer geometry queries. Only check routing.
   await model.execute(project).catch(() => undefined)
-  expect(requests[0]).toMatchObject({
+  expect(requests[0]).toMatchObject({ type: 'exec_kcl_project' })
+  expect(requests[1]).toMatchObject({
     type: 'modeling_cmd_req',
     cmd: { type: 'begin_execution' },
   })
-  expect(requests).not.toContainEqual(
-    expect.objectContaining({ type: 'exec_kcl_project' })
-  )
 })
 
 it.each([

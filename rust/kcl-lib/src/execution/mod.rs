@@ -1699,7 +1699,7 @@ impl ExecutorContext {
     fn restore_mock_memory(
         exec_state: &mut ExecState,
         mem: cache::SketchModeState,
-        _mock_config: &MockConfig,
+        scene_prefix_len: usize,
     ) -> Result<(), KclErrorWithOutputs> {
         *exec_state.mut_stack() = mem.stack;
         exec_state.global.module_infos = mem.module_infos;
@@ -1708,11 +1708,7 @@ impl ExecutorContext {
         exec_state.global.never_type_ranges = mem.never_type_ranges;
         exec_state.global.std_not_yet_added = mem.std_not_yet_added;
         exec_state.mod_local.constraint_state = mem.constraint_state;
-        let len = _mock_config
-            .sketch_block_id
-            .map(|sketch_block_id| sketch_block_id.0)
-            .unwrap_or(0);
-        if let Some(scene_objects) = mem.scene_objects.get(0..len) {
+        if let Some(scene_objects) = mem.scene_objects.get(..scene_prefix_len) {
             exec_state
                 .global
                 .root_module_artifacts
@@ -1721,7 +1717,7 @@ impl ExecutorContext {
             let message = format!(
                 "Cached scene objects length {} is less than expected length from cached object ID generator {}",
                 mem.scene_objects.len(),
-                len
+                scene_prefix_len
             );
             debug_assert!(false, "{message}");
             return Err(KclErrorWithOutputs::no_outputs(KclError::new_internal(
@@ -1858,7 +1854,8 @@ impl ExecutorContext {
         if use_prev_memory {
             match self.cache.read_old_memory().await {
                 Some(mem) if mem.reusable_for(exec_state.entry_point_kcl_version()) => {
-                    Self::restore_mock_memory(&mut exec_state, mem, mock_config)?
+                    let prefix = mock_config.sketch_block_id.map_or(0, |sketch| sketch.0);
+                    Self::restore_mock_memory(&mut exec_state, mem, prefix)?
                 }
                 // No memory, or memory from another effective kclVersion, whose
                 // bindings, module outcomes, and prelude this program must not
@@ -1869,6 +1866,15 @@ impl ExecutorContext {
             self.prepare_mem(&mut exec_state).await?
         };
 
+        let main = self.run_mock_with_memory(program, &mut exec_state).await?;
+        Ok((exec_state, main))
+    }
+
+    async fn run_mock_with_memory(
+        &self,
+        program: &crate::Program,
+        exec_state: &mut ExecState,
+    ) -> Result<EnvironmentRef, KclErrorWithOutputs> {
         // Push a scope so that old variables can be overwritten (since we might be re-executing some
         // part of the scene).
         exec_state
@@ -1876,16 +1882,15 @@ impl ExecutorContext {
             .push_new_env_for_scope()
             .map_err(KclErrorWithOutputs::no_outputs)?;
 
-        let (main_ref, _) = self
+        let (main, _) = self
             .inner_run(
                 program,
-                &mut exec_state,
+                exec_state,
                 PreserveMem::Always,
                 SceneSettingsApplication::Required,
             )
             .await?;
-
-        Ok((exec_state, main_ref))
+        Ok(main)
     }
 
     /// Parse the next entry point without discarding a usable model for an
@@ -5822,7 +5827,7 @@ solid7 = extrude(r7, length = width)
             .insert(imported_id, vec![SourceRange::new(0, 5, imported_id)]);
 
         let mut exec_state = ExecState::new_mock(&ctx, &MockConfig::default());
-        ExecutorContext::restore_mock_memory(&mut exec_state, mem.clone(), &MockConfig::default()).unwrap();
+        ExecutorContext::restore_mock_memory(&mut exec_state, mem.clone(), 0).unwrap();
 
         assert_eq!(exec_state.global.path_to_source_id, mem.path_to_source_id);
         assert_eq!(exec_state.global.id_to_source, mem.id_to_source);
@@ -11219,7 +11224,7 @@ x = [1, 2]: NewT
 
         let mock_config = MockConfig::default();
         let mut restored = ExecState::new_mock(&ctx, &mock_config);
-        ExecutorContext::restore_mock_memory(&mut restored, mem, &mock_config).unwrap();
+        ExecutorContext::restore_mock_memory(&mut restored, mem, 0).unwrap();
         assert!(
             !restored.stack().memory.requires_std(),
             "cached memory already has the prelude"
