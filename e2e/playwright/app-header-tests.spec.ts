@@ -1,11 +1,15 @@
 import { join } from 'path'
+import {
+  openUserSettings,
+  selectSettingsCategory,
+} from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import * as fsp from 'fs/promises'
 
 test(
   'Publish follows KCL execution in 3D Viewer',
   { tag: ['@web', '@browsers'] },
-  async ({ page, homePage, editor }) => {
+  async ({ page, homePage, editor, fileTree }) => {
     await homePage.createAndGoToProject('publish-in-viewer')
     const picker = page
       .getByTestId('area-kcl.modeling')
@@ -19,9 +23,29 @@ test(
     await expect(publish).toBeDisabled()
     await editor.replaceCode('', '@settings(kclVersion = 3.0)\nx = 42')
     await expect(publish).toBeEnabled({ timeout: 30_000 })
+
+    await viewer.getByTitle('Lock to this file').click()
+    await fileTree.openPane()
+    await fileTree.createFileAndWaitForNavigation('empty.kcl')
+    await expect(viewer.getByTestId('area-file-name')).toHaveText('main.kcl')
+    await expect(publish).toBeDisabled()
+    await fileTree.selectFile('main.kcl')
+    await expect(publish).toBeEnabled()
+
+    await openUserSettings(page)
+    await selectSettingsCategory(page, 'Text Editor')
+    await page
+      .getByRole('checkbox', { name: /automatically render/i })
+      .press('Space')
+    await page.getByTestId('settings-close-button').click()
     await editor.replaceCode('42', '(')
+    await expect(publish).toBeDisabled()
+    await editor.codeContent.press('ControlOrMeta+Enter')
     await expect(viewer.getByRole('alert')).toBeVisible()
     await expect(publish).toBeDisabled()
+    await editor.replaceCode('x = (', 'x = 43')
+    await editor.codeContent.press('ControlOrMeta+Enter')
+    await expect(publish).toBeEnabled()
   }
 )
 

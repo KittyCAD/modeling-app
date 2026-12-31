@@ -262,9 +262,11 @@ export const kclEditorsExtension = factory({
       const entry = {
         group: host.instance,
         hasValidModel: computed(() => {
+          if (!scene.session.attached.value) return false
+          const state = scene.viewExecution.state.value
+          if (state.stale || state.running || state.error) return false
           const runtime = scene.session.resource.value?.runtime
           return (
-            scene.session.attached.value &&
             !!runtime?.ast.value?.body.length &&
             !runtime.failed.value &&
             !runtime.executing.value
