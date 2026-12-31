@@ -53,7 +53,7 @@ export function VectorInput({
           setCoordinates={setCoordinates}
         />
       ) : (
-        <CommandKclInput {...props} />
+        <CommandKclInput {...props} vectorDimensions={dimensions} />
       )}
       {availableCoordinates && (
         <button
@@ -130,6 +130,7 @@ function CoordinateInputs({
             {axes[index]}
             <input
               {...noAutofillInputProps}
+              aria-label={`${label} ${axes[index]}`}
               className="w-full min-w-0 rounded-sm border border-3 bg-transparent px-1 py-1"
               value={coordinate}
               autoFocus={autoFocus && index === 0}

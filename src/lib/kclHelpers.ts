@@ -126,6 +126,7 @@ export async function getCalculatedKclExpressionValue(
     return {
       astNode: variableDeclaratorAstNode,
       valueAsString,
+      arrayLength: arrayValues.length,
     }
   }
 
@@ -178,6 +179,9 @@ export async function stringToKclExpression(
   return {
     valueAst: calculatedResult.astNode,
     valueCalculated: calculatedResult.valueAsString,
+    ...('arrayLength' in calculatedResult && {
+      arrayLength: calculatedResult.arrayLength,
+    }),
     valueText: value,
   } satisfies KclExpression
 }

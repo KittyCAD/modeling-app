@@ -22,6 +22,7 @@ export function useCalculateKclExpression({
   value,
   initialVariableName: valueName = '',
   sourceRange,
+  vectorDimensions,
   selectionRanges,
   rustContext,
   code,
@@ -32,6 +33,7 @@ export function useCalculateKclExpression({
   value: string
   initialVariableName?: string
   sourceRange?: SourceRange
+  vectorDimensions?: 2 | 3
   selectionRanges: Selections
   rustContext: KclExpressionRuntime
   code: string
@@ -133,7 +135,13 @@ export function useCalculateKclExpression({
 
       setIsExecuting(false)
       setCompletedCalculationInput(calculationInput)
-      if (result instanceof Error || 'errors' in result || !result.astNode) {
+      if (
+        result instanceof Error ||
+        'errors' in result ||
+        !result.astNode ||
+        (vectorDimensions !== undefined &&
+          result.arrayLength !== vectorDimensions)
+      ) {
         setCalcResult('NAN')
         setValueNode(null)
         return
@@ -160,7 +168,7 @@ export function useCalculateKclExpression({
     return () => {
       isCancelled = true
     }
-  }, [value, rustContext, options, ast, calculationInput])
+  }, [value, rustContext, options, ast, calculationInput, vectorDimensions])
 
   // A render for new input must not expose the previous expression's AST,
   // even before the calculation effect has started.

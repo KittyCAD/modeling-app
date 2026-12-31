@@ -46,14 +46,16 @@ it('keeps vector coordinate expressions editable and rejects partial vectors', a
     )
   }
   await act(async () => render(<Harness />))
-  expect(screen.getByRole('textbox', { name: 'X' })).toHaveValue('1mm + 2mm')
+  expect(screen.getByRole('textbox', { name: 'Translation X' })).toHaveValue(
+    '1mm + 2mm'
+  )
   await waitFor(() =>
     expect(validation).toHaveBeenLastCalledWith({
       canSubmit: true,
       isChecking: false,
     })
   )
-  const y = screen.getByRole('textbox', { name: 'Y' })
+  const y = screen.getByRole('textbox', { name: 'Translation Y' })
   fireEvent.change(y, { target: { value: '' } })
   expect(validation).toHaveBeenLastCalledWith({
     canSubmit: false,
@@ -81,6 +83,11 @@ it('keeps vector coordinate expressions editable and rejects partial vectors', a
     screen.getByRole('button', { name: 'Use coordinate inputs' })
   ).toBeVisible()
 
+  await waitFor(() =>
+    expect(validation).toHaveBeenLastCalledWith(
+      expect.objectContaining({ canSubmit: true, isChecking: false })
+    )
+  )
   const editor = EditorView.findFromDOM(expression)
   await act(async () => {
     editor?.dispatch({
@@ -92,6 +99,11 @@ it('keeps vector coordinate expressions editable and rejects partial vectors', a
     })
   })
   expect(expression).toHaveTextContent('[1mm, 2mm, 3mm, 4mm]')
+  await waitFor(() =>
+    expect(validation).toHaveBeenLastCalledWith(
+      expect.objectContaining({ canSubmit: false, isChecking: false })
+    )
+  )
   expect(
     screen.queryByRole('button', { name: 'Use coordinate inputs' })
   ).not.toBeInTheDocument()

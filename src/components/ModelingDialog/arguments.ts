@@ -196,6 +196,13 @@ export async function resolveArguments(
       })
       if (isErr(parsed) || 'errors' in parsed)
         return new Error(`Invalid expression for ${arg.displayName || name}.`)
+      if (arg.inputType !== 'kcl') {
+        const dimensions = arg.inputType === 'vector2d' ? 2 : 3
+        if (parsed.arrayLength !== dimensions)
+          return new Error(
+            `Enter ${dimensions} coordinates for ${arg.displayName || name}.`
+          )
+      }
       value = parsed
     } else if (typeof value === 'string' && !value.trim()) {
       value = undefined
