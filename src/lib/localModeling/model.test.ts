@@ -177,3 +177,57 @@ test('aborts a browser download when its owner is disposed', async () => {
   expect(exit).toHaveBeenCalledOnce()
   expect(localModelingReadinessSignal.value).toEqual({ status: 'idle' })
 })
+
+test('serializes inference on the shared model', async () => {
+  window.electron = undefined
+  const { preloadLocalModelingModel, useLocalModelingModel } = await import(
+    '@src/lib/localModeling/model'
+  )
+  await preloadLocalModelingModel()
+
+  const started = Promise.withResolvers<undefined>()
+  let finishFirst: () => void = () => undefined
+  const first = useLocalModelingModel(
+    () =>
+      new Promise<string>((resolve) => {
+        finishFirst = () => resolve('first')
+        started.resolve(undefined)
+      })
+  )
+  await started.promise
+  const secondRun = vi.fn().mockResolvedValue('second')
+  const second = useLocalModelingModel(secondRun)
+  await Promise.resolve()
+  expect(secondRun).not.toHaveBeenCalled()
+
+  finishFirst()
+  expect(await first).toBe('first')
+  expect(await second).toBe('second')
+  expect(secondRun).toHaveBeenCalledOnce()
+})
+
+test('cancels inference and waits before releasing the model', async () => {
+  window.electron = undefined
+  const {
+    preloadLocalModelingModel,
+    useLocalModelingModel,
+    disposeLocalModelingModel,
+  } = await import('@src/lib/localModeling/model')
+  await preloadLocalModelingModel()
+
+  const started = Promise.withResolvers<undefined>()
+  const inference = useLocalModelingModel(async (_model, signal) => {
+    started.resolve(undefined)
+    await new Promise<void>((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), {
+        once: true,
+      })
+    })
+  })
+  await started.promise
+  const disposed = disposeLocalModelingModel()
+  expect(exit).not.toHaveBeenCalled()
+  await expect(inference).rejects.toMatchObject({ name: 'AbortError' })
+  await disposed
+  expect(exit).toHaveBeenCalledOnce()
+})
