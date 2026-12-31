@@ -1,3 +1,5 @@
+import { Registry } from 'plankton'
+import { paletteCommands } from '@src/lib/commands/paletteCommands'
 import { deferOperation } from '@src/lib/commands/operation'
 import { describe, expect, it } from 'vitest'
 
@@ -110,4 +112,19 @@ describe('paletteOptions', () => {
       paletteOptions([file, { ...pane, disabled: true }], scopes)
     ).toContain(file)
   })
+})
+
+it('shows only the available Reset view command in inline Composer', () => {
+  const registry = new Registry()
+  const file = command({ id: 'zds.view.reset', name: 'Reset view' })
+  const pane = command({
+    id: 'kcl.camera.reset',
+    name: 'Reset camera',
+    displayName: 'Reset view',
+    replacesInSearch: file.id,
+  })
+  expect(paletteCommands(registry, [file, pane])).toEqual([pane])
+  expect(
+    paletteCommands(registry, [file, { ...pane, disabled: true }])
+  ).toEqual([file])
 })

@@ -39,7 +39,7 @@ ${treatment}001 = ${treatment}(
         .click()
       await expect(toolbar.selectionStatus).toContainText('1 face')
       await cmdBar.openCmdBar()
-      await page.getByPlaceholder('Search commands').fill('GDT Annotation')
+      await page.getByTestId('cmd-bar-search').fill('GDT Annotation')
       await page.keyboard.press('Enter')
       await modelingDialog.input('annotation').fill('Treatment face')
       await scene.waitForExecutionDoneAfter(() => modelingDialog.submit())
