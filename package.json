@@ -71,6 +71,7 @@
     "minimist": "^1.2.8",
     "ms": "^2.1.3",
     "openid-client": "^6.8.8",
+    "pdfjs-dist": "^6.5.438",
     "quickjs-emscripten-core": "^0.32.0",
     "re-resizable": "^6.11.2",
     "react": "19.2.8",

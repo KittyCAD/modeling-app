@@ -9,6 +9,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useChatProject } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
@@ -59,11 +60,14 @@ function arrangement(layout: Layout, id = 'home.dashboard') {
     { getItem: () => null, setItem: vi.fn() }
   )
 }
-const chats = [{ key: 'a', projectName: 'Gear', label: 'Adjust teeth' }]
+const chats = [
+  { key: 'a', projectName: 'Gear', label: 'Adjust teeth', status: 'idle' },
+]
 const rows = signal(chats)
 const unread = signal(new Set<string>())
 const viewPreference = signal(createChatViewPreference())
 const history = {
+  loadMore: vi.fn(async () => undefined),
   observeProjects: vi.fn(() => vi.fn()),
   discovering: signal(false),
   hasMore: signal(true),
@@ -76,6 +80,7 @@ const selection = computed(() => ({
   workspace: active.value.definition,
   arrangement: active.value,
 }))
+const loadMore = vi.fn(async () => undefined)
 const navigate = vi.fn()
 const router = createNavigationService()
 router.connect(navigate)
@@ -109,7 +114,7 @@ vi.mock('@src/lib/boot', () => ({
         if (service === homeComposerPrompts) return sessions
         if (service === composerDraftService) return { current: drafts }
         if (service === routerService) return router
-        return { history }
+        return { history: { ...history, loadMore } }
       },
     },
   }),
@@ -122,41 +127,152 @@ beforeEach(() => {
   viewPreference.value = createChatViewPreference()
   unread.value = new Set()
   rows.value = chats
+  history.loadMore.mockClear()
   history.hasMore.value = true
   history.loading.value = false
   history.discovering.value = false
   sessions.reset()
   navigate.mockReset()
+  loadMore.mockClear()
   active.value = arrangement(home)
   tabs.value = []
 })
 afterEach(cleanup)
 
-it('keeps questions accented and tones down finished chats once read', () => {
-  const entries = ['working', 'question', 'complete'].map((status) => ({
-    key: status,
-    id: status,
-    projectName: 'Gear',
-    label: status,
-    status,
-    queuedPromptCount: status === 'working' ? 2 : 0,
-  }))
+it('shows one indicator per chat and keeps quiet statuses accessible in both views', () => {
+  const entries = ['question', 'error', 'complete', 'idle', 'unknown'].map(
+    (status) => ({
+      key: status,
+      id: status,
+      projectName: 'Gear',
+      label: status,
+      status,
+      updatedAt: Date.now(),
+    })
+  )
   rows.value = entries
-  unread.value = new Set(['question', 'complete'])
+  unread.value = new Set(['question', 'error', 'complete'])
   render(<RecentChats />)
-  const working = screen.getByRole('img', { name: 'Working' })
-  expect(working).toHaveClass('text-2')
-  expect(working).toHaveAttribute('title', 'Working')
-  expect(working).toHaveTextContent('2')
-  const finished = screen.getByRole('img', { name: 'Finished' })
-  expect(finished).toHaveClass('text-chat')
+  for (const view of ['Recent', 'By project']) {
+    fireEvent.click(screen.getByRole('button', { name: view }))
+    expect(screen.getByRole('img', { name: 'Waiting for input' })).toHaveClass(
+      'text-chat'
+    )
+    expect(screen.getByRole('img', { name: 'Error' })).toHaveClass(
+      'text-destroy-80',
+      'dark:text-destroy-40'
+    )
+    expect(screen.getAllByRole('img')).toHaveLength(3)
+    const finished = screen.getByRole('button', {
+      name: /complete Gear Finished Unread/,
+    })
+    expect(within(finished).getByRole('img', { name: 'Unread' })).toBeVisible()
+    expect(within(finished).getByText('complete')).toHaveClass('font-bold')
+    expect(within(finished).queryByRole('time') !== null).toBe(
+      view === 'Recent'
+    )
+    expect(
+      screen.getByRole('button', { name: /unknown Gear Status unavailable/ })
+    ).toBeVisible()
+  }
   act(() => {
     unread.value = new Set()
   })
-  expect(finished).toHaveClass('text-2')
-  expect(screen.getByRole('img', { name: 'Waiting for input' })).toHaveClass(
-    'text-chat'
+  const read = screen.getByRole('button', { name: /complete Gear Finished/ })
+  expect(within(read).queryByRole('img')).toBeNull()
+  expect(within(read).getByRole('time')).toBeVisible()
+  expect(within(read).getByText('complete')).toHaveClass('font-medium')
+})
+
+it('keeps the queue and unsent reply visible alongside working progress', () => {
+  const row = {
+    ...chats[0],
+    id: 'saved',
+    status: 'working',
+    queuedPromptCount: 2,
+    updatedAt: Date.now(),
+  }
+  rows.value = [row]
+  render(<RecentChats />)
+  const working = () => screen.getByRole('img', { name: 'Working' })
+  expect(working()).toHaveClass('text-2')
+  expect(working()).not.toHaveTextContent('2')
+  expect(screen.getByText('2 queued')).toBeVisible()
+  expect(screen.queryByRole('time')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'By project' }))
+  expect(working()).toHaveTextContent('2')
+  act(() => drafts.value.get(row.key).setText('One more change'))
+  expect(screen.getByText('Draft')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Recent' }))
+  expect(working()).toHaveTextContent('2')
+  expect(screen.getByText('Draft')).toBeVisible()
+  expect(
+    screen.getByRole('button', {
+      name: /Adjust teeth Gear Working 2 queued Draft/,
+    })
+  ).toBeVisible()
+})
+
+it('opens a project from the Recent menu without selecting or reading the chat', async () => {
+  const entries = [
+    {
+      ...chats[0],
+      id: 'teeth',
+      project: { localProjectPath: '/Gear' },
+      status: 'complete',
+    },
+    {
+      key: 'draft',
+      label: 'New chat',
+      projectName: 'New project',
+      status: 'idle',
+    },
+  ]
+  rows.value = entries
+  unread.value = new Set(['a'])
+  sessions.select({ kind: 'local', path: '/Other' }, 'other')
+  const current = sessions.selection.peek()
+  render(<RecentChats />)
+  const action = { name: 'Open project in new design tab' }
+  fireEvent.contextMenu(screen.getByText('New project'))
+  expect(screen.queryByRole('button', action)).toBeNull()
+  fireEvent.contextMenu(screen.getByText('Adjust teeth'))
+  const open = await screen.findByRole('button', action)
+  expect(navigate).not.toHaveBeenCalled()
+  fireEvent.click(open)
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(
+    '/local/%2FGear?workspace=modeling',
+    expect.anything()
   )
+  expect(sessions.selection.peek()).toBe(current)
+  expect(screen.getByRole('img', { name: 'Unread' })).toBeVisible()
+})
+
+it('opens a Design tab from a collapsed project without expanding it', async () => {
+  const entries = ['Adjust teeth', 'Check clearance'].map((label) => ({
+    key: label,
+    id: label,
+    label,
+    project: { remoteProjectId: 'gear-id' },
+    projectName: 'Gear',
+    status: 'working',
+  }))
+  rows.value = entries
+  render(<RecentChats />)
+  fireEvent.click(screen.getByRole('button', { name: 'By project' }))
+  const group = screen.getByRole('button', { name: 'Gear 2 loaded' })
+  fireEvent.click(group)
+  fireEvent.contextMenu(group)
+  const open = await screen.findByRole('button', {
+    name: 'Open project in new design tab',
+  })
+  fireEvent.click(open)
+  expect(group).toHaveAttribute('aria-expanded', 'false')
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(
+    '/project/gear-id?workspace=modeling',
+    expect.anything()
+  )
+  expect(sessions.selection.peek()).toBeUndefined()
 })
 
 it('keeps unread chats discoverable in collapsed projects and in search', () => {
@@ -206,6 +322,7 @@ it('reveals a requested draft in a folded group without losing the search', () =
     sessions.startDraft()
     const draft = {
       key: firstPromptKey(),
+      status: 'idle',
       label: 'New chat',
       projectName: 'New project',
     }
@@ -215,6 +332,9 @@ it('reveals a requested draft in a folded group without losing the search', () =
   expect(search).toHaveValue('teeth')
   expect(screen.getByRole('button', { current: true })).toHaveAccessibleName(
     /New chat New project Draft/
+  )
+  expect(screen.getByRole('button', { current: true })).toHaveClass(
+    'bg-chat/10'
   )
   fireEvent.change(search, { target: { value: 'adjust' } })
   expect(screen.queryByText('Draft')).toBeNull()
@@ -235,15 +355,49 @@ it('keeps the view and search local to each Chats Area', () => {
   fireEvent.change(screen.getAllByRole('searchbox')[0], {
     target: { value: 'missing' },
   })
-  expect(screen.getByText('No matching chats')).toBeVisible()
+  expect(screen.getByText('No matches in loaded chats')).toBeVisible()
   expect(screen.getByText('Adjust teeth')).toBeVisible()
-  expect(screen.getByText('Load older chats')).toBeVisible()
+  expect(
+    screen.getAllByRole('button', { name: 'Load older chats' })
+  ).toHaveLength(2)
+})
+
+it('loads older chats without discarding a search', () => {
+  render(<RecentChats />)
+  const search = screen.getByRole('searchbox')
+  fireEvent.change(search, { target: { value: 'bearing' } })
+  expect(loadMore).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Load older chats' }))
+  expect(loadMore).toHaveBeenCalledTimes(1)
+  act(() => {
+    rows.value = [
+      ...chats,
+      { key: 'b', projectName: 'Gear', label: 'Size the bearing' },
+    ]
+    history.hasMore.value = false
+  })
+  expect(search).toHaveValue('bearing')
+  expect(screen.getByText('Size the bearing')).toBeVisible()
+  expect(screen.queryByText('Adjust teeth')).toBeNull()
+  expect(screen.queryByText('Load older chats')).toBeNull()
+  fireEvent.change(search, { target: { value: 'missing' } })
+  expect(screen.getByText('No matching chats')).toBeVisible()
+})
+
+it('loads older chats only when requested', () => {
+  render(<RecentChats />)
+  const load = screen.getByRole('button', { name: 'Load older chats' })
+  expect(history.loadMore).not.toHaveBeenCalled()
+  fireEvent.click(load)
+  expect(history.loadMore).toHaveBeenCalledOnce()
 })
 
 it('keeps older history accessible when there are no local chats', () => {
   rows.value = []
   render(<RecentChats />)
   expect(screen.getByText('Load older chats')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'New chat' })).toBeVisible()
+  expect(screen.getByRole('status')).toHaveTextContent('No chats loaded yet')
   expect(screen.queryByText('No recent chats')).toBeNull()
 })
 
@@ -623,6 +777,7 @@ it('does not count a typed first prompt as a loaded conversation', () => {
   const row = { ...chats[0], project, id: 'saved' }
   const draft = {
     key: firstPromptKey('/Gear'),
+    status: 'idle',
     projectName: 'Gear',
     project,
     label: 'Design a gear',
@@ -642,11 +797,13 @@ it.each(['draft', 'other project'])(
       destination === 'draft'
         ? {
             key: firstPromptKey(),
+            status: 'idle',
             projectName: 'New project',
             label: 'Start fresh',
           }
         : {
             key: 'other',
+            status: 'unknown',
             projectName: 'Other',
             label: 'Start fresh',
             id: 'other',

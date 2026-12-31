@@ -340,6 +340,13 @@ const isKclValueSummary = (
       'valueCalculated' in value
   )
 
+// Instances must be integers. Rounding a fractional result can make it look valid.
+const summarizePatternInstances = (value: unknown) => {
+  if (!isKclValueSummary(value)) return ''
+  if (value.valueCalculated === 'NAN') return "Can't calculate"
+  return value.valueCalculated
+}
+
 const summarizeDatumKclValue = (value: unknown) =>
   isKclValueSummary(value)
     ? kclDatumArrayToInput(
@@ -1235,7 +1242,10 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
         },
         axis: {
           inputType: 'options',
-          options: [
+          options: (context) => [
+            ...(isEditingNode(context)
+              ? [{ name: 'Keep current axis', value: 'Existing' }]
+              : []),
             { name: 'X Axis', value: 'X' },
             { name: 'Y Axis', value: 'Y' },
             { name: 'Z Axis', value: 'Z' },
@@ -1723,6 +1733,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
         },
         instances: {
           defaultValue: KCL_DEFAULT_INSTANCES,
+          valueSummary: summarizePatternInstances,
         },
         axis: {
           inputType: 'options',
@@ -1760,6 +1771,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           },
           instances: {
             defaultValue: KCL_DEFAULT_INSTANCES,
+            valueSummary: summarizePatternInstances,
           },
           distance: {
             defaultValue: KCL_DEFAULT_LENGTH,

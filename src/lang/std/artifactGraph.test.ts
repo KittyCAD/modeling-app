@@ -475,6 +475,22 @@ describe('getSketchBlockForArtifact', () => {
 })
 
 describe('getArtifactFromRange', () => {
+  it('distinguishes identical offsets in different modules', () => {
+    const path: Artifact = {
+      type: 'path',
+      subType: 'sketch',
+      id: 'path-1',
+      codeRef: { ...codeRef, range: [10, 40, 2] },
+      planeId: 'plane-1',
+      segIds: [],
+      trajectorySweepId: null,
+      consumed: false,
+    }
+    const graph: ArtifactGraph = new Map([[path.id, path]])
+    expect(getArtifactFromRange([10, 40, 0], graph)).toBeNull()
+    expect(getArtifactFromRange([10, 40, 2], graph)).toBe(path)
+  })
+
   it('prefers the requested sketchBlock over a same-range path match', () => {
     const artifactGraph: ArtifactGraph = new Map()
     const range: [number, number, number] = [10, 40, 0]
