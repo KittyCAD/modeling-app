@@ -41,7 +41,14 @@ describe('validated modeling commands', () => {
     expect(execute).not.toHaveBeenCalled()
     expect(command.reviewValidation).not.toHaveBeenCalled()
 
-    expect(await runCommand(checked, { length: 3 })).toBe('applied')
+    const controller = new AbortController()
+    expect(
+      await runCommand(checked, { length: 3 }, { signal: controller.signal })
+    ).toBe('applied')
     expect(execute).toHaveBeenCalledTimes(1)
+    expect(execute).toHaveBeenCalledWith(
+      { length: 3 },
+      { signal: controller.signal }
+    )
   })
 })

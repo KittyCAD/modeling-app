@@ -220,6 +220,7 @@ export const ZookeeperConversationPane = (props: {
           )
           return true
         }
+        if (request.signal.aborted) return false
         const saved = await record(result.status, result.reason)
         toast.error(
           saved ? result.reason : `${result.reason} This turn was not saved.`

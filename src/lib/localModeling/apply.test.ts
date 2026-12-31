@@ -285,6 +285,31 @@ describe('local modeling application', () => {
     })
   })
 
+  test('passes cancellation into the native modeling command', async () => {
+    const { selection, emitModel } = prepareModelingCommand('Translate')
+    const controller = new AbortController()
+    const application = applyLocalModelingSuggestion(
+      {
+        command: 'Translate',
+        argument: 'x',
+        expression: '5mm',
+        scope: 'selected',
+      },
+      selection,
+      controller.signal,
+      () => undefined
+    )
+    await vi.waitFor(() =>
+      expect(operationCall).toHaveBeenCalledWith(expect.any(Object), {
+        signal: controller.signal,
+      })
+    )
+    kclManager.code = 'Translate applied'
+    kclManager.lastSuccessfulCode = kclManager.code
+    emitModel('idle')
+    expect(await application).toMatchObject({ status: 'applied' })
+  })
+
   test('rejects a receipt for a different command', async () => {
     const { selection } = prepareModelingCommand('Translate')
     operationCall.mockResolvedValue({

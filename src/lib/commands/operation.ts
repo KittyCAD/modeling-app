@@ -6,7 +6,14 @@ import { Effect, Schema } from 'effect'
  * so confirmation runs the same plan, even if focus has moved to another Area.
  */
 export interface Operation<Input = unknown, Output = unknown> {
-  prepare: (raw: Input) => Effect.Effect<PreparedOperation<Output>, Error>
+  prepare: (
+    raw: Input,
+    options?: OperationOptions
+  ) => Effect.Effect<PreparedOperation<Output>, Error>
+}
+
+export interface OperationOptions {
+  signal?: AbortSignal
 }
 
 /**
@@ -42,13 +49,14 @@ export function asError(cause: unknown) {
  * a thrown exception and a rejected promise all fail the Effect.
  */
 export function deferOperation<Input, A = unknown>(
-  execute: (input: Input) => A
+  execute: (input: Input, options?: OperationOptions) => A
 ): Operation<Input, Awaited<A>> {
   return {
-    prepare: (input) =>
+    prepare: (input, options) =>
       Effect.succeed(
         Effect.tryPromise<Awaited<A>, Error>({
-          try: () => Promise.resolve(execute(input)),
+          try: () =>
+            Promise.resolve(options ? execute(input, options) : execute(input)),
           catch: asError,
         }).pipe(
           Effect.flatMap((value) =>
@@ -67,7 +75,8 @@ export async function runOperation<A>(task: PreparedOperation<A>) {
 
 export function runCommand(
   command: { operation: Operation<Record<string, unknown>> },
-  input: Record<string, unknown> = {}
+  input: Record<string, unknown> = {},
+  options?: OperationOptions
 ) {
-  return runOperation(Effect.flatten(command.operation.prepare(input)))
+  return runOperation(Effect.flatten(command.operation.prepare(input, options)))
 }

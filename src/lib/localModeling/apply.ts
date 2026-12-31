@@ -574,7 +574,11 @@ export async function applyLocalModelingSuggestion(
   }
 
   try {
-    const result = await runCommand(command, resolved)
+    const result = await runCommand(
+      command,
+      resolved,
+      signal ? { signal } : undefined
+    )
     if (result instanceof Error)
       return { status: 'unavailable', reason: result.message }
     if (

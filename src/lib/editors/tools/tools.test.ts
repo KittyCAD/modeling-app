@@ -56,7 +56,7 @@ const slides = factory({
   },
 })
 
-async function setup() {
+async function setup(afterEdit?: () => Promise<void>) {
   const document = createEditorDocument('a\n**b**\nc')
   const editor = Object.assign(document.document, {
     id: Symbol(),
@@ -80,7 +80,7 @@ async function setup() {
         tools: registry.observe(editorTools),
         refactorings: registry.observe(editorRefactorings),
       },
-      { editor, area, areaId: Symbol(), selection }
+      { editor, area, areaId: Symbol(), selection, afterEdit }
     )
   const markdown = bind('markdown')
   const presentation = bind('presentation')
@@ -211,6 +211,59 @@ it('returns the exact committed edit while retaining its undo entry', async () =
     })
     expect(f.editor.undo()).toBe(true)
     expect(f.editor.contents.peek()).toBe(receipt.before)
+  } finally {
+    await f.dispose()
+  }
+})
+
+it('cancels an in-flight command plan without changing the document', async () => {
+  const f = await setup()
+  try {
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<string>()
+    await f.registry.replace(f.provider, [
+      contribute(editorRefactorings, () => ({
+        id: 'bullets',
+        async plan() {
+          entered.resolve(undefined)
+          return release.promise
+        },
+      })),
+    ])
+    const controller = new AbortController()
+    const pending = f.markdown.runWithReceipt('list', 7, controller.signal)
+    await entered.promise
+    controller.abort()
+    expect(await pending).toBeInstanceOf(Error)
+    release.resolve('late edit')
+    await Promise.resolve()
+    expect(f.editor.contents.peek()).toBe('a\n**b**\nc')
+    expect(f.editor.undo()).toBe(false)
+    expect(
+      await f.markdown.runWithReceipt('list', 7, controller.signal)
+    ).toBeInstanceOf(Error)
+  } finally {
+    await f.dispose()
+  }
+})
+
+it('reports an edit that committed before cancellation', async () => {
+  const committed = Promise.withResolvers<undefined>()
+  const release = Promise.withResolvers<undefined>()
+  const f = await setup(async () => {
+    committed.resolve(undefined)
+    await release.promise
+  })
+  try {
+    const controller = new AbortController()
+    const pending = f.markdown.runWithReceipt('list', 7, controller.signal)
+    await committed.promise
+    controller.abort()
+    release.resolve(undefined)
+    const receipt = await pending
+    assert(!(receipt instanceof Error))
+    expect(receipt.changed).toBe(true)
+    expect(f.editor.contents.peek()).toBe(receipt.after)
   } finally {
     await f.dispose()
   }
