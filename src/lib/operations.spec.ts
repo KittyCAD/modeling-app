@@ -894,9 +894,7 @@ result = makeRing(removeCap = false)`
     }
   )
 
-  const deletedEndSource = (
-    target: 'body' | 'openBody' | 'clone(body)'
-  ) => `@settings(kclVersion = 3.0)
+  const deletedEndSource = (action: string) => `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
   circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
 }
@@ -905,7 +903,7 @@ profile = region(segments = [base.circle1])
 fn makeBody(removeAgain) {
   body = extrude(profile, length = 10mm)
   openBody = deleteFace(body, faces = [END])
-  return if removeAgain { deleteFace(${target}, faces = [END]) } else { deleteFace(openBody, faces = [START]) }
+  return if removeAgain { ${action} } else { deleteFace(openBody, faces = [START]) }
 }
 result = makeBody(removeAgain = false)`
   const closedSweepSource = (path: string) => `@settings(kclVersion = 3.0)
@@ -927,15 +925,37 @@ result = makeBody(removeAgain = false)`
   it.each([
     {
       name: 'cap already removed from the returned body',
-      source: deletedEndSource('openBody'),
+      source: deletedEndSource('deleteFace(openBody, faces = [END])'),
     },
     {
       name: 'cap already removed through an older binding',
-      source: deletedEndSource('body'),
+      source: deletedEndSource('deleteFace(body, faces = [END])'),
     },
     {
       name: 'cap cloned after deletion',
-      source: deletedEndSource('clone(body)'),
+      source: deletedEndSource('deleteFace(clone(body), faces = [END])'),
+    },
+    {
+      name: 'cap mirrored after deletion',
+      source: deletedEndSource(
+        'deleteFace(mirror3d(body, across = YZ)[0], faces = [END])'
+      ),
+    },
+    {
+      name: 'cap patterned linearly after deletion',
+      source: deletedEndSource(
+        'deleteFace(patternLinear3d(body, instances = 2, distance = 10mm, axis = [1, 0, 0])[1], faces = [END])'
+      ),
+    },
+    {
+      name: 'cap patterned circularly after deletion',
+      source: deletedEndSource(
+        'deleteFace(patternCircular3d(body, instances = 2, axis = Z)[1], faces = [END])'
+      ),
+    },
+    {
+      name: 'cap shelled through an older binding',
+      source: deletedEndSource('shell(body, faces = [END], thickness = 1mm)'),
     },
     {
       name: 'cap on a closed sweep region path',
@@ -1007,7 +1027,14 @@ result = makeBody(length = 10mm)`
     ).toBeUndefined()
   })
 
-  it('keeps caps on a clone made before deleting the original cap', async () => {
+  it.each([
+    { name: 'clone', copy: 'clone(body)' },
+    { name: 'mirror', copy: 'mirror3d(body, across = YZ)[0]' },
+    {
+      name: 'linear pattern',
+      copy: 'patternLinear3d(body, instances = 2, distance = 10mm, axis = [1, 0, 0])[1]',
+    },
+  ])('keeps caps on a $name made before deletion', async ({ copy }) => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
   circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
@@ -1016,7 +1043,7 @@ profile = region(segments = [base.circle1])
 @(feature_tree = true)
 fn makeBody(length) {
   body = extrude(profile, length = length)
-  copy = clone(body)
+  copy = ${copy}
   openBody = deleteFace(body, faces = [END])
   return deleteFace(copy, faces = [END])
 }
@@ -1040,11 +1067,22 @@ result = makeBody(length = 10mm)`
     ).toBeUndefined()
   })
 
-  it('keeps caps on a connected open sweep path', async () => {
-    const source = `@settings(kclVersion = 3.0)
+  it.each([
+    {
+      name: 'line and arc',
+      segments: `line1 = line(start = [0mm, 0mm], end = [10mm, 0mm])
+  arc1 = arc(start = [20mm, 10mm], end = [10mm, 0mm], center = [10mm, 10mm])`,
+      path: '[pathSketch.line1, pathSketch.arc1]',
+    },
+    {
+      name: 'control-point spline',
+      segments: `spline1 = controlPointSpline(points = [[0mm, 0mm], [5mm, 10mm], [10mm, 0mm]])`,
+      path: '[pathSketch.spline1]',
+    },
+  ])('keeps caps on an open $name sweep path', async ({ segments, path }) => {
+    const source = `@settings(kclVersion = 3.0, experimentalFeatures = allow)
 pathSketch = sketch(on = XY) {
-  line1 = line(start = [0mm, 0mm], end = [10mm, 0mm])
-  arc1 = arc(start = [20mm, 10mm], end = [10mm, 0mm], center = [10mm, 10mm])
+  ${segments}
 }
 profileSketch = sketch(on = XZ) {
   c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
@@ -1052,7 +1090,7 @@ profileSketch = sketch(on = XZ) {
 profile = region(segments = [profileSketch.c])
 @(feature_tree = true)
 fn makeBody(offset) {
-  body = sweep(profile, path = [pathSketch.line1, pathSketch.arc1], tagEnd = $endCap)
+  body = sweep(profile, path = ${path}, tagEnd = $endCap)
   return body
 }
 result = makeBody(offset = 1mm)`

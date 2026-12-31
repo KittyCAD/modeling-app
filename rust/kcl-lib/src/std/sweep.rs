@@ -57,6 +57,7 @@ fn points_match(a: [f64; 2], b: [f64; 2]) -> bool {
 fn segment_endpoints(segment: &Segment) -> Option<([f64; 2], [f64; 2])> {
     let (start, end) = match &segment.kind {
         SegmentKind::Line { start, end, .. } | SegmentKind::Arc { start, end, .. } => (start, end),
+        SegmentKind::ControlPointSpline { controls, .. } => (controls.first()?, controls.last()?),
         _ => return None,
     };
     Some((
