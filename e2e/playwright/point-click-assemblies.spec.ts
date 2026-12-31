@@ -438,7 +438,7 @@ test.describe(
           `
           translate(bracket, x = 1, y = 2)
           scale(bracket, factor = 1.2)
-          rotate(bracket, axis = Z, angle = 0.1)
+          rotate(bracket, axis = Z, angle = 0.1deg)
           `,
           { shouldNormalise: true }
         )
@@ -449,14 +449,14 @@ test.describe(
         await op.dblclick()
         await expect(modelingDialog.submitButton).toBeEnabled()
 
-        await expect(modelingDialog.input('angle')).toHaveText('0.1')
+        await expect(modelingDialog.input('angle')).toHaveText('0.1deg')
         await modelingDialog.fillInput('angle', '0.2')
 
         await expect(modelingDialog.submitButton).toBeEnabled()
         await modelingDialog.submit()
         await scene.settled()
         await editor.expectEditor.toContain(
-          'rotate(bracket, axis = Z, angle = 0.2)',
+          'rotate(bracket, axis = Z, angle = 0.2deg)',
           { shouldNormalise: true }
         )
       })
