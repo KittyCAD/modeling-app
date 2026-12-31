@@ -1225,6 +1225,10 @@ result = makeBody(reuse = false)`
       action: 'mirror3d(openBody, across = body.faces.lid)',
     },
     {
+      name: 'mirror2d edge axis',
+      action: 'mirror2d(section, axis = body.faces.lid)',
+    },
+    {
       name: 'helix direct tag',
       action:
         'helix(axis = body.faces.lid, radius = 2mm, revolutions = 3, angleStart = 0deg, length = 10mm)',

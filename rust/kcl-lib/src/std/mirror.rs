@@ -219,6 +219,9 @@ async fn inner_mirror_2d(
     let mut starting_sketches = sketches.clone();
 
     if args.ctx.no_engine_commands().await {
+        if let Axis2dOrEdgeReference::Edge(edge) = &axis {
+            edge.get_engine_id(exec_state, &args)?;
+        }
         // Currently, frontend doesn't know if mirror2d will close the sketch or not.
         // Track that information.
         for sketch in starting_sketches.iter_mut() {
