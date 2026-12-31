@@ -115,7 +115,6 @@ describe.each(['Fillet', 'Chamfer', 'GDT Straightness'] as const)(
         input: {
           commands: [command],
           wasmInstancePromise: Promise.resolve(world.instance),
-          machineManager: world.machineManager,
         },
       }).start()
       actor.send({ type: 'Open' })
