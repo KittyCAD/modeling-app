@@ -23,6 +23,7 @@ use crate::execution::Geometry;
 use crate::execution::KclValue;
 use crate::execution::ModelingCmdMeta;
 use crate::execution::Path;
+use crate::execution::ProfileClosed;
 use crate::execution::SegmentKind;
 use crate::execution::SegmentRepr;
 use crate::execution::Sketch;
@@ -229,6 +230,15 @@ async fn inner_revolve(
 
     let mut solids = Vec::new();
     for sketch in &sketches {
+        if exec_state.is_validating_draft()
+            && matches!(body_type, BodyType::Solid)
+            && matches!(sketch.is_closed, ProfileClosed::No)
+        {
+            return Err(KclError::new_semantic(KclErrorDetails::new(
+                "Cannot solid revolve an open profile while editing".to_owned(),
+                vec![args.source_range],
+            )));
+        }
         let draft_profile_was_transformed = exec_state.draft_sketch_was_transformed(sketch.id)
             || sketch
                 .origin_sketch_id
