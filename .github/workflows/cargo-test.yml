@@ -29,13 +29,15 @@ jobs:
     if: >-
       github.event_name != 'pull_request' ||
       contains(github.event.pull_request.labels.*.name, 'run-e2e')
-    runs-on: namespace-profile-ubuntu-2-cores
-    steps:
-      - run: echo "E2E is enabled for this event"
+    permissions:
+      actions: read
+      pull-requests: read
+    uses: ./.github/workflows/hourly-test-gate.yml
 
   build-test-artifacts:
     name: Build test artifacts
     needs: [e2e-enabled]
+    if: needs.e2e-enabled.outputs.skip != 'true'
     # Keep host-user Cargo outputs separate from the root-run MUSL build.
     runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-rust-host-v2
     steps:
@@ -214,7 +216,10 @@ jobs:
                      'If this API change is intentional, run `npm run bindings:update` and commit the result.' >&2; exit 1)
   run-test-artifacts:
     name: cargo test (shard ${{ matrix.partitionIndex}})
-    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
+    runs-on: >-
+      namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2${{
+        github.event_name == 'pull_request' && github.repository == 'KittyCAD/modeling-app' &&
+        format(';job.priority=100;github.run-id={0}', github.run_id) || '' }}
     needs: build-test-artifacts
     strategy:
       fail-fast: false

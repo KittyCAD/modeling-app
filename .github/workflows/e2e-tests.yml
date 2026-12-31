@@ -54,13 +54,14 @@ jobs:
       github.event_name != 'pull_request' ||
       contains(github.event.pull_request.labels.*.name, 'run-e2e') ||
       contains(github.event.pull_request.labels.*.name, 'run-live-engine')
-    runs-on: namespace-profile-ubuntu-2-cores
-    steps:
-      - run: echo "E2E is enabled for this event"
+    permissions:
+      actions: read
+      pull-requests: read
+    uses: ./.github/workflows/hourly-test-gate.yml
 
   track-setup:
     needs: e2e-enabled
-    if: ${{ !inputs.grep }}
+    if: ${{ !inputs.grep && needs.e2e-enabled.outputs.skip != 'true' }}
     runs-on: namespace-profile-ubuntu-2-cores
     steps:
       - uses: actions/checkout@v7.0.1
@@ -276,7 +277,11 @@ jobs:
         shardIndex: [1, 2, 3, 4, 5]
         shardTotal: [5]
         config:
-          - os: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
+          # Bind PR runners to their workflow run so another run cannot take a prioritized slot.
+          - os: &general-runner >-
+              namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2${{
+                github.event_name == 'pull_request' && github.repository == 'KittyCAD/modeling-app' &&
+                format(';job.priority=100;github.run-id={0}', github.run_id) || '' }}
             label: chrome
             test_command: npm run test:e2e:web
             playwright_cache_path: ~/.cache/ms-playwright
@@ -440,7 +445,7 @@ jobs:
     name: e2e:wasm
     needs: build-wasm
     if: github.repository == 'kittycad/modeling-app'
-    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
+    runs-on: *general-runner
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -520,7 +525,7 @@ jobs:
       fail-fast: false
       matrix:
         os:
-          - namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
+          - *general-runner
         shardIndex: [1, 2, 3, 4, 5, 6]
         shardTotal: [6]
         playwright_cache_path:

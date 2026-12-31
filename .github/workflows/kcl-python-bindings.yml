@@ -29,6 +29,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
 jobs:
+  hourly-gate:
+    if: github.event_name == 'schedule' && github.repository == 'KittyCAD/modeling-app'
+    permissions:
+      actions: read
+      pull-requests: read
+    uses: ./.github/workflows/hourly-test-gate.yml
+
   changes:
     runs-on: namespace-profile-ubuntu-2-cores
     if: github.event_name != 'schedule'
@@ -74,7 +81,10 @@ jobs:
           fi
   linux:
     name: kcl-python-bindings (linux-${{ matrix.target }})
-    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
+    runs-on: &general-runner >-
+      namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2${{
+        github.event_name == 'pull_request' && github.repository == 'KittyCAD/modeling-app' &&
+        format(';job.priority=100;github.run-id={0}', github.run_id) || '' }}
     # The hourly schedule exists to observe flaky tests. It runs the test job
     # and nothing else.
     if: github.event_name != 'schedule'
@@ -243,8 +253,10 @@ jobs:
           name: wheels-macos-${{ matrix.target }}
           path: rust/kcl-python-bindings/dist
   test:
+    needs: hourly-gate
+    if: ${{ !cancelled() && needs.hourly-gate.outputs.skip != 'true' }}
     name: kcl-python-bindings (test)
-    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
+    runs-on: *general-runner
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Track setup
@@ -298,7 +310,7 @@ jobs:
           CI_STEP: teardown
   sdist:
     name: kcl-python-bindings (sdist)
-    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
+    runs-on: *general-runner
     if: github.event_name != 'schedule'
     steps:
       - uses: actions/checkout@v7.0.1
