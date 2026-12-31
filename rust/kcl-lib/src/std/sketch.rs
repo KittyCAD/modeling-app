@@ -3277,7 +3277,7 @@ async fn inner_region(
     let mut region_mapping = region_mapping;
     if args.ctx.no_engine_commands().await && region_mapping.is_empty() {
         let mut mock_mapping = HashMap::new();
-        let single_boundary = mock_region_has_single_boundary(&sketch);
+        let single_boundary = exec_state.is_validating_draft() && mock_region_has_single_boundary(&sketch);
         for path in &sketch.paths {
             let region_path_id = exec_state.next_uuid();
             if !single_boundary && !known_paths.contains(&path.get_id()) {
