@@ -8588,6 +8588,37 @@ probe = sketch(on = XY) {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn sketch_memory_preserves_the_order_and_identity_of_split_pieces() {
+        let program = Program::parse_no_errs(SPLIT_PROBE).unwrap();
+        let ctx = ExecutorContext::new_geometry_only_with_version(program.language_version().unwrap())
+            .await
+            .unwrap();
+        let mock = ExecutorContext::new_mock(None).await;
+        let build = ctx.execute_editor_project(&program, &mock).await.unwrap();
+        let KclValueView::HomArray { value: pieces } = &build.variables["pieces"] else {
+            panic!("Expected Engine to return an array of pieces");
+        };
+        let Some(crate::execution::KclValue::HomArray { value: cached, .. }) =
+            ctx.cache.read_old_memory_var("pieces").await
+        else {
+            panic!("Missing pieces in sketch memory");
+        };
+        assert_eq!(cached.len(), pieces.len());
+        for (local, remote) in cached.iter().zip(pieces) {
+            let KclValueView::Solid { value: body } = remote else {
+                panic!("Expected a split body")
+            };
+            let solid = local.as_solid().unwrap();
+            assert_eq!(solid.id, body.id);
+            assert_eq!(solid.topology_id(), body.topology_id);
+            assert_eq!(solid.artifact_id, body.artifact_id);
+            assert_eq!(solid.sketch_id(), Some(body.id));
+            assert_eq!(solid.value_id, cached[0].as_solid().unwrap().id);
+        }
+        ctx.close().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn remote_sketch_drag_keeps_a_split_dimension_read_from_an_array() {
         let source = SPLIT_PROBE
             .replace("width = count(pieces) * 10mm", "dimensions = [count(pieces) * 10mm]")
