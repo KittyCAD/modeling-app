@@ -566,7 +566,13 @@ describe('local modeling application', () => {
   })
 
   test('uses the active Design Workspace document to edit a named parameter', async () => {
-    const editNumericParameter = vi.fn().mockResolvedValue(undefined)
+    const editNumericParameter = vi.fn().mockResolvedValue({
+      kind: 'modeling-edit',
+      command: 'parameter.edit',
+      file: 'main.kcl',
+      commit: 'changed',
+      scene: 'succeeded',
+    })
     const currentDocument = () =>
       ({
         editNumericParameter,
@@ -603,6 +609,29 @@ describe('local modeling application', () => {
       })
     )
     expect(commandSnapshot).not.toHaveBeenCalled()
+  })
+
+  test('does not report a parameter edit without its KCL receipt', async () => {
+    const editNumericParameter = vi.fn().mockResolvedValue(undefined)
+    const currentDocument = () =>
+      ({
+        editNumericParameter,
+        editor: { path: 'main.kcl' },
+      }) as unknown as ModelingDocument
+    const result = await applyLocalModelingSuggestion(
+      {
+        command: 'parameter.edit',
+        argument: 'value',
+        expression: '20mm',
+        scope: 'named',
+        targetName: 'blockHeight',
+      },
+      { graphSelections: [], otherSelections: [] },
+      undefined,
+      () => undefined,
+      currentDocument
+    )
+    expect(result.status).toBe('unavailable')
   })
 
   test('recolors the same solid by editing its latest color feature', async () => {

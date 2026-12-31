@@ -4,6 +4,7 @@ import { pathToNodeFromRustNodePath } from '@src/lang/wasm'
 import { isCodeTheSame } from '@src/lib/codeEditor'
 import type { Command } from '@src/lib/commandTypes'
 import { runCommand } from '@src/lib/commands/operation'
+import type { ModelingEditReceipt } from '@src/lib/kcl/modeling/receipt'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
 import { isErr } from '@src/lib/trap'
 
@@ -18,7 +19,7 @@ export async function editNumericParameter(
   model: KclManager,
   command: Command,
   request: NumericParameterEdit
-): Promise<Error | undefined> {
+): Promise<Error | ModelingEditReceipt> {
   if (!isCodeTheSame(model.code, model.lastSuccessfulCode))
     return new Error(
       'Wait for the model to finish executing before editing a parameter.'
@@ -52,18 +53,26 @@ export async function editNumericParameter(
     0,
     -1
   )
+  const pathBefore = model.path
   const codeBefore = model.code
   try {
     const result = await runCommand(command, { nodeToEdit, value })
     if (result instanceof Error) return result
     if (
+      model.path !== pathBefore ||
       isCodeTheSame(model.code, codeBefore) ||
       !isCodeTheSame(model.code, model.lastSuccessfulCode)
     )
       return new Error(
         'The parameter edit did not finish. Review the model before retrying.'
       )
-    return undefined
+    return {
+      kind: 'modeling-edit',
+      command: 'parameter.edit',
+      file: pathBefore,
+      commit: 'changed',
+      scene: 'succeeded',
+    }
   } catch (error) {
     return error instanceof Error
       ? error

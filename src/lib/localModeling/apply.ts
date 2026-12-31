@@ -245,18 +245,18 @@ async function applyNamedParameterEdit(
   const document = getCurrentModelingDocument?.()
   const documentEdit = document?.editNumericParameter
   if (documentEdit) {
-    const error = await documentEdit(request)
-    return error
-      ? { status: 'unavailable', reason: error.message }
+    const result = await documentEdit(request)
+    if (result instanceof Error)
+      return { status: 'unavailable', reason: result.message }
+    return isModelingEditReceipt(result) &&
+      result.command === suggestion.command &&
+      result.commit === 'changed' &&
+      result.scene === 'succeeded'
+      ? { status: 'applied', receipt: result }
       : {
-          status: 'applied',
-          receipt: {
-            kind: 'modeling-edit',
-            command: suggestion.command,
-            file: document.editor.path,
-            commit: 'changed',
-            scene: 'succeeded',
-          },
+          status: 'unavailable',
+          reason:
+            'The parameter edit did not confirm a completed model update.',
         }
   }
 
@@ -274,19 +274,10 @@ async function applyNamedParameterEdit(
       reason: 'Open an editable model and finish the current command first.',
     }
 
-  const error = await editNumericParameter(kclManager, command, request)
-  return error
-    ? { status: 'unavailable', reason: error.message }
-    : {
-        status: 'applied',
-        receipt: {
-          kind: 'modeling-edit',
-          command: suggestion.command,
-          file: kclManager.path,
-          commit: 'changed',
-          scene: 'succeeded',
-        },
-      }
+  const result = await editNumericParameter(kclManager, command, request)
+  return result instanceof Error
+    ? { status: 'unavailable', reason: result.message }
+    : { status: 'applied', receipt: result }
 }
 
 export async function applyLocalModelingSuggestion(

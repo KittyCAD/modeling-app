@@ -3,6 +3,7 @@ import type { getSelectionReferences } from '@src/lib/selections'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { NumericParameterEdit } from '@src/lib/kcl/modeling/editNumericParameter'
+import type { ModelingEditReceipt } from '@src/lib/kcl/modeling/receipt'
 import type { Command } from '@src/lib/commandTypes'
 
 export type ResolveSelectionReferences = (
@@ -61,7 +62,7 @@ export interface ModelingDocument {
   readonly getNumericParameterNames?: () => string[]
   readonly editNumericParameter?: (
     request: NumericParameterEdit
-  ) => Promise<Error | undefined>
+  ) => Promise<Error | ModelingEditReceipt>
   readonly sketchToolbar?: (
     tool: string,
     sketchName?: string,

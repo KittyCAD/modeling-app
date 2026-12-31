@@ -2630,7 +2630,8 @@ it('resolves and commits named parameter edits against the active Design Workspa
       name: 'missingHeight',
       expression: '20mm',
     })
-    expect(result?.message).toBe(
+    assert(result instanceof Error)
+    expect(result.message).toBe(
       'Find one executed numeric parameter named missingHeight, then retry.'
     )
     const engineCommit = Promise.withResolvers<undefined>()
@@ -2648,7 +2649,13 @@ it('resolves and commits named parameter edits against the active Design Workspa
     void edit.then(finished)
     expect(finished).not.toHaveBeenCalled()
     engineCommit.resolve(undefined)
-    expect(await edit).toBeUndefined()
+    expect(await edit).toEqual({
+      kind: 'modeling-edit',
+      command: 'parameter.edit',
+      file: '/main.kcl',
+      commit: 'changed',
+      scene: 'succeeded',
+    })
     expect(opened.owner.model.code).toContain('blockHeight = 20mm')
     expect(opened.owner.model.lastSuccessfulCode).toContain(
       'blockHeight = 20mm'
