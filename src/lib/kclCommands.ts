@@ -5,6 +5,7 @@ import type { UnitLength } from '@kittycad/lib'
 import toast from 'react-hot-toast'
 
 import type { Node } from '@rust/kcl-lib/bindings/Node'
+import { toUtf16 } from '@src/lang/errors'
 import type { KclManager } from '@src/lang/KclManager'
 import { updateModelingState } from '@src/lang/modelingWorkflows'
 import {
@@ -473,11 +474,9 @@ export function editParameterCommand(
             variableName
           )
           if (!variableNode) return '5'
-          const code = commandProps.kclManager.code.slice(
-            variableNode.declaration.init.start,
-            variableNode.declaration.init.end
-          )
-          return code
+          const code = commandProps.kclManager.code
+          const { start, end } = variableNode.declaration.init
+          return code.slice(toUtf16(start, code), toUtf16(end, code))
         },
         createVariable: 'disallow',
       },
