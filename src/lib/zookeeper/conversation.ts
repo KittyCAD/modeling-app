@@ -47,6 +47,8 @@ export interface ConversationInputs {
     live: () => boolean
   ) => ClientCommandTransport | undefined
   draftFor?: (id?: string) => Signal<string>
+  restore?: () => Promise<string | undefined>
+  selected?: (id?: string) => Promise<void>
   associate?: (id: string, signal: AbortSignal) => Promise<void>
   /** Project Sources tracks editor text separately from the revision acknowledged by cloud storage. */
   sourceVersion?: () => unknown
@@ -584,6 +586,36 @@ export function conversation(inputs: ConversationInputs) {
       else fail(reason)
     })
   }
+  function select(key?: string) {
+    close()
+    disconnected.value = false
+    recovery.reset()
+    denial.value = undefined
+    id.value = key
+    actions.value = new Map()
+    if (key) void inputs.activity?.load()
+    messages.value = new MessageHistory()
+    destination.value = key
+    draft.value = ''
+    error.value = ''
+    if (key) run()
+  }
+
+  // A selection, New chat or disposal closes the original lifetime.
+  // A slow lookup must also leave a new prompt or attachment alone.
+  const initial = lifetime.signal
+  void inputs.restore?.().then(
+    (key) => {
+      if (!key || initial.aborted || id.peek() || busy.peek()) return
+      const current = draftFor(undefined)
+      if (current.peek() || attachments(current).peek().length) return
+      select(key)
+    },
+    () => {
+      if (!initial.aborted && !id.peek() && !busy.peek())
+        error.value = 'Could not reopen the previous chat.'
+    }
+  )
   return {
     modes,
     downloads,
@@ -668,18 +700,11 @@ export function conversation(inputs: ConversationInputs) {
     },
     select(key?: string) {
       if (busy.peek() || queue.peek().length) return
-      close()
-      disconnected.value = false
-      recovery.reset()
-      denial.value = undefined
-      id.value = key
-      actions.value = new Map()
-      if (key) void inputs.activity?.load()
-      messages.value = new MessageHistory()
-      destination.value = key
-      draft.value = ''
-      error.value = ''
-      if (key) run()
+      select(key)
+      void inputs.selected?.(key).catch(() => {
+        if (id.peek() === key)
+          error.value = 'Could not save the chat selection.'
+      })
     },
     cancel() {
       edits.abort()

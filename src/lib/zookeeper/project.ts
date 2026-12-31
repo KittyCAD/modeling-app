@@ -1,3 +1,4 @@
+import { matchesChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
 import { promptSource } from '@src/lib/zookeeper/projectPaths'
 import type { drafts } from '@src/lib/zookeeper/drafts'
 import { getRelativePathIfContained } from '@src/lib/paths'
@@ -48,7 +49,10 @@ export function projectConversation({
   buffersSaved: () => boolean
   buffers: Pick<EditorsService, 'editors' | 'openingFor'>
   account: Pick<AuthRegistryService, 'token'>
-  recent: Pick<ReturnType<typeof recentChats>, 'remember'>
+  recent: Pick<
+    ReturnType<typeof recentChats>,
+    'remember' | 'selected' | 'select' | 'rows' | 'ready'
+  >
   environment: string
   providers: () => readonly ((root: string) => ProjectStorage | undefined)[]
 }): ConversationInputs {
@@ -70,6 +74,21 @@ export function projectConversation({
       await opening.files.read(PROJECT_SETTINGS_FILE_NAME)
     )
   return {
+    async restore() {
+      const choice = await recent.selected(ref)
+      if (choice !== undefined) return choice ?? undefined
+      const key = await projectId().catch(() => undefined)
+      if (key) {
+        const history = await store.readHistory(key)
+        if (history.ids.length) return history.resumeId
+      }
+      // Older projects without a settings file can still have a personal link.
+      await recent.ready
+      return recent.rows
+        .peek()
+        .find((row) => matchesChatProject(project, row.project))?.id
+    },
+    selected: (id) => recent.select(ref, id ?? null),
     retain: () => sessions.retain(opening),
     draftFor: (id) => privateDrafts.get(JSON.stringify([ref, id])),
     sourceVersion() {
@@ -171,7 +190,7 @@ export function projectConversation({
         title: text.slice(0, 72),
         updated: Date.now(),
       })
-      await recorded
+      await Promise.all([recorded, recent.select(ref, id)])
     },
     async associate(id, signal) {
       const key = await projectId().catch(() => undefined)

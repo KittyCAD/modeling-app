@@ -34,6 +34,10 @@ export type Recent = {
   updated: number
 }
 
+function projectKey(ref: ChatProject) {
+  return ref.kind === 'cloud' ? 'cloud:' + ref.id : 'local:' + ref.path
+}
+
 /** Store pointers and labels in the user's environment. The server owns messages. */
 export function recentChats(
   directory: Pick<ResourceDirectory, 'read' | 'write'>
@@ -41,6 +45,38 @@ export function recentChats(
   const rows = signal<Recent[]>([])
   const name = parseResourceName('recent.json')
   let writes = Promise.resolve()
+  // No entry means this device has no preference. Null records New chat,
+  // even if project.toml still lists a conversation from another device.
+  const active = parseResourceName('active.json')
+  const choices = new Map<string, string | null>()
+  let loaded: Promise<void> | undefined
+  async function readChoices() {
+    if (active instanceof Error) return
+    const raw = await directory.read(active)
+    if (!raw) return
+    const data: unknown = JSON.parse(raw)
+    if (!isRecord(data)) return
+    for (const [key, id] of Object.entries(data)) {
+      if (id === null || (typeof id === 'string' && id.length))
+        choices.set(key, id)
+    }
+  }
+  function loadChoices() {
+    return (loaded ??= readChoices())
+  }
+  function select(project: ChatProject, id: string | null) {
+    const save = async () => {
+      await loadChoices()
+      if (active instanceof Error) return Promise.reject(active)
+      const key = projectKey(project)
+      if (choices.get(key) === id) return
+      choices.set(key, id)
+      await directory.write(active, JSON.stringify(Object.fromEntries(choices)))
+    }
+    const next = writes.then(save, save)
+    writes = next
+    return next
+  }
   const ready = (async () => {
     if (name instanceof Error) return
     const saved = await directory.read(name)
@@ -80,6 +116,12 @@ export function recentChats(
   return {
     rows,
     ready,
+    select,
+    async selected(project: ChatProject) {
+      await writes.catch(() => undefined)
+      await loadChoices()
+      return choices.get(projectKey(project))
+    },
     remember(item: Recent) {
       const save = async () => {
         await ready
@@ -201,7 +243,7 @@ export function groupChats(rows: Iterable<Recent>, query: string) {
   const term = query.trim().toLowerCase()
   for (const item of rows) {
     const ref = item.project
-    const key = ref.kind === 'cloud' ? 'cloud:' + ref.id : 'local:' + ref.path
+    const key = projectKey(ref)
     const name =
       item.projectName ??
       (ref.kind === 'cloud'

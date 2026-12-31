@@ -100,6 +100,75 @@ it('reopens a transcript without applying past tool outputs or sending a prompt'
   expect(send.mock.calls).toEqual([[JSON.stringify({ type: 'list_modes' })]])
   chat.dispose()
 })
+it('reopens the saved chat once per project opening without submitting or applying replayed edits', async () => {
+  const { inputs, frame, ws, send } = fixture()
+  const restore = vi.fn(async () => 'chat-a')
+  const directory = chats(() => ({ ...inputs, restore }), vi.fn())
+  const opening = { signal: new AbortController().signal } as OpenProjectSession
+  expect(restore).not.toHaveBeenCalled()
+  const chat = directory.get(opening)
+  expect(directory.get(opening)).toBe(chat)
+  await vi.waitFor(() => expect(ws.onmessage).toBeTruthy())
+  expect(restore).toHaveBeenCalledOnce()
+  expect(inputs.connect).toHaveBeenCalledWith('chat-a', expect.anything())
+  frame({
+    replay: {
+      messages: [{ type: 'user', content: 'hello' }, tool, answer].map(
+        (value) => Array.from(new TextEncoder().encode(JSON.stringify(value)))
+      ),
+    },
+  })
+  frame(hello)
+  expect(Array.from(chat.messages.value, (item) => item.text)).toEqual([
+    'hello',
+    'Here it is.',
+  ])
+  expect(inputs.apply).not.toHaveBeenCalled()
+  expect(inputs.capture).not.toHaveBeenCalled()
+  expect(send.mock.calls).toEqual([[JSON.stringify({ type: 'list_modes' })]])
+  directory.dispose()
+})
+
+it.each(['new', 'selected', 'draft', 'attachment', 'disposed'])(
+  'ignores a late saved chat after %s',
+  async (action) => {
+    const { inputs } = fixture()
+    const lookup = Promise.withResolvers<string>()
+    const chat = conversation({ ...inputs, restore: () => lookup.promise })
+    if (action === 'new') chat.select()
+    if (action === 'selected') chat.select('other')
+    if (action === 'draft') chat.draft.value = 'new text'
+    if (action === 'attachment')
+      attachments(chat.draft).value = [new File(['x'], 'x.txt')]
+    if (action === 'disposed') chat.dispose()
+    lookup.resolve('chat-a')
+    await lookup.promise
+    expect(chat.id.peek()).toBe(action === 'selected' ? 'other' : undefined)
+    expect(inputs.connect).toHaveBeenCalledTimes(action === 'selected' ? 1 : 0)
+    chat.dispose()
+  }
+)
+
+it('remembers an older selection or New chat per project without changing recent chat order', async () => {
+  const saved = new Map<string, string>()
+  const directory = {
+    read: async (name: string) => saved.get(name),
+    write: async (name: string, value: string) => {
+      saved.set(name, value)
+    },
+  }
+  const a = { kind: 'local' as const, path: '/a' }
+  const b = { kind: 'cloud' as const, id: '/a' }
+  const first = recentChats(directory)
+  await first.select(a, 'older')
+  await first.select(b, null)
+  const next = recentChats(directory)
+  expect(await next.selected(a)).toBe('older')
+  expect(await next.selected(b)).toBeNull()
+  expect(await next.selected({ kind: 'local', path: '/b' })).toBeUndefined()
+  expect(next.rows.peek()).toEqual([])
+})
+
 it('ignores late frames after cancellation', async () => {
   const { chat, start, inputs, send, frame, close } = fixture()
   await start()
