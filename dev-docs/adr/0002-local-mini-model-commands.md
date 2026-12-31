@@ -107,10 +107,14 @@ and its memory.
 
 Web has a same-origin Vercel route for the pinned digest that proxies Zoo's
 download host and caches the weights under a digest-versioned URL in the
-browser. The asset must be uploaded to the public download bucket, the route
-tested with a full transfer,
-and both `VITE_LOCAL_MODEL_ASSET_PATH=/mini-models` and
-`VITE_LOCAL_MINI_ENABLED=true` set in the production Vercel environment before
+browser. The public `dl.zoo.dev/mini-models/` URL maps to the
+`gs://dl.kittycad.io/mini-models/` bucket used by the release workflows. Upload
+the verified bytes to that bucket under the pinned digest, then test the public
+URL and the Vercel route with a full transfer and checksum,
+including a run on a slow connection against Vercel's
+[120-second external-proxy timeout](https://vercel.com/docs/limits#proxied-request-timeout).
+Set both `VITE_LOCAL_MODEL_ASSET_PATH=/mini-models` and
+`VITE_LOCAL_MINI_ENABLED=true` in the production Vercel environment before
 enabling Mini there. Installed production Desktop builds also require
 `VITE_LOCAL_MINI_ENABLED=true`; development builds and Vercel previews remain
 available for testing. Setting the flag to `false` disables Mini in previews.
