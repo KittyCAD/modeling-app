@@ -3108,6 +3108,79 @@ result = makeBody(offset = 1mm)`
     ).toBeUndefined()
   })
 
+  it('does not validate a sweep across disconnected segments', async () => {
+    const source = `@settings(kclVersion = 3.0)
+profileSketch = sketch(on = XZ) {
+  c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [profileSketch.c])
+@(feature_tree = true)
+fn makeBody(gap) {
+  pathSketch = sketch(on = XY) {
+    a = line(start = [0mm, 0mm], end = [0mm, 10mm])
+    b = line(start = [0mm, 10mm + gap], end = [0mm, 20mm])
+  }
+  return sweep(profile, path = [pathSketch.a, pathSketch.b])
+}
+result = makeBody(gap = 0mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const gap = await getKclCommandValue(
+      '5mm',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: gap },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('geometry measurements are estimated'),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
+  it('keeps a connected closed sweep path valid', async () => {
+    const source = `@settings(kclVersion = 3.0)
+profileSketch = sketch(on = XZ) {
+  c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [profileSketch.c])
+@(feature_tree = true)
+fn makeBody(width) {
+  pathSketch = sketch(on = XY) {
+    a = line(start = [0mm, 0mm], end = [width, 0mm])
+    b = line(start = [width, 0mm], end = [width, 10mm])
+    c = line(start = [width, 10mm], end = [0mm, 10mm])
+    d = line(start = [0mm, 10mm], end = [0mm, 0mm])
+  }
+  return sweep(profile, path = [pathSketch.a, pathSketch.b, pathSketch.c, pathSketch.d])
+}
+result = makeBody(width = 10mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const width = await getKclCommandValue(
+      '12mm',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: width },
+      })
+    ).toBeUndefined()
+  })
+
   it.each([
     {
       name: 'tagged full turn',

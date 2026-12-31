@@ -67,14 +67,20 @@ fn segment_endpoints(segment: &Segment) -> Option<([f64; 2], [f64; 2])> {
     ))
 }
 
-fn segment_path_has_caps(segments: &[Segment]) -> bool {
-    let Some((mut first, mut last)) = segments.first().and_then(segment_endpoints) else {
-        return false;
-    };
+/// None means the segments cannot be connected into one path.
+fn segment_path_has_caps(segments: &[Segment]) -> Option<bool> {
+    if matches!(
+        segments,
+        [Segment {
+            kind: SegmentKind::Circle { .. },
+            ..
+        }]
+    ) {
+        return Some(false);
+    }
+    let (mut first, mut last) = segments.first().and_then(segment_endpoints)?;
     for segment in &segments[1..] {
-        let Some((start, end)) = segment_endpoints(segment) else {
-            return false;
-        };
+        let (start, end) = segment_endpoints(segment)?;
         if points_match(last, start) {
             last = end;
         } else if points_match(last, end) {
@@ -84,10 +90,10 @@ fn segment_path_has_caps(segments: &[Segment]) -> bool {
         } else if points_match(first, end) {
             first = start;
         } else {
-            return false;
+            return None;
         }
     }
-    !points_match(first, last)
+    Some(!points_match(first, last))
 }
 
 fn sketch_path_has_caps(sketch: &Sketch) -> bool {
@@ -161,7 +167,10 @@ pub async fn sweep(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
     // The synthetic sketch's closure flag does not reliably describe a
     // segment list. Follow connected endpoints in either direction instead.
     let selected_path_has_caps = match &path {
-        SweepPath::Segments(segments) => Some(segment_path_has_caps(segments)),
+        SweepPath::Segments(segments) => Some(segment_path_has_caps(segments).unwrap_or_else(|| {
+            exec_state.mark_unverified_geometry();
+            false
+        })),
         _ => None,
     };
     let path = match path {
