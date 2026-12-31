@@ -110,6 +110,9 @@ test('preloads and caches the model for Vercel browser sessions', async () => {
     `/mini-models/${localModel.sha256}/${localModel.filename}`,
     expect.objectContaining({ useCache: true })
   )
+  expect(new URL(setCompat.mock.calls[0][0].wasm, location.href).origin).toBe(
+    location.origin
+  )
   expect(model.readiness.value).toEqual({ status: 'ready' })
 })
 
