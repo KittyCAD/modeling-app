@@ -1,5 +1,8 @@
 import { effect } from '@preact/signals-core'
-import { authService } from '@src/lib/auth/registry/contract'
+import {
+  type AuthRegistryService,
+  authService,
+} from '@src/lib/auth/registry/contract'
 import { localMiniEnabled } from '@src/lib/localModeling/availability'
 import { createMiniHistory } from '@src/lib/localModeling/history'
 import { createLocalModelingModel } from '@src/lib/localModeling/model'
@@ -21,6 +24,8 @@ const localModelingExtension = factory({
     let generation = 0
     let active = true
     let modelStarted = false
+    let activeAuth: AuthRegistryService | undefined
+    let activeAccountId: string | undefined
     let stopping = Promise.resolve()
     const enabled = localMiniEnabled(!!window.electron)
     const model = createLocalModelingModel()
@@ -34,21 +39,36 @@ const localModelingExtension = factory({
       start: () => {
         const stopHistory = history.start()
         const stopModel = effect(() => {
-          const loggedIn = enabled && !!auth.current.value?.isLoggedIn.value
+          const authSession = auth.current.value
+          const accountId =
+            enabled && authSession?.isLoggedIn.value
+              ? authSession.user.value?.id
+              : undefined
+          if (authSession === activeAuth && accountId === activeAccountId) {
+            return
+          }
+          activeAuth = authSession
+          activeAccountId = accountId
           const current = ++generation
-          if (!loggedIn) {
-            if (modelStarted) {
-              modelStarted = false
-              stopping = model.dispose().catch(reportRejection)
-            }
+          if (modelStarted) {
+            modelStarted = false
+            stopping = stopping
+              .then(() => model.dispose())
+              .catch(reportRejection)
+          }
+          if (!accountId) {
             return
           }
           modelStarted = true
           void (async () => {
             await stopping
-            if (active && current === generation) await model.preload()
+            if (active && current === generation) {
+              await model.preload()
+            }
           })().catch((error: unknown) => {
-            if (active && current === generation) reportRejection(error)
+            if (active && current === generation) {
+              reportRejection(error)
+            }
           })
         })
         return () => {
