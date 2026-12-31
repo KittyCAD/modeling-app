@@ -15,6 +15,23 @@ test.use({
 })
 
 test(
+  'Commands and the account menu stay usable on narrow Home windows',
+  { tag: ['@web', '@browsers', '@default-workspace'] },
+  async ({ page, cmdBar, toolbar }) => {
+    for (const width of [320, 375]) {
+      await page.setViewportSize({ width, height: 800 })
+      await cmdBar.cmdBarOpenBtn.click()
+      await expect(cmdBar.cmdBarElement).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(cmdBar.cmdBarElement).toBeHidden()
+      await expect(toolbar.userSidebarButton).toBeInViewport({ ratio: 1 })
+    }
+    await toolbar.userSidebarButton.click()
+    await expect(page.getByTestId('user-settings')).toBeVisible()
+  }
+)
+
+test(
   'The active tab title switches workspaces on click and reorders tabs on drag',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {

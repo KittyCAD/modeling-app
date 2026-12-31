@@ -22,6 +22,29 @@ vi.mock('@src/lib/settings/SettingsNavigation', () => ({
   useSettingsNavigation: () => ({ section: {} }),
 }))
 
+it('reveals the new shortcut after scrolling without losing a draft', () => {
+  keymap.savePersistedKeymap.mockClear()
+  render(<AllKeybindingsFields />)
+  const list = screen.getByRole('table').parentElement
+  if (!list) throw new Error('Missing shortcut list')
+  const add = screen.getByRole('button', { name: /Add keybinding/ })
+  list.scrollTop = 600
+  list.scrollLeft = 120
+  fireEvent.click(add)
+  expect(list.scrollTop).toBe(0)
+  expect(list.scrollLeft).toBe(0)
+  const title = screen.getByPlaceholderText('Title')
+  expect(title).toHaveFocus()
+  fireEvent.change(title, { target: { value: 'View jig' } })
+  list.scrollTop = 600
+  fireEvent.click(add)
+  expect(list.scrollTop).toBe(0)
+  expect(screen.getByPlaceholderText('Title')).toHaveValue('View jig')
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel new keybinding' }))
+  expect(screen.queryByPlaceholderText('Title')).toBeNull()
+  expect(keymap.savePersistedKeymap).not.toHaveBeenCalled()
+})
+
 it('keeps the new keybinding editable until nested null is removed', () => {
   render(<AllKeybindingsFields />)
   fireEvent.click(screen.getByRole('button', { name: /Add keybinding/ }))

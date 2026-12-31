@@ -43,6 +43,7 @@ import { isPathNotFoundError } from '@src/lib/desktop'
 import { getNextFileName, sortFilesAndDirectories } from '@src/lib/desktopFS'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import { readDroppedDirectoryEntries } from '@src/lib/fileSystem/readDroppedDirectoryEntries'
+import { FileAlreadyExists } from '@src/lib/fileSystem/fileOperations'
 import fsZds from '@src/lib/fs-zds'
 import {
   desktopSafePathJoin,
@@ -374,7 +375,20 @@ export function ProjectExplorerTree({
       await run()
       await host.refresh()
     } catch (error) {
-      trap(error)
+      if (
+        error instanceof FileAlreadyExists &&
+        error.operation === 'rename' &&
+        error.destination &&
+        fsZds.dirname(error.path) === fsZds.dirname(error.destination)
+      ) {
+        trap(error, { suppress: true })
+        toast.error(
+          `“${fsZds.basename(error.destination)}” already exists here. Choose a different name.`,
+          { id: 'error' }
+        )
+      } else {
+        trap(error)
+      }
     } finally {
       setFileTreeMutationPending(false)
     }
@@ -640,6 +654,14 @@ export function ProjectExplorerTree({
     newOpenedRows[key] = !value
     setOpenedRowsWrapper(newOpenedRows)
   }, [setOpenedRowsWrapper])
+  useEffect(() => {
+    const tree = fileExplorerContainer.current
+    if (!tree || tree !== document.activeElement) return
+    if (activeIndex < STARTING_INDEX_TO_SELECT) return
+    tree
+      .querySelector(`[role="treeitem"][data-index="${activeIndex}"]`)
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [activeIndex])
   const handleArrowUpCommand = useCallback(() => {
     if (isFileTreeInteractionDisabledRef.current) {
       return
@@ -1591,14 +1613,15 @@ export function ProjectExplorerTree({
           if (isFileTreeInteractionDisabled) {
             return
           }
+          // Rows handle dragover first. The background targets the project root.
+          const isOverBackground = !e.defaultPrevented
           if (handleExternalDragEvent(e)) {
+            if (isOverBackground) setDragOverTarget(null)
             e.dataTransfer.dropEffect = readOnly ? 'none' : 'copy'
           } else if (
             !readOnly &&
             e.dataTransfer.types.includes(FILE_EXPLORER_DRAG_TYPE)
           ) {
-            // Rows already accept dragover; only the background targets the root.
-            const isOverBackground = !e.defaultPrevented
             setIsRootDragOver(isOverBackground)
             if (isOverBackground) {
               e.preventDefault()

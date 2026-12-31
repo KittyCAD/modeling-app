@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react'
 import {
@@ -38,6 +39,20 @@ it('registers Docs independently of any project and releases it on removal', asy
   expect(contributions()).toEqual([])
   await registry.replace(features, [docs])
   expect(contributions()).toHaveLength(1)
+})
+
+it.each([
+  [
+    'Zoo Design Studio Getting Started',
+    '/docs/zoo-design-studio/getting-started',
+  ],
+  ['KCL language Enums', '/docs/kcl-lang/enums'],
+  [
+    'KCL standard library extrude',
+    '/docs/kcl-std/functions/std-sketch-extrude',
+  ],
+])('ranks the exact topic and title first for %s', (query, path) => {
+  expect(searchDocs(query)[0].path).toBe(path)
 })
 
 it('finds article text as well as titles and ranks exact matches above mentions', () => {
@@ -137,6 +152,17 @@ it('gives Zookeeper bounded, paged citations with no raw document payload', asyn
   }
 })
 
+it('distinguishes same-title FAQ results by their visible summaries', () => {
+  render(<Docs />)
+  const name = 'How much API usage is included?'
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: name } })
+  const results = screen.getAllByRole('button', { name })
+  for (const summary of ['API Pricing', 'Pricing']) {
+    const result = results.find((row) => within(row).queryByText(summary))
+    expect(result).toHaveAccessibleDescription(summary)
+  }
+})
+
 it('keeps searches independent and opens linked articles in the same pane', () => {
   render(
     <>
@@ -153,6 +179,8 @@ it('keeps searches independent and opens linked articles in the same pane', () =
   fireEvent.change(field, { target: { value: 'extrude surface' } })
   fireEvent.click(panel.getByRole('button', { name: 'Extrude Surface' }))
   expect(panel.getByRole('heading', { name: 'Extrude Surface' })).toBeVisible()
+  const intro = panel.getByText(/Use the same Extrude tool/)
+  expect(intro.querySelector('br')).toBeNull()
   fireEvent.click(panel.getAllByRole('link', { name: 'Extrude Solid' })[0])
   expect(panel.getByRole('heading', { name: 'Extrude Solid' })).toBeVisible()
   expect(
@@ -203,7 +231,7 @@ it('sends an article to the focused reader and leaves other copies alone', async
     </>
   )
   const [first, second] = await screen.findAllByRole('searchbox')
-  expect(ready).toBe(true)
+  await waitFor(() => expect(ready).toBe(true))
   fireEvent.change(first, { target: { value: 'sketch' } })
   second.focus()
   const url = 'https://zoo.dev/docs/kcl-lang/sketches'
