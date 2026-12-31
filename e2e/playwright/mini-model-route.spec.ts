@@ -1,6 +1,6 @@
 import { installVercelProtectionBypass } from '@e2e/playwright/lib/appSetup'
 import { expect, test } from '@playwright/test'
-import model from '../../local-modeling-model.json'
+import model from '@root/local-modeling-model.json'
 
 test('Mini model Vercel route preserves byte ranges @web', async ({
   context,
