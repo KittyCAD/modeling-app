@@ -1,4 +1,10 @@
-import { useId, useRef, type ReactNode, type ComponentProps } from 'react'
+import {
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+  type ComponentProps,
+} from 'react'
 import decamelize from 'decamelize'
 import {
   CommandKclInput,
@@ -15,6 +21,7 @@ import {
   type DialogField,
   type SelectionArgument,
 } from '@src/components/ModelingDialog/arguments'
+import { isKclCommandValue } from '@src/lib/commandUtils'
 import { noAutofillInputProps } from '@src/lib/autofill'
 import { getSelectionTypeDisplayText, isSelections } from '@src/lib/selections'
 import { capitaliseFC, isRecord } from '@src/lib/utils'
@@ -71,19 +78,56 @@ export function ModelingArgumentFields({
 }) {
   const fieldIdPrefix = useId()
   const selectionInputs = useRef(new Map<string, HTMLButtonElement>())
-  function renderField({ name, arg, required }: DialogField) {
+  const [kclModes, setKclModes] = useState<Record<string, boolean>>({})
+  function renderField({ name, arg: field, required }: DialogField) {
+    const draft = context.argumentsToSubmit[name]
+    const choice = model && field.dialog?.kclChoice
+    const kcl =
+      choice && (kclModes[name] ?? isKclCommandValue(submittedValues[name]))
+    const arg: DialogField['arg'] = kcl
+      ? { inputType: 'kcl', required, dialog: field.dialog }
+      : field
+    const value =
+      choice && !kcl && isKclCommandValue(draft)
+        ? choice === 'boolean'
+          ? draft.valueCalculated === 'true'
+          : draft.valueCalculated
+        : draft
     const fieldId = `${fieldIdPrefix}-${name}`
     const label =
-      arg.displayName || capitaliseFC(decamelize(name, { separator: ' ' }))
-    const value = context.argumentsToSubmit[name]
-    const description = arg.description && (
+      field.displayName || capitaliseFC(decamelize(name, { separator: ' ' }))
+    const description = field.description && (
       <MarkdownText
-        text={arg.description}
+        text={field.description}
         className="parsed-markdown text-xs text-chalkboard-70 dark:text-chalkboard-40"
       />
     )
-    const help = arg.documentation && (
-      <ArgumentHelp label={label} text={arg.documentation} />
+    const documentation = field.documentation && (
+      <ArgumentHelp label={label} text={field.documentation} />
+    )
+    const help = choice ? (
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          aria-label={`Use KCL for ${label}`}
+          aria-pressed={kcl}
+          className="rounded-sm border border-3 bg-transparent px-1 text-xs aria-pressed:border-primary aria-pressed:text-primary"
+          onClick={() => {
+            setKclModes({ ...kclModes, [name]: !kcl })
+            if (!isKclCommandValue(draft)) {
+              if (kcl) save(name, draft ? submittedValues[name] : undefined)
+              else if (field.inputType !== 'options')
+                save(name, JSON.stringify(draft))
+            }
+            updateValidation(name, { canSubmit: !!kcl, isChecking: !kcl })
+          }}
+        >
+          KCL
+        </button>
+        {documentation}
+      </div>
+    ) : (
+      documentation
     )
     const fieldLabel = (
       <div className="flex items-center justify-between gap-1">
@@ -143,7 +187,7 @@ export function ModelingArgumentFields({
             inline={false}
             autoFocus={name === firstFieldName}
             value={getKclInputValue(arg, value)}
-            submittedValue={submittedValues[name]}
+            submittedValue={kcl ? draft : submittedValues[name]}
             nodeToEdit={submittedValues.nodeToEdit}
             variableName={
               typeof arg.variableName === 'function'

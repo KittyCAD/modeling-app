@@ -73,7 +73,7 @@ type PointAndClickStdLibCommandArg<
 // Maps KCL types to TS types, with a fallback to Selections
 type StdLibCommandArgValue<Arg extends { readonly ty: string | null }> =
   Arg['ty'] extends 'bool'
-    ? boolean
+    ? boolean | KclCommandValue
     : Arg['ty'] extends 'string' | 'TagDecl'
       ? string
       : Arg['ty'] extends
@@ -131,8 +131,8 @@ export type ExtrudeCommandArgs = Override<
   PointAndClickCommandArgs<'Extrude'>,
   {
     direction?: Selections
-    method?: KclPreludeExtrudeMethod
-    bodyType?: KclPreludeBodyType
+    method?: KclPreludeExtrudeMethod | KclCommandValue
+    bodyType?: KclPreludeBodyType | KclCommandValue
   }
 >
 
@@ -140,14 +140,14 @@ export type SweepCommandArgs = Override<
   PointAndClickCommandArgs<'Sweep'>,
   {
     relativeTo?: SweepRelativeTo
-    bodyType?: KclPreludeBodyType
+    bodyType?: KclPreludeBodyType | KclCommandValue
   }
 >
 
 export type LoftCommandArgs = Override<
   PointAndClickCommandArgs<'Loft'>,
   {
-    bodyType?: KclPreludeBodyType
+    bodyType?: KclPreludeBodyType | KclCommandValue
   }
 >
 
@@ -158,7 +158,7 @@ export type RevolveCommandArgs = Override<
     axis: string | undefined
     edge: Selections | undefined
     angle: KclCommandValue
-    bodyType?: KclPreludeBodyType
+    bodyType?: KclPreludeBodyType | KclCommandValue
   }
 >
 
@@ -224,8 +224,8 @@ export type AppearanceCommandArgs = Override<
   Omit<PointAndClickCommandArgs<'Appearance'>, 'solids'>,
   {
     objects: Selections
-    color: string
-    backfaceColor?: string
+    color: string | KclCommandValue
+    backfaceColor?: string | KclCommandValue
   }
 >
 

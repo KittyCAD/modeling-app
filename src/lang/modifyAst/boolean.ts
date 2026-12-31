@@ -4,11 +4,12 @@ import type { Node } from '@rust/kcl-lib/bindings/Node'
 import {
   createCallExpressionStdLibKw,
   createLabeledArg,
-  createLiteral,
 } from '@src/lang/create'
 import {
   createVariableExpressionsArray,
+  insertKclVariables,
   insertVariableAndOffsetPathToNode,
+  literalOrExpression,
   setCallInAst,
 } from '@src/lang/modifyAst'
 import {
@@ -368,8 +369,8 @@ export function addSplit({
   artifactGraph: ArtifactGraph
   targets: Selections
   tools?: Selections
-  merge?: boolean
-  keepTools?: boolean
+  merge?: boolean | KclCommandValue
+  keepTools?: boolean | KclCommandValue
   nodeToEdit?: PathToNode
   wasmInstance: ModuleType
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
@@ -453,12 +454,15 @@ export function addSplit({
 
   if (merge !== undefined) {
     labeledArgs.push(
-      createLabeledArg('merge', createLiteral(merge, wasmInstance))
+      createLabeledArg('merge', literalOrExpression(merge, wasmInstance))
     )
   }
   if ((hasTools || mNodeToEdit) && keepTools !== undefined) {
     labeledArgs.push(
-      createLabeledArg('keepTools', createLiteral(keepTools, wasmInstance))
+      createLabeledArg(
+        'keepTools',
+        literalOrExpression(keepTools, wasmInstance)
+      )
     )
   }
 
@@ -467,6 +471,12 @@ export function addSplit({
     modelingStdLibCommandName('Boolean Split'),
     objectsExpr,
     labeledArgs
+  )
+
+  insertKclVariables(
+    [merge, hasTools || mNodeToEdit ? keepTools : undefined],
+    modifiedAst,
+    mNodeToEdit
   )
 
   // 3. If edit, we assign the new function call declaration to the existing node,

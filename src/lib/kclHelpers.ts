@@ -9,7 +9,7 @@ import {
   parse,
   resultIsOk,
 } from '@src/lang/wasm'
-import type { KclExpression } from '@src/lib/commandTypes'
+import type { KclChoiceType, KclExpression } from '@src/lib/commandTypes'
 import type RustContext from '@src/lib/rustContext'
 import { err } from '@src/lib/trap'
 import type { Vector2 } from 'three'
@@ -25,6 +25,7 @@ export type KclExpressionRuntime = Pick<
 >
 
 export type KclExpressionOptions = {
+  choiceType?: KclChoiceType
   allowBooleans?: boolean
   allowArrays?: boolean
   allowStringArrays?: boolean
@@ -40,6 +41,17 @@ function isNumberValueItem(item: KclValueView): item is KclNumber {
 type KclString<T = KclValueView> = T extends { type: 'String' } ? T : never
 function isStringValueItem(item: KclValueView): item is KclString {
   return item.type === 'String'
+}
+
+function choiceValue(choice: KclChoiceType, result: KclValueView | undefined) {
+  if (choice === 'boolean')
+    return result?.type === 'Bool' ? String(result.value) : 'NAN'
+  if (result?.type !== 'String') return 'NAN'
+  const value = result.value
+  if (choice === 'color') return /^#[0-9a-f]{6}$/i.test(value) ? value : 'NAN'
+  return (
+    choice.find((key) => key === value || key.toLowerCase() === value) ?? 'NAN'
+  )
 }
 
 /**
@@ -77,6 +89,13 @@ export async function getCalculatedKclExpressionValue(
     resultDeclaration?.type === 'VariableDeclaration' &&
     resultDeclaration?.declaration.init
   const varValue = execState.variables[DUMMY_VARIABLE_NAME]
+
+  if (options?.choiceType) {
+    return {
+      astNode: variableDeclaratorAstNode,
+      valueAsString: choiceValue(options.choiceType, varValue),
+    }
+  }
 
   if (
     options?.explicitAngleUnits &&

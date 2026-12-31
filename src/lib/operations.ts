@@ -30,7 +30,6 @@ import {
   SWEEP_MODULE,
   type SweepRelativeTo,
   retrieveAxisOrEdgeSelectionsFromOpArg,
-  retrieveBodyTypeFromOpArg,
   retrieveTagDeclaratorFromOpArg,
 } from '@src/lang/modifyAst/sweeps'
 import {
@@ -58,15 +57,17 @@ import type {
   HelixModes,
   ModelingCommandSchema,
 } from '@src/lib/commandBarConfigs/modelingCommandConfig'
-import type { KclCommandValue, KclExpression } from '@src/lib/commandTypes'
+import type {
+  KclChoiceType,
+  KclCommandValue,
+  KclExpression,
+} from '@src/lib/commandTypes'
 import {
   EXECUTION_TYPE_REAL,
   KCL_DEFAULT_CONSTANT_PREFIXES,
   KCL_DEFAULT_ORIGIN,
-  KCL_PRELUDE_EXTRUDE_METHOD_MERGE,
-  KCL_PRELUDE_EXTRUDE_METHOD_NEW,
-  type KclPreludeBodyType,
-  type KclPreludeExtrudeMethod,
+  KCL_PRELUDE_BODY_TYPE_VALUES,
+  KCL_PRELUDE_EXTRUDE_METHOD_VALUES,
   LEGACY_SKETCH_MODE_REMOVED_MESSAGE,
 } from '@src/lib/constants'
 import { getStringValue, stringToKclExpression } from '@src/lib/kclHelpers'
@@ -336,9 +337,44 @@ function retrieveFaceSelectionsForEdit(
   return isErr(result) ? emptySelections() : result.faces
 }
 
-function extractBooleanArgument(operation: StdLibCallOp, name: string) {
-  const value = operation.labeledArgs[name]?.value
-  return value?.type === 'Bool' ? value.value : undefined
+async function parseChoiceExpression(
+  text: string,
+  rustContext: RustContext,
+  choiceType: KclChoiceType
+) {
+  const expression = await stringToKclExpression(text, rustContext, {
+    choiceType,
+  })
+  if (isErr(expression) || 'errors' in expression)
+    return new Error(`Couldn't parse KCL expression ${text}`)
+  return expression
+}
+
+function parseChoice<T extends string>(
+  text: string | undefined,
+  rustContext: RustContext,
+  choices: readonly T[]
+) {
+  if (text === undefined) return undefined
+  return (
+    choices.find((choice) => choice === text) ??
+    parseChoiceExpression(text, rustContext, choices)
+  )
+}
+
+function parseBoolean(text: string | undefined, rustContext: RustContext) {
+  if (text === undefined) return undefined
+  if (text === 'true' || text === 'false') return text === 'true'
+  return parseChoiceExpression(text, rustContext, 'boolean')
+}
+
+function readBoolean(
+  code: string,
+  operation: StdLibCallOp,
+  name: string,
+  rustContext: RustContext
+) {
+  return parseBoolean(extractStringArgument(code, operation, name), rustContext)
 }
 
 function extractStringArgument(
@@ -520,14 +556,8 @@ const prepareToEditExtrude: PrepareToEditCallback = async ({
         : axisEdgeSelection.edge
   }
 
-  // symmetric argument from a string to boolean
-  let symmetric: boolean | undefined
-  if ('symmetric' in operation.labeledArgs && operation.labeledArgs.symmetric) {
-    symmetric =
-      code.slice(
-        ...operation.labeledArgs.symmetric.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
+  const symmetric = await readBoolean(code, operation, 'symmetric', rustContext)
+  if (isErr(symmetric)) return { reason: symmetric.message }
 
   // bidirectionalLength argument from a string to a KCL expression
   let bidirectionalLength: KclCommandValue | undefined
@@ -631,37 +661,22 @@ const prepareToEditExtrude: PrepareToEditCallback = async ({
   const twistCenter: KclCommandValue | undefined =
     'error' in twistCenterResult ? undefined : twistCenterResult
 
-  // method argument from a string to boolean
-  let method: KclPreludeExtrudeMethod | undefined
-  if ('method' in operation.labeledArgs && operation.labeledArgs.method) {
-    const result = code.slice(
-      ...operation.labeledArgs.method.sourceRange.map(boundToUtf16)
-    )
-    if (result === KCL_PRELUDE_EXTRUDE_METHOD_MERGE) {
-      method = KCL_PRELUDE_EXTRUDE_METHOD_MERGE
-    } else if (result === KCL_PRELUDE_EXTRUDE_METHOD_NEW) {
-      method = KCL_PRELUDE_EXTRUDE_METHOD_NEW
-    } else {
-      return { reason: "Couldn't retrieve method argument" }
-    }
-  }
+  const method = await parseChoice(
+    extractStringArgument(code, operation, 'method'),
+    rustContext,
+    KCL_PRELUDE_EXTRUDE_METHOD_VALUES
+  )
+  if (isErr(method)) return { reason: method.message }
 
-  // hideSeams argument from a string to boolean
-  let hideSeams: boolean | undefined
-  if ('hideSeams' in operation.labeledArgs && operation.labeledArgs.hideSeams) {
-    hideSeams =
-      code.slice(
-        ...operation.labeledArgs.hideSeams.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
+  const hideSeams = await readBoolean(code, operation, 'hideSeams', rustContext)
+  if (isErr(hideSeams)) return { reason: hideSeams.message }
 
-  // bodyType argument from a string
-  let bodyType: KclPreludeBodyType | undefined
-  if ('bodyType' in operation.labeledArgs && operation.labeledArgs.bodyType) {
-    const res = retrieveBodyTypeFromOpArg(operation.labeledArgs.bodyType, code)
-    if (err(res)) return { reason: res.message }
-    bodyType = res
-  }
+  const bodyType = await parseChoice(
+    extractStringArgument(code, operation, 'bodyType'),
+    rustContext,
+    KCL_PRELUDE_BODY_TYPE_VALUES
+  )
+  if (isErr(bodyType)) return { reason: bodyType.message }
 
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
@@ -730,19 +745,14 @@ const prepareToEditLoft: PrepareToEditCallback = async ({
     vDegree = result
   }
 
-  // bezApproximateRational argument from a string to boolean
-  let bezApproximateRational: boolean | undefined
-  if (
-    'bezApproximateRational' in operation.labeledArgs &&
-    operation.labeledArgs.bezApproximateRational
-  ) {
-    bezApproximateRational =
-      code.slice(
-        ...operation.labeledArgs.bezApproximateRational.sourceRange.map(
-          boundToUtf16
-        )
-      ) === 'true'
-  }
+  const bezApproximateRational = await readBoolean(
+    code,
+    operation,
+    'bezApproximateRational',
+    rustContext
+  )
+  if (isErr(bezApproximateRational))
+    return { reason: bezApproximateRational.message }
 
   // baseCurveIndex argument from a string to a KCL expression
   let baseCurveIndex: KclCommandValue | undefined
@@ -787,13 +797,12 @@ const prepareToEditLoft: PrepareToEditCallback = async ({
     tagEnd = retrieveTagDeclaratorFromOpArg(operation.labeledArgs.tagEnd, code)
   }
 
-  // bodyType argument from a string
-  let bodyType: KclPreludeBodyType | undefined
-  if ('bodyType' in operation.labeledArgs && operation.labeledArgs.bodyType) {
-    const res = retrieveBodyTypeFromOpArg(operation.labeledArgs.bodyType, code)
-    if (err(res)) return { reason: res.message }
-    bodyType = res
-  }
+  const bodyType = await parseChoice(
+    extractStringArgument(code, operation, 'bodyType'),
+    rustContext,
+    KCL_PRELUDE_BODY_TYPE_VALUES
+  )
+  if (isErr(bodyType)) return { reason: bodyType.message }
 
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
@@ -884,11 +893,19 @@ const prepareToEditFillet: PrepareToEditCallback = async ({
   )
   const version = 'error' in versionResult ? undefined : versionResult
 
+  const tangentChain = await readBoolean(
+    code,
+    operation,
+    'tangentChain',
+    rustContext
+  )
+  if (isErr(tangentChain)) return { reason: tangentChain.message }
+
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
   // to edit the node that corresponds to the StdLibCall.
   const argDefaultValues: ModelingCommandSchema['Fillet'] = {
-    tangentChain: extractBooleanArgument(operation, 'tangentChain'),
+    tangentChain,
     selection,
     radius,
     tolerance,
@@ -962,11 +979,19 @@ const prepareToEditChamfer: PrepareToEditCallback = async ({
   const tagValue = operation.labeledArgs.tag?.value
   const tag = tagValue?.type === 'TagDeclarator' ? tagValue.name : undefined
 
+  const tangentChain = await readBoolean(
+    code,
+    operation,
+    'tangentChain',
+    rustContext
+  )
+  if (isErr(tangentChain)) return { reason: tangentChain.message }
+
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
   // to edit the node that corresponds to the StdLibCall.
   const argDefaultValues: ModelingCommandSchema['Chamfer'] = {
-    tangentChain: extractBooleanArgument(operation, 'tangentChain'),
+    tangentChain,
     selection,
     length,
     secondLength,
@@ -1443,13 +1468,8 @@ const prepareToEditSweep: PrepareToEditCallback = async ({
     : emptySelections()
 
   // optional arguments
-  let sectional: boolean | undefined
-  if ('sectional' in operation.labeledArgs && operation.labeledArgs.sectional) {
-    sectional =
-      code.slice(
-        ...operation.labeledArgs.sectional.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
+  const sectional = await readBoolean(code, operation, 'sectional', rustContext)
+  if (isErr(sectional)) return { reason: sectional.message }
 
   const toleranceResult = await extractOptionalKclArgument(
     code,
@@ -1462,31 +1482,23 @@ const prepareToEditSweep: PrepareToEditCallback = async ({
   }
   const tolerance = toleranceResult
 
-  let translateProfileToPath: boolean | undefined
-  if (
-    'translateProfileToPath' in operation.labeledArgs &&
-    operation.labeledArgs.translateProfileToPath
-  ) {
-    translateProfileToPath =
-      code.slice(
-        ...operation.labeledArgs.translateProfileToPath.sourceRange.map(
-          boundToUtf16
-        )
-      ) === 'true'
-  }
+  const translateProfileToPath = await readBoolean(
+    code,
+    operation,
+    'translateProfileToPath',
+    rustContext
+  )
+  if (isErr(translateProfileToPath))
+    return { reason: translateProfileToPath.message }
 
-  let orientProfilePerpendicular: boolean | undefined
-  if (
-    'orientProfilePerpendicular' in operation.labeledArgs &&
-    operation.labeledArgs.orientProfilePerpendicular
-  ) {
-    orientProfilePerpendicular =
-      code.slice(
-        ...operation.labeledArgs.orientProfilePerpendicular.sourceRange.map(
-          boundToUtf16
-        )
-      ) === 'true'
-  }
+  const orientProfilePerpendicular = await readBoolean(
+    code,
+    operation,
+    'orientProfilePerpendicular',
+    rustContext
+  )
+  if (isErr(orientProfilePerpendicular))
+    return { reason: orientProfilePerpendicular.message }
 
   let relativeTo: SweepRelativeTo | undefined
   if (
@@ -1518,13 +1530,12 @@ const prepareToEditSweep: PrepareToEditCallback = async ({
     tagEnd = retrieveTagDeclaratorFromOpArg(operation.labeledArgs.tagEnd, code)
   }
 
-  // bodyType argument from a string
-  let bodyType: KclPreludeBodyType | undefined
-  if ('bodyType' in operation.labeledArgs && operation.labeledArgs.bodyType) {
-    const res = retrieveBodyTypeFromOpArg(operation.labeledArgs.bodyType, code)
-    if (err(res)) return { reason: res.message }
-    bodyType = res
-  }
+  const bodyType = await parseChoice(
+    extractStringArgument(code, operation, 'bodyType'),
+    rustContext,
+    KCL_PRELUDE_BODY_TYPE_VALUES
+  )
+  if (isErr(bodyType)) return { reason: bodyType.message }
 
   let version: KclCommandValue | undefined
   if ('version' in operation.labeledArgs && operation.labeledArgs.version) {
@@ -1689,13 +1700,8 @@ const prepareToEditHelix: PrepareToEditCallback = async ({
     length = r
   }
 
-  // counterClockWise boolean arg (optional)
-  let ccw: boolean | undefined
-  if ('ccw' in operation.labeledArgs && operation.labeledArgs.ccw) {
-    ccw =
-      code.slice(...operation.labeledArgs.ccw.sourceRange.map(boundToUtf16)) ===
-      'true'
-  }
+  const ccw = await readBoolean(code, operation, 'ccw', rustContext)
+  if (isErr(ccw)) return { reason: ccw.message }
 
   // Assemble the default argument values for the Offset Plane command,
   // with `nodeToEdit` set, which will let the Offset Plane actor know
@@ -1811,14 +1817,8 @@ const prepareToEditRevolve: PrepareToEditCallback = async ({
   }
   const tolerance = toleranceResult
 
-  // symmetric argument from a string to boolean
-  let symmetric: boolean | undefined
-  if ('symmetric' in operation.labeledArgs && operation.labeledArgs.symmetric) {
-    symmetric =
-      code.slice(
-        ...operation.labeledArgs.symmetric.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
+  const symmetric = await readBoolean(code, operation, 'symmetric', rustContext)
+  if (isErr(symmetric)) return { reason: symmetric.message }
 
   // bidirectionalLength argument from a string to a KCL expression
   let bidirectionalAngle: KclCommandValue | undefined
@@ -1855,13 +1855,12 @@ const prepareToEditRevolve: PrepareToEditCallback = async ({
     tagEnd = retrieveTagDeclaratorFromOpArg(operation.labeledArgs.tagEnd, code)
   }
 
-  // bodyType argument from a string
-  let bodyType: KclPreludeBodyType | undefined
-  if ('bodyType' in operation.labeledArgs && operation.labeledArgs.bodyType) {
-    const res = retrieveBodyTypeFromOpArg(operation.labeledArgs.bodyType, code)
-    if (err(res)) return { reason: res.message }
-    bodyType = res
-  }
+  const bodyType = await parseChoice(
+    extractStringArgument(code, operation, 'bodyType'),
+    rustContext,
+    KCL_PRELUDE_BODY_TYPE_VALUES
+  )
+  if (isErr(bodyType)) return { reason: bodyType.message }
 
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
@@ -1966,8 +1965,20 @@ const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
     arcDegrees = result
   }
 
-  const rotateDuplicates = extractBooleanArgument(operation, 'rotateDuplicates')
-  const useOriginal = extractBooleanArgument(operation, 'useOriginal')
+  const rotateDuplicates = await readBoolean(
+    code,
+    operation,
+    'rotateDuplicates',
+    rustContext
+  )
+  if (isErr(rotateDuplicates)) return { reason: rotateDuplicates.message }
+  const useOriginal = await readBoolean(
+    code,
+    operation,
+    'useOriginal',
+    rustContext
+  )
+  if (isErr(useOriginal)) return { reason: useOriginal.message }
 
   // 6. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
@@ -2046,12 +2057,18 @@ const prepareToEditPatternLinear3d: PrepareToEditCallback = async ({
     return { reason: "Couldn't retrieve distance argument" }
   }
 
+  const useOriginal = await parseBoolean(
+    argumentText('useOriginal'),
+    rustContext
+  )
+  if (isErr(useOriginal)) return { reason: useOriginal.message }
+
   const argDefaultValues: ModelingCommandSchema['Pattern Linear 3D'] = {
     solids: retrieveUnlabeledSelectionsForEdit(operation, artifactGraph),
     instances,
     distance,
     axis,
-    useOriginal: extractBooleanArgument(operation, 'useOriginal'),
+    useOriginal,
     nodeToEdit,
   }
   return {
@@ -3115,6 +3132,7 @@ const prepareToEditGdtNote: PrepareToEditCallback = async ({
 }
 
 const prepareToEditSplit: PrepareToEditCallback = async ({
+  rustContext,
   operation,
   artifactGraph,
   code,
@@ -3137,29 +3155,11 @@ const prepareToEditSplit: PrepareToEditCallback = async ({
     )
   }
 
-  let merge: boolean | undefined
-  const mergeArg = operation.labeledArgs?.merge
-  if (mergeArg) {
-    const mergeValue = code.slice(
-      ...mergeArg.sourceRange.map((r) => toUtf16(r, code))
-    )
-    if (mergeValue !== 'true' && mergeValue !== 'false') {
-      return { reason: "Couldn't retrieve merge argument" }
-    }
-    merge = mergeValue === 'true'
-  }
+  const merge = await readBoolean(code, operation, 'merge', rustContext)
+  if (isErr(merge)) return { reason: merge.message }
 
-  let keepTools: boolean | undefined
-  const keepToolsArg = operation.labeledArgs?.keepTools
-  if (keepToolsArg) {
-    const keepToolsValue = code.slice(
-      ...keepToolsArg.sourceRange.map((r) => toUtf16(r, code))
-    )
-    if (keepToolsValue !== 'true' && keepToolsValue !== 'false') {
-      return { reason: "Couldn't retrieve keepTools argument" }
-    }
-    keepTools = keepToolsValue === 'true'
-  }
+  const keepTools = await readBoolean(code, operation, 'keepTools', rustContext)
+  if (isErr(keepTools)) return { reason: keepTools.message }
 
   const argDefaultValues: ModelingCommandSchema['Boolean Split'] = {
     targets,
@@ -3910,7 +3910,6 @@ async function prepareToEditTranslate({
   let x: KclCommandValue | undefined = undefined
   let y: KclCommandValue | undefined = undefined
   let z: KclCommandValue | undefined = undefined
-  let global: boolean | undefined
   if (operation.labeledArgs.x) {
     const result = await stringToKclExpression(
       code.slice(...operation.labeledArgs.x.sourceRange.map(boundToUtf16)),
@@ -3956,12 +3955,8 @@ async function prepareToEditTranslate({
   }
   const xyz = xyzResult
 
-  if (operation.labeledArgs.global) {
-    global =
-      code.slice(
-        ...operation.labeledArgs.global.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
+  const global = await readBoolean(code, operation, 'global', rustContext)
+  if (isErr(global)) return { reason: global.message }
 
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
@@ -4000,9 +3995,6 @@ async function prepareToEditScale({
     }
   }
 
-  /** Version of `toUtf16` bound to our code, for mapping source range values. */
-  const boundToUtf16 = (n: number) => toUtf16(n, code)
-
   const objects = retrieveUnlabeledSelectionsForEdit(operation, artifactGraph)
 
   // 2. Convert the x y z arguments from a string to a KCL expression
@@ -4010,7 +4002,6 @@ async function prepareToEditScale({
   let y: KclCommandValue | undefined = undefined
   let z: KclCommandValue | undefined = undefined
   let factor: KclCommandValue | undefined = undefined
-  let global: boolean | undefined
   if (operation.labeledArgs.x) {
     const res = await extractKclArgument(code, operation, 'x', rustContext)
     if ('error' in res) return { reason: res.error }
@@ -4031,12 +4022,8 @@ async function prepareToEditScale({
     if ('error' in res) return { reason: res.error }
     factor = res
   }
-  if (operation.labeledArgs.global) {
-    global =
-      code.slice(
-        ...operation.labeledArgs.global.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
+  const global = await readBoolean(code, operation, 'global', rustContext)
+  if (isErr(global)) return { reason: global.message }
 
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
@@ -4084,7 +4071,6 @@ async function prepareToEditRotate({
   let roll: KclCommandValue | undefined = undefined
   let pitch: KclCommandValue | undefined = undefined
   let yaw: KclCommandValue | undefined = undefined
-  let global: boolean | undefined
   if (operation.labeledArgs.roll) {
     const result = await stringToKclExpression(
       code.slice(...operation.labeledArgs.roll.sourceRange.map(boundToUtf16)),
@@ -4131,12 +4117,8 @@ async function prepareToEditRotate({
   }
   const angle = angleResult
 
-  if (operation.labeledArgs.global) {
-    global =
-      code.slice(
-        ...operation.labeledArgs.global.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
+  const global = await readBoolean(code, operation, 'global', rustContext)
+  if (isErr(global)) return { reason: global.message }
 
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
@@ -4183,14 +4165,17 @@ async function prepareToEditAppearance({
     return { reason: "Couldn't find color argument" }
   }
 
-  const color = getStringValue(code, operation.labeledArgs.color.sourceRange)
-  let backfaceColor: string | undefined
-  if (operation.labeledArgs.backfaceColor) {
-    backfaceColor = getStringValue(
-      code,
-      operation.labeledArgs.backfaceColor.sourceRange
-    )
+  const extractColor = async (name: string) => {
+    const text = extractStringArgument(code, operation, name)
+    if (text === undefined) return undefined
+    if (/^['"]#[0-9a-f]{6}['"]$/i.test(text)) return stripQuotes(text)
+    return parseChoiceExpression(text, rustContext, 'color')
   }
+  const color = await extractColor('color')
+  if (!color || isErr(color))
+    return { reason: "Couldn't retrieve color argument" }
+  const backfaceColor = await extractColor('backfaceColor')
+  if (isErr(backfaceColor)) return { reason: backfaceColor.message }
 
   let metalness: KclCommandValue | undefined
   if (operation.labeledArgs.metalness) {

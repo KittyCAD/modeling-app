@@ -16,6 +16,8 @@ import {
 import {
   createVariableExpressionsArray,
   deleteTopLevelStatement,
+  insertKclVariables,
+  literalOrExpression,
   insertVariableAndOffsetPathToNode,
   setCallInAst,
 } from '@src/lang/modifyAst'
@@ -87,18 +89,6 @@ import type {
   Selections,
 } from '@src/machines/modelingSharedTypes'
 
-function insertKclVariables(
-  variables: Array<KclCommandValue | undefined>,
-  modifiedAst: Node<Program>,
-  nodeToEdit?: PathToNode
-) {
-  for (const variable of variables) {
-    if (variable) {
-      insertVariableAndOffsetPathToNode(variable, modifiedAst, nodeToEdit)
-    }
-  }
-}
-
 export function addFillet({
   ast,
   artifactGraph,
@@ -118,7 +108,7 @@ export function addFillet({
   tolerance?: KclCommandValue
   tag?: string
   version?: KclCommandValue
-  tangentChain?: boolean
+  tangentChain?: boolean | KclCommandValue
   nodeToEdit?: PathToNode
   wasmInstance: ModuleType
 }):
@@ -130,7 +120,7 @@ export function addFillet({
   // 1. Clone the ast and nodeToEdit so we can freely edit them
   let modifiedAst = structuredClone(ast)
   const mNodeToEdit = structuredClone(nodeToEdit)
-  const variableValues = [radius, version, tolerance]
+  const variableValues = [radius, version, tolerance, tangentChain]
 
   const nonSelectionArgs = [
     createLabeledArg('radius', valueOrVariable(radius)),
@@ -138,7 +128,7 @@ export function addFillet({
       ? [
           createLabeledArg(
             'tangentChain',
-            createLiteral(tangentChain, wasmInstance)
+            literalOrExpression(tangentChain, wasmInstance)
           ),
         ]
       : []),
@@ -277,7 +267,7 @@ export function addChamfer({
   angle?: KclCommandValue
   tag?: string
   version?: KclCommandValue
-  tangentChain?: boolean
+  tangentChain?: boolean | KclCommandValue
   nodeToEdit?: PathToNode
   wasmInstance: ModuleType
 }):
@@ -289,7 +279,7 @@ export function addChamfer({
   // 1. Clone the ast and nodeToEdit so we can freely edit them
   let modifiedAst = structuredClone(ast)
   const mNodeToEdit = structuredClone(nodeToEdit)
-  const variableValues = [length, secondLength, angle, version]
+  const variableValues = [length, secondLength, angle, version, tangentChain]
 
   const nonSelectionArgs = [
     createLabeledArg('length', valueOrVariable(length)),
@@ -297,7 +287,7 @@ export function addChamfer({
       ? [
           createLabeledArg(
             'tangentChain',
-            createLiteral(tangentChain, wasmInstance)
+            literalOrExpression(tangentChain, wasmInstance)
           ),
         ]
       : []),

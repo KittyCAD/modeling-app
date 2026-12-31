@@ -162,22 +162,19 @@ export function CommandKclInput({
     ]
   )
 
-  const initialVariableName = useMemo(() => {
-    if (variableName !== undefined) {
-      return variableName
-    }
-
-    return isKclCommandValue(submittedValue) && 'variableName' in submittedValue
+  const choiceType = arg.dialog?.kclChoice
+  const submittedVariableName =
+    isKclCommandValue(submittedValue) && 'variableName' in submittedValue
       ? submittedValue.variableName
-      : name
-  }, [variableName, name, submittedValue])
+      : undefined
+  const initialVariableName = variableName ?? submittedVariableName ?? name
   const kclValue = useMemo(
     () =>
       arg.inputToKclValue ? arg.inputToKclValue(value.trim()) : value.trim(),
     [arg, value]
   )
   const [createNewVariable, setCreateNewVariable] = useState(
-    (isKclCommandValue(submittedValue) && 'variableName' in submittedValue) ||
+    !!submittedVariableName ||
       arg.createVariable === 'byDefault' ||
       arg.createVariable === 'force' ||
       false
@@ -217,8 +214,15 @@ export function CommandKclInput({
       allowStringArrays,
       allowBooleans,
       explicitAngleUnits,
+      choiceType,
     }),
-    [allowArrays, allowStringArrays, allowBooleans, explicitAngleUnits]
+    [
+      allowArrays,
+      allowStringArrays,
+      allowBooleans,
+      explicitAngleUnits,
+      choiceType,
+    ]
   )
 
   const {
@@ -409,10 +413,17 @@ export function CommandKclInput({
       return
     }
 
+    if (choiceType && submittedVariableName) {
+      setNewVariableName(submittedVariableName)
+      setHasEditedVariableName(true)
+      return
+    }
     setNewVariableName(
       findUniqueName(kclManager.astSignal.value, initialVariableName)
     )
   }, [
+    choiceType,
+    submittedVariableName,
     hasEditedVariableName,
     initialVariableName,
     kclManager.astSignal.value,
@@ -486,6 +497,7 @@ export function CommandKclInput({
   }
 
   useEffect(() => {
+    if (choiceType && isExecuting) return
     const nextValue = resolvedKclValue ?? value
     if (lastReportedValueRef.current === nextValue) {
       return
@@ -493,7 +505,7 @@ export function CommandKclInput({
 
     lastReportedValueRef.current = nextValue
     onChangeRef.current({ source: 'calculation', value: nextValue })
-  }, [resolvedKclValue, value])
+  }, [choiceType, isExecuting, resolvedKclValue, value])
 
   useEffect(() => {
     const nextValidationState: CommandInputValidationState = {
@@ -574,6 +586,8 @@ export function CommandKclInput({
                 arg.valueSummary(valueForSummary, wasmInstance)
               ) : calcResult === 'NAN' ? (
                 "Can't calculate"
+              ) : choiceType ? (
+                calcResult
               ) : (
                 roundOffWithUnits(calcResult, 4)
               )}

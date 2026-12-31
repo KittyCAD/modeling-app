@@ -688,8 +688,8 @@ copies = patternCircular3d(body, instances = 3, axis = Z, center = [0mm, 0mm, 0m
       if (isErr(result)) throw result
       const output = recast(result.modifiedAst, instance)
       expect(output).toContain('instances = 5')
-      expect(output).toContain(`rotateDuplicates = ${rotateDuplicates}`)
-      expect(output).toContain(`useOriginal = ${useOriginal}`)
+      expect(output).toContain('rotateDuplicates = rotateCopies')
+      expect(output).toContain('useOriginal = keepOriginal')
     }
   )
 
@@ -812,22 +812,24 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
 
   describe('tangent chain edit flow', () => {
     it.each(['fillet', 'chamfer'])(
-      'restores evaluated booleans for %s',
+      'preserves booleans and references for %s',
       async (name) => {
         const { rustContext } = await buildTheWorldAndNoEngineConnection()
         const dimension = name === 'fillet' ? 'radius' : 'length'
-        const code = `@settings(kclVersion = 3.0)\nchain = false\npart = ${name}(body, ${dimension} = 7, tangentChain = chain)`
+        const prefix = `@settings(kclVersion = 3.0)\npart = ${name}(body, ${dimension} = 7, tangentChain = `
         const operation = stdlib(name)
         if (operation.type !== 'StdLibCall')
           throw new Error('Expected stdlib call')
         operation.labeledArgs[dimension] = {
           value: { type: 'Number', value: 7, ty: { type: 'Any' } },
-          sourceRange: rangeOfText(code, '7'),
+          sourceRange: rangeOfText(prefix, '7'),
         }
-        for (const value of [false, true]) {
+        for (const expression of ['true', 'false', 'chain']) {
+          const code = `${prefix}${expression})`
+          const value = expression === 'true'
           operation.labeledArgs.tangentChain = {
             value: { type: 'Bool', value },
-            sourceRange: rangeOfText(code, 'chain'),
+            sourceRange: rangeOfText(code, expression),
           }
           const result = await enterEditFlow({
             operation,
@@ -838,7 +840,11 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
           if (isErr(result)) throw result
           if (result.type !== 'Find and select command')
             throw new Error('Expected edit flow')
-          expect(result.data.argDefaultValues?.tangentChain).toBe(value)
+          expect(result.data.argDefaultValues?.tangentChain).toEqual(
+            expression === 'chain'
+              ? expect.objectContaining({ valueText: 'chain' })
+              : value
+          )
         }
       }
     )
