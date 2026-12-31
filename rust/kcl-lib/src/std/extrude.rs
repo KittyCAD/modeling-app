@@ -487,6 +487,10 @@ async fn inner_extrude(
 
     // Extrude the element(s).
     let mut solids = Vec::new();
+    let draft_has_twist = exec_state.is_validating_draft()
+        && twist_angle
+            .as_ref()
+            .is_some_and(|angle| angle.unwrap_to_degrees(exec_state, args.source_range).abs() > 1e-9);
     let tolerance = LengthUnit(
         tolerance
             .as_ref()
@@ -928,26 +932,40 @@ async fn inner_extrude(
             exec_state
                 .batch_modeling_cmds(ModelingCmdMeta::from_args_id(exec_state, &args, extrude_cmd_id), &cmds)
                 .await?;
-            solids.push(
-                do_post_extrude(
-                    &post_extr_sketch,
-                    extrude_cmd_id.into(),
-                    false,
-                    &NamedCapTags {
-                        start: tag_start.as_ref(),
-                        end: tag_end.as_ref(),
-                    },
-                    extrude_method,
-                    exec_state,
-                    &args,
-                    None,
-                    None,
-                    body_type,
-                    true,
-                    being_extruded,
-                )
-                .await?,
-            );
+            let mut solid = do_post_extrude(
+                &post_extr_sketch,
+                extrude_cmd_id.into(),
+                false,
+                &NamedCapTags {
+                    start: tag_start.as_ref(),
+                    end: tag_end.as_ref(),
+                },
+                extrude_method,
+                exec_state,
+                &args,
+                None,
+                None,
+                body_type,
+                true,
+                being_extruded,
+            )
+            .await?;
+            if draft_has_twist {
+                let cap_ids = [solid.start_cap_id, solid.end_cap_id];
+                for surface in &mut solid.value {
+                    if cap_ids.contains(&Some(surface.face_id())) {
+                        continue;
+                    }
+                    if let ExtrudeSurface::ExtrudePlane(plane) = surface {
+                        *surface = ExtrudeSurface::ExtrudeArc(crate::execution::ExtrudeArc {
+                            face_id: plane.face_id,
+                            tag: plane.tag.clone(),
+                            geo_meta: plane.geo_meta.clone(),
+                        });
+                    }
+                }
+            }
+            solids.push(solid);
         } else if is_edge {
             // Ensure that edges do not use the MERGE method.
             match extrude_method {

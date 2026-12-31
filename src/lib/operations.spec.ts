@@ -2589,6 +2589,45 @@ result = makeBody(useWall = false)`
     ).toMatchObject({ message: expect.stringContaining('non-planar surface') })
   })
 
+  it('rejects a sketch on a wall made non-planar by twist', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
+  right = line(start = [10mm, 0mm], end = [10mm, 10mm])
+  top = line(start = [10mm, 10mm], end = [0mm, 10mm])
+  left = line(start = [0mm, 10mm], end = [0mm, 0mm])
+}
+profile = region(point = [5mm, 5mm], sketch = base)
+@(feature_tree = true)
+fn makeBody(twist) {
+  body = extrude(profile, length = 10mm, twistAngle = twist)
+  wallSketch = sketch(on = faceOf(body, face = body.sketch.tags.right)) {
+    circle1 = circle(center = [0mm, 0mm], start = [1mm, 0mm])
+  }
+  return body
+}
+result = makeBody(twist = 0deg)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const twist = await getKclCommandValue(
+      '90deg',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: twist },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('non-planar surface'),
+    })
+  })
+
   it.each([
     { face: 'right', planar: false },
     { face: 'top', planar: true },
