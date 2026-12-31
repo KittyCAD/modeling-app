@@ -227,6 +227,20 @@ pub enum CompositeSolidSubType {
     Union,
 }
 
+/// One completed Boolean call, in execution order within its module.
+/// The source range can point into a function defined in another module.
+/// Body IDs follow KCL return order and can include reused inputs or be empty.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq, ts_rs::TS)]
+#[ts(export_to = "Artifact.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct BooleanResult {
+    pub module_id: ModuleId,
+    pub source_range: SourceRange,
+    pub operation: CompositeSolidSubType,
+    pub command_id: Uuid,
+    pub output_ids: Vec<Uuid>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, ts_rs::TS)]
 #[ts(export_to = "Artifact.ts")]
 #[serde(rename_all = "camelCase")]
@@ -958,13 +972,21 @@ impl Artifact {
 pub struct ArtifactGraph {
     map: IndexMap<ArtifactId, Artifact>,
     item_count: usize,
+    // Repeated calls at the same source range can return different bodies.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub boolean_results: Vec<BooleanResult>,
 }
 
 impl ArtifactGraph {
     pub fn from_parts(map: IndexMap<ArtifactId, Artifact>, item_count: usize) -> Self {
-        Self { map, item_count }
+        Self {
+            map,
+            item_count,
+            ..Default::default()
+        }
     }
 
+    /// Extract the artifact map and item count, discarding the Boolean call history.
     pub fn into_parts(self) -> (IndexMap<ArtifactId, Artifact>, usize) {
         (self.map, self.item_count)
     }
@@ -975,6 +997,10 @@ impl ArtifactGraph {
 
     pub fn get(&self, id: &ArtifactId) -> Option<&Artifact> {
         self.map.get(id)
+    }
+
+    pub fn get_mut(&mut self, id: &ArtifactId) -> Option<&mut Artifact> {
+        self.map.get_mut(id)
     }
 
     pub fn len(&self) -> usize {
@@ -996,6 +1022,7 @@ impl ArtifactGraph {
     pub fn clear(&mut self) {
         self.map.clear();
         self.item_count = 0;
+        self.boolean_results.clear();
     }
 }
 
