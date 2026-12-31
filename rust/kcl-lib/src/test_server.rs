@@ -216,6 +216,20 @@ impl From<RawFile> for Glb {
     }
 }
 
+/// Use the reviewed Rust image when the exporter changes the tessellation.
+/// The reference is selected before rendering is compared, never by score.
+#[cfg(test)]
+pub(crate) fn image_reference(path: impl Into<PathBuf>) -> PathBuf {
+    let path = path.into();
+    if std::env::var("ZOO_SIM_RUST_CAD").as_deref() == Ok("1") {
+        let rust = path.with_extension("rust.png");
+        if rust.try_exists().expect("check for Rust render reference") {
+            return rust;
+        }
+    }
+    path
+}
+
 #[cfg(test)]
 pub enum TestGraphicsArtifact {
     Image(image::DynamicImage),

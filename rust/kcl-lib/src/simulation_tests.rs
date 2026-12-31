@@ -940,8 +940,11 @@ async fn execute_once(test: &Test, kcl_version: Option<KclVersion>) {
             }
             // rendering to png means the model was exported with mesh and readable brep data.
             if let Some(image) = graphics_result.image()
-                && let Err(err) =
-                    twenty_twenty::try_assert_image(test.output_dir.join(RENDERED_MODEL_NAME), &image, 0.99)
+                && let Err(err) = twenty_twenty::try_assert_image(
+                    crate::test_server::image_reference(test.output_dir.join(RENDERED_MODEL_NAME)),
+                    &image,
+                    0.99,
+                )
             {
                 panic!(
                     "Image assertion failed; input KCL file: {}; error: \n{err}",
