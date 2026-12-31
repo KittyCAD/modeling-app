@@ -47,33 +47,9 @@ impl ExecutorContext {
     pub(crate) async fn draft_on_default_plane(
         &self,
         previous: &Program,
-        draft: &Program,
     ) -> Result<Option<ExecOutcome>, KclErrorWithOutputs> {
         let ctx = self.for_project_execution().await?;
-        let Some(result) = ctx.cache.unchanged_remote(previous, &ctx.settings).await else {
-            return Ok(None);
-        };
-        let mut local = ctx.clone();
-        local.engine = std::sync::Arc::new(super::EngineManager::new_mock());
-        local.context_type = super::ContextType::Mock;
-        local.engine_batch = Default::default();
-        local.execution_callbacks = None;
-        let config = super::MockConfig {
-            use_prev_memory: false,
-            ..Default::default()
-        };
-        let (state, main) = local.run_mock_returning_state(draft, &config).await?;
-        if state.global.estimated_geometry || state.issues().iter().any(|issue| issue.severity.is_err()) {
-            return Ok(None);
-        }
-        let (mut outcome, memory) = local.finish_mock(state, main).await?;
-        ctx.engine
-            .validate_session(&ctx.engine_batch, SourceRange::default())
-            .map_err(KclErrorWithOutputs::no_outputs)?;
-        ctx.cache.write_old_memory(memory).await;
-        outcome.engine_scene_generation = result.outcome.engine_scene_generation;
-        outcome.default_planes = result.outcome.default_planes.clone();
-        Ok(Some(outcome))
+        ctx.reuse_remote(previous).await
     }
 
     /// Preflight the sketch state without publishing it or replacing a warm scene.

@@ -301,12 +301,12 @@ fn front_angle_sector(sector: AngleSector) -> u8 {
 }
 
 #[derive(Clone, Copy)]
-struct AngleSectorRay {
+pub(crate) struct AngleSectorRay {
     line_index: usize,
     direction: AngleRayDirection,
 }
 
-fn angle_sector_rays(sector: AngleSector, is_inverse: bool) -> [AngleSectorRay; 2] {
+pub(crate) fn angle_sector_rays(sector: AngleSector, is_inverse: bool) -> [AngleSectorRay; 2] {
     let rays = match sector {
         AngleSector::One => [
             AngleSectorRay {
@@ -373,6 +373,15 @@ fn representative_angle_endpoint(
     vertex: [f64; 2],
     range: SourceRange,
 ) -> Result<(DatumPoint, AngleRayDirection), KclError> {
+    let (index, direction) = representative_angle_endpoint_index(initial_line, vertex, range)?;
+    Ok((line_endpoint_datum(line, index, range)?, direction))
+}
+
+pub(crate) fn representative_angle_endpoint_index(
+    initial_line: ([f64; 2], [f64; 2]),
+    vertex: [f64; 2],
+    range: SourceRange,
+) -> Result<(usize, AngleRayDirection), KclError> {
     let start_delta = vec2_sub(initial_line.0, vertex);
     let end_delta = vec2_sub(initial_line.1, vertex);
     let endpoint_index = if vec2_len(end_delta) >= vec2_len(start_delta) {
@@ -396,10 +405,10 @@ fn representative_angle_endpoint(
         AngleRayDirection::Reverse
     };
 
-    Ok((line_endpoint_datum(line, endpoint_index, range)?, direction))
+    Ok((endpoint_index, direction))
 }
 
-fn remap_angle_for_representative_rays(
+pub(crate) fn remap_angle_for_representative_rays(
     requested_rays: [AngleSectorRay; 2],
     representative_directions: [AngleRayDirection; 2],
     desired_angle: ezpz::datatypes::Angle,

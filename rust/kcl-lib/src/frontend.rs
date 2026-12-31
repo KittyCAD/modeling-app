@@ -108,6 +108,9 @@ use crate::walk::traverse::Visitor;
 use crate::walk::traverse::dfs_mut;
 
 pub(crate) mod api;
+mod direct;
+mod direct_constraints;
+mod direct_geometry;
 pub(crate) mod modify;
 pub(crate) mod sketch;
 
@@ -610,6 +613,14 @@ impl FrontendState {
         self.mutate_ast(&mut new_ast, constraint_id, command)
             .map_err(KclErrorWithOutputs::no_outputs)?;
 
+        if let Some(mut edit) = self.remote_edit(ctx, sketch).await {
+            edit.replace_constraint(constraint_id, constraint)
+                .map_err(KclErrorWithOutputs::no_outputs)?;
+            return edit
+                .commit(self, ctx, &new_ast, options.commit_solved_initial_guesses)
+                .await;
+        }
+
         self.execute_after_edit(
             ctx,
             sketch,
@@ -789,6 +800,19 @@ impl SketchApi for FrontendState {
         _version: Version,
         sketch: ObjectId,
     ) -> ExecResult<(SourceDelta, SceneGraphDelta)> {
+        if let Some(prepared) = ctx
+            .cache
+            .prepared_drag()
+            .await
+            .filter(|p| p.from_remote && p.sketch == sketch)
+        {
+            return Ok((
+                SourceDelta {
+                    text: self.program.original_file_contents.clone(),
+                },
+                SceneGraphDelta::new(self.scene_graph_for_ui(), Vec::new(), false, prepared.outcome.clone()),
+            ));
+        }
         let sketch_block_ref =
             sketch_block_ref_from_id(&self.scene_graph, sketch).map_err(KclErrorWithOutputs::no_outputs)?;
 
@@ -880,15 +904,15 @@ impl SketchApi for FrontendState {
             "No AST produced after adding sketch",
         )?;
 
-        let draft = if matches!(args.on, Plane::Default(_)) {
-            ctx.draft_on_default_plane(&self.program, &new_program).await?
+        let (outcome, draft_input) = if matches!(args.on, Plane::Default(_))
+            && let Some(mut outcome) = ctx.draft_on_default_plane(&self.program).await?
+        {
+            let input = direct::append_empty_sketch(&mut outcome, &new_program, args)
+                .map_err(KclErrorWithOutputs::no_outputs)?;
+            (outcome, Some(input))
         } else {
-            None
-        };
-        let outcome = match draft {
-            Some(outcome) => outcome,
             // Other planes may need to be created on the engine.
-            None => ctx.run_with_caching(new_program.clone()).await?,
+            (ctx.run_with_caching(new_program.clone()).await?, None)
         };
         self.program = new_program;
         let freedom_analysis_ran = true;
@@ -912,6 +936,15 @@ impl SketchApi for FrontendState {
         };
         // Store the object in the scene.
         self.scene_graph.sketch_mode = Some(sketch_id);
+        if let Some(input) = draft_input {
+            let prepared = PreparedPointDrag {
+                sketch: sketch_id,
+                input,
+                outcome: outcome.clone(),
+                from_remote: true,
+            };
+            ctx.cache.write_prepared_drag(Some(std::sync::Arc::new(prepared))).await;
+        }
 
         let src_delta = SourceDelta { text: new_source };
         let scene_graph_delta = SceneGraphDelta {
@@ -945,6 +978,19 @@ impl SketchApi for FrontendState {
         };
         let sketch_block_ref = expect_single_node_ref(sketch_object).map_err(KclErrorWithOutputs::no_outputs)?;
 
+        if self.scene_graph.sketch_mode == Some(sketch)
+            && let Some(prepared) = ctx.cache.prepared_drag().await
+            && prepared.from_remote
+            && prepared.sketch == sketch
+        {
+            return Ok(SceneGraphDelta::new(
+                self.scene_graph_for_ui(),
+                Vec::new(),
+                false,
+                prepared.outcome.clone(),
+            ));
+        }
+
         // Enter sketch mode by setting the sketch_mode.
         self.scene_graph.sketch_mode = Some(sketch);
 
@@ -961,7 +1007,6 @@ impl SketchApi for FrontendState {
                 .map(|id| id.0)
                 .max()
                 .unwrap_or(sketch.0);
-            self.scene_graph.objects.truncate(last + 1);
             let mut outcome = remote.outcome.clone();
             outcome.scene_objects.clear();
             outcome.named_views = None;
@@ -984,6 +1029,19 @@ impl SketchApi for FrontendState {
                 }
             }
             input.update_guesses(&values);
+            // A dimension can depend on the result of a Boolean just as a
+            // coordinate can. Its equation must use the engine's measured value.
+            for &id in &block.constraints {
+                if let Some(ObjectKind::Constraint { constraint }) = self.scene_graph.objects.get(id.0).map(|o| &o.kind)
+                    && let Some(ObjectKind::Constraint { constraint: previous }) =
+                        remote.memory.scene_objects.get(id.0).map(|o| &o.kind)
+                    && constraint != previous
+                {
+                    direct::set_equations(&self.scene_graph, &mut input, id, constraint)
+                        .map_err(KclErrorWithOutputs::no_outputs)?;
+                }
+            }
+            self.scene_graph.objects.truncate(last + 1);
             let prepared = PreparedPointDrag {
                 sketch,
                 input,
@@ -1139,6 +1197,21 @@ impl SketchApi for FrontendState {
             .unwrap_or_else(|| edited_segment_ids.clone());
         let constraint_label_edits = self.next_constraint_label_edits.take().unwrap_or_default();
         let commit_solved_initial_guesses = self.next_edit_commits_solver_solutions.take().unwrap_or(true);
+
+        if ctx
+            .cache
+            .prepared_drag()
+            .await
+            .is_some_and(|p| p.from_remote && p.sketch == sketch)
+        {
+            let options = EditSegmentsOptions {
+                anchor_segment_ids: Some(drag_anchor_segment_ids.into_iter().collect()),
+                drag_anchors: self.next_segment_drag_anchors.take().unwrap_or_default(),
+                constraint_label_edits,
+                commit_solved_initial_guesses,
+            };
+            return self.edit_remote_segments(ctx, sketch, segments, options).await;
+        }
 
         // Preprocess segments into a final_edits vector to handle if segments contains:
         // - edit start point of line1 (as SegmentCtor::Point)
@@ -1520,13 +1593,19 @@ impl SketchApi for FrontendState {
             }
         }
 
-        for constraint_id in constraint_ids_set {
+        for constraint_id in constraint_ids_set.iter().copied() {
             self.delete_constraint(&mut new_ast, sketch, constraint_id)
                 .map_err(KclErrorWithOutputs::no_outputs)?;
         }
-        for segment_id in resolved_segment_ids_to_delete {
+        for segment_id in resolved_segment_ids_to_delete.iter().copied() {
             self.delete_segment(&mut new_ast, sketch, segment_id)
                 .map_err(KclErrorWithOutputs::no_outputs)?;
+        }
+
+        if let Some(mut edit) = self.remote_edit(ctx, sketch).await {
+            edit.delete(self, &constraint_ids_set, &resolved_segment_ids_to_delete)
+                .map_err(KclErrorWithOutputs::no_outputs)?;
+            return edit.commit(self, ctx, &new_ast, true).await;
         }
 
         self.execute_after_edit(
@@ -1557,76 +1636,16 @@ impl SketchApi for FrontendState {
         let original_scene_graph = self.scene_graph.clone();
 
         let mut new_ast = self.program.ast.clone();
-        let sketch_block_ref = match constraint {
-            Constraint::Coincident(coincident) => self
-                .add_coincident(sketch, coincident, &mut new_ast)
-                .await
-                .map_err(KclErrorWithOutputs::no_outputs)?,
-            Constraint::Distance(distance) => self
-                .add_distance(sketch, distance, &mut new_ast)
-                .await
-                .map_err(KclErrorWithOutputs::no_outputs)?,
-            Constraint::EqualRadius(equal_radius) => self
-                .add_equal_radius(sketch, equal_radius, &mut new_ast)
-                .await
-                .map_err(KclErrorWithOutputs::no_outputs)?,
-            Constraint::Fixed(fixed) => self
-                .add_fixed_constraints(sketch, fixed.points, &mut new_ast)
-                .await
-                .map_err(KclErrorWithOutputs::no_outputs)?,
-            Constraint::HorizontalDistance(distance) => self
-                .add_horizontal_distance(sketch, distance, &mut new_ast)
-                .await
-                .map_err(KclErrorWithOutputs::no_outputs)?,
-            Constraint::VerticalDistance(distance) => self
-                .add_vertical_distance(sketch, distance, &mut new_ast)
-                .await
-                .map_err(KclErrorWithOutputs::no_outputs)?,
-            Constraint::Horizontal(horizontal) => self
-                .add_horizontal(sketch, horizontal, &mut new_ast)
-                .await
-                .map_err(KclErrorWithOutputs::no_outputs)?,
-            Constraint::LinesEqualLength(lines_equal_length) => self
-                .add_lines_equal_length(sketch, lines_equal_length, &mut new_ast)
-                .await
-                .map_err(KclErrorWithOutputs::no_outputs)?,
-            Constraint::Midpoint(midpoint) => self
-                .add_midpoint(sketch, midpoint, &mut new_ast)
-                .await
-                .map_err(KclErrorWithOutputs::no_outputs)?,
-            Constraint::Parallel(parallel) => self
-                .add_parallel(sketch, parallel, &mut new_ast)
-                .await
-                .map_err(KclErrorWithOutputs::no_outputs)?,
-            Constraint::Perpendicular(perpendicular) => self
-                .add_perpendicular(sketch, perpendicular, &mut new_ast)
-                .await
-                .map_err(KclErrorWithOutputs::no_outputs)?,
-            Constraint::Radius(radius) => self
-                .add_radius(sketch, radius, &mut new_ast)
-                .await
-                .map_err(KclErrorWithOutputs::no_outputs)?,
-            Constraint::Diameter(diameter) => self
-                .add_diameter(sketch, diameter, &mut new_ast)
-                .await
-                .map_err(KclErrorWithOutputs::no_outputs)?,
-            Constraint::Symmetric(symmetric) => self
-                .add_symmetric(sketch, symmetric, &mut new_ast)
-                .await
-                .map_err(KclErrorWithOutputs::no_outputs)?,
-            Constraint::Vertical(vertical) => self
-                .add_vertical(sketch, vertical, &mut new_ast)
-                .await
-                .map_err(KclErrorWithOutputs::no_outputs)?,
-            Constraint::Angle(lines_at_angle) => self
-                .add_angle(sketch, lines_at_angle, &mut new_ast)
-                .await
-                .map_err(KclErrorWithOutputs::no_outputs)?,
-            Constraint::Tangent(tangent) => self
-                .add_tangent(sketch, tangent, &mut new_ast)
-                .await
-                .map_err(KclErrorWithOutputs::no_outputs)?,
-        };
+        let sketch_block_ref = self
+            .add_constraint_to_ast(sketch, constraint.clone(), &mut new_ast)
+            .await
+            .map_err(KclErrorWithOutputs::no_outputs)?;
+
+        if let Some(mut edit) = self.remote_edit(ctx, sketch).await {
+            edit.add_constraint(constraint)
+                .map_err(KclErrorWithOutputs::no_outputs)?;
+            return edit.commit(self, ctx, &new_ast, true).await;
+        }
 
         let result = self
             .execute_after_add_constraint(ctx, sketch, sketch_block_ref, &mut new_ast)
@@ -1661,6 +1680,12 @@ impl SketchApi for FrontendState {
         };
 
         // Add the line segment first - this updates self.program and self.scene_graph
+        let previous = ctx
+            .cache
+            .prepared_drag()
+            .await
+            .filter(|p| p.from_remote && p.sketch == sketch)
+            .map(|prepared| (self.program.clone(), self.scene_graph.clone(), prepared));
         let (_first_src_delta, first_scene_delta) = self.add_line(ctx, sketch, line_ctor).await?;
 
         // Find the new line's start point ID from the updated scene graph
@@ -1715,9 +1740,20 @@ impl SketchApi for FrontendState {
             segments: vec![previous_segment_end_point_id.into(), new_line_start_point_id.into()],
         };
 
-        let (final_src_delta, final_scene_delta) = self
+        let (final_src_delta, final_scene_delta) = match self
             .add_constraint(ctx, version, sketch, Constraint::Coincident(coincident))
-            .await?;
+            .await
+        {
+            Ok(result) => result,
+            Err(error) => {
+                if let Some((program, graph, prepared)) = previous {
+                    self.program = program;
+                    self.scene_graph = graph;
+                    ctx.cache.write_prepared_drag(Some(prepared)).await;
+                }
+                return Err(error);
+            }
+        };
 
         // Combine new objects from the line addition and the constraint addition.
         // Both add_line and add_constraint now populate new_objects correctly.
@@ -1791,12 +1827,21 @@ impl SketchApi for FrontendState {
             .try_into()
             .map_err(|e: String| KclErrorWithOutputs::no_outputs(KclError::refactor(e)))?;
 
+        let mut direct = self.remote_edit(ctx, sketch).await;
+        if let Some(edit) = &mut direct {
+            edit.set_dimension(constraint_id, &new_value, &value_expression)
+                .map_err(KclErrorWithOutputs::no_outputs)?;
+        }
         self.mutate_ast(
             &mut new_ast,
             constraint_id,
             AstMutateCommand::EditConstraintValue { value: new_value },
         )
         .map_err(KclErrorWithOutputs::no_outputs)?;
+
+        if let Some(edit) = direct {
+            return edit.commit(self, ctx, &new_ast, true).await;
+        }
 
         self.execute_after_edit(
             ctx,
@@ -1876,6 +1921,11 @@ impl SketchApi for FrontendState {
         delete_constraint_ids: Vec<ObjectId>,
         _new_segment_info: sketch::NewSegmentInfo,
     ) -> ExecResult<(SourceDelta, SceneGraphDelta)> {
+        if let Some(edit) = self.remote_edit(ctx, sketch).await {
+            return edit
+                .trim(self, ctx, edit_segments, add_constraints, delete_constraint_ids)
+                .await;
+        }
         // TODO: Check version.
         let sketch_block_ref =
             sketch_block_ref_from_id(&self.scene_graph, sketch).map_err(KclErrorWithOutputs::no_outputs)?;
@@ -1907,93 +1957,9 @@ impl SketchApi for FrontendState {
 
         // Step 2: Add all constraints
         for constraint in add_constraints {
-            match constraint {
-                Constraint::Coincident(coincident) => {
-                    self.add_coincident(sketch, coincident, &mut new_ast)
-                        .await
-                        .map_err(KclErrorWithOutputs::no_outputs)?;
-                }
-                Constraint::Distance(distance) => {
-                    self.add_distance(sketch, distance, &mut new_ast)
-                        .await
-                        .map_err(KclErrorWithOutputs::no_outputs)?;
-                }
-                Constraint::EqualRadius(equal_radius) => {
-                    self.add_equal_radius(sketch, equal_radius, &mut new_ast)
-                        .await
-                        .map_err(KclErrorWithOutputs::no_outputs)?;
-                }
-                Constraint::Fixed(fixed) => {
-                    self.add_fixed_constraints(sketch, fixed.points, &mut new_ast)
-                        .await
-                        .map_err(KclErrorWithOutputs::no_outputs)?;
-                }
-                Constraint::HorizontalDistance(distance) => {
-                    self.add_horizontal_distance(sketch, distance, &mut new_ast)
-                        .await
-                        .map_err(KclErrorWithOutputs::no_outputs)?;
-                }
-                Constraint::VerticalDistance(distance) => {
-                    self.add_vertical_distance(sketch, distance, &mut new_ast)
-                        .await
-                        .map_err(KclErrorWithOutputs::no_outputs)?;
-                }
-                Constraint::Horizontal(horizontal) => {
-                    self.add_horizontal(sketch, horizontal, &mut new_ast)
-                        .await
-                        .map_err(KclErrorWithOutputs::no_outputs)?;
-                }
-                Constraint::LinesEqualLength(lines_equal_length) => {
-                    self.add_lines_equal_length(sketch, lines_equal_length, &mut new_ast)
-                        .await
-                        .map_err(KclErrorWithOutputs::no_outputs)?;
-                }
-                Constraint::Midpoint(midpoint) => {
-                    self.add_midpoint(sketch, midpoint, &mut new_ast)
-                        .await
-                        .map_err(KclErrorWithOutputs::no_outputs)?;
-                }
-                Constraint::Parallel(parallel) => {
-                    self.add_parallel(sketch, parallel, &mut new_ast)
-                        .await
-                        .map_err(KclErrorWithOutputs::no_outputs)?;
-                }
-                Constraint::Perpendicular(perpendicular) => {
-                    self.add_perpendicular(sketch, perpendicular, &mut new_ast)
-                        .await
-                        .map_err(KclErrorWithOutputs::no_outputs)?;
-                }
-                Constraint::Vertical(vertical) => {
-                    self.add_vertical(sketch, vertical, &mut new_ast)
-                        .await
-                        .map_err(KclErrorWithOutputs::no_outputs)?;
-                }
-                Constraint::Diameter(diameter) => {
-                    self.add_diameter(sketch, diameter, &mut new_ast)
-                        .await
-                        .map_err(KclErrorWithOutputs::no_outputs)?;
-                }
-                Constraint::Radius(radius) => {
-                    self.add_radius(sketch, radius, &mut new_ast)
-                        .await
-                        .map_err(KclErrorWithOutputs::no_outputs)?;
-                }
-                Constraint::Symmetric(symmetric) => {
-                    self.add_symmetric(sketch, symmetric, &mut new_ast)
-                        .await
-                        .map_err(KclErrorWithOutputs::no_outputs)?;
-                }
-                Constraint::Angle(angle) => {
-                    self.add_angle(sketch, angle, &mut new_ast)
-                        .await
-                        .map_err(KclErrorWithOutputs::no_outputs)?;
-                }
-                Constraint::Tangent(tangent) => {
-                    self.add_tangent(sketch, tangent, &mut new_ast)
-                        .await
-                        .map_err(KclErrorWithOutputs::no_outputs)?;
-                }
-            }
+            self.add_constraint_to_ast(sketch, constraint, &mut new_ast)
+                .await
+                .map_err(KclErrorWithOutputs::no_outputs)?;
         }
 
         // Step 3: Delete constraints (must be last since deletes can invalidate IDs)
@@ -2041,6 +2007,11 @@ impl SketchApi for FrontendState {
         delete_constraint_ids: Vec<ObjectId>,
         additional_edited_segment_ids: Vec<ObjectId>,
     ) -> ExecResult<(SourceDelta, SceneGraphDelta)> {
+        if let Some(edit) = self.remote_edit(ctx, sketch).await {
+            return edit
+                .trim(self, ctx, edit_segments, add_constraints, delete_constraint_ids)
+                .await;
+        }
         let sketch_block_ref =
             sketch_block_ref_from_id(&self.scene_graph, sketch).map_err(KclErrorWithOutputs::no_outputs)?;
 
@@ -2124,6 +2095,35 @@ impl SketchApi for FrontendState {
 }
 
 impl FrontendState {
+    async fn add_constraint_to_ast(
+        &mut self,
+        sketch: ObjectId,
+        constraint: Constraint,
+        new_ast: &mut ast::Node<ast::Program>,
+    ) -> Result<AstNodeRef, KclError> {
+        match constraint {
+            Constraint::Coincident(coincident) => self.add_coincident(sketch, coincident, new_ast).await,
+            Constraint::Distance(distance) => self.add_distance(sketch, distance, new_ast).await,
+            Constraint::EqualRadius(equal_radius) => self.add_equal_radius(sketch, equal_radius, new_ast).await,
+            Constraint::Fixed(fixed) => self.add_fixed_constraints(sketch, fixed.points, new_ast).await,
+            Constraint::HorizontalDistance(distance) => self.add_horizontal_distance(sketch, distance, new_ast).await,
+            Constraint::VerticalDistance(distance) => self.add_vertical_distance(sketch, distance, new_ast).await,
+            Constraint::Horizontal(horizontal) => self.add_horizontal(sketch, horizontal, new_ast).await,
+            Constraint::LinesEqualLength(lines_equal_length) => {
+                self.add_lines_equal_length(sketch, lines_equal_length, new_ast).await
+            }
+            Constraint::Midpoint(midpoint) => self.add_midpoint(sketch, midpoint, new_ast).await,
+            Constraint::Parallel(parallel) => self.add_parallel(sketch, parallel, new_ast).await,
+            Constraint::Perpendicular(perpendicular) => self.add_perpendicular(sketch, perpendicular, new_ast).await,
+            Constraint::Radius(radius) => self.add_radius(sketch, radius, new_ast).await,
+            Constraint::Diameter(diameter) => self.add_diameter(sketch, diameter, new_ast).await,
+            Constraint::Symmetric(symmetric) => self.add_symmetric(sketch, symmetric, new_ast).await,
+            Constraint::Vertical(vertical) => self.add_vertical(sketch, vertical, new_ast).await,
+            Constraint::Angle(lines_at_angle) => self.add_angle(sketch, lines_at_angle, new_ast).await,
+            Constraint::Tangent(tangent) => self.add_tangent(sketch, tangent, new_ast).await,
+        }
+    }
+
     /// Evaluate an input expression using the current model's settings and cached variables.
     pub async fn evaluate_expression(&self, ctx: &ExecutorContext, mut program: Program) -> ExecResult<ExecOutcome> {
         program.ast.inner_attrs.clone_from(&self.program.ast.inner_attrs);
@@ -2342,6 +2342,12 @@ impl FrontendState {
             )))
         })?;
 
+        if let Some(mut edit) = self.remote_edit(ctx, sketch).await {
+            edit.add_segment(SegmentCtor::Point(ctor), &point_node_ref, &new_program)
+                .map_err(KclErrorWithOutputs::no_outputs)?;
+            return edit.commit(self, ctx, &new_program.ast, true).await;
+        }
+
         // Make sure to only set this if there are no errors.
         self.program = new_program.clone();
 
@@ -2471,6 +2477,12 @@ impl FrontendState {
                 "Source range of line not found in sketch block: {sketch_block_ref:?}; {err:?}"
             )))
         })?;
+
+        if let Some(mut edit) = self.remote_edit(ctx, sketch).await {
+            edit.add_segment(SegmentCtor::Line(ctor), &line_node_ref, &new_program)
+                .map_err(KclErrorWithOutputs::no_outputs)?;
+            return edit.commit(self, ctx, &new_program.ast, true).await;
+        }
 
         // Make sure to only set this if there are no errors.
         self.program = new_program.clone();
@@ -2615,6 +2627,12 @@ impl FrontendState {
             )))
         })?;
 
+        if let Some(mut edit) = self.remote_edit(ctx, sketch).await {
+            edit.add_segment(SegmentCtor::Arc(ctor), &arc_node_ref, &new_program)
+                .map_err(KclErrorWithOutputs::no_outputs)?;
+            return edit.commit(self, ctx, &new_program.ast, true).await;
+        }
+
         // Make sure to only set this if there are no errors.
         self.program = new_program.clone();
 
@@ -2748,6 +2766,12 @@ impl FrontendState {
             )))
         })?;
 
+        if let Some(mut edit) = self.remote_edit(ctx, sketch).await {
+            edit.add_segment(SegmentCtor::Circle(ctor), &circle_node_ref, &new_program)
+                .map_err(KclErrorWithOutputs::no_outputs)?;
+            return edit.commit(self, ctx, &new_program.ast, true).await;
+        }
+
         // Make sure to only set this if there are no errors.
         self.program = new_program.clone();
 
@@ -2866,6 +2890,12 @@ impl FrontendState {
                 "Source range of controlPointSpline not found in sketch block: {sketch_block_ref:?}; {err:?}"
             )))
         })?;
+
+        if let Some(mut edit) = self.remote_edit(ctx, sketch).await {
+            edit.add_segment(SegmentCtor::ControlPointSpline(ctor), &spline_node_ref, &new_program)
+                .map_err(KclErrorWithOutputs::no_outputs)?;
+            return edit.commit(self, ctx, &new_program.ast, true).await;
+        }
 
         self.program = new_program.clone();
 
@@ -5227,7 +5257,10 @@ impl FrontendState {
         anchors: &[ObjectId],
         body_anchors: &[SegmentDragAnchor],
     ) -> ExecResult<Option<(SourceDelta, SceneGraphDelta)>> {
-        let Some(pose) = self.solve_point_drag(cache, sketch, edits, anchors, body_anchors).await else {
+        let Some(pose) = self
+            .solve_point_drag(cache, sketch, &edits, anchors, body_anchors)
+            .await
+        else {
             return Ok(None);
         };
         let ast = self.draft_point_drag_ast(&pose)?;
@@ -5263,6 +5296,9 @@ impl FrontendState {
             }
         }
 
+        if pose.prepared.from_remote {
+            direct::sync_constructors(graph, pose.prepared.sketch);
+        }
         Some(())
     }
 
@@ -5278,7 +5314,7 @@ impl FrontendState {
             .anchor_segment_ids
             .unwrap_or_else(|| edits.iter().map(|edit| edit.id).collect());
         let pose = self
-            .solve_point_drag(&ctx.cache, sketch, edits, &anchors, &options.drag_anchors)
+            .solve_point_drag(&ctx.cache, sketch, &edits, &anchors, &options.drag_anchors)
             .await
             .ok_or_else(|| {
                 KclErrorWithOutputs::no_outputs(KclError::refactor(
@@ -5294,6 +5330,7 @@ impl FrontendState {
                 ))
             })?;
             let mut prepared = pose.prepared;
+            direct::update_properties(&mut ast, &mut graph, &edits).map_err(KclErrorWithOutputs::no_outputs)?;
             let result = self.commit_drag(ast, graph, options.constraint_label_edits, prepared.outcome.clone())?;
             std::sync::Arc::make_mut(&mut prepared)
                 .input
@@ -5355,7 +5392,7 @@ impl FrontendState {
         &self,
         cache: &crate::Cache,
         sketch: ObjectId,
-        edits: Vec<ExistingSegmentCtor>,
+        edits: &[ExistingSegmentCtor],
         anchors: &[ObjectId],
         body_anchors: &[SegmentDragAnchor],
     ) -> Option<PointDragPose> {
@@ -5366,8 +5403,19 @@ impl FrontendState {
         if self.scene_graph.sketch_mode != Some(sketch) || edits.is_empty() {
             return None;
         }
-        let units = prepared.input.units();
-        let point_ids: HashMap<_, _> = prepared.input.point_variables().iter().copied().collect();
+        let solved = self.solve_edits(&prepared.input, edits, anchors, body_anchors)?;
+        Some(PointDragPose { prepared, solved })
+    }
+
+    fn solve_edits(
+        &self,
+        input: &SketchSolveInput,
+        edits: &[ExistingSegmentCtor],
+        anchors: &[ObjectId],
+        body_anchors: &[SegmentDragAnchor],
+    ) -> Option<HashMap<ezpz::Id, f64>> {
+        let units = input.units();
+        let point_ids: HashMap<_, _> = input.point_variables().iter().copied().collect();
         let segment = |id: ObjectId| match &self.scene_graph.objects.get(id.0)?.kind {
             ObjectKind::Segment { segment } => Some(segment),
             _ => None,
@@ -5379,8 +5427,8 @@ impl FrontendState {
 
         let mut seeds = IndexMap::new();
         let mut targets = IndexMap::new();
-        let authored: HashSet<_> = prepared.input.variable_sources.iter().map(|(id, _, _)| *id).collect();
-        for edit in &edits {
+        let authored: HashSet<_> = input.variable_sources.iter().map(|(id, _, _)| *id).collect();
+        for edit in edits {
             let points = match (segment(edit.id), &edit.ctor) {
                 (Some(Segment::Point(_)), SegmentCtor::Point(ctor)) => vec![(edit.id, &ctor.position)],
                 (Some(Segment::Line(line)), SegmentCtor::Line(ctor)) => {
@@ -5451,18 +5499,23 @@ impl FrontendState {
                 ],
             ));
         }
-        let solved = prepared.input.solve_preview(
+        let solved = input.solve_preview(
             &seeds.into_iter().collect::<Vec<_>>(),
             &targets.into_iter().collect::<Vec<_>>(),
             &solver_body_anchors,
         )?;
-        Some(PointDragPose {
-            prepared,
-            solved: solved.into_iter().collect(),
-        })
+        Some(solved.into_iter().collect())
     }
 
     fn draft_point_drag_ast(&self, pose: &PointDragPose) -> ExecResult<ast::Node<ast::Program>> {
+        self.apply_solutions(self.program.ast.clone(), pose)
+    }
+
+    fn apply_solutions(
+        &self,
+        mut ast: ast::Node<ast::Program>,
+        pose: &PointDragPose,
+    ) -> ExecResult<ast::Node<ast::Program>> {
         let units = pose.prepared.input.units();
         let mut visitor = ApplyDragPose {
             paths: HashMap::new(),
@@ -5480,7 +5533,6 @@ impl FrontendState {
                 visitor.ranges.insert(*range, number);
             }
         }
-        let mut ast = self.program.ast.clone();
         if let ControlFlow::Break(error) = dfs_mut(&mut ast, &mut visitor) {
             return Err(KclErrorWithOutputs::no_outputs(error));
         }
@@ -6369,6 +6421,10 @@ enum AstMutateCommand {
     EditPoint {
         at: ast::Expr,
     },
+    EditSegmentProperties {
+        construction: Option<bool>,
+        direction: Option<ArcDirection>,
+    },
     EditLine {
         start: ast::Expr,
         end: ast::Expr,
@@ -6699,6 +6755,44 @@ fn process(ctx: &AstMutateContext, node: NodeMut) -> TraversalReturn<Result<AstM
                     mutate_body_item: MutateBodyItem::Mutate(Box::new(mutate_node)),
                     control_flow: ControlFlow::Break(Ok(AstMutateCommandReturn::Name(name))),
                 };
+            }
+        }
+        AstMutateCommand::EditSegmentProperties {
+            construction,
+            direction,
+        } => {
+            if let NodeMut::CallExpressionKw(call) = node {
+                let mut set = |name: &str, arg: Option<ast::Expr>| {
+                    call.arguments
+                        .retain(|arg| !arg.label.as_ref().is_some_and(|label| label.name == name));
+                    if let Some(arg) = arg {
+                        call.arguments.push(ast::LabeledArg {
+                            label: Some(ast::Identifier::new(name)),
+                            arg,
+                        });
+                    }
+                };
+                if let Some(construction) = construction {
+                    set(
+                        CONSTRUCTION_PARAM,
+                        construction.then(|| {
+                            ast::Expr::Literal(BoxNode::new(ast::Node::no_src(ast::Literal {
+                                value: ast::LiteralValue::Bool(true),
+                                raw: "true".to_owned(),
+                                digest: None,
+                            })))
+                        }),
+                    );
+                }
+                if let Some(direction) = direction {
+                    set(
+                        ARC_DIRECTION_PARAM,
+                        direction
+                            .is_clockwise()
+                            .then(|| ast::Expr::Name(BoxNode::new(ast::Name::new(ARC_DIRECTION_CW_NAME)))),
+                    );
+                }
+                return TraversalReturn::new_break(Ok(AstMutateCommandReturn::None));
             }
         }
         AstMutateCommand::EditPoint { at } => {
