@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expect } from '@playwright/test'
 
 const areaIds = {
@@ -69,4 +69,12 @@ export async function openLogsPane(page: Page) {
 export async function expandChats(page: Page) {
   await openPane(page, 'recent-chats')
   return paneRegion(page, 'recent-chats')
+}
+
+export async function chatProjectTabAction(row: Locator) {
+  await row.click({ button: 'right' })
+  return row
+    .page()
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Open project in new design tab' })
 }

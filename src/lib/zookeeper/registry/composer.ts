@@ -120,6 +120,7 @@ export function createComposerSessions(isPaneOpen = () => true) {
   const projectKey = signal<string>()
   const homeKey = signal<string>()
   const dialogOpen = signal(false)
+  let creatingProject: number | undefined
   const homeChat = signal({ revision: 0, focus: false })
   // A deliberate New chat has a destination even before there is a draft to save.
   const draftRequest = signal<DraftRequest>()
@@ -157,6 +158,17 @@ export function createComposerSessions(isPaneOpen = () => true) {
       }
     },
     homeChat,
+    isCreatingProject(revision: number) {
+      return creatingProject === revision
+    },
+    beginProjectCreation(revision: number) {
+      if (creatingProject === revision || homeChat.peek().revision !== revision)
+        return
+      creatingProject = revision
+      return () => {
+        if (creatingProject === revision) creatingProject = undefined
+      }
+    },
     draftRequest,
     startDraft(projectPath?: string) {
       draftRequest.value = { key: firstPromptKey(projectPath), projectPath }

@@ -389,6 +389,16 @@ export class KclManager extends File {
     return this.viewHost !== undefined
   }
   readonly systemDeps: ProjectSystemDeps
+
+  // Until the Modeling session supplies export inputs, read them from this manager.
+  get project() {
+    return this.systemDeps.project
+  }
+
+  get fileOperations() {
+    return this.systemDeps.fileOperations
+  }
+
   private _modelingSend: (eventInfo: ModelingMachineEvent) => void = () => {}
   /** React publishes modeling snapshots for consumers such as Named Views. */
   private readonly _modelingState = signal<StateFrom<
