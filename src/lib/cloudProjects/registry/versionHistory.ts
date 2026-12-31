@@ -8,7 +8,7 @@ export function cloudVersionHistory(
 ): VersionHistoryContribution {
   return {
     id: 'cloudProjects',
-    label: 'Zoo Cloud',
+    label: 'Cloud',
     bind(project) {
       if (project.type !== 'cloud') return
       const id = project.projectId

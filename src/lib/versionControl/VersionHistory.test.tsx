@@ -17,7 +17,11 @@ it('keeps the first page on failure and retries the same cursor without duplicat
   const previous = { ...current, id: 'older', current: false }
   const list = vi
     .fn()
-    .mockResolvedValueOnce({ items: [current], nextCursor: 'next' })
+    .mockResolvedValueOnce({
+      items: [current],
+      branchLabel: 'parts/bracket',
+      nextCursor: 'next',
+    })
     .mockRejectedValueOnce(new Error('Offline'))
     .mockResolvedValueOnce({ items: [current, previous] })
   render(
@@ -25,7 +29,7 @@ it('keeps the first page on failure and retries the same cursor without duplicat
       <VersionHistory
         sources={[
           {
-            provider: { id: 'test', label: 'Test' },
+            provider: { id: 'git', label: 'Git' },
             source: {
               list,
               viewing: 'older',
@@ -42,6 +46,7 @@ it('keeps the first page on failure and retries the same cursor without duplicat
   const user = userEvent.setup()
   await user.click(await screen.findByRole('button', { name: 'Load more' }))
   expect(await screen.findByRole('alert')).toBeVisible()
+  expect(screen.getByTitle('History source')).toHaveTextContent('Git')
   expect(screen.getByText('Current')).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Retry' }))
   expect(await screen.findByRole('link', { name: /Viewing/ })).toHaveAttribute(
@@ -49,6 +54,7 @@ it('keeps the first page on failure and retries the same cursor without duplicat
     '/local/%2Frepo?version=older'
   )
   expect(screen.getAllByRole('link')).toHaveLength(2)
+  expect(screen.getByText('parts/bracket')).toBeVisible()
   expect(list.mock.calls.map(([cursor]) => cursor)).toEqual([
     undefined,
     'next',
@@ -59,7 +65,11 @@ it('keeps the first page on failure and retries the same cursor without duplicat
 it('keeps cursors and pending results separate when switching history sources', async () => {
   const first = vi
     .fn()
-    .mockResolvedValueOnce({ items: [], nextCursor: 'cloud-page' })
+    .mockResolvedValueOnce({
+      items: [],
+      nextCursor: 'cloud-page',
+      emptyLink: { label: 'Setup guide', href: 'https://example.com/setup' },
+    })
     .mockImplementationOnce(() => new Promise(() => {}))
   const second = vi.fn().mockResolvedValue({ items: [] })
   const destination = (id: string) => ({
@@ -83,9 +93,14 @@ it('keeps cursors and pending results separate when switching history sources', 
     </TestNavigation>
   )
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: 'Load more' }))
+  expect(
+    await screen.findByRole('link', { name: 'Setup guide' })
+  ).toHaveAttribute('href', 'https://example.com/setup')
+  await user.click(screen.getByRole('button', { name: 'Load more' }))
   await user.selectOptions(screen.getByRole('combobox'), 'other')
   expect(first.mock.calls[1][1].aborted).toBe(true)
   expect(second).toHaveBeenCalledWith(undefined, expect.any(AbortSignal))
   expect(await screen.findByText('No saved versions.')).toBeVisible()
+  expect(screen.queryByText('Branch')).toBeNull()
+  expect(screen.queryByRole('link')).toBeNull()
 })

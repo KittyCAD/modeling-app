@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import type { StatOptions } from '@src/lib/fs-zds/interface'
+import { gitVersions } from '@src/lib/git/desktop'
 import { readFileBounded } from '@src/lib/fs-zds/readFileBounded'
 import os from 'node:os'
 import path from 'path'
@@ -369,6 +370,7 @@ contextBridge.exposeInMainWorld('electron', {
   access: fs.access,
   copyFile: fs.copyFile,
   readFile,
+  gitVersions,
   readFileBounded,
   writeFile,
   readdir,

@@ -8,6 +8,9 @@ import { navigationFacet } from '@src/lib/workspaces/registry/contract'
 import { type LoadInput, redirect } from '@src/lib/navigation/navigation'
 import { PATHS } from '@src/lib/navigation/paths'
 import { cloudProjectSignIn } from '@src/lib/cloudProjects/registry/signIn'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { VersionUnavailableError } from '@src/lib/versionControl/registry/contract'
+import toast from 'react-hot-toast'
 
 /** All Project addresses open through the same session and file selection policy. */
 export async function loadProject(
@@ -33,9 +36,19 @@ export async function loadProject(
   )
   if (problem) return Promise.reject(new Error(problem))
   // Load the canvas before the project is shown, so it doesn't flash a spinner.
-  const [result] = await Promise.all([
-    openProject(app, { source, target, signal }),
-    loadProjectView(),
-  ])
-  if (result === 'superseded') return redirect(PATHS.HOME)
+  try {
+    const [result] = await Promise.all([
+      openProject(app, { source, target, signal }),
+      loadProjectView(),
+    ])
+    if (result === 'superseded') return redirect(PATHS.HOME)
+  } catch (error) {
+    if (!(error instanceof VersionUnavailableError))
+      return Promise.reject(error)
+    signal.throwIfAborted()
+    toast.error(error.message)
+    // Keep the current tab on click. A direct link has no pending visit to cancel.
+    app.registry.required(routerService).cancelPending()
+    return redirect(PATHS.HOME)
+  }
 }
