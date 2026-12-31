@@ -8520,6 +8520,7 @@ sketch(on = XY) {
         assert_eq!(ctx.cache.engine_scene_generation().await, generation);
         let rebuilt = ctx.execute_editor_project(&frontend.program, &mock).await.unwrap();
         assert!(rebuilt.engine_scene_generation > generation);
+        assert!(ctx.cache.has_remote_execution().await);
         let graph = frontend
             .accept_execution(frontend.program.clone(), Ok(rebuilt))
             .unwrap()
@@ -8578,6 +8579,24 @@ rightUnion = union([right, extension])
 notched = subtract([left, rightUnion], tools = [tool])"#,
         );
         check_body_ids(&source, "notched").await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_keeps_both_split_pieces_when_a_later_cut_reuses_one() {
+        let source = SUBTRACT_PROBE.replace(
+            "notched = subtract([left, right], tools = [tool])\n\nrailEnd = profileStartX(notched[1].sketch)",
+            r#"pieces = split([left, right], tools = [tool], merge = true)
+railEnd = count(pieces) * 10mm
+drillProfile = sketch(on = XY) {
+  c = circle(center = [0mm, 0mm], start = [1mm, 0mm])
+}
+drill = extrude(region(segments = [drillProfile.c]), length = 8mm)
+notched = subtract(pieces, tools = [drill])"#,
+        );
+        check_remote_line_drag(&source, "railEnd", 20.0).await;
+        check_body_ids(&source, "pieces").await;
+        let reversed = source.replace("subtract(pieces,", "subtract([pieces[1], pieces[0]],");
+        check_body_ids(&reversed, "pieces").await;
     }
 
     const SPLIT_PROBE: &str = r#"@settings(kclVersion = 3.0, experimentalFeatures = allow)
