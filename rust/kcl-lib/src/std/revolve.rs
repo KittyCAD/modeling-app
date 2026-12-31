@@ -197,6 +197,12 @@ async fn inner_revolve(
         .as_ref()
         .map(|t| t.unwrap_to_mm())
         .unwrap_or(DEFAULT_TOLERANCE_MM);
+    if exec_state.is_validating_draft() && (!tolerance.is_finite() || tolerance < 0.0) {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            "Revolve tolerance must be nonnegative while editing".to_owned(),
+            vec![args.source_range],
+        )));
+    }
     let angle = angle.unwrap_or(360.0);
     if exec_state.is_validating_draft() && (angle.abs() + bidirectional_angle.unwrap_or(0.0)).abs() <= tolerance {
         return Err(KclError::new_semantic(KclErrorDetails::new(

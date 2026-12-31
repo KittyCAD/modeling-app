@@ -1276,6 +1276,41 @@ result = makeBody(leftX = 10mm)`
     expect(world.kclManager.code).toBe(source)
   })
 
+  it('does not validate a negative revolve tolerance', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  c = circle(center = [15mm, 0mm], start = [20mm, 0mm])
+}
+profile = region(segments = [base.c])
+@(feature_tree = true)
+fn makeBody(tol) {
+  return revolve(profile, axis = Y, angle = 90deg, tolerance = tol)
+}
+result = makeBody(tol = 0.01mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const review = async (value: string) =>
+      edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: {
+          argument0: await getKclCommandValue(
+            value,
+            world.instance,
+            world.rustContext
+          ),
+        },
+      })
+    expect(await review('-0.01mm')).toMatchObject({
+      message: expect.stringContaining('Revolve tolerance must be nonnegative'),
+    })
+    expect(await review('0.02mm')).toBeUndefined()
+    expect(world.kclManager.code).toBe(source)
+  })
+
   it.each([
     { extra: '', radius: '12mm', crosses: true },
     {
