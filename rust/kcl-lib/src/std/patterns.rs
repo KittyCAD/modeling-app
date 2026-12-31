@@ -406,7 +406,11 @@ async fn send_pattern_transform<T: GeometryTrait>(
     let mut geometries = vec![original];
     for id in entity_ids.iter().copied() {
         let mut new_geometry = geometry.clone();
-        new_geometry.apply_draft_removed_caps_from(exec_state, entity_id);
+        if use_original {
+            new_geometry.apply_draft_source_caps(exec_state, entity_id);
+        } else {
+            new_geometry.apply_draft_removed_caps_from(exec_state, entity_id);
+        }
         new_geometry.set_id(id);
         new_geometry.set_artifact_id(id);
         geometries.push(new_geometry);
@@ -586,6 +590,9 @@ pub trait GeometryTrait: Clone {
     fn apply_draft_removed_caps_from(&mut self, exec_state: &ExecState, _: Uuid) {
         self.apply_draft_removed_caps(exec_state);
     }
+    fn apply_draft_source_caps(&mut self, exec_state: &ExecState, source_id: Uuid) {
+        self.apply_draft_removed_caps_from(exec_state, source_id);
+    }
     fn array_to_point3d(
         val: &KclValue,
         source_ranges: Vec<SourceRange>,
@@ -645,6 +652,10 @@ impl GeometryTrait for Solid {
 
     fn apply_draft_removed_caps_from(&mut self, exec_state: &ExecState, source_id: Uuid) {
         exec_state.apply_draft_removed_caps_from(self, source_id);
+    }
+
+    fn apply_draft_source_caps(&mut self, exec_state: &ExecState, source_id: Uuid) {
+        exec_state.apply_draft_source_caps(self, source_id);
     }
 
     async fn id(&mut self, _: &ExecutorContext) -> Result<Uuid, KclError> {
@@ -1184,7 +1195,7 @@ async fn execute_pattern_circular<T: GeometryTrait>(
                 let new_id = exec_state.next_uuid();
                 let mut new_geometry = seed.clone();
                 if data.use_original() {
-                    new_geometry.apply_draft_removed_caps_from(exec_state, seed.topology_id());
+                    new_geometry.apply_draft_source_caps(exec_state, seed.topology_id());
                 } else {
                     new_geometry.apply_draft_removed_caps(exec_state);
                 }
@@ -1276,7 +1287,7 @@ async fn pattern_circular<T: GeometryTrait>(
     for id in entity_ids.iter().copied() {
         let mut new_geometry = geometry.clone();
         if data.use_original() {
-            new_geometry.apply_draft_removed_caps_from(exec_state, geometry.topology_id());
+            new_geometry.apply_draft_source_caps(exec_state, geometry.topology_id());
         } else {
             new_geometry.apply_draft_removed_caps(exec_state);
         }

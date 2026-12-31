@@ -144,6 +144,15 @@ pub(super) struct GlobalState {
     pub estimated_geometry: bool,
     /// Face IDs removed while validating a draft, including uses through older solid bindings.
     pub(crate) draft_removed_faces: AHashSet<(Uuid, Uuid)>,
+    /// Caps before a draft deletion, keyed by source topology for useOriginal copies.
+    pub(crate) draft_source_caps: AHashMap<
+        Uuid,
+        (
+            Option<Uuid>,
+            Option<Uuid>,
+            Option<kittycad_modeling_cmds::shared::BodyType>,
+        ),
+    >,
     /// True when the engine being used for execution is CPU only with no graphical environment
     pub geometry_only: bool,
     /// Std's exported declarations skipped as not yet added. Set once by
@@ -660,6 +669,25 @@ impl ExecState {
         if changed {
             solid.best_guess_body_type = Some(kittycad_modeling_cmds::shared::BodyType::Surface);
         }
+    }
+
+    pub(crate) fn record_draft_source_caps(&mut self, solid: &Solid) {
+        if self.is_validating_draft() {
+            self.global.draft_source_caps.entry(solid.topology_id()).or_insert((
+                solid.start_cap_id,
+                solid.end_cap_id,
+                solid.best_guess_body_type,
+            ));
+        }
+    }
+
+    pub(crate) fn apply_draft_source_caps(&self, solid: &mut Solid, source_id: Uuid) {
+        if let Some((start, end, body_type)) = self.global.draft_source_caps.get(&source_id) {
+            solid.start_cap_id = *start;
+            solid.end_cap_id = *end;
+            solid.best_guess_body_type = *body_type;
+        }
+        self.apply_draft_removed_caps_from(solid, source_id);
     }
 
     pub(crate) fn draft_face_was_removed(&self, solid_id: Uuid, face_id: Uuid) -> bool {
@@ -1897,6 +1925,7 @@ impl GlobalState {
             unique_call_count: 0,
             estimated_geometry: false,
             draft_removed_faces: Default::default(),
+            draft_source_caps: Default::default(),
             geometry_only: settings.geometry_only,
             std_not_yet_added: Default::default(),
             #[cfg(test)]

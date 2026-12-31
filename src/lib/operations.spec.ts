@@ -908,12 +908,14 @@ fn makeBody(removeAgain) {
 result = makeBody(removeAgain = false)`
   const nestedPatternSource = (
     pattern: 'linear' | 'circular',
-    deleted: 'body' | 'replica'
+    deleted: 'body' | 'replica',
+    binding: 'replica' | 'openBody' = 'replica',
+    useOriginal = true
   ) => {
     const copy =
       pattern === 'linear'
-        ? 'patternLinear3d(replica, instances = 2, distance = 10mm, axis = [1, 0, 0], useOriginal = true)[1]'
-        : 'patternCircular3d(replica, instances = 2, axis = Z, useOriginal = true)[1]'
+        ? `patternLinear3d(${binding}, instances = 2, distance = 10mm, axis = [1, 0, 0], useOriginal = ${useOriginal})[1]`
+        : `patternCircular3d(${binding}, instances = 2, axis = Z, useOriginal = ${useOriginal})[1]`
     return `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
   circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
@@ -1026,11 +1028,17 @@ result = makeBody(removeAgain = false)`
     expect(world.kclManager.undoDepth.value).toBe(undoDepth)
   })
 
-  it.each(['linear', 'circular'] as const)(
-    'uses the intact original for a nested %s pattern',
-    async (pattern) => {
+  it.each(
+    (['linear', 'circular'] as const).flatMap((pattern) =>
+      (['replica', 'openBody'] as const).flatMap((binding) =>
+        [true, false].map((useOriginal) => ({ pattern, binding, useOriginal }))
+      )
+    )
+  )(
+    'uses the $binding source for a nested $pattern pattern with useOriginal=$useOriginal',
+    async ({ pattern, binding, useOriginal }) => {
       const { world, operation } = await loadFunctionCall(
-        nestedPatternSource(pattern, 'replica')
+        nestedPatternSource(pattern, 'replica', binding, useOriginal)
       )
       const edit = await prepareToEditFunctionCall({
         operation,
@@ -1042,12 +1050,17 @@ result = makeBody(removeAgain = false)`
         world.instance,
         world.rustContext
       )
-      expect(
-        await edit.command.reviewValidation?.({
-          ...world.commandBarActor.getSnapshot().context,
-          argumentsToSubmit: { argument0: removeAgain },
+      const validation = await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: removeAgain },
+      })
+      if (useOriginal) {
+        expect(validation).toBeUndefined()
+      } else {
+        expect(validation).toMatchObject({
+          message: expect.stringContaining('Expected an end face'),
         })
-      ).toBeUndefined()
+      }
     }
   )
 
