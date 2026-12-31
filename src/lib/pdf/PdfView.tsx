@@ -1,13 +1,16 @@
-import type { ReadonlySignal } from '@preact/signals-core'
+import { signal, type Signal, type ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
+import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { useEffect, useRef, useState } from 'react'
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { CustomIcon } from '@src/components/CustomIcon'
+import Loading from '@src/components/Loading'
 import type { EditorAreaProps } from '@src/lib/editors/registry/contract'
 import type { ExecutionResult } from '@src/lib/executors/registry/contract'
 import fsZds from '@src/lib/fs-zds'
 import type { PdfResult } from '@src/lib/pdf/executor'
+import type { PdfNavigation } from '@src/lib/pdf/registry/pageCommands'
+import { renderPage, type PageRequest } from '@src/lib/pdf/renderPage'
 import { isErr, reportRejection } from '@src/lib/trap'
 import styles from './PdfView.module.css'
 
@@ -20,7 +23,27 @@ type PdfExecution =
   | { result: ReadonlySignal<ExecutionResult<PdfResult>> }
   | Error
 type PdfContext = {
+  focused: Signal<PdfNavigation | undefined>
   mount: () => { execution: PdfExecution; release: () => void }
+}
+
+const messageClasses =
+  'flex h-full w-full items-center justify-center p-4 text-center text-sm text-2'
+
+export function PdfEmpty() {
+  return (
+    <p className={messageClasses}>
+      Open a PDF in Project Files to preview it here.
+    </p>
+  )
+}
+
+function PdfLoading({ children }: { children: string }) {
+  return (
+    <div role="status" className={messageClasses}>
+      <Loading isDummy>{children}</Loading>
+    </div>
+  )
 }
 
 export default function PdfView({
@@ -34,37 +57,63 @@ export default function PdfView({
     setExecution(lease.execution)
     return lease.release
   }, [context])
-  if (isErr(execution)) return <p role="alert">{execution.message}</p>
+  if (isErr(execution))
+    return (
+      <p className={messageClasses} role="alert">
+        {execution.message}
+      </p>
+    )
   const bytes = editor.binary?.value
   const src = editor.src.value
-  if (!bytes || !src)
-    return <p className="p-4 text-sm">Open a PDF file to preview it.</p>
+  if (!bytes || !src) return <PdfEmpty />
   const result = execution?.result.value
   const current =
     result?.input?.revision === bytes && result.requested?.revision === bytes
       ? result
       : undefined
+  const name = fsZds.basename(src)
+  if (current?.error) {
+    return (
+      <p role="alert" className={messageClasses}>
+        {current.error.name === 'PasswordException'
+          ? 'This PDF is password-protected. Open an unprotected copy to preview it.'
+          : `Unable to display ${name} as a PDF.`}
+      </p>
+    )
+  }
   const pdf = current?.data?.document
+  if (!pdf) return <PdfLoading>Loading PDF...</PdfLoading>
   return (
     <PdfDocument
-      key={pdf?.loadingTask.docId}
+      key={pdf.loadingTask.docId}
       pdf={pdf}
-      error={current?.error}
-      name={fsZds.basename(src)}
+      focused={context.focused}
+      name={name}
     />
   )
 }
 
 function PdfDocument({
   pdf,
-  error,
+  focused,
   name,
 }: {
-  pdf?: PDFDocumentProxy
-  error?: Error
+  pdf: PDFDocumentProxy
+  focused: PdfContext['focused']
   name: string
 }) {
-  const [page, setPage] = useState(1)
+  useSignals()
+  const [navigation] = useState(() => ({
+    page: signal(1),
+    numPages: pdf.numPages,
+  }))
+  const page = navigation.page.value
+  useEffect(
+    () => () => {
+      if (focused.peek() === navigation) focused.value = undefined
+    },
+    [focused, navigation]
+  )
   const [zoom, setZoom] = useState<number | 'fit'>('fit')
   const viewport = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
@@ -89,151 +138,120 @@ function PdfDocument({
   return (
     <div
       className="flex h-full min-w-0 flex-1 flex-col text-1"
-      aria-label={name}
+      onFocus={(event) => {
+        if (!(event.target instanceof HTMLSelectElement))
+          focused.value = navigation
+      }}
+      onBlur={() => {
+        if (focused.peek() === navigation) focused.value = undefined
+      }}
     >
-      {pdf && (
-        <div
-          className={styles.navigation}
-          role="group"
-          aria-label="PDF navigation"
+      <div
+        className={styles.navigation}
+        role="group"
+        aria-label="PDF navigation"
+      >
+        <button
+          className={navigationButton}
+          type="button"
+          disabled={page <= 1}
+          onClick={() => {
+            navigation.page.value = page - 1
+          }}
         >
-          <button
-            className={navigationButton}
-            type="button"
-            disabled={page <= 1}
-            onClick={() => setPage(page - 1)}
+          <CustomIcon name="arrowLeft" aria-hidden />
+          <span className={styles.label}>Previous page</span>
+        </button>
+        <span role="status">
+          Page {page} of {pdf.numPages}
+        </span>
+        <button
+          className={navigationButton}
+          type="button"
+          disabled={page >= pdf.numPages}
+          onClick={() => {
+            navigation.page.value = page + 1
+          }}
+        >
+          <span className={styles.label}>Next page</span>
+          <CustomIcon name="arrowRight" aria-hidden />
+        </button>
+        <label>
+          <span className={styles.label}>Zoom </span>
+          <select
+            className="rounded border b-4 bg-2 p-1"
+            value={zoom}
+            onChange={(event) =>
+              setZoom(
+                event.target.value === 'fit'
+                  ? 'fit'
+                  : Number(event.target.value)
+              )
+            }
           >
-            <CustomIcon name="arrowLeft" aria-hidden />
-            <span className={styles.label}>Previous page</span>
-          </button>
-          <span role="status">
-            Page {page} of {pdf.numPages}
-          </span>
-          <button
-            className={navigationButton}
-            type="button"
-            disabled={page >= pdf.numPages}
-            onClick={() => setPage(page + 1)}
-          >
-            <span className={styles.label}>Next page</span>
-            <CustomIcon name="arrowRight" aria-hidden />
-          </button>
-          <label>
-            <span className={styles.label}>Zoom </span>
-            <select
-              className="rounded border b-4 bg-2 p-1"
-              value={zoom}
-              onChange={(event) =>
-                setZoom(
-                  event.target.value === 'fit'
-                    ? 'fit'
-                    : Number(event.target.value)
-                )
-              }
-            >
-              <option value="fit">Fit width</option>
-              {[0.5, 1, 1.5, 2, 3, 4].map((scale) => (
-                <option key={scale} value={scale}>
-                  {scale * 100}%
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      )}
+            <option value="fit">Fit width</option>
+            {[0.5, 1, 1.5, 2, 3, 4].map((scale) => (
+              <option key={scale} value={scale}>
+                {scale * 100}%
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       <div
         ref={viewport}
+        role="document"
+        aria-label={name}
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- The scrollable document needs keyboard focus for page navigation.
+        tabIndex={0}
         className="min-h-0 flex-1 overflow-auto p-4 [scrollbar-gutter:stable]"
       >
-        {error ? (
-          <p role="alert">
-            {error.name === 'PasswordException'
-              ? 'This PDF is password-protected. Open an unprotected copy to preview it.'
-              : `Unable to display ${name} as a PDF.`}
-          </p>
-        ) : pdf ? (
-          <PdfPage
-            pdf={pdf}
-            page={page}
-            zoom={zoom}
-            width={zoom === 'fit' ? width : 0}
-          />
-        ) : (
-          <p role="status">Loading PDF...</p>
-        )}
+        <PdfPage
+          pdf={pdf}
+          page={page}
+          zoom={zoom}
+          width={zoom === 'fit' ? width : 0}
+        />
       </div>
     </div>
   )
 }
 
-function PdfPage({
-  pdf,
-  page,
-  zoom,
-  width,
-}: {
-  pdf: PDFDocumentProxy
-  page: number
-  zoom: number | 'fit'
-  width: number
-}) {
+function PdfPage({ pdf, page, zoom, width }: PageRequest) {
   const host = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   useEffect(() => {
     const element = host.current
     if (!element || (zoom === 'fit' && !width)) return
-    let cancelled = false
-    let task: RenderTask | undefined
-    element.replaceChildren()
+    const controller = new AbortController()
+    const { signal } = controller
     setStatus('loading')
-    ;(async () => {
-      const documentPage = await pdf.getPage(page)
-      try {
-        if (cancelled) return
-        const natural = documentPage.getViewport({ scale: 1 })
-        const scale =
-          zoom === 'fit' ? Math.max(1, width - 32) / natural.width : zoom
-        const viewport = documentPage.getViewport({ scale })
-        const outputScale = Math.min(
-          window.devicePixelRatio || 1,
-          Math.sqrt(16_777_216 / (viewport.width * viewport.height)),
-          16_384 / Math.max(viewport.width, viewport.height)
-        )
-        const canvas = document.createElement('canvas')
-        canvas.width = Math.max(1, Math.floor(viewport.width * outputScale))
-        canvas.height = Math.max(1, Math.floor(viewport.height * outputScale))
-        canvas.style.width = `${viewport.width}px`
-        canvas.style.height = `${viewport.height}px`
-        task = documentPage.render({
-          canvas,
-          viewport,
-          transform: [outputScale, 0, 0, outputScale, 0, 0],
-        })
-        await task.promise
-        if (cancelled) return
-        element.replaceChildren(canvas)
-        setStatus('ready')
-      } finally {
-        documentPage.cleanup()
-      }
-    })().catch((error: unknown) => {
-      if (cancelled) return
-      reportRejection(error)
-      setStatus('error')
-    })
+    renderPage({ pdf, page, zoom, width }, element, signal)
+      .then(() => {
+        if (!signal.aborted) setStatus('ready')
+      })
+      .catch((error: unknown) => {
+        if (signal.aborted) return
+        reportRejection(error)
+        setStatus('error')
+      })
     return () => {
-      cancelled = true
-      task?.cancel()
+      controller.abort()
       element.replaceChildren()
     }
   }, [pdf, page, zoom, width])
   return (
     <>
-      {status === 'loading' && <p role="status">Loading page...</p>}
-      {status === 'error' && <p role="alert">Unable to display page {page}.</p>}
+      {status === 'loading' && <PdfLoading>Loading page...</PdfLoading>}
+      {status === 'error' && (
+        <p className={messageClasses} role="alert">
+          Unable to display page {page}.
+        </p>
+      )}
       <div
         ref={host}
-        role="img"
+        className="relative w-max"
+        role="group"
         aria-label={`PDF page ${page}`}
         aria-busy={status === 'loading'}
       />

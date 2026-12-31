@@ -10,11 +10,22 @@ import {
 import type { RenderParameters } from 'pdfjs-dist/types/src/display/api'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 
-const { getDocument } = vi.hoisted(() => ({ getDocument: vi.fn() }))
-vi.mock('pdfjs-dist', () => ({ getDocument, GlobalWorkerOptions: {} }))
+const { getDocument, renderText, cancelText } = vi.hoisted(() => ({
+  getDocument: vi.fn(),
+  renderText: vi.fn(),
+  cancelText: vi.fn(),
+}))
+vi.mock('pdfjs-dist', () => ({
+  getDocument,
+  GlobalWorkerOptions: {},
+  TextLayer: class {
+    render = renderText
+    cancel = cancelText
+  },
+}))
 
 import { Registry } from 'plankton'
-import { Suspense } from 'react'
+import { runCommand } from '@src/lib/commands/operation'
 import { EditorArea } from '@src/lib/editors/EditorArea'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -22,6 +33,7 @@ import { requireSuccess } from '@src/lib/editors/testViews'
 import executorsExtension from '@src/lib/executors/registry'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import pdfs from '@src/lib/pdf/registry'
+import { commandsFacet } from '@src/registry/contracts/commands'
 
 let registry: Registry
 
@@ -30,11 +42,7 @@ function openPdf(bytes = new Uint8Array([1])) {
   const editor = requireSuccess(editors.openEditor('/drawing.pdf', { bytes }))
   function openPane() {
     const instance = requireSuccess(editors.createAreaGroup(editor))
-    const view = render(
-      <Suspense>
-        <EditorArea editors={editors} instance={instance} />
-      </Suspense>
-    )
+    const view = render(<EditorArea editors={editors} instance={instance} />)
     return {
       ...within(view.container),
       detach: view.unmount,
@@ -65,6 +73,7 @@ function documentWithPages(numPages = 2) {
   }))
   const page = {
     cleanup: vi.fn(),
+    streamTextContent: vi.fn(),
     getViewport: ({ scale }: { scale: number }) => ({
       width: 600 * scale,
       height: 800 * scale,
@@ -100,6 +109,8 @@ beforeEach(async () => {
   registry = new Registry()
   await registry.configure([editorsExtension, executorsExtension, pdfs])
   getDocument.mockReset()
+  renderText.mockReset().mockResolvedValue(undefined)
+  cancelText.mockClear()
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800)
   vi.stubGlobal(
     'ResizeObserver',
@@ -125,7 +136,7 @@ it('transfers a copy and preserves navigation and zoom across renames', async ()
   const bytes = new Uint8Array([0, 0xff, 1])
   const view = openPdf(bytes)
   await waitFor(() =>
-    expect(screen.getByRole('img', { name: 'PDF page 1' })).toHaveAttribute(
+    expect(screen.getByRole('group', { name: 'PDF page 1' })).toHaveAttribute(
       'aria-busy',
       'false'
     )
@@ -158,6 +169,7 @@ it('transfers a copy and preserves navigation and zoom across renames', async ()
   expect(document.renderPage).not.toHaveBeenCalled()
 
   await view.rename()
+  expect(screen.getByRole('document', { name: 'renamed.pdf' })).toBeVisible()
   expect(getDocument).toHaveBeenCalledOnce()
   expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
   expect(screen.getByRole('combobox', { name: 'Zoom' })).toHaveValue('2')
@@ -186,6 +198,34 @@ it('shares one worker until the last pane detaches and keeps navigation local', 
   await waitFor(() => expect(task.destroy).toHaveBeenCalledOnce())
 })
 
+it('targets page commands at the focused PDF and releases them on blur or unmount', async () => {
+  loading()
+  const first = openPdf()
+  const second = first.openPane()
+  const next = registry
+    .get(commandsFacet)
+    .find(({ id }) => id === 'pdf.nextPage')!
+  const page = await second.findByRole('document', { name: 'drawing.pdf' })
+  await waitFor(() => expect(renderText).toHaveBeenCalledTimes(2))
+  expect(next.disabled).toBe(true)
+  page.focus()
+  expect(next.disabled).toBe(false)
+  await act(async () => {
+    await runCommand(next)
+  })
+  expect(second.getByText('Page 2 of 2')).toBeVisible()
+  expect(first.getByText('Page 1 of 2')).toBeVisible()
+  expect(cancelText).toHaveBeenCalledOnce()
+  expect(next.disabled).toBe(true)
+  first.getByRole('button', { name: 'Next page' }).focus()
+  expect(next.disabled).toBe(false)
+  first.getByRole('combobox').focus()
+  expect(next.disabled).toBe(true)
+  first.getByRole('button', { name: 'Next page' }).focus()
+  first.close()
+  expect(next.disabled).toBe(true)
+})
+
 it('discards late document loads after a storage refresh and resets navigation for the new PDF', async () => {
   const old = loading(documentWithPages(4))
   const view = openPdf()
@@ -196,7 +236,8 @@ it('discards late document loads after a storage refresh and resets navigation f
   getDocument.mockReturnValueOnce({ promise: pending.promise, destroy })
   await view.refresh(2)
   await waitFor(() => expect(getDocument).toHaveBeenCalledTimes(2))
-  expect(screen.getByText('Loading PDF...')).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent('Loading PDF...')
+  expect(screen.getByTestId('spinner')).toBeVisible()
   expect(old.task.destroy).toHaveBeenCalledOnce()
   const latest = loading(documentWithPages(1))
   await view.refresh(3)
@@ -216,10 +257,11 @@ it('does not render a late page after navigation or after unmount', async () => 
   document.getPage.mockReturnValueOnce(pending.promise)
   const view = openPdf()
   await waitFor(() => expect(document.getPage).toHaveBeenCalledWith(1))
+  expect(screen.getByTestId('spinner')).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
   await waitFor(() => expect(document.getPage).toHaveBeenCalledWith(2))
   await waitFor(() =>
-    expect(screen.getByRole('img', { name: 'PDF page 2' })).toHaveAttribute(
+    expect(screen.getByRole('group', { name: 'PDF page 2' })).toHaveAttribute(
       'aria-busy',
       'false'
     )
@@ -250,7 +292,7 @@ it('releases decoded page resources after a canceled render settles', async () =
   await waitFor(() => expect(document.renderPage).toHaveBeenCalledOnce())
   fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
   await waitFor(() =>
-    expect(screen.getByRole('img', { name: 'PDF page 2' })).toHaveAttribute(
+    expect(screen.getByRole('group', { name: 'PDF page 2' })).toHaveAttribute(
       'aria-busy',
       'false'
     )
@@ -295,7 +337,7 @@ it('reports page-render failures without discarding navigation', async () => {
   )
   fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
   await waitFor(() =>
-    expect(screen.getByRole('img', { name: 'PDF page 2' })).toHaveAttribute(
+    expect(screen.getByRole('group', { name: 'PDF page 2' })).toHaveAttribute(
       'aria-busy',
       'false'
     )

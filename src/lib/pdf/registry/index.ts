@@ -1,4 +1,3 @@
-import { lazy } from 'react'
 import { contribute, factory } from 'plankton'
 import { defineEditorArea } from '@src/lib/editors/areas'
 import { createEditorCleanup } from '@src/lib/editors/lifecycle'
@@ -9,17 +8,17 @@ import {
   observations as executorObservations,
 } from '@src/lib/executors/registry/contract'
 import { pdfExecutorCapability } from '@src/lib/pdf/executor'
+import PdfView, { PdfEmpty } from '@src/lib/pdf/PdfView'
+import { pageCommands } from '@src/lib/pdf/registry/pageCommands'
 import { area, withFiles } from '@src/lib/workspaces/presets'
 import {
   workspaceAreasFacet,
   workspaceDefinitionsFacet,
 } from '@src/lib/workspaces/registry/contract'
 
-const PdfView = lazy(() => import('@src/lib/pdf/PdfView'))
-
 export default factory({
-  dependencies: { executors: executorObservations },
-  create: ({ executors }) => {
+  dependencies: { executors: executorObservations, focused: pageCommands },
+  create: ({ executors, focused }) => {
     const acquire = executionContext(
       pdfExecutorCapability,
       () => executors.executorsService.required(),
@@ -32,6 +31,7 @@ export default factory({
         for (const release of releases) release()
       })
       return {
+        focused,
         mount() {
           const lifetime = createEditorCleanup()
           const execution = acquire({ ...host, onDispose: lifetime.onDispose })
@@ -46,6 +46,7 @@ export default factory({
       icon: 'file',
       matches: pdfExecutorCapability.matches,
       Component: PdfView,
+      Unbound: PdfEmpty,
     })
     return {
       items: [
