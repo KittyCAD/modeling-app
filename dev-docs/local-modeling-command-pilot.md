@@ -257,6 +257,16 @@ classifier warmup still took about 17 seconds on each launch. This probe used a
 local asset server; Safari and the deployed Vercel route and CSP still need
 validation.
 
+A separate local Chrome probe on an Apple M4 Pro with 48 GiB RAM used a fresh
+profile and the pinned model served from localhost. Loading and classifier
+warmup took 12.3 seconds; the Chrome process group's summed RSS rose from
+645 MiB to 1,464 MiB, and the first color proposal took 4.7 seconds. Reusing
+that profile made no model network request, but loading and warmup still took
+10.2 seconds; summed RSS rose from 648 MiB to 1,269 MiB and the proposal again
+took 4.7 seconds. Summed RSS can count shared pages more than once. These are
+one-machine startup measurements, not a minimum hardware specification or a
+deployed download measurement.
+
 Refreshed unpacked macOS arm64, Windows x64/arm64, and Linux x64/arm64 builds
 passed the packaged model checksum check and contain both Wllama WASM variants.
 Unsigned distributables also built: a universal macOS DMG and ZIP, a combined
