@@ -493,6 +493,53 @@ async fn inner_extrude(
         )));
     }
 
+    if exec_state.is_validating_draft()
+        && let Some(Point3dAxis3dOrGeometryReference::Axis { direction, .. }) = &to
+    {
+        let axis = [
+            direction[0].unwrap_to_mm(),
+            direction[1].unwrap_to_mm(),
+            direction[2].unwrap_to_mm(),
+        ];
+        let axis_length_squared = axis.iter().map(|component| component * component).sum::<f64>();
+        if !axis_length_squared.is_finite() || axis_length_squared <= 1e-24 {
+            return Err(KclError::new_semantic(KclErrorDetails::new(
+                "Extrusion reference axis cannot be zero while editing".to_owned(),
+                vec![args.source_range],
+            )));
+        }
+        for target in &extrudables {
+            let axes = match target {
+                Extrudable::Sketch(sketch) => Some((sketch.on.x_axis(), sketch.on.y_axis())),
+                Extrudable::Face(face) => Some((face.x_axis, face.y_axis)),
+                _ => None,
+            };
+            let Some((x_axis, y_axis)) = axes else {
+                exec_state.mark_unverified_geometry();
+                continue;
+            };
+            let normal = x_axis.axes_cross_product(&y_axis);
+            let normal = [normal.x, normal.y, normal.z];
+            let normal_length_squared = normal.iter().map(|component| component * component).sum::<f64>();
+            if !normal_length_squared.is_finite() || normal_length_squared <= 1e-24 {
+                exec_state.mark_unverified_geometry();
+                continue;
+            }
+            let cross = [
+                axis[1] * normal[2] - axis[2] * normal[1],
+                axis[2] * normal[0] - axis[0] * normal[2],
+                axis[0] * normal[1] - axis[1] * normal[0],
+            ];
+            let cross_length_squared = cross.iter().map(|component| component * component).sum::<f64>();
+            if cross_length_squared <= 1e-12 * axis_length_squared * normal_length_squared {
+                return Err(KclError::new_semantic(KclErrorDetails::new(
+                    "Extrusion reference axis cannot be parallel to the sketch normal while editing".to_owned(),
+                    vec![args.source_range],
+                )));
+            }
+        }
+    }
+
     if draft_angle.is_some() && twist_angle.is_some() {
         return Err(KclError::new_semantic(KclErrorDetails::new(
             "Zoo currently does not support adding both draft angle and twist angle to an extrude simultaneously"

@@ -4206,6 +4206,51 @@ result = makeBody(height = ${initial})`
     }
   )
 
+  it.each([
+    { z: 0, x: '0', rejects: true },
+    { z: 1, x: '0', rejects: true },
+    { z: 1, x: '2', rejects: false },
+  ])(
+    'handles an extrusion reference axis [$x, 0, $z]',
+    async ({ z, x, rejects }) => {
+      const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.c])
+@(feature_tree = true)
+fn makeBody(x) {
+  return extrude(profile, to = { direction = [x, 0, ${z}], origin = [0mm, 0mm, 10mm] })
+}
+result = makeBody(x = 1)`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const value = await getKclCommandValue(
+        x,
+        world.instance,
+        world.rustContext
+      )
+      const validation = await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: value },
+      })
+      if (rejects) {
+        expect(validation).toMatchObject({
+          message: expect.stringContaining(
+            'Extrusion reference axis cannot be'
+          ),
+        })
+      } else {
+        expect(validation).toBeUndefined()
+      }
+      expect(world.kclManager.code).toBe(source)
+    }
+  )
+
   it('does not trust a loft wall inferred from only its first section', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
