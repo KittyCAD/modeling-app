@@ -13,25 +13,13 @@ type ModelRuntime = {
 }
 
 let runtime: ModelRuntime | undefined
-let downloadPercent: number | undefined
-const progressListeners = new Set<(percent: number | undefined) => void>()
 
 function reportProgress(owner: ModelRuntime, percent: number | undefined) {
   if (runtime !== owner) return
-  downloadPercent = percent
   localModelingReadinessSignal.value = {
     status: 'loading',
     ...(percent === undefined ? {} : { progress: percent }),
   }
-  for (const listener of progressListeners) listener(percent)
-}
-
-export function subscribeModelProgress(
-  listener: (percent: number | undefined) => void
-): () => void {
-  progressListeners.add(listener)
-  listener(downloadPercent)
-  return () => progressListeners.delete(listener)
 }
 
 export function loadLocalModelingModel(): Promise<Wllama> {
@@ -95,13 +83,11 @@ export function loadLocalModelingModel(): Promise<Wllama> {
     })()
       .then(() => {
         owner.abort.signal.throwIfAborted()
-        downloadPercent = undefined
         localModelingReadinessSignal.value = { status: 'ready' }
         return model
       })
       .catch(async (error: unknown) => {
         if (runtime === owner) {
-          downloadPercent = undefined
           localModelingReadinessSignal.value = {
             status: 'error',
             reason:
@@ -168,9 +154,7 @@ export async function disposeLocalModelingModel(): Promise<void> {
   const owner = runtime
   if (!owner) return
   runtime = undefined
-  downloadPercent = undefined
   localModelingReadinessSignal.value = { status: 'idle' }
-  for (const listener of progressListeners) listener(undefined)
   owner.abort.abort()
   try {
     await owner.promise
