@@ -903,7 +903,7 @@ export function getArtifactFromRange(
     for (const artifact of artifactGraph.values()) {
       if (artifact.type !== preferredType) continue
       const codeRef = getFaceCodeRef(artifact)
-      if (!codeRef) continue
+      if (!codeRef || codeRef.range[2] !== range[2]) continue
       const opContainsArtifact =
         range[0] <= codeRef.range[0] && range[1] >= codeRef.range[1]
       const artifactContainsOp =
