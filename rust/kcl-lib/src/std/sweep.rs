@@ -189,9 +189,13 @@ pub async fn sweep(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
         _ => None,
     };
     let path = match path {
-        SweepPath::Segments(segments) => InnerSweepPath::Sketch(
-            build_segment_surface_sketch(segments, exec_state, &args.ctx, args.source_range).await?,
-        ),
+        SweepPath::Segments(segments) => {
+            let sketch = build_segment_surface_sketch(segments, exec_state, &args.ctx, args.source_range).await?;
+            if !sketch.synthetic_jump_path_ids.is_empty() {
+                exec_state.mark_unverified_geometry();
+            }
+            InnerSweepPath::Sketch(sketch)
+        }
         SweepPath::Sketch(sketch) => InnerSweepPath::Sketch(sketch),
         SweepPath::Helix(helix) => InnerSweepPath::Helix(helix),
     };

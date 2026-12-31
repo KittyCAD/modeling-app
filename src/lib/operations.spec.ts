@@ -3345,6 +3345,43 @@ result = makeBody(gap = 0mm)`
     }
   )
 
+  it('does not trust a tiny sweep gap beyond the requested tolerance', async () => {
+    const source = `@settings(kclVersion = 3.0)
+profileSketch = sketch(on = XZ) {
+  c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [profileSketch.c])
+@(feature_tree = true)
+fn makeBody(gap) {
+  rail = sketch(on = XY) {
+    a = line(start = [0mm, 0mm], end = [0mm, 10mm])
+    b = line(start = [0mm, 10mm + gap], end = [0mm, 20mm])
+  }
+  return sweep(profile, path = [rail.a, rail.b], tolerance = 0.00000001mm)
+}
+result = makeBody(gap = 0mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const gap = await getKclCommandValue(
+      '0.00000005mm',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: gap },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('geometry measurements are estimated'),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
   it('keeps a connected closed sweep path valid', async () => {
     const source = `@settings(kclVersion = 3.0)
 profileSketch = sketch(on = XZ) {
