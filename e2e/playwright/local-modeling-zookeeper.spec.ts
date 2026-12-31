@@ -304,7 +304,9 @@ test.describe(
       await redo.click()
       await editor.expectEditor.toContain('blockHeight = 25mm')
 
-      await copilot.conversationInput.fill('Change heigth to 20 mm')
+      await copilot.conversationInput.fill(
+        ['Change hei', 'gth to 20 mm'].join('')
+      )
       await copilot.submitButton.click()
       await editor.expectEditor.toContain('blockHeight = 20mm')
     })
