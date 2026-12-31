@@ -100,19 +100,58 @@ jobs:
           CI_SUITE: e2e:desktop
           CI_STEP: setup
 
-  await-deploy:
+  # Keep long PR waits off the shared Namespace pool. No Vercel secret here.
+  wait-for-preview:
     needs: track-setup
-    if: github.repository == 'kittycad/modeling-app'
-    runs-on: namespace-profile-ubuntu-2-cores
-    outputs:
-      url: ${{ steps.wait-for-vercel-preview.outputs.url || steps.wait-for-vercel-staging.outputs.url }}
+    if: github.repository == 'kittycad/modeling-app' && github.event_name == 'pull_request'
+    runs-on: ubuntu-slim
+    timeout-minutes: 14
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          sparse-checkout: .github/ci-cd-scripts
+          persist-credentials: false
+      - uses: actions/github-script@v9
+        with:
+          retries: 2
+          script: |
+            core.info(`Waiting for Vercel on ${context.payload.pull_request.head.sha} (10 minutes, up to 12 for a known build)`)
+            await require('./.github/ci-cd-scripts/vercel-preview.cjs')({ github, context, wait: true })
+
+  await-deploy:
+    needs: [track-setup, wait-for-preview]
+    # Report a failed preview on the original gate, even when the wait job fails.
+    if: >-
+      !cancelled() && needs.track-setup.result == 'success' &&
+      github.repository == 'kittycad/modeling-app'
+    runs-on: namespace-profile-ubuntu-2-cores
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      url: ${{ steps.preview.outputs.result || steps.wait-for-vercel-preview.outputs.url || steps.wait-for-vercel-staging.outputs.url }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Verify the current PR preview
+        if: github.event_name == 'pull_request'
+        id: preview
+        uses: actions/github-script@v9
+        with:
+          retries: 2
+          result-encoding: string
+          script: |
+            if ('${{ needs.wait-for-preview.result }}' !== 'success') {
+              throw new Error('Vercel preview wait did not succeed')
+            }
+            return require('./.github/ci-cd-scripts/vercel-preview.cjs')({ github, context, wait: false })
 
       - name: Wait for Vercel (preview)
         uses: patrickedqvist/wait-for-vercel-preview@v1.3.3
         id: wait-for-vercel-preview
-        if: github.event_name == 'pull_request' || github.ref_name != 'main'
+        if: github.event_name != 'pull_request' && github.ref_name != 'main'
         continue-on-error: true
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -135,7 +174,8 @@ jobs:
       - name: Check Vercel
         run: .github/ci-cd-scripts/check-vercel.sh
         env:
-          VERCEL_BASE_URL: ${{ steps.wait-for-vercel-preview.outputs.url || steps.wait-for-vercel-staging.outputs.url }}
+          PR_PREVIEW: ${{ github.event_name == 'pull_request' }}
+          VERCEL_BASE_URL: ${{ steps.preview.outputs.result || steps.wait-for-vercel-preview.outputs.url || steps.wait-for-vercel-staging.outputs.url }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
 
   build-wasm:
@@ -148,6 +188,8 @@ jobs:
   snapshots:
     name: e2e:snapshots
     needs: await-deploy
+    # The PR-only wait is skipped on main. Require the actual deployment gate.
+    if: ${{ !cancelled() && needs.await-deploy.result == 'success' }}
     runs-on: namespace-profile-macos-8-cores
 
     steps:
@@ -266,7 +308,8 @@ jobs:
     if: >-
       !cancelled() &&
       needs.track-setup.result == 'success' &&
-      (needs.await-deploy.result == 'success' || needs.await-deploy.result == 'skipped')
+      (needs.await-deploy.result == 'success' ||
+       (github.repository != 'kittycad/modeling-app' && needs.await-deploy.result == 'skipped'))
     runs-on: ${{ matrix.config.os }}
     continue-on-error: ${{ matrix.config.optional == true && github.repository != 'kittycad/modeling-app' }}
     env:
