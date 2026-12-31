@@ -206,6 +206,35 @@ test('serializes inference on the shared model', async () => {
   expect(secondRun).toHaveBeenCalledOnce()
 })
 
+test('a cancelled queued request does not run or block the next request', async () => {
+  window.electron = undefined
+  const { preloadLocalModelingModel, withLocalModelingModel } = await import(
+    '@src/lib/localModeling/model'
+  )
+  await preloadLocalModelingModel()
+
+  const started = Promise.withResolvers<undefined>()
+  const finish = Promise.withResolvers<undefined>()
+  const first = withLocalModelingModel(async () => {
+    started.resolve(undefined)
+    await finish.promise
+  })
+  await started.promise
+
+  const controller = new AbortController()
+  const cancelledRun = vi.fn()
+  const cancelled = withLocalModelingModel(cancelledRun, controller.signal)
+  controller.abort()
+  await expect(cancelled).rejects.toMatchObject({ name: 'AbortError' })
+  expect(cancelledRun).not.toHaveBeenCalled()
+
+  const nextRun = vi.fn().mockResolvedValue('next')
+  const next = withLocalModelingModel(nextRun)
+  finish.resolve(undefined)
+  await first
+  expect(await next).toBe('next')
+})
+
 test('cancels inference and waits before releasing the model', async () => {
   window.electron = undefined
   const {
