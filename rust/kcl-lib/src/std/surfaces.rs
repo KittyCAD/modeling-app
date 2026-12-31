@@ -181,27 +181,46 @@ async fn inner_delete_face(
     // Mock execution only tracks removed caps while validating an edit.
     let no_engine_commands = args.ctx.no_engine_commands().await;
     if no_engine_commands {
+        if exec_state.is_validating_draft() {
+            if body
+                .start_cap_id
+                .is_some_and(|id| exec_state.draft_face_was_removed(body.id, id))
+            {
+                body.start_cap_id = None;
+            }
+            if body
+                .end_cap_id
+                .is_some_and(|id| exec_state.draft_face_was_removed(body.id, id))
+            {
+                body.end_cap_id = None;
+            }
+        }
         if face_indices.is_some() {
             exec_state.mark_unverified_geometry();
         }
+        let mut removed_caps = Vec::new();
         if let Some(tagged_faces) = &tagged_faces {
             for face in tagged_faces {
                 match face {
                     FaceTag::StartOrEnd(_) => {
                         let face_id = face.get_face_id(&body, exec_state, &args, false).await?;
-                        if exec_state.is_validating_draft() {
-                            if body.start_cap_id == Some(face_id) {
-                                body.start_cap_id = None;
-                            }
-                            if body.end_cap_id == Some(face_id) {
-                                body.end_cap_id = None;
-                            }
-                            body.best_guess_body_type = Some(BodyType::Surface);
-                        }
+                        removed_caps.push(face_id);
                     }
                     FaceTag::Tag(_) => exec_state.mark_unverified_geometry(),
                 }
             }
+        }
+        if exec_state.is_validating_draft() {
+            for face_id in removed_caps {
+                exec_state.mark_draft_face_removed(body.id, face_id);
+                if body.start_cap_id == Some(face_id) {
+                    body.start_cap_id = None;
+                }
+                if body.end_cap_id == Some(face_id) {
+                    body.end_cap_id = None;
+                }
+            }
+            body.best_guess_body_type = Some(BodyType::Surface);
         }
         return Ok(body);
     }

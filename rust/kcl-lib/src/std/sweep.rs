@@ -24,6 +24,7 @@ use crate::execution::KclValue;
 use crate::execution::ModelingCmdMeta;
 use crate::execution::ProfileClosed;
 use crate::execution::Segment;
+use crate::execution::SegmentKind;
 use crate::execution::Sketch;
 use crate::execution::SketchSurface;
 use crate::execution::Solid;
@@ -108,6 +109,13 @@ pub async fn sweep(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
     let orient_profile_perpendicular: Option<bool> =
         args.get_kw_arg_opt("orientProfilePerpendicular", &RuntimeType::bool(), exec_state)?;
 
+    // A single line or arc is open. A circle or a longer segment list may
+    // close even when the synthetic sketch's closure flag says otherwise.
+    let segment_path_has_caps = match &path {
+        SweepPath::Segments(segments) if segments.len() == 1 => !matches!(segments[0].kind, SegmentKind::Circle { .. }),
+        SweepPath::Segments(_) => false,
+        _ => true,
+    };
     let path = match path {
         SweepPath::Segments(segments) => InnerSweepPath::Sketch(
             build_segment_surface_sketch(segments, exec_state, &args.ctx, args.source_range).await?,
@@ -115,6 +123,11 @@ pub async fn sweep(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
         SweepPath::Sketch(sketch) => InnerSweepPath::Sketch(sketch),
         SweepPath::Helix(helix) => InnerSweepPath::Helix(helix),
     };
+    let mock_has_caps = segment_path_has_caps
+        && match &path {
+            InnerSweepPath::Sketch(sketch) => matches!(sketch.is_closed, ProfileClosed::No),
+            InnerSweepPath::Helix(_) => true,
+        };
 
     let sketches = coerce_extrude_targets(
         sketch_values,
@@ -130,6 +143,7 @@ pub async fn sweep(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
     let value = inner_sweep(
         sketches,
         path,
+        mock_has_caps,
         sectional,
         tolerance,
         relative_to,
@@ -212,6 +226,7 @@ fn default_orient_profile_perpendicular(kcl_version: KclVersion, translate_profi
 async fn inner_sweep(
     sketches: Vec<Extrudable>,
     path: InnerSweepPath,
+    mock_has_caps: bool,
     sectional: Option<bool>,
     tolerance: Option<TyF64>,
     relative_to: Option<String>,
@@ -245,10 +260,6 @@ async fn inner_sweep(
         .transpose()?
         .or_else(|| default_sweep_version(kcl_version));
 
-    let mock_has_caps = match &path {
-        InnerSweepPath::Sketch(sketch) => matches!(sketch.is_closed, ProfileClosed::No),
-        InnerSweepPath::Helix(_) => true,
-    };
     let trajectory = ModelingCmdId::from(match path {
         InnerSweepPath::Sketch(sketch) => sketch.id,
         InnerSweepPath::Helix(helix) => helix.value,

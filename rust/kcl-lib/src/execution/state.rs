@@ -3,6 +3,7 @@ use std::str::FromStr;
 use std::sync::Arc;
 
 use ahash::AHashMap;
+use ahash::AHashSet;
 use anyhow::Result;
 use indexmap::IndexMap;
 use kcl_api::Number;
@@ -140,6 +141,8 @@ pub(super) struct GlobalState {
     pub unique_call_count: usize,
     /// The mock had to guess a geometry query. Do not publish this replay as editor memory.
     pub estimated_geometry: bool,
+    /// Face IDs removed while validating a draft, including uses through older solid bindings.
+    pub(crate) draft_removed_faces: AHashSet<(Uuid, Uuid)>,
     /// True when the engine being used for execution is CPU only with no graphical environment
     pub geometry_only: bool,
     /// Std's exported declarations skipped as not yet added. Set once by
@@ -632,6 +635,16 @@ impl ExecState {
         // replays verify the actual result and keep their cache path.
         if self.is_validating_draft() {
             self.mark_estimated_geometry();
+        }
+    }
+
+    pub(crate) fn draft_face_was_removed(&self, solid_id: Uuid, face_id: Uuid) -> bool {
+        self.global.draft_removed_faces.contains(&(solid_id, face_id))
+    }
+
+    pub(crate) fn mark_draft_face_removed(&mut self, solid_id: Uuid, face_id: Uuid) {
+        if self.is_validating_draft() {
+            self.global.draft_removed_faces.insert((solid_id, face_id));
         }
     }
 
@@ -1859,6 +1872,7 @@ impl GlobalState {
             unique_call_start: None,
             unique_call_count: 0,
             estimated_geometry: false,
+            draft_removed_faces: Default::default(),
             geometry_only: settings.geometry_only,
             std_not_yet_added: Default::default(),
             #[cfg(test)]

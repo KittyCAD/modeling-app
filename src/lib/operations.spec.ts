@@ -894,10 +894,9 @@ result = makeRing(removeCap = false)`
     }
   )
 
-  it.each([
-    {
-      name: 'cap already removed by deleteFace',
-      source: `@settings(kclVersion = 3.0)
+  const deletedEndSource = (
+    target: 'body' | 'openBody'
+  ) => `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
   circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
 }
@@ -906,13 +905,10 @@ profile = region(segments = [base.circle1])
 fn makeBody(removeAgain) {
   body = extrude(profile, length = 10mm)
   openBody = deleteFace(body, faces = [END])
-  return if removeAgain { deleteFace(openBody, faces = [END]) } else { deleteFace(openBody, faces = [START]) }
+  return if removeAgain { deleteFace(${target}, faces = [END]) } else { deleteFace(openBody, faces = [START]) }
 }
-result = makeBody(removeAgain = false)`,
-    },
-    {
-      name: 'cap on a closed sweep',
-      source: `@settings(kclVersion = 3.0)
+result = makeBody(removeAgain = false)`
+  const closedSweepSource = (path: string) => `@settings(kclVersion = 3.0)
 trajectorySketch = sketch(on = XY) {
   c = circle(center = [0mm, 0mm], start = [20mm, 0mm])
 }
@@ -923,10 +919,27 @@ profileSketch = sketch(on = XZ) {
 profile = region(segments = [profileSketch.c])
 @(feature_tree = true)
 fn makeBody(removeAgain) {
-  body = sweep(profile, path = trajectory)
+  body = sweep(profile, path = ${path})
   return if removeAgain { deleteFace(body, faces = [END]) } else { body }
 }
-result = makeBody(removeAgain = false)`,
+result = makeBody(removeAgain = false)`
+
+  it.each([
+    {
+      name: 'cap already removed from the returned body',
+      source: deletedEndSource('openBody'),
+    },
+    {
+      name: 'cap already removed through an older binding',
+      source: deletedEndSource('body'),
+    },
+    {
+      name: 'cap on a closed sweep region path',
+      source: closedSweepSource('trajectory'),
+    },
+    {
+      name: 'cap on a closed sweep segment path',
+      source: closedSweepSource('[trajectorySketch.c]'),
     },
   ])('does not save a $name', async ({ source }) => {
     const { world, operation } = await loadFunctionCall(source)
@@ -953,6 +966,37 @@ result = makeBody(removeAgain = false)`,
     expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
     expect(world.kclManager.code).toBe(source)
     expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+  })
+
+  it('allows duplicate cap entries while editing an unrelated argument', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+@(feature_tree = true)
+fn makeBody(length) {
+  body = extrude(profile, length = length)
+  return deleteFace(body, faces = [END, END])
+}
+result = makeBody(length = 10mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const length = await getKclCommandValue(
+      '20mm',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: length },
+      })
+    ).toBeUndefined()
   })
 
   it.each([
