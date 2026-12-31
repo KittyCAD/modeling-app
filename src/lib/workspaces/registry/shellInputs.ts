@@ -18,7 +18,10 @@ import {
 } from '@src/lib/statusBar/registry/contract'
 import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
 import { projectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
-import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
+import {
+  kclSceneService,
+  modelingViewContextsService,
+} from '@src/lib/kcl/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import { settingsService } from '@src/registry/contracts/settings'
 import { commandSystemService } from '@src/registry/contracts/commands'
@@ -52,6 +55,7 @@ export function workspaceShellInputs(registry: Registry) {
     ),
     conversation: projectConversationInputs(registry),
     commands: computed(() => registry.required(commandSystemService)),
+    kclScenes: computed(() => registry.optional(kclSceneService)),
     modelingContexts: computed(() =>
       registry.optional(modelingViewContextsService)
     ),

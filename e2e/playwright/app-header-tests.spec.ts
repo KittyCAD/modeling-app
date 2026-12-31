@@ -2,6 +2,29 @@ import { join } from 'path'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import * as fsp from 'fs/promises'
 
+test(
+  'Publish follows KCL execution in 3D Viewer',
+  { tag: ['@web', '@browsers'] },
+  async ({ page, homePage, editor }) => {
+    await homePage.createAndGoToProject('publish-in-viewer')
+    const picker = page
+      .getByTestId('area-kcl.modeling')
+      .getByRole('combobox', { name: 'Area type' })
+    await picker.fill('3D Viewer')
+    await picker.press('Enter')
+    const viewer = page.getByTestId('area-viewer')
+    await expect(viewer).toBeVisible()
+
+    const publish = page.getByTestId('publish-button')
+    await expect(publish).toBeDisabled()
+    await editor.replaceCode('', '@settings(kclVersion = 3.0)\nx = 42')
+    await expect(publish).toBeEnabled({ timeout: 30_000 })
+    await editor.replaceCode('42', '(')
+    await expect(viewer.getByRole('alert')).toBeVisible()
+    await expect(publish).toBeDisabled()
+  }
+)
+
 test.describe('Electron app header tests', { tag: '@desktop' }, () => {
   test('Open Command Palette button has correct shortcut', async ({
     page,

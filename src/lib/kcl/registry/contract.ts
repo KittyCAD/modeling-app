@@ -4,7 +4,10 @@ import type { AreaTools } from '@src/lib/editors/tools/tools'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { ExecState, Program } from '@src/lang/wasm'
 import type { CameraShortcutHints } from '@src/lib/cameraViewCommands'
-import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import type {
+  Editor,
+  EditorAreaGroup,
+} from '@src/lib/editors/registry/contract'
 import type { Executor } from '@src/lib/executors/registry/contract'
 import type { createLiveEditorGeometry } from '@src/lib/kcl/execution/editorGeometry'
 import type { KclGeometryService } from '@src/lib/kcl/execution/inspectGeometry'
@@ -136,6 +139,9 @@ export const modelingViewContract = contract({
     'kcl.sketch.tools',
     (tools) => tools
   ),
+  kclSceneService: service<{
+    hasValidModel(editor: Editor): boolean
+  }>('kcl.scenes'),
   modelingViewContextsService: service<
     ReadonlySignal<ReadonlyMap<EditorAreaGroup, ModelingViewContext>>
   >('modeling-view.contexts'),
@@ -153,6 +159,7 @@ export const modelingViewContract = contract({
 })
 export const {
   sketchToolsFacet,
+  kclSceneService,
   modelingViewContextsService,
   modelingStatusItemsFacet,
   modelingInteractionViewsFacet,

@@ -70,6 +70,7 @@ export function modelingTestContext(
   const session = {
     element: globalThis.document.createElement('div'),
     resource: signal<KclSceneResource | undefined>(resource),
+    attached: signal(true),
     state: signal<KclSession['state']['value']>({ type: 'ready' }),
     isParked: () => false,
     restoreViewportFocus: vi.fn(),
