@@ -300,6 +300,13 @@ async fn inner_sweep(
     args: Args,
 ) -> Result<Vec<Solid>, KclError> {
     let body_type = body_type.unwrap_or_default();
+    if matches!(body_type, BodyType::Solid)
+        && sketches.iter().any(
+            |target| matches!(target, Extrudable::Sketch(sketch) if exec_state.draft_profile_closure_unverified(sketch)),
+        )
+    {
+        exec_state.mark_unverified_geometry();
+    }
     if matches!(body_type, BodyType::Solid) && sketches.iter().any(|sk| matches!(sk.is_closed(), ProfileClosed::No)) {
         return Err(KclError::new_semantic(KclErrorDetails::new(
             "Cannot solid sweep an open profile. Either close the profile, or use a surface sweep.".to_owned(),

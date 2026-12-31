@@ -47,7 +47,9 @@ use crate::execution::KclValue;
 use crate::execution::KclValueView;
 use crate::execution::OperationCallbackArgs;
 use crate::execution::OperationsByModule;
+use crate::execution::ProfileClosed;
 use crate::execution::ProgramLookup;
+use crate::execution::Sketch;
 use crate::execution::SketchVarId;
 use crate::execution::Solid;
 use crate::execution::TagIdentifier;
@@ -809,6 +811,10 @@ impl ExecState {
 
     pub(crate) fn draft_sketch_was_transformed(&self, sketch_id: Uuid) -> bool {
         self.is_validating_draft() && self.global.draft_transformed_sketches.contains(&sketch_id)
+    }
+
+    pub(crate) fn draft_profile_closure_unverified(&self, sketch: &Sketch) -> bool {
+        matches!(sketch.is_closed, ProfileClosed::Maybe) && self.draft_sketch_was_transformed(sketch.id)
     }
 
     pub(crate) fn mark_draft_sketch_transformed(&mut self, sketch_id: Uuid) {

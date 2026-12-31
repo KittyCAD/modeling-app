@@ -937,6 +937,57 @@ result = makeBody(offset = 0mm)`
   })
 
   it.each([
+    {
+      operation: 'sweeping',
+      setup: `rail = sketch(on = XY) {
+    line(start = [0mm, 0mm], end = [0mm, 10mm])
+  }`,
+      result: 'sweep(mirrored, path = rail)',
+    },
+    {
+      operation: 'lofting',
+      setup: 'other = translate(clone(mirrored), z = 10mm)',
+      result: 'loft([mirrored, other])',
+    },
+  ])(
+    'does not trust mirrored sketch closure when $operation',
+    async ({ setup, result }) => {
+      const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeBody(offset) {
+  path = sketch(on = XZ) {
+    first = line(start = [0mm, 8.5mm], end = [20mm, 0mm])
+    second = line(start = [20mm, 0mm], end = [offset, -8.5mm])
+  }
+  mirrored = mirror2d(path, axis = Y)
+  ${setup}
+  return ${result}
+}
+result = makeBody(offset = 0mm)`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const offset = await getKclCommandValue(
+        '5mm',
+        world.instance,
+        world.rustContext
+      )
+      expect(
+        await edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: { argument0: offset },
+        })
+      ).toMatchObject({
+        message: expect.stringContaining('geometry measurements are estimated'),
+      })
+      expect(world.kclManager.code).toBe(source)
+    }
+  )
+
+  it.each([
     'faces = [faceId(body, index = faceIndex)]',
     'faceIndices = [faceIndex]',
   ])(

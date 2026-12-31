@@ -158,6 +158,13 @@ async fn inner_loft(
     args: Args,
 ) -> Result<Box<Solid>, KclError> {
     let body_type = body_type.unwrap_or_default();
+    if matches!(body_type, BodyType::Solid)
+        && sketches
+            .iter()
+            .any(|sketch| exec_state.draft_profile_closure_unverified(sketch))
+    {
+        exec_state.mark_unverified_geometry();
+    }
     if matches!(body_type, BodyType::Solid) && sketches.iter().any(|sk| matches!(sk.is_closed, ProfileClosed::No)) {
         return Err(KclError::new_semantic(KclErrorDetails::new(
             "Cannot solid loft an open profile. Either close the profile, or use a surface loft.".to_owned(),
