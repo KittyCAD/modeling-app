@@ -7,6 +7,8 @@ import { signal } from '@preact/signals-core'
 import * as environmentModule from '@src/env'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+import { cloudVersionHistory } from '@src/lib/cloudProjects/registry/versionHistory'
+import { versionHistorySourcesFacet } from '@src/lib/versionControl/registry/contract'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { App } from '@src/lib/app'
 import editorsExtension from '@src/lib/editors/registry'
@@ -265,6 +267,9 @@ describe('local directory loader', () => {
 
   it('never opens a writable directory for an unsupported revision link', async () => {
     const { app, openProject } = await setup()
+    vi.spyOn(app.registry, 'get').mockImplementation((facet) =>
+      Object.is(facet, versionHistorySourcesFacet) ? [] : undefined
+    )
     await expect(
       loadProject(
         app,
@@ -274,7 +279,7 @@ describe('local directory loader', () => {
           signal: new AbortController().signal,
         }
       )
-    ).rejects.toThrow('Local project versions are unavailable')
+    ).rejects.toThrow('This project version is unavailable')
     expect(openProject).not.toHaveBeenCalled()
   })
 
@@ -660,14 +665,24 @@ describe('cloud project loader', () => {
       caseSensitive: true,
       label: 'old',
       title: 'Earlier bracket',
+      defaultFile: undefined,
       release: vi.fn(),
     }
     const cloud = {
-      versions: { open: vi.fn(async () => snapshot) },
+      versions: {
+        accountId: signal('one'),
+        list: vi.fn(),
+        open: vi.fn(async () => snapshot),
+      },
       openProject: vi.fn(async () => path),
       isReadOnlyProject: vi.fn(() => false),
       projects: signal([{ id: 'api-id', title: 'Cloud bracket' }]),
     }
+    vi.spyOn(app.registry, 'get').mockImplementation((facet) =>
+      Object.is(facet, versionHistorySourcesFacet)
+        ? [cloudVersionHistory(cloud.versions)]
+        : registry.get(facet)
+    )
     vi.spyOn(app.registry, 'required').mockImplementation((token) =>
       Object.is(token, cloudStorageService) ? cloud : registry.required(token)
     )
@@ -727,6 +742,18 @@ describe('cloud project loader', () => {
       closeProject: vi.spyOn(app, 'closeProject'),
     }
   }
+
+  it('stops opening a snapshot that expires while reading its files', async () => {
+    const { registry, loadTab, account, snapshot, project } = await setupCloud()
+    onTestFinished(() => registry.dispose())
+    vi.mocked(readProject).mockImplementationOnce(async () => {
+      account.abort()
+      return project
+    })
+    await expect(loadTab('old')).rejects.toMatchObject({ name: 'AbortError' })
+    expect(prepareSettings).not.toHaveBeenCalled()
+    expect(snapshot.release).toHaveBeenCalledOnce()
+  })
 
   it('does not reactivate a retained revision that expires during settings preparation', async () => {
     const { app, registry, projects, loadTab, account, readFile } =

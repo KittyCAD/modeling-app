@@ -3,7 +3,7 @@ import nodefs from '@src/lib/fs-zds/nodefs'
 import { fileSystemContract } from '@src/lib/fs-zds/testSupport/fileSystemContract'
 import { posix, win32 } from 'node:path'
 import fc from 'fast-check'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 fileSystemContract('MemoryFS adapter properties (no disk I/O)', async () => {
   const fs = createMemoryFileSystem(nodefs.impl)
@@ -14,6 +14,24 @@ fileSystemContract('MemoryFS adapter properties (no disk I/O)', async () => {
     root,
     dispose: () => fs.rm(root, { recursive: true, force: true }),
   }
+})
+
+it('lists a snapshot without scanning the entire tree for each directory', async () => {
+  const dirname = vi.fn((path: string) => posix.dirname(path))
+  const fs = createMemoryFileSystem({ ...posix, dirname })
+  const files = Array.from({ length: 20 }, (_, i) => ({
+    path: `/project/part-${i}/main.kcl`,
+    data: new Uint8Array(),
+  }))
+  fs.replaceDirectory('/project', files)
+  dirname.mockClear()
+  const parts = await fs.readdir('/project')
+  expect(parts).toHaveLength(files.length)
+  for (const part of parts)
+    expect(await fs.readdir('/project/' + part)).toEqual(['main.kcl'])
+  expect(dirname.mock.calls.length).toBeLessThanOrEqual(
+    1 + parts.length + files.length
+  )
 })
 
 describe.each([
