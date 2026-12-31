@@ -32,10 +32,12 @@ test('preloads after sign-in and releases the model on sign-out and removal', as
   window.electron = {} as NonNullable<typeof window.electron>
   const registry = new Registry()
   const loggedIn = signal(false)
+  const user = signal({ id: 'test-user' })
   await registry.configure([
     localModelingExtension,
     provide(authService, {
       isLoggedIn: loggedIn,
+      user,
     } as unknown as AuthRegistryService),
   ])
   try {
@@ -66,6 +68,7 @@ test('preloads in production when a same-origin model asset is configured', asyn
     localModelingExtension,
     provide(authService, {
       isLoggedIn: signal(true),
+      user: signal({ id: 'test-user' }),
     } as unknown as AuthRegistryService),
   ])
   try {
@@ -74,4 +77,31 @@ test('preloads in production when a same-origin model asset is configured', asyn
     await registry.dispose()
   }
   expect(dispose).toHaveBeenCalledTimes(1)
+})
+
+test('releases one account before preloading Mini for another', async () => {
+  window.electron = {} as NonNullable<typeof window.electron>
+  const user = signal({ id: 'alice' })
+  const release = Promise.withResolvers<void>()
+  dispose.mockImplementationOnce(() => release.promise)
+  const registry = new Registry()
+  await registry.configure([
+    localModelingExtension,
+    provide(authService, {
+      isLoggedIn: signal(true),
+      user,
+    } as unknown as AuthRegistryService),
+  ])
+  try {
+    await vi.waitFor(() => expect(preload).toHaveBeenCalledTimes(1))
+    user.value = { id: 'bob' }
+    await vi.waitFor(() => expect(dispose).toHaveBeenCalledTimes(1))
+    expect(preload).toHaveBeenCalledTimes(1)
+    release.resolve()
+    await vi.waitFor(() => expect(preload).toHaveBeenCalledTimes(2))
+  } finally {
+    release.resolve()
+    await registry.dispose()
+  }
+  expect(dispose).toHaveBeenCalledTimes(2)
 })
