@@ -54,6 +54,7 @@ import {
 } from '@src/lib/kcl/scene/execution'
 import { artifactToEntityRef } from '@src/lang/queryAst'
 import type { EngineCommand } from '@src/lang/std/artifactGraph'
+import type { ArtifactGraph } from '@src/lang/wasm'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { DprDetector } from '@src/lib/DprDetector'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
@@ -70,6 +71,7 @@ import { isModelingResponse } from '@src/lib/kcSdkGuards'
 import { reportRejection, trap } from '@src/lib/trap'
 import { isArray, isNonNullable, isRecord, uuidv4 } from '@src/lib/utils'
 import type { PlaneVisibilityMap } from '@src/machines/modelingSharedTypes'
+import isEqual from 'react-fast-compare'
 import toast from 'react-hot-toast'
 import {
   Box3,
@@ -268,7 +270,7 @@ type LocalSelectionPickingHandler = (
   context: Parameters<LocalSelectionCommandHandler>[1]
 ) => ReturnType<LocalSelectionCommandHandler>
 
-/** What LocalWebGPUScene last passed in, through the constructor or a setter. */
+/** What LocalWebGPUSceneView last passed in, through the constructor or a setter. */
 type RendererSettings = {
   theme: ResolvedTheme
   enableSSAO: boolean
@@ -317,6 +319,10 @@ export class LocalRenderer {
   private readonly disposers: (() => void)[] = []
   private animationFrameId = -1
   private currentModel: Object3D | null = null
+  // Keep the parsed GLB only for models with switchable views.
+  private viewGeometry: KITTYCAD_GLTF | undefined
+  private displayedVisibility: Record<string, boolean> | undefined
+  private viewRevision = 0
   private previewCrossfade: {
     canvas: HTMLCanvasElement
     animation: Animation
@@ -372,6 +378,10 @@ export class LocalRenderer {
   private activeFilePath: string | undefined
   private previousSceneGeneration: number | null
   private failedPreviewVersion: number | null = null
+  private pendingFailedPreview?: {
+    version: number
+    connectionId: string | undefined
+  }
   /** The execution whose model has settled; see settle(). */
   private settledVersion = -1
   private initializationFailed = false
@@ -398,10 +408,7 @@ export class LocalRenderer {
   // Several meshes, since periodic surfaces can be split with one face ID.
   private readonly targetsByEntityId = new Map<string, Mesh[]>()
   private readonly facesByBodyMesh = new Map<number, Mesh[]>()
-  // Filled in by clicks, since the GLB doesn't have the solids' UUIDs: the engine
-  // writes them, but the format crate loses them when it tessellates through
-  // HOOPS (map_topology_uuids only restores edges and faces). Once the GLB has
-  // them, this can go and faces can be matched to their body by that UUID.
+  // A click can supply the parent ID even when the export omits solid UUIDs.
   private readonly bodyFacesById = new Map<string, Mesh[]>()
   private hoveredTarget: Mesh | null = null
   private hoverRequestVersion = 0
@@ -562,6 +569,7 @@ export class LocalRenderer {
           this.targetsByEntityId.get(id)
       )
       .filter(isNonNullable)
+      .filter((mesh) => mesh.visible)
   }
 
   // All the meshes of the target's body, or just the target if it isn't on a body.
@@ -626,6 +634,7 @@ export class LocalRenderer {
     const faceTargets: Mesh[] = []
     this.currentModel?.traverse((object) => {
       if (
+        object.visible &&
         (object as Mesh).isMesh &&
         typeof object.userData.faceUuid === 'string'
       ) {
@@ -822,6 +831,7 @@ export class LocalRenderer {
         ? ++this.hoverRequestVersion
         : this.hoverRequestVersion
       const executionVersion = this.executionVersion
+      const viewRevision = this.viewRevision
       const filter = this.host.selectionFilter.peek()
       const result = await this.gpu?.integerIdPicker.pick({
         ...cmd.selected_at_window,
@@ -836,6 +846,7 @@ export class LocalRenderer {
         this.pickingSuspendedForPreview ||
         this.host.executing.peek() ||
         executionVersion !== this.executionVersion ||
+        viewRevision !== this.viewRevision ||
         result?.stale ||
         (isHover && requestVersion !== this.hoverRequestVersion)
       )
@@ -878,6 +889,7 @@ export class LocalRenderer {
           : undefined
       if (
         executionVersion !== this.executionVersion ||
+        viewRevision !== this.viewRevision ||
         filter !== this.host.selectionFilter.peek()
       ) {
         return {}
@@ -895,9 +907,16 @@ export class LocalRenderer {
           trap(new Error('Could not find the body of the selected face'))
         }
       }
+      const needsEdgeId =
+        entityId &&
+        entityId === target?.userData.edgeUuid &&
+        reference?.type === 'edge' &&
+        isArray(reference.side_faces) &&
+        reference.side_faces.length === 0 &&
+        !reference.end_faces?.length
       const response = {
         type: 'query_entity_type_with_point',
-        data: { reference },
+        data: { reference, ...(needsEdgeId ? { entity_id: entityId } : {}) },
       } satisfies Extract<
         OkModelingCmdResponse,
         { type: 'query_entity_type_with_point' }
@@ -943,7 +962,23 @@ export class LocalRenderer {
   /** Reports that the execution's model has loaded. */
   private settle(isNewModel?: boolean) {
     this.settledVersion = this.executionVersion
+    const { viewRenderer } = this.host
+    if (
+      viewRenderer &&
+      !this.disposed &&
+      this.failedPreviewVersion !== this.executionVersion &&
+      this.loadedSceneGeneration !== null &&
+      this.isLoadedSceneCurrent() &&
+      !this.host.hasErrors()
+    ) {
+      viewRenderer.value = this
+    }
     this.onModelLoadSettled?.(isNewModel)
+  }
+
+  private releaseViewRenderer() {
+    const { viewRenderer } = this.host
+    if (viewRenderer?.peek() === this) viewRenderer.value = undefined
   }
 
   private get backgroundColor() {
@@ -1441,7 +1476,7 @@ export class LocalRenderer {
   }
 
   getPickView() {
-    const { gpu, camera, executionVersion, currentModel } = this
+    const { gpu, camera, executionVersion, viewRevision, currentModel } = this
     if (
       this.disposed ||
       !gpu ||
@@ -1487,6 +1522,7 @@ export class LocalRenderer {
           camera.matrixWorld.equals(world) &&
           camera.projectionMatrix.equals(projection) &&
           this.executionVersion === executionVersion &&
+          this.viewRevision === viewRevision &&
           this.currentModel === currentModel &&
           !this.host.executing.peek() &&
           this.isLoadedSceneCurrent()
@@ -1521,6 +1557,7 @@ export class LocalRenderer {
       return []
     this.prepareDepth()
     const version = this.executionVersion
+    const viewRevision = this.viewRevision
     const rect = canvas.getBoundingClientRect()
     this.currentModel.updateWorldMatrix(true, true)
     camera.updateMatrixWorld(true)
@@ -1567,6 +1604,7 @@ export class LocalRenderer {
             if (
               this.disposed ||
               version !== this.executionVersion ||
+              viewRevision !== this.viewRevision ||
               result?.stale
             )
               return []
@@ -1634,6 +1672,22 @@ export class LocalRenderer {
     this.scheduleRender()
   }
 
+  private visibleModelBounds() {
+    const bounds = new Box3()
+    if (this.viewGeometry) {
+      // Box3.setFromObject includes hidden meshes. Regions and faces remain in
+      // the parsed scene so a later view can use the same geometry.
+      this.viewGeometry.scene.traverseVisible((object) => {
+        if (object instanceof Mesh) bounds.expandByObject(object)
+      })
+    } else if (this.currentModel) {
+      bounds.setFromObject(this.currentModel)
+    }
+    // With batched faces, only the drawn model contains the lines.
+    if (this.drawnModel) bounds.expandByObject(this.drawnModel)
+    return bounds
+  }
+
   /**
    * Frame the model, visible planes and visible annotations in the
    * navigation camera's coordinates (Z up, in mm).
@@ -1646,15 +1700,7 @@ export class LocalRenderer {
       )
     }
     if (this.currentModel && !this.executionPreviewModel) {
-      bounds.union(
-        gltfToEngineBounds(new Box3().setFromObject(this.currentModel))
-      )
-    }
-    // Edges and sketch lines are only in the drawn model.
-    if (this.drawnModel && !this.executionPreviewModel) {
-      bounds.union(
-        gltfToEngineBounds(new Box3().setFromObject(this.drawnModel))
-      )
+      bounds.union(gltfToEngineBounds(this.visibleModelBounds()))
     }
     if (this.gpu && !this.executionPreviewModel) {
       const annotations = this.gpu.mbdRenderer.getVisibleBounds()
@@ -1928,6 +1974,7 @@ export class LocalRenderer {
         this.nextExecutionPreviewAt =
           performance.now() +
           Math.max(50, Math.min(500, performance.now() - startedAt))
+        this.captureFailedPreview()
       }
     }
   }
@@ -2039,8 +2086,11 @@ export class LocalRenderer {
   }
 
   private clearModel() {
+    this.releaseViewRenderer()
     this.clearExecutionPreview()
     const { gpu } = this
+    this.viewGeometry = undefined
+    this.displayedVisibility = undefined
     this.modelBounds.makeEmpty()
     this.loadedSceneGeneration = null
     this.engineEntityReferences.clear()
@@ -2080,7 +2130,7 @@ export class LocalRenderer {
     // The faces are all the model draws: the engine exports only triangles.
     // Edges and sketch lines are built from its B-rep data, in drawnModel.
     const faces: Mesh[] = []
-    currentModel.traverse((object) => {
+    currentModel.traverseVisible((object) => {
       // Faces, but not regions, which are never drawn.
       if (object instanceof Mesh && !object.userData.isSketchRegion) {
         faces.push(object)
@@ -2286,6 +2336,7 @@ export class LocalRenderer {
   }
 
   private invalidateExecution() {
+    this.releaseViewRenderer()
     // A new execution invalidates exports, GLB parses, picks and engine
     // queries still in flight.
     this.cancelDeferredPreview()
@@ -2330,6 +2381,7 @@ export class LocalRenderer {
   private settleFailedPreview() {
     if (this.failedPreviewVersion !== this.executionVersion || this.disposed)
       return
+    this.releaseViewRenderer()
     this.pickingSuspendedForPreview = true
     this.gpu?.integerIdPicker.clearModel()
     this.gpu?.selectionHighlightRenderer.clearModel()
@@ -2342,6 +2394,7 @@ export class LocalRenderer {
     this.nativePreviewNotice?.setAttribute('role', 'status')
     this.invalidateBaseRender()
     this.settle()
+    this.captureFailedPreview()
   }
 
   private readonly onExecutionDone = (event: Event) => {
@@ -2368,8 +2421,14 @@ export class LocalRenderer {
         return
       }
       this.failedPreviewVersion = this.executionVersion
+      // A throttled preview can predate the last successful modeling commands.
+      // Queue one final snapshot behind any export or tessellation in progress.
+      if (sceneChanged)
+        this.pendingFailedPreview = {
+          version: this.executionVersion,
+          connectionId: this.host.commands.connection?.id,
+        }
       this.settleFailedPreview()
-      if (sceneChanged) this.captureFailedPreview()
       return
     }
 
@@ -2412,14 +2471,20 @@ export class LocalRenderer {
   }
 
   private captureFailedPreview() {
+    const pending = this.pendingFailedPreview
     if (
+      pending?.version === this.executionVersion &&
+      pending.version === this.failedPreviewVersion &&
+      pending.connectionId === this.host.commands.connection?.id &&
+      this.canAcceptPreview(pending.version) &&
       this.gpu &&
-      !this.executionPreviewModel &&
+      !this.nativePreviewUnavailable &&
       !this.executionPreviewInFlight &&
       !this.nativePreviewBusy &&
       !this.previewExportUnsupported &&
       !this.previewSizeLimitReached
     ) {
+      this.pendingFailedPreview = undefined
       void this.requestNativePreview().catch(reportRejection)
     }
   }
@@ -2429,8 +2494,96 @@ export class LocalRenderer {
     return this.modelLoad
   }
 
+  /** Apply a resolved view to the loaded model without changing the camera. */
+  async setViewVisibility(visibility: Record<string, boolean>) {
+    const gltf = this.viewGeometry
+    if (!gltf || !this.isLoadedSceneCurrent() || this.host.executing.peek())
+      return
+    // A cache hit can return the same visibility decisions in a new object.
+    if (isEqual(visibility, this.displayedVisibility)) return
+    this.gpu?.planeRenderer.updateOffsetPlanes(
+      this.host.artifacts(),
+      visibility,
+      this.host.defaultView()
+    )
+    this.syncPlaneScale()
+    this.drawGeometry(gltf, visibility)
+    await this.updateAnnotations(gltf, visibility)
+  }
+
+  private drawGeometry(
+    gltf: KITTYCAD_GLTF,
+    visibility?: Record<string, boolean>
+  ) {
+    const { gpu } = this
+    this.viewRevision++
+    const artifacts = this.host.artifacts()
+    const hiddenMeshes =
+      visibility && applyMeshVisibility(gltf, visibility, artifacts)
+
+    // Remove the previous batches before rebuilding them from the visible faces.
+    if (this.drawnModel) {
+      this.drawnModel.removeFromParent()
+      // A failed merge may have added the individual faces instead.
+      gltf.scene.removeFromParent()
+      if (this.drawnFaces) disposeDrawnFaces(this.drawnFaces)
+      this.drawnFaces = null
+    }
+    const drawnModel = LOCAL_WEBGPU_BATCH_FACES ? new Group() : gltf.scene
+    if (LOCAL_WEBGPU_BATCH_FACES) {
+      drawnModel.name = 'drawn_model'
+      this.drawnModel = drawnModel
+    }
+    gpu?.scene.add(drawnModel)
+    gpu?.edgeRenderer.buildEdges(
+      gltf,
+      getBodyEdges(gltf, artifacts, hiddenMeshes)
+    )
+    gpu?.edgeRenderer.addTo(drawnModel)
+    gpu?.sketchLineRenderer.buildEdges(
+      gltf,
+      getSketchSegmentEdges(gltf, visibility)
+    )
+    gpu?.sketchLineRenderer.addTo(drawnModel)
+    if (LOCAL_WEBGPU_BATCH_FACES) {
+      gltf.scene.updateMatrixWorld(true)
+      this.mergeFaces()
+    }
+    if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) drawnModel.updateMatrixWorld(true)
+    gpu?.mbdRenderer.setGeometry(gltf)
+    this.rebuildSelectionTargets()
+    this.modelBounds.copy(this.visibleModelBounds())
+    this.updateAmbientOcclusionScale(this.modelBounds)
+    this.displayedVisibility = visibility
+    this.invalidateBaseRender()
+  }
+
+  private async updateAnnotations(
+    gltf: KITTYCAD_GLTF,
+    visibility: Record<string, boolean>
+  ) {
+    const { gpu, viewRevision } = this
+    await gpu?.mbdRenderer.update(this.host.artifacts(), visibility)
+    // A cache hit can keep the model across executions. Only the current
+    // view's label rectangles may become pick targets.
+    if (
+      !this.disposed &&
+      this.currentModel === gltf.scene &&
+      this.viewRevision === viewRevision &&
+      gpu?.mbdRenderer.getPickTargets().length
+    ) {
+      this.rebuildSelectionTargets()
+      this.invalidateBaseRender()
+    }
+  }
+
   private async refreshModel() {
     const version = this.executionVersion
+    const includeNamedViewGeometry = this.host.hasNamedViews?.() ?? false
+    const defaultView = this.host.defaultView()
+    const initialVisibility = includeNamedViewGeometry
+      ? (this.host.activeViewVisibility?.() ?? defaultView)
+      : undefined
 
     // Read the signal instead of execState, because the signal updates
     // together with the artifact graph this load reads.
@@ -2441,7 +2594,11 @@ export class LocalRenderer {
       version === this.executionVersion &&
       this.failedPreviewVersion !== version
     // Reference planes do not depend on a successful GLB export.
-    this.gpu?.planeRenderer.updateOffsetPlanes(this.host.artifacts())
+    this.gpu?.planeRenderer.updateOffsetPlanes(
+      this.host.artifacts(),
+      initialVisibility,
+      defaultView
+    )
     this.syncPlaneScale()
     // An empty execution has no GLB to export, but must clear the old model.
     if (this.host.artifacts().size === 0) {
@@ -2459,14 +2616,17 @@ export class LocalRenderer {
     this.rebuildSelectionTargets()
     if (this.executionPreviewModel) this.showPreviewDuringFinalLoad()
     try {
-      const files = await this.host.exportModel({
-        type: 'gltf',
-        storage: 'binary',
-        presentation: 'compact',
-        tessellation: { mode: 'visual' },
-        // UUIDs link the exported geometry to the artifact graph.
-        extras: ['geometry_uuids', 'sketches', 'regions'],
-      })
+      const files = await this.host.exportModel(
+        {
+          type: 'gltf',
+          storage: 'binary',
+          presentation: 'compact',
+          tessellation: { mode: 'visual' },
+          // UUIDs link the exported geometry to the artifact graph.
+          extras: ['geometry_uuids', 'sketches', 'regions'],
+        },
+        { includeNamedViewGeometry }
+      )
       if (!isCurrent()) return
 
       const file = files?.find((file) => file.name.endsWith('.glb'))
@@ -2510,63 +2670,28 @@ export class LocalRenderer {
         // Coplanar faces may flicker, but everything is still drawn.
         reportRejection(error)
       }
-      const { gpu } = this
-      const drawnModel = LOCAL_WEBGPU_BATCH_FACES ? new Group() : gltf.scene
-      if (LOCAL_WEBGPU_BATCH_FACES) {
-        drawnModel.name = 'drawn_model'
-        this.drawnModel = drawnModel
+      if (includeNamedViewGeometry) this.viewGeometry = gltf
+      // A click can reveal the Modeling pane while its GLB is downloading.
+      const visibility = includeNamedViewGeometry
+        ? (this.host.activeViewVisibility?.() ?? defaultView)
+        : undefined
+      if (visibility !== initialVisibility) {
+        this.gpu?.planeRenderer.updateOffsetPlanes(
+          this.host.artifacts(),
+          visibility,
+          defaultView
+        )
+        this.syncPlaneScale()
       }
-      gpu?.scene.add(drawnModel)
-
-      gpu?.edgeRenderer.buildEdges(gltf, getBodyEdges(gltf))
-      gpu?.edgeRenderer.addTo(drawnModel)
-      gpu?.sketchLineRenderer.buildEdges(gltf, getSketchSegmentEdges(gltf))
-      gpu?.sketchLineRenderer.addTo(drawnModel)
-      if (LOCAL_WEBGPU_BATCH_FACES) {
-        // The batches are in world space, so the model needs its matrices.
-        gltf.scene.updateMatrixWorld(true)
-        this.mergeFaces()
-      }
-      if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) {
-        // The scene doesn't update matrices in each frame. The model never moves.
-        drawnModel.updateMatrixWorld(true)
-      }
-      // When a new GLB is accepted: build the face lookup from the B-rep.
-      gpu?.mbdRenderer.setGeometry(gltf)
-
-      this.rebuildSelectionTargets()
-      const bounds = new Box3().setFromObject(gltf.scene)
-      // Edges and sketch lines are only in the drawn model.
-      if (drawnModel !== gltf.scene) {
-        bounds.union(new Box3().setFromObject(drawnModel))
-      }
-      this.modelBounds.copy(bounds)
-      this.updateAmbientOcclusionScale(bounds)
+      this.drawGeometry(gltf, visibility)
       this.startPreviewCrossfade(previewFrame)
-      this.invalidateBaseRender()
       this.pickingSuspendedForPreview = false
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
       this.nativeFinalModelVersion = version
-      const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
+      // Include visible callouts in the opening fit and project thumbnail.
+      await this.updateAnnotations(gltf, visibility ?? this.host.defaultView())
       if (!isCurrent()) return
-      const model = gltf.scene
-      // Read the annotations, find their anchors in that lookup, lay them out
-      // and build the meshes. Awaited so the project thumbnail includes them.
-      await gpu?.mbdRenderer.update(
-        this.host.artifacts(),
-        this.host.defaultView()
-      )
-      // The annotations' label rectangles are pick targets. A cache hit since
-      // this load started keeps the model, so check the model instead of the
-      // execution.
-      if (
-        !this.disposed &&
-        this.currentModel === model &&
-        gpu?.mbdRenderer.getPickTargets().length
-      ) {
-        this.rebuildSelectionTargets()
-        this.invalidateBaseRender()
-      }
+      const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
       // A newer execution settles its own load.
       if (isCurrent()) {
         this.settle(framed)
@@ -2886,6 +3011,37 @@ function fillEmptyBrepArrays(gltf: KITTYCAD_GLTF) {
 function annotationIdOf(target: Mesh | null) {
   const id = target?.userData.annotationId
   return typeof id === 'string' ? id : undefined
+}
+
+/** Return the hidden mesh indices so the body edge renderer uses the same solids. */
+export function applyMeshVisibility(
+  gltf: KITTYCAD_GLTF,
+  visibility: Record<string, boolean>,
+  artifacts: ArtifactGraph
+) {
+  const hiddenMeshes = new Set<number>()
+  const brep = gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation
+  for (const solid of brep?.solids ?? []) {
+    const id = solid.extras?.KITTYCAD?.uuid
+    if (id && visibility[id]) hiddenMeshes.add(solid.mesh)
+  }
+  gltf.scene.traverse((object) => {
+    if (!(object instanceof Mesh)) return
+    // GLTFLoader preserves the original node name in userData. For imported
+    // meshes this is the engine object UUID, even when the GLB has no B-rep.
+    const { isSketchRegion, sketchId, bodyMeshIndex, name } = object.userData
+    if (isSketchRegion) {
+      object.visible = visibility[sketchId] !== true
+    } else if (
+      typeof name === 'string' &&
+      artifacts.get(name)?.type === 'importedGeometry'
+    ) {
+      object.visible = visibility[name] !== true
+    } else if (bodyMeshIndex !== undefined) {
+      object.visible = !hiddenMeshes.has(bodyMeshIndex)
+    }
+  })
+  return hiddenMeshes
 }
 
 /** Attach B-rep face IDs to the corresponding glTF primitive meshes. */

@@ -10,6 +10,7 @@ import type { ModelingCmdReq } from '@kittycad/lib'
 import type * as ClientErrorsModule from '@src/lib/clientErrors'
 import type {
   BatchResponse,
+  HiddenState,
   WebSocketRequest,
   WebSocketResponse,
 } from '@kittycad/lib'
@@ -1164,6 +1165,61 @@ describe('ConnectionManager', () => {
     expect(manager.pendingCommands).toEqual({})
   })
 
+  it('keeps uploaded project files out of timeout diagnostics', async () => {
+    vi.useFakeTimers()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const manager = createConnectionManager()
+    addConnectedState(manager).send = vi.fn()
+    const result = manager
+      .sendCommand('upload', {
+        command: {
+          type: 'exec_kcl_project',
+          request_id: 'upload',
+          project: {
+            entrypoint: 'private.kcl',
+            files: [{ path: 'private.kcl', contents: [70, 65, 67] }],
+          },
+        },
+        range: [0, 0, 0],
+        idToRangeMap: {},
+      })
+      .catch((reason) => reason)
+    await vi.advanceTimersByTimeAsync(PENDING_COMMAND_TIMEOUT)
+    const diagnostic = JSON.stringify([await result, error.mock.calls])
+    expect(diagnostic).toContain('exec_kcl_project')
+    expect(diagnostic).toContain('upload')
+    expect(diagnostic).not.toContain('private.kcl')
+    expect(diagnostic).not.toContain('70,65,67')
+    expect(manager.pendingCommands).toEqual({})
+  })
+
+  it('returns project execution results only to the waiting WASM executor', async () => {
+    vi.useFakeTimers()
+    const manager = createConnectionManager()
+    addConnectedState(manager).send = vi.fn()
+    const sendResponse = vi.fn(async () => {})
+    const receive = manager.createMessageHandler({ sendResponse })
+    const result = manager.sendModelingCommandFromWasm(
+      'project',
+      '[0,0,0]',
+      JSON.stringify({
+        type: 'exec_kcl_project',
+        request_id: 'project',
+        project: { files: [], entrypoint: 'main.kcl' },
+      }),
+      '{}'
+    )
+    const reply = {
+      success: true,
+      request_id: 'project',
+      resp: { type: 'exec_kcl_project', data: { result: { issues: [] } } },
+    }
+    receive(new MessageEvent('message', { data: JSON.stringify(reply) }))
+    expect(await result).toEqual(encode(reply))
+    expect(sendResponse).not.toHaveBeenCalled()
+    expect(manager.pendingCommands).toEqual({})
+  })
+
   it('delivers a scene snapshot without retaining the PNG in either runtime', async () => {
     vi.useFakeTimers()
     const manager = createConnectionManager()
@@ -1247,6 +1303,54 @@ describe('ConnectionManager', () => {
     expect(await manager.sendSceneCommand(batch)).toBeNull()
     expect(send).toHaveBeenCalledExactlyOnceWith(batch)
     expect(manager.pendingCommands).toEqual({})
+  })
+
+  it('skips absent objects without shifting subsequent visibility states', async () => {
+    const manager = createConnectionManager()
+    const send = vi.spyOn(manager, 'sendSceneCommand').mockResolvedValue({
+      success: true,
+      resp: {
+        type: 'modeling',
+        data: {
+          modeling_response: {
+            type: 'object_is_hidden',
+            data: { hidden: ['visible', 'no_such_object', 'hidden'] },
+          },
+        },
+      },
+    })
+    const ids = ['second', 'deleted', 'first']
+    expect(await manager.getObjectsHidden(ids)).toEqual(
+      new Map([
+        ['second', false],
+        ['first', true],
+      ])
+    )
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        cmd: { type: 'object_is_hidden', object_ids: ids },
+      })
+    )
+  })
+
+  it.each<{ hidden: HiddenState[] }>([
+    { hidden: ['visible'] },
+    { hidden: ['visible', 'hidden', 'hidden'] },
+    { hidden: ['hidden', 'invalid' as HiddenState] },
+  ])('rejects unusable visibility states $hidden', async ({ hidden }) => {
+    const manager = createConnectionManager()
+    vi.spyOn(manager, 'sendSceneCommand').mockResolvedValue({
+      success: true,
+      resp: {
+        type: 'modeling',
+        data: {
+          modeling_response: { type: 'object_is_hidden', data: { hidden } },
+        },
+      },
+    })
+    await expect(manager.getObjectsHidden(['a', 'b'])).rejects.toThrow(
+      /visibility/
+    )
   })
 
   it.each(['acknowledged', 'missing', 'failed'])(

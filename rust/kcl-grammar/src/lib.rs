@@ -7,6 +7,10 @@ lalrpop_util::lalrpop_mod!(
         unreachable_code,
         reason = "LALRPOP generates a conversion from Infallible to ParseError::User"
     )]
+    #[expect(
+        clippy::unwrap_in_result,
+        reason = "LALRPOP generates an unwrap of the top parser state"
+    )]
     settings
 );
 
