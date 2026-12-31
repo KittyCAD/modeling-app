@@ -12,6 +12,7 @@ vi.mock('@wllama/wllama', () => ({
     loadModel = loadModel
     loadModelFromUrl = loadModelFromUrl
     createChatCompletion = createChatCompletion
+    setCompat = vi.fn()
     exit = exit
   },
 }))
