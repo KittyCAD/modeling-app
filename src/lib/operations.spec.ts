@@ -3647,6 +3647,13 @@ result = makeBody(width = 10mm)`
       error: 'Expected an end cap ID',
     },
     {
+      name: 'near-full turn within tolerance',
+      initialTurn: '180deg',
+      nextTurn: '359.999deg',
+      body: 'return revolve(profile, axis = Y, angle = turn, tolerance = 0.01mm, tagEnd = $endCap)',
+      error: 'Expected an end cap ID',
+    },
+    {
       name: 'two-direction full turn',
       initialTurn: '90deg',
       nextTurn: '180deg',
@@ -3685,6 +3692,7 @@ result = makeRing(turn = ${initialTurn})`
           argumentsToSubmit: values,
         })
       ).toMatchObject({ message: expect.stringContaining(error) })
+      expect(world.kclManager.code).toBe(source)
     }
   )
 

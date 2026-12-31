@@ -189,9 +189,18 @@ async fn inner_revolve(
         )));
     }
 
+    let tolerance = tolerance
+        .as_ref()
+        .map(|t| t.unwrap_to_mm())
+        .unwrap_or(DEFAULT_TOLERANCE_MM);
     let angle = angle.unwrap_or(360.0);
     // A computed full turn can land a few floating-point steps below 360.
-    let full_turn = (angle + angle.signum() * bidirectional_angle.unwrap_or(0.0)).abs() >= 360.0 - 1e-9;
+    let cap_tolerance = if exec_state.is_validating_draft() {
+        if tolerance > 1e-9 { tolerance } else { 1e-9 }
+    } else {
+        1e-9
+    };
+    let full_turn = (angle + angle.signum() * bidirectional_angle.unwrap_or(0.0)).abs() >= 360.0 - cap_tolerance;
     let angle = Angle::from_degrees(angle);
 
     let bidirectional_angle = bidirectional_angle.map(Angle::from_degrees);
@@ -234,11 +243,6 @@ async fn inner_revolve(
             exec_state.mark_unverified_geometry();
         }
         let new_solid_id = exec_state.next_uuid();
-        let tolerance = tolerance
-            .as_ref()
-            .map(|t| t.unwrap_to_mm())
-            .unwrap_or(DEFAULT_TOLERANCE_MM);
-
         let direction = match &axis {
             Axis2dOrEdgeReference::Axis { direction, origin } => {
                 exec_state
