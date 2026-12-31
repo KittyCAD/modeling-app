@@ -51,6 +51,7 @@ import type {
   Expr,
   ExpressionStatement,
   Identifier,
+  KclValueView,
   Literal,
   Name,
   PathToNode,
@@ -72,7 +73,11 @@ import { isArray } from '@src/lib/utils'
 
 import type { Plane } from '@rust/kcl-lib/bindings/Artifact'
 import type { NumericType } from '@rust/kcl-lib/bindings/NumericType'
-import type { OpArg, Operation } from '@rust/kcl-lib/bindings/Operation'
+import type {
+  OpArg,
+  Operation,
+  OpKclValue,
+} from '@rust/kcl-lib/bindings/Operation'
 import { ARG_INDEX_FIELD, LABELED_ARG_FIELD } from '@src/lang/queryAstConstants'
 import type { KclCommandValue } from '@src/lib/commandTypes'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -416,9 +421,17 @@ export function traverse(
   option?.leave?.(node)
 }
 
-export interface PrevVariable<T> {
+export function isScalarValue(value: KclValueView | OpKclValue) {
+  return (
+    value.type === 'Number' || value.type === 'Bool' || value.type === 'String'
+  )
+}
+
+type PreviousVariableType = 'number' | 'string' | 'scalar'
+
+export interface PrevVariable {
   key: string
-  value: T
+  value: number | boolean | string
   ty: NumericType | undefined
 }
 
@@ -427,9 +440,9 @@ export function findAllPreviousVariablesPath(
   memVars: VariableMap,
   path: PathToNode,
   wasmInstance: ModuleType,
-  type: 'number' | 'string' = 'number'
+  type: PreviousVariableType = 'number'
 ): {
-  variables: PrevVariable<typeof type extends 'number' ? number : string>[]
+  variables: PrevVariable[]
   bodyPath: PathToNode
   insertIndex: number
 } {
@@ -459,14 +472,13 @@ export function findAllPreviousVariablesPath(
   }
   const { node: bodyItems } = _node2
 
-  const variables: PrevVariable<any>[] = []
+  const variables: PrevVariable[] = []
   bodyItems?.forEach?.((item) => {
     if (item.type !== 'VariableDeclaration' || item.end > startRange) return
     const varName = item.declaration.id.name
     const varValue = memVars[varName]
-    if (!varValue || !('value' in varValue) || typeof varValue.value !== type) {
-      return
-    }
+    if (!varValue || !isScalarValue(varValue)) return
+    if (type !== 'scalar' && typeof varValue.value !== type) return
     variables.push({
       key: varName,
       value: varValue.value,
@@ -486,9 +498,9 @@ export function findAllPreviousVariables(
   memVars: VariableMap,
   sourceRange: SourceRange,
   wasmInstance: ModuleType,
-  type: 'number' | 'string' = 'number'
+  type: PreviousVariableType = 'number'
 ): {
-  variables: PrevVariable<typeof type extends 'number' ? number : string>[]
+  variables: PrevVariable[]
   bodyPath: PathToNode
   insertIndex: number
 } {

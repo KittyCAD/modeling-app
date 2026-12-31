@@ -476,8 +476,8 @@ export type CommandArgument<
       inputType: 'kcl'
       /** Resolve available variables at this source location instead of the current selection. */
       completionSourceRange?: SourceRange
-      /** Hide value details when the input's local scope is unavailable. */
-      showCompletionValues?: boolean
+      /** Suggest number, boolean and string names without showing potentially shadowed values. */
+      suggestScalarNames?: boolean
       /** Parse using the file settings and leave evaluation to the model render. */
       parseOnly?: KclExpressionSettings
       allowArrays?: boolean

@@ -84,13 +84,15 @@ it('sourceRangeForPath keeps the module ID of the selected node', () => {
 })
 
 describe('findAllPreviousVariables', () => {
-  it('should find all previous variables', async () => {
+  it('returns only earlier numbers by default', async () => {
     const code = `baseThick = 1
 armAngle = 60
 
 baseThickHalf = baseThick / 2
 halfArmAngle = armAngle / 2
 
+isVisible = true
+title = "Post"
 arrExpShouldNotBeIncluded = [1, 2, 3]
 objExpShouldNotBeIncluded = { a = 1, b = 2, c = 3 }
 
@@ -140,11 +142,9 @@ variableBelowShouldNotBeIncluded = 3
         value: 30,
         ty: defaultTy,
       },
-      // no arrExpShouldNotBeIncluded, variableBelowShouldNotBeIncluded etc
     ])
-    // there are 4 number variables and 2 non-number variables before the sketch var
-    // ∴ the insert index should be 6
-    expect(insertIndex).toEqual(6)
+    // All declarations count toward the insertion point, including non-numbers.
+    expect(insertIndex).toEqual(8)
     expect(bodyPath).toEqual([['body', '']])
   })
 })

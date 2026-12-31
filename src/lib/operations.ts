@@ -42,6 +42,7 @@ import {
   getNodeFromPath,
   getSketchVariableNameFromNodePath,
   getVariableNameFromNodePath,
+  isScalarValue,
   retrieveSelectionsFromOpArg,
 } from '@src/lang/queryAst'
 import type { StdLibCallOp } from '@src/lang/queryAst'
@@ -288,7 +289,7 @@ export async function prepareToEditFunctionCall({
         : -1)
   if (
     unlabeledArg &&
-    ['Number', 'Bool', 'String'].includes(unlabeledArg.value.type) &&
+    isScalarValue(unlabeledArg.value) &&
     !implicitInput &&
     inputIndex < 0
   ) {
@@ -323,8 +324,7 @@ export async function prepareToEditFunctionCall({
         : Object.hasOwn(labeledArgs, name)
           ? labeledArgs[name]
           : undefined
-    if (!runtime || !['Number', 'Bool', 'String'].includes(runtime.value.type))
-      continue
+    if (!runtime || !isScalarValue(runtime.value)) continue
     const key = `argument${args.length}`
     // AST ranges can omit grouping parentheses on either side of an argument.
     const comment = comments.findLast((node) => node.end <= expression.start)
@@ -357,7 +357,7 @@ export async function prepareToEditFunctionCall({
       displayName: name ?? 'Unlabeled input',
       required: true,
       completionSourceRange: [call.start, call.end, ROOT_MODULE_ID],
-      showCompletionValues: false,
+      suggestScalarNames: true,
       parseOnly: {
         kclVersion: parsed.kclVersion,
         experimentalFeatures: settings?.experimentalFeatures,

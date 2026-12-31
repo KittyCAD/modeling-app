@@ -666,19 +666,22 @@ a = makeCoil(height = 10mm)`
 it.each([
   ['without a final newline', ''],
   ['with a final newline', '\n'],
-])('suggests only earlier variables for a moved call %s', async (_, end) => {
+])('suggests only earlier scalars for a moved call %s', async (_, end) => {
   const opened = await openMachineTestView(
     'local',
     `@settings(kclVersion = 3.0)
 @(feature_tree = true)
-fn post(height) {
+fn post(height, enabled, caption) {
   length = height * 2
   return length
 }
 earlier = 3mm
-pillar = post(height = 10mm)
+isVisible = true
+title = "Post"
+sizes = [1, 2]
+pillar = post(height = 10mm, enabled = false, caption = "A")
 later = 50mm
-second = post(height = 40mm)${end}`
+second = post(height = 40mm, enabled = true, caption = "B")${end}`
   )
   const { owner, view, behavior, deps } = opened
   const execution = observeFeatureTreeExecution({
@@ -709,24 +712,26 @@ second = post(height = 40mm)${end}`
     fireEvent.doubleClick(
       await screen.findByRole('button', { name: /pillar Function call/ })
     )
-    const field = await screen.findByRole('textbox', { name: /height/i })
-    const input = EditorView.findFromDOM(field)
-    assert(input)
-    await act(async () => {
-      input.dispatch({
-        changes: { from: 0, to: input.state.doc.length, insert: '' },
+    for (const name of [/height/i, /enabled/i, /caption/i]) {
+      const field = await screen.findByRole('textbox', { name })
+      const input = EditorView.findFromDOM(field)
+      assert(input)
+      await act(async () => {
+        input.dispatch({
+          changes: { from: 0, to: input.state.doc.length, insert: '' },
+        })
       })
-    })
-    input.focus()
-    startCompletion(input)
-    await waitFor(() =>
-      expect(
-        currentCompletions(input.state).map(({ label }) => label)
-      ).toContain('earlier')
-    )
-    expect(
-      currentCompletions(input.state).map(({ label }) => label)
-    ).not.toContain('later')
+      input.focus()
+      startCompletion(input)
+      await waitFor(() =>
+        expect(
+          currentCompletions(input.state)
+            .map(({ label }) => label)
+            .sort()
+        ).toEqual(['earlier', 'isVisible', 'title'])
+      )
+      closeCompletion(input)
+    }
   } finally {
     cleanupReact()
     execution.dispose()

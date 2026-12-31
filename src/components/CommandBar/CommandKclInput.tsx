@@ -229,6 +229,7 @@ export function CommandKclInput({
     value: kclValue,
     initialVariableName,
     sourceRange: completionSourceRange,
+    variableType: arg.suggestScalarNames ? 'scalar' : 'number',
     selectionRanges,
     rustContext: kclManager.rustContext,
     code: kclManager.codeSignal.value,
@@ -238,6 +239,7 @@ export function CommandKclInput({
   })
 
   const varMentionData: Completion[] = prevVariables.map((v) => {
+    if (arg.suggestScalarNames) return { label: v.key }
     const roundedWithUnits = (() => {
       if (typeof v.value !== 'number' || !v.ty) {
         return undefined
@@ -250,10 +252,7 @@ export function CommandKclInput({
     })()
     return {
       label: v.key,
-      detail:
-        arg.showCompletionValues === false
-          ? undefined
-          : (roundedWithUnits ?? String(roundOff(Number(v.value)))),
+      detail: roundedWithUnits ?? String(roundOff(Number(v.value))),
     }
   })
   const varMentionsExtension = varMentions(varMentionData)
