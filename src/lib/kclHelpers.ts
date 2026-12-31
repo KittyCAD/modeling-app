@@ -25,6 +25,7 @@ export type KclExpressionRuntime = Pick<
 >
 
 export type KclExpressionOptions = {
+  allowBooleans?: boolean
   allowArrays?: boolean
   allowStringArrays?: boolean
   explicitAngleUnits?: boolean
@@ -183,7 +184,8 @@ export async function getCalculatedKclExpressionValue(
     varValue && 'value' in varValue ? varValue.value : undefined
   const valueAsString = resultValueWithUnits
     ? resultValueWithUnits
-    : typeof resultRawValue === 'number'
+    : typeof resultRawValue === 'number' ||
+        (options?.allowBooleans && typeof resultRawValue === 'boolean')
       ? String(resultRawValue)
       : 'NAN'
 

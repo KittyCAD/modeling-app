@@ -464,6 +464,7 @@ export type CommandArgument<
   | {
       expressionContext?: () => CommandExpressionContext
       inputType: 'kcl'
+      allowBooleans?: boolean
       allowArrays?: boolean
       allowStringArrays?: boolean
       explicitAngleUnits?: boolean

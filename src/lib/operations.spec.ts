@@ -611,6 +611,33 @@ fn unused(value) { return value }
     )
   }
 
+  it('opens a Boolean parameter with its calculated value', async () => {
+    const { instance, rustContext } = await buildTheWorldAndNoEngineConnection()
+    const code = 'enabled = false'
+    const result = await enterEditFlow({
+      operation: {
+        type: 'VariableDeclaration',
+        name: 'enabled',
+        visibility: 'default',
+        value: { type: 'Bool', value: false },
+        nodePath: await buildNodePath(code, 'false', instance),
+        sourceRange: rangeOfText(code, 'false'),
+      },
+      code,
+      rustContext,
+      artifactGraph: new Map(),
+    })
+    expect(result).toMatchObject({
+      type: 'Find and select command',
+      data: {
+        name: 'parameter.edit',
+        argDefaultValues: {
+          value: { valueText: 'false', valueCalculated: 'false' },
+        },
+      },
+    })
+  })
+
   it.each([
     [true, true],
     [true, false],
