@@ -3016,7 +3016,7 @@ enum DraftRegionBoundary {
 }
 
 fn mock_region_boundary(sketch: &Sketch) -> DraftRegionBoundary {
-    if !sketch.synthetic_jump_path_ids.is_empty() {
+    if matches!(sketch.is_closed, ProfileClosed::Maybe) || !sketch.synthetic_jump_path_ids.is_empty() {
         return DraftRegionBoundary::Unverified;
     }
     let paths = sketch.paths.iter().collect::<Vec<_>>();
@@ -3463,7 +3463,8 @@ async fn inner_region(
                 vec![args.source_range],
             )));
         }
-        let selected_circle = !known_paths.is_empty()
+        let selected_circle = !matches!(sketch.is_closed, ProfileClosed::Maybe)
+            && !known_paths.is_empty()
             && known_paths.iter().all(|id| *id == known_paths[0])
             && known_paths.iter().all(|id| {
                 sketch

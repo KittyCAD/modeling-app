@@ -769,6 +769,38 @@ answer = post(height = 10mm)`
     })
   })
 
+  it('does not use original circle coordinates after mirroring', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circle1 = circle(center = [10mm, 0mm], start = [12mm, 0mm])
+}
+mirrored = mirror2d(base, axis = Y)
+profile = region(point = [-10mm, 0mm], sketch = mirrored)
+@(feature_tree = true)
+fn post(height) { return extrude(profile, length = height) }
+answer = post(height = 10mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const height = await getKclCommandValue(
+      '20mm',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: height },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('geometry measurements are estimated'),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
   it.each([
     'faces = [faceId(body, index = faceIndex)]',
     'faceIndices = [faceIndex]',
