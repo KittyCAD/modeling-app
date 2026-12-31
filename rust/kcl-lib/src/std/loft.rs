@@ -241,6 +241,11 @@ async fn inner_loft(
     )
     .await?;
     solid.tag_update_source_artifact_id = Some(source_artifact_id);
+    // The first section alone cannot establish that a loft wall is planar.
+    // A later section may bend it even when its first edge is straight.
+    if exec_state.is_validating_draft() {
+        super::extrude::mark_draft_swept_walls_nonplanar(&mut solid);
+    }
     Ok(Box::new(solid))
 }
 

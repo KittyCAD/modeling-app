@@ -2783,6 +2783,62 @@ result = makeBody(twist = 0deg)`
     })
   })
 
+  it('does not trust a loft wall inferred from only its first section', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
+  right = line(start = [10mm, 0mm], end = [10mm, 10mm])
+  top = line(start = [10mm, 10mm], end = [0mm, 10mm])
+  left = line(start = [0mm, 10mm], end = [0mm, 0mm])
+}
+middle = sketch(on = offsetPlane(XY, offset = 10mm)) {
+  bottom = line(start = [0mm, 0mm], end = [12mm, 0mm])
+  right = line(start = [12mm, 0mm], end = [12mm, 10mm])
+  top = line(start = [12mm, 10mm], end = [0mm, 10mm])
+  left = line(start = [0mm, 10mm], end = [0mm, 0mm])
+}
+top = sketch(on = offsetPlane(XY, offset = 20mm)) {
+  bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
+  right = line(start = [10mm, 0mm], end = [10mm, 10mm])
+  top = line(start = [10mm, 10mm], end = [0mm, 10mm])
+  left = line(start = [0mm, 10mm], end = [0mm, 0mm])
+}
+body = loft([
+  region(point = [5mm, 5mm], sketch = base),
+  region(point = [6mm, 5mm], sketch = middle),
+  region(point = [5mm, 5mm], sketch = top),
+])
+@(feature_tree = true)
+fn finish(useWall) {
+  selected = if useWall { faceOf(body, face = body.sketch.tags.right) } else { faceOf(body, face = END) }
+  child = sketch(on = selected) {
+    circle1 = circle(center = [0mm, 0mm], start = [1mm, 0mm])
+  }
+  return body
+}
+result = finish(useWall = false)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const useWall = await getKclCommandValue(
+      'true',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: useWall },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('non-planar surface'),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
   it('rejects a twisted wall reached through body.faces', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
