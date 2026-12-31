@@ -8711,6 +8711,11 @@ sketch(on = XY) {
         // Follow the editor's entry sequence, including the cache hit before edit_sketch.
         let loaded = frontend.hack_set_program(&ctx, program).await.unwrap();
         assert!(matches!(loaded, SetProgramOutcome::Success { .. }));
+        let Some(crate::execution::KclValue::Number { value, .. }) = ctx.cache.read_old_memory_var(fixed_x).await
+        else {
+            panic!("Missing {fixed_x} in sketch memory")
+        };
+        assert_eq!(value, before.x.value);
         let entered = frontend
             .edit_sketch(&mock, ProjectId(0), FileId(0), Version(0), sketch)
             .await
@@ -8887,15 +8892,22 @@ probe = sketch(on = XY) {
             assert_point_position_close(b, point_number_mm(a.x.value + length, a.y.value));
             assert_eq!(point_position(&delta.new_graph, rail.end).x, width);
         }
-        let (_, chained) = frontend
+        frontend
             .chain_segment(&mock, Version(0), sketch, end, line_ctor(15.0), None)
             .await
             .unwrap();
-        let joint = chained.new_objects[0];
-        frontend
+        let (_, deleted) = frontend
             .delete_objects(&mock, Version(0), sketch, vec![horizontal], vec![])
             .await
             .unwrap();
+        let block = expect_sketch(&deleted.new_graph.objects[sketch.0]);
+        let ObjectKind::Segment {
+            segment: Segment::Line(line),
+        } = &deleted.new_graph.objects[block.segments.last().unwrap().0].kind
+        else {
+            panic!("Expected the chained line")
+        };
+        let joint = line.start;
         for (_, delta) in
             preview_and_commit_point_drag(&mut frontend, &mock, sketch, end, point_expr_mm(20.0, 25.0)).await
         {
@@ -8992,6 +9004,12 @@ probe = sketch(on = XY) {
             .create_sketch_checkpoint(&ctx.cache, moved.exec_outcome)
             .await
             .unwrap();
+        let (source, halved) = frontend
+            .edit_constraint_value(&mock, Version(0), sketch, dimension, "width / 2".into())
+            .await
+            .unwrap();
+        assert!((width(&halved.new_graph) - 20.0).abs() < 1e-6);
+        assert!(source.text.contains("horizontalDistance([a, b]) == width / 2"));
         let (_, resized) = frontend
             .edit_constraint_value(&mock, Version(0), sketch, dimension, "1.2cm".into())
             .await
@@ -9076,10 +9094,10 @@ probe = sketch(on = XY) {
             .add_segment(&mock, Version(0), sketch, circle, None)
             .await
             .unwrap();
-        let [start, center, arc] = added.new_objects[..] else {
+        let [_, _, arc] = added.new_objects[..] else {
             panic!("Expected a circle")
         };
-        let (_, constrained) = frontend
+        frontend
             .add_constraint(
                 &mock,
                 Version(0),
@@ -9093,18 +9111,25 @@ probe = sketch(on = XY) {
             )
             .await
             .unwrap();
-        let radius = constrained.new_objects[0];
-        frontend
+        let (_, deleted) = frontend
             .delete_objects(&mock, Version(0), sketch, vec![], vec![end])
             .await
             .unwrap();
+        let block = expect_sketch(&deleted.new_graph.objects[sketch.0]);
+        let radius = block.constraints[0];
+        let ObjectKind::Segment {
+            segment: Segment::Circle(circle),
+        } = &deleted.new_graph.objects[block.segments.last().unwrap().0].kind
+        else {
+            panic!("Expected the remaining circle")
+        };
         let (source, changed) = frontend
             .edit_constraint_value(&mock, Version(0), sketch, radius, "9mm".into())
             .await
             .unwrap();
         assert!(!source.text.contains("construction = true"));
-        let a = point_position(&changed.new_graph, start);
-        let b = point_position(&changed.new_graph, center);
+        let a = point_position(&changed.new_graph, circle.start);
+        let b = point_position(&changed.new_graph, circle.center);
         assert!(((a.x.value - b.x.value).hypot(a.y.value - b.y.value) - 9.0).abs() < 1e-6);
         frontend.exit_sketch(&ctx, Version(0), sketch).await.unwrap();
         let rebuilt = ctx.execute_editor_project(&frontend.program, &mock).await.unwrap();
@@ -9171,7 +9196,7 @@ probe = sketch(on = XY) {
             .add_segment(&mock, Version(0), sketch, spline(3), None)
             .await
             .unwrap();
-        let id = *placed.new_objects.last().unwrap();
+        let mut id = *placed.new_objects.last().unwrap();
         for count in [4, 3] {
             let (_, changed) = frontend
                 .edit_segments(
@@ -9189,6 +9214,8 @@ probe = sketch(on = XY) {
                 point_position(&changed.new_graph, rail_end),
                 point_position(&graph, rail_end)
             );
+            let block = expect_sketch(&changed.new_graph.objects[sketch.0]);
+            id = *block.segments.last().unwrap();
             let ObjectKind::Segment {
                 segment: Segment::ControlPointSpline(s),
             } = &changed.new_graph.objects[id.0].kind

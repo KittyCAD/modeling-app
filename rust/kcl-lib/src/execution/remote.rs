@@ -881,13 +881,15 @@ mod tests {
             )
             .await
             .unwrap();
-        assert!(ctx.cache.prepared_drag().await.is_some());
-        assert!(ctx.cache.read_old_memory_var("width").await.is_some());
         let local = mock.clone().with_cache(ctx.cache.clone());
         frontend
             .edit_sketch(&local, ProjectId(0), FileId(0), Version(0), sketch)
             .await
             .unwrap();
+        assert!(matches!(
+            ctx.cache.read_old_memory_var("width").await,
+            Some(crate::execution::KclValue::Number { value: 42.0, .. })
+        ));
         assert!(ctx.cache.prepared_drag().await.is_some());
         ctx.run_with_caching(program.clone()).await.unwrap();
         assert!(ctx.cache.prepared_drag().await.is_none());
