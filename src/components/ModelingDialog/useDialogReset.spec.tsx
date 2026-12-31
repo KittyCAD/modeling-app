@@ -64,9 +64,12 @@ function Harness() {
   )
 }
 
-it('requires either axis offsets or Xyz for Translate', async () => {
+async function openTransform(
+  name: 'Translate' | 'Scale',
+  argDefaultValues: Record<string, string>
+) {
   const command: Command = {
-    name: 'Translate',
+    name,
     groupId: 'modeling',
     scopes: GLOBAL_COMMAND_SCOPES,
     useModelingDialog: true,
@@ -74,35 +77,68 @@ it('requires either axis offsets or Xyz for Translate', async () => {
     operation: deferOperation(vi.fn()),
     args: {
       x: { inputType: 'string', required: false },
-      xyz: { inputType: 'string', required: false },
+      [name === 'Scale' ? 'factor' : 'xyz']: {
+        inputType: 'string',
+        required: false,
+      },
     },
   }
   const actor = world.commandBarActor
   actor.send({ type: 'Open' })
   actor.send({
     type: 'Select command',
-    data: { command, argDefaultValues: { x: '5' } },
+    data: { command, argDefaultValues },
   })
   render(<Harness />)
   const x = await screen.findByRole('textbox', { name: 'X' })
-  const xyz = screen.getByRole('textbox', { name: 'Xyz' })
   const submit = screen.getByRole<HTMLButtonElement>('button', {
     name: 'Submit',
   })
+  const resolve = vi.spyOn(dialogArguments, 'resolveArguments')
+  function expectBlocked(field: string) {
+    expect(submit).toBeDisabled()
+    expect(screen.getByRole('alert')).toHaveTextContent(field)
+    fireEvent.submit(submit.form!)
+    expect(resolve).not.toHaveBeenCalled()
+  }
+  return { x, submit, expectBlocked }
+}
+
+it('requires either axis offsets or Xyz for Translate', async () => {
+  const { x, submit, expectBlocked } = await openTransform('Translate', {
+    x: '5',
+  })
+  const xyz = screen.getByRole('textbox', { name: 'Xyz' })
   expect(submit).toBeEnabled()
 
   fireEvent.change(xyz, { target: { value: '[4, 5, 6]' } })
-  expect(submit).toBeDisabled()
-  expect(screen.getByRole('alert')).toHaveTextContent('Xyz')
-  const resolve = vi.spyOn(dialogArguments, 'resolveArguments')
-  fireEvent.submit(submit.form!)
-  expect(resolve).not.toHaveBeenCalled()
+  expectBlocked('Xyz')
 
   fireEvent.change(x, { target: { value: '' } })
   expect(submit).toBeEnabled()
   fireEvent.change(xyz, { target: { value: '  ' } })
-  expect(submit).toBeDisabled()
+  expectBlocked('Xyz')
   fireEvent.change(x, { target: { value: '0' } })
+  expect(submit).toBeEnabled()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+})
+
+it('requires either Factor alone or axis values for Scale', async () => {
+  const { x, submit, expectBlocked } = await openTransform('Scale', {
+    factor: '2',
+  })
+  const factor = screen.getByRole('textbox', { name: 'Factor' })
+  expect(submit).toBeEnabled()
+
+  fireEvent.change(x, { target: { value: '3' } })
+  expectBlocked('Factor')
+
+  fireEvent.change(factor, { target: { value: '' } })
+  expect(submit).toBeEnabled()
+  fireEvent.change(x, { target: { value: '' } })
+  expectBlocked('Factor')
+  fireEvent.change(factor, { target: { value: '-0.5' } })
   expect(submit).toBeEnabled()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))

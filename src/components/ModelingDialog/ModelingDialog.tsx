@@ -154,15 +154,16 @@ export default function ModelingDialog({
     }
   })
 
-  const { x, y, z, xyz } = context.argumentsToSubmit
-  const hasOffset = (value: unknown) =>
+  const { x, y, z, xyz, factor } = context.argumentsToSubmit
+  const isScale = command?.name === 'Scale'
+  const hasInput = (value: unknown) =>
     hasValue(typeof value === 'string' ? value.trim() : value)
-  const invalidOffset =
+  const invalidTransform =
     !initializing &&
-    command?.name === 'Translate' &&
-    [x, y, z].some(hasOffset) === hasOffset(xyz)
+    (isScale || command?.name === 'Translate') &&
+    [x, y, z].some(hasInput) === hasInput(isScale ? factor : xyz)
   const canSubmit =
-    !initializing && !submitting && !checking && !invalid && !invalidOffset
+    !initializing && !submitting && !checking && !invalid && !invalidTransform
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -244,10 +245,14 @@ export default function ModelingDialog({
         initializing={initializing}
         renderFields={renderFields}
       />
-      {invalidOffset && (
+      {invalidTransform && (
         <ErrorBanner
-          title="Check the offset"
-          message="Enter one or more axis offsets (X, Y, Z) or use Xyz alone."
+          title={isScale ? 'Check the scale' : 'Check the offset'}
+          message={
+            isScale
+              ? 'Use Factor alone or enter values for one or more axes (X, Y, Z).'
+              : 'Enter one or more axis offsets (X, Y, Z) or use Xyz alone.'
+          }
         />
       )}
     </ModelingDialogView>
