@@ -1,5 +1,6 @@
 import type { LabeledArg } from '@rust/kcl-lib/bindings/LabeledArg'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
+import type { Operation } from '@rust/kcl-lib/bindings/Operation'
 import {
   createArrayExpression,
   createCallExpressionStdLibKw,
@@ -2784,9 +2785,13 @@ export function getUsedDatumNames(ast: Node<Program>): string[] {
 /**
  * Returns the first available datum character (A, B, C, ..., Z)
  * @param ast - The AST program node to scan for existing datum names
+ * @param operations - Current file operations with evaluated datum names
  * @returns The next available datum character, or 'A' as fallback if all letters are used
  */
-export function getNextAvailableDatumName(ast?: Node<Program>): string {
+export function getNextAvailableDatumName(
+  ast?: Node<Program>,
+  operations: Operation[] = []
+): string {
   // Fallback if all A-Z are used (unlikely but safe)
   const fallback = 'A'
   if (!ast) {
@@ -2795,6 +2800,15 @@ export function getNextAvailableDatumName(ast?: Node<Program>): string {
 
   const usedNames = getUsedDatumNames(ast)
   const usedNamesSet = new Set(usedNames.map((name) => name.toUpperCase()))
+  for (const operation of operations) {
+    if (operation.type !== 'StdLibCall' || operation.name !== 'gdt::datum') {
+      continue
+    }
+    const name = operation.labeledArgs.name?.value
+    if (name?.type === 'String') {
+      usedNamesSet.add(name.value.toUpperCase())
+    }
+  }
 
   // Check A-Z
   for (let charCode = 65; charCode <= 90; charCode++) {

@@ -1932,7 +1932,10 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
               }),
             defaultValue: (_, modelingContext) =>
               modelingContext
-                ? getNextAvailableDatumName(modelingContext.kclManager.ast)
+                ? getNextAvailableDatumName(
+                    modelingContext.kclManager.ast,
+                    modelingContext.kclManager.operations
+                  )
                 : 'A',
           },
           ...gdtFrameDisplayArgOverrides,
