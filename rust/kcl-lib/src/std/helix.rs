@@ -109,6 +109,22 @@ pub async fn helix(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
         )));
     }
 
+    if exec_state.is_validating_draft()
+        && cylinder.is_none()
+        && (radius
+            .as_ref()
+            .is_some_and(|value| value.unwrap_to_mm().abs() <= super::DEFAULT_TOLERANCE_MM)
+            || length
+                .as_ref()
+                .is_some_and(|value| value.unwrap_to_mm().abs() <= super::DEFAULT_TOLERANCE_MM)
+            || revolutions.n.abs() <= super::DEFAULT_TOLERANCE_MM)
+    {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            "Helix radius, length, and revolutions must be nonzero while editing".to_owned(),
+            vec![args.source_range],
+        )));
+    }
+
     let value = inner_helix(
         revolutions.n,
         angle_start.n,

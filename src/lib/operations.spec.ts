@@ -1585,6 +1585,47 @@ result = makeHelix(curved = false)`
   })
 
   it.each([
+    { name: 'radius', value: '2mm', changed: '0mm' },
+    { name: 'length', value: '10mm', changed: '0mm' },
+    { name: 'revolutions', value: '3', changed: '0' },
+  ])('does not validate zero helix $name', async ({ name, value, changed }) => {
+    const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeHelix(value) {
+  return helix(
+    axis = Z,
+    radius = ${name === 'radius' ? 'value' : '2mm'},
+    revolutions = ${name === 'revolutions' ? 'value' : '3'},
+    angleStart = 0deg,
+    length = ${name === 'length' ? 'value' : '10mm'},
+  )
+}
+result = makeHelix(value = ${value})`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const zero = await getKclCommandValue(
+      changed,
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: zero },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining(
+        'Helix radius, length, and revolutions must be nonzero'
+      ),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
+  it.each([
     {
       name: 'mirror axis',
       action:
