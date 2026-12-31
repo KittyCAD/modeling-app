@@ -3841,6 +3841,44 @@ result = makeRing(turn = 180deg)`
     expect(world.kclManager.code).toBe(source)
   })
 
+  it.each(['90deg', '90.001deg'])(
+    'does not validate canceling revolve angles at %s',
+    async (turnExpression) => {
+      const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  c = circle(center = [15mm, 0mm], start = [20mm, 0mm])
+}
+profile = region(segments = [base.c])
+@(feature_tree = true)
+fn makeRing(turn) {
+  return revolve(profile, axis = Y, angle = turn, bidirectionalAngle = -90deg, tolerance = 0.01mm)
+}
+result = makeRing(turn = 180deg)`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const turn = await getKclCommandValue(
+        turnExpression,
+        world.instance,
+        world.rustContext
+      )
+      expect(
+        await edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: { argument0: turn },
+        })
+      ).toMatchObject({
+        message: expect.stringContaining(
+          'combined revolve angle is zero within tolerance'
+        ),
+      })
+      expect(world.kclManager.code).toBe(source)
+    }
+  )
+
   it('rejects a face edit that treats a curved wall as planar', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
