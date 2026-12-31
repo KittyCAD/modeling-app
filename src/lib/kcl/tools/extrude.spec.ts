@@ -47,7 +47,7 @@ it.each([
         await view.behavior.wasm,
         view.owner.model.rustContext
       )
-      const run = vi.spyOn(view.behavior.tools, 'run')
+      const run = vi.spyOn(view.behavior.tools, 'runWithReceipt')
       if (change === 'replace before submission') {
         view.scene.selection.setModel({
           sceneId: Symbol(),
@@ -116,13 +116,22 @@ it.each([
         expect(view.view.context.render).not.toHaveBeenCalled()
         return
       }
-      expect(await result).toBeUndefined()
+      expect(await result).toMatchObject({
+        kind: 'modeling-edit',
+        command: 'Extrude',
+        commit: 'changed',
+        scene: 'succeeded',
+      })
       expect(view.view.editor.contents.peek()).toContain(
         'extrude(region001, length = 7)'
       )
       expect(view.view.context.render).toHaveBeenCalledOnce()
       expect(view.view.editor.undo()).toBe(true)
       expect(view.view.editor.contents.peek()).toBe(source)
+      expect(view.view.editor.redo()).toBe(true)
+      expect(view.view.editor.contents.peek()).toContain(
+        'extrude(region001, length = 7)'
+      )
     } finally {
       await view.dispose()
     }
@@ -148,7 +157,7 @@ it.each(['Fillet', 'Chamfer'])(
         await view.behavior.wasm,
         view.owner.model.rustContext
       )
-      const run = vi.spyOn(view.behavior.tools, 'run')
+      const run = vi.spyOn(view.behavior.tools, 'runWithReceipt')
       const result = runCommand(command, {
         selection: {
           graphSelections: [{ artifact: segment, codeRef: segment.codeRef }],
@@ -167,3 +176,43 @@ it.each(['Fillet', 'Chamfer'])(
     }
   }
 )
+
+it('keeps a command pending until the scene confirms the edit', async () => {
+  const view = await openMachineTestView('streamed', source)
+  try {
+    const command = view.owner.commandDefinitions
+      .peek()
+      .find((item) => item.name === 'Extrude')
+    assert(command)
+    const graph = view.native.state.peek().artifactGraph
+    const region = [...graph.values()].findLast((item) => item.type === 'path')
+    assert(region)
+    const length = await getKclCommandValue(
+      '7',
+      await view.behavior.wasm,
+      view.owner.model.rustContext
+    )
+    const native = Promise.withResolvers<Error | undefined>()
+    view.behavior.awaitNativeExecution.mockReturnValueOnce(native.promise)
+    const result = runCommand(command, {
+      sketches: createSelectionFromArtifacts([region], graph),
+      length,
+    })
+    await vi.waitFor(() =>
+      expect(view.behavior.awaitNativeExecution).toHaveBeenCalledOnce()
+    )
+    expect(view.view.editor.contents.peek()).toContain(
+      'extrude(region001, length = 7)'
+    )
+    native.resolve(new Error('Scene failed to render'))
+    const outcome = await result
+    assert(outcome instanceof Error)
+    expect(outcome.message).toContain(
+      'The KCL edit was saved, but the model did not finish updating: Scene failed to render.'
+    )
+    expect(view.view.editor.undo()).toBe(true)
+    expect(view.view.editor.contents.peek()).toBe(source)
+  } finally {
+    await view.dispose()
+  }
+})

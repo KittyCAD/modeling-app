@@ -1,4 +1,5 @@
-import { runCommand } from '@src/lib/commands/operation'
+import { Effect } from 'effect'
+import { runCommand, runOperation } from '@src/lib/commands/operation'
 import { updateModelingState } from '@src/lang/modelingWorkflows'
 import {
   activeTextFileSignal,
@@ -7,7 +8,7 @@ import {
   scheduleActiveTextFileWrite,
 } from '@src/lib/activeTextFile'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import { kclCommands } from '@src/lib/kclCommands'
+import { editParameterCommand, kclCommands } from '@src/lib/kclCommands'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { afterEach, expect, it, vi } from 'vitest'
 
@@ -22,6 +23,24 @@ vi.mock('@src/lib/fileSystem/operationErrors', () => ({
 afterEach(() => {
   clearActiveTextFile()
   vi.clearAllMocks()
+})
+
+it('rejects a prepared parameter edit when its document changes', async () => {
+  const model = { path: 'main.kcl', code: 'blockHeight = 12mm', ast: {} }
+  const command = editParameterCommand({
+    kclManager: model,
+    wasmInstance: {},
+    isCurrentEditor: () => true,
+  } as unknown as Parameters<typeof editParameterCommand>[0])
+  const prepared = await Effect.runPromise(
+    command.operation.prepare({ nodeToEdit: [], value: {} })
+  )
+  model.code = 'blockHeight = 14mm'
+
+  expect(await runOperation(prepared)).toMatchObject({
+    message: 'The model changed before the parameter edit.',
+  })
+  expect(updateModelingState).not.toHaveBeenCalled()
 })
 
 it.each([

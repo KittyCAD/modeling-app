@@ -18,6 +18,8 @@ import {
   editParameterCommand,
 } from '@src/lib/kclCommands'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
+import type { ModelingEditReceipt } from '@src/lib/kcl/modeling/receipt'
+import { validatedModelingCommand } from '@src/lib/kcl/modeling/validatedCommand'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
 import { trackSelectionModifiers } from '@src/lib/selectionModifiers'
 import { bindMachinePicking } from '@src/lib/kcl/machine/picking'
@@ -502,7 +504,7 @@ export async function openMachineModelingOwner(
           machineId: 'modeling',
           actor,
           state: modelingSnapshot.value,
-          send: (event) => {
+          send: (event, signal) => {
             if (!isGeometrySubmission(event)) return actor.send(event)
             const id = geometryToolId(event.type)
             const ast = scene.runtime.ast.peek()
@@ -547,20 +549,38 @@ export async function openMachineModelingOwner(
                 !modelingDisabledReason(),
             })
             const before = actor.getSnapshot().context.selectionRanges
-            return context.tools.run(id, request).then((result) => {
-              if (result instanceof Error) return result
-              const current = actor.getSnapshot().context.selectionRanges
-              const selection = selectionAfterCut(event, before, current)
-              if (selection !== current)
-                actor.send({
-                  type: 'Set selection',
-                  data: {
-                    selectionType: 'mirrorCodeMirrorSelections',
-                    selection,
-                  },
-                })
-              return result
-            })
+            return context.tools
+              .runWithReceipt(id, request, signal)
+              .then(async (result) => {
+                if (result instanceof Error) return result
+                if (result.changed) {
+                  const execution = await context.awaitNativeExecution(
+                    result.after
+                  )
+                  if (execution)
+                    return new Error(
+                      `The KCL edit was saved, but the model did not finish updating: ${execution.message}. Undo the edit or review the KCL before retrying.`,
+                      { cause: execution }
+                    )
+                }
+                const current = actor.getSnapshot().context.selectionRanges
+                const selection = selectionAfterCut(event, before, current)
+                if (selection !== current)
+                  actor.send({
+                    type: 'Set selection',
+                    data: {
+                      selectionType: 'mirrorCodeMirrorSelections',
+                      selection,
+                    },
+                  })
+                return {
+                  kind: 'modeling-edit',
+                  command: event.type,
+                  file: result.src,
+                  commit: result.changed ? 'changed' : 'unchanged',
+                  scene: result.changed ? 'succeeded' : 'unchanged',
+                } satisfies ModelingEditReceipt
+              })
           },
           commandBarConfig: editingCommands,
           getDefaultDescription: modelingStdLibCommandSummary,
@@ -570,7 +590,12 @@ export async function openMachineModelingOwner(
             EXPERIMENTAL_POINT_AND_CLICK_FLAG,
             false
           ),
-        }),
+        }).map((command) =>
+          validatedModelingCommand(
+            command,
+            () => commandsActor.getSnapshot().context
+          )
+        ),
       ]
       return context.editor.readOnly.value
         ? actorCommands.map((command) => ({ ...command, disabled: true }))

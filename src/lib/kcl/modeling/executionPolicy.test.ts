@@ -115,6 +115,61 @@ function createModelingViews(automatic = false) {
   }
 }
 
+it('waits for the native result of the exact captured edit', async () => {
+  const model = createModelingViews(false)
+  const view = model.firstView
+  await vi.waitFor(() => expect(view.state.peek().result).toBeDefined())
+  const native =
+    Promise.withResolvers<Awaited<ReturnType<KclSession['execute']>>>()
+  view.session.execute.mockImplementationOnce(() => native.promise)
+  model.edit('edited')
+  await model.executor.run(model.capability)
+  await vi.waitFor(() => expect(view.session.execute).toHaveBeenCalledTimes(2))
+  const sources = model.executor.result(model.capability).peek().data?.sources
+  assert(sources)
+  let settled = false
+  const pending = view
+    .waitFor(sources, new AbortController().signal)
+    .then((result) => {
+      settled = true
+      return result
+    })
+  await Promise.resolve()
+  expect(settled).toBe(false)
+  native.resolve({ result: emptyExecState() })
+  expect(await pending).toBeUndefined()
+})
+
+it('returns native execution failures for a committed edit', async () => {
+  const model = createModelingViews(false)
+  const view = model.firstView
+  await vi.waitFor(() => expect(view.state.peek().result).toBeDefined())
+  const failure = new Error('Native geometry failed')
+  view.session.execute.mockResolvedValueOnce(failure)
+  model.edit('broken')
+  await model.executor.run(model.capability)
+  const sources = model.executor.result(model.capability).peek().data?.sources
+  assert(sources)
+  expect(await view.waitFor(sources, new AbortController().signal)).toBe(
+    failure
+  )
+})
+
+it('releases a pending command when its scene execution is cancelled', async () => {
+  const model = createModelingViews(false)
+  const view = model.firstView
+  await vi.waitFor(() => expect(view.state.peek().result).toBeDefined())
+  view.session.execute.mockImplementationOnce(() => new Promise(() => {}))
+  model.edit('cancelled edit')
+  await model.executor.run(model.capability)
+  await vi.waitFor(() => expect(view.session.execute).toHaveBeenCalledTimes(2))
+  const sources = model.executor.result(model.capability).peek().data?.sources
+  assert(sources)
+  const pending = view.waitFor(sources, new AbortController().signal)
+  expect(view.cancelPending()).toBe(true)
+  expect((await pending)?.message).toBe('KCL execution was cancelled.')
+})
+
 it('keeps the sketch configuration across pane changes and picks up new execution settings', async () => {
   const model = createModelingViews()
   const { session, state } = model.firstView

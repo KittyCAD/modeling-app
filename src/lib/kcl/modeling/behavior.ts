@@ -32,6 +32,7 @@ export interface ModelingBehaviorContext {
   settings: SettingsRegistryService
   wasm: Promise<ModuleType>
   render: () => Promise<void>
+  awaitNativeExecution: (source: string) => Promise<Error | undefined>
   revealSource?: (location: ModelingSourceLocation) => Promise<void>
   interactions: Pick<
     ReturnType<typeof createModelingInteractions>,

@@ -10,7 +10,10 @@ import type {
 } from '@src/lib/executors/registry/contract'
 import type { KclExecutionCapability } from '@src/lib/kcl/execution/executor'
 import type { KclSession } from '@src/lib/kcl/modeling/session'
-import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
+import {
+  sourceCapture,
+  type KclSourceSnapshot,
+} from '@src/lib/kcl/execution/sources'
 import { isErr } from '@src/lib/trap'
 
 /** Native results and failures belong to one scene; their entity IDs cannot be used by a sibling connection. */
@@ -45,6 +48,7 @@ export function createKclViewExecution(
   const state = signal<Omit<KclViewExecutionState, 'stale' | 'revision'>>({
     running: false,
   })
+  const cancelled = signal<KclSourceSnapshot | undefined>(undefined)
   let disposed = false
   let run = 0
   let controller: AbortController | undefined
@@ -76,6 +80,7 @@ export function createKclViewExecution(
   })
   const execute = (input: NonNullable<typeof retained>) => {
     if (disposed) return
+    cancelled.value = undefined
     retained = input
     const owner = ++run
     controller?.abort()
@@ -128,44 +133,87 @@ export function createKclViewExecution(
       })
     )
   )
+  const currentState = computed<KclViewExecutionState>(() => {
+    const capture = executor.result(capability).value
+    const native = state.value
+    const machine = readMachineFailure?.()
+    if (machine && !native.running && !capture.running) {
+      const { failedSources } = machine
+      const input = failedSources.files.get(failedSources.src)
+      if (
+        input &&
+        new TextDecoder().decode(input) === executor.editor.contents.value
+      )
+        return {
+          ...machine,
+          revision: completedRevision,
+          running: false,
+          stale: true,
+          successfulSources: published?.sources,
+        }
+    }
+    return {
+      ...native,
+      revision: completedRevision,
+      running: native.running || capture.running,
+      error: capture.error ?? native.error,
+      successfulSources: published?.sources,
+      failedSources: capture.error ? undefined : native.failedSources,
+      stale:
+        capture.stale ||
+        published?.sources !== executor.output.value.get(capability)?.sources ||
+        !Object.is(published?.revision, readRevision()),
+    }
+  })
   return {
-    state: computed<KclViewExecutionState>(() => {
-      const capture = executor.result(capability).value
-      const native = state.value
-      const machine = readMachineFailure?.()
-      if (machine && !native.running && !capture.running) {
-        const { failedSources } = machine
-        const input = failedSources.files.get(failedSources.src)
-        if (
-          input &&
-          new TextDecoder().decode(input) === executor.editor.contents.value
-        )
-          return {
-            ...machine,
-            revision: completedRevision,
-            running: false,
-            stale: true,
-            successfulSources: published?.sources,
-          }
-      }
-      return {
-        ...native,
-        revision: completedRevision,
-        running: native.running || capture.running,
-        error: capture.error ?? native.error,
-        successfulSources: published?.sources,
-        failedSources: capture.error ? undefined : native.failedSources,
-        stale:
-          capture.stale ||
-          published?.sources !==
-            executor.output.value.get(capability)?.sources ||
-          !Object.is(published?.revision, readRevision()),
-      }
-    }),
+    state: currentState,
+    waitFor(sources: KclSourceSnapshot, signal: AbortSignal) {
+      return new Promise<Error | undefined>((resolve) => {
+        let settled = false
+        let stop: (() => void) | undefined
+        const finish = (result?: Error) => {
+          if (settled) return
+          settled = true
+          signal.removeEventListener('abort', abort)
+          stop?.()
+          resolve(result)
+        }
+        const abort = () =>
+          finish(
+            new Error('The modeling view closed before execution finished.')
+          )
+        signal.addEventListener('abort', abort, { once: true })
+        stop = effect(() => {
+          if (disposed || signal.aborted) return abort()
+          if (cancelled.value === sources)
+            return finish(new Error('KCL execution was cancelled.'))
+          const capture = executor.result(capability).value
+          if (capture.data?.sources !== sources || capture.stale)
+            return finish(
+              new Error('The model changed before execution finished.')
+            )
+          const execution = currentState.value
+          if (execution.running) return
+          if (
+            execution.failedSources &&
+            sourceCapture(execution.failedSources) === sourceCapture(sources)
+          )
+            return finish(execution.error ?? new Error('KCL execution failed.'))
+          if (
+            execution.successfulSources === sources &&
+            !execution.stale &&
+            !execution.error
+          )
+            finish()
+        })
+        if (settled) stop()
+      })
+    },
     cancelPending: () => {
       if (!state.peek().running) return false
       run++
       controller?.abort()
+      cancelled.value = retained?.sources
       retained = published
       state.value = { running: false, result: state.peek().result }
       return true

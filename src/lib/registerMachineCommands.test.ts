@@ -1,7 +1,6 @@
 import { runCommand } from '@src/lib/commands/operation'
 import { expect, it, vi } from 'vitest'
 import { assign, createActor, setup } from 'xstate'
-import { MachineManager } from '@src/lib/MachineManager'
 import { registerMachineCommands } from '@src/lib/registerMachineCommands'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
@@ -27,20 +26,20 @@ function fixture(forceDisable = false) {
     input: {
       commands: [],
       wasmInstancePromise: Promise.resolve({} as ModuleType),
-      machineManager: new MachineManager(),
     },
   }).start()
+  const send = vi.fn((event) => actor.send(event))
   const unregister = registerMachineCommands(commands, {
     machineId: machine.id,
     actor,
     state: actor.getSnapshot(),
-    send: (event) => actor.send(event),
+    send,
     commandBarConfig: { Perform: { description: 'Perform an operation' } },
     scopes: GLOBAL_COMMAND_SCOPES,
     forceDisable,
     showExperimentalCommands: false,
   })
-  return { actor, commands, unregister }
+  return { actor, commands, unregister, send }
 }
 
 it('routes the same command to its owning actor and removes only that view’s registration', async () => {
@@ -80,5 +79,22 @@ it('keeps readiness local to the command owner', () => {
       view.commands.stop()
       view.actor.stop()
     }
+  }
+})
+
+it('passes cancellation to the owning machine command', async () => {
+  const view = fixture()
+  try {
+    const controller = new AbortController()
+    const command = view.commands.getSnapshot().context.commands[0]
+    await runCommand(command, {}, { signal: controller.signal })
+    expect(view.send).toHaveBeenCalledWith(
+      { type: 'Perform', data: {} },
+      controller.signal
+    )
+  } finally {
+    view.unregister()
+    view.commands.stop()
+    view.actor.stop()
   }
 })

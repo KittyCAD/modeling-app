@@ -163,6 +163,7 @@ export function machineBehavior(
       const owner = host.owner.value
       if (!owner) return
       return {
+        activateCommands: owner.commandSource.activate,
         editor: createModelingEditor(owner.model),
         sketchToolbar: owner.sketchToolbar,
         sketchTool: () =>

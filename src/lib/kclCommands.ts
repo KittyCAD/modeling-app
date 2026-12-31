@@ -1,4 +1,5 @@
 import { deferOperation } from '@src/lib/commands/operation'
+import { isCodeTheSame } from '@src/lib/codeEditor'
 import { createExperimentalFeaturesCommand } from '@src/lib/kcl/modeling/experimentalFeaturesCommand'
 import type { CommandExpressionContext } from '@src/lib/commandTypes'
 import type { UnitLength } from '@kittycad/lib'
@@ -469,39 +470,43 @@ export function editParameterCommand(
         createVariable: 'disallow',
       },
     },
-    operation: deferOperation((data) => {
-      if (!data) {
-        return new Error(NO_INPUT_PROVIDED_MESSAGE)
-      }
-
-      if (!commandProps.isCurrentEditor()) {
-        return new Error('The selected editor is no longer available.')
-      }
-      // Get the variable AST node to edit
-      const { nodeToEdit, value } = data
-      const newAst = structuredClone(commandProps.kclManager.ast)
-      const variableNode = getNodeFromPath<Node<VariableDeclarator>>(
-        newAst,
-        nodeToEdit,
-        commandProps.wasmInstance
-      )
-
-      if (
-        err(variableNode) ||
-        variableNode.node.type !== 'VariableDeclarator' ||
-        !variableNode.node
-      ) {
-        return new Error('No variable found, this is a bug')
-      }
-
-      // Mutate the variable's value
-      variableNode.node.init = value.valueAst
-
-      updateModelingState(
-        newAst,
-        EXECUTION_TYPE_REAL,
-        commandProps.kclManager
-      ).catch(reportRejection)
-    }),
+    operation: {
+      prepare: (data) => {
+        const pathAtPrepare = commandProps.kclManager.path
+        const codeAtPrepare = commandProps.kclManager.code
+        return deferOperation(async () => {
+          if (
+            commandProps.kclManager.path !== pathAtPrepare ||
+            !isCodeTheSame(commandProps.kclManager.code, codeAtPrepare)
+          ) {
+            return new Error('The model changed before the parameter edit.')
+          }
+          if (!data) return new Error(NO_INPUT_PROVIDED_MESSAGE)
+          if (!commandProps.isCurrentEditor()) {
+            return new Error('The selected editor is no longer available.')
+          }
+          const { nodeToEdit, value } = data
+          const newAst = structuredClone(commandProps.kclManager.ast)
+          const variableNode = getNodeFromPath<Node<VariableDeclarator>>(
+            newAst,
+            nodeToEdit,
+            commandProps.wasmInstance
+          )
+          if (
+            err(variableNode) ||
+            variableNode.node.type !== 'VariableDeclarator' ||
+            !variableNode.node
+          ) {
+            return new Error('No variable found, this is a bug')
+          }
+          variableNode.node.init = value.valueAst
+          return await updateModelingState(
+            newAst,
+            EXECUTION_TYPE_REAL,
+            commandProps.kclManager
+          )
+        }).prepare(undefined)
+      },
+    },
   }
 }

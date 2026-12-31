@@ -463,6 +463,20 @@ export const kclEditorsExtension = factory({
             return getWasm()
           },
           render: requestRender,
+          awaitNativeExecution: (source) => {
+            const capture = executor.result(execution.capability).peek()
+            if (
+              capture.input?.contents !== source ||
+              capture.input.src !== (editor.src.peek() ?? '') ||
+              capture.stale ||
+              !capture.data
+            )
+              return Promise.resolve(
+                capture.error ??
+                  new Error('The model changed before execution finished.')
+              )
+            return viewExecution.waitFor(capture.data.sources, editor.signal)
+          },
           revealSource,
           interactions: context.interactions,
         },

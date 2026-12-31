@@ -33,6 +33,10 @@ both steps into one Effect. The caller still has to run it. For a registered
 command, `runCommand(command, input)` prepares and runs the action directly.
 It skips the palette's field checks and review, so the operation must enforce
 any requirements that also apply to direct callers.
+Modeling commands wrap their operations with field checks, including when Mini
+or another caller invokes them without opening the palette. Their native
+Geometry Tool plans and checks the edit again before committing it; the
+palette's review validation previews that same proposal for its dialog.
 
 ## Choosing an operation
 

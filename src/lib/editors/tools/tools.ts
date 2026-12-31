@@ -64,10 +64,19 @@ export interface ToolCatalog {
  */
 export interface ToolPreview extends ReturnType<typeof rewriteAction> {
   version: number
+  src?: string
   before: string
   after: string
   apply: PreparedOperation<undefined>
   cancel: () => void
+}
+
+export interface ToolReceipt {
+  src?: string
+  version: number
+  before: string
+  after: string
+  changed: boolean
 }
 
 export type AreaTools = ReturnType<typeof createAreaTools>
@@ -127,6 +136,10 @@ export function createAreaTools(
     input?: unknown,
     signal?: AbortSignal
   ): Promise<ToolPreview | Error> {
+    const stale = new Error(
+      'The tool was cancelled or its target changed. Try again.'
+    )
+    if (signal?.aborted) return stale
     const matches = available.peek().filter((tool) => tool.id === id)
     if (matches.length !== 1) return new Error('Tool unavailable or ambiguous.')
     const tool = matches[0]
@@ -179,9 +192,6 @@ export function createAreaTools(
       catalog.refactorings.value.filter((item) => item.id === tool.refactoring)
         .length === 1 &&
       catalog.refactorings.value.includes(provider)
-    const stale = new Error(
-      'The tool was cancelled or its target changed. Try again.'
-    )
     let stop: (() => void) | undefined
     function finish() {
       if (cancel === finish) cancel = undefined
@@ -222,6 +232,7 @@ export function createAreaTools(
           changes
         ),
         version: snapshot.version,
+        src: snapshot.src,
         before: snapshot.source,
         after,
         cancel: finish,
@@ -283,6 +294,28 @@ export function createAreaTools(
     preview,
     dispose,
     cancel: () => cancel?.(),
+    async runWithReceipt(
+      id: string,
+      input?: unknown,
+      signal?: AbortSignal
+    ): Promise<ToolReceipt | Error> {
+      const proposal = await preview(id, input, signal)
+      if (proposal instanceof Error) return proposal
+      const result = await runOperation(proposal.apply)
+      if (result instanceof Error) return result
+      if (
+        editor.src.peek() !== proposal.src ||
+        editor.contents.peek() !== proposal.after
+      )
+        return new Error('The editor changed after the tool was applied.')
+      return {
+        src: proposal.src,
+        version: proposal.version,
+        before: proposal.before,
+        after: proposal.after,
+        changed: proposal.before !== proposal.after,
+      }
+    },
     run(id: string, input?: unknown) {
       return runOperation(Effect.flatten(operation(id).prepare(input)))
     },

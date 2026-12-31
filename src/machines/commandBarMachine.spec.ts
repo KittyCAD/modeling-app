@@ -6,7 +6,6 @@ import toast from 'react-hot-toast'
 
 import type { App } from '@src/lib/app'
 import { createApplicationCommands } from '@src/lib/commandBarConfigs/applicationCommandConfig'
-import type { MachineManager } from '@src/lib/MachineManager'
 import type { Command } from '@src/lib/commandTypes'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
@@ -28,7 +27,6 @@ describe('commandBarMachine', () => {
       input: {
         commands: [{ ...command, operation: deferOperation(onSubmit) }],
         wasmInstancePromise: Promise.resolve(wasmInstance),
-        machineManager: {} as MachineManager,
       },
     }).start()
     try {
@@ -70,7 +68,6 @@ describe('commandBarMachine', () => {
         input: {
           commands: [command],
           wasmInstancePromise: Promise.resolve({} as ModuleType),
-          machineManager: {} as MachineManager,
         },
       }).start()
       try {
@@ -137,7 +134,6 @@ describe('commandBarMachine', () => {
       input: {
         commands: [command],
         wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
       },
     }).start()
     try {
@@ -195,7 +191,6 @@ describe('commandBarMachine', () => {
       input: {
         commands: [command],
         wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
       },
     }).start()
     try {
@@ -254,7 +249,6 @@ describe('commandBarMachine', () => {
       input: {
         commands: [command],
         wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
       },
     }).start()
     const select = () =>
@@ -329,7 +323,6 @@ describe('commandBarMachine', () => {
       input: {
         commands: [command],
         wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
       },
     }).start()
 
@@ -372,7 +365,6 @@ describe('commandBarMachine', () => {
       input: {
         commands: [command],
         wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
       },
     }).start()
 
@@ -422,7 +414,6 @@ describe('commandBarMachine', () => {
       input: {
         commands: [command],
         wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
       },
     }).start()
 
@@ -491,10 +482,84 @@ describe('commandBarMachine', () => {
         input: {
           commands,
           wasmInstancePromise: Promise.resolve({} as ModuleType),
-          machineManager: {} as MachineManager,
         },
       }).start()
     }
+
+    it('keeps a programmatic submission hidden until review validation completes', async () => {
+      const submit = vi.fn()
+      let finishReview!: (result: Error | undefined) => void
+      const reviewValidation = vi.fn(
+        () =>
+          new Promise<Error | undefined>((resolve) => {
+            finishReview = resolve
+          })
+      )
+      const command = {
+        ...createDialogCommand('Appearance', submit),
+        needsReview: true,
+        reviewValidation,
+      } satisfies Command
+      const actor = startActor([command])
+      try {
+        actor.send({ type: 'Open' })
+        actor.send({ type: 'Select command', data: { command } })
+        actor.send({
+          type: 'Submit command programmatically',
+          data: { argumentsToSubmit: { name: 'blue' } },
+        })
+        await vi.waitFor(() => expect(reviewValidation).toHaveBeenCalledOnce())
+        expect(
+          actor.getSnapshot().matches('Checking Arguments for Dialog')
+        ).toBe(true)
+        expect(actor.getSnapshot().context.programmaticSubmission).toBe(true)
+        expect(submit).not.toHaveBeenCalled()
+
+        actor.send({ type: 'Dialog draft changed' })
+        expect(
+          actor.getSnapshot().matches('Checking Arguments for Dialog')
+        ).toBe(true)
+
+        finishReview(undefined)
+        await vi.waitFor(() => {
+          expect(actor.getSnapshot().matches('Closed')).toBe(true)
+          expect(submit).toHaveBeenCalledExactlyOnceWith({
+            name: 'blue',
+          })
+        })
+        expect(actor.getSnapshot().context.programmaticSubmission).toBe(false)
+      } finally {
+        actor.stop()
+      }
+    })
+
+    it('shows the command for correction when programmatic validation fails', async () => {
+      const submit = vi.fn()
+      const command = {
+        ...createDialogCommand('Appearance', submit),
+        needsReview: true,
+        reviewValidation: async () => new Error('Could not apply blue.'),
+      } satisfies Command
+      const actor = startActor([command])
+      try {
+        actor.send({ type: 'Open' })
+        actor.send({ type: 'Select command', data: { command } })
+        actor.send({
+          type: 'Submit command programmatically',
+          data: { argumentsToSubmit: { name: 'blue' } },
+        })
+        await vi.waitFor(() => {
+          expect(actor.getSnapshot().matches('Gathering arguments')).toBe(true)
+          expect(actor.getSnapshot().context.reviewValidationError).toBe(
+            'Could not apply blue.'
+          )
+        })
+        expect(actor.getSnapshot().context.programmaticSubmission).toBe(false)
+        expect(submit).not.toHaveBeenCalled()
+      } finally {
+        actor.stop()
+      }
+    })
 
     it('keeps argument and codemod validation failures editable', async () => {
       const toastError = vi.spyOn(toast, 'error').mockReturnValue('error')

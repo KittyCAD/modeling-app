@@ -2,7 +2,6 @@ import { deferOperation } from '@src/lib/commands/operation'
 import { activateZoodleRuntimeExtension } from '@src/lib/zoodle/registry/runtime'
 import { OUT_OF_CREDITS_BILLING_GUIDANCE } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
 import type { Command } from '@src/lib/commandTypes'
-import type { MachineManager } from '@src/lib/MachineManager'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
 import {
@@ -194,7 +193,6 @@ describe('ZookeeperConversation', () => {
       input: {
         commands,
         wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
       },
     }).start()
     bootMockState.commands = {
@@ -1363,6 +1361,45 @@ describe('ZookeeperConversation', () => {
     expect(
       screen.getByText('Connecting to Zookeeper (attempt 2 of 3)...')
     ).toHaveClass('text-chalkboard-100', 'dark:text-chalkboard-10')
+  })
+
+  test('offers a distinct local assistant only after Mini is ready', () => {
+    const onAssistantChange = vi.fn()
+    const props: ZookeeperConversationProps = {
+      isLoading: false,
+      conversation: { exchanges: [] },
+      contexts: [],
+      onProcess: vi.fn(),
+      onCancel: vi.fn(),
+      onReconnect: vi.fn(),
+      needsReconnect: false,
+      hasPromptCompleted: true,
+      isProcessing: false,
+      queue: [],
+      onRemoveFromQueue: vi.fn(),
+      onSteer: vi.fn(),
+      localPilotEnabled: true,
+      localModelingReadiness: { status: 'loading', progress: 15 },
+      assistant: 'zookeeper',
+      onAssistantChange,
+    }
+    const { rerender } = render(<ZookeeperConversation {...props} />)
+    expect(screen.queryByText(/Preparing mini model/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Mini ready')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Mini · local' })).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Zookeeper · cloud' })
+    ).toHaveAttribute('aria-pressed', 'true')
+
+    rerender(
+      <ZookeeperConversation
+        {...props}
+        localModelingReadiness={{ status: 'ready' }}
+      />
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('Mini ready')
+    fireEvent.click(screen.getByRole('button', { name: 'Mini · local' }))
+    expect(onAssistantChange).toHaveBeenCalledWith('mini')
   })
 
   function rendersRequestBubbleThenDisplayResponse(
