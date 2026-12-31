@@ -931,6 +931,20 @@ async fn resolve_edge_specifiers_with_face_tags(
         end_face_groups.push(resolve_as_face_ids(value, solid, exec_state, args).await?);
     }
 
+    if let Some(solid) = solid {
+        if side_face_groups
+            .iter()
+            .chain(&end_face_groups)
+            .flatten()
+            .any(|face_id| exec_state.draft_face_was_removed(solid.id, *face_id))
+        {
+            return Err(KclError::new_type(KclErrorDetails::new(
+                "Expected a face that has not been deleted".to_owned(),
+                vec![args.source_range],
+            )));
+        }
+    }
+
     // Before computing all combinations, count them. If there would be too
     // many, generate a fatal error so that we don't get stuck doing large
     // work on pathological input.
