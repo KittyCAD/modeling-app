@@ -372,7 +372,12 @@ it('loads older chats without discarding a search', () => {
   act(() => {
     rows.value = [
       ...chats,
-      { key: 'b', projectName: 'Gear', label: 'Size the bearing' },
+      {
+        key: 'b',
+        projectName: 'Gear',
+        label: 'Size the bearing',
+        status: 'idle',
+      },
     ]
     history.hasMore.value = false
   })
@@ -387,9 +392,9 @@ it('loads older chats without discarding a search', () => {
 it('loads older chats only when requested', () => {
   render(<RecentChats />)
   const load = screen.getByRole('button', { name: 'Load older chats' })
-  expect(history.loadMore).not.toHaveBeenCalled()
+  expect(loadMore).not.toHaveBeenCalled()
   fireEvent.click(load)
-  expect(history.loadMore).toHaveBeenCalledOnce()
+  expect(loadMore).toHaveBeenCalledOnce()
 })
 
 it('keeps older history accessible when there are no local chats', () => {
