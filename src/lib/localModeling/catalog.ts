@@ -35,7 +35,6 @@ type CommandDefinition = {
   target: RegExp
   arguments: readonly Argument[]
   selection?: { name: string; label: string }
-  applyingState?: string
   axisRelation?: 'along' | 'around'
   namedTarget?: true
 }
@@ -53,7 +52,6 @@ export const localCommandCatalog = {
     target: edge,
     arguments: [{ name: 'radius', value: 'length' }],
     selection: { name: 'selection', label: 'edges' },
-    applyingState: 'Applying fillet',
   },
   Shell: {
     description:
@@ -65,7 +63,6 @@ export const localCommandCatalog = {
     target: /\b(this|selected|body|part|face|solid|enclosure)\b/i,
     arguments: [{ name: 'thickness', value: 'length' }],
     selection: { name: 'faces', label: 'faces' },
-    applyingState: 'Applying shell',
   },
   Extrude: {
     description: 'Give a selected sketch, profile, or region 3D depth.',
@@ -77,7 +74,6 @@ export const localCommandCatalog = {
     target: profile,
     arguments: [{ name: 'length', value: 'length' }],
     selection: { name: 'sketches', label: 'profiles' },
-    applyingState: 'Applying extrude',
   },
   Appearance: {
     description:
@@ -96,7 +92,6 @@ export const localCommandCatalog = {
       },
     ],
     selection: { name: 'objects', label: 'solids' },
-    applyingState: 'Applying appearance',
   },
 } as const satisfies Record<string, CommandDefinition>
 

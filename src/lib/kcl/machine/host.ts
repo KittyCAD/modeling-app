@@ -4,6 +4,7 @@ import {
   addLineHighlightEvent,
 } from '@src/editor/highlightextension'
 import { createExperimentalFeaturesCommand } from '@src/lib/kcl/modeling/experimentalFeaturesCommand'
+import { withModelingCommandCompletion } from '@src/lib/kcl/modeling/commandCompletion'
 import { setViewExperimentalFeatures } from '@src/lib/kcl/modeling/viewCommands'
 import { isModelingDialogCommand } from '@src/lib/commandUtils'
 import { createNamedViewsCommand } from '@src/lib/commandBarConfigs/namedViewsConfig'
@@ -495,7 +496,17 @@ export async function openMachineModelingOwner(
             EXPERIMENTAL_POINT_AND_CLICK_FLAG,
             false
           ),
-        }),
+        }).map((command) =>
+          withModelingCommandCompletion(
+            command,
+            model,
+            () =>
+              modelingDisabledReason() ??
+              (!isCurrentEditor()
+                ? 'The selected editor is no longer editable.'
+                : undefined)
+          )
+        ),
       ]
       return context.editor.readOnly.value
         ? actorCommands.map((command) => ({ ...command, disabled: true }))

@@ -129,6 +129,7 @@ function prepareAppearance() {
     otherSelections: [],
   }
   let modelState = 'idle'
+  let completeRun: (() => void) | undefined
   const modelListeners = new Set<(snapshot: unknown) => void>()
   const modelActor = {
     getSnapshot: () => ({
@@ -168,9 +169,22 @@ function prepareAppearance() {
   const emitModel = (state: string) => {
     modelState = state
     for (const next of modelListeners) next(modelActor.getSnapshot())
+    if (state === 'idle') completeRun?.()
   }
-  runCommand.mockImplementation(async () => {
+  runCommand.mockImplementation(() => {
     emitModel('Applying appearance')
+    return new Promise((resolve) => {
+      completeRun = () =>
+        resolve(
+          kclManager.code === 'original KCL'
+            ? new Error('The command did not change the model.')
+            : kclManager.code !== kclManager.lastSuccessfulCode
+              ? new Error(
+                  'The code changed, but the model did not finish executing.'
+                )
+              : undefined
+        )
+    })
   })
   filterDialogSelection.mockReturnValue(selection)
   initializeArguments.mockImplementation(async (context) =>
@@ -459,8 +473,7 @@ describe('local modeling application', () => {
     emitModel('idle')
     expect(await application).toEqual({
       status: 'unavailable',
-      reason:
-        'The command did not change the model. Review the model and retry.',
+      reason: 'The command did not change the model.',
     })
   })
 
@@ -482,8 +495,7 @@ describe('local modeling application', () => {
     emitModel('idle')
     expect(await application).toEqual({
       status: 'unavailable',
-      reason:
-        'The code changed, but the model did not finish executing. Review the result before retrying.',
+      reason: 'The code changed, but the model did not finish executing.',
     })
   })
 

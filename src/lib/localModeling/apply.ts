@@ -24,7 +24,6 @@ import { enterEditFlow, indexHideOperations } from '@src/lib/operations'
 import { isErr } from '@src/lib/trap'
 import { getActorNextEvents } from '@src/lib/utils'
 import type { Selections } from '@src/machines/modelingSharedTypes'
-import { waitFor } from 'xstate'
 
 export type LocalModelingApplication =
   | { status: 'submitted' }
@@ -335,47 +334,10 @@ export async function applyLocalModelingSuggestion(
     }
   }
 
-  const codeBefore = kclManager.code
-  const applyingState = definition.applyingState
-  if (!applyingState) {
-    return {
-      status: 'unavailable',
-      reason: 'That modeling command cannot report its result.',
-    }
-  }
-  const startController = new AbortController()
-  const completed = waitFor(
-    command.machineActor,
-    (state) => state.matches(applyingState),
-    { signal: startController.signal, timeout: 10_000 }
-  ).then(() =>
-    waitFor(command.machineActor!, (state) => state.matches('idle'), {
-      timeout: 120_000,
-    })
-  )
-  void completed.catch(() => undefined)
   try {
-    const dispatched = await runCommand(command, resolved)
-    if (dispatched instanceof Error) {
-      startController.abort()
-      await completed.catch(() => undefined)
-      return { status: 'unavailable', reason: dispatched.message }
-    }
-    await completed
-    if (isCodeTheSame(kclManager.code, codeBefore)) {
-      return {
-        status: 'unavailable',
-        reason:
-          'The command did not change the model. Review the model and retry.',
-      }
-    }
-    if (!isCodeTheSame(kclManager.code, kclManager.lastSuccessfulCode)) {
-      return {
-        status: 'unavailable',
-        reason:
-          'The code changed, but the model did not finish executing. Review the result before retrying.',
-      }
-    }
+    const result = await runCommand(command, resolved)
+    if (result instanceof Error)
+      return { status: 'unavailable', reason: result.message }
     return { status: 'submitted' }
   } catch (error) {
     signal?.throwIfAborted()
@@ -384,7 +346,5 @@ export async function applyLocalModelingSuggestion(
       status: 'unavailable',
       reason: 'The command did not finish. Review the model before retrying.',
     }
-  } finally {
-    startController.abort()
   }
 }
