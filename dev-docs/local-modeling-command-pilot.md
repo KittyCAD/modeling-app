@@ -10,7 +10,7 @@ Shell, Extrude, Chamfer, Offset plane, Translate, parameter.edit, and
 `unsupported`. Qwen proposes the command, argument, value, and target scope.
 Studio checks the proposal, uses explicitly stated whole-model scope, resolves the current
 selection, and runs the existing modeling command. The native command updates
-KCL. Undo through this path still needs release verification. The mini model does not write KCL or choose geometry IDs.
+KCL. The native Extrude path has undo/redo coverage; other commands still need acceptance checks. The mini model does not write KCL or choose geometry IDs.
 Each command's model guidance, argument types, target checks, and selection
 requirements live in one catalog. Some field and review validation still needs
 to move into the shared command operation;
@@ -112,73 +112,34 @@ in the browser's Origin Private File System. The configured same-origin route
 points to Zoo's download host; the pinned asset still needs to be uploaded
 there and its full transfer verified. Vercel deployment readiness does
 not mean browser model readiness: each fresh browser must transfer ~398 MB once.
-Production web enables this pilot only when the model asset path is configured.
-Inference runs locally in Wllama's
-CPU WebAssembly worker and makes no model API request. The panel shows
+Production web requires the model asset path and
+`VITE_LOCAL_MINI_ENABLED=true`; installed production Desktop also requires
+that flag. Preview builds remain available for testing. Inference runs locally
+in Wllama's CPU WebAssembly worker and makes no model API request. The panel shows
 `Mini ready` after loading and offers a retry if loading fails.
 
-## Evaluation
+## Evaluation and release checks
 
-The synthetic request corpus in `src/lib/localModeling/corpus.ts` checks
-eligibility and proposal validation. The previous narrow-choice pilot accepted
-52/52 development and 26/26 held-out supported prompts, with no command
-suggestions for 55 unsupported prompts. Those figures do not measure the new
-value-type shortlist or production accuracy. An exploratory local probe with
-Qwen2.5-0.5B through Ollama validated 74/78 supported synthetic requests and
-rejected all 55 unsupported requests after Studio's proposal checks. It
-selected parameter.edit for three height phrasings, Fillet for a misspelled
-round-edge request, and Appearance for a misspelled opacity request. It also
-misclassified unsupported work before the checks, so the checks remain
-necessary. A separate browser smoke run loaded the pinned local GGUF through
-Wllama and proposed `blockHeight = 10 mm` for “Change height to 10 mm”,
-Appearance opacity for the misspelled “opasity” request, and X translation for
-“Move this body 5 mm along X”. Raw Qwen proposed Extrude for “Drill a 3mm
-hole”; Studio's unsupported-action check must reject it. The first prompt took
-17 seconds including model loading from a local HTTP file; the following three
-took 3–5 seconds each. This four-prompt smoke run did not execute Studio
-commands or measure a fresh browser download. A second exploratory probe ran
-20 new, hand-written requests through the pinned GGUF in browser Wllama. With
-the current proposal checks, 18/20 returned the expected supported command or
-an unsupported result. Qwen proposed the right X translation and the right
-`blockHeight` edit for two phrasings that the previous guards rejected; the
-guards now accept these when their values and targets match. One prompt using
-"two millimeters" returned unsupported because number words are outside the
-current value parser. Qwen proposed Chamfer for "round my selected rim with a
-1.8 mm radius"; Studio rejected it because the explicit round request
-conflicts with Chamfer. The first probe took about 14 seconds including model
-loading from a local HTTP file; later probes ranged from about 0.6 to 5
-seconds. This probe did not execute Studio commands, test browser downloads,
-or sample production traffic, so 18/20 is an exploratory intent result, not
-a production success rate. The Desktop Playwright cases cover representative
-commands and require `VITE_ZOO_API_TOKEN` for a fresh run. Before rollout,
-evaluate real user phrasing and Studio projects, scoring the command,
-parameters, target, and resulting KCL.
+The synthetic corpus checks proposal shape, explicit values, targets, and
+unsupported work. Focused unit tests and a native Extrude integration test
+cover validation, scene completion, and undo/redo. These checks do not establish
+real-user accuracy for the model or success across every native command.
 
-A further 16-request browser Wllama proposal probe found two false rejections:
-a polite whole-model color request and one with an explicit instruction to
-leave geometry unchanged. Raw Qwen selected Appearance and the correct color
-for both but proposed selected scope. The guard now uses the explicit
-whole-model scope; unit tests cover those responses. The full 16-request set
-has not been rerun after that change. A targeted five-request rerun using the
-pinned GGUF in browser Wllama accepted both color phrasings with model scope,
-mapped “Change Height to 10 mm” to `blockHeight`, rejected a negated fillet,
-and proposed the X translation. The first case took 17.3 seconds including
-loading from a local HTTP file; the other four took 1.5–4.3 seconds. None of
-these probes executed CAD operations or measured a fresh browser download.
+The pinned GGUF was probed in browser Wllama with hand-written prompts. One
+radius request was initially proposed as Chamfer; a guard now keeps round and
+bevel requests on their distinct edge commands, and six affected prompts
+passed a targeted rerun. A separate live probe proposed Appearance for both
+`#000080` and `#00FF00` and rejected a multi-step color-and-dimension request.
 
-On December 30, 2026, a separate 24-request browser probe used the pinned
-GGUF in Chromium with the PR's actual Wllama runtime and proposal validator.
-The weights were served from a local file on the same-origin development
-server; this was not a Vercel transfer test. The expected command or
-`unsupported` result matched in 23/24 requests. The one miss was a height
-change request with misspellings in both the verb and dimension: Qwen proposed
-Translate and Studio rejected it, although `blockHeight` was available. A
-request with only the height misspelled was accepted in an earlier eight-request
-probe. The 24-request set included all
-nine supported native command names, named parameter edits, ambiguous targets,
-and unsupported work. Qwen misclassified drilling, relative height change,
-and an axis-free move, but Studio rejected each proposal before execution.
-After the first inference (13.3 s), proposal latency was 3.0 s median and
-4.5 s p95 on this developer machine. These are small, hand-written proposal
-probes; they do not establish real-user accuracy, command execution success,
-undo behavior, memory requirements, or cold network download time.
+A time-sliced Opik keyword sample yielded 43 short requests; the pinned model
+rejected all 43. Most asked for creation, multiple edits, or changes without
+an explicit value or target. The sample had no project geometry or selection
+context, so it tests unsupported-request rejection, not demand coverage or
+supported-command accuracy. Raw user requests remain outside this repository.
+
+Before enabling Mini in production, run a held-out evaluation with real request
+phrasing and the corresponding editable project and selection. Score command,
+argument, target, KCL result, undo, and unsupported rejection separately.
+Check installed startup on macOS, Windows, and Linux and a fresh and cached
+browser transfer of the pinned asset through the deployed CSP. The asset URL
+currently returns 404 until the file is uploaded to Zoo's download host.
