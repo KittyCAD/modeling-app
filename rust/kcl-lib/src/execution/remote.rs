@@ -315,12 +315,16 @@ fn boolean_results(outcome: &ExecOutcome) -> super::state::BooleanResults {
     use super::Artifact;
     use super::KclValueView as View;
 
-    // A helper can execute the same call several times. Its targets distinguish
-    // the invocations, and split pieces carry their own index within each one.
+    // A split consumes its first target, so it distinguishes calls to the same
+    // helper even when a later subtraction appends inputs to a reused piece.
     let mut calls = IndexMap::new();
     for artifact in outcome.artifact_graph.values() {
         if let Artifact::CompositeSolid(body) = artifact {
-            let key = (body.code_ref.range, &body.solid_ids);
+            let targets = match body.solid_ids.as_slice() {
+                [first, ..] if body.sub_type == CompositeSolidSubType::Split => std::slice::from_ref(first),
+                ids => ids,
+            };
+            let key = (body.code_ref.range, targets);
             calls.entry(key).or_insert_with(Vec::new).push(body);
         }
     }
@@ -329,8 +333,15 @@ fn boolean_results(outcome: &ExecOutcome) -> super::state::BooleanResults {
         let outputs = results.entry(range).or_default();
         let multi_subtract = bodies[0].sub_type == CompositeSolidSubType::Subtract && targets.len() > 1;
         if !multi_subtract {
-            bodies.sort_by_key(|body| body.output_index);
-            if bodies.len() == 1 || bodies.iter().enumerate().all(|(i, body)| body.output_index == Some(i)) {
+            // A reused piece can lose its index. The graph still has the original split order.
+            if bodies.iter().all(|body| body.output_index.is_some()) {
+                bodies.sort_by_key(|body| body.output_index);
+            }
+            let ordered = bodies.iter().enumerate().all(|(i, body)| match body.output_index {
+                Some(index) => index == i,
+                None => body.sub_type == CompositeSolidSubType::Split,
+            });
+            if bodies.len() == 1 || ordered {
                 outputs.push_back(bodies.iter().map(|body| body.id.into()).collect());
             }
             continue;

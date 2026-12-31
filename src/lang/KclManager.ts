@@ -2592,7 +2592,7 @@ export class KclManager extends File {
         path: this.path,
         rustContext: this.rustContext,
         callbacks: this.createExecutionCallbacks(currentExecutionId),
-        source: this.modelingState?.matches('sketchSolveMode')
+        source: this.modelingState?.matches({ sketchSolveMode: 'active' })
           ? undefined
           : args.source,
       })
