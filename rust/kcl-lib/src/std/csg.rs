@@ -1,6 +1,7 @@
 //! Constructive Solid Geometry (CSG) operations.
 
 use anyhow::Result;
+use kcl_api::artifact::CompositeSolidSubType as Csg;
 use kcl_error::CompilationIssue;
 use kcmc::ModelingCmd;
 use kcmc::each_cmd as mcmd;
@@ -177,6 +178,7 @@ pub(crate) async fn inner_union(
         new_solids.push(new_solid);
     }
 
+    exec_state.record_boolean_result(args.source_range, Csg::Union, solid_out_id, &new_solids);
     record_consumed_solids(exec_state, &solids, ConsumedSolidOperation::Union, &new_solids);
 
     Ok(new_solids)
@@ -274,6 +276,7 @@ pub(crate) async fn inner_intersect(
         new_solids.push(new_solid);
     }
 
+    exec_state.record_boolean_result(args.source_range, Csg::Intersect, solid_out_id, &new_solids);
     record_consumed_solids(exec_state, &solids, ConsumedSolidOperation::Intersect, &new_solids);
 
     Ok(new_solids)
@@ -388,6 +391,7 @@ pub(crate) async fn inner_subtract(
         })
         .collect::<Vec<_>>();
 
+    exec_state.record_boolean_result(args.source_range, Csg::Subtract, solid_out_id, &new_solids);
     record_consumed_solids(exec_state, &solids, ConsumedSolidOperation::Subtract, &new_solids);
     record_consumed_solids(exec_state, &tools, ConsumedSolidOperation::Subtract, &[]);
 
@@ -527,6 +531,7 @@ pub(crate) async fn inner_imprint(
         new_solids.push(new_solid);
     }
 
+    exec_state.record_boolean_result(args.source_range, Csg::Split, body_out_id, &new_solids);
     record_consumed_solids(exec_state, &targets, ConsumedSolidOperation::Split, &new_solids);
     if !keep_tools && let Some(tools) = tools.as_ref() {
         record_consumed_solids(exec_state, tools, ConsumedSolidOperation::Split, &[]);
