@@ -131,20 +131,16 @@ impl ExecutorContext {
         if !matching_scene(&outcome.scene_objects, &metadata.scene_objects) {
             return ctx.run_with_caching(program.clone()).await;
         }
-        // Boolean results can differ despite matching scene IDs. Update the mock's
-        // numbers in place to preserve each binding's source metadata.
+        // A matching scene can still have different Boolean results in sketch memory.
+        use super::KclValueView as View;
         for (name, remote) in &outcome.variables {
-            if let super::KclValueView::Number { value: n, ty: units } = remote
-                && let Some(local @ super::KclValueView::Number { .. }) = metadata.variables.get(name)
-                && remote != local
+            if matches!(remote, View::Number { .. } | View::HomArray { .. })
+                && metadata.variables.get(name).is_some_and(|local| local != remote)
             {
                 memory
                     .stack
-                    .update(name, |binding, _| {
-                        if let super::KclValue::Number { value, ty, .. } = binding {
-                            *value = *n;
-                            *ty = *units;
-                        }
+                    .update(name, |value, _| {
+                        restore_sketch_value(value, remote, &outcome.artifact_graph)
                     })
                     .map_err(KclErrorWithOutputs::no_outputs)?;
             }
@@ -301,6 +297,53 @@ impl ExecutorContext {
                 .map_err(|err| KclErrorWithOutputs::from_error_outcome(err, outcome.clone()))?;
         }
         Ok(Some((outcome, project.request)))
+    }
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn restore_sketch_value(local: &mut super::KclValue, remote: &super::KclValueView, graph: &super::ArtifactGraph) {
+    use kcl_api::artifact::CompositeSolidSubType;
+
+    use super::KclValue as Value;
+    use super::KclValueView as View;
+
+    match (local, remote) {
+        // Keep the local source metadata and array types.
+        (Value::Number { value, ty, .. }, View::Number { value: n, ty: units }) => (*value, *ty) = (*n, *units),
+        (Value::HomArray { value, .. }, View::HomArray { value: items }) => {
+            if let (Some(Value::Solid { value: target }), Some(View::Solid { value: first })) =
+                (value.first(), items.first())
+            {
+                // Rebuild only the ordered outputs of one split. Other arrays can mix unrelated bodies.
+                let Some(super::Artifact::CompositeSolid(split)) = graph.get(&first.artifact_id) else {
+                    return;
+                };
+                let mut pieces = Vec::with_capacity(items.len());
+                for (index, item) in items.iter().enumerate() {
+                    let View::Solid { value: body } = item else { return };
+                    let Some(super::Artifact::CompositeSolid(piece)) = graph.get(&body.artifact_id) else {
+                        return;
+                    };
+                    if piece.sub_type != CompositeSolidSubType::Split
+                        || piece.output_index != Some(index)
+                        || piece.code_ref.range != split.code_ref.range
+                        || piece.solid_ids != split.solid_ids
+                        || piece.id != super::ArtifactId::new(body.id)
+                    {
+                        return;
+                    }
+                    pieces.push(Value::Solid {
+                        value: Box::new(crate::std::csg::split_piece(target, body.id, first.id)),
+                    });
+                }
+                *value = pieces;
+            } else if value.len() == items.len() {
+                for (element, item) in value.iter_mut().zip(items) {
+                    restore_sketch_value(element, item, graph);
+                }
+            }
+        }
+        _ => {}
     }
 }
 

@@ -429,6 +429,15 @@ pub async fn split(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
     Ok(body.into())
 }
 
+/// All pieces of one split share a value ID, but each has its own topology.
+pub(crate) fn split_piece(target: &Solid, id: uuid::Uuid, split_id: uuid::Uuid) -> Solid {
+    let mut piece = target.clone();
+    piece.set_id(id);
+    piece.value_id = split_id;
+    piece.become_new_body(id, id.into(), NewBodyKind::Replacement);
+    piece
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn inner_imprint(
     targets: Vec<Solid>,
@@ -447,20 +456,12 @@ pub(crate) async fn inner_imprint(
 
     let body_out_id = exec_state.next_uuid();
 
-    let mut body = targets[0].clone();
-    body.set_id(body_out_id);
-    body.become_new_body(body_out_id, body_out_id.into(), NewBodyKind::Replacement);
-    let mut new_solids = vec![body.clone()];
+    let mut new_solids = vec![split_piece(&targets[0], body_out_id, body_out_id)];
     let separate_bodies = !merge;
 
     if args.ctx.no_engine_commands().await {
         if separate_bodies {
-            let extra_solid_id = exec_state.next_uuid();
-            let mut new_solid = body.clone();
-            new_solid.set_id(extra_solid_id);
-            new_solid.value_id = body_out_id;
-            new_solid.become_new_body(extra_solid_id, extra_solid_id.into(), NewBodyKind::Replacement);
-            new_solids.push(new_solid);
+            new_solids.push(split_piece(&targets[0], exec_state.next_uuid(), body_out_id));
         }
         record_consumed_solids(exec_state, &targets, ConsumedSolidOperation::Split, &new_solids);
         if !keep_tools && let Some(tools) = tools.as_ref() {
@@ -520,11 +521,7 @@ pub(crate) async fn inner_imprint(
         if extra_solid_id == body_out_id {
             continue;
         }
-        let mut new_solid = body.clone();
-        new_solid.set_id(extra_solid_id);
-        new_solid.value_id = body_out_id;
-        new_solid.become_new_body(extra_solid_id, extra_solid_id.into(), NewBodyKind::Replacement);
-        new_solids.push(new_solid);
+        new_solids.push(split_piece(&targets[0], extra_solid_id, body_out_id));
     }
 
     record_consumed_solids(exec_state, &targets, ConsumedSolidOperation::Split, &new_solids);
