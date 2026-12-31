@@ -3228,6 +3228,45 @@ result = makeBody(offset = 1mm)`
     ).toBeUndefined()
   })
 
+  it.each(['[rail.c]', 'rail'])(
+    'does not validate a sweep along a collapsed circle with path = %s',
+    async (path) => {
+      const source = `@settings(kclVersion = 3.0)
+profileSketch = sketch(on = XZ) {
+  c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [profileSketch.c])
+@(feature_tree = true)
+fn makeBody(railRadius) {
+  rail = sketch(on = XY) {
+    c = circle(center = [20mm, 0mm], start = [20mm + railRadius, 0mm])
+  }
+  return sweep(profile, path = ${path})
+}
+result = makeBody(railRadius = 20mm)`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const radius = await getKclCommandValue(
+        '0mm',
+        world.instance,
+        world.rustContext
+      )
+      expect(
+        await edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: { argument0: radius },
+        })
+      ).toMatchObject({
+        message: expect.stringContaining('geometry measurements are estimated'),
+      })
+      expect(world.kclManager.code).toBe(source)
+    }
+  )
+
   it.each(['[pathSketch.a, pathSketch.b]', 'pathSketch'])(
     'does not validate a sweep across disconnected segments with path = %s',
     async (path) => {

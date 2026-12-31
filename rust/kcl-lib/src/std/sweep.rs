@@ -69,14 +69,18 @@ fn segment_endpoints(segment: &Segment) -> Option<([f64; 2], [f64; 2])> {
 
 /// None means the segments cannot be connected into one path.
 fn segment_path_has_caps(segments: &[Segment]) -> Option<bool> {
-    if matches!(
-        segments,
-        [Segment {
-            kind: SegmentKind::Circle { .. },
+    if let [
+        Segment {
+            kind: SegmentKind::Circle { start, center, .. },
             ..
-        }]
-    ) {
-        return Some(false);
+        },
+    ] = segments
+    {
+        let radius = libm::hypot(
+            start[0].unwrap_to_mm() - center[0].unwrap_to_mm(),
+            start[1].unwrap_to_mm() - center[1].unwrap_to_mm(),
+        );
+        return (radius > DEFAULT_TOLERANCE_MM).then_some(false);
     }
     let (mut first, mut last) = segments.first().and_then(segment_endpoints)?;
     for segment in &segments[1..] {
@@ -171,7 +175,13 @@ pub async fn sweep(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
             exec_state.mark_unverified_geometry();
             false
         })),
-        SweepPath::Sketch(sketch) if !sketch.synthetic_jump_path_ids.is_empty() => {
+        SweepPath::Sketch(sketch)
+            if !sketch.synthetic_jump_path_ids.is_empty()
+                || sketch
+                    .paths
+                    .iter()
+                    .any(|path| matches!(path, Path::Circle { radius, .. } if radius.abs() <= 1e-12)) =>
+        {
             exec_state.mark_unverified_geometry();
             None
         }
