@@ -3376,12 +3376,19 @@ async fn inner_region(
                 }
                 if seg0.id == seg1.id && !matches!(seg0.kind, SegmentKind::Circle { .. }) {
                     if matches!(seg0.kind, SegmentKind::Line { .. } | SegmentKind::Point { .. }) {
-                        return Err(KclError::new_semantic(KclErrorDetails::new(
-                            "A single selected segment must form a closed loop while editing".to_owned(),
-                            vec![args.source_range],
-                        )));
+                        match seg0.sketch.as_deref() {
+                            Some(sketch) if sketch.paths.len() == 1 => {
+                                return Err(KclError::new_semantic(KclErrorDetails::new(
+                                    "A single selected segment must form a closed loop while editing".to_owned(),
+                                    vec![args.source_range],
+                                )));
+                            }
+                            Some(sketch) if matches!(mock_region_boundary(sketch), DraftRegionBoundary::Single) => {}
+                            _ => exec_state.mark_unverified_geometry(),
+                        }
+                    } else {
+                        exec_state.mark_unverified_geometry();
                     }
-                    exec_state.mark_unverified_geometry();
                 }
                 let intersection = mock_selected_segments_intersect(&seg0, &seg1);
                 match intersection {

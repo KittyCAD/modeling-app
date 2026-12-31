@@ -2779,11 +2779,11 @@ result = makeBody(holeRadius = 2mm)`
       expected: 'single selected segment must form a closed loop',
       body: `base = sketch(on = XY) {
     bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
-    right = line(start = [10mm, 0mm], end = [10mm, 10mm])
-    top = line(start = [10mm, 10mm], end = [0mm, 10mm])
-    left = line(start = [0mm, 10mm], end = [0mm, 0mm])
   }
-  profile = if value { region(segments = [base.bottom]) } else { region(segments = [base.bottom, base.right]) }`,
+  closed = sketch(on = XY) {
+    circle1 = circle(center = [0mm, 0mm], start = [5mm, 0mm])
+  }
+  profile = if value { region(segments = [base.bottom]) } else { region(segments = [closed.circle1]) }`,
     },
     {
       name: 'an impossible intersection index',
@@ -2829,6 +2829,39 @@ answer = makeBody(value = ${initial})`
     expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
     expect(world.kclManager.code).toBe(source)
     expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+  })
+
+  it('accepts a single selected edge from a closed profile', async () => {
+    const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeBody(depth) {
+  base = sketch(on = XY) {
+    bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
+    right = line(start = [10mm, 0mm], end = [10mm, 10mm])
+    top = line(start = [10mm, 10mm], end = [0mm, 10mm])
+    left = line(start = [0mm, 10mm], end = [0mm, 0mm])
+  }
+  profile = region(segments = [base.bottom])
+  return extrude(profile, length = depth)
+}
+answer = makeBody(depth = 10mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const depth = await getKclCommandValue(
+      '20mm',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: depth },
+      })
+    ).toBeUndefined()
   })
 
   it.each([
