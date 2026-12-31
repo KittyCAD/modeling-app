@@ -1,3 +1,4 @@
+import { InstalledPluginsSection } from '@src/lib/personalPlugins/InstalledPlugins'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { Toggle } from '@src/components/Toggle/Toggle'
 import { useApp } from '@src/lib/boot'
@@ -11,11 +12,14 @@ import { forwardRef, useId } from 'react'
 import { SettingsSection } from '@src/lib/settings/components/SettingsSection'
 
 export const PluginsList = forwardRef<HTMLDivElement>((_, scrollRef) => {
+  const app = useApp()
   const inputs = usePreferenceInputs()
   const preferences = usePluginPreferences(inputs)
   return (
     <div className="relative overflow-y-auto text-sm text-left">
       <div ref={scrollRef} className="flex min-w-0 flex-col px-6 py-5">
+        <InstalledPluginsSection registry={app.registry} />
+        <h2 className="mt-6 text-base font-semibold">Built-in plugins</h2>
         {preferences.map((item) => (
           <PluginItem key={item.id} {...item} />
         ))}

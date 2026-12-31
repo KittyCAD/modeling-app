@@ -97,7 +97,8 @@ const writeFileViaWorker = (
 }
 
 const readFileViaWorker = (
-  targetPath: string
+  targetPath: string,
+  maxBytes?: number
 ): Promise<Uint8Array<ArrayBuffer>> => {
   const worker = getOPFSWorker()
   const id = workerRequestId++
@@ -107,7 +108,12 @@ const readFileViaWorker = (
         data ? resolve(data) : reject(new Error('Missing OPFS read response')),
       reject,
     })
-    worker.postMessage({ id, type: 'read-file', targetPath })
+    worker.postMessage({
+      id,
+      type: 'read-file',
+      targetPath,
+      maxBytes,
+    } satisfies OPFSWorkerRequest)
   })
 }
 
@@ -243,24 +249,29 @@ const readdir = async (path: string) => {
   return entries
 }
 
+// Sync access handles and writable streams exclude each other. Use the same
+// lock when reading, writing or publishing a staged replacement across tabs.
+function withFileLock<T>(targetPath: string, operation: () => Promise<T>) {
+  return navigator.locks
+    ? navigator.locks.request(
+        `zds-opfs-write:${path.resolve(targetPath)}`,
+        operation
+      )
+    : operation()
+}
+
 type ReadFileOptions = undefined | 'utf8' | { encoding?: 'utf-8' }
 type ReadFileReturn<T> = T extends 'utf8' | { encoding: 'utf-8' }
   ? string
-  : Uint8Array
+  : Uint8Array<ArrayBuffer>
 
 const readFile = async <T extends ReadFileOptions>(
   targetPath: string,
   options?: T
 ): Promise<ReadFileReturn<T>> => {
-  // Sync access handles exclude writable streams too. Use the existing writer
-  // lock so metadata reads cannot race a write through Window.createWritable.
-  const read = () => readFileViaWorker(targetPath)
-  const data = navigator.locks
-    ? await navigator.locks.request(
-        `zds-opfs-write:${path.resolve(targetPath)}`,
-        read
-      )
-    : await read()
+  const data = await withFileLock(targetPath, () =>
+    readFileViaWorker(targetPath)
+  )
   return (
     options === 'utf8' || options?.encoding === 'utf-8'
       ? new TextDecoder().decode(data)
@@ -313,21 +324,14 @@ const writeFile = async (
   data: Uint8Array<ArrayBuffer>,
   options?: { flag?: 'w' | 'wx' }
 ) => {
-  const write = () => writeFileUnlocked(targetPath, data, options)
-  if (navigator.locks) {
-    // All writers share the lock so checking for existence and creating a file
-    // is exclusive across tabs, including when a normal write races creation.
-    return navigator.locks.request(
-      `zds-opfs-write:${path.resolve(targetPath)}`,
-      write
-    )
-  }
-  if (options?.flag === 'wx') {
+  if (!navigator.locks && options?.flag === 'wx') {
     return Promise.reject(
       new Error('Exclusive OPFS file creation requires Web Locks')
     )
   }
-  return write()
+  return withFileLock(targetPath, () =>
+    writeFileUnlocked(targetPath, data, options)
+  )
 }
 
 const writeFileUnlocked = async (
@@ -455,10 +459,49 @@ const isSameEntry = async (
   return matches === 1
 }
 
-// Kind of a misnomer coming from NodeJS. This should be called `move`.
+// A writable stream publishes its buffered bytes on close. The worker fallback
+// truncates the live file first, so it cannot safely publish a replacement.
+async function publishStagedFile(
+  source: string,
+  destination: string
+): Promise<undefined> {
+  const bytes = await readFile(source, undefined)
+  const publish = async () => {
+    const parent = await walk(path.dirname(destination))
+    if (!parent) return Promise.reject('ENOENT')
+    if (!(parent instanceof FileSystemDirectoryHandle))
+      return Promise.reject('ENOTDIR')
+    const existing = await walk(destination)
+    if (existing instanceof FileSystemDirectoryHandle)
+      return Promise.reject('EISDIR')
+    const name = path.basename(destination)
+    const file =
+      existing ?? (await parent.getFileHandle(name, { create: true }))
+    let stream: FileSystemWritableFileStream | undefined
+    try {
+      stream = await file.createWritable()
+      await stream.write(bytes)
+      await stream.close()
+    } catch (error) {
+      await stream?.abort().catch(() => {})
+      // getFileHandle creates an empty entry before the first write.
+      if (!existing) await parent.removeEntry(name).catch(() => {})
+      return Promise.reject(error)
+    }
+  }
+  await withFileLock(destination, publish)
+  // The destination is live. Reporting failure now could make the caller
+  // roll back files that the new contents already reference.
+  await rm(source).catch((error) =>
+    console.warn('Could not remove staged OPFS file', error)
+  )
+  return undefined
+}
+
 const rename = async (
   sourcePath: string,
-  targetPath: string
+  targetPath: string,
+  options?: { overwrite: true }
 ): Promise<undefined> => {
   const handle = await walk(sourcePath)
   if (handle === undefined) return Promise.reject('ENOENT')
@@ -480,6 +523,17 @@ const rename = async (
   const target = await walk(targetPath)
   if (target && (await isSameEntry(sourcePath, targetPath)))
     return Promise.reject('ENOTSUP')
+
+  if (options?.overwrite) {
+    if (!(handle instanceof FileSystemFileHandle))
+      return Promise.reject('EISDIR')
+    // Check support before creating a first-install destination.
+    if (target instanceof FileSystemDirectoryHandle)
+      return Promise.reject('EISDIR')
+    if (typeof (target ?? handle).createWritable !== 'function')
+      return Promise.reject('ENOTSUP')
+    return publishStagedFile(sourcePath, targetPath)
+  }
 
   if (handle instanceof FileSystemFileHandle) {
     await cp(sourcePath, targetPath)
@@ -553,6 +607,8 @@ const impl: IZooDesignStudioFS = {
   access,
   cp,
   readFile,
+  readFileBounded: (targetPath, maxBytes) =>
+    withFileLock(targetPath, () => readFileViaWorker(targetPath, maxBytes)),
   rename,
   writeFile,
   readdir,

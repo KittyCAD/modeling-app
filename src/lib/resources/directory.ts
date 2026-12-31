@@ -15,6 +15,7 @@ type Files = Pick<
   | 'writeFile'
   | 'createDirectory'
   | 'remove'
+  | 'rename'
 >
 
 /** Resource identifiers are portable file names, never relative paths. */
@@ -79,7 +80,33 @@ export function personalDirectory(
       return Promise.reject(new Error('Expected a regular resource file'))
     return type || write ? path : undefined
   }
+  // Managed collections stage bytes before publishing them. Keep both ends
+  // of a replacement inside the account directory, even after an account switch.
+  async function managedPath(input: string) {
+    const name = parseResourceName(input)
+    if (name instanceof Error) return Promise.reject(name)
+    const path = await locate(name, true)
+    return path ?? Promise.reject(new Error('Resource directory unavailable'))
+  }
   return {
+    managed: {
+      key: JSON.stringify(components),
+      readFile: async (
+        name: string,
+        options?: Parameters<Files['readFile']>[1]
+      ) => files.readFile(await managedPath(name), options),
+      writeFile: async (
+        name: string,
+        data: Parameters<Files['writeFile']>[1]
+      ) => files.writeFile(await managedPath(name), data),
+      remove: async (name: string) => files.remove(await managedPath(name)),
+      replace: async (temporary: string, destination: string) =>
+        files.rename(
+          await managedPath(temporary),
+          await managedPath(destination),
+          { overwrite: true }
+        ),
+    },
     async list(): Promise<readonly ResourceName[]> {
       const root = await directory(false)
       return root

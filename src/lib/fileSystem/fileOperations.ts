@@ -155,10 +155,15 @@ export interface FileOperationsService {
     restore: boolean
   ) => Effect.Effect<void, FileSystemError>
   readonly remove: (path: string) => Effect.Effect<void, FileSystemError>
-  /** Rename without replacing a distinct entry; filesystem spelling aliases are allowed. */
+  /**
+   * A normal rename protects an existing destination. A caller publishing a
+   * staged file can request overwrite so both paths stay locked while the
+   * filesystem replaces the previous copy.
+   */
   readonly rename: (
     source: string,
-    destination: string
+    destination: string,
+    options?: { overwrite: true }
   ) => Effect.Effect<void, FileSystemError>
 }
 
@@ -227,8 +232,15 @@ const makeFileOperations = (
         validateMutation(path, backingFileSystem.makeDirectory(path)),
       remove: (path: string) =>
         validateMutation(path, backingFileSystem.remove(path)),
-      rename: (source: string, destination: string) =>
-        validateMutation(source, backingFileSystem.rename(source, destination)),
+      rename: (
+        source: string,
+        destination: string,
+        options?: { overwrite: true }
+      ) =>
+        validateMutation(
+          source,
+          backingFileSystem.rename(source, destination, options)
+        ),
       copy: (source: string, destination: string, overwrite?: boolean) =>
         validateMutation(
           destination,
@@ -591,10 +603,12 @@ const makeFileOperations = (
           replayDeletion(fileSystem, backing, deletion, restore)
         ),
       remove: (path) => coordinateMutation([path], fileSystem.remove(path)),
-      rename: (source, destination) =>
+      rename: (source, destination, options) =>
         coordinateMutation(
           [source, destination],
-          renameEntry(fileSystem, backing, source, destination)
+          options?.overwrite
+            ? fileSystem.rename(source, destination, options)
+            : renameEntry(fileSystem, backing, source, destination)
         ),
     })
   })
@@ -707,9 +721,15 @@ export const replayFileDeletion = (
 export const remove = (path: string) =>
   FileOperations.pipe(Effect.flatMap((operations) => operations.remove(path)))
 
-export const rename = (source: string, destination: string) =>
+export const rename = (
+  source: string,
+  destination: string,
+  options?: { overwrite: true }
+) =>
   FileOperations.pipe(
-    Effect.flatMap((operations) => operations.rename(source, destination))
+    Effect.flatMap((operations) =>
+      operations.rename(source, destination, options)
+    )
   )
 
 // Keep one canonical definition for filesystem values and failures while

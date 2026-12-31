@@ -126,10 +126,10 @@ export function createMountedFileOperations(
         )
       )
     },
-    rename: (source, destination) => {
+    rename: (source, destination, options) => {
       const from = find(source)
       const to = find(destination)
-      if (from === to) return from.rename(source, destination)
+      if (from === to) return from.rename(source, destination, options)
       return Promise.reject(
         new Error(
           'Rename cannot cross project storage backends; clone the project instead.'

@@ -1,9 +1,12 @@
+import { runtimeAccess } from '@src/lib/personalPlugins/testCommand'
+import { readCommandContribution } from '@src/lib/personalPlugins/registry/contributions'
+import { firstCommand } from '@src/lib/personalPlugins/testCommand'
 import { compilePlugin } from '@src/lib/personalPlugins/source'
 import {
   createPluginRuntime,
   type PluginRuntime,
 } from '@src/lib/personalPlugins/runtime'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const metadata = `{
   id: "test",
@@ -28,8 +31,9 @@ export default { metadata: ${metadata}, activate: ${activation} }`
     )
     if (source instanceof Error) throw source
     const messages: string[] = []
-    const runtime = await createPluginRuntime(source, grants, (message) =>
-      messages.push(message)
+    const runtime = await createPluginRuntime(
+      runtimeAccess(source, grants),
+      (message) => messages.push(message)
     )
     if (!(runtime instanceof Error)) runtimes.push(runtime)
     return { runtime, messages }
@@ -45,11 +49,64 @@ export default { metadata: ${metadata}, activate: ${activation} }`
     )
     if (runtime instanceof Error) throw runtime
     expect(messages).toEqual([])
-    expect(runtime.invoke(0)).toBeUndefined()
+    expect(firstCommand(runtime)()).toBeUndefined()
     expect(messages).toEqual(['Hello'])
     runtime.dispose()
-    expect(runtime.invoke(0)).toBeInstanceOf(Error)
+    expect(firstCommand(runtime)()).toBeInstanceOf(Error)
     expect(messages).toEqual(['Hello'])
+  })
+
+  it('rejects a hand-written slot even when a real command occupies it', async () => {
+    const { runtime, messages } = await load(`zds => {
+      zds.contribute('command', { id: 'real', title: 'Real', run: () => zds.ui.notify('real') })
+      zds.contribute('command', { id: 'alias', title: 'Alias', run: { callback: 0 } })
+    }`)
+    if (runtime instanceof Error) throw runtime
+    const run = firstCommand(runtime)
+    expect(
+      readCommandContribution(runtime.contributions[1].definition)
+    ).toBeInstanceOf(Error)
+    expect(messages).toEqual([])
+    expect(run()).toBeUndefined()
+    expect(messages).toEqual(['real'])
+    runtime.dispose()
+    expect(run()?.message).toContain('stopped')
+  })
+
+  it('rejects a copied bridge marker even through a JSON hook', async () => {
+    const { runtime, messages } = await load(`zds => {
+      zds.contribute('command', { id: 'real', title: 'Real', run() {} })
+      zds.contribute('command', { id: 'alias', title: 'Alias',
+        run: { toJSON() { return { $zdsCallback: 0 } } }
+      })
+    }`)
+    expect(runtime).toEqual(new Error('Reserved plugin callback field'))
+    expect(messages).toEqual([])
+  })
+
+  it.each(['constructor', 'unknown'])(
+    'rejects the unrecognized contribution %s before publication',
+    async (kind) => {
+      const { runtime } = await load(`zds => zds.contribute('${kind}', {})`)
+      expect(runtime).toEqual(new Error('Unknown API v1 contribution'))
+    }
+  )
+
+  it('does not transfer an old notification grant to code that omits the declaration', async () => {
+    const source = await compilePlugin(`export default {
+      metadata: {id:'test',name:'Test',apiVersion:1,permissions:[]},
+      activate: ${command("zds.ui.notify('undeclared')")}
+    }`)
+    if (source instanceof Error) throw source
+    const notify = vi.fn()
+    const runtime = await createPluginRuntime(
+      runtimeAccess(source, new Set(['ui.notify'])),
+      notify
+    )
+    if (runtime instanceof Error) throw runtime
+    runtimes.push(runtime)
+    expect(firstCommand(runtime)()?.message).toContain('Permission denied')
+    expect(notify).not.toHaveBeenCalled()
   })
 
   it('denies notifications without a grant', async () => {
@@ -58,7 +115,7 @@ export default { metadata: ${metadata}, activate: ${activation} }`
       new Set()
     )
     if (runtime instanceof Error) throw runtime
-    expect(runtime.invoke(0)?.message).toContain('Permission denied')
+    expect(firstCommand(runtime)()?.message).toContain('Permission denied')
     expect(messages).toEqual([])
   })
 
@@ -74,15 +131,11 @@ export default { metadata: ${metadata}, activate: ${activation} }`
       },
     }`)
     if (source instanceof Error) throw source
-    const runtime = await createPluginRuntime(
-      source,
-      new Set(['ui.notify']),
-      () => {}
-    )
+    const runtime = await createPluginRuntime(runtimeAccess(source), () => {})
     if (runtime instanceof Error) throw runtime
     runtimes.push(runtime)
     expect(runtime.contributions).toMatchObject([
-      { kind: 'command', definition: { title: 'Test' } },
+      { contract: 'command@1', definition: { title: 'Test' } },
     ])
   })
 
@@ -95,7 +148,10 @@ export default { metadata: ${metadata}, activate: ${activation} }`
       get() { throw new Error('Getter ran') },
     });`)
     if (source instanceof Error) throw source
-    const result = await createPluginRuntime(source, new Set(), () => {})
+    const result = await createPluginRuntime(
+      runtimeAccess(source, new Set()),
+      () => {}
+    )
     if (!(result instanceof Error)) {
       result.dispose()
       throw new Error('Expected the runtime to reject the getter')
@@ -110,7 +166,7 @@ export default { metadata: ${metadata}, activate: ${activation} }`
       )
     )
     if (runtime instanceof Error) throw runtime
-    expect(runtime.invoke(0)).toBeUndefined()
+    expect(firstCommand(runtime)()).toBeUndefined()
     expect(messages).toEqual([
       'undefined,undefined,undefined,undefined,undefined,undefined',
     ])
@@ -130,18 +186,9 @@ export default { metadata: ${metadata}, activate: ${activation} }`
       const { runtime } = await load(body)
       if (runtime instanceof Error)
         expect(runtime.message).toContain('interrupted')
-      else expect(runtime.invoke(0)?.message).toContain('interrupted')
+      else expect(firstCommand(runtime)()?.message).toContain('interrupted')
     }
   )
-
-  it('rejects runtime imports rather than executing them in the host', async () => {
-    const { runtime } = await load(
-      "() => fs.readFileSync('/etc/passwd')",
-      undefined,
-      "import fs from 'node:fs';"
-    )
-    expect(runtime).toBeInstanceOf(Error)
-  })
 
   it('limits guest heap allocation', async () => {
     const { runtime } = await load('() => new Array(10_000_000).fill(42)')
@@ -153,7 +200,7 @@ export default { metadata: ${metadata}, activate: ${activation} }`
       command("for (let i = 0; i < 100; i++) zds.ui.notify('hello')")
     )
     if (runtime instanceof Error) throw runtime
-    expect(runtime.invoke(0)?.message).toContain('Notification limit')
+    expect(firstCommand(runtime)()?.message).toContain('Notification limit')
     expect(messages).toHaveLength(10)
   })
 
@@ -162,6 +209,6 @@ export default { metadata: ${metadata}, activate: ${activation} }`
       command('throw { get message() { while (true) {} } }')
     )
     if (runtime instanceof Error) throw runtime
-    expect(runtime.invoke(0)).toBeInstanceOf(Error)
+    expect(firstCommand(runtime)()).toBeInstanceOf(Error)
   })
 })

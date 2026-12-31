@@ -1,23 +1,51 @@
 import { isErr } from '@src/lib/trap'
 import { isArray, isRecord } from '@src/lib/utils'
-import type { PluginMetadata } from '@zoo/zds-plugin'
+import {
+  parsePermissions,
+  type RequestedPermissions,
+} from '@src/lib/personalPlugins/permissions'
 import {
   findPluginMetadata,
+  moduleLoadError,
   readPluginMetadata,
 } from '@src/lib/personalPlugins/metadata'
 
-export type PluginManifest = PluginMetadata
+declare const pluginId: unique symbol
+export type PluginId = string & { readonly [pluginId]: true }
 
-export interface PluginSource {
-  manifest: PluginManifest
-  source: string
-  javascript: string
+export function isPluginId(id: unknown): id is PluginId {
+  return typeof id === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(id)
 }
 
-export const MAX_PLUGIN_SOURCE_LENGTH = 128_000
+export function isPluginName(name: unknown): name is string {
+  return typeof name === 'string' && !!name.trim() && name.length <= 120
+}
 
-export const matchesPluginSource = ({ src }: { src: string }) =>
-  /\.zds\.[jt]s$/i.test(src)
+export function isPluginDescription(text: unknown): text is string {
+  return typeof text === 'string' && text.length <= 2000
+}
+
+export interface PluginManifest {
+  readonly id: PluginId
+  readonly name: string
+  readonly version?: string
+  readonly description?: string
+  readonly apiVersion: 1
+  readonly permissions: RequestedPermissions
+}
+
+// Keep the reviewed manifest, original text and generated code together.
+// Installation saves the text. QuickJS runs the generated code. Permission
+// checks use the parsed manifest even if the plugin mutates its own exports.
+export interface PluginSource {
+  readonly manifest: PluginManifest
+  readonly source: string
+  readonly javascript: string
+}
+
+// Parsing and compilation run in ZDS, outside QuickJS's memory budget.
+// Bound the input before parsing. String length counts UTF-16 code units.
+export const MAX_PLUGIN_SOURCE_LENGTH = 128_000
 
 export function parsePluginManifest(source: string): PluginManifest | Error {
   if (source.length > MAX_PLUGIN_SOURCE_LENGTH)
@@ -27,15 +55,23 @@ export function parsePluginManifest(source: string): PluginManifest | Error {
   return readManifestFields(readPluginMetadata(source, object))
 }
 
-export function readManifestFields(value: unknown): PluginManifest | Error {
+/** Local releases use three decimal components. A digest still identifies the reviewed bytes. */
+export function isReleaseVersion(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= 64 &&
+    /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(value)
+  )
+}
+
+// Keep unfamiliar permission names visible for review. Installation rejects
+// unsupported requests. Silently dropping them would hide what the author asked for.
+function readManifestFields(value: unknown): PluginManifest | Error {
   if (isErr(value)) return value
   if (!isRecord(value)) return new Error('Expected a plugin metadata object.')
   if (
-    typeof value.id !== 'string' ||
-    !/^[a-z][a-z0-9-]{0,63}$/.test(value.id) ||
-    typeof value.name !== 'string' ||
-    !value.name.trim() ||
-    value.name.length > 120 ||
+    !isPluginId(value.id) ||
+    !isPluginName(value.name) ||
     value.apiVersion !== 1 ||
     !isArray(value.permissions) ||
     !value.permissions.every((entry) => typeof entry === 'string')
@@ -44,9 +80,13 @@ export function readManifestFields(value: unknown): PluginManifest | Error {
       'Expected id, name, apiVersion: 1, and a permissions array.'
     )
   }
+  if (value.version !== undefined && !isReleaseVersion(value.version))
+    return new Error(
+      'Use a release version like 1.2.0 (major.minor.patch), or omit version.'
+    )
   if (
     value.description !== undefined &&
-    (typeof value.description !== 'string' || value.description.length > 2000)
+    !isPluginDescription(value.description)
   ) {
     return new Error(
       'Plugin description must be text of at most 2000 characters.'
@@ -55,9 +95,14 @@ export function readManifestFields(value: unknown): PluginManifest | Error {
   if (
     Object.keys(value).some(
       (key) =>
-        !['id', 'name', 'description', 'apiVersion', 'permissions'].includes(
-          key
-        )
+        ![
+          'id',
+          'name',
+          'description',
+          'version',
+          'apiVersion',
+          'permissions',
+        ].includes(key)
     )
   ) {
     return new Error('Unknown plugin metadata field.')
@@ -65,11 +110,12 @@ export function readManifestFields(value: unknown): PluginManifest | Error {
   return {
     id: value.id,
     name: value.name,
+    ...(value.version ? { version: value.version } : {}),
     ...(typeof value.description === 'string' && value.description.trim()
       ? { description: value.description.trim() }
       : {}),
     apiVersion: 1,
-    permissions: [...new Set(value.permissions)],
+    permissions: parsePermissions(value.permissions),
   }
 }
 
@@ -85,7 +131,8 @@ export async function compilePlugin(
       transforms: ['typescript', 'imports'],
       filePath: `${manifest.id}.zds.ts`,
     })
-    return { manifest, javascript: code, source }
+    const error = moduleLoadError(code)
+    return error ?? { manifest, javascript: code, source }
   } catch (cause) {
     return new Error(
       `Plugin compilation failed: ${isErr(cause) ? cause.message : String(cause)}`

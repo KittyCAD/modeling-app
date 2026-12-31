@@ -10,6 +10,16 @@ vi.mock('@src/lib/fs-zds/opfsWorker.ts?worker&inline', () => ({
     onmessage: ((event: MessageEvent<unknown>) => void) | null = null
 
     postMessage(request: { id: number; type: string; targetPath: string }) {
+      if (request.type === 'write-file')
+        this.onmessage?.(
+          new MessageEvent('message', {
+            data: {
+              id: request.id,
+              ok: false,
+              error: 'Unexpected in-place worker write',
+            },
+          })
+        )
       if (request.type === 'read-file')
         void workerRead(request.targetPath).then(
           (data) =>
@@ -58,12 +68,16 @@ class MockFileSystemFileHandle {
   }
 
   async createWritable() {
+    let pending = this.data
     return {
       write: async (data: Uint8Array<ArrayBuffer>) => {
-        this.data = data.slice()
+        pending = data.slice()
+      },
+      close: async () => {
+        this.data = pending
         this.lastModified = Date.now()
       },
-      close: async () => {},
+      abort: vi.fn(async () => {}),
     }
   }
 }
@@ -170,6 +184,7 @@ describe('opfs', () => {
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
@@ -229,6 +244,7 @@ describe('opfs', () => {
       close: async () => {
         started.resolve(undefined)
         await release.promise
+        await writable.close()
       },
     })
     const opfs = await getOpfs()
@@ -370,6 +386,88 @@ describe('opfs', () => {
     ).rejects.toBe('ENOTSUP')
     expect(await (await file.getFile()).text()).toBe('original bytes')
     expect(project.children.get('source.kcl')).toBe(file)
+  })
+
+  describe('publishing a staged file without native move', () => {
+    const staged = path.join(projectPath, 'next.tmp')
+    const live = path.join(projectPath, 'installed.toml')
+
+    async function publish() {
+      const opfs = await getOpfs()
+      const { createFileOperationsScheduler } = await import(
+        '@src/lib/fileSystem/scheduler'
+      )
+      const scheduler = createFileOperationsScheduler(opfs.impl)
+      try {
+        await scheduler.operations.rename(staged, live, { overwrite: true })
+      } finally {
+        await scheduler.dispose()
+      }
+    }
+
+    test('publishes the staged bytes and removes the temporary file', async () => {
+      const project = addProjectWithMeta('{"mtimeMs":1}')
+      project.addFile('next.tmp', 'new')
+      project.addFile('installed.toml', 'original')
+
+      await publish()
+      const liveFile = await project.getFileHandle('installed.toml')
+      expect(await (await liveFile.getFile()).text()).toBe('new')
+      expect(project.children.has('next.tmp')).toBe(false)
+    })
+
+    test('refuses an in-place worker write when the browser cannot stage the replacement', async () => {
+      const project = addProjectWithMeta('{"mtimeMs":1}')
+      project.addFile('next.tmp', 'new')
+      const file = project.addFile('installed.toml', 'original')
+      Object.assign(file, { createWritable: undefined })
+
+      await expect(publish()).rejects.toMatchObject({
+        _tag: 'FileOperationUnsupported',
+      })
+      expect(await (await file.getFile()).text()).toBe('original')
+      expect(project.children.has('next.tmp')).toBe(true)
+    })
+
+    test.each(['write', 'close'] as const)(
+      'preserves both files when %s fails',
+      async (step) => {
+        const project = addProjectWithMeta('{"mtimeMs":1}')
+        project.addFile('next.tmp', 'new')
+        const file = project.addFile('installed.toml', 'original')
+        const stream = await file.createWritable()
+        vi.spyOn(stream, step).mockRejectedValue(new Error('Disk full'))
+        vi.spyOn(file, 'createWritable').mockResolvedValue(stream)
+
+        await expect(publish()).rejects.toMatchObject({ operation: 'rename' })
+        expect(stream.abort).toHaveBeenCalledOnce()
+        expect(await (await file.getFile()).text()).toBe('original')
+        expect(project.children.has('next.tmp')).toBe(true)
+      }
+    )
+
+    test('a cleanup failure cannot turn a published replacement into a failed save', async () => {
+      const project = addProjectWithMeta('{"mtimeMs":1}')
+      project.addFile('next.tmp', 'new')
+      const file = project.addFile('installed.toml', 'original')
+      vi.spyOn(project, 'removeEntry').mockRejectedValue(new Error('Busy'))
+
+      await publish()
+      expect(await (await file.getFile()).text()).toBe('new')
+    })
+
+    test('removes an empty first-install file when the stream fails', async () => {
+      const project = addProjectWithMeta('{"mtimeMs":1}')
+      project.addFile('next.tmp', 'new')
+      vi.spyOn(
+        MockFileSystemFileHandle.prototype,
+        'createWritable'
+      ).mockRejectedValueOnce(new Error('Disk full'))
+
+      await expect(publish()).rejects.toMatchObject({ operation: 'rename' })
+      expect(project.children.has('installed.toml')).toBe(false)
+      expect(project.children.has('next.tmp')).toBe(true)
+    })
   })
 
   test('exclusive creation preserves an existing file', async () => {

@@ -1,3 +1,4 @@
+import { registryReplacements } from '@src/lib/registryReplacements/registry/coordination'
 import { projectSettingsService } from '@src/lib/settings/registry/contract'
 import { executorsService } from '@src/lib/executors/registry/contract'
 import type { Feature } from '@kittycad/lib'
@@ -35,7 +36,7 @@ import { projectSession } from '@src/registry/contracts/projectSession'
 import { userFeaturesService } from '@src/registry/contracts/userFeatures'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { createTestWasmRegistryItem, loadWasm } from '@src/unitTestUtils'
-import { plugins } from 'plankton'
+import { factory, plugins } from 'plankton'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 const mockProject: Project = createProjectForTest('/some-dir/test', {
   default_file: 'main.kcl',
@@ -193,6 +194,35 @@ function expectedRuntimeFlags() {
     use_new_parser: 'Off',
   })
 }
+it('queues app commands behind plugin work and waits for both before reporting readiness', async () => {
+  const release = Promise.withResolvers<undefined>()
+  let hold!: () => Promise<undefined>
+  const host = factory({
+    dependencies: { enqueue: registryReplacements },
+    create({ enqueue }) {
+      hold = () => enqueue(() => release.promise)
+      return {}
+    },
+  })
+  const app = createAppForTest({ registryOverrides: [host] })
+  try {
+    await waitForSettingsIdle(app)
+    await app.registryReady
+    const replace = vi.spyOn(app.registry, 'replace')
+    const blocked = hold()
+    app.syncAppCommands()
+    const ready = app.registryReady
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(replace).not.toHaveBeenCalled()
+    release.resolve(undefined)
+    await Promise.all([blocked, ready])
+    expect(replace).toHaveBeenCalled()
+  } finally {
+    release.resolve(undefined)
+    await app.dispose()
+  }
+})
+
 describe('project system', () => {
   it('closes project editor and executor resources through the Home navigation boundary', async () => {
     const app = createAppForTest()

@@ -1,3 +1,5 @@
+import { reviewPlugin } from '@src/lib/personalPlugins/permissions'
+import { firstCommand } from '@src/lib/personalPlugins/testCommand'
 import { contribute, factory, Facet, Registry } from 'plankton'
 import { createPluginPublication } from '@src/lib/personalPlugins/registry/publication'
 import { createPluginSession } from '@src/lib/personalPlugins/session'
@@ -16,10 +18,12 @@ async function source(message: string, permissions = '["ui.notify"]') {
   activate: zds => zds.contribute('command', { id: 'test', title: 'Test', run: () => zds.ui.notify(${JSON.stringify(message)}) }),
 }`)
   if (result instanceof Error) throw result
-  return result
+  const review = reviewPlugin(result, new Set(['ui.notify']))
+  if (review.kind !== 'approved') throw new Error('Expected approved source')
+  return review
 }
 
-describe('plugin development sessions', () => {
+describe('plugin sessions', () => {
   it('waits for explicit start, reloads successful edits, and keeps the previous instance after failure', async () => {
     let installed: PluginRuntime | undefined
     const messages: string[] = []
@@ -32,20 +36,19 @@ describe('plugin development sessions', () => {
     )
     try {
       const first = await source('first')
-      await session.update(first)
       expect(installed).toBeUndefined()
-      await session.start(first, new Set(['ui.notify']))
+      await session.start(first)
       const previous = installed!
-      await session.update(await source('second'))
-      expect(previous.invoke(0)).toBeInstanceOf(Error)
-      expect(installed!.invoke(0)).toBeUndefined()
+      await session.update((await source('second')).source)
+      expect(firstCommand(previous)()).toBeInstanceOf(Error)
+      expect(firstCommand(installed!)()).toBeUndefined()
       const broken = await source('broken')
       await session.update({
-        ...broken,
+        ...broken.source,
         javascript: "throw new Error('bad build')",
       })
       expect(session.status.value).toContain('bad build')
-      expect(installed!.invoke(0)).toBeUndefined()
+      expect(firstCommand(installed!)()).toBeUndefined()
       expect(messages).toEqual(['second', 'second'])
       await session.stop()
       expect(installed).toBeUndefined()
@@ -54,21 +57,30 @@ describe('plugin development sessions', () => {
     }
   })
 
-  it('requires approval when an edit adds permissions', async () => {
+  it('keeps the current preview until new permissions are approved', async () => {
     let installed: PluginRuntime | undefined
+    const messages: string[] = []
     const session = createPluginSession(
       async (runtime) => {
         installed = runtime
         return undefined
       },
-      () => {}
+      (message) => messages.push(message)
     )
     try {
-      await session.start(await source('first', '[]'), new Set())
-      const previous = installed
-      await session.update(await source('second'))
+      await session.start(await source('first', '[]'))
+      const previous = installed!
+      const edited = await source('second')
+      await session.update(edited.source)
       expect(installed).toBe(previous)
       expect(session.status.value).toContain('require approval')
+      expect(firstCommand(previous)()?.message).toContain('Permission denied')
+      expect(messages).toEqual([])
+
+      await session.start(edited)
+      expect(installed).not.toBe(previous)
+      expect(firstCommand(installed!)()).toBeUndefined()
+      expect(messages).toEqual(['second'])
     } finally {
       await session.dispose()
     }
@@ -89,17 +101,15 @@ describe('plugin development sessions', () => {
       (message) => messages.push(message)
     )
     try {
-      const starting = session.start(
-        await source('late'),
-        new Set(['ui.notify'])
-      )
+      const starting = session.start(await source('late'))
       await vi.waitFor(() => expect(candidate).toBeDefined())
       const stopping = session.stop()
-      expect(candidate!.invoke(0)).toBeInstanceOf(Error)
+      expect(firstCommand(candidate!)()).toBeInstanceOf(Error)
       expect(messages).toEqual([])
       publication.resolve(undefined)
       await Promise.all([starting, stopping])
       expect(session.status.value).toBe('Stopped')
+      expect(session.running.value).toBe(false)
     } finally {
       publication.resolve(undefined)
       await session.dispose()
@@ -147,22 +157,22 @@ it.each(['acquisition', 'cleanup', 'startup'])(
       (message) => messages.push(message)
     )
     try {
-      await session.start(await source('first'), new Set(['ui.notify']))
+      await session.start(await source('first'))
       const [previous] = registry.get(commands)
-      await session.update(await source('second'))
+      await session.start(await source('second'))
       const [current] = registry.get(commands)
-      expect(current.invoke(0)).toBeUndefined()
+      expect(firstCommand(current)()).toBeUndefined()
       if (phase === 'acquisition') {
         expect(messages).toEqual(['first'])
         expect(session.status.value).toContain('acquisition')
       } else {
         expect(messages).toEqual(['second'])
-        expect(previous.invoke(0)).toBeInstanceOf(Error)
+        expect(firstCommand(previous)()).toBeInstanceOf(Error)
         expect(log).toHaveBeenCalled()
       }
       await session.stop()
       expect(registry.get(commands)).toEqual([])
-      expect(current.invoke(0)).toBeInstanceOf(Error)
+      expect(firstCommand(current)()).toBeInstanceOf(Error)
     } finally {
       log.mockRestore()
       await session.dispose()

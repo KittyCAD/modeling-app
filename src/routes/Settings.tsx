@@ -1,3 +1,4 @@
+import { usePersonalSettings } from '@src/lib/personalPlugins/settings/usePersonalSettings'
 import { SettingsHeader } from '@src/lib/settings/components/SettingsHeader'
 import { Dialog } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -55,17 +56,23 @@ const SettingsDialog = ({
       : (section.tab ?? defaultTab)
   const fieldsTab = tab === 'user' || tab === 'project' ? tab : undefined
 
+  const { content, pages, focusTarget, unavailable } =
+    usePersonalSettings(fieldsTab)
   // The Dialog portal can mount after this component's first effect. Own hash
   // scrolling at the real fields' ref commit rather than guessing a next tick.
   const setScrollContainer = useCallback(
     (element: HTMLDivElement | null) => {
-      if (!element || !section.target) return
-      const target = element.ownerDocument.getElementById(section.target)
+      if (!element || !focusTarget) return
+      const target = element.ownerDocument.getElementById(focusTarget)
       if (!target || !element.contains(target)) return
       target.scrollIntoView({ block: 'center', behavior: 'instant' })
-      target.querySelector<HTMLElement>('input, select, textarea')?.focus()
+      target
+        .querySelector<HTMLElement>(
+          unavailable ? 'button' : 'input, select, textarea'
+        )
+        ?.focus()
     },
-    [section.target]
+    [focusTarget, unavailable]
   )
   const settingsSearchKeybinding = keymapKeystrokesDisplay(
     keymap
@@ -105,6 +112,7 @@ const SettingsDialog = ({
         className="studio-dialog relative mx-auto w-[min(90vw,129.44vh)] aspect-[1.618] shadow-lg flex flex-col"
       >
         <SettingsHeader
+          pluginPages={pages}
           close={close}
           value={tab}
           hasOpenProject={hasOpenProject}
@@ -122,6 +130,7 @@ const SettingsDialog = ({
         >
           <div className={fieldsTab ? 'contents' : 'hidden'}>
             <AllSettingsFields
+              personalPlugins={content}
               level={fieldsTab}
               projectPath={projectPath}
               projectReadOnly={projectReadOnly}

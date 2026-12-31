@@ -25,7 +25,10 @@ import { projectLibrariesFromSettings } from '@src/lib/projectLibraries'
 import { projectWithLibraryOwnership } from '@src/lib/projectLibraryOwnership'
 import { ZDSProject } from '@src/lib/projectSession'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { waitForProjectShellSettled } from '@src/lib/projectSession/next/feature'
+import {
+  registryReplacements,
+  registryUpdates,
+} from '@src/lib/registryReplacements/registry/coordination'
 import type RustContext from '@src/lib/rustContext'
 import { rustContextService } from '@src/lib/rustContext/registry/contract'
 import { takeViewportScreenshot } from '@src/lib/screenshot'
@@ -227,7 +230,10 @@ export class App implements AppSubsystems {
     this.settings = subsystems.settings
     this.layout = subsystems.layout
     this.registry = subsystems.registry
-    this.registryWork = subsystems.registryReady ?? Promise.resolve()
+    this.replacements = this.registry.required(registryUpdates)
+    const startup = subsystems.registryReady
+    if (startup)
+      void this.replacements.enqueue(() => startup).catch(reportRejection)
     if (import.meta.env.VITE_INTERACTION_PERFORMANCE === '1') {
       this.interactionPerformance = this.registry.required(
         interactionPerformanceService
@@ -250,8 +256,8 @@ export class App implements AppSubsystems {
         return
       }
       previous = featureIds
-      // Feature gates may still be removing views owned by a plugin.
-      this.queueRegistry(() => waitForProjectShellSettled(this.registry))
+      // Feature gates and these updates share a queue. Waiting for it from
+      // inside an update would block the gate changes that follow it.
       this.syncAppCommands()
       this.syncPluginSettingsFromCurrent()
     })
@@ -281,6 +287,7 @@ export class App implements AppSubsystems {
   }: AppRegistryOptions = {}) {
     const appRegistry = new Registry()
     const registryReady = appRegistry.configure([
+      registryReplacements,
       activeWasmSlot,
       createSlot([...registryOverrides], appRegistryOverridesSlot.key),
       defineFactory({
@@ -735,22 +742,19 @@ export class App implements AppSubsystems {
       kclManager,
     }
   }
-  private registryWork: Promise<void> = Promise.resolve()
+  private readonly replacements
 
-  /** Wait until graph changes triggered by earlier graph changes also finish. */
+  /** Include changes that plugins schedule while an earlier replacement settles. */
   get registryReady(): Promise<void> {
-    const current = this.registryWork
-    return current.then(() =>
-      current === this.registryWork ? undefined : this.registryReady
-    )
+    return this.replacements.settled()
   }
+
   private queueRegistry(update: () => Promise<void>): void {
-    const next = this.registryWork.then(async () => {
-      if (!this.hasStoppedSubsystems) {
-        await update()
-      }
-    })
-    this.registryWork = next.catch(reportRejection)
+    void this.replacements
+      .enqueue(async () => {
+        if (!this.hasStoppedSubsystems) await update()
+      })
+      .catch(reportRejection)
   }
   private shutdown?: Promise<void>
 
@@ -827,8 +831,6 @@ export class App implements AppSubsystems {
         if (desiredActive) {
           try {
             await toggle.enable()
-            // Newly mounted feature gates may publish their own registry changes.
-            await waitForProjectShellSettled(this.registry)
           } catch (error) {
             failedLoads.add(plugin.id)
             reportRejection(error)
