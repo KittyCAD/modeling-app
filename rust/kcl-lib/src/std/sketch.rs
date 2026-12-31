@@ -3023,8 +3023,42 @@ fn mock_region_boundary(sketch: &Sketch) -> DraftRegionBoundary {
     if paths.is_empty() {
         return DraftRegionBoundary::Unverified;
     }
-    if paths.len() == 1 && matches!(paths[0], Path::Circle { .. }) {
-        return DraftRegionBoundary::Single;
+    if paths.len() == 1
+        && let Path::Circle { radius, .. } = paths[0]
+    {
+        return if radius.abs() <= 1e-12 {
+            DraftRegionBoundary::Invalid
+        } else {
+            DraftRegionBoundary::Single
+        };
+    }
+    if paths.len() > 1
+        && paths.iter().all(|path| {
+            matches!(
+                path,
+                Path::ToPoint { .. } | Path::Base { .. } | Path::Horizontal { .. } | Path::AngledLineTo { .. }
+            )
+        })
+    {
+        let axis = paths.iter().find_map(|path| {
+            let [from, to] = [path.get_base().from, path.get_base().to];
+            (libm::hypot(to[0] - from[0], to[1] - from[1]) > 1e-12).then_some((from, to))
+        });
+        let Some((origin, to)) = axis else {
+            return DraftRegionBoundary::Invalid;
+        };
+        let direction = [to[0] - origin[0], to[1] - origin[1]];
+        let direction_length = libm::hypot(direction[0], direction[1]);
+        let all_collinear = paths.iter().all(|path| {
+            [path.get_base().from, path.get_base().to].iter().all(|point| {
+                let offset = [point[0] - origin[0], point[1] - origin[1]];
+                (offset[0] * direction[1] - offset[1] * direction[0]).abs()
+                    <= 1e-12 * direction_length * libm::hypot(offset[0], offset[1])
+            })
+        });
+        if all_collinear {
+            return DraftRegionBoundary::Invalid;
+        }
     }
     if !matches!(sketch.is_closed, ProfileClosed::Explicitly | ProfileClosed::Implicitly) {
         return DraftRegionBoundary::Unverified;

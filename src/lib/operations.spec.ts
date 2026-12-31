@@ -2190,6 +2190,60 @@ result = makeBody(height = 10mm)`
     }
   )
 
+  it.each([
+    {
+      name: 'zero-radius circle',
+      profile: `circle1 = circle(center = [0mm, 0mm], start = [size, 0mm])`,
+      region: 'region(segments = [base.circle1])',
+    },
+    {
+      name: 'collinear quadrilateral',
+      profile: `bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
+    right = line(start = [10mm, 0mm], end = [8mm, size])
+    top = line(start = [8mm, size], end = [3mm, size])
+    left = line(start = [3mm, size], end = [0mm, 0mm])`,
+      region: 'region(point = [5mm, 1mm], sketch = base)',
+    },
+  ])(
+    'does not save a bare extrusion of a $name',
+    async ({ profile, region }) => {
+      const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeBody(size) {
+  base = sketch(on = XY) {
+    ${profile}
+  }
+  body = extrude(${region}, length = 10mm)
+  return body
+}
+result = makeBody(size = 2mm)`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const size = await getKclCommandValue(
+        '0mm',
+        world.instance,
+        world.rustContext
+      )
+      const values = { argument0: size }
+      const undoDepth = world.kclManager.undoDepth.value
+      expect(
+        await edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: values,
+        })
+      ).toMatchObject({
+        message: expect.stringContaining('collapsed boundary'),
+      })
+      expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
+      expect(world.kclManager.code).toBe(source)
+      expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+    }
+  )
+
   it('does not trust side faces from a self-crossing region', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
