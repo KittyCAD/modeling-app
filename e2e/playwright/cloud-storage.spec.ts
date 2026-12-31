@@ -1,4 +1,8 @@
-import { openPane, paneRegion } from '@e2e/playwright/lib/paneSupport'
+import {
+  chatProjectTabAction,
+  openPane,
+  paneRegion,
+} from '@e2e/playwright/lib/paneSupport'
 import { applyTestSceneMode } from '@e2e/playwright/fixtures/fixtureSetup'
 import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import {
@@ -54,20 +58,19 @@ async function mockSavedCloudChat(
   )
   if (settings instanceof Error) throw settings
   await mockClientErrorReports(context)
+  const otherProject = {
+    id: otherProjectId,
+    title,
+    revision: '1',
+    files: {
+      'main.kcl': '@settings(kclVersion = 3.0)\n',
+      'project.toml': settings,
+    },
+  }
   await mockCloudStorage(context, {
     // File units stay disabled until the modeling scene is ready.
     mockModeling: modeling === 'mock',
-    additionalProjects: [
-      {
-        id: otherProjectId,
-        title,
-        revision: '1',
-        files: {
-          'main.kcl': '@settings(kclVersion = 3.0)\n',
-          'project.toml': settings,
-        },
-      },
-    ],
+    additionalProjects: [otherProject],
   })
   await context.route('**/user/project-libraries**', (route) =>
     route.fulfill({ json: { items: [], next_page: null } })
@@ -88,6 +91,7 @@ async function mockSavedCloudChat(
     })
   )
   await page.routeWebSocket('**/ws/ml/copilot**', () => {})
+  return otherProject
 }
 
 test.describe(
@@ -109,7 +113,7 @@ test.describe(
       testInfo: TestInfo,
       modeling: 'mock' | 'live'
     ) {
-      await mockSavedCloudChat(context, page, modeling)
+      const otherProject = await mockSavedCloudChat(context, page, modeling)
       await setup(context, page, testInfo, [], {
         reload: false,
         useDefaultWorkspace: true,
@@ -121,6 +125,7 @@ test.describe(
       }
       await page.goto(`/project/${projectId}`)
       await expectSavedChat(page)
+      return otherProject
     }
 
     async function expectSavedChat(page: Page) {
@@ -153,6 +158,25 @@ test.describe(
       await openProject(context, page, testInfo, 'mock')
       await page.reload()
       await expectSavedChat(page)
+    })
+
+    test('A grouped chat can open its project in another Design tab', async ({
+      context,
+      page,
+    }, testInfo) => {
+      await openProject(context, page, testInfo, 'mock')
+      await page.getByRole('button', { name: 'By project' }).click()
+      const open = await chatProjectTabAction(savedChat(page))
+      await expect(open).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(open).toBeHidden()
+      await expect(activeProject(page)).toHaveAttribute('aria-current', 'page')
+      await (await chatProjectTabAction(savedChat(page))).click()
+      await expect(activeProject(page, 'Gear rack / main.kcl')).toHaveAttribute(
+        'aria-current',
+        'page'
+      )
+      await expect(activeProject(page)).toBeVisible()
     })
 
     test('Chats keeps the selected view when opening another project', async ({
@@ -198,7 +222,7 @@ test.describe(
       context,
       page,
     }, testInfo) => {
-      await openProject(context, page, testInfo, 'mock')
+      const otherProject = await openProject(context, page, testInfo, 'mock')
       await page.clock.install()
       const releaseSettingsFailure = Promise.withResolvers<undefined>()
       let settingsReadStarted = false
@@ -219,13 +243,15 @@ test.describe(
       )
 
       try {
+        // The initial visit cached the chat for revision 1.
+        otherProject.revision = '2'
         await page.reload()
         await expect(activeProject(page)).toHaveAttribute(
           'aria-current',
           'page'
         )
-        await expect.poll(() => settingsReadStarted).toBe(true)
         await openPane(page, 'recent-chats')
+        await expect.poll(() => settingsReadStarted).toBe(true)
         await expect(savedChat(page)).toBeHidden()
         // Polling can refresh the catalog and hide a failure to retry the read.
         await pauseAppClock(page)
@@ -308,6 +334,108 @@ test(
           },
         },
       ])
+  }
+)
+
+const aquariumUrl = `/project/${projectId}?version=aquarium`
+const publishedCode = '@settings(kclVersion = 3.0)\nwidth = 42\n'
+
+async function mockPublication(
+  context: BrowserContext,
+  username: string,
+  files: Record<string, string>
+) {
+  const project = `**/projects/public/${projectId}`
+  const json = { id: projectId, title: 'Published plate', owner: { username } }
+  await context.route(project, (route) => route.fulfill({ json }))
+  await context.route(`${project}/download**`, async (route) =>
+    route.fulfill({
+      contentType: 'application/zip',
+      body: await zipProject(files),
+    })
+  )
+}
+
+async function expectCode(page: Page, width: number, editable: boolean) {
+  await openPane(page, 'code')
+  await expect.poll(() => readEditorCode(page)).toContain(`width = ${width}`)
+  const editor = page.locator('.cm-content').first()
+  await expect(editor).toHaveAttribute('contenteditable', String(editable))
+}
+
+test(
+  'copies the viewed Aquarium publication only on request',
+  { tag: ['@web', '@default-workspace'] },
+  async ({ context, page }, testInfo) => {
+    await mockClientErrorReports(context)
+    const remote = await mockCloudStorage(context, { startEmpty: true })
+    const files = {
+      // With no configured default, the publication opens the first KCL file in the ZIP.
+      'parts/plate.kcl': publishedCode,
+      'a.kcl': '@settings(kclVersion = 3.0)\n',
+      '.zoo/thumbnail.png': 'cached',
+    }
+    await mockPublication(context, remote.user.username, files)
+    await setup(context, page, testInfo, [], { reload: false })
+    await page.goto(`/?project-id=${projectId}&ask-open-desktop=true`)
+    const copy = page
+      .getByRole('region', { name: 'Workspace status' })
+      .getByRole('button', { name: 'Create an editable copy' })
+    await expect(copy).toBeVisible({ timeout: 30_000 })
+    const file = 'file=parts%2Fplate.kcl'
+    await expect(page).toHaveURL(`${aquariumUrl}&${file}`)
+    await expectCode(page, 42, false)
+    expect(remote.creates).toEqual([])
+    expect(remote.downloads).toEqual([])
+    files['parts/plate.kcl'] = publishedCode.replace('42', '55')
+    await copy.click()
+    await expect.poll(() => remote.creates).toHaveLength(1)
+    const [created] = remote.creates
+    expect(created.title).toBe('Published plate')
+    expect(created.files['parts/plate.kcl']).toBe(publishedCode)
+    expect(created.files['.zoo/thumbnail.png']).toBeUndefined()
+    await expect(page).toHaveURL(`/project/${created.id}?${file}`)
+    await expectCode(page, 42, true)
+    expect(remote.uploads).toEqual([])
+    await page.goto(aquariumUrl)
+    await expectCode(page, 55, false)
+  }
+)
+
+test(
+  'an Aquarium link lets anyone with edit access open the working copy',
+  { tag: ['@web'] },
+  async ({ context, page }, testInfo) => {
+    await mockClientErrorReports(context)
+    const remote = await mockCloudStorage(context)
+    remote.project.files['main.kcl'] = publishedCode
+    const editable = {
+      ...cloudProjectResponse(remote.project),
+      access: { can_edit: true },
+    }
+    await context.route(
+      (url) => url.pathname === '/user/projects',
+      (route) => route.fulfill({ json: { items: [editable], next_page: null } })
+    )
+    await mockPublication(context, 'maker', { 'main.kcl': publishedCode })
+    await setup(context, page, testInfo, [], { reload: false })
+    await page.goto(aquariumUrl)
+    const draft = page.getByRole('button', { name: 'Open working copy' })
+    await expect(draft).toBeVisible({ timeout: 30_000 })
+    await expectCode(page, 42, false)
+    expect(
+      remote.downloadRequests.flatMap((request) => request.paths)
+    ).not.toContain('main.kcl')
+
+    remote.project.revision = '2'
+    remote.project.files['main.kcl'] = publishedCode.replace('42', '55')
+    await draft.click()
+    await expect(page).toHaveURL(
+      (url) => isProjectUrl(url) && !url.searchParams.has('version')
+    )
+    await expectCode(page, 55, true)
+    expect(remote.creates).toEqual([])
+    expect(remote.uploads).toEqual([])
   }
 )
 
@@ -603,6 +731,32 @@ test(
     await page.getByTestId('app-logo').click()
     await expect(
       page.getByText('Changed while modeling', { exact: true })
+    ).toBeVisible()
+  }
+)
+
+test(
+  'a binary file requested in a new tab leaves the current code visible',
+  { tag: '@web' },
+  async ({ context, page }, testInfo) => {
+    const { project } = await mockCloudStorage(context)
+    project.files['part.stl'] = Buffer.from([0, 1, 2])
+    await setup(context, page, testInfo, [], { reload: false })
+    await page.goto(`/project/${project.id}`)
+    await openLayoutPanes(page, DefaultLayoutPaneID.Files)
+    const code = paneRegion(page, 'code').getByRole('textbox')
+    await expect(code).toContainText('kclVersion')
+    const file = page.getByRole('treeitem', { name: 'part.stl', exact: true })
+    await file.click({ button: 'right' })
+    await page.getByText('Open in new Tab', { exact: true }).click()
+    await expect(page.getByText(/"part\.stl" in a new tab/)).toBeVisible()
+    await expect(code).toContainText('kclVersion')
+
+    await file.click()
+    await expect(
+      page.getByText('This file is binary or is not UTF-8 text.', {
+        exact: true,
+      })
     ).toBeVisible()
   }
 )

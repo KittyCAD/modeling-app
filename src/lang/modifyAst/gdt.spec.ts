@@ -1773,7 +1773,7 @@ annotation001 = gdt::distance(edges = [edgeId(part, index = 0)])
       const result = await runDistance({
         ast,
         args,
-        kclManager: kclManagerInThisFile,
+        model: kclManagerInThisFile,
         wasmInstance: instanceInThisFile,
       })
       if (err(result)) throw result
@@ -2142,7 +2142,7 @@ annotation001 = gdt::distance(
 
       const closedRim = await runDistance({
         ast,
-        kclManager: kclManagerInThisFile,
+        model: kclManagerInThisFile,
         wasmInstance: instanceInThisFile,
         args: {
           framePlane: 'XZ',

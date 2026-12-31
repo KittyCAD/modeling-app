@@ -44,7 +44,7 @@ export function testNavigation(
   let action: Change = 'POP'
   const navigation = createNavigation(screens, entries[index], {
     launch: (entry) =>
-      readLaunch(entry.search, false, testLaunches, [settingsPersistence]),
+      readLaunch(entry.search, testLaunches, [settingsPersistence]),
     addresses: screens.some((s) => s.scope) ? testAddresses : undefined,
     origin: 'https://app.zoo.dev',
     go(delta) {

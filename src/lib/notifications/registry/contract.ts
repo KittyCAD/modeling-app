@@ -13,10 +13,20 @@ export interface Progress {
   dismiss(): void
 }
 
+export interface DesktopNotification {
+  title: string
+  body: string
+}
+
+export interface NotificationOptions {
+  toast?: boolean
+  push?: { desktop: boolean | DesktopNotification }
+}
+
 export interface Notifications {
-  info(message: string): void
-  success(message: string): void
-  error(message: string): void
+  info(message: string, options?: NotificationOptions): void
+  success(message: string, options?: NotificationOptions): void
+  error(message: string, options?: NotificationOptions): void
   loading(message: string): Progress
 }
 
