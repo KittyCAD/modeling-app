@@ -166,7 +166,7 @@ pub(super) struct GlobalState {
     draft_transformed_sketches: AHashSet<Uuid>,
     /// Caps before a draft deletion, keyed by source topology for useOriginal copies.
     draft_source_caps: AHashMap<Uuid, DraftSourceCaps>,
-    /// Mock copies retain their source child IDs until the engine remaps them.
+    /// Mock sketch and solid copies retain their source child IDs until the engine remaps them.
     draft_mock_copies: AHashSet<Uuid>,
     /// Imports may execute in a different order. Calls within each module must agree.
     pub boolean_results: AHashMap<ModuleId, VecDeque<BooleanResult>>,
@@ -678,7 +678,12 @@ impl ExecState {
             return false;
         }
         let owner_id = geometry.id();
-        if !self.global.draft_mock_copies.contains(&solid.id) && !self.global.draft_mock_copies.contains(&owner_id) {
+        if !self.global.draft_mock_copies.contains(&solid.id)
+            && !solid
+                .sketch_id()
+                .is_some_and(|id| self.global.draft_mock_copies.contains(&id))
+            && !self.global.draft_mock_copies.contains(&owner_id)
+        {
             return false;
         }
         match geometry {

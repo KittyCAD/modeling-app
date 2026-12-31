@@ -617,6 +617,12 @@ impl GeometryTrait for Sketch {
     fn mark_draft_transformed(&self, exec_state: &mut ExecState) {
         exec_state.mark_draft_sketch_transformed(self.id);
     }
+    fn mark_draft_mock_copy(&mut self, exec_state: &mut ExecState) {
+        if exec_state.is_validating_draft() {
+            exec_state.mark_draft_mock_copy(self.id);
+            self.retarget_current_tags_to_self();
+        }
+    }
     fn set_id(&mut self, id: Uuid) {
         self.id = id;
     }

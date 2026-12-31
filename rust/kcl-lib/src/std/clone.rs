@@ -87,6 +87,7 @@ async fn inner_clone(
                 GeometryWithImportedGeometry::ImportedGeometry(new_imported)
             }
             GeometryWithImportedGeometry::Sketch(sketch) => {
+                exec_state.mark_draft_mock_copy(new_id);
                 if exec_state.draft_sketch_was_transformed(sketch.id) {
                     exec_state.mark_draft_sketch_transformed(new_id);
                 }

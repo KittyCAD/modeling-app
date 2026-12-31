@@ -1726,6 +1726,72 @@ result = finish(useForeign = false, useOriginalTarget = false, amount = 0.5mm)`
     }
   )
 
+  it('does not share draft edge tags between separately extruded sketch copies', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
+  right = line(start = [10mm, 0mm], end = [10mm, 10mm])
+  top = line(start = [10mm, 10mm], end = [0mm, 10mm])
+  left = line(start = [0mm, 10mm], end = [0mm, 0mm])
+}
+profile = region(point = [5mm, 5mm], sketch = base)
+copyProfile = translate(clone(profile), x = 20mm)
+body = extrude(profile, length = 10mm)
+copy = extrude(copyProfile, length = 10mm)
+@(feature_tree = true)
+fn finish(useCopy, useForeign, radius) {
+  return if useCopy {
+    fillet(copy, tags = [if useForeign { body.sketch.tags.bottom } else { copy.sketch.tags.bottom }], radius = radius)
+  } else {
+    fillet(body, tags = [if useForeign { copy.sketch.tags.bottom } else { body.sketch.tags.bottom }], radius = radius)
+  }
+}
+result = finish(useCopy = true, useForeign = false, radius = 0.5mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const yes = await getKclCommandValue(
+      'true',
+      world.instance,
+      world.rustContext
+    )
+    const no = await getKclCommandValue(
+      'false',
+      world.instance,
+      world.rustContext
+    )
+    const radius = await getKclCommandValue(
+      '1mm',
+      world.instance,
+      world.rustContext
+    )
+    const context = world.commandBarActor.getSnapshot().context
+    expect(
+      await edit.command.reviewValidation?.({
+        ...context,
+        argumentsToSubmit: { argument0: yes, argument1: no, argument2: radius },
+      })
+    ).toBeUndefined()
+    for (const useCopy of [no, yes]) {
+      expect(
+        await edit.command.reviewValidation?.({
+          ...context,
+          argumentsToSubmit: {
+            argument0: useCopy,
+            argument1: yes,
+            argument2: radius,
+          },
+        })
+      ).toMatchObject({
+        message: expect.stringContaining('geometry measurements are estimated'),
+      })
+    }
+    expect(world.kclManager.code).toBe(source)
+  })
+
   it('does not trust original profile coordinates after moving it before revolve', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
