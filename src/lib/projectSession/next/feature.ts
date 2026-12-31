@@ -1,3 +1,7 @@
+import {
+  registryReplacements,
+  registryUpdates,
+} from '@src/lib/registryReplacements/registry/coordination'
 import type { Feature } from '@kittycad/lib'
 import { effect } from '@preact/signals-core'
 import { reportRejection } from '@src/lib/trap'
@@ -8,40 +12,9 @@ import {
   type Extension,
   Facet,
   type Factory,
-  provide,
   type Registry,
-  service,
   slot,
 } from 'plankton'
-
-const projectShellUpdates = service<{ settled: () => Promise<void> }>(
-  'project-shell.updates'
-)
-
-/** Gates share one queue; routes wait for its completed publications and cleanup. */
-const replacements = defineFactory({
-  create: () => {
-    let pending = Promise.resolve()
-    return {
-      exports: (replace: () => Promise<void>) => {
-        const next = pending.then(replace)
-        pending = next.catch(() => {})
-        return next
-      },
-      items: [
-        provide(projectShellUpdates, {
-          settled: async () => {
-            let current: Promise<void>
-            do {
-              current = pending
-              await current
-            } while (current !== pending)
-          },
-        }),
-      ],
-    }
-  },
-})
 
 /** Cancellation stops the route's wait, while the registry still completes its cleanup. */
 export async function waitForProjectShellSettled(
@@ -49,7 +22,7 @@ export async function waitForProjectShellSettled(
   signal?: AbortSignal
 ) {
   signal?.throwIfAborted()
-  const updates = registry.optional(projectShellUpdates)
+  const updates = registry.optional(registryUpdates)
   if (!updates) {
     return
   }
@@ -81,7 +54,10 @@ export function withUserFeature(
     (values: readonly boolean[]) => values.length > 0
   )
   return defineFactory({
-    dependencies: { userFeatures: userFeaturesObservations, replacements },
+    dependencies: {
+      userFeatures: userFeaturesObservations,
+      replacements: registryReplacements,
+    },
     key: `${id}.feature-gate`,
     create: ({ userFeatures: userFeaturesInputs, replacements }, scope) => {
       let disposed = false

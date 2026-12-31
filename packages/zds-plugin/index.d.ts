@@ -1,9 +1,19 @@
-/** Public authoring contracts contain guest values, never live ZDS services or React components. */
+/**
+ * Write metadata as literal fields so ZDS can show the permission request
+ * before running any module code. A plugin ID identifies updates. It cannot
+ * establish who wrote the plugin or which permissions the user approved.
+ */
 export interface PluginMetadata {
   id: string
   name: string
   description?: string
+  /** Optional release label, e.g. "1.3.0". Independent of the host API. */
+  version?: string
+  /** Bundle private code into this file. Runtime dependencies are unsupported. */
+  dependencies?: never
+  /** Selects the host API independently of your plugin's release version. */
   apiVersion: 1
+  /** List the operations you need. The user must approve them separately. */
   permissions: readonly string[]
 }
 
@@ -12,18 +22,22 @@ export interface Plugin {
   activate: Activate
 }
 
+/** Supply a local ID and a synchronous function. ZDS adds the installation ID to avoid collisions. */
 export interface CommandContribution {
   id: string
   title: string
   run: () => void
 }
 
-/** Each supported contribution point has a host adapter. Future SDK entry points extend this map. */
+/** Each API v1 shorthand is pinned to one contract major. Never follow the latest adapter. */
+export interface ContributionVersions {
+  command: 1
+}
 export interface Contributions {
   command: CommandContribution
 }
 
-/** API version 1. Register during activation; command handlers run only on host invocation. */
+/** Register commands during activation. Wait until a command runs to show notifications. */
 export interface PluginAPI {
   contribute: <K extends keyof Contributions>(
     kind: K,

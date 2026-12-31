@@ -64,8 +64,16 @@ export interface FileOperationsRegistryService {
     restore: boolean
   ) => Promise<void>
   readonly remove: (path: string) => Promise<void>
-  /** Rename without replacing a distinct entry; filesystem spelling aliases are allowed. */
-  readonly rename: (source: string, destination: string) => Promise<void>
+  /**
+   * A normal rename protects an existing destination. A caller publishing a
+   * staged file can request overwrite so both paths stay locked while the
+   * filesystem replaces the previous copy.
+   */
+  readonly rename: (
+    source: string,
+    destination: string,
+    options?: { overwrite: true }
+  ) => Promise<void>
 }
 export const fileOperationsContract = contract({
   projectOperationsService: service<ProjectOperationsService>(
