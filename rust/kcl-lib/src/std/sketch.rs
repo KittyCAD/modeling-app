@@ -3139,6 +3139,61 @@ fn mock_region_boundary(sketch: &Sketch) -> DraftRegionBoundary {
     }
 }
 
+fn mock_selected_circle_boundary(sketch: &Sketch, selected_id: Uuid) -> DraftRegionBoundary {
+    let Some(outer_path) = sketch.paths.iter().find(|path| path.get_id() == selected_id) else {
+        return DraftRegionBoundary::Unverified;
+    };
+    let Path::Circle {
+        center: outer_center,
+        radius: outer_radius,
+        ..
+    } = outer_path
+    else {
+        return DraftRegionBoundary::Unverified;
+    };
+    let outer_center = untyped_point_to_mm(*outer_center, outer_path.get_base().units);
+    let outer_radius =
+        crate::execution::types::adjust_length(outer_path.get_base().units, *outer_radius, UnitLength::Millimeters)
+            .0
+            .abs();
+    if outer_radius <= 1e-8 {
+        return DraftRegionBoundary::Invalid;
+    }
+
+    let mut holes = Vec::new();
+    for path in sketch
+        .paths
+        .iter()
+        .filter(|path| path.get_id() != selected_id && !sketch.synthetic_jump_path_ids.contains(&path.get_id()))
+    {
+        let Path::Circle { center, radius, .. } = path else {
+            return DraftRegionBoundary::Unverified;
+        };
+        let center = untyped_point_to_mm(*center, path.get_base().units);
+        let radius = crate::execution::types::adjust_length(path.get_base().units, *radius, UnitLength::Millimeters)
+            .0
+            .abs();
+        let distance = libm::hypot(center[0] - outer_center[0], center[1] - outer_center[1]);
+        if distance + radius < outer_radius - 1e-8 {
+            if radius <= 1e-8 {
+                return DraftRegionBoundary::Invalid;
+            }
+            holes.push((center, radius));
+        } else if distance <= outer_radius + radius + 1e-8 {
+            return DraftRegionBoundary::Unverified;
+        }
+    }
+    for (index, (center, radius)) in holes.iter().enumerate() {
+        for (other_center, other_radius) in holes.iter().skip(index + 1) {
+            let distance = libm::hypot(center[0] - other_center[0], center[1] - other_center[1]);
+            if distance <= radius + other_radius + 1e-8 {
+                return DraftRegionBoundary::Unverified;
+            }
+        }
+    }
+    DraftRegionBoundary::Single
+}
+
 fn mock_region_contains_point(sketch: &Sketch, point: [f64; 2]) -> Option<bool> {
     if sketch.paths.len() == 1
         && let Path::Circle { center, radius, .. } = &sketch.paths[0]
@@ -3512,6 +3567,18 @@ async fn inner_region(
                 vec![args.source_range],
             )));
         }
+        let selected_circle_boundary = if selected_circle {
+            mock_selected_circle_boundary(&sketch, known_paths[0])
+        } else {
+            DraftRegionBoundary::Unverified
+        };
+        if matches!(selected_circle_boundary, DraftRegionBoundary::Invalid) {
+            return Err(KclError::new_semantic(KclErrorDetails::new(
+                "Cannot create a region with a collapsed hole while editing".to_owned(),
+                vec![args.source_range],
+            )));
+        }
+        let verified_selected_circle = matches!(selected_circle_boundary, DraftRegionBoundary::Single);
         let single_boundary = matches!(boundary, DraftRegionBoundary::Single);
         if single_boundary && let Some(point) = query_point {
             match mock_region_contains_point(&sketch, point) {
@@ -3525,12 +3592,12 @@ async fn inner_region(
                 Some(true) => {}
             }
         }
-        if matches!(boundary, DraftRegionBoundary::Unverified) && !selected_circle {
+        if matches!(boundary, DraftRegionBoundary::Unverified) && !verified_selected_circle {
             exec_state.mark_unverified_geometry();
         }
         for path in &sketch.paths {
             let region_path_id = exec_state.next_uuid();
-            if !single_boundary && !(selected_circle && known_paths.contains(&path.get_id())) {
+            if !single_boundary && !(verified_selected_circle && known_paths.contains(&path.get_id())) {
                 exec_state.mark_draft_region_path_uncertain(region_path_id);
             }
             mock_mapping.insert(region_path_id, path.get_id());

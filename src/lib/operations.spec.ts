@@ -2689,6 +2689,59 @@ result = makeBody(size = 2mm)`
     }
   )
 
+  it('rejects a collapsed hole in a selected outer circle', async () => {
+    const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeBody(holeRadius) {
+  base = sketch(on = XY) {
+    outer = circle(center = [0mm, 0mm], start = [5mm, 0mm])
+    inner = circle(center = [0mm, 0mm], start = [holeRadius, 0mm])
+  }
+  profile = region(segments = [base.outer])
+  return extrude(profile, length = 10mm)
+}
+result = makeBody(holeRadius = 2mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const input = async (value: string) => ({
+      argument0: await getKclCommandValue(
+        value,
+        world.instance,
+        world.rustContext
+      ),
+    })
+    const context = world.commandBarActor.getSnapshot().context
+    expect(
+      await edit.command.reviewValidation?.({
+        ...context,
+        argumentsToSubmit: await input('3mm'),
+      })
+    ).toBeUndefined()
+    const collapsed = await input('0mm')
+    const undoDepth = world.kclManager.undoDepth.value
+    expect(
+      await edit.command.reviewValidation?.({
+        ...context,
+        argumentsToSubmit: collapsed,
+      })
+    ).toMatchObject({ message: expect.stringContaining('collapsed hole') })
+    expect(await runCommand(edit.command, collapsed)).toBeInstanceOf(Error)
+    expect(world.kclManager.code).toBe(source)
+    expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+    expect(
+      await edit.command.reviewValidation?.({
+        ...context,
+        argumentsToSubmit: await input('6mm'),
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('geometry measurements are estimated'),
+    })
+  })
+
   it.each([
     {
       name: 'a point outside the closed region',
