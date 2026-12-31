@@ -122,6 +122,10 @@ impl FaceTag {
                         vec![args.source_range],
                     )));
                 }
+                let info = args.get_tag_engine_info(exec_state, t)?;
+                if exec_state.draft_mock_clone_has_foreign_tag(solid, &info.geometry) {
+                    exec_state.mark_unverified_geometry();
+                }
                 if !solid.value.iter().any(|surface| surface.face_id() == face_id)
                     && solid.start_cap_id != Some(face_id)
                     && solid.end_cap_id != Some(face_id)

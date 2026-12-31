@@ -74,10 +74,17 @@ impl EdgeReference {
                 let infos = tag.get_all_cur_info();
                 if infos.is_empty() {
                     // Fallback to single ID lookup (checks the stack).
+                    let info = args.get_tag_engine_info(exec_state, tag)?;
+                    if exec_state.draft_mock_clone_has_foreign_tag(solid, &info.geometry) {
+                        exec_state.mark_unverified_geometry();
+                    }
                     vec![self.get_engine_id(exec_state, args)?]
                 } else {
                     for info in &infos {
                         args.check_draft_tag_face(exec_state, tag, info)?;
+                        if exec_state.draft_mock_clone_has_foreign_tag(solid, &info.geometry) {
+                            exec_state.mark_unverified_geometry();
+                        }
                         if exec_state.draft_swept_path_is_missing(&info.geometry, info.id) {
                             return Err(KclError::new_type(KclErrorDetails::new(
                                 "Expected an edge that still exists after the revolve".to_owned(),

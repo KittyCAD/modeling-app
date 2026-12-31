@@ -140,6 +140,14 @@ async fn inner_clone(
 
         if args.ctx.no_engine_commands().await {
             if let GeometryWithImportedGeometry::Solid(solid) = &mut new_geometry {
+                if exec_state.is_validating_draft() {
+                    exec_state.mark_draft_mock_clone(solid.id);
+                    let clone_id = solid.id;
+                    if let Some(sketch) = solid.sketch_mut() {
+                        sketch.id = clone_id;
+                        sketch.retarget_current_tags_to_self();
+                    }
+                }
                 restore_mock_face_tags(solid, old_id, exec_state);
             }
             res.push(new_geometry);
