@@ -1,6 +1,10 @@
 import { signal } from '@preact/signals-core'
 import localModel from '@root/local-modeling-model.json'
 import { app } from '@src/lib/boot'
+import {
+  type AuthRegistryService,
+  authService,
+} from '@src/lib/auth/registry/contract'
 import type * as LocalModelingCommandModule from '@src/lib/localModeling/command'
 import { createMiniHistory } from '@src/lib/localModeling/history'
 import type { LocalModelingModel } from '@src/lib/localModeling/model'
@@ -265,17 +269,21 @@ const miniModel = {
   readiness: miniReadiness,
   preload: vi.fn().mockResolvedValue(undefined),
 } as unknown as LocalModelingModel
+let testAuth: AuthRegistryService | undefined
 
 beforeEach(() => {
+  testAuth = undefined
   const originalOptional = app.registry.optional.bind(app.registry)
   const miniHistory = createMiniHistory(signal(undefined))
   vi.spyOn(app.registry, 'optional').mockImplementation(
     (service: Parameters<typeof app.registry.optional>[0]) =>
-      service === miniModelService
-        ? miniModel
-        : service === miniHistoryService
-          ? miniHistory
-          : originalOptional(service)
+      service === authService && testAuth
+        ? testAuth
+        : service === miniModelService
+          ? miniModel
+          : service === miniHistoryService
+            ? miniHistory
+            : originalOptional(service)
   )
   isDesktop.mockReturnValue(true)
   conversationRender.mockClear()
@@ -653,6 +661,51 @@ describe('ZookeeperConversationPane', () => {
       expect(await accepted).toBe(false)
     })
     expect(latestConversationProps().miniBusy).toBe(false)
+    expect(fake.sendOrQueue).not.toHaveBeenCalled()
+  })
+
+  test('cancels local inference when the signed-in account changes', async () => {
+    miniReadiness.value = { status: 'ready' }
+    const user = signal({ id: 'alice' })
+    testAuth = {
+      isLoggedIn: signal(true),
+      user,
+    } as unknown as AuthRegistryService
+    let finishSuggestion: (value: unknown) => void = () => {}
+    suggestLocalModelingCommand.mockReturnValue(
+      new Promise((resolve) => {
+        finishSuggestion = resolve
+      })
+    )
+    const fake = createFakeController()
+    render(
+      <TestNavigation>
+        <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+      </TestNavigation>
+    )
+
+    selectMini()
+    const accepted = latestConversationProps().onProcess(
+      'Round this edge by 2 mm',
+      'auto',
+      []
+    )
+    await waitFor(() => expect(suggestLocalModelingCommand).toHaveBeenCalled())
+    const requestSignal = suggestLocalModelingCommand.mock
+      .calls[0][2] as AbortSignal
+    act(() => {
+      user.value = { id: 'bob' }
+    })
+    await waitFor(() => expect(requestSignal.aborted).toBe(true))
+    await act(async () => {
+      finishSuggestion({
+        status: 'unsupported',
+        reason: 'Unsupported request.',
+      })
+      expect(await accepted).toBe(false)
+    })
+    expect(latestConversationProps().miniBusy).toBe(false)
+    expect(applyLocalModelingSuggestion).not.toHaveBeenCalled()
     expect(fake.sendOrQueue).not.toHaveBeenCalled()
   })
 
