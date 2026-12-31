@@ -4,9 +4,13 @@ import {
   executorCapabilityFacet,
   observations as executorInputs,
 } from '@src/lib/executors/registry/contract'
-import { editorsService } from '@src/lib/editors/registry/contract'
+import {
+  editorsService,
+  type EditorAreaGroup,
+} from '@src/lib/editors/registry/contract'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
-import { observeService } from '@src/registry/inputs'
+import { diagnosticSources } from '@src/lib/editorProblems/registry/contract'
+import { observe, observeService } from '@src/registry/inputs'
 import {
   workspaceTabsService,
   workspaceAreasFacet,
@@ -28,11 +32,12 @@ const fileArea = factory({
     wasm: wasmInputs,
     executors: executorInputs,
     projects: projectInputs,
+    reports: observe(diagnosticSources),
     models: observeService(modelingViewContextsService),
     editors: observeService(editorsService),
     tabs: observeService(workspaceTabsService),
   },
-  create: ({ wasm, executors, projects, models, editors, tabs }) => {
+  create: ({ wasm, executors, projects, models, editors, tabs, reports }) => {
     const capability = createBillOfMaterialsCapability(wasm.wasmPromiseFacet)
     const bom = defineEditorArea(
       executionContext(capability, () => executors.executorsService.required())
@@ -47,6 +52,26 @@ const fileArea = factory({
         return createElement(BillOfMaterialsView, {
           active,
           executor: context.executor,
+          getCapture: () => {
+            const capture = executors.executorCapabilityFacet.value.find(
+              (item) => item.id === 'kcl.execution'
+            )
+            return capture && context.executor.result(capture).value
+          },
+          hasErrors: (sources) => {
+            const failed = (group: EditorAreaGroup) =>
+              reports.value(group).problems.some((p) => p.severity === 'error')
+            if (failed(instance)) return true
+            const project = opening()
+            if (!project || !sources.size) return false
+            const groups = editors.current.value?.areaGroupsForProject(project)
+            return (
+              groups?.some((group) => {
+                const path = group.editor.src.value
+                return !!path && sources.has(path) && failed(group)
+              }) ?? false
+            )
+          },
           getProject: () =>
             opening()?.project.value ??
             projects.projectSessionService.current.value?.currentProject.value,

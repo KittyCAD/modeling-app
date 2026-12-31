@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { assertParse } from '@src/lang/wasm'
 import { initialiseWasmNode } from '@src/lang/wasmUtilsNode'
+import { reportStatus } from '@src/lib/billOfMaterials/BillOfMaterialsView'
+import { bomCsv } from '@src/lib/billOfMaterials/csv'
 import { billOfMaterials } from '@src/lib/billOfMaterials/billOfMaterials'
 import bomPlugin from '@src/lib/billOfMaterials/registry'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
@@ -10,6 +12,7 @@ import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import executorsExtension from '@src/lib/executors/registry'
 import {
+  defineExecutorCapability,
   executorCapabilityFacet,
   executorsService,
 } from '@src/lib/executors/registry/contract'
@@ -27,7 +30,12 @@ import {
   screen,
   within,
 } from '@testing-library/react'
-import { plugins, provide, Registry } from 'plankton'
+import {
+  diagnosticSources,
+  type Source,
+} from '@src/lib/editorProblems/registry/contract'
+import { signal } from '@preact/signals-core'
+import { contribute, plugins, provide, Registry } from 'plankton'
 import { beforeAll, expect, it, vi } from 'vitest'
 
 let wasm: ModuleType
@@ -472,6 +480,13 @@ plate`)
 it('shares a calculation across visible BOM Areas, catches up after hidden edits, and prints the current report', async () => {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   const registry = new Registry()
+  const failed = signal(false)
+  const write = vi
+    .fn<(blob: Blob) => Promise<void>>()
+    .mockResolvedValue(undefined)
+  vi.stubGlobal('showSaveFilePicker', async () => ({
+    createWritable: async () => ({ write, close: async () => {} }),
+  }))
   const print = vi.fn()
   vi.stubGlobal('print', print)
   try {
@@ -481,12 +496,65 @@ it('shares a calculation across visible BOM Areas, catches up after hidden edits
       writeFile: vi.fn(),
     })
     const mount = '/__zoo_cloud__/project-id'
+    const children = [
+      'main.kcl',
+      'bracket.kcl',
+      'fasteners.kcl',
+      'sheet.kcl',
+      'frame.kcl',
+      'supports.kcl',
+      'fitting.kcl',
+      'parameters.kcl',
+      'brake-rotor.kcl',
+      'car-tire.kcl',
+      'car-wheel.kcl',
+      'lug-nut.kcl',
+    ].map((name) => ({ name, path: mount + '/' + name, children: null }))
     const opening = projects.openProject({
-      contents: { name: 'assembly', path: mount, children: [] },
+      contents: { name: 'assembly', path: mount, children },
       metadata: { title: 'Roller assembly', readWriteAccess: false },
     })
+    let finishRead: (value: Error | { sources: string }) => void
+    const capture = defineExecutorCapability({
+      id: 'kcl.execution',
+      matches: '.kcl',
+      execute: () =>
+        new Promise<Error | { sources: string }>((resolve) => {
+          finishRead = resolve
+        }),
+    })
+    const brokenPart = signal(false)
     await registry.configure([
+      contribute(executorCapabilityFacet, () => capture),
       provide(projectSessionService, projects),
+      contribute(
+        diagnosticSources,
+        (): Source => ({
+          kind: 'execution',
+          read: () =>
+            failed.value
+              ? [
+                  {
+                    from: 0,
+                    to: 1,
+                    severity: 'error',
+                    message: 'Execution failed',
+                  },
+                ]
+              : [],
+        })
+      ),
+      contribute(
+        diagnosticSources,
+        (): Source => ({
+          kind: 'language',
+          read: (group) =>
+            brokenPart.value &&
+            group.editor.src.value === mount + '/bracket.kcl'
+              ? [{ from: 0, to: 1, severity: 'error', message: 'Invalid part' }]
+              : [],
+        })
+      ),
       editorsExtension,
       executorsExtension,
       provideWasmPromise(() => parser),
@@ -523,6 +591,71 @@ it('shares a calculation across visible BOM Areas, catches up after hidden edits
     const { rerender } = render(surfaces(true))
     expect(await screen.findAllByText('1 part · 1 piece')).toHaveLength(2)
     expect(execute).toHaveBeenCalledTimes(1)
+    // A project tree change can precede diagnostics, especially without Modeling.
+    const project = opening.project.peek()
+    act(() => {
+      projects.updateProject(opening, {
+        ...project,
+        contents: {
+          ...project.contents,
+          children: children.filter((file) => file.name !== 'bracket.kcl'),
+        },
+      })
+    })
+    expect(await screen.findAllByText(/Cannot find bracket.kcl/)).toHaveLength(
+      2
+    )
+    for (const button of screen.getAllByRole('button', {
+      name: /Print BOM|Export CSV/,
+    }))
+      expect(button).toBeDisabled()
+    act(() => {
+      projects.updateProject(opening, project)
+    })
+    expect(await screen.findAllByText('1 part · 1 piece')).toHaveLength(2)
+    for (const button of screen.getAllByRole('button', {
+      name: /Print BOM|Export CSV/,
+    }))
+      expect(button).toBeEnabled()
+    act(() => {
+      presentation(
+        editors,
+        requireSuccess(editors.openEditor(mount + '/bracket.kcl', 'part = ('))
+      )
+      brokenPart.value = true
+    })
+    expect(await screen.findAllByRole('alert')).toHaveLength(2)
+    for (const button of screen.getAllByRole('button', {
+      name: /Print BOM|Export CSV/,
+    }))
+      expect(button).toBeDisabled()
+    act(() => {
+      brokenPart.value = false
+    })
+    expect(await screen.findAllByText('1 part · 1 piece')).toHaveLength(2)
+    const [executor] = registry.required(executorsService).executors.peek()
+    let read: Promise<void>
+    await act(async () => {
+      read = executor.run(capture)
+    })
+    expect(await screen.findAllByText('Checking quantities…')).toHaveLength(2)
+    await act(async () => {
+      finishRead(new Error('Read failed'))
+      await read
+    })
+    expect(await screen.findAllByRole('alert')).toHaveLength(2)
+    for (const button of screen.getAllByRole('button', {
+      name: /Print BOM|Export CSV/,
+    }))
+      expect(button).toBeDisabled()
+    await act(async () => {
+      read = executor.run(capture)
+    })
+    await act(async () => {
+      finishRead({ sources: code })
+      await read
+    })
+    expect(await screen.findAllByText('1 part · 1 piece')).toHaveLength(2)
     rerender(surfaces(false))
     await act(async () => {
       editor.dispatch({
@@ -551,15 +684,53 @@ it('shares a calculation across visible BOM Areas, catches up after hidden edits
       '@settings(kclVersion = 3.0)\nimport bolt from "fasteners.kcl"\nbolt'
     )
     expect(
-      await screen.findAllByText(
-        /Open the file that imports the parts directly/
-      )
+      await screen.findAllByText(/couldn’t identify which imports are parts/)
     ).toHaveLength(2)
     expect(screen.getAllByText('Partial BOM.')).toHaveLength(2)
     replace('broken = (')
     expect(await screen.findAllByRole('alert')).toHaveLength(2)
     for (const button of screen.getAllByRole('button', { name: 'Print BOM' }))
       expect(button).toBeDisabled()
+    replace(
+      tenPieces +
+        '\nextra = clone(fitting)\nbom = { fitting = { material = "Steel", partNumber = "FT-024" } }'
+    )
+    expect(await screen.findAllByText('5 parts · 11 pieces')).toHaveLength(2)
+    act(() => {
+      failed.value = true
+    })
+    expect(await screen.findAllByRole('alert')).toHaveLength(2)
+    for (const button of screen.getAllByRole('button', {
+      name: /Print BOM|Export CSV/,
+    }))
+      expect(button).toBeDisabled()
+    act(() => {
+      failed.value = false
+    })
+    const [exportButton] = await screen.findAllByRole('button', {
+      name: 'Export CSV',
+    })
+    await act(async () => {
+      fireEvent.click(exportButton)
+    })
+    expect(write).toHaveBeenCalledOnce()
+    const csv = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result))
+      reader.onerror = reject
+      reader.readAsText(write.mock.calls[0][0])
+    })
+    expect(csv).toContain(
+      '"fitting","fitting.kcl","FT-024","","Steel","","5","Direct imports"'
+    )
+    expect(csv).toContain('"Total pieces","","","","","","11","Direct imports"')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Print BOM' })[0])
+    const printout = screen.getByRole('article', { hidden: true })
+    expect(printout).toHaveTextContent('5 parts · 11 pieces')
+    expect(printout).toHaveTextContent('FT-024')
+    expect(printout).toHaveTextContent('Steel')
+    fireEvent(window, new Event('afterprint'))
+    print.mockClear()
     replace(carWheel)
     await screen.findAllByText('Partial BOM.')
     const reports = screen.getAllByRole('region', {
@@ -857,5 +1028,66 @@ it('does not trust arbitrary helpers, imported cutters, or out-of-range counts',
       src +
         'patternLinear3d(plate, instances = 4294967296, axis = X, distance = 1mm)'
     ).total
+  ).toBeNull()
+})
+
+it('uses the source report without a viewport and blocks capture failures until recovery', () => {
+  const pending = { running: true }
+  expect(reportStatus(pending, false, false).running).toBe(false)
+  expect(reportStatus(pending, true, false).running).toBe(true)
+  expect(
+    reportStatus(
+      { running: false, error: new Error('Read failed') },
+      false,
+      false
+    ).error
+  ).toBeInstanceOf(Error)
+  expect(reportStatus({ running: false }, true, false).error).toBeUndefined()
+  const src =
+    '@settings(kclVersion = 3.0)\nimport sheet from "sheet.kcl"\nkit = [sheet]'
+  expect(billOfMaterials(assertParse(src, wasm)).files).toEqual(['sheet.kcl'])
+})
+
+it('keeps literal part details with the import across clones and CSV export', () => {
+  const bom = billOfMaterials(
+    assertParse(
+      `@settings(kclVersion = 3.0)
+import bolt as fastener from "hardware.kcl"
+placed = translate(fastener, x = 1mm)
+copy = clone(placed)
+bom = { fastener = { partNumber = "001", description = "Bolt, M8", material = "Steel", supplier = "=A1" } }`,
+      wasm
+    )
+  )
+  expect(bom.total).toBe(2)
+  expect(bom.parts[0].details?.get('partNumber')).toBe('001')
+  expect(bomCsv(bom)).toContain(
+    `"bolt","hardware.kcl","001","Bolt, M8","Steel","'=A1","2","Direct imports"`
+  )
+})
+
+it('preserves unknown quantities, missing fields and escaped text in CSV', () => {
+  const bom = billOfMaterials(
+    assertParse(
+      `@settings(kclVersion = 3.0)
+import "bracket.kcl"
+more = makeCopies(bracket)`,
+      wasm
+    )
+  )
+  expect(bomCsv(bom)).toContain(
+    '"bracket","bracket.kcl","","","","","Unknown","Partial BOM"'
+  )
+  expect(bomCsv(bom)).not.toContain('Total pieces')
+  expect(
+    bomCsv({ ...bom, parts: [{ ...bom.parts[0], name: 'A"B' }] })
+  ).toContain('"A""B"')
+})
+
+it('does not silently ignore operations inside a variable called bom', () => {
+  expect(
+    report(`@settings(kclVersion = 3.0)
+import "bracket.kcl"
+bom = { bracket = { description = clone(bracket) } }`).total
   ).toBeNull()
 })

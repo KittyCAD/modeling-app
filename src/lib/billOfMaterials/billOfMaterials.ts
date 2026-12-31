@@ -1,3 +1,4 @@
+import { readDetails, type PartDetails } from '@src/lib/billOfMaterials/details'
 import { posix } from 'node:path'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import { type KCLNode, traverse } from '@src/lang/queryAst'
@@ -73,6 +74,7 @@ export interface BomPart {
   quantity: number | null
   bindings: { name: string; count: number }[]
   cutResults?: { name: string; count: number }[]
+  details?: PartDetails
 }
 
 export type BillOfMaterials = {
@@ -94,6 +96,8 @@ export function billOfMaterials(program: Node<Program>): SourceReport {
   if (!hasImports) return { parts: [], total: 0 }
 
   const files = new Set<string>()
+  const importedNames = new Map<string, ImportedValue>()
+  let details: Map<string, PartDetails> | undefined
   const imports = new Map<string, ImportedValue>()
   const bindings = new Map<string, Instances[]>()
   const unboundCuts = new Set<Instances>()
@@ -130,6 +134,7 @@ export function billOfMaterials(program: Node<Program>): SourceReport {
       part.quantity = null
       return
     }
+    importedNames.set(binding, part)
     bindings.set(binding, [{ part, count: 1 }])
   }
 
@@ -527,6 +532,10 @@ export function billOfMaterials(program: Node<Program>): SourceReport {
       bindImport(file, binding)
     } else if (item.type === 'VariableDeclaration') {
       const { id, init } = item.declaration
+      if (id.name === 'bom') {
+        details = readDetails(init)
+        if (details) continue
+      }
       if (init.type === 'FunctionExpression') functions.add(id.name)
       const number = numberOf(init)
       if (number !== undefined) numbers.set(id.name, number)
@@ -534,6 +543,11 @@ export function billOfMaterials(program: Node<Program>): SourceReport {
     } else if (item.type === 'ExpressionStatement') {
       instancesOf(item.expression)
     }
+  }
+  const byPart = new Map<ImportedValue, PartDetails | undefined>()
+  for (const [name, values] of details ?? []) {
+    const part = importedNames.get(name)
+    if (part) byPart.set(part, byPart.has(part) ? undefined : values)
   }
   for (const values of bindings.values()) {
     for (const value of values) unboundCuts.delete(value)
@@ -585,6 +599,7 @@ export function billOfMaterials(program: Node<Program>): SourceReport {
       // same spelling can come from an unrelated wildcard import.
       bindings: imports.get(part.file) === part ? [] : (names.get(part) ?? []),
       cutResults: cuts.get(part),
+      details: byPart.get(part),
     },
   }))
   function report(classify?: Classify): BillOfMaterials {

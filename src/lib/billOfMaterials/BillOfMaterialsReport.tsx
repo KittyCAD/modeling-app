@@ -1,3 +1,6 @@
+import { browserSaveFile } from '@src/lib/browserSaveFile'
+import { fields } from '@src/lib/billOfMaterials/details'
+import { bomCsv } from '@src/lib/billOfMaterials/csv'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import type { RowSelection } from '@src/lib/billOfMaterials/navigation'
@@ -16,16 +19,20 @@ export default function BillOfMaterialsReport({
   source,
   project,
   result,
+  running,
+  files,
   sourceAction,
   selections,
 }: {
+  running?: boolean
+  files?: string[]
   sourceAction?: (file: string) => (() => void) | undefined
   selections?: Map<BomPart, RowSelection>
   source?: string
   project?: { path: string; title: string }
   result: ReturnType<typeof parseBillOfMaterials> | undefined
 }) {
-  const bom = result instanceof Error ? undefined : result
+  const bom = result instanceof Error || running ? undefined : result
   const [printing, setPrinting] = useState(false)
   useEffect(() => {
     if (!printing) {
@@ -48,10 +55,37 @@ export default function BillOfMaterialsReport({
       </div>
     )
   }
+  const sourceLinks =
+    (!bom || bom.total === null) &&
+    !printing &&
+    [...new Set(files)].map((file) => {
+      if (bom?.parts.some((part) => part.file === file)) return null
+      const open = sourceAction?.(file)
+      return (
+        open && (
+          <button
+            key={file}
+            type="button"
+            className={styles.file}
+            title={`Open ${file} in a new tab`}
+            onClick={open}
+          >
+            {file}
+          </button>
+        )
+      )
+    })
   const contents = (
     <>
-      {result instanceof Error ? (
-        <p role="alert">{result.message}</p>
+      {result instanceof Error || running ? (
+        <>
+          {result instanceof Error ? (
+            <p role="alert">{result.message}</p>
+          ) : (
+            <output>Checking quantities…</output>
+          )}
+          {sourceLinks}
+        </>
       ) : !bom ? (
         <p>Open a KCL file to see its bill of materials.</p>
       ) : (
@@ -63,10 +97,13 @@ export default function BillOfMaterialsReport({
             </p>
           )}
           {bom.parts.length === 0 ? (
-            <p>
-              Open the file that imports the parts directly. Subassemblies
-              aren’t expanded.
-            </p>
+            <>
+              <p>
+                Studio couldn’t identify which imports are parts. Check the
+                source files. Subassemblies aren’t expanded.
+              </p>
+              {sourceLinks}
+            </>
           ) : (
             <>
               <table
@@ -126,6 +163,17 @@ export default function BillOfMaterialsReport({
                               {part.file}
                             </span>
                           )}
+                          {fields.map(({ key, label }) => {
+                            const value = part.details?.get(key)
+                            return (
+                              value && (
+                                <span key={key} className="block text-xs">
+                                  <span className="text-2">{label} </span>
+                                  {value}
+                                </span>
+                              )
+                            )
+                          })}
                         </td>
                         <td className="text-right align-middle tabular-nums">
                           {part.quantity ?? 'Unknown'}
@@ -135,6 +183,7 @@ export default function BillOfMaterialsReport({
                   })}
                 </tbody>
               </table>
+              {bom.total === null && sourceLinks}
               <p className="mt-2 text-xs text-2">
                 Only direct imports are counted. Open a subassembly to see its
                 parts.
@@ -174,7 +223,31 @@ export default function BillOfMaterialsReport({
   )
   return (
     <>
-      <AreaMenu>{printButton}</AreaMenu>
+      <AreaMenu>
+        <ActionButton
+          Element="button"
+          type="button"
+          variant="secondary"
+          size="sm"
+          aria-label="Export CSV"
+          title="Export CSV"
+          disabled={!bom?.parts.length}
+          onClick={() => {
+            if (!bom?.parts.length) return
+            const name = source
+              ? fsZds.basename(source).replace(/\.kcl$/i, '')
+              : 'parts'
+            void browserSaveFile(
+              new Blob([bomCsv(bom)], { type: 'text/csv;charset=utf-8' }),
+              `${name}-bom.csv`,
+              'export-bom'
+            )
+          }}
+        >
+          CSV
+        </ActionButton>
+        {printButton}
+      </AreaMenu>
       <div
         className={`${styles.report} min-h-0 min-w-0 flex-1 text-sm text-default`}
       >
