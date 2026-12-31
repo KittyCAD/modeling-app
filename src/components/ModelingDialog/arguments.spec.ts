@@ -174,6 +174,14 @@ describe('modeling dialog arguments', () => {
     expect(result.selection).toBe(original)
   })
 
+  it('rejects a partial 3D vector after switching to KCL', async () => {
+    const result = await resolve(
+      { xyz: { inputType: 'vector3d', required: false } },
+      { xyz: '[1mm, 2mm, ]' }
+    )
+    expect(result).toBeInstanceOf(Error)
+  })
+
   it('validates visible inputs and omits blank optional values', async () => {
     const args = {
       amount: { inputType: 'kcl', required: true },
