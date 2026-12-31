@@ -5,35 +5,13 @@ import {
   EnvironmentChip,
   EnvironmentDescription,
 } from '@src/components/environment/Environment'
-import { APP_VERSION, getReleaseUrl } from '@src/routes/utils'
-import { useSignals } from '@preact/signals-react/runtime'
+import { APP_VERSION, getReleaseUrl } from '@src/lib/appVersion'
 import { accountMenuItemClassName } from '@src/lib/appHeader/AccountDetailsContext'
-import { AutoUpdateDownloadStatus } from '@src/components/StatusBar/AutoUpdateDownloadStatus'
-import { AutoUpdateReadyStatus } from '@src/components/StatusBar/AutoUpdateReadyStatus'
-import {
-  autoUpdateDownloadProgressSignal,
-  autoUpdateReadySignal,
-} from '@src/lib/autoUpdate'
+import { AutoUpdateStatus } from '@src/components/StatusBar/AutoUpdateStatus'
 import { isDesktop } from '@src/lib/isDesktop'
 
 export function AppUtilities() {
-  useSignals()
-  const ready = autoUpdateReadySignal.value
-  const progress = autoUpdateDownloadProgressSignal.value
-  return (
-    <>
-      {isDesktop() &&
-        (ready ? (
-          <AutoUpdateReadyStatus
-            update={ready}
-            tooltipPosition="bottom-right"
-            onRestart={() => window.electron?.appRestart()}
-          />
-        ) : (
-          progress && <AutoUpdateDownloadStatus progress={progress} />
-        ))}
-    </>
-  )
+  return <AutoUpdateStatus tooltipPosition="bottom-right" />
 }
 
 export function AppDetails() {

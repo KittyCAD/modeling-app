@@ -19,7 +19,8 @@ patternCircular3d(
 ): [Solid | ImportedGeometry; 1+]
 ```
 
-
+The `instances` count includes the original. With `instances = 4`, the
+pattern adds three copies whether it spans a full circle or a partial arc.
 
 ### Arguments
 
@@ -96,6 +97,41 @@ example = extrude(exampleSketch, length = -5)
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-solid-patternCircular3d1.png"
+  shadow-intensity="1"
+  camera-controls
+  touch-action="pan-y"
+>
+</model-viewer>
+
+```kcl
+@settings(kclVersion = 3.0)
+
+// Keep the original pin and add three copies over a semicircle.
+profile = sketch(on = XY) {
+  rim = circle(start = [var 10mm, var 0mm], center = [var 8mm, var 0mm])
+  horizontal([ORIGIN, rim.center])
+  horizontalDistance([ORIGIN, rim.center]) == 8mm
+  horizontal([rim.center, rim.start])
+  radius(rim) == 2mm
+}
+pin = extrude(region(segments = [profile.rim]), length = 5mm)
+pins = patternCircular3d(
+  pin,
+  instances = 4,
+  axis = Z,
+  arcDegrees = 180deg,
+)
+
+```
+
+
+<model-viewer
+  class="kcl-example"
+  alt="Example showing a rendered KCL program that uses the patternCircular3d function"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-solid-patternCircular3d2_output.glb"
+  ar
+  environment-image="/moon_1k.hdr"
+  poster="/kcl-test-outputs/serial_test_example_fn_std-solid-patternCircular3d2.png"
   shadow-intensity="1"
   camera-controls
   touch-action="pan-y"

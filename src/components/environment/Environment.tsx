@@ -9,7 +9,7 @@ import env, {
   getBrowserApiOverrideDomain,
 } from '@src/env'
 import { useApp } from '@src/lib/boot'
-import { IS_STAGING_OR_DEBUG } from '@src/routes/utils'
+import { IS_STAGING_OR_DEBUG } from '@src/lib/appVersion'
 
 export function EnvironmentChip() {
   let label = getEnvironmentLabel(env().VITE_ZOO_BASE_DOMAIN, [

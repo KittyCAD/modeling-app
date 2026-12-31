@@ -14,6 +14,8 @@ import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
 import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
+import { HeaderTooltip } from '@src/lib/appHeader/HeaderTooltip'
+import { AQUARIUM_VERSION } from '@src/lib/constants'
 import { Link } from '@src/lib/navigation/NavigationView'
 import { reportRejection } from '@src/lib/trap'
 import { supportsScope } from '@src/lib/workspaces/matching'
@@ -31,11 +33,10 @@ import { useApp } from '@src/lib/boot'
 function tabLabel(tab: WorkspaceTab) {
   if (isHomePreview(tab)) return 'Home'
   if (tab.scope === 'global') return tab.label
-  const { metadata, version } = tab.opening.project.value
-  const prefix = version ? `@${version.label} ` : ''
+  const { metadata } = tab.opening.project.value
   if (isIndependentProjectTab(tab.id) && tab.file)
-    return prefix + metadata.title + ' / ' + tab.file
-  return prefix + metadata.title
+    return metadata.title + ' / ' + tab.file
+  return metadata.title
 }
 
 export function WorkspaceTabs() {
@@ -74,12 +75,22 @@ export function WorkspaceTabs() {
         className="flex min-w-0 self-stretch gap-1 overflow-x-auto px-2 pt-1"
       >
         {items.map((tab, index) => {
-          const label = labels[index]
+          const title = labels[index]
           const selected = active === tab.id
           const workspace = selected ? selection?.workspace : undefined
           const titleIsWorkspace =
             workspace && (tab.scope === 'global' || isHomePreview(tab))
           const projectTab = tab.scope !== 'global' && !isHomePreview(tab)
+          const version = projectTab
+            ? tab.opening.project.value.version
+            : undefined
+          const label = version ? `@${version.label} ${title}` : title
+          const iconClass =
+            version?.versionId === AQUARIUM_VERSION
+              ? 'size-[18px] status-mint !bg-transparent'
+              : selected
+                ? 'size-4 text-primary'
+                : 'size-4 text-2'
           const showProjectMenu = (left: number, top: number) => {
             const request = { tabId: tab.id, left, top }
             store.setProjectMenu(request)
@@ -183,17 +194,19 @@ export function WorkspaceTabs() {
                 }}
                 to={tab.href}
                 aria-current={selected ? 'page' : undefined}
-                title={label}
+                title={version ? undefined : label}
                 className={`flex touch-pan-y select-none h-full min-w-0 items-center gap-1.5 rounded pl-2 text-sm font-medium !text-inherit no-underline focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary ${titleIsWorkspace ? 'shrink-0' : 'pr-2'}`}
               >
                 <CustomIcon
                   name={
-                    tab.scope === 'global' || isHomePreview(tab)
-                      ? 'layout'
-                      : 'folder'
+                    version
+                      ? 'floppyDiskArrow'
+                      : projectTab
+                        ? 'folder'
+                        : 'layout'
                   }
                   aria-hidden
-                  className={`h-4 w-4 shrink-0 ${selected ? 'text-primary' : 'text-2'}`}
+                  className={`shrink-0 ${iconClass}`}
                 />
                 {!titleIsWorkspace && (
                   <span
@@ -204,8 +217,11 @@ export function WorkspaceTabs() {
                     }
                     className="truncate"
                   >
-                    {label}
+                    {title}
                   </span>
+                )}
+                {version && (
+                  <HeaderTooltip>{`${title} · @${version.label}`}</HeaderTooltip>
                 )}
               </Link>
               {selection && workspace && (
@@ -213,6 +229,8 @@ export function WorkspaceTabs() {
                   label="Workspace"
                   buttonLabel="Show workspaces"
                   placement="inline"
+                  panelClassName="studio-menu-neutral"
+                  blurOnSelect
                   value={workspace.id}
                   options={selection.options.filter(
                     (option) =>

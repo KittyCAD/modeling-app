@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { createExperimentalFeaturesCommand } from '@src/lib/kcl/modeling/experimentalFeaturesCommand'
 import type { CommandExpressionContext } from '@src/lib/commandTypes'
 import type { UnitLength } from '@kittycad/lib'
@@ -19,8 +20,10 @@ import {
   changeDefaultUnits,
   getAllOperations,
   isPathToNode,
+  parse,
   pathToNodeFromRustNodePath,
   recast,
+  resultIsOk,
 } from '@src/lang/wasm'
 import { relevantFileExtensions } from '@src/lang/wasmUtils'
 import {
@@ -31,6 +34,7 @@ import type { Command, CommandArgumentOption } from '@src/lib/commandTypes'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
   EXECUTION_TYPE_REAL,
+  NO_INPUT_PROVIDED_MESSAGE,
 } from '@src/lib/constants'
 import { getPathFilenameInVariableCase } from '@src/lib/desktop'
 import { isStepFile } from '@src/lib/fileExtensions'
@@ -59,7 +63,6 @@ interface KclCommandConfig {
   isCurrentEditor: () => boolean
 }
 
-const NO_INPUT_PROVIDED_MESSAGE = 'No input provided'
 const EXECUTING_MESSAGE =
   'Cannot run command while code is executing. Please try again later.'
 const DEFAULT_IMPORT_REPRESENTATION = 'mesh' as const
@@ -116,7 +119,11 @@ export function createKclImportCommand(
               project,
               relevantFiles
             )
+            const activePath = commandProps.kclManager.path
+            const activeFile =
+              activePath && fsZds.relative(project.path, activePath)
             importableFiles.forEach((file) => {
+              if (file === activeFile) return
               providedOptions.push({
                 name: file.replaceAll(sep, '/'),
                 value: file.replaceAll(sep, '/'),
@@ -153,6 +160,13 @@ export function createKclImportCommand(
           return getPathFilenameInVariableCase(path)
         },
         validation: async ({ data }) => {
+          const parsed = parse(
+            `import "file.kcl" as ${data.localName}`,
+            commandProps.wasmInstance
+          )
+          if (err(parsed) || !resultIsOk(parsed)) {
+            return 'Enter a valid KCL name, such as front_sensor.'
+          }
           const variableExists =
             commandProps.kclManager.variables['__mod_' + data.localName]
           if (variableExists) {
@@ -187,7 +201,7 @@ export function createKclImportCommand(
         ],
       },
     },
-    onSubmit: async (data) => {
+    operation: deferOperation(async (data) => {
       if (!data) {
         return new Error(NO_INPUT_PROVIDED_MESSAGE)
       }
@@ -235,7 +249,7 @@ export function createKclImportCommand(
           skipErrorsOnMockExecution: true,
         }
       ).catch(reportRejection)
-    },
+    }),
   }
 }
 
@@ -265,7 +279,7 @@ export function createParameterCommand(
         defaultValue: '5',
       },
     },
-    onSubmit: async (data) => {
+    operation: deferOperation(async (data) => {
       if (!data) {
         return new Error(NO_INPUT_PROVIDED_MESSAGE)
       }
@@ -308,7 +322,7 @@ export function createParameterCommand(
         shouldWriteToDisk: true,
         shouldAddToHistory: true,
       })
-    },
+    }),
   }
 }
 
@@ -343,7 +357,7 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
             }),
         },
       },
-      onSubmit: (data) => {
+      operation: deferOperation((data) => {
         if (typeof data === 'object' && 'unit' in data) {
           const newCode = changeDefaultUnits(
             commandProps.kclManager.code,
@@ -364,7 +378,7 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
             'Failed to set per-file units: no value provided to submit function. This is a bug.'
           )
         }
-      },
+      }),
     },
     createExperimentalFeaturesCommand({
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
@@ -382,9 +396,9 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
       needsReview: false,
       groupId: 'code',
       icon: 'code',
-      onSubmit: () => {
+      operation: deferOperation(() => {
         commandProps.kclManager.format().catch(reportRejection)
-      },
+      }),
     },
     createParameterCommand(
       commandProps.kclManager,
@@ -468,7 +482,7 @@ export function editParameterCommand(
         createVariable: 'disallow',
       },
     },
-    onSubmit: (data) => {
+    operation: deferOperation((data) => {
       if (!data) {
         return new Error(NO_INPUT_PROVIDED_MESSAGE)
       }
@@ -501,6 +515,6 @@ export function editParameterCommand(
         EXECUTION_TYPE_REAL,
         commandProps.kclManager
       ).catch(reportRejection)
-    },
+    }),
   }
 }

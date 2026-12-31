@@ -45,14 +45,13 @@ pub(crate) async fn inner_plane_of(
 ) -> Result<Plane, KclError> {
     let plane_id = exec_state.id_generator().next_uuid();
 
-    // Support mock execution
-    // Return an arbitrary (incorrect) plane and a non-fatal error.
     if args.ctx.no_engine_commands().await {
+        exec_state.mark_estimated_geometry();
         exec_state.err(crate::CompilationIssue {
             source_range: args.source_range,
-            message: "The engine isn't available, so returning an arbitrary incorrect plane".to_owned(),
+            message: "The editor uses a placeholder plane during analysis. The modeling engine determines the face's actual plane when the model runs.".to_owned(),
             suggestion: None,
-            severity: crate::errors::Severity::Error,
+            severity: crate::errors::Severity::Warning,
             tag: crate::errors::Tag::None,
         });
         return Ok(Plane {
@@ -286,8 +285,30 @@ async fn make_offset_plane_in_engine(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::errors::Severity;
     use crate::execution::PlaneInfo;
     use crate::execution::Point3d;
+    use crate::execution::parse_execute;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn plane_of_returns_a_plane_with_a_warning_in_mock_execution() {
+        let code = r#"@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+profile = sketch(on = XY) {
+  rim = circle(center = [0mm, 0mm], start = [12mm, 0mm])
+}
+disk = region(point = [0mm, 0mm], sketch = profile)
+post = extrude(disk, length = 20mm, tagEnd = $postTop)
+topPlane = planeOf(post, face = postTop)"#;
+        let result = parse_execute(code).await.unwrap();
+
+        assert!(matches!(result.variable("topPlane"), KclValue::Plane { .. }));
+        let [issue] = result.issues() else {
+            panic!("Expected one warning, got {:?}", result.issues());
+        };
+        assert_eq!(issue.severity, Severity::Warning);
+        let range = issue.source_range;
+        assert_eq!(&code[range.start()..range.end()], "planeOf(post, face = postTop)");
+    }
 
     #[test]
     fn fixes_left_handed_plane() {

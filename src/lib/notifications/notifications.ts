@@ -2,11 +2,19 @@ import type {
   NotificationEntry,
   NotificationHistory,
 } from '@src/lib/notifications/history'
-import type { Notifications } from '@src/lib/notifications/registry/contract'
+import type {
+  NotificationOptions,
+  Notifications,
+} from '@src/lib/notifications/registry/contract'
 
 type Outcome = NotificationEntry['kind']
 export interface Presenter {
-  show(id: string, kind: Outcome | 'loading', message: string): void
+  show(
+    id: string,
+    kind: Outcome | 'loading',
+    message: string,
+    options?: NotificationOptions
+  ): void
   dismiss(id: string): void
 }
 
@@ -19,16 +27,17 @@ export function createNotifications(presenter: Presenter) {
   function publish(
     kind: Outcome,
     message: string,
+    options: NotificationOptions = {},
     id: string = crypto.randomUUID()
   ) {
     if (disposed) return
     history?.add({ kind, message, id, time: Date.now() })
-    presenter.show(id, kind, message)
+    presenter.show(id, kind, message, options)
   }
   const notifications: Notifications = {
-    info: (message) => publish('info', message),
-    success: (message) => publish('success', message),
-    error: (message) => publish('error', message),
+    info: (message, options) => publish('info', message, options),
+    success: (message, options) => publish('success', message, options),
+    error: (message, options) => publish('error', message, options),
     loading(message) {
       const id: string = crypto.randomUUID()
       if (!disposed) {
@@ -36,7 +45,7 @@ export function createNotifications(presenter: Presenter) {
         presenter.show(id, 'loading', message)
       }
       function finish(kind: Outcome, text: string) {
-        if (pending.delete(id)) publish(kind, text, id)
+        if (pending.delete(id)) publish(kind, text, {}, id)
       }
       return {
         update(text) {

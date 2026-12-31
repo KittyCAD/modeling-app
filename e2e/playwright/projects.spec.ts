@@ -1439,6 +1439,12 @@ test(
       await scene.settled()
     })
 
+    // At this window size the project card can leave the pointer over the
+    // warning count, whose tooltip covers the Project Files button.
+    await page.mouse.move(0, 0)
+    await expect(
+      page.getByRole('tooltip').filter({ hasText: 'Warning' })
+    ).toBeHidden()
     await fileTreeFixture.openPane()
 
     // Find the current file

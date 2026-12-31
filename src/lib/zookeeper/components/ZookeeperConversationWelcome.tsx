@@ -127,8 +127,7 @@ export function ZookeeperAnnouncements({
 }
 
 function AnnouncementFeed() {
-  const token = useApp().auth.useToken()
-  const { banners, loading, failed } = useAnnouncements(token)
+  const { banners, loading, failed } = useAnnouncements()
   return (
     <div
       className="max-h-32 overflow-y-auto px-2 py-2 text-[13px] leading-5 text-2"
