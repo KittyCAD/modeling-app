@@ -1,5 +1,4 @@
 import { Effect } from 'effect'
-import { waitFor, type AnyActorRef } from 'xstate'
 import type { KclManager } from '@src/lang/KclManager'
 import type { ModelingStateUpdateResult } from '@src/lang/modelingWorkflows'
 import { isCodeTheSame } from '@src/lib/codeEditor'
@@ -18,49 +17,29 @@ const completingCommands = new Set([
   'Scale',
 ])
 
-function executionResult(
-  output: unknown
-): ModelingStateUpdateResult | undefined {
-  if (!output || typeof output !== 'object') return undefined
-  const value = 'receipt' in output ? output.receipt : output
-  if (!value || typeof value !== 'object') return undefined
-  if (
-    !('committedCode' in value) ||
-    typeof value.committedCode !== 'string' ||
-    !('executionSucceeded' in value) ||
-    typeof value.executionSucceeded !== 'boolean'
-  )
-    return undefined
-  return value as ModelingStateUpdateResult
-}
+const activeModels = new WeakSet<KclManager>()
 
-/** Give the palette and local callers the same completed KCL result. */
 export function withModelingCommandCompletion(
   command: Command,
   model: KclManager,
-  unavailableReason: () => string | undefined
+  unavailableReason: () => string | undefined,
+  runNative: (name: string, data: unknown) => Promise<ModelingStateUpdateResult>
 ): Command {
   const actor = command.machineActor
-  if (!actor || !completingCommands.has(command.name)) {
-    return command
-  }
-  const native = command.operation
-  const applyingState = 'Applying legacy codemod'
+  if (!actor || !completingCommands.has(command.name)) return command
 
   return {
     ...command,
     operation: {
       prepare: (input) =>
-        native.prepare(input).pipe(
-          Effect.map((execute) => {
+        command.operation.prepare(input).pipe(
+          Effect.map(() => {
             const pathAtPrepare = model.path
             const codeAtPrepare = model.code
             return Effect.tryPromise({
               try: async () => {
                 const unavailable = unavailableReason()
-                if (unavailable) {
-                  return Promise.reject(new Error(unavailable))
-                }
+                if (unavailable) return Promise.reject(new Error(unavailable))
                 if (
                   model.path !== pathAtPrepare ||
                   !isCodeTheSame(model.code, codeAtPrepare)
@@ -78,59 +57,18 @@ export function withModelingCommandCompletion(
                     )
                   )
                 }
-
-                const before = model.code
-                const waitController = new AbortController()
-                const completed = waitFor(
-                  actor,
-                  (state) => state.matches(applyingState),
-                  { signal: waitController.signal, timeout: 10_000 }
-                ).then(async (applying) => {
-                  const invoked = applying.children.legacyCodemod as
-                    | AnyActorRef
-                    | undefined
-                  if (!invoked) {
-                    return Promise.reject(
-                      new Error('The modeling command did not start.')
+                if (activeModels.has(model)) {
+                  return Promise.reject(
+                    new Error(
+                      'Wait for the current modeling command to finish.'
                     )
-                  }
-                  const outcome = await waitFor(
-                    invoked,
-                    (state) =>
-                      state.status === 'done' ||
-                      state.status === 'error' ||
-                      state.status === 'stopped',
-                    { signal: waitController.signal, timeout: 120_000 }
                   )
-                  if (outcome.status === 'error') {
-                    return Promise.reject(asError(outcome.error))
-                  }
-                  if (outcome.status !== 'done') {
-                    return Promise.reject(
-                      new Error(
-                        'The modeling command stopped before completion.'
-                      )
-                    )
-                  }
-                  const receipt = executionResult(outcome.output)
-                  if (!receipt) {
-                    return Promise.reject(
-                      new Error(
-                        'The modeling command did not report its result.'
-                      )
-                    )
-                  }
-                  await waitFor(actor, (state) => state.matches('idle'), {
-                    signal: waitController.signal,
-                    timeout: 10_000,
-                  })
-                  return receipt
-                })
-                void completed.catch(() => undefined)
+                }
+
+                activeModels.add(model)
                 try {
-                  await Effect.runPromise(execute)
-                  const receipt = await completed
-                  if (isCodeTheSame(model.code, before)) {
+                  const receipt = await runNative(command.name, input)
+                  if (isCodeTheSame(model.code, codeAtPrepare)) {
                     return Promise.reject(
                       new Error('The command did not change the model.')
                     )
@@ -152,7 +90,7 @@ export function withModelingCommandCompletion(
                   }
                   return receipt
                 } finally {
-                  waitController.abort()
+                  activeModels.delete(model)
                 }
               },
               catch: asError,

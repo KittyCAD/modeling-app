@@ -9,6 +9,7 @@ import {
 } from '@src/editor/highlightextension'
 import { createExperimentalFeaturesCommand } from '@src/lib/kcl/modeling/experimentalFeaturesCommand'
 import { withModelingCommandCompletion } from '@src/lib/kcl/modeling/commandCompletion'
+import { applyLegacyCodemod } from '@src/lib/kcl/machine/legacyCodemods'
 import { setViewExperimentalFeatures } from '@src/lib/kcl/modeling/viewCommands'
 import { isModelingDialogCommand } from '@src/lib/commandUtils'
 import { createNamedViewsCommand } from '@src/lib/commandBarConfigs/namedViewsConfig'
@@ -45,7 +46,10 @@ import { createModelingDocumentAdapter } from '@src/lib/kcl/machine/document'
 import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
 import type { ModelingInteractionSession } from '@src/lib/kcl/modeling/interactions'
 import { hasMachineInput, type KclSceneResource } from '@src/lib/kcl/scene/open'
-import { modelingMachine } from '@src/machines/modelingMachine'
+import {
+  modelingMachine,
+  type ModelingMachineEvent,
+} from '@src/machines/modelingMachine'
 import { bindModelingMachine } from '@src/machines/modelingMachineBinding'
 import {
   modelingMachineCommandConfig,
@@ -579,7 +583,30 @@ export async function openMachineModelingOwner(
               modelingDisabledReason() ??
               (!isCurrentEditor()
                 ? 'The selected editor is no longer editable.'
-                : undefined)
+                : undefined),
+            async (name, data) => {
+              const event = { type: name, data } as ModelingMachineEvent
+              const before = actor.getSnapshot().context.selectionRanges
+              const receipt = await applyLegacyCodemod({
+                input: {
+                  event,
+                  kclManager: model,
+                  rustContext: rust,
+                  wasmInstance: wasm,
+                },
+              })
+              const current = actor.getSnapshot().context.selectionRanges
+              const selection = selectionAfterCut(event, before, current)
+              if (selection !== current)
+                actor.send({
+                  type: 'Set selection',
+                  data: {
+                    selectionType: 'mirrorCodeMirrorSelections',
+                    selection,
+                  },
+                })
+              return receipt
+            }
           )
         ),
       ]

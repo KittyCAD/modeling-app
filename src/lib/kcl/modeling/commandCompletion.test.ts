@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
-import { createActor, createMachine, fromPromise } from 'xstate'
-import { afterEach, describe, expect, test } from 'vitest'
+import { createActor, createMachine } from 'xstate'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { KclManager } from '@src/lang/KclManager'
 import {
   deferOperation,
@@ -11,9 +11,7 @@ import { withModelingCommandCompletion } from '@src/lib/kcl/modeling/commandComp
 
 const actors: ReturnType<typeof createActor>[] = []
 afterEach(() => {
-  for (const actor of actors.splice(0)) {
-    actor.stop()
-  }
+  for (const actor of actors.splice(0)) actor.stop()
 })
 
 function fixture(
@@ -21,7 +19,6 @@ function fixture(
     changeCode?: boolean
     executeCode?: boolean
     executionError?: Error
-    reportReceipt?: boolean
     commandError?: Error
     externalEditOnError?: boolean
   } = {}
@@ -34,49 +31,31 @@ function fixture(
   const actor = createActor(
     createMachine({
       initial: 'idle',
-      states: {
-        idle: { on: { Appearance: 'Applying legacy codemod' } },
-        'Applying legacy codemod': {
-          invoke: {
-            id: 'legacyCodemod',
-            src: 'appearance',
-            onDone: 'idle',
-            onError: 'idle',
-          },
-        },
-      },
-    }).provide({
-      actors: {
-        appearance: fromPromise(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 1))
-          if (options.commandError) {
-            if (options.externalEditOnError) {
-              model.code = 'unrelated edit'
-              model.lastSuccessfulCode = model.code
-            }
-            throw options.commandError
-          }
-          if (options.changeCode !== false) model.code = 'after'
-          if (options.executeCode !== false) {
-            model.lastSuccessfulCode = model.code
-          }
-          if (options.reportReceipt === false) return
-          return {
-            receipt: {
-              committedCode: model.code,
-              executionSucceeded:
-                options.executeCode !== false && !options.executionError,
-              ...(options.executionError
-                ? { executionError: options.executionError }
-                : {}),
-            },
-          }
-        }),
-      },
+      states: { idle: { on: { Appearance: 'idle' } } },
     })
   )
   actor.start()
   actors.push(actor)
+  const oldOperation = vi.fn()
+  const runNative = vi.fn(async (_name: string, _data: unknown) => {
+    if (options.commandError) {
+      if (options.externalEditOnError) {
+        model.code = 'unrelated edit'
+        model.lastSuccessfulCode = model.code
+      }
+      throw options.commandError
+    }
+    if (options.changeCode !== false) model.code = 'after'
+    if (options.executeCode !== false) model.lastSuccessfulCode = model.code
+    return {
+      committedCode: model.code,
+      executionSucceeded:
+        options.executeCode !== false && !options.executionError,
+      ...(options.executionError
+        ? { executionError: options.executionError }
+        : {}),
+    }
+  })
   const command = withModelingCommandCompletion(
     {
       name: 'Appearance',
@@ -84,32 +63,35 @@ function fixture(
       needsReview: false,
       scopes: ['mode-modeling'],
       machineActor: actor,
-      operation: deferOperation(() => actor.send({ type: 'Appearance' })),
+      operation: deferOperation(oldOperation),
     },
     model as KclManager,
-    () => undefined
+    () => undefined,
+    runNative
   )
-  return { actor, command, model }
+  return { actor, command, model, oldOperation, runNative }
 }
 
 describe('modeling command completion', () => {
-  test('waits for a native command and successful KCL execution', async () => {
-    const { command, model } = fixture()
-    expect(await runCommand(command)).toMatchObject({
+  test('runs the native codemod directly and returns its completed KCL result', async () => {
+    const { command, model, oldOperation, runNative } = fixture()
+    expect(await runCommand(command, { color: '#ffffff' })).toMatchObject({
       committedCode: 'after',
       executionSucceeded: true,
     })
+    expect(runNative).toHaveBeenCalledWith('Appearance', { color: '#ffffff' })
+    expect(oldOperation).not.toHaveBeenCalled()
     expect(model.code).toBe('after')
   })
 
   test('rejects a document change between preparation and execution', async () => {
-    const { actor, command, model } = fixture()
+    const { command, model, runNative } = fixture()
     const prepared = await Effect.runPromise(command.operation.prepare({}))
     model.code = 'another edit'
     expect(await runOperation(prepared)).toMatchObject({
       message: 'The model changed before this command could run. Retry it.',
     })
-    expect(actor.getSnapshot().matches('idle')).toBe(true)
+    expect(runNative).not.toHaveBeenCalled()
   })
 
   test('reports a command that made no KCL change', async () => {
@@ -136,14 +118,7 @@ describe('modeling command completion', () => {
     expect(model.code).toBe('after')
   })
 
-  test('does not count a command without a native result as applied', async () => {
-    const { command } = fixture({ reportReceipt: false })
-    expect(await runCommand(command)).toMatchObject({
-      message: 'The modeling command did not report its result.',
-    })
-  })
-
-  test('reports the invoked command failure', async () => {
+  test('reports native command failures', async () => {
     const { command } = fixture({
       commandError: new Error('Bad appearance'),
       externalEditOnError: true,
@@ -151,5 +126,28 @@ describe('modeling command completion', () => {
     expect(await runCommand(command)).toMatchObject({
       message: 'Bad appearance',
     })
+  })
+
+  test('serializes native commands for the same model', async () => {
+    const { command, model, runNative } = fixture()
+    let release: () => void = () => undefined
+    runNative.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => {
+            model.code = 'after'
+            model.lastSuccessfulCode = 'after'
+            resolve({ committedCode: 'after', executionSucceeded: true })
+          }
+        })
+    )
+    const first = runCommand(command)
+    await vi.waitFor(() => expect(runNative).toHaveBeenCalledTimes(1))
+    expect(await runCommand(command)).toMatchObject({
+      message: 'Wait for the current modeling command to finish.',
+    })
+    release()
+    expect(await first).toMatchObject({ executionSucceeded: true })
+    expect(runNative).toHaveBeenCalledTimes(1)
   })
 })
