@@ -137,6 +137,16 @@ an explicit value or target. The sample had no project geometry or selection
 context, so it tests unsupported-request rejection, not demand coverage or
 supported-command accuracy. Raw user requests remain outside this repository.
 
+A later exploratory run sampled 90 recent, short prompts across nine Opik
+keywords. The pinned model proposed 12 commands. Manual inspection found at
+least four proposals that dropped a requested target or condition, such as a
+subpart instead of the whole body or creation work combined with a material
+change. The guard now rejects these patterns; five affected prompts were
+rejected in a targeted rerun. The sample is keyword-biased, has no project
+context, and was used to change the guard, so these results cannot establish
+production accuracy or a false-action rate. The raw prompts and trace IDs are
+kept out of the repository.
+
 Before enabling Mini in production, run a held-out evaluation with real request
 phrasing and the corresponding editable project and selection. Score command,
 argument, target, KCL result, undo, and unsupported rejection separately.

@@ -35,11 +35,13 @@ export type LocalModelingResult =
 const unsupportedReason =
   'Describe one supported modeling edit with its target and explicit value.'
 const unsafeRequestPattern =
-  /^\s*(?:what|how|why|when|where|should|i have|i want)\b|\b(?:do not|don't|dont|not|never|except|then|also|plus|more|less|again|previous|before|rounder|smoother|thinner|thicker|wider|narrower|taller|shorter|larger|smaller)\b/i
+  /^\s*(?:what|how|why|when|where|should|i have|i want)\b|\b(?:do not|don't|dont|not|never|except|skip|unless|then|also|plus|more|less|again|previous|before|rounder|smoother|thinner|thicker|wider|narrower|taller|shorter|larger|smaller)\b/i
 const multipleActionPattern =
   /\band\s+(?:make|set|change|round|fillet|chamfer|bevel|extrude|move|translate|rotate|scale|offset|paint|colou?r|create|delete|remove)\b|\b(?:round|fillet|chamfer|bevel|extrude|move|translate|rotate|scale|offset|paint)\b.*\band\s+(?:hollow|shell)\b/i
 const otherActionPattern =
-  /\b(?:delete|duplicate|copy|hide|show|rename|save|generate|drill|hole|loft|revolve|sweep|mirror|pattern|union|subtract|boolean|render|export|texture|mesh|slot|bolt|sphere|cylinder|circle|groove|draw|trim|measure|measured|measurement|dialog)\b/i
+  /\b(?:delete|duplicate|copy|hide|show|rename|save|generate|drill|hole|loft|revolve|sweep|mirror|pattern|union|subtract|boolean|render|export|texture|mesh|slot|bolt|sphere|cylinder|circle|groove|draw|trim|measure|measured|measurement|dialog|layers?|realistic)\b|\b(?:full\s+cad|shape\s+like)\b/i
+const newObjectPattern =
+  /\b(?:make|create|build|design)\s+(?:a|an|new)\s+(?:\w+\s+){0,2}(?:cube|box|cylinder|sphere|model|part|shape|object)\b/i
 const colorMentionPattern =
   /#[0-9a-f]{6}\b|\b(?:black|blue|cyan|gr[ae]y|green|magenta|orange|pink|purple|red|white|yellow)\b/i
 const explicitCommands: Partial<Record<LocalModelingCommand, RegExp>> = {
@@ -184,6 +186,7 @@ export function interpretLocalModelingResponse(
     ) ||
     unsafeRequestPattern.test(input) ||
     otherActionPattern.test(input) ||
+    newObjectPattern.test(input) ||
     multipleActionPattern.test(input) ||
     typeof candidate !== 'string' ||
     !Object.hasOwn(localCommandCatalog, candidate) ||

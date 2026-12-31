@@ -169,6 +169,34 @@ describe('local modeling command guard', () => {
   })
 
   it.each([
+    ['Recolor the top layer white', 'Appearance', 'color', 'white'],
+    ['Make it a full CAD model in green', 'Appearance', 'color', 'green'],
+    ['Make a cube with 50% opacity', 'Appearance', 'opacity', '50%'],
+    [
+      'Round these edges by 1mm and skip any that fail',
+      'Fillet',
+      'radius',
+      '1mm',
+    ],
+    [
+      'Change this shape to be like a toy and color it blue',
+      'Appearance',
+      'color',
+      'blue',
+    ],
+  ])(
+    'rejects an edit that drops a requested constraint: %s',
+    (prompt, command, argument, value) => {
+      expect(
+        interpretLocalModelingResponse(
+          prompt,
+          response(command, argument, value)
+        ).status
+      ).toBe('unsupported')
+    }
+  )
+
+  it.each([
     ['Make this red with 2mm thickness', 'Shell', 'thickness'],
     ['Make edges 2mm rounder', 'Fillet', 'radius'],
     ['Change this extrusion to 2mm', 'Extrude', 'length'],

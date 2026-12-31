@@ -138,7 +138,11 @@ solely on a dialog definition.
    production request categories and deliberate ambiguity cases. Include
    misspelled parameter names, missing selections, stale documents, repeated
    material edits, cancellation, and unsupported requests. Record intent,
-   argument, target, execution, latency, and memory results separately.
+   argument, target, execution, latency, and memory results separately. A
+   keyword-biased exploratory sample found proposals that dropped requested
+   targets or conditions. Keep automatic execution behind the rollout flag
+   until a held-out evaluation demonstrates an acceptable false-action rate;
+   otherwise require explicit review of the prepared command before commit.
 4. Exercise the same command through the palette and Mini in an editable model.
    Confirm equivalent KCL, undo/redo, and project isolation across file changes.
 5. Check packaged model presence and startup on macOS, Windows, and Linux;
