@@ -1197,6 +1197,35 @@ fn makeBody(reuse) {
 }
 result = makeBody(reuse = false)`,
     },
+    ...(
+      [
+        {
+          name: 'startProfile on a saved face after deletion',
+          sketchCall: 'startProfile(f, at = [0mm, 0mm])',
+        },
+        {
+          name: 'circle on a saved face after deletion',
+          sketchCall: 'circle(f, center = [0mm, 0mm], radius = 1mm)',
+        },
+      ] as const
+    ).map(({ name, sketchCall }) => ({
+      name,
+      error: 'Expected a face that has not been deleted',
+      source: `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+@(feature_tree = true)
+fn makeBody(reuse) {
+  body = extrude(profile, length = 10mm)
+  f = faceOf(body, face = END)
+  openBody = deleteFace(body, faces = [END])
+  child = if reuse { ${sketchCall} } else { base }
+  return openBody
+}
+result = makeBody(reuse = false)`,
+    })),
     {
       name: 'saved face used for a distance annotation after deletion',
       error: 'Expected a face that has not been deleted',

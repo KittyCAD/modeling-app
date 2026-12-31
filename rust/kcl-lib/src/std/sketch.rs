@@ -1279,6 +1279,12 @@ pub(crate) async fn create_sketch(
 ) -> Result<Sketch, KclError> {
     match &sketch_surface {
         SketchSurface::Face(face) => {
+            if exec_state.draft_face_was_removed(face.parent_solid.solid_id, face.id) {
+                return Err(KclError::new_type(KclErrorDetails::new(
+                    "Expected a face that has not been deleted".to_owned(),
+                    vec![source_range],
+                )));
+            }
             // Flush the batch for our fillets/chamfers if there are any.
             // If we do not do these for sketch on face, things will fail with face does not exist.
             exec_state
