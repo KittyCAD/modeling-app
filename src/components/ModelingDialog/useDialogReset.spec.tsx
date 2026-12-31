@@ -1,9 +1,10 @@
+import { EditorView } from '@codemirror/view'
 import { deferOperation } from '@src/lib/commands/operation'
 import { signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useSelector } from '@xstate/react'
 import { useRef } from 'react'
-import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, assert, beforeAll, expect, it, vi } from 'vitest'
 import ModelingDialog from '@src/components/ModelingDialog/ModelingDialog'
 import * as dialogArguments from '@src/components/ModelingDialog/arguments'
 import { useDialogReset } from '@src/components/ModelingDialog/useDialogReset'
@@ -12,6 +13,7 @@ import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 import { getOnlySettingsFromContext } from '@src/machines/settingsMachine'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 
+const emptySelection = { graphSelections: [], otherSelections: [] }
 let world: Awaited<ReturnType<typeof buildTheWorldAndNoEngineConnection>>
 
 beforeAll(async () => {
@@ -55,8 +57,8 @@ function Harness() {
             get: () => settings,
             useSettings: () => settings,
           }}
-          wasmPromise={Promise.resolve(world.instance)}
-          selectionRanges={{ graphSelections: [], otherSelections: [] }}
+          wasmPromise={state.context.wasmInstancePromise}
+          selectionRanges={emptySelection}
           modelingSend={() => {}}
         />
       )}
@@ -164,4 +166,53 @@ it('keeps a failed draft, resets for another edit, and discards its pending subm
       detail: undefined,
     })
   )
+})
+
+it.each([
+  ['factor', '3 - 3'],
+  ['x', '-0'],
+  ['y', '0_'],
+  ['z', '0'],
+])('blocks a zero Scale %s until corrected', async (field, value) => {
+  const onSubmit = vi.fn()
+  const command: Command = {
+    name: 'Scale',
+    groupId: 'modeling',
+    scopes: GLOBAL_COMMAND_SCOPES,
+    useModelingDialog: true,
+    needsReview: true,
+    operation: deferOperation(onSubmit),
+    args: { [field]: { inputType: 'kcl', required: false } },
+  }
+  const actor = world.commandBarActor
+  actor.send({ type: 'Open' })
+  actor.send({
+    type: 'Select command',
+    data: { command, argDefaultValues: { [field]: value } },
+  })
+  render(<Harness />)
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Scale cannot be zero.'
+  )
+  const submit = screen.getByRole<HTMLButtonElement>('button', {
+    name: 'Submit',
+  })
+  expect(submit).toBeDisabled()
+  const resolve = vi.spyOn(dialogArguments, 'resolveArguments')
+  assert(submit.form)
+  fireEvent.submit(submit.form)
+  expect(resolve).not.toHaveBeenCalled()
+
+  const editor = EditorView.findFromDOM(screen.getByRole('textbox'))
+  assert(editor)
+  editor.contentDOM.blur()
+  await act(async () => {
+    editor.dispatch({
+      changes: { from: 0, to: editor.state.doc.length, insert: '-0.00001' },
+    })
+  })
+  await waitFor(() => expect(submit).toBeEnabled())
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  fireEvent.click(submit)
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce())
 })

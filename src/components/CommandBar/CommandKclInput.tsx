@@ -96,6 +96,7 @@ export function CommandKclInput({
   labelAction,
   description,
   placeholder: placeholderText,
+  zeroMessage,
   isRequired = true,
   inline = true,
   value,
@@ -118,6 +119,7 @@ export function CommandKclInput({
   labelAction?: ReactNode
   description?: ReactNode
   placeholder?: string
+  zeroMessage?: string
   isRequired?: boolean
   inline?: boolean
   value: string
@@ -415,10 +417,15 @@ export function CommandKclInput({
   const isEmpty = value.trim() === ''
   const canUseUncalculatedValue =
     Boolean(arg.allowUncalculated) && valueNode !== null
+  const zeroError =
+    !isEmpty && !isExecuting && (calcResult === '0' || calcResult === '0_')
+      ? zeroMessage
+      : undefined
   const canSubmitKclValue =
     (isEmpty && !isRequired) ||
     (!isExecuting &&
       valueNode !== null &&
+      !zeroError &&
       (calcResult !== 'NAN' || canUseUncalculatedValue) &&
       (!createNewVariable || isNewVariableNameUnique))
   const validationMessage =
@@ -487,7 +494,7 @@ export function CommandKclInput({
     const nextValidationState: CommandInputValidationState = {
       canSubmit: canSubmitKclValue,
       isChecking: !isEmpty && isExecuting,
-      message: validationMessage,
+      message: zeroError ?? validationMessage,
     }
     const nextValidationStateKey = JSON.stringify(nextValidationState)
     if (lastValidationStateRef.current === nextValidationStateKey) {
@@ -496,7 +503,7 @@ export function CommandKclInput({
 
     lastValidationStateRef.current = nextValidationStateKey
     onValidationChangeRef.current(nextValidationState)
-  }, [canSubmitKclValue, isEmpty, isExecuting, validationMessage])
+  }, [canSubmitKclValue, isEmpty, isExecuting, validationMessage, zeroError])
 
   const FieldContainer = labelAction ? 'div' : 'label'
   const fieldLabel = (
@@ -537,7 +544,15 @@ export function CommandKclInput({
               : styles.compactEditor
           }
         />
-        {(inline || !isEmpty) && (
+        {zeroError && (
+          <span
+            className="text-xs text-destroy-80 dark:text-destroy-40"
+            role="alert"
+          >
+            {zeroError}
+          </span>
+        )}
+        {!zeroError && (inline || !isEmpty) && (
           <span
             className={inline ? 'contents' : 'flex items-center gap-1 text-xs'}
           >

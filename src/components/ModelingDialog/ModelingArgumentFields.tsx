@@ -142,6 +142,12 @@ export function ModelingArgumentFields({
             isRequired={required}
             inline={false}
             autoFocus={name === firstFieldName}
+            zeroMessage={
+              context.selectedCommand?.name === 'Scale' &&
+              ['factor', 'x', 'y', 'z'].includes(name)
+                ? 'Scale cannot be zero.'
+                : undefined
+            }
             value={getKclInputValue(arg, value)}
             submittedValue={submittedValues[name]}
             nodeToEdit={submittedValues.nodeToEdit}
