@@ -151,3 +151,68 @@ later = 50mm
     await modelingDialog.cancelButton.click()
   }
 )
+
+test(
+  'Restores a hidden function call after manual render following Undo',
+  { tag: ['@web', '@localRenderer'] },
+  async ({
+    page,
+    fs,
+    folderSetupFn,
+    homePage,
+    scene,
+    toolbar,
+    modelingDialog,
+  }) => {
+    const code = `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [5mm, 0mm])
+}
+face = region(point = [0mm, 0mm], sketch = profile)
+@(feature_tree = true)
+fn maybePost(enabled) {
+  return if enabled { extrude(face, length = 10mm) } else { 0 }
+}
+pillar = maybePost(enabled = true)
+`
+    await folderSetupFn(async (dir) => {
+      const projectDir = await fs.join(dir, 'function-edit-manual-render')
+      await fs.mkdir(projectDir, { recursive: true })
+      await fs.writeFile(
+        await fs.join(projectDir, 'main.kcl'),
+        new TextEncoder().encode(code)
+      )
+    })
+    await homePage.openProject('function-edit-manual-render')
+    await scene.settled()
+    const setAutoRender = (enabled: boolean) =>
+      page.evaluate((value) => {
+        const settings = window.app.settings.get()
+        const autoRender = Object.entries(settings.textEditor).find(
+          ([name]) => name === 'automaticallyRender'
+        )?.[1]
+        if (!autoRender) throw new Error('Missing Automatically Render setting')
+        autoRender.user = value
+        window.app.settings.send({ type: 'Set all settings', settings })
+      }, enabled)
+    await setAutoRender(false)
+    const operation = await toolbar.getFeatureTreeOperation('pillar', 0)
+    await operation.dblclick()
+    await modelingDialog.fillInput('enabled', 'false')
+    await scene.waitForExecutionDoneAfter(() => modelingDialog.submit())
+    await expect.poll(() => readEditorCode(page)).toContain('enabled = false')
+    await expect(operation).toHaveCount(0)
+
+    const { undo } = projectHistoryButtons(page)
+    await undo.click()
+    await expect.poll(() => readEditorCode(page)).toBe(code)
+    await expect(operation).toHaveCount(0)
+
+    await page.locator('.cm-content').first().click()
+    await scene.waitForExecutionDoneAfter(() =>
+      page.keyboard.press('ControlOrMeta+Enter')
+    )
+    await expect(operation).toBeVisible()
+    await setAutoRender(true)
+  }
+)

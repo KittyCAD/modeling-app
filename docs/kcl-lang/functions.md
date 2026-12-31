@@ -67,7 +67,8 @@ when the tree shows one row.
 
 The feature tree hides calls with no visible operations. If an edit turns
 off the last operation in a call, use **Undo** or change the argument in
-the code editor to bring the row back.
+the code editor to bring the row back. With automatic rendering off, use
+**Render code** after Undo to refresh the tree.
 
 The dialog checks the whole file without running the geometry engine. If that
 check must estimate geometry, use the code editor for the call.
