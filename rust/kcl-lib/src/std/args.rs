@@ -231,7 +231,7 @@ fn is_lengths(nums: &[TyF64]) -> bool {
     nums.iter().all(|num| num.is_length_compatible())
 }
 
-fn has_non_finite_draft_input(value: &KclValue) -> bool {
+pub(crate) fn has_non_finite_draft_input(value: &KclValue) -> bool {
     match value {
         KclValue::Number { value, .. } => !value.is_finite(),
         KclValue::SketchVar { value } => !value.initial_value.is_finite(),

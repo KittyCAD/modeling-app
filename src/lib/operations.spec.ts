@@ -4218,6 +4218,51 @@ answer = post(height = 10mm)`
     expect(world.kclManager.code).toBe(source)
   })
 
+  it('does not validate a pattern callback with an infinite transform', async () => {
+    const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn arrange(divisor) {
+  fn move(@i) { return { translate = [i * 10mm / divisor, 0mm, 0mm] } }
+  base = sketch(on = XY) {
+    circle1 = circle(center = [0mm, 0mm], start = [5mm, 0mm])
+  }
+  profile = region(segments = [base.circle1])
+  body = extrude(profile, length = 10mm)
+  return patternTransform(body, instances = 2, transform = move)
+}
+copies = arrange(divisor = 1)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const zero = await getKclCommandValue(
+      '0',
+      world.instance,
+      world.rustContext
+    )
+    const two = await getKclCommandValue('2', world.instance, world.rustContext)
+    const context = world.commandBarActor.getSnapshot().context
+    const undoDepth = world.kclManager.undoDepth.value
+    expect(
+      await edit.command.reviewValidation?.({
+        ...context,
+        argumentsToSubmit: { argument0: zero },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('geometry measurements are estimated'),
+    })
+    expect(world.kclManager.code).toBe(source)
+    expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+    expect(
+      await edit.command.reviewValidation?.({
+        ...context,
+        argumentsToSubmit: { argument0: two },
+      })
+    ).toBeUndefined()
+  })
+
   it('rejects a draft that indexes a missing patterned body', async () => {
     const source = `@settings(kclVersion = 3.0)
 @(feature_tree = true)

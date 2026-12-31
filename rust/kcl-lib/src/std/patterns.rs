@@ -203,6 +203,9 @@ pub(crate) fn transforms_from_callback_value<T: GeometryTrait>(
     source_range: SourceRange,
     exec_state: &mut ExecState,
 ) -> Result<Vec<Transform>, KclError> {
+    if crate::std::args::has_non_finite_draft_input(&transform_fn_return) {
+        exec_state.mark_unverified_geometry();
+    }
     let source_ranges = vec![source_range];
     let transforms = match transform_fn_return {
         KclValue::Object { value, .. } => vec![value],
