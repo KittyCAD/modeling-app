@@ -33,6 +33,7 @@ use crate::std::patterns::GeometryTrait;
 pub async fn mirror_3d(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let bodies = args.get_unlabeled_kw_arg("bodies", &RuntimeType::solids(), exec_state)?;
     let across_value: KclValue = args.get_kw_arg("across", &RuntimeType::any(), exec_state)?;
+    crate::std::axis_or_reference::check_draft_construction_edge(&across_value, exec_state, &args, "mirror axis")?;
     let across = if crate::std::edge::is_edge_specifier_object(&across_value) {
         MirrorAcross3d::EdgeSpecifier(crate::std::edge::parse_edge_specifier_value(&across_value, &args)?)
     } else {
@@ -195,6 +196,14 @@ async fn inner_mirror_3d(
 /// Mirror a sketch.
 pub async fn mirror_2d(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let sketches = args.get_unlabeled_kw_arg("sketches", &RuntimeType::sketches(), exec_state)?;
+    if let Some(axis_value) = args.labeled.get("axis") {
+        crate::std::axis_or_reference::check_draft_construction_edge(
+            &axis_value.value,
+            exec_state,
+            &args,
+            "mirror axis",
+        )?;
+    }
     let axis = args.get_kw_arg(
         "axis",
         &RuntimeType::Union(vec![

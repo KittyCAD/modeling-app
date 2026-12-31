@@ -31,6 +31,7 @@ pub async fn helix(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
     // axis accepts: (1) Edge or Axis3d (legacy), or (2) an object with sideFaces (edge reference payload)
     let axis_value: Option<KclValue> = args.get_kw_arg_opt("axis", &RuntimeType::any(), exec_state)?;
     let axis: Option<Axis3dOrEdgeReference> = if let Some(axis_val) = axis_value {
+        crate::std::axis_or_reference::check_draft_construction_edge(&axis_val, exec_state, &args, "helix axis")?;
         if edge::is_edge_specifier_object(&axis_val) {
             let spec = edge::parse_edge_specifier_value(&axis_val, &args)?;
             let edge_reference =

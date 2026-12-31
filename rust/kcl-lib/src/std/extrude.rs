@@ -150,6 +150,14 @@ pub async fn extrude(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
     let bidirectional_length: Option<TyF64> =
         args.get_kw_arg_opt("bidirectionalLength", &RuntimeType::length(), exec_state)?;
     let direction_raw = args.get_kw_arg_opt("direction", &RuntimeType::any(), exec_state)?;
+    if let Some(direction_value) = &direction_raw {
+        crate::std::axis_or_reference::check_draft_construction_edge(
+            direction_value,
+            exec_state,
+            &args,
+            "extrusion direction",
+        )?;
+    }
     let direction = match direction_raw {
         None => None,
         Some(v) => {

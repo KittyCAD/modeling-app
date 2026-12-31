@@ -1074,6 +1074,73 @@ result = makeBody(useGuide = false)`
 
   it.each([
     {
+      name: 'helix axis',
+      useAs: 'helix axis',
+      action:
+        'helix(axis = axis, radius = 2mm, revolutions = 3, angleStart = 0deg, length = 10mm)',
+    },
+    {
+      name: '3D mirror axis',
+      useAs: 'mirror axis',
+      action: 'mirror3d(extrude(profile, length = 5mm), across = axis)',
+    },
+    {
+      name: '2D mirror axis',
+      useAs: 'mirror axis',
+      action: 'mirror2d(base, axis = axis)',
+    },
+    {
+      name: 'extrusion direction',
+      useAs: 'extrusion direction',
+      action: 'extrude(profile, length = 5mm, direction = axis)',
+    },
+  ])(
+    'does not save a construction line as a $name',
+    async ({ action, useAs }) => {
+      const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
+  right = line(start = [10mm, 0mm], end = [10mm, 10mm])
+  top = line(start = [10mm, 10mm], end = [0mm, 10mm])
+  left = line(start = [0mm, 10mm], end = [0mm, 0mm])
+  guide = line(start = [-1mm, 0mm], end = [-1mm, 10mm], construction = true)
+}
+profile = region(point = [5mm, 5mm], sketch = base)
+@(feature_tree = true)
+fn makeBody(useGuide) {
+  axis = if useGuide { base.guide } else { base.left }
+  return ${action}
+}
+result = makeBody(useGuide = false)`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const useGuide = await getKclCommandValue(
+        'true',
+        world.instance,
+        world.rustContext
+      )
+      const values = { argument0: useGuide }
+      const undoDepth = world.kclManager.undoDepth.value
+      expect(
+        await edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: values,
+        })
+      ).toMatchObject({
+        message: expect.stringContaining(`construction segment as a ${useAs}`),
+      })
+      expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
+      expect(world.kclManager.code).toBe(source)
+      expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+    }
+  )
+
+  it.each([
+    {
       name: 'mirror axis',
       action:
         'mirror3d(body, across = { sideFaces = [body.sketch.tags.left, body.sketch.tags.bottom] })',

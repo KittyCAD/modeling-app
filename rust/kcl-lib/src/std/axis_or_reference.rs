@@ -5,15 +5,38 @@ use kittycad_modeling_cmds::shared::EdgeSpecifier as ModelingEdgeSpecifier;
 use super::args::TyF64;
 use crate::KclError;
 use crate::errors::KclErrorDetails;
+use crate::execution::ExecState;
+use crate::execution::KclValue;
 use crate::execution::Plane;
 use crate::execution::Segment;
 use crate::execution::SegmentKind;
+use crate::execution::SegmentRepr;
 use crate::execution::Sketch;
 use crate::execution::Solid;
 use crate::execution::TagIdentifier;
+use crate::std::Args;
 use crate::std::edge::UnresolvedEdgeSpecifier;
 use crate::std::fillet::EdgeReference;
 use crate::std::sketch::FaceTag;
+
+pub(crate) fn check_draft_construction_edge(
+    value: &KclValue,
+    exec_state: &ExecState,
+    args: &Args,
+    use_as: &str,
+) -> Result<(), KclError> {
+    if exec_state.is_validating_draft()
+        && let KclValue::Segment { value } = value
+        && let SegmentRepr::Solved { segment } = &value.repr
+        && segment.is_construction()
+    {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            format!("Cannot use a construction segment as a {use_as} while editing"),
+            vec![args.source_range],
+        )));
+    }
+    Ok(())
+}
 
 /// A 2D axis or tagged edge.
 #[derive(Debug, Clone, PartialEq)]
