@@ -88,7 +88,10 @@ export const ZookeeperConversationPane = (props: {
     !!props.getCurrentCode &&
     !!props.getCurrentFilePath &&
     !props.composer?.home &&
-    (isDesktop() || import.meta.env.VERCEL_ENV === 'preview')
+    (isDesktop() ||
+      import.meta.env.VERCEL_ENV === 'preview' ||
+      (import.meta.env.VERCEL_ENV === 'production' &&
+        !!import.meta.env.VITE_LOCAL_MODEL_ASSET_PATH))
   const localModelingReadiness = localModelingReadinessSignal.value
 
   useEffect(() => {

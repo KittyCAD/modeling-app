@@ -2,13 +2,14 @@ import { useNavigation } from '@src/lib/navigation/NavigationView'
 import { TestNavigation } from '@src/test-setup/navigation'
 import { signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type * as LocalModelingCommandModule from '@src/lib/localModeling/command'
 
 const conversationRender = vi.hoisted(() => vi.fn())
 const suggestLocalModelingCommand = vi.hoisted(() => vi.fn())
 const applyLocalModelingSuggestion = vi.hoisted(() => vi.fn())
 const toastError = vi.hoisted(() => vi.fn())
+const isDesktop = vi.hoisted(() => vi.fn(() => true))
 
 vi.mock('react-hot-toast', () => ({ default: { error: toastError } }))
 vi.mock('@src/lib/localModeling/command', async (importOriginal) => ({
@@ -18,7 +19,7 @@ vi.mock('@src/lib/localModeling/command', async (importOriginal) => ({
 vi.mock('@src/lib/localModeling/apply', () => ({
   applyLocalModelingSuggestion,
 }))
-vi.mock('@src/lib/isDesktop', () => ({ isDesktop: () => true }))
+vi.mock('@src/lib/isDesktop', () => ({ isDesktop }))
 
 vi.mock('@src/lib/zookeeper/components/ZookeeperConversation', () => ({
   ZookeeperConversation: (props: ZookeeperConversationProps) => {
@@ -248,6 +249,7 @@ const LocationProbe = () => {
 }
 
 beforeEach(() => {
+  isDesktop.mockReturnValue(true)
   conversationRender.mockClear()
   suggestLocalModelingCommand.mockReset()
   applyLocalModelingSuggestion.mockReset()
@@ -255,7 +257,23 @@ beforeEach(() => {
   localModelingReadinessSignal.value = { status: 'idle' }
 })
 
+afterEach(() => vi.unstubAllEnvs())
+
 describe('ZookeeperConversationPane', () => {
+  test('offers Mini in production when its model asset is configured', () => {
+    isDesktop.mockReturnValue(false)
+    vi.stubEnv('VERCEL_ENV', 'production')
+    vi.stubEnv('VITE_LOCAL_MODEL_ASSET_PATH', '/mini-models')
+    const fake = createFakeController()
+    render(
+      <TestNavigation>
+        <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+      </TestNavigation>
+    )
+
+    expect(latestConversationProps().localPilotEnabled).toBe(true)
+  })
+
   test('sends an edit to Zookeeper when the cloud assistant is selected', () => {
     localModelingReadinessSignal.value = { status: 'ready' }
     const fake = createFakeController()
