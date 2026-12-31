@@ -8524,9 +8524,7 @@ sketch(on = XY) {
         ctx.close().await;
     }
 
-    #[tokio::test(flavor = "multi_thread")]
-    async fn remote_sketch_drag_keeps_the_profile_start_after_multi_target_subtraction() {
-        let source = r#"@settings(kclVersion = 3.0, experimentalFeatures = allow)
+    const SUBTRACT_PROBE: &str = r#"@settings(kclVersion = 3.0, experimentalFeatures = allow)
 
 leftPost = sketch(on = XY) {
   a = circle(center = [0mm, 0mm], start = [4mm, 0mm])
@@ -8549,7 +8547,19 @@ layout = sketch(on = XY) {
   rail = line(start = [0mm, 15mm], end = [railEnd, var 13.464281570348mm])
 }
 "#;
-        check_remote_line_drag(source, "railEnd", 4.0).await;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_drag_keeps_the_profile_start_after_multi_target_subtraction() {
+        check_remote_line_drag(SUBTRACT_PROBE, "railEnd", 4.0).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_drag_reads_the_second_subtract_body_directly() {
+        let expr = "profileStartX(notched[1].sketch)";
+        let source = SUBTRACT_PROBE
+            .replace(&format!("railEnd = {expr}\n"), "")
+            .replace("railEnd", expr);
+        check_remote_line_drag(&source, expr, 4.0).await;
     }
 
     const SPLIT_PROBE: &str = r#"@settings(kclVersion = 3.0, experimentalFeatures = allow)
@@ -8588,32 +8598,79 @@ probe = sketch(on = XY) {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_drag_reads_a_guide_drawn_from_the_split_width() {
+        let guide = r#"guide = sketch(on = XY) {
+  edge1 = line(start = [0mm, 0mm], end = [width, 0mm])
+}
+"#;
+        let source = SPLIT_PROBE
+            .replace("probe = sketch", &format!("{guide}probe = sketch"))
+            .replace("[width, var", "[guide.edge1.end.at[0], var");
+        check_remote_line_drag(&source, "guide.edge1.end.at[0]", 40.0).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_drag_can_index_the_fourth_mapped_split_piece() {
+        let source = SPLIT_PROBE
+            .replace(
+                "width = count(pieces) * 10mm",
+                "lengths = map(pieces, f = fn(@part) { return profileStartX(part.sketch) })",
+            )
+            .replace("width", "lengths[3]");
+        check_remote_line_drag(&source, "lengths[3]", 10.0).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_drag_counts_an_empty_subtraction_inline() {
+        let expr = "count(flatten([pieces])) * 10mm";
+        let source = SPLIT_PROBE
+            .replace("split([target], tools = [tool])", "subtract(target, tools = [target])")
+            .replace("width = count(pieces) * 10mm\n", "")
+            .replace("width", expr)
+            .replace("var 0mm", "var -5mm");
+        check_remote_line_drag(&source, expr, 0.0).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn sketch_memory_preserves_the_order_and_identity_of_split_pieces() {
-        let program = Program::parse_no_errs(SPLIT_PROBE).unwrap();
+        check_body_ids(SPLIT_PROBE, "pieces").await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn sketch_memory_preserves_the_order_and_identity_of_subtract_bodies() {
+        check_body_ids(SUBTRACT_PROBE, "notched").await;
+    }
+
+    async fn check_body_ids(source: &str, name: &str) {
+        let program = Program::parse_no_errs(source).unwrap();
         let ctx = ExecutorContext::new_geometry_only_with_version(program.language_version().unwrap())
             .await
             .unwrap();
         let mock = ExecutorContext::new_mock(None).await;
         let build = ctx.execute_editor_project(&program, &mock).await.unwrap();
-        let KclValueView::HomArray { value: pieces } = &build.variables["pieces"] else {
-            panic!("Expected Engine to return an array of pieces");
+        let KclValueView::HomArray { value: pieces } = &build.variables[name] else {
+            panic!("Expected Engine to return an array of bodies");
         };
         let Some(crate::execution::KclValue::HomArray { value: cached, .. }) =
-            ctx.cache.read_old_memory_var("pieces").await
+            ctx.cache.read_old_memory_var(name).await
         else {
             panic!("Missing pieces in sketch memory");
         };
         assert_eq!(cached.len(), pieces.len());
+        let first = cached[0].as_solid().unwrap();
+        if name == "pieces" {
+            assert_eq!(first.value_id, first.id);
+        }
         for (local, remote) in cached.iter().zip(pieces) {
             let KclValueView::Solid { value: body } = remote else {
-                panic!("Expected a split body")
+                panic!("Expected a solid")
             };
             let solid = local.as_solid().unwrap();
             assert_eq!(solid.id, body.id);
             assert_eq!(solid.topology_id(), body.topology_id);
             assert_eq!(solid.artifact_id, body.artifact_id);
             assert_eq!(solid.sketch_id(), Some(body.id));
-            assert_eq!(solid.value_id, cached[0].as_solid().unwrap().id);
+            assert_eq!(solid.value_id, first.value_id);
         }
         ctx.close().await;
     }
