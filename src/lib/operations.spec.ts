@@ -2006,7 +2006,7 @@ result = makeBody(useWall = false)`
     )
   )(
     'does not use a detached line as a $name region face in $action',
-    async ({ region, action }) => {
+    async ({ name, region, action }) => {
       const useFace =
         action === 'faceOf'
           ? 'faceOf(body, face = body.sketch.tags.unrelated)'
@@ -2045,7 +2045,11 @@ result = makeBody(useWall = false)`
           argumentsToSubmit: values,
         })
       ).toMatchObject({
-        message: expect.stringContaining('Cannot verify the region face'),
+        message: expect.stringContaining(
+          name === 'query point'
+            ? 'geometry measurements are estimated'
+            : 'Cannot verify the region face'
+        ),
       })
       expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
       expect(world.kclManager.code).toBe(source)
@@ -2128,9 +2132,13 @@ result = makeBody(useWall = false)`
     }
   )
 
-  it.each(['point', 'segments'] as const)(
-    'does not save a %s region with a pen move across a gap',
-    async (selection) => {
+  it.each(
+    (['point', 'segments'] as const).flatMap((selection) =>
+      [true, false].map((lookUpSide) => ({ selection, lookUpSide }))
+    )
+  )(
+    'does not save a $selection region with a pen move across a gap and side lookup $lookUpSide',
+    async ({ selection, lookUpSide }) => {
       const region =
         selection === 'point'
           ? 'region(point = [5mm, 5mm], sketch = base)'
@@ -2146,7 +2154,7 @@ fn makeBody(gap) {
   }
   profile = ${region}
   body = extrude(profile, length = 10mm)
-  selected = faceOf(body, face = body.sketch.tags.right)
+  selected = ${lookUpSide ? 'faceOf(body, face = body.sketch.tags.right)' : 'body'}
   return body
 }
 result = makeBody(gap = 0mm)`
@@ -2169,7 +2177,7 @@ result = makeBody(gap = 0mm)`
           argumentsToSubmit: values,
         })
       ).toMatchObject({
-        message: expect.stringContaining('Cannot verify the region face'),
+        message: expect.stringContaining('geometry measurements are estimated'),
       })
       expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
       expect(world.kclManager.code).toBe(source)
@@ -2233,6 +2241,12 @@ result = makeBody(height = 10mm)`
     {
       name: 'zero-radius circle',
       profile: `circle1 = circle(center = [0mm, 0mm], start = [size, 0mm])`,
+      region: 'region(segments = [base.circle1])',
+    },
+    {
+      name: 'zero-radius circle with an unrelated line',
+      profile: `circle1 = circle(center = [0mm, 0mm], start = [size, 0mm])
+    unrelated = line(start = [5mm, 0mm], end = [6mm, 0mm])`,
       region: 'region(segments = [base.circle1])',
     },
     {
@@ -2318,7 +2332,7 @@ result = makeBody(useBottom = false)`
         argumentsToSubmit: values,
       })
     ).toMatchObject({
-      message: expect.stringContaining('Cannot verify the region face'),
+      message: expect.stringContaining('geometry measurements are estimated'),
     })
     expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
     expect(world.kclManager.code).toBe(source)

@@ -3359,13 +3359,30 @@ async fn inner_region(
                 vec![args.source_range],
             )));
         }
+        let selected_circle = !known_paths.is_empty()
+            && known_paths.iter().all(|id| *id == known_paths[0])
+            && known_paths.iter().all(|id| {
+                sketch
+                    .paths
+                    .iter()
+                    .any(|path| path.get_id() == *id && matches!(path, Path::Circle { .. }))
+            });
+        let selected_circle_is_collapsed = selected_circle
+            && known_paths.iter().any(|id| {
+                sketch.paths.iter().any(|path| {
+                    path.get_id() == *id && matches!(path, Path::Circle { radius, .. } if radius.abs() <= 1e-12)
+                })
+            });
+        if selected_circle_is_collapsed {
+            return Err(KclError::new_semantic(KclErrorDetails::new(
+                "Cannot create a region with a collapsed boundary while editing".to_owned(),
+                vec![args.source_range],
+            )));
+        }
         let single_boundary = matches!(boundary, DraftRegionBoundary::Single);
-        let selected_circle = known_paths.iter().all(|id| {
-            sketch
-                .paths
-                .iter()
-                .any(|path| path.get_id() == *id && matches!(path, Path::Circle { .. }))
-        });
+        if matches!(boundary, DraftRegionBoundary::Unverified) && !selected_circle {
+            exec_state.mark_unverified_geometry();
+        }
         for path in &sketch.paths {
             let region_path_id = exec_state.next_uuid();
             if !single_boundary && !(selected_circle && known_paths.contains(&path.get_id())) {
