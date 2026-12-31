@@ -27,6 +27,56 @@ const test = web ? storageBrowserTest : appTest
 const code = '@settings(kclVersion = 3.0)\nvalue = 100\n'
 
 storageBrowserTest(
+  'counts only the files that succeeded in a mixed external drop',
+  { tag: '@web' },
+  async ({ context, page, fileTree }, testInfo) => {
+    const storage = await prepareStorage('cloud', page, context, testInfo)
+    const root = await storage.seedAndOpen('Partial drop', code)
+    await fileTree.openPane()
+    const dataTransfer = await page.evaluateHandle((contents) => {
+      const data = new DataTransfer()
+      data.items.add(new File([contents], 'missing.kcl'))
+      data.items.add(new File([contents], 'guide.kcl'))
+      for (const item of Array.from(data.items)) {
+        // Synthetic files have no backing filesystem entry in WebKit.
+        Object.defineProperty(item, 'webkitGetAsEntry', { value: () => null })
+      }
+      return data
+    }, code)
+    const restore = await page.evaluateHandle(() => {
+      // Firefox can return a new File when reading the dropped item.
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- Called with the original File receiver below.
+      const original = File.prototype.arrayBuffer
+      File.prototype.arrayBuffer = async function () {
+        if (this.name === 'missing.kcl') {
+          throw new DOMException('File moved', 'NotFoundError')
+        }
+        return original.call(this)
+      }
+      return () => {
+        File.prototype.arrayBuffer = original
+      }
+    })
+    try {
+      await page
+        .getByTestId('file-explorer')
+        .dispatchEvent('drop', { dataTransfer })
+      await expect(
+        page.getByText('Failed to import missing.kcl.')
+      ).toBeVisible()
+      await expect(page.getByText(/^Imported \d+ files?\.$/)).toHaveText(
+        'Imported 1 file.'
+      )
+      expect(await storage.read(root, 'guide.kcl')).toBe(code)
+    } finally {
+      await restore.evaluate((reset) => reset())
+      await restore.dispose()
+      await dataTransfer.dispose()
+    }
+  }
+)
+
+storageBrowserTest(
   'imports a STEP preview into the selected KCL file and saves it',
   { tag: '@web' },
   async ({ context, page, fileTree, editor }, testInfo) => {

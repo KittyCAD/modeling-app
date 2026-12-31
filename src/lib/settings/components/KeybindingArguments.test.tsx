@@ -48,14 +48,24 @@ it('reveals the new shortcut after scrolling without losing a draft', () => {
 it('keeps the new keybinding editable until nested null is removed', () => {
   render(<AllKeybindingsFields />)
   fireEvent.click(screen.getByRole('button', { name: /Add keybinding/ }))
+  const save = screen.getByRole('button', { name: 'Save keybinding' })
+  fireEvent.click(save)
+  expect(screen.getByText('Action is required.')).toBeVisible()
+  fireEvent.change(screen.getByPlaceholderText('Title'), {
+    target: { value: 'Jig' },
+  })
+  expect(screen.getByText('Action is required.')).toBeVisible()
   fireEvent.change(screen.getByPlaceholderText('command.id'), {
     target: { value: 'example.open' },
   })
+  expect(screen.queryByText('Action is required.')).toBeNull()
+  fireEvent.click(save)
+  expect(screen.getByText('Keystrokes are required.')).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: /Click to record/ }))
   fireEvent.keyDown(window, { key: 'F10', code: 'F10' })
 
   const args = screen.getByPlaceholderText('{"tab":"project"}')
-  const save = screen.getByRole('button', { name: 'Save keybinding' })
+  expect(screen.queryByText('Keystrokes are required.')).toBeNull()
   fireEvent.change(args, { target: { value: '{"tabs":[0,null]}' } })
   fireEvent.click(save)
   expect(
@@ -63,10 +73,29 @@ it('keeps the new keybinding editable until nested null is removed', () => {
   ).toBeVisible()
   expect(keymap.savePersistedKeymap).not.toHaveBeenCalled()
 
+  fireEvent.change(args, { target: { value: '{"tab":' } })
+  expect(
+    screen.queryByText('Keybinding arguments cannot contain null.')
+  ).toBeNull()
+  expect(screen.getByText('Arguments must be valid JSON.')).toBeVisible()
+  fireEvent.click(save)
+  expect(keymap.savePersistedKeymap).not.toHaveBeenCalled()
+  fireEvent.change(args, { target: { value: '' } })
+  expect(screen.queryByText('Arguments must be valid JSON.')).toBeNull()
   fireEvent.change(args, { target: { value: '0' } })
+  expect(
+    screen.queryByText('Keybinding arguments cannot contain null.')
+  ).toBeNull()
   fireEvent.click(save)
   expect(keymap.savePersistedKeymap).toHaveBeenCalledExactlyOnceWith({
     ...createEmptyPersistedKeymap(),
-    bindings: [{ command: 'example.open', keystrokes: ['f10'], arguments: 0 }],
+    bindings: [
+      {
+        command: 'example.open',
+        title: 'Jig',
+        keystrokes: ['f10'],
+        arguments: 0,
+      },
+    ],
   })
 })
