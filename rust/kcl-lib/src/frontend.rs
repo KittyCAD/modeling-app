@@ -8911,6 +8911,111 @@ probe = sketch(on = XY) {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_places_a_draft_line_and_keeps_the_circle_radius_after_deleting_it() {
+        let program = Program::parse_no_errs(SPLIT_PROBE).unwrap();
+        let ctx = ExecutorContext::new_geometry_only_with_version(program.language_version().unwrap())
+            .await
+            .unwrap();
+        let mock = ExecutorContext::new_mock(None).await.with_cache(ctx.cache.clone());
+        let mut frontend = FrontendState::new();
+        let build = ctx.execute_editor_project(&program, &mock).await;
+        let graph = frontend.accept_execution(program, build).unwrap().new_graph;
+        let sketch = graph
+            .objects
+            .iter()
+            .rfind(|o| matches!(o.kind, ObjectKind::Sketch(_)))
+            .unwrap()
+            .id;
+        frontend
+            .edit_sketch(&mock, ProjectId(0), FileId(0), Version(0), sketch)
+            .await
+            .unwrap();
+
+        // The line tool starts with both ends at the cursor.
+        let mut ctor = LineCtor {
+            start: point_expr_mm(0.0, 0.0),
+            end: point_expr_mm(0.0, 0.0),
+            construction: None,
+        };
+        let (_, draft) = frontend
+            .add_segment(&mock, Version(0), sketch, SegmentCtor::Line(ctor.clone()), None)
+            .await
+            .unwrap();
+        let [_, end, line] = draft.new_objects[..] else {
+            panic!("Expected a line")
+        };
+        ctor.end = point_expr_mm(-7.0, 9.0);
+        ctor.construction = Some(true);
+        let (source, placed) = frontend
+            .edit_segments(
+                &mock,
+                Version(0),
+                sketch,
+                vec![ExistingSegmentCtor {
+                    id: line,
+                    ctor: SegmentCtor::Line(ctor),
+                }],
+            )
+            .await
+            .unwrap();
+        assert!(source.text.contains("construction = true"));
+        assert_point_position_close(point_position(&placed.new_graph, end), point_number_mm(-7.0, 9.0));
+
+        let circle = SegmentCtor::Circle(CircleCtor {
+            center: point_expr_mm(1.0, 2.0),
+            start: point_expr_mm(5.0, 2.0),
+            construction: None,
+        });
+        let (_, added) = frontend
+            .add_segment(&mock, Version(0), sketch, circle, None)
+            .await
+            .unwrap();
+        let [start, center, arc] = added.new_objects[..] else {
+            panic!("Expected a circle")
+        };
+        let (_, constrained) = frontend
+            .add_constraint(
+                &mock,
+                Version(0),
+                sketch,
+                Constraint::Radius(Radius {
+                    arc,
+                    radius: point_number_mm(6.0, 0.0).x,
+                    label_position: None,
+                    source: Default::default(),
+                }),
+            )
+            .await
+            .unwrap();
+        let radius = constrained.new_objects[0];
+        frontend
+            .delete_objects(&mock, Version(0), sketch, vec![], vec![end])
+            .await
+            .unwrap();
+        let (source, changed) = frontend
+            .edit_constraint_value(&mock, Version(0), sketch, radius, "9mm".into())
+            .await
+            .unwrap();
+        assert!(!source.text.contains("construction = true"));
+        let a = point_position(&changed.new_graph, start);
+        let b = point_position(&changed.new_graph, center);
+        assert!(((a.x.value - b.x.value).hypot(a.y.value - b.y.value) - 9.0).abs() < 1e-6);
+        frontend.exit_sketch(&ctx, Version(0), sketch).await.unwrap();
+        let rebuilt = ctx.execute_editor_project(&frontend.program, &mock).await.unwrap();
+        let ObjectKind::Sketch(block) = &rebuilt.scene_objects[sketch.0].kind else {
+            panic!("Expected a sketch")
+        };
+        let ObjectKind::Constraint {
+            constraint: Constraint::Radius(r),
+        } = &rebuilt.scene_objects[block.constraints[0].0].kind
+        else {
+            panic!("Expected a radius")
+        };
+        assert_eq!(r.radius, point_number_mm(9.0, 0.0).x);
+        ctx.close().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn remote_sketch_label_drag_keeps_a_zero_body_count_and_hides_later_sketches() {
         let program = Program::parse_no_errs(
             r#"@settings(kclVersion = 3.0, experimentalFeatures = allow)
