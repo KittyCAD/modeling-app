@@ -2663,6 +2663,52 @@ result = makeWall(twist = 0deg)`
     })
   })
 
+  it('rejects a sketch on a wall swept around a curved path', async () => {
+    const source = `@settings(kclVersion = 3.0)
+straightPath = sketch(on = XY) {
+  line1 = line(start = [20mm, 0mm], end = [20mm, 10mm])
+}
+roundPath = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [20mm, 0mm])
+}
+profileSketch = sketch(on = XZ) {
+  bottom = line(start = [18mm, -2mm], end = [22mm, -2mm])
+  right = line(start = [22mm, -2mm], end = [22mm, 2mm])
+  top = line(start = [22mm, 2mm], end = [18mm, 2mm])
+  left = line(start = [18mm, 2mm], end = [18mm, -2mm])
+}
+profile = region(point = [20mm, 0mm], sketch = profileSketch)
+@(feature_tree = true)
+fn makeBody(useRoundPath) {
+  path = if useRoundPath { roundPath } else { straightPath }
+  body = sweep(profile, path = path)
+  wallSketch = sketch(on = faceOf(body, face = body.sketch.tags.right)) {
+    circle1 = circle(center = [0mm, 0mm], start = [1mm, 0mm])
+  }
+  return body
+}
+result = makeBody(useRoundPath = false)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const useRoundPath = await getKclCommandValue(
+      'true',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: useRoundPath },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('non-planar surface'),
+    })
+  })
+
   it.each([
     { face: 'right', planar: false },
     { face: 'top', planar: true },

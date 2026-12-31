@@ -38,6 +38,7 @@ use crate::std::extrude::BeingExtruded;
 use crate::std::extrude::build_segment_surface_sketch;
 use crate::std::extrude::coerce_extrude_targets;
 use crate::std::extrude::do_post_extrude;
+use crate::std::extrude::mark_draft_swept_walls_nonplanar;
 
 /// A path to sweep along.
 #[derive(Debug, Clone, Serialize, PartialEq, ts_rs::TS)]
@@ -306,6 +307,15 @@ async fn inner_sweep(
         .transpose()?
         .or_else(|| default_sweep_version(kcl_version));
 
+    let draft_path_may_curve_walls = exec_state.is_validating_draft()
+        && match &path {
+            InnerSweepPath::Sketch(sketch) => {
+                !sketch.inner_paths.is_empty()
+                    || sketch.paths.len() != 1
+                    || !sketch.paths.front().is_some_and(Path::is_straight_line)
+            }
+            InnerSweepPath::Helix(_) => true,
+        };
     let trajectory = ModelingCmdId::from(match path {
         InnerSweepPath::Sketch(sketch) => sketch.id,
         InnerSweepPath::Helix(helix) => helix.value,
@@ -421,26 +431,28 @@ async fn inner_sweep(
             exec_state
                 .batch_modeling_cmds(ModelingCmdMeta::from_args_id(exec_state, &args, sweep_cmd_id), &cmds)
                 .await?;
-            solids.push(
-                do_post_extrude(
-                    &post_extr_sketch,
-                    sweep_cmd_id.into(),
-                    sectional.unwrap_or(false),
-                    &super::extrude::NamedCapTags {
-                        start: tag_start.as_ref(),
-                        end: tag_end.as_ref(),
-                    },
-                    kittycad_modeling_cmds::shared::ExtrudeMethod::New,
-                    exec_state,
-                    &args,
-                    None,
-                    None,
-                    body_type,
-                    mock_has_caps,
-                    being_extruded,
-                )
-                .await?,
-            );
+            let mut solid = do_post_extrude(
+                &post_extr_sketch,
+                sweep_cmd_id.into(),
+                sectional.unwrap_or(false),
+                &super::extrude::NamedCapTags {
+                    start: tag_start.as_ref(),
+                    end: tag_end.as_ref(),
+                },
+                kittycad_modeling_cmds::shared::ExtrudeMethod::New,
+                exec_state,
+                &args,
+                None,
+                None,
+                body_type,
+                mock_has_caps,
+                being_extruded,
+            )
+            .await?;
+            if draft_path_may_curve_walls {
+                mark_draft_swept_walls_nonplanar(&mut solid);
+            }
+            solids.push(solid);
         } else {
             return Err(KclError::new_type(KclErrorDetails::new(
                 "Expected a sketch for sweeping".to_owned(),
