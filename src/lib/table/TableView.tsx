@@ -1,16 +1,24 @@
-import type { ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
+import { useEffect } from 'react'
 import Loading from '@src/components/Loading'
 import type { EditorAreaProps } from '@src/lib/editors/registry/contract'
-import type { ExecutionResult } from '@src/lib/executors/registry/contract'
+import { acquireAutomaticExecution } from '@src/lib/executors/automatic'
+import type { Executor } from '@src/lib/executors/registry/contract'
+import { csvPreview } from '@src/lib/table/executor'
 import { Grid } from '@src/lib/table/Grid'
-import type { TableData } from '@src/lib/table/sheet'
+import { useAreaVisibility } from '@src/lib/workspaces/AreaPlacement'
 
-type TableContext = { result: ReadonlySignal<ExecutionResult<TableData>> }
-
-export default function TableView({ context }: EditorAreaProps<TableContext>) {
+export default function TableView({
+  active,
+  context: { executor },
+}: EditorAreaProps<{ executor: Executor }>) {
   useSignals()
-  const result = context.result.value
+  const visible = useAreaVisibility()
+  useEffect(() => {
+    if (active && visible)
+      return acquireAutomaticExecution(executor, csvPreview)
+  }, [active, visible, executor])
+  const result = executor.result(csvPreview).value
   if (result.stale && !result.data) {
     return (
       <div role="status" className="m-auto">
@@ -35,7 +43,7 @@ export default function TableView({ context }: EditorAreaProps<TableContext>) {
       aria-busy={result.stale}
       inert={result.stale}
     >
-      <Grid key={sheet.rows.length + '-' + sheet.columnCount} sheet={sheet} />
+      <Grid sheet={sheet} />
       <div className="flex shrink-0 gap-3 border-t b-4 px-3 py-1 text-xs text-2 tabular-nums">
         <span>
           {sheet.rows.length.toLocaleString()}{' '}

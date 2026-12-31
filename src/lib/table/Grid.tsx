@@ -16,12 +16,23 @@ const columnWidth = 144
 const gutter = 56
 const origin = { row: 0, column: 0 }
 
+function useCell({ rows, columnCount }: Sheet) {
+  const [cell, setCell] = useState(origin)
+  if (cell.row >= rows.length || cell.column >= columnCount) {
+    setCell({
+      row: Math.min(cell.row, rows.length - 1),
+      column: Math.min(cell.column, columnCount - 1),
+    })
+  }
+  return [cell, setCell] as const
+}
+
 export function Grid({ sheet }: { sheet: Sheet }) {
   const id = useId()
   const viewport = useRef<HTMLDivElement>(null)
   const dragging = useRef(false)
-  const [anchor, setAnchor] = useState(origin)
-  const [active, setActive] = useState(origin)
+  const [anchor, setAnchor] = useCell(sheet)
+  const [active, setActive] = useCell(sheet)
   const range = rangeBetween(anchor, active)
   const rows = useVirtualizer({
     count: sheet.rows.length,

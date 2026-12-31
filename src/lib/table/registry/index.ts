@@ -20,11 +20,7 @@ export default factory({
   dependencies: { executors: executorInputs },
   create: ({ executors }) => {
     const table = defineEditorArea(
-      executionContext(
-        csvPreview,
-        () => executors.executorsService.required(),
-        () => true
-      )
+      executionContext(csvPreview, () => executors.executorsService.required())
     )({
       id: 'table',
       label: 'Table',
