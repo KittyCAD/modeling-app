@@ -184,6 +184,9 @@ test(
     await expect(search).toBeFocused()
     await search.fill('nonexistent')
     await expect(page.getByText('No matching files')).toBeVisible()
+    await search.press('Enter')
+    await expect(search).toBeFocused()
+    await expect(search).toHaveValue('nonexistent')
     // Exercise keyboard selection after filtering down from an empty list.
     await search.selectText()
     await search.pressSequentially('parts/mai')
