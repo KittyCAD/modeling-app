@@ -1621,6 +1621,9 @@ fn clone_surface_of(path: &Path, clone_path_id: Uuid, actual_face_id: Uuid) -> O
 
 /// Create a fake extrude surface to report for mock execution, when there's no engine response.
 fn fake_extrude_surface(exec_state: &mut ExecState, path: &Path) -> Option<ExtrudeSurface> {
+    if exec_state.is_validating_draft() {
+        return surface_of(path, exec_state.next_uuid());
+    }
     let extrude_surface = ExtrudeSurface::ExtrudePlane(crate::execution::ExtrudePlane {
         // pushing this values with a fake face_id to make extrudes mock-execute safe
         face_id: exec_state.next_uuid(),
