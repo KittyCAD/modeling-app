@@ -127,6 +127,9 @@ export interface ZookeeperConversationProps {
   localPilotEnabled?: boolean
   localModelingReadiness?: LocalModelingReadiness
   onRetryLocalModeling?: () => void
+  assistant?: 'zookeeper' | 'mini'
+  onAssistantChange?: (assistant: 'zookeeper' | 'mini') => void
+  miniBusy?: boolean
   onCancel: () => void
   onMigrateKcl?: () => void
   onRestoreMigration?: () => void
@@ -554,6 +557,8 @@ interface ZookeeperConversationInputProps {
   initialMlCopilotMode?: MlCopilotModeId
   onMlCopilotModeChange?: (mode: MlCopilotModeId | undefined) => void
   isProcessing: boolean
+  assistant?: ZookeeperConversationProps['assistant']
+  miniBusy?: boolean
   queue: QueuedMessage[]
   onRemoveFromQueue: (id: string) => void
   modeOptions?: MlCopilotModeOption[]
@@ -1036,7 +1041,13 @@ export const ZookeeperConversationInput = (
               props.composer ? 'true' : undefined
             }
             rows={2}
-            aria-label={props.composer ? 'Ask Zookeeper' : 'Message Zookeeper'}
+            aria-label={
+              props.assistant === 'mini'
+                ? 'Ask Mini locally'
+                : props.composer
+                  ? 'Ask Zookeeper'
+                  : 'Message Zookeeper'
+            }
             aria-controls={
               completions.options.length ? completions.listId : undefined
             }
@@ -1056,13 +1067,15 @@ export const ZookeeperConversationInput = (
             data-command-open={completions.commandOpen || undefined}
             ref={refDiv}
             placeholder={
-              props.isProcessing
-                ? 'Type a follow-up to queue...'
-                : props.hasAlreadySentPrompts
-                  ? 'Ask a follow-up…'
-                  : home
-                    ? 'What would you like to design?'
-                    : 'Describe your design...'
+              props.miniBusy
+                ? 'Mini is working...'
+                : props.isProcessing
+                  ? 'Type a follow-up to queue...'
+                  : props.hasAlreadySentPrompts
+                    ? 'Ask a follow-up…'
+                    : home
+                      ? 'What would you like to design?'
+                      : 'Describe your design...'
             }
             onKeyDown={(event) => {
               if (commandLocked) return
@@ -1174,7 +1187,7 @@ export const ZookeeperConversationInput = (
           <ZookeeperExtraInputs
             composer={props.composer}
             anchor={props.composer ? composerBox : undefined}
-            mode={mode}
+            mode={props.assistant === 'mini' ? undefined : mode}
             onSetMode={(m) => {
               userHasPickedMode.current = true
               setMode(m)
@@ -1183,9 +1196,11 @@ export const ZookeeperConversationInput = (
             onAttachFiles={onAttachFiles}
             onCaptureScreenshot={onCaptureScreenshot}
             onAnnotateScreenshot={onAnnotateScreenshot}
-            attachmentsDisabled={props.disabled || commandLocked}
+            attachmentsDisabled={
+              props.disabled || commandLocked || props.assistant === 'mini'
+            }
             isZoodleActive={isZoodleActive}
-            modeOptions={props.modeOptions}
+            modeOptions={props.assistant === 'mini' ? [] : props.modeOptions}
           />
           <div className={styles.submitGroup}>
             {props.composer && (
@@ -1204,7 +1219,7 @@ export const ZookeeperConversationInput = (
                 }
               />
             )}
-            {props.isProcessing && (
+            {(props.isProcessing || props.miniBusy) && (
               <ActionButton
                 Element="button"
                 type="button"
@@ -1229,7 +1244,7 @@ export const ZookeeperConversationInput = (
               iconOnly
               data-testid="ml-ephant-conversation-input-button"
               className={`${styles.submitAction} ${styles.send}`}
-              disabled={props.disabled}
+              disabled={props.disabled || props.miniBusy}
               onClick={onClick}
               variant="zookeeper"
               aria-label={props.isProcessing ? 'Queue' : 'Send'}
@@ -1247,8 +1262,9 @@ export const ZookeeperConversationInput = (
       )}
       {!home && (
         <div className="px-1 text-balance text-center text-[11px] leading-4 text-2">
-          Zookeeper can make mistakes. Always verify information. We send
-          selection context to help.
+          {props.assistant === 'mini'
+            ? 'Mini runs locally. Always verify changes.'
+            : 'Zookeeper can make mistakes. Always verify information. We send selection context to help.'}
         </div>
       )}
     </fieldset>
@@ -1830,27 +1846,51 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                 </div>
               </div>
             )}
-            {props.localPilotEnabled &&
-              (props.localModelingReadiness?.status === 'ready' ||
-                props.localModelingReadiness?.status === 'error') && (
-                <div
-                  role="status"
-                  className="border-t px-4 py-2 text-xs text-3"
-                >
-                  {props.localModelingReadiness.status === 'ready'
-                    ? 'Mini ready'
-                    : `Mini unavailable: ${props.localModelingReadiness.reason}`}
-                  {props.localModelingReadiness.status === 'error' &&
-                    props.onRetryLocalModeling && (
-                      <button
-                        type="button"
-                        onClick={props.onRetryLocalModeling}
-                      >
-                        Retry
-                      </button>
-                    )}
+            {props.localPilotEnabled && (
+              <div className="flex flex-wrap items-center gap-2 border-t px-4 py-2 text-xs text-3">
+                <div role="group" aria-label="Assistant" className="flex gap-1">
+                  <ActionButton
+                    Element="button"
+                    type="button"
+                    size="sm"
+                    variant={props.assistant === 'mini' ? 'ghost' : 'secondary'}
+                    aria-pressed={props.assistant !== 'mini'}
+                    disabled={props.miniBusy}
+                    onClick={() => props.onAssistantChange?.('zookeeper')}
+                  >
+                    Zookeeper · cloud
+                  </ActionButton>
+                  <ActionButton
+                    Element="button"
+                    type="button"
+                    size="sm"
+                    variant={props.assistant === 'mini' ? 'secondary' : 'ghost'}
+                    aria-pressed={props.assistant === 'mini'}
+                    disabled={
+                      props.miniBusy ||
+                      props.localModelingReadiness?.status !== 'ready'
+                    }
+                    onClick={() => props.onAssistantChange?.('mini')}
+                  >
+                    Mini · local
+                  </ActionButton>
                 </div>
-              )}
+                {(props.localModelingReadiness?.status === 'ready' ||
+                  props.localModelingReadiness?.status === 'error') && (
+                  <span role="status">
+                    {props.localModelingReadiness.status === 'ready'
+                      ? 'Mini ready'
+                      : `Mini unavailable: ${props.localModelingReadiness.reason}`}
+                  </span>
+                )}
+                {props.localModelingReadiness?.status === 'error' &&
+                  props.onRetryLocalModeling && (
+                    <button type="button" onClick={props.onRetryLocalModeling}>
+                      Retry
+                    </button>
+                  )}
+              </div>
+            )}
             <ZookeeperConversationInput
               className={emptyHome ? homeStyles.input : styles.composer}
               key={props.draftKey}
@@ -1878,6 +1918,8 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               defaultPrompt={props.defaultPrompt}
               hasAlreadySentPrompts={hasMessages}
               isProcessing={props.isProcessing}
+              assistant={props.assistant}
+              miniBusy={props.miniBusy}
               queue={props.queue}
               onRemoveFromQueue={props.onRemoveFromQueue}
               modeOptions={props.modeOptions}

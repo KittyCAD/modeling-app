@@ -1365,7 +1365,8 @@ describe('ZookeeperConversation', () => {
     ).toHaveClass('text-chalkboard-100', 'dark:text-chalkboard-10')
   })
 
-  test('shows Mini ready only after the local model is loaded', () => {
+  test('offers a distinct local assistant only after Mini is ready', () => {
+    const onAssistantChange = vi.fn()
     const props: ZookeeperConversationProps = {
       isLoading: false,
       conversation: { exchanges: [] },
@@ -1381,10 +1382,16 @@ describe('ZookeeperConversation', () => {
       onSteer: vi.fn(),
       localPilotEnabled: true,
       localModelingReadiness: { status: 'loading', progress: 15 },
+      assistant: 'zookeeper',
+      onAssistantChange,
     }
     const { rerender } = render(<ZookeeperConversation {...props} />)
     expect(screen.queryByText(/Preparing mini model/)).not.toBeInTheDocument()
     expect(screen.queryByText('Mini ready')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Mini · local' })).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Zookeeper · cloud' })
+    ).toHaveAttribute('aria-pressed', 'true')
 
     rerender(
       <ZookeeperConversation
@@ -1393,6 +1400,8 @@ describe('ZookeeperConversation', () => {
       />
     )
     expect(screen.getByRole('status')).toHaveTextContent('Mini ready')
+    fireEvent.click(screen.getByRole('button', { name: 'Mini · local' }))
+    expect(onAssistantChange).toHaveBeenCalledWith('mini')
   })
 
   function rendersRequestBubbleThenDisplayResponse(

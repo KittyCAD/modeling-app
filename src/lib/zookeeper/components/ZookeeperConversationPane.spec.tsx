@@ -237,6 +237,10 @@ const latestConversationProps = () => {
   const calls = conversationRender.mock.calls
   return calls[calls.length - 1][0] as ZookeeperConversationProps
 }
+const selectMini = () => {
+  act(() => latestConversationProps().onAssistantChange?.('mini'))
+  expect(latestConversationProps().assistant).toBe('mini')
+}
 
 const LocationProbe = () => {
   const location = useNavigation().entry
@@ -252,7 +256,29 @@ beforeEach(() => {
 })
 
 describe('ZookeeperConversationPane', () => {
-  test('routes a supported selected command through Mini', async () => {
+  test('sends an edit to Zookeeper when the cloud assistant is selected', () => {
+    localModelingReadinessSignal.value = { status: 'ready' }
+    const fake = createFakeController()
+    fake.sendOrQueue.mockReturnValue(true)
+    render(
+      <TestNavigation>
+        <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+      </TestNavigation>
+    )
+
+    expect(latestConversationProps().assistant).toBe('zookeeper')
+    expect(
+      latestConversationProps().onProcess('Round this edge by 2 mm', 'auto', [])
+    ).toBe(true)
+    expect(fake.sendOrQueue).toHaveBeenCalledWith(
+      'Round this edge by 2 mm',
+      'auto',
+      []
+    )
+    expect(suggestLocalModelingCommand).not.toHaveBeenCalled()
+  })
+
+  test('runs a selected command only after the user chooses Mini', async () => {
     localModelingReadinessSignal.value = { status: 'ready' }
     suggestLocalModelingCommand.mockResolvedValue({
       status: 'suggested',
@@ -278,6 +304,7 @@ describe('ZookeeperConversationPane', () => {
       </TestNavigation>
     )
 
+    selectMini()
     const accepted = latestConversationProps().onProcess(
       'Round this edge by 2 mm',
       'auto',
@@ -329,6 +356,7 @@ describe('ZookeeperConversationPane', () => {
       </TestNavigation>
     )
 
+    selectMini()
     const accepted = latestConversationProps().onProcess(
       'Change the colour of this model to blue',
       'auto',
@@ -350,14 +378,13 @@ describe('ZookeeperConversationPane', () => {
     expect(await accepted).toBe(true)
   })
 
-  test('forwards an unsupported Mini proposal to Zookeeper once', async () => {
+  test('keeps an unsupported Mini request local for the user to revise', async () => {
     localModelingReadinessSignal.value = { status: 'ready' }
     suggestLocalModelingCommand.mockResolvedValue({
       status: 'unsupported',
       reason: 'Unsupported request.',
     })
     const fake = createFakeController()
-    fake.sendOrQueue.mockReturnValue(true)
     render(
       <TestNavigation>
         <ZookeeperConversationPane
@@ -371,24 +398,20 @@ describe('ZookeeperConversationPane', () => {
       </TestNavigation>
     )
 
+    selectMini()
     const accepted = latestConversationProps().onProcess(
       'Round this edge by 2 mm',
       'deep',
       []
     )
-    await waitFor(() =>
-      expect(fake.sendOrQueue).toHaveBeenCalledExactlyOnceWith(
-        'Round this edge by 2 mm',
-        'deep',
-        []
-      )
-    )
+    expect(await accepted).toBe(false)
+    expect(fake.sendOrQueue).not.toHaveBeenCalled()
     expect(applyLocalModelingSuggestion).not.toHaveBeenCalled()
-    expect(toastError).not.toHaveBeenCalled()
-    expect(await accepted).toBe(true)
+    expect(toastError).toHaveBeenCalledWith('Unsupported request.')
   })
 
-  test('does not start a forced Mini request before the model is ready', () => {
+  test('does not send a selected Mini request if the model becomes unready', () => {
+    localModelingReadinessSignal.value = { status: 'ready' }
     const fake = createFakeController()
     render(
       <TestNavigation>
@@ -396,8 +419,12 @@ describe('ZookeeperConversationPane', () => {
       </TestNavigation>
     )
 
+    selectMini()
+    act(() => {
+      localModelingReadinessSignal.value = { status: 'loading' }
+    })
     const accepted = latestConversationProps().onProcess(
-      'mini: Round this edge by 2 mm',
+      'Round this edge by 2 mm',
       'auto',
       []
     )
@@ -406,6 +433,66 @@ describe('ZookeeperConversationPane', () => {
       'Mini is still preparing. Retry when Mini ready appears.'
     )
     expect(suggestLocalModelingCommand).not.toHaveBeenCalled()
+    expect(fake.sendOrQueue).not.toHaveBeenCalled()
+  })
+
+  test('keeps attachments local when Mini is selected', () => {
+    localModelingReadinessSignal.value = { status: 'ready' }
+    const fake = createFakeController()
+    render(
+      <TestNavigation>
+        <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+      </TestNavigation>
+    )
+
+    selectMini()
+    expect(
+      latestConversationProps().onProcess('Make this blue', 'auto', [
+        new File(['image'], 'model.png', { type: 'image/png' }),
+      ])
+    ).toBe(false)
+    expect(toastError).toHaveBeenCalledWith(
+      'Mini accepts text only. Remove attachments and retry.'
+    )
+    expect(suggestLocalModelingCommand).not.toHaveBeenCalled()
+    expect(fake.sendOrQueue).not.toHaveBeenCalled()
+  })
+
+  test('cancels local inference without cancelling Zookeeper', async () => {
+    localModelingReadinessSignal.value = { status: 'ready' }
+    let finishSuggestion: (value: unknown) => void = () => {}
+    suggestLocalModelingCommand.mockReturnValue(
+      new Promise((resolve) => {
+        finishSuggestion = resolve
+      })
+    )
+    const fake = createFakeController()
+    render(
+      <TestNavigation>
+        <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+      </TestNavigation>
+    )
+
+    selectMini()
+    const accepted = latestConversationProps().onProcess(
+      'Round this edge by 2 mm',
+      'auto',
+      []
+    )
+    await waitFor(() => expect(suggestLocalModelingCommand).toHaveBeenCalled())
+    expect(latestConversationProps().miniBusy).toBe(true)
+    const signal = suggestLocalModelingCommand.mock.calls[0][1] as AbortSignal
+    act(() => latestConversationProps().onCancel())
+    expect(signal.aborted).toBe(true)
+    expect(fake.cancel).not.toHaveBeenCalled()
+    await act(async () => {
+      finishSuggestion({
+        status: 'unsupported',
+        reason: 'Unsupported request.',
+      })
+      expect(await accepted).toBe(false)
+    })
+    expect(latestConversationProps().miniBusy).toBe(false)
     expect(fake.sendOrQueue).not.toHaveBeenCalled()
   })
 
@@ -431,8 +518,9 @@ describe('ZookeeperConversationPane', () => {
       </TestNavigation>
     )
 
+    selectMini()
     const accepted = latestConversationProps().onProcess(
-      'mini: Round this edge by 2 mm',
+      'Round this edge by 2 mm',
       'auto',
       []
     )
@@ -463,8 +551,9 @@ describe('ZookeeperConversationPane', () => {
       </TestNavigation>
     )
 
+    selectMini()
     const accepted = latestConversationProps().onProcess(
-      'mini: Round this edge by 2 mm',
+      'Round this edge by 2 mm',
       'auto',
       []
     )

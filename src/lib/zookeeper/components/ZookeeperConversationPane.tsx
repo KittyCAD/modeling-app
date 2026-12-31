@@ -4,7 +4,6 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
 import { isDesktop } from '@src/lib/isDesktop'
 import { localModelingReadinessSignal } from '@src/lib/localModeling/readiness'
-import { routeZookeeperPrompt } from '@src/lib/localModeling/route'
 import { useLaunchRequest } from '@src/lib/navigation/routeInputs'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { reportRejection } from '@src/lib/trap'
@@ -65,11 +64,25 @@ export const ZookeeperConversationPane = (props: {
   const [defaultPrompt, setDefaultPrompt] = useState('')
   const [restoreRequestId, setRestoreRequestId] = useState<string>()
   const [restoring, setRestoring] = useState(false)
+  const [assistantChoice, setAssistantChoice] = useState<{
+    projectPath: string
+    assistant: 'zookeeper' | 'mini'
+  }>({ projectPath: props.controller.projectPath, assistant: 'zookeeper' })
+  const [miniBusy, setMiniBusy] = useState(false)
   const localModelingRequest = useRef<AbortController | null>(null)
   const latestSelection = useRef(props.selectionRanges)
   latestSelection.current = props.selectionRanges
   const launch = useLaunchRequest(promptLaunch)
   const controller = props.controller
+  const assistant =
+    assistantChoice.projectPath === controller.projectPath
+      ? assistantChoice.assistant
+      : 'zookeeper'
+  const setAssistant = (choice: 'zookeeper' | 'mini') =>
+    setAssistantChoice({
+      projectPath: controller.projectPath,
+      assistant: choice,
+    })
   const actor = controller.actor
   const localPilotEnabled =
     !!props.getCurrentCode &&
@@ -77,10 +90,6 @@ export const ZookeeperConversationPane = (props: {
     !props.composer?.home &&
     (isDesktop() || import.meta.env.VERCEL_ENV === 'preview')
   const localModelingReadiness = localModelingReadinessSignal.value
-  const hasLocalSelection =
-    (props.selectionRanges?.graphSelections.length ?? 0) +
-      (props.selectionRanges?.otherSelections.length ?? 0) >
-    0
 
   useEffect(() => {
     return () => localModelingRequest.current?.abort()
@@ -114,13 +123,12 @@ export const ZookeeperConversationPane = (props: {
       )
       return false
     }
-    const route = routeZookeeperPrompt(prompt, localPilotEnabled, {
-      modelReady: localModelingReadinessSignal.value.status === 'ready',
-      hasAttachments: attachments.length > 0,
-      hasSelection: hasLocalSelection,
-    })
-    if (route.route === 'zookeeper')
+    if (assistant === 'zookeeper')
       return sendToZookeeper(prompt, mode, attachments)
+    if (!localPilotEnabled) {
+      toast.error('Mini is unavailable in this modeling view.')
+      return false
+    }
     if (attachments.length > 0) {
       toast.error('Mini accepts text only. Remove attachments and retry.')
       return false
@@ -151,26 +159,15 @@ export const ZookeeperConversationPane = (props: {
     }
     const request = new AbortController()
     localModelingRequest.current = request
+    setMiniBusy(true)
     return (async () => {
       try {
         const { suggestLocalModelingCommand } = await import(
           '@src/lib/localModeling/command'
         )
         if (request.signal.aborted) return false
-        const result = await suggestLocalModelingCommand(
-          route.prompt,
-          request.signal
-        )
+        const result = await suggestLocalModelingCommand(prompt, request.signal)
         if (request.signal.aborted) return false
-        if (result.status === 'unsupported' && route.fallbackToZookeeper) {
-          if (getContextChange()) {
-            toast.error(
-              'The model or selection changed. Send the request again.'
-            )
-            return false
-          }
-          return sendToZookeeper(prompt, mode, attachments)
-        }
         if (result.status === 'suggested' && !getContextChange())
           props.activateCurrentModelingCommands?.()
         const application =
@@ -203,8 +200,10 @@ export const ZookeeperConversationPane = (props: {
           )
         return false
       } finally {
-        if (localModelingRequest.current === request)
+        if (localModelingRequest.current === request) {
           localModelingRequest.current = null
+          setMiniBusy(false)
+        }
       }
     })()
   }
@@ -412,6 +411,9 @@ export const ZookeeperConversationPane = (props: {
         localPilotEnabled={localPilotEnabled}
         localModelingReadiness={localModelingReadiness}
         onRetryLocalModeling={retryLocalModeling}
+        assistant={assistant}
+        onAssistantChange={setAssistant}
+        miniBusy={miniBusy}
         onReconnect={() => {
           if (
             actor.getSnapshot().context.replayPageError &&
@@ -447,8 +449,8 @@ export const ZookeeperConversationPane = (props: {
               : undefined
         }
         onCancel={() => {
-          localModelingRequest.current?.abort()
-          controller.cancel()
+          if (localModelingRequest.current) localModelingRequest.current.abort()
+          else controller.cancel()
         }}
         onRestoreMigration={
           restorableOriginal
