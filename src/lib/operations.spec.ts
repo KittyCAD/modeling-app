@@ -1757,11 +1757,13 @@ result = makeBody(useWall = false)`
         region: 'region(point = [0mm, 0mm], sketch = base)',
       },
     ].flatMap(({ name, region }) =>
-      (['faceOf', 'fillet', 'chamfer'] as const).map((action) => ({
-        name,
-        region,
-        action,
-      }))
+      (['faceOf', 'fillet', 'chamfer', 'filletTag', 'chamferTag'] as const).map(
+        (action) => ({
+          name,
+          region,
+          action,
+        })
+      )
     )
   )(
     'does not use a detached line as a $name region face in $action',
@@ -1769,7 +1771,9 @@ result = makeBody(useWall = false)`
       const useFace =
         action === 'faceOf'
           ? 'faceOf(body, face = body.sketch.tags.unrelated)'
-          : `${action}(body, edges = [{ sideFaces = [body.sketch.tags.unrelated, body.faces.lid] }], ${action === 'fillet' ? 'radius' : 'length'} = 1mm)`
+          : action.endsWith('Tag')
+            ? `${action.startsWith('fillet') ? 'fillet' : 'chamfer'}(body, tags = [profile.tags.unrelated], ${action.startsWith('fillet') ? 'radius' : 'length'} = 0.2mm)`
+            : `${action}(body, edges = [{ sideFaces = [body.sketch.tags.unrelated, body.faces.lid] }], ${action === 'fillet' ? 'radius' : 'length'} = 1mm)`
       const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
   circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
@@ -1807,6 +1811,42 @@ result = makeBody(useWall = false)`
       expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
       expect(world.kclManager.code).toBe(source)
       expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+    }
+  )
+
+  it.each(['fillet', 'chamfer'] as const)(
+    'keeps the selected circle tag available to %s',
+    async (action) => {
+      const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+  unrelated = line(start = [5mm, 0mm], end = [6mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+@(feature_tree = true)
+fn makeBody(useWall) {
+  body = extrude(profile, length = 10mm)
+  child = if useWall { ${action}(body, tags = [profile.tags.circle1], ${action === 'fillet' ? 'radius' : 'length'} = 0.2mm) } else { 0 }
+  return body
+}
+result = makeBody(useWall = false)`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const useWall = await getKclCommandValue(
+        'true',
+        world.instance,
+        world.rustContext
+      )
+      expect(
+        await edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: { argument0: useWall },
+        })
+      ).toBeUndefined()
     }
   )
 
