@@ -1862,6 +1862,36 @@ answer = post(height = 10mm)`
     expect(world.kclManager.code).toBe(source)
   })
 
+  it('allows a call edit alongside tagged cap refactor metadata', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+body = extrude(profile, length = 10mm, tagEnd = $lid)
+capExtrusion = extrude(body.faces.lid, length = 2mm, method = NEW)
+@(feature_tree = true)
+fn post(height) { return height }
+answer = post(height = 4mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const height = await getKclCommandValue(
+      '5mm',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: height },
+      })
+    ).toBeUndefined()
+  })
+
   it('explains why mock validation cannot reach a geometry-dependent call', async () => {
     const { world } = await loadFunctionCall(`@settings(kclVersion = 3.0)
 @(feature_tree = true)

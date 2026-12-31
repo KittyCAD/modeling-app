@@ -234,7 +234,9 @@ pub(crate) async fn record_refactor_meta_for_direct_tag(
             .await?;
     }
     if args.ctx.no_engine_commands().await {
-        exec_state.mark_estimated_geometry();
+        if !exec_state.is_validating_draft() {
+            exec_state.mark_estimated_geometry();
+        }
         let face_ids = [exec_state.next_uuid(), exec_state.next_uuid()];
         exec_state.record_edge_refactor_meta(EdgeRefactorMeta {
             edge_id: tag_info.id,
