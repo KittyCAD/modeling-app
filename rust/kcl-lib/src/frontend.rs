@@ -8449,9 +8449,7 @@ sketch(on = XY) {
 
     async fn check_remote_line_drag(source: &str, fixed_x: &str, expected_x: f64) {
         let program = Program::parse_no_errs(source).unwrap();
-        let ctx = ExecutorContext::new_geometry_only_with_version(program.language_version().unwrap())
-            .await
-            .unwrap();
+        let ctx = ExecutorContext::for_remote_sketch_tests();
         let mock = ExecutorContext::new_mock(None).await.with_cache(ctx.cache.clone());
         let mut frontend = FrontendState::new();
         let build = ctx.execute_editor_project(&program, &mock).await.unwrap();
@@ -8556,6 +8554,38 @@ layout = sketch(on = XY) {
     #[tokio::test(flavor = "multi_thread")]
     async fn remote_sketch_drag_keeps_the_profile_start_after_multi_target_subtraction() {
         check_remote_line_drag(SUBTRACT_PROBE, "railEnd", 4.0).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_uses_the_second_cut_when_a_helper_reuses_an_earlier_body_id() {
+        let source = SUBTRACT_PROBE.replace(
+            "notched = subtract([left, right], tools = [tool])\n\nrailEnd = profileStartX(notched[1].sketch)",
+            r#"fn trim(@items, cut) { return subtract(items, tools = [cut]) }
+first = trim(left, cut = tool)
+drillProfile = sketch(on = XY) {
+  c = circle(center = [0mm, 0mm], start = [1mm, 0mm])
+}
+drill = extrude(region(segments = [drillProfile.c]), length = 8mm)
+second = trim([first, right], cut = drill)
+railEnd = count(second) * 10mm"#,
+        );
+        check_remote_line_drag(&source, "railEnd", 20.0).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_ignores_an_earlier_array_containing_reused_cut_bodies() {
+        let source = SUBTRACT_PROBE.replace(
+            "notched = subtract([left, right], tools = [tool])\n\nrailEnd = profileStartX(notched[1].sketch)",
+            r#"pieces = subtract([left, right], tools = [tool])
+history = [left, pieces[0], pieces[1]]
+railEnd = count(pieces) * 10mm
+drillProfile = sketch(on = XY) {
+  c = circle(center = [0mm, 0mm], start = [1mm, 0mm])
+}
+drill = extrude(region(segments = [drillProfile.c]), length = 8mm)
+notched = subtract(pieces, tools = [drill])"#,
+        );
+        check_remote_line_drag(&source, "railEnd", 20.0).await;
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -8705,9 +8735,7 @@ width = count(first) * 10mm + count(flatten([second])) * 1mm"#,
 
     async fn check_body_ids(source: &str, name: &str) {
         let program = Program::parse_no_errs(source).unwrap();
-        let ctx = ExecutorContext::new_geometry_only_with_version(program.language_version().unwrap())
-            .await
-            .unwrap();
+        let ctx = ExecutorContext::for_remote_sketch_tests();
         let mock = ExecutorContext::new_mock(None).await;
         let build = ctx.execute_editor_project(&program, &mock).await.unwrap();
         let KclValueView::HomArray { value: pieces } = &build.variables[name] else {
@@ -8720,9 +8748,19 @@ width = count(first) * 10mm + count(flatten([second])) * 1mm"#,
         };
         assert_eq!(cached.len(), pieces.len());
         let first = cached[0].as_solid().unwrap();
-        if name == "pieces" {
-            assert_eq!(first.value_id, first.id);
-        }
+        let call = build
+            .artifact_graph
+            .boolean_results
+            .iter()
+            .find(|call| call.command_id == first.value_id)
+            .expect("the cached bodies must keep the engine command ID");
+        assert_eq!(
+            call.output_ids,
+            cached
+                .iter()
+                .map(|piece| piece.as_solid().unwrap().id)
+                .collect::<Vec<_>>()
+        );
         for (local, remote) in cached.iter().zip(pieces) {
             let KclValueView::Solid { value: body } = remote else {
                 panic!("Expected a solid")
@@ -8748,9 +8786,7 @@ width = count(first) * 10mm + count(flatten([second])) * 1mm"#,
     #[tokio::test(flavor = "multi_thread")]
     async fn remote_sketch_add_line_and_change_constraints_preserve_split_width() {
         let program = Program::parse_no_errs(SPLIT_PROBE).unwrap();
-        let ctx = ExecutorContext::new_geometry_only_with_version(program.language_version().unwrap())
-            .await
-            .unwrap();
+        let ctx = ExecutorContext::for_remote_sketch_tests();
         let mock = ExecutorContext::new_mock(None).await.with_cache(ctx.cache.clone());
         let mut frontend = FrontendState::new();
         let build = ctx.execute_editor_project(&program, &mock).await;
@@ -8867,9 +8903,7 @@ width = count(first) * 10mm + count(flatten([second])) * 1mm"#,
             "a = point(at = [var 0mm, var 1mm])\n  b = point(at = [var 40mm, var 2mm])\n  horizontalDistance([a, b]) == width",
         );
         let program = Program::parse_no_errs(&source).unwrap();
-        let ctx = ExecutorContext::new_geometry_only_with_version(program.language_version().unwrap())
-            .await
-            .unwrap();
+        let ctx = ExecutorContext::for_remote_sketch_tests();
         let mock = ExecutorContext::new_mock(None).await.with_cache(ctx.cache.clone());
         let mut frontend = FrontendState::new();
         let build = ctx.execute_editor_project(&program, &mock).await;
@@ -8949,9 +8983,7 @@ width = count(first) * 10mm + count(flatten([second])) * 1mm"#,
     #[tokio::test(flavor = "multi_thread")]
     async fn remote_sketch_places_a_draft_line_and_keeps_the_circle_radius_after_deleting_it() {
         let program = Program::parse_no_errs(SPLIT_PROBE).unwrap();
-        let ctx = ExecutorContext::new_geometry_only_with_version(program.language_version().unwrap())
-            .await
-            .unwrap();
+        let ctx = ExecutorContext::for_remote_sketch_tests();
         let mock = ExecutorContext::new_mock(None).await.with_cache(ctx.cache.clone());
         let mut frontend = FrontendState::new();
         let build = ctx.execute_editor_project(&program, &mock).await;
@@ -9061,9 +9093,7 @@ width = count(first) * 10mm + count(flatten([second])) * 1mm"#,
     #[tokio::test(flavor = "multi_thread")]
     async fn remote_sketch_on_a_default_plane_keeps_the_previous_split_and_can_resize_a_spline() {
         let program = Program::parse_no_errs(SPLIT_PROBE).unwrap();
-        let ctx = ExecutorContext::new_geometry_only_with_version(program.language_version().unwrap())
-            .await
-            .unwrap();
+        let ctx = ExecutorContext::for_remote_sketch_tests();
         let mock = ExecutorContext::new_mock(None).await.with_cache(ctx.cache.clone());
         let mut frontend = FrontendState::new();
         let build = ctx.execute_editor_project(&program, &mock).await;
@@ -9169,9 +9199,7 @@ later = sketch(on = XY) {
 "#,
         )
         .unwrap();
-        let ctx = ExecutorContext::new_geometry_only_with_version(program.language_version().unwrap())
-            .await
-            .unwrap();
+        let ctx = ExecutorContext::for_remote_sketch_tests();
         let mock = ExecutorContext::new_mock(None).await.with_cache(ctx.cache.clone());
         let mut frontend = FrontendState::new();
         let build = ctx.execute_editor_project(&program, &mock).await;

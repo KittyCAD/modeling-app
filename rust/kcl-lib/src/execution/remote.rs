@@ -935,12 +935,52 @@ mod tests {
         ctx.run(&program, &mut state).await.unwrap();
     }
 
-    struct RecordingTransport {
-        requests: Arc<tokio::sync::Mutex<Vec<WebSocketRequest>>>,
+    enum TestTransport {
+        Record(Arc<tokio::sync::Mutex<Vec<WebSocketRequest>>>),
+        ExecuteProject,
+    }
+
+    impl ExecutorContext {
+        // Use the KCL version under test on both sides of the project protocol.
+        // Only the producer talks to the geometry engine. It has its own cache.
+        pub(crate) fn for_remote_sketch_tests() -> Self {
+            let mut engine = EngineManager::new_mock();
+            engine.transport = Arc::new(Box::new(TestTransport::ExecuteProject));
+            Self::new_with_engine(
+                Arc::new(engine),
+                ExecutorSettings {
+                    geometry_only: true,
+                    ..Default::default()
+                },
+            )
+        }
+    }
+
+    async fn execute_test_project(project: &KclProject) -> ExecKclProjectOk {
+        let [file] = project.files.as_slice() else {
+            panic!("expected a single-file sketch")
+        };
+        let program = Program::parse_no_errs(std::str::from_utf8(&file.contents).unwrap()).unwrap();
+        let ctx = ExecutorContext::new_geometry_only_with_version(program.language_version().unwrap())
+            .await
+            .unwrap();
+        let mut state = ExecState::new(&ctx);
+        let (main, _) = ctx.run(&program, &mut state).await.unwrap();
+        let outcome = state.into_exec_outcome(main, &ctx).await.unwrap();
+        ctx.close().await;
+        ExecKclProjectOk::builder()
+            .artifact_graph(outcome.artifact_graph)
+            .variables(outcome.variables)
+            .operations(outcome.operations.map)
+            .issues(outcome.issues)
+            .scene_objects(outcome.scene_objects)
+            .filenames(outcome.filenames)
+            .maybe_default_planes(outcome.default_planes.map(Box::new))
+            .build()
     }
 
     #[async_trait::async_trait]
-    impl EngineTransport for RecordingTransport {
+    impl EngineTransport for TestTransport {
         async fn inner_fire_modeling_cmd(
             &self,
             _: uuid::Uuid,
@@ -958,8 +998,11 @@ mod tests {
             _: std::collections::HashMap<uuid::Uuid, SourceRange>,
         ) -> Result<WebSocketResponse, KclError> {
             let response = match &request {
-                WebSocketRequest::ExecKclProject { .. } => OkWebSocketResponseData::ExecKclProject {
-                    result: Box::new(Ok(response())),
+                WebSocketRequest::ExecKclProject { project, .. } => OkWebSocketResponseData::ExecKclProject {
+                    result: Box::new(Ok(match self {
+                        Self::Record(_) => response(),
+                        Self::ExecuteProject => execute_test_project(project).await,
+                    })),
                 },
                 WebSocketRequest::ModelingCmdReq(request) if matches!(&request.cmd, ModelingCmd::Export3d(_)) => {
                     OkWebSocketResponseData::Export { files: Vec::new() }
@@ -968,7 +1011,9 @@ mod tests {
                     modeling_response: kittycad_modeling_cmds::ok_response::OkModelingCmdResponse::Empty {},
                 },
             };
-            self.requests.lock().await.push(request);
+            if let Self::Record(requests) = self {
+                requests.lock().await.push(request);
+            }
             Ok(WebSocketResponse::success(Some(id), response))
         }
         async fn close(&self) -> Result<(), crate::engine_connection::TransportCloseError> {
@@ -976,13 +1021,34 @@ mod tests {
         }
     }
 
+    #[tokio::test(flavor = "multi_thread")]
+    async fn replay_requires_all_and_only_the_boolean_calls_that_ran() {
+        use crate::csg_test_fixtures::CsgFixture;
+
+        let program = Program::parse_no_errs(CsgFixture::UnionAddOperator.source()).unwrap();
+        let ctx = ExecutorContext::for_remote_sketch_tests();
+        let mock = ExecutorContext::new_mock(None).await;
+        let build = ctx.execute_editor_project(&program, &mock).await.unwrap();
+        let calls = &build.artifact_graph.boolean_results;
+        let cached = ctx.cache.read_old_memory_var("result").await.unwrap();
+        assert_eq!(cached.as_solid().unwrap().value_id, calls[0].command_id);
+        assert!(mock.replay_editor_project(&program, &[]).await.is_none());
+        let extra = [calls[0].clone(), calls[0].clone()];
+        assert!(mock.replay_editor_project(&program, &extra).await.is_none());
+
+        let mut wrong = calls.clone();
+        wrong[0].operation = kcl_api::artifact::CompositeSolidSubType::Split;
+        assert!(mock.replay_editor_project(&program, &wrong).await.is_none());
+        wrong[0] = calls[0].clone();
+        wrong[0].source_range = SourceRange::synthetic();
+        assert!(mock.replay_editor_project(&program, &wrong).await.is_none());
+    }
+
     #[tokio::test]
     async fn editor_keeps_replayed_memory_without_a_second_build() {
         let requests = Arc::new(tokio::sync::Mutex::new(Vec::new()));
         let mut engine = EngineManager::new_mock();
-        engine.transport = Arc::new(Box::new(RecordingTransport {
-            requests: requests.clone(),
-        }));
+        engine.transport = Arc::new(Box::new(TestTransport::Record(requests.clone())));
         let ctx = ExecutorContext::new_with_engine(
             Arc::new(engine),
             ExecutorSettings {
@@ -1113,9 +1179,7 @@ part = sketch(on = offsetPlane(XY, offset = 1mm)) {
     async fn executes_once_and_keeps_the_transport_for_followups() {
         let requests = Arc::new(tokio::sync::Mutex::new(Vec::new()));
         let mut engine = EngineManager::new_mock();
-        engine.transport = Arc::new(Box::new(RecordingTransport {
-            requests: requests.clone(),
-        }));
+        engine.transport = Arc::new(Box::new(TestTransport::Record(requests.clone())));
         let ctx = ExecutorContext::new_with_engine(
             Arc::new(engine),
             ExecutorSettings {
@@ -1183,9 +1247,7 @@ part = sketch(on = offsetPlane(XY, offset = 1mm)) {
 
         let requests = Arc::new(tokio::sync::Mutex::new(Vec::new()));
         let mut engine = EngineManager::new_mock();
-        engine.transport = Arc::new(Box::new(RecordingTransport {
-            requests: requests.clone(),
-        }));
+        engine.transport = Arc::new(Box::new(TestTransport::Record(requests.clone())));
         let ctx = ExecutorContext::new_with_engine(
             Arc::new(engine),
             ExecutorSettings {
