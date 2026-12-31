@@ -47,6 +47,16 @@ pub async fn revolve(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
 
     // axis accepts: (1) Edge or Axis2d (legacy), or (2) an object with sideFaces (edge reference payload)
     let axis_value: KclValue = args.get_kw_arg("axis", &RuntimeType::any(), exec_state)?;
+    if exec_state.is_validating_draft()
+        && let KclValue::Segment { value } = &axis_value
+        && let SegmentRepr::Solved { segment } = &value.repr
+        && segment.is_construction()
+    {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            "Cannot use a construction segment as a revolve axis while editing".to_owned(),
+            vec![args.source_range],
+        )));
+    }
     let axis_segment = if let KclValue::Segment { value } = &axis_value
         && let SegmentRepr::Solved { segment } = &value.repr
         && let SegmentKind::Line { start, end, .. } = &segment.kind
