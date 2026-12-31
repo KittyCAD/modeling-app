@@ -649,17 +649,6 @@ async fn inner_extrude(
                     None
                 }
             }
-            Some(
-                Point3dAxis3dOrGeometryReference::Edge(_)
-                | Point3dAxis3dOrGeometryReference::Face(_)
-                | Point3dAxis3dOrGeometryReference::Solid(_)
-                | Point3dAxis3dOrGeometryReference::TaggedEdgeOrFace(_)
-                | Point3dAxis3dOrGeometryReference::EdgeToReference(_),
-            ) => {
-                // Mock references without a known plane have no verified extrusion height.
-                exec_state.mark_unverified_geometry();
-                None
-            }
             _ => None,
         };
         if let Some(reference) = reference {
