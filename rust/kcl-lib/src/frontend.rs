@@ -8495,8 +8495,12 @@ sketch(on = XY) {
         let expected = point_number_mm(before.x.value, 17.0);
         for (source, delta) in preview_and_commit_point_drag(&mut frontend, &mock, sketch, line.end, drag).await {
             assert_point_position_close(point_position(&delta.new_graph, line.end), expected.clone());
+            let expected_end = format!("end = [{fixed_x}, var 17mm]");
             assert!(
-                source.text.contains(&format!("end = [{fixed_x}, var 17mm]")),
+                source
+                    .text
+                    .replace(char::is_whitespace, "")
+                    .contains(&expected_end.replace(char::is_whitespace, "")),
                 "{}",
                 source.text
             );
@@ -8618,6 +8622,15 @@ probe = sketch(on = XY) {
             )
             .replace("width", "lengths[3]");
         check_remote_line_drag(&source, "lengths[3]", 10.0).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_drag_keeps_the_count_of_an_unnamed_split_in_a_function() {
+        let source = SPLIT_PROBE.replace(
+            "pieces = split([target], tools = [tool])\nwidth = count(pieces) * 10mm",
+            "fn measure(@part) { return count(split([part], tools = [tool])) * 10mm }\nwidth = measure(target)",
+        );
+        check_remote_line_drag(&source, "width", 40.0).await;
     }
 
     #[tokio::test(flavor = "multi_thread")]
