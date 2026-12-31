@@ -71,8 +71,9 @@ preserving the palette's recovery behavior.
 The local-model runtime is preloaded and disposed by an application owner in
 `localModeling/registry/`. Its runtime method serializes inference across panes
 and waits for active inference before releasing Wllama on sign-out or application
-disposal; cached browser weights survive. Readiness still uses a module signal,
-so moving the shared capability into the owner remains a cleanup task. An
+disposal; cached browser weights survive. The owner provides readiness and
+inference through one registry service, so each request uses the same model
+instance that was preloaded. An
 inference request captures a document and selection snapshot and carries
 cancellation through proposal, validation, and commit. A late result cannot
 edit a switched or closed file.
@@ -118,7 +119,7 @@ work is split by owner:
 
 | Owner | Current implementation | Required release state |
 | --- | --- | --- |
-| Model delivery | Pinned desktop resource; registry-owned startup and cleanup; serialized inference; same-origin browser route configured but asset not yet uploaded | Verify packaged installers, expose a registry capability, and test the uploaded web asset, cache, and CSP |
+| Model delivery | Pinned desktop resource; registry-owned startup and cleanup; serialized inference and readiness service; same-origin browser route configured but asset not yet uploaded | Verify packaged installers and test the uploaded web asset, cache, and CSP |
 | Modeling commands | Palette and Mini await the same Geometry Tool, which returns a typed commit and scene receipt; its editor commit records undo history; named parameter edits await their KCL result | Move field and review validation into the shared operation, verify undo/redo, and identify the undo entry in the receipt |
 | Local Mini | Qwen proposes a command and values; Studio checks the proposal | Evaluate the pinned GGUF in Wllama on held-out real requests and geometry contexts; keep only commands that meet the release thresholds |
 | Composer | Explicit Mini or Zookeeper choice; Mini turns are saved locally and shown separately from cloud chat | Verify cancellation and storage failure behavior across account changes, and keep local requests out of cloud chat |

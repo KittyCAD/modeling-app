@@ -264,10 +264,9 @@ const miniModel = {
 
 beforeEach(() => {
   const originalOptional = app.registry.optional.bind(app.registry)
-  vi.spyOn(app.registry, 'optional').mockImplementation(((service: unknown) =>
-    service === miniModelService
-      ? miniModel
-      : originalOptional(service)) as typeof app.registry.optional)
+  vi.spyOn(app.registry, 'optional').mockImplementation((service: unknown) =>
+    service === miniModelService ? miniModel : originalOptional(service)
+  )
   isDesktop.mockReturnValue(true)
   conversationRender.mockClear()
   suggestLocalModelingCommand.mockReset()
