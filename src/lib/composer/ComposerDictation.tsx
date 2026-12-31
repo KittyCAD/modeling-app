@@ -120,9 +120,7 @@ export function ComposerDictation({
       </div>
       <span
         role={problem || active ? 'status' : undefined}
-        className={
-          problem || phase === 'loading' ? styles.dictationNotice : 'sr-only'
-        }
+        className={problem || phase === 'loading' ? styles.notice : 'sr-only'}
       >
         {problem ||
           (phase === 'loading'
