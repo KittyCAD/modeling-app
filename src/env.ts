@@ -310,7 +310,7 @@ export default (): EnvironmentVariables => {
     getBrowserApiOverrideDomain() &&
     window.location.hostname.endsWith('.vercel.dev.zoo.dev')
   ) {
-    ZOOKEEPER_WEBSOCKET_URL += '?pr=5071'
+    ZOOKEEPER_WEBSOCKET_URL += '?pr=5102'
   }
 
   // Allow the in-app settings to override local WebSocket URLs

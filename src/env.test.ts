@@ -200,11 +200,11 @@ describe('@src/env', () => {
     })
 
     it('pairs the plugin showcase with the development preview only', () => {
-      expect(env().VITE_ZOOKEEPER_WEBSOCKET_URL).not.toContain('?pr=5071')
+      expect(env().VITE_ZOOKEEPER_WEBSOCKET_URL).not.toContain('?pr=5102')
       vi.stubEnv('VITE_ZOO_BASE_DOMAIN', 'dev.zoo.dev')
       vi.stubEnv('VITE_ZOO_API_BASE_URL', 'https://api.dev.zoo.dev')
       expect(env().VITE_ZOOKEEPER_WEBSOCKET_URL).toBe(
-        'wss://api.dev.zoo.dev/ws/ml/copilot?pr=5071'
+        'wss://api.dev.zoo.dev/ws/ml/copilot?pr=5102'
       )
       vi.stubEnv(
         'VITE_ZOOKEEPER_WEBSOCKET_URL',
