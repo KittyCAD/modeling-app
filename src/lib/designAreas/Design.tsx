@@ -1,3 +1,5 @@
+import { CONVERT_TO_KCL_LABEL } from '@src/lib/constants'
+import { useConvertIntoProject } from '@src/lib/zookeeper/components/useConvertIntoProject'
 import { activeProjectEntry } from '@src/lib/homeProjects/projectRowState'
 import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
 import {
@@ -210,6 +212,7 @@ function transitionProjectList(
 
 function ProjectRow({
   project,
+  convert,
   nameCounts,
   active,
   libraryId,
@@ -217,6 +220,7 @@ function ProjectRow({
   onToggle,
 }: {
   project: HomeProjectEntry
+  convert: ((project: HomeProjectEntry) => void) | undefined
   nameCounts: ReadonlyMap<string, number>
   active: boolean
   libraryId: string | undefined
@@ -388,6 +392,12 @@ function ProjectRow({
       aria-busy={state.isBusy}
       className={`${styles.entry} ${styles.projectEntry}`}
       data-expanded={expanded}
+      onContextMenu={(event) => {
+        if (editing) return
+        event.preventDefault()
+        if (!expanded) onToggle(handleOpen, row.current)
+        menuButton.current?.click()
+      }}
     >
       <div className={styles.row}>
         <span className={`${styles.thumbnail} bg-2 text-2`}>
@@ -505,6 +515,16 @@ function ProjectRow({
               >
                 {(
                   [
+                    ...(convert
+                      ? [
+                          {
+                            label: CONVERT_TO_KCL_LABEL,
+                            icon: 'file' as const,
+                            reason: state.editDisabledReason,
+                            run: () => convert(project),
+                          },
+                        ]
+                      : []),
                     {
                       label: 'Rename Project',
                       icon: 'sketch',
@@ -603,6 +623,7 @@ function ProjectRow({
 export default function Projects() {
   useSignals()
   const { registry, commands } = useApp()
+  const convert = useConvertIntoProject()
   const projectSearchRef = useProjectSearchFocus()
   const reducedMotion = useReducedMotion()
   const [expandedId, setExpandedId] = useState<string>()
@@ -758,6 +779,7 @@ export default function Projects() {
               {projects.map((project) => (
                 <ProjectRow
                   key={project.id}
+                  convert={convert}
                   project={project}
                   nameCounts={nameCounts}
                   libraryId={project.libraryIds?.find((id) => selected.has(id))}

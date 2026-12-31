@@ -1965,27 +1965,8 @@ const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
     arcDegrees = result
   }
 
-  let rotateDuplicates: boolean | undefined
-  if (
-    'rotateDuplicates' in operation.labeledArgs &&
-    operation.labeledArgs.rotateDuplicates
-  ) {
-    rotateDuplicates =
-      code.slice(
-        ...operation.labeledArgs.rotateDuplicates.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
-
-  let useOriginal: boolean | undefined
-  if (
-    'useOriginal' in operation.labeledArgs &&
-    operation.labeledArgs.useOriginal
-  ) {
-    useOriginal =
-      code.slice(
-        ...operation.labeledArgs.useOriginal.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
+  const rotateDuplicates = extractBooleanArgument(operation, 'rotateDuplicates')
+  const useOriginal = extractBooleanArgument(operation, 'useOriginal')
 
   // 6. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know

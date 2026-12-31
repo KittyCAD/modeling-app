@@ -1342,11 +1342,9 @@ pub(crate) fn array_elem_by_elem(i: &mut TokenSlice) -> ModalResult<Node<ArrayEx
             one_of(|term: Token| term.value == "]"),
         ))
         .parse_next(i);
-        let has_closing_bracket = maybe_closing_bracket.is_ok();
-        if has_closing_bracket {
+        if let Ok(((), closing_bracket)) = maybe_closing_bracket {
             let start_range = i.as_source_range();
-            // safe to unwrap here because we checked it was Ok above
-            let end_range = maybe_closing_bracket.unwrap().1.as_source_range();
+            let end_range = closing_bracket.as_source_range();
             let e = ContextError {
                 context: vec![],
                 cause: Some(CompilationIssue::fatal(
@@ -1592,11 +1590,9 @@ pub(crate) fn object(i: &mut TokenSlice) -> ModalResult<Node<ObjectExpression>> 
             one_of(|c: Token| c.value == "}"),
         ))
         .parse_next(i);
-        let has_closing_brace = maybe_closing_brace.is_ok();
-        if has_closing_brace {
+        if let Ok(((), closing_brace)) = maybe_closing_brace {
             let start_range = i.as_source_range();
-            // okay to unwrap here because we checked it was Ok above
-            let end_range = maybe_closing_brace.unwrap().1.as_source_range();
+            let end_range = closing_brace.as_source_range();
 
             let e = ContextError {
                 context: vec![],

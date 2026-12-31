@@ -15,6 +15,11 @@ import type { BulkFileWriteProgress } from '@src/lib/zookeeper/projectFiles'
 import type * as ProjectFilesModule from '@src/lib/projectSession/projectFiles'
 import { encodeLegacyProjectFiles } from '@src/lib/zookeeper/registry/legacy/currentFiles'
 import { S } from '@src/machines/utils'
+import {
+  ControllableSetupWebSocket,
+  encodeReplayMessage,
+} from '@src/lib/zookeeper/testUtils'
+import { createActor } from 'xstate'
 import toast from 'react-hot-toast'
 import { NIL as uuidNIL } from 'uuid'
 import {
@@ -124,6 +129,8 @@ import {
   type LegacyZookeeperSessionControllerDependencies,
 } from '@src/lib/zookeeper/registry/controller'
 import {
+  ZOOKEEPER_RESUME_SUPERSEDED_CLOSE_CODE,
+  zookeeperManagerMachine,
   ZookeeperManagerStates,
   ZookeeperManagerTransitions,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
@@ -1531,6 +1538,78 @@ describe('Zookeeper session controller', () => {
     ).toHaveLength(2)
   })
 
+  it('keeps the STEP prompt out of the previous chat summary', async () => {
+    const { controller, actor, executingEditor, kclManager } = createHarness({
+      scoped: true,
+      actorState: 'ready-await',
+      actorContext: { conversationId: 'previous' },
+    })
+    executingEditor.value = kclManager
+    await flushPromises()
+    actor.emit('ready-await', { conversationId: 'previous' })
+    await flushPromises()
+    expect(controller.currentConversationId.value).toBe('previous')
+    const seen: string[] = []
+    const stop = controller.conversationDetails.subscribe((details) => {
+      const summary = details.get('previous')?.summary
+      if (summary) seen.push(summary)
+    })
+    const first = {
+      text: 'Reconstruct the attached STEP file',
+      attachments: [new File(['part'], 'cube.stp', { type: 'model/step' })],
+    }
+    await controller.startConversation(first)
+    actor.emit('await')
+    await flushPromises()
+    actor.emit('ready-await', { conversationId: 'new' })
+    await vi.waitFor(() =>
+      expect(
+        sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+      ).toHaveLength(1)
+    )
+    stop()
+    expect(seen).not.toContain(first.text)
+  })
+
+  it('sends the STEP only once the new project chat is ready', async () => {
+    const { controller, actor, executingEditor, kclManager } = createHarness({
+      scoped: true,
+      actorState: 'ready-await',
+      actorContext: { conversationId: 'previous' },
+    })
+    executingEditor.value = kclManager
+    await flushPromises()
+    const file = new File(['part'], 'part.step', { type: 'model/step' })
+    const first = { text: 'Reconstruct this part', attachments: [file] }
+    await controller.startConversation(first)
+    expect(controller.hasPendingWork.value).toBe(true)
+    await expect(controller.startConversation(first)).rejects.toThrow()
+    actor.emit('await')
+    await flushPromises()
+    const sent = () =>
+      sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+    expect(sent()).toHaveLength(0)
+    actor.emit('ready-await', { conversationId: 'new' })
+    await vi.waitFor(() => expect(sent()).toHaveLength(1))
+    expect(sent()[0]).toMatchObject({
+      prompt: first.text,
+      additionalFiles: [file],
+    })
+  })
+
+  it('leaves a running chat alone when asked to start a conversion', async () => {
+    const { controller, actor } = createHarness({
+      actorState: 'ready-await',
+      actorContext: { awaitingResponse: true },
+    })
+    await expect(
+      controller.startConversation({ text: 'Convert to KCL', attachments: [] })
+    ).rejects.toThrow('Wait for Zookeeper')
+    expect(
+      sentEvents(actor, ZookeeperManagerTransitions.ConversationClose)
+    ).toHaveLength(0)
+  })
+
   it('starts fresh on reload even when the previous chat is still in history', async () => {
     const { actor, controller } = createHarness({
       actorState: 'await',
@@ -1834,6 +1913,86 @@ describe('Zookeeper session controller', () => {
     })
     expect(projectFilesMocks.collect).toHaveBeenCalledOnce()
   })
+
+  it.for([
+    { ok: true, closeCode: 1006, attempts: 5 },
+    { ok: false, closeCode: 1006, attempts: 1 },
+    { ok: false, closeCode: 1006, attempts: 2 },
+    {
+      ok: true,
+      closeCode: ZOOKEEPER_RESUME_SUPERSEDED_CLOSE_CODE,
+      attempts: 1,
+    },
+    { ok: true, closeCode: 1009, attempts: 1 },
+  ])(
+    'bounds automatic resumes at $attempts (last ok=$ok, close=$closeCode)',
+    async ({ ok, closeCode, attempts }, { onTestFinished }) => {
+      vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
+      const actor = createActor(zookeeperManagerMachine, {
+        input: { apiToken: 'test' },
+      }).start()
+      onTestFinished(() => {
+        actor.stop()
+        vi.unstubAllGlobals()
+        ControllableSetupWebSocket.instances.length = 0
+      })
+      managerMocks.create.mockReturnValueOnce(actor)
+      const { controller } = createHarness()
+      const user = { type: 'user', content: 'finish the bracket' }
+      const toolResult = (callId: string, succeeded: boolean) => ({
+        activity: {
+          kind: 'tool',
+          name: 'inspect',
+          call_id: callId,
+          status: 'completed',
+          ok: succeeded,
+        },
+      })
+      const connect = async (replay = false) => {
+        const socket = await vi.waitUntil(() =>
+          ControllableSetupWebSocket.instances.shift()
+        )
+        socket.open()
+        await vi.waitUntil(() =>
+          socket.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+        )
+        if (replay) {
+          const messages = [user, toolResult('old', true)].map(
+            encodeReplayMessage
+          )
+          socket.receive({ replay: { messages } })
+        }
+        socket.receive({ conversation_id: { conversation_id: 'bracket' } })
+        return socket
+      }
+      let socket = await connect()
+      await vi.waitUntil(() =>
+        actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
+      )
+      socket.receive(user)
+      socket.receive(toolResult('old', true))
+      const command = JSON.stringify({ type: 'system', command: 'continue' })
+      for (let i = 0; i < attempts; i++) {
+        socket.closeWithCode(1006)
+        controller.reconnect()
+        socket = await connect(true)
+        await vi.waitFor(() => expect(socket.sentPayloads).toContain(command))
+        socket.receive(toolResult(`live-${i}`, i < attempts - 1 || ok))
+        socket.receive({ reasoning: { type: 'text', content: 'Working' } })
+      }
+      socket.closeWithCode(closeCode)
+      controller.reconnect()
+      socket = await connect(true)
+      await vi.waitUntil(() =>
+        actor.getSnapshot().matches(ZookeeperManagerStates.WaitForContinueCheck)
+      )
+      expect(projectFilesMocks.collect).toHaveBeenCalledTimes(attempts)
+      expect(socket.sentPayloads).not.toContain(command)
+      controller.resumeInterruptedTurn()
+      await vi.waitFor(() => expect(socket.sentPayloads).toContain(command))
+      socket.close()
+    }
+  )
 
   it.each([false, true])(
     'keeps billing recovery manual after an active turn (prior network drop: %s)',
