@@ -3108,8 +3108,10 @@ result = makeBody(offset = 1mm)`
     ).toBeUndefined()
   })
 
-  it('does not validate a sweep across disconnected segments', async () => {
-    const source = `@settings(kclVersion = 3.0)
+  it.each(['[pathSketch.a, pathSketch.b]', 'pathSketch'])(
+    'does not validate a sweep across disconnected segments with path = %s',
+    async (path) => {
+      const source = `@settings(kclVersion = 3.0)
 profileSketch = sketch(on = XZ) {
   c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
 }
@@ -3120,30 +3122,31 @@ fn makeBody(gap) {
     a = line(start = [0mm, 0mm], end = [0mm, 10mm])
     b = line(start = [0mm, 10mm + gap], end = [0mm, 20mm])
   }
-  return sweep(profile, path = [pathSketch.a, pathSketch.b])
+  return sweep(profile, path = ${path})
 }
 result = makeBody(gap = 0mm)`
-    const { world, operation } = await loadFunctionCall(source)
-    const edit = await prepareToEditFunctionCall({
-      operation,
-      kclManager: world.kclManager,
-    })
-    if (isErr(edit)) throw edit
-    const gap = await getKclCommandValue(
-      '5mm',
-      world.instance,
-      world.rustContext
-    )
-    expect(
-      await edit.command.reviewValidation?.({
-        ...world.commandBarActor.getSnapshot().context,
-        argumentsToSubmit: { argument0: gap },
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
       })
-    ).toMatchObject({
-      message: expect.stringContaining('geometry measurements are estimated'),
-    })
-    expect(world.kclManager.code).toBe(source)
-  })
+      if (isErr(edit)) throw edit
+      const gap = await getKclCommandValue(
+        '5mm',
+        world.instance,
+        world.rustContext
+      )
+      expect(
+        await edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: { argument0: gap },
+        })
+      ).toMatchObject({
+        message: expect.stringContaining('geometry measurements are estimated'),
+      })
+      expect(world.kclManager.code).toBe(source)
+    }
+  )
 
   it('keeps a connected closed sweep path valid', async () => {
     const source = `@settings(kclVersion = 3.0)

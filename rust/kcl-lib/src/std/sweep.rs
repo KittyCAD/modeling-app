@@ -171,6 +171,10 @@ pub async fn sweep(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
             exec_state.mark_unverified_geometry();
             false
         })),
+        SweepPath::Sketch(sketch) if !sketch.synthetic_jump_path_ids.is_empty() => {
+            exec_state.mark_unverified_geometry();
+            None
+        }
         _ => None,
     };
     let path = match path {
