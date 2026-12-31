@@ -336,6 +336,12 @@ async fn resolve_blend_edge(edge: KclValue, exec_state: &mut ExecState, args: &A
         KclValue::BoundedEdge { value, .. } => Ok(value),
         KclValue::TagIdentifier(tag) => {
             let tagged_edge = args.get_tag_engine_info(exec_state, &tag)?;
+            if exec_state.draft_swept_path_is_missing(tagged_edge.id) {
+                return Err(KclError::new_type(KclErrorDetails::new(
+                    "Expected an edge that still exists after the revolve".to_owned(),
+                    vec![args.source_range],
+                )));
+            }
             Ok(BoundedEdge {
                 face_id: tagged_edge.geometry.id(),
                 edge_id: Some(tagged_edge.id),

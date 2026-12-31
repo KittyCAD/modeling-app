@@ -1141,8 +1141,13 @@ result = makeBody(useWall = false)`
     }
   )
 
-  it('does not pass a missing revolve edge through getBoundedEdge to blend', async () => {
-    const source = `@settings(kclVersion = 3.0)
+  it.each([
+    'getBoundedEdge(body, edge = body.sketch.tags.left)',
+    'body.sketch.tags.left',
+  ])(
+    'does not pass a missing revolve edge through blend via %s',
+    async (edge) => {
+      const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
   bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
   right = line(start = [10mm, 0mm], end = [10mm, 10mm])
@@ -1159,40 +1164,41 @@ fn makeBody(useWall) {
   body = revolve(profile, axis = Y, angle = 90deg, bodyType = SURFACE)
   child = if useWall {
     blend([
-      getBoundedEdge(body, edge = body.sketch.tags.left),
+      ${edge},
       getBoundedEdge(other, edge = other.sketch.tags.edge),
     ])
   } else { body }
   return body
 }
 result = makeBody(useWall = false)`
-    const { world, operation } = await loadFunctionCall(source)
-    const edit = await prepareToEditFunctionCall({
-      operation,
-      kclManager: world.kclManager,
-    })
-    if (isErr(edit)) throw edit
-    const useWall = await getKclCommandValue(
-      'true',
-      world.instance,
-      world.rustContext
-    )
-    const values = { argument0: useWall }
-    const undoDepth = world.kclManager.undoDepth.value
-    expect(
-      await edit.command.reviewValidation?.({
-        ...world.commandBarActor.getSnapshot().context,
-        argumentsToSubmit: values,
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
       })
-    ).toMatchObject({
-      message: expect.stringContaining(
-        'Expected an edge that still exists after the revolve'
-      ),
-    })
-    expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
-    expect(world.kclManager.code).toBe(source)
-    expect(world.kclManager.undoDepth.value).toBe(undoDepth)
-  })
+      if (isErr(edit)) throw edit
+      const useWall = await getKclCommandValue(
+        'true',
+        world.instance,
+        world.rustContext
+      )
+      const values = { argument0: useWall }
+      const undoDepth = world.kclManager.undoDepth.value
+      expect(
+        await edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: values,
+        })
+      ).toMatchObject({
+        message: expect.stringContaining(
+          'Expected an edge that still exists after the revolve'
+        ),
+      })
+      expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
+      expect(world.kclManager.code).toBe(source)
+      expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+    }
+  )
 
   const deletedEndSource = (action: string) => `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
