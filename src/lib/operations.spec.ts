@@ -3988,6 +3988,36 @@ coil = makeCoil(height = 10mm)`
     }
   )
 
+  it('rejects a finite edit that produces an infinite modeling dimension', async () => {
+    const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeCoil(value) {
+  length = 10mm / value
+  return helix(revolutions = 5, angleStart = 0deg, radius = 3mm, length = length, axis = Z)
+}
+coil = makeCoil(value = 1)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const zero = await getKclCommandValue(
+      '0',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: zero },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('non-finite number'),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
   it('does not trust a region endpoint guessed from another circle', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {

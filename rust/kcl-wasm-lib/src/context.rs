@@ -81,6 +81,15 @@ enum MockMode {
     },
 }
 
+fn has_non_finite_draft_number(value: &kcl_api::OpKclValue) -> bool {
+    match value {
+        kcl_api::OpKclValue::Number { value, .. } | kcl_api::OpKclValue::SketchVar { value, .. } => !value.is_finite(),
+        kcl_api::OpKclValue::Array { value } => value.iter().any(has_non_finite_draft_number),
+        kcl_api::OpKclValue::Object { value } => value.values().any(has_non_finite_draft_number),
+        _ => false,
+    }
+}
+
 #[wasm_bindgen]
 impl Context {
     #[wasm_bindgen(constructor)]
@@ -461,6 +470,24 @@ impl Context {
                     name.as_deref().unwrap_or("the unlabeled input")
                 )));
             }
+        }
+        if outcome.operations.map.values().flatten().any(|operation| {
+            let kcl_api::Operation::StdLibCall {
+                unlabeled_arg,
+                labeled_args,
+                ..
+            } = operation
+            else {
+                return false;
+            };
+            unlabeled_arg
+                .as_ref()
+                .is_some_and(|arg| has_non_finite_draft_number(arg.value()))
+                || labeled_args
+                    .values()
+                    .any(|arg| has_non_finite_draft_number(arg.value()))
+        }) {
+            return Err(JsError::new("This edit produces a non-finite number."));
         }
         Ok(())
     }
