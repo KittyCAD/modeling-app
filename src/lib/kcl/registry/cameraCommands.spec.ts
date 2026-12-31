@@ -1,3 +1,4 @@
+import { Effect } from 'effect'
 import type { CameraShortcutHints } from '@src/lib/cameraViewCommands'
 import { createSceneSelection } from '@src/lib/kcl/scene/selection'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
@@ -182,6 +183,26 @@ it.each(['streamed', 'local'] as const)(
   }
 )
 
+it('shows the view icons on focused camera commands', async () => {
+  const { registry } = await setup()
+  const icons = new Map(
+    registry.get(commandsFacet).map(({ id, icon }) => [id, icon])
+  )
+  for (const view of [
+    'top',
+    'right',
+    'front',
+    'back',
+    'bottom',
+    'left',
+    'center',
+  ]) {
+    expect(icons.get(`kcl.camera.${view}`)).toBe('camera')
+  }
+  expect(icons.get('kcl.camera.fit')).toBe('viewFrame')
+  expect(icons.get('kcl.camera.reset')).toBe('refresh')
+})
+
 it('honors user remapping and leaves Code views and text fields alone', async () => {
   const { attach, keymap, shortcuts } = await setup()
   const view = scene('local')
@@ -293,3 +314,32 @@ it.each(['streamed', 'local'] as const)(
     expect(first.reset).toHaveBeenCalledOnce()
   }
 )
+
+it('waits for the original camera movement even if the view changes scenes', async () => {
+  const { registry, attach } = await setup()
+  const first = scene('local')
+  const second = scene('local')
+  const current = signal(first.resource)
+  const element = viewport()
+  onTestFinished(attach(element, () => current.value))
+  element.focus()
+  const top = registry
+    .get(commandsFacet)
+    .find((c) => c.id === 'kcl.camera.top')?.operation
+  if (!top) throw new Error('Expected a camera operation')
+  const done = Promise.withResolvers<undefined>()
+  first.axis.mockReturnValueOnce(done.promise)
+  const move = await Effect.runPromise(top.prepare({}))
+  expect(first.axis).not.toHaveBeenCalled()
+  const next = vi.fn()
+  const result = Effect.runPromise(
+    move.pipe(Effect.tap(() => Effect.sync(next)))
+  )
+  expect(first.axis).toHaveBeenCalledOnce()
+  expect(next).not.toHaveBeenCalled()
+  current.value = second.resource
+  done.resolve(undefined)
+  await result
+  expect(next).toHaveBeenCalledOnce()
+  expect(second.axis).not.toHaveBeenCalled()
+})

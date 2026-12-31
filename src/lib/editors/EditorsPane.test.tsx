@@ -13,6 +13,7 @@ import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { LayoutType } from '@src/lib/layout/types'
+import { openSearchPanel } from '@codemirror/search'
 import { StateEffect } from '@codemirror/state'
 import { showTooltip } from '@codemirror/view'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -95,6 +96,25 @@ describe('EditorsPane', () => {
     cleanup()
     await registry.dispose()
   })
+  it('keeps a composed character separate from an earlier dimension edit on Undo', () => {
+    const editor = openView('/project/main.kcl', 'rib = 4mm\n// touch')
+    const view = codeSurface(service, editor)
+    view.dispatch({ changes: { from: 6, to: 7, insert: '8' } })
+
+    // Firefox can finish the composition before CodeMirror reports its first change.
+    fireEvent.compositionStart(view.contentDOM)
+    fireEvent.compositionEnd(view.contentDOM)
+    view.dispatch({
+      changes: { from: view.state.doc.length, insert: 'é' },
+      userEvent: 'input.type.compose',
+    })
+
+    editor.undo()
+    expect(editor.contents.peek()).toBe('rib = 8mm\n// touch')
+    editor.redo()
+    expect(editor.contents.peek()).toBe('rib = 8mm\n// touché')
+  })
+
   it('shows CodeMirror tooltips outside the pane only while the Code view is mounted', () => {
     const editor = openView('/project/model.kcl', 'extr')
     const view = codeSurface(service, editor)
@@ -253,6 +273,26 @@ describe('EditorsPane', () => {
       codeSurface(service, editor).dom
     )
     expect(destroy).not.toHaveBeenCalled()
+  })
+  it('finds the full dropped query on the first Enter', () => {
+    const source = 'markerProfile = 5\nmarkerArea = 6'
+    const editor = openView('/project/model.kcl', source)
+    const view = codeSurface(service, editor)
+    render(<EditorsPane editors={service} layout={layout} />)
+    act(() => {
+      openSearchPanel(view)
+    })
+    const find = screen.getByRole('textbox', { name: 'Find' })
+    fireEvent.input(find, { target: { value: 'marker' } })
+    fireEvent.keyUp(find, { key: 'r' })
+    fireEvent.input(find, {
+      target: { value: 'markerArea' },
+      inputType: 'insertFromDrop',
+    })
+    fireEvent.keyDown(find, { key: 'Enter', keyCode: 13 })
+    const { from, to } = view.state.selection.main
+    expect(view.state.sliceDoc(from, to)).toBe('markerArea')
+    expect(view.state.doc.toString()).toBe(source)
   })
   it('keeps Code and Form tabs on one document with independent modes', async () => {
     const _editorViewsContribution2: InputOf<typeof workspaceAreasFacet> =
