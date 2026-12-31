@@ -42,6 +42,14 @@ impl ExecutorContext {
         Ok(Some(result.outcome.clone()))
     }
 
+    pub(crate) async fn sketch_exit_outcome(&self, program: &Program) -> crate::front::ExecResult<Option<ExecOutcome>> {
+        if self.cache.has_remote_execution().await {
+            // Restore the whole scene on an unchanged exit. The editor rebuilds edits after draft cleanup.
+            return self.for_project_execution().await?.reuse_remote(program).await;
+        }
+        self.run_with_caching(program.clone()).await.map(Some)
+    }
+
     /// Default planes already exist. As for editing an existing sketch, keep
     /// the loaded solid in Engine until the user commits the draft.
     pub(crate) async fn draft_on_default_plane(
@@ -58,8 +66,7 @@ impl ExecutorContext {
         local.context_type = super::ContextType::Mock;
         local.engine_batch = Default::default();
         local.execution_callbacks = None;
-        // The new sketch has no cached plane yet. Interpret its declaration once
-        // after the existing scene so the normal sketch-mode path can reuse it.
+        // Interpret just the new sketch to cache its plane without replaying earlier Booleans.
         if draft.ast.body.len() != previous.ast.body.len() + 1 {
             return Ok(None);
         }
@@ -124,23 +131,19 @@ impl ExecutorContext {
         if !matching_scene(&outcome.scene_objects, &metadata.scene_objects) {
             return ctx.run_with_caching(program.clone()).await;
         }
-        // A Boolean can return different bodies in the mock even when scene object IDs
-        // match. Keep the replay's bindings and source metadata, but use Engine's
-        // measurements when the sketch interpreter looks up a dimension.
+        // Boolean results can differ despite matching scene IDs. Update the mock's
+        // numbers in place to preserve each binding's source metadata.
         for (name, remote) in &outcome.variables {
-            if let super::KclValueView::Number { value, ty } = remote
+            if let super::KclValueView::Number { value: n, ty: units } = remote
                 && let Some(local @ super::KclValueView::Number { .. }) = metadata.variables.get(name)
                 && remote != local
             {
                 memory
                     .stack
                     .update(name, |binding, _| {
-                        if let super::KclValue::Number {
-                            value: n, ty: units, ..
-                        } = binding
-                        {
-                            *n = *value;
-                            *units = *ty;
+                        if let super::KclValue::Number { value, ty, .. } = binding {
+                            *value = *n;
+                            *ty = *units;
                         }
                     })
                     .map_err(KclErrorWithOutputs::no_outputs)?;

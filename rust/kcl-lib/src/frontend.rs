@@ -985,17 +985,9 @@ impl SketchApi for FrontendState {
         }
         self.scene_graph.sketch_mode = None;
 
-        // The editor runs the final source on Engine after cleaning up the draft.
-        // A local build here would switch the project to the incremental cache.
-        if ctx.cache.has_remote_execution().await {
-            return Ok(self.scene_graph_for_ui());
+        if let Some(outcome) = ctx.sketch_exit_outcome(&self.program).await? {
+            self.update_state_after_exec(outcome, false);
         }
-
-        // Execute.
-        let outcome = ctx.run_with_caching(self.program.clone()).await?;
-
-        // exit_sketch doesn't run freedom analysis, just clears sketch_mode
-        self.update_state_after_exec(outcome, false);
 
         Ok(self.scene_graph_for_ui())
     }
