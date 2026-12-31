@@ -80,7 +80,6 @@ const selection = computed(() => ({
   workspace: active.value.definition,
   arrangement: active.value,
 }))
-const loadMore = vi.fn(async () => undefined)
 const navigate = vi.fn()
 const router = createNavigationService()
 router.connect(navigate)
@@ -114,7 +113,7 @@ vi.mock('@src/lib/boot', () => ({
         if (service === homeComposerPrompts) return sessions
         if (service === composerDraftService) return { current: drafts }
         if (service === routerService) return router
-        return { history: { ...history, loadMore } }
+        return { history }
       },
     },
   }),
@@ -133,7 +132,6 @@ beforeEach(() => {
   history.discovering.value = false
   sessions.reset()
   navigate.mockReset()
-  loadMore.mockClear()
   active.value = arrangement(home)
   tabs.value = []
 })
@@ -366,13 +364,18 @@ it('loads older chats without discarding a search', () => {
   render(<RecentChats />)
   const search = screen.getByRole('searchbox')
   fireEvent.change(search, { target: { value: 'bearing' } })
-  expect(loadMore).not.toHaveBeenCalled()
+  expect(history.loadMore).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Load older chats' }))
-  expect(loadMore).toHaveBeenCalledTimes(1)
+  expect(history.loadMore).toHaveBeenCalledTimes(1)
   act(() => {
     rows.value = [
       ...chats,
-      { key: 'b', projectName: 'Gear', label: 'Size the bearing' },
+      {
+        key: 'b',
+        projectName: 'Gear',
+        label: 'Size the bearing',
+        status: 'idle',
+      },
     ]
     history.hasMore.value = false
   })
