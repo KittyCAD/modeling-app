@@ -7,6 +7,7 @@ import {
   type KclExpressionInputContext,
 } from '@src/components/CommandBar/CommandKclInput'
 import { CommandCameraInput } from '@src/components/CommandBar/CommandCameraInput'
+import { ReversibleLengthInput } from '@src/lib/modelingDialog/ReversibleLengthInput'
 import { VectorInput } from '@src/lib/modelingDialog/VectorInput'
 import { MarkdownText } from '@src/components/MarkdownText'
 import { ArgumentHelp } from '@src/components/ModelingDialog/ArgumentHelp'
@@ -114,7 +115,7 @@ export function ModelingArgumentFields({
             {description}
           </div>
         )
-      case 'kcl':
+      case 'kcl': {
         if (!model)
           return (
             <label key={name} className="flex flex-col gap-1">
@@ -126,8 +127,11 @@ export function ModelingArgumentFields({
               />
             </label>
           )
+        const Input = arg.reverseDirection
+          ? ReversibleLengthInput
+          : CommandKclInput
         return (
-          <CommandKclInput
+          <Input
             key={name}
             kclManager={model}
             settings={settings}
@@ -156,6 +160,7 @@ export function ModelingArgumentFields({
             onValidationChange={(next) => updateValidation(name, next)}
           />
         )
+      }
       case 'vector2d':
       case 'vector3d': {
         if (!model)

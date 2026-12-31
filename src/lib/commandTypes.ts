@@ -270,6 +270,7 @@ export type CommandArgumentConfig<
       allowUncalculated?: boolean
       inputToKclValue?: (value: string) => string
       kclValueToInput?: (value: string) => string
+      reverseDirection?: boolean
       createVariable?: 'byDefault' | 'force' | 'disallow'
       variableName?:
         | string
@@ -468,6 +469,7 @@ export type CommandArgument<
       allowUncalculated?: boolean
       inputToKclValue?: (value: string) => string
       kclValueToInput?: (value: string) => string
+      reverseDirection?: boolean
       createVariable?: 'byDefault' | 'force' | 'disallow'
       variableName?:
         | string

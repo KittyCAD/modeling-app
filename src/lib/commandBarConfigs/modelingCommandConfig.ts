@@ -755,6 +755,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           length: {
             defaultValue: KCL_DEFAULT_LENGTH,
             prepopulate: true,
+            reverseDirection: true,
           },
           to: {
             inputType: 'selection',
