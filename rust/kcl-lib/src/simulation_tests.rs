@@ -455,15 +455,45 @@ fn mesh_box_reference(expected: &mut serde_json::Value, sides: [f64; 3]) {
     expected["weight"]["value"] = (1000. * density * x * y * z).into();
 }
 
+// Only these integrals depend on mesh sampling. Placement, units and
+// density continue to come from the same snapshot for both exporters.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MeshMeasurements {
+    area_mm2: f64,
+    mass_g: f64,
+}
+
+fn mesh_measurements(dir: &Path) -> Option<MeshMeasurements> {
+    static REFERENCES: std::sync::LazyLock<std::collections::BTreeMap<PathBuf, MeshMeasurements>> =
+        std::sync::LazyLock::new(|| serde_json::from_str(include_str!("../tests/mesh_measurements.json")).unwrap());
+    // Samples use an absolute path. Simulation tests use a crate-relative path.
+    let root = dir.ancestors().find(|path| path.ends_with("tests"))?;
+    REFERENCES.get(dir.strip_prefix(root).unwrap()).copied()
+}
+
 fn assert_physical_properties_snapshot(test: &Test, actual: serde_json::Value) {
-    if let Some(sides) = test.mesh_box_mm
-        && std::env::var("ZOO_SIM_MESH_BOXES").as_deref() == Ok("1")
+    let measurements = mesh_measurements(&test.output_dir);
+    if std::env::var("ZOO_SIM_RUST_CAD").as_deref() == Ok("1") && (test.mesh_box_mm.is_some() || measurements.is_some())
     {
         assert!(!is_writing(), "Mesh verification cannot overwrite reference snapshots");
         let saved = insta::Snapshot::from_file(&test.output_dir.join("physical_properties.snap")).unwrap();
         let text = saved.as_text().unwrap().to_string();
-        let mut expected = serde_json::from_str(&text).unwrap();
-        mesh_box_reference(&mut expected, sides);
+        let mut expected: serde_json::Value = serde_json::from_str(&text).unwrap();
+        if let Some(sides) = test.mesh_box_mm {
+            assert!(measurements.is_none(), "Cuboids use the analytical reference");
+            mesh_box_reference(&mut expected, sides);
+        } else if let Some(reference) = measurements {
+            assert_eq!(expected["surface_area"]["unit"], "mm2");
+            assert_eq!(expected["weight"]["unit"], "g");
+            assert_eq!(expected["weight"]["material_density_unit"], "kg:m3");
+            assert_eq!(
+                expected["weight"]["material_density"],
+                MATERIAL_DENSITY_KG_PER_CUBIC_METER
+            );
+            expected["surface_area"]["value"] = reference.area_mm2.into();
+            expected["weight"]["value"] = reference.mass_g.into();
+        }
         if let Some(diff) = physical_properties_mismatch(&expected, &actual, "physical_properties") {
             panic!("{diff}");
         }
@@ -520,6 +550,17 @@ fn physical_properties_mesh_box_preserves_non_mesh_checks() {
         *broken.pointer_mut(key).unwrap() = 0.into();
         assert!(!matches(&expected, &broken));
     }
+}
+
+#[test]
+fn mesh_references_are_scoped_to_the_fixture_and_language_version() {
+    let version = Path::new("tests/clone_a_blend/output/kcl-2.0");
+    let reference = mesh_measurements(version).unwrap();
+    assert!(reference.area_mm2 > 0. && reference.mass_g > 0.);
+    let absolute = std::fs::canonicalize(version).unwrap();
+    assert_eq!(mesh_measurements(&absolute).unwrap().area_mm2, reference.area_mm2);
+    assert!(mesh_measurements(Path::new("tests/clone_a_blend/output/kcl-0.0")).is_none());
+    assert!(mesh_measurements(Path::new("tests/other/output/kcl-2.0")).is_none());
 }
 
 #[test]
