@@ -1013,6 +1013,21 @@ mod tests {
     }
 
     #[test]
+    fn boolean_results_round_trip_and_clear_with_the_graph() {
+        let json = serde_json::json!({
+            "map": {}, "itemCount": 1,
+            "booleanResults": [{
+                "moduleId": 0, "sourceRange": [4, 16, 0], "operation": "subtract",
+                "commandId": "faa02d6a-31bb-46e1-a0de-810ad13cd9cc", "outputIds": []
+            }]
+        });
+        let mut graph: ArtifactGraph = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&graph).unwrap(), json);
+        graph.clear();
+        assert_eq!(graph, ArtifactGraph::default());
+    }
+
+    #[test]
     fn artifact_sweep_method_uses_engine_json_shape() {
         assert_eq!(serde_json::to_string(&ArtifactSweepMethod::New).unwrap(), r#""new""#);
         assert_eq!(
