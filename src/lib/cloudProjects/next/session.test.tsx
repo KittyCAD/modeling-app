@@ -518,6 +518,20 @@ it('maps the cursor through only the changed text when adopting a remote snapsho
   expect(saving.state(editor).peek().dirty).toBe(false)
   expect(editor.undo()).toBe(false)
 })
+it('keeps CRLF files clean when adopting the same cloud text', async () => {
+  const files = archive('\uFEFFa\r\nb\r\nc')
+  vi.mocked(api.getRemoteProject).mockResolvedValue(remoteSnapshot('1', files))
+  vi.mocked(parseProjectArchive).mockResolvedValue(files)
+  const { cloud, editor, saving } = await setup()
+  expect(editor.contents.peek()).toBe('\uFEFFa\nb\nc')
+  expect(saving.state(editor).peek().dirty).toBe(false)
+
+  vi.mocked(api.getRemoteProject).mockResolvedValue(remoteSnapshot('2', files))
+  await cloud.checkForUpdates('one', () => true)
+  expect(editor.contents.peek()).toBe('\uFEFFa\nb\nc')
+  expect(saving.state(editor).peek().dirty).toBe(false)
+})
+
 it('does not dispatch a document change for an unchanged remote snapshot', async () => {
   const { cloud, editor, saving } = await setup()
   const changed = vi.fn()

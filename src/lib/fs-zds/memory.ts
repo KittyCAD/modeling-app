@@ -138,7 +138,7 @@ export function createMemoryFileSystem(
     isSameEntry: undefined,
     peekText: (path) => {
       const data = entries.get(key(path))?.data
-      return data && new TextDecoder().decode(data)
+      return data && new TextDecoder('utf-8', { ignoreBOM: true }).decode(data)
     },
     replaceDirectory: (root, files) => {
       root = key(root)

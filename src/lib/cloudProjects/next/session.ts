@@ -1,5 +1,6 @@
 import fsZds from '@src/lib/fs-zds'
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
+import { rememberLineEndings } from '@src/lib/editors/textSource'
 import { Transaction } from '@codemirror/state'
 import {
   batch,
@@ -21,6 +22,8 @@ import type {
 import type { EditorSave } from '@src/lib/save/registry/contract'
 import { reportRejection } from '@src/lib/trap'
 import { buildMinimalDocumentChange } from '@src/lib/minimalDocumentChange'
+
+const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
 
 const adoptedSources = new WeakMap<
   Editor,
@@ -75,7 +78,9 @@ export function watchCloudEditorSession({
         const state = saving.state(editor).peek()
         return !state.dirty && !state.saving
       })
-  const adoptText = (editor: Editor, text: string) => {
+  const adoptText = (editor: Editor, stored: string) => {
+    rememberLineEndings(editor, stored)
+    const text = stored.replace(/\r\n?/g, '\n')
     const changes = buildMinimalDocumentChange(editor.contents.peek(), text)
     if (changes)
       editor.dispatch({
@@ -101,7 +106,7 @@ export function watchCloudEditorSession({
         )
         const file = files.find((file) => file.relativePath === relative)
         if (!file) continue
-        const text = new TextDecoder().decode(file.data)
+        const text = decoder.decode(file.data).replace(/\r\n?/g, '\n')
         if (editor.contents.peek() === text) saving.adopt(editor, text)
       }
     },
@@ -129,7 +134,7 @@ export function watchCloudEditorSession({
           } else if (editor.binary) {
             editor.binary.value = bytes
           } else {
-            adoptText(editor, new TextDecoder().decode(bytes))
+            adoptText(editor, decoder.decode(bytes))
           }
         }
         projects.updateProject(
