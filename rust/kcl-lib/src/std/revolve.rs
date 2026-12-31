@@ -194,10 +194,7 @@ async fn inner_revolve(
         .map(|t| t.unwrap_to_mm())
         .unwrap_or(DEFAULT_TOLERANCE_MM);
     let angle = angle.unwrap_or(360.0);
-    if exec_state.is_validating_draft()
-        && bidirectional_angle.is_some()
-        && (angle.abs() + bidirectional_angle.unwrap_or(0.0)).abs() <= tolerance
-    {
+    if exec_state.is_validating_draft() && (angle.abs() + bidirectional_angle.unwrap_or(0.0)).abs() <= tolerance {
         return Err(KclError::new_semantic(KclErrorDetails::new(
             "The combined revolve angle is zero within tolerance while editing".to_owned(),
             vec![args.source_range],
