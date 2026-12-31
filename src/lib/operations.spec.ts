@@ -1566,6 +1566,60 @@ result = makeBody(edgeIndex = 0)`
     expect(world.kclManager.code).toBe(source)
   })
 
+  it.each([
+    {
+      name: 'shell face',
+      action:
+        'shell(body, faces = [if useOther { otherBody.faces.otherCap } else { body.faces.lid }], thickness = 1mm)',
+    },
+    {
+      name: 'fillet edge',
+      action:
+        'fillet(body, tags = [if useOther { otherBody.sketch.tags.bottom } else { body.sketch.tags.bottom }], radius = 0.5mm)',
+    },
+  ])("does not trust another solid's $name", async ({ action }) => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
+  right = line(start = [10mm, 0mm], end = [10mm, 10mm])
+  top = line(start = [10mm, 10mm], end = [0mm, 10mm])
+  left = line(start = [0mm, 10mm], end = [0mm, 0mm])
+}
+otherSketch = sketch(on = XY) {
+  bottom = line(start = [20mm, 0mm], end = [30mm, 0mm])
+  right = line(start = [30mm, 0mm], end = [30mm, 10mm])
+  top = line(start = [30mm, 10mm], end = [20mm, 10mm])
+  left = line(start = [20mm, 10mm], end = [20mm, 0mm])
+}
+body = extrude(region(point = [5mm, 5mm], sketch = base), length = 10mm, tagEnd = $lid)
+otherBody = extrude(region(point = [25mm, 5mm], sketch = otherSketch), length = 10mm, tagEnd = $otherCap)
+@(feature_tree = true)
+fn finish(useOther) {
+  return ${action}
+}
+result = finish(useOther = false)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const useOther = await getKclCommandValue(
+      'true',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: useOther },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('geometry measurements are estimated'),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
   it('does not trust original profile coordinates after moving it before revolve', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {

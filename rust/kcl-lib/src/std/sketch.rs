@@ -122,6 +122,12 @@ impl FaceTag {
                         vec![args.source_range],
                     )));
                 }
+                if !solid.value.iter().any(|surface| surface.face_id() == face_id)
+                    && solid.start_cap_id != Some(face_id)
+                    && solid.end_cap_id != Some(face_id)
+                {
+                    exec_state.mark_unverified_geometry();
+                }
                 Ok(face_id)
             }
             FaceTag::StartOrEnd(StartOrEnd::Start) => solid
