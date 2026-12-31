@@ -45,7 +45,7 @@ use crate::std::solid_consumption::warn_if_value_consumed_for_deprecated_call;
 pub struct Args<Status: ArgsStatus = Desugared> {
     /// Name of the function these args are being passed into.
     pub fn_name: Option<String>,
-    /// Pure math may turn an infinite intermediate into a finite modeling value.
+    /// Pure calculations may turn an infinite intermediate into a finite modeling value.
     pub(crate) draft_geometry_input: bool,
     /// Unlabeled keyword args. Currently only the first formal arg can be unlabeled.
     /// If the argument was a local variable, then the first element of the tuple is its name
@@ -313,7 +313,7 @@ impl FunctionSource {
         args.draft_geometry_input = !self
             .std_props
             .as_ref()
-            .is_some_and(|props| props.name.starts_with("std::math::"));
+            .is_some_and(|props| props.name.starts_with("std::math::") || props.name.starts_with("std::array::"));
         let face_tag_names = face_tag_names_for_call(self, &args);
         let pending_region_consumption = prepare_region_consumption(
             self.std_props

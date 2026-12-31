@@ -4317,33 +4317,39 @@ copies = arrange(divisor = 1)`
     ).toBeUndefined()
   })
 
-  it('keeps a valid edit when unrelated math uses an infinite intermediate', async () => {
-    const source = `@settings(kclVersion = 3.0)
+  it.each([
+    ['direct', 'atan(dy / dx)'],
+    ['array map', 'map([dy / dx], f = atan)'],
+  ])(
+    'keeps a valid edit when unrelated %s math uses an infinite intermediate',
+    async (_, calculation) => {
+      const source = `@settings(kclVersion = 3.0)
 dx = 0mm
 dy = 10mm
-angle = atan(dy / dx)
+angle = ${calculation}
 @(feature_tree = true)
 fn post(height) { return height }
 result = post(height = 10mm)`
-    const { world, operation } = await loadFunctionCall(source)
-    const edit = await prepareToEditFunctionCall({
-      operation,
-      kclManager: world.kclManager,
-    })
-    if (isErr(edit)) throw edit
-    const height = await getKclCommandValue(
-      '20mm',
-      world.instance,
-      world.rustContext
-    )
-    expect(
-      await edit.command.reviewValidation?.({
-        ...world.commandBarActor.getSnapshot().context,
-        argumentsToSubmit: { argument0: height },
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
       })
-    ).toBeUndefined()
-    expect(world.kclManager.code).toBe(source)
-  })
+      if (isErr(edit)) throw edit
+      const height = await getKclCommandValue(
+        '20mm',
+        world.instance,
+        world.rustContext
+      )
+      expect(
+        await edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: { argument0: height },
+        })
+      ).toBeUndefined()
+      expect(world.kclManager.code).toBe(source)
+    }
+  )
 
   it('rejects a draft that indexes a missing patterned body', async () => {
     const source = `@settings(kclVersion = 3.0)
