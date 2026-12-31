@@ -35,6 +35,7 @@ import {
   commandsFacet,
   GLOBAL_COMMAND_SCOPES,
 } from '@src/registry/contracts/commands'
+import { provideNativeMenuItem } from '@src/lib/nativeMenus/registry/contract'
 import { provideKeymapItem } from '@src/registry/contracts/keymap'
 import {
   WorkspaceOptions,
@@ -318,6 +319,7 @@ export default [
         if (!isDesktop()) return [command]
         return [
           command,
+          provideNativeMenuItem({ menu: 'File', command: id }),
           provideKeymapItem({
             id,
             command: id,
