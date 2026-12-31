@@ -132,6 +132,7 @@ struct Test {
     skip_assert_artifact_graph: bool,
     /// Whether a successful execution should snapshot physical properties.
     snapshot_physical_properties: bool,
+    mesh_box_mm: Option<[f64; 3]>,
     /// If set, assert that execution emits exactly this many deprecation warnings.
     expected_deprecation_warnings: Option<usize>,
     /// If set, redact the test's UUIDs.
@@ -167,6 +168,8 @@ struct TestConfig {
     kcl_versions: Vec<String>,
     #[serde(default)]
     test_graphics: TestGraphicsParams,
+    /// Analytic reference for one unrotated, solid cuboid in world space.
+    mesh_box_mm: Option<[f64; 3]>,
 }
 
 impl Default for TestConfig {
@@ -175,6 +178,7 @@ impl Default for TestConfig {
             redact_uuids: default_redact_uuids(),
             kcl_versions: Vec::new(),
             test_graphics: TestGraphicsParams::default(),
+            mesh_box_mm: None,
         }
     }
 }
@@ -210,6 +214,7 @@ impl Test {
         let TestConfig {
             redact_uuids,
             kcl_versions,
+            mesh_box_mm,
             test_graphics,
         } = test_config;
         let output_dir = if kcl_versions.is_empty() {
@@ -230,6 +235,7 @@ impl Test {
             redact_uuids,
             kcl_versions,
             test_graphics_params: test_graphics,
+            mesh_box_mm,
         }
     }
 
@@ -427,7 +433,45 @@ fn physical_properties_mismatch(
     }
 }
 
+// Mesh positions are f32 metres. Round each endpoint before subtracting,
+// then integrate in f64. Use fixture dimensions and the saved placement,
+// never the measurements returned by the system under test.
+fn mesh_box_reference(expected: &mut serde_json::Value, sides: [f64; 3]) {
+    let bounds = &expected["bounding_box"];
+    assert_eq!(bounds["unit"], "mm");
+    let [x, y, z] = std::array::from_fn(|i| {
+        let axis = ["x", "y", "z"][i];
+        let center = bounds["center"][axis].as_f64().unwrap();
+        let size = sides[i];
+        assert!(size > 0. && physical_property_values_match(bounds["dimensions"][axis].as_f64().unwrap(), size));
+        let endpoint = |mm: f64| f64::from((mm / 1000.) as f32);
+        endpoint(center + size / 2.) - endpoint(center - size / 2.)
+    });
+    assert_eq!(expected["surface_area"]["unit"], "mm2");
+    assert_eq!(expected["weight"]["unit"], "g");
+    assert_eq!(expected["weight"]["material_density_unit"], "kg:m3");
+    let density = expected["weight"]["material_density"].as_f64().unwrap();
+    expected["surface_area"]["value"] = (2e6 * (x * y + y * z + x * z)).into();
+    expected["weight"]["value"] = (1000. * density * x * y * z).into();
+}
+
 fn assert_physical_properties_snapshot(test: &Test, actual: serde_json::Value) {
+    if let Some(sides) = test.mesh_box_mm
+        && std::env::var("ZOO_SIM_MESH_BOXES").as_deref() == Ok("1")
+    {
+        assert!(!is_writing(), "Mesh verification cannot overwrite reference snapshots");
+        let saved = insta::Snapshot::from_file(&test.output_dir.join("physical_properties.snap")).unwrap();
+        let text = saved.as_text().unwrap().to_string();
+        let mut expected = serde_json::from_str(&text).unwrap();
+        mesh_box_reference(&mut expected, sides);
+        if let Some(diff) = physical_properties_mismatch(&expected, &actual, "physical_properties") {
+            panic!("{diff}");
+        }
+        assert_snapshot(test, "Physical properties", || {
+            insta::assert_snapshot!("physical_properties", text)
+        });
+        return;
+    }
     if !is_writing()
         && let Ok(snapshot) = insta::Snapshot::from_file(&test.output_dir.join("physical_properties.snap"))
         && let Some(text) = snapshot.as_text()
@@ -448,6 +492,34 @@ fn assert_physical_properties_snapshot(test: &Test, actual: serde_json::Value) {
     assert_snapshot(test, "Physical properties", || {
         insta::assert_json_snapshot!("physical_properties", actual);
     });
+}
+
+#[test]
+fn physical_properties_mesh_box_preserves_non_mesh_checks() {
+    let stored =
+        insta::Snapshot::from_file(Path::new("tests/cube_cm/output/kcl-3.0/physical_properties.snap")).unwrap();
+    let original: serde_json::Value = serde_json::from_str(&stored.as_text().unwrap().to_string()).unwrap();
+    let mut expected = original.clone();
+    mesh_box_reference(&mut expected, [100.; 3]);
+    let mut actual = original.clone();
+    let side = f64::from(0.1_f32);
+    actual["surface_area"]["value"] = (6e6 * side.powi(2)).into();
+    actual["weight"]["value"] = (1e6 * side.powi(3)).into();
+    let matches = |a: &serde_json::Value, b: &serde_json::Value| {
+        physical_properties_mismatch(a, b, "physical_properties").is_none()
+    };
+    assert!(matches(&expected, &actual));
+    assert!(!matches(&original, &actual));
+    for key in [
+        "/bounding_box/center/x",
+        "/weight/value",
+        "/surface_area/value",
+        "/weight/material_density",
+    ] {
+        let mut broken = actual.clone();
+        *broken.pointer_mut(key).unwrap() = 0.into();
+        assert!(!matches(&expected, &broken));
+    }
 }
 
 #[test]
