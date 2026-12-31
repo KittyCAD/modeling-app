@@ -3412,7 +3412,7 @@ async fn inner_region(
                     path.get_id() == *id && matches!(path, Path::Circle { radius, .. } if radius.abs() <= 1e-12)
                 })
             });
-        if selected_circle_is_collapsed {
+        if exec_state.is_validating_draft() && selected_circle_is_collapsed {
             return Err(KclError::new_semantic(KclErrorDetails::new(
                 "Cannot create a region with a collapsed boundary while editing".to_owned(),
                 vec![args.source_range],
