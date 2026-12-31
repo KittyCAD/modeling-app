@@ -9,7 +9,9 @@ edit action, a compatible target, and an extractable value. Qwen proposes the
 command, argument, value, and target scope from that bounded catalog.
 Studio checks the proposal, uses explicitly stated whole-model scope, resolves the current
 selection, and runs the existing modeling command. The native command updates
-KCL. The native Extrude path has undo/redo coverage; other commands still need acceptance checks. The mini model does not write KCL or choose geometry IDs.
+KCL. The macOS Desktop E2E exercises each enabled command through Mini, with
+undo/redo assertions for several paths; installed cross-platform acceptance
+remains. The mini model does not write KCL or choose geometry IDs.
 Each command's model guidance, argument types, target checks, and selection
 requirements live in one catalog. Mini and the palette use the same field and
 review validator. Modeling operations also check fields for direct callers;
@@ -120,7 +122,9 @@ not mean browser model readiness: each fresh browser must transfer ~398 MB once.
 Production web requires the model asset path and
 `VITE_LOCAL_MINI_ENABLED=true`; installed production Desktop also requires
 that flag. Preview builds remain available for testing. Inference runs locally
-in Wllama's CPU WebAssembly worker and makes no model API request. The panel shows
+in Wllama's CPU WebAssembly worker and makes no model API request. Browsers
+needing Wllama's compatibility runtime, including WebKit, load its WASM from
+the app bundle instead of a third-party CDN. The panel shows
 `Mini ready` after loading and classifier warmup, and offers a retry if either
 step fails.
 
@@ -128,8 +132,13 @@ step fails.
 
 The synthetic corpus checks proposal shape, explicit values, targets, and
 unsupported work. Focused unit tests and a native Extrude integration test
-cover validation, scene completion, and undo/redo. These checks do not establish
-real-user accuracy for the model or success across every native command.
+cover validation, scene completion, and undo/redo. The macOS Desktop E2E runs
+Fillet, Chamfer, Shell, Extrude, Translate, Rotate, Scale, Offset plane,
+Appearance, and named parameter edits through Mini. Its latest rerun completed
+all 33 tests on the final attempt, but the job remained red after earlier
+[shared Electron fixture timeouts](https://github.com/KittyCAD/modeling-app/issues/17513).
+These checks do not establish real-user accuracy or packaged cross-platform
+behavior.
 
 The pinned GGUF was probed in browser Wllama with hand-written prompts. One
 radius request was initially proposed as Chamfer; a guard now keeps round and
@@ -214,6 +223,32 @@ decision: the guard is intentionally narrow, and the prompt-only traces cannot
 verify that selected geometry matches a described edge, face, or solid. Keep
 the production flag off until an independent evaluation includes the editable
 project, selection, native result, and undo for every enabled command.
+
+An exploratory project-context probe joined 24 distinct Opik requests to KCL
+read during their original Zookeeper traces. A local approximation of numeric
+parameter discovery and the current request guard offered a supported command
+for two requests: Fillet and a named parameter edit. The pinned Qwen model
+proposed Fillet for the first; for the second, its proposed parameter name and
+value disagreed with the request, so Studio rejected it. The other 22 requests
+were filtered out before inference. This small, read-span-selected sample was
+used for diagnosis and is not a held-out accuracy set. The probe did not supply
+Studio's executed parameter metadata or apply any native CAD operation; its
+results cannot establish edit correctness or geometry targeting. Raw requests
+and project KCL remain outside this repository.
+
+A local, persistent Playwright WebKit profile loaded the pinned GGUF and
+proposed Fillet for a simple edge request. On a later launch it made no model
+network request, confirming that this profile reused its browser cache. With
+external requests blocked, the bundled compatibility WASM loaded and the same
+proposal succeeded. Local web and Desktop renderer builds contain the same
+compatibility WASM bytes as the pinned dependency. Model initialization and
+classifier warmup still took about 17 seconds on each launch. This probe used a
+local asset server; Safari and the deployed Vercel route and CSP still need
+validation.
+
+An unpacked macOS arm64 app build passed the packaged model checksum check and
+contains both Wllama WASM variants in its renderer archive. The Windows,
+Linux, and signed release installers still need packaging checks.
 
 Before enabling Mini in production, run a held-out evaluation with real request
 phrasing and the corresponding editable project and selection. Score command,
