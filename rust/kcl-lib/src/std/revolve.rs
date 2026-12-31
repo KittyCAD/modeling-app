@@ -291,26 +291,53 @@ async fn inner_revolve(
             break;
         }
 
-        solids.push(
-            do_post_extrude(
-                sketch,
-                new_solid_id.into(),
-                false,
-                &super::extrude::NamedCapTags {
-                    start: tag_start.as_ref(),
-                    end: tag_end.as_ref(),
-                },
-                kittycad_modeling_cmds::shared::ExtrudeMethod::New,
-                exec_state,
-                &args,
-                edge_id,
-                None,
-                body_type,
-                !full_turn,
-                crate::std::extrude::BeingExtruded::Sketch,
-            )
-            .await?,
-        );
+        let axis_paths = if exec_state.is_validating_draft() {
+            if let Axis2dOrEdgeReference::Axis { origin, .. } = &axis {
+                let origin = [origin[0].unwrap_to_mm(), origin[1].unwrap_to_mm()];
+                let axis_length = (direction.x * direction.x + direction.y * direction.y).sqrt();
+                let on_axis = |point: [TyF64; 2]| {
+                    let offset = [point[0].unwrap_to_mm() - origin[0], point[1].unwrap_to_mm() - origin[1]];
+                    (offset[0] * direction.y - offset[1] * direction.x).abs() <= tolerance * axis_length
+                };
+                sketch
+                    .paths
+                    .iter()
+                    .filter(|path| path.is_straight_line() && on_axis(path.get_from()) && on_axis(path.get_to()))
+                    .map(|path| path.get_id())
+                    .collect::<Vec<_>>()
+            } else {
+                Vec::new()
+            }
+        } else {
+            Vec::new()
+        };
+        let mut solid = do_post_extrude(
+            sketch,
+            new_solid_id.into(),
+            false,
+            &super::extrude::NamedCapTags {
+                start: tag_start.as_ref(),
+                end: tag_end.as_ref(),
+            },
+            kittycad_modeling_cmds::shared::ExtrudeMethod::New,
+            exec_state,
+            &args,
+            edge_id,
+            None,
+            body_type,
+            !full_turn,
+            crate::std::extrude::BeingExtruded::Sketch,
+        )
+        .await?;
+        for surface in solid
+            .value
+            .iter()
+            .filter(|surface| axis_paths.contains(&surface.get_id()))
+        {
+            exec_state.mark_draft_face_removed(solid.id, surface.face_id());
+        }
+        solid.value.retain(|surface| !axis_paths.contains(&surface.get_id()));
+        solids.push(solid);
     }
 
     Ok(solids)
