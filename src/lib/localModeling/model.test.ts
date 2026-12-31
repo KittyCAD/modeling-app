@@ -134,6 +134,19 @@ test('rejects a cross-origin model asset path', async () => {
   expect(loadModelFromUrl).not.toHaveBeenCalled()
 })
 
+test('production web does not fall back to the upstream model URL', async () => {
+  window.electron = undefined
+  vi.stubEnv('MODE', 'production')
+  const { preloadLocalModelingModel } = await import(
+    '@src/lib/localModeling/model'
+  )
+
+  await expect(preloadLocalModelingModel()).rejects.toThrow(
+    'The production mini model asset path is not configured'
+  )
+  expect(loadModelFromUrl).not.toHaveBeenCalled()
+})
+
 test('allows retry after a browser model download fails', async () => {
   window.electron = undefined
   loadModelFromUrl.mockRejectedValueOnce(new Error('download interrupted'))
