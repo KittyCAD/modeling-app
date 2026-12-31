@@ -128,7 +128,7 @@ export function withModelingCommandCompletion(
                 })
                 void completed.catch(() => undefined)
                 try {
-                  const result = await Effect.runPromise(execute)
+                  await Effect.runPromise(execute)
                   const receipt = await completed
                   if (isCodeTheSame(model.code, before)) {
                     return Promise.reject(
@@ -150,7 +150,7 @@ export function withModelingCommandCompletion(
                         )
                     )
                   }
-                  return result
+                  return receipt
                 } finally {
                   waitController.abort()
                 }

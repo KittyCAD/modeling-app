@@ -92,7 +92,10 @@ function fixture(
 describe('modeling command completion', () => {
   test('waits for a native command and successful KCL execution', async () => {
     const { command, model } = fixture()
-    expect(await runCommand(command)).toBeUndefined()
+    expect(await runCommand(command)).toMatchObject({
+      committedCode: 'after',
+      executionSucceeded: true,
+    })
     expect(model.code).toBe('after')
   })
 
