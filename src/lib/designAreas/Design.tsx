@@ -16,13 +16,17 @@ import { ProjectCardRenameForm } from '@src/components/AppProjectCard/ProjectCar
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import {
+  type GlobalAreaProps,
+  workspaceTabsService,
+} from '@src/lib/workspaces/registry/contract'
 import {
   headerMenuItemClassName,
   headerMenuPanelClassName,
 } from '@src/lib/appHeader/HeaderMenu'
 import { reportRejection, trap } from '@src/lib/trap'
 import { useApp } from '@src/lib/boot'
+import { authService } from '@src/lib/auth/registry/contract'
 import { selectCommand } from '@src/lib/commandUtils'
 import { WorkspaceIntro } from '@src/lib/workspaces/WorkspaceIntro'
 import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
@@ -620,7 +624,21 @@ function ProjectRow({
   )
 }
 
-export default function Projects() {
+// Each tab owns its arrangement. Two Projects areas in it can filter independently.
+type Filters = { query: string; excluded: ReadonlySet<string> }
+const filters = new WeakMap<object, Map<string, Filters>>()
+
+export default function Projects({ placement }: GlobalAreaProps) {
+  useSignals()
+  const account = useApp().registry.optional(authService)?.user.value?.id
+  const area = JSON.stringify([account, placement?.id])
+  return (
+    <ProjectList key={area} area={area} arrangement={placement?.arrangement} />
+  )
+}
+
+type ListProps = { area: string; arrangement?: object }
+function ProjectList({ area, arrangement }: ListProps) {
   useSignals()
   const { registry, commands } = useApp()
   const convert = useConvertIntoProject()
@@ -628,7 +646,8 @@ export default function Projects() {
   const reducedMotion = useReducedMotion()
   const [expandedId, setExpandedId] = useState<string>()
   const openOnSecondClick = useRef<(() => void) | undefined>(undefined)
-  const [query, setQuery] = useState('')
+  const saved = arrangement && filters.get(arrangement)?.get(area)
+  const [query, setQuery] = useState(saved?.query ?? '')
   const search = query.trim().normalize().toLocaleLowerCase()
   const visible = visibleHomeProjects(registry)
   const nameCounts = new Map<string, number>()
@@ -639,7 +658,15 @@ export default function Projects() {
   const tabs = registry.required(workspaceTabsService)
   const current = selectedProject(tabs)
   const activeProject = activeProjectEntry(visible.projects, current)
-  const [excluded, setExcluded] = useState<ReadonlySet<string>>(() => new Set())
+  const [excluded, setExcluded] = useState<ReadonlySet<string>>(
+    () => saved?.excluded ?? new Set()
+  )
+  useEffect(() => {
+    if (!arrangement) return
+    const areas = filters.get(arrangement) ?? new Map<string, Filters>()
+    areas.set(area, { query, excluded })
+    filters.set(arrangement, areas)
+  }, [area, arrangement, query, excluded])
   const selected = new Set([...visible.ids].filter((id) => !excluded.has(id)))
   const entries =
     selected.size === visible.ids.size
