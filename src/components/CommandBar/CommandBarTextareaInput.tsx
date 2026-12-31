@@ -79,13 +79,12 @@ function CommandBarTextareaInput({
           onKeyDown={(event) => {
             if (event.key === 'Backspace' && event.metaKey) {
               stepBack()
-            } else if (
-              event.key === 'Enter' &&
-              (event.metaKey || event.shiftKey)
-            ) {
-              // Insert a newline
+            } else if (event.key === 'Enter' && event.metaKey) {
               event.preventDefault()
               const target = event.currentTarget
+              // Cmd+Enter needs an explicit edit. Preserve native undo when available.
+              if (target.ownerDocument.execCommand?.('insertText', false, '\n'))
+                return
               const value = target.value
               const selectionStart = target.selectionStart
               const selectionEnd = target.selectionEnd
@@ -96,7 +95,7 @@ function CommandBarTextareaInput({
               target.selectionStart = selectionStart + 1
               target.selectionEnd = selectionStart + 1
               target.dispatchEvent(new Event('input', { bubbles: true }))
-            } else if (event.key === 'Enter') {
+            } else if (event.key === 'Enter' && !event.shiftKey) {
               event.preventDefault()
               formRef.current?.dispatchEvent(
                 new Event('submit', { bubbles: true })
