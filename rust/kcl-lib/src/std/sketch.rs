@@ -3101,6 +3101,7 @@ fn mock_region_boundary(sketch: &Sketch) -> DraftRegionBoundary {
     let mut twice_area = 0.0;
     let mut edge_length_squared = 0.0;
     let mut doubles_back = false;
+    let origin = paths[0].get_base().from;
     for (i, path) in paths.iter().enumerate() {
         let next = paths[(i + 1) % paths.len()];
         let [from, to, after] = [path.get_base().from, path.get_base().to, next.get_base().to];
@@ -3115,7 +3116,7 @@ fn mock_region_boundary(sketch: &Sketch) -> DraftRegionBoundary {
         {
             doubles_back = true;
         }
-        twice_area += from[0] * to[1] - to[0] * from[1];
+        twice_area += (from[0] - origin[0]) * (to[1] - origin[1]) - (to[0] - origin[0]) * (from[1] - origin[1]);
         edge_length_squared += edge[0] * edge[0] + edge[1] * edge[1];
         if paths[i + 1..]
             .iter()
