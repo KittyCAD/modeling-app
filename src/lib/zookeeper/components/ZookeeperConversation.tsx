@@ -565,7 +565,7 @@ interface ZookeeperConversationInputProps {
 export const ZookeeperConversationInput = (
   props: ZookeeperConversationInputProps
 ) => {
-  const { registry, commands } = useApp()
+  const { registry, commands, settings } = useApp()
   const localComposerBox = useRef<HTMLDivElement>(null)
   const composerBox = props.composerBoxRef ?? localComposerBox
   const refDiv = props.prompt.field
@@ -1212,6 +1212,10 @@ export const ZookeeperConversationInput = (
           <div className={styles.submitGroup}>
             {props.composer && (
               <ComposerDictation
+                prefersLocalSpeech={() =>
+                  settings?.current?.value.composer?.onDeviceDictation
+                    .current ?? false
+                }
                 disabled={!!props.disabled}
                 onActiveChange={setDictating}
                 owner={draft}

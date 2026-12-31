@@ -806,6 +806,7 @@ function instantiateExtensionSettings(
 type CoreSettingsType = ReturnType<typeof createCoreSettings>
 
 export type SettingsType = CoreSettingsType & {
+  composer: { onDeviceDictation: Setting<boolean> }
   layout: CoreSettingsType['layout'] & {
     startupWorkspace: Setting<string | undefined>
     workspaces: Setting<readonly Workspace[]>
