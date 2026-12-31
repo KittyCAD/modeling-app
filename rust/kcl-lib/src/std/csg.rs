@@ -136,7 +136,6 @@ pub(crate) async fn inner_union(
     if args.ctx.no_engine_commands().await {
         // Union may return a different number of disconnected bodies in the engine.
         require_engine_for_draft(exec_state, &args, "union")?;
-        exec_state.mark_unverified_geometry();
         record_consumed_solids(exec_state, &solids, ConsumedSolidOperation::Union, &new_solids);
         return Ok(new_solids);
     }
@@ -238,7 +237,6 @@ pub(crate) async fn inner_intersect(
     if args.ctx.no_engine_commands().await {
         // Intersection may be empty or split into several bodies.
         require_engine_for_draft(exec_state, &args, "intersect")?;
-        exec_state.mark_unverified_geometry();
         record_consumed_solids(exec_state, &solids, ConsumedSolidOperation::Intersect, &new_solids);
         return Ok(new_solids);
     }
@@ -336,7 +334,6 @@ pub(crate) async fn inner_subtract(
         }
         // Other subtractions can produce zero, one, or several bodies.
         require_engine_for_draft(exec_state, &args, "subtract")?;
-        exec_state.mark_unverified_geometry();
         // Output N new bodies, where N is the number of input target bodies.
         let new_solids = solids
             .iter()
@@ -486,7 +483,6 @@ pub(crate) async fn inner_imprint(
     if args.ctx.no_engine_commands().await {
         // Split body counts depend on the engine's intersections.
         require_engine_for_draft(exec_state, &args, "split")?;
-        exec_state.mark_unverified_geometry();
         if separate_bodies {
             let extra_solid_id = exec_state.next_uuid();
             let mut new_solid = body.clone();
