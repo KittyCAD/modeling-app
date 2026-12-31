@@ -547,8 +547,12 @@ export async function openMachineModelingOwner(
                 !modelingDisabledReason(),
             })
             const before = actor.getSnapshot().context.selectionRanges
-            return context.tools.run(id, request).then((result) => {
+            return context.tools.run(id, request).then(async (result) => {
               if (result instanceof Error) return result
+              const execution = await context.awaitNativeExecution(
+                context.editor.contents.peek()
+              )
+              if (execution) return execution
               const current = actor.getSnapshot().context.selectionRanges
               const selection = selectionAfterCut(event, before, current)
               if (selection !== current)

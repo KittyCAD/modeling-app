@@ -167,3 +167,37 @@ it.each(['Fillet', 'Chamfer'])(
     }
   }
 )
+
+it('keeps a command pending until the scene confirms the edit', async () => {
+  const view = await openMachineTestView('streamed', source)
+  try {
+    const command = view.owner.commandDefinitions
+      .peek()
+      .find((item) => item.name === 'Extrude')
+    assert(command)
+    const graph = view.native.state.peek().artifactGraph
+    const region = [...graph.values()].findLast((item) => item.type === 'path')
+    assert(region)
+    const length = await getKclCommandValue(
+      '7',
+      await view.behavior.wasm,
+      view.owner.model.rustContext
+    )
+    const native = Promise.withResolvers<Error | undefined>()
+    view.behavior.awaitNativeExecution.mockReturnValueOnce(native.promise)
+    const result = runCommand(command, {
+      sketches: createSelectionFromArtifacts([region], graph),
+      length,
+    })
+    await vi.waitFor(() =>
+      expect(view.behavior.awaitNativeExecution).toHaveBeenCalledOnce()
+    )
+    expect(view.view.editor.contents.peek()).toContain(
+      'extrude(region001, length = 7)'
+    )
+    native.resolve(new Error('Scene failed to render'))
+    expect(await result).toEqual(new Error('Scene failed to render'))
+  } finally {
+    await view.dispose()
+  }
+})

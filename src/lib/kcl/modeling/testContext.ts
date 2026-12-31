@@ -137,6 +137,7 @@ export function modelingTestContext(
     attachScene: session.attach,
     viewExecution: {
       state: areaState,
+      waitFor: vi.fn(async () => undefined),
       cancelPending: vi.fn(() => false),
       run: vi.fn(),
       refresh: vi.fn(),
@@ -211,6 +212,9 @@ export function modelingBehaviorTestContext(context: ModelingViewContext) {
     settings: context.settings,
     wasm: context.wasm,
     render: () => context.render(),
+    awaitNativeExecution: vi.fn<(source: string) => Promise<Error | undefined>>(
+      async () => undefined
+    ),
     interactions: context.interactions,
   }
 }
