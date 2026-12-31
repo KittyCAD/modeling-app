@@ -1254,7 +1254,46 @@ result = makeBody(length = 10mm)`
     ).toBeUndefined()
   })
 
-  it('keeps a cloned face tag valid when the original cap is deleted', async () => {
+  it.each([
+    { name: 'clone', copy: 'clone(body)' },
+    { name: 'mirror', copy: 'mirror3d(body, across = YZ)[0]' },
+  ])(
+    'keeps a $name face tag valid when the original cap is deleted',
+    async ({ copy }) => {
+      const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+@(feature_tree = true)
+fn makeBody(useCopy) {
+  body = extrude(profile, length = 10mm, tagEnd = $lid)
+  copy = ${copy}
+  openBody = deleteFace(body, faces = [END])
+  return if useCopy { shell(copy, faces = [copy.faces.lid], thickness = 1mm) } else { openBody }
+}
+result = makeBody(useCopy = false)`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const useCopy = await getKclCommandValue(
+        'true',
+        world.instance,
+        world.rustContext
+      )
+      expect(
+        await edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: { argument0: useCopy },
+        })
+      ).toBeUndefined()
+    }
+  )
+
+  it('does not restore a deleted cap tag on a later clone', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
   circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
@@ -1263,8 +1302,8 @@ profile = region(segments = [base.circle1])
 @(feature_tree = true)
 fn makeBody(useCopy) {
   body = extrude(profile, length = 10mm, tagEnd = $lid)
-  copy = clone(body)
   openBody = deleteFace(body, faces = [END])
+  copy = clone(openBody)
   return if useCopy { shell(copy, faces = [copy.faces.lid], thickness = 1mm) } else { openBody }
 }
 result = makeBody(useCopy = false)`
@@ -1279,12 +1318,17 @@ result = makeBody(useCopy = false)`
       world.instance,
       world.rustContext
     )
+    const values = { argument0: useCopy }
+    const undoDepth = world.kclManager.undoDepth.value
     expect(
       await edit.command.reviewValidation?.({
         ...world.commandBarActor.getSnapshot().context,
-        argumentsToSubmit: { argument0: useCopy },
+        argumentsToSubmit: values,
       })
-    ).toBeUndefined()
+    ).toBeInstanceOf(Error)
+    expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
+    expect(world.kclManager.code).toBe(source)
+    expect(world.kclManager.undoDepth.value).toBe(undoDepth)
   })
 
   it.each([

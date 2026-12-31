@@ -26,6 +26,7 @@ use crate::std::args::FromKclValue;
 use crate::std::axis_or_reference::Axis2dOrEdgeReference;
 use crate::std::axis_or_reference::MirrorAcross3d;
 use crate::std::clone::fix_tags_and_references;
+use crate::std::clone::restore_mock_face_tags;
 use crate::std::patterns::GeometryTrait;
 
 /// Mirror a solid.
@@ -59,10 +60,12 @@ async fn inner_mirror_3d(
     if args.ctx.no_engine_commands().await {
         let mut unmapped_mirrored_bodies = unmapped_mirrored_bodies;
         for mirrored_body in &mut unmapped_mirrored_bodies {
+            let source_id = mirrored_body.id;
             exec_state.apply_draft_removed_caps(mirrored_body);
             let id = exec_state.next_uuid();
             mirrored_body.set_id(id);
             mirrored_body.become_new_body(id, id.into(), NewBodyKind::IndependentCopy);
+            restore_mock_face_tags(mirrored_body, source_id, exec_state);
         }
         return Ok(unmapped_mirrored_bodies);
     }

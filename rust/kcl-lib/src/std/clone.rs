@@ -134,9 +134,7 @@ async fn inner_clone(
 
         if args.ctx.no_engine_commands().await {
             if let GeometryWithImportedGeometry::Solid(solid) = &mut new_geometry {
-                let face_tag_names = solid.faces.keys().cloned().collect::<Vec<_>>();
-                solid.faces.clear();
-                restore_face_tags(solid, &face_tag_names, exec_state);
+                restore_mock_face_tags(solid, old_id, exec_state);
             }
             res.push(new_geometry);
         } else {
@@ -352,6 +350,22 @@ fn restore_sketch_tag_surfaces(solid: &mut Solid) {
 /// tags like tagging at creation time does, because the cloned sketch still
 /// carries the original solid's face info. Build fresh tag identifiers from
 /// the new surfaces, which have the clone's face ids.
+pub(super) fn restore_mock_face_tags(solid: &mut Solid, source_id: uuid::Uuid, exec_state: &ExecState) {
+    let face_tag_names = solid
+        .faces
+        .keys()
+        .filter(|name| {
+            !solid.value.iter().any(|surface| {
+                surface.get_tag().is_some_and(|tag| &tag.name == *name)
+                    && exec_state.draft_face_was_removed(source_id, surface.face_id())
+            })
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    solid.faces.clear();
+    restore_face_tags(solid, &face_tag_names, exec_state);
+}
+
 fn restore_face_tags(solid: &mut Solid, face_tag_names: &[String], exec_state: &ExecState) {
     let surfaces = solid.value.clone();
     for surface in surfaces {
