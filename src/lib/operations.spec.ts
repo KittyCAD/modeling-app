@@ -2719,6 +2719,32 @@ result = makeBody(size = 2mm)`
   second = if value { remote.unrelated } else { base.right }
   profile = region(segments = [base.bottom, second])`,
     },
+    {
+      name: 'a single open segment',
+      initial: 'false',
+      edited: 'true',
+      expected: 'single selected segment must form a closed loop',
+      body: `base = sketch(on = XY) {
+    bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
+    right = line(start = [10mm, 0mm], end = [10mm, 10mm])
+    top = line(start = [10mm, 10mm], end = [0mm, 10mm])
+    left = line(start = [0mm, 10mm], end = [0mm, 0mm])
+  }
+  profile = if value { region(segments = [base.bottom]) } else { region(segments = [base.bottom, base.right]) }`,
+    },
+    {
+      name: 'an impossible intersection index',
+      initial: '0',
+      edited: '99',
+      expected: 'intersectionIndex',
+      body: `base = sketch(on = XY) {
+    bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
+    right = line(start = [10mm, 0mm], end = [10mm, 10mm])
+    top = line(start = [10mm, 10mm], end = [0mm, 10mm])
+    left = line(start = [0mm, 10mm], end = [0mm, 0mm])
+  }
+  profile = region(segments = [base.bottom, base.right], intersectionIndex = value)`,
+    },
   ])('does not save $name', async ({ initial, edited, expected, body }) => {
     const source = `@settings(kclVersion = 3.0)
 @(feature_tree = true)
@@ -2759,6 +2785,11 @@ answer = makeBody(value = ${initial})`
       expected: 'do not intersect',
     },
     { name: 'construction', selected: 'base.guide', expected: 'construction' },
+    {
+      name: 'duplicate open',
+      selected: 'base.bottom',
+      expected: 'single selected segment must form a closed loop',
+    },
   ])('does not save a $name segment pair', async ({ selected, expected }) => {
     const source = `@settings(kclVersion = 3.0)
 @(feature_tree = true)

@@ -3319,7 +3319,17 @@ async fn inner_region(
                         vec![args.source_range],
                     )));
                 }
-                match mock_selected_segments_intersect(&seg0, &seg1) {
+                if seg0.id == seg1.id && !matches!(seg0.kind, SegmentKind::Circle { .. }) {
+                    if matches!(seg0.kind, SegmentKind::Line { .. } | SegmentKind::Point { .. }) {
+                        return Err(KclError::new_semantic(KclErrorDetails::new(
+                            "A single selected segment must form a closed loop while editing".to_owned(),
+                            vec![args.source_range],
+                        )));
+                    }
+                    exec_state.mark_unverified_geometry();
+                }
+                let intersection = mock_selected_segments_intersect(&seg0, &seg1);
+                match intersection {
                     Some(false) => {
                         return Err(KclError::new_semantic(KclErrorDetails::new(
                             "Selected region segments do not intersect while editing".to_owned(),
@@ -3328,6 +3338,24 @@ async fn inner_region(
                     }
                     None => exec_state.mark_unverified_geometry(),
                     Some(true) => {}
+                }
+                if seg0.id != seg1.id
+                    && matches!(intersection, Some(true))
+                    && intersection_index
+                        .as_ref()
+                        .is_some_and(|index| index.n != -1.0 && index.n != 0.0)
+                {
+                    return Err(KclError::new_semantic(KclErrorDetails::new(
+                        "Selected region segments have only one intersectionIndex while editing".to_owned(),
+                        vec![args.source_range],
+                    )));
+                }
+                if seg0.id == seg1.id
+                    && intersection_index
+                        .as_ref()
+                        .is_some_and(|index| index.n != -1.0 && index.n != 0.0)
+                {
+                    exec_state.mark_unverified_geometry();
                 }
             }
             let intersection_index = intersection_index.map(|n| n.n as i32).unwrap_or(-1);
