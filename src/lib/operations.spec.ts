@@ -1263,7 +1263,7 @@ result = makeBody(height = 10mm)`
         argumentsToSubmit: { argument0: height },
       })
     ).toMatchObject({
-      message: expect.stringContaining('geometry measurements are estimated'),
+      message: expect.stringContaining('collapsed segment as a revolve axis'),
     })
     expect(world.kclManager.code).toBe(source)
   })
@@ -1397,6 +1397,67 @@ result = makeBody(useGuide = false)`
     ).toMatchObject({
       message: expect.stringContaining(`construction segment as a ${useAs}`),
     })
+  })
+
+  it.each([
+    {
+      name: 'helix axis',
+      useAs: 'helix axis',
+      action:
+        'helix(axis = rail.a, radius = 2mm, revolutions = 3, angleStart = 0deg, length = 10mm)',
+    },
+    {
+      name: '3D mirror axis',
+      useAs: 'mirror axis',
+      action: 'mirror3d(extrude(profile, length = 5mm), across = rail.a)',
+    },
+    {
+      name: '2D mirror axis',
+      useAs: 'mirror axis',
+      action: 'mirror2d(base, axis = rail.a)',
+    },
+    {
+      name: 'extrusion direction',
+      useAs: 'extrusion direction',
+      action: 'extrude(profile, length = 5mm, direction = rail.a)',
+    },
+  ])('does not validate a collapsed $name', async ({ action, useAs }) => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
+  right = line(start = [10mm, 0mm], end = [10mm, 10mm])
+  top = line(start = [10mm, 10mm], end = [0mm, 10mm])
+  left = line(start = [0mm, 10mm], end = [0mm, 0mm])
+}
+profile = region(point = [5mm, 5mm], sketch = base)
+@(feature_tree = true)
+fn makeBody(run) {
+  rail = sketch(on = XY) {
+    a = line(start = [-1mm, 0mm], end = [-1mm, run])
+  }
+  return ${action}
+}
+result = makeBody(run = 10mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const run = await getKclCommandValue(
+      '0mm',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: run },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining(`collapsed segment as a ${useAs}`),
+    })
+    expect(world.kclManager.code).toBe(source)
   })
 
   it.each([

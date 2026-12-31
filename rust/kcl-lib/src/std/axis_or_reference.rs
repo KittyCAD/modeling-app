@@ -2,6 +2,7 @@
 
 use kittycad_modeling_cmds::shared::EdgeSpecifier as ModelingEdgeSpecifier;
 
+use super::DEFAULT_TOLERANCE_MM;
 use super::args::TyF64;
 use crate::KclError;
 use crate::errors::KclErrorDetails;
@@ -28,12 +29,25 @@ pub(crate) fn check_draft_construction_edge(
     if exec_state.is_validating_draft()
         && let KclValue::Segment { value } = value
         && let SegmentRepr::Solved { segment } = &value.repr
-        && segment.is_construction()
     {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            format!("Cannot use a construction segment as a {use_as} while editing"),
-            vec![args.source_range],
-        )));
+        if segment.is_construction() {
+            return Err(KclError::new_semantic(KclErrorDetails::new(
+                format!("Cannot use a construction segment as a {use_as} while editing"),
+                vec![args.source_range],
+            )));
+        }
+        if let SegmentKind::Line { start, end, .. } = &segment.kind {
+            let length = libm::hypot(
+                end[0].unwrap_to_mm() - start[0].unwrap_to_mm(),
+                end[1].unwrap_to_mm() - start[1].unwrap_to_mm(),
+            );
+            if !length.is_finite() || length <= DEFAULT_TOLERANCE_MM {
+                return Err(KclError::new_semantic(KclErrorDetails::new(
+                    format!("Cannot use a collapsed segment as a {use_as} while editing"),
+                    vec![args.source_range],
+                )));
+            }
+        }
     }
     Ok(())
 }
