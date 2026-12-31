@@ -162,6 +162,20 @@ describe('project command config', () => {
     expect(isCommandVisibleInSearch(importCommand, true)).toBe(false)
   })
 
+  it.each([
+    ['width = 42', '1 line'],
+    ['\nwidth = 42', '2 lines'],
+    ['\r\nwidth = 42\r\n', '3 lines'],
+    ['width = 42\rheight = 6', '2 lines'],
+  ])('summarizes URL import code %j as %s', (code, expected) => {
+    const commands = createProjectCommands(createCommandDependencies())
+    const importCommand = commands.find(
+      (command) => command.name === 'Import file from URL'
+    )
+
+    expect(importCommand?.args?.code.valueSummary?.(code)).toBe(expected)
+  })
+
   it('creates project directories from project titles', async () => {
     const dependencies = createCommandDependencies()
     const commands = createProjectCommands({
