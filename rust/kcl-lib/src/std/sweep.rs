@@ -160,8 +160,8 @@ pub async fn sweep(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
     // The synthetic sketch's closure flag does not reliably describe a
     // segment list. Follow connected endpoints in either direction instead.
     let selected_path_has_caps = match &path {
-        SweepPath::Segments(segments) => segment_path_has_caps(segments),
-        _ => true,
+        SweepPath::Segments(segments) => Some(segment_path_has_caps(segments)),
+        _ => None,
     };
     let path = match path {
         SweepPath::Segments(segments) => InnerSweepPath::Sketch(
@@ -170,11 +170,10 @@ pub async fn sweep(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
         SweepPath::Sketch(sketch) => InnerSweepPath::Sketch(sketch),
         SweepPath::Helix(helix) => InnerSweepPath::Helix(helix),
     };
-    let mock_has_caps = selected_path_has_caps
-        && match &path {
-            InnerSweepPath::Sketch(sketch) => sketch_path_has_caps(sketch),
-            InnerSweepPath::Helix(_) => true,
-        };
+    let mock_has_caps = selected_path_has_caps.unwrap_or_else(|| match &path {
+        InnerSweepPath::Sketch(sketch) => sketch_path_has_caps(sketch),
+        InnerSweepPath::Helix(_) => true,
+    });
 
     let sketches = coerce_extrude_targets(
         sketch_values,

@@ -906,6 +906,28 @@ fn makeBody(removeAgain) {
   return if removeAgain { ${action} } else { deleteFace(openBody, faces = [START]) }
 }
 result = makeBody(removeAgain = false)`
+  const nestedPatternSource = (
+    pattern: 'linear' | 'circular',
+    deleted: 'body' | 'replica'
+  ) => {
+    const copy =
+      pattern === 'linear'
+        ? 'patternLinear3d(replica, instances = 2, distance = 10mm, axis = [1, 0, 0], useOriginal = true)[1]'
+        : 'patternCircular3d(replica, instances = 2, axis = Z, useOriginal = true)[1]'
+    return `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+@(feature_tree = true)
+fn makeBody(removeAgain) {
+  body = extrude(profile, length = 10mm)
+  replica = patternLinear3d(body, instances = 2, distance = 10mm, axis = [1, 0, 0])[1]
+  openBody = deleteFace(${deleted}, faces = [END])
+  return if removeAgain { deleteFace(${copy}, faces = [END]) } else { deleteFace(openBody, faces = [START]) }
+}
+result = makeBody(removeAgain = false)`
+  }
   const closedSweepSource = (path: string) => `@settings(kclVersion = 3.0)
 trajectorySketch = sketch(on = XY) {
   c = circle(center = [0mm, 0mm], start = [20mm, 0mm])
@@ -958,6 +980,14 @@ result = makeBody(removeAgain = false)`
       source: deletedEndSource('shell(body, faces = [END], thickness = 1mm)'),
     },
     {
+      name: 'cap copied by a nested linear pattern from the original',
+      source: nestedPatternSource('linear', 'body'),
+    },
+    {
+      name: 'cap copied by a nested circular pattern from the original',
+      source: nestedPatternSource('circular', 'body'),
+    },
+    {
       name: 'cap on a closed sweep region path',
       source: closedSweepSource('trajectory'),
     },
@@ -991,6 +1021,91 @@ result = makeBody(removeAgain = false)`
     ).toMatchObject({
       message: expect.stringContaining('Expected an end face'),
     })
+    expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
+    expect(world.kclManager.code).toBe(source)
+    expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+  })
+
+  it.each(['linear', 'circular'] as const)(
+    'uses the intact original for a nested %s pattern',
+    async (pattern) => {
+      const { world, operation } = await loadFunctionCall(
+        nestedPatternSource(pattern, 'replica')
+      )
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const removeAgain = await getKclCommandValue(
+        'true',
+        world.instance,
+        world.rustContext
+      )
+      expect(
+        await edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: { argument0: removeAgain },
+        })
+      ).toBeUndefined()
+    }
+  )
+
+  it.each([
+    {
+      name: 'tag for a deleted cap',
+      error: 'Expected a face with the tag `lid`',
+      source: `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+@(feature_tree = true)
+fn makeBody(reuse) {
+  body = extrude(profile, length = 10mm, tagEnd = $lid)
+  openBody = deleteFace(body, faces = [END])
+  return if reuse { shell(body, faces = [lid], thickness = 1mm) } else { openBody }
+}
+result = makeBody(reuse = false)`,
+    },
+    {
+      name: 'saved face after deletion',
+      error: 'Expected a face that has not been deleted',
+      source: `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+@(feature_tree = true)
+fn makeBody(reuse) {
+  body = extrude(profile, length = 10mm)
+  f = faceOf(body, face = END)
+  openBody = deleteFace(body, faces = [END])
+  child = if reuse { sketch(on = f) { circle1 = circle(center = [0mm, 0mm], start = [1mm, 0mm]) } } else { base }
+  return openBody
+}
+result = makeBody(reuse = false)`,
+    },
+  ])('does not save a $name', async ({ source, error }) => {
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const reuse = await getKclCommandValue(
+      'true',
+      world.instance,
+      world.rustContext
+    )
+    const values = { argument0: reuse }
+    const undoDepth = world.kclManager.undoDepth.value
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: values,
+      })
+    ).toMatchObject({ message: expect.stringContaining(error) })
     expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
     expect(world.kclManager.code).toBe(source)
     expect(world.kclManager.undoDepth.value).toBe(undoDepth)
@@ -1073,6 +1188,12 @@ result = makeBody(length = 10mm)`
       segments: `line1 = line(start = [0mm, 0mm], end = [10mm, 0mm])
   arc1 = arc(start = [20mm, 10mm], end = [10mm, 0mm], center = [10mm, 10mm])`,
       path: '[pathSketch.line1, pathSketch.arc1]',
+    },
+    {
+      name: 'reversed line and arc',
+      segments: `line1 = line(start = [0mm, 0mm], end = [10mm, 0mm])
+  arc1 = arc(start = [20mm, 10mm], end = [10mm, 0mm], center = [10mm, 10mm])`,
+      path: '[pathSketch.arc1, pathSketch.line1]',
     },
     {
       name: 'control-point spline',
