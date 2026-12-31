@@ -28,6 +28,7 @@ beforeEach(() => {
 afterEach(() => {
   window.electron = originalElectron
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
 })
 
 test('preloads the installed Desktop model without a remote request', async () => {
@@ -79,6 +80,21 @@ test('preloads and caches the model for Vercel browser sessions', async () => {
     expect.objectContaining({ useCache: true })
   )
   expect(localModelingReadinessSignal.value).toEqual({ status: 'ready' })
+})
+
+test('loads a pinned model from a same-origin asset path', async () => {
+  window.electron = undefined
+  vi.stubEnv('VITE_LOCAL_MODEL_ASSET_PATH', '/mini-models/')
+  const { preloadLocalModelingModel } = await import(
+    '@src/lib/localModeling/model'
+  )
+
+  await preloadLocalModelingModel()
+
+  expect(loadModelFromUrl).toHaveBeenCalledWith(
+    `/mini-models/${localModel.sha256}/${localModel.filename}`,
+    expect.objectContaining({ useCache: true })
+  )
 })
 
 test('allows retry after a browser model download fails', async () => {

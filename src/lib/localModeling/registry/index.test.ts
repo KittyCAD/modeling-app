@@ -18,6 +18,7 @@ vi.mock('@src/lib/localModeling/model', () => ({
 const originalElectron = window.electron
 afterEach(() => {
   window.electron = originalElectron
+  vi.unstubAllEnvs()
   preload.mockClear()
   dispose.mockClear()
 })
@@ -44,4 +45,23 @@ test('preloads after sign-in and releases the model on sign-out and removal', as
     await registry.dispose()
   }
   expect(dispose).toHaveBeenCalledTimes(2)
+})
+
+test('preloads in production when a same-origin model asset is configured', async () => {
+  window.electron = undefined
+  vi.stubEnv('VERCEL_ENV', 'production')
+  vi.stubEnv('VITE_LOCAL_MODEL_ASSET_PATH', '/mini-models')
+  const registry = new Registry()
+  await registry.configure([
+    localModelingExtension,
+    provide(authService, {
+      isLoggedIn: signal(true),
+    } as unknown as AuthRegistryService),
+  ])
+  try {
+    await vi.waitFor(() => expect(preload).toHaveBeenCalledTimes(1))
+  } finally {
+    await registry.dispose()
+  }
+  expect(dispose).toHaveBeenCalledTimes(1)
 })

@@ -12,7 +12,10 @@ const localModelingExtension = factory({
     let modelStarted = false
     let stopping = Promise.resolve()
     const enabled =
-      !!window.electron || import.meta.env.VERCEL_ENV === 'preview'
+      !!window.electron ||
+      import.meta.env.VERCEL_ENV === 'preview' ||
+      (import.meta.env.VERCEL_ENV === 'production' &&
+        !!import.meta.env.VITE_LOCAL_MODEL_ASSET_PATH)
     const loadModel = () => import('@src/lib/localModeling/model')
 
     return {
