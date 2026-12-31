@@ -1,4 +1,5 @@
 import type { OpKclValue, Operation } from '@rust/kcl-lib/bindings/Operation'
+import { Effect } from 'effect'
 import {
   filterDialogSelection,
   hasValue,
@@ -24,6 +25,7 @@ import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import type { Command } from '@src/lib/commandTypes'
 import { isModelingDialogCommand } from '@src/lib/commandUtils'
 import { runCommand } from '@src/lib/commands/operation'
+import { checkArguments } from '@src/lib/commands/arguments'
 import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
 import { editNumericParameter } from '@src/lib/kcl/modeling/editNumericParameter'
 import {
@@ -512,35 +514,19 @@ export async function applyLocalModelingSuggestion(
     return { status: 'unavailable', reason: resolved.message }
   }
   try {
-    for (const [name, arg] of Object.entries(command.args ?? {})) {
-      if (
-        !('validation' in arg) ||
-        !arg.validation ||
-        resolved[name] === undefined
-      )
-        continue
-      const result = await arg.validation({
-        context: { ...context, argumentsToSubmit: resolved },
-        data: resolved[name],
-        machineContext: arg.machineActor?.getSnapshot().context,
-      })
-      if (result !== true) {
-        return {
-          status: 'unavailable',
-          reason:
-            typeof result === 'string'
-              ? result
-              : `Unable to validate ${arg.displayName || name}.`,
-        }
+    const checked = await Effect.runPromise(
+      Effect.either(
+        checkArguments({ ...context, argumentsToSubmit: resolved })
+      ),
+      { signal }
+    )
+    if (checked._tag === 'Left')
+      return { status: 'unavailable', reason: checked.left.message }
+    if (checked.right.reviewValidationError)
+      return {
+        status: 'unavailable',
+        reason: checked.right.reviewValidationError,
       }
-    }
-    if (command.needsReview && command.reviewValidation) {
-      const review = await command.reviewValidation(
-        { ...context, argumentsToSubmit: resolved },
-        command.machineActor
-      )
-      if (review) return { status: 'unavailable', reason: review.message }
-    }
   } catch (error) {
     signal?.throwIfAborted()
     console.error('Local modeling command validation failed:', error)

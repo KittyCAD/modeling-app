@@ -12,8 +12,9 @@ Studio checks the proposal, uses explicitly stated whole-model scope, resolves t
 selection, and runs the existing modeling command. The native command updates
 KCL. The native Extrude path has undo/redo coverage; other commands still need acceptance checks. The mini model does not write KCL or choose geometry IDs.
 Each command's model guidance, argument types, target checks, and selection
-requirements live in one catalog. Some field and review validation still needs
-to move into the shared command operation;
+requirements live in one catalog. Mini and the palette now use the same field
+and review validator, which still needs to be enforced by the command operation
+for direct callers;
 Appearance and named KCL parameter edits retain small adapters for their
 distinct native edit flows.
 
@@ -178,6 +179,16 @@ those included creation or multiple actions, lacked a numeric value, or lacked
 the target context needed for a safe edit. This measures rejection in that
 time slice; it cannot measure supported-command recall or CAD execution.
 Raw prompts and trace IDs remain outside this repository.
+
+The pinned GGUF also ran against all 133 prompts in the existing synthetic
+command corpus. It returned 129 results matching the original labels, with no
+model errors. Three supported Extrude paraphrases were rejected: pulling a
+profile up, giving a sketch depth, and projecting a profile into a solid. The
+fourth mismatch was “Can you shell this with 2mm walls”: the corpus labels it
+unsupported, while the model proposed Shell. This is a plausible polite action
+request, so its label needs review before using the corpus as an accuracy gate.
+Warm inference median/p95 was 1.63/4.24 seconds. These prompts have no actual
+selection or KCL context and do not verify command execution.
 
 Before enabling Mini in production, run a held-out evaluation with real request
 phrasing and the corresponding editable project and selection. Score command,

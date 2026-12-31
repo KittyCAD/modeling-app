@@ -1,8 +1,9 @@
 # Run local Mini requests through modeling operations
 
 The Mini model interprets a short modeling request on the user's device and
-proposes one typed command. The modeling command owns validation, execution,
-KCL updates, and undo. The model never writes KCL or invokes the command bar's
+proposes one typed command. Studio validates the proposal and arguments before
+the native modeling operation executes, updates KCL, and records undo. The
+model never writes KCL or invokes the command bar's
 dialog state machine. Zookeeper remains a separate, explicitly chosen cloud
 assistant; an unsupported or unavailable Mini request does not silently become
 a Zookeeper request.
@@ -14,11 +15,11 @@ a Zookeeper request.
   active document, selection, and available numeric parameters. It does not
   own modeling selections or KCL writes. The composer owns the active request's
   cancel control and busy state.
-- Modeling commands expose a direct operation that checks arguments and target
-  availability, runs the existing command behavior, and resolves only when the
-  edit is committed or fails. The palette and Mini call the same operation.
-  Shared field and review checks belong with this command operation, not in
-  either caller.
+- Modeling commands expose a direct operation that runs the existing command
+  behavior and resolves only when the edit is committed or fails. The palette
+  and Mini use the same field and review validation helper before calling that
+  operation. The operation still needs to enforce those checks for direct
+  callers before Mini can be enabled by default.
 - The KCL document owns named parameter edits. Mini may propose the parameter
   name and value from the document's available numeric parameters; the document
   checks the binding and applies the edit against the captured document version.
@@ -49,10 +50,11 @@ file name and code still invalidates the request. Its result is a typed
 composer renders that result and never decides how to route or execute a Mini
 proposal.
 
-The production boundary is a prepared operation owned by Modeling, with the
-active document identity, code version, resolved selection, and validated
-arguments captured before confirmation. Both the palette and Mini call the
-same Geometry Tool operation. It plans the codemod against the captured model,
+The production boundary should be a prepared operation owned by Modeling, with
+the active document identity, code version, resolved selection, and validated
+arguments captured before confirmation. The palette and Mini currently call
+the same Geometry Tool operation after shared argument checks. It plans the
+codemod against the captured model,
 checks the proposed KCL, commits through the editor's undo history, and awaits
 the subsequent render. Mini does not observe machine state to infer success.
 The KCL document provides a separate operation for a named parameter edit.
@@ -124,7 +126,7 @@ work is split by owner:
 | Owner | Current implementation | Required release state |
 | --- | --- | --- |
 | Model delivery | Pinned desktop resource; registry-owned startup and cleanup; serialized inference and readiness service; same-origin browser route configured but asset not yet uploaded | Verify packaged installers and test the uploaded web asset, cache, and CSP |
-| Modeling commands | Palette and Mini await the same Geometry Tool, which returns a typed commit and scene receipt; its editor commit records undo history; named parameter edits await their KCL result | Move field and review validation into the shared operation, verify undo/redo, and identify the undo entry in the receipt |
+| Modeling commands | Palette and Mini share field and review validation, then await the same Geometry Tool; its typed receipt reports commit and scene outcome, and its editor commit records undo history | Enforce validation in the operation for direct callers; verify undo/redo for every enabled command and identify the undo entry in the receipt |
 | Local Mini | Qwen proposes a command and values; Studio checks the proposal | Evaluate the pinned GGUF in Wllama on held-out real requests and geometry contexts; keep only commands that meet the release thresholds |
 | Composer | Explicit Mini or Zookeeper choice; Mini turns are saved locally and shown separately from cloud chat | Verify cancellation and storage failure behavior across account changes, and keep local requests out of cloud chat |
 
@@ -135,8 +137,8 @@ must use this same path. A command is available to Mini only when its native
 operation can meet this contract; the catalog must not promise a command based
 solely on a dialog definition.
 
-1. Move Mini's remaining field and review checks into the shared command
-   operation. Palette and Mini now await the same Geometry Tool; verify
+1. Enforce the shared field and review checks in the command operation for
+   direct callers. Palette and Mini now await the same Geometry Tool; verify
    equivalent behavior and undo/redo, then identify the undo entry in its
    typed execution result.
 2. Keep the composer’s explicit local/cloud choice and verify that attachments,
@@ -177,11 +179,12 @@ To reach that structure, keep the stack in this order:
    command-operation API in
    [#16369](https://github.com/KittyCAD/modeling-app/pull/16369). The
    temporary machine-state observer and direct-codemod bypass are gone; move
-   field and review validation to the operation owner and extend the typed
+   field and review validation in the operation and extend the typed
    commit and execution result with undo identity.
 3. Qwen adapter: keep the bounded prompt, typed proposal, and checks of stated
-   values and target identity. Remove duplicated command-dialog validation
-   after the operation owns it. Keep special handling only for Appearance
+   values and target identity. It now calls the palette's shared argument
+   validator; remove that caller-side check once the operation owns it. Keep
+   special handling only for Appearance
    feature reuse and named parameters until those behaviors have native
    operations.
 4. Release: freeze a held-out set of real requests and project contexts before
