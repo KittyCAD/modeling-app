@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { modelingPaneTarget } from '@src/lib/kcl/registry/modelingPaneTarget'
 import { computed, signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -54,7 +55,7 @@ export const modelingViewActions = factory({
     function focusedTarget() {
       const view = contextual.current.value?.commandSource.value?.view
       return view &&
-        editors.current.value?.areaGroupsForProject().includes(view)
+        editors.current.value?.currentProjectAreaGroups.value.includes(view)
         ? modelTarget(view)
         : undefined
     }
@@ -76,7 +77,7 @@ export const modelingViewActions = factory({
           return !target || !!target.disabledReason(action)
         },
         prepare: () => focusedTarget()?.prepare(action),
-        onSubmit: () => {},
+        operation: deferOperation(() => {}),
       }
       // The legacy file route registers these same command names.
       return contribute(
@@ -173,11 +174,11 @@ export const modelingViewActions = factory({
                 },
               },
             },
-            onSubmit: (data) => {
+            operation: deferOperation((data) => {
               const view = chosenView(data?.view)
               const command = view && commandFor(view)
               if (command) select(command)
-            },
+            }),
           })
         }
         return undefined

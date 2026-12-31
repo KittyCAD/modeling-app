@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { createExperimentalFeaturesCommand } from '@src/lib/kcl/modeling/experimentalFeaturesCommand'
 import type { CommandExpressionContext } from '@src/lib/commandTypes'
 import type { UnitLength } from '@kittycad/lib'
@@ -32,6 +33,7 @@ import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
   EXECUTION_TYPE_REAL,
   FILE_EXT,
+  NO_INPUT_PROVIDED_MESSAGE,
   PROJECT_ENTRYPOINT,
 } from '@src/lib/constants'
 import { getPathFilenameInVariableCase } from '@src/lib/desktop'
@@ -61,7 +63,6 @@ interface KclCommandConfig {
   isCurrentEditor: () => boolean
 }
 
-const NO_INPUT_PROVIDED_MESSAGE = 'No input provided'
 const EXECUTING_MESSAGE =
   'Cannot run command while code is executing. Please try again later.'
 const DEFAULT_IMPORT_REPRESENTATION = 'mesh' as const
@@ -196,7 +197,7 @@ export function createKclImportCommand(
         ],
       },
     },
-    onSubmit: async (data) => {
+    operation: deferOperation(async (data) => {
       if (!data) {
         return new Error(NO_INPUT_PROVIDED_MESSAGE)
       }
@@ -244,7 +245,7 @@ export function createKclImportCommand(
           skipErrorsOnMockExecution: true,
         }
       ).catch(reportRejection)
-    },
+    }),
   }
 }
 
@@ -274,7 +275,7 @@ export function createParameterCommand(
         defaultValue: '5',
       },
     },
-    onSubmit: async (data) => {
+    operation: deferOperation(async (data) => {
       if (!data) {
         return new Error(NO_INPUT_PROVIDED_MESSAGE)
       }
@@ -317,7 +318,7 @@ export function createParameterCommand(
         shouldWriteToDisk: true,
         shouldAddToHistory: true,
       })
-    },
+    }),
   }
 }
 
@@ -352,7 +353,7 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
             }),
         },
       },
-      onSubmit: (data) => {
+      operation: deferOperation((data) => {
         if (typeof data === 'object' && 'unit' in data) {
           const newCode = changeDefaultUnits(
             commandProps.kclManager.code,
@@ -373,7 +374,7 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
             'Failed to set per-file units: no value provided to submit function. This is a bug.'
           )
         }
-      },
+      }),
     },
     createExperimentalFeaturesCommand({
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
@@ -391,9 +392,9 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
       needsReview: false,
       groupId: 'code',
       icon: 'code',
-      onSubmit: () => {
+      operation: deferOperation(() => {
         commandProps.kclManager.format().catch(reportRejection)
-      },
+      }),
     },
     createParameterCommand(
       commandProps.kclManager,
@@ -477,7 +478,7 @@ export function editParameterCommand(
         createVariable: 'disallow',
       },
     },
-    onSubmit: (data) => {
+    operation: deferOperation((data) => {
       if (!data) {
         return new Error(NO_INPUT_PROVIDED_MESSAGE)
       }
@@ -510,6 +511,6 @@ export function editParameterCommand(
         EXECUTION_TYPE_REAL,
         commandProps.kclManager
       ).catch(reportRejection)
-    },
+    }),
   }
 }

@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { attachFileTree } from '@src/lib/projectExplorer/areaAutomation'
 import type { KCLError } from '@src/lang/errors'
 import type { KclManager } from '@src/lang/KclManager'
@@ -173,6 +174,7 @@ async function refreshOpenProject(app: App) {
  * selection within the tree.
  */
 type ProjectExplorerProps = {
+  revealHiddenFile?: (path: string) => FileEntry[] | undefined
   wasmInstance: ModuleType
   project: Project
   file: FileEntry | undefined
@@ -252,6 +254,7 @@ export function ProjectExplorer(props: ProjectExplorerProps) {
 }
 
 export function ProjectExplorerTree({
+  revealHiddenFile,
   wasmInstance,
   project,
   file,
@@ -510,10 +513,15 @@ export function ProjectExplorerTree({
     return attachFileTree(tree, (path) => {
       if (isFileTreeInteractionDisabled || isRenaming || isDeleting || fakeRow)
         return new Error('Finish the current file operation first.')
-      const row = flattenProject(project.children ?? [], project.name).find(
-        (item) =>
-          fsZds.relative(project.path, item.path).replaceAll('\\', '/') === path
-      )
+      const findRow = (entries: FileEntry[]) =>
+        flattenProject(entries, project.name).find(
+          (item) =>
+            fsZds.relative(project.path, item.path).replaceAll('\\', '/') ===
+            path
+        )
+      const row =
+        findRow(project.children ?? []) ??
+        findRow(revealHiddenFile?.(path) ?? [])
       if (!row) return new Error('Choose an existing project file.')
       const expanded = { ...openedRowsRef.current }
       const parts = desktopSafePathSplit(row.parentPath)
@@ -537,6 +545,7 @@ export function ProjectExplorerTree({
     })
   }, [
     project,
+    revealHiddenFile,
     isFileTreeInteractionDisabled,
     isRenaming,
     isDeleting,
@@ -758,7 +767,9 @@ export function ProjectExplorerTree({
         displayName: 'Close selected project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.arrowLeft(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.arrowLeft()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.arrowRight,
@@ -768,7 +779,9 @@ export function ProjectExplorerTree({
         displayName: 'Open selected project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.arrowRight(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.arrowRight()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.arrowUp,
@@ -778,7 +791,9 @@ export function ProjectExplorerTree({
         displayName: 'Select previous project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.arrowUp(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.arrowUp()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.arrowDown,
@@ -788,7 +803,9 @@ export function ProjectExplorerTree({
         displayName: 'Select next project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.arrowDown(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.arrowDown()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.enter,
@@ -798,7 +815,9 @@ export function ProjectExplorerTree({
         displayName: 'Open selected project explorer file',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.enter(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.enter()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.rename,
@@ -808,7 +827,9 @@ export function ProjectExplorerTree({
         displayName: 'Rename selected project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.rename(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.rename()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.delete,
@@ -818,7 +839,9 @@ export function ProjectExplorerTree({
         displayName: 'Delete selected project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.delete(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.delete()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.copy,
@@ -828,7 +851,9 @@ export function ProjectExplorerTree({
         displayName: 'Copy selected project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.copy(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.copy()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.paste,
@@ -838,7 +863,9 @@ export function ProjectExplorerTree({
         displayName: 'Paste into selected project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.paste(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.paste()
+        ),
       },
     ],
     []
@@ -1219,6 +1246,12 @@ export function ProjectExplorerTree({
             setIsRenaming(false)
             setFakeRow(null)
             if (!event) {
+              // Wait for the input to unmount so blur won't submit the edit.
+              queueMicrotask(() => {
+                if (document.activeElement === document.body) {
+                  fileExplorerContainer.current?.focus()
+                }
+              })
               return
             }
             const requestedName = String(
