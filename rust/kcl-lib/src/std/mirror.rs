@@ -80,6 +80,7 @@ async fn inner_mirror_3d(
                     sketch.original_id = id;
                     sketch.retarget_current_tags_to_self();
                 }
+                exec_state.mark_draft_solid_missing_paths(mirrored_body);
             }
             restore_mock_face_tags(mirrored_body, source_id, exec_state);
         }

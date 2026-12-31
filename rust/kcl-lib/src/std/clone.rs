@@ -148,6 +148,7 @@ async fn inner_clone(
                         sketch.id = clone_id;
                         sketch.retarget_current_tags_to_self();
                     }
+                    exec_state.mark_draft_solid_missing_paths(solid);
                 }
                 restore_mock_face_tags(solid, old_id, exec_state);
             }

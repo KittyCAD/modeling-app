@@ -799,6 +799,14 @@ impl ExecState {
         }
     }
 
+    pub(crate) fn mark_draft_solid_missing_paths(&mut self, solid: &Solid) {
+        if let Some(sketch_id) = solid.sketch_id() {
+            for path_id in &solid.draft_missing_edges {
+                self.mark_draft_swept_path_missing(sketch_id, *path_id);
+            }
+        }
+    }
+
     pub(crate) fn draft_sketch_was_transformed(&self, sketch_id: Uuid) -> bool {
         self.is_validating_draft() && self.global.draft_transformed_sketches.contains(&sketch_id)
     }

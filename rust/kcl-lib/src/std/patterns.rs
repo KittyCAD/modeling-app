@@ -707,6 +707,7 @@ impl GeometryTrait for Solid {
             if let Some(sketch) = self.sketch_mut() {
                 sketch.retarget_current_tags_to_self();
             }
+            exec_state.mark_draft_solid_missing_paths(self);
         }
     }
 
