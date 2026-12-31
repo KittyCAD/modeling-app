@@ -16,7 +16,7 @@ import {
   replyActivitiesFacet,
   replyInterpretersFacet,
   type ReplyContext,
-} from '@src/lib/zookeeper/next/registry/contract'
+} from '@src/lib/zookeeper/registry/contract'
 
 const explanation = activityType('chat.explanation', Explanation)
 const notice = activityType('chat.warning', ({ text }: { text: string }) => (

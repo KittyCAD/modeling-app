@@ -3,7 +3,7 @@ import { ActionButton } from '@src/components/ActionButton'
 import { Markdown } from '@src/lib/zookeeper/components/ReplyDetail'
 
 import type { MlCopilotFile } from '@kittycad/lib'
-import type { ReplyContext } from '@src/lib/zookeeper/next/registry/contract'
+import type { ReplyContext } from '@src/lib/zookeeper/registry/contract'
 import { Download } from '@src/lib/zookeeper/components/Download'
 
 export type ActivityStep =

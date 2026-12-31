@@ -15,7 +15,7 @@ import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
 import { stepConversion } from '@src/lib/stepConversion/registry/contributions'
-import { zookeeperQuickPromptService } from '@src/lib/zookeeper/next/registry/contract'
+import { zookeeperQuickPromptService } from '@src/lib/zookeeper/registry/contract'
 import { commandsFacet } from '@src/registry/contracts/commands'
 
 it('offers STEP conversion only while the open cloud project is writable', async () => {

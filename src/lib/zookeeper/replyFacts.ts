@@ -2,7 +2,7 @@ import type { MlCopilotFile } from '@kittycad/lib'
 import {
   parseZookeeperActivity,
   type ZookeeperActivity,
-} from '@src/lib/zookeeper/next/activityMessages'
+} from '@src/lib/zookeeper/activityMessages'
 import { resultFiles } from '@src/lib/zookeeper/results'
 import { isRecord } from '@src/lib/utils'
 

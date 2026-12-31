@@ -14,7 +14,7 @@ import {
   testNavigation,
 } from '@src/test-setup/navigation'
 import { chatDestination } from '@src/lib/zookeeper/registry/chatNavigation'
-import { homeComposerArea } from '@src/lib/zookeeper/next/registry/area'
+import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import { modelingPreview } from '@src/lib/kcl/modeling/preview'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
@@ -208,7 +208,7 @@ vi.mock('@src/lib/navigation/useLaunchEffects', () => ({
 vi.mock('@src/components/CommandBar/CommandBar', () => ({
   CommandBar: () => null,
 }))
-vi.mock('@src/lib/zookeeper/next/components/HomeComposer', () => ({
+vi.mock('@src/lib/zookeeper/components/HomeComposer', () => ({
   HomeComposer: () => <textarea aria-label="Ask Zookeeper" />,
 }))
 vi.mock('@src/lib/settings/ProjectSettings', () => ({

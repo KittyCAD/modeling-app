@@ -1,7 +1,7 @@
 import {
   projectBehaviorsFacet,
   zookeeperQuickPromptService,
-} from '@src/lib/zookeeper/next/registry/contract'
+} from '@src/lib/zookeeper/registry/contract'
 import {
   commandsFacet,
   GLOBAL_COMMAND_SCOPES,

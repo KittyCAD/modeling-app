@@ -5,7 +5,7 @@ import { observeService, observe } from '@src/registry/inputs'
 import {
   projectBehaviorsFacet,
   zookeeperQuickPromptService,
-} from '@src/lib/zookeeper/next/registry/contract'
+} from '@src/lib/zookeeper/registry/contract'
 
 export const fixError = factory({
   dependencies: {

@@ -1,5 +1,5 @@
 import type { NewProjectDestination } from '@src/lib/homeProjects/registry/contract'
-import type { ChatService } from '@src/lib/zookeeper/next/registry/contract'
+import type { ChatService } from '@src/lib/zookeeper/registry/contract'
 import type { ChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
 import { newChatProject } from '@src/lib/zookeeper/newChatProject'
 

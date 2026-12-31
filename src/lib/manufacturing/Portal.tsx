@@ -7,7 +7,7 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import { ActionButton } from '@src/components/ActionButton'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useState } from 'react'
-import { zookeeperQuickPromptService } from '@src/lib/zookeeper/next/registry/contract'
+import { zookeeperQuickPromptService } from '@src/lib/zookeeper/registry/contract'
 import { useApp } from '@src/lib/boot'
 import {
   MultipleSolidsError,

@@ -3,7 +3,7 @@ import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
 import { useState } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useApp } from '@src/lib/boot'
-import { chatService } from '@src/lib/zookeeper/next/registry/contract'
+import { chatService } from '@src/lib/zookeeper/registry/contract'
 import { groupChats, type Recent } from '@src/lib/zookeeper/chats'
 export function RecentChats() {
   useSignals()

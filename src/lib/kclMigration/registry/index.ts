@@ -1,6 +1,6 @@
 import { computed } from '@preact/signals-core'
 import { factory, contribute } from 'plankton'
-import { projectBehaviorsFacet } from '@src/lib/zookeeper/next/registry/contract'
+import { projectBehaviorsFacet } from '@src/lib/zookeeper/registry/contract'
 import { authService } from '@src/lib/auth/registry/contract'
 import { personalStorage } from '@src/lib/resources/registry/personal'
 import { projectEditing } from '@src/lib/projectSession/registry/projectEditing'

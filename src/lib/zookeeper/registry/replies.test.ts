@@ -3,7 +3,7 @@ import {
   replyActivities,
   type ReplyContext,
   type ReplyContribution,
-} from '@src/lib/zookeeper/next/registry/contract'
+} from '@src/lib/zookeeper/registry/contract'
 import { toolActivities } from '@src/lib/zookeeper/registry/replies'
 import { replyFact } from '@src/lib/zookeeper/replyFacts'
 it('collapses tool updates and keeps warnings visible', () => {

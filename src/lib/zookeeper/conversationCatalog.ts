@@ -2,7 +2,10 @@ import { batch, signal, type ReadonlySignal } from '@preact/signals-core'
 import { ml } from '@kittycad/lib'
 import { createKCClient, kcCall } from '@src/lib/kcClient'
 import { isErr } from '@src/lib/trap'
-import { summarizePrompt } from '@src/lib/zookeeper/conversationStatus'
+import { visiblePrompt } from '@src/lib/zookeeper/visiblePrompt'
+function summarizePrompt(prompt: string) {
+  return visiblePrompt(prompt).trim().split('\n')[0]
+}
 
 export interface ConversationSummary {
   summary: string

@@ -9,7 +9,7 @@ import {
 import {
   chatService,
   zookeeperQuickPromptService,
-} from '@src/lib/zookeeper/next/registry/contract'
+} from '@src/lib/zookeeper/registry/contract'
 import { newProjectService } from '@src/lib/homeProjects/registry/contract'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import {

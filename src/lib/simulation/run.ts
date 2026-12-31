@@ -1,5 +1,5 @@
 import type { MlCopilotFile, MlCopilotServerMessage } from '@kittycad/lib'
-import { parseZookeeperActivity } from '@src/lib/zookeeper/next/activityMessages'
+import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import { isRecord } from '@src/lib/utils'
 import { REGEXP_UUIDV4 } from '@src/lib/constants'
 

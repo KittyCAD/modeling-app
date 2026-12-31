@@ -3,7 +3,7 @@ import {
   liveActivities,
   liveActivitiesFacet,
 } from '@src/lib/activity/registry/contract'
-import { projectBehaviorsFacet } from '@src/lib/zookeeper/next/registry/contract'
+import { projectBehaviorsFacet } from '@src/lib/zookeeper/registry/contract'
 import { personalStorage } from '@src/lib/resources/registry/personal'
 import { effect, signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -26,7 +26,7 @@ import {
 } from '@src/lib/projectSession/next/projectMenu'
 import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { zookeeperQuickPromptService } from '@src/lib/zookeeper/next/registry/contract'
+import { zookeeperQuickPromptService } from '@src/lib/zookeeper/registry/contract'
 import {
   createStepConverter,
   type StepSource,

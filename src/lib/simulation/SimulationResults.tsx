@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useApp } from '@src/lib/boot'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
-import type { ReplyContext } from '@src/lib/zookeeper/next/registry/contract'
+import type { ReplyContext } from '@src/lib/zookeeper/registry/contract'
 import type { Run } from '@src/lib/simulation/run'
 import { SimulationUpgrade } from '@src/lib/simulation/SimulationUpgrade'
 const Card = lazy(() =>

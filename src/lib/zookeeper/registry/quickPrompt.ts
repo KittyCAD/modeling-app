@@ -5,7 +5,7 @@ import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import {
   chatService,
   zookeeperQuickPromptService,
-} from '@src/lib/zookeeper/next/registry/contract'
+} from '@src/lib/zookeeper/registry/contract'
 
 /** A shortcut can offer a prompt only to the project that supplied its context. */
 export const quickPrompt = factory({

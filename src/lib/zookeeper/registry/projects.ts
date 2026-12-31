@@ -1,7 +1,7 @@
 import {
   projectBehaviorsFacet,
   replyInterpretersFacet,
-} from '@src/lib/zookeeper/next/registry/contract'
+} from '@src/lib/zookeeper/registry/contract'
 import { notificationsService } from '@src/lib/notifications/registry/contract'
 import { computed } from '@preact/signals-core'
 import { factory } from 'plankton'

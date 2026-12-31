@@ -1,6 +1,13 @@
 import { lazy } from 'react'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
-import { ProjectChatArea } from '@src/lib/zookeeper/components/ProjectChat'
+const ProjectChatArea = lazy(async () => ({
+  default: (await import('@src/lib/zookeeper/components/ProjectChat'))
+    .ProjectChatArea,
+}))
+export const RecentChats = lazy(async () => ({
+  default: (await import('@src/lib/zookeeper/components/RecentChats'))
+    .RecentChats,
+}))
 
 const HomeComposer = lazy(async () => ({
   default: (await import('@src/lib/zookeeper/components/HomeComposer'))
