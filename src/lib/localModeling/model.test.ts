@@ -48,7 +48,8 @@ test('preloads the installed Desktop model without a remote request', async () =
   await preloadLocalModelingModel()
 
   expect(fetchModel).toHaveBeenCalledExactlyOnceWith(
-    `zoo-mini-model://bundled/${localModel.filename}`
+    `zoo-mini-model://bundled/${localModel.filename}`,
+    { signal: expect.any(AbortSignal) }
   )
   expect(loadModel).toHaveBeenCalledWith([expect.any(Blob)], {
     n_gpu_layers: 0,
@@ -101,4 +102,49 @@ test('allows retry after a browser model download fails', async () => {
   await preloadLocalModelingModel()
   expect(loadModelFromUrl).toHaveBeenCalledTimes(2)
   expect(localModelingReadinessSignal.value).toEqual({ status: 'ready' })
+})
+
+test('releases a loaded model and permits a new session to preload it', async () => {
+  window.electron = undefined
+  const { preloadLocalModelingModel, disposeLocalModelingModel } = await import(
+    '@src/lib/localModeling/model'
+  )
+  const { localModelingReadinessSignal } = await import(
+    '@src/lib/localModeling/readiness'
+  )
+
+  await preloadLocalModelingModel()
+  await disposeLocalModelingModel()
+
+  expect(exit).toHaveBeenCalledOnce()
+  expect(localModelingReadinessSignal.value).toEqual({ status: 'idle' })
+  await preloadLocalModelingModel()
+  expect(loadModelFromUrl).toHaveBeenCalledTimes(2)
+  expect(localModelingReadinessSignal.value).toEqual({ status: 'ready' })
+})
+
+test('aborts a browser download when its owner is disposed', async () => {
+  window.electron = undefined
+  loadModelFromUrl.mockImplementationOnce(
+    (_url: string, options: { signal: AbortSignal }) =>
+      new Promise<void>((_resolve, reject) => {
+        options.signal.addEventListener('abort', () => {
+          reject(new DOMException('Aborted', 'AbortError'))
+        })
+      })
+  )
+  const { preloadLocalModelingModel, disposeLocalModelingModel } = await import(
+    '@src/lib/localModeling/model'
+  )
+  const { localModelingReadinessSignal } = await import(
+    '@src/lib/localModeling/readiness'
+  )
+
+  const loading = preloadLocalModelingModel()
+  const stopped = disposeLocalModelingModel()
+  await expect(loading).rejects.toMatchObject({ name: 'AbortError' })
+  await stopped
+
+  expect(exit).toHaveBeenCalledOnce()
+  expect(localModelingReadinessSignal.value).toEqual({ status: 'idle' })
 })
