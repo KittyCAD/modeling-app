@@ -1,3 +1,4 @@
+import { compilePlugin } from '@src/lib/personalPlugins/source'
 import { firstCommand } from '@src/lib/personalPlugins/testCommand'
 import { requireSuccess } from '@src/lib/editors/testViews'
 import {
@@ -25,6 +26,7 @@ describe('retained plugin installations', () => {
   const harness = (fixture = pluginStorageFixture()) => {
     const runtimes = new Map<string, PluginRuntime>()
 
+    const editor = Symbol('editor')
     const messages: string[] = []
     const manager = createPluginInstallations({
       storage: fixture.storage,
@@ -36,15 +38,26 @@ describe('retained plugin installations', () => {
       notify: (message) => messages.push(message),
     })
     managers.push(manager)
-    return { manager, runtimes, messages, fixture }
+    return { manager, runtimes, editor, messages, fixture }
   }
   const install = async (
     h: ReturnType<typeof harness>,
+    mode: 'development' | 'snapshot' = 'snapshot',
     permissions = ['ui.notify']
   ) => {
     requireSuccess(await h.manager.restore())
     const source = requireSuccess(await compiledHello('Hello!', permissions))
-    requireSuccess(await h.manager.install(source, new Set(permissions)))
+    if (mode === 'development')
+      h.manager.updateDevelopment('/plugins/hello.zds.ts', source, h.editor)
+    requireSuccess(
+      await h.manager.install(
+        source,
+        mode === 'snapshot'
+          ? { kind: 'snapshot' }
+          : { kind: 'development', path: '/plugins/hello.zds.ts' },
+        new Set(permissions)
+      )
+    )
     return h.manager.settings.entries.value[0].installation.id
   }
 
@@ -137,8 +150,16 @@ describe('retained plugin installations', () => {
     expect(saved.installations).toEqual([])
 
     const source = requireSuccess(await compiledHello())
-    expect(await h.manager.install(source, new Set())).toBeInstanceOf(Error)
-    requireSuccess(await h.manager.install(source, new Set(['ui.notify'])))
+    expect(
+      await h.manager.install(source, { kind: 'snapshot' }, new Set())
+    ).toBeInstanceOf(Error)
+    requireSuccess(
+      await h.manager.install(
+        source,
+        { kind: 'snapshot' },
+        new Set(['ui.notify'])
+      )
+    )
     expect(h.manager.settings.entries.value[0].installation.id).not.toBe(id)
   })
 
@@ -149,6 +170,7 @@ describe('retained plugin installations', () => {
     expect(
       await h.manager.install(
         requireSuccess(await compiledHello()),
+        { kind: 'snapshot' },
         new Set(['ui.notify'])
       )
     ).toBeInstanceOf(Error)
@@ -164,6 +186,7 @@ describe('retained plugin installations', () => {
       requireSuccess(
         await h.manager.install(
           requireSuccess(await compiledHello(message)),
+          { kind: 'snapshot' },
           new Set(['ui.notify'])
         )
       )
@@ -181,6 +204,31 @@ describe('retained plugin installations', () => {
     expect(next.manager.settings.entries.value[0].installation.id).toBe(id)
   })
 
+  it('keeps an updated snapshot disabled until explicitly enabled after restart', async () => {
+    const h = harness()
+    const id = await install(h)
+    requireSuccess(await h.manager.settings.setEnabled(id, false))
+    requireSuccess(
+      await h.manager.install(
+        requireSuccess(await compiledHello('Updated')),
+        { kind: 'snapshot' },
+        new Set(['ui.notify'])
+      )
+    )
+    expect(h.runtimes.size).toBe(0)
+    await h.manager.dispose()
+
+    const next = harness(h.fixture)
+    requireSuccess(await next.manager.restore())
+    expect(next.manager.settings.entries.value[0].installation.enabled).toBe(
+      false
+    )
+    expect(next.runtimes.size).toBe(0)
+    requireSuccess(await next.manager.settings.setEnabled(id, true))
+    firstCommand(next.runtimes.get(id)!)()
+    expect(next.messages).toEqual(['Updated'])
+  })
+
   it('keeps the working installation when a replacement cannot be saved', async () => {
     const h = harness()
     const id = await install(h)
@@ -189,6 +237,7 @@ describe('retained plugin installations', () => {
     expect(
       await h.manager.install(
         requireSuccess(await compiledHello('Replacement')),
+        { kind: 'snapshot' },
         new Set(['ui.notify'])
       )
     ).toBeInstanceOf(Error)
@@ -220,6 +269,7 @@ describe('retained plugin installations', () => {
     requireSuccess(
       await h.manager.install(
         requireSuccess(await compiledHello('No grant', [])),
+        { kind: 'snapshot' },
         new Set()
       )
     )
@@ -269,6 +319,249 @@ describe('retained plugin installations', () => {
     requireSuccess(await disabling)
     expect(h.runtimes.size).toBe(0)
     expect(h.manager.settings.entries.value[0].installation.enabled).toBe(false)
+  })
+
+  it('waits for the linked file to reopen if it closes while installation saves', async () => {
+    const h = harness()
+    requireSuccess(await h.manager.restore())
+    const path = '/plugins/hello.zds.ts'
+    const source = requireSuccess(await compiledHello('Closed buffer'))
+    h.manager.updateDevelopment(path, source, h.editor)
+    h.fixture.beforeWrite(async () => {
+      h.manager.releaseDevelopment(h.editor)
+    })
+    requireSuccess(
+      await h.manager.install(
+        source,
+        { kind: 'development', path },
+        new Set(['ui.notify'])
+      )
+    )
+    await h.manager.settled()
+    expect(h.runtimes.size).toBe(0)
+
+    h.manager.updateDevelopment(
+      path,
+      requireSuccess(await compiledHello('Reopened')),
+      Symbol('new editor')
+    )
+    await h.manager.settled()
+    firstCommand(h.runtimes.values().next().value!)()
+    expect(h.messages).toEqual(['Reopened'])
+  })
+
+  it('withdraws a permission request when the linked editor closes', async () => {
+    const h = harness()
+    const id = await install(h, 'development', [])
+    h.manager.updateDevelopment(
+      '/plugins/hello.zds.ts',
+      requireSuccess(await compiledHello('Edited')),
+      h.editor
+    )
+    await h.manager.settled()
+    const request = h.manager.settings.entries.value[0].review!
+    expect(request.missing).toEqual(['ui.notify'])
+
+    h.manager.releaseDevelopment(h.editor)
+    await h.manager.settled()
+    expect(h.manager.settings.entries.value[0].review).toBeUndefined()
+    expect(await request.approve()).toBeInstanceOf(Error)
+    expect(h.runtimes.has(id)).toBe(false)
+    expect(
+      requireSuccess(await h.fixture.storage.load()).preferences
+        .installations[0].grants
+    ).toEqual([])
+  })
+
+  it('drops a closed editor’s permission request even when another editor has the file open', async () => {
+    const h = harness()
+    const id = await install(h, 'development', [])
+    const other = Symbol('second editor')
+    h.manager.updateDevelopment(
+      '/plugins/hello.zds.ts',
+      requireSuccess(await compiledHello('Second')),
+      other
+    )
+    await h.manager.settled()
+    const request = h.manager.settings.entries.value[0].review!
+    h.manager.releaseDevelopment(other)
+    await h.manager.settled()
+    expect(await request.approve()).toBeInstanceOf(Error)
+    expect(h.manager.settings.entries.value[0].review).toBeUndefined()
+    expect(h.runtimes.has(id)).toBe(true)
+  })
+
+  it('waits for the linked editor to reopen after restart', async () => {
+    const first = harness()
+    const id = await install(first, 'development')
+    await first.manager.dispose()
+    const second = harness(first.fixture)
+    requireSuccess(await second.manager.restore())
+    expect(second.manager.settings.entries.value).toHaveLength(1)
+    expect(second.manager.settings.entries.value[0].status).toContain(
+      'Open the linked plugin file'
+    )
+    expect(second.runtimes.size).toBe(0)
+    second.manager.updateDevelopment(
+      '/plugins/hello.zds.ts',
+      requireSuccess(await compiledHello('Recovered')),
+      second.editor
+    )
+    await second.manager.settled()
+    firstCommand(second.runtimes.get(id)!)()
+    expect(second.messages).toEqual(['Recovered'])
+  })
+
+  it('waits for approval when development source gains a permission', async () => {
+    const first = harness()
+    const id = await install(first, 'development', [])
+    await first.manager.dispose()
+    const second = harness(first.fixture)
+    second.manager.updateDevelopment(
+      '/plugins/hello.zds.ts',
+      requireSuccess(await compiledHello('New permission')),
+      second.editor
+    )
+    requireSuccess(await second.manager.restore())
+    const entry = second.manager.settings.entries.value[0]
+    expect(second.runtimes.size).toBe(0)
+    expect(entry.status).toContain('approval required')
+    requireSuccess(
+      await second.manager.settings.entries.value[0].review!.approve()
+    )
+    firstCommand(second.runtimes.get(id)!)()
+    expect(second.messages).toEqual(['New permission'])
+  })
+
+  it('follows open development buffers, preserves the last good instance, and leaves snapshots unchanged', async () => {
+    const h = harness()
+    const development = await install(h, 'development')
+    requireSuccess(
+      await h.manager.install(
+        requireSuccess(
+          await compilePlugin(helloPlugin('Snapshot', ['ui.notify'], 'other'))
+        ),
+        { kind: 'snapshot' },
+        new Set(['ui.notify'])
+      )
+    )
+    const snapshot = h.manager.settings.entries.value[1].installation.id
+    h.manager.updateDevelopment(
+      '/plugins/hello.zds.ts',
+      requireSuccess(await compiledHello('Buffer edit')),
+      h.editor
+    )
+    await h.manager.settled()
+    firstCommand(h.runtimes.get(development)!)()
+    firstCommand(h.runtimes.get(snapshot)!)()
+    expect(h.messages).toEqual(['Buffer edit', 'Snapshot'])
+    const previous = h.runtimes.get(development)!
+    h.manager.updateDevelopment(
+      '/plugins/hello.zds.ts',
+      new Error('Broken buffer'),
+      h.editor
+    )
+    await h.manager.settled()
+    expect(h.runtimes.get(development)).toBe(previous)
+    expect(h.manager.settings.entries.value[0].status).toBe('Broken buffer')
+    requireSuccess(await h.manager.settings.setEnabled(development, false))
+    requireSuccess(await h.manager.settings.setEnabled(development, true))
+    expect(h.runtimes.has(development)).toBe(false)
+    expect(h.manager.settings.entries.value[0].status).toBe('Broken buffer')
+  })
+
+  it('does not transfer grants when a development path declares a different plugin ID', async () => {
+    const h = harness()
+    const id = await install(h, 'development')
+    await h.manager.dispose()
+    const next = harness(h.fixture)
+    next.manager.updateDevelopment(
+      '/plugins/hello.zds.ts',
+      requireSuccess(
+        await compilePlugin(
+          helloPlugin('Replacement', ['ui.notify'], 'different')
+        )
+      ),
+      next.editor
+    )
+    requireSuccess(await next.manager.restore())
+    expect(next.runtimes.has(id)).toBe(false)
+    expect(next.manager.settings.entries.value[0].status).toContain(
+      'different plugin'
+    )
+  })
+
+  it.each(['snapshot', 'development'] as const)(
+    'uses the intended source when a %s installation finishes saving after a buffer edit',
+    async (mode) => {
+      const h = harness()
+      requireSuccess(await h.manager.restore())
+      const saving = Promise.withResolvers<undefined>()
+      const entered = Promise.withResolvers<undefined>()
+      h.fixture.beforeWrite(async () => {
+        entered.resolve(undefined)
+        await saving.promise
+      })
+      const installing = h.manager.install(
+        requireSuccess(await compiledHello('Clicked source')),
+        mode === 'snapshot'
+          ? { kind: 'snapshot' }
+          : { kind: 'development', path: '/plugins/hello.zds.ts' },
+        new Set(['ui.notify'])
+      )
+      try {
+        await entered.promise
+        h.manager.updateDevelopment(
+          '/plugins/hello.zds.ts',
+          requireSuccess(await compiledHello('Latest buffer')),
+          Symbol('editor')
+        )
+      } finally {
+        saving.resolve(undefined)
+      }
+      requireSuccess(await installing)
+      firstCommand(h.runtimes.values().next().value!)()
+      expect(h.messages).toEqual([
+        mode === 'snapshot' ? 'Clicked source' : 'Latest buffer',
+      ])
+    }
+  )
+
+  it('does not restart an obsolete review if its buffer changes while approval is saved', async () => {
+    const h = harness()
+    const id = await install(h, 'development', [])
+    h.manager.updateDevelopment(
+      '/plugins/hello.zds.ts',
+      requireSuccess(await compiledHello('Reviewed')),
+      h.editor
+    )
+    await h.manager.settled()
+    const entry = h.manager.settings.entries.value[0]
+    const previous = h.runtimes.get(id)
+    const reviewed = entry.review!
+    const saving = Promise.withResolvers<undefined>()
+    const entered = Promise.withResolvers<undefined>()
+    h.fixture.beforeWrite(async () => {
+      entered.resolve(undefined)
+      await saving.promise
+    })
+    const approval = h.manager.settings.entries.value[0].review!.approve()
+    await entered.promise
+    h.manager.updateDevelopment(
+      '/plugins/hello.zds.ts',
+      requireSuccess(await compiledHello('Newer buffer')),
+      h.editor
+    )
+    await vi.waitFor(() =>
+      expect(h.manager.settings.entries.value[0].review).not.toBe(reviewed)
+    )
+    saving.resolve(undefined)
+    expect(await approval).toBeInstanceOf(Error)
+    expect(h.runtimes.get(id)).toBe(previous)
+    h.fixture.beforeWrite(undefined)
+    requireSuccess(await h.manager.settings.retry(id))
+    firstCommand(h.runtimes.get(id)!)()
+    expect(h.messages).toEqual(['Newer buffer'])
   })
 
   it('revokes another window before it restores changed grants', async () => {

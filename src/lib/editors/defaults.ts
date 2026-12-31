@@ -1,5 +1,5 @@
 import type { createEditorHistory } from '@src/lib/editors/history'
-import { editorAppearance } from '@src/editor/plugins/theme/appearance'
+import { editorAppearance } from '@src/lib/editors/theme/appearance'
 import {
   closeBrackets,
   closeBracketsKeymap,

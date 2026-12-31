@@ -3,8 +3,8 @@ import { history, undo } from '@codemirror/commands'
 import { highlightingFor } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
-import { editorAppearance } from '@src/editor/plugins/theme/appearance'
-import { editorMarkdownHighlight } from '@src/editor/plugins/theme'
+import { editorAppearance } from '@src/lib/editors/theme/appearance'
+import { editorMarkdownHighlight } from '@src/lib/editors/theme'
 import { expect, it, vi } from 'vitest'
 
 it('switches a live buffer between app themes without losing its syntax styling or undo history', async () => {

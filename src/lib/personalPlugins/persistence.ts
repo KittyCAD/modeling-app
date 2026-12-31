@@ -53,7 +53,9 @@ export interface PluginInstallation {
   description?: string
   version?: string
   enabled: boolean
-  source: { kind: 'snapshot'; reference: SnapshotReference }
+  source:
+    | { kind: 'snapshot'; reference: SnapshotReference }
+    | { kind: 'development'; path: string }
   grants: readonly PluginPermission[]
 }
 
@@ -121,7 +123,11 @@ export async function createManagedPluginSnapshot(
 }
 
 function referencedSnapshots(preferences: PluginPreferences) {
-  return new Set(preferences.installations.map((item) => item.source.reference))
+  return new Set(
+    preferences.installations.flatMap(({ source }) =>
+      source.kind === 'snapshot' ? [source.reference] : []
+    )
+  )
 }
 
 export const emptyPluginPreferences = (): PluginPreferences => ({
@@ -161,12 +167,22 @@ export function parsePluginPreferences(
         typeof item.enabled !== 'boolean'
       )
         return new Error('Invalid or duplicate plugin installation.')
-      if (
-        !isRecord(item.source) ||
-        item.source.kind !== 'snapshot' ||
-        !isSnapshotReference(item.source.reference)
-      )
+      if (!isRecord(item.source))
         return new Error('Invalid plugin source reference.')
+      let source: PluginInstallation['source']
+      if (
+        item.source.kind === 'snapshot' &&
+        isSnapshotReference(item.source.reference)
+      )
+        source = { kind: 'snapshot', reference: item.source.reference }
+      else if (
+        item.source.kind === 'development' &&
+        typeof item.source.path === 'string' &&
+        item.source.path.trim() &&
+        item.source.path.length <= 4096
+      )
+        source = { kind: 'development', path: item.source.path }
+      else return new Error('Invalid plugin source reference.')
       installations.set(item.id, {
         id: item.id,
         pluginId: item.plugin_id,
@@ -176,7 +192,7 @@ export function parsePluginPreferences(
           ? { description: item.description.trim() }
           : {}),
         enabled: item.enabled,
-        source: { kind: 'snapshot', reference: item.source.reference },
+        source,
         grants: [],
       })
     }

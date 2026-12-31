@@ -31,7 +31,12 @@ export function readCommandContribution(value: unknown) {
   }
   if (!('run' in value) || !(value.run instanceof PluginCallback))
     return new Error('The command’s run property must be a function.')
-  return { id: value.id, title: value.title, run: value.run.invoke }
+  return {
+    id: value.id,
+    title: value.title,
+    run: value.run.invoke,
+    observedPermissions: value.run.observedPermissions,
+  }
 }
 
 export type PersonalContributionOwner =

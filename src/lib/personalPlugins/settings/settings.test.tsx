@@ -11,7 +11,10 @@ import helloSource from '@src/lib/personalPlugins/examples/hello.zds.ts?raw'
 import { createPersonalPluginsExtension } from '@src/lib/personalPlugins/registry'
 import type { PluginInstallations } from '@src/lib/personalPlugins/installations'
 import { PluginSettings } from '@src/lib/personalPlugins/settings/PluginSettings'
-import { pluginStorageFixture } from '@src/lib/personalPlugins/testSupport'
+import {
+  pluginStorageFixture,
+  helloPlugin,
+} from '@src/lib/personalPlugins/testSupport'
 import { compilePlugin } from '@src/lib/personalPlugins/source'
 import {
   createPluginRuntime,
@@ -51,15 +54,22 @@ describe('personal plugin settings', () => {
       }),
     ])
     await manager.settled()
-    return { registry, manager, fixture }
+    return { registry, manager, fixture, editor: Symbol('editor') }
   }
   const install = async (
     h: Awaited<ReturnType<typeof open>>,
-    text = helloSource
+    text = helloSource,
+    mode: 'snapshot' | 'development' = 'snapshot'
   ) => {
+    const source = requireSuccess(await compilePlugin(text))
+    if (mode === 'development')
+      h.manager.updateDevelopment('/plugins/hello.zds.ts', source, h.editor)
     requireSuccess(
       await h.manager.install(
-        requireSuccess(await compilePlugin(text)),
+        source,
+        mode === 'snapshot'
+          ? { kind: 'snapshot' }
+          : { kind: 'development', path: '/plugins/hello.zds.ts' },
         new Set(['ui.notify'])
       )
     )
@@ -138,6 +148,19 @@ describe('personal plugin settings', () => {
     ).toEqual([second])
   })
 
+  it('preserves the greeting when replacing a snapshot with a development installation', async () => {
+    const h = await open()
+    const id = await install(h)
+    requireSuccess(
+      await h.manager.settings.setSetting(id, 'greeting', 'Personal greeting')
+    )
+    const replacement = await install(h, helloSource, 'development')
+    expect(replacement).toBe(id)
+    expect(h.manager.settings.entries.value).toHaveLength(1)
+    await runCommand(command(h.registry, id))
+    expect(toast).toHaveBeenLastCalledWith('Personal greeting')
+  })
+
   it('saves a changed greeting on blur and restores the default on reset', async () => {
     const h = await open()
     const id = await install(h)
@@ -171,6 +194,73 @@ describe('personal plugin settings', () => {
         'Hello from a local plugin!'
       )
     )
+  })
+
+  it('reconciles live definitions without discarding incompatible saved values', async () => {
+    const h = await open()
+    const id = await install(h, helloSource, 'development')
+    requireSuccess(
+      await h.manager.settings.setSetting(id, 'greeting', 'Custom')
+    )
+    const shorter = helloSource
+      .replace("default: 'Hello from a local plugin!'", "default: 'New'")
+      .replace('maxLength: 1000', 'maxLength: 3')
+    h.manager.updateDevelopment(
+      '/plugins/hello.zds.ts',
+      requireSuccess(await compilePlugin(shorter)),
+      h.editor
+    )
+    await h.manager.settled()
+    await runCommand(command(h.registry, id))
+    expect(toast).toHaveBeenLastCalledWith('New')
+    expect(
+      h.manager.settings.entries.value[0].settingsValues.value.greeting
+    ).toBe('Custom')
+    h.manager.updateDevelopment(
+      '/plugins/hello.zds.ts',
+      requireSuccess(await compilePlugin(helloSource)),
+      h.editor
+    )
+    await h.manager.settled()
+    await runCommand(command(h.registry, id))
+    expect(toast).toHaveBeenLastCalledWith('Custom')
+    const previous = command(h.registry, id)
+    const previousPage = h.registry.get(settingsPagesFacet)[0]
+    const invalid = helloSource.replace("type: 'string'", "type: 'html'")
+    h.manager.updateDevelopment(
+      '/plugins/hello.zds.ts',
+      requireSuccess(await compilePlugin(invalid)),
+      h.editor
+    )
+    await h.manager.settled()
+    expect(command(h.registry, id)).toBe(previous)
+    expect(h.registry.get(settingsPagesFacet)[0]).toBe(previousPage)
+  })
+
+  it('withdraws removed schemas while retaining values for a later contribution', async () => {
+    const h = await open()
+    const id = await install(h, helloSource, 'development')
+    requireSuccess(
+      await h.manager.settings.setSetting(id, 'greeting', 'Retained')
+    )
+    h.manager.updateDevelopment(
+      '/plugins/hello.zds.ts',
+      requireSuccess(await compilePlugin(helloPlugin())),
+      h.editor
+    )
+    await h.manager.settled()
+    expect(h.registry.get(settingsPagesFacet)).toEqual([])
+    expect(
+      h.manager.settings.entries.value[0].settingsValues.value.greeting
+    ).toBe('Retained')
+    h.manager.updateDevelopment(
+      '/plugins/hello.zds.ts',
+      requireSuccess(await compilePlugin(helloSource)),
+      h.editor
+    )
+    await h.manager.settled()
+    await runCommand(command(h.registry, id))
+    expect(toast).toHaveBeenLastCalledWith('Retained')
   })
 
   it('flushes a pending edit once when navigation removes the field without blur', async () => {

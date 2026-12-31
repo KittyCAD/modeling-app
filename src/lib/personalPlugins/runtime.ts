@@ -1,4 +1,8 @@
-import type { PluginAccess } from '@src/lib/personalPlugins/permissions'
+import { signal, type ReadonlySignal } from '@preact/signals-core'
+import type {
+  PluginAccess,
+  PluginPermission,
+} from '@src/lib/personalPlugins/permissions'
 import type { ContributionVersions } from '@zoo/zds-plugin'
 import variant from '@jitl/quickjs-singlefile-cjs-release-sync'
 import {
@@ -17,7 +21,12 @@ import {
  * an invoke property over JSON, but it cannot give that object this prototype.
  */
 export class PluginCallback {
-  constructor(readonly invoke: () => Error | undefined) {}
+  constructor(
+    readonly invoke: () => Error | undefined,
+    readonly observedPermissions: ReadonlySignal<
+      readonly PluginPermission[] | undefined
+    >
+  ) {}
 }
 
 // Pin each public shorthand to its API v1 contract before storing the message.
@@ -138,6 +147,7 @@ export async function createPluginRuntime(
   let deadline = 0
   let notifications = 0
   const contributions: GuestContribution[] = []
+  let callbackPermissions: Set<PluginPermission> | undefined
   const dispose = () => {
     if (disposed) return
     disposed = true
@@ -225,6 +235,7 @@ export async function createPluginRuntime(
         return context.newString(
           'Notifications are available only to active commands'
         )
+      callbackPermissions?.add('ui.notify')
       if (!plugin.allows('ui.notify'))
         return context.newString('Permission denied: ui.notify')
       if (context.typeof(message) !== 'string')
@@ -311,18 +322,36 @@ export async function createPluginRuntime(
     // disposal before touching any handles, even if the replacement uses the
     // same command ID and callback index.
     function bindCallback(callback: number) {
+      const observed = signal<readonly PluginPermission[] | undefined>(
+        undefined
+      )
       const run = () => {
         if (disposed) return new Error('Plugin instance has stopped')
         notifications = 0
         deadline = Date.now() + 100
         const fn = context.getProp(bridge!, 'invoke')
         const argument = context.newNumber(callback)
-        const result = readResult(context.callFunction(fn, bridge!, argument))
-        argument.dispose()
-        fn.dispose()
-        return result
+        // Publish observations after guest execution, and keep nested host calls
+        // associated with the callback that made them.
+        const previous = callbackPermissions
+        const requested = new Set<PluginPermission>()
+        callbackPermissions = requested
+        try {
+          return readResult(context.callFunction(fn, bridge!, argument))
+        } finally {
+          callbackPermissions = previous
+          argument.dispose()
+          fn.dispose()
+          const prior = observed.peek()
+          if (
+            !disposed &&
+            (!prior || [...requested].some((p) => !prior.includes(p)))
+          ) {
+            observed.value = [...new Set([...(prior ?? []), ...requested])]
+          }
+        }
       }
-      return new PluginCallback(run)
+      return new PluginCallback(run, observed)
     }
   } catch (cause) {
     dispose()

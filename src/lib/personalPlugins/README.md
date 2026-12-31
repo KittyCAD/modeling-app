@@ -67,7 +67,7 @@ Settings lists the unsupported request. If the user revoked a supported
 permission, Settings offers a new approval for that specific snapshot.
 
 Reinstalling a plugin with the same declared ID keeps the first installation's
-ID, enables it and replaces its grants with the new approval. ZDS removes any
+ID and enabled state and replaces its grants with the new approval. ZDS removes any
 duplicate installations without combining their grants.
 
 | Action in Settings | Effect after a successful save |
@@ -122,3 +122,17 @@ ZDS performs the operation. Keep application services and UI objects in ZDS.
 See [contribution authority](../../dev-docs/adr/0002-personal-contributions-and-authority.md)
 and [API versions](../../dev-docs/adr/0003-personal-plugin-versions.md) for
 the design decisions.
+
+## Develop a plugin
+
+Choose **New personal plugin** or **New personal plugin from Hello example** in a writable project. The Plugins Workspace places Project Files beside the Text Editor and Plugin Builder. Expand Zookeeper below them for help with the selected file. Opening a source file compiles it without running it.
+
+Undo in the Text Editor also reverses profile and permission edits made in Plugin Builder. Review access, start a preview and choose **Run** beside a contributed command. Two Builder placements share a preview for the same document.
+
+- Preview ends when you close the source.
+- Install a snapshot to keep the exact reviewed build across restarts.
+- Install for development to follow the linked editor while it is open. Closing it stops the installation until you reopen that source.
+
+**User > Plugin Authoring** controls automatic Workspace selection, preview reloads and whether a failed build leaves the previous preview running.
+
+Development follows the open buffer, including unsaved changes. After a restart, reopen the linked file to resume. The installation stores only the link and its approvals. Save source edits in the project to keep them.

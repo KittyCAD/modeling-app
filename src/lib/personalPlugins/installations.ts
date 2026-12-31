@@ -36,6 +36,12 @@ import {
   readPluginSetting,
 } from '@src/lib/personalPlugins/settings/schema'
 
+/** A snapshot keeps the build reviewed in Plugin Builder. A development
+ * link remembers which file to follow when an editor opens it. */
+export type InstallationTarget =
+  | { kind: 'snapshot' }
+  | { kind: 'development'; path: string }
+
 type StopAction = 'disable' | 'revoke permissions' | 'uninstall'
 // Settings needs to distinguish what the account saved from what can run now.
 // For example, a failed disable write leaves the saved record enabled while
@@ -80,6 +86,18 @@ export function createPluginInstallations({
 
   let unsubscribe: (() => void) | undefined
   let storeGeneration = 0
+
+  // Editor updates can arrive while an install is saving. Track them outside
+  // the settings queue so closing a file can withdraw access immediately.
+  // Both settled() and dispose() wait for these updates to finish.
+  const background = new Set<Promise<void>>()
+
+  // Two editors can have different unsaved versions of the same file.
+  // Keep both so closing the latest one can restore the other editor's build.
+  const buffers = new Map<
+    symbol,
+    { path: string; source: PluginSource | Error }
+  >()
   let disposed = false
   let pending = Promise.resolve<Error | undefined>(undefined)
   // Two Settings actions can change different rows in the same file. Start
@@ -153,21 +171,33 @@ export function createPluginInstallations({
       epoch: 0,
     }
   }
+  const currentBuffer = (path: string) =>
+    [...buffers.values()].reverse().find((buffer) => buffer.path === path)
   const find = (id: InstallationId) =>
     entries.peek().find((entry) => entry.installation.id === id)
   // A saved installation can outlive its source. Keep it visible if loading
   // fails so the user can retry or remove it. Stopping the installation increments
   // the epoch so a late read cannot start code.
-  const reconcile = async (entry: InstalledPlugin, supplied?: PluginSource) => {
+  const reconcile = async (
+    entry: InstalledPlugin,
+    snapshotSource?: PluginSource
+  ) => {
     const epoch = ++entry.epoch
     const installation = entry.installation
     if (disposed || entry.suspended || !installation.enabled) return
     try {
+      // A link can outlive its editor. Only snapshots may run a previously reviewed copy.
+      const source = installation.source
       const compiled =
-        supplied ??
-        (await compilePlugin(
-          await storage.readSnapshot(installation.source.reference)
-        ))
+        source.kind === 'development'
+          ? currentBuffer(source.path)?.source
+          : (snapshotSource ??
+            (await compilePlugin(await storage.readSnapshot(source.reference))))
+      if (!compiled) {
+        entry.review.value = undefined
+        entry.issue.value = 'Open the linked plugin file to resume development.'
+        return
+      }
       if (disposed || entry.epoch !== epoch || entry.suspended) return
       if (isErr(compiled)) {
         entry.review.value = undefined
@@ -196,6 +226,22 @@ export function createPluginInstallations({
         entry.review.value = undefined
         entry.issue.value = `Source unavailable: ${isErr(cause) ? cause.message : String(cause)}`
       }
+    }
+  }
+  function refreshDevelopment(path: string, closing = false) {
+    for (const entry of entries.peek()) {
+      const source = entry.installation.source
+      if (source.kind !== 'development' || source.path !== path) continue
+      if (closing) {
+        // The active editor owns its approval request and runtime, even if another buffer remains.
+        entry.review.value = undefined
+        void entry.session.stop().catch(reportRejection)
+      }
+      const updating = reconcile(entry).catch(reportRejection)
+      background.add(updating)
+      void updating
+        .then(() => background.delete(updating))
+        .catch(reportRejection)
     }
   }
   function suspend(entry: InstalledPlugin) {
@@ -286,11 +332,19 @@ export function createPluginInstallations({
       for (const entry of entries.peek()) await reconcile(entry)
       return undefined
     })
-  const install = (source: PluginSource, approved: ReadonlySet<string>) =>
+  const install = (
+    source: PluginSource,
+    target: InstallationTarget,
+    approved: ReadonlySet<string>
+  ) =>
     enqueue(async () => {
       const review = reviewPlugin(source, approved)
       if (review.kind !== 'approved')
         return new Error('Approve the plugin permissions before installation.')
+      if (target.kind === 'development' && !target.path)
+        return new Error(
+          'Development installations require a saved source path.'
+        )
       // An author can copy another plugin's ID. Use it to find what an
       // explicit reinstall replaces. Keep the first installation's command
       // namespace and replace all old grants with the new approval.
@@ -301,8 +355,16 @@ export function createPluginInstallations({
       const replacedEntries = entries
         .peek()
         .filter((entry) => replacedIds.has(entry.installation.id))
-      const managed = await createManagedPluginSnapshot(source.source)
-      if (isErr(managed)) return managed
+      let managed: ManagedPluginSnapshot | undefined
+      let installedSource: PluginInstallation['source']
+      if (target.kind === 'snapshot') {
+        const copy = await createManagedPluginSnapshot(source.source)
+        if (isErr(copy)) return copy
+        managed = copy
+        installedSource = { kind: 'snapshot', reference: copy.reference }
+      } else {
+        installedSource = target
+      }
       const id = previous[0]?.id ?? newInstallationId()
       if (isErr(id)) return id
       const installation: PluginInstallation = {
@@ -315,8 +377,8 @@ export function createPluginInstallations({
         ...(source.manifest.description
           ? { description: source.manifest.description }
           : {}),
-        enabled: true,
-        source: { kind: 'snapshot', reference: managed.reference },
+        enabled: previous[0]?.enabled ?? true,
+        source: installedSource,
         grants: review.permissions,
       }
       const failed = await save(
@@ -354,7 +416,9 @@ export function createPluginInstallations({
         .findIndex((item) => replacedEntries.includes(item))
       remaining.splice(position < 0 ? remaining.length : position, 0, entry)
       entries.value = remaining
-      await entry.session.start(review)
+      // The editor may have changed or closed while the installation was
+      // saving. Only a snapshot can still use the build we started with.
+      await reconcile(entry, source)
       return undefined
     })
 
@@ -387,7 +451,15 @@ export function createPluginInstallations({
           entry.installation
         const review = entry.review.value
         return {
-          installation: { id, pluginId, name, version, description, enabled },
+          installation: {
+            id,
+            pluginId,
+            name,
+            version,
+            description,
+            enabled,
+            source: entry.installation.source,
+          },
           grants,
           settingsPage: entry.settingsPage,
           settingsValues: entry.settingsValues,
@@ -489,15 +561,34 @@ export function createPluginInstallations({
     settings,
     install,
     restore,
+    updateDevelopment: (
+      path: string,
+      source: PluginSource | Error,
+      owner: symbol
+    ) => {
+      // Reinserting moves this editor to the end, where currentBuffer looks first.
+      buffers.delete(owner)
+      buffers.set(owner, { path, source })
+      refreshDevelopment(path)
+    },
+    releaseDevelopment: (owner: symbol) => {
+      const buffer = buffers.get(owner)
+      if (!buffer) return
+      const active = currentBuffer(buffer.path) === buffer
+      buffers.delete(owner)
+      if (active) refreshDevelopment(buffer.path, true)
+    },
     dispose: async () => {
       disposed = true
       unsubscribe?.()
       unsubscribe = undefined
+      buffers.clear()
       for (const entry of entries.peek()) {
         suspend(entry)
       }
       await Promise.all(entries.peek().map((entry) => entry.session.dispose()))
       await pending
+      await Promise.all(background)
     },
     // A restore can start sessions and a storage notification can queue another
     // restore. Wait until this account's work stops growing.
@@ -506,10 +597,11 @@ export function createPluginInstallations({
       do {
         previous = pending
         await pending
+        await Promise.all(background)
         await Promise.all(
           entries.peek().map((entry) => entry.session.settled())
         )
-      } while (previous !== pending)
+      } while (previous !== pending || background.size > 0)
     },
   }
 }
@@ -526,7 +618,13 @@ export interface InstalledPluginSettings {
       installation: Readonly<
         Pick<
           PluginInstallation,
-          'id' | 'pluginId' | 'name' | 'version' | 'description' | 'enabled'
+          | 'id'
+          | 'pluginId'
+          | 'name'
+          | 'version'
+          | 'description'
+          | 'enabled'
+          | 'source'
         >
       >
       grants: PluginInstallation['grants']

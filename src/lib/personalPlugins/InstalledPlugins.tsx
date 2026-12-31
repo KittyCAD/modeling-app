@@ -112,6 +112,11 @@ export function InstalledPlugins({
                   {installation.pluginId}
                   {installation.version && ` · v${installation.version}`}
                 </p>
+                {installation.source.kind === 'development' && (
+                  <p className="break-all text-xs text-2">
+                    Development source: {installation.source.path}
+                  </p>
+                )}
 
                 <p className="mt-2 text-sm text-2">
                   {entry.grants.includes('ui.notify')
