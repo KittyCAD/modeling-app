@@ -392,6 +392,27 @@ async fn inner_revolve(
                 let axis_length = libm::hypot(axis_direction[0], axis_direction[1]);
                 if !axis_length.is_finite() || axis_length <= tolerance {
                     exec_state.mark_unverified_geometry();
+                } else {
+                    let mut has_positive = false;
+                    let mut has_negative = false;
+                    for path in &sketch.paths {
+                        if sketch.synthetic_jump_path_ids.contains(&path.get_id()) {
+                            continue;
+                        }
+                        for point in [path.get_from(), path.get_to()] {
+                            let offset = [point[0].unwrap_to_mm() - origin[0], point[1].unwrap_to_mm() - origin[1]];
+                            let distance =
+                                (offset[0] * axis_direction[1] - offset[1] * axis_direction[0]) / axis_length;
+                            has_positive |= distance > tolerance;
+                            has_negative |= distance < -tolerance;
+                        }
+                    }
+                    if has_positive && has_negative {
+                        return Err(KclError::new_semantic(KclErrorDetails::new(
+                            "Revolve profile crosses the axis while editing".to_owned(),
+                            vec![args.source_range],
+                        )));
+                    }
                 }
                 let on_axis = |point: [TyF64; 2]| {
                     let offset = [point[0].unwrap_to_mm() - origin[0], point[1].unwrap_to_mm() - origin[1]];

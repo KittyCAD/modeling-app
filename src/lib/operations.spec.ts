@@ -1234,6 +1234,48 @@ result = makeBody(useWall = false)`
     }
   )
 
+  it.each([
+    { leftX: '-1mm', crosses: true },
+    { leftX: '0mm', crosses: false },
+  ])('handles a revolve profile at x = $leftX', async ({ leftX, crosses }) => {
+    const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeBody(leftX) {
+  base = sketch(on = XY) {
+    bottom = line(start = [leftX, 0mm], end = [20mm, 0mm])
+    right = line(start = [20mm, 0mm], end = [20mm, 10mm])
+    top = line(start = [20mm, 10mm], end = [leftX, 10mm])
+    left = line(start = [leftX, 10mm], end = [leftX, 0mm])
+  }
+  profile = region(point = [15mm, 5mm], sketch = base)
+  return revolve(profile, axis = Y, angle = 180deg)
+}
+result = makeBody(leftX = 10mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const left = await getKclCommandValue(
+      leftX,
+      world.instance,
+      world.rustContext
+    )
+    const validation = await edit.command.reviewValidation?.({
+      ...world.commandBarActor.getSnapshot().context,
+      argumentsToSubmit: { argument0: left },
+    })
+    if (crosses) {
+      expect(validation).toMatchObject({
+        message: expect.stringContaining('Revolve profile crosses the axis'),
+      })
+    } else {
+      expect(validation).toBeUndefined()
+    }
+    expect(world.kclManager.code).toBe(source)
+  })
+
   it('does not validate a revolve around a collapsed guide', async () => {
     const source = `@settings(kclVersion = 3.0)
 @(feature_tree = true)
