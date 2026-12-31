@@ -8447,7 +8447,7 @@ sketch(on = XY) {
         ctx.close().await;
     }
 
-    async fn check_remote_line_drag(source: &str, fixed_x: &str) {
+    async fn check_remote_line_drag(source: &str, fixed_x: &str, expected_x: f64) {
         let program = Program::parse_no_errs(source).unwrap();
         let ctx = ExecutorContext::new_geometry_only_with_version(program.language_version().unwrap())
             .await
@@ -8475,15 +8475,12 @@ sketch(on = XY) {
             })
             .unwrap();
         let before = point_position(&original, line.end);
+        assert_eq!(before.x, point_number_mm(expected_x, 0.0).x);
 
         // Follow the editor's entry sequence, including the cache hit before edit_sketch.
         let loaded = frontend.hack_set_program(&ctx, program).await.unwrap();
         assert!(matches!(loaded, SetProgramOutcome::Success { .. }));
-        let Some(crate::execution::KclValue::Number { value, .. }) = ctx.cache.read_old_memory_var(fixed_x).await
-        else {
-            panic!("Missing {fixed_x} in sketch memory")
-        };
-        assert_eq!(value, before.x.value);
+        assert!(ctx.cache.has_remote_execution().await);
         let entered = frontend
             .edit_sketch(&mock, ProjectId(0), FileId(0), Version(0), sketch)
             .await
@@ -8552,7 +8549,7 @@ layout = sketch(on = XY) {
   rail = line(start = [0mm, 15mm], end = [railEnd, var 13.464281570348mm])
 }
 "#;
-        check_remote_line_drag(source, "railEnd").await;
+        check_remote_line_drag(source, "railEnd", 4.0).await;
     }
 
     const SPLIT_PROBE: &str = r#"@settings(kclVersion = 3.0, experimentalFeatures = allow)
@@ -8579,7 +8576,23 @@ probe = sketch(on = XY) {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn remote_sketch_drag_keeps_the_width_from_the_split_body_count() {
-        check_remote_line_drag(SPLIT_PROBE, "width").await;
+        check_remote_line_drag(SPLIT_PROBE, "width", 40.0).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_drag_keeps_an_inline_split_count() {
+        let source = SPLIT_PROBE
+            .replace("width = count(pieces) * 10mm\n", "")
+            .replace("width", "count(pieces) * 10mm");
+        check_remote_line_drag(&source, "count(pieces) * 10mm", 40.0).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_drag_keeps_a_split_dimension_read_from_an_array() {
+        let source = SPLIT_PROBE
+            .replace("width = count(pieces) * 10mm", "dimensions = [count(pieces) * 10mm]")
+            .replace("width", "dimensions[0]");
+        check_remote_line_drag(&source, "dimensions[0]", 40.0).await;
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -8767,12 +8780,10 @@ probe = sketch(on = XY) {
             .unwrap();
         assert!((width(&resized.new_graph) - 12.0).abs() < 1e-6);
         let original_source = frontend.program.original_file_contents.clone();
-        assert!(
-            frontend
-                .edit_constraint_value(&mock, Version(0), sketch, dimension, "bad_variable".into())
-                .await
-                .is_err()
-        );
+        frontend
+            .edit_constraint_value(&mock, Version(0), sketch, dimension, "bad_variable".into())
+            .await
+            .unwrap_err();
         assert_eq!(frontend.program.original_file_contents, original_source);
         frontend.restore_sketch_checkpoint(&ctx.cache, before).await.unwrap();
         let (source, removed) = frontend
@@ -8881,7 +8892,7 @@ probe = sketch(on = XY) {
         assert!(!source.text.contains("construction = true"));
         let a = point_position(&changed.new_graph, circle.start);
         let b = point_position(&changed.new_graph, circle.center);
-        assert!(((a.x.value - b.x.value).hypot(a.y.value - b.y.value) - 9.0).abs() < 1e-6);
+        assert!((libm::hypot(a.x.value - b.x.value, a.y.value - b.y.value) - 9.0).abs() < 1e-6);
         frontend.exit_sketch(&ctx, Version(0), sketch).await.unwrap();
         let rebuilt = ctx.execute_editor_project(&frontend.program, &mock).await.unwrap();
         let ObjectKind::Sketch(block) = &rebuilt.scene_objects[sketch.0].kind else {
