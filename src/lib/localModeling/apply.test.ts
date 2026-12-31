@@ -3,8 +3,8 @@ import type { Operation } from '@rust/kcl-lib/bindings/Operation'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 
 const commandSnapshot = vi.hoisted(() => vi.fn())
-const commandSubscribe = vi.hoisted(() => vi.fn())
 const sendCommand = vi.hoisted(() => vi.fn())
+const runCommand = vi.hoisted(() => vi.fn())
 const filterDialogSelection = vi.hoisted(() => vi.fn())
 const initializeArguments = vi.hoisted(() => vi.fn())
 const resolveArguments = vi.hoisted(() => vi.fn())
@@ -38,11 +38,12 @@ vi.mock('@src/lang/std/artifactGraph', () => ({
 }))
 
 vi.mock('@src/lib/operations', () => ({ indexHideOperations, enterEditFlow }))
+vi.mock('@src/lib/commands/operation', () => ({ runCommand }))
 
 vi.mock('@src/lib/boot', () => ({
   app: {
     commands: {
-      actor: { getSnapshot: commandSnapshot, subscribe: commandSubscribe },
+      actor: { getSnapshot: commandSnapshot },
       send: sendCommand,
     },
     singletons: {
@@ -61,8 +62,8 @@ import { applyLocalModelingSuggestion } from '@src/lib/localModeling/apply'
 
 beforeEach(() => {
   commandSnapshot.mockReset()
-  commandSubscribe.mockReset()
   sendCommand.mockReset()
+  runCommand.mockReset()
   filterDialogSelection.mockReset()
   initializeArguments.mockReset()
   resolveArguments.mockReset()
@@ -145,49 +146,31 @@ function prepareAppearance() {
     name: 'Appearance',
     groupId: 'modeling',
     useModelingDialog: true,
-    args: { objects: { inputType: 'selection' } },
+    needsReview: true,
+    reviewValidation: vi.fn().mockResolvedValue(undefined),
+    args: {
+      objects: {
+        inputType: 'selection',
+        validation: undefined as
+          | ((props: { data: unknown }) => Promise<boolean | string>)
+          | undefined,
+      },
+    },
     machineActor: modelActor,
   }
-  let commandState = 'Closed'
-  let commandContext = {
+  const commandContext = {
     commands: [command],
-    selectedCommand: undefined as typeof command | undefined,
-    programmaticSubmission: false,
-    reviewValidationError: undefined as string | undefined,
   }
-  const commandListeners = new Set<(snapshot: unknown) => void>()
   commandSnapshot.mockImplementation(() => ({
-    matches: (state: string) => state === commandState,
+    matches: (state: string) => state === 'Closed',
     context: commandContext,
   }))
-  commandSubscribe.mockImplementation(
-    (observer: { next: (snapshot: unknown) => void }) => {
-      commandListeners.add(observer.next)
-      return { unsubscribe: () => commandListeners.delete(observer.next) }
-    }
-  )
-  const emitCommand = (
-    state: string,
-    changes: Partial<typeof commandContext> = {}
-  ) => {
-    commandState = state
-    commandContext = { ...commandContext, ...changes }
-    for (const next of commandListeners) next(commandSnapshot())
-  }
   const emitModel = (state: string) => {
     modelState = state
     for (const next of modelListeners) next(modelActor.getSnapshot())
   }
-  sendCommand.mockImplementation((event: { type: string }) => {
-    if (event.type === 'Open') emitCommand('Open')
-    if (event.type === 'Select command') {
-      emitCommand('Gathering arguments', { selectedCommand: command })
-    }
-    if (event.type === 'Submit command programmatically') {
-      emitCommand('Checking Arguments for Dialog', {
-        programmaticSubmission: true,
-      })
-    }
+  runCommand.mockImplementation(async () => {
+    emitModel('Applying appearance')
   })
   filterDialogSelection.mockReturnValue(selection)
   initializeArguments.mockImplementation(async (context) =>
@@ -196,12 +179,12 @@ function prepareAppearance() {
   resolveArguments.mockImplementation(async (_context, values) =>
     Promise.resolve(values)
   )
-  return { selection, emitCommand, emitModel }
+  return { selection, emitModel, command }
 }
 
 describe('local modeling application', () => {
   test('recolors the same solid by editing its latest color feature', async () => {
-    const { emitCommand, emitModel } = prepareAppearance()
+    const { emitModel, command } = prepareAppearance()
     const selection = selectedBody('body-1')
     filterDialogSelection.mockReturnValue(selection)
     kclManager.operations = [
@@ -221,30 +204,21 @@ describe('local modeling application', () => {
       () => undefined
     )
     await vi.waitFor(() =>
-      expect(sendCommand).toHaveBeenCalledWith({
-        type: 'Submit command programmatically',
-        data: {
-          argumentsToSubmit: {
-            objects: selection,
-            color: '#0000FF',
-            nodeToEdit: [
-              ['body', ''],
-              [5, 'index'],
-              ['expression', 'ExpressionStatement'],
-            ],
-          },
-        },
+      expect(runCommand).toHaveBeenCalledWith(command, {
+        objects: selection,
+        color: '#0000FF',
+        nodeToEdit: [
+          ['body', ''],
+          [5, 'index'],
+          ['expression', 'ExpressionStatement'],
+        ],
       })
     )
-    emitModel('Applying appearance')
-    emitCommand('Closed', {
-      selectedCommand: undefined,
-      programmaticSubmission: false,
-    })
     kclManager.code = 'appearance: blue'
     kclManager.lastSuccessfulCode = kclManager.code
     emitModel('idle')
     expect(await application).toEqual({ status: 'submitted' })
+    expect(sendCommand).not.toHaveBeenCalled()
   })
 
   test.each([
@@ -259,7 +233,7 @@ describe('local modeling application', () => {
       ],
     ],
   ])('adds a new appearance after %s', async (_case, operations) => {
-    const { emitCommand } = prepareAppearance()
+    const { emitModel, command } = prepareAppearance()
     const selection = selectedBody('body-1')
     filterDialogSelection.mockReturnValue(selection)
     kclManager.operations = operations
@@ -275,25 +249,19 @@ describe('local modeling application', () => {
       () => undefined
     )
     await vi.waitFor(() =>
-      expect(sendCommand).toHaveBeenCalledWith({
-        type: 'Submit command programmatically',
-        data: {
-          argumentsToSubmit: { objects: selection, color: '#0000FF' },
-        },
+      expect(runCommand).toHaveBeenCalledWith(command, {
+        objects: selection,
+        color: '#0000FF',
       })
     )
-    emitCommand('Gathering arguments', {
-      programmaticSubmission: false,
-      reviewValidationError: 'Cancelled test submission.',
-    })
-    expect(await application).toEqual({
-      status: 'unavailable',
-      reason: 'Cancelled test submission.',
-    })
+    kclManager.code = 'appearance: blue'
+    kclManager.lastSuccessfulCode = kclManager.code
+    emitModel('idle')
+    expect(await application).toEqual({ status: 'submitted' })
   })
 
   test('colors every visible solid when the model is the target and nothing is selected', async () => {
-    const { emitCommand, emitModel } = prepareAppearance()
+    const { emitModel, command } = prepareAppearance()
     const body = (id: string) => ({
       type: 'sweep',
       id,
@@ -323,31 +291,21 @@ describe('local modeling application', () => {
       () => undefined
     )
     await vi.waitFor(() =>
-      expect(sendCommand).toHaveBeenCalledWith({
-        type: 'Submit command programmatically',
-        data: {
-          argumentsToSubmit: {
-            objects: {
-              graphSelections: [
-                expect.objectContaining({
-                  artifact: expect.objectContaining({ id: 'body-1' }),
-                }),
-                expect.objectContaining({
-                  artifact: expect.objectContaining({ id: 'body-2' }),
-                }),
-              ],
-              otherSelections: [],
-            },
-            color: '#0000FF',
-          },
+      expect(runCommand).toHaveBeenCalledWith(command, {
+        objects: {
+          graphSelections: [
+            expect.objectContaining({
+              artifact: expect.objectContaining({ id: 'body-1' }),
+            }),
+            expect.objectContaining({
+              artifact: expect.objectContaining({ id: 'body-2' }),
+            }),
+          ],
+          otherSelections: [],
         },
+        color: '#0000FF',
       })
     )
-    emitModel('Applying appearance')
-    emitCommand('Closed', {
-      selectedCommand: undefined,
-      programmaticSubmission: false,
-    })
     kclManager.code = 'appearance: blue'
     kclManager.lastSuccessfulCode = kclManager.code
     emitModel('idle')
@@ -369,11 +327,11 @@ describe('local modeling application', () => {
       () => undefined
     )
     expect(result.status).toBe('needs-selection')
-    expect(sendCommand).not.toHaveBeenCalled()
+    expect(runCommand).not.toHaveBeenCalled()
   })
 
   test('waits for Appearance to change and execute the selected solid', async () => {
-    const { selection, emitCommand, emitModel } = prepareAppearance()
+    const { selection, emitModel, command } = prepareAppearance()
     const application = applyLocalModelingSuggestion(
       {
         command: 'Appearance',
@@ -386,11 +344,9 @@ describe('local modeling application', () => {
       () => undefined
     )
     await vi.waitFor(() =>
-      expect(sendCommand).toHaveBeenCalledWith({
-        type: 'Submit command programmatically',
-        data: {
-          argumentsToSubmit: { objects: selection, color: '#0000FF' },
-        },
+      expect(runCommand).toHaveBeenCalledWith(command, {
+        objects: selection,
+        color: '#0000FF',
       })
     )
     let settled = false
@@ -399,11 +355,6 @@ describe('local modeling application', () => {
     })
     await Promise.resolve()
     expect(settled).toBe(false)
-    emitModel('Applying appearance')
-    emitCommand('Closed', {
-      selectedCommand: undefined,
-      programmaticSubmission: false,
-    })
     await Promise.resolve()
     expect(settled).toBe(false)
     kclManager.code = 'appearance: blue'
@@ -413,8 +364,11 @@ describe('local modeling application', () => {
   })
 
   test('reports validation failure instead of claiming the command ran', async () => {
-    const { selection, emitCommand } = prepareAppearance()
-    const application = applyLocalModelingSuggestion(
+    const { selection, command } = prepareAppearance()
+    command.reviewValidation.mockResolvedValue(
+      new Error('The color could not be applied.')
+    )
+    const result = await applyLocalModelingSuggestion(
       {
         command: 'Appearance',
         argument: 'color',
@@ -425,24 +379,71 @@ describe('local modeling application', () => {
       undefined,
       () => undefined
     )
-    await vi.waitFor(() =>
-      expect(sendCommand).toHaveBeenCalledWith(
-        expect.objectContaining({ type: 'Submit command programmatically' })
-      )
-    )
-    emitCommand('Gathering arguments', {
-      programmaticSubmission: false,
-      reviewValidationError: 'The color could not be applied.',
-    })
-    expect(await application).toEqual({
+    expect(result).toEqual({
       status: 'unavailable',
       reason: 'The color could not be applied.',
     })
+    expect(runCommand).not.toHaveBeenCalled()
+    expect(sendCommand).not.toHaveBeenCalled()
     expect(kclManager.code).toBe('original KCL')
   })
 
+  test('checks the native selection validator before dispatch', async () => {
+    const { selection, command } = prepareAppearance()
+    const validate = vi.fn().mockResolvedValue('Select one valid body.')
+    command.args.objects.validation = validate
+
+    const result = await applyLocalModelingSuggestion(
+      {
+        command: 'Appearance',
+        argument: 'color',
+        expression: '#0000FF',
+        scope: 'selected',
+      },
+      selection,
+      undefined,
+      () => undefined
+    )
+
+    expect(result).toEqual({
+      status: 'unavailable',
+      reason: 'Select one valid body.',
+    })
+    expect(validate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: selection })
+    )
+    expect(command.reviewValidation).not.toHaveBeenCalled()
+    expect(runCommand).not.toHaveBeenCalled()
+  })
+
+  test('does not dispatch when the model changes during review', async () => {
+    const { selection, command } = prepareAppearance()
+    command.reviewValidation.mockImplementation(async () => {
+      kclManager.code = 'changed while validating'
+    })
+
+    const result = await applyLocalModelingSuggestion(
+      {
+        command: 'Appearance',
+        argument: 'color',
+        expression: '#0000FF',
+        scope: 'selected',
+      },
+      selection,
+      undefined,
+      () => (kclManager.code === 'original KCL' ? undefined : 'code')
+    )
+
+    expect(result).toEqual({
+      status: 'unavailable',
+      reason:
+        'The model changed while this request was running. Send it again.',
+    })
+    expect(runCommand).not.toHaveBeenCalled()
+  })
+
   test('reports a modeling failure after command validation succeeds', async () => {
-    const { selection, emitCommand, emitModel } = prepareAppearance()
+    const { selection, emitModel } = prepareAppearance()
     const application = applyLocalModelingSuggestion(
       {
         command: 'Appearance',
@@ -454,16 +455,7 @@ describe('local modeling application', () => {
       undefined,
       () => undefined
     )
-    await vi.waitFor(() =>
-      expect(sendCommand).toHaveBeenCalledWith(
-        expect.objectContaining({ type: 'Submit command programmatically' })
-      )
-    )
-    emitModel('Applying appearance')
-    emitCommand('Closed', {
-      selectedCommand: undefined,
-      programmaticSubmission: false,
-    })
+    await vi.waitFor(() => expect(runCommand).toHaveBeenCalledOnce())
     emitModel('idle')
     expect(await application).toEqual({
       status: 'unavailable',
@@ -473,7 +465,7 @@ describe('local modeling application', () => {
   })
 
   test('does not claim success when changed KCL did not execute', async () => {
-    const { selection, emitCommand, emitModel } = prepareAppearance()
+    const { selection, emitModel } = prepareAppearance()
     const application = applyLocalModelingSuggestion(
       {
         command: 'Appearance',
@@ -485,16 +477,7 @@ describe('local modeling application', () => {
       undefined,
       () => undefined
     )
-    await vi.waitFor(() =>
-      expect(sendCommand).toHaveBeenCalledWith(
-        expect.objectContaining({ type: 'Submit command programmatically' })
-      )
-    )
-    emitModel('Applying appearance')
-    emitCommand('Closed', {
-      selectedCommand: undefined,
-      programmaticSubmission: false,
-    })
+    await vi.waitFor(() => expect(runCommand).toHaveBeenCalledOnce())
     kclManager.code = 'appearance: blue'
     emitModel('idle')
     expect(await application).toEqual({

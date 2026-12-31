@@ -17,6 +17,7 @@ import { app } from '@src/lib/boot'
 import { isCodeTheSame } from '@src/lib/codeEditor'
 import type { Command } from '@src/lib/commandTypes'
 import { isModelingDialogCommand } from '@src/lib/commandUtils'
+import { runCommand } from '@src/lib/commands/operation'
 import { commandDefinition } from '@src/lib/localModeling/catalog'
 import type { LocalModelingSuggestion } from '@src/lib/localModeling/command'
 import { enterEditFlow, indexHideOperations } from '@src/lib/operations'
@@ -283,10 +284,51 @@ export async function applyLocalModelingSuggestion(
   if (isErr(resolved)) {
     return { status: 'unavailable', reason: resolved.message }
   }
+  try {
+    for (const [name, arg] of Object.entries(command.args ?? {})) {
+      if (
+        !('validation' in arg) ||
+        !arg.validation ||
+        resolved[name] === undefined
+      )
+        continue
+      const result = await arg.validation({
+        context: { ...context, argumentsToSubmit: resolved },
+        data: resolved[name],
+        machineContext: arg.machineActor?.getSnapshot().context,
+      })
+      if (result !== true) {
+        return {
+          status: 'unavailable',
+          reason:
+            typeof result === 'string'
+              ? result
+              : `Unable to validate ${arg.displayName || name}.`,
+        }
+      }
+    }
+    if (command.needsReview && command.reviewValidation) {
+      const review = await command.reviewValidation(
+        { ...context, argumentsToSubmit: resolved },
+        command.machineActor
+      )
+      if (review) return { status: 'unavailable', reason: review.message }
+    }
+  } catch (error) {
+    signal?.throwIfAborted()
+    console.error('Local modeling command validation failed:', error)
+    return {
+      status: 'unavailable',
+      reason: 'The command could not be validated. Review the model and retry.',
+    }
+  }
   signal?.throwIfAborted()
   const finalChange = contextChanged(getContextChange)
   if (finalChange) return finalChange
-  if (!app.commands.actor.getSnapshot().matches('Closed')) {
+  if (
+    !app.commands.actor.getSnapshot().matches('Closed') ||
+    !isAvailable(command)
+  ) {
     return {
       status: 'unavailable',
       reason: 'Finish the current command before sending this request.',
@@ -294,47 +336,32 @@ export async function applyLocalModelingSuggestion(
   }
 
   const codeBefore = kclManager.code
+  const applyingState = definition.applyingState
+  if (!applyingState) {
+    return {
+      status: 'unavailable',
+      reason: 'That modeling command cannot report its result.',
+    }
+  }
+  const startController = new AbortController()
+  const completed = waitFor(
+    command.machineActor,
+    (state) => state.matches(applyingState),
+    { signal: startController.signal, timeout: 10_000 }
+  ).then(() =>
+    waitFor(command.machineActor!, (state) => state.matches('idle'), {
+      timeout: 120_000,
+    })
+  )
+  void completed.catch(() => undefined)
   try {
-    app.commands.send({ type: 'Open' })
-    app.commands.send({
-      type: 'Select command',
-      data: {
-        command,
-        argDefaultValues: { [suggestion.argument]: suggestion.expression },
-      },
-    })
-    app.commands.send({
-      type: 'Submit command programmatically',
-      data: { argumentsToSubmit: resolved },
-    })
-
-    const commandResult = await waitFor(
-      app.commands.actor,
-      (state) =>
-        state.matches('Closed') ||
-        (state.matches('Gathering arguments') &&
-          !state.context.programmaticSubmission),
-      { signal, timeout: 120_000 }
-    )
-    if (!commandResult.matches('Closed')) {
-      return {
-        status: 'unavailable',
-        reason:
-          commandResult.context.reviewValidationError ??
-          'The command could not be applied. Review the open command.',
-      }
+    const dispatched = await runCommand(command, resolved)
+    if (dispatched instanceof Error) {
+      startController.abort()
+      await completed.catch(() => undefined)
+      return { status: 'unavailable', reason: dispatched.message }
     }
-
-    const applyingState = definition.applyingState
-    if (
-      applyingState &&
-      command.machineActor.getSnapshot().matches(applyingState)
-    ) {
-      await waitFor(command.machineActor, (state) => state.matches('idle'), {
-        signal,
-        timeout: 120_000,
-      })
-    }
+    await completed
     if (isCodeTheSame(kclManager.code, codeBefore)) {
       return {
         status: 'unavailable',
@@ -358,12 +385,6 @@ export async function applyLocalModelingSuggestion(
       reason: 'The command did not finish. Review the model before retrying.',
     }
   } finally {
-    const current = app.commands.actor.getSnapshot()
-    if (
-      current.context.selectedCommand === command &&
-      current.context.programmaticSubmission
-    ) {
-      app.commands.send({ type: 'Close' })
-    }
+    startController.abort()
   }
 }
