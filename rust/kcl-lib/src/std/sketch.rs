@@ -115,18 +115,24 @@ impl FaceTag {
     ) -> Result<uuid::Uuid, KclError> {
         match self {
             FaceTag::Tag(t) => args.get_adjacent_face_to_tag(exec_state, t, must_be_planar).await,
-            FaceTag::StartOrEnd(StartOrEnd::Start) => solid.start_cap_id.ok_or_else(|| {
-                KclError::new_type(KclErrorDetails::new(
-                    "Expected a start face".to_string(),
-                    vec![args.source_range],
-                ))
-            }),
-            FaceTag::StartOrEnd(StartOrEnd::End) => solid.end_cap_id.ok_or_else(|| {
-                KclError::new_type(KclErrorDetails::new(
-                    "Expected an end face".to_string(),
-                    vec![args.source_range],
-                ))
-            }),
+            FaceTag::StartOrEnd(StartOrEnd::Start) => solid
+                .start_cap_id
+                .filter(|id| !exec_state.draft_face_was_removed(solid.id, *id))
+                .ok_or_else(|| {
+                    KclError::new_type(KclErrorDetails::new(
+                        "Expected a start face".to_string(),
+                        vec![args.source_range],
+                    ))
+                }),
+            FaceTag::StartOrEnd(StartOrEnd::End) => solid
+                .end_cap_id
+                .filter(|id| !exec_state.draft_face_was_removed(solid.id, *id))
+                .ok_or_else(|| {
+                    KclError::new_type(KclErrorDetails::new(
+                        "Expected an end face".to_string(),
+                        vec![args.source_range],
+                    ))
+                }),
         }
     }
 

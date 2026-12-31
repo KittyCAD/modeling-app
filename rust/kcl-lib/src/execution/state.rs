@@ -658,6 +658,10 @@ impl ExecState {
         }
     }
 
+    pub(crate) fn draft_face_was_removed(&self, solid_id: Uuid, face_id: Uuid) -> bool {
+        self.is_validating_draft() && self.global.draft_removed_faces.contains(&(solid_id, face_id))
+    }
+
     pub(crate) fn mark_draft_face_removed(&mut self, solid_id: Uuid, face_id: Uuid) {
         if self.is_validating_draft() {
             self.global.draft_removed_faces.insert((solid_id, face_id));
