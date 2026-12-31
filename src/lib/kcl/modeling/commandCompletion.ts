@@ -90,7 +90,9 @@ export function withModelingCommandCompletion(
                   }
                   if (outcome.status !== 'done') {
                     return Promise.reject(
-                      new Error('The modeling command stopped before completion.')
+                      new Error(
+                        'The modeling command stopped before completion.'
+                      )
                     )
                   }
                   await waitFor(actor, (state) => state.matches('idle'), {
