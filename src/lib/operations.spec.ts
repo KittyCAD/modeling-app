@@ -1568,6 +1568,64 @@ result = makeBody(edgeIndex = 0)`
 
   it.each([
     {
+      name: 'fillet',
+      work: 'fillet(body, tags = [edge], radius = 0.5mm)',
+      result: 'child',
+    },
+    {
+      name: 'chamfer',
+      work: 'chamfer(body, tags = [edge], length = 0.5mm)',
+      result: 'child',
+    },
+    {
+      name: 'bounded edge',
+      work: 'getBoundedEdge(body, edge = edge)',
+      result: 'body',
+    },
+  ])(
+    'does not use a face tag as a direct edge in $name',
+    async ({ work, result }) => {
+      const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
+  right = line(start = [10mm, 0mm], end = [10mm, 10mm])
+  top = line(start = [10mm, 10mm], end = [0mm, 10mm])
+  left = line(start = [0mm, 10mm], end = [0mm, 0mm])
+}
+profile = region(point = [5mm, 5mm], sketch = base)
+body = extrude(profile, length = 10mm, tagEnd = $lid)
+@(feature_tree = true)
+fn finish(useFace) {
+  edge = if useFace { body.faces.lid } else { body.sketch.tags.bottom }
+  child = ${work}
+  return ${result}
+}
+result = finish(useFace = false)`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const useFace = await getKclCommandValue(
+        'true',
+        world.instance,
+        world.rustContext
+      )
+      expect(
+        await edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: { argument0: useFace },
+        })
+      ).toMatchObject({
+        message: expect.stringContaining('geometry measurements are estimated'),
+      })
+      expect(world.kclManager.code).toBe(source)
+    }
+  )
+
+  it.each([
+    {
       name: 'shell face',
       action:
         'shell(body, faces = [if useOther { otherBody.faces.otherCap } else { body.faces.lid }], thickness = 1mm)',

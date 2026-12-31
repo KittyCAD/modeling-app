@@ -342,6 +342,9 @@ async fn resolve_blend_edge(edge: KclValue, exec_state: &mut ExecState, args: &A
                     vec![args.source_range],
                 )));
             }
+            if tagged_edge.path.is_none() {
+                exec_state.mark_unverified_geometry();
+            }
             Ok(BoundedEdge {
                 face_id: tagged_edge.geometry.id(),
                 edge_id: Some(tagged_edge.id),

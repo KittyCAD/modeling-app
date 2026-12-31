@@ -48,6 +48,9 @@ impl EdgeReference {
             EdgeReference::Tag(tag) => {
                 let info = args.get_tag_engine_info(exec_state, tag)?;
                 let missing = exec_state.draft_swept_path_is_missing(&info.geometry, info.id);
+                if info.path.is_none() && !missing {
+                    exec_state.mark_unverified_geometry();
+                }
                 (info.id, missing)
             }
         };
@@ -75,21 +78,25 @@ impl EdgeReference {
                 if infos.is_empty() {
                     // Fallback to single ID lookup (checks the stack).
                     let info = args.get_tag_engine_info(exec_state, tag)?;
+                    let id = self.get_engine_id(exec_state, args)?;
                     if exec_state.draft_mock_copy_has_foreign_tag(solid, &info.geometry) {
                         exec_state.mark_unverified_geometry();
                     }
-                    vec![self.get_engine_id(exec_state, args)?]
+                    vec![id]
                 } else {
                     for info in &infos {
                         args.check_draft_tag_face(exec_state, tag, info)?;
-                        if exec_state.draft_mock_copy_has_foreign_tag(solid, &info.geometry) {
-                            exec_state.mark_unverified_geometry();
-                        }
                         if exec_state.draft_swept_path_is_missing(&info.geometry, info.id) {
                             return Err(KclError::new_type(KclErrorDetails::new(
                                 "Expected an edge that still exists after the revolve".to_owned(),
                                 vec![args.source_range],
                             )));
+                        }
+                        if exec_state.draft_mock_copy_has_foreign_tag(solid, &info.geometry) {
+                            exec_state.mark_unverified_geometry();
+                        }
+                        if info.path.is_none() && !solid.draft_missing_edges.contains(&info.id) {
+                            exec_state.mark_unverified_geometry();
                         }
                     }
                     infos.iter().map(|i| i.id).collect()
