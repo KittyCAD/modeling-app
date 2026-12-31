@@ -260,7 +260,7 @@ type GpuResources = {
   selectionHighlightRenderer: SelectionHighlightRenderer
   mbdRenderer: MbdRenderer
 }
-/** What LocalWebGPUScene last passed in, through the constructor or a setter. */
+/** What LocalWebGPUSceneView last passed in, through the constructor or a setter. */
 type RendererSettings = {
   theme: ResolvedTheme
   enableSSAO: boolean

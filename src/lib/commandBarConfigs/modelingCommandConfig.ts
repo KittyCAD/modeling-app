@@ -85,15 +85,6 @@ function supportsExportOrientationAndScale(exportType: unknown): boolean {
   return exportType !== 'gltf' && exportType !== 'sldprt'
 }
 
-export const EXTRUSION_RESULTS = [
-  'new',
-  'add',
-  'subtract',
-  'intersect',
-] as const
-
-export const COMMAND_APPEARANCE_COLOR_DEFAULT = 'default'
-
 const FRAME_PLANE_OPTIONS = Object.freeze([
   Object.freeze({ name: 'XY Plane', value: KCL_PLANE_XY, isCurrent: true }),
   Object.freeze({ name: 'XZ Plane', value: KCL_PLANE_XZ }),
@@ -2370,10 +2361,3 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
 }
 
 // TODO: update modelingMachineCommandConfig with satisfies?
-
-/** Both machine hosts apply the same machine-API visibility policy. */
-export function modelingCommandsForMachineApi(enabled: boolean) {
-  if (enabled) return modelingMachineCommandConfig
-  const { Make: _make, ...commands } = modelingMachineCommandConfig
-  return commands
-}
