@@ -312,6 +312,7 @@ export function ModelingArgumentFields({
               ? arg.options(context, machineContext)
               : arg.options
         const index = choices.findIndex((choice) => choice.value === value)
+        const defaultLabel = arg.dialog?.defaultOptionLabel
         return (
           <div key={name} className="flex flex-col gap-1">
             {fieldLabel}
@@ -330,7 +331,11 @@ export function ModelingArgumentFields({
               }
             >
               <option value="" disabled={required}>
-                {required ? 'Select an option' : 'Optional'}
+                {required
+                  ? 'Select an option'
+                  : defaultLabel
+                    ? `Use default (${defaultLabel})`
+                    : 'Optional'}
               </option>
               {choices.map((choice, index) => (
                 <option

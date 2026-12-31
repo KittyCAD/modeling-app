@@ -54,6 +54,7 @@ type CommandArgumentDialog = {
   /** Collapse this field under Advanced; its value is still submitted. */
   advanced?: boolean
   kclChoice?: KclChoiceType
+  defaultOptionLabel?: string
 }
 export type CommandInputType = INPUT_TYPE[number]
 export type CommandInputValidationState = {
