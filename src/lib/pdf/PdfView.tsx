@@ -1,90 +1,73 @@
+import type { ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import {
-  getDocument,
-  GlobalWorkerOptions,
-  type PDFDocumentLoadingTask,
-  type PDFDocumentProxy,
-  type RenderTask,
-} from 'pdfjs-dist'
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import { useEffect, useRef, useState } from 'react'
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { CustomIcon } from '@src/components/CustomIcon'
-import type { EditorSurfaceProps } from '@src/lib/editors/registry/contract'
+import type { EditorAreaProps } from '@src/lib/editors/registry/contract'
+import type { ExecutionResult } from '@src/lib/executors/registry/contract'
 import fsZds from '@src/lib/fs-zds'
-import { PdfBinaryDataFactory } from '@src/lib/pdf/assets'
+import type { PdfResult } from '@src/lib/pdf/executor'
 import { isErr, reportRejection } from '@src/lib/trap'
 import styles from './PdfView.module.css'
-
-GlobalWorkerOptions.workerSrc = workerUrl
 
 const navigationButton = getActionButtonClasses({
   variant: 'secondary',
   size: 'sm',
 })
 
-type LoadedPdf = {
-  bytes: Uint8Array
-} & (
-  | { document: PDFDocumentProxy; error?: never }
-  | { error: 'password' | 'invalid'; document?: never }
-)
+type PdfExecution =
+  | { result: ReadonlySignal<ExecutionResult<PdfResult>> }
+  | Error
+type PdfContext = {
+  mount: () => { execution: PdfExecution; release: () => void }
+}
 
-export default function PdfView({ editor }: EditorSurfaceProps) {
+export default function PdfView({
+  editor,
+  context,
+}: EditorAreaProps<PdfContext>) {
   useSignals()
+  const [execution, setExecution] = useState<PdfExecution>()
+  useEffect(() => {
+    const lease = context.mount()
+    setExecution(lease.execution)
+    return lease.release
+  }, [context])
+  if (isErr(execution)) return <p role="alert">{execution.message}</p>
   const bytes = editor.binary?.value
   const src = editor.src.value
   if (!bytes || !src)
     return <p className="p-4 text-sm">Open a PDF file to preview it.</p>
-  return <PdfDocument bytes={bytes} name={fsZds.basename(src)} />
+  const result = execution?.result.value
+  const current =
+    result?.input?.revision === bytes && result.requested?.revision === bytes
+      ? result
+      : undefined
+  const pdf = current?.data?.document
+  return (
+    <PdfDocument
+      key={pdf?.loadingTask.docId}
+      pdf={pdf}
+      error={current?.error}
+      name={fsZds.basename(src)}
+    />
+  )
 }
 
-export function PdfDocument({
-  bytes,
+function PdfDocument({
+  pdf,
+  error,
   name,
 }: {
-  bytes: Uint8Array
+  pdf?: PDFDocumentProxy
+  error?: Error
   name: string
 }) {
-  const [loaded, setLoaded] = useState<LoadedPdf>()
   const [page, setPage] = useState(1)
   const [zoom, setZoom] = useState<number | 'fit'>('fit')
   const viewport = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
-  const current = loaded?.bytes === bytes ? loaded : undefined
-  const pdf = current?.document
-
-  useEffect(() => {
-    let cancelled = false
-    let task: PDFDocumentLoadingTask | undefined
-    setPage(1)
-    setZoom('fit')
-    ;(async () => {
-      task = getDocument({
-        // PDF.js transfers its input buffer to a worker; the Editor keeps the original.
-        data: bytes.slice(),
-        BinaryDataFactory: PdfBinaryDataFactory,
-        useWorkerFetch: false,
-        useSystemFonts: false,
-      })
-      const document = await task.promise
-      if (!cancelled) setLoaded({ bytes, document })
-    })().catch((error: unknown) => {
-      if (cancelled) return
-      reportRejection(error)
-      setLoaded({
-        bytes,
-        error:
-          isErr(error) && error.name === 'PasswordException'
-            ? 'password'
-            : 'invalid',
-      })
-    })
-    return () => {
-      cancelled = true
-      task?.destroy().catch(reportRejection)
-    }
-  }, [bytes])
 
   useEffect(() => {
     const element = viewport.current
@@ -101,7 +84,7 @@ export function PdfDocument({
       viewport.current.scrollTop = 0
       viewport.current.scrollLeft = 0
     }
-  }, [page, bytes])
+  }, [page])
 
   return (
     <div
@@ -162,9 +145,9 @@ export function PdfDocument({
         ref={viewport}
         className="min-h-0 flex-1 overflow-auto p-4 [scrollbar-gutter:stable]"
       >
-        {current?.error ? (
+        {error ? (
           <p role="alert">
-            {current.error === 'password'
+            {error.name === 'PasswordException'
               ? 'This PDF is password-protected. Open an unprotected copy to preview it.'
               : `Unable to display ${name} as a PDF.`}
           </p>

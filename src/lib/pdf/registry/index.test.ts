@@ -3,6 +3,7 @@ import { beforeAll, expect, it } from 'vitest'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { presentation, requireSuccess } from '@src/lib/editors/testViews'
+import executorsExtension from '@src/lib/executors/registry'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import pdfs from '@src/lib/pdf/registry'
 import { workspaceChoices } from '@src/lib/workspaces/matching'
@@ -22,8 +23,8 @@ it.each([
   ['drawings/PLAN.PDF', new Uint8Array(2 * 1024 * 1024).fill(0xff)],
 ] as const)('opens %s in the read-only PDF workspace', async (file, bytes) => {
   await using registry = new Registry()
-  const extension = slot(pdfs)
-  await registry.configure([editorsExtension, extension])
+  const extension = slot([pdfs])
+  await registry.configure([editorsExtension, executorsExtension, extension])
   const editors = registry.required(editorsService)
   const editor = requireSuccess(editors.openEditor('/parts/' + file, { bytes }))
   const areas = editors.areaState(presentation(editors, editor))
@@ -42,6 +43,6 @@ it.each([
 
   await registry.replace(extension, [])
   expect(areas.value.available).toHaveLength(0)
-  await registry.replace(extension, pdfs)
+  await registry.replace(extension, [pdfs])
   expect(areas.value.selected?.id).toBe('pdf')
 })
