@@ -77,7 +77,10 @@ export function getBuildConfig(env: ConfigEnv<'build'>): UserConfig {
   }
 }
 
-export function indexHtmlCsp(enabled: boolean): Plugin {
+export function indexHtmlCsp(
+  enabled: boolean,
+  extraConnectSources: string[] = []
+): Plugin {
   const csp = [
     //  By default, only allow same origin.
     "default-src 'self'",
@@ -88,7 +91,7 @@ export function indexHtmlCsp(enabled: boolean): Plugin {
     "img-src * blob: data: 'unsafe-inline'",
     "media-src 'self' https://zoo.dev",
     // Allow WebSocket connections and fetches to our API.
-    "connect-src 'self' https://plausible.corp.zoo.dev https://api.zoo.dev wss://api.zoo.dev https://api.dev.zoo.dev wss://api.dev.zoo.dev https://api.zoogov.dev wss://api.zoogov.dev",
+    `connect-src 'self' https://plausible.corp.zoo.dev https://api.zoo.dev wss://api.zoo.dev https://api.dev.zoo.dev wss://api.dev.zoo.dev https://api.zoogov.dev wss://api.zoogov.dev ${extraConnectSources.join(' ')}`.trim(),
     // Disallow legacy stuff
     "object-src 'none'",
   ]

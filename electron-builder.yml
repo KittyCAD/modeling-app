@@ -10,6 +10,13 @@ files:
 extraResources:
   - from: assets/icon.png
     to: icon.png
+  - from: assets/models/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf
+    to: models/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf
+  - from: assets/qwen-model-LICENSE.txt
+    to: models/LICENSE.txt
+  - from: assets/qwen-model-NOTICE.txt
+    to: models/NOTICE.txt
+afterPack: ./scripts/verify-packaged-local-model.mjs
 mac:
   category: public.app-category.developer-tools
   artifactName: "${productName}-${version}-universal-${os}.${ext}"

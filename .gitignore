@@ -61,6 +61,7 @@ Mac_App_Distribution.provisionprofile
 
 # electron
 out/
+/assets/models/
 
 # python
 __pycache__/
