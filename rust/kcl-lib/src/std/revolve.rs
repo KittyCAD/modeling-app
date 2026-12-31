@@ -353,6 +353,9 @@ async fn inner_revolve(
         )
         .await?;
         solid.draft_missing_edges = axis_paths.clone();
+        for path_id in &axis_paths {
+            exec_state.mark_draft_swept_path_missing(*path_id);
+        }
         for surface in solid
             .value
             .iter()

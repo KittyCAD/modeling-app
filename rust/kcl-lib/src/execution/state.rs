@@ -158,6 +158,7 @@ pub(super) struct GlobalState {
     /// Face IDs removed while validating a draft, including uses through older solid bindings.
     pub(crate) draft_removed_faces: AHashSet<(Uuid, Uuid)>,
     pub(crate) draft_uncertain_region_paths: AHashSet<Uuid>,
+    pub(crate) draft_missing_swept_paths: AHashSet<Uuid>,
     /// Caps before a draft deletion, keyed by source topology for useOriginal copies.
     draft_source_caps: AHashMap<Uuid, DraftSourceCaps>,
     /// True when the engine being used for execution is CPU only with no graphical environment
@@ -742,6 +743,16 @@ impl ExecState {
     pub(crate) fn mark_draft_region_path_uncertain(&mut self, path_id: Uuid) {
         if self.is_validating_draft() {
             self.global.draft_uncertain_region_paths.insert(path_id);
+        }
+    }
+
+    pub(crate) fn draft_swept_path_is_missing(&self, path_id: Uuid) -> bool {
+        self.is_validating_draft() && self.global.draft_missing_swept_paths.contains(&path_id)
+    }
+
+    pub(crate) fn mark_draft_swept_path_missing(&mut self, path_id: Uuid) {
+        if self.is_validating_draft() {
+            self.global.draft_missing_swept_paths.insert(path_id);
         }
     }
 
@@ -2012,6 +2023,7 @@ impl GlobalState {
             estimated_geometry: false,
             draft_removed_faces: Default::default(),
             draft_uncertain_region_paths: Default::default(),
+            draft_missing_swept_paths: Default::default(),
             draft_source_caps: Default::default(),
             geometry_only: settings.geometry_only,
             std_not_yet_added: Default::default(),

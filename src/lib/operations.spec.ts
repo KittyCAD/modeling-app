@@ -991,6 +991,45 @@ result = makeBody(useWall = false)`
     }
   )
 
+  it.each([
+    {
+      name: 'mirror axis',
+      action:
+        'mirror3d(body, across = { sideFaces = [body.sketch.tags.left, body.sketch.tags.bottom] })',
+    },
+    {
+      name: 'helix axis',
+      action:
+        'helix(axis = { sideFaces = [body.sketch.tags.left, body.sketch.tags.bottom] }, radius = 2mm, revolutions = 3, angleStart = 0deg, length = 10mm)',
+    },
+  ])('does not use a missing revolve face for a $name', async ({ action }) => {
+    const source = revolveAxisSource('Y', action, 'body')
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const useWall = await getKclCommandValue(
+      'true',
+      world.instance,
+      world.rustContext
+    )
+    const values = { argument0: useWall }
+    const undoDepth = world.kclManager.undoDepth.value
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: values,
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('missing revolve face'),
+    })
+    expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
+    expect(world.kclManager.code).toBe(source)
+    expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+  })
+
   it.each(['Y', 'base.left'] as const)(
     'keeps an offset revolve edge available for editing around %s',
     async (axis) => {

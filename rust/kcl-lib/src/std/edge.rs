@@ -881,7 +881,16 @@ async fn resolve_as_adjacent_face_or_tag_id(
         TagOrUuid::Uuid(uuid) => Ok(*uuid),
         TagOrUuid::Tag(tag) => match args.get_adjacent_face_to_tag(exec_state, tag, false).await {
             Ok(face_id) => Ok(face_id),
-            Err(_) => Ok(args.get_tag_engine_info(exec_state, tag)?.id),
+            Err(_) => {
+                let info = args.get_tag_engine_info(exec_state, tag)?;
+                if exec_state.draft_swept_path_is_missing(info.id) {
+                    return Err(KclError::new_type(KclErrorDetails::new(
+                        format!("Tag `{}` refers to a missing revolve face", tag.value),
+                        vec![args.source_range],
+                    )));
+                }
+                Ok(info.id)
+            }
         },
     }
 }
