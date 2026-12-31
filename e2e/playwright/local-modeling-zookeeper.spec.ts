@@ -202,7 +202,7 @@ test.describe(
       await expect(modelingDialog.locator).toHaveCount(0)
     })
 
-    test('colors the model without a selection from one mini prompt', async ({
+    test('edits the model appearance without a selection', async ({
       homePage,
       scene,
       editor,
@@ -249,6 +249,17 @@ test.describe(
       await editor.openPane()
       await editor.expectEditor.toContain('color = "#0000FF"')
       await editor.expectEditor.not.toContain('color = "#00FF00"')
+      await expect(modelingDialog.locator).toHaveCount(0)
+
+      await editor.closePane()
+      await clearSelection()
+      await copilot.conversationInput.fill('Set opacity of this body to 40%')
+      await copilot.submitButton.click()
+      await editor.openPane()
+      await editor.expectEditor.toContain('color = "#0000FF"')
+      await editor.expectEditor.toContain('metalness = 100')
+      await editor.expectEditor.toContain('roughness = 100')
+      await editor.expectEditor.toContain('opacity = 40')
       await expect(modelingDialog.locator).toHaveCount(0)
     })
 
