@@ -755,6 +755,42 @@ describe('local modeling application', () => {
     expect(await application).toMatchObject({ status: 'applied' })
   })
 
+  test('sets opacity on a plain solid when another solid has an Appearance', async () => {
+    const { emitModel } = prepareAppearance()
+    const selection = selectedBody('body-1')
+    filterDialogSelection.mockReturnValue(selection)
+    kclManager.code = 'appearance(other, color = "#FFFFFF")'
+    kclManager.lastSuccessfulCode = kclManager.code
+    kclManager.operations = [appearanceOperation(['body-2'])]
+    executeMock.mockResolvedValue({
+      operations: { map: { 0: kclManager.operations } },
+      filenames: {},
+    })
+    const application = applyLocalModelingSuggestion(
+      {
+        command: 'Appearance',
+        argument: 'opacity',
+        expression: '40',
+        scope: 'selected',
+      },
+      selection,
+      undefined,
+      () => undefined
+    )
+    await vi.waitFor(() =>
+      expect(operationCall).toHaveBeenCalledWith({
+        objects: selection,
+        color: '#E6E6E6',
+        opacity: '40',
+      })
+    )
+
+    kclManager.code += '\n// applied'
+    kclManager.lastSuccessfulCode = kclManager.code
+    emitModel('idle')
+    expect(await application).toMatchObject({ status: 'applied' })
+  })
+
   test.each([
     ['a shared color feature', [appearanceOperation(['body-1', 'body-2'])]],
     [

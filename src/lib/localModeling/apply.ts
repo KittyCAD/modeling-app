@@ -93,6 +93,26 @@ function appearanceSolidIds(value: OpKclValue): string[] | undefined {
   return ids
 }
 
+function hasCompleteAppearanceMetadata(operations: Operation[], code: string) {
+  const source = code.replace(/"(?:\\.|[^"\\])*"|\/\/[^\r\n]*/g, '')
+  const sourceCount = [...source.matchAll(/\bappearance\s*\(/g)].length
+  const appearances = operations.filter(
+    (operation): operation is Extract<Operation, { type: 'StdLibCall' }> =>
+      operation.type === 'StdLibCall' && operation.name === 'appearance'
+  )
+  return (
+    sourceCount > 0 &&
+    appearances.length === sourceCount &&
+    appearances.every(
+      (operation) =>
+        !operation.isError &&
+        operation.unlabeledArg &&
+        appearanceSolidIds(operation.unlabeledArg.value) !== undefined &&
+        operation.labeledArgs.color
+    )
+  )
+}
+
 function appearanceToEdit(
   operations: Operation[],
   selection: Selections,
@@ -447,12 +467,17 @@ export async function applyLocalModelingSuggestion(
     if (change) return change
   }
   const appearanceOperation = appearanceMatch || undefined
+  const unrelatedAppearancesAreKnown = hasCompleteAppearanceMetadata(
+    kclManager.operations,
+    kclManager.code
+  )
   if (
     suggestion.command === 'Appearance' &&
     (appearanceMatch === null ||
       (suggestion.argument !== 'color' &&
         appearanceMatch === undefined &&
-        sourceHasAppearance))
+        sourceHasAppearance &&
+        !unrelatedAppearancesAreKnown))
   ) {
     return {
       status: 'unavailable',
