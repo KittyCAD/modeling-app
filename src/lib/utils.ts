@@ -417,7 +417,7 @@ export function roundOffWithUnits(
     return numWithUnits
   }
   const roundedNum = roundOff(parsedNum, precision)
-  return `${roundedNum}${suffix}`
+  return `${roundedNum === 0 ? parsedNum : roundedNum}${suffix}`
 }
 
 /**
