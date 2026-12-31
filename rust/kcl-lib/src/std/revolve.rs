@@ -161,8 +161,7 @@ async fn inner_revolve(
 
     if symmetric.unwrap_or(false) && bidirectional_angle.is_some() {
         return Err(KclError::new_semantic(KclErrorDetails::new(
-            "You cannot give both `symmetric` and `bidirectional` params, you have to choose one or the other"
-                .to_owned(),
+            "Cannot use `bidirectionalAngle` with `symmetric = true`.".to_owned(),
             vec![args.source_range],
         )));
     }
