@@ -351,17 +351,10 @@ fn restore_sketch_tag_surfaces(solid: &mut Solid) {
 /// carries the original solid's face info. Build fresh tag identifiers from
 /// the new surfaces, which have the clone's face ids.
 pub(super) fn restore_mock_face_tags(solid: &mut Solid, source_id: uuid::Uuid, exec_state: &ExecState) {
-    let face_tag_names = solid
-        .faces
-        .keys()
-        .filter(|name| {
-            !solid.value.iter().any(|surface| {
-                surface.get_tag().is_some_and(|tag| &tag.name == *name)
-                    && exec_state.draft_face_was_removed(source_id, surface.face_id())
-            })
-        })
-        .cloned()
-        .collect::<Vec<_>>();
+    solid
+        .value
+        .retain(|surface| !exec_state.draft_face_was_removed(source_id, surface.face_id()));
+    let face_tag_names = solid.faces.keys().cloned().collect::<Vec<_>>();
     solid.faces.clear();
     restore_face_tags(solid, &face_tag_names, exec_state);
 }

@@ -1347,7 +1347,14 @@ result = makeBody(useCopy = false)`
     }
   )
 
-  it('does not restore a deleted cap tag on a later clone', async () => {
+  it.each(
+    [
+      { name: 'clone', copy: 'clone(openBody)' },
+      { name: 'mirror', copy: 'mirror3d(openBody, across = YZ)[0]' },
+    ].flatMap(({ name, copy }) =>
+      ['copy.faces.lid', 'lid'].map((face) => ({ name, copy, face }))
+    )
+  )('does not restore $face on a later $name', async ({ copy, face }) => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
   circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
@@ -1357,8 +1364,8 @@ profile = region(segments = [base.circle1])
 fn makeBody(useCopy) {
   body = extrude(profile, length = 10mm, tagEnd = $lid)
   openBody = deleteFace(body, faces = [END])
-  copy = clone(openBody)
-  return if useCopy { shell(copy, faces = [copy.faces.lid], thickness = 1mm) } else { openBody }
+  copy = ${copy}
+  return if useCopy { shell(copy, faces = [${face}], thickness = 1mm) } else { openBody }
 }
 result = makeBody(useCopy = false)`
     const { world, operation } = await loadFunctionCall(source)
