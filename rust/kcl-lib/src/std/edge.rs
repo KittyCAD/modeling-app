@@ -1142,6 +1142,11 @@ pub(crate) async fn inner_get_bounded_edge_with_id(
             vec![args.source_range],
         )));
     }
+    // A bounded edge uses this body's ID with the edge ID. The mock can only
+    // approve that pair when the edge belongs to this body's known surfaces.
+    if !face.value.iter().any(|surface| surface.get_id() == edge_id) {
+        exec_state.mark_unverified_geometry();
+    }
     Ok(BoundedEdge {
         face_id: face.id,
         edge_id: Some(edge_id),
@@ -1213,6 +1218,8 @@ pub(crate) async fn resolve_unresolved_edge_specifier(
     exec_state: &mut ExecState,
     args: &Args,
 ) -> Result<kcmc::shared::EdgeSpecifier, KclError> {
+    // Blend's mock cannot verify that these faces identify an edge on object_id.
+    exec_state.mark_unverified_geometry();
     let mut side_faces = Vec::new();
     for v in &unresolved.side_faces {
         side_faces.extend(resolve_as_edge_faces(v, object_id, exec_state, args).await?);

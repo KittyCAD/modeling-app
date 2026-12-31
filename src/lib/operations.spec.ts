@@ -2379,6 +2379,47 @@ result = makeBody(reuse = false)`
     }
   )
 
+  it("does not pair a surface with another surface's bounded edge", async () => {
+    const source = `@settings(kclVersion = 3.0)
+firstSketch = sketch(on = XY) {
+  a = line(start = [0mm, 0mm], end = [10mm, 0mm])
+}
+secondSketch = sketch(on = XZ) {
+  b = line(start = [0mm, 0mm], end = [10mm, 0mm])
+}
+first = extrude(firstSketch.a, length = 10mm, bodyType = SURFACE)
+second = extrude(secondSketch.b, length = 10mm, bodyType = SURFACE)
+@(feature_tree = true)
+fn makeBlend(useOther) {
+  edge = if useOther { second.sketch.tags.b } else { first.sketch.tags.a }
+  return blend([
+    getBoundedEdge(first, edge = edge),
+    getBoundedEdge(second, edge = second.sketch.tags.b),
+  ])
+}
+result = makeBlend(useOther = false)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const useOther = await getKclCommandValue(
+      'true',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: useOther },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('geometry measurements are estimated'),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
   it.each([
     {
       name: 'extrusion target',
