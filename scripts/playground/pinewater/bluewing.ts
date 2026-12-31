@@ -54,13 +54,13 @@ function membrane(fore:boolean) {
   for(let i=0;i<fan.length;i++){
     const [x,y]=fan[i], [u,v]=fan[Math.max(0,i-1)]
     const a=Math.atan2(y,x)
-    const ix=(x+u)*.5,iy=(y+v)*.5
+    const midX=(x+u)*.5,midY=(y+v)*.5
     let base:Point=fore?[15,-3]:[10,3]
     if(i<4)base=hinge
     if(i>6)base=[4,0]
     const vein=(weight:number,col:string)=>{
       c.strokeStyle=col;c.lineWidth=weight;c.beginPath()
-      c.moveTo(...base);c.quadraticCurveTo(ix*.7,iy*.62+(fore?-3:2),ix,iy);c.stroke()
+      c.moveTo(...base);c.quadraticCurveTo(midX*.7,midY*.62+(fore?-3:2),midX,midY);c.stroke()
     }
     vein(1.8,'#06094930');vein(.68,'#0a2455b3')
     if(i>0){

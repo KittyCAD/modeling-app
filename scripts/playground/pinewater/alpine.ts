@@ -14,14 +14,14 @@ function relief() {
   const random = seedRandom()
   const values = Float32Array.from({ length: 65536 }, () => 2 * random() - 1)
   return (x: number, z: number) => {
-    const ix = floor(x),
-      iz = floor(z)
-    const u = ease(x - ix),
-      v = ease(z - iz)
-    const a = (iz & 255) << 8,
-      b = ((iz + 1) & 255) << 8,
-      l = ix & 255,
-      r = (ix + 1) & 255
+    const cellX = floor(x),
+      cellZ = floor(z)
+    const u = ease(x - cellX),
+      v = ease(z - cellZ)
+    const a = (cellZ & 255) << 8,
+      b = ((cellZ + 1) & 255) << 8,
+      l = cellX & 255,
+      r = (cellX + 1) & 255
     return lerp(
       lerp(values[a + l], values[a + r], u),
       lerp(values[b + l], values[b + r], u),
