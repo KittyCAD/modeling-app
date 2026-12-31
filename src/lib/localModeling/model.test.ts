@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import localModel from '@root/local-modeling-model.json'
+import vercel from '@root/vercel.json'
 
 const loadModel = vi.hoisted(() => vi.fn())
 const loadModelFromUrl = vi.hoisted(() => vi.fn())
@@ -16,6 +17,14 @@ vi.mock('@wllama/wllama', () => ({
 }))
 
 const originalElectron = window.electron
+
+test('Vercel routes the pinned model through the owned asset endpoint', () => {
+  const path = `/mini-models/${localModel.sha256}/${localModel.filename}`
+  expect(vercel.rewrites).toContainEqual({
+    source: path,
+    destination: `https://dl.zoo.dev${path}`,
+  })
+})
 
 beforeEach(() => {
   vi.resetModules()
