@@ -74,6 +74,7 @@ test('preloads the installed Desktop model without a remote request', async () =
 
 test('preloads and caches the model for Vercel browser sessions', async () => {
   window.electron = undefined
+  vi.stubEnv('VERCEL_ENV', 'preview')
   const { preloadLocalModelingModel } = await import(
     '@src/lib/localModeling/model'
   )
@@ -85,10 +86,24 @@ test('preloads and caches the model for Vercel browser sessions', async () => {
 
   expect(loadModel).not.toHaveBeenCalled()
   expect(loadModelFromUrl).toHaveBeenCalledWith(
-    localModel.url,
+    `/mini-models/${localModel.sha256}/${localModel.filename}`,
     expect.objectContaining({ useCache: true })
   )
   expect(localModelingReadinessSignal.value).toEqual({ status: 'ready' })
+})
+
+test('uses the upstream model only for local development without an asset path', async () => {
+  window.electron = undefined
+  const { preloadLocalModelingModel } = await import(
+    '@src/lib/localModeling/model'
+  )
+
+  await preloadLocalModelingModel()
+
+  expect(loadModelFromUrl).toHaveBeenCalledWith(
+    localModel.url,
+    expect.objectContaining({ useCache: true })
+  )
 })
 
 test('loads a pinned model from a same-origin asset path', async () => {

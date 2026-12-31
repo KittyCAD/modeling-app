@@ -59,7 +59,9 @@ export function loadLocalModelingModel(): Promise<Wllama> {
           )
         }
       }
-      const configuredPath = import.meta.env.VITE_LOCAL_MODEL_ASSET_PATH
+      const configuredPath =
+        import.meta.env.VITE_LOCAL_MODEL_ASSET_PATH ||
+        (import.meta.env.VERCEL_ENV === 'preview' ? '/mini-models' : undefined)
       if (
         configuredPath &&
         (!configuredPath.startsWith('/') || configuredPath.startsWith('//'))
