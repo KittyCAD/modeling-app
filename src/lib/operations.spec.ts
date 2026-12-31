@@ -1234,6 +1234,40 @@ result = makeBody(useWall = false)`
     }
   )
 
+  it('does not validate a revolve around a collapsed guide', async () => {
+    const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeBody(height) {
+  base = sketch(on = XY) {
+    c = circle(center = [20mm, 0mm], start = [25mm, 0mm])
+    guide = line(start = [0mm, 0mm], end = [0mm, height])
+  }
+  profile = region(segments = [base.c])
+  return revolve(profile, axis = base.guide, angle = 90deg)
+}
+result = makeBody(height = 10mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const height = await getKclCommandValue(
+      '0mm',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: height },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('geometry measurements are estimated'),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
   it('does not guess a revolve axis from another sketch plane', async () => {
     const source = revolveAxisSource(
       'guide.axisLine',

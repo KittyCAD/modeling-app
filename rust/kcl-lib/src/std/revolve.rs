@@ -374,8 +374,10 @@ async fn inner_revolve(
         };
         let axis_paths = if exec_state.is_validating_draft() {
             if let Some((origin, axis_direction)) = draft_axis_line {
-                let axis_length =
-                    (axis_direction[0] * axis_direction[0] + axis_direction[1] * axis_direction[1]).sqrt();
+                let axis_length = libm::hypot(axis_direction[0], axis_direction[1]);
+                if !axis_length.is_finite() || axis_length <= tolerance {
+                    exec_state.mark_unverified_geometry();
+                }
                 let on_axis = |point: [TyF64; 2]| {
                     let offset = [point[0].unwrap_to_mm() - origin[0], point[1].unwrap_to_mm() - origin[1]];
                     (offset[0] * axis_direction[1] - offset[1] * axis_direction[0]).abs() <= tolerance * axis_length
