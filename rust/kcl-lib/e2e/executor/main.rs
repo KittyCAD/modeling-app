@@ -11,23 +11,10 @@ use kcl_lib::SourceRange;
 use kcl_lib::test_server::execute;
 use kcl_lib::test_server::execute_and_export_step;
 
-/// The minimum permissible difference between asserted twenty-twenty images.
-/// i.e. how different the current model snapshot can be from the previous saved one.
-pub(crate) const MIN_DIFF: f64 = 0.99;
-
 macro_rules! kcl_input {
     ($file:literal) => {
         include_str!(concat!("inputs/", $file, ".kcl"))
     };
-}
-
-pub(crate) fn assert_out(test_name: &str, result: &image::DynamicImage) -> String {
-    let path = format!("e2e/executor/outputs/{test_name}.png");
-    if let Err(err) = twenty_twenty::try_assert_image(&path, result, MIN_DIFF) {
-        panic!("Image assertion failed for test {test_name}: {err}");
-    }
-
-    path
 }
 
 async fn enable_cpu_graphics(ctx: &mut kcl_lib::ExecutorContext) -> kcl_lib::ExecState {
