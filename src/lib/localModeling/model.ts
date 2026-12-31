@@ -69,20 +69,17 @@ export function loadLocalModelingModel(): Promise<Wllama> {
           )
         }
       }
-      const assetPath = import.meta.env.VITE_LOCAL_MODEL_ASSET_PATH?.replace(
-        /\/$/,
-        ''
-      )
+      const configuredPath = import.meta.env.VITE_LOCAL_MODEL_ASSET_PATH
       if (
-        assetPath &&
-        (!assetPath.startsWith('/') || assetPath.startsWith('//'))
+        configuredPath &&
+        (!configuredPath.startsWith('/') || configuredPath.startsWith('//'))
       ) {
         return Promise.reject(
           new Error('The mini model asset path must be same-origin')
         )
       }
-      const modelUrl = assetPath
-        ? `${assetPath}/${localModel.sha256}/${localModel.filename}`
+      const modelUrl = configuredPath
+        ? `${configuredPath.replace(/\/+$/, '')}/${localModel.sha256}/${localModel.filename}`
         : localModel.url
       await model.loadModelFromUrl(modelUrl, {
         ...params,
