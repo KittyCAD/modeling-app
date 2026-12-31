@@ -338,12 +338,20 @@ fn engine_leader_position(position: GdtLeaderPosition) -> AnnotationMbdLeaderPos
 impl DistanceEntity {
     async fn to_endpoint(&self, exec_state: &mut ExecState, args: &Args) -> Result<DistanceEndpoint, KclError> {
         match self {
-            DistanceEntity::Face(face) => Ok(DistanceEndpoint {
-                entity_id: Some(face.id),
-                edge_reference: None,
-                entity_pos: GdtLeaderPosition::Centroid,
-                owner: Some(face.parent_solid.solid_id),
-            }),
+            DistanceEntity::Face(face) => {
+                if exec_state.draft_face_was_removed(face.parent_solid.solid_id, face.id) {
+                    return Err(KclError::new_type(KclErrorDetails::new(
+                        "Expected a face that has not been deleted".to_owned(),
+                        vec![args.source_range],
+                    )));
+                }
+                Ok(DistanceEndpoint {
+                    entity_id: Some(face.id),
+                    edge_reference: None,
+                    entity_pos: GdtLeaderPosition::Centroid,
+                    owner: Some(face.parent_solid.solid_id),
+                })
+            }
             DistanceEntity::TaggedFace(face) => Ok(DistanceEndpoint {
                 entity_id: Some(args.get_adjacent_face_to_tag(exec_state, face, false).await?),
                 edge_reference: None,

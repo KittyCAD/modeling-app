@@ -1099,6 +1099,25 @@ fn makeBody(reuse) {
 }
 result = makeBody(reuse = false)`,
     },
+    {
+      name: 'saved face used for a distance annotation after deletion',
+      error: 'Expected a face that has not been deleted',
+      source: `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+@(feature_tree = true)
+fn makeBody(reuse) {
+  body = extrude(profile, length = 10mm)
+  cap = faceOf(body, face = END)
+  baseCap = faceOf(body, face = START)
+  openBody = deleteFace(body, faces = [END])
+  child = if reuse { gdt::distance(from = cap, to = baseCap, framePlane = XZ) } else { 0 }
+  return openBody
+}
+result = makeBody(reuse = false)`,
+    },
   ])('does not save a $name', async ({ source, error }) => {
     const { world, operation } = await loadFunctionCall(source)
     const edit = await prepareToEditFunctionCall({
