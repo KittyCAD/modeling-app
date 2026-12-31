@@ -73,6 +73,14 @@ async fn inner_mirror_3d(
             let id = exec_state.next_uuid();
             mirrored_body.set_id(id);
             mirrored_body.become_new_body(id, id.into(), NewBodyKind::IndependentCopy);
+            if exec_state.is_validating_draft() {
+                exec_state.mark_draft_mock_copy(id);
+                if let Some(sketch) = mirrored_body.sketch_mut() {
+                    sketch.id = id;
+                    sketch.original_id = id;
+                    sketch.retarget_current_tags_to_self();
+                }
+            }
             restore_mock_face_tags(mirrored_body, source_id, exec_state);
         }
         return Ok(unmapped_mirrored_bodies);

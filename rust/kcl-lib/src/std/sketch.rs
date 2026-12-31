@@ -123,7 +123,7 @@ impl FaceTag {
                     )));
                 }
                 let info = args.get_tag_engine_info(exec_state, t)?;
-                if exec_state.draft_mock_clone_has_foreign_tag(solid, &info.geometry) {
+                if exec_state.draft_mock_copy_has_foreign_tag(solid, &info.geometry) {
                     exec_state.mark_unverified_geometry();
                 }
                 if !solid.value.iter().any(|surface| surface.face_id() == face_id)

@@ -417,6 +417,7 @@ async fn send_pattern_transform<T: GeometryTrait>(
         new_geometry.set_artifact_id(id);
         new_geometry.mark_draft_transformed(exec_state);
         if args.ctx.no_engine_commands().await {
+            new_geometry.mark_draft_mock_copy(exec_state);
             new_geometry.rebind_mock_face_tags(entity_id, exec_state);
         }
         geometries.push(new_geometry);
@@ -600,6 +601,7 @@ pub trait GeometryTrait: Clone {
         self.apply_draft_removed_caps_from(exec_state, source_id);
     }
     fn rebind_mock_face_tags(&mut self, _: Uuid, _: &ExecState) {}
+    fn mark_draft_mock_copy(&mut self, _: &mut ExecState) {}
     fn mark_draft_transformed(&self, _: &mut ExecState) {}
     fn array_to_point3d(
         val: &KclValue,
@@ -688,6 +690,15 @@ impl GeometryTrait for Solid {
             }
             !tag.info.is_empty()
         });
+    }
+
+    fn mark_draft_mock_copy(&mut self, exec_state: &mut ExecState) {
+        if exec_state.is_validating_draft() {
+            exec_state.mark_draft_mock_copy(self.id);
+            if let Some(sketch) = self.sketch_mut() {
+                sketch.retarget_current_tags_to_self();
+            }
+        }
     }
 
     async fn id(&mut self, _: &ExecutorContext) -> Result<Uuid, KclError> {
@@ -1240,6 +1251,7 @@ async fn execute_pattern_circular<T: GeometryTrait>(
                 }
                 new_geometry.set_id(new_id);
                 new_geometry.set_artifact_id(new_id);
+                new_geometry.mark_draft_mock_copy(exec_state);
                 new_geometry.rebind_mock_face_tags(source_id, exec_state);
                 mock_responses.push(new_geometry);
             }
@@ -1337,6 +1349,7 @@ async fn pattern_circular<T: GeometryTrait>(
         new_geometry.set_id(id);
         new_geometry.set_artifact_id(id);
         if args.ctx.no_engine_commands().await {
+            new_geometry.mark_draft_mock_copy(exec_state);
             new_geometry.rebind_mock_face_tags(source_id, exec_state);
         }
         geometries.push(new_geometry);

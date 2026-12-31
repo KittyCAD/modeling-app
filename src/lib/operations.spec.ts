@@ -1620,19 +1620,38 @@ result = finish(useOther = false)`
     expect(world.kclManager.code).toBe(source)
   })
 
-  it.each([
-    {
-      name: 'shell face',
-      action:
-        'shell(copy, faces = [if useSource { body.faces.lid } else { copy.faces.lid }], thickness = amount)',
-    },
-    {
-      name: 'fillet edge',
-      action:
-        'fillet(copy, tags = [if useSource { body.sketch.tags.bottom } else { copy.sketch.tags.bottom }], radius = amount)',
-    },
-  ])("keeps a clone's own $name and rejects its source", async ({ action }) => {
-    const source = `@settings(kclVersion = 3.0)
+  it.each(
+    [
+      { copyName: 'clone', copy: 'translate(clone(body), x = 20mm)' },
+      { copyName: 'mirror', copy: 'mirror3d(body, across = YZ)[0]' },
+      {
+        copyName: 'pattern',
+        copy: 'patternLinear3d(body, instances = 2, distance = 20mm, axis = [1, 0, 0])[1]',
+      },
+    ].flatMap(({ copyName, copy }) => [
+      {
+        copyName,
+        copy,
+        name: 'shell face',
+        onCopy:
+          'shell(copy, faces = [if useForeign { body.faces.lid } else { copy.faces.lid }], thickness = amount)',
+        onOriginal:
+          'shell(body, faces = [if useForeign { copy.faces.lid } else { body.faces.lid }], thickness = amount)',
+      },
+      {
+        copyName,
+        copy,
+        name: 'fillet edge',
+        onCopy:
+          'fillet(copy, tags = [if useForeign { body.sketch.tags.bottom } else { copy.sketch.tags.bottom }], radius = amount)',
+        onOriginal:
+          'fillet(body, tags = [if useForeign { copy.sketch.tags.bottom } else { body.sketch.tags.bottom }], radius = amount)',
+      },
+    ])
+  )(
+    'keeps a $copyName own $name and rejects both foreign tags',
+    async ({ copy, onCopy, onOriginal }) => {
+      const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
   bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
   right = line(start = [10mm, 0mm], end = [10mm, 10mm])
@@ -1641,50 +1660,71 @@ base = sketch(on = XY) {
 }
 profile = region(point = [5mm, 5mm], sketch = base)
 @(feature_tree = true)
-fn finish(useSource, amount) {
+fn finish(useForeign, useOriginalTarget, amount) {
   body = extrude(profile, length = 10mm, tagEnd = $lid)
-  copy = translate(clone(body), x = 20mm)
-  return ${action}
+  copy = ${copy}
+  return if useOriginalTarget { ${onOriginal} } else { ${onCopy} }
 }
-result = finish(useSource = false, amount = 0.5mm)`
-    const { world, operation } = await loadFunctionCall(source)
-    const edit = await prepareToEditFunctionCall({
-      operation,
-      kclManager: world.kclManager,
-    })
-    if (isErr(edit)) throw edit
-    const useSource = await getKclCommandValue(
-      'true',
-      world.instance,
-      world.rustContext
-    )
-    const useCopy = await getKclCommandValue(
-      'false',
-      world.instance,
-      world.rustContext
-    )
-    const amount = await getKclCommandValue(
-      '1mm',
-      world.instance,
-      world.rustContext
-    )
-    const context = world.commandBarActor.getSnapshot().context
-    expect(
-      await edit.command.reviewValidation?.({
-        ...context,
-        argumentsToSubmit: { argument0: useCopy, argument1: amount },
+result = finish(useForeign = false, useOriginalTarget = false, amount = 0.5mm)`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
       })
-    ).toBeUndefined()
-    expect(
-      await edit.command.reviewValidation?.({
-        ...context,
-        argumentsToSubmit: { argument0: useSource, argument1: amount },
+      if (isErr(edit)) throw edit
+      const yes = await getKclCommandValue(
+        'true',
+        world.instance,
+        world.rustContext
+      )
+      const no = await getKclCommandValue(
+        'false',
+        world.instance,
+        world.rustContext
+      )
+      const amount = await getKclCommandValue(
+        '1mm',
+        world.instance,
+        world.rustContext
+      )
+      const context = world.commandBarActor.getSnapshot().context
+      expect(
+        await edit.command.reviewValidation?.({
+          ...context,
+          argumentsToSubmit: {
+            argument0: no,
+            argument1: no,
+            argument2: amount,
+          },
+        })
+      ).toBeUndefined()
+      expect(
+        await edit.command.reviewValidation?.({
+          ...context,
+          argumentsToSubmit: {
+            argument0: yes,
+            argument1: no,
+            argument2: amount,
+          },
+        })
+      ).toMatchObject({
+        message: expect.stringContaining('geometry measurements are estimated'),
       })
-    ).toMatchObject({
-      message: expect.stringContaining('geometry measurements are estimated'),
-    })
-    expect(world.kclManager.code).toBe(source)
-  })
+      expect(
+        await edit.command.reviewValidation?.({
+          ...context,
+          argumentsToSubmit: {
+            argument0: yes,
+            argument1: yes,
+            argument2: amount,
+          },
+        })
+      ).toMatchObject({
+        message: expect.stringContaining('geometry measurements are estimated'),
+      })
+      expect(world.kclManager.code).toBe(source)
+    }
+  )
 
   it('does not trust original profile coordinates after moving it before revolve', async () => {
     const source = `@settings(kclVersion = 3.0)

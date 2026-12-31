@@ -166,8 +166,8 @@ pub(super) struct GlobalState {
     draft_transformed_sketches: AHashSet<Uuid>,
     /// Caps before a draft deletion, keyed by source topology for useOriginal copies.
     draft_source_caps: AHashMap<Uuid, DraftSourceCaps>,
-    /// Mock clones retain their source child IDs until the engine remaps them.
-    draft_mock_clones: AHashSet<Uuid>,
+    /// Mock copies retain their source child IDs until the engine remaps them.
+    draft_mock_copies: AHashSet<Uuid>,
     /// Imports may execute in a different order. Calls within each module must agree.
     pub boolean_results: AHashMap<ModuleId, VecDeque<BooleanResult>>,
     /// True when the engine being used for execution is CPU only with no graphical environment
@@ -667,14 +667,18 @@ impl ExecState {
         }
     }
 
-    pub(crate) fn mark_draft_mock_clone(&mut self, solid_id: Uuid) {
+    pub(crate) fn mark_draft_mock_copy(&mut self, solid_id: Uuid) {
         if self.is_validating_draft() {
-            self.global.draft_mock_clones.insert(solid_id);
+            self.global.draft_mock_copies.insert(solid_id);
         }
     }
 
-    pub(crate) fn draft_mock_clone_has_foreign_tag(&self, solid: &Solid, geometry: &Geometry) -> bool {
-        if !self.is_validating_draft() || !self.global.draft_mock_clones.contains(&solid.id) {
+    pub(crate) fn draft_mock_copy_has_foreign_tag(&self, solid: &Solid, geometry: &Geometry) -> bool {
+        if !self.is_validating_draft() {
+            return false;
+        }
+        let owner_id = geometry.id();
+        if !self.global.draft_mock_copies.contains(&solid.id) && !self.global.draft_mock_copies.contains(&owner_id) {
             return false;
         }
         match geometry {
@@ -2085,7 +2089,7 @@ impl GlobalState {
             draft_missing_swept_paths: Default::default(),
             draft_transformed_sketches: Default::default(),
             draft_source_caps: Default::default(),
-            draft_mock_clones: Default::default(),
+            draft_mock_copies: Default::default(),
             boolean_results: AHashMap::default(),
             geometry_only: settings.geometry_only,
             std_not_yet_added: Default::default(),
