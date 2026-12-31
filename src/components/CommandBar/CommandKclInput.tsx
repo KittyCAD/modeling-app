@@ -210,8 +210,8 @@ export function CommandKclInput({
   const allowArrays = arg.allowArrays ?? false
   const allowStringArrays = arg.allowStringArrays ?? false
   const options = useMemo(
-    () => ({ allowArrays, allowStringArrays }),
-    [allowArrays, allowStringArrays]
+    () => ({ allowArrays, allowStringArrays, vectorSize: arg.vectorSize }),
+    [allowArrays, allowStringArrays, arg.vectorSize]
   )
 
   const {
@@ -561,7 +561,11 @@ export function CommandKclInput({
               ) : arg.valueSummary && valueNode ? (
                 arg.valueSummary(valueForSummary, wasmInstance)
               ) : calcResult === 'NAN' ? (
-                "Can't calculate"
+                arg.vectorSize && valueNode ? (
+                  `Enter ${arg.vectorSize} coordinates`
+                ) : (
+                  "Can't calculate"
+                )
               ) : (
                 roundOffWithUnits(calcResult, 4)
               )}
@@ -663,7 +667,7 @@ export type CommandKclChange = {
 export type CommandKclArgument = Extract<
   CommandArgument<unknown>,
   { inputType: 'kcl' }
->
+> & { vectorSize?: 2 | 3 }
 
 export function getKclInputValue(
   arg: CommandKclArgument,

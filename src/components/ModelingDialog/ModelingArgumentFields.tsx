@@ -171,6 +171,7 @@ export function ModelingArgumentFields({
           ...arg,
           inputType: 'kcl',
           allowArrays: true,
+          vectorSize: name === 'cutAt' ? 2 : name === 'xyz' ? 3 : undefined,
           createVariable: 'disallow',
         }
         return (

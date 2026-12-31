@@ -48,6 +48,7 @@ export async function getCalculatedKclExpressionValue(
   options?: {
     allowArrays?: boolean
     allowStringArrays?: boolean
+    vectorSize?: 2 | 3
   }
 ) {
   // Create a one-line program that assigns the value to a variable
@@ -73,6 +74,14 @@ export async function getCalculatedKclExpressionValue(
     resultDeclaration?.type === 'VariableDeclaration' &&
     resultDeclaration?.declaration.init
   const varValue = execState.variables[DUMMY_VARIABLE_NAME]
+
+  if (
+    options?.vectorSize &&
+    ((varValue?.type !== 'Tuple' && varValue?.type !== 'HomArray') ||
+      varValue.value.length !== options.vectorSize)
+  ) {
+    return { astNode: variableDeclaratorAstNode, valueAsString: 'NAN' }
+  }
 
   // Handle array values when allowArrays is true
   if (
