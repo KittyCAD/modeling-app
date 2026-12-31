@@ -97,6 +97,19 @@ test('loads a pinned model from a same-origin asset path', async () => {
   )
 })
 
+test('rejects a cross-origin model asset path', async () => {
+  window.electron = undefined
+  vi.stubEnv('VITE_LOCAL_MODEL_ASSET_PATH', '//other.example/models')
+  const { preloadLocalModelingModel } = await import(
+    '@src/lib/localModeling/model'
+  )
+
+  await expect(preloadLocalModelingModel()).rejects.toThrow(
+    'The mini model asset path must be same-origin'
+  )
+  expect(loadModelFromUrl).not.toHaveBeenCalled()
+})
+
 test('allows retry after a browser model download fails', async () => {
   window.electron = undefined
   loadModelFromUrl.mockRejectedValueOnce(new Error('download interrupted'))
