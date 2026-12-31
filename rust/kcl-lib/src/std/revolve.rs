@@ -18,6 +18,7 @@ use crate::errors::KclErrorDetails;
 use crate::execution::ExecState;
 use crate::execution::ExecutorContext;
 use crate::execution::ExtrudeSurface;
+use crate::execution::Geometry;
 use crate::execution::KclValue;
 use crate::execution::ModelingCmdMeta;
 use crate::execution::SegmentKind;
@@ -32,6 +33,7 @@ use crate::std::axis_or_reference::Axis2dOrEdgeReference;
 use crate::std::edge;
 use crate::std::extrude::build_segment_surface_sketch;
 use crate::std::extrude::do_post_extrude;
+use crate::std::fillet::EdgeReference;
 
 extern crate nalgebra_glm as glm;
 
@@ -57,6 +59,7 @@ pub async fn revolve(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
             [start[0].unwrap_to_mm(), start[1].unwrap_to_mm()],
             [end[0].unwrap_to_mm(), end[1].unwrap_to_mm()],
             segment.surface.id(),
+            segment.sketch_id,
         ))
     } else {
         None
@@ -119,7 +122,7 @@ pub async fn revolve(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
 async fn inner_revolve(
     sketches: Vec<Sketch>,
     axis: Axis2dOrEdgeReference,
-    axis_segment: Option<([f64; 2], [f64; 2], uuid::Uuid)>,
+    axis_segment: Option<([f64; 2], [f64; 2], uuid::Uuid, uuid::Uuid)>,
     angle: Option<f64>,
     tolerance: Option<TyF64>,
     tag_start: Option<TagNode>,
@@ -206,9 +209,27 @@ async fn inner_revolve(
             || sketch
                 .origin_sketch_id
                 .is_some_and(|id| exec_state.draft_sketch_was_transformed(id));
-        if draft_profile_was_transformed {
-            // Mock transforms do not move path coordinates, so axis-edge and surface
-            // classification from those coordinates would be a guess.
+        let draft_axis_is_unverified = if exec_state.is_validating_draft() {
+            match &axis {
+                Axis2dOrEdgeReference::Edge(EdgeReference::Tag(tag)) => {
+                    let info = args.get_tag_engine_info(exec_state, tag)?;
+                    let owner_id = match &info.geometry {
+                        Geometry::Sketch(owner) => Some(owner.id),
+                        Geometry::Solid(owner) => owner.sketch_id(),
+                    };
+                    owner_id != Some(sketch.id)
+                        || owner_id.is_some_and(|id| exec_state.draft_sketch_was_transformed(id))
+                }
+                _ => axis_segment
+                    .as_ref()
+                    .is_some_and(|(_, _, _, id)| exec_state.draft_sketch_was_transformed(*id)),
+            }
+        } else {
+            false
+        };
+        if draft_profile_was_transformed || draft_axis_is_unverified {
+            // The mock has no reliable path coordinates for a moved profile or an axis
+            // from another sketch, so axis-edge and surface classification would be a guess.
             exec_state.mark_unverified_geometry();
         }
         let new_solid_id = exec_state.next_uuid();
@@ -318,7 +339,9 @@ async fn inner_revolve(
             break;
         }
 
-        let draft_axis_line = if exec_state.is_validating_draft() && !draft_profile_was_transformed {
+        let can_trust_draft_axis =
+            exec_state.is_validating_draft() && !draft_profile_was_transformed && !draft_axis_is_unverified;
+        let draft_axis_line = if can_trust_draft_axis {
             match &axis {
                 Axis2dOrEdgeReference::Axis { origin, .. } => Some((
                     [origin[0].unwrap_to_mm(), origin[1].unwrap_to_mm()],
@@ -341,7 +364,7 @@ async fn inner_revolve(
                             )
                         })
                 }
-                _ => axis_segment.and_then(|(start, end, surface_id)| {
+                _ => axis_segment.and_then(|(start, end, surface_id, _)| {
                     (surface_id == sketch.on.id()).then_some((start, [end[0] - start[0], end[1] - start[1]]))
                 }),
             }
