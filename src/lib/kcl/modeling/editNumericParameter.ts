@@ -57,7 +57,11 @@ export async function editNumericParameter(
   const pathBefore = model.path
   const codeBefore = model.code
   try {
-    const result = await runCommand(command, { nodeToEdit, value })
+    const result = await runCommand(
+      command,
+      { nodeToEdit, value },
+      request.signal ? { signal: request.signal } : undefined
+    )
     if (result instanceof Error) return result
     const codeAfter = model.code
     if (

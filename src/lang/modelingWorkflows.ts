@@ -62,6 +62,7 @@ export async function updateModelingState(
     focusPath?: Array<PathToNode>
     isDeleting?: boolean
     skipErrorsOnMockExecution?: boolean
+    signal?: AbortSignal
   }
 ): Promise<void> {
   let updatedAst: {
@@ -70,12 +71,15 @@ export async function updateModelingState(
   } = { newAst: ast }
 
   // Step 0: Mock execute shit so we know it aint broke
+  options?.signal?.throwIfAborted()
   if (!options?.skipErrorsOnMockExecution) {
     const res = await mockExecAstAndReportErrors(ast, kclManager.rustContext)
     if (err(res)) {
       return Promise.reject(res)
     }
   }
+
+  options?.signal?.throwIfAborted()
 
   // Step 1: Update AST without executing (prepare selections)
   updatedAst = await kclManager.updateAst(

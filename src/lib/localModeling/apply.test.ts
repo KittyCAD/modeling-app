@@ -531,6 +531,7 @@ describe('local modeling application', () => {
 
   test('edits one named numeric parameter through its existing code command', async () => {
     const commit = Promise.withResolvers<undefined>()
+    const abort = new AbortController()
     const onSubmit = vi.fn(async () => {
       await commit.promise
       kclManager.code = 'blockHeight = 25mm'
@@ -575,7 +576,7 @@ describe('local modeling application', () => {
         targetName: 'blockHeight',
       },
       { graphSelections: [], otherSelections: [] },
-      undefined,
+      abort.signal,
       () => undefined
     )
     await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledOnce())
@@ -584,10 +585,13 @@ describe('local modeling application', () => {
     expect(finished).not.toHaveBeenCalled()
     commit.resolve(undefined)
     expect(await applied).toMatchObject({ status: 'applied' })
-    expect(onSubmit).toHaveBeenCalledWith({
-      nodeToEdit: expect.any(Array),
-      value: expect.objectContaining({ valueText: '25mm' }),
-    })
+    expect(onSubmit).toHaveBeenCalledWith(
+      {
+        nodeToEdit: expect.any(Array),
+        value: expect.objectContaining({ valueText: '25mm' }),
+      },
+      { signal: abort.signal }
+    )
   })
 
   test('uses the active Design Workspace document to edit a named parameter', async () => {
