@@ -5,6 +5,7 @@ use kcmc::ModelingCmd;
 use kcmc::each_cmd as mcmd;
 use kcmc::length_unit::LengthUnit;
 use kcmc::shared::Angle;
+use kittycad_modeling_cmds::shared::BodyType;
 use kittycad_modeling_cmds::shared::Point3d;
 use kittycad_modeling_cmds::{self as kcmc};
 
@@ -13,10 +14,13 @@ use super::args::TyF64;
 use crate::errors::KclError;
 use crate::errors::KclErrorDetails;
 use crate::execution::ExecState;
+use crate::execution::ExtrudeSurface;
 use crate::execution::Helix as HelixValue;
 use crate::execution::KclValue;
 use crate::execution::ModelingCmdMeta;
+use crate::execution::Path;
 use crate::execution::Solid;
+use crate::execution::SolidCreator;
 use crate::execution::types::RuntimeType;
 use crate::std::Args;
 use crate::std::axis_or_reference::Axis3dOrEdgeReference;
@@ -52,7 +56,7 @@ pub async fn helix(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
         None
     };
     let length: Option<TyF64> = args.get_kw_arg_opt("length", &RuntimeType::length(), exec_state)?;
-    let cylinder = args.get_kw_arg_opt("cylinder", &RuntimeType::solid(), exec_state)?;
+    let cylinder: Option<Solid> = args.get_kw_arg_opt("cylinder", &RuntimeType::solid(), exec_state)?;
 
     // Make sure we have a radius if we don't have a cylinder.
     if radius.is_none() && cylinder.is_none() {
@@ -125,6 +129,17 @@ pub async fn helix(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
             "Helix radius and explicit-axis length must be nonzero, and revolutions must be nonzero and at most 12000 while editing".to_owned(),
             vec![args.source_range],
         )));
+    }
+    if exec_state.is_validating_draft()
+        && let Some(solid) = &cylinder
+        && !(solid.best_guess_body_type == Some(BodyType::Solid)
+            && matches!(&solid.creator, SolidCreator::Sketch(sketch) if sketch.paths.len() == 1 && matches!(sketch.paths[0], Path::Circle { .. }))
+            && solid
+                .value
+                .iter()
+                .any(|surface| matches!(surface, ExtrudeSurface::ExtrudeArc(_))))
+    {
+        exec_state.mark_unverified_geometry();
     }
 
     let value = inner_helix(
