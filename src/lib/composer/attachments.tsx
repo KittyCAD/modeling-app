@@ -18,6 +18,7 @@ import {
 import type {
   AttachmentTools,
   ComposerDestination,
+  ComposerShortcut,
   ComposerAttachmentSource,
   Surface,
 } from '@src/lib/composer/registry/contract'
@@ -26,19 +27,29 @@ import styles from './Composer.module.css'
 
 type Files = { file: File; isPastedText: boolean }[]
 export function useFileDraft(external?: {
+  owner?: object
   items: Files
   setItems: React.Dispatch<React.SetStateAction<Files>>
 }) {
   const [local, setLocal] = useState<Files>([])
   const { items, setItems } = external ?? { items: local, setItems: setLocal }
+  const owner = external?.owner
+  const live = useRef<object | undefined>(owner)
+  useLayoutEffect(() => {
+    live.current = owner
+    return () => {
+      live.current = undefined
+    }
+  }, [owner])
   function append(files: File[], { isPastedText = false } = {}) {
+    if (owner && owner !== live.current) return
     setItems((current) => {
       const next = [...current]
       const names = new Set(current.map((item) => item.file.name))
       for (const file of files) {
         const dot = file.name.lastIndexOf('.')
-        const base = dot < 0 ? file.name : file.name.slice(0, dot)
-        const ext = dot < 0 ? '' : file.name.slice(dot)
+        const base = dot <= 0 ? file.name : file.name.slice(0, dot)
+        const ext = dot <= 0 ? '' : file.name.slice(dot)
         let name = file.name
         for (let i = 1; names.has(name); i++) name = `${base}-${i}${ext}`
         names.add(name)
@@ -76,7 +87,8 @@ export function useAttachments(
   fail: (message: string) => void,
   focusEditor: () => void,
   preview?: (file: File, pasted: boolean) => ReactNode,
-  destination?: ComposerDestination
+  destination?: ComposerDestination,
+  shortcuts: readonly ComposerShortcut[] = []
 ) {
   const trigger = useRef<HTMLButtonElement>(null)
   const [panel, setPanel] = useState<HTMLDivElement | null>(null)
@@ -226,9 +238,9 @@ export function useAttachments(
               type="button"
               disabled={disabled}
               aria-label={'Remove ' + chip.label}
-              onClick={() => {
+              onClick={(event) => {
                 chip.remove()
-                focusEditor()
+                if (event.detail === 0) focusEditor()
               }}
             >
               ×
@@ -237,7 +249,7 @@ export function useAttachments(
         ))}
       </div>
     ),
-    menu: (selectable || menus.length > 0) && (
+    menu: (selectable || menus.length > 0 || shortcuts.length > 0) && (
       <Menu as="div" className={styles.attachmentMenu}>
         <input
           hidden
@@ -254,7 +266,9 @@ export function useAttachments(
         <Menu.Button
           ref={trigger}
           className={styles.plus}
-          aria-label="Add attachment"
+          aria-label={
+            shortcuts.length ? 'Add attachment or run action' : 'Add attachment'
+          }
           disabled={disabled}
         >
           <svg
@@ -305,6 +319,18 @@ export function useAttachments(
                     }
                   }}
                 >
+                  {label}
+                </button>
+              )}
+            </Menu.Item>
+          ))}
+          {shortcuts.length > 0 && (
+            <div role="separator" className="my-1 border-t border-3" />
+          )}
+          {shortcuts.map(({ id, label, run }) => (
+            <Menu.Item key={'shortcut:' + id}>
+              {({ active }) => (
+                <button type="button" data-active={active} onClick={run}>
                   {label}
                 </button>
               )}

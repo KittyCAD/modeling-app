@@ -1,5 +1,8 @@
 import type { Registry } from 'plankton'
-import { paletteOptions } from '@src/components/CommandBar/commandSearchVisibility'
+import {
+  getSearchScopes,
+  paletteOptions,
+} from '@src/components/CommandBar/commandSearchVisibility'
 import type { Command } from '@src/lib/commandTypes'
 import {
   commandKey,
@@ -7,7 +10,6 @@ import {
   commandScopeService,
   contextualCommandsService,
   getCommandPaletteScopes,
-  getEffectiveCommandScopeSet,
 } from '@src/registry/contracts/commands'
 function canRunCommand(command: Command) {
   return (
@@ -24,7 +26,7 @@ export function paletteCommands(
   const ids = registry.optional(commandScopeService)?.getCurrentScopes() ?? []
   const contextual = registry.optional(contextualCommandsService)
   const source = contextual?.active.value ?? contextual?.paletteFallback.value
-  const scopes = getEffectiveCommandScopeSet(
+  const scopes = getSearchScopes(
     getCommandPaletteScopes([...ids, ...(source?.scopes.value ?? [])]),
     registry.observe(commandScopesFacet).value
   )
