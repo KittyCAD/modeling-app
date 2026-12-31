@@ -521,6 +521,12 @@ async fn inner_revolve(
             exec_state.mark_draft_face_removed(solid.id, surface.face_id());
         }
         solid.value.retain(|surface| !axis_paths.contains(&surface.get_id()));
+        if exec_state.is_validating_draft() && solid.value.is_empty() {
+            return Err(KclError::new_semantic(KclErrorDetails::new(
+                "Revolve profile has no face away from the axis while editing".to_owned(),
+                vec![args.source_range],
+            )));
+        }
         solids.push(solid);
     }
 

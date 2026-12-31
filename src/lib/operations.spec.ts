@@ -1323,6 +1323,42 @@ result = makeRing(r = 2mm)`
     }
   )
 
+  it('does not validate a surface revolve with no remaining face', async () => {
+    const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeWall(x) {
+  rail = sketch(on = XY) {
+    edge = line(start = [x, 0mm], end = [x, 10mm])
+  }
+  return revolve(rail.edge, axis = Y, angle = 180deg, bodyType = SURFACE)
+}
+result = makeWall(x = 10mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const review = async (value: string) =>
+      edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: {
+          argument0: await getKclCommandValue(
+            value,
+            world.instance,
+            world.rustContext
+          ),
+        },
+      })
+    expect(await review('0mm')).toMatchObject({
+      message: expect.stringContaining(
+        'Revolve profile has no face away from the axis'
+      ),
+    })
+    expect(await review('20mm')).toBeUndefined()
+    expect(world.kclManager.code).toBe(source)
+  })
+
   it('does not validate a revolve around a collapsed guide', async () => {
     const source = `@settings(kclVersion = 3.0)
 @(feature_tree = true)
