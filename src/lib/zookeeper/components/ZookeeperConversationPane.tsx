@@ -50,6 +50,7 @@ export const ZookeeperConversationPane = (props: {
   getCurrentCode?: () => string
   getCurrentFilePath?: () => string
   getCurrentModelingDocument?: () => ModelingDocument | undefined
+  getCurrentEditorIdentity?: () => unknown
   activateCurrentModelingCommands?: () => void
   zookeeperMode: SettingsType['app']['zookeeperMode']
   onMlCopilotModeChange?: (mode: MlCopilotModeId | undefined) => void
@@ -198,6 +199,7 @@ export const ZookeeperConversationPane = (props: {
             getCurrentFilePath,
             getSelection: () => latestSelection.current,
             getCurrentModelingDocument: props.getCurrentModelingDocument,
+            getCurrentEditorIdentity: props.getCurrentEditorIdentity,
             activateCurrentModelingCommands:
               props.activateCurrentModelingCommands,
           },

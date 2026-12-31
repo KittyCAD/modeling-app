@@ -11,6 +11,7 @@ type RequestContext = {
   getCurrentFilePath: () => string
   getSelection: () => Selections | null
   getCurrentModelingDocument?: () => ModelingDocument | undefined
+  getCurrentEditorIdentity?: () => unknown
   activateCurrentModelingCommands?: () => void
 }
 
@@ -50,12 +51,18 @@ export async function runLocalModelingRequest(
   const selection = context.getSelection()
   const selectionAtRequest = selectionKey(selection)
   const documentAtRequest = context.getCurrentModelingDocument?.()
+  const editorAtRequest = context.getCurrentEditorIdentity?.()
   const parameterNames = documentAtRequest?.getNumericParameterNames?.() ?? []
   const getContextChange = (): LocalModelingContextChange => {
     if (
       documentAtRequest?.signal.aborted ||
       context.getCurrentModelingDocument?.()?.signal !==
         documentAtRequest?.signal
+    )
+      return 'file'
+    if (
+      context.getCurrentEditorIdentity &&
+      context.getCurrentEditorIdentity() !== editorAtRequest
     )
       return 'file'
     if (context.getCurrentFilePath() !== fileAtRequest) return 'file'
