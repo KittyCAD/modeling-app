@@ -692,23 +692,17 @@ describe('local modeling application', () => {
     expect(await application).toMatchObject({ status: 'applied' })
   })
 
-  test.each([
-    ['a different solid', [appearanceOperation(['body-2'])]],
-    ['a shared color feature', [appearanceOperation(['body-1', 'body-2'])]],
-    [
-      'a later overlapping color feature',
-      [
-        appearanceOperation(['body-1']),
-        appearanceOperation(['body-1', 'body-2']),
-      ],
-    ],
-  ])('adds a new appearance after %s', async (_case, operations) => {
+  test('adds a new appearance after one on a different solid', async () => {
     const { emitModel } = prepareAppearance()
     const selection = selectedBody('body-1')
     filterDialogSelection.mockReturnValue(selection)
-    kclManager.code = 'appearance(block, color = "#FFFFFF")'
+    kclManager.code = 'appearance(other, color = "#FFFFFF")'
     kclManager.lastSuccessfulCode = kclManager.code
-    kclManager.operations = operations
+    kclManager.operations = [appearanceOperation(['body-2'])]
+    executeMock.mockResolvedValue({
+      operations: { map: { 0: kclManager.operations } },
+      filenames: {},
+    })
     const application = applyLocalModelingSuggestion(
       {
         command: 'Appearance',
@@ -724,12 +718,49 @@ describe('local modeling application', () => {
       expect(operationCall).toHaveBeenCalledWith({
         objects: selection,
         color: '#0000FF',
+        metalness: '100',
+        roughness: '100',
       })
     )
     kclManager.code += '\n// applied'
     kclManager.lastSuccessfulCode = kclManager.code
     emitModel('idle')
     expect(await application).toMatchObject({ status: 'applied' })
+  })
+
+  test.each([
+    ['a shared color feature', [appearanceOperation(['body-1', 'body-2'])]],
+    [
+      'a later overlapping color feature',
+      [
+        appearanceOperation(['body-1']),
+        appearanceOperation(['body-1', 'body-2']),
+      ],
+    ],
+  ])('does not recolor over %s', async (_case, operations) => {
+    prepareAppearance()
+    const selection = selectedBody('body-1')
+    filterDialogSelection.mockReturnValue(selection)
+    kclManager.code = 'appearance(block, color = "#FFFFFF")'
+    kclManager.lastSuccessfulCode = kclManager.code
+    kclManager.operations = operations
+    executeMock.mockResolvedValue({
+      operations: { map: { 0: operations } },
+      filenames: {},
+    })
+    const result = await applyLocalModelingSuggestion(
+      {
+        command: 'Appearance',
+        argument: 'color',
+        expression: '#0000FF',
+        scope: 'selected',
+      },
+      selection,
+      undefined,
+      () => undefined
+    )
+    expect(result.status).toBe('unavailable')
+    expect(operationCall).not.toHaveBeenCalled()
   })
 
   test('colors every visible solid when the model is the target and nothing is selected', async () => {
@@ -776,6 +807,8 @@ describe('local modeling application', () => {
           otherSelections: [],
         },
         color: '#0000FF',
+        metalness: '100',
+        roughness: '100',
       })
     )
 
@@ -1188,8 +1221,8 @@ describe('local modeling application', () => {
           ],
         }),
         color: '#E6E6E6',
-        metalness: '60',
-        roughness: '40',
+        metalness: '100',
+        roughness: '100',
         opacity: '40',
       })
     )
@@ -1310,6 +1343,8 @@ describe('local modeling application', () => {
       expect(operationCall).toHaveBeenCalledWith({
         objects: selection,
         color: '#0000FF',
+        metalness: '100',
+        roughness: '100',
       })
     )
     let settled = false

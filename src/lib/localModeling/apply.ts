@@ -39,8 +39,8 @@ import type { Selections } from '@src/machines/modelingSharedTypes'
 
 const engineDefaultPlainSolidAppearance = {
   color: '#E6E6E6',
-  metalness: '60',
-  roughness: '40',
+  metalness: '100',
+  roughness: '100',
 }
 
 export type LocalModelingApplication =
@@ -460,9 +460,10 @@ export async function applyLocalModelingSuggestion(
   const appearanceOperation = appearanceMatch || undefined
   if (
     suggestion.command === 'Appearance' &&
-    suggestion.argument !== 'color' &&
     (appearanceMatch === null ||
-      (appearanceMatch === undefined && sourceHasAppearance))
+      (suggestion.argument !== 'color' &&
+        appearanceMatch === undefined &&
+        sourceHasAppearance))
   ) {
     return {
       status: 'unavailable',
@@ -471,9 +472,7 @@ export async function applyLocalModelingSuggestion(
     }
   }
   let appearanceArgs: Record<string, unknown> =
-    suggestion.command === 'Appearance' &&
-    suggestion.argument !== 'color' &&
-    appearanceMatch === undefined
+    suggestion.command === 'Appearance' && appearanceMatch === undefined
       ? engineDefaultPlainSolidAppearance
       : {}
   if (
