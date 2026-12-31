@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals-core'
+import { signal, type ReadonlySignal } from '@preact/signals-core'
 import localModel from '@root/local-modeling-model.json'
 import type { LocalModelingReadiness } from '@src/lib/localModeling/readiness'
 import type { Wllama } from '@wllama/wllama'
@@ -225,7 +225,13 @@ export function createLocalModelingModel() {
     await owner.model?.exit()
   }
 
-  return { readiness, preload, withModel, dispose }
+  const publicReadiness: ReadonlySignal<LocalModelingReadiness> = readiness
+  return {
+    readiness: publicReadiness,
+    preload,
+    withModel,
+    dispose,
+  }
 }
 
 export type LocalModelingModel = ReturnType<typeof createLocalModelingModel>
