@@ -435,6 +435,11 @@ function NewKeybindingRow({
     field: 'command' | 'keystrokes' | 'arguments'
     message: string
   } | null>(null)
+  const showCommandError = error?.field === 'command' && !command.trim()
+  const checkedArguments =
+    error?.field === 'arguments'
+      ? parseArgumentsInput(argumentsText)
+      : undefined
   const conflict = findKeybindingConflict(rows, { keystrokes, when })
   const showsTypingCollisionWarning = keymapBindingCanCollideWithTyping({
     command,
@@ -483,10 +488,10 @@ function NewKeybindingRow({
           value={command}
           placeholder="command.id"
           options={commandOptions}
-          hasError={error?.field === 'command'}
+          hasError={showCommandError}
           onChange={setCommand}
         />
-        {error?.field === 'command' && (
+        {showCommandError && (
           <p className="m-0 mt-1 text-xs text-destroy-80">{error.message}</p>
         )}
       </td>
@@ -502,7 +507,7 @@ function NewKeybindingRow({
           onStopListening={() => setIsListening(false)}
           onChange={setKeystrokes}
         />
-        {error?.field === 'keystrokes' && (
+        {error?.field === 'keystrokes' && keystrokes.length === 0 && (
           <p className="m-0 mt-1 text-xs text-destroy-80">{error.message}</p>
         )}
         {conflict && (
@@ -516,8 +521,10 @@ function NewKeybindingRow({
           placeholder='{"tab":"project"}'
           onChange={(event) => setArgumentsText(event.target.value)}
         />
-        {error?.field === 'arguments' && (
-          <p className="m-0 mt-1 text-xs text-destroy-80">{error.message}</p>
+        {checkedArguments instanceof Error && (
+          <p className="m-0 mt-1 text-xs text-destroy-80">
+            {checkedArguments.message}
+          </p>
         )}
       </td>
       <td className="px-2 py-3">
