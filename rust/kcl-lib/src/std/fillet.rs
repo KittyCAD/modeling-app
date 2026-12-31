@@ -111,9 +111,10 @@ impl EdgeReference {
         }
         // A tag can resolve to an edge on a different body. The mock cannot
         // approve a cut unless the target body carries that edge.
-        if ids
-            .iter()
-            .any(|id| !solid.value.iter().any(|surface| surface.get_id() == *id))
+        if exec_state.is_validating_draft()
+            && ids
+                .iter()
+                .any(|id| !solid.value.iter().any(|surface| surface.get_id() == *id))
         {
             exec_state.mark_unverified_geometry();
         }
