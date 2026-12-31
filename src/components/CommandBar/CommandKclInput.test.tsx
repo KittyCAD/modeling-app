@@ -1,13 +1,13 @@
-import type { CommandKclArgument } from '@src/components/CommandBar/CommandKclInput'
 import type { CommandKclChange } from '@src/components/CommandBar/CommandKclInput'
 import { EditorView } from '@codemirror/view'
 import type { Expr } from '@src/lang/wasm'
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { useCallback, useState } from 'react'
+import { type ComponentProps, useCallback, useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => {
-  const ast = { body: [], start: 0, end: 0, moduleId: 0, commentStart: 0 }
+  const body = [{}, {}, {}]
+  const ast = { body, start: 0, end: 0, moduleId: 0, commentStart: 0 }
   const valueNode: Expr = {
     type: 'Literal',
     value: { value: 5, suffix: 'None' },
@@ -42,7 +42,7 @@ vi.mock('@src/lib/boot', () => ({
 }))
 vi.mock('@src/lib/kclHelpers', () => ({ stringToKclExpression: vi.fn() }))
 vi.mock('@src/lib/useCalculateKclExpression', () => ({
-  useCalculateKclExpression: () => {
+  useCalculateKclExpression: ({ value }: { value: string }) => {
     const [newVariableName, setName] = useState('length001')
     const setNewVariableName = useCallback((name: string) => {
       setName(name ? getInVariableCase(name) || '' : '')
@@ -50,7 +50,8 @@ vi.mock('@src/lib/useCalculateKclExpression', () => ({
     return {
       valueNode: mocks.valueNode,
       calcResult: '5',
-      newVariableInsertIndex: 0,
+      newVariableInsertIndex:
+        value === 'stepSize' || value === 'segLen(edge)' ? 2 : 0,
       newVariableName,
       setNewVariableName,
       isNewVariableNameUnique: newVariableName !== '',
@@ -71,7 +72,7 @@ const dependencies = {
 }
 
 async function renderInput(
-  createVariable?: CommandKclArgument['createVariable']
+  props: Partial<ComponentProps<typeof CommandKclInput>> = {}
 ) {
   const onChange = vi.fn<(change: CommandKclChange) => void>()
   await act(async () => {
@@ -79,12 +80,13 @@ async function renderInput(
       <CommandKclInput
         {...dependencies}
         name="length"
-        arg={{ inputType: 'kcl', required: true, createVariable }}
+        arg={{ inputType: 'kcl', required: true }}
         label="Distance"
         value="5"
         selectionRanges={{ graphSelections: [], otherSelections: [] }}
         onChange={onChange}
         onValidationChange={vi.fn()}
+        {...props}
       />
     )
   })
@@ -92,6 +94,43 @@ async function renderInput(
 }
 
 describe('CommandKclInput', () => {
+  it.each([
+    { index: 0, value: 'stepSize', inline: false, named: false },
+    { index: 1, value: 'segLen(edge)', inline: true, named: false },
+    { index: 2, value: 'stepSize', inline: true, named: true },
+  ])(
+    'checks $value declared at index 1 when editing index $index',
+    async ({ index, value, inline, named }) => {
+      const onValidationChange = vi.fn()
+      await renderInput({
+        value,
+        nodeToEdit: [
+          ['body', ''],
+          [index, 'index'],
+        ],
+        onValidationChange,
+      })
+      const toggle = screen.getByRole('checkbox', {
+        name: 'Create new variable',
+      })
+      const error = 'Use a value declared before this feature.'
+      function checkSubmission(canSubmit: boolean) {
+        const message = canSubmit ? undefined : error
+        expect(onValidationChange).toHaveBeenLastCalledWith({
+          canSubmit,
+          isChecking: false,
+          message,
+        })
+        expect(screen.queryByText(error)?.textContent).toBe(message)
+      }
+      checkSubmission(inline)
+      fireEvent.click(toggle)
+      checkSubmission(named)
+      fireEvent.click(toggle)
+      checkSubmission(inline)
+    }
+  )
+
   it('reports toggling variable creation as a user edit before recalculation', async () => {
     const onChange = await renderInput()
     onChange.mockClear()
