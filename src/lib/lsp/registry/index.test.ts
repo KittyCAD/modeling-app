@@ -285,6 +285,54 @@ it('shares analysis across Code surfaces and refreshes only the reported version
   }
 })
 
+it('rechecks an errored importer after its module changes, keeping other diagnostics', async () => {
+  const { registry, workers, editors } = await setup()
+  try {
+    const source = 'import "./part.kcl" as part\nsize = part::x'
+    const main = requireSuccess(editors.openEditor('/one/main.kcl', source))
+    const part = requireSuccess(
+      editors.openEditor('/one/part.kcl', 'export x = 4')
+    )
+    const other = requireSuccess(
+      editors.openEditor(
+        '/one/other.kcl',
+        'import "nested/part.kcl" as part\nsize = part::x'
+      )
+    )
+    const first = requireSuccess(editors.createAreaGroup(main))
+    const second = requireSuccess(editors.createAreaGroup(other))
+    const problems = registry.get(diagnosticSources)
+    const client = server()
+    workers[0].publish({ ...client, requireDiagnosticVersion: true })
+    await vi.waitFor(() => expect(client.messages('didOpen')).toHaveLength(3))
+    client.notify(1, [issue])
+    client.notify(1, [issue], 'file:///one/other.kcl')
+    expect(problems(first).problems).toHaveLength(1)
+
+    part.dispatch({ changes: { from: 11, to: 12, insert: '5' } })
+    await vi.waitFor(() =>
+      expect(client.messages('didChange')).toEqual([
+        {
+          textDocument: { uri: 'file:///one/part.kcl', version: 2 },
+          contentChanges: [{ text: 'export x = 5' }],
+        },
+        {
+          textDocument: { uri: 'file:///one/main.kcl', version: 2 },
+          contentChanges: [{ text: source }],
+        },
+      ])
+    )
+    expect(problems(first).problems).toHaveLength(1)
+    client.notify(2, [])
+    client.notify(1, [issue])
+    expect(problems(first).problems).toEqual([])
+    expect(problems(second).problems).toHaveLength(1)
+    expect(main.contents.peek()).toBe(source)
+  } finally {
+    await registry.dispose()
+  }
+})
+
 it('rebinds live surfaces on rename and restart, and rejects a retired project’s replies', async () => {
   const { registry, workers, editors, open } = await setup()
   try {
