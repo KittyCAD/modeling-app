@@ -115,11 +115,11 @@ export function createMachineCommand<
     needsReview: commandConfig.needsReview || false,
     machineActor: actor,
     operation: deferOperation((data?: S[typeof type], options?) => {
-      if (data !== undefined && data !== null) {
-        return send({ type, data } as EventFrom<T>, options?.signal)
-      } else {
-        return send({ type } as EventFrom<T>, options?.signal)
-      }
+      const event =
+        data !== undefined && data !== null
+          ? ({ type, data } as EventFrom<T>)
+          : ({ type } as EventFrom<T>)
+      return options?.signal ? send(event, options.signal) : send(event)
     }),
     disabled: forceDisable,
     forceCommandBar: commandConfig.forceCommandBar,
