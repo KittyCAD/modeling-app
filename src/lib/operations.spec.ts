@@ -1064,6 +1064,68 @@ result = makeBody(removeAgain = false)`
     }
   )
 
+  it.each(
+    (['linear', 'circular'] as const).flatMap((pattern) =>
+      (['body', 'replica'] as const).flatMap((deleted) =>
+        (deleted === 'replica'
+          ? (['shell', 'extrude'] as const)
+          : (['shell'] as const)
+        ).map((action) => ({ pattern, deleted, action }))
+      )
+    )
+  )(
+    'keeps the $pattern replica face tag on its own body after deleting $deleted for $action',
+    async ({ pattern, deleted, action }) => {
+      const copy =
+        pattern === 'linear'
+          ? 'patternLinear3d(body, instances = 2, distance = 10mm, axis = [1, 0, 0])[1]'
+          : 'patternCircular3d(body, instances = 2, axis = Z)[1]'
+      const useTag =
+        action === 'shell'
+          ? 'shell(replica, faces = [replica.faces.lid], thickness = 1mm)'
+          : 'extrude(section, to = replica.faces.lid)'
+      const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+section = region(segments = [base.circle1])
+@(feature_tree = true)
+fn makeBody(reuse) {
+  body = extrude(profile, length = 10mm, tagEnd = $lid)
+  replica = ${copy}
+  openBody = deleteFace(${deleted}, faces = [END])
+  child = if reuse { ${useTag} } else { 0 }
+  return openBody
+}
+result = makeBody(reuse = false)`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const reuse = await getKclCommandValue(
+        'true',
+        world.instance,
+        world.rustContext
+      )
+      const validation = await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: reuse },
+      })
+      if (deleted === 'replica') {
+        expect(validation).toMatchObject({
+          message: expect.stringContaining(
+            'Expected a face with the tag `lid`'
+          ),
+        })
+      } else {
+        expect(validation).toBeUndefined()
+      }
+    }
+  )
+
   it.each([
     {
       name: 'tag for a deleted cap',

@@ -414,6 +414,9 @@ async fn send_pattern_transform<T: GeometryTrait>(
         }
         new_geometry.set_id(id);
         new_geometry.set_artifact_id(id);
+        if args.ctx.no_engine_commands().await {
+            new_geometry.rebind_mock_face_tags(entity_id, exec_state);
+        }
         geometries.push(new_geometry);
     }
     Ok(geometries)
@@ -594,6 +597,7 @@ pub trait GeometryTrait: Clone {
     fn apply_draft_source_caps(&mut self, exec_state: &ExecState, source_id: Uuid) {
         self.apply_draft_removed_caps_from(exec_state, source_id);
     }
+    fn rebind_mock_face_tags(&mut self, _: Uuid, _: &ExecState) {}
     fn array_to_point3d(
         val: &KclValue,
         source_ranges: Vec<SourceRange>,
@@ -657,6 +661,27 @@ impl GeometryTrait for Solid {
 
     fn apply_draft_source_caps(&mut self, exec_state: &ExecState, source_id: Uuid) {
         exec_state.apply_draft_source_caps(self, source_id);
+    }
+
+    fn rebind_mock_face_tags(&mut self, source_id: Uuid, exec_state: &ExecState) {
+        self.value
+            .retain(|surface| !exec_state.draft_face_was_removed(source_id, surface.face_id()));
+        let copy_id = self.id;
+        self.faces.retain(|_, tag| {
+            tag.info.retain(|(_, info)| {
+                !info
+                    .surface
+                    .as_ref()
+                    .is_some_and(|surface| exec_state.draft_face_was_removed(source_id, surface.face_id()))
+            });
+            for (_, info) in &mut tag.info {
+                if let Geometry::Solid(owner) = &mut info.geometry {
+                    owner.id = copy_id;
+                    owner.value_id = copy_id;
+                }
+            }
+            !tag.info.is_empty()
+        });
     }
 
     async fn id(&mut self, _: &ExecutorContext) -> Result<Uuid, KclError> {
@@ -1208,6 +1233,7 @@ async fn execute_pattern_circular<T: GeometryTrait>(
                 }
                 new_geometry.set_id(new_id);
                 new_geometry.set_artifact_id(new_id);
+                new_geometry.rebind_mock_face_tags(source_id, exec_state);
                 mock_responses.push(new_geometry);
             }
         }
@@ -1302,6 +1328,9 @@ async fn pattern_circular<T: GeometryTrait>(
         }
         new_geometry.set_id(id);
         new_geometry.set_artifact_id(id);
+        if args.ctx.no_engine_commands().await {
+            new_geometry.rebind_mock_face_tags(source_id, exec_state);
+        }
         geometries.push(new_geometry);
     }
     Ok(geometries)
