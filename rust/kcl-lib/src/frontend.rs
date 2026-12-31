@@ -16722,9 +16722,8 @@ sketch2 = sketch(on = XY) {
         mock_ctx.close().await;
     }
 
-    #[tokio::test(flavor = "multi_thread")]
-    async fn test_exit_sketch_without_changes_allows_entering_next_sketch() {
-        let source = r#"sketch001 = sketch(on = XZ) {
+    const TWO_SKETCHES: &str = r#"@settings(kclVersion = 3.0, experimentalFeatures = allow)
+sketch001 = sketch(on = XZ) {
   circle1 = circle(start = [var -1.96mm, var 2.77mm], center = [var -2.69mm, var 3.44mm])
 }
 sketch002 = sketch(on = XY) {
@@ -16744,9 +16743,28 @@ sketch002 = sketch(on = XY) {
 }
 "#;
 
-        let program = Program::parse(source).unwrap().0.unwrap();
-        let mut frontend = FrontendState::new();
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_exit_sketch_without_changes_allows_entering_next_sketch() {
         let ctx = ExecutorContext::new_with_engine(sync::Arc::new(EngineManager::new_mock()), Default::default());
+        check_unchanged_sketch_exit(ctx, Program::parse_no_errs(TWO_SKETCHES).unwrap()).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_exit_without_changes_restores_the_next_sketch() {
+        let program = Program::parse_no_errs(TWO_SKETCHES).unwrap();
+        let ctx = ExecutorContext::new_geometry_only_with_version(program.language_version().unwrap())
+            .await
+            .unwrap();
+        let mock = ExecutorContext::new_mock(None).await;
+        let initial = ctx.execute_editor_project(&program, &mock).await.unwrap();
+        assert!(ctx.cache.has_remote_execution().await);
+        let cache = ctx.cache.clone();
+        check_unchanged_sketch_exit(ctx, program).await;
+        assert_eq!(cache.engine_scene_generation().await, initial.engine_scene_generation);
+    }
+
+    async fn check_unchanged_sketch_exit(ctx: ExecutorContext, program: Program) {
+        let mut frontend = FrontendState::new();
         let mock_ctx = ExecutorContext::new_mock(None).await.with_cache(ctx.cache.clone());
         let version = Version(0);
         let project_id = ProjectId(0);
@@ -16763,12 +16781,16 @@ sketch002 = sketch(on = XY) {
 
         let sketch1_id = sketch_objects[0].id;
         let sketch2_id = sketch_objects[1].id;
+        let full_scene_len = frontend.scene_graph.objects.len();
 
-        frontend
+        let entered = frontend
             .edit_sketch(&mock_ctx, project_id, file_id, version, sketch1_id)
             .await
             .unwrap();
-        frontend.exit_sketch(&ctx, version, sketch1_id).await.unwrap();
+        assert!(entered.new_graph.objects.get(sketch2_id.0).is_none());
+        let exited = frontend.exit_sketch(&ctx, version, sketch1_id).await.unwrap();
+        assert_eq!(exited.objects.len(), full_scene_len);
+        assert!(matches!(exited.objects[sketch2_id.0].kind, ObjectKind::Sketch(_)));
 
         let scene_delta = frontend
             .edit_sketch(&mock_ctx, project_id, file_id, version, sketch2_id)
