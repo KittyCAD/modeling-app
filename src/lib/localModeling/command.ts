@@ -347,7 +347,7 @@ export async function suggestLocalModelingCommand(
   } catch {
     return {
       status: 'unavailable',
-      reason: 'The local model could not run. Check the connection and retry.',
+      reason: 'Mini could not complete this request. Try again.',
     }
   }
 }

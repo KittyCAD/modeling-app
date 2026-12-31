@@ -229,12 +229,12 @@ export const ZookeeperConversationPane = (props: {
         if (!request.signal.aborted) {
           const saved = await record(
             'unavailable',
-            'The local model could not run. Check the connection and retry.'
+            'Mini could not complete this request. Try again.'
           )
           toast.error(
             saved
-              ? 'The local model could not run. Check the connection and retry.'
-              : 'The local model could not run, and this turn was not saved.'
+              ? 'Mini could not complete this request. Try again.'
+              : 'Mini could not complete this request, and this turn was not saved.'
           )
         }
         return false
