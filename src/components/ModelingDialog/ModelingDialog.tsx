@@ -162,8 +162,20 @@ export default function ModelingDialog({
     !initializing &&
     (isScale || command?.name === 'Translate') &&
     [x, y, z].some(hasInput) === hasInput(isScale ? factor : xyz)
+  const { axis, angle, roll, pitch, yaw } = context.argumentsToSubmit
+  const invalidRotation =
+    !initializing &&
+    command?.name === 'Rotate' &&
+    ([roll, pitch, yaw].some(hasInput)
+      ? hasInput(axis) || hasInput(angle)
+      : !hasInput(axis) || !hasInput(angle))
   const canSubmit =
-    !initializing && !submitting && !checking && !invalid && !invalidTransform
+    !initializing &&
+    !submitting &&
+    !checking &&
+    !invalid &&
+    !invalidTransform &&
+    !invalidRotation
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -245,6 +257,12 @@ export default function ModelingDialog({
         initializing={initializing}
         renderFields={renderFields}
       />
+      {invalidRotation && (
+        <ErrorBanner
+          title="Check the rotation"
+          message="Use Axis and Angle together, or clear both and enter Roll, Pitch, or Yaw."
+        />
+      )}
       {invalidTransform && (
         <ErrorBanner
           title={isScale ? 'Check the scale' : 'Check the offset'}
