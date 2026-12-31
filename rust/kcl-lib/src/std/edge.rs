@@ -841,6 +841,11 @@ async fn resolve_as_face_ids(
                     .collect::<Option<Vec<_>>>();
                 if let Some(face_ids) = face_ids {
                     for (info, face_id) in infos.iter().zip(&face_ids) {
+                        if let Some(surface) = info.surface.as_ref().or_else(|| {
+                            solid.and_then(|solid| solid.value.iter().find(|surface| surface.face_id() == *face_id))
+                        }) {
+                            args.check_draft_region_face(exec_state, tag, surface)?;
+                        }
                         if let Geometry::Solid(owner) = &info.geometry
                             && exec_state.draft_face_was_removed(owner.id, *face_id)
                         {

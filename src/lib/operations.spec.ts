@@ -1749,15 +1749,27 @@ result = makeBody(useWall = false)`
     expect(world.kclManager.undoDepth.value).toBe(undoDepth)
   })
 
-  it.each([
-    { name: 'selected segment', region: 'region(segments = [base.circle1])' },
-    {
-      name: 'query point',
-      region: 'region(point = [0mm, 0mm], sketch = base)',
-    },
-  ])(
-    'does not use a detached line as a $name region face',
-    async ({ region }) => {
+  it.each(
+    [
+      { name: 'selected segment', region: 'region(segments = [base.circle1])' },
+      {
+        name: 'query point',
+        region: 'region(point = [0mm, 0mm], sketch = base)',
+      },
+    ].flatMap(({ name, region }) =>
+      (['faceOf', 'fillet', 'chamfer'] as const).map((action) => ({
+        name,
+        region,
+        action,
+      }))
+    )
+  )(
+    'does not use a detached line as a $name region face in $action',
+    async ({ region, action }) => {
+      const useFace =
+        action === 'faceOf'
+          ? 'faceOf(body, face = body.sketch.tags.unrelated)'
+          : `${action}(body, edges = [{ sideFaces = [body.sketch.tags.unrelated, body.faces.lid] }], ${action === 'fillet' ? 'radius' : 'length'} = 1mm)`
       const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
   circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
@@ -1766,8 +1778,8 @@ base = sketch(on = XY) {
 profile = ${region}
 @(feature_tree = true)
 fn makeBody(useWall) {
-  body = extrude(profile, length = 10mm)
-  child = if useWall { faceOf(body, face = body.sketch.tags.unrelated) } else { faceOf(body, face = END) }
+  body = extrude(profile, length = 10mm, tagEnd = $lid)
+  child = if useWall { ${useFace} } else { faceOf(body, face = END) }
   return body
 }
 result = makeBody(useWall = false)`

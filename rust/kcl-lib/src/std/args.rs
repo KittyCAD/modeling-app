@@ -505,18 +505,8 @@ impl Args {
         tag: &TagIdentifier,
         info: &crate::execution::TagEngineInfo,
     ) -> Result<(), KclError> {
-        if info
-            .surface
-            .as_ref()
-            .is_some_and(|surface| exec_state.draft_region_path_is_uncertain(surface.get_id()))
-        {
-            return Err(KclError::new_type(KclErrorDetails::new(
-                format!(
-                    "Cannot verify the region face with the tag `{}` while editing",
-                    tag.value
-                ),
-                vec![self.source_range],
-            )));
+        if let Some(surface) = &info.surface {
+            self.check_draft_region_face(exec_state, tag, surface)?;
         }
         if let Geometry::Solid(solid) = &info.geometry
             && let Some(surface) = &info.surface
@@ -524,6 +514,24 @@ impl Args {
         {
             return Err(KclError::new_type(KclErrorDetails::new(
                 format!("Expected a face with the tag `{}`", tag.value),
+                vec![self.source_range],
+            )));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn check_draft_region_face(
+        &self,
+        exec_state: &ExecState,
+        tag: &TagIdentifier,
+        surface: &ExtrudeSurface,
+    ) -> Result<(), KclError> {
+        if exec_state.draft_region_path_is_uncertain(surface.get_id()) {
+            return Err(KclError::new_type(KclErrorDetails::new(
+                format!(
+                    "Cannot verify the region face with the tag `{}` while editing",
+                    tag.value
+                ),
                 vec![self.source_range],
             )));
         }
