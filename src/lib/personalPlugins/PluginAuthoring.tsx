@@ -9,7 +9,7 @@ import {
 } from '@src/lib/personalPlugins/builderSource'
 import {
   supportedPluginPermissions,
-  type PluginPermission,
+  pluginPermissionLabels as permissionLabels,
 } from '@src/lib/personalPlugins/permissions'
 import {
   MAX_PLUGIN_SOURCE_LENGTH,
@@ -20,16 +20,6 @@ import { isErr } from '@src/lib/trap'
 
 const panel = 'border-t b-4 pt-3'
 const field = 'w-full rounded-md border b-4 bg-default px-2 py-1.5 text-sm'
-const permissionLabels: Record<
-  PluginPermission,
-  { title: string; description: string }
-> = {
-  'ui.notify': {
-    title: 'Show notifications',
-    description: 'Display a message in ZDS when a user runs a plugin command.',
-  },
-}
-
 export function PluginAuthoring({ editor }: { editor: Editor }) {
   useSignals()
   const source = editor.contents.value

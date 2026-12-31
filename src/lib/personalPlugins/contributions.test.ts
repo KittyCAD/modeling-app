@@ -1,3 +1,4 @@
+import { createPersonalDocumentAdapters } from '@src/lib/personalPlugins/documentContributions'
 import { runtimeAccess } from '@src/lib/personalPlugins/testCommand'
 import { PluginCallback } from '@src/lib/personalPlugins/runtime'
 import {
@@ -93,5 +94,101 @@ describe('personal contribution adapters', () => {
       )
     ).toBeInstanceOf(Error)
     expect(prepare).not.toHaveBeenCalled()
+  })
+  it('cannot use the renderer slot as a document edit handler', async () => {
+    const source = await compilePlugin(`export default {
+      metadata: {
+        id: 'viewer', name: 'Viewer', apiVersion: 1,
+        permissions: ['document.read', 'document.write'],
+      },
+      activate: zds => zds.contribute('editorView', {
+        id: 'view', title: 'View', matches: '.md',
+        render: () => ({ pages: [] }),
+        edit: { title: 'Replace text', run: { callback: 0 } },
+      }),
+    }`)
+    if (isErr(source)) throw source
+    const grants = new Set(source.manifest.permissions.permissions)
+    const runtime = await createPluginRuntime(
+      runtimeAccess(source, grants),
+      vi.fn()
+    )
+    if (isErr(runtime)) throw runtime
+    try {
+      const adapters = createPersonalDocumentAdapters({
+        capabilities: () => [],
+        executors: vi.fn(),
+        projects: () => undefined,
+      })
+      expect(prepareContributions(runtime, 'test', adapters)).toEqual(
+        new Error('Document handlers must be functions.')
+      )
+    } finally {
+      runtime.dispose()
+    }
+  })
+
+  it('requires separate grants to run a document view automatically or edit its buffer', async () => {
+    const plugin = `export default {
+  metadata: {
+    id: "viewer",
+    name: "Viewer",
+    apiVersion: 1,
+    permissions: ["document.read", "document.runAutomatically", "document.write"],
+  },
+  activate: zds => zds.contribute('editorView', {
+  id: 'view',
+  title: 'View',
+  matches: '.md',
+  render: () => ({ pages: [] }),
+  edit: { title: 'Replace text', run: () => ({ revision: '', changes: [] }) },
+}),
+}`
+    const readOnly = await compilePlugin(plugin.replace(/^  edit:.*\n/m, ''))
+    const editable = await compilePlugin(plugin)
+    const automatic = await compilePlugin(
+      plugin.replace(/^  edit:.*$/m, '  runAutomatically: true,')
+    )
+    if (isErr(readOnly)) throw readOnly
+    if (isErr(editable)) throw editable
+    if (isErr(automatic)) throw automatic
+    const read = new Set(['document.read'])
+    const adapters = createPersonalDocumentAdapters({
+      capabilities: () => [],
+      executors: vi.fn(),
+      projects: () => undefined,
+    })
+    const readRuntime = await createPluginRuntime(
+      runtimeAccess(readOnly, read),
+      vi.fn()
+    )
+    const writeRuntime = await createPluginRuntime(
+      runtimeAccess(editable, read),
+      vi.fn()
+    )
+    const automaticRuntime = await createPluginRuntime(
+      runtimeAccess(automatic, read),
+      vi.fn()
+    )
+    if (isErr(readRuntime)) throw readRuntime
+    if (isErr(writeRuntime)) throw writeRuntime
+    if (isErr(automaticRuntime)) throw automaticRuntime
+    try {
+      expect(prepareContributions(readRuntime, 'test', adapters)).toHaveLength(
+        1
+      )
+      expect(prepareContributions(writeRuntime, 'test', adapters)).toEqual(
+        new Error('Permission denied for editor view edits: document.write')
+      )
+      expect(prepareContributions(automaticRuntime, 'test', adapters)).toEqual(
+        new Error(
+          'Permission denied for automatic editor view runs: document.runAutomatically'
+        )
+      )
+    } finally {
+      readRuntime.dispose()
+      writeRuntime.dispose()
+      automaticRuntime.dispose()
+    }
   })
 })

@@ -11,7 +11,10 @@ import type { PluginSession } from '@src/lib/personalPlugins/session'
 import type { ReviewBuild } from '@src/lib/personalPlugins/development'
 import { ActionButton } from '@src/components/ActionButton'
 
-import { isPluginPermission } from '@src/lib/personalPlugins/permissions'
+import {
+  isPluginPermission,
+  pluginPermissionLabels,
+} from '@src/lib/personalPlugins/permissions'
 import { reportRejection } from '@src/lib/trap'
 import styles from './PluginBuilder.module.css'
 
@@ -23,6 +26,7 @@ export function PluginBuilder({
   review,
   approval,
   run,
+  views,
   path,
   editor,
 }: {
@@ -32,6 +36,7 @@ export function PluginBuilder({
     PluginSession,
     'enabled' | 'running' | 'published' | 'stop' | 'status'
   >
+  views: readonly { id: string; label: string; open?: () => void }[]
   approval: Signal<string | undefined>
   review: ReviewBuild
   run: (id: string) => Promise<void>
@@ -145,7 +150,27 @@ export function PluginBuilder({
                         ? 'Can show notifications'
                         : 'Requests access to show notifications'}
                     </span>
-                  ) : null}
+                  ) : (
+                    <div className="space-y-2">
+                      {permissions.filter(isPluginPermission).map((p) => (
+                        <p key={p}>{pluginPermissionLabels[p].description}</p>
+                      ))}
+                      <label className="flex cursor-pointer items-center gap-2 font-medium text-default">
+                        <input
+                          type="checkbox"
+                          aria-label="Approve the requested plugin permissions"
+                          className="size-4 shrink-0 accent-primary"
+                          checked={approved}
+                          onChange={(e) =>
+                            (approval.value = e.target.checked
+                              ? permissionKey
+                              : undefined)
+                          }
+                        />
+                        Allow these permissions
+                      </label>
+                    </div>
+                  )}
                 </section>
               )}
               {(!running || previous) && source && (
@@ -173,7 +198,11 @@ export function PluginBuilder({
                 </ActionButton>
               )}
             </section>
-            <PluginContributionSummary run={run} session={session} />
+            <PluginContributionSummary
+              views={views}
+              run={run}
+              session={session}
+            />
           </div>
           {source && (
             <section aria-label="Installation" className={styles.install}>

@@ -54,6 +54,7 @@ export interface PersonalContributionAdapter {
     definition: unknown,
     context: {
       namespace: string
+      granted: (permission: PluginPermission) => boolean
       pluginName: string
       owner: PersonalContributionOwner
       contributions: readonly GuestContribution[]
@@ -106,6 +107,7 @@ export function prepareContributions(
       )
     const item = adapter.prepare(contribution.definition, {
       namespace,
+      granted: runtime.allows,
       pluginName: runtime.pluginName,
       owner,
       contributions: runtime.contributions,
