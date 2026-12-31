@@ -3139,6 +3139,39 @@ fn mock_region_boundary(sketch: &Sketch) -> DraftRegionBoundary {
     }
 }
 
+fn mock_region_contains_point(sketch: &Sketch, point: [f64; 2]) -> Option<bool> {
+    if sketch.paths.len() == 1
+        && let Path::Circle { center, radius, .. } = &sketch.paths[0]
+    {
+        let distance = libm::hypot(point[0] - center[0], point[1] - center[1]);
+        return ((distance - radius.abs()).abs() > 1e-8).then_some(distance < radius.abs());
+    }
+    let mut inside = false;
+    for path in &sketch.paths {
+        if !matches!(
+            path,
+            Path::ToPoint { .. } | Path::Base { .. } | Path::Horizontal { .. } | Path::AngledLineTo { .. }
+        ) {
+            return None;
+        }
+        let [from, to] = [path.get_base().from, path.get_base().to];
+        let [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+        let [px, py] = [point[0] - from[0], point[1] - from[1]];
+        if (dx * py - dy * px).abs() <= 1e-8 * libm::hypot(dx, dy)
+            && px >= libm::fmin(0.0, dx) - 1e-8
+            && px <= libm::fmax(0.0, dx) + 1e-8
+            && py >= libm::fmin(0.0, dy) - 1e-8
+            && py <= libm::fmax(0.0, dy) + 1e-8
+        {
+            return None;
+        }
+        if (from[1] > point[1]) != (to[1] > point[1]) && point[0] < from[0] + (point[1] - from[1]) * dx / dy {
+            inside = !inside;
+        }
+    }
+    Some(inside)
+}
+
 /// Append region guidance to an engine rejection of a region command.
 ///
 /// Only `KclError::Engine` is enriched. Hangups and internal engine failures are
@@ -3175,7 +3208,7 @@ async fn inner_region(
         RegionVersion::V1
     };
 
-    let (sketch_or_segment, region_mapping, known_paths) = match (point, segments) {
+    let (sketch_or_segment, region_mapping, known_paths, query_point) = match (point, segments) {
         (Some(point), None) => {
             let (sketch, pt) = region_from_point(point, sketch, &args)?;
 
@@ -3203,7 +3236,7 @@ async fn inner_region(
                 Default::default()
             };
 
-            (sketch, region_mapping, Vec::new())
+            (sketch, region_mapping, Vec::new(), Some(point_to_mm(pt)))
         }
         (None, Some(segments)) => {
             if sketch.is_some() {
@@ -3233,6 +3266,12 @@ async fn inner_region(
                     vec![args.source_range],
                 )));
             };
+            if exec_state.is_validating_draft() && seg0.sketch_id != seg1.sketch_id {
+                return Err(KclError::new_semantic(KclErrorDetails::new(
+                    "Cannot create a region from segments in different sketches while editing".to_owned(),
+                    vec![args.source_range],
+                )));
+            }
             let intersection_index = intersection_index.map(|n| n.n as i32).unwrap_or(-1);
             let direction = direction.unwrap_or(CircularDirection::Counterclockwise);
 
@@ -3271,7 +3310,7 @@ async fn inner_region(
             };
 
             let known_paths = vec![seg0.id, seg1.id];
-            (SketchOrSegment::Segment(seg0), region_mapping, known_paths)
+            (SketchOrSegment::Segment(seg0), region_mapping, known_paths, None)
         }
         (Some(_), Some(_)) => {
             return Err(KclError::new_semantic(KclErrorDetails::new(
@@ -3380,6 +3419,18 @@ async fn inner_region(
             )));
         }
         let single_boundary = matches!(boundary, DraftRegionBoundary::Single);
+        if single_boundary && let Some(point) = query_point {
+            match mock_region_contains_point(&sketch, point) {
+                Some(false) => {
+                    return Err(KclError::new_semantic(KclErrorDetails::new(
+                        "Region point is outside the closed boundary while editing".to_owned(),
+                        vec![args.source_range],
+                    )));
+                }
+                None => exec_state.mark_unverified_geometry(),
+                Some(true) => {}
+            }
+        }
         if matches!(boundary, DraftRegionBoundary::Unverified) && !selected_circle {
             exec_state.mark_unverified_geometry();
         }

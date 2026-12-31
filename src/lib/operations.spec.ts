@@ -2393,6 +2393,69 @@ result = makeBody(size = 2mm)`
     }
   )
 
+  it.each([
+    {
+      name: 'a point outside the closed region',
+      initial: '10mm',
+      edited: '1mm',
+      expected: 'outside the closed boundary',
+      body: `base = sketch(on = XY) {
+    bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
+    right = line(start = [10mm, 0mm], end = [5mm, value])
+    left = line(start = [5mm, value], end = [0mm, 0mm])
+  }
+  profile = region(point = [5mm, 2mm], sketch = base)`,
+    },
+    {
+      name: 'segments from different sketches',
+      initial: 'false',
+      edited: 'true',
+      expected: 'different sketches',
+      body: `base = sketch(on = XY) {
+    bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
+    right = line(start = [10mm, 0mm], end = [10mm, 10mm])
+    top = line(start = [10mm, 10mm], end = [0mm, 10mm])
+    left = line(start = [0mm, 10mm], end = [0mm, 0mm])
+  }
+  remote = sketch(on = XY) {
+    unrelated = line(start = [80mm, 0mm], end = [90mm, 0mm])
+  }
+  second = if value { remote.unrelated } else { base.right }
+  profile = region(segments = [base.bottom, second])`,
+    },
+  ])('does not save $name', async ({ initial, edited, expected, body }) => {
+    const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeBody(value) {
+  ${body}
+  result = extrude(profile, length = 10mm)
+  return result
+}
+answer = makeBody(value = ${initial})`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const value = await getKclCommandValue(
+      edited,
+      world.instance,
+      world.rustContext
+    )
+    const values = { argument0: value }
+    const undoDepth = world.kclManager.undoDepth.value
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: values,
+      })
+    ).toMatchObject({ message: expect.stringContaining(expected) })
+    expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
+    expect(world.kclManager.code).toBe(source)
+    expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+  })
+
   it('does not trust side faces from a self-crossing region', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
