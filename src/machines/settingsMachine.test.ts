@@ -1,5 +1,4 @@
 import { effect } from '@preact/signals-core'
-import { MachineManager } from '@src/lib/MachineManager'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
@@ -32,7 +31,6 @@ function createColorSettingsHarness(initialSettings = createSettings()) {
     input: {
       commands: [],
       wasmInstancePromise,
-      machineManager: new MachineManager(),
     },
   }).start()
   const writes: {
@@ -351,7 +349,6 @@ describe('settingsMachine', () => {
         input: {
           commands: [],
           wasmInstancePromise,
-          machineManager: {} as MachineManager,
         },
       }).start()
       const persisted: Array<{
@@ -486,7 +483,6 @@ describe('settingsMachine', () => {
       input: {
         commands: [],
         wasmInstancePromise,
-        machineManager: {} as MachineManager,
       },
     }).start()
     const context: SettingsMachineContext = {
@@ -522,7 +518,6 @@ describe('settingsMachine', () => {
       input: {
         commands: [],
         wasmInstancePromise,
-        machineManager: {} as MachineManager,
       },
     }).start()
     vi.spyOn(settingsUtils, 'saveSettings').mockImplementation(
@@ -662,7 +657,6 @@ describe('settings edits during a disk reload', () => {
         input: {
           commands: [],
           wasmInstancePromise,
-          machineManager: {} as MachineManager,
         },
       }).start()
       const actor = createActor(

@@ -6,7 +6,6 @@ import toast from 'react-hot-toast'
 
 import type { App } from '@src/lib/app'
 import { createApplicationCommands } from '@src/lib/commandBarConfigs/applicationCommandConfig'
-import type { MachineManager } from '@src/lib/MachineManager'
 import type { Command } from '@src/lib/commandTypes'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
@@ -72,7 +71,6 @@ describe('commandBarMachine', () => {
       input: {
         commands: [{ ...command, operation: deferOperation(onSubmit) }],
         wasmInstancePromise: Promise.resolve(wasmInstance),
-        machineManager: {} as MachineManager,
       },
     }).start()
     try {
@@ -114,7 +112,6 @@ describe('commandBarMachine', () => {
         input: {
           commands: [command],
           wasmInstancePromise: Promise.resolve({} as ModuleType),
-          machineManager: {} as MachineManager,
         },
       }).start()
       try {
@@ -181,7 +178,6 @@ describe('commandBarMachine', () => {
       input: {
         commands: [command],
         wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
       },
     }).start()
     try {
@@ -239,7 +235,6 @@ describe('commandBarMachine', () => {
       input: {
         commands: [command],
         wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
       },
     }).start()
     try {
@@ -298,7 +293,6 @@ describe('commandBarMachine', () => {
       input: {
         commands: [command],
         wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
       },
     }).start()
     const select = () =>
@@ -373,7 +367,6 @@ describe('commandBarMachine', () => {
       input: {
         commands: [command],
         wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
       },
     }).start()
 
@@ -416,7 +409,6 @@ describe('commandBarMachine', () => {
       input: {
         commands: [command],
         wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
       },
     }).start()
 
@@ -466,7 +458,6 @@ describe('commandBarMachine', () => {
       input: {
         commands: [command],
         wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
       },
     }).start()
 
@@ -535,7 +526,6 @@ describe('commandBarMachine', () => {
         input: {
           commands,
           wasmInstancePromise: Promise.resolve({} as ModuleType),
-          machineManager: {} as MachineManager,
         },
       }).start()
     }
