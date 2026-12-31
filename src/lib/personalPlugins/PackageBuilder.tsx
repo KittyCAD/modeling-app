@@ -5,6 +5,7 @@ import {
   type Rule,
   type Finding,
 } from '@src/lib/personalPlugins/quality'
+import { publishPackage } from '@src/lib/personalPlugins/languagePackages'
 import { useEffect, useState } from 'react'
 import { signal } from '@preact/signals-core'
 import fsZds from '@src/lib/fs-zds'
@@ -58,6 +59,7 @@ export function packagePreviews(lifetime: AbortSignal) {
         () => {
           packages?.forEach((session) => {
             session.stop()
+            publishPackage(opening.signal, session.entry)
           })
           packages?.clear()
         },
@@ -125,6 +127,11 @@ function createSession(
           ),
         }
       }
+      publishPackage(
+        opening.signal,
+        entry,
+        result instanceof Error ? undefined : result.sources
+      )
       if (result instanceof Error)
         info.value = { ...info.peek(), error: result.message }
       else info.value = { name: result.name, members: result.members }

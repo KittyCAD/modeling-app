@@ -43,6 +43,35 @@ function diagnosticOffset(doc: Text, { line, character }: Position) {
 /** The Editor owns the protocol document, even while no Code surface is visible. */
 class EditorWorkspace extends Workspace {
   diagnostic?: LanguageConnection['diagnostic']
+  openDocument?: LanguageConnection['openDocument']
+  private pending = new Map<string, (view: EditorView | null) => void>()
+  override async displayFile(uri: string) {
+    const existing = this.getFile(uri)?.getView()
+    if (!this.openDocument) return existing ?? null
+    // Keyboard navigation can hide a still-mounted editor under a stationary
+    // pointer. Cancel CodeMirror's pending hit test before its layout disappears.
+    for (const file of this.files) {
+      for (const view of file.views) {
+        if (view.hasFocus) view.dom.dispatchEvent(new MouseEvent('mouseleave'))
+      }
+    }
+    if (!this.openDocument(uri)) return existing ?? null
+    this.pending.get(uri)?.(null)
+    return new Promise<EditorView | null>((resolve) => {
+      const finish = (view: EditorView | null) => {
+        clearTimeout(timer)
+        this.pending.delete(uri)
+        resolve(view)
+      }
+      const timer = setTimeout(() => finish(null), 3000)
+      this.pending.set(uri, finish)
+      const mounted = this.getFile(uri)?.getView()
+      if (mounted) finish(mounted)
+    })
+  }
+  cancelNavigation() {
+    for (const finish of this.pending.values()) finish(null)
+  }
   files: Document[] = []
   private versions = new Map<string, number>()
   private nextVersion(uri: string) {
@@ -107,6 +136,11 @@ class EditorWorkspace extends Workspace {
     const file = this.files.find((item) => item.uri === uri)
     if (!file) return
     file.views.add(view)
+    if (this.pending.has(uri))
+      requestAnimationFrame(() => {
+        if (file.views.has(view) && view.dom.isConnected)
+          this.pending.get(uri)?.(view)
+      })
     queueMicrotask(() => {
       if (!file.views.has(view)) return
       formatterFor(view).value = this.client.serverCapabilities
@@ -177,6 +211,7 @@ export function startClient(
     workspace: (client) => {
       workspace = new EditorWorkspace(client)
       workspace.diagnostic = connection.diagnostic
+      workspace.openDocument = connection.openDocument
       return workspace
     },
     extensions: [
@@ -240,6 +275,7 @@ export function startClient(
     },
     dispose: () => {
       active = false
+      workspace?.cancelNavigation()
       // Disconnect replaces the upstream initialization promise. Let any pending
       // request settle against its original promise before removing the listener.
       const disconnect = () => client.disconnect()

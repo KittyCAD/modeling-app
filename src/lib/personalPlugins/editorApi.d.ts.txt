@@ -1,0 +1,31 @@
+/** Only the modules supplied by the guest renderer are available to views. */
+declare module 'react' {
+  export function useState<T>(value: T): [T, (value: T) => void]
+  export function useEffect(effect: () => void, dependencies: unknown[]): void
+  const React: { useState: typeof useState; useEffect: typeof useEffect }
+  export default React
+}
+declare namespace JSX {
+  interface Element {}
+  type IntrinsicElements = Record<
+    'main' | 'header' | 'footer' | 'strong' | 'span' | 'label' | 'aside' | 'p' |
+    'div' | 'small' | 'button' | 'input',
+    Record<string, unknown>
+  >
+}
+declare module '@zoo/ui' {
+  export function swatch(index: number): string
+  export function Drawing(props: {
+    width: number
+    height: number
+    label: string
+    zoom?: number
+    shapes: {id:string; loops:number[][][]; accent:number; selected?:boolean; label?:string}[]
+    onFrame?: ()=>void
+    onGesture: (gesture:{id:string; dx:number; dy:number})=>void
+  }): JSX.Element
+  export function Surface(props: {children?:unknown}): JSX.Element
+  export function Toolbar(props: {children?:unknown}): JSX.Element
+  export function Button(props: {children?:unknown; variant?:'primary'|'secondary';disabled?:boolean;onClick:()=>void}): JSX.Element
+  export function NumberField(props: {label:string;value:number;unit?:string;disabled?:boolean;onChange:(value:number)=>void}): JSX.Element
+}
