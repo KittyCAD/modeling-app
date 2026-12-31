@@ -2138,9 +2138,13 @@ result = makeBody(gap = 0mm)`
     }
   )
 
-  it.each(['point', 'segments'] as const)(
-    'does not save a zero-area %s region',
-    async (selection) => {
+  it.each(
+    (['point', 'segments'] as const).flatMap((selection) =>
+      [true, false].map((lookUpSide) => ({ selection, lookUpSide }))
+    )
+  )(
+    'does not save a zero-area $selection region with side lookup $lookUpSide',
+    async ({ selection, lookUpSide }) => {
       const region =
         selection === 'point'
           ? 'region(point = [5mm, 2mm], sketch = base)'
@@ -2155,7 +2159,7 @@ fn makeBody(height) {
   }
   profile = ${region}
   body = extrude(profile, length = 10mm)
-  selected = faceOf(body, face = body.sketch.tags.bottom)
+  selected = ${lookUpSide ? 'faceOf(body, face = body.sketch.tags.bottom)' : 'body'}
   return body
 }
 result = makeBody(height = 10mm)`
@@ -2178,7 +2182,7 @@ result = makeBody(height = 10mm)`
           argumentsToSubmit: values,
         })
       ).toMatchObject({
-        message: expect.stringContaining('Cannot verify the region face'),
+        message: expect.stringContaining('collapsed boundary'),
       })
       expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
       expect(world.kclManager.code).toBe(source)

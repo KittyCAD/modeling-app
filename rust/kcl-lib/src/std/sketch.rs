@@ -3009,22 +3009,28 @@ const REGION_FROM_POINT_ENGINE_HELP: &str = "The engine found no closed boundary
 /// Guidance appended to engine rejections of `region(segments = [...])`.
 const REGION_FROM_SEGMENTS_ENGINE_HELP: &str = "The engine could not trace a closed boundary from those segments. Check that the segments belong to the same solved sketch and enclose an area. Use `intersectionIndex` and `direction` to choose between boundaries when more than one is possible.";
 
-fn mock_region_has_single_boundary(sketch: &Sketch) -> bool {
+enum DraftRegionBoundary {
+    Single,
+    Invalid,
+    Unverified,
+}
+
+fn mock_region_boundary(sketch: &Sketch) -> DraftRegionBoundary {
     if !sketch.synthetic_jump_path_ids.is_empty() {
-        return false;
+        return DraftRegionBoundary::Unverified;
     }
     let paths = sketch.paths.iter().collect::<Vec<_>>();
     if paths.is_empty() {
-        return false;
+        return DraftRegionBoundary::Unverified;
     }
     if paths.len() == 1 && matches!(paths[0], Path::Circle { .. }) {
-        return true;
+        return DraftRegionBoundary::Single;
     }
     if !matches!(sketch.is_closed, ProfileClosed::Explicitly | ProfileClosed::Implicitly) {
-        return false;
+        return DraftRegionBoundary::Unverified;
     }
     if paths.len() == 1 {
-        return true;
+        return DraftRegionBoundary::Single;
     }
     if paths.iter().any(|path| {
         !matches!(
@@ -3032,7 +3038,7 @@ fn mock_region_has_single_boundary(sketch: &Sketch) -> bool {
             Path::ToPoint { .. } | Path::Base { .. } | Path::Horizontal { .. } | Path::AngledLineTo { .. }
         )
     }) {
-        return false;
+        return DraftRegionBoundary::Unverified;
     }
     let same_point = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6;
     let segments_intersect = |a: &Path, b: &Path| {
@@ -3060,11 +3066,12 @@ fn mock_region_has_single_boundary(sketch: &Sketch) -> bool {
     };
     let mut twice_area = 0.0;
     let mut edge_length_squared = 0.0;
+    let mut doubles_back = false;
     for (i, path) in paths.iter().enumerate() {
         let next = paths[(i + 1) % paths.len()];
         let [from, to, after] = [path.get_base().from, path.get_base().to, next.get_base().to];
         if !same_point(to, next.get_base().from) {
-            return false;
+            return DraftRegionBoundary::Unverified;
         }
         let edge = [to[0] - from[0], to[1] - from[1]];
         let next_edge = [after[0] - to[0], after[1] - to[1]];
@@ -3072,7 +3079,7 @@ fn mock_region_has_single_boundary(sketch: &Sketch) -> bool {
         let dot = edge[0] * next_edge[0] + edge[1] * next_edge[1];
         if cross.abs() <= 1e-12 * (libm::hypot(edge[0], edge[1]) * libm::hypot(next_edge[0], next_edge[1])) && dot < 0.0
         {
-            return false;
+            doubles_back = true;
         }
         twice_area += from[0] * to[1] - to[0] * from[1];
         edge_length_squared += edge[0] * edge[0] + edge[1] * edge[1];
@@ -3080,18 +3087,22 @@ fn mock_region_has_single_boundary(sketch: &Sketch) -> bool {
             .iter()
             .any(|other| same_point(path.get_base().from, other.get_base().from))
         {
-            return false;
+            return DraftRegionBoundary::Unverified;
         }
         for (j, other) in paths.iter().enumerate().skip(i + 2) {
             if i == 0 && j == paths.len() - 1 {
                 continue;
             }
             if segments_intersect(path, other) {
-                return false;
+                return DraftRegionBoundary::Unverified;
             }
         }
     }
-    twice_area.abs() > 1e-12 * edge_length_squared
+    if doubles_back || twice_area.abs() <= 1e-12 * edge_length_squared {
+        DraftRegionBoundary::Invalid
+    } else {
+        DraftRegionBoundary::Single
+    }
 }
 
 /// Append region guidance to an engine rejection of a region command.
@@ -3303,7 +3314,18 @@ async fn inner_region(
     let mut region_mapping = region_mapping;
     if args.ctx.no_engine_commands().await && region_mapping.is_empty() {
         let mut mock_mapping = HashMap::new();
-        let single_boundary = exec_state.is_validating_draft() && mock_region_has_single_boundary(&sketch);
+        let boundary = if exec_state.is_validating_draft() {
+            mock_region_boundary(&sketch)
+        } else {
+            DraftRegionBoundary::Unverified
+        };
+        if matches!(boundary, DraftRegionBoundary::Invalid) {
+            return Err(KclError::new_semantic(KclErrorDetails::new(
+                "Cannot create a region with a collapsed boundary while editing".to_owned(),
+                vec![args.source_range],
+            )));
+        }
+        let single_boundary = matches!(boundary, DraftRegionBoundary::Single);
         let selected_circle = known_paths.iter().all(|id| {
             sketch
                 .paths
