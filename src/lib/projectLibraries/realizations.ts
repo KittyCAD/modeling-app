@@ -47,6 +47,7 @@ export function projectLibraryRealizationFromProject(
     cloudProjectId: project.cloudProjectId,
     modified,
     defaultFile: project.default_file,
+    defaultWorkspace: project.defaultWorkspace,
     kclFileCount: project.kcl_file_count,
     directoryCount: project.directory_count,
     readWriteAccess: project.readWriteAccess,

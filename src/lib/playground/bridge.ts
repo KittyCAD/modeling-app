@@ -1,5 +1,4 @@
 import type {
-  PlayExample,
   SceneSummary,
   StudioRequest,
 } from '@src/lib/playground/agentProtocol'
@@ -74,7 +73,7 @@ export type PlaygroundBridge = {
     returnToWorkshop?: (station?: string) => void
   ) => () => void
   isCurrent?: () => boolean
-  openExample?: (example: PlayExample) => Promise<Error | undefined>
+  openModeling?: () => void
   /** Called by the approval UI with the original request. Returns submission status only. */
   requestKcl?: (task: KclTask, request: string) => Promise<string>
 }

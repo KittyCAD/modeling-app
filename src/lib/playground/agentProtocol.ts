@@ -88,7 +88,6 @@ export type PlayTools = {
   objects?: boolean
 }
 export type GameRevision = GameVersion & {
-  starter?: boolean
   tools?: PlayTools
   project?: { id: string; name: string; legacy?: true }
   script: string
@@ -155,9 +154,10 @@ export type AgentRequest =
 export type WrappedRequest = {
   type: 'project'
   projectRoot: string
-  request: AgentRequest
+  request: AgentRequest | { type: 'hasWorld' }
 }
 export type AgentResponse =
+  | { ok: true; type: 'hasWorld'; exists: boolean }
   | { ok: true; type: 'example'; path: string }
   | { ok: true; type: 'source'; files: Record<string, string> }
   | {

@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { lstat, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 // eslint-disable-next-line no-restricted-imports -- Vite loads this host before its app aliases exist.
@@ -108,6 +109,41 @@ function gitRunner(root: string) {
       })
       child.stdin?.end(input)
     })
+}
+
+// Probe existing games without calling openWorldRepo, which can initialize a
+// missing branch. Older desktop builds saved the blank starter on first visit.
+export async function hasSavedWorld(root: string, readSeed: () => WorldFiles) {
+  if (!(await readdir(root)).includes(marker)) {
+    return false
+  }
+  const git = gitRunner(root)
+  const tree = (await git(['ls-tree', '-z', branch]))
+    .toString()
+    .split('\0')
+    .filter(Boolean)
+  if (
+    !tree.some((entry) => /^100644 blob [0-9a-f]{40}\tgame\.ts$/.test(entry))
+  ) {
+    return false
+  }
+
+  // Compare the flat starter with Git's blob IDs without loading game assets.
+  const seed = Object.entries(readSeed())
+  if (tree.length !== seed.length) {
+    return true
+  }
+  for (const [name, text] of seed) {
+    const id = createHash('sha1')
+      .update(`blob ${Buffer.byteLength(text)}\0`)
+      .update(text)
+      .digest('hex')
+    if (!tree.includes(`100644 blob ${id}\t${name}`)) {
+      return true
+    }
+  }
+  const count = await git(['rev-list', '--max-count=2', '--count', branch])
+  return count.toString().trim() !== '1'
 }
 
 /** Store snapshots in a dedicated bare repo. Only the compare-and-swap publishes a new version. */

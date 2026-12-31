@@ -2,7 +2,7 @@
 
 Open a local project in the desktop build of Zoo Design Studio. Click the area name (such as **Modeling** or **3D Viewer**) and choose **Design → Play**. This replaces only that area. Choose **Modeling** to switch back. The **Play** workspace starts with Design’s side panels collapsed. Click a side icon to expand a panel, or choose **Design** beside the project name to return to your saved Design layout. A folder containing only a Play game can appear in Local Projects without a KCL file. Ranger opens only the game.
 
-Play runs the selected project's saved `game.ts`. In a new writable project, select **Warehouse 01** or **Pinewater Lake** to open a fresh copy in a new tab, or choose **Create a game in this project** to start with Zookeeper. Use **Examples** beside **World history** to open another copy. Each copy gets a separate folder in `Documents/Zoo` and its own history. Existing projects are preserved.
+Play opens the selected project's saved world. A project with no game offers **Switch to Modeling**. Checking for a world leaves the project's files untouched. In the desktop app, use **Create Project from Sample** on Home to create **Warehouse 01** or **Pinewater Lake** in the default Local Projects folder. Open the saved project again to resume it in Play.
 
 Each game chooses its renderer, camera, controls, objectives and interface. **Restart** starts the loaded game over. **Reload** reads the latest saved revision and offers the previous state to the game. **Pause** appears when the game supports it.
 
@@ -20,9 +20,11 @@ Play checks startup for full game replacements before saving an edit. A startup 
 
 The version button shows the running version and an arrow to a pending replacement. If the replacement fails, **Retry** loads the latest save again while keeping the old game and chat available. **World history** can restore an earlier save.
 
-The standalone Windows player and desktop workspace share a project format, game runtime, Codex editor and chat archive. KCL handoffs use the open ZDS project. Browser, cloud and read-only sessions offer an explicit **Try Pinewater demo** button. The demo does not create a game repository or chat files.
+The standalone Windows player and desktop workspace share a project format, game runtime, Codex editor and chat archive. KCL handoffs use the open ZDS project. The Play area requires a writable local project. Run `npm run playground` for the separate Pinewater browser demo.
 
 ## Game interface
+
+Home opens game-only projects directly in Play. A hub with KCL can opt in by setting `default_workspace = "playground"` in its root `project.toml`. Explicit file and workspace choices take priority. Pinewater looks for `projects/diy-macro-keyboard/main.kcl` inside its own folder and otherwise uses the bundled preview. A file picked explicitly at the bench takes priority.
 
 The [starter](standalone/starter/README.md) shows the project API. Draw a game using the sandbox's canvas or DOM, then call `window.playground.ready()`. Tab chat, world history and project switching work without custom hooks. The optional `attach()` hooks carry state across updates and expose game-specific actions. Games can supply their own `play.json` for help text, Travel destinations and the optional object workbench. See [Pinewater's menus](standalone/play.json). Menus follow the active game revision on load, edit and restore. Older lake saves keep their original menus.
 

@@ -54,6 +54,8 @@ export type Project = {
   kcl_file_count: number
   /** A local Play world with no KCL files or implicit main.kcl. */
   playOnly?: boolean
+  /** Project-level workspace to use when no file or workspace is requested. */
+  defaultWorkspace?: string
   directory_count: number
   /**
    * Human-facing project title from project.toml.

@@ -60,7 +60,7 @@ import {
 } from '@src/lib/projectLibraries'
 import {
   getCloudProjectIdFromProjectTomlContents,
-  getProjectDefaultFileFromProjectTomlContents,
+  getProjectDefaultsFromProjectTomlContents,
   getProjectIdFromProjectTomlContents,
   getProjectTitleFromProjectTomlContents,
   preserveProjectTomlMetadataInProjectSettingsContents,
@@ -145,7 +145,7 @@ async function readProjectTomlMetadata(
     const projectToml = await readTextFile(fileOperations, projectTomlPath)
     const environmentName = getEnvironmentNameFromEnv(env())
     return {
-      defaultFile: getProjectDefaultFileFromProjectTomlContents(projectToml),
+      ...getProjectDefaultsFromProjectTomlContents(projectToml),
       title: getProjectTitleFromProjectTomlContents(projectToml),
       projectId: getProjectIdFromProjectTomlContents(projectToml),
       cloudProjectId: getCloudProjectIdFromProjectTomlContents(
@@ -156,6 +156,7 @@ async function readProjectTomlMetadata(
   } catch {
     return {
       defaultFile: undefined,
+      defaultWorkspace: undefined,
       title: undefined,
       projectId: undefined,
       cloudProjectId: undefined,
@@ -757,16 +758,20 @@ export async function getProjectInfo(
     gitignoreStack
   )
 
-  const { defaultFile: configuredDefault, ...projectTomlMetadata } =
-    canReadWriteProjectPath
-      ? await readProjectTomlMetadata(fileOperations, projectPath)
-      : {}
+  const {
+    defaultFile: configuredDefault,
+    defaultWorkspace,
+    ...projectTomlMetadata
+  } = canReadWriteProjectPath
+    ? await readProjectTomlMetadata(fileOperations, projectPath)
+    : {}
 
   const kclFiles = kclFileCount(walked)
-  const playOnly =
+  const preferPlay =
     canReadWriteProjectPath &&
-    kclFiles === 0 &&
+    (kclFiles === 0 || defaultWorkspace === 'playground') &&
     (await hasPlayWorld(fileOperations, projectPath))
+  const playOnly = preferPlay && kclFiles === 0
 
   // Play-only projects can open without creating or pointing at a missing main.kcl.
   let default_file = ''
@@ -797,6 +802,7 @@ export async function getProjectInfo(
     metadata: convertFileStatToFileMetadata(stats ?? null),
     kcl_file_count: kclFiles,
     ...(playOnly && { playOnly }),
+    ...(preferPlay && !options.readOnly && { defaultWorkspace: 'playground' }),
     directory_count: directoryCount(walked),
     default_file,
     readWriteAccess: canReadWriteProjectPath && !options.readOnly,

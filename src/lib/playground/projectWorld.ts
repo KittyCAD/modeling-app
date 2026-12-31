@@ -21,6 +21,7 @@ import {
 import { requestChat } from '@src/lib/playground/projectChats'
 import {
   checkedFiles,
+  hasSavedWorld,
   openWorldRepo,
   type WorldFiles,
 } from '@src/lib/playground/worldRepo'
@@ -28,7 +29,6 @@ import { createStudioHost } from '@src/lib/playground/worldStudio'
 import { isArray, isRecord } from '@src/lib/utils'
 
 type Options = {
-  examples?: { file: string; directory: string }
   legacy?: string
   createProject?: boolean
   preview?: Parameters<typeof createStudioHost>[3]
@@ -133,15 +133,37 @@ async function copyWorld(legacy: string, staged: string, repo: string) {
   }
 }
 
+function validProject(project: string) {
+  return (
+    isAbsolute(project) &&
+    (process.platform !== 'win32' || /^[a-z]:[\\/]/i.test(project)) &&
+    resolve(project) !== dirname(resolve(project))
+  )
+}
+
+async function hasWorld(project: string, readSeed: () => WorldFiles) {
+  if (!validProject(project)) {
+    return false
+  }
+  let path = project
+  for (const segment of ['.zoo', 'playground', 'world.git', 'HEAD']) {
+    if (!(await stat(path))?.isDirectory()) {
+      return false
+    }
+    path = join(path, segment)
+  }
+  if (!(await stat(path))?.isFile()) {
+    return false
+  }
+  const repo = dirname(path)
+  return (await checkRepo(repo)) && hasSavedWorld(repo, readSeed)
+}
+
 async function storage(
   project: string,
   { legacy, createProject }: Options = {}
 ) {
-  if (
-    !isAbsolute(project) ||
-    (process.platform === 'win32' && !/^[a-z]:[\\/]/i.test(project)) ||
-    resolve(project) === dirname(resolve(project))
-  ) {
+  if (!validProject(project)) {
     return Promise.reject(new Error('Invalid project'))
   }
   if (legacy) {
@@ -204,19 +226,25 @@ const stale: AgentResponse = {
 
 // The main process selects both the bundled source and the destination library.
 // Only expose the project once its CAD files and initial game revision are ready.
-async function installExample(
-  examples: NonNullable<Options['examples']>,
+export async function installExample(
+  examples: {
+    file: string
+    directory: string
+    thumbnailToPng?: (thumbnail: string) => Uint8Array
+  },
   id: PlayExample,
   current: () => boolean
 ): Promise<AgentResponse> {
-  const { game, files } = JSON.parse(await readFile(examples.file, 'utf8'))[
-    id
-  ] as {
+  const { game, files, thumbnail } = JSON.parse(
+    await readFile(examples.file, 'utf8')
+  )[id] as {
     game: WorldFiles
     files: WorldFiles
+    thumbnail?: string
   }
   const entries = checkedFiles(files)
   if (entries instanceof Error || !game['game.ts']) return invalid
+  if (!current()) return stale
   const parent = await directory(examples.directory, true)
   const name = id === 'warehouse' ? 'Warehouse 01' : 'Pinewater Lake'
   const staged = await mkdtemp(join(parent, '.play-'))
@@ -228,7 +256,15 @@ async function installExample(
       await mkdir(dirname(path), { recursive: true })
       await writeFile(path, text, { flag: 'wx' })
     }
-    await openWorldRepo(join(staged, '.zoo', 'playground', 'world.git'), game)
+    if (!current()) return stale
+    const zoo = join(staged, '.zoo')
+    const folder = join(zoo, 'playground')
+    await openWorldRepo(join(folder, 'world.git'), game)
+    if (!current()) return stale
+    const png = thumbnail && examples.thumbnailToPng?.(thumbnail)
+    if (png?.length) {
+      await writeFile(join(zoo, 'thumbnail.png'), png, { flag: 'wx' })
+    }
     for (let n = 1; current(); n++) {
       const path = join(parent, n === 1 ? name : `${name} (${n})`)
       if (await stat(path)) continue
@@ -248,15 +284,20 @@ async function installExample(
 
 export function createProjectStudio(
   project: string,
-  seed: WorldFiles,
+  seed: WorldFiles | (() => WorldFiles),
   options: Options = {}
 ) {
+  let initial: WorldFiles | undefined
+  const readSeed = () => {
+    initial ??= typeof seed === 'function' ? seed() : seed
+    return initial
+  }
   let root: Promise<Place> | undefined
   let closed = false
   function open(slug: string) {
     root ??= storage(project, options).then((place) => ({
       ...place,
-      seed,
+      seed: readSeed(),
     }))
     const folder = slug
       ? root.then((parent) => destination(parent, slug))
@@ -276,6 +317,20 @@ export function createProjectStudio(
     if (closed) {
       return stale
     }
+    if (isRecord(input) && input.type === 'hasWorld') {
+      if (options.legacy || options.createProject) {
+        return invalid
+      }
+      try {
+        const exists = await hasWorld(project, readSeed)
+        return closed ? stale : { ok: true, type: 'hasWorld', exists }
+      } catch {
+        return {
+          ok: false,
+          error: 'Could not read the Play history for this project.',
+        }
+      }
+    }
     let slug = ''
     if (isRecord(input) && input.type === 'destination') {
       const path = input.path
@@ -290,7 +345,12 @@ export function createProjectStudio(
       }
       input = input.request
     }
-    if (!isRecord(input) || input.type === 'destination') {
+    if (
+      !isRecord(input) ||
+      input.type === 'destination' ||
+      input.type === 'createExample' ||
+      input.type === 'hasWorld'
+    ) {
       return invalid
     }
     if (current?.slug !== slug) {
@@ -306,27 +366,6 @@ export function createProjectStudio(
       await verify(place)
       if (closed || owner !== current) {
         return stale
-      }
-      if (input.type === 'createExample') {
-        if (
-          slug ||
-          !options.examples ||
-          (input.example !== 'warehouse' && input.example !== 'pinewater')
-        )
-          return invalid
-        try {
-          return await installExample(
-            options.examples,
-            input.example,
-            () => !closed && owner === current
-          )
-        } catch {
-          return {
-            ok: false,
-            error:
-              'Could not create the example. Check that Git is installed and Documents/Zoo is writable.',
-          }
-        }
       }
       if (input.type === 'chat') {
         const reply = await requestChat(place.folder, input)

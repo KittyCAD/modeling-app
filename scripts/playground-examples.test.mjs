@@ -14,7 +14,9 @@ test('the desktop bundle keeps the blank starter separate from both editable exa
   assert.deepEqual(JSON.parse(assets.get('world.json')), await projectSeed())
   const examples = JSON.parse(assets.get('examples.json'))
   assert.deepEqual(Object.keys(examples).sort(), ['pinewater', 'warehouse'])
-  for (const { game, files } of Object.values(examples)) {
+  for (const { game, files, thumbnail } of Object.values(examples)) {
+    assert.equal(Buffer.from(thumbnail, 'base64').readUInt16BE(), 0xffd8)
+    assert.equal(files['project.toml'], 'default_workspace = "playground"\n')
     compileWorld(game)
     for (const name of Object.keys(game)) {
       assert.ok(isDraftPath(name), name)
@@ -28,7 +30,7 @@ test('the desktop bundle keeps the blank starter separate from both editable exa
       )
     }
   }
-  assert.deepEqual(examples.pinewater.files, {})
+  assert.deepEqual(Object.keys(examples.pinewater.files), ['project.toml'])
   const { game, files } = examples.warehouse
   const source = new URL('../src/lib/playground/warehouse/', import.meta.url)
   const text = (name) => readFile(new URL(name, source), 'utf8')
@@ -43,5 +45,5 @@ test('the desktop bundle keeps the blank starter separate from both editable exa
     assert.equal(files[`design/${name}`], await text(`design/${name}`))
   }
   assert.match(files['design/warehouse.ifc'], /IFCFOOTING/)
-  assert.equal(Object.keys(files).length, bays.length + 5)
+  assert.equal(Object.keys(files).length, bays.length + 6)
 })

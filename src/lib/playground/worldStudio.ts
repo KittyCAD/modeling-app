@@ -757,19 +757,7 @@ export function createStudioHost(
       storage ??= openWorldRepo(root, seed)
       const repo = await storage
       const current = await repo.head()
-      if (input.type === 'world') {
-        const result = await render(repo, current, modules)
-        if (
-          result.ok &&
-          result.type === 'world' &&
-          result.revision &&
-          current.version === 1 &&
-          sameFiles(current.files, seed)
-        ) {
-          result.revision.starter = true
-        }
-        return result
-      }
+      if (input.type === 'world') return await render(repo, current, modules)
       if (input.version !== current.version) {
         if (input.type === 'source' || applyInput) {
           return failure('The game changed. Reload before trying again.')

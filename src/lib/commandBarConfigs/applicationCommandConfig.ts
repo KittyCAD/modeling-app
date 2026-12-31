@@ -4,6 +4,7 @@ import { createAddFileToProjectCommand } from '@src/lib/projectSession/addFileTo
 import { projectRoute } from '@src/lib/navigation/paths'
 import { selectCommand } from '@src/lib/commandUtils'
 import { createProjectLibraryArgument } from '@src/lib/homeProjects/commands'
+import { projectSamplesFacet } from '@src/lib/home/registry/contract'
 import env, {
   getBrowserApiOverrideDomain,
   getApiSubdomainOverride,
@@ -26,11 +27,7 @@ import { exportProjectZip } from '@src/lib/exportProjectZip'
 import { FileAlreadyExists } from '@src/lib/fileSystem/fileOperations'
 import fsZds from '@src/lib/fs-zds'
 import { isDesktop } from '@src/lib/isDesktop'
-import {
-  downloadKclSample,
-  everyKclSample,
-  findKclSample,
-} from '@src/lib/kclSamples'
+import { downloadKclSample, findKclSample } from '@src/lib/kclSamples'
 import { isUserLoadableLayoutKey, userLoadableLayouts } from '@src/lib/layout'
 import { getStringAfterLastSeparator, joinOSPaths } from '@src/lib/paths'
 import { getProjectDirectoryOptions } from '@src/lib/projectDisplayName'
@@ -265,6 +262,17 @@ export function createApplicationCommands({
     },
   })
 
+  const samples = () => app.registry.get(projectSamplesFacet)
+  function chooseLibrary({
+    argumentsToSubmit,
+  }: {
+    argumentsToSubmit: Record<string, unknown>
+  }) {
+    const sample = samples().get(String(argumentsToSubmit.sample))
+    return (
+      !!sample && 'load' in sample && createProjectLibraryOptions().length > 1
+    )
+  }
   const createASample: Command = {
     scopes: [HOME_COMMAND_SCOPE],
     name: 'create-a-sample',
@@ -275,13 +283,14 @@ export function createApplicationCommands({
     groupId: 'application',
     operation: deferOperation((data) => {
       if (data) {
-        const kclSample = findKclSample(data.sample)
-        if (!kclSample) {
+        const sample = samples().get(data.sample)
+        if (!sample) {
           toast.error(
             'The command could not be submitted, unable to find Zoo sample.'
           )
           return
         }
+        if ('createLocal' in sample) return sample.createLocal()
         const targets = createProjectLibraryTargets()
         const target =
           targets.find(({ library }) => library.id === data.libraryId) ??
@@ -293,14 +302,13 @@ export function createApplicationCommands({
           return
         }
 
-        return downloadKclSample(data.sample, {
-          assetUrlPrefix: isDesktop() ? '.' : '',
-        })
-          .then(async ({ requestedProjectName, sample, initialProject }) => {
+        return sample
+          .load()
+          .then(async ({ requestedProjectName, initialProject }) => {
             const project = await target.createProject.run({
               library: target.library,
               requestedProjectName,
-              requestedProjectTitle: sample.title,
+              requestedProjectTitle: sample.name,
               initialProject,
             })
             if (!project?.default_file) {
@@ -342,17 +350,21 @@ export function createApplicationCommands({
           }
           return value
         },
-        options: everyKclSample.map((sample) => {
-          return {
-            value: sample.pathFromProjectDirectoryToFirstFile,
-            name: sample.title,
-          }
-        }),
+        options: () =>
+          Array.from(samples().values(), ({ value, name, description }) => ({
+            value,
+            name,
+            description,
+          })),
       },
-      libraryId: createProjectLibraryArgument(
-        createProjectLibraryOptions,
-        defaultCreateProjectLibraryId
-      ),
+      libraryId: {
+        ...createProjectLibraryArgument(
+          createProjectLibraryOptions,
+          defaultCreateProjectLibraryId
+        ),
+        required: chooseLibrary,
+        hidden: (context) => !chooseLibrary(context),
+      },
     },
   }
 

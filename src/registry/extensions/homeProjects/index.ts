@@ -79,6 +79,7 @@ export function deriveHomeProjectEntryContributions({
     localProjectPath: project.localProjectPath,
     localProjectName: project.localProjectName,
     defaultFile: project.defaultFile,
+    defaultWorkspace: project.defaultWorkspace,
     modified: project.modified,
     kclFileCount: project.kclFileCount,
     directoryCount: project.directoryCount,

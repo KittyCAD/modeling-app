@@ -3,6 +3,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { authService } from '@src/lib/auth/registry/contract'
 import { billingService } from '@src/lib/billing/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
+import { projectSamplesFacet } from '@src/lib/home/registry/contract'
 import { kclGeometryService } from '@src/lib/kcl/registry/contract'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import {
@@ -15,6 +16,8 @@ import {
 import { isChatToggle, isGameKey } from '@src/lib/playground/lookControls'
 import { workshopProjects } from '@src/lib/playground/registry/workshop'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { DEFAULT_PROJECT_LIBRARY_ID } from '@src/lib/projectLibraries'
+import { resolveProjectEntrypoint } from '@src/lib/projectSession/next/fileTree'
 import { projectOrigin } from '@src/lib/projectSession/next/types'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import { reportRejection } from '@src/lib/trap'
@@ -24,9 +27,8 @@ import {
   leaves,
 } from '@src/lib/workspaces/layout'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
+import { changeType } from '@src/lib/workspaces/layoutEdits'
 import { area, designLayout } from '@src/lib/workspaces/presets'
-import { openNewTab } from '@src/lib/workspaces/tabTransition'
-import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
 import {
   type AreaContribution,
   workspaceAreasFacet,
@@ -36,13 +38,28 @@ import {
 import { zookeeperQuickPromptService } from '@src/lib/zookeeper/registry/contract'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { keymapEventOwnersFacet } from '@src/registry/contracts/keymap'
+import { projectLibraryRealizationsService } from '@src/registry/contracts/projectLibraries'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { observe, observeService } from '@src/registry/inputs'
 import { contribute, factory } from 'plankton'
 import { createElement, lazy, useMemo, useRef } from 'react'
 
-const Playground = lazy(() => import('@src/lib/playground/Playground'))
+const ProjectPlay = lazy(() => import('@src/lib/playground/ProjectPlay'))
+const samples = [
+  {
+    example: 'warehouse',
+    name: 'Warehouse 01',
+    description:
+      'Tour the factory with Zookeeper or open a bay’s KCL project in Design.',
+  },
+  {
+    example: 'pinewater',
+    name: 'Pinewater Lake',
+    description:
+      'Visit the workshop, paddle the lake or step through a game portal.',
+  },
+] as const
 
 // The Area picker swaps a single placement. Keep Design's rails available
 // when the player switches that placement back to Modeling.
@@ -97,6 +114,7 @@ const integration = factory({
     projects: observeService(projectSessionService),
     router: observeService(routerService),
     tabs: observeService(workspaceTabsService),
+    libraries: observeService(projectLibraryRealizationsService),
     prompts: observeService(zookeeperQuickPromptService),
   },
   create({
@@ -110,6 +128,7 @@ const integration = factory({
     projects,
     router,
     tabs,
+    libraries,
     prompts,
   }) {
     let workshopReturn:
@@ -244,63 +263,44 @@ const integration = factory({
               }
             },
             isCurrent,
-            openExample: local
-              ? async (example) => {
-                  const store = tabs.current.peek()
-                  const navigation = router.current.peek()
-                  const active = () =>
-                    isCurrent() &&
-                    tabs.current.peek() === store &&
-                    router.current.peek() === navigation
-                  if (
-                    !store ||
-                    !navigation?.isReady.peek() ||
-                    !window.electron ||
-                    !active()
-                  ) {
-                    return new Error(
-                      'Return to the original Play tab to open an example.'
-                    )
-                  }
-                  const result = await window.electron.playgroundCodex({
-                    type: 'project',
-                    projectRoot: local,
-                    request: { type: 'createExample', example },
-                  })
-                  if (!result.ok) return new Error(result.error)
-                  if (result.type !== 'example')
-                    return new Error('Could not create this example.')
-                  const href = projectWorkspaceHref(
-                    {
-                      scope: 'project',
-                      project: { kind: 'local', path: result.path },
-                      projectOnly: true,
-                    },
-                    'playground'
-                  )
-                  let opened = false
-                  if (active()) {
-                    await openNewTab(
-                      store,
-                      (to, options) => {
-                        if (!active()) return
-                        return navigation.navigate(to, {
-                          ...options,
-                          onCommit() {
-                            opened = true
-                          },
-                        })
-                      },
-                      href,
-                      { newWorkspaceTab: 'independent' }
-                    )
-                  }
-                  if (!opened)
-                    return new Error(
-                      `Open the new project from ${result.path}.`
-                    )
+            openModeling() {
+              const store = tabs.current.peek()
+              const active = store?.selection.peek()
+              const tab = store?.items
+                .peek()
+                .find((item) => item.id === store.activeId.peek())
+              if (
+                tab?.scope !== 'project' ||
+                tab.opening !== opening ||
+                active?.tabId !== tab.id ||
+                !host.current?.isConnected
+              )
+                return
+              if (!tab.file && active.openFile) {
+                const entry = resolveProjectEntrypoint(opening.project.peek())
+                if (entry) {
+                  active.openFile(entry.path, { workspace: 'modeling' })
+                  return
                 }
-              : undefined,
+              }
+              if (active.workspace.id === 'playground') {
+                void Promise.resolve(active.select('modeling')).catch(
+                  reportRejection
+                )
+                return
+              }
+              const layout = active.arrangement.get()
+              const play = leaves(layout).find(
+                (area) => area.areaId === 'playground' && !area.collapsed
+              )
+              if (play)
+                active.arrangement.set(
+                  changeType(layout, play.id, {
+                    areaId: 'kcl.modeling',
+                    scope: 'file',
+                  })
+                )
+            },
             async requestKcl(task, request) {
               if (
                 !Object.hasOwn(operations, task) ||
@@ -355,19 +355,53 @@ const integration = factory({
               'relative h-full w-full min-w-0 min-h-0 flex-1 overflow-hidden',
             ref: host,
           },
-          createElement(Playground, {
+          createElement(ProjectPlay, {
             key: projectId,
             bridge,
             workshop,
             zoo,
-            studio: !!local,
             title: project.metadata.title,
           })
         )
       },
     }
     return {
-      items: [contribute(workspaceAreasFacet, () => worldArea)],
+      items: [
+        contribute(workspaceAreasFacet, () => worldArea),
+        contribute(projectSamplesFacet, () =>
+          typeof window !== 'undefined' && window.electron?.playgroundCodex
+            ? samples.map(({ example, name, description }) => ({
+                value: 'playground.' + example,
+                name,
+                description,
+                async createLocal() {
+                  const store = tabs.required()
+                  const tab = store.activeId.peek()
+                  const result = await window.electron?.playgroundCodex({
+                    type: 'createExample',
+                    example,
+                  })
+                  if (result && !result.ok) return new Error(result.error)
+                  if (result?.type !== 'example')
+                    return new Error('Could not create the Play project.')
+                  libraries.current
+                    .peek()
+                    ?.invalidate({ libraryId: DEFAULT_PROJECT_LIBRARY_ID })
+                  if (
+                    disposed ||
+                    tabs.current.peek() !== store ||
+                    store.activeId.peek() !== tab
+                  )
+                    return
+                  await store.openProject({
+                    localProjectPath: result.path,
+                    defaultWorkspace: 'playground',
+                  })
+                },
+              }))
+            : []
+        ),
+      ],
       dispose() {
         disposed = true
         lifetime.abort()

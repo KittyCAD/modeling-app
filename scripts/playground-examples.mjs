@@ -49,8 +49,20 @@ export async function warehouseExample() {
 }
 
 export async function playgroundExamples() {
+  const thumbnail = (name) =>
+    readFile(new URL(`../${name}-example.jpg`, source), 'base64')
+  const warehouse = await warehouseExample()
+  const metadata = { 'project.toml': 'default_workspace = "playground"\n' }
   return {
-    warehouse: await warehouseExample(),
-    pinewater: { game: await pinewaterSeed(), files: {} },
+    warehouse: {
+      ...warehouse,
+      files: { ...warehouse.files, ...metadata },
+      thumbnail: await thumbnail('warehouse'),
+    },
+    pinewater: {
+      game: await pinewaterSeed(),
+      files: metadata,
+      thumbnail: await thumbnail('pinewater'),
+    },
   }
 }

@@ -8,7 +8,6 @@ import {
   type WorkshopProjects,
   type ZooConnection,
 } from '@src/lib/playground/bridge'
-import ExamplePicker from '@src/lib/playground/ExamplePicker'
 import { isChatToggle } from '@src/lib/playground/lookControls'
 import PlayChatHistory from '@src/lib/playground/PlayChatHistory'
 import PlaygroundMenu, { type Menu } from '@src/lib/playground/PlaygroundMenu'
@@ -62,7 +61,6 @@ function ElapsedTime({ start }: { start: number }) {
 }
 
 export default function Playground(props: Props) {
-  const [demo, setDemo] = useState(false)
   const [selection, selectAgent] = useState<PlayAgent>()
   const agent = selection ?? (props.studio ? props.zoo?.agent : undefined)
   const [destination, setDestination] = useState<Destination>()
@@ -76,30 +74,12 @@ export default function Playground(props: Props) {
     },
     []
   )
-  if (props.bridge && !props.studio && !demo) {
-    return (
-      <div className={css.world}>
-        <div className={css.preview}>
-          <PlayIcon name="play" />
-          <strong>{props.title || 'Play'}</strong>
-          <p>
-            Open a writable local project in the desktop app to play its game or
-            create one with Zookeeper.
-          </p>
-          <button type="button" onClick={() => setDemo(true)}>
-            Try Pinewater demo
-          </button>
-        </div>
-      </div>
-    )
-  }
   return (
     <PlaySession
       key={destination?.id ?? ''}
       {...props}
       agent={agent}
       selectAgent={selectAgent}
-      title={demo ? 'Pinewater Lake · Demo' : props.title}
       destination={destination}
       initialView={destination ? undefined : returnView.current}
       navigate={navigate}
@@ -255,16 +235,6 @@ function PlaySession({
   const [ready, setReady] = useState(false)
   const [canPause, setCanPause] = useState(false)
   const [paused, setPaused] = useState(false)
-  const [examplesOpen, setExamplesOpen] = useState<boolean>()
-  const openExample = !destination && studio ? bridge?.openExample : undefined
-  const showExamples = !!(
-    openExample &&
-    ready &&
-    !keeper.worldError &&
-    (examplesOpen ?? revision?.starter) &&
-    !chatting &&
-    !menu
-  )
   const [docked, setDocked] = useState(false)
   useLayoutEffect(() => {
     const element = root.current
@@ -449,14 +419,12 @@ function PlaySession({
   }, [activity])
 
   function resume() {
-    setExamplesOpen(false)
     showBench(false)
     setMenu(undefined)
     setChatting(false)
     game.current?.focus()
   }
   function toggleChat() {
-    setExamplesOpen(false)
     showBench(false)
     if (chatting) {
       resume()
@@ -474,7 +442,6 @@ function PlaySession({
     else resume()
   }
   function toggle(next: Menu) {
-    setExamplesOpen(false)
     showBench(false)
     if (menu === next) closeMenu()
     else setMenu(next)
@@ -640,22 +607,6 @@ function PlaySession({
                 {replacing && !keeper.worldError && ` → v${revision.version}`}
               </button>
             )}
-            {openExample && (
-              <button
-                type="button"
-                aria-label="Examples"
-                title="Examples"
-                aria-expanded={showExamples}
-                disabled={!ready || switchingBlocked}
-                onClick={() => {
-                  resume()
-                  setExamplesOpen(!showExamples)
-                }}
-              >
-                <PlayIcon name="examples" />
-                <span>Examples</span>
-              </button>
-            )}
             <div className={css.spacer} />
             {studio && (
               <div
@@ -772,7 +723,7 @@ function PlaySession({
       <div className={css.content}>
         <div className={css.stage}>
           {studio ? (
-            <div className={css.viewport} ref={frame} inert={showExamples} />
+            <div className={css.viewport} ref={frame} />
           ) : (
             <canvas
               ref={canvas}
@@ -787,13 +738,6 @@ function PlaySession({
             <style>{worldStyle}</style>
           )}
           {looking && <div className={css.reticle} aria-hidden />}
-          {showExamples && openExample && (
-            <ExamplePicker
-              open={openExample}
-              starter={!!revision?.starter}
-              close={revision?.starter ? toggleChat : resume}
-            />
-          )}
           {inWorkshop && !keeper.worldError && (
             <>
               <WorkshopPanel
@@ -819,19 +763,15 @@ function PlaySession({
                     : undefined
                 }
               />
-              {benchNearby &&
-                !benchOpen &&
-                !chatting &&
-                !menu &&
-                !showExamples && (
-                  <button
-                    type="button"
-                    className={css.focusBench}
-                    onClick={() => showBench(true)}
-                  >
-                    <kbd>E</kbd> Use workbench
-                  </button>
-                )}
+              {benchNearby && !benchOpen && !chatting && !menu && (
+                <button
+                  type="button"
+                  className={css.focusBench}
+                  onClick={() => showBench(true)}
+                >
+                  <kbd>E</kbd> Use workbench
+                </button>
+              )}
             </>
           )}
 

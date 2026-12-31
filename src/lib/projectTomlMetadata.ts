@@ -120,14 +120,19 @@ export function normalizeProjectTomlContents(contents: string) {
   return stringifyProjectToml(table)
 }
 
-export function getProjectDefaultFileFromProjectTomlContents(contents: string) {
+export function getProjectDefaultsFromProjectTomlContents(contents: string) {
   const table = parseProjectToml(contents)
-  if (!table) {
-    return undefined
+  const defaultFile = getNonEmptyString(table?.default_file)
+  return {
+    defaultFile: defaultFile
+      ? normalizeProjectTomlPath(defaultFile)
+      : undefined,
+    defaultWorkspace: getNonEmptyString(table?.default_workspace),
   }
+}
 
-  const defaultFile = getNonEmptyString(table.default_file)
-  return defaultFile ? normalizeProjectTomlPath(defaultFile) : undefined
+export function getProjectDefaultFileFromProjectTomlContents(contents: string) {
+  return getProjectDefaultsFromProjectTomlContents(contents).defaultFile
 }
 
 /** Parse descriptive metadata without creating configuration or applying app settings. */

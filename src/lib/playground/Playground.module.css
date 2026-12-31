@@ -76,32 +76,6 @@
   cursor: default;
   opacity: 0.55;
 }
-.preview {
-  margin: auto;
-  display: grid;
-  justify-items: center;
-  text-align: center;
-  max-width: 400px;
-  gap: 12px;
-  padding: 20px;
-  overflow-wrap: anywhere;
-}
-.preview svg {
-  width: 30px;
-  height: 30px;
-}
-.preview strong {
-  font-size: 18px;
-}
-.preview p {
-  color: var(--muted);
-}
-.world .preview button {
-  margin-top: 4px;
-  border: 1px solid var(--stroke);
-  background: var(--raised);
-  padding: 5px 12px;
-}
 .toolbar,
 .header,
 .tools,
@@ -259,77 +233,6 @@
   flex: 1;
   min-width: 0;
   overflow: hidden;
-}
-.examples {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  display: flex;
-  overflow: auto;
-  padding: clamp(16px, 5cqw, 52px);
-  background: var(--surface);
-}
-.examples > div {
-  width: min(100%, 740px);
-  margin: auto;
-}
-.examples h2 {
-  margin: 0 0 4px;
-  font-size: clamp(20px, 3cqw, 26px);
-  font-weight: 600;
-  letter-spacing: -0.03em;
-}
-.examples p {
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-.choices {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-  gap: 16px;
-  margin: 24px 0 18px;
-}
-.world .choices button {
-  border-radius: 10px;
-  overflow: hidden;
-  border: 1px solid var(--stroke);
-  padding: 0 0 18px;
-  color: var(--ink);
-  background: var(--raised);
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
-}
-.world .choices button:hover {
-  border-color: var(--muted);
-}
-.warehouse,
-.pinewater {
-  aspect-ratio: 720 / 390;
-  background: center / cover no-repeat;
-}
-.warehouse {
-  background-image: url("./warehouse-example.jpg");
-}
-.pinewater {
-  background-image: url("./pinewater-example.jpg");
-}
-.choices strong {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 17px;
-  margin: 10px 18px 0;
-}
-.choices button span:last-child {
-  color: var(--muted);
-  font-weight: 400;
-  margin: 0 18px;
-}
-.world .examples > div > button {
-  padding: 7px 12px;
-  margin: 8px auto 0;
-  border: 1px solid var(--stroke);
 }
 .world .focusBench {
   position: absolute;

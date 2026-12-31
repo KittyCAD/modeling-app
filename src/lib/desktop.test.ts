@@ -9,8 +9,17 @@ import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
+import {
+  homeProjectOpenTarget,
+  recentProjectHref,
+} from '@src/lib/homeProjects/openTarget'
+import { normalizeLibraryPath } from '@src/lib/projectLibraries'
 import { readProjectsFromProjectDirectory } from '@src/lib/projectLibraries/directoryScanner'
+import { projectLibraryRealizationFromProject } from '@src/lib/projectLibraries/realizations'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { combineHomeProjectEntryContributions } from '@src/registry/contracts/homeProjects'
+import { combineProjectLibraryRealizationContributions } from '@src/registry/contracts/projectLibraries'
+import { deriveHomeProjectEntryContributions } from '@src/registry/extensions/homeProjects'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 const createdProjectDirectoryPaths: string[] = []
@@ -57,7 +66,14 @@ it('discovers a Play-only project without inventing a KCL entrypoint', async () 
       wasmInstancePromise: Promise.resolve(wasm),
     })
     expect(projects).toMatchObject([
-      { name: 'lake', kcl_file_count: 0, default_file: '', children: [] },
+      {
+        name: 'lake',
+        playOnly: true,
+        defaultWorkspace: 'playground',
+        kcl_file_count: 0,
+        default_file: '',
+        children: [],
+      },
     ])
     const opened = await getProjectInfo(
       scheduler.operations,
@@ -67,6 +83,65 @@ it('discovers a Play-only project without inventing a KCL entrypoint', async () 
     )
     expect(opened.default_file).toBe('')
     expect(await memory.readdir(opened.path)).toEqual(['.zoo'])
+  } finally {
+    await scheduler.dispose()
+  }
+})
+
+it('only probes a KCL project for Play when project.toml opts in', async () => {
+  const memory = createMemoryFileSystem(fsZds)
+  const scheduler = createFileOperationsScheduler(memory)
+  const stat = vi.spyOn(scheduler.operations, 'stat')
+  const path = fsZds.resolve('projects', 'warehouse')
+  const main = fsZds.join(path, 'main.kcl')
+  const artifacts = fsZds.join(path, '.zoo')
+  const repo = fsZds.join(artifacts, 'playground', 'world.git')
+  const writeToml = (text: string) =>
+    memory.writeFile(
+      fsZds.join(path, PROJECT_SETTINGS_FILE_NAME),
+      new TextEncoder().encode(text)
+    )
+  const wasm = { default_app_settings: () => ({}) } as unknown as ModuleType
+  const inspect = () => getProjectInfo(scheduler.operations, path, wasm)
+  try {
+    await memory.mkdir(repo, { recursive: true })
+    await memory.writeFile(main, new Uint8Array())
+    await writeToml('default_file = "main.kcl"')
+    expect((await inspect()).defaultWorkspace).toBeUndefined()
+    await writeToml('default_workspace = "other"')
+    expect((await inspect()).defaultWorkspace).toBeUndefined()
+    expect(stat.mock.calls.map(([target]) => target)).not.toContain(artifacts)
+
+    await writeToml(
+      'default_file = "main.kcl"\ndefault_workspace = "playground"'
+    )
+    expect((await inspect()).defaultWorkspace).toBeUndefined()
+    await memory.writeFile(
+      fsZds.join(repo, 'HEAD'),
+      new TextEncoder().encode('ref: refs/heads/main\n')
+    )
+    const project = await inspect()
+    expect(project.default_file).toBe(main)
+    expect(project.playOnly).toBeUndefined()
+    const realizations = combineProjectLibraryRealizationContributions([
+      projectLibraryRealizationFromProject(project),
+    ])
+    const [entry] = combineHomeProjectEntryContributions(
+      deriveHomeProjectEntryContributions({ realizations })
+    )
+    const href = `/local/${encodeURIComponent(normalizeLibraryPath(path))}`
+    const navigate = vi.fn()
+    const target = homeProjectOpenTarget(
+      entry,
+      { canOpen: () => true },
+      navigate
+    )
+    if (target?.kind !== 'workspace') throw new Error('Expected workspace link')
+    await target.open()
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(
+      `${href}?workspace=playground&scope=project`
+    )
+    expect(recentProjectHref(entry, 'design')).toBe(`${href}?workspace=design`)
   } finally {
     await scheduler.dispose()
   }

@@ -83,6 +83,7 @@ export interface HomeProjectEntry {
   deleteRemoteOnDelete?: boolean
   modified?: number
   defaultFile?: string
+  defaultWorkspace?: string
   kclFileCount?: number
   directoryCount?: number
   readWriteAccess: boolean

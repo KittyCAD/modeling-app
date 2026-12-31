@@ -80,6 +80,7 @@ export interface ProjectLibraryRealization {
   cloudProjectId?: string
   modified?: number
   defaultFile?: string
+  defaultWorkspace?: string
   kclFileCount?: number
   directoryCount?: number
   readWriteAccess: boolean

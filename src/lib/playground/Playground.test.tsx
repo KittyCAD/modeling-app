@@ -51,7 +51,7 @@ afterEach(() => {
 const click = (name: string) =>
   fireEvent.click(screen.getByRole('button', { name }))
 
-function setup(signedIn = true, starter = false) {
+function setup(signedIn = true, firstVersion = false) {
   const workshop = {
     load: vi.fn(async () => ({
       title: 'DIY Macro Keyboard',
@@ -70,7 +70,6 @@ function setup(signedIn = true, starter = false) {
   }
   const agent = { current: () => true, run: vi.fn<ZooAgent['run']>() }
   const bridge = {
-    openExample: vi.fn(async () => new Error('Could not create the example.')),
     projectId: 'lake',
     projectRoot: '/lake',
     attach: () => vi.fn(),
@@ -94,8 +93,7 @@ function setup(signedIn = true, starter = false) {
           ok: true,
           type: 'world',
           revision: {
-            version: starter ? 1 : 40,
-            starter,
+            version: firstVersion ? 1 : 40,
             project: { id: 'lake', name: 'Pinewater' },
             history: [],
           },
@@ -117,37 +115,24 @@ function setup(signedIn = true, starter = false) {
     />
   )
   const { rerender } = render(view(signedIn ? agent : undefined))
-  if (!starter) click('Open Zookeeper chat')
+  if (!firstVersion) click('Open Zookeeper chat')
   return {
-    bridge,
     agent,
     workshop,
     changeAccount: (next?: ZooAgent) => rerender(view(next)),
   }
 }
 
-it('offers both examples on a blank game, handles failures and lets the author start here', async () => {
-  const { bridge, agent } = setup(true, true)
-  await screen.findByRole('button', { name: 'Warehouse 01' })
-  click('Warehouse 01')
-  expect(bridge.openExample).toHaveBeenCalledWith('warehouse')
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'Could not create the example.'
-  )
-  click('Pinewater Lake')
-  expect(bridge.openExample).toHaveBeenCalledWith('pinewater')
+it('loads a new project directly and leaves Zookeeper idle until prompted', async () => {
+  const { agent } = setup(true, true)
   await waitFor(() =>
-    expect(
-      screen.getByRole('button', { name: 'Create a game in this project' })
-    ).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Restart' })).toBeEnabled()
   )
-  click('Create a game in this project')
+  expect(screen.queryByRole('region', { name: 'Play examples' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Examples' })).toBeNull()
+  click('Open Zookeeper chat')
   expect(screen.getByLabelText('Ask Zookeeper with Zoo')).toBeVisible()
   expect(agent.run).not.toHaveBeenCalled()
-  click('Close Zookeeper chat')
-  expect(screen.queryByRole('region', { name: 'Play examples' })).toBeNull()
-  click('Examples')
-  expect(screen.getByRole('region', { name: 'Play examples' })).toBeVisible()
 })
 
 it('changes the single bench project without opening a tab or replacing the chat draft', async () => {

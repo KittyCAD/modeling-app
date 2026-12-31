@@ -1,12 +1,13 @@
 # Zoo Play in Zoo Design Studio
 
-In the desktop build, open a writable local project and choose **Design → Play** from the area picker. Git must be on PATH. A blank game shows the two examples automatically. From an existing game, use the four-square **Examples** button beside **World history**.
+In the desktop build, open your project and choose **Design → Play** from the area picker. Play goes straight to the project's saved world. If there's no world, choose **Switch to Modeling** to keep working on the design. Checking for a world creates no game files.
+
+To try a world for the first time, go to **Home → Projects** and choose **Create Project → Create Project from Sample**. In an empty library, choose **Samples**. Search for either project by name. Git must be on PATH.
 
 - **Warehouse 01** opens the production floor. Choose **Travel → Machining**, then press **E** to open a bay's KCL project.
 - **Pinewater Lake** opens the lakeside clearing with the ranger. Choose **Travel → KCL Workshop** and press **E** at the bench. Select **Inspect** to rotate the keyboard or **Open a different project** to see your own KCL model. The gates lead to Moonvale and Pocket Rally.
-- **Create a game in this project** opens Zookeeper on the blank canvas. No message is sent until you submit a prompt.
 
-Each example creates an editable copy in a new Play tab under `Documents/Zoo`. A number is added if the name is already taken. Open that copy again to continue your work. Copies start with their own history and no saved conversations. The Warehouse CAD files and design documents live alongside the game.
+Creating a sample opens a new editable project in Play and saves it in the default **Local Projects** folder (`Documents/zoo-design-studio-projects`). A number is added if the name is already taken. Reopen the saved project from Home to resume your work. Each copy starts with its own history and no saved conversations.
 
 The standalone browser command `npm run playground` opens the smaller Pinewater demo. Use the desktop build for the editable examples and hosted Zookeeper.
 

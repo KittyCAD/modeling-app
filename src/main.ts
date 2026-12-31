@@ -15,6 +15,7 @@ import {
   app,
   dialog,
   ipcMain,
+  nativeImage,
   nativeTheme,
   protocol,
   screen,
@@ -39,6 +40,7 @@ import { getAppFolderNameFromBuild } from '@src/lib/appFolderName'
 import type { AutoUpdateDownloadProgress } from '@src/lib/autoUpdate'
 import {
   OAUTH2_DEVICE_CLIENT_ID,
+  PROJECT_FOLDER,
   ZOO_STUDIO_PROTOCOL,
 } from '@src/lib/constants'
 import { registerFileProtocolCsp } from '@src/lib/csp'
@@ -66,7 +68,10 @@ import {
   PLAYGROUND_CODEX_CHANNEL,
   createPlaygroundDesktop,
 } from '@src/lib/playground/desktop'
-import { createProjectStudio } from '@src/lib/playground/projectWorld'
+import {
+  createProjectStudio,
+  installExample,
+} from '@src/lib/playground/projectWorld'
 import { previewDraft } from '@src/lib/playground/standalone/draftPreview'
 import { reportRejection } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
@@ -90,20 +95,37 @@ const electronPluginModules: Record<string, ElectronPluginModule> =
   })
 
 const activeElectronPluginIds = new Set<string>()
-const playground = createPlaygroundDesktop(createCodexHost, (projectRoot) => {
-  const directory = path.join(__dirname, '../renderer', MAIN_WINDOW_VITE_NAME)
-  const seed = JSON.parse(
-    fs.readFileSync(path.join(directory, 'world.json'), 'utf8')
-  )
-  return createProjectStudio(projectRoot, seed, {
-    examples: {
-      file: path.join(directory, 'examples.json'),
-      directory: path.join(app.getPath('documents'), 'Zoo'),
-    },
-    preview: (script, signal, mode) =>
-      previewDraft(script, signal, directory, mode),
-  })
-})
+const playgroundDirectory = path.join(
+  __dirname,
+  '../renderer',
+  MAIN_WINDOW_VITE_NAME
+)
+const playground = createPlaygroundDesktop(
+  createCodexHost,
+  (projectRoot) => {
+    const readSeed = () =>
+      JSON.parse(
+        fs.readFileSync(path.join(playgroundDirectory, 'world.json'), 'utf8')
+      )
+    return createProjectStudio(projectRoot, readSeed, {
+      preview: (script, signal, mode) =>
+        previewDraft(script, signal, playgroundDirectory, mode),
+    })
+  },
+  (example, current) =>
+    installExample(
+      {
+        file: path.join(playgroundDirectory, 'examples.json'),
+        directory: path.join(app.getPath('documents'), PROJECT_FOLDER),
+        thumbnailToPng: (thumbnail) =>
+          nativeImage
+            .createFromBuffer(Buffer.from(thumbnail, 'base64'))
+            .toPNG(),
+      },
+      example,
+      current
+    )
+)
 
 function isPluginEnabled(pluginId: string) {
   return activeElectronPluginIds.has(pluginId)

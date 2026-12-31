@@ -4,6 +4,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
   rename,
   rm,
   symlink,
@@ -14,6 +15,7 @@ import { join } from 'node:path'
 import type { AgentResponse } from '@src/lib/playground/agentProtocol'
 import {
   createProjectStudio,
+  installExample,
   standaloneProject,
 } from '@src/lib/playground/projectWorld'
 import { openWorldRepo } from '@src/lib/playground/worldRepo'
@@ -25,6 +27,9 @@ const seed = {
   'portals/moonvale/track.json': '[]',
 }
 const world = { type: 'world' }
+const probe = { type: 'hasWorld' }
+const missing = { ok: true, type: 'hasWorld', exists: false }
+const present = { ok: true, type: 'hasWorld', exists: true }
 const moon = (request: unknown = world) => ({
   type: 'destination',
   path: ['moonvale'],
@@ -47,11 +52,64 @@ async function temporaryProject() {
   return project
 }
 
-it('creates independent editable examples without overwriting any existing project', async () => {
+it('leaves CAD projects untouched and skips the starter when probing absent or linked worlds', async () => {
+  const project = await temporaryProject()
+  await writeFile(join(project, 'main.kcl'), 'cad')
+  const readSeed = vi.fn(() => seed)
+  const studio = createProjectStudio(project, readSeed)
+  onTestFinished(() => studio.close())
+  expect(await studio.request(probe)).toEqual(missing)
+  expect(await studio.request(moon(probe))).toMatchObject({ ok: false })
+  expect(await readdir(project)).toEqual(['main.kcl'])
+  const outside = await temporaryProject()
+  await openWorldRepo(repo(outside), seed)
+  await symlink(join(outside, '.zoo'), join(project, '.zoo'), 'junction')
+  expect(await studio.request(probe)).toEqual(missing)
+  expect(readSeed).not.toHaveBeenCalled()
+}, 15000)
+
+it('does not initialize or repair an incomplete Play repository while probing', async () => {
+  const project = await temporaryProject()
+  const readSeed = vi.fn(() => seed)
+  const studio = createProjectStudio(project, readSeed)
+  onTestFinished(() => studio.close())
+  await mkdir(repo(project), { recursive: true })
+  expect(await studio.request(probe)).toEqual(missing)
+  expect(await readdir(repo(project))).toEqual([])
+  await openWorldRepo(repo(project), seed)
+  const ref = join(repo(project), 'refs', 'heads', 'main')
+  await rename(ref, join(project, 'original'))
+  const before = await readdir(project, { recursive: true })
+  expect(await studio.request(probe)).toMatchObject({ ok: false })
+  expect(await readdir(project, { recursive: true })).toEqual(before)
+  expect(readSeed).not.toHaveBeenCalled()
+}, 15000)
+
+it('recognizes an untouched starter while preserving games and history that return to the starter', async () => {
+  const project = await temporaryProject()
+  const blank = { 'game.ts': 'globalThis.blank=true', 'README.md': 'Café' }
+  const history = await openWorldRepo(repo(project), blank)
+  const studio = createProjectStudio(project, blank)
+  onTestFinished(() => studio.close())
+  expect(await studio.request(probe)).toEqual(missing)
+  expect(await history.history()).toHaveLength(1)
+  await history.commit(
+    { ...blank, 'game.ts': 'globalThis.blank=false' },
+    'Edit',
+    1
+  )
+  expect(await studio.request(probe)).toEqual(present)
+  await history.commit(blank, 'Restore', 2)
+  expect(await studio.request(probe)).toEqual(present)
+  expect(await history.history()).toHaveLength(3)
+}, 15000)
+
+it('installs independent editable examples without opening or overwriting an existing project', async () => {
   const project = await temporaryProject()
   const examples = {
     directory: join(project, 'Zoo'),
     file: join(project, 'examples.json'),
+    thumbnailToPng: vi.fn(() => Buffer.from('png')),
   }
   const existing = join(examples.directory, 'Warehouse 01')
   await mkdir(existing, { recursive: true })
@@ -60,44 +118,45 @@ it('creates independent editable examples without overwriting any existing proje
   await writeFile(
     examples.file,
     JSON.stringify({
-      warehouse: { game: seed, files },
+      warehouse: { game: seed, files, thumbnail: 'jpeg' },
       pinewater: { game: seed, files: {} },
     })
   )
-  const blank = { 'game.ts': 'globalThis.blank=true' }
-  const studio = createProjectStudio(project, blank, { examples })
-  onTestFinished(() => studio.close())
-  expect(revision(await studio.request(world)).starter).toBe(true)
-  const request = { type: 'createExample', example: 'warehouse' }
-  expect(
-    await studio.request({ ...request, example: '../evil' })
-  ).toMatchObject({ ok: false })
-  const result = await studio.request(request)
+  const result = await installExample(examples, 'warehouse', () => true)
   const path = join(examples.directory, 'Warehouse 01 (2)')
   expect(result).toEqual({ ok: true, type: 'example', path })
+  expect(await readFile(join(path, '.zoo', 'thumbnail.png'), 'utf8')).toBe(
+    'png'
+  )
   expect(await readFile(join(existing, 'main.kcl'), 'utf8')).toBe('original')
   expect(await readFile(join(path, 'projects/m01/main.kcl'), 'utf8')).toBe(
     'bay'
   )
-  expect((await (await openWorldRepo(repo(project), {})).head()).files).toEqual(
-    blank
-  )
-  const lake = await studio.request({ ...request, example: 'pinewater' })
+  expect(existsSync(repo(project))).toBe(false)
+  const lake = await installExample(examples, 'pinewater', () => true)
   const lakePath = join(examples.directory, 'Pinewater Lake')
   expect(lake).toEqual({ ok: true, type: 'example', path: lakePath })
-  const opened = createProjectStudio(lakePath, blank, { examples })
+  expect(existsSync(join(lakePath, '.zoo', 'thumbnail.png'))).toBe(false)
+  expect(examples.thumbnailToPng).toHaveBeenCalledExactlyOnceWith('jpeg')
+  const readSeed = vi.fn(() => ({
+    'game.ts': 'globalThis.blank=true',
+  }))
+  const opened = createProjectStudio(lakePath, readSeed)
   onTestFinished(() => opened.close())
+  expect(await opened.request(probe)).toEqual(present)
   const game = revision(await opened.request(world))
-  expect(game.starter).toBeUndefined()
+  expect(readSeed).toHaveBeenCalledOnce()
   expect(game.version).toBe(1)
   expect(game.script).toContain('globalThis.lake')
+  const request = { type: 'createExample', example: 'warehouse' }
+  expect(await opened.request(request)).toMatchObject({ ok: false })
   expect(revision(await opened.request(moon())).script).toContain(
     'globalThis.moon'
   )
   expect(await opened.request(moon(request))).toMatchObject({ ok: false })
 }, 30000)
 
-it('rejects a bundled example with unsafe CAD paths and keeps the current world available', async () => {
+it('rejects a bundled example with unsafe CAD paths', async () => {
   const project = await temporaryProject()
   const examples = {
     directory: join(project, 'Zoo'),
@@ -109,13 +168,37 @@ it('rejects a bundled example with unsafe CAD paths and keeps the current world 
       warehouse: { game: seed, files: { '../other.kcl': 'invalid' } },
     })
   )
-  const studio = createProjectStudio(project, seed, { examples })
-  onTestFinished(() => studio.close())
-  expect(
-    await studio.request({ type: 'createExample', example: 'warehouse' })
-  ).toMatchObject({ ok: false })
+  expect(await installExample(examples, 'warehouse', () => true)).toMatchObject(
+    { ok: false }
+  )
   expect(existsSync(examples.directory)).toBe(false)
-  expect(revision(await studio.request(world)).version).toBe(1)
+})
+
+it('cleans up the staged game and CAD files if the window changes before publication', async () => {
+  const project = await temporaryProject()
+  let active = true
+  const examples = {
+    directory: join(project, 'Zoo'),
+    file: join(project, 'examples.json'),
+    thumbnailToPng() {
+      active = false
+      return Buffer.from('png')
+    },
+  }
+  await writeFile(
+    examples.file,
+    JSON.stringify({
+      warehouse: {
+        game: seed,
+        files: { 'main.kcl': 'hall' },
+        thumbnail: 'jpeg',
+      },
+    })
+  )
+  expect(
+    await installExample(examples, 'warehouse', () => active)
+  ).toMatchObject({ ok: false })
+  expect(await readdir(examples.directory)).toEqual([])
 }, 30000)
 
 it('migrates exactly once, preserving versions and keeping explicit projects independent', async () => {

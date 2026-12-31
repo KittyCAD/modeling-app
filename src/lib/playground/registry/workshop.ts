@@ -18,21 +18,6 @@ import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { CapabilityOf } from 'plankton'
 
-const keyboardFolder = 'diy-macro-keyboard'
-
-async function keyboardPath() {
-  const documents = await fsZds.getPath('documents').catch(() => undefined)
-  return (
-    documents &&
-    fsZds.resolve(
-      documents,
-      'zoo-design-studio-projects',
-      keyboardFolder,
-      keyboardProject.file
-    )
-  )
-}
-
 async function isKclFile(files: FileOperationsRegistryService, path: string) {
   const file = fsZds.basename(path)
   const folder = fsZds.dirname(path)
@@ -72,6 +57,12 @@ export function workshopProjects({
   router: ReadonlySignal<RouterRegistryService | undefined>
   onOpen: (tab: string, station?: string) => void
 }): WorkshopProjects {
+  const projects = fsZds.join(root, 'projects')
+  const keyboardPath = fsZds.join(
+    projects,
+    'diy-macro-keyboard',
+    keyboardProject.file
+  )
   const key = (station?: string) =>
     station
       ? `zoo.playground.station:${JSON.stringify([root, station])}`
@@ -83,29 +74,22 @@ export function workshopProjects({
 
   async function read(path: string, request: number, station?: string) {
     const files = storage.peek()
+    const folder = fsZds.dirname(path)
     const current = () =>
       request === latest && isCurrent() && storage.peek() === files
     async function available() {
       if (!files) return false
-      if (station && station !== 'main') {
-        const projects = fsZds.join(root, 'projects')
-        if (path === fsZds.join(projects, station, 'main.kcl')) {
-          const directory = await files
-            .stat(projects, { followSymlinks: false })
-            .catch(() => undefined)
-          if (directory?.kind !== 'directory') return false
-        }
+      if (fsZds.dirname(folder) === projects) {
+        const directory = await files
+          .stat(projects, { followSymlinks: false })
+          .catch(() => undefined)
+        if (directory?.kind !== 'directory') return false
       }
       return isKclFile(files, path)
     }
     if (!files || !current() || !(await available()) || !current()) return
-    const folder = fsZds.dirname(path)
     const file = fsZds.basename(path)
-    const keyboard =
-      fsZds.basename(folder) === keyboardFolder &&
-      file === keyboardProject.file &&
-      path === (await keyboardPath())
-    if (!current()) return
+    const keyboard = path === keyboardPath
     const project: WorkshopProject = {
       title: keyboard ? keyboardProject.title : fsZds.basename(folder),
       file,
@@ -180,24 +164,14 @@ export function workshopProjects({
       } catch {
         // The Pinewater example is also available without persisted preferences.
       }
-      let project = path ? await read(path, request, station) : undefined
-      if (station && !path && request === latest && isCurrent()) {
-        path =
-          station === 'main'
+      if (!path) {
+        path = !station
+          ? keyboardPath
+          : station === 'main'
             ? fsZds.join(root, 'main.kcl')
-            : fsZds.join(root, 'projects', station, 'main.kcl')
-        project = await read(path, request, station)
+            : fsZds.join(projects, station, 'main.kcl')
       }
-      if (
-        !station &&
-        !path &&
-        request === latest &&
-        isCurrent() &&
-        fsZds.basename(root) === 'Pinewater Lake'
-      ) {
-        path = await keyboardPath()
-        if (path) project = await read(path, request)
-      }
+      const project = await read(path, request, station)
       if (request !== latest || !isCurrent()) return
       selected = project
       return project

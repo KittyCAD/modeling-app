@@ -1,7 +1,8 @@
 import type {
   AgentProgress,
-  AgentResponse,
   AgentRequest,
+  AgentResponse,
+  PlayExample,
   WrappedRequest,
 } from '@src/lib/playground/agentProtocol'
 import type { IpcMainInvokeEvent, IpcRenderer, WebContents } from 'electron'
@@ -58,6 +59,7 @@ type Host = {
 type PlaygroundWindow = {
   entry: string
   enabled: boolean
+  installing?: symbol
   host?: Host
   projectRoot?: string
 }
@@ -82,7 +84,11 @@ function localProject(url?: string) {
 
 export function createPlaygroundDesktop(
   createHost: () => Host,
-  createProjectHost?: (projectRoot: string) => Host
+  createProjectHost?: (projectRoot: string) => Host,
+  createExample?: (
+    example: PlayExample,
+    current: () => boolean
+  ) => Promise<AgentResponse>
 ) {
   const windows = new WeakMap<WebContents, PlaygroundWindow>()
 
@@ -107,6 +113,7 @@ export function createPlaygroundDesktop(
       windows.set(contents, owner)
       const reset = () => {
         owner.enabled = false
+        owner.installing = undefined
         closeHost(owner)
       }
       contents.on(
@@ -114,6 +121,7 @@ export function createPlaygroundDesktop(
         ({ isMainFrame, isSameDocument, url }) => {
           if (!isMainFrame) return
           if (!isSameDocument) return reset()
+          owner.installing = undefined
           if (owner.projectRoot && localProject(url) === owner.projectRoot)
             return
           closeHost(owner)
@@ -130,7 +138,10 @@ export function createPlaygroundDesktop(
       const owner = trustedWindow(event)
       if (!owner) return
       owner.enabled = enabled
-      if (!enabled) closeHost(owner)
+      if (!enabled) {
+        owner.installing = undefined
+        closeHost(owner)
+      }
     },
 
     isEnabled(this: void, event: IpcMainInvokeEvent) {
@@ -171,6 +182,60 @@ export function createPlaygroundDesktop(
             }
           }
           input = input.request
+        }
+        if (
+          !projectRoot &&
+          input &&
+          typeof input === 'object' &&
+          'type' in input &&
+          input.type === 'hasWorld'
+        ) {
+          return { ok: false, error: 'Open a local project first.' }
+        }
+        // Creating an example is window-scoped. Leave any active project or
+        // Codex turn alone while the new project is staged.
+        if (
+          input &&
+          typeof input === 'object' &&
+          'type' in input &&
+          input.type === 'createExample'
+        ) {
+          const id = 'example' in input ? input.example : undefined
+          if (
+            projectRoot ||
+            !createExample ||
+            Object.keys(input).length !== 2 ||
+            (id !== 'warehouse' && id !== 'pinewater')
+          ) {
+            return { ok: false, error: 'Choose a bundled Play example.' }
+          }
+          if (owner.installing) {
+            return { ok: false, error: 'An example is already being created.' }
+          }
+          const url = event.senderFrame?.url
+          const token = Symbol()
+          owner.installing = token
+          const current = () =>
+            owner.installing === token &&
+            owner.enabled &&
+            trustedWindow(event) === owner &&
+            event.senderFrame?.url === url
+          try {
+            const result = await createExample(id, current)
+            return current()
+              ? result
+              : { ok: false, error: 'The Playground session ended.' }
+          } catch {
+            return {
+              ok: false,
+              error:
+                'Could not create the example. Check that Git is installed and the default Local Projects folder is writable.',
+            }
+          } finally {
+            if (owner.installing === token) {
+              owner.installing = undefined
+            }
+          }
         }
         if (owner.projectRoot !== projectRoot) closeHost(owner)
         owner.host ??=
