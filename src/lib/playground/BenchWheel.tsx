@@ -27,7 +27,7 @@ export default function BenchWheel({
 }) {
   const [active, select] = useState(0)
   const menu = useRef<HTMLDivElement>(null)
-  const lastScroll = useRef(0)
+  const lastScroll = useRef(-Infinity)
   const id = useId()
   const commands = [inspect, open, choose]
   useEffect(() => {

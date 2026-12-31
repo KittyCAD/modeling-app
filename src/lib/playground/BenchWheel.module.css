@@ -17,7 +17,8 @@
 }
 .dial {
   position: relative;
-  width: min(418px, 96cqw, calc(100cqh - 92px));
+  width: min(418px, 96cqw, max(310px, 57cqh), calc(100cqh - 84px));
+  bottom: min(13cqh, max(30px, calc(50cqh - 168px)));
   aspect-ratio: 1;
   flex: none;
   border-radius: 50%;
@@ -150,9 +151,15 @@
   text-align: center;
 }
 .hints {
+  position: absolute;
+  bottom: min(6%, 42px);
   display: flex;
   align-items: center;
   gap: 16px;
+}
+.overlay .issue {
+  position: absolute;
+  bottom: calc(min(6%, 42px) + 42px);
 }
 .hints kbd {
   border: 1px solid #ffffff50;

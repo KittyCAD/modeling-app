@@ -108,7 +108,9 @@ async function setup(
   }
   const ask = vi.fn<(prompt: string) => Error | undefined>(() => undefined)
   const forProject = vi.fn((session: OpenProjectSession) =>
-    session === opening ? { visible: false, reveal: none, ask } : undefined
+    session === opening
+      ? { visible: false, reveal: none, ask, startConversation: vi.fn() }
+      : undefined
   )
   await registry.configure([
     playground,
