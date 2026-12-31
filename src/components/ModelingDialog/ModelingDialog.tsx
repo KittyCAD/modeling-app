@@ -193,7 +193,7 @@ export default function ModelingDialog({
     <ModelingArgumentFields
       fields={fields}
       context={context}
-      submittedValues={state.context.argumentsToSubmit}
+      submittedValues={context.argumentsToSubmit}
       model={kclManager}
       artifactGraph={kclManager.artifactGraph}
       settings={settings}

@@ -162,22 +162,19 @@ export function CommandKclInput({
     ]
   )
 
-  const initialVariableName = useMemo(() => {
-    if (variableName !== undefined) {
-      return variableName
-    }
-
-    return isKclCommandValue(submittedValue) && 'variableName' in submittedValue
+  const [submittedVariableName] = useState(() =>
+    isKclCommandValue(submittedValue) && 'variableName' in submittedValue
       ? submittedValue.variableName
-      : name
-  }, [variableName, name, submittedValue])
+      : undefined
+  )
+  const initialVariableName = variableName ?? name
   const kclValue = useMemo(
     () =>
       arg.inputToKclValue ? arg.inputToKclValue(value.trim()) : value.trim(),
     [arg, value]
   )
   const [createNewVariable, setCreateNewVariable] = useState(
-    (isKclCommandValue(submittedValue) && 'variableName' in submittedValue) ||
+    submittedVariableName !== undefined ||
       arg.createVariable === 'byDefault' ||
       arg.createVariable === 'force' ||
       false
@@ -403,10 +400,12 @@ export function CommandKclInput({
     }
 
     setNewVariableName(
-      findUniqueName(kclManager.astSignal.value, initialVariableName)
+      submittedVariableName ??
+        findUniqueName(kclManager.astSignal.value, initialVariableName)
     )
   }, [
     hasEditedVariableName,
+    submittedVariableName,
     initialVariableName,
     kclManager.astSignal.value,
     setNewVariableName,
