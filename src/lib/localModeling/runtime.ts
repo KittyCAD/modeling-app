@@ -6,8 +6,8 @@ import {
 } from '@src/lib/localModeling/catalog'
 import { possibleLocalModelingCommands } from '@src/lib/localModeling/command'
 import {
-  loadLocalModelingModel,
   subscribeModelProgress,
+  withLocalModelingModel,
 } from '@src/lib/localModeling/model'
 
 export { preloadLocalModelingModel } from '@src/lib/localModeling/model'
@@ -84,100 +84,101 @@ export async function prepareLocalModelingIntent(
     ? subscribeModelProgress(onProgress)
     : undefined
   try {
-    const model = await loadLocalModelingModel()
-    signal?.throwIfAborted()
-    const classification = await model.createChatCompletion({
-      messages: [
-        { role: 'system', content: commandPrompt },
-        {
-          role: 'user',
-          content: `REQUEST: ${input}\nChoose one: ${possibleLocalModelingCommands(input).join(', ')}.`,
+    return await withLocalModelingModel(async (model, activeSignal) => {
+      activeSignal.throwIfAborted()
+      const classification = await model.createChatCompletion({
+        messages: [
+          { role: 'system', content: commandPrompt },
+          {
+            role: 'user',
+            content: `REQUEST: ${input}\nChoose one: ${possibleLocalModelingCommands(input).join(', ')}.`,
+          },
+        ],
+        temperature: 0,
+        max_tokens: 32,
+        response_format: {
+          type: 'json_schema',
+          json_schema: {
+            name: 'command',
+            schema: commandSchema(input),
+            strict: true,
+          },
         },
-      ],
-      temperature: 0,
-      max_tokens: 32,
-      response_format: {
-        type: 'json_schema',
-        json_schema: {
-          name: 'command',
-          schema: commandSchema(input),
-          strict: true,
+        abortSignal: activeSignal,
+      })
+      const commandText = classification.choices[0]?.message.content ?? ''
+      let parsedCommand: unknown
+      try {
+        parsedCommand = JSON.parse(commandText)
+      } catch {
+        return ''
+      }
+      if (
+        !parsedCommand ||
+        typeof parsedCommand !== 'object' ||
+        Object.keys(parsedCommand).length !== 1 ||
+        !('command' in parsedCommand) ||
+        typeof parsedCommand.command !== 'string'
+      )
+        return ''
+      if (parsedCommand.command === 'unsupported') return commandText
+      if (!Object.hasOwn(localCommandCatalog, parsedCommand.command)) return ''
+      const command = parsedCommand.command as LocalModelingCommand
+      activeSignal.throwIfAborted()
+      const parameters = await model.createChatCompletion({
+        messages: [
+          { role: 'system', content: parameterPrompt(command) },
+          { role: 'user', content: `COMMAND: ${command}; REQUEST: ${input}` },
+        ],
+        temperature: 0,
+        max_tokens: 72,
+        response_format: {
+          type: 'json_schema',
+          json_schema: {
+            name: 'parameters',
+            schema: parameterSchema(command, input),
+            strict: true,
+          },
         },
-      },
-      abortSignal: signal,
-    })
-    const commandText = classification.choices[0]?.message.content ?? ''
-    let parsedCommand: unknown
-    try {
-      parsedCommand = JSON.parse(commandText)
-    } catch {
-      return ''
-    }
-    if (
-      !parsedCommand ||
-      typeof parsedCommand !== 'object' ||
-      Object.keys(parsedCommand).length !== 1 ||
-      !('command' in parsedCommand) ||
-      typeof parsedCommand.command !== 'string'
-    )
-      return ''
-    if (parsedCommand.command === 'unsupported') return commandText
-    if (!Object.hasOwn(localCommandCatalog, parsedCommand.command)) return ''
-    const command = parsedCommand.command as LocalModelingCommand
-    signal?.throwIfAborted()
-    const parameters = await model.createChatCompletion({
-      messages: [
-        { role: 'system', content: parameterPrompt(command) },
-        { role: 'user', content: `COMMAND: ${command}; REQUEST: ${input}` },
-      ],
-      temperature: 0,
-      max_tokens: 72,
-      response_format: {
-        type: 'json_schema',
-        json_schema: {
-          name: 'parameters',
-          schema: parameterSchema(command, input),
-          strict: true,
+        abortSignal: activeSignal,
+      })
+      const parameterText = parameters.choices[0]?.message.content ?? ''
+      let parsedParameters: unknown
+      try {
+        parsedParameters = JSON.parse(parameterText)
+      } catch {
+        return ''
+      }
+      if (!parsedParameters || typeof parsedParameters !== 'object') return ''
+      const proposal = parsedParameters as Record<string, unknown>
+      const definition = commandDefinition(command)
+      const keys = [
+        'argument',
+        'value',
+        'scope',
+        ...(definition.axisRelation === 'around' ? ['axis'] : []),
+        ...(definition.namedTarget ? ['targetName'] : []),
+      ]
+      if (
+        Object.keys(proposal).length !== keys.length ||
+        !keys.every((key) => Object.hasOwn(proposal, key))
+      )
+        return ''
+      return JSON.stringify({
+        command,
+        parameters: {
+          argument: proposal.argument,
+          value: proposal.value,
+          ...(definition.axisRelation === 'around'
+            ? { axis: proposal.axis }
+            : {}),
         },
-      },
-      abortSignal: signal,
-    })
-    const parameterText = parameters.choices[0]?.message.content ?? ''
-    let parsedParameters: unknown
-    try {
-      parsedParameters = JSON.parse(parameterText)
-    } catch {
-      return ''
-    }
-    if (!parsedParameters || typeof parsedParameters !== 'object') return ''
-    const proposal = parsedParameters as Record<string, unknown>
-    const definition = commandDefinition(command)
-    const keys = [
-      'argument',
-      'value',
-      'scope',
-      ...(definition.axisRelation === 'around' ? ['axis'] : []),
-      ...(definition.namedTarget ? ['targetName'] : []),
-    ]
-    if (
-      Object.keys(proposal).length !== keys.length ||
-      !keys.every((key) => Object.hasOwn(proposal, key))
-    )
-      return ''
-    return JSON.stringify({
-      command,
-      parameters: {
-        argument: proposal.argument,
-        value: proposal.value,
-        ...(definition.axisRelation === 'around'
-          ? { axis: proposal.axis }
-          : {}),
-      },
-      target: {
-        scope: proposal.scope,
-        ...(definition.namedTarget ? { name: proposal.targetName } : {}),
-      },
-    })
+        target: {
+          scope: proposal.scope,
+          ...(definition.namedTarget ? { name: proposal.targetName } : {}),
+        },
+      })
+    }, signal)
   } finally {
     unsubscribe?.()
   }
