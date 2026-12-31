@@ -17,6 +17,15 @@ This file applies to all work in this repository. More-specific `AGENTS.md` file
 
 For routine checks, use the verification commands in [CONTRIBUTING.md](CONTRIBUTING.md#verifying-without-updating-results). Use update commands when intentionally changing expected results, inspect the diff, then rerun verification.
 
+## Personal plugins
+
+A plugin granted access to proprietary model geometry can render and manipulate that geometry locally without gaining the ability to transmit it elsewhere.
+
+For changes to plugin permissions, runtimes, UI or data access, trace where
+plugin data can go and test the boundary. Include the [architecture diagram](src/dev-docs/adr/0002-personal-contributions-and-authority.md#keeping-design-data-local)
+and this principle in the PR description. Distinguish what the change enforces
+from what still needs verification.
+
 ## Pull requests
 
 - Keep PR descriptions focused on information useful to reviewers: what changed, why, risks, and any non-obvious behavior or testing context. Do not add boilerplate validation sections listing routine tests, lints, or formatters; CI already reports those. Mention validation only when it adds specific, reviewer-relevant information.

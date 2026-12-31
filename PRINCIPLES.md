@@ -28,6 +28,8 @@ These are principles we try to follow as a team working on this product. Anyone 
 
 6. A resource can participate in a higher-level operation without exposing that operation through its public interface. Keep coordination with the owner of the broader operation. For example, each Editor reports document edits and can undo its own changes. Project History orders those edits across files and chooses which resource to undo when the user invokes Undo.
 
+7. A plugin granted access to proprietary model geometry can render and manipulate that geometry locally without gaining the ability to transmit it elsewhere. See [Keeping design data local](src/dev-docs/adr/0002-personal-contributions-and-authority.md#keeping-design-data-local).
+
 ## 1. UX Design
 
 1. Animate sparingly

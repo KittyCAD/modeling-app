@@ -11,6 +11,7 @@ import {
   indexHtmlCsp,
   isIgnoredWatchPath,
 } from './vite.base.config'
+import { pluginPreview } from './vite.plugin-preview.mjs'
 import { wasmFactory } from './vite.wasm-factory'
 
 // https://vitejs.dev/config
@@ -56,6 +57,7 @@ export default defineConfig((env) => {
       rolldownOptions: { platform: 'browser', transform: { target: 'es2022' } },
     },
     plugins: [
+      pluginPreview(),
       wasmFactory(),
       nodePolyfills({
         include: ['path'],

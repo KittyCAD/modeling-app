@@ -12,6 +12,10 @@ uninstall a plugin. Snapshot files stay in the current browser profile or
 desktop app. Each account has its own installations and grants in each
 environment. Opening a project gives its files no permission to run.
 
+[Keeping design data local](../../dev-docs/adr/0002-personal-contributions-and-authority.md#keeping-design-data-local)
+explains how the runtime limits communication and what a future plugin editor
+must enforce before it can receive model data.
+
 ## Follow one command
 
 The [Hello plugin](examples/hello.zds.ts) registers a command that displays a

@@ -18,6 +18,12 @@ handler when the user runs the command. A command can call
 `zds.ui.notify(message)` when the plugin declares `ui.notify` and the user
 has granted it. ZDS enforces those conditions at runtime.
 
+## Design data
+
+Version 1 provides no model or network API. Future access to geometry must
+keep [design data local](../../src/dev-docs/adr/0002-personal-contributions-and-authority.md#keeping-design-data-local).
+Permission to read a model never authorizes sending it elsewhere.
+
 ## Adding another API version
 
 Additions to v1 must preserve the behavior of existing v1 plugins. Changes

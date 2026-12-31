@@ -1,0 +1,105 @@
+/* Only Studio supplies this stylesheet. Variables cross the shadow boundary,
+   so switching themes preserves the controller, selection and undo history. */
+:host {
+  color-scheme: light;
+  --ink: oklch(var(--_foreground-default));
+  --muted: oklch(var(--_foreground-2));
+  --panel: oklch(var(--_surface-default));
+  --control: oklch(var(--_surface-2));
+  --line: oklch(var(--_border-4));
+  --accent-0: #005997;
+  --accent-1: #006658;
+  --accent-2: #854007;
+  --accent-3: #5f3794;
+  --accent-4: #a01c37;
+  --accent-5: #365e08;
+  --warning: #a53116;
+  display: block;
+  height: 100%;
+  min-width: 0;
+  color: var(--ink);
+  background: var(--panel);
+  font: inherit;
+}
+:host-context(.dark) {
+  color-scheme: dark;
+  --accent-0: #74c6ff;
+  --accent-1: #63dec8;
+  --accent-2: #ffc481;
+  --accent-3: #c9b4ff;
+  --accent-4: #ff9da8;
+  --accent-5: #a9da91;
+  --warning: #ffad90;
+}
+
+* {
+  box-sizing: border-box;
+}
+main {
+  min-height: 350px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+header,
+footer,
+label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+header,
+footer,
+aside {
+  padding: 6px 10px;
+}
+span,
+label {
+  color: var(--muted);
+}
+input,
+button {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 6px 9px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--control);
+}
+input[type="number"] {
+  width: 72px;
+}
+button:enabled {
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+}
+svg {
+  display: block;
+  touch-action: none;
+  width: 100%;
+  height: 100%;
+  background: var(--panel);
+}
+svg path {
+  cursor: grab;
+}
+button:enabled:hover,
+button[aria-pressed="true"],
+button[data-primary] {
+  color: var(--ink);
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--control));
+}
+:host-context([data-shininess="polished"]) button:enabled {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 15%);
+}
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+aside {
+  color: var(--warning);
+}
