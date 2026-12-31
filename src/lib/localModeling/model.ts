@@ -70,6 +70,11 @@ export function loadLocalModelingModel(): Promise<Wllama> {
           new Error('The mini model asset path must be same-origin')
         )
       }
+      if (!configuredPath && import.meta.env.MODE === 'production') {
+        return Promise.reject(
+          new Error('The production mini model asset path is not configured')
+        )
+      }
       const modelUrl = configuredPath
         ? `${configuredPath.replace(/\/+$/, '')}/${localModel.sha256}/${localModel.filename}`
         : localModel.url
