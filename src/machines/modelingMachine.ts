@@ -807,8 +807,8 @@ export const modelingMachine = setup({
           before: Selections
         }
       }) => {
-        const receipt = await applyLegacyCodemod({ input })
-        return { event: input.event, before: input.before, receipt }
+        await applyLegacyCodemod({ input })
+        return { event: input.event, before: input.before }
       }
     ),
     deleteSelectionAstMod: fromPromise(deleteSelection),
@@ -1034,7 +1034,6 @@ export const modelingMachine = setup({
 
     'Applying legacy codemod': {
       invoke: {
-        id: 'legacyCodemod',
         src: 'legacyCodemod',
         input: ({ event, context }) => ({
           before: context.selectionRanges,

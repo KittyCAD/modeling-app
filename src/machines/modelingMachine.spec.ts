@@ -510,10 +510,7 @@ describe('modelingMachine.test.ts', () => {
               )
             const apply = vi
               .spyOn(workflows, 'updateModelingState')
-              .mockResolvedValue({
-                committedCode: world.kclManager.code,
-                executionSucceeded: true,
-              })
+              .mockResolvedValue()
             const actor = createActor(modelingMachine, { input }).start()
             try {
               const nodeToEdit = scenario === 'edited' ? [] : undefined
