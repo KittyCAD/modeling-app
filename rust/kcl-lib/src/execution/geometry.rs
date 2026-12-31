@@ -1219,6 +1219,19 @@ impl GetTangentialInfoFromPathsResult {
 }
 
 impl Sketch {
+    /// Keep a tag's current geometry tied to this sketch after a region or mock clone forks it.
+    pub(crate) fn retarget_current_tags_to_self(&mut self) {
+        let mut snapshot = self.clone();
+        snapshot.tags.clear();
+        for tag in self.tags.values_mut() {
+            if let Some((_, info)) = tag.info.last_mut()
+                && matches!(info.geometry, Geometry::Sketch(_))
+            {
+                info.geometry = Geometry::Sketch(snapshot.clone());
+            }
+        }
+    }
+
     pub(crate) fn add_tag(
         &mut self,
         tag: NodeRef<'_, TagDeclarator>,

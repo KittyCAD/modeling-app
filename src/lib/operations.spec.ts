@@ -1338,6 +1338,42 @@ result = makeBody(useGuide = false)`
     ).toBeUndefined()
   })
 
+  it('keeps an independent sketch copy edge available after revolving the original', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
+  right = line(start = [10mm, 0mm], end = [10mm, 10mm])
+  top = line(start = [10mm, 10mm], end = [0mm, 10mm])
+  left = line(start = [0mm, 10mm], end = [0mm, 0mm])
+}
+profile = region(point = [5mm, 5mm], sketch = base)
+duplicate = clone(profile)
+body = revolve(profile, axis = Y, angle = 90deg)
+duplicateBody = extrude(duplicate, length = 10mm)
+@(feature_tree = true)
+fn finish(radius) {
+  return fillet(duplicateBody, tags = [duplicateBody.sketch.tags.left], radius = radius)
+}
+result = finish(radius = 0.5mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const radius = await getKclCommandValue(
+      '1mm',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: radius },
+      })
+    ).toBeUndefined()
+  })
+
   it.each(['Y', 'base.left'] as const)(
     'keeps an offset revolve edge available for editing around %s',
     async (axis) => {

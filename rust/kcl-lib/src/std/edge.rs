@@ -883,7 +883,7 @@ async fn resolve_as_adjacent_face_or_tag_id(
             Ok(face_id) => Ok(face_id),
             Err(_) => {
                 let info = args.get_tag_engine_info(exec_state, tag)?;
-                if exec_state.draft_swept_path_is_missing(info.id) {
+                if exec_state.draft_swept_path_is_missing(&info.geometry, info.id) {
                     return Err(KclError::new_type(KclErrorDetails::new(
                         format!("Tag `{}` refers to a missing revolve face", tag.value),
                         vec![args.source_range],

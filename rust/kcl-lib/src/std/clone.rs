@@ -91,6 +91,9 @@ async fn inner_clone(
                 new_sketch.id = new_id;
                 new_sketch.original_id = new_id;
                 new_sketch.artifact_id = new_id.into();
+                if args.ctx.no_engine_commands().await {
+                    new_sketch.retarget_current_tags_to_self();
+                }
                 GeometryWithImportedGeometry::Sketch(new_sketch)
             }
             GeometryWithImportedGeometry::Solid(solid) => {

@@ -41,6 +41,7 @@ use crate::execution::EnvironmentRef;
 use crate::execution::ExecOutcome;
 use crate::execution::ExecutorSettings;
 use crate::execution::ExtrudeSurface;
+use crate::execution::Geometry;
 use crate::execution::KclValue;
 use crate::execution::KclValueView;
 use crate::execution::OperationCallbackArgs;
@@ -158,7 +159,8 @@ pub(super) struct GlobalState {
     /// Face IDs removed while validating a draft, including uses through older solid bindings.
     pub(crate) draft_removed_faces: AHashSet<(Uuid, Uuid)>,
     pub(crate) draft_uncertain_region_paths: AHashSet<Uuid>,
-    pub(crate) draft_missing_swept_paths: AHashSet<Uuid>,
+    /// Missing swept edges keyed by the sketch that owns each path. Mock clones can share path IDs.
+    pub(crate) draft_missing_swept_paths: AHashSet<(Uuid, Uuid)>,
     /// Caps before a draft deletion, keyed by source topology for useOriginal copies.
     draft_source_caps: AHashMap<Uuid, DraftSourceCaps>,
     /// True when the engine being used for execution is CPU only with no graphical environment
@@ -746,13 +748,20 @@ impl ExecState {
         }
     }
 
-    pub(crate) fn draft_swept_path_is_missing(&self, path_id: Uuid) -> bool {
-        self.is_validating_draft() && self.global.draft_missing_swept_paths.contains(&path_id)
+    pub(crate) fn draft_swept_path_is_missing(&self, geometry: &Geometry, path_id: Uuid) -> bool {
+        if !self.is_validating_draft() {
+            return false;
+        }
+        let sketch_id = match geometry {
+            Geometry::Sketch(sketch) => Some(sketch.id),
+            Geometry::Solid(solid) => solid.sketch_id(),
+        };
+        sketch_id.is_some_and(|id| self.global.draft_missing_swept_paths.contains(&(id, path_id)))
     }
 
-    pub(crate) fn mark_draft_swept_path_missing(&mut self, path_id: Uuid) {
+    pub(crate) fn mark_draft_swept_path_missing(&mut self, sketch_id: Uuid, path_id: Uuid) {
         if self.is_validating_draft() {
-            self.global.draft_missing_swept_paths.insert(path_id);
+            self.global.draft_missing_swept_paths.insert((sketch_id, path_id));
         }
     }
 

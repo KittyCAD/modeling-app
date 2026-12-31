@@ -3684,6 +3684,7 @@ async fn inner_region(
 
     sketch.meta.push(args.source_range.into());
     sketch.is_closed = ProfileClosed::Explicitly;
+    sketch.retarget_current_tags_to_self();
 
     Ok(KclValue::Sketch {
         value: Box::new(sketch),
