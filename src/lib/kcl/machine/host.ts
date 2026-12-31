@@ -552,7 +552,11 @@ export async function openMachineModelingOwner(
               const execution = await context.awaitNativeExecution(
                 context.editor.contents.peek()
               )
-              if (execution) return execution
+              if (execution)
+                return new Error(
+                  `The KCL edit was saved, but the model did not finish updating: ${execution.message}. Undo the edit or review the KCL before retrying.`,
+                  { cause: execution }
+                )
               const current = actor.getSnapshot().context.selectionRanges
               const selection = selectionAfterCut(event, before, current)
               if (selection !== current)

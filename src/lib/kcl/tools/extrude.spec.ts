@@ -196,7 +196,11 @@ it('keeps a command pending until the scene confirms the edit', async () => {
       'extrude(region001, length = 7)'
     )
     native.resolve(new Error('Scene failed to render'))
-    expect(await result).toEqual(new Error('Scene failed to render'))
+    const outcome = await result
+    assert(outcome instanceof Error)
+    expect(outcome.message).toContain(
+      'The KCL edit was saved, but the model did not finish updating: Scene failed to render.'
+    )
   } finally {
     await view.dispose()
   }
