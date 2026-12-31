@@ -22,6 +22,7 @@ use crate::execution::Extrudable;
 use crate::execution::Helix;
 use crate::execution::KclValue;
 use crate::execution::ModelingCmdMeta;
+use crate::execution::Path;
 use crate::execution::ProfileClosed;
 use crate::execution::Segment;
 use crate::execution::SegmentKind;
@@ -47,6 +48,52 @@ pub enum SweepPath {
     Sketch(Sketch),
     Helix(Box<Helix>),
     Segments(Vec<Segment>),
+}
+
+fn points_match(a: [f64; 2], b: [f64; 2]) -> bool {
+    (a[0] - b[0]).abs() <= DEFAULT_TOLERANCE_MM && (a[1] - b[1]).abs() <= DEFAULT_TOLERANCE_MM
+}
+
+fn segment_endpoints(segment: &Segment) -> Option<([f64; 2], [f64; 2])> {
+    let (start, end) = match &segment.kind {
+        SegmentKind::Line { start, end, .. } | SegmentKind::Arc { start, end, .. } => (start, end),
+        _ => return None,
+    };
+    Some((
+        [start[0].unwrap_to_mm(), start[1].unwrap_to_mm()],
+        [end[0].unwrap_to_mm(), end[1].unwrap_to_mm()],
+    ))
+}
+
+fn segment_path_has_caps(segments: &[Segment]) -> bool {
+    let Some((mut first, mut last)) = segments.first().and_then(segment_endpoints) else {
+        return false;
+    };
+    for segment in &segments[1..] {
+        let Some((start, end)) = segment_endpoints(segment) else {
+            return false;
+        };
+        if points_match(last, start) {
+            last = end;
+        } else if points_match(last, end) {
+            last = start;
+        } else if points_match(first, start) {
+            first = end;
+        } else if points_match(first, end) {
+            first = start;
+        } else {
+            return false;
+        }
+    }
+    !points_match(first, last)
+}
+
+fn sketch_path_has_caps(sketch: &Sketch) -> bool {
+    matches!(sketch.is_closed, ProfileClosed::No)
+        && !sketch
+            .paths
+            .iter()
+            .any(|path| matches!(path, Path::Circle { .. } | Path::CircleThreePoint { .. }))
 }
 
 /// The outer (typical) sweep path gets converted to this, losing some of its variants in the conversion.
@@ -109,11 +156,10 @@ pub async fn sweep(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
     let orient_profile_perpendicular: Option<bool> =
         args.get_kw_arg_opt("orientProfilePerpendicular", &RuntimeType::bool(), exec_state)?;
 
-    // A single line or arc is open. A circle or a longer segment list may
-    // close even when the synthetic sketch's closure flag says otherwise.
-    let segment_path_has_caps = match &path {
-        SweepPath::Segments(segments) if segments.len() == 1 => !matches!(segments[0].kind, SegmentKind::Circle { .. }),
-        SweepPath::Segments(_) => false,
+    // The synthetic sketch's closure flag does not reliably describe a
+    // segment list. Follow connected endpoints in either direction instead.
+    let selected_path_has_caps = match &path {
+        SweepPath::Segments(segments) => segment_path_has_caps(segments),
         _ => true,
     };
     let path = match path {
@@ -123,9 +169,9 @@ pub async fn sweep(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
         SweepPath::Sketch(sketch) => InnerSweepPath::Sketch(sketch),
         SweepPath::Helix(helix) => InnerSweepPath::Helix(helix),
     };
-    let mock_has_caps = segment_path_has_caps
+    let mock_has_caps = selected_path_has_caps
         && match &path {
-            InnerSweepPath::Sketch(sketch) => matches!(sketch.is_closed, ProfileClosed::No),
+            InnerSweepPath::Sketch(sketch) => sketch_path_has_caps(sketch),
             InnerSweepPath::Helix(_) => true,
         };
 

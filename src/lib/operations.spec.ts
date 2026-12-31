@@ -895,7 +895,7 @@ result = makeRing(removeCap = false)`
   )
 
   const deletedEndSource = (
-    target: 'body' | 'openBody'
+    target: 'body' | 'openBody' | 'clone(body)'
   ) => `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
   circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
@@ -934,12 +934,20 @@ result = makeBody(removeAgain = false)`
       source: deletedEndSource('body'),
     },
     {
+      name: 'cap cloned after deletion',
+      source: deletedEndSource('clone(body)'),
+    },
+    {
       name: 'cap on a closed sweep region path',
       source: closedSweepSource('trajectory'),
     },
     {
       name: 'cap on a closed sweep segment path',
       source: closedSweepSource('[trajectorySketch.c]'),
+    },
+    {
+      name: 'cap on a closed sweep sketch path',
+      source: closedSweepSource('trajectorySketch'),
     },
   ])('does not save a $name', async ({ source }) => {
     const { world, operation } = await loadFunctionCall(source)
@@ -995,6 +1003,74 @@ result = makeBody(length = 10mm)`
       await edit.command.reviewValidation?.({
         ...world.commandBarActor.getSnapshot().context,
         argumentsToSubmit: { argument0: length },
+      })
+    ).toBeUndefined()
+  })
+
+  it('keeps caps on a clone made before deleting the original cap', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+@(feature_tree = true)
+fn makeBody(length) {
+  body = extrude(profile, length = length)
+  copy = clone(body)
+  openBody = deleteFace(body, faces = [END])
+  return deleteFace(copy, faces = [END])
+}
+result = makeBody(length = 10mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const length = await getKclCommandValue(
+      '20mm',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: length },
+      })
+    ).toBeUndefined()
+  })
+
+  it('keeps caps on a connected open sweep path', async () => {
+    const source = `@settings(kclVersion = 3.0)
+pathSketch = sketch(on = XY) {
+  line1 = line(start = [0mm, 0mm], end = [10mm, 0mm])
+  arc1 = arc(start = [20mm, 10mm], end = [10mm, 0mm], center = [10mm, 10mm])
+}
+profileSketch = sketch(on = XZ) {
+  c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [profileSketch.c])
+@(feature_tree = true)
+fn makeBody(offset) {
+  body = sweep(profile, path = [pathSketch.line1, pathSketch.arc1], tagEnd = $endCap)
+  return body
+}
+result = makeBody(offset = 1mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const offset = await getKclCommandValue(
+      '2mm',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: offset },
       })
     ).toBeUndefined()
   })
