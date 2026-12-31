@@ -39,6 +39,15 @@ pub(crate) fn check_draft_construction_edge(
             vec![args.source_range],
         )));
     }
+    if let KclValue::TagIdentifier(tag) = value
+        && let Some(path) = tag.get_cur_info().and_then(|info| info.path.as_ref())
+        && !path.is_straight_line()
+    {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            format!("Cannot use a curved {use_as} while editing"),
+            vec![args.source_range],
+        )));
+    }
     let points_length = |start: [f64; 2], end: [f64; 2]| libm::hypot(end[0] - start[0], end[1] - start[1]);
     let length = match value {
         KclValue::Segment { value } => match &value.repr {

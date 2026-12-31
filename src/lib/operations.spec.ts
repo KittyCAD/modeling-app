@@ -1551,6 +1551,39 @@ result = makeBody(run = 1mm)`
     expect(world.kclManager.code).toBe(source)
   })
 
+  it('does not validate a curved tagged helix axis', async () => {
+    const source = `@settings(kclVersion = 3.0)
+rail = sketch(on = XY) {
+  c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+@(feature_tree = true)
+fn makeHelix(curved) {
+  axis = if curved { rail.meta.sketch.tags.c } else { Z }
+  return helix(axis = axis, radius = 2mm, revolutions = 3, angleStart = 0deg, length = 10mm)
+}
+result = makeHelix(curved = false)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const curved = await getKclCommandValue(
+      'true',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: curved },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('curved helix axis'),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
   it.each([
     {
       name: 'mirror axis',
