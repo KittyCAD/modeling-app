@@ -8824,6 +8824,93 @@ probe = sketch(on = XY) {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_uses_the_engine_dimension_when_placing_a_point() {
+        let source = SPLIT_PROBE.replace(
+            "line1 = line(start = [var 0mm, var 5mm], end = [width, var 5mm])",
+            "a = point(at = [var 0mm, var 1mm])\n  b = point(at = [var 40mm, var 2mm])\n  horizontalDistance([a, b]) == width",
+        );
+        let program = Program::parse_no_errs(&source).unwrap();
+        let ctx = ExecutorContext::new_geometry_only_with_version(program.language_version().unwrap())
+            .await
+            .unwrap();
+        let mock = ExecutorContext::new_mock(None).await.with_cache(ctx.cache.clone());
+        let mut frontend = FrontendState::new();
+        let build = ctx.execute_editor_project(&program, &mock).await;
+        let graph = frontend.accept_execution(program, build).unwrap().new_graph;
+        let probe = graph
+            .objects
+            .iter()
+            .rfind(|o| matches!(o.kind, ObjectKind::Sketch(_)))
+            .unwrap();
+        let sketch = probe.id;
+        let block = expect_sketch(probe);
+        let [.., a, b] = block.segments[..] else {
+            panic!("Expected two points")
+        };
+        let dimension = block.constraints[0];
+        let width = |graph: &SceneGraph| point_position(graph, b).x.value - point_position(graph, a).x.value;
+        assert!((width(&graph) - 40.0).abs() < 1e-6);
+        frontend
+            .edit_sketch(&mock, ProjectId(0), FileId(0), Version(0), sketch)
+            .await
+            .unwrap();
+        let point = |x, y| {
+            SegmentCtor::Point(PointCtor {
+                position: point_expr_mm(x, y),
+            })
+        };
+        let (_, added) = frontend
+            .add_segment(&mock, Version(0), sketch, point(5.0, 8.0), None)
+            .await
+            .unwrap();
+        assert!(
+            (width(&added.new_graph) - width(&graph)).abs() < 1e-6,
+            "width became {}",
+            width(&added.new_graph)
+        );
+        let id = added.new_objects[0];
+        let (_, moved) = frontend
+            .edit_segments(
+                &mock,
+                Version(0),
+                sketch,
+                vec![ExistingSegmentCtor {
+                    id,
+                    ctor: point(15.0, 22.0),
+                }],
+            )
+            .await
+            .unwrap();
+        assert_point_position_close(point_position(&moved.new_graph, id), point_number_mm(15.0, 22.0));
+        let before = frontend
+            .create_sketch_checkpoint(&ctx.cache, moved.exec_outcome)
+            .await
+            .unwrap();
+        let (_, resized) = frontend
+            .edit_constraint_value(&mock, Version(0), sketch, dimension, "1.2cm".into())
+            .await
+            .unwrap();
+        assert!((width(&resized.new_graph) - 12.0).abs() < 1e-6);
+        let original_source = frontend.program.original_file_contents.clone();
+        assert!(
+            frontend
+                .edit_constraint_value(&mock, Version(0), sketch, dimension, "bad_variable".into())
+                .await
+                .is_err()
+        );
+        assert_eq!(frontend.program.original_file_contents, original_source);
+        frontend.restore_sketch_checkpoint(&ctx.cache, before).await.unwrap();
+        let (source, removed) = frontend
+            .delete_objects(&mock, Version(0), sketch, vec![], vec![id])
+            .await
+            .unwrap();
+        assert!((width(&removed.new_graph) - width(&graph)).abs() < 1e-6);
+        assert!(source.text.contains("horizontalDistance([a, b]) == width"));
+        assert!(!source.text.contains("var 22mm"));
+        ctx.close().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn remote_sketch_label_drag_keeps_a_zero_body_count_and_hides_later_sketches() {
         let program = Program::parse_no_errs(
             r#"@settings(kclVersion = 3.0, experimentalFeatures = allow)
