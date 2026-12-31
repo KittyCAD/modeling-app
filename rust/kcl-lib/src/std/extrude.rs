@@ -1088,6 +1088,19 @@ async fn inner_extrude(
                 being_extruded,
             )
             .await?;
+            if exec_state.is_validating_draft()
+                && matches!(body_type, BodyType::Solid)
+                && matches!(post_extr_sketch.on, SketchSurface::Plane(_))
+                && length.is_some()
+                && to.is_none()
+                && direction.is_none()
+                && twist_angle.is_none()
+                && draft_angle.is_none()
+                && post_extr_sketch.paths.len() == 1
+                && matches!(post_extr_sketch.paths[0], Path::Circle { .. })
+            {
+                exec_state.mark_draft_known_cylinder(solid.id);
+            }
             if draft_has_twist {
                 mark_draft_swept_walls_nonplanar(&mut solid);
             }

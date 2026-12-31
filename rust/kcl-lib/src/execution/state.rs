@@ -162,6 +162,8 @@ pub(super) struct GlobalState {
     /// Face IDs removed while validating a draft, including uses through older solid bindings.
     pub(crate) draft_removed_faces: AHashSet<(Uuid, Uuid)>,
     pub(crate) draft_uncertain_region_paths: AHashSet<Uuid>,
+    /// Simple cylinder extrusions whose curved face is known in a draft without engine inspection.
+    draft_known_cylinders: AHashSet<Uuid>,
     /// Missing swept edges keyed by the sketch that owns each path. Mock clones can share path IDs.
     pub(crate) draft_missing_swept_paths: AHashSet<(Uuid, Uuid)>,
     /// Mock transforms leave sketch path coordinates unchanged.
@@ -782,6 +784,16 @@ impl ExecState {
         if self.is_validating_draft() {
             self.global.draft_uncertain_region_paths.insert(path_id);
         }
+    }
+
+    pub(crate) fn mark_draft_known_cylinder(&mut self, solid_id: Uuid) {
+        if self.is_validating_draft() {
+            self.global.draft_known_cylinders.insert(solid_id);
+        }
+    }
+
+    pub(crate) fn draft_known_cylinder(&self, solid_id: Uuid) -> bool {
+        self.is_validating_draft() && self.global.draft_known_cylinders.contains(&solid_id)
     }
 
     pub(crate) fn draft_swept_path_is_missing(&self, geometry: &Geometry, path_id: Uuid) -> bool {
@@ -2107,6 +2119,7 @@ impl GlobalState {
             estimated_geometry: false,
             draft_removed_faces: Default::default(),
             draft_uncertain_region_paths: Default::default(),
+            draft_known_cylinders: Default::default(),
             draft_missing_swept_paths: Default::default(),
             draft_transformed_sketches: Default::default(),
             draft_source_caps: Default::default(),
