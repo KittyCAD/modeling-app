@@ -20,6 +20,8 @@ function fixture(
   options: {
     changeCode?: boolean
     executeCode?: boolean
+    executionError?: Error
+    reportReceipt?: boolean
     commandError?: Error
     externalEditOnError?: boolean
   } = {}
@@ -56,6 +58,15 @@ function fixture(
           if (options.changeCode !== false) model.code = 'after'
           if (options.executeCode !== false) {
             model.lastSuccessfulCode = model.code
+          }
+          if (options.reportReceipt === false) return
+          return {
+            committedCode: model.code,
+            executionSucceeded:
+              options.executeCode !== false && !options.executionError,
+            ...(options.executionError
+              ? { executionError: options.executionError }
+              : {}),
           }
         }),
       },
@@ -106,6 +117,23 @@ describe('modeling command completion', () => {
     const { command } = fixture({ executeCode: false })
     expect(await runCommand(command)).toMatchObject({
       message: 'The code changed, but the model did not finish executing.',
+    })
+  })
+
+  test('reports the native execution error after committing KCL', async () => {
+    const { command, model } = fixture({
+      executionError: new Error('Engine rejected appearance'),
+    })
+    expect(await runCommand(command)).toMatchObject({
+      message: 'Engine rejected appearance',
+    })
+    expect(model.code).toBe('after')
+  })
+
+  test('does not count a command without a native result as applied', async () => {
+    const { command } = fixture({ reportReceipt: false })
+    expect(await runCommand(command)).toMatchObject({
+      message: 'The modeling command did not report its result.',
     })
   })
 

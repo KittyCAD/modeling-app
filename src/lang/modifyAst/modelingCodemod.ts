@@ -186,7 +186,7 @@ export function createModelingCodemodActor<CommandArgs>(
       return Promise.reject(codemodResult)
     }
 
-    await updateModelingState(
+    return await updateModelingState(
       codemodResult.modifiedAst,
       EXECUTION_TYPE_REAL,
       input.kclManager,

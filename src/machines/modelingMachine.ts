@@ -511,18 +511,18 @@ function edgeCutActor<T extends EdgeCutArgs>(codemod: ModelingCodemod<T>) {
   const apply = createModelingCodemodActor(codemod)
   type Input = Parameters<typeof apply>[0]['input'] & { before: Selections }
   return fromPromise(async ({ input }: { input: Input | undefined }) => {
-    await apply({ input })
-    if (!input?.data?.selection || input.data.nodeToEdit) return
-    return { before: input.before, used: input.data.selection }
+    const receipt = await apply({ input })
+    if (!input?.data?.selection || input.data.nodeToEdit) return { receipt }
+    return { before: input.before, used: input.data.selection, receipt }
   })
 }
 
 function clearConsumedEdges(
   current: Selections,
-  cut?: { before: Selections; used: Selections }
+  cut?: { before?: Selections; used?: Selections }
 ) {
   // Never overwrite a selection made while the cut was being applied.
-  if (cut?.before !== current) return {}
+  if (!cut?.before || !cut.used || cut.before !== current) return {}
   const { before, used } = cut
   const graphSelections = before.graphSelections.filter(
     (pick) =>

@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 import { waitFor, type AnyActorRef } from 'xstate'
 import type { KclManager } from '@src/lang/KclManager'
+import type { ModelingStateUpdateResult } from '@src/lang/modelingWorkflows'
 import { isCodeTheSame } from '@src/lib/codeEditor'
 import type { Command } from '@src/lib/commandTypes'
 import { asError } from '@src/lib/commands/operation'
@@ -16,6 +17,22 @@ const completingCommands = new Set([
   'Rotate',
   'Scale',
 ])
+
+function executionResult(
+  output: unknown
+): ModelingStateUpdateResult | undefined {
+  if (!output || typeof output !== 'object') return undefined
+  const value = 'receipt' in output ? output.receipt : output
+  if (!value || typeof value !== 'object') return undefined
+  if (
+    !('committedCode' in value) ||
+    typeof value.committedCode !== 'string' ||
+    !('executionSucceeded' in value) ||
+    typeof value.executionSucceeded !== 'boolean'
+  )
+    return undefined
+  return value as ModelingStateUpdateResult
+}
 
 /** Give the palette and local callers the same completed KCL result. */
 export function withModelingCommandCompletion(
@@ -95,25 +112,42 @@ export function withModelingCommandCompletion(
                       )
                     )
                   }
+                  const receipt = executionResult(outcome.output)
+                  if (!receipt) {
+                    return Promise.reject(
+                      new Error(
+                        'The modeling command did not report its result.'
+                      )
+                    )
+                  }
                   await waitFor(actor, (state) => state.matches('idle'), {
                     signal: waitController.signal,
                     timeout: 10_000,
                   })
+                  return receipt
                 })
                 void completed.catch(() => undefined)
                 try {
                   const result = await Effect.runPromise(execute)
-                  await completed
+                  const receipt = await completed
                   if (isCodeTheSame(model.code, before)) {
                     return Promise.reject(
                       new Error('The command did not change the model.')
                     )
                   }
-                  if (!isCodeTheSame(model.code, model.lastSuccessfulCode)) {
+                  if (!isCodeTheSame(model.code, receipt.committedCode)) {
                     return Promise.reject(
                       new Error(
-                        'The code changed, but the model did not finish executing.'
+                        'The model changed while the command was running.'
                       )
+                    )
+                  }
+                  if (!receipt.executionSucceeded) {
+                    return Promise.reject(
+                      receipt.executionError ??
+                        new Error(
+                          'The code changed, but the model did not finish executing.'
+                        )
                     )
                   }
                   return result

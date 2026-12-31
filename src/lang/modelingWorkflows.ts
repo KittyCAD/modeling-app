@@ -10,6 +10,7 @@ import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { KclManager } from '@src/lang/KclManager'
 import { executeAstMock } from '@src/lang/executeAstMock'
 import type { PathToNode, Program } from '@src/lang/wasm'
+import { isCodeTheSame } from '@src/lib/codeEditor'
 import type { ExecutionType } from '@src/lib/constants'
 import {
   EXECUTION_TYPE_MOCK,
@@ -28,6 +29,12 @@ export async function mockExecAstAndReportErrors(
   if (errors.length > 0) {
     return new Error(errors.map((e) => e.message).join('\n'))
   }
+}
+
+export type ModelingStateUpdateResult = {
+  committedCode: string
+  executionSucceeded: boolean
+  executionError?: Error
 }
 
 /**
@@ -63,7 +70,7 @@ export async function updateModelingState(
     isDeleting?: boolean
     skipErrorsOnMockExecution?: boolean
   }
-): Promise<void> {
+): Promise<ModelingStateUpdateResult> {
   let updatedAst: {
     newAst: Node<Program>
     selections?: Selections
@@ -89,6 +96,7 @@ export async function updateModelingState(
     isDeleting: options?.isDeleting,
     allowProgrammaticDocumentChanges: true,
   })
+  const committedCode = kclManager.code
 
   // Step 3: Set focus on the newly added code if needed
   if (updatedAst.selections) {
@@ -97,6 +105,7 @@ export async function updateModelingState(
 
   // Step 4: Try to execute the new code
   // and continue regardless of errors
+  let executionError: Error | undefined
   try {
     if (executionType === EXECUTION_TYPE_REAL) {
       await kclManager.executeAst({
@@ -110,5 +119,14 @@ export async function updateModelingState(
     }
   } catch (e) {
     console.error('KCL execution error (UI is still updated):', e)
+    executionError = e instanceof Error ? e : new Error(String(e))
+  }
+  return {
+    committedCode,
+    executionSucceeded:
+      executionType !== EXECUTION_TYPE_NONE &&
+      !executionError &&
+      isCodeTheSame(committedCode, kclManager.lastSuccessfulCode),
+    ...(executionError ? { executionError } : {}),
   }
 }
