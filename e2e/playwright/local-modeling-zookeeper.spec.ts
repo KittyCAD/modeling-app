@@ -209,6 +209,95 @@ test.describe(
       await expect(modelingDialog.locator).toHaveCount(0)
     })
 
+    for (const { command, prompt, call } of [
+      {
+        command: 'Translate',
+        prompt: 'Move this body 5 mm along X',
+        call: 'translate(',
+      },
+      {
+        command: 'Rotate',
+        prompt: 'Rotate this body 30 degrees around Z',
+        call: 'rotate(',
+      },
+      {
+        command: 'Scale',
+        prompt: 'Scale this body by 1.2',
+        call: 'scale(',
+      },
+    ]) {
+      test(`applies ${command} to the only body without a selection`, async ({
+        page,
+        homePage,
+        scene,
+        editor,
+        toolbar,
+        copilot,
+        modelingDialog,
+      }) => {
+        test.setTimeout(300_000)
+        await page.setBodyDimensions({ width: 1000, height: 500 })
+        await homePage.goToModelingScene()
+        await scene.settled()
+        await editor.openPane()
+        await scene.waitForExecutionDoneAfter(() =>
+          editor.replaceCode('', filletCode)
+        )
+        await editor.closePane()
+        await expect(toolbar.selectionStatus).toContainText('No selection')
+
+        await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
+        await selectMini(page)
+        await copilot.conversationInput.fill(prompt)
+        await copilot.submitButton.click()
+
+        await editor.expectEditor.toContain(call)
+        await expect(
+          page.getByText(`Applied ${command}. The model updated.`)
+        ).toBeVisible()
+        await expect(modelingDialog.locator).toHaveCount(0)
+
+        const { undo, redo } = projectHistoryButtons(page)
+        await undo.click()
+        await editor.expectEditor.not.toContain(call)
+        await redo.click()
+        await editor.expectEditor.toContain(call)
+      })
+    }
+
+    test('offsets a selected construction plane', async ({
+      page,
+      homePage,
+      scene,
+      editor,
+      toolbar,
+      copilot,
+      modelingDialog,
+    }) => {
+      test.setTimeout(300_000)
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await toolbar.selectDefaultPlane('Top plane')
+      await expect(toolbar.selectionStatus).not.toContainText('No selection')
+
+      await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
+      await selectMini(page)
+      await copilot.conversationInput.fill('Offset this plane by -10 mm')
+      await copilot.submitButton.click()
+
+      await editor.expectEditor.toContain('offsetPlane(')
+      await expect(
+        page.getByText('Applied Offset plane. The model updated.')
+      ).toBeVisible()
+      await expect(modelingDialog.locator).toHaveCount(0)
+
+      const { undo, redo } = projectHistoryButtons(page)
+      await undo.click()
+      await editor.expectEditor.not.toContain('offsetPlane(')
+      await redo.click()
+      await editor.expectEditor.toContain('offsetPlane(')
+    })
+
     test('edits the model appearance without a selection', async ({
       homePage,
       scene,
