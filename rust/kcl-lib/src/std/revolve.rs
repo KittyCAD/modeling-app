@@ -54,6 +54,7 @@ pub async fn revolve(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
         Some((
             [start[0].unwrap_to_mm(), start[1].unwrap_to_mm()],
             [end[0].unwrap_to_mm(), end[1].unwrap_to_mm()],
+            segment.surface.id(),
         ))
     } else {
         None
@@ -116,7 +117,7 @@ pub async fn revolve(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
 async fn inner_revolve(
     sketches: Vec<Sketch>,
     axis: Axis2dOrEdgeReference,
-    axis_segment: Option<([f64; 2], [f64; 2])>,
+    axis_segment: Option<([f64; 2], [f64; 2], uuid::Uuid)>,
     angle: Option<f64>,
     tolerance: Option<TyF64>,
     tag_start: Option<TagNode>,
@@ -312,7 +313,14 @@ async fn inner_revolve(
                     [origin[0].unwrap_to_mm(), origin[1].unwrap_to_mm()],
                     [direction.x, direction.y],
                 )),
-                _ => axis_segment.map(|(start, end)| (start, [end[0] - start[0], end[1] - start[1]])),
+                _ => axis_segment.and_then(|(start, end, surface_id)| {
+                    if surface_id != sketch.on.id() {
+                        exec_state.mark_unverified_geometry();
+                        None
+                    } else {
+                        Some((start, [end[0] - start[0], end[1] - start[1]]))
+                    }
+                }),
             };
             if let Some((origin, axis_direction)) = axis_line {
                 let axis_length =

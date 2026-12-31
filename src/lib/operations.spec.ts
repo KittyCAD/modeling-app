@@ -940,7 +940,8 @@ result = makeRing(removeCap = false)`
   const revolveAxisSource = (
     axis: string,
     action: string,
-    fallback = '0'
+    fallback = '0',
+    guide = ''
   ) => `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
   bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
@@ -948,6 +949,7 @@ base = sketch(on = XY) {
   top = line(start = [10mm, 10mm], end = [0mm, 10mm])
   left = line(start = [0mm, 10mm], end = [0mm, 0mm])
 }
+${guide}
 profile = region(point = [5mm, 5mm], sketch = base)
 @(feature_tree = true)
 fn makeBody(useWall) {
@@ -990,6 +992,41 @@ result = makeBody(useWall = false)`
       expect(world.kclManager.undoDepth.value).toBe(undoDepth)
     }
   )
+
+  it('does not guess a revolve axis from another sketch plane', async () => {
+    const source = revolveAxisSource(
+      'guide.axisLine',
+      'faceOf(body, face = body.sketch.tags.left)',
+      'body',
+      `guide = sketch(on = YZ) {
+  axisLine = line(start = [0mm, 0mm], end = [10mm, 0mm])
+}`
+    )
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const useWall = await getKclCommandValue(
+      'true',
+      world.instance,
+      world.rustContext
+    )
+    const values = { argument0: useWall }
+    const undoDepth = world.kclManager.undoDepth.value
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: values,
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('geometry measurements are estimated'),
+    })
+    expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
+    expect(world.kclManager.code).toBe(source)
+    expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+  })
 
   it.each([
     {
