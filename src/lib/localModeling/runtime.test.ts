@@ -47,8 +47,13 @@ test('uses the local model to propose a command, parameter, and scope', async ()
   const { prepareLocalModelingIntent } = await import(
     '@src/lib/localModeling/runtime'
   )
+  const { createLocalModelingModel } = await import(
+    '@src/lib/localModeling/model'
+  )
+  const localModel = createLocalModelingModel()
 
   const response = await prepareLocalModelingIntent(
+    localModel,
     'Change the colour of this model to blue'
   )
 
@@ -74,9 +79,13 @@ test('skips the parameter pass when the local model rejects an operation', async
   const { prepareLocalModelingIntent } = await import(
     '@src/lib/localModeling/runtime'
   )
-
-  expect(await prepareLocalModelingIntent('Drill a 2 mm hole')).toBe(
-    '{"command":"unsupported"}'
+  const { createLocalModelingModel } = await import(
+    '@src/lib/localModeling/model'
   )
+  const localModel = createLocalModelingModel()
+
+  expect(
+    await prepareLocalModelingIntent(localModel, 'Drill a 2 mm hole')
+  ).toBe('{"command":"unsupported"}')
   expect(createChatCompletion).toHaveBeenCalledOnce()
 })

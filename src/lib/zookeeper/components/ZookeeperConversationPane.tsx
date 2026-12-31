@@ -1,26 +1,27 @@
-import { promptLaunch } from '@src/lib/zookeeper/registry/launch'
-import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
+import { useApp } from '@src/lib/boot'
 import { isDesktop } from '@src/lib/isDesktop'
-import { localModelingReadinessSignal } from '@src/lib/localModeling/readiness'
+import { miniModelService } from '@src/lib/localModeling/registry/contract'
 import { useLaunchRequest } from '@src/lib/navigation/routeInputs'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { reportRejection } from '@src/lib/trap'
-import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
 import {
   ZookeeperConversation,
   type ZookeeperConversationProps,
 } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
+import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
 import {
   getMigrationOriginal,
   getRestorableMigrationOriginal,
 } from '@src/lib/zookeeper/kclMigrationRestore'
+import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import {
   hasStartedConversation,
   type ZookeeperSessionController,
 } from '@src/lib/zookeeper/registry/controller'
+import { promptLaunch } from '@src/lib/zookeeper/registry/launch'
 import type { MlCopilotModeId } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import {
   hasBeenInterruptedOnLast,
@@ -74,6 +75,7 @@ export const ZookeeperConversationPane = (props: {
   latestSelection.current = props.selectionRanges
   const launch = useLaunchRequest(promptLaunch)
   const controller = props.controller
+  const localModel = useApp().registry.optional(miniModelService)
   const assistant =
     assistantChoice.projectPath === controller.projectPath
       ? assistantChoice.assistant
@@ -88,20 +90,21 @@ export const ZookeeperConversationPane = (props: {
     !!props.getCurrentCode &&
     !!props.getCurrentFilePath &&
     !props.composer?.home &&
+    !!localModel &&
     (isDesktop() ||
       import.meta.env.VERCEL_ENV === 'preview' ||
       (import.meta.env.VERCEL_ENV === 'production' &&
         !!import.meta.env.VITE_LOCAL_MODEL_ASSET_PATH))
-  const localModelingReadiness = localModelingReadinessSignal.value
+  const localModelingReadiness = localModel?.readiness.value ?? {
+    status: 'idle',
+  }
 
   useEffect(() => {
     return () => localModelingRequest.current?.abort()
-  }, [controller])
+  }, [])
 
   function retryLocalModeling() {
-    void import('@src/lib/localModeling/command')
-      .then(({ preloadLocalModelingCommand }) => preloadLocalModelingCommand())
-      .catch(reportRejection)
+    void localModel?.preload().catch(reportRejection)
   }
 
   function sendToZookeeper(
@@ -111,7 +114,9 @@ export const ZookeeperConversationPane = (props: {
   ): boolean {
     const first = !hasStartedConversation(controller)
     const accepted = controller.sendOrQueue(prompt, mode, attachments)
-    if (accepted && first) props.composer?.onFirstPrompt?.()
+    if (accepted && first) {
+      props.composer?.onFirstPrompt?.()
+    }
     return accepted
   }
 
@@ -126,8 +131,9 @@ export const ZookeeperConversationPane = (props: {
       )
       return false
     }
-    if (assistant === 'zookeeper')
+    if (assistant === 'zookeeper') {
       return sendToZookeeper(prompt, mode, attachments)
+    }
     if (!localPilotEnabled) {
       toast.error('Mini is unavailable in this modeling view.')
       return false
@@ -136,7 +142,7 @@ export const ZookeeperConversationPane = (props: {
       toast.error('Mini accepts text only. Remove attachments and retry.')
       return false
     }
-    if (localModelingReadinessSignal.value.status !== 'ready') {
+    if (!localModel || localModel.readiness.value.status !== 'ready') {
       toast.error('Mini is still preparing. Retry when Mini ready appears.')
       return false
     }
@@ -154,10 +160,15 @@ export const ZookeeperConversationPane = (props: {
     const fileAtRequest = getCurrentFilePath()
     const selectionAtRequest = selectionKey(props.selectionRanges)
     const getContextChange = () => {
-      if (getCurrentFilePath() !== fileAtRequest) return 'file' as const
-      if (getCurrentCode() !== codeAtRequest) return 'code' as const
-      if (selectionKey(latestSelection.current) !== selectionAtRequest)
+      if (getCurrentFilePath() !== fileAtRequest) {
+        return 'file' as const
+      }
+      if (getCurrentCode() !== codeAtRequest) {
+        return 'code' as const
+      }
+      if (selectionKey(latestSelection.current) !== selectionAtRequest) {
         return 'selection' as const
+      }
       return undefined
     }
     const request = new AbortController()
@@ -168,11 +179,20 @@ export const ZookeeperConversationPane = (props: {
         const { suggestLocalModelingCommand } = await import(
           '@src/lib/localModeling/command'
         )
-        if (request.signal.aborted) return false
-        const result = await suggestLocalModelingCommand(prompt, request.signal)
-        if (request.signal.aborted) return false
-        if (result.status === 'suggested' && !getContextChange())
+        if (request.signal.aborted) {
+          return false
+        }
+        const result = await suggestLocalModelingCommand(
+          localModel,
+          prompt,
+          request.signal
+        )
+        if (request.signal.aborted) {
+          return false
+        }
+        if (result.status === 'suggested' && !getContextChange()) {
           props.activateCurrentModelingCommands?.()
+        }
         const application =
           result.status === 'suggested'
             ? await import('@src/lib/localModeling/apply').then(
@@ -188,19 +208,26 @@ export const ZookeeperConversationPane = (props: {
                   )
               )
             : undefined
-        if (request.signal.aborted) return false
+        if (request.signal.aborted) {
+          return false
+        }
         if (result.status !== 'suggested') {
           toast.error(result.reason)
           return false
         }
-        if (application?.status === 'submitted') return true
-        if (application) toast.error(application.reason)
+        if (application?.status === 'submitted') {
+          return true
+        }
+        if (application) {
+          toast.error(application.reason)
+        }
         return false
       } catch {
-        if (!request.signal.aborted)
+        if (!request.signal.aborted) {
           toast.error(
             'The local model could not run. Check the connection and retry.'
           )
+        }
         return false
       } finally {
         if (localModelingRequest.current === request) {
@@ -231,7 +258,7 @@ export const ZookeeperConversationPane = (props: {
   })
   useEffect(() => {
     setRestoreRequestId(undefined)
-  }, [controller, conversationId])
+  }, [])
   const migrationOriginals = useSelector(
     actor,
     (snapshot) => snapshot.context.migrationOriginals
@@ -430,8 +457,11 @@ export const ZookeeperConversationPane = (props: {
           setupFailed && conversationId !== undefined
             ? () => {
                 localModelingRequest.current?.abort()
-                if (props.composer?.onNewChat) props.composer.onNewChat()
-                else void controller.startConversation().catch(reportRejection)
+                if (props.composer?.onNewChat) {
+                  props.composer.onNewChat()
+                } else {
+                  void controller.startConversation().catch(reportRejection)
+                }
               }
             : undefined
         }
@@ -452,8 +482,11 @@ export const ZookeeperConversationPane = (props: {
               : undefined
         }
         onCancel={() => {
-          if (localModelingRequest.current) localModelingRequest.current.abort()
-          else controller.cancel()
+          if (localModelingRequest.current) {
+            localModelingRequest.current.abort()
+          } else {
+            controller.cancel()
+          }
         }}
         onRestoreMigration={
           restorableOriginal

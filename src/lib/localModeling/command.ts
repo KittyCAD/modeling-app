@@ -2,22 +2,16 @@ import {
   commandDefinition,
   eligibleArguments,
   findRequestValue,
+  type LocalModelingCommand,
   localCommandCatalog,
   namedTarget,
   normalizeProposedValue,
   requestAxis,
-  type LocalModelingCommand,
 } from '@src/lib/localModeling/catalog'
+import type { LocalModelingModel } from '@src/lib/localModeling/model'
 import { findOneColor, findOneLength } from '@src/lib/localModeling/values'
 
 export type { LocalModelingCommand } from '@src/lib/localModeling/catalog'
-
-export async function preloadLocalModelingCommand(): Promise<void> {
-  const { preloadLocalModelingModel } = await import(
-    '@src/lib/localModeling/runtime'
-  )
-  await preloadLocalModelingModel()
-}
 
 export type LocalModelingSuggestion = {
   command: LocalModelingCommand
@@ -62,24 +56,36 @@ export function possibleLocalModelingCommands(
     input.length > 160 ||
     unsafeRequestPattern.test(input) ||
     otherActionPattern.test(input)
-  )
+  ) {
     return ['unsupported']
+  }
 
   const matches = (
     Object.keys(localCommandCatalog) as LocalModelingCommand[]
   ).filter((command) => {
     const definition = commandDefinition(command)
-    if (!definition.evidence.test(input) || !definition.target.test(input))
+    if (!definition.evidence.test(input) || !definition.target.test(input)) {
       return false
-    if (command === 'Appearance' && /\b(face|edge)\b/i.test(input)) return false
-    if (definition.namedTarget && !namedTarget(input)) return false
-    if (definition.axisRelation && !requestAxis(input, definition.axisRelation))
+    }
+    if (command === 'Appearance' && /\b(face|edge)\b/i.test(input)) {
       return false
+    }
+    if (definition.namedTarget && !namedTarget(input)) {
+      return false
+    }
+    if (
+      definition.axisRelation &&
+      !requestAxis(input, definition.axisRelation)
+    ) {
+      return false
+    }
     return eligibleArguments(command, input).some((argument) => {
       return findRequestValue(input, argument.value) !== undefined
     })
   })
-  if (matches.length !== 1) return ['unsupported']
+  if (matches.length !== 1) {
+    return ['unsupported']
+  }
   return [...matches, 'unsupported']
 }
 
@@ -88,7 +94,9 @@ export function isLocalModelingCandidate(
   hasSelection: boolean
 ): boolean {
   const command = possibleLocalModelingCommands(input)[0]
-  if (command === 'unsupported') return false
+  if (command === 'unsupported') {
+    return false
+  }
   const definition = commandDefinition(command)
   return (
     hasSelection ||
@@ -107,8 +115,9 @@ export function interpretLocalModelingResponse(
   } catch {
     return { status: 'unsupported', reason: unsupportedReason }
   }
-  if (!parsed || typeof parsed !== 'object')
+  if (!parsed || typeof parsed !== 'object') {
     return { status: 'unsupported', reason: unsupportedReason }
+  }
   const proposal = parsed as Record<string, unknown>
   if (
     Object.keys(proposal).length !== 3 ||
@@ -116,8 +125,9 @@ export function interpretLocalModelingResponse(
     typeof proposal.parameters !== 'object' ||
     !proposal.target ||
     typeof proposal.target !== 'object'
-  )
+  ) {
     return { status: 'unsupported', reason: unsupportedReason }
+  }
   const parameters = proposal.parameters as Record<string, unknown>
   const target = proposal.target as Record<string, unknown>
   const candidate = possibleLocalModelingCommands(input)[0]
@@ -127,18 +137,22 @@ export function interpretLocalModelingResponse(
     typeof parameters.argument !== 'string' ||
     typeof parameters.value !== 'string' ||
     typeof target.scope !== 'string'
-  )
+  ) {
     return { status: 'unsupported', reason: unsupportedReason }
+  }
 
   const definition = commandDefinition(candidate)
   const argument = eligibleArguments(candidate, input).find(
     (item) => item.name === parameters.argument
   )
-  if (!argument) return { status: 'unsupported', reason: unsupportedReason }
+  if (!argument) {
+    return { status: 'unsupported', reason: unsupportedReason }
+  }
   const expectedValue = findRequestValue(input, argument.value)
   const proposedValue = normalizeProposedValue(parameters.value, argument.value)
-  if (!expectedValue || proposedValue !== expectedValue)
+  if (!expectedValue || proposedValue !== expectedValue) {
     return { status: 'unsupported', reason: unsupportedReason }
+  }
 
   const expectedScope = definition.namedTarget
     ? 'named'
@@ -150,7 +164,9 @@ export function interpretLocalModelingResponse(
     (candidate === 'Appearance' &&
       expectedScope === 'selected' &&
       target.scope === 'model')
-  if (!scopeIsSafe) return { status: 'unsupported', reason: unsupportedReason }
+  if (!scopeIsSafe) {
+    return { status: 'unsupported', reason: unsupportedReason }
+  }
 
   const axis = definition.axisRelation
     ? requestAxis(input, definition.axisRelation)
@@ -174,8 +190,9 @@ export function interpretLocalModelingResponse(
       parameters.argument !== axis?.toLowerCase()) ||
     (definition.axisRelation === 'around' && parameters.axis !== axis) ||
     (definition.namedTarget && target.name !== targetName)
-  )
+  ) {
     return { status: 'unsupported', reason: unsupportedReason }
+  }
 
   return {
     status: 'suggested',
@@ -191,17 +208,19 @@ export function interpretLocalModelingResponse(
 }
 
 export async function suggestLocalModelingCommand(
+  localModel: LocalModelingModel,
   input: string,
   signal?: AbortSignal
 ): Promise<LocalModelingResult> {
-  if (possibleLocalModelingCommands(input)[0] === 'unsupported')
+  if (possibleLocalModelingCommands(input)[0] === 'unsupported') {
     return { status: 'unsupported', reason: unsupportedReason }
+  }
   try {
     const { prepareLocalModelingIntent } = await import(
       '@src/lib/localModeling/runtime'
     )
     signal?.throwIfAborted()
-    const response = await prepareLocalModelingIntent(input, signal)
+    const response = await prepareLocalModelingIntent(localModel, input, signal)
     signal?.throwIfAborted()
     return interpretLocalModelingResponse(input, response)
   } catch {

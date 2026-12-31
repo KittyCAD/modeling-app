@@ -1,13 +1,11 @@
 import {
   commandDefinition,
   eligibleArguments,
-  localCommandCatalog,
   type LocalModelingCommand,
+  localCommandCatalog,
 } from '@src/lib/localModeling/catalog'
 import { possibleLocalModelingCommands } from '@src/lib/localModeling/command'
-import { withLocalModelingModel } from '@src/lib/localModeling/model'
-
-export { preloadLocalModelingModel } from '@src/lib/localModeling/model'
+import type { LocalModelingModel } from '@src/lib/localModeling/model'
 
 function commandSchema(input: string) {
   return {
@@ -73,10 +71,11 @@ function parameterPrompt(command: LocalModelingCommand) {
 }
 
 export async function prepareLocalModelingIntent(
+  localModel: LocalModelingModel,
   input: string,
   signal?: AbortSignal
 ): Promise<string> {
-  return withLocalModelingModel(async (model, activeSignal) => {
+  return localModel.withModel(async (model, activeSignal) => {
     activeSignal.throwIfAborted()
     const classification = await model.createChatCompletion({
       messages: [
@@ -111,10 +110,15 @@ export async function prepareLocalModelingIntent(
       Object.keys(parsedCommand).length !== 1 ||
       !('command' in parsedCommand) ||
       typeof parsedCommand.command !== 'string'
-    )
+    ) {
       return ''
-    if (parsedCommand.command === 'unsupported') return commandText
-    if (!Object.hasOwn(localCommandCatalog, parsedCommand.command)) return ''
+    }
+    if (parsedCommand.command === 'unsupported') {
+      return commandText
+    }
+    if (!Object.hasOwn(localCommandCatalog, parsedCommand.command)) {
+      return ''
+    }
     const command = parsedCommand.command as LocalModelingCommand
     activeSignal.throwIfAborted()
     const parameters = await model.createChatCompletion({
@@ -141,7 +145,9 @@ export async function prepareLocalModelingIntent(
     } catch {
       return ''
     }
-    if (!parsedParameters || typeof parsedParameters !== 'object') return ''
+    if (!parsedParameters || typeof parsedParameters !== 'object') {
+      return ''
+    }
     const proposal = parsedParameters as Record<string, unknown>
     const definition = commandDefinition(command)
     const keys = [
@@ -154,8 +160,9 @@ export async function prepareLocalModelingIntent(
     if (
       Object.keys(proposal).length !== keys.length ||
       !keys.every((key) => Object.hasOwn(proposal, key))
-    )
+    ) {
       return ''
+    }
     return JSON.stringify({
       command,
       parameters: {

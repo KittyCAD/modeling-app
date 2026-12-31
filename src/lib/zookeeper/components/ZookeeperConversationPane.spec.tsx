@@ -1,16 +1,24 @@
+import { signal } from '@preact/signals-core'
+import type * as LocalModelingCommandModule from '@src/lib/localModeling/command'
+import type { LocalModelingModel } from '@src/lib/localModeling/model'
+import type { LocalModelingReadiness } from '@src/lib/localModeling/readiness'
 import { useNavigation } from '@src/lib/navigation/NavigationView'
 import { TestNavigation } from '@src/test-setup/navigation'
-import { signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type * as LocalModelingCommandModule from '@src/lib/localModeling/command'
 
 const conversationRender = vi.hoisted(() => vi.fn())
 const suggestLocalModelingCommand = vi.hoisted(() => vi.fn())
 const applyLocalModelingSuggestion = vi.hoisted(() => vi.fn())
 const toastError = vi.hoisted(() => vi.fn())
 const isDesktop = vi.hoisted(() => vi.fn(() => true))
+const miniService = vi.hoisted(() => ({
+  current: null as Partial<LocalModelingModel> | null,
+}))
 
+vi.mock('@src/lib/boot', () => ({
+  useApp: () => ({ registry: { optional: () => miniService.current } }),
+}))
 vi.mock('react-hot-toast', () => ({ default: { error: toastError } }))
 vi.mock('@src/lib/localModeling/command', async (importOriginal) => ({
   ...(await importOriginal<typeof LocalModelingCommandModule>()),
@@ -37,7 +45,6 @@ import type {
   ZookeeperConversationProps,
 } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperConversationPane } from '@src/lib/zookeeper/components/ZookeeperConversationPane'
-import { localModelingReadinessSignal } from '@src/lib/localModeling/readiness'
 import {
   KCL_MIGRATION_PROMPT,
   recordMigrationRestoreCandidate,
@@ -72,6 +79,10 @@ const completedConversation: Conversation = {
     },
   ],
 }
+
+const localModelingReadinessSignal = signal<LocalModelingReadiness>({
+  status: 'idle',
+})
 
 const interruptedConversation: Conversation = {
   exchanges: [
@@ -249,6 +260,10 @@ const LocationProbe = () => {
 }
 
 beforeEach(() => {
+  miniService.current = {
+    readiness: localModelingReadinessSignal,
+    preload: vi.fn().mockResolvedValue(undefined),
+  }
   isDesktop.mockReturnValue(true)
   conversationRender.mockClear()
   suggestLocalModelingCommand.mockReset()
@@ -342,6 +357,7 @@ describe('ZookeeperConversationPane', () => {
       )
     )
     expect(suggestLocalModelingCommand).toHaveBeenCalledWith(
+      miniService.current,
       'Round this edge by 2 mm',
       expect.any(AbortSignal)
     )
@@ -499,7 +515,7 @@ describe('ZookeeperConversationPane', () => {
     )
     await waitFor(() => expect(suggestLocalModelingCommand).toHaveBeenCalled())
     expect(latestConversationProps().miniBusy).toBe(true)
-    const signal = suggestLocalModelingCommand.mock.calls[0][1] as AbortSignal
+    const signal = suggestLocalModelingCommand.mock.calls[0][2] as AbortSignal
     act(() => latestConversationProps().onCancel())
     expect(signal.aborted).toBe(true)
     expect(fake.cancel).not.toHaveBeenCalled()

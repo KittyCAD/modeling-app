@@ -1,5 +1,3 @@
-import { describe, expect, it, vi } from 'vitest'
-
 import {
   extractExplicitColor,
   extractExplicitDimension,
@@ -7,8 +5,11 @@ import {
   isLocalModelingCandidate,
   suggestLocalModelingCommand,
 } from '@src/lib/localModeling/command'
+import type { LocalModelingModel } from '@src/lib/localModeling/model'
+import { describe, expect, it, vi } from 'vitest'
 
 const classify = vi.hoisted(() => vi.fn())
+const localModel = {} as LocalModelingModel
 vi.mock('@src/lib/localModeling/runtime', () => ({
   prepareLocalModelingIntent: classify,
 }))
@@ -157,7 +158,11 @@ describe('local modeling command guard', () => {
     classify.mockResolvedValueOnce(response('Fillet', 'radius', '2 mm'))
     const signal = new AbortController().signal
     expect(
-      await suggestLocalModelingCommand('Round these edges by 2 mm', signal)
+      await suggestLocalModelingCommand(
+        localModel,
+        'Round these edges by 2 mm',
+        signal
+      )
     ).toMatchObject({
       status: 'suggested',
       suggestion: {
@@ -167,14 +172,18 @@ describe('local modeling command guard', () => {
         scope: 'selected',
       },
     })
-    expect(classify).toHaveBeenCalledWith('Round these edges by 2 mm', signal)
+    expect(classify).toHaveBeenCalledWith(
+      localModel,
+      'Round these edges by 2 mm',
+      signal
+    )
   })
 
   it('never calls the model for a clear out-of-scope request', async () => {
     classify.mockClear()
-    expect(await suggestLocalModelingCommand('Drill a 2mm hole')).toMatchObject(
-      { status: 'unsupported' }
-    )
+    expect(
+      await suggestLocalModelingCommand(localModel, 'Drill a 2mm hole')
+    ).toMatchObject({ status: 'unsupported' })
     expect(classify).not.toHaveBeenCalled()
   })
 
@@ -184,6 +193,7 @@ describe('local modeling command guard', () => {
     )
     expect(
       await suggestLocalModelingCommand(
+        localModel,
         'Change the colour of this model to green'
       )
     ).toMatchObject({
@@ -228,6 +238,7 @@ describe('local modeling command guard', () => {
     })
     expect(
       await suggestLocalModelingCommand(
+        localModel,
         'Round these edges by 2mm',
         request.signal
       )
