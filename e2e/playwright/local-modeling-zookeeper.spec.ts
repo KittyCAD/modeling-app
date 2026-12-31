@@ -235,8 +235,8 @@ test.describe(
 
       await editor.openPane()
       await editor.expectEditor.toContain('color = "#00FF00"')
-      await editor.expectEditor.toContain('metalness = 100')
-      await editor.expectEditor.toContain('roughness = 100')
+      await editor.expectEditor.not.toContain('metalness =')
+      await editor.expectEditor.not.toContain('roughness =')
       await expect(modelingDialog.locator).toHaveCount(0)
 
       await editor.closePane()
@@ -257,8 +257,8 @@ test.describe(
       await copilot.submitButton.click()
       await editor.openPane()
       await editor.expectEditor.toContain('color = "#0000FF"')
-      await editor.expectEditor.toContain('metalness = 100')
-      await editor.expectEditor.toContain('roughness = 100')
+      await editor.expectEditor.not.toContain('metalness =')
+      await editor.expectEditor.not.toContain('roughness =')
       await editor.expectEditor.toContain('opacity = 40')
       await expect(modelingDialog.locator).toHaveCount(0)
     })

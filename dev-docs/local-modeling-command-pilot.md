@@ -83,8 +83,8 @@ only `this` stays on the current selection even if the model proposes whole-mode
 scope. Repeated color and material changes edit the latest compatible
 Appearance feature for the same selected solid, preserving its other material
 properties. When the body has no Appearance feature, the first material edit
-creates one with the engine's plain-solid color and finish values (`#E6E6E6`,
-60% metalness, 40% roughness) as its base. Mini declines the edit if it cannot
+creates one with the plain-solid color (`#E6E6E6`) and the requested property.
+KCL supplies defaults for unspecified material properties. Mini declines the edit if it cannot
 safely match an existing Appearance feature to the target.
 
 Parameter edits cover one executed numeric variable in the active file, with

@@ -37,11 +37,7 @@ import { isErr } from '@src/lib/trap'
 import { getActorNextEvents } from '@src/lib/utils'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 
-const engineDefaultPlainSolidAppearance = {
-  color: '#E6E6E6',
-  metalness: '100',
-  roughness: '100',
-}
+const plainSolidColor = '#E6E6E6'
 
 export type LocalModelingApplication =
   | { status: 'applied'; receipt: ModelingEditReceipt }
@@ -464,7 +460,7 @@ export async function applyLocalModelingSuggestion(
   }
   let appearanceArgs: Record<string, unknown> =
     suggestion.command === 'Appearance' && appearanceMatch === undefined
-      ? engineDefaultPlainSolidAppearance
+      ? { color: plainSolidColor }
       : {}
   if (
     appearanceOperation &&

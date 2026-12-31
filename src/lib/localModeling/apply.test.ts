@@ -747,8 +747,6 @@ describe('local modeling application', () => {
       expect(operationCall).toHaveBeenCalledWith({
         objects: selection,
         color: '#0000FF',
-        metalness: '100',
-        roughness: '100',
       })
     )
     kclManager.code += '\n// applied'
@@ -836,8 +834,6 @@ describe('local modeling application', () => {
           otherSelections: [],
         },
         color: '#0000FF',
-        metalness: '100',
-        roughness: '100',
       })
     )
 
@@ -1250,8 +1246,6 @@ describe('local modeling application', () => {
           ],
         }),
         color: '#E6E6E6',
-        metalness: '100',
-        roughness: '100',
         opacity: '40',
       })
     )
@@ -1372,8 +1366,6 @@ describe('local modeling application', () => {
       expect(operationCall).toHaveBeenCalledWith({
         objects: selection,
         color: '#0000FF',
-        metalness: '100',
-        roughness: '100',
       })
     )
     let settled = false
