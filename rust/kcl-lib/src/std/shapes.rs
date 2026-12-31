@@ -226,6 +226,12 @@ pub(super) async fn inner_circle(
     let units = ty.as_length().unwrap_or(UnitLength::Millimeters);
 
     let radius = get_radius(radius, diameter, args.source_range)?;
+    if exec_state.is_validating_draft() && (!radius.unwrap_to_mm().is_finite() || radius.unwrap_to_mm() <= 1e-12) {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            "Circle radius must be positive while editing".to_owned(),
+            vec![args.source_range],
+        )));
+    }
     let from = [center_u[0] + radius.unwrap_to_length_units(units), center_u[1]];
     let from_t = [TyF64::new(from[0], ty), TyF64::new(from[1], ty)];
 

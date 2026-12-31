@@ -3781,11 +3781,53 @@ result = makeBody(railRadius = 20mm)`
           argumentsToSubmit: { argument0: radius },
         })
       ).toMatchObject({
-        message: expect.stringContaining('geometry measurements are estimated'),
+        message: expect.stringContaining('Circle radius must be positive'),
       })
       expect(world.kclManager.code).toBe(source)
     }
   )
+
+  it.each([
+    {
+      name: 'solved sketch circle',
+      body: `base = sketch(on = XY) {
+    c = circle(center = [0mm, 0mm], start = [r, 0mm])
+  }
+  return extrude(base.c, length = 10mm, bodyType = SURFACE)`,
+    },
+    {
+      name: 'standalone circle',
+      body: 'return circle(XY, center = [0mm, 0mm], radius = r)',
+    },
+  ])('does not validate a collapsed $name', async ({ body }) => {
+    const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeBody(r) {
+  ${body}
+}
+result = makeBody(r = 2mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: {
+          argument0: await getKclCommandValue(
+            '0mm',
+            world.instance,
+            world.rustContext
+          ),
+        },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('Circle radius must be positive'),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
 
   it.each(['[rail.a]', 'rail'])(
     'does not validate a sweep along a collapsed line with path = %s',
@@ -4916,12 +4958,14 @@ result = makeBody(height = 10mm)`
       name: 'zero-radius circle',
       profile: `circle1 = circle(center = [0mm, 0mm], start = [size, 0mm])`,
       region: 'region(segments = [base.circle1])',
+      expected: 'Circle radius must be positive',
     },
     {
       name: 'zero-radius circle with an unrelated line',
       profile: `circle1 = circle(center = [0mm, 0mm], start = [size, 0mm])
     unrelated = line(start = [5mm, 0mm], end = [6mm, 0mm])`,
       region: 'region(segments = [base.circle1])',
+      expected: 'Circle radius must be positive',
     },
     {
       name: 'collinear quadrilateral',
@@ -4930,9 +4974,12 @@ result = makeBody(height = 10mm)`
     top = line(start = [8mm, size], end = [3mm, size])
     left = line(start = [3mm, size], end = [0mm, 0mm])`,
       region: 'region(point = [5mm, 1mm], sketch = base)',
+      expected: 'collapsed boundary',
     },
-  ])('rejects a bare extrusion of a $name', async ({ profile, region }) => {
-    const source = `@settings(kclVersion = 3.0)
+  ])(
+    'rejects a bare extrusion of a $name',
+    async ({ profile, region, expected }) => {
+      const source = `@settings(kclVersion = 3.0)
 @(feature_tree = true)
 fn makeBody(size) {
   base = sketch(on = XY) {
@@ -4942,27 +4989,28 @@ fn makeBody(size) {
   return body
 }
 result = makeBody(size = 2mm)`
-    const { world, operation } = await loadFunctionCall(source)
-    const edit = await prepareToEditFunctionCall({
-      operation,
-      kclManager: world.kclManager,
-    })
-    if (isErr(edit)) throw edit
-    const size = await getKclCommandValue(
-      '0mm',
-      world.instance,
-      world.rustContext
-    )
-    const values = { argument0: size }
-    expect(
-      await edit.command.reviewValidation?.({
-        ...world.commandBarActor.getSnapshot().context,
-        argumentsToSubmit: values,
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
       })
-    ).toMatchObject({
-      message: expect.stringContaining('collapsed boundary'),
-    })
-  })
+      if (isErr(edit)) throw edit
+      const size = await getKclCommandValue(
+        '0mm',
+        world.instance,
+        world.rustContext
+      )
+      const values = { argument0: size }
+      expect(
+        await edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: values,
+        })
+      ).toMatchObject({
+        message: expect.stringContaining(expected),
+      })
+    }
+  )
 
   it('rejects a collapsed hole in a selected outer circle', async () => {
     const source = `@settings(kclVersion = 3.0)
@@ -5002,7 +5050,9 @@ result = makeBody(holeRadius = 2mm)`
         ...context,
         argumentsToSubmit: collapsed,
       })
-    ).toMatchObject({ message: expect.stringContaining('collapsed hole') })
+    ).toMatchObject({
+      message: expect.stringContaining('Circle radius must be positive'),
+    })
     expect(
       await edit.command.reviewValidation?.({
         ...context,

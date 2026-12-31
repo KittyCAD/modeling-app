@@ -417,6 +417,14 @@ pub(crate) async fn create_segments_in_engine(
                 let radius_in_center_unit = distance(center, start_in_center_unit);
 
                 let units = center_ty.as_length().unwrap_or(UnitLength::Millimeters);
+                let radius_mm =
+                    crate::execution::types::adjust_length(units, radius_in_center_unit, UnitLength::Millimeters).0;
+                if exec_state.is_validating_draft() && (!radius_mm.is_finite() || radius_mm <= 1e-12) {
+                    return Err(KclError::new_semantic(KclErrorDetails::new(
+                        "Circle radius must be positive while editing".to_owned(),
+                        vec![range],
+                    )));
+                }
                 let from = start_in_center_unit;
 
                 let id = segment.id;
@@ -431,14 +439,7 @@ pub(crate) async fn create_segments_in_engine(
                                     start: KAngle::from_radians(start_radians),
                                     end: KAngle::from_radians(end_radians),
                                     center: KPoint2d::from(untyped_point_to_mm(center, units)).map(LengthUnit),
-                                    radius: LengthUnit(
-                                        crate::execution::types::adjust_length(
-                                            units,
-                                            radius_in_center_unit,
-                                            UnitLength::Millimeters,
-                                        )
-                                        .0,
-                                    ),
+                                    radius: LengthUnit(radius_mm),
                                     relative: false,
                                 })
                                 .build(),
