@@ -703,6 +703,19 @@ impl ExecState {
         }
     }
 
+    pub(crate) fn copy_draft_removed_faces(&mut self, source_id: Uuid, copy_id: Uuid) {
+        if !self.is_validating_draft() {
+            return;
+        }
+        let removed = self
+            .global
+            .draft_removed_faces
+            .iter()
+            .filter_map(|(solid_id, face_id)| (*solid_id == source_id).then_some((copy_id, *face_id)))
+            .collect::<Vec<_>>();
+        self.global.draft_removed_faces.extend(removed);
+    }
+
     pub fn new_mock(exec_context: &super::ExecutorContext, mock_config: &MockConfig) -> Self {
         let segment_ids_edited = mock_config.segment_ids_edited.clone();
         let mut global = GlobalState::new(&exec_context.settings, segment_ids_edited);

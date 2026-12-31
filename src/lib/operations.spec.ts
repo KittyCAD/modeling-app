@@ -1417,6 +1417,67 @@ result = makeBody(useCopy = false)`
     expect(world.kclManager.undoDepth.value).toBe(undoDepth)
   })
 
+  it.each(
+    (['linear', 'circular'] as const).flatMap((pattern) =>
+      [false, true].flatMap((useOriginal) =>
+        [false, true].map((copyBeforeDeletion) => ({
+          pattern,
+          useOriginal,
+          copyBeforeDeletion,
+        }))
+      )
+    )
+  )(
+    'tracks a $pattern patterned cap with useOriginal=$useOriginal and copyBeforeDeletion=$copyBeforeDeletion',
+    async ({ pattern, useOriginal, copyBeforeDeletion }) => {
+      const replica =
+        pattern === 'linear'
+          ? `patternLinear3d(sourceBody, instances = 2, distance = 40mm, axis = [1, 0, 0], useOriginal = ${useOriginal})[1]`
+          : `patternCircular3d(sourceBody, instances = 2, axis = Z, useOriginal = ${useOriginal})[1]`
+      const copy = `sourceBody = ${copyBeforeDeletion ? 'body' : 'openBody'}
+  replica = ${replica}
+  copy = clone(replica)`
+      const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+@(feature_tree = true)
+fn makeBody(useCopy) {
+  body = extrude(profile, length = 10mm, tagEnd = $lid)
+  ${copyBeforeDeletion ? copy : 'openBody = deleteFace(body, faces = [END])'}
+  ${copyBeforeDeletion ? 'openBody = deleteFace(body, faces = [END])' : copy}
+  return if useCopy { shell(copy, faces = [copy.faces.lid], thickness = 1mm) } else { openBody }
+}
+result = makeBody(useCopy = false)`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const useCopy = await getKclCommandValue(
+        'true',
+        world.instance,
+        world.rustContext
+      )
+      const values = { argument0: useCopy }
+      const validation = await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: values,
+      })
+      if (copyBeforeDeletion) {
+        expect(validation).toBeUndefined()
+      } else {
+        const undoDepth = world.kclManager.undoDepth.value
+        expect(validation).toBeInstanceOf(Error)
+        expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
+        expect(world.kclManager.code).toBe(source)
+        expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+      }
+    }
+  )
+
   it.each([
     {
       name: 'line and arc',

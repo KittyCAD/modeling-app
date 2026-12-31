@@ -406,6 +406,7 @@ async fn send_pattern_transform<T: GeometryTrait>(
     let mut geometries = vec![original];
     for id in entity_ids.iter().copied() {
         let mut new_geometry = geometry.clone();
+        exec_state.copy_draft_removed_faces(entity_id, id);
         if use_original {
             new_geometry.apply_draft_source_caps(exec_state, entity_id);
         } else {
@@ -1187,13 +1188,19 @@ async fn execute_pattern_circular<T: GeometryTrait>(
             }
         };
         let mut mock_responses = Vec::new();
-        for seed in starting {
+        for mut seed in starting {
+            let source_id = if data.use_original() {
+                seed.topology_id()
+            } else {
+                seed.id(&args.ctx).await?
+            };
             let mut original = seed.clone();
             original.apply_draft_removed_caps(exec_state);
             mock_responses.push(original);
             for _ in 0..num_repetitions {
                 let new_id = exec_state.next_uuid();
                 let mut new_geometry = seed.clone();
+                exec_state.copy_draft_removed_faces(source_id, new_id);
                 if data.use_original() {
                     new_geometry.apply_draft_source_caps(exec_state, seed.topology_id());
                 } else {
@@ -1235,6 +1242,11 @@ async fn pattern_circular<T: GeometryTrait>(
     };
 
     let geometry_id = geometry.id(&args.ctx).await?;
+    let source_id = if data.use_original() {
+        geometry.topology_id()
+    } else {
+        geometry_id
+    };
     let center = data.center_mm();
     let resp = exec_state
         .send_modeling_cmd(
@@ -1242,11 +1254,7 @@ async fn pattern_circular<T: GeometryTrait>(
             ModelingCmd::from(
                 mcmd::EntityCircularPattern::builder()
                     .axis(kcmc::shared::Point3d::from(data.axis()))
-                    .entity_id(if data.use_original() {
-                        geometry.topology_id()
-                    } else {
-                        geometry_id
-                    })
+                    .entity_id(source_id)
                     .center(kcmc::shared::Point3d {
                         x: LengthUnit(center[0]),
                         y: LengthUnit(center[1]),
@@ -1286,6 +1294,7 @@ async fn pattern_circular<T: GeometryTrait>(
     let mut geometries = vec![original];
     for id in entity_ids.iter().copied() {
         let mut new_geometry = geometry.clone();
+        exec_state.copy_draft_removed_faces(source_id, id);
         if data.use_original() {
             new_geometry.apply_draft_source_caps(exec_state, geometry.topology_id());
         } else {
