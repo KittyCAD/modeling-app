@@ -3010,11 +3010,17 @@ const REGION_FROM_POINT_ENGINE_HELP: &str = "The engine found no closed boundary
 const REGION_FROM_SEGMENTS_ENGINE_HELP: &str = "The engine could not trace a closed boundary from those segments. Check that the segments belong to the same solved sketch and enclose an area. Use `intersectionIndex` and `direction` to choose between boundaries when more than one is possible.";
 
 fn mock_region_has_single_boundary(sketch: &Sketch) -> bool {
-    if !matches!(sketch.is_closed, ProfileClosed::Explicitly | ProfileClosed::Implicitly) {
+    if !sketch.synthetic_jump_path_ids.is_empty() {
         return false;
     }
     let paths = sketch.paths.iter().collect::<Vec<_>>();
     if paths.is_empty() {
+        return false;
+    }
+    if paths.len() == 1 && matches!(paths[0], Path::Circle { .. }) {
+        return true;
+    }
+    if !matches!(sketch.is_closed, ProfileClosed::Explicitly | ProfileClosed::Implicitly) {
         return false;
     }
     if paths.len() == 1 {

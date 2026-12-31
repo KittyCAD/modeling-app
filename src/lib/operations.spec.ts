@@ -1879,6 +1879,87 @@ result = makeBody(useWall = false)`
     }
   )
 
+  it.each(['segments', 'point'] as const)(
+    'allows a fillet on a single circle selected by %s',
+    async (selection) => {
+      const region =
+        selection === 'segments'
+          ? 'region(segments = [base.circle1])'
+          : 'region(point = [0mm, 0mm], sketch = base)'
+      const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = ${region}
+@(feature_tree = true)
+fn makeBody(useWall) {
+  body = extrude(profile, length = 10mm)
+  child = if useWall { fillet(body, tags = [profile.tags.circle1], radius = 0.2mm) } else { body }
+  return body
+}
+result = makeBody(useWall = false)`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const useWall = await getKclCommandValue(
+        'true',
+        world.instance,
+        world.rustContext
+      )
+      expect(
+        await edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: { argument0: useWall },
+        })
+      ).toBeUndefined()
+    }
+  )
+
+  it('does not save a region with a pen move across a gap', async () => {
+    const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeBody(gap) {
+  base = sketch(on = XY) {
+    bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
+    right = line(start = [10mm, gap], end = [10mm, 10mm])
+    top = line(start = [10mm, 10mm], end = [0mm, 10mm])
+    left = line(start = [0mm, 10mm], end = [0mm, 0mm])
+  }
+  profile = region(point = [5mm, 5mm], sketch = base)
+  body = extrude(profile, length = 10mm)
+  selected = faceOf(body, face = body.sketch.tags.right)
+  return body
+}
+result = makeBody(gap = 0mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const gap = await getKclCommandValue(
+      '1mm',
+      world.instance,
+      world.rustContext
+    )
+    const values = { argument0: gap }
+    const undoDepth = world.kclManager.undoDepth.value
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: values,
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('Cannot verify the region face'),
+    })
+    expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
+    expect(world.kclManager.code).toBe(source)
+    expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+  })
+
   it('does not trust side faces from a self-crossing region', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
