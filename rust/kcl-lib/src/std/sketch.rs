@@ -3014,7 +3014,38 @@ fn mock_region_has_single_boundary(sketch: &Sketch) -> bool {
     if paths.len() == 1 {
         return true;
     }
+    if paths.iter().any(|path| {
+        !matches!(
+            path,
+            Path::ToPoint { .. } | Path::Base { .. } | Path::Horizontal { .. } | Path::AngledLineTo { .. }
+        )
+    }) {
+        return false;
+    }
     let same_point = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6;
+    let segments_intersect = |a: &Path, b: &Path| {
+        let [a0, a1] = [a.get_base().from, a.get_base().to];
+        let [b0, b1] = [b.get_base().from, b.get_base().to];
+        let cross =
+            |p: [f64; 2], q: [f64; 2], r: [f64; 2]| (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+        let on_segment = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| {
+            r[0] >= libm::fmin(p[0], q[0]) - 1e-8
+                && r[0] <= libm::fmax(p[0], q[0]) + 1e-8
+                && r[1] >= libm::fmin(p[1], q[1]) - 1e-8
+                && r[1] <= libm::fmax(p[1], q[1]) + 1e-8
+        };
+        let sides = [
+            cross(a0, a1, b0),
+            cross(a0, a1, b1),
+            cross(b0, b1, a0),
+            cross(b0, b1, a1),
+        ];
+        (sides[0] * sides[1] < 0.0 && sides[2] * sides[3] < 0.0)
+            || (sides[0].abs() < 1e-8 && on_segment(a0, a1, b0))
+            || (sides[1].abs() < 1e-8 && on_segment(a0, a1, b1))
+            || (sides[2].abs() < 1e-8 && on_segment(b0, b1, a0))
+            || (sides[3].abs() < 1e-8 && on_segment(b0, b1, a1))
+    };
     for (i, path) in paths.iter().enumerate() {
         if !same_point(path.get_base().to, paths[(i + 1) % paths.len()].get_base().from) {
             return false;
@@ -3024,6 +3055,14 @@ fn mock_region_has_single_boundary(sketch: &Sketch) -> bool {
             .any(|other| same_point(path.get_base().from, other.get_base().from))
         {
             return false;
+        }
+        for (j, other) in paths.iter().enumerate().skip(i + 2) {
+            if i == 0 && j == paths.len() - 1 {
+                continue;
+            }
+            if segments_intersect(path, other) {
+                return false;
+            }
         }
     }
     true

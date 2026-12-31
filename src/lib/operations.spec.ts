@@ -1810,6 +1810,48 @@ result = makeBody(useWall = false)`
     }
   )
 
+  it('does not trust side faces from a self-crossing region', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  diagonal1 = line(start = [0mm, 0mm], end = [20mm, 20mm])
+  top = line(start = [20mm, 20mm], end = [0mm, 20mm])
+  diagonal2 = line(start = [0mm, 20mm], end = [20mm, 0mm])
+  bottom = line(start = [20mm, 0mm], end = [0mm, 0mm])
+}
+profile = region(point = [10mm, 15mm], sketch = base)
+@(feature_tree = true)
+fn makeBody(useBottom) {
+  body = extrude(profile, length = 10mm)
+  child = if useBottom { faceOf(body, face = body.sketch.tags.bottom) } else { faceOf(body, face = END) }
+  return body
+}
+result = makeBody(useBottom = false)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const useBottom = await getKclCommandValue(
+      'true',
+      world.instance,
+      world.rustContext
+    )
+    const values = { argument0: useBottom }
+    const undoDepth = world.kclManager.undoDepth.value
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: values,
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('Cannot verify the region face'),
+    })
+    expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
+    expect(world.kclManager.code).toBe(source)
+    expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+  })
+
   it('allows a call edit alongside fillet refactor metadata', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
