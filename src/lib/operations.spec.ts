@@ -6755,6 +6755,62 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
     })
   })
 
+  describe('Helix edit flow', () => {
+    it.each([
+      ['spindle', 'spindle'],
+      ['vertical', 'vertical'],
+      ['Z', 'Z'],
+      ['spindle', 'Z'],
+      ['Z', 'Y'],
+    ] as const)(
+      'edits the turn count with axis %s → %s',
+      async (original, expected) => {
+        const world = await buildTheWorldAndNoEngineConnection()
+        const code = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+// Ø10 mm spring
+vertical = Z
+spindle = { origin = [14mm, 0mm, 0mm], direction = [0, 0, 1] }
+coil = helix(axis = ${original}, radius = 5mm, length = 25mm, revolutions = 5, angleStart = 0deg)`
+        const ast = assertParse(code, world.instance)
+        const { operations } = await enginelessExecutor(ast, world.rustContext)
+        const operation = getAllOperations(operations).find(
+          (op) => op.type === 'StdLibCall' && op.name === 'helix'
+        )
+        if (!operation) throw new Error('Missing helix operation')
+        const edit = await enterEditFlow({
+          operation,
+          code,
+          artifactGraph: new Map(),
+          rustContext: world.rustContext,
+        })
+        if (isErr(edit)) throw edit
+        if (edit.type !== 'Find and select command')
+          throw new Error('Expected edit command')
+        const args = edit.data
+          .argDefaultValues as ModelingCommandSchema['Helix']
+        if (original === 'Z') expect(args.axis).toBe('Z')
+        const revolutions = await stringToKclExpression('8', world.rustContext)
+        if (isErr(revolutions) || 'errors' in revolutions)
+          throw new Error('Invalid turn count')
+        const result = await modelingCommandCodemods.Helix.run({
+          ast,
+          model: world.kclManager,
+          wasmInstance: world.instance,
+          args: {
+            ...args,
+            revolutions,
+            axis: original === expected ? args.axis : expected,
+          },
+        })
+        if (isErr(result)) throw result
+        const output = recast(result.modifiedAst, world.instance)
+        if (isErr(output)) throw output
+        expect(output).toContain(`axis = ${expected},`)
+        expect(output).toContain('revolutions = 8')
+      }
+    )
+  })
+
   describe('Sweep edit flow', () => {
     it('continues when the path selection cannot be retrieved', async () => {
       const { rustContext } = await buildTheWorldAndNoEngineConnection()

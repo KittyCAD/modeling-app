@@ -2087,9 +2087,15 @@ const prepareToEditHelix: PrepareToEditCallback = async ({
       'true'
   }
 
-  // Assemble the default argument values for the Offset Plane command,
-  // with `nodeToEdit` set, which will let the Offset Plane actor know
-  // to edit the node that corresponds to the StdLibCall.
+  // Direction alone loses an offset or a named reference.
+  if (
+    axis &&
+    axisArg &&
+    code.slice(...axisArg.sourceRange.map(boundToUtf16)).trim() !== axis
+  ) {
+    axis = 'Existing'
+  }
+
   const argDefaultValues: ModelingCommandSchema['Helix'] = {
     mode,
     axis,
