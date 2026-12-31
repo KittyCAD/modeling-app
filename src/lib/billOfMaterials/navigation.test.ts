@@ -34,12 +34,14 @@ function bindings(...names: string[]) {
 }
 
 const pair = {
+  details: undefined,
   file: 'hardware.kcl',
   name: 'bolt',
   quantity: 2,
   bindings: [...bindings('first', 'second'), { name: 'both', count: 2 }],
 }
 const single = {
+  details: undefined,
   file: 'hardware.kcl',
   name: 'nut',
   quantity: 1,
