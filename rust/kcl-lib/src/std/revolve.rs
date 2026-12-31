@@ -168,7 +168,8 @@ async fn inner_revolve(
     }
 
     let angle = angle.unwrap_or(360.0);
-    let full_turn = (angle + angle.signum() * bidirectional_angle.unwrap_or(0.0)).abs() == 360.0;
+    // A computed full turn can land a few floating-point steps below 360.
+    let full_turn = (angle + angle.signum() * bidirectional_angle.unwrap_or(0.0)).abs() >= 360.0 - 1e-9;
     let angle = Angle::from_degrees(angle);
 
     let bidirectional_angle = bidirectional_angle.map(Angle::from_degrees);

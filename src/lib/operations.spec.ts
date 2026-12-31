@@ -964,6 +964,13 @@ result = makeBody(removeAgain = false)`,
       error: 'Expected an end cap ID',
     },
     {
+      name: 'computed full turn',
+      initialTurn: '180deg',
+      nextTurn: '(360deg / 39) * 39',
+      body: 'return revolve(profile, axis = Y, angle = turn, tagEnd = $endCap)',
+      error: 'Expected an end cap ID',
+    },
+    {
       name: 'two-direction full turn',
       initialTurn: '90deg',
       nextTurn: '180deg',
