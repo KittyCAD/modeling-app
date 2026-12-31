@@ -6,7 +6,15 @@ import type { Page } from '@playwright/test'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 
 async function selectMini(page: Page) {
-  await expect(page.getByText('Mini ready')).toBeVisible({ timeout: 300_000 })
+  const ready = page.getByText('Mini ready')
+  const unavailable = page.getByText(/^Mini unavailable/)
+  await expect(ready.or(unavailable).first()).toBeVisible({
+    timeout: 300_000,
+  })
+  if (await unavailable.isVisible()) {
+    throw new Error((await unavailable.textContent()) ?? 'Mini unavailable')
+  }
+  await expect(ready).toBeVisible()
   const mini = page
     .getByRole('group', { name: 'Assistant' })
     .getByRole('button', { name: 'Mini · local' })
