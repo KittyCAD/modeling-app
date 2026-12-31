@@ -69,9 +69,21 @@ fn segment_endpoints(segment: &Segment) -> Option<([f64; 2], [f64; 2])> {
 
 /// None means the segments cannot be connected into one path.
 fn segment_path_has_caps(segments: &[Segment]) -> Option<bool> {
-    if segments.iter().any(|segment| {
-        matches!(&segment.kind, SegmentKind::Line { .. })
-            && segment_endpoints(segment).is_some_and(|(start, end)| points_match(start, end))
+    if segments.iter().any(|segment| match &segment.kind {
+        SegmentKind::Line { .. } => segment_endpoints(segment).is_some_and(|(start, end)| points_match(start, end)),
+        SegmentKind::Arc { start, center, .. } => points_match(
+            start.clone().map(|point| point.unwrap_to_mm()),
+            center.clone().map(|point| point.unwrap_to_mm()),
+        ),
+        SegmentKind::ControlPointSpline { controls, .. } => controls.first().is_none_or(|first| {
+            controls.iter().all(|point| {
+                points_match(
+                    first.clone().map(|value| value.unwrap_to_mm()),
+                    point.clone().map(|value| value.unwrap_to_mm()),
+                )
+            })
+        }),
+        _ => false,
     }) {
         return None;
     }
@@ -112,6 +124,32 @@ fn sketch_path_has_caps(sketch: &Sketch) -> bool {
             .paths
             .iter()
             .any(|path| matches!(path, Path::Circle { .. } | Path::CircleThreePoint { .. }))
+}
+
+fn sketch_path_has_no_travel(path: &Path) -> bool {
+    match path {
+        Path::Arc { radius, .. } | Path::Circle { radius, .. } => radius.abs() <= 1e-12,
+        Path::TangentialArc { base, center, .. } | Path::TangentialArcTo { base, center, .. } => {
+            points_match(base.from, *center)
+        }
+        Path::ArcThreePoint { p1, p2, p3, .. } | Path::CircleThreePoint { p1, p2, p3, .. } => {
+            points_match(*p1, *p2) && points_match(*p1, *p3)
+        }
+        Path::Bezier {
+            base,
+            control1,
+            control2,
+        } => {
+            points_match(base.from, base.to) && points_match(base.from, *control1) && points_match(base.from, *control2)
+        }
+        _ => {
+            path.is_straight_line()
+                && points_match(
+                    path.get_from().map(|point| point.unwrap_to_mm()),
+                    path.get_to().map(|point| point.unwrap_to_mm()),
+                )
+        }
+    }
 }
 
 /// The outer (typical) sweep path gets converted to this, losing some of its variants in the conversion.
@@ -184,17 +222,7 @@ pub async fn sweep(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
         SweepPath::Sketch(sketch)
             if !sketch.synthetic_jump_path_ids.is_empty()
                 || exec_state.draft_profile_closure_unverified(sketch)
-                || sketch.paths.iter().any(|path| {
-                    path.is_straight_line()
-                        && points_match(
-                            path.get_from().map(|point| point.unwrap_to_mm()),
-                            path.get_to().map(|point| point.unwrap_to_mm()),
-                        )
-                })
-                || sketch
-                    .paths
-                    .iter()
-                    .any(|path| matches!(path, Path::Circle { radius, .. } if radius.abs() <= 1e-12)) =>
+                || sketch.paths.iter().any(sketch_path_has_no_travel) =>
         {
             exec_state.mark_unverified_geometry();
             None
