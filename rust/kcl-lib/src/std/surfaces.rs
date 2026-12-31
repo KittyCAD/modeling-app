@@ -178,8 +178,7 @@ async fn inner_delete_face(
         )));
     }
 
-    // Early return for mock response, just return the same solid.
-    // If we tracked faces, we would remove some faces... but we don't really.
+    // Mock execution only tracks removed caps while validating an edit.
     let no_engine_commands = args.ctx.no_engine_commands().await;
     if no_engine_commands {
         if face_indices.is_some() {
@@ -189,7 +188,16 @@ async fn inner_delete_face(
             for face in tagged_faces {
                 match face {
                     FaceTag::StartOrEnd(_) => {
-                        face.get_face_id(&body, exec_state, &args, false).await?;
+                        let face_id = face.get_face_id(&body, exec_state, &args, false).await?;
+                        if exec_state.is_validating_draft() {
+                            if body.start_cap_id == Some(face_id) {
+                                body.start_cap_id = None;
+                            }
+                            if body.end_cap_id == Some(face_id) {
+                                body.end_cap_id = None;
+                            }
+                            body.best_guess_body_type = Some(BodyType::Surface);
+                        }
                     }
                     FaceTag::Tag(_) => exec_state.mark_unverified_geometry(),
                 }

@@ -896,6 +896,67 @@ result = makeRing(removeCap = false)`
 
   it.each([
     {
+      name: 'cap already removed by deleteFace',
+      source: `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+@(feature_tree = true)
+fn makeBody(removeAgain) {
+  body = extrude(profile, length = 10mm)
+  openBody = deleteFace(body, faces = [END])
+  return if removeAgain { deleteFace(openBody, faces = [END]) } else { deleteFace(openBody, faces = [START]) }
+}
+result = makeBody(removeAgain = false)`,
+    },
+    {
+      name: 'cap on a closed sweep',
+      source: `@settings(kclVersion = 3.0)
+trajectorySketch = sketch(on = XY) {
+  c = circle(center = [0mm, 0mm], start = [20mm, 0mm])
+}
+trajectory = region(segments = [trajectorySketch.c])
+profileSketch = sketch(on = XZ) {
+  c = circle(center = [20mm, 0mm], start = [22mm, 0mm])
+}
+profile = region(segments = [profileSketch.c])
+@(feature_tree = true)
+fn makeBody(removeAgain) {
+  body = sweep(profile, path = trajectory)
+  return if removeAgain { deleteFace(body, faces = [END]) } else { body }
+}
+result = makeBody(removeAgain = false)`,
+    },
+  ])('does not save a $name', async ({ source }) => {
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const removeAgain = await getKclCommandValue(
+      'true',
+      world.instance,
+      world.rustContext
+    )
+    const values = { argument0: removeAgain }
+    const undoDepth = world.kclManager.undoDepth.value
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: values,
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('Expected an end face'),
+    })
+    expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
+    expect(world.kclManager.code).toBe(source)
+    expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+  })
+
+  it.each([
+    {
       name: 'tagged full turn',
       initialTurn: '180deg',
       nextTurn: '360deg',

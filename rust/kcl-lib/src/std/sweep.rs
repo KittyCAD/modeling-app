@@ -245,6 +245,10 @@ async fn inner_sweep(
         .transpose()?
         .or_else(|| default_sweep_version(kcl_version));
 
+    let mock_has_caps = match &path {
+        InnerSweepPath::Sketch(sketch) => matches!(sketch.is_closed, ProfileClosed::No),
+        InnerSweepPath::Helix(_) => true,
+    };
     let trajectory = ModelingCmdId::from(match path {
         InnerSweepPath::Sketch(sketch) => sketch.id,
         InnerSweepPath::Helix(helix) => helix.value,
@@ -375,7 +379,7 @@ async fn inner_sweep(
                     None,
                     None,
                     body_type,
-                    true,
+                    mock_has_caps,
                     being_extruded,
                 )
                 .await?,
