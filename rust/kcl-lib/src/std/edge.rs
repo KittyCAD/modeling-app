@@ -18,6 +18,7 @@ use crate::execution::EdgeRefactorMeta;
 use crate::execution::EdgeRefactorStdlibFn;
 use crate::execution::ExecState;
 use crate::execution::ExtrudeSurface;
+use crate::execution::Geometry;
 use crate::execution::KclObjectFields;
 use crate::execution::KclValue;
 use crate::execution::ModelingCmdMeta;
@@ -835,6 +836,16 @@ async fn resolve_as_face_ids(
                     })
                     .collect::<Option<Vec<_>>>();
                 if let Some(face_ids) = face_ids {
+                    for (info, face_id) in infos.iter().zip(&face_ids) {
+                        if let Geometry::Solid(owner) = &info.geometry
+                            && exec_state.draft_face_was_removed(owner.id, *face_id)
+                        {
+                            return Err(KclError::new_type(KclErrorDetails::new(
+                                format!("Expected a face with the tag `{}`", tag.value),
+                                vec![args.source_range],
+                            )));
+                        }
+                    }
                     return Ok(face_ids);
                 }
             }

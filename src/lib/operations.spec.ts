@@ -1173,9 +1173,7 @@ result = makeBody(reuse = false)`
           argumentsToSubmit: values,
         })
       ).toMatchObject({
-        message: expect.stringContaining(
-          'Expected a face that has not been deleted'
-        ),
+        message: expect.stringContaining('Expected a face with the tag `lid`'),
       })
       expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
       expect(world.kclManager.code).toBe(source)
@@ -1193,6 +1191,16 @@ result = makeBody(reuse = false)`
       action:
         'helix(axis = { sideFaces = [region001.tags.bottom, body.faces.lid] }, radius = 2mm, revolutions = 3, angleStart = 0deg, length = 10mm)',
     },
+    {
+      name: 'extrusion edge target',
+      action:
+        'extrude(section, to = { sideFaces = [body.faces.baseCap, body.faces.lid] })',
+    },
+    {
+      name: 'mirror edge axis',
+      action:
+        'mirror3d(openBody, across = { sideFaces = [region001.tags.bottom, body.faces.lid] })',
+    },
   ])('does not use a deleted cap in a $name', async ({ action }) => {
     const source = `@settings(kclVersion = 3.0)
 profile = sketch(on = XY) {
@@ -1205,7 +1213,7 @@ region001 = region(point = [15mm, 10mm], sketch = profile)
 section = region(point = [15mm, 10mm], sketch = profile)
 @(feature_tree = true)
 fn makeBody(reuse) {
-  body = extrude(region001, length = 10mm, tagEnd = $lid)
+  body = extrude(region001, length = 10mm, tagStart = $baseCap, tagEnd = $lid)
   openBody = deleteFace(body, faces = [END])
   child = if reuse { ${action} } else { 0 }
   return openBody

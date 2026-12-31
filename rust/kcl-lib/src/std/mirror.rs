@@ -58,6 +58,10 @@ async fn inner_mirror_3d(
     let unmapped_mirrored_bodies = bodies.clone();
 
     if args.ctx.no_engine_commands().await {
+        if let MirrorAcross3d::EdgeSpecifier(specifier) = &across {
+            crate::std::edge::resolve_edge_specifier_with_adjacent_faces_or_tag_ids(specifier, exec_state, &args)
+                .await?;
+        }
         let mut unmapped_mirrored_bodies = unmapped_mirrored_bodies;
         for mirrored_body in &mut unmapped_mirrored_bodies {
             let source_id = mirrored_body.id;
