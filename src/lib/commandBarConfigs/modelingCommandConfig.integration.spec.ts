@@ -1,5 +1,6 @@
 import { deferOperation } from '@src/lib/commands/operation'
 import { geometryTools } from '@src/lib/kcl/registry/geometryTools'
+import { mockExecAstAndReportErrors } from '@src/lang/modelingWorkflows'
 import { createPathToNodeForLastVariable } from '@src/lang/modifyAst'
 import { getNextAvailableDatumName } from '@src/lang/modifyAst/gdt'
 import { type Artifact, assertParse, recast } from '@src/lang/wasm'
@@ -796,22 +797,35 @@ describe('Transform arguments', () => {
       ],
     ] as const) {
       const ast = assertParse(
-        `@settings(kclVersion = 3.0)\ncopies = ${call}`,
+        `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  rim = circle(start = [4mm, 0mm], center = [0mm, 0mm])
+}
+post = extrude(region(segments = [profile.rim]), length = 12mm)
+copies = ${call}`,
         wasmInstance
       )
       const nodeToEdit = createPathToNodeForLastVariable(ast, false)
-      const apply = async (text: string) =>
-        modelingCommandCodemods[name].run({
+      const apply = async (text: string) => {
+        const result = await modelingCommandCodemods[name].run({
           ast,
           model: world.kclManager,
           wasmInstance,
           args: { ...args, nodeToEdit, instances: await value(text) },
         })
+        if (result instanceof Error) throw result
+        const error = await mockExecAstAndReportErrors(
+          result.modifiedAst,
+          world.rustContext
+        )
+        return error ?? result
+      }
       for (const text of ['2.5', '5 / 2', '-1', '0']) {
         expect(await apply(text), `${name}: ${text}`).toEqual(
-          new Error('Instances must be a positive whole number.')
+          new Error('semantic: Instances must be a positive whole number.')
         )
       }
+      expect(await apply('1')).not.toBeInstanceOf(Error)
       const result = await apply('1 + 2')
       if (result instanceof Error) throw result
       expect(recast(result.modifiedAst, wasmInstance)).toContain(
