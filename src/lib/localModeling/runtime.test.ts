@@ -192,21 +192,11 @@ test.each([
   }
 )
 
-test('constrains transparency requests to opacity', async () => {
+test('offers only unsupported for percent transparency', async () => {
   window.electron = undefined
-  createChatCompletion
-    .mockResolvedValueOnce({
-      choices: [{ message: { content: '{"command":"Appearance"}' } }],
-    })
-    .mockResolvedValueOnce({
-      choices: [
-        {
-          message: {
-            content: '{"argument":"opacity","value":"40%","scope":"selected"}',
-          },
-        },
-      ],
-    })
+  createChatCompletion.mockResolvedValueOnce({
+    choices: [{ message: { content: '{"command":"unsupported"}' } }],
+  })
   const { prepareLocalModelingIntent } = await import(
     '@src/lib/localModeling/runtime'
   )
@@ -214,15 +204,12 @@ test('constrains transparency requests to opacity', async () => {
     testModel(),
     'Make this body 40% transparent'
   )
-  expect(JSON.parse(response)).toEqual({
-    command: 'Appearance',
-    parameters: { argument: 'opacity', value: '40%' },
-    target: { scope: 'selected' },
-  })
+  expect(JSON.parse(response)).toEqual({ command: 'unsupported' })
   expect(
-    createChatCompletion.mock.calls[1][0].response_format.json_schema.schema
-      .properties.argument.enum
-  ).toEqual(['opacity'])
+    createChatCompletion.mock.calls[0][0].response_format.json_schema.schema
+      .properties.command.enum
+  ).toEqual(['unsupported'])
+  expect(createChatCompletion).toHaveBeenCalledOnce()
 })
 
 test('skips the parameter pass when the local model rejects an operation', async () => {

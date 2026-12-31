@@ -423,7 +423,7 @@ describe('local modeling command guard', () => {
 
   it('accepts a percentage property inferred from a synonym or typo', () => {
     for (const prompt of [
-      'Make this body 40% transparent',
+      'Make this body 40% opaque',
       'Set opasitty of this body to 40%',
     ]) {
       expect(
@@ -436,6 +436,37 @@ describe('local modeling command guard', () => {
         suggestion: { command: 'Appearance', argument: 'opacity' },
       })
     }
+  })
+
+  it('does not treat percent transparency as percent opacity', () => {
+    const prompt = 'Make this body 40% transparent'
+    expect(possibleLocalModelingCommands(prompt)).toEqual(['unsupported'])
+    expect(
+      interpretLocalModelingResponse(
+        prompt,
+        response('Appearance', 'opacity', '40%')
+      ).status
+    ).toBe('unsupported')
+  })
+
+  it.each([
+    'Move this body −5 mm along X',
+    'Move this body - 5 mm along X',
+    'Move this body minus 5 mm along X',
+    'Move this body 5 mm left along X',
+    'Move this body 5 mm down along Z',
+    'Rotate this body clockwise 30 degrees around Z',
+  ])('rejects ambiguous signed or directional values: %s', (prompt) => {
+    expect(possibleLocalModelingCommands(prompt)).toEqual(['unsupported'])
+  })
+
+  it('does not turn a Unicode minus into a positive move', () => {
+    expect(
+      interpretLocalModelingResponse(
+        'Move this body −5 mm along X',
+        response('Translate', 'x', '5mm')
+      ).status
+    ).toBe('unsupported')
   })
 
   it('keeps an ambiguous appearance request on the selected target', () => {

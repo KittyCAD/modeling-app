@@ -87,6 +87,9 @@ properties. When the body has no Appearance feature, the first material edit
 creates one with the plain-solid color (`#E6E6E6`) and the requested property.
 KCL supplies defaults for unspecified material properties. Mini declines the edit if it cannot
 safely match an existing Appearance feature to the target.
+Use an explicit opacity percentage for transparency edits; a request for
+"40% transparent" is declined because applying 40% opacity would reverse the
+requested meaning.
 
 Parameter edits cover one executed numeric variable in the active file, with
 an explicit nonzero length or positive unitless value up to 100. Qwen receives
@@ -98,7 +101,8 @@ this pilot. A misspelling may resolve if Qwen can identify one name, but this
 needs an end-to-end evaluation before treating it as supported. Translate
 requires a named X/Y/Z axis, Rotate an axis and degree angle, Scale a positive
 unitless factor, Chamfer a single symmetric length, and Offset plane one signed
-length. Adding a command requires a held-out evaluation of command, value,
+length. Non-ASCII minus signs and directional words that could reverse a signed
+edit are declined. Adding a command requires a held-out evaluation of command, value,
 target, and resulting KCL, then selection and validation coverage for its native
 workflow.
 

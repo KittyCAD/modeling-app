@@ -28,8 +28,14 @@ export type LocalModelingResult =
 
 const unsupportedReason =
   'Describe one supported modeling edit with its target and explicit value.'
-const unsafeRequestPattern =
-  /^\s*(?:what|how|why|when|where|should|i have|i want)\b|\?[\s\S]*\S|\.\s+\S|\bmax(?:imum)?\s+possible\b|\bas\b[^.!?;\n]{0,60}\bas\s+possible\b|\b(?:do not|don't|dont|not|never|except|skip|unless|even if|then|also|plus|more|less|again|previous|before|rounder|smoother|thinner|thicker|wider|narrower|taller|shorter|larger|smaller|only|avoid|avoiding)\b/i
+const questionOrCompoundPattern =
+  /^\s*(?:what|how|why|when|where|should|i have|i want)\b|\?[\s\S]*\S|\.\s+\S|\bmax(?:imum)?\s+possible\b|\bas\b[^.!?;\n]{0,60}\bas\s+possible\b/i
+const unsafeQualifierPattern =
+  /\b(?:do not|don't|dont|not|never|except|skip|unless|even if|then|also|plus|more|less|again|previous|before|rounder|smoother|thinner|thicker|wider|narrower|taller|shorter|larger|smaller|only|avoid|avoiding)\b/i
+const ambiguousDirectionPattern =
+  /\b(?:left|right|backward|forwards?|clockwise|counterclockwise|anticlockwise)\b|\b(?:move|translate|shift|rotate)\b[^.!?;\n]{0,100}\b(?:up|down)\b/i
+const ambiguousSignPattern =
+  /(?:[−–—]\s*|-\s+|\b(?:minus|negative)\s+)(?:\d|\.\d)/i
 const multipleActionPattern =
   /\band\s+(?:add|extend|make|set|change|round|fillet|chamfer|bevel|extrude|move|translate|rotate|scale|offset|paint|colou?r|create|delete|remove)\b|\b(?:round|fillet|chamfer|bevel|extrude|move|translate|rotate|scale|offset|paint)\b.*\band\s+(?:hollow|shell)\b/i
 const otherActionPattern =
@@ -57,6 +63,15 @@ const explicitCommands: Partial<Record<LocalModelingCommand, RegExp>> = {
   Scale: /\bscale\b/i,
 }
 const maximumParameterNames = 32
+
+function isUnsafeRequest(input: string): boolean {
+  return (
+    questionOrCompoundPattern.test(input) ||
+    unsafeQualifierPattern.test(input) ||
+    ambiguousDirectionPattern.test(input) ||
+    ambiguousSignPattern.test(input)
+  )
+}
 
 function hasColorEditAction(input: string): boolean {
   if (explicitColorActionPattern.test(input)) return true
@@ -141,7 +156,7 @@ export function possibleLocalModelingCommands(
 ): (LocalModelingCommand | 'unsupported')[] {
   if (
     !isLocalModelingCandidate(input) ||
-    unsafeRequestPattern.test(input) ||
+    isUnsafeRequest(input) ||
     otherActionPattern.test(input) ||
     newObjectPattern.test(input) ||
     multipleActionPattern.test(input)
@@ -214,7 +229,7 @@ export function interpretLocalModelingResponse(
     !possibleLocalModelingCommands(input, parameterNames).includes(
       candidate as LocalModelingCommand
     ) ||
-    unsafeRequestPattern.test(input) ||
+    isUnsafeRequest(input) ||
     otherActionPattern.test(input) ||
     newObjectPattern.test(input) ||
     multipleActionPattern.test(input) ||

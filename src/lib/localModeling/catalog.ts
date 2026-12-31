@@ -213,7 +213,7 @@ export function eligibleArguments(
   )
   if (explicit.length) return explicit.length === 1 ? explicit : []
   return findRequestValue(input, 'percent') &&
-    /\b(?:transparent|transparency|opaque|opasitty)\b/i.test(input)
+    /\b(?:opaque|opasitty)\b/i.test(input)
     ? percentArguments.filter((argument) => argument.name === 'opacity')
     : []
 }
