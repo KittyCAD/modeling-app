@@ -942,6 +942,45 @@ elbow = makeElbow(removeCap = false)`
     })
   })
 
+  it.each([
+    'deleteFace(opened, faces = [END])',
+    'deleteFace(body, faces = [END])',
+    'sketch(on = faceOf(opened, face = END)) { circle1 = circle(center = [0mm, 0mm], start = [1mm, 0mm]) }',
+  ])('rejects use of a cap removed by shell through %s', async (action) => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [5mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+body = extrude(profile, length = 10mm)
+opened = shell(body, faces = [END], thickness = 1mm)
+@(feature_tree = true)
+fn useCap(useAgain) {
+  child = if useAgain { ${action} } else { 0 }
+  return opened
+}
+result = useCap(useAgain = false)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const useAgain = await getKclCommandValue(
+      'true',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: useAgain },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('Expected an end face'),
+    })
+  })
+
   it.each(['START', 'END'])(
     'rejects a synthetic %s cap on a surface extrusion',
     async (cap) => {
