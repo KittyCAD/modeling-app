@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { defineEditorArea } from '@src/lib/editors/areas'
 import { executionContext } from '@src/lib/executors/context'
 import { markdown } from '@codemirror/lang-markdown'
-import { editorMarkdownHighlight } from '@src/editor/plugins/theme'
+import { editorMarkdownHighlight } from '@src/lib/editors/theme'
 import {
   codeEditorsExtensionFacet,
   editorLanguagesFacet,

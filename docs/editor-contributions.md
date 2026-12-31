@@ -93,7 +93,7 @@ registration order, and removes callback references from the owner before invoca
 ## Appearance
 
 The common Code-surface extension installs `editorAppearance()` from
-`src/editor/plugins/theme/appearance.ts`. Each CodeMirror view follows the app's
+`src/lib/editors/theme/appearance.ts`. Each CodeMirror view follows the app's
 light/dark theme even while its React component is unmounted; destroying the
 view releases its theme observer. The KCL and Markdown contributions select syntax
 palettes for that theme. `src/index.css` shares editor styles between the legacy
