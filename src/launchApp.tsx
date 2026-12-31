@@ -23,22 +23,6 @@ import { HotkeysProvider } from 'react-hotkeys-hook'
 import ModalContainer from 'react-modal-promise'
 
 export function launchApp(root: Root) {
-  if (window.electron || import.meta.env.VERCEL_ENV === 'preview') {
-    const preloadMini = () => {
-      void import('@src/lib/localModeling/model')
-        .then(({ preloadLocalModelingModel }) => preloadLocalModelingModel())
-        .catch(reportRejection)
-    }
-    if (app.auth.isLoggedIn.peek()) {
-      preloadMini()
-    } else {
-      const unsubscribe = app.auth.isLoggedIn.subscribe((loggedIn) => {
-        if (!loggedIn) return
-        unsubscribe()
-        preloadMini()
-      })
-    }
-  }
   initSingletonBehavior(app)
   if (window.electron) {
     initElectronBehavior(window.electron, app)
