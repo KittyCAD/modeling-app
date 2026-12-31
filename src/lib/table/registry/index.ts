@@ -1,13 +1,16 @@
 import { contribute, factory } from 'plankton'
 import { lazy } from 'react'
 import { defineEditorArea } from '@src/lib/editors/areas'
-import { editorFileFormatsFacet } from '@src/lib/editors/registry/contract'
+import {
+  editorFileFormatsFacet,
+  type EditorFileFormat,
+} from '@src/lib/editors/registry/contract'
 import { executionContext } from '@src/lib/executors/context'
 import {
   executorCapabilityFacet,
   observations as executorInputs,
 } from '@src/lib/executors/registry/contract'
-import { csvPreview } from '@src/lib/table/executor'
+import { csvPreview, xlsxPreview, xlsxMediaType } from '@src/lib/table/executor'
 import { area, withFiles } from '@src/lib/workspaces/presets'
 import {
   workspaceAreasFacet,
@@ -16,29 +19,34 @@ import {
 
 const TableView = lazy(() => import('@src/lib/table/TableView'))
 
+const formats = [
+  { extension: '.csv', representation: 'text', mediaType: 'text/csv' },
+  { extension: '.xlsx', representation: 'binary', mediaType: xlsxMediaType },
+] satisfies EditorFileFormat[]
+
 export default factory({
   dependencies: { executors: executorInputs },
   create: ({ executors }) => {
-    const table = defineEditorArea(
+    const table = defineEditorArea((host) =>
       executionContext(
-        csvPreview,
+        host.editor.binary ? xlsxPreview : csvPreview,
         () => executors.executorsService.required(),
         () => true
-      )
+      )(host)
     )({
       id: 'table',
       label: 'Table',
       icon: 'file',
-      matches: csvPreview.matches,
+      matches: (input) =>
+        csvPreview.matches(input) || xlsxPreview.matches(input),
       Component: TableView,
     })
     return {
       items: [
-        contribute(editorFileFormatsFacet, () => ({
-          extension: '.csv' as const,
-          representation: 'text' as const,
-          mediaType: 'text/csv',
-        })),
+        formats.map((format) =>
+          contribute(editorFileFormatsFacet, () => format)
+        ),
+        contribute(executorCapabilityFacet, () => xlsxPreview),
         contribute(executorCapabilityFacet, () => csvPreview),
         contribute(workspaceAreasFacet, () => table),
         contribute(workspaceDefinitionsFacet, () => ({
@@ -48,7 +56,10 @@ export default factory({
             defaultScope: 'project' as const,
             defaultVersion: 1,
             layout: withFiles(area(table.id, 'file')),
-            fileRules: [{ kind: 'extension' as const, extension: '.csv' }],
+            fileRules: formats.map(({ extension }) => ({
+              kind: 'extension' as const,
+              extension,
+            })),
           },
         })),
       ],

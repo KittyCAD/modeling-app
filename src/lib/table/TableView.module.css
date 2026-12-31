@@ -1,7 +1,7 @@
 .grid {
   @apply min-h-0 flex-1 select-none overflow-auto;
   scrollbar-width: thin;
-  scrollbar-gutter: stable both-edges;
+  scrollbar-gutter: stable;
 }
 
 .heading,
@@ -37,4 +37,20 @@
 
 .grid:focus-visible .cell[data-active="true"] {
   @apply outline-2 -outline-offset-2;
+}
+
+.footer {
+  @apply flex shrink-0 items-center gap-3 border-t b-4 text-xs text-2;
+  container-type: inline-size;
+}
+
+.sheets {
+  @apply flex min-w-0 overflow-x-auto;
+  scrollbar-width: thin;
+}
+
+@container (width < 22rem) {
+  .sheets + div {
+    display: none;
+  }
 }

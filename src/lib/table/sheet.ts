@@ -1,3 +1,5 @@
+export const maxWorkbookBytes = 64 * 1024 * 1024
+
 export type Sheet = {
   name: string
   rows: string[][]

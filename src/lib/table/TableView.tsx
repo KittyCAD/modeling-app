@@ -1,17 +1,23 @@
 import type { ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
+import { useState } from 'react'
 import Loading from '@src/components/Loading'
 import type { EditorAreaProps } from '@src/lib/editors/registry/contract'
 import type { ExecutionResult } from '@src/lib/executors/registry/contract'
 import { Grid } from '@src/lib/table/Grid'
 import type { TableData } from '@src/lib/table/sheet'
+import styles from './TableView.module.css'
 
 type TableContext = { result: ReadonlySignal<ExecutionResult<TableData>> }
 
-export default function TableView({ context }: EditorAreaProps<TableContext>) {
+export default function TableView({
+  context,
+  editor,
+}: EditorAreaProps<TableContext>) {
   useSignals()
+  const [selected, select] = useState<string>()
   const result = context.result.value
-  if (result.stale && !result.data) {
+  if (result.stale && (editor.binary || !result.data)) {
     return (
       <div role="status" className="m-auto">
         <Loading isDummy>Loading table...</Loading>
@@ -25,8 +31,9 @@ export default function TableView({ context }: EditorAreaProps<TableContext>) {
       </p>
     )
   }
-  const sheet = result.data?.sheets[0]
-  if (!sheet?.columnCount) {
+  const sheets = result.data?.sheets ?? []
+  const sheet = sheets.find(({ name }) => name === selected) ?? sheets[0]
+  if (!sheet) {
     return <p className="m-auto p-4 text-sm text-2">This table is empty.</p>
   }
   return (
@@ -35,16 +42,40 @@ export default function TableView({ context }: EditorAreaProps<TableContext>) {
       aria-busy={result.stale}
       inert={result.stale}
     >
-      <Grid key={sheet.rows.length + '-' + sheet.columnCount} sheet={sheet} />
-      <div className="flex shrink-0 gap-3 border-t b-4 px-3 py-1 text-xs text-2 tabular-nums">
-        <span>
-          {sheet.rows.length.toLocaleString()}{' '}
-          {sheet.rows.length === 1 ? 'row' : 'rows'}
-        </span>
-        <span>
-          {sheet.columnCount.toLocaleString()}{' '}
-          {sheet.columnCount === 1 ? 'column' : 'columns'}
-        </span>
+      {sheet.columnCount ? (
+        <Grid
+          key={`${sheet.name}-${sheet.rows.length}-${sheet.columnCount}`}
+          sheet={sheet}
+        />
+      ) : (
+        <p className="m-auto p-4 text-sm text-2">This sheet is empty.</p>
+      )}
+      <div className={styles.footer}>
+        {editor.binary && (
+          <div role="group" aria-label="Worksheets" className={styles.sheets}>
+            {sheets.map(({ name }) => (
+              <button
+                key={name}
+                type="button"
+                className="shrink-0 border-r b-4 px-3 py-1.5 hover:bg-3 aria-pressed:bg-2 aria-pressed:text-primary"
+                aria-pressed={sheet.name === name}
+                onClick={() => select(name)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="flex shrink-0 gap-3 px-3 py-1 tabular-nums">
+          <span>
+            {sheet.rows.length.toLocaleString()}{' '}
+            {sheet.rows.length === 1 ? 'row' : 'rows'}
+          </span>
+          <span>
+            {sheet.columnCount.toLocaleString()}{' '}
+            {sheet.columnCount === 1 ? 'column' : 'columns'}
+          </span>
+        </div>
       </div>
     </div>
   )
