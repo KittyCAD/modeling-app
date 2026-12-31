@@ -8579,6 +8579,64 @@ probe = sketch(on = XY) {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn remote_sketch_label_drag_keeps_a_zero_body_count_and_hides_later_sketches() {
+        let program = Program::parse_no_errs(
+            r#"@settings(kclVersion = 3.0, experimentalFeatures = allow)
+profile = sketch(on = XY) {
+  c = circle(start = [10mm, 0mm], center = [0mm, 0mm])
+}
+target = extrude(region(segments = [profile.c]), length = 5mm)
+result = subtract(target, tools = [target])
+bodyCount = count(flatten([result]))
+probe = sketch(on = XY) {
+  p = point(at = [var 20mm, bodyCount * 10mm])
+  a = point(at = [var 0mm, var 0mm])
+  b = point(at = [var 10mm, var 0mm])
+  distance([a, b]) == 10mm
+}
+later = sketch(on = XY) {
+  point(at = [var 0mm, var 0mm])
+}
+"#,
+        )
+        .unwrap();
+        let ctx = ExecutorContext::new_geometry_only_with_version(program.language_version().unwrap())
+            .await
+            .unwrap();
+        let mock = ExecutorContext::new_mock(None).await.with_cache(ctx.cache.clone());
+        let mut frontend = FrontendState::new();
+        let build = ctx.execute_editor_project(&program, &mock).await;
+        let original = frontend.accept_execution(program, build).unwrap().new_graph;
+        let mut sketches = original
+            .objects
+            .iter()
+            .filter(|object| matches!(object.kind, ObjectKind::Sketch(_)));
+        let probe = sketches.nth(1).unwrap();
+        let later = sketches.next().unwrap().id;
+        let point = expect_sketch(probe).segments[0];
+        let label = expect_sketch(probe).constraints[0];
+        let entered = frontend
+            .edit_sketch(&mock, ProjectId(0), FileId(0), Version(0), probe.id)
+            .await
+            .unwrap();
+        assert!(entered.new_graph.objects.get(later.0).is_none());
+        let position = point_number_mm(2.0, 3.0);
+        let (_, delta) = frontend
+            .edit_distance_constraint_label_position(&mock, Version(0), probe.id, label, position.clone(), vec![])
+            .await
+            .unwrap();
+        assert_eq!(point_position(&delta.new_graph, point), point_number_mm(20.0, 0.0));
+        let ObjectKind::Constraint {
+            constraint: Constraint::Distance(distance),
+        } = &delta.new_graph.objects[label.0].kind
+        else {
+            panic!("Expected the distance constraint");
+        };
+        assert_eq!(distance.label_position.as_ref(), Some(&position));
+        ctx.close().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn test_hack_set_program_exec_error_still_allows_edit_sketch() {
         let source = "\
 sketch(on = XY) {
