@@ -1,3 +1,6 @@
+import { deferOperation } from '@src/lib/commands/operation'
+import { geometryTools } from '@src/lib/kcl/registry/geometryTools'
+import { mockExecAstAndReportErrors } from '@src/lang/modelingWorkflows'
 import { createPathToNodeForLastVariable } from '@src/lang/modifyAst'
 import { getNextAvailableDatumName } from '@src/lang/modifyAst/gdt'
 import { type Artifact, assertParse, recast } from '@src/lang/wasm'
@@ -241,7 +244,7 @@ describe('GDT dialog text validation', () => {
         scopes: GLOBAL_COMMAND_SCOPES,
         useModelingDialog: true,
         needsReview: false,
-        onSubmit,
+        operation: deferOperation(onSubmit),
         args: {
           [argName]: {
             inputType: arg.inputType,
@@ -449,6 +452,27 @@ it.each([
     expect(datums.inputToKclValue(displayed)).toBe(output)
   }
 )
+
+describe('Pattern instance summaries', () => {
+  it('shows the exact count used for validation', () => {
+    for (const name of ['Pattern Linear 3D', 'Pattern Circular 3D'] as const) {
+      const config = modelingMachineCommandConfig[name]
+      if (!config || isArray(config)) throw new Error(name)
+      const summary = (valueText: string, valueCalculated: string) =>
+        config.args?.instances?.valueSummary?.({
+          valueText,
+          valueCalculated,
+        } as KclCommandValue)
+      expect(summary('3.00001', '3.00001')).toBe('3.00001')
+      expect(summary('0.3 / 0.1', '2.9999999999999996')).toBe(
+        '2.9999999999999996'
+      )
+      expect(summary('3 / 1', '3')).toBe('3')
+      expect(summary('6mm / 2mm', '3_')).toBe('3_')
+      expect(summary('unknown', 'NAN')).toBe("Can't calculate")
+    }
+  })
+})
 
 describe('Extrude surface arguments', () => {
   it('allows extrude profiles to include body edge selections', () => {
@@ -794,22 +818,35 @@ describe('Transform arguments', () => {
       ],
     ] as const) {
       const ast = assertParse(
-        `@settings(kclVersion = 3.0)\ncopies = ${call}`,
+        `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  rim = circle(start = [4mm, 0mm], center = [0mm, 0mm])
+}
+post = extrude(region(segments = [profile.rim]), length = 12mm)
+copies = ${call}`,
         wasmInstance
       )
       const nodeToEdit = createPathToNodeForLastVariable(ast, false)
-      const apply = async (text: string) =>
-        modelingCommandCodemods[name].transform({
+      const apply = async (text: string) => {
+        const result = await modelingCommandCodemods[name].run({
           ast,
-          artifactGraph: new Map(),
+          model: world.kclManager,
           wasmInstance,
           args: { ...args, nodeToEdit, instances: await value(text) },
         })
+        if (result instanceof Error) throw result
+        const error = await mockExecAstAndReportErrors(
+          result.modifiedAst,
+          world.rustContext
+        )
+        return error ?? result
+      }
       for (const text of ['2.5', '5 / 2', '-1', '0']) {
         expect(await apply(text), `${name}: ${text}`).toEqual(
-          new Error('Instances must be a positive whole number.')
+          new Error('semantic: Instances must be a positive whole number.')
         )
       }
+      expect(await apply('1')).not.toBeInstanceOf(Error)
       const result = await apply('1 + 2')
       if (result instanceof Error) throw result
       expect(recast(result.modifiedAst, wasmInstance)).toContain(
@@ -1057,6 +1094,20 @@ describe('stdlib command arg derivation', () => {
 })
 
 describe('modeling command stdlib drift', () => {
+  it('gives every shared edit one Area tool and a distinct refactoring', () => {
+    expect(geometryTools.map(({ name }) => name).sort()).toEqual(
+      Object.keys(modelingCommandCodemods).sort()
+    )
+    expect(new Set(geometryTools.map(({ tool }) => tool.id)).size).toBe(
+      geometryTools.length
+    )
+    expect(
+      new Set(geometryTools.map(({ refactoring }) => refactoring.id)).size
+    ).toBe(geometryTools.length)
+    for (const { tool, refactoring } of geometryTools)
+      expect(tool.refactoring).toBe(refactoring.id)
+  })
+
   it('covers every shared modeling codemod', () => {
     expect(Object.keys(modelingCommandStdLibDriftConfig).sort()).toEqual(
       Object.keys(modelingCommandCodemods).sort()

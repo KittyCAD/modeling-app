@@ -11,19 +11,23 @@ import {
   type AccountSettingsSection,
 } from '@src/lib/settings/registry/accountSettings'
 import {
+  type AccountMenuLink,
+  accountMenuLinksFacet,
   authService,
   type AuthRegistryService,
 } from '@src/lib/auth/registry/contract'
-import { observeService } from '@src/registry/inputs'
+import { observe, observeService } from '@src/registry/inputs'
 import { contribute, factory } from 'plankton'
 import { useEffect, useState } from 'react'
 
 function AccountMenu({
   auth,
+  links,
   onOpenSettings,
   onOpenAccount,
 }: {
   auth: AuthRegistryService
+  links: readonly AccountMenuLink[]
   onOpenAccount: () => void
   onOpenSettings: (section: AccountSettingsSection) => void
 }) {
@@ -47,6 +51,7 @@ function AccountMenu({
   return (
     <UserSidebarMenu
       user={user}
+      links={links}
       hasMultipleEnvironments={hasMultipleEnvironments}
       onOpenSettings={onOpenSettings}
       onOpenAccount={onOpenAccount}
@@ -60,10 +65,11 @@ export default factory({
   key: 'auth.account-menu',
   dependencies: {
     auth: observeService(authService),
+    links: observe(accountMenuLinksFacet),
     settings: accountSettingsNavigation,
     tabs: observeService(workspaceTabsService),
   },
-  create: ({ auth, settings, tabs }) => {
+  create: ({ auth, links, settings, tabs }) => {
     const openAccount = () => {
       void tabs
         .required()
@@ -76,6 +82,7 @@ export default factory({
       return account ? (
         <AccountMenu
           auth={account}
+          links={links.value}
           onOpenSettings={settings.open}
           onOpenAccount={openAccount}
         />

@@ -1,7 +1,8 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createAddFileToProjectCommand } from '@src/lib/projectSession/addFileToProject'
 import { projectRoute } from '@src/lib/navigation/paths'
-import { selectCommand } from '@src/lib/commandUtils'
+import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import { createProjectLibraryArgument } from '@src/lib/homeProjects/commands'
 import env, {
   getBrowserApiOverrideDomain,
@@ -33,17 +34,17 @@ import {
 import { isUserLoadableLayoutKey, userLoadableLayouts } from '@src/lib/layout'
 import { getStringAfterLastSeparator, joinOSPaths } from '@src/lib/paths'
 import { getProjectDirectoryOptions } from '@src/lib/projectDisplayName'
+import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
 import { getUniqueProjectNameFromNames } from '@src/lib/projectName'
 import { reportRejection, trap } from '@src/lib/trap'
 import { isArray, returnSelfOrGetHostNameFromURL } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { CommandBarActorType } from '@src/machines/commandBarMachine'
-import type { SettingsActorType } from '@src/machines/settingsMachine'
 import {
   FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
   GLOBAL_COMMAND_SCOPES,
   HOME_COMMAND_SCOPE,
 } from '@src/registry/contracts/commands'
+import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import toast from 'react-hot-toast'
 
@@ -156,7 +157,7 @@ export function createApplicationCommands({
     !!app.registry.optional(projectSessionService)?.currentSession.value
   const addKCLFileToProject = createAddFileToProjectCommand({
     isAvailable: () => !usesProjectSession(),
-    async onSubmit(data) {
+    operation: deferOperation(async (data) => {
       if (data) {
         const error = "The command couldn't be submitted, check the arguments."
         const isProjectNew = !!data.newProjectName
@@ -217,7 +218,7 @@ export function createApplicationCommands({
           toast.error(error)
         }
       }
-    },
+    }),
     description:
       'Add KCL file, Zoo sample, or 3D model to new or existing project.',
     destinationArgs: {
@@ -272,7 +273,7 @@ export function createApplicationCommands({
     needsReview: false,
     icon: 'importFile',
     groupId: 'application',
-    onSubmit: (data) => {
+    operation: deferOperation((data) => {
       if (data) {
         const kclSample = findKclSample(data.sample)
         if (!kclSample) {
@@ -296,10 +297,18 @@ export function createApplicationCommands({
           assetUrlPrefix: isDesktop() ? '.' : '',
         })
           .then(async ({ requestedProjectName, sample, initialProject }) => {
+            let title = sample.title
+            if (target.library.type === CLOUD_PROJECT_LIBRARY_TYPE) {
+              const names = app.registry
+                .get(homeProjectEntriesFacet)
+                .filter((item) => item.libraryIds?.includes(target.library.id))
+                .map(getHomeProjectDisplayName)
+              title = getUniqueProjectNameFromNames(title, names)
+            }
             const project = await target.createProject.run({
               library: target.library,
               requestedProjectName,
-              requestedProjectTitle: sample.title,
+              requestedProjectTitle: title,
               initialProject,
             })
             if (!project?.default_file) {
@@ -320,7 +329,7 @@ export function createApplicationCommands({
             )
           })
       }
-    },
+    }),
     args: {
       source: {
         inputType: 'string',
@@ -363,7 +372,7 @@ export function createApplicationCommands({
     needsReview: false,
     icon: 'gear',
     groupId: 'application',
-    onSubmit: (data) => {
+    operation: deferOperation((data) => {
       if (data) {
         const requestedEnvironmentFormatted = returnSelfOrGetHostNameFromURL(
           data.environment
@@ -375,7 +384,7 @@ export function createApplicationCommands({
           })
           .catch(reportRejection)
       }
-    },
+    }),
     args: {
       environment: {
         inputType: 'string',
@@ -404,7 +413,7 @@ export function createApplicationCommands({
         }
       }
     },
-    onSubmit: (data) => {
+    operation: deferOperation((data) => {
       const environmentName = env().VITE_ZOO_BASE_DOMAIN
       if (environmentName) {
         writeEnvironmentConfigurationKittycadWebSocketUrl(
@@ -417,7 +426,7 @@ export function createApplicationCommands({
           })
           .catch(reportRejection)
       }
-    },
+    }),
     args: {
       url: {
         inputType: 'string',
@@ -441,8 +450,9 @@ export function createApplicationCommands({
     icon: 'gear',
     groupId: 'application',
     needsReview: false,
-    onSubmit: (data) =>
-      applyApiSubdomainOverride(app.fileOperations, data?.subdomain ?? ''),
+    operation: deferOperation((data) =>
+      applyApiSubdomainOverride(app.fileOperations, data?.subdomain ?? '')
+    ),
     args: {
       subdomain: {
         inputType: 'text',
@@ -475,7 +485,7 @@ export function createApplicationCommands({
         }
       }
     },
-    onSubmit: (data) => {
+    operation: deferOperation((data) => {
       const environmentName = env().VITE_ZOO_BASE_DOMAIN
       if (environmentName) {
         writeEnvironmentConfigurationZookeeperWebSocketUrl(
@@ -488,7 +498,7 @@ export function createApplicationCommands({
           })
           .catch(reportRejection)
       }
-    },
+    }),
     args: {
       url: {
         inputType: 'string',
@@ -511,7 +521,7 @@ export function createApplicationCommands({
     needsReview: false,
     icon: 'layout',
     groupId: 'application',
-    onSubmit: app.layout.reset,
+    operation: deferOperation(app.layout.reset),
   }
 
   const setLayoutCommand: Command = {
@@ -523,7 +533,7 @@ export function createApplicationCommands({
     needsReview: false,
     icon: 'layout',
     groupId: 'application',
-    onSubmit: (data) => {
+    operation: deferOperation((data) => {
       if (isUserLoadableLayoutKey(data?.layoutId)) {
         app.layout.set(userLoadableLayouts[data.layoutId])
         // This command is silent, we don't toast success, because
@@ -532,7 +542,7 @@ export function createApplicationCommands({
       } else {
         toast.error(`No layout found with ID "${data?.layoutId}".`)
       }
-    },
+    }),
     args: {
       layoutId: {
         inputType: 'options',
@@ -566,7 +576,7 @@ export function createApplicationCommands({
     needsReview: false,
     icon: 'download',
     groupId: 'application',
-    onSubmit: () => {
+    operation: deferOperation(() => {
       if (!window.electron) {
         return new Error(
           'Checking for updates is only available in the desktop app.'
@@ -574,7 +584,7 @@ export function createApplicationCommands({
       }
 
       return window.electron.appCheckForUpdates()
-    },
+    }),
   }
 
   const exportProjectZipCommand: Command = {
@@ -590,7 +600,7 @@ export function createApplicationCommands({
     description: 'Save the entire project as a ZIP archive.',
     needsReview: false,
     icon: EXPORT_PROJECT_ARCHIVE_ICON,
-    onSubmit: () => {
+    operation: deferOperation(() => {
       const project = app.project
       return exportProjectZip({
         fileOperations: app.fileOperations,
@@ -599,7 +609,7 @@ export function createApplicationCommands({
         currentFileContents: project?.executingEditor.value?.code,
         wasmInstance,
       })
-    },
+    }),
   }
 
   return [
@@ -616,19 +626,4 @@ export function createApplicationCommands({
     overrideEngineCommand,
     overrideZookeeperCommand,
   ]
-}
-
-export function sendAddFileToProjectCommandForCurrentProject(
-  settingsActor: SettingsActorType,
-  commandBarActor: CommandBarActorType
-) {
-  const currentProject = settingsActor.getSnapshot().context.currentProject
-  selectCommand(commandBarActor, {
-    name: 'add-kcl-file-to-project',
-    groupId: 'application',
-    argDefaultValues: {
-      method: 'existingProject',
-      projectName: currentProject?.name,
-    },
-  })
 }

@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { activateZoodleRuntimeExtension } from '@src/lib/zoodle/registry/runtime'
 import { OUT_OF_CREDITS_BILLING_GUIDANCE } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
 import type { Command } from '@src/lib/commandTypes'
@@ -39,20 +40,6 @@ const bootMockState = vi.hoisted<{
   commands?: CommandSystemService
 }>(() => ({
   registry: undefined,
-}))
-
-// Mock modules that access localStorage at import time
-vi.mock('@src/routes/utils', () => ({
-  getAppVersion: () => 'test',
-  isPlaywrightTestEnv: false,
-  IS_STAGING_OR_DEBUG: true,
-}))
-
-vi.mock('@src/lib/desktop', () => ({
-  getDesktopAppInfo: () => null,
-  isDesktop: () => false,
-  openExternalBrowserIfDesktop: vi.fn(),
-  DESKTOP_OS_INFO: null,
 }))
 
 vi.mock('@src/lib/announcements/useAnnouncements', () => ({
@@ -490,7 +477,7 @@ describe('ZookeeperConversation', () => {
           groupId: 'workspaces',
           scopes: GLOBAL_COMMAND_SCOPES,
           needsReview: false,
-          onSubmit: arrange,
+          operation: deferOperation(arrange),
         },
       ])
       expect(prompt).toHaveFocus()
@@ -533,7 +520,7 @@ describe('ZookeeperConversation', () => {
           groupId: 'projects',
           scopes: GLOBAL_COMMAND_SCOPES,
           needsReview: false,
-          onSubmit: () => creation.promise,
+          operation: deferOperation(() => creation.promise),
         },
       ])
       fireEvent.change(prompt, { target: { value: 'create project' } })

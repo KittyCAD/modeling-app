@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { attachFileTree } from '@src/lib/projectExplorer/areaAutomation'
 import type { KCLError } from '@src/lang/errors'
 import type { KclManager } from '@src/lang/KclManager'
@@ -42,6 +43,7 @@ import { isPathNotFoundError } from '@src/lib/desktop'
 import { getNextFileName, sortFilesAndDirectories } from '@src/lib/desktopFS'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import { readDroppedDirectoryEntries } from '@src/lib/fileSystem/readDroppedDirectoryEntries'
+import { FileAlreadyExists } from '@src/lib/fileSystem/fileOperations'
 import fsZds from '@src/lib/fs-zds'
 import {
   desktopSafePathJoin,
@@ -173,6 +175,7 @@ async function refreshOpenProject(app: App) {
  * selection within the tree.
  */
 type ProjectExplorerProps = {
+  revealHiddenFile?: (path: string) => FileEntry[] | undefined
   wasmInstance: ModuleType
   project: Project
   file: FileEntry | undefined
@@ -252,6 +255,7 @@ export function ProjectExplorer(props: ProjectExplorerProps) {
 }
 
 export function ProjectExplorerTree({
+  revealHiddenFile,
   wasmInstance,
   project,
   file,
@@ -371,7 +375,20 @@ export function ProjectExplorerTree({
       await run()
       await host.refresh()
     } catch (error) {
-      trap(error)
+      if (
+        error instanceof FileAlreadyExists &&
+        error.operation === 'rename' &&
+        error.destination &&
+        fsZds.dirname(error.path) === fsZds.dirname(error.destination)
+      ) {
+        trap(error, { suppress: true })
+        toast.error(
+          `“${fsZds.basename(error.destination)}” already exists here. Choose a different name.`,
+          { id: 'error' }
+        )
+      } else {
+        trap(error)
+      }
     } finally {
       setFileTreeMutationPending(false)
     }
@@ -510,10 +527,15 @@ export function ProjectExplorerTree({
     return attachFileTree(tree, (path) => {
       if (isFileTreeInteractionDisabled || isRenaming || isDeleting || fakeRow)
         return new Error('Finish the current file operation first.')
-      const row = flattenProject(project.children ?? [], project.name).find(
-        (item) =>
-          fsZds.relative(project.path, item.path).replaceAll('\\', '/') === path
-      )
+      const findRow = (entries: FileEntry[]) =>
+        flattenProject(entries, project.name).find(
+          (item) =>
+            fsZds.relative(project.path, item.path).replaceAll('\\', '/') ===
+            path
+        )
+      const row =
+        findRow(project.children ?? []) ??
+        findRow(revealHiddenFile?.(path) ?? [])
       if (!row) return new Error('Choose an existing project file.')
       const expanded = { ...openedRowsRef.current }
       const parts = desktopSafePathSplit(row.parentPath)
@@ -537,6 +559,7 @@ export function ProjectExplorerTree({
     })
   }, [
     project,
+    revealHiddenFile,
     isFileTreeInteractionDisabled,
     isRenaming,
     isDeleting,
@@ -631,6 +654,14 @@ export function ProjectExplorerTree({
     newOpenedRows[key] = !value
     setOpenedRowsWrapper(newOpenedRows)
   }, [setOpenedRowsWrapper])
+  useEffect(() => {
+    const tree = fileExplorerContainer.current
+    if (!tree || tree !== document.activeElement) return
+    if (activeIndex < STARTING_INDEX_TO_SELECT) return
+    tree
+      .querySelector(`[role="treeitem"][data-index="${activeIndex}"]`)
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [activeIndex])
   const handleArrowUpCommand = useCallback(() => {
     if (isFileTreeInteractionDisabledRef.current) {
       return
@@ -758,7 +789,9 @@ export function ProjectExplorerTree({
         displayName: 'Close selected project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.arrowLeft(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.arrowLeft()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.arrowRight,
@@ -768,7 +801,9 @@ export function ProjectExplorerTree({
         displayName: 'Open selected project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.arrowRight(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.arrowRight()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.arrowUp,
@@ -778,7 +813,9 @@ export function ProjectExplorerTree({
         displayName: 'Select previous project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.arrowUp(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.arrowUp()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.arrowDown,
@@ -788,7 +825,9 @@ export function ProjectExplorerTree({
         displayName: 'Select next project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.arrowDown(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.arrowDown()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.enter,
@@ -798,7 +837,9 @@ export function ProjectExplorerTree({
         displayName: 'Open selected project explorer file',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.enter(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.enter()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.rename,
@@ -808,7 +849,9 @@ export function ProjectExplorerTree({
         displayName: 'Rename selected project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.rename(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.rename()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.delete,
@@ -818,7 +861,9 @@ export function ProjectExplorerTree({
         displayName: 'Delete selected project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.delete(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.delete()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.copy,
@@ -828,7 +873,9 @@ export function ProjectExplorerTree({
         displayName: 'Copy selected project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.copy(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.copy()
+        ),
       },
       {
         id: PROJECT_EXPLORER_COMMAND_IDS.paste,
@@ -838,7 +885,9 @@ export function ProjectExplorerTree({
         displayName: 'Paste into selected project explorer row',
         needsReview: false,
         hideFromSearch: true,
-        onSubmit: () => projectExplorerCommandHandlersRef.current.paste(),
+        operation: deferOperation(() =>
+          projectExplorerCommandHandlersRef.current.paste()
+        ),
       },
     ],
     []
@@ -931,6 +980,7 @@ export function ProjectExplorerTree({
       await runFileTreeMutation(async () => {
         const targetPath = getDropTargetPath(target, project.path)
         const createdDirs = new Set<string>()
+        let imported = 0
         for (const { file, relativePath } of supportedFiles) {
           if (!canWrite()) return
           try {
@@ -954,11 +1004,14 @@ export function ProjectExplorerTree({
               destinationPath,
               new Uint8Array(arrayBuffer)
             )
+            imported++
           } catch (e) {
             console.error('Failed to copy file:', file.name, e)
             toast.error(`Failed to import ${file.name}.`)
           }
         }
+
+        if (imported === 0) return
 
         // Open the target folder so the user can see the imported files
         if (target?.children) {
@@ -968,9 +1021,7 @@ export function ProjectExplorerTree({
           newOpenedRows[target.key] = true
           setOpenedRows(newOpenedRows)
         }
-        toast.success(
-          `Imported ${supportedFiles.length} file${supportedFiles.length > 1 ? 's' : ''}.`
-        )
+        toast.success(`Imported ${imported} file${imported > 1 ? 's' : ''}.`)
       })
     }
   }
@@ -1012,6 +1063,11 @@ export function ProjectExplorerTree({
       const sortedData = sortFilesAndDirectories(project.children)
       flattenedData = flattenProject(sortedData, project.name)
       // insert fake row if one is present
+    }
+    const copied = copyToClipBoard.current
+    if (copied && !flattenedData.some((entry) => entry.path === copied.path)) {
+      copyToClipBoard.current = null
+      setIsCopying(false)
     }
     const openedRowsForRender = {
       ...openedRows,
@@ -1564,14 +1620,15 @@ export function ProjectExplorerTree({
           if (isFileTreeInteractionDisabled) {
             return
           }
+          // Rows handle dragover first. The background targets the project root.
+          const isOverBackground = !e.defaultPrevented
           if (handleExternalDragEvent(e)) {
+            if (isOverBackground) setDragOverTarget(null)
             e.dataTransfer.dropEffect = readOnly ? 'none' : 'copy'
           } else if (
             !readOnly &&
             e.dataTransfer.types.includes(FILE_EXPLORER_DRAG_TYPE)
           ) {
-            // Rows already accept dragover; only the background targets the root.
-            const isOverBackground = !e.defaultPrevented
             setIsRootDragOver(isOverBackground)
             if (isOverBackground) {
               e.preventDefault()

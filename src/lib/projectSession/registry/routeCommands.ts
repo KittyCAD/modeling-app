@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 import { openSettings } from '@src/lib/settings/navigation'
 import type { ProjectSessionService } from '@src/lib/projectSession/next/contract'
@@ -40,7 +41,7 @@ export function projectRouteCommands(projects: ProjectSessionService) {
             needsReview: false,
             disabled: !session,
             hideFromSearch: !session,
-            onSubmit: () => {
+            operation: deferOperation(() => {
               if (
                 !session ||
                 session.signal.aborted ||
@@ -53,7 +54,7 @@ export function projectRouteCommands(projects: ProjectSessionService) {
               if (!navigation || !selectedShell(navigation)?.project)
                 return new Error('No project route is active')
               return open(navigation)
-            },
+            }),
           } satisfies InputOf<typeof commandsFacet>
         })
       ),
