@@ -1276,6 +1276,53 @@ result = makeBody(leftX = 10mm)`
     expect(world.kclManager.code).toBe(source)
   })
 
+  it.each([
+    { extra: '', radius: '12mm', crosses: true },
+    {
+      extra: 'other = circle(center = [-20mm, 0mm], start = [-22mm, 0mm])',
+      radius: '4mm',
+      crosses: false,
+    },
+  ])(
+    'checks only the selected circle at radius $radius',
+    async ({ extra, radius, crosses }) => {
+      const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeRing(r) {
+  base = sketch(on = XY) {
+    c = circle(center = [10mm, 0mm], start = [10mm + r, 0mm])
+    ${extra}
+  }
+  profile = region(segments = [base.c])
+  return revolve(profile, axis = Y, angle = 180deg)
+}
+result = makeRing(r = 2mm)`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const value = await getKclCommandValue(
+        radius,
+        world.instance,
+        world.rustContext
+      )
+      const validation = await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: value },
+      })
+      if (crosses) {
+        expect(validation).toMatchObject({
+          message: expect.stringContaining('Revolve profile crosses the axis'),
+        })
+      } else {
+        expect(validation).toBeUndefined()
+      }
+      expect(world.kclManager.code).toBe(source)
+    }
+  )
+
   it('does not validate a revolve around a collapsed guide', async () => {
     const source = `@settings(kclVersion = 3.0)
 @(feature_tree = true)

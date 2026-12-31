@@ -1,6 +1,7 @@
 //! Standard library revolution surfaces.
 
 use anyhow::Result;
+use kcl_api::UnitLength;
 use kcmc::ModelingCmd;
 use kcmc::each_cmd as mcmd;
 use kcmc::length_unit::LengthUnit;
@@ -21,6 +22,7 @@ use crate::execution::ExtrudeSurface;
 use crate::execution::Geometry;
 use crate::execution::KclValue;
 use crate::execution::ModelingCmdMeta;
+use crate::execution::Path;
 use crate::execution::SegmentKind;
 use crate::execution::SegmentRepr;
 use crate::execution::Sketch;
@@ -34,6 +36,7 @@ use crate::std::edge;
 use crate::std::extrude::build_segment_surface_sketch;
 use crate::std::extrude::do_post_extrude;
 use crate::std::fillet::EdgeReference;
+use crate::std::utils::untyped_point_to_mm;
 
 extern crate nalgebra_glm as glm;
 
@@ -396,15 +399,37 @@ async fn inner_revolve(
                     let mut has_positive = false;
                     let mut has_negative = false;
                     for path in &sketch.paths {
-                        if sketch.synthetic_jump_path_ids.contains(&path.get_id()) {
+                        if sketch.synthetic_jump_path_ids.contains(&path.get_id())
+                            || exec_state.draft_region_path_is_uncertain(path.get_id())
+                        {
                             continue;
                         }
-                        for point in [path.get_from(), path.get_to()] {
-                            let offset = [point[0].unwrap_to_mm() - origin[0], point[1].unwrap_to_mm() - origin[1]];
-                            let distance =
-                                (offset[0] * axis_direction[1] - offset[1] * axis_direction[0]) / axis_length;
-                            has_positive |= distance > tolerance;
-                            has_negative |= distance < -tolerance;
+                        let signed_distance = |point: [f64; 2]| {
+                            let offset = [point[0] - origin[0], point[1] - origin[1]];
+                            (offset[0] * axis_direction[1] - offset[1] * axis_direction[0]) / axis_length
+                        };
+                        if let Path::Circle { center, radius, .. } = path {
+                            let center = untyped_point_to_mm(*center, path.get_base().units);
+                            let radius = crate::execution::types::adjust_length(
+                                path.get_base().units,
+                                *radius,
+                                UnitLength::Millimeters,
+                            )
+                            .0
+                            .abs();
+                            let distance = signed_distance(center);
+                            has_positive |= distance + radius > tolerance;
+                            has_negative |= distance - radius < -tolerance;
+                        } else {
+                            for point in [path.get_from(), path.get_to()] {
+                                let distance = signed_distance([point[0].unwrap_to_mm(), point[1].unwrap_to_mm()]);
+                                has_positive |= distance > tolerance;
+                                has_negative |= distance < -tolerance;
+                            }
+                            if !path.is_straight_line() && !matches!(path, Path::Base { .. } | Path::Horizontal { .. })
+                            {
+                                exec_state.mark_unverified_geometry();
+                            }
                         }
                     }
                     if has_positive && has_negative {
