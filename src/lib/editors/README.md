@@ -6,7 +6,9 @@ positions, and Modeling actors. An Area binding survives a React remount.
 Closing the project releases its Editors and their capabilities.
 
 [Editor tools](#previewing-an-editor-tool) prepare changes against the document version
-that an Area displayed when the tool started.
+that an Area displayed when the tool started. A tool can collect input in
+a [dialog](dialogs/dialogs.ts). Its draft is a temporary Editor with its own
+history. The project never saves or executes the draft.
 
 Code, Modeling, and Feature Tree contribute to `workspaceAreasFacet`.
 Each file Area receives the same Editor and group as its siblings.
@@ -127,3 +129,29 @@ additional text correction, `replayInteractiveEdit` applies it after CodeMirror'
 own history transition, then publishes one update. This keeps earlier undo and
 redo entries mapped to the correct document length and avoids exposing a temporary
 rollback to save, cloud, or view observers.
+
+## Collect input for an editor tool
+
+The Modeling Area mounts [EditorDialogsHost](dialogs/EditorDialogsHost.tsx)
+with its own `tools.dialogs`. A tool can ask for input in its `collect`
+callback before the refactoring plans an edit.
+
+```ts
+collect: (snapshot, input, dialog) =>
+  dialog({
+    title: 'Rename',
+    documentType: 'example.title',
+    contents: snapshot.source,
+    parse: (text) => text.trim() || new Error('Enter a title.'),
+  })
+```
+
+The dialog opens in Code unless a view matches the document type. To add
+a form, contribute a view to [editorDialogViewsFacet](dialogs/registry/contract.ts)
+with a unique ID, title, document type and component. The first matching
+view opens by default. Switching between the form and Code preserves edits
+because both views use the same draft.
+
+Editing the draft cancels pending validation. Changing the target document
+or cancelling the tool closes the dialog and disposes the draft. See the
+[rename tool example](dialogs/dialogs.test.tsx) for both cases.
