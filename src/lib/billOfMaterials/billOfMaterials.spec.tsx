@@ -83,7 +83,7 @@ import "nested\bar\main.kcl"
 import "./nested/bar/main.kcl" as spare
 firstCopy = clone(bar)
 secondCopy = clone(spare)`
-  expect(billOfMaterials(assertParse(code, wasm))).toEqual({
+  expect(billOfMaterials(assertParse(code, wasm))).toMatchObject({
     parts: [{ file: 'nested/bar/main.kcl', name: 'bar', quantity: 3 }],
     total: 3,
   })
@@ -320,7 +320,7 @@ spacing = pitch
 fastener |> translate(x = spacing)
 copy = clone(spare)
 nut |> patternLinear3d(instances = 3, distance = spacing, axis = X)`
-  expect(billOfMaterials(assertParse(code, wasm))).toEqual({
+  expect(billOfMaterials(assertParse(code, wasm))).toMatchObject({
     parts: [
       { file: 'hardware.kcl', name: 'bolt', quantity: 2 },
       { file: 'hardware.kcl', name: 'nut', quantity: 3 },
@@ -334,7 +334,7 @@ it('avoids counting the same geometry twice across whole-file and named imports'
 import "bolt.kcl" as original
 import bolt from "bolt.kcl"
 extra = clone(bolt)`
-  expect(billOfMaterials(assertParse(code, wasm))).toEqual({
+  expect(billOfMaterials(assertParse(code, wasm))).toMatchObject({
     parts: [{ file: 'bolt.kcl', name: 'bolt', quantity: null }],
     total: null,
   })
@@ -354,6 +354,109 @@ it('does not silently drop a named solid used only in a checked array', () => {
       '@settings(kclVersion = 3.0)\nimport sheet from "sheet.kcl"\nimport "pin.kcl"\nkit = [sheet, pin]\nassertIs(count(kit) == 2)'
     )
   ).toEqual({ quantities: { 'pin.kcl': 1 }, total: null })
+})
+
+it('excludes arrays that also contain a local tool from the fitting aliases', () => {
+  const code =
+    tenPieces.split('plate = subtract')[0] +
+    'placed = translate([fitting], x = 1mm)\nkit = [tool[0], placed[0]]\nclone([placed[0]])'
+  const result = billOfMaterials(assertParse(code, wasm))
+  expect(result.parts[0].bindings.map((binding) => binding.name)).toEqual([
+    'fitting',
+    'placed',
+  ])
+})
+
+it('does not assign a same-name local body to an imported module', () => {
+  const src =
+    tenPieces.split('plate = subtract')[0] +
+    'import "tool.kcl" as tool\nspare = clone(tool)'
+  expect(billOfMaterials(assertParse(src, wasm))).toMatchObject({
+    parts: [{ file: 'tool.kcl', bindings: [], quantity: null }],
+    total: null,
+  })
+})
+
+it('does not count the module when a local body shadows it later', () => {
+  const src =
+    tenPieces
+      .split('plate = subtract')[0]
+      .replace(
+        'profile = sketch',
+        'import "tool.kcl" as tool\nprofile = sketch'
+      ) + 'placed = translate(tool, x = tool::width)'
+  expect(billOfMaterials(assertParse(src, wasm))).toMatchObject({
+    parts: [{ file: 'tool.kcl', bindings: [], quantity: null }],
+    total: null,
+  })
+})
+
+it('checks foreign import paths without counting them as KCL parts', () => {
+  const src =
+    '@settings(kclVersion = 3.0)\nimport "nut.kcl"\nimport "fixture.step" as fixture'
+  expect(billOfMaterials(assertParse(src, wasm))).toMatchObject({
+    parts: [{ file: 'nut.kcl' }],
+    files: ['nut.kcl', 'fixture.step'],
+    total: null,
+  })
+})
+
+it.each([
+  'import "plate.kcl"\nimport * from "hardware.kcl"',
+  'import * from "hardware.kcl"\nimport "plate.kcl"',
+])('never assigns a wildcard value to a file module in %s', (imports) => {
+  const src =
+    '@settings(kclVersion = 3.0)\nimport pin from "pin.kcl"\nplaced = translate([pin], x = 1mm)\n' +
+    imports +
+    '\nkit = [pin, plate]'
+  expect(billOfMaterials(assertParse(src, wasm))).toMatchObject({
+    parts: [
+      { file: 'pin.kcl', bindings: [{ name: 'pin' }, { name: 'placed' }] },
+      { file: 'plate.kcl', bindings: [] },
+    ],
+    total: null,
+  })
+})
+
+it('keeps output checks for a mixed cut separate from selection bindings', () => {
+  const src =
+    tenPieces.split('plate = subtract')[0] +
+    'import "other.kcl"\nmirrored = subtract([sheet,other],tools = tool) |> mirror3d(across = YZ)'
+  const { parts } = billOfMaterials(assertParse(src, wasm))
+  expect(parts).toHaveLength(2)
+  for (const part of parts) {
+    expect(part.cutResults).toEqual([{ name: 'mirrored', count: 2 }])
+    expect(part.bindings.some((binding) => binding.name === 'mirrored')).toBe(
+      false
+    )
+  }
+})
+
+it('keeps unused function captures out of body matching', () => {
+  const src =
+    '@settings(kclVersion = 3.0)\nimport bolt from "bolt.kcl"\nrow = patternLinear3d([bolt], instances = 2, axis = X, distance = 10mm)\nfn allBolts() {\n  return row\n}'
+  expect(
+    billOfMaterials(assertParse(src, wasm)).parts[0].bindings.map(
+      (binding) => binding.name
+    )
+  ).toEqual(['bolt', 'row'])
+})
+
+it('uses a current model to distinguish an untransformed sheet from a dimension', () => {
+  const code =
+    '@settings(kclVersion = 3.0)\nimport sheet, thickness from "sheet.kcl"\nkit = [sheet, thickness]\nassertIs(count(kit) == 2)'
+  const source = billOfMaterials(assertParse(code, wasm))
+  expect(source.total).toBeNull()
+  expect(
+    source.resolve?.((name) => (name === 'sheet' ? 'geometry' : 'scalar'))
+  ).toMatchObject({
+    parts: [
+      { name: 'sheet', quantity: 1, bindings: [{ name: 'sheet', count: 1 }] },
+    ],
+    total: 1,
+  })
+  expect(source.resolve?.(() => undefined)?.total).toBeNull()
+  expect(source.total).toBeNull()
 })
 
 it('marks a BOM partial when a named value has no identifiable geometry use', () => {

@@ -1,3 +1,4 @@
+import type { SceneSelection } from '@src/lib/kcl/scene/selection'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { SketchTool } from '@src/lib/kcl/sketch/workflow'
 import type { AreaTools } from '@src/lib/editors/tools/tools'
@@ -81,6 +82,7 @@ export interface ModelingViewContext {
   /** This view can inspect geometry while Zookeeper still edits the shared document. */
   preview?: ReadonlySignal<boolean>
   tools: AreaTools
+  readonly selectEntities?: (items: readonly SceneSelection[]) => void
   readonly importFile?: (projectRelativePath: string) => void
   settings: SettingsRegistryService
   behaviorError: ReadonlySignal<Error | undefined>

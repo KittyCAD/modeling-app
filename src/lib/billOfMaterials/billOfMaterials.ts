@@ -67,18 +67,49 @@ function partName(file: string) {
     : stem
 }
 
-export function billOfMaterials(program: Node<Program>) {
+export interface BomPart {
+  file: string
+  name: string
+  quantity: number | null
+  bindings: { name: string; count: number }[]
+  cutResults?: { name: string; count: number }[]
+}
+
+export type BillOfMaterials = {
+  parts: BomPart[]
+  total: number | null
+}
+
+type Classify = (binding: string) => ImportedValue['kind']
+
+export type SourceReport = BillOfMaterials & {
+  files?: string[]
+  resolve?: (classify: Classify) => BillOfMaterials
+}
+
+export function billOfMaterials(program: Node<Program>): SourceReport {
   const hasImports = program.body.some(
     (item) => item.type === 'ImportStatement' && item.path.type !== 'Std'
   )
   if (!hasImports) return { parts: [], total: 0 }
 
+  const files = new Set<string>()
   const imports = new Map<string, ImportedValue>()
   const bindings = new Map<string, Instances[]>()
   const unboundCuts = new Set<Instances>()
   const numbers = new Map<string, number>()
   const valueNames = new Set<string>()
   const namespaces = new Set<string>()
+  const localNames = new Set<string>()
+  const functions = new Set<string>()
+  for (const item of program.body) {
+    if (item.type === 'VariableDeclaration')
+      localNames.add(item.declaration.id.name)
+    if (item.type === 'ImportStatement' && item.selector.type === 'List') {
+      for (const entry of item.selector.items)
+        localNames.add((entry.alias ?? entry.name).name)
+    }
+  }
   let partial = false
   let hasLocalGlob = false
 
@@ -92,6 +123,13 @@ export function billOfMaterials(program: Node<Program>) {
       kind: exported ? undefined : 'geometry',
     }
     imports.set(key, part)
+    // An ordinary KCL value shadows a same-name module. Keep that value
+    // intact and never link its bodies to the file import.
+    if (!exported && localNames.has(binding)) {
+      partial = true
+      part.quantity = null
+      return
+    }
     bindings.set(binding, [{ part, count: 1 }])
   }
 
@@ -455,6 +493,9 @@ export function billOfMaterials(program: Node<Program>) {
         item.path.type === 'Kcl'
           ? posix.normalize(item.path.filename.replaceAll('\\', '/'))
           : undefined
+      if (file) files.add(file)
+      else if (item.path.type === 'Foreign')
+        files.add(posix.normalize(item.path.path.replaceAll('\\', '/')))
       if (item.selector.type === 'List') {
         for (const entry of item.selector.items) {
           const name = (entry.alias ?? entry.name).name
@@ -486,6 +527,7 @@ export function billOfMaterials(program: Node<Program>) {
       bindImport(file, binding)
     } else if (item.type === 'VariableDeclaration') {
       const { id, init } = item.declaration
+      if (init.type === 'FunctionExpression') functions.add(id.name)
       const number = numberOf(init)
       if (number !== undefined) numbers.set(id.name, number)
       bindings.set(id.name, instancesOf(init))
@@ -499,8 +541,7 @@ export function billOfMaterials(program: Node<Program>) {
   if (unboundCuts.size) unknown([...unboundCuts])
   const rows: ImportedValue[] = []
   for (const part of imports.values()) {
-    if (!part.kind) partial = true
-    if (part.kind !== 'geometry') continue
+    if (part.kind === 'scalar') continue
     const wholeFile = imports.get(part.file)
     if (wholeFile && wholeFile !== part) {
       // The whole-file import may already include this export.
@@ -510,10 +551,61 @@ export function billOfMaterials(program: Node<Program>) {
     }
     rows.push(part)
   }
-  const sum = rows.reduce((total, part) => total + (part.quantity ?? 0), 0)
+  // The same solid can appear under its imported name and several local aliases.
+  const names = new Map<ImportedValue, BomPart['bindings']>()
+  const cuts = new Map<ImportedValue, BomPart['bindings']>()
+  for (const [name, values] of bindings) {
+    if (functions.has(name)) continue
+    const count = values.reduce((sum, value) => sum + value.count, 0)
+    // Mixed cuts and file modules can be checked for splits without
+    // granting ownership of all their bodies to any one row.
+    for (const part of new Set(
+      values.filter((v) => v.cut).map((v) => v.part)
+    )) {
+      if (!part) continue
+      const checks = cuts.get(part) ?? []
+      checks.push({ name, count })
+      cuts.set(part, checks)
+    }
+    const part = values[0]?.part
+    if (!part || !values.every((v) => v.part === part)) continue
+    const list = names.get(part) ?? []
+    list.push({ name, count })
+    names.set(part, list)
+  }
+  // A named import used only in an array could be a dimension or a part.
+  // Leave the source report partial until a matching execution confirms its type.
+  const candidates = rows.map((part) => ({
+    kind: part.kind,
+    row: {
+      file: part.file,
+      name: part.name,
+      quantity: part.quantity,
+      // A file module lives in a separate namespace. A bare name with the
+      // same spelling can come from an unrelated wildcard import.
+      bindings: imports.get(part.file) === part ? [] : (names.get(part) ?? []),
+      cutResults: cuts.get(part),
+    },
+  }))
+  function report(classify?: Classify): BillOfMaterials {
+    let incomplete = partial
+    const parts: BomPart[] = []
+    for (const { kind, row } of candidates) {
+      const seed = row.bindings[0]
+      const resolved = kind ?? (seed && classify?.(seed.name))
+      if (!resolved) incomplete = true
+      if (resolved === 'geometry') parts.push(row)
+    }
+    const sum = parts.reduce((total, part) => total + (part.quantity ?? 0), 0)
+    return {
+      parts,
+      total: incomplete || !Number.isSafeInteger(sum) ? null : sum,
+    }
+  }
   return {
-    parts: rows.map(({ file, name, quantity }) => ({ file, name, quantity })),
-    total: partial || !Number.isSafeInteger(sum) ? null : sum,
+    ...report(),
+    files: [...files],
+    resolve: candidates.some(({ kind }) => !kind) ? report : undefined,
   }
 }
 
