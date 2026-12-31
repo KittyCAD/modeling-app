@@ -20,19 +20,33 @@ const paths = {
   },
 }
 
-export function visibleEntries(entries: FileEntry[]): FileEntry[] {
-  return entries
-    .filter(
-      ({ name, children }) =>
-        !name.startsWith('.') &&
-        (children !== null ||
-          (name !== PROJECT_SETTINGS_FILE_NAME && name !== SETTINGS_FILE_NAME))
-    )
-    .map((entry) =>
-      entry.children
-        ? { ...entry, children: visibleEntries(entry.children) }
-        : entry
-    )
+/** A reveal may include one hidden file and its ancestors without exposing siblings. */
+export function visibleEntries(
+  entries: FileEntry[],
+  reveal?: string
+): FileEntry[] {
+  function visit(entries: FileEntry[], hidden: boolean): FileEntry[] {
+    const visible: FileEntry[] = []
+    for (const entry of entries) {
+      const { name, children, path } = entry
+      const filtered = hidden || name.startsWith('.')
+      if (children) {
+        if (filtered && !reveal) continue
+        const nested = visit(children, filtered)
+        if (!filtered || nested.length)
+          visible.push({ ...entry, children: nested })
+      } else if (
+        path === reveal ||
+        (!filtered &&
+          name !== PROJECT_SETTINGS_FILE_NAME &&
+          name !== SETTINGS_FILE_NAME)
+      ) {
+        visible.push(entry)
+      }
+    }
+    return visible
+  }
+  return visit(entries, false)
 }
 
 export function hasFile(project: Project, path: string) {

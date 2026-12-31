@@ -162,12 +162,14 @@ it('follows committed parts independently and releases the only viewer on the se
 })
 
 it('removes only the duplicate on completion', async () => {
-  const { write, viewers, busy } = fixture(homePreview)
+  const { write, viewers, busy, arrangement } = fixture(homePreview)
   const original = viewers()
+  const layout = arrangement.get()
   await write('body.kcl')
   expect(viewers()).toHaveLength(2)
   busy.value = false
   await vi.waitFor(() => expect(viewers()).toEqual(original))
+  expect(arrangement.get()).toEqual(layout)
 })
 
 it.each(['automatic', 'manually pinned', 'edit failed after returning'])(

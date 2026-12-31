@@ -78,6 +78,9 @@ test(
     )
     await page.goto('/home')
     await waitForAuthentication(page)
+    const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
+    const home = tabs.getByRole('link', { name: 'Home', exact: true })
+    await expect(home).toHaveAttribute('aria-current', 'page')
     await page.getByTestId('user-sidebar-toggle').click()
     await page.getByRole('button', { name: 'Manage Zoo account' }).click()
 
@@ -87,8 +90,6 @@ test(
       page.getByRole('switch', { name: 'Pay-as-you-go usage' })
     ).toBeVisible()
     await expect(page.getByText('INV-0132')).toBeVisible()
-    const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
-    const home = tabs.getByRole('link', { name: 'Home', exact: true })
     const account = tabs.getByRole('link', { name: 'Account', exact: true })
     await expect(account).toHaveAttribute('aria-current', 'page')
     await expect(page).toHaveURL('/')

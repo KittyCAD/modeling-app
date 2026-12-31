@@ -1,4 +1,5 @@
 import { createBillOfMaterialsCapability } from '@src/lib/billOfMaterials/executor'
+import { diagnosticSources } from '@src/lib/editorProblems/registry/contract'
 import { executionContext } from '@src/lib/executors/context'
 import {
   executorCapabilityFacet,
@@ -9,6 +10,7 @@ import { defineEditorArea } from '@src/lib/editors/areas'
 import { observations as projectInputs } from '@src/lib/projectSession/next/contract'
 import { observations as wasmInputs } from '@src/registry/contracts/wasm'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
+import { observe } from '@src/registry/inputs'
 import { contribute, factory } from 'plankton'
 import { createElement, lazy } from 'react'
 
@@ -22,8 +24,9 @@ const fileArea = factory({
     wasm: wasmInputs,
     executors: executorInputs,
     projects: projectInputs,
+    reports: observe(diagnosticSources),
   },
-  create: ({ wasm, executors, projects }) => {
+  create: ({ wasm, executors, projects, reports }) => {
     const capability = createBillOfMaterialsCapability(wasm.wasmPromiseFacet)
     const bom = defineEditorArea(
       executionContext(capability, () => executors.executorsService.required())
@@ -33,10 +36,14 @@ const fileArea = factory({
       icon: 'clipboard',
       matches: '.kcl',
       priority: -200,
-      Component: ({ active, context }) =>
+      Component: ({ active, context, instance }) =>
         createElement(BillOfMaterialsView, {
           active,
           executor: context.executor,
+          hasErrors: () =>
+            reports
+              .value(instance)
+              .problems.some(({ severity }) => severity === 'error'),
           getProject: () =>
             projects.projectSessionService.current.value?.currentProject.value,
           capability,

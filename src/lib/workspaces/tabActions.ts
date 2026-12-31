@@ -256,6 +256,19 @@ export function createTabActions(
         ...(draft ? { designDraft: true } : {}),
         ...(areaId ? { revealArea: store.requestArea(href, areaId) } : {}),
       }
+      // Opening another workspace can beat the initial Home settings read.
+      // Give that Home its history entry before navigating away from it.
+      const { shell, options, state: from, key } = router.selection.peek()
+      if (
+        !store.activeId.peek() &&
+        items.length === 1 &&
+        items[0]?.id === 'home' &&
+        shell.kind === 'home' &&
+        !options.length &&
+        !from?.emptyWorkspace
+      ) {
+        store.visitHome(PATHS.HOME, workspaceTabId(from, key), key)
+      }
       return transitionTab(store, existing ?? 'new', () => {
         if (
           (latest && !latest()) ||
@@ -284,13 +297,25 @@ export function createTabActions(
       if (tab && contributedWorkspace) return leaveTabs([tab], href)
       await openNewTab(store, router.navigate, href)
     },
+    openProjectInNewTab: async (entry: RecentProject, workspace: string) => {
+      const href = recentProjectHref(entry, workspace)
+      const router = getRouter()
+      if (!href || !router) return
+      await openNewTab(store, router.navigate, href, {
+        newWorkspaceTab: 'independent',
+      })
+    },
     selectProject: async (entry: RecentProject) => {
       const active = store.selection.peek()
       const destination = store.projectDestination
       if (!active || !destination) return
       const tab = store.items.peek().find((item) => item.id === active.tabId)
       if (!tab || tab.id !== store.activeId.peek()) return
-      const href = recentProjectHref(entry, destination, true)
+      const href = recentProjectHref(
+        entry,
+        destination,
+        destination !== 'design'
+      )
       if (href)
         await (activateOpenProject(entry, destination) ??
           leaveTabs([tab], href))

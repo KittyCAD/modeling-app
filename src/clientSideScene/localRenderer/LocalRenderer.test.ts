@@ -1366,6 +1366,35 @@ describe('local GLB loading', () => {
     }
   )
 
+  it('includes callouts in the first fit after their layout finishes', async () => {
+    const f = fixture()
+    const callout = new Box3(new Vector3(2, 3, 4), new Vector3(3, 5, 6))
+    const layout = Promise.withResolvers<undefined>()
+    let openingBounds: Box3 | undefined
+    f.gpu.mbdRenderer.update.mockImplementationOnce(async () => {
+      await layout.promise
+      f.gpu.mbdRenderer.getVisibleBounds.mockReturnValue(callout)
+    })
+    vi.mocked(resetCameraPosition).mockImplementationOnce(async () => {
+      openingBounds = f.renderer.getFitBounds()
+    })
+    try {
+      f.done()
+      await vi.waitFor(() =>
+        expect(f.gpu.mbdRenderer.update).toHaveBeenCalledOnce()
+      )
+      layout.resolve(undefined)
+      await f.renderer.modelLoadSettled
+      expect(resetCameraPosition).toHaveBeenCalledOnce()
+      expect(openingBounds?.containsPoint(new Vector3(3000, -6000, 5000))).toBe(
+        true
+      )
+    } finally {
+      layout.resolve(undefined)
+      f.renderer.dispose()
+    }
+  })
+
   it('frames visible callouts in camera coordinates and excludes them from execution previews', async () => {
     const f = fixture()
     try {
