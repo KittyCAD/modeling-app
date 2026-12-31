@@ -3143,6 +3143,10 @@ fn mock_region_contains_point(sketch: &Sketch, point: [f64; 2]) -> Option<bool> 
     if sketch.paths.len() == 1
         && let Path::Circle { center, radius, .. } = &sketch.paths[0]
     {
+        let center = untyped_point_to_mm(*center, sketch.paths[0].get_base().units);
+        let radius =
+            crate::execution::types::adjust_length(sketch.paths[0].get_base().units, *radius, UnitLength::Millimeters)
+                .0;
         let distance = libm::hypot(point[0] - center[0], point[1] - center[1]);
         return ((distance - radius.abs()).abs() > 1e-8).then_some(distance < radius.abs());
     }
@@ -3154,7 +3158,10 @@ fn mock_region_contains_point(sketch: &Sketch, point: [f64; 2]) -> Option<bool> 
         ) {
             return None;
         }
-        let [from, to] = [path.get_base().from, path.get_base().to];
+        let [from, to] = [
+            untyped_point_to_mm(path.get_base().from, path.get_base().units),
+            untyped_point_to_mm(path.get_base().to, path.get_base().units),
+        ];
         let [dx, dy] = [to[0] - from[0], to[1] - from[1]];
         let [px, py] = [point[0] - from[0], point[1] - from[1]];
         if (dx * py - dy * px).abs() <= 1e-8 * libm::hypot(dx, dy)

@@ -2481,6 +2481,66 @@ answer = makeBody(value = ${initial})`
     expect(world.kclManager.undoDepth.value).toBe(undoDepth)
   })
 
+  it.each([
+    {
+      name: 'circle',
+      paths: 'circle1 = circle(center = [50cm, 50cm], start = [60cm, 50cm])',
+    },
+    {
+      name: 'square',
+      paths: `bottom = line(start = [40cm, 40cm], end = [60cm, 40cm])
+    right = line(start = [60cm, 40cm], end = [60cm, 60cm])
+    top = line(start = [60cm, 60cm], end = [40cm, 60cm])
+    left = line(start = [40cm, 60cm], end = [40cm, 40cm])`,
+    },
+  ])('checks region point units in a $name', async ({ paths }) => {
+    const source = `@settings(kclVersion = 3.0, defaultLengthUnit = cm)
+@(feature_tree = true)
+fn makeBody(value) {
+  base = sketch(on = XY) {
+    ${paths}
+  }
+  profile = region(point = [value, value], sketch = base)
+  return extrude(profile, length = 10cm)
+}
+answer = makeBody(value = 50cm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const valid = await getKclCommandValue(
+      '55cm',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: valid },
+      })
+    ).toBeUndefined()
+    const invalid = await getKclCommandValue(
+      '5cm',
+      world.instance,
+      world.rustContext
+    )
+    const values = { argument0: invalid }
+    const undoDepth = world.kclManager.undoDepth.value
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: values,
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('outside the closed boundary'),
+    })
+    expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
+    expect(world.kclManager.code).toBe(source)
+    expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+  })
+
   it('does not trust side faces from a self-crossing region', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
