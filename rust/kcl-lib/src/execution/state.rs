@@ -38,6 +38,7 @@ use crate::execution::ConstrainableLine2d;
 use crate::execution::EnvironmentRef;
 use crate::execution::ExecOutcome;
 use crate::execution::ExecutorSettings;
+use crate::execution::ExtrudeSurface;
 use crate::execution::KclValue;
 use crate::execution::KclValueView;
 use crate::execution::OperationCallbackArgs;
@@ -45,6 +46,7 @@ use crate::execution::OperationsByModule;
 use crate::execution::ProgramLookup;
 use crate::execution::SketchVarId;
 use crate::execution::Solid;
+use crate::execution::TagIdentifier;
 use crate::execution::UnsolvedSegment;
 use crate::execution::annotations;
 use crate::execution::block::BlockLanguage;
@@ -83,11 +85,13 @@ pub struct ExecState {
 
 pub type ModuleInfoMap = IndexMap<ModuleId, ModuleInfo>;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct DraftSourceCaps {
     start: Option<Uuid>,
     end: Option<Uuid>,
     body_type: Option<kittycad_modeling_cmds::shared::BodyType>,
+    surfaces: Vec<ExtrudeSurface>,
+    tags: Vec<TagIdentifier>,
 }
 
 #[derive(Debug, Clone)]
@@ -676,10 +680,31 @@ impl ExecState {
             self.global
                 .draft_source_caps
                 .entry(solid.topology_id())
-                .or_insert(DraftSourceCaps {
-                    start: solid.start_cap_id,
-                    end: solid.end_cap_id,
-                    body_type: solid.best_guess_body_type,
+                .or_insert_with(|| {
+                    let cap_ids = [solid.start_cap_id, solid.end_cap_id];
+                    let surfaces = solid
+                        .value
+                        .iter()
+                        .filter(|surface| cap_ids.contains(&Some(surface.face_id())))
+                        .cloned()
+                        .collect::<Vec<_>>();
+                    let tag_names = surfaces
+                        .iter()
+                        .filter_map(|surface| surface.get_tag().map(|tag| tag.name.clone()))
+                        .collect::<Vec<_>>();
+                    let tags = solid
+                        .faces
+                        .values()
+                        .filter(|tag| tag_names.contains(&tag.value))
+                        .cloned()
+                        .collect();
+                    DraftSourceCaps {
+                        start: solid.start_cap_id,
+                        end: solid.end_cap_id,
+                        body_type: solid.best_guess_body_type,
+                        surfaces,
+                        tags,
+                    }
                 });
         }
     }
@@ -689,6 +714,14 @@ impl ExecState {
             solid.start_cap_id = caps.start;
             solid.end_cap_id = caps.end;
             solid.best_guess_body_type = caps.body_type;
+            for surface in &caps.surfaces {
+                if !solid.value.iter().any(|value| value.face_id() == surface.face_id()) {
+                    solid.value.push(surface.clone());
+                }
+            }
+            for tag in &caps.tags {
+                solid.faces.insert(tag.value.clone(), tag.clone());
+            }
         }
         self.apply_draft_removed_caps_from(solid, source_id);
     }

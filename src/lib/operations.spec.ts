@@ -1126,6 +1126,42 @@ result = makeBody(reuse = false)`
     }
   )
 
+  it('restores a source cap tag through nested pattern copies', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+@(feature_tree = true)
+fn makeBody(useCap) {
+  body = extrude(profile, length = 10mm, tagEnd = $lid)
+  replica = patternLinear3d(body, instances = 2, distance = 10mm, axis = [1, 0, 0])[1]
+  opened = deleteFace(replica, faces = [END])
+  middle = patternLinear3d(opened, instances = 2, distance = 10mm, axis = [1, 0, 0], useOriginal = false)[1]
+  copy = patternLinear3d(middle, instances = 2, distance = 10mm, axis = [1, 0, 0], useOriginal = true)[1]
+  child = if useCap { shell(copy, faces = [copy.faces.lid], thickness = 1mm) } else { 0 }
+  return opened
+}
+result = makeBody(useCap = false)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const useCap = await getKclCommandValue(
+      'true',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: useCap },
+      })
+    ).toBeUndefined()
+  })
+
   it.each([
     {
       name: 'tag for a deleted cap',
