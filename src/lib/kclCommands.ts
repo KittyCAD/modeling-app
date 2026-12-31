@@ -469,7 +469,7 @@ export function editParameterCommand(
         createVariable: 'disallow',
       },
     },
-    operation: deferOperation((data) => {
+    operation: deferOperation(async (data) => {
       if (!data) {
         return new Error(NO_INPUT_PROVIDED_MESSAGE)
       }
@@ -497,11 +497,11 @@ export function editParameterCommand(
       // Mutate the variable's value
       variableNode.node.init = value.valueAst
 
-      updateModelingState(
+      return await updateModelingState(
         newAst,
         EXECUTION_TYPE_REAL,
         commandProps.kclManager
-      ).catch(reportRejection)
+      )
     }),
   }
 }
