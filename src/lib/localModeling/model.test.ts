@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import localModel from '@root/local-modeling-model.json'
 import vercel from '@root/vercel.json'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 const loadModel = vi.hoisted(() => vi.fn())
 const loadModelFromUrl = vi.hoisted(() => vi.fn())
@@ -48,14 +48,12 @@ test('preloads the installed Desktop model without a remote request', async () =
     })
   )
   vi.stubGlobal('fetch', fetchModel)
-  const { preloadLocalModelingModel } = await import(
+  const { createLocalModelingModel } = await import(
     '@src/lib/localModeling/model'
   )
-  const { localModelingReadinessSignal } = await import(
-    '@src/lib/localModeling/readiness'
-  )
+  const model = createLocalModelingModel()
 
-  await preloadLocalModelingModel()
+  await model.preload()
 
   expect(fetchModel).toHaveBeenCalledExactlyOnceWith(
     `zoo-mini-model://bundled/${localModel.filename}`,
@@ -66,39 +64,38 @@ test('preloads the installed Desktop model without a remote request', async () =
     n_ctx: 1024,
   })
   expect(loadModelFromUrl).not.toHaveBeenCalled()
-  expect(localModelingReadinessSignal.value).toEqual({ status: 'ready' })
+  expect(model.readiness.value).toEqual({ status: 'ready' })
 
-  await preloadLocalModelingModel()
+  await model.preload()
   expect(fetchModel).toHaveBeenCalledOnce()
 })
 
 test('preloads and caches the model for Vercel browser sessions', async () => {
   window.electron = undefined
   vi.stubEnv('VERCEL_ENV', 'preview')
-  const { preloadLocalModelingModel } = await import(
+  const { createLocalModelingModel } = await import(
     '@src/lib/localModeling/model'
   )
-  const { localModelingReadinessSignal } = await import(
-    '@src/lib/localModeling/readiness'
-  )
+  const model = createLocalModelingModel()
 
-  await preloadLocalModelingModel()
+  await model.preload()
 
   expect(loadModel).not.toHaveBeenCalled()
   expect(loadModelFromUrl).toHaveBeenCalledWith(
     `/mini-models/${localModel.sha256}/${localModel.filename}`,
     expect.objectContaining({ useCache: true })
   )
-  expect(localModelingReadinessSignal.value).toEqual({ status: 'ready' })
+  expect(model.readiness.value).toEqual({ status: 'ready' })
 })
 
 test('uses the upstream model only for local development without an asset path', async () => {
   window.electron = undefined
-  const { preloadLocalModelingModel } = await import(
+  const { createLocalModelingModel } = await import(
     '@src/lib/localModeling/model'
   )
+  const model = createLocalModelingModel()
 
-  await preloadLocalModelingModel()
+  await model.preload()
 
   expect(loadModelFromUrl).toHaveBeenCalledWith(
     localModel.url,
@@ -109,11 +106,12 @@ test('uses the upstream model only for local development without an asset path',
 test('loads a pinned model from a same-origin asset path', async () => {
   window.electron = undefined
   vi.stubEnv('VITE_LOCAL_MODEL_ASSET_PATH', '/mini-models/')
-  const { preloadLocalModelingModel } = await import(
+  const { createLocalModelingModel } = await import(
     '@src/lib/localModeling/model'
   )
+  const model = createLocalModelingModel()
 
-  await preloadLocalModelingModel()
+  await model.preload()
 
   expect(loadModelFromUrl).toHaveBeenCalledWith(
     `/mini-models/${localModel.sha256}/${localModel.filename}`,
@@ -124,11 +122,12 @@ test('loads a pinned model from a same-origin asset path', async () => {
 test('rejects a cross-origin model asset path', async () => {
   window.electron = undefined
   vi.stubEnv('VITE_LOCAL_MODEL_ASSET_PATH', '//other.example/models')
-  const { preloadLocalModelingModel } = await import(
+  const { createLocalModelingModel } = await import(
     '@src/lib/localModeling/model'
   )
+  const model = createLocalModelingModel()
 
-  await expect(preloadLocalModelingModel()).rejects.toThrow(
+  await expect(model.preload()).rejects.toThrow(
     'The mini model asset path must be same-origin'
   )
   expect(loadModelFromUrl).not.toHaveBeenCalled()
@@ -137,11 +136,12 @@ test('rejects a cross-origin model asset path', async () => {
 test('production web does not fall back to the upstream model URL', async () => {
   window.electron = undefined
   vi.stubEnv('MODE', 'production')
-  const { preloadLocalModelingModel } = await import(
+  const { createLocalModelingModel } = await import(
     '@src/lib/localModeling/model'
   )
+  const model = createLocalModelingModel()
 
-  await expect(preloadLocalModelingModel()).rejects.toThrow(
+  await expect(model.preload()).rejects.toThrow(
     'The production mini model asset path is not configured'
   )
   expect(loadModelFromUrl).not.toHaveBeenCalled()
@@ -150,43 +150,60 @@ test('production web does not fall back to the upstream model URL', async () => 
 test('allows retry after a browser model download fails', async () => {
   window.electron = undefined
   loadModelFromUrl.mockRejectedValueOnce(new Error('download interrupted'))
-  const { preloadLocalModelingModel } = await import(
+  const { createLocalModelingModel } = await import(
     '@src/lib/localModeling/model'
   )
-  const { localModelingReadinessSignal } = await import(
-    '@src/lib/localModeling/readiness'
-  )
+  const model = createLocalModelingModel()
 
-  await expect(preloadLocalModelingModel()).rejects.toThrow(
-    'download interrupted'
-  )
-  expect(localModelingReadinessSignal.value).toEqual({
+  await expect(model.preload()).rejects.toThrow('download interrupted')
+  expect(model.readiness.value).toEqual({
     status: 'error',
     reason: 'download interrupted',
   })
 
-  await preloadLocalModelingModel()
+  await model.preload()
   expect(loadModelFromUrl).toHaveBeenCalledTimes(2)
-  expect(localModelingReadinessSignal.value).toEqual({ status: 'ready' })
+  expect(model.readiness.value).toEqual({ status: 'ready' })
 })
 
 test('releases a loaded model and permits a new session to preload it', async () => {
   window.electron = undefined
-  const { preloadLocalModelingModel, disposeLocalModelingModel } = await import(
+  const { createLocalModelingModel } = await import(
     '@src/lib/localModeling/model'
   )
-  const { localModelingReadinessSignal } = await import(
-    '@src/lib/localModeling/readiness'
-  )
+  const model = createLocalModelingModel()
 
-  await preloadLocalModelingModel()
-  await disposeLocalModelingModel()
+  await model.preload()
+  await model.dispose()
 
   expect(exit).toHaveBeenCalledOnce()
-  expect(localModelingReadinessSignal.value).toEqual({ status: 'idle' })
-  await preloadLocalModelingModel()
+  expect(model.readiness.value).toEqual({ status: 'idle' })
+  await model.preload()
   expect(loadModelFromUrl).toHaveBeenCalledTimes(2)
-  expect(localModelingReadinessSignal.value).toEqual({ status: 'ready' })
+  expect(model.readiness.value).toEqual({ status: 'ready' })
+})
+
+test('keeps model instances and readiness independent across owners', async () => {
+  window.electron = undefined
+  const { createLocalModelingModel } = await import(
+    '@src/lib/localModeling/model'
+  )
+  const first = createLocalModelingModel()
+  const second = createLocalModelingModel()
+
+  await first.preload()
+  await second.preload()
+  expect(loadModelFromUrl).toHaveBeenCalledTimes(2)
+  expect(first.readiness.value).toEqual({ status: 'ready' })
+  expect(second.readiness.value).toEqual({ status: 'ready' })
+
+  await first.dispose()
+  expect(exit).toHaveBeenCalledOnce()
+  expect(first.readiness.value).toEqual({ status: 'idle' })
+  expect(second.readiness.value).toEqual({ status: 'ready' })
+  expect(await second.withModel(async () => 'second')).toBe('second')
+  await second.dispose()
+  expect(exit).toHaveBeenCalledTimes(2)
 })
 
 test('aborts a browser download when its owner is disposed', async () => {
@@ -199,32 +216,32 @@ test('aborts a browser download when its owner is disposed', async () => {
         })
       })
   )
-  const { preloadLocalModelingModel, disposeLocalModelingModel } = await import(
+  const { createLocalModelingModel } = await import(
     '@src/lib/localModeling/model'
   )
-  const { localModelingReadinessSignal } = await import(
-    '@src/lib/localModeling/readiness'
-  )
+  const model = createLocalModelingModel()
 
-  const loading = preloadLocalModelingModel()
-  const stopped = disposeLocalModelingModel()
+  const loading = model.preload()
+  await vi.waitFor(() => expect(loadModelFromUrl).toHaveBeenCalledOnce())
+  const stopped = model.dispose()
   await expect(loading).rejects.toMatchObject({ name: 'AbortError' })
   await stopped
 
   expect(exit).toHaveBeenCalledOnce()
-  expect(localModelingReadinessSignal.value).toEqual({ status: 'idle' })
+  expect(model.readiness.value).toEqual({ status: 'idle' })
 })
 
 test('serializes inference on the shared model', async () => {
   window.electron = undefined
-  const { preloadLocalModelingModel, withLocalModelingModel } = await import(
+  const { createLocalModelingModel } = await import(
     '@src/lib/localModeling/model'
   )
-  await preloadLocalModelingModel()
+  const model = createLocalModelingModel()
+  await model.preload()
 
   const started = Promise.withResolvers<undefined>()
   let finishFirst: () => void = () => undefined
-  const first = withLocalModelingModel(
+  const first = model.withModel(
     () =>
       new Promise<string>((resolve) => {
         finishFirst = () => resolve('first')
@@ -233,7 +250,7 @@ test('serializes inference on the shared model', async () => {
   )
   await started.promise
   const secondRun = vi.fn().mockResolvedValue('second')
-  const second = withLocalModelingModel(secondRun)
+  const second = model.withModel(secondRun)
   await Promise.resolve()
   expect(secondRun).not.toHaveBeenCalled()
 
@@ -245,14 +262,15 @@ test('serializes inference on the shared model', async () => {
 
 test('a cancelled queued request does not run or block the next request', async () => {
   window.electron = undefined
-  const { preloadLocalModelingModel, withLocalModelingModel } = await import(
+  const { createLocalModelingModel } = await import(
     '@src/lib/localModeling/model'
   )
-  await preloadLocalModelingModel()
+  const model = createLocalModelingModel()
+  await model.preload()
 
   const started = Promise.withResolvers<undefined>()
   const finish = Promise.withResolvers<undefined>()
-  const first = withLocalModelingModel(async () => {
+  const first = model.withModel(async () => {
     started.resolve(undefined)
     await finish.promise
   })
@@ -260,13 +278,13 @@ test('a cancelled queued request does not run or block the next request', async 
 
   const controller = new AbortController()
   const cancelledRun = vi.fn()
-  const cancelled = withLocalModelingModel(cancelledRun, controller.signal)
+  const cancelled = model.withModel(cancelledRun, controller.signal)
   controller.abort()
   await expect(cancelled).rejects.toMatchObject({ name: 'AbortError' })
   expect(cancelledRun).not.toHaveBeenCalled()
 
   const nextRun = vi.fn().mockResolvedValue('next')
-  const next = withLocalModelingModel(nextRun)
+  const next = model.withModel(nextRun)
   finish.resolve(undefined)
   await first
   expect(await next).toBe('next')
@@ -274,15 +292,14 @@ test('a cancelled queued request does not run or block the next request', async 
 
 test('cancels inference and waits before releasing the model', async () => {
   window.electron = undefined
-  const {
-    preloadLocalModelingModel,
-    withLocalModelingModel,
-    disposeLocalModelingModel,
-  } = await import('@src/lib/localModeling/model')
-  await preloadLocalModelingModel()
+  const { createLocalModelingModel } = await import(
+    '@src/lib/localModeling/model'
+  )
+  const model = createLocalModelingModel()
+  await model.preload()
 
   const started = Promise.withResolvers<undefined>()
-  const inference = withLocalModelingModel(async (_model, signal) => {
+  const inference = model.withModel(async (_model, signal) => {
     started.resolve(undefined)
     await new Promise<void>((_resolve, reject) => {
       signal.addEventListener('abort', () => reject(signal.reason), {
@@ -291,7 +308,7 @@ test('cancels inference and waits before releasing the model', async () => {
     })
   })
   await started.promise
-  const disposed = disposeLocalModelingModel()
+  const disposed = model.dispose()
   expect(exit).not.toHaveBeenCalled()
   await expect(inference).rejects.toMatchObject({ name: 'AbortError' })
   await disposed
