@@ -30,7 +30,7 @@ const EmptyViewer = lazy(async () => ({
 
 import { kcl } from '@kittycad/codemirror-lang-kcl'
 import { computed, effect, signal } from '@preact/signals-core'
-import { editorKclHighlight } from '@src/editor/plugins/theme'
+import { editorKclHighlight } from '@src/lib/editors/theme'
 import { observations as authInputs } from '@src/lib/auth/registry/contract'
 import { isAdoptedCloudSource } from '@src/lib/cloudProjects/next/session'
 import { diagnosticSources } from '@src/lib/editorProblems/registry/contract'

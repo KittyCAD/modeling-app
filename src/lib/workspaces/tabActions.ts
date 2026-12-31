@@ -259,13 +259,25 @@ export function createTabActions(
       if (tab && contributedWorkspace) return leaveTabs([tab], href)
       await openNewTab(store, router.navigate, href)
     },
+    openProjectInNewTab: async (entry: RecentProject, workspace: string) => {
+      const href = recentProjectHref(entry, workspace)
+      const router = getRouter()
+      if (!href || !router) return
+      await openNewTab(store, router.navigate, href, {
+        newWorkspaceTab: 'independent',
+      })
+    },
     selectProject: async (entry: RecentProject) => {
       const active = store.selection.peek()
       const destination = store.projectDestination
       if (!active || !destination) return
       const tab = store.items.peek().find((item) => item.id === active.tabId)
       if (!tab || tab.id !== store.activeId.peek()) return
-      const href = recentProjectHref(entry, destination, true)
+      const href = recentProjectHref(
+        entry,
+        destination,
+        destination !== 'design'
+      )
       if (href)
         await (activateOpenProject(entry, destination) ??
           leaveTabs([tab], href))
