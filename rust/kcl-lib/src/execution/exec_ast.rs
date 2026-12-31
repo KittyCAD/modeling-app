@@ -2396,8 +2396,15 @@ impl Node<CallExpressionKw> {
                 // Ensure that it's been created in the engine.
                 ensure_sketch_plane_in_engine(plane, exec_state, &args.ctx, range, self.node_path.clone()).await?;
             }
-            SketchSurface::Face(_) => {
-                // All faces should already be created in the engine.
+            SketchSurface::Face(face) => {
+                if exec_state.draft_face_was_removed(face.parent_solid.solid_id, face.id) {
+                    return Err(KclError::new_type(KclErrorDetails::new(
+                        "Expected a face that has not been deleted".to_owned(),
+                        vec![range],
+                    ))
+                    .into());
+                }
+                // All other faces should already be created in the engine.
             }
         }
 

@@ -114,7 +114,17 @@ impl FaceTag {
         must_be_planar: bool,
     ) -> Result<uuid::Uuid, KclError> {
         match self {
-            FaceTag::Tag(t) => args.get_adjacent_face_to_tag(exec_state, t, must_be_planar).await,
+            FaceTag::Tag(t) => {
+                let face_id = args.get_adjacent_face_to_tag(exec_state, t, must_be_planar).await?;
+                let tag_solid_removed = matches!(t.geometry(), Some(Geometry::Solid(tag_solid)) if exec_state.draft_face_was_removed(tag_solid.id, face_id));
+                if exec_state.draft_face_was_removed(solid.id, face_id) || tag_solid_removed {
+                    return Err(KclError::new_type(KclErrorDetails::new(
+                        format!("Expected a face with the tag `{}`", t.value),
+                        vec![args.source_range],
+                    )));
+                }
+                Ok(face_id)
+            }
             FaceTag::StartOrEnd(StartOrEnd::Start) => solid
                 .start_cap_id
                 .filter(|id| !exec_state.draft_face_was_removed(solid.id, *id))
@@ -143,7 +153,17 @@ impl FaceTag {
         must_be_planar: bool,
     ) -> Result<uuid::Uuid, KclError> {
         match self {
-            FaceTag::Tag(t) => args.get_adjacent_face_to_tag(exec_state, t, must_be_planar).await,
+            FaceTag::Tag(t) => {
+                let face_id = args.get_adjacent_face_to_tag(exec_state, t, must_be_planar).await?;
+                if matches!(t.geometry(), Some(Geometry::Solid(solid)) if exec_state.draft_face_was_removed(solid.id, face_id))
+                {
+                    return Err(KclError::new_type(KclErrorDetails::new(
+                        format!("Expected a face with the tag `{}`", t.value),
+                        vec![args.source_range],
+                    )));
+                }
+                Ok(face_id)
+            }
             FaceTag::StartOrEnd(_) => Err(KclError::new_type(KclErrorDetails::new(
                 "Could not find the face corresponding to this tag".to_string(),
                 vec![args.source_range],

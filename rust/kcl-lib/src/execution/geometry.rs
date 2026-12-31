@@ -1098,7 +1098,15 @@ impl Extrudable {
         match self {
             Extrudable::Sketch(sketch) => Ok(sketch.id),
             Extrudable::FaceTag(face_tag) => face_tag.get_face_id_from_tag(exec_state, args, must_be_planar).await,
-            Extrudable::Face(face) => Ok(face.id),
+            Extrudable::Face(face) => {
+                if exec_state.draft_face_was_removed(face.parent_solid.solid_id, face.id) {
+                    return Err(KclError::new_type(KclErrorDetails::new(
+                        "Expected a face that has not been deleted".to_owned(),
+                        vec![args.source_range],
+                    )));
+                }
+                Ok(face.id)
+            }
             Extrudable::EdgeTag(edge_tag) => match edge_tag.get_cur_info() {
                 Some(info) => Ok(info.id),
                 None => Err(KclError::new_type(KclErrorDetails::new(

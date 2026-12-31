@@ -51,7 +51,16 @@ impl FaceSpecifier {
                         vec![args.source_range],
                     ))
                 })?;
-                args.get_adjacent_face_to_tag(exec_state, tag_id, must_be_planar).await
+                let face_id = args
+                    .get_adjacent_face_to_tag(exec_state, tag_id, must_be_planar)
+                    .await?;
+                if exec_state.draft_face_was_removed(solid.id, face_id) {
+                    return Err(KclError::new_type(KclErrorDetails::new(
+                        format!("Expected a face with the tag `{}`", tag_id.value),
+                        vec![args.source_range],
+                    )));
+                }
+                Ok(face_id)
             }
         }
     }
