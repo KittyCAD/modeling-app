@@ -29,13 +29,15 @@ jobs:
     if: >-
       github.event_name != 'pull_request' ||
       contains(github.event.pull_request.labels.*.name, 'run-e2e')
-    runs-on: namespace-profile-ubuntu-2-cores
-    steps:
-      - run: echo "E2E is enabled for this event"
+    permissions:
+      actions: read
+      pull-requests: read
+    uses: ./.github/workflows/hourly-test-gate.yml
 
   build-test-artifacts:
     name: Build test artifacts
     needs: [e2e-enabled]
+    if: needs.e2e-enabled.outputs.skip != 'true'
     # Keep host-user Cargo outputs separate from the root-run MUSL build.
     runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-rust-host-v2
     steps:
