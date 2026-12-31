@@ -8,7 +8,7 @@
 }
 
 .project + .project {
-  @apply mt-1 border-0 border-t border-solid b-4/50;
+  @apply mt-1;
 }
 
 .project ul button {
@@ -16,7 +16,7 @@
 }
 
 @container designArea (width < 14rem) {
-  .age {
+  .project .age {
     display: none;
   }
 
@@ -38,11 +38,6 @@
   border-radius: 50%;
   background-color: var(--chat-action-bg);
   line-height: 1rem;
-}
-
-:global(:root:not([data-chat-color-scheme="blue"]) body:not(.dark))
-  .unreadCheck {
-  color: var(--chat-unread-check);
 }
 
 :global(:root:not([data-chat-color-scheme="blue"]) body:not(.dark)) .unreadDot {
