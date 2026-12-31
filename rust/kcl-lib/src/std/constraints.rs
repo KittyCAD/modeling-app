@@ -3726,7 +3726,7 @@ fn radius_guess(
     Ok(libm::hypot(dx, dy))
 }
 
-pub(crate) fn reflect_point_across_line(point: [f64; 2], axis_start: [f64; 2], axis_end: [f64; 2]) -> [f64; 2] {
+fn reflect_point_across_line(point: [f64; 2], axis_start: [f64; 2], axis_end: [f64; 2]) -> [f64; 2] {
     let [px, py] = point;
     let [ax, ay] = axis_start;
     let [bx, by] = axis_end;

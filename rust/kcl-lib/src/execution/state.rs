@@ -130,8 +130,6 @@ pub(super) struct GlobalState {
     pub drag_anchors: Vec<SegmentDragAnchor>,
     pub(super) preview_sketch: Option<ObjectId>,
     pub(super) prepared_sketch_input: Option<super::sketch_solve::SketchSolveInput>,
-    /// Bindings collected during the editor's existing project preflight.
-    pub(super) editor_sketch_inputs: Option<IndexMap<ObjectId, super::sketch_solve::SketchSolveInput>>,
     /// True if this execution is sketch mode execution, executing a single
     /// sketch block. Unlike [`ModuleState::sketch_mode`], this is constant for
     /// the entire execution, including while executing the body of the sketch
@@ -574,36 +572,11 @@ pub(crate) struct SketchBlockState {
     pub sketch_id: Option<ObjectId>,
     pub sketch_constraints: Vec<ObjectId>,
     pub solver_constraints: Vec<ezpz::Constraint>,
-    pub equation_ranges: IndexMap<ObjectId, std::ops::Range<usize>>,
-    pub(super) recorded_counts: (usize, usize, usize),
     pub solver_optional_constraints: Vec<ezpz::Constraint>,
     pub temporary_drag_variables: Vec<ezpz::Id>,
     pub needed_by_engine: Vec<UnsolvedSegment>,
     pub segment_tags: IndexMap<ObjectId, TagNode>,
     pub pending_legacy_angle_refactor_metadata: Vec<PendingLegacyAngleRefactorMeta>,
-}
-
-impl SketchBlockState {
-    /// One sketch statement can emit several equations, including hidden ones
-    /// for an origin or an arc. Keep them together for replacement and deletion.
-    pub(super) fn record_equations(&mut self) {
-        let (constraints, segments, start) = self.recorded_counts;
-        let end = self.solver_constraints.len();
-        if start < end {
-            let owner = match (
-                &self.sketch_constraints[constraints..],
-                &self.needed_by_engine[segments..],
-            ) {
-                ([id], []) => Some(*id),
-                ([], [segment]) => Some(segment.object_id),
-                _ => None,
-            };
-            if let Some(id) = owner {
-                self.equation_ranges.insert(id, start..end);
-            }
-        }
-        self.recorded_counts = (self.sketch_constraints.len(), self.needed_by_engine.len(), end);
-    }
 }
 
 impl ExecState {
@@ -1859,7 +1832,6 @@ impl GlobalState {
             drag_anchors: Vec::new(),
             preview_sketch: None,
             prepared_sketch_input: None,
-            editor_sketch_inputs: None,
             sketch_mode: false,
             estimated_geometry: false,
             geometry_only: settings.geometry_only,

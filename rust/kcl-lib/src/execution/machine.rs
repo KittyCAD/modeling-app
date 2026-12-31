@@ -1685,11 +1685,6 @@ async fn step_block(
     // Finish the in-flight statement.
     if let Some(applied) = applied {
         let value = applied.expect_value()?;
-        if exec_state.global.editor_sketch_inputs.is_some()
-            && let Some(sketch) = &mut exec_state.mod_local.sketch_block
-        {
-            sketch.record_equations();
-        }
         match std::mem::replace(&mut in_flight, InFlight::None) {
             InFlight::None => {
                 return Err(KclError::new_internal(KclErrorDetails::new(

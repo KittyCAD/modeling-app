@@ -301,12 +301,12 @@ fn front_angle_sector(sector: AngleSector) -> u8 {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct AngleSectorRay {
+struct AngleSectorRay {
     line_index: usize,
     direction: AngleRayDirection,
 }
 
-pub(crate) fn angle_sector_rays(sector: AngleSector, is_inverse: bool) -> [AngleSectorRay; 2] {
+fn angle_sector_rays(sector: AngleSector, is_inverse: bool) -> [AngleSectorRay; 2] {
     let rays = match sector {
         AngleSector::One => [
             AngleSectorRay {
@@ -373,15 +373,6 @@ fn representative_angle_endpoint(
     vertex: [f64; 2],
     range: SourceRange,
 ) -> Result<(DatumPoint, AngleRayDirection), KclError> {
-    let (index, direction) = representative_angle_endpoint_index(initial_line, vertex, range)?;
-    Ok((line_endpoint_datum(line, index, range)?, direction))
-}
-
-pub(crate) fn representative_angle_endpoint_index(
-    initial_line: ([f64; 2], [f64; 2]),
-    vertex: [f64; 2],
-    range: SourceRange,
-) -> Result<(usize, AngleRayDirection), KclError> {
     let start_delta = vec2_sub(initial_line.0, vertex);
     let end_delta = vec2_sub(initial_line.1, vertex);
     let endpoint_index = if vec2_len(end_delta) >= vec2_len(start_delta) {
@@ -405,10 +396,10 @@ pub(crate) fn representative_angle_endpoint_index(
         AngleRayDirection::Reverse
     };
 
-    Ok((endpoint_index, direction))
+    Ok((line_endpoint_datum(line, endpoint_index, range)?, direction))
 }
 
-pub(crate) fn remap_angle_for_representative_rays(
+fn remap_angle_for_representative_rays(
     requested_rays: [AngleSectorRay; 2],
     representative_directions: [AngleRayDirection; 2],
     desired_angle: ezpz::datatypes::Angle,
@@ -2677,17 +2668,11 @@ impl Node<CallExpressionKw> {
                 }
             }
         };
-        if solve_outcome.converged
-            && (exec_state.global.preview_sketch == Some(sketch_id) || exec_state.global.editor_sketch_inputs.is_some())
-        {
+        if solve_outcome.converged && exec_state.global.preview_sketch == Some(sketch_id) {
             let mut prepared =
                 solver_input.without_drag_constraints(&sketch_block_state, &solve_outcome.final_values, range);
             prepared.map_point_variables(&sketch_block_state.needed_by_engine, range)?;
-            if let Some(inputs) = &mut exec_state.global.editor_sketch_inputs {
-                inputs.insert(sketch_id, prepared);
-            } else {
-                exec_state.global.prepared_sketch_input = Some(prepared);
-            }
+            exec_state.global.prepared_sketch_input = Some(prepared);
         }
         // Propagate warnings.
         for warning in &solve_outcome.warnings {

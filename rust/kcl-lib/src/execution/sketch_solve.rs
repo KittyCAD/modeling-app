@@ -63,33 +63,15 @@ impl BodyDragConstraint {
 /// Numerical inputs produced by evaluating a sketch block.
 #[derive(Debug, Clone)]
 pub(crate) struct SketchSolveInput {
-    pub(crate) constraints: Vec<ezpz::ConstraintRequest>,
-    pub(crate) equation_ranges: IndexMap<kcl_api::ObjectId, std::ops::Range<usize>>,
-    pub(crate) initial_guesses: Vec<(ezpz::Id, f64)>,
+    constraints: Vec<ezpz::ConstraintRequest>,
+    pub(super) initial_guesses: Vec<(ezpz::Id, f64)>,
     tolerance: f64,
     units: UnitLength,
-    pub(crate) angle_units: kcl_api::UnitAngle,
-    pub(crate) point_variables: Vec<(kcl_api::ObjectId, [Option<ezpz::Id>; 2])>,
+    point_variables: Vec<(kcl_api::ObjectId, [Option<ezpz::Id>; 2])>,
     pub(crate) variable_sources: Vec<(ezpz::Id, SourceRange, Option<crate::parsing::ast::types::NodePath>)>,
 }
 
 impl SketchSolveInput {
-    pub(crate) fn empty(settings: super::MetaSettings) -> Self {
-        Self {
-            constraints: Vec::new(),
-            equation_ranges: IndexMap::new(),
-            initial_guesses: Vec::new(),
-            tolerance: convergence_tolerance(
-                settings.default_length_units,
-                settings.kcl_version >= KclVersion::V3Preview,
-            ),
-            units: settings.default_length_units,
-            angle_units: settings.default_angle_units,
-            point_variables: Vec::new(),
-            variable_sources: Vec::new(),
-        }
-    }
-
     pub(super) fn from_evaluated_block(
         sketch_block_state: &SketchBlockState,
         exec_state: &mut ExecState,
@@ -147,11 +129,9 @@ impl SketchSolveInput {
             .collect::<Result<Vec<_>, KclError>>()?;
         Ok(Self {
             constraints,
-            equation_ranges: sketch_block_state.equation_ranges.clone(),
             initial_guesses,
             tolerance: solver_convergence_tolerance(exec_state),
             units: solver_unit(exec_state),
-            angle_units: exec_state.angle_unit(),
             point_variables: Vec::new(),
             variable_sources: Vec::new(),
         })
@@ -286,14 +266,6 @@ impl SketchSolveInput {
         &self.point_variables
     }
 
-    pub(crate) fn update_guesses(&mut self, values: &HashMap<ezpz::Id, f64>) {
-        for (id, guess) in &mut self.initial_guesses {
-            if let Some(value) = values.get(id) {
-                *guess = *value;
-            }
-        }
-    }
-
     fn config(&self) -> ezpz::Config {
         ezpz::Config::default()
             .with_max_iterations(50)
@@ -354,7 +326,7 @@ impl SketchSolveInput {
         )
     }
 
-    pub(crate) fn solve(
+    pub(super) fn solve(
         &self,
         freedom_analysis: bool,
     ) -> Result<(ezpz::SolveOutcome, Option<FreedomAnalysis>), ezpz::FailureOutcome> {
@@ -372,7 +344,7 @@ impl SketchSolveInput {
 
 /// Freedom analysis results from solving a sketch constraint system. The `Vec`
 /// is converted to a set to avoid quadratic runtime.
-pub(crate) struct FreedomAnalysis {
+pub(super) struct FreedomAnalysis {
     pub underconstrained: AHashSet<u32>,
     /// Number of constraints that were analyzed. If 0, all variables should be considered Free.
     pub num_constraints: usize,
@@ -395,15 +367,11 @@ fn solver_unit(exec_state: &ExecState) -> UnitLength {
 }
 
 pub(crate) fn solver_convergence_tolerance(exec_state: &ExecState) -> f64 {
-    convergence_tolerance(
-        solver_unit(exec_state),
-        exec_state.entry_point_version_at_least(KclVersion::V3Preview),
-    )
-}
-
-fn convergence_tolerance(units: UnitLength, v3: bool) -> f64 {
-    if v3 {
-        UnitLength::Millimeters.convert_to(units, POINT_POINT_2D_COINCIDENT_CHEBYSHEV_TOLERANCE_MM)
+    if exec_state.entry_point_version_at_least(KclVersion::V3Preview) {
+        UnitLength::Millimeters.convert_to(
+            solver_unit(exec_state),
+            POINT_POINT_2D_COINCIDENT_CHEBYSHEV_TOLERANCE_MM,
+        )
     } else {
         SOLVER_CONVERGENCE_TOLERANCE
     }

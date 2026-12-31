@@ -57,12 +57,11 @@ struct CacheInner {
 }
 
 #[derive(Debug)]
-pub(crate) struct RemoteExecution {
+pub(super) struct RemoteExecution {
     pub program: crate::Program,
     pub settings: ExecutorSettings,
     pub outcome: ExecOutcome,
     pub memory: SketchModeState,
-    pub sketch_inputs: IndexMap<ObjectId, super::sketch_solve::SketchSolveInput>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -176,12 +175,9 @@ impl Cache {
         }
     }
 
-    pub(crate) async fn remote_execution(&self) -> Option<Arc<RemoteExecution>> {
+    pub(crate) async fn has_remote_execution(&self) -> bool {
         let inner = self.storage.inner().read().await;
-        if !self.owns(&inner) {
-            return None;
-        }
-        inner.remote.clone()
+        self.owns(&inner) && inner.remote.is_some()
     }
 
     pub(super) async fn unchanged_remote(
@@ -189,7 +185,13 @@ impl Cache {
         program: &crate::Program,
         settings: &ExecutorSettings,
     ) -> Option<Arc<RemoteExecution>> {
-        let result = self.remote_execution().await?;
+        let result = {
+            let inner = self.storage.inner().read().await;
+            if !self.owns(&inner) {
+                return None;
+            }
+            inner.remote.clone()?
+        };
         let old = CacheInformation {
             ast: &result.program.ast,
             settings: &result.settings,

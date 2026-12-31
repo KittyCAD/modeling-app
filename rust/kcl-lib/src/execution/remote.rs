@@ -47,9 +47,41 @@ impl ExecutorContext {
     pub(crate) async fn draft_on_default_plane(
         &self,
         previous: &Program,
+        draft: &Program,
     ) -> Result<Option<ExecOutcome>, KclErrorWithOutputs> {
         let ctx = self.for_project_execution().await?;
-        ctx.reuse_remote(previous).await
+        let Some(result) = ctx.cache.unchanged_remote(previous, &ctx.settings).await else {
+            return Ok(None);
+        };
+        let mut local = ctx.clone();
+        local.engine = std::sync::Arc::new(super::EngineManager::new_mock());
+        local.context_type = super::ContextType::Mock;
+        local.engine_batch = Default::default();
+        local.execution_callbacks = None;
+        // The new sketch has no cached plane yet. Interpret its declaration once
+        // after the existing scene so the normal sketch-mode path can reuse it.
+        if draft.ast.body.len() != previous.ast.body.len() + 1 {
+            return Ok(None);
+        }
+        let mut appended = draft.clone();
+        appended.ast.body.drain(..previous.ast.body.len());
+        let mut state = ExecState::new_mock(&local, &super::MockConfig::default());
+        Self::restore_mock_memory(&mut state, result.memory.clone(), result.outcome.scene_objects.len())?;
+        let main = local.run_mock_with_memory(&appended, &mut state).await?;
+        if state.global.estimated_geometry || state.issues().iter().any(|issue| issue.severity.is_err()) {
+            return Ok(None);
+        }
+        let (mut outcome, memory) = local.finish_mock(state, main).await?;
+        ctx.engine
+            .validate_session(&ctx.engine_batch, SourceRange::default())
+            .map_err(KclErrorWithOutputs::no_outputs)?;
+        ctx.cache.write_old_memory(memory).await;
+        let mut variables = result.outcome.variables.clone();
+        variables.append(&mut outcome.variables);
+        outcome.variables = variables;
+        outcome.engine_scene_generation = result.outcome.engine_scene_generation;
+        outcome.default_planes = result.outcome.default_planes.clone();
+        Ok(Some(outcome))
     }
 
     /// Preflight the sketch state without publishing it or replacing a warm scene.
@@ -74,7 +106,7 @@ impl ExecutorContext {
         let mut local = mock.clone();
         local.settings = ctx.settings.clone();
         local.execution_callbacks = None;
-        let Some((metadata, memory, sketch_inputs)) = local.replay_editor_project(program).await else {
+        let Some((metadata, mut memory)) = local.replay_editor_project(program).await else {
             return ctx.run_with_caching(program.clone()).await;
         };
         ctx.engine
@@ -92,6 +124,29 @@ impl ExecutorContext {
         if !matching_scene(&outcome.scene_objects, &metadata.scene_objects) {
             return ctx.run_with_caching(program.clone()).await;
         }
+        // A Boolean can return different bodies in the mock even when scene object IDs
+        // match. Keep the replay's bindings and source metadata, but use Engine's
+        // measurements when the sketch interpreter looks up a dimension.
+        for (name, remote) in &outcome.variables {
+            if let super::KclValueView::Number { value, ty } = remote
+                && let Some(local @ super::KclValueView::Number { .. }) = metadata.variables.get(name)
+                && remote != local
+            {
+                memory
+                    .stack
+                    .update(name, |binding, _| {
+                        if let super::KclValue::Number {
+                            value: n, ty: units, ..
+                        } = binding
+                        {
+                            *n = *value;
+                            *units = *ty;
+                        }
+                    })
+                    .map_err(KclErrorWithOutputs::no_outputs)?;
+            }
+        }
+        memory.scene_objects.clone_from(&outcome.scene_objects);
         ctx.cache.write_old_memory(memory.clone()).await;
         outcome.named_views = Some(crate::named_views::resolve_all(
             &outcome.artifact_graph,
@@ -108,7 +163,6 @@ impl ExecutorContext {
                     settings: ctx.settings.clone(),
                     outcome: outcome.clone(),
                     memory,
-                    sketch_inputs,
                 })
                 .await;
         }
@@ -116,14 +170,7 @@ impl ExecutorContext {
     }
 
     #[cfg(any(target_arch = "wasm32", test))]
-    async fn replay_editor_project(
-        &self,
-        program: &Program,
-    ) -> Option<(
-        ExecOutcome,
-        super::cache::SketchModeState,
-        IndexMap<kcl_api::ObjectId, super::sketch_solve::SketchSolveInput>,
-    )> {
+    async fn replay_editor_project(&self, program: &Program) -> Option<(ExecOutcome, super::cache::SketchModeState)> {
         let config = super::MockConfig {
             use_prev_memory: false,
             ..Default::default()
@@ -133,17 +180,13 @@ impl ExecutorContext {
         // module IDs here so the replay stack and all its source ranges agree with Engine.
         if program.ast.has_import_statements() {
             self.get_universe(program, &mut state).await.ok()?;
-        } else {
-            state.global.editor_sketch_inputs = Some(IndexMap::new());
         }
-        let (mut state, main) = self.run_mock_in_state(program, &config, state).await.ok()?;
+        let (state, main) = self.run_mock_in_state(program, &config, state).await.ok()?;
         // A placeholder face plane or guessed body type is not valid sketch memory.
         if state.global.estimated_geometry || state.issues().iter().any(|issue| issue.severity.is_err()) {
             return None;
         }
-        let inputs = state.global.editor_sketch_inputs.take().unwrap_or_default();
-        let (metadata, memory) = self.finish_mock(state, main).await.ok()?;
-        Some((metadata, memory, inputs))
+        self.finish_mock(state, main).await.ok()
     }
 
     /// Execute KCL on the engine, retaining this connection for follow-up commands.
@@ -928,7 +971,7 @@ part = button()
         let mut settings = ExecutorSettings::default();
         settings.with_current_file(TypedPath(dir.path().join("main.kcl")));
         let ctx = ExecutorContext::new_mock(Some(settings)).await;
-        let (outcome, memory, _) = ctx.replay_editor_project(&program).await.unwrap();
+        let (outcome, memory) = ctx.replay_editor_project(&program).await.unwrap();
         let id = ModuleId::from_usize(1);
         assert!(matches!(&outcome.filenames[&id], ModulePath::Local { value, .. } if value.0 == path));
         assert_eq!(memory.path_to_source_id[&outcome.filenames[&id]], id);
@@ -949,10 +992,10 @@ part = sketch(on = offsetPlane(XY, offset = 1mm)) {
         )
         .unwrap();
         let ctx = ExecutorContext::new_mock(None).await;
-        let (local, ..) = ctx.replay_editor_project(&program).await.unwrap();
+        let (local, _) = ctx.replay_editor_project(&program).await.unwrap();
         let mut engine = ctx.clone();
         engine.node_path_format = crate::execution::NodePathFormat::LegacySketch;
-        let (legacy, ..) = engine.replay_editor_project(&program).await.unwrap();
+        let (legacy, _) = engine.replay_editor_project(&program).await.unwrap();
         // Decode the legacy wire tags just as the editor would.
         let wire = serde_json::to_vec(&legacy.scene_objects).unwrap();
         let mut remote: Vec<kcl_api::Object> = serde_json::from_slice(&wire).unwrap();
