@@ -28,18 +28,6 @@ use crate::execution::types::RuntimeType;
 use crate::std::Args;
 use crate::std::patterns::GeometryTrait;
 
-fn require_engine_for_draft(exec_state: &ExecState, args: &Args, operation: &str) -> Result<(), KclError> {
-    if exec_state.is_validating_draft() {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            format!(
-                "Cannot verify `{operation}` while editing because it needs the geometry engine. Edit the call in the code editor."
-            ),
-            vec![args.source_range],
-        )));
-    }
-    Ok(())
-}
-
 /// Union two or more solids into a single solid.
 pub async fn union(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let solids: Vec<Solid> =
@@ -135,8 +123,6 @@ pub(crate) async fn inner_union(
     let mut new_solids = vec![solid.clone()];
 
     if args.ctx.no_engine_commands().await {
-        // Union may return a different number of disconnected bodies in the engine.
-        require_engine_for_draft(exec_state, &args, "union")?;
         if let Some(call) = exec_state.take_boolean_result(args.source_range, Csg::Union) {
             new_solids = boolean_pieces(&solid, call);
         }
@@ -239,8 +225,6 @@ pub(crate) async fn inner_intersect(
     let mut new_solids = vec![solid.clone()];
 
     if args.ctx.no_engine_commands().await {
-        // Intersection may be empty or split into several bodies.
-        require_engine_for_draft(exec_state, &args, "intersect")?;
         if let Some(call) = exec_state.take_boolean_result(args.source_range, Csg::Intersect) {
             new_solids = boolean_pieces(&solid, call);
         }
@@ -333,13 +317,6 @@ pub(crate) async fn inner_subtract(
     let tool_ids = tools.iter().map(|s| s.id).collect::<Vec<_>>();
 
     if args.ctx.no_engine_commands().await {
-        if exec_state.is_validating_draft() && is_single_target_self_subtract(&target_ids, &tool_ids) {
-            record_consumed_solids(exec_state, &solids, ConsumedSolidOperation::Subtract, &[]);
-            record_consumed_solids(exec_state, &tools, ConsumedSolidOperation::Subtract, &[]);
-            return Ok(Vec::new());
-        }
-        // Other subtractions can produce zero, one, or several bodies.
-        require_engine_for_draft(exec_state, &args, "subtract")?;
         let new_solids = if let Some(call) = exec_state.take_boolean_result(args.source_range, Csg::Subtract) {
             let mut body = solids[0].clone();
             inherit_face_tags(&mut body, tools.iter());
@@ -509,8 +486,6 @@ pub(crate) async fn inner_imprint(
     let separate_bodies = !merge;
 
     if args.ctx.no_engine_commands().await {
-        // Split body counts depend on the engine's intersections.
-        require_engine_for_draft(exec_state, &args, "split")?;
         if let Some(call) = exec_state.take_boolean_result(args.source_range, Csg::Split) {
             new_solids = boolean_pieces(&targets[0], call);
         } else if separate_bodies {

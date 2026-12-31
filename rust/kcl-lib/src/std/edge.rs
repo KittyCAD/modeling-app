@@ -18,7 +18,6 @@ use crate::execution::EdgeRefactorMeta;
 use crate::execution::EdgeRefactorStdlibFn;
 use crate::execution::ExecState;
 use crate::execution::ExtrudeSurface;
-use crate::execution::Geometry;
 use crate::execution::KclObjectFields;
 use crate::execution::KclValue;
 use crate::execution::ModelingCmdMeta;
@@ -55,24 +54,14 @@ pub struct UnresolvedEdgeSpecifier {
 /// Fetch the face ID(s) for an edge via Solid3dGetAllEdgeFaces.
 /// Returns 1 face for boundary edges (e.g. on surfaces) or 2 for interior edges.
 /// Used for refactor metadata (artifact-graph), fillet/chamfer, and blend edge specifier resolution.
-pub(crate) enum FaceIdUse {
-    Geometry,
-    RefactorMetadata,
-}
-
 pub(crate) async fn get_face_ids_for_edge(
     exec_state: &mut ExecState,
     object_id: Uuid,
     edge_id: Uuid,
     args: &Args,
-    use_: FaceIdUse,
 ) -> Result<Vec<Uuid>, KclError> {
     if args.ctx.no_engine_commands().await {
-        if matches!(use_, FaceIdUse::Geometry) || !exec_state.is_validating_draft() {
-            // Metadata IDs are harmless to draft validation, but ordinary
-            // engine replay must not reuse them as real face IDs.
-            exec_state.mark_estimated_geometry();
-        }
+        exec_state.mark_estimated_geometry();
         // Return two so that anything that is expecting an edge on a solid
         // works.
         return Ok(vec![exec_state.next_uuid(), exec_state.next_uuid()]);
@@ -118,9 +107,7 @@ pub(crate) async fn get_refactor_meta_for_edge(
     stdlib_fn: EdgeRefactorStdlibFn,
 ) -> Result<EdgeRefactorMeta, KclError> {
     if args.ctx.no_engine_commands().await {
-        if !exec_state.is_validating_draft() {
-            exec_state.mark_estimated_geometry();
-        }
+        exec_state.mark_estimated_geometry();
         return Ok(EdgeRefactorMeta {
             edge_id,
             face_ids: [exec_state.next_uuid(), exec_state.next_uuid()],
@@ -234,9 +221,7 @@ pub(crate) async fn record_refactor_meta_for_direct_tag(
             .await?;
     }
     if args.ctx.no_engine_commands().await {
-        if !exec_state.is_validating_draft() {
-            exec_state.mark_estimated_geometry();
-        }
+        exec_state.mark_estimated_geometry();
         let face_ids = [exec_state.next_uuid(), exec_state.next_uuid()];
         exec_state.record_edge_refactor_meta(EdgeRefactorMeta {
             edge_id: tag_info.id,
@@ -828,20 +813,6 @@ async fn resolve_as_face_ids(
         TagOrUuid::Uuid(uuid) => Ok(vec![*uuid]),
         TagOrUuid::Tag(tag) => {
             let infos = tag.get_all_cur_info();
-            let missing_swept_path = if infos.is_empty() && exec_state.is_validating_draft() {
-                let info = args.get_tag_engine_info(exec_state, tag)?;
-                exec_state.draft_swept_path_is_missing(&info.geometry, info.id)
-            } else {
-                infos
-                    .iter()
-                    .any(|info| exec_state.draft_swept_path_is_missing(&info.geometry, info.id))
-            };
-            if missing_swept_path {
-                return Err(KclError::new_type(KclErrorDetails::new(
-                    format!("Tag `{}` refers to a missing revolve face", tag.value),
-                    vec![args.source_range],
-                )));
-            }
             if !infos.is_empty() {
                 let face_ids = infos
                     .iter()
@@ -853,21 +824,6 @@ async fn resolve_as_face_ids(
                     })
                     .collect::<Option<Vec<_>>>();
                 if let Some(face_ids) = face_ids {
-                    for (info, face_id) in infos.iter().zip(&face_ids) {
-                        if let Some(surface) = info.surface.as_ref().or_else(|| {
-                            solid.and_then(|solid| solid.value.iter().find(|surface| surface.face_id() == *face_id))
-                        }) {
-                            args.check_draft_region_face(exec_state, tag, surface)?;
-                        }
-                        if let Geometry::Solid(owner) = &info.geometry
-                            && exec_state.draft_face_was_removed(owner.id, *face_id)
-                        {
-                            return Err(KclError::new_type(KclErrorDetails::new(
-                                format!("Expected a face with the tag `{}`", tag.value),
-                                vec![args.source_range],
-                            )));
-                        }
-                    }
                     return Ok(face_ids);
                 }
             }
@@ -894,16 +850,7 @@ async fn resolve_as_adjacent_face_or_tag_id(
         TagOrUuid::Uuid(uuid) => Ok(*uuid),
         TagOrUuid::Tag(tag) => match args.get_adjacent_face_to_tag(exec_state, tag, false).await {
             Ok(face_id) => Ok(face_id),
-            Err(_) => {
-                let info = args.get_tag_engine_info(exec_state, tag)?;
-                if exec_state.draft_swept_path_is_missing(&info.geometry, info.id) {
-                    return Err(KclError::new_type(KclErrorDetails::new(
-                        format!("Tag `{}` refers to a missing revolve face", tag.value),
-                        vec![args.source_range],
-                    )));
-                }
-                Ok(info.id)
-            }
+            Err(_) => Ok(args.get_tag_engine_info(exec_state, tag)?.id),
         },
     }
 }
@@ -918,7 +865,7 @@ async fn resolve_as_edge_faces(
         TagOrUuid::Uuid(uuid) => Ok(vec![*uuid]),
         TagOrUuid::Tag(tag) => {
             let edge_id = args.get_tag_engine_info(exec_state, tag)?.id;
-            get_face_ids_for_edge(exec_state, object_id, edge_id, args, FaceIdUse::Geometry).await
+            get_face_ids_for_edge(exec_state, object_id, edge_id, args).await
         }
     }
 }
@@ -973,19 +920,6 @@ async fn resolve_edge_specifiers_with_face_tags(
         end_face_groups.push(resolve_as_face_ids(value, solid, exec_state, args).await?);
     }
 
-    if let Some(solid) = solid
-        && side_face_groups
-            .iter()
-            .chain(&end_face_groups)
-            .flatten()
-            .any(|face_id| exec_state.draft_face_was_removed(solid.id, *face_id))
-    {
-        return Err(KclError::new_type(KclErrorDetails::new(
-            "Expected a face that has not been deleted".to_owned(),
-            vec![args.source_range],
-        )));
-    }
-
     // Before computing all combinations, count them. If there would be too
     // many, generate a fatal error so that we don't get stuck doing large
     // work on pathological input.
@@ -1024,9 +958,6 @@ async fn resolve_edge_specifiers_with_face_tags(
             vec![args.source_range],
         )));
     }
-    // The mock has face IDs, but cannot prove they share an edge or that its index exists.
-    // This also applies when the caller has no target solid, such as an extrusion direction.
-    exec_state.mark_unverified_geometry();
     Ok(references)
 }
 
@@ -1071,9 +1002,6 @@ pub(crate) async fn resolve_edge_specifier_with_adjacent_faces_or_tag_ids(
     for value in &unresolved.end_faces {
         end_faces.push(resolve_as_adjacent_face_or_tag_id(value, exec_state, args).await?);
     }
-    // Mirror, helix and revolve use this resolver. Their edge must be checked by
-    // the engine before a draft can be accepted.
-    exec_state.mark_unverified_geometry();
     Ok(kcmc::shared::EdgeSpecifier::builder()
         .side_faces(side_faces)
         .end_faces(end_faces)
@@ -1134,24 +1062,7 @@ pub(crate) async fn inner_get_bounded_edge_with_id(
     args: Args,
 ) -> Result<BoundedEdge, KclError> {
     let (lb, ub) = bounds_from_opts(lower_bound, upper_bound, &args)?;
-    if let EdgeReference::Tag(tag) = &edge {
-        let info = args.get_tag_engine_info(exec_state, tag)?;
-        if exec_state.draft_mock_copy_has_foreign_tag(&face, &info.geometry) {
-            exec_state.mark_unverified_geometry();
-        }
-    }
     let edge_id = edge.get_engine_id(exec_state, &args)?;
-    if exec_state.is_validating_draft() && face.draft_missing_edges.contains(&edge_id) {
-        return Err(KclError::new_type(KclErrorDetails::new(
-            "Expected an edge that still exists after the revolve".to_owned(),
-            vec![args.source_range],
-        )));
-    }
-    // A bounded edge uses this body's ID with the edge ID. The mock can only
-    // approve that pair when the edge belongs to this body's known surfaces.
-    if !face.value.iter().any(|surface| surface.get_id() == edge_id) {
-        exec_state.mark_unverified_geometry();
-    }
     Ok(BoundedEdge {
         face_id: face.id,
         edge_id: Some(edge_id),
@@ -1223,8 +1134,6 @@ pub(crate) async fn resolve_unresolved_edge_specifier(
     exec_state: &mut ExecState,
     args: &Args,
 ) -> Result<kcmc::shared::EdgeSpecifier, KclError> {
-    // Blend's mock cannot verify that these faces identify an edge on object_id.
-    exec_state.mark_unverified_geometry();
     let mut side_faces = Vec::new();
     for v in &unresolved.side_faces {
         side_faces.extend(resolve_as_edge_faces(v, object_id, exec_state, args).await?);
@@ -1375,41 +1284,5 @@ opposite = getOppositeEdge(profileRegion.tags.circle1)
         ctx.close().await;
 
         outcome.unwrap();
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn tagged_fillet_metadata_is_estimated_for_replay_but_allowed_in_drafts() {
-        let code = r#"@settings(kclVersion = 3.0)
-base = sketch(on = XY) {
-  line1 = line(start = [0mm, 0mm], end = [10mm, 0mm])
-  line2 = line(start = [10mm, 0mm], end = [10mm, 10mm])
-  line3 = line(start = [10mm, 10mm], end = [0mm, 10mm])
-  line4 = line(start = [0mm, 10mm], end = [0mm, 0mm])
-}
-profile = region(point = [5mm, 5mm], sketch = base)
-body = extrude(profile, length = 10mm)
-rounded = fillet(body, radius = 1mm, tags = [profile.tags.line1])
-@(feature_tree = true)
-fn post(height) { return height }
-answer = post(height = 10mm)"#;
-        let program = crate::Program::parse_no_errs(code).unwrap();
-        let ctx = crate::ExecutorContext::new_mock(None).await;
-        let replay = ctx.run_mock(&program, &MockConfig::default()).await.unwrap();
-        let draft = ctx
-            .run_mock(
-                &program,
-                &MockConfig {
-                    unique_call_start: code.rfind("post(height = 10mm)"),
-                    ..Default::default()
-                },
-            )
-            .await
-            .unwrap();
-        ctx.close().await;
-
-        assert!(!replay.refactor_metadata.is_empty());
-        assert!(replay.estimated_geometry);
-        assert!(!draft.refactor_metadata.is_empty());
-        assert!(!draft.estimated_geometry);
     }
 }

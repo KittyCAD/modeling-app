@@ -455,32 +455,6 @@ class RustContext {
     })
   }
 
-  async validateProgram(
-    node: Node<Program>,
-    call?: {
-      start: number
-      editedArgumentRanges: [number, number][]
-      labels: string[]
-      implicitInput: boolean
-      editable: (string | null)[]
-    }
-  ): Promise<Error | undefined> {
-    try {
-      await this.withContext((instance) =>
-        instance.validateProgram(
-          JSON.stringify(node),
-          JSON.stringify(jsAppSettings(this.settingsActor)),
-          JSON.stringify(call)
-        )
-      )
-      await this.waitForAllEngineModelingCommands()
-    } catch (error) {
-      return error instanceof Error && error.message
-        ? error
-        : new Error('Unable to validate this edit. Try again.')
-    }
-  }
-
   /** Parse the active entry point. Rust owns scene/cache behavior for invalid files. */
   async parseForExecution(
     code: string,

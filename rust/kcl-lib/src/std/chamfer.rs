@@ -220,14 +220,7 @@ async fn inner_chamfer(
             EdgeReference::Uuid(u) => *u,
             EdgeReference::Tag(t) => args.get_tag_engine_info(exec_state, t)?.id,
         };
-        if let Ok(face_ids) = super::edge::get_face_ids_for_edge(
-            exec_state,
-            solid.id,
-            edge_id,
-            &args,
-            super::edge::FaceIdUse::RefactorMetadata,
-        )
-        .await
+        if let Ok(face_ids) = super::edge::get_face_ids_for_edge(exec_state, solid.id, edge_id, &args).await
             && let [a, b] = face_ids.as_slice()
         {
             let tag_identifier = match edge_ref {
@@ -252,7 +245,7 @@ async fn inner_chamfer(
         });
     }
     for (edge_tag, _) in tags {
-        let edge_ids = edge_tag.get_all_engine_ids(&solid, exec_state, &args)?;
+        let edge_ids = edge_tag.get_all_engine_ids(exec_state, &args)?;
         for edge_id in edge_ids {
             let id = exec_state.next_uuid();
             exec_state
@@ -382,7 +375,7 @@ async fn inner_chamfer_v2(
     let mut edge_ids = Vec::new();
     let mut tag_entries: Vec<crate::execution::DirectTagFilletTagEntry> = Vec::new();
     for (edge_ref, source_range) in &tags {
-        let ids = edge_ref.get_all_engine_ids(&solid, exec_state, &args)?;
+        let ids = edge_ref.get_all_engine_ids(exec_state, &args)?;
         edge_ids.extend(ids.iter().copied());
         if exec_state.defer_cut_faces(args.source_range, edge_ref) {
             continue;
@@ -392,14 +385,7 @@ async fn inner_chamfer_v2(
             EdgeReference::Uuid(_) => String::new(),
         };
         for edge_id in ids {
-            if let Ok(face_ids) = super::edge::get_face_ids_for_edge(
-                exec_state,
-                solid.id,
-                edge_id,
-                &args,
-                super::edge::FaceIdUse::RefactorMetadata,
-            )
-            .await
+            if let Ok(face_ids) = super::edge::get_face_ids_for_edge(exec_state, solid.id, edge_id, &args).await
                 && let [a, b] = face_ids.as_slice()
             {
                 if !tag_identifier.is_empty() {

@@ -22,10 +22,8 @@ use crate::execution::Extrudable;
 use crate::execution::Helix;
 use crate::execution::KclValue;
 use crate::execution::ModelingCmdMeta;
-use crate::execution::Path;
 use crate::execution::ProfileClosed;
 use crate::execution::Segment;
-use crate::execution::SegmentKind;
 use crate::execution::Sketch;
 use crate::execution::SketchSurface;
 use crate::execution::Solid;
@@ -38,7 +36,6 @@ use crate::std::extrude::BeingExtruded;
 use crate::std::extrude::build_segment_surface_sketch;
 use crate::std::extrude::coerce_extrude_targets;
 use crate::std::extrude::do_post_extrude;
-use crate::std::extrude::mark_draft_swept_walls_nonplanar;
 
 /// A path to sweep along.
 #[derive(Debug, Clone, Serialize, PartialEq, ts_rs::TS)]
@@ -49,107 +46,6 @@ pub enum SweepPath {
     Sketch(Sketch),
     Helix(Box<Helix>),
     Segments(Vec<Segment>),
-}
-
-fn points_match(a: [f64; 2], b: [f64; 2]) -> bool {
-    (a[0] - b[0]).abs() <= DEFAULT_TOLERANCE_MM && (a[1] - b[1]).abs() <= DEFAULT_TOLERANCE_MM
-}
-
-fn segment_endpoints(segment: &Segment) -> Option<([f64; 2], [f64; 2])> {
-    let (start, end) = match &segment.kind {
-        SegmentKind::Line { start, end, .. } | SegmentKind::Arc { start, end, .. } => (start, end),
-        SegmentKind::ControlPointSpline { controls, .. } => (controls.first()?, controls.last()?),
-        _ => return None,
-    };
-    Some((
-        [start[0].unwrap_to_mm(), start[1].unwrap_to_mm()],
-        [end[0].unwrap_to_mm(), end[1].unwrap_to_mm()],
-    ))
-}
-
-/// None means the segments cannot be connected into one path.
-fn segment_path_has_caps(segments: &[Segment]) -> Option<bool> {
-    if segments.iter().any(|segment| match &segment.kind {
-        SegmentKind::Line { .. } => segment_endpoints(segment).is_some_and(|(start, end)| points_match(start, end)),
-        SegmentKind::Arc { start, center, .. } => points_match(
-            start.clone().map(|point| point.unwrap_to_mm()),
-            center.clone().map(|point| point.unwrap_to_mm()),
-        ),
-        SegmentKind::ControlPointSpline { controls, .. } => controls.first().is_none_or(|first| {
-            controls.iter().all(|point| {
-                points_match(
-                    first.clone().map(|value| value.unwrap_to_mm()),
-                    point.clone().map(|value| value.unwrap_to_mm()),
-                )
-            })
-        }),
-        _ => false,
-    }) {
-        return None;
-    }
-    if let [
-        Segment {
-            kind: SegmentKind::Circle { start, center, .. },
-            ..
-        },
-    ] = segments
-    {
-        let radius = libm::hypot(
-            start[0].unwrap_to_mm() - center[0].unwrap_to_mm(),
-            start[1].unwrap_to_mm() - center[1].unwrap_to_mm(),
-        );
-        return (radius > DEFAULT_TOLERANCE_MM).then_some(false);
-    }
-    let (mut first, mut last) = segments.first().and_then(segment_endpoints)?;
-    for segment in &segments[1..] {
-        let (start, end) = segment_endpoints(segment)?;
-        if points_match(last, start) {
-            last = end;
-        } else if points_match(last, end) {
-            last = start;
-        } else if points_match(first, start) {
-            first = end;
-        } else if points_match(first, end) {
-            first = start;
-        } else {
-            return None;
-        }
-    }
-    Some(!points_match(first, last))
-}
-
-fn sketch_path_has_caps(sketch: &Sketch) -> bool {
-    matches!(sketch.is_closed, ProfileClosed::No)
-        && !sketch
-            .paths
-            .iter()
-            .any(|path| matches!(path, Path::Circle { .. } | Path::CircleThreePoint { .. }))
-}
-
-fn sketch_path_has_no_travel(path: &Path) -> bool {
-    match path {
-        Path::Arc { radius, .. } | Path::Circle { radius, .. } => radius.abs() <= 1e-12,
-        Path::TangentialArc { base, center, .. } | Path::TangentialArcTo { base, center, .. } => {
-            points_match(base.from, *center)
-        }
-        Path::ArcThreePoint { p1, p2, p3, .. } | Path::CircleThreePoint { p1, p2, p3, .. } => {
-            points_match(*p1, *p2) && points_match(*p1, *p3)
-        }
-        Path::Bezier {
-            base,
-            control1,
-            control2,
-        } => {
-            points_match(base.from, base.to) && points_match(base.from, *control1) && points_match(base.from, *control2)
-        }
-        _ => {
-            path.is_straight_line()
-                && points_match(
-                    path.get_from().map(|point| point.unwrap_to_mm()),
-                    path.get_to().map(|point| point.unwrap_to_mm()),
-                )
-        }
-    }
 }
 
 /// The outer (typical) sweep path gets converted to this, losing some of its variants in the conversion.
@@ -212,38 +108,13 @@ pub async fn sweep(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
     let orient_profile_perpendicular: Option<bool> =
         args.get_kw_arg_opt("orientProfilePerpendicular", &RuntimeType::bool(), exec_state)?;
 
-    // The synthetic sketch's closure flag does not reliably describe a
-    // segment list. Follow connected endpoints in either direction instead.
-    let selected_path_has_caps = match &path {
-        SweepPath::Segments(segments) => Some(segment_path_has_caps(segments).unwrap_or_else(|| {
-            exec_state.mark_unverified_geometry();
-            false
-        })),
-        SweepPath::Sketch(sketch)
-            if !sketch.synthetic_jump_path_ids.is_empty()
-                || exec_state.draft_profile_closure_unverified(sketch)
-                || sketch.paths.iter().any(sketch_path_has_no_travel) =>
-        {
-            exec_state.mark_unverified_geometry();
-            None
-        }
-        _ => None,
-    };
     let path = match path {
-        SweepPath::Segments(segments) => {
-            let sketch = build_segment_surface_sketch(segments, exec_state, &args.ctx, args.source_range).await?;
-            if !sketch.synthetic_jump_path_ids.is_empty() {
-                exec_state.mark_unverified_geometry();
-            }
-            InnerSweepPath::Sketch(sketch)
-        }
+        SweepPath::Segments(segments) => InnerSweepPath::Sketch(
+            build_segment_surface_sketch(segments, exec_state, &args.ctx, args.source_range).await?,
+        ),
         SweepPath::Sketch(sketch) => InnerSweepPath::Sketch(sketch),
         SweepPath::Helix(helix) => InnerSweepPath::Helix(helix),
     };
-    let mock_has_caps = selected_path_has_caps.unwrap_or_else(|| match &path {
-        InnerSweepPath::Sketch(sketch) => sketch_path_has_caps(sketch),
-        InnerSweepPath::Helix(_) => true,
-    });
 
     let sketches = coerce_extrude_targets(
         sketch_values,
@@ -259,7 +130,6 @@ pub async fn sweep(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
     let value = inner_sweep(
         sketches,
         path,
-        mock_has_caps,
         sectional,
         tolerance,
         relative_to,
@@ -342,7 +212,6 @@ fn default_orient_profile_perpendicular(kcl_version: KclVersion, translate_profi
 async fn inner_sweep(
     sketches: Vec<Extrudable>,
     path: InnerSweepPath,
-    mock_has_caps: bool,
     sectional: Option<bool>,
     tolerance: Option<TyF64>,
     relative_to: Option<String>,
@@ -356,13 +225,6 @@ async fn inner_sweep(
     args: Args,
 ) -> Result<Vec<Solid>, KclError> {
     let body_type = body_type.unwrap_or_default();
-    if matches!(body_type, BodyType::Solid)
-        && sketches.iter().any(
-            |target| matches!(target, Extrudable::Sketch(sketch) if exec_state.draft_profile_closure_unverified(sketch)),
-        )
-    {
-        exec_state.mark_unverified_geometry();
-    }
     if matches!(body_type, BodyType::Solid) && sketches.iter().any(|sk| matches!(sk.is_closed(), ProfileClosed::No)) {
         return Err(KclError::new_semantic(KclErrorDetails::new(
             "Cannot solid sweep an open profile. Either close the profile, or use a surface sweep.".to_owned(),
@@ -383,15 +245,6 @@ async fn inner_sweep(
         .transpose()?
         .or_else(|| default_sweep_version(kcl_version));
 
-    let draft_path_may_curve_walls = exec_state.is_validating_draft()
-        && match &path {
-            InnerSweepPath::Sketch(sketch) => {
-                !sketch.inner_paths.is_empty()
-                    || sketch.paths.len() != 1
-                    || !sketch.paths.front().is_some_and(Path::is_straight_line)
-            }
-            InnerSweepPath::Helix(_) => true,
-        };
     let trajectory = ModelingCmdId::from(match path {
         InnerSweepPath::Sketch(sketch) => sketch.id,
         InnerSweepPath::Helix(helix) => helix.value,
@@ -507,28 +360,25 @@ async fn inner_sweep(
             exec_state
                 .batch_modeling_cmds(ModelingCmdMeta::from_args_id(exec_state, &args, sweep_cmd_id), &cmds)
                 .await?;
-            let mut solid = do_post_extrude(
-                &post_extr_sketch,
-                sweep_cmd_id.into(),
-                sectional.unwrap_or(false),
-                &super::extrude::NamedCapTags {
-                    start: tag_start.as_ref(),
-                    end: tag_end.as_ref(),
-                },
-                kittycad_modeling_cmds::shared::ExtrudeMethod::New,
-                exec_state,
-                &args,
-                None,
-                None,
-                body_type,
-                mock_has_caps,
-                being_extruded,
-            )
-            .await?;
-            if draft_path_may_curve_walls {
-                mark_draft_swept_walls_nonplanar(&mut solid);
-            }
-            solids.push(solid);
+            solids.push(
+                do_post_extrude(
+                    &post_extr_sketch,
+                    sweep_cmd_id.into(),
+                    sectional.unwrap_or(false),
+                    &super::extrude::NamedCapTags {
+                        start: tag_start.as_ref(),
+                        end: tag_end.as_ref(),
+                    },
+                    kittycad_modeling_cmds::shared::ExtrudeMethod::New,
+                    exec_state,
+                    &args,
+                    None,
+                    None,
+                    body_type,
+                    being_extruded,
+                )
+                .await?,
+            );
         } else {
             return Err(KclError::new_type(KclErrorDetails::new(
                 "Expected a sketch for sweeping".to_owned(),

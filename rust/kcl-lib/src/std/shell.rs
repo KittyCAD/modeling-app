@@ -33,7 +33,7 @@ pub async fn shell(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
 }
 
 async fn inner_shell(
-    mut solids: Vec<Solid>,
+    solids: Vec<Solid>,
     thickness: TyF64,
     faces: Vec<FaceTag>,
     exec_state: &mut ExecState,
@@ -87,15 +87,6 @@ async fn inner_shell(
         )));
     }
 
-    let removed_faces = if exec_state.is_validating_draft() {
-        for solid in &solids {
-            exec_state.record_draft_source_caps(solid);
-        }
-        face_ids.clone()
-    } else {
-        Vec::new()
-    };
-
     exec_state
         .batch_modeling_cmd(
             ModelingCmdMeta::from_args(exec_state, &args),
@@ -109,13 +100,6 @@ async fn inner_shell(
             ),
         )
         .await?;
-
-    for face_id in removed_faces {
-        exec_state.mark_draft_face_removed(solids[0].id, face_id);
-    }
-    for solid in &mut solids {
-        exec_state.apply_draft_removed_caps(solid);
-    }
 
     Ok(solids)
 }

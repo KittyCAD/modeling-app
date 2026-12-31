@@ -32,14 +32,6 @@ fn transform_by<T>(property: T, set: bool, origin: OriginType) -> shared::Transf
         .build()
 }
 
-fn mark_transformed_sketches(objects: &SolidOrSketchOrImportedGeometry, exec_state: &mut ExecState) {
-    if let SolidOrSketchOrImportedGeometry::SketchSet(sketches) = objects {
-        for sketch in sketches {
-            exec_state.mark_draft_sketch_transformed(sketch.id);
-        }
-    }
-}
-
 fn validate_rotation_angle(angle: &Option<TyF64>, argument_name: &str, args: &Args) -> Result<(), KclError> {
     let Some(angle) = angle else {
         return Ok(());
@@ -164,17 +156,6 @@ async fn inner_scale(
             .await?;
     }
 
-    let factors = [x.unwrap_or(1.0), y.unwrap_or(1.0), z.unwrap_or(1.0)];
-    if factors != [1.0; 3] {
-        mark_transformed_sketches(&objects, exec_state);
-    }
-    if (!factors[0].is_finite() || factors[0] == 0.0 || factors[0] != factors[1] || factors[1] != factors[2])
-        && let SolidOrSketchOrImportedGeometry::SolidSet(solids) = &objects
-    {
-        for solid in solids {
-            exec_state.invalidate_draft_known_cylinder(solid.id);
-        }
-    }
     Ok(objects)
 }
 
@@ -280,7 +261,6 @@ async fn inner_translate(
             .await?;
     }
 
-    mark_transformed_sketches(&objects, exec_state);
     Ok(objects)
 }
 
@@ -471,7 +451,6 @@ async fn inner_rotate(
         }
     }
 
-    mark_transformed_sketches(&objects, exec_state);
     Ok(objects)
 }
 

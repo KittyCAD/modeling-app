@@ -26,14 +26,12 @@ use crate::std::args::FromKclValue;
 use crate::std::axis_or_reference::Axis2dOrEdgeReference;
 use crate::std::axis_or_reference::MirrorAcross3d;
 use crate::std::clone::fix_tags_and_references;
-use crate::std::clone::restore_mock_face_tags;
 use crate::std::patterns::GeometryTrait;
 
 /// Mirror a solid.
 pub async fn mirror_3d(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let bodies = args.get_unlabeled_kw_arg("bodies", &RuntimeType::solids(), exec_state)?;
     let across_value: KclValue = args.get_kw_arg("across", &RuntimeType::any(), exec_state)?;
-    crate::std::axis_or_reference::check_draft_construction_edge(&across_value, exec_state, &args, "mirror axis")?;
     let across = if crate::std::edge::is_edge_specifier_object(&across_value) {
         MirrorAcross3d::EdgeSpecifier(crate::std::edge::parse_edge_specifier_value(&across_value, &args)?)
     } else {
@@ -59,30 +57,11 @@ async fn inner_mirror_3d(
     let unmapped_mirrored_bodies = bodies.clone();
 
     if args.ctx.no_engine_commands().await {
-        if let MirrorAcross3d::Edge(edge) = &across {
-            edge.get_engine_id(exec_state, &args)?;
-        }
-        if let MirrorAcross3d::EdgeSpecifier(specifier) = &across {
-            crate::std::edge::resolve_edge_specifier_with_adjacent_faces_or_tag_ids(specifier, exec_state, &args)
-                .await?;
-        }
         let mut unmapped_mirrored_bodies = unmapped_mirrored_bodies;
         for mirrored_body in &mut unmapped_mirrored_bodies {
-            let source_id = mirrored_body.id;
-            exec_state.apply_draft_removed_caps(mirrored_body);
             let id = exec_state.next_uuid();
             mirrored_body.set_id(id);
             mirrored_body.become_new_body(id, id.into(), NewBodyKind::IndependentCopy);
-            if exec_state.is_validating_draft() {
-                exec_state.mark_draft_mock_copy(id);
-                if let Some(sketch) = mirrored_body.sketch_mut() {
-                    sketch.id = id;
-                    sketch.original_id = id;
-                    sketch.retarget_current_tags_to_self();
-                }
-                exec_state.mark_draft_solid_missing_paths(mirrored_body);
-            }
-            restore_mock_face_tags(mirrored_body, source_id, exec_state);
         }
         return Ok(unmapped_mirrored_bodies);
     }
@@ -205,14 +184,6 @@ async fn inner_mirror_3d(
 /// Mirror a sketch.
 pub async fn mirror_2d(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let sketches = args.get_unlabeled_kw_arg("sketches", &RuntimeType::sketches(), exec_state)?;
-    if let Some(axis_value) = args.labeled.get("axis") {
-        crate::std::axis_or_reference::check_draft_construction_edge(
-            &axis_value.value,
-            exec_state,
-            &args,
-            "mirror axis",
-        )?;
-    }
     let axis = args.get_kw_arg(
         "axis",
         &RuntimeType::Union(vec![
@@ -237,14 +208,10 @@ async fn inner_mirror_2d(
     let mut starting_sketches = sketches.clone();
 
     if args.ctx.no_engine_commands().await {
-        if let Axis2dOrEdgeReference::Edge(edge) = &axis {
-            edge.get_engine_id(exec_state, &args)?;
-        }
         // Currently, frontend doesn't know if mirror2d will close the sketch or not.
         // Track that information.
         for sketch in starting_sketches.iter_mut() {
             sketch.is_closed = crate::execution::ProfileClosed::Maybe;
-            exec_state.mark_draft_sketch_transformed(sketch.id);
         }
         return Ok(starting_sketches);
     }

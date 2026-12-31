@@ -4,7 +4,6 @@ use std::str::FromStr;
 use std::sync::Arc;
 
 use ahash::AHashMap;
-use ahash::AHashSet;
 use anyhow::Result;
 use indexmap::IndexMap;
 use kcl_api::Number;
@@ -41,18 +40,13 @@ use crate::execution::ConstrainableLine2d;
 use crate::execution::EnvironmentRef;
 use crate::execution::ExecOutcome;
 use crate::execution::ExecutorSettings;
-use crate::execution::ExtrudeSurface;
-use crate::execution::Geometry;
 use crate::execution::KclValue;
 use crate::execution::KclValueView;
 use crate::execution::OperationCallbackArgs;
 use crate::execution::OperationsByModule;
-use crate::execution::ProfileClosed;
 use crate::execution::ProgramLookup;
-use crate::execution::Sketch;
 use crate::execution::SketchVarId;
 use crate::execution::Solid;
-use crate::execution::TagIdentifier;
 use crate::execution::UnsolvedSegment;
 use crate::execution::annotations;
 use crate::execution::block::BlockLanguage;
@@ -90,15 +84,6 @@ pub struct ExecState {
 }
 
 pub type ModuleInfoMap = IndexMap<ModuleId, ModuleInfo>;
-
-#[derive(Debug, Clone)]
-struct DraftSourceCaps {
-    start: Option<Uuid>,
-    end: Option<Uuid>,
-    body_type: Option<kittycad_modeling_cmds::shared::BodyType>,
-    surfaces: Vec<ExtrudeSurface>,
-    tags: Vec<TagIdentifier>,
-}
 
 #[derive(Debug, Clone)]
 pub(super) struct GlobalState {
@@ -154,24 +139,8 @@ pub(super) struct GlobalState {
     /// the entire execution, including while executing the body of the sketch
     /// block being edited.
     pub sketch_mode: bool,
-    pub edited_argument_ranges: Vec<(usize, usize)>,
-    pub unique_call_start: Option<usize>,
-    pub unique_call_count: usize,
     /// The mock had to guess a geometry query. Do not publish this replay as editor memory.
     pub estimated_geometry: bool,
-    /// Face IDs removed while validating a draft, including uses through older solid bindings.
-    pub(crate) draft_removed_faces: AHashSet<(Uuid, Uuid)>,
-    pub(crate) draft_uncertain_region_paths: AHashSet<Uuid>,
-    /// Simple cylinder extrusions whose curved face is known in a draft without engine inspection.
-    draft_known_cylinders: AHashSet<Uuid>,
-    /// Missing swept edges keyed by the sketch that owns each path. Mock clones can share path IDs.
-    pub(crate) draft_missing_swept_paths: AHashSet<(Uuid, Uuid)>,
-    /// Mock transforms leave sketch path coordinates unchanged.
-    draft_transformed_sketches: AHashSet<Uuid>,
-    /// Caps before a draft deletion, keyed by source topology for useOriginal copies.
-    draft_source_caps: AHashMap<Uuid, DraftSourceCaps>,
-    /// Mock sketch and solid copies retain their source child IDs until the engine remaps them.
-    draft_mock_copies: AHashSet<Uuid>,
     /// Imports may execute in a different order. Calls within each module must agree.
     pub boolean_results: AHashMap<ModuleId, VecDeque<BooleanResult>>,
     /// Only editor replay may defer edge resolution to the uploaded project.
@@ -661,207 +630,6 @@ impl ExecState {
         self.global.estimated_geometry = true;
     }
 
-    pub(crate) fn is_validating_draft(&self) -> bool {
-        self.global.unique_call_start.is_some()
-    }
-
-    pub(crate) fn mark_unverified_geometry(&mut self) {
-        // A draft must not trust a guessed mock geometry result. Ordinary engine
-        // replays verify the actual result and keep their cache path.
-        if self.is_validating_draft() {
-            self.mark_estimated_geometry();
-        }
-    }
-
-    pub(crate) fn mark_draft_mock_copy(&mut self, solid_id: Uuid) {
-        if self.is_validating_draft() {
-            self.global.draft_mock_copies.insert(solid_id);
-        }
-    }
-
-    pub(crate) fn draft_mock_copy_has_foreign_tag(&self, solid: &Solid, geometry: &Geometry) -> bool {
-        if !self.is_validating_draft() {
-            return false;
-        }
-        let owner_id = geometry.id();
-        if !self.global.draft_mock_copies.contains(&solid.id)
-            && !solid
-                .sketch_id()
-                .is_some_and(|id| self.global.draft_mock_copies.contains(&id))
-            && !self.global.draft_mock_copies.contains(&owner_id)
-        {
-            return false;
-        }
-        match geometry {
-            Geometry::Sketch(sketch) => solid.sketch_id() != Some(sketch.id),
-            Geometry::Solid(owner) => owner.id != solid.id,
-        }
-    }
-
-    pub(crate) fn apply_draft_removed_caps(&self, solid: &mut Solid) {
-        self.apply_draft_removed_caps_from(solid, solid.id);
-    }
-
-    pub(crate) fn apply_draft_removed_caps_from(&self, solid: &mut Solid, source_id: Uuid) {
-        if !self.is_validating_draft() {
-            return;
-        }
-        let removed = &self.global.draft_removed_faces;
-        let mut changed = false;
-        if solid.start_cap_id.is_some_and(|id| removed.contains(&(source_id, id))) {
-            solid.start_cap_id = None;
-            changed = true;
-        }
-        if solid.end_cap_id.is_some_and(|id| removed.contains(&(source_id, id))) {
-            solid.end_cap_id = None;
-            changed = true;
-        }
-        if changed {
-            solid.best_guess_body_type = Some(kittycad_modeling_cmds::shared::BodyType::Surface);
-        }
-    }
-
-    pub(crate) fn record_draft_source_caps(&mut self, solid: &Solid) {
-        if self.is_validating_draft() {
-            self.global
-                .draft_source_caps
-                .entry(solid.topology_id())
-                .or_insert_with(|| {
-                    let cap_ids = [solid.start_cap_id, solid.end_cap_id];
-                    let surfaces = solid
-                        .value
-                        .iter()
-                        .filter(|surface| cap_ids.contains(&Some(surface.face_id())))
-                        .cloned()
-                        .collect::<Vec<_>>();
-                    let tag_names = surfaces
-                        .iter()
-                        .filter_map(|surface| surface.get_tag().map(|tag| tag.name.clone()))
-                        .collect::<Vec<_>>();
-                    let tags = solid
-                        .faces
-                        .values()
-                        .filter(|tag| tag_names.contains(&tag.value))
-                        .cloned()
-                        .collect();
-                    DraftSourceCaps {
-                        start: solid.start_cap_id,
-                        end: solid.end_cap_id,
-                        body_type: solid.best_guess_body_type,
-                        surfaces,
-                        tags,
-                    }
-                });
-        }
-    }
-
-    pub(crate) fn apply_draft_source_caps(&self, solid: &mut Solid, source_id: Uuid) {
-        if let Some(caps) = self.global.draft_source_caps.get(&source_id) {
-            solid.start_cap_id = caps.start;
-            solid.end_cap_id = caps.end;
-            solid.best_guess_body_type = caps.body_type;
-            for surface in &caps.surfaces {
-                if !solid.value.iter().any(|value| value.face_id() == surface.face_id()) {
-                    solid.value.push(surface.clone());
-                }
-            }
-            for tag in &caps.tags {
-                solid.faces.insert(tag.value.clone(), tag.clone());
-            }
-        }
-        self.apply_draft_removed_caps_from(solid, source_id);
-    }
-
-    pub(crate) fn draft_face_was_removed(&self, solid_id: Uuid, face_id: Uuid) -> bool {
-        self.is_validating_draft() && self.global.draft_removed_faces.contains(&(solid_id, face_id))
-    }
-
-    pub(crate) fn draft_region_path_is_uncertain(&self, path_id: Uuid) -> bool {
-        self.is_validating_draft() && self.global.draft_uncertain_region_paths.contains(&path_id)
-    }
-
-    pub(crate) fn mark_draft_region_path_uncertain(&mut self, path_id: Uuid) {
-        if self.is_validating_draft() {
-            self.global.draft_uncertain_region_paths.insert(path_id);
-        }
-    }
-
-    pub(crate) fn mark_draft_known_cylinder(&mut self, solid_id: Uuid) {
-        if self.is_validating_draft() {
-            self.global.draft_known_cylinders.insert(solid_id);
-        }
-    }
-
-    pub(crate) fn draft_known_cylinder(&self, solid_id: Uuid) -> bool {
-        self.is_validating_draft() && self.global.draft_known_cylinders.contains(&solid_id)
-    }
-
-    pub(crate) fn invalidate_draft_known_cylinder(&mut self, solid_id: Uuid) {
-        self.global.draft_known_cylinders.remove(&solid_id);
-    }
-
-    pub(crate) fn draft_swept_path_is_missing(&self, geometry: &Geometry, path_id: Uuid) -> bool {
-        if !self.is_validating_draft() {
-            return false;
-        }
-        let sketch_id = match geometry {
-            Geometry::Sketch(sketch) => Some(sketch.id),
-            Geometry::Solid(solid) => solid.sketch_id(),
-        };
-        sketch_id.is_some_and(|id| self.global.draft_missing_swept_paths.contains(&(id, path_id)))
-    }
-
-    pub(crate) fn mark_draft_swept_path_missing(&mut self, sketch_id: Uuid, path_id: Uuid) {
-        if self.is_validating_draft() {
-            self.global.draft_missing_swept_paths.insert((sketch_id, path_id));
-        }
-    }
-
-    pub(crate) fn mark_draft_solid_missing_paths(&mut self, solid: &Solid) {
-        if let Some(sketch_id) = solid.sketch_id() {
-            for path_id in &solid.draft_missing_edges {
-                self.mark_draft_swept_path_missing(sketch_id, *path_id);
-            }
-        }
-    }
-
-    pub(crate) fn draft_sketch_was_transformed(&self, sketch_id: Uuid) -> bool {
-        self.is_validating_draft() && self.global.draft_transformed_sketches.contains(&sketch_id)
-    }
-
-    pub(crate) fn draft_profile_closure_unverified(&self, sketch: &Sketch) -> bool {
-        matches!(sketch.is_closed, ProfileClosed::Maybe) && self.draft_sketch_was_transformed(sketch.id)
-    }
-
-    pub(crate) fn mark_draft_sketch_transformed(&mut self, sketch_id: Uuid) {
-        if self.is_validating_draft() {
-            self.global.draft_transformed_sketches.insert(sketch_id);
-        }
-    }
-
-    pub(crate) fn mark_draft_face_removed(&mut self, solid_id: Uuid, face_id: Uuid) {
-        if self.is_validating_draft() {
-            self.global.draft_removed_faces.insert((solid_id, face_id));
-        }
-    }
-
-    pub(crate) fn draft_removed_faces_for(&self, source_id: Uuid) -> Vec<Uuid> {
-        if !self.is_validating_draft() {
-            return Vec::new();
-        }
-        self.global
-            .draft_removed_faces
-            .iter()
-            .filter_map(|(solid_id, face_id)| (*solid_id == source_id).then_some(*face_id))
-            .collect()
-    }
-
-    pub(crate) fn copy_draft_removed_faces(&mut self, removed_face_ids: &[Uuid], copy_id: Uuid) {
-        self.global
-            .draft_removed_faces
-            .extend(removed_face_ids.iter().map(|face_id| (copy_id, *face_id)));
-    }
-
     pub(crate) fn take_boolean_result(
         &mut self,
         range: SourceRange,
@@ -884,8 +652,6 @@ impl ExecState {
         let mut global = GlobalState::new(&exec_context.settings, segment_ids_edited);
         global.drag_anchors = mock_config.drag_anchors.clone();
         global.sketch_mode = mock_config.sketch_block_id.is_some();
-        global.edited_argument_ranges = mock_config.edited_argument_ranges.clone();
-        global.unique_call_start = mock_config.unique_call_start;
         ExecState {
             execution_callbacks: exec_context.execution_callbacks.clone(),
             global,
@@ -909,8 +675,6 @@ impl ExecState {
         let mut global = GlobalState::new(&exec_context.settings, segment_ids_edited);
         global.drag_anchors = mock_config.drag_anchors.clone();
         global.sketch_mode = mock_config.sketch_block_id.is_some();
-        global.edited_argument_ranges = mock_config.edited_argument_ranges.clone();
-        global.unique_call_start = mock_config.unique_call_start;
         ExecState {
             execution_callbacks: exec_context.execution_callbacks.clone(),
             global,
@@ -1155,7 +919,6 @@ impl ExecState {
         let operations = self.global.operations_by_module();
         let issues = collect_execution_issues(self.global.issues, self.global.named_views.as_ref());
         Ok(ExecOutcome {
-            estimated_geometry: self.global.estimated_geometry,
             variables,
             filenames,
             engine_scene_generation: ctx.cache.engine_scene_generation().await,
@@ -1789,7 +1552,7 @@ impl ExecState {
             .map(|(k, v)| ((*v), k.clone()))
             .collect();
 
-        let mut result = KclErrorWithOutputs::new(
+        KclErrorWithOutputs::new(
             error,
             self.issues().to_vec(),
             main_ref
@@ -1807,9 +1570,7 @@ impl ExecState {
             module_id_to_module_path,
             self.global.id_to_source.clone(),
             default_planes,
-        );
-        result.estimated_geometry = self.global.estimated_geometry;
-        result
+        )
     }
 
     pub(crate) fn build_program_lookup(
@@ -2117,17 +1878,7 @@ impl GlobalState {
             preview_sketch: None,
             prepared_sketch_input: None,
             sketch_mode: false,
-            edited_argument_ranges: Vec::new(),
-            unique_call_start: None,
-            unique_call_count: 0,
             estimated_geometry: false,
-            draft_removed_faces: Default::default(),
-            draft_uncertain_region_paths: Default::default(),
-            draft_known_cylinders: Default::default(),
-            draft_missing_swept_paths: Default::default(),
-            draft_transformed_sketches: Default::default(),
-            draft_source_caps: Default::default(),
-            draft_mock_copies: Default::default(),
             replay_edges: None,
             boolean_results: AHashMap::default(),
             geometry_only: settings.geometry_only,

@@ -28,12 +28,10 @@ export fn makePost(height, doubled, caption) {
 `
     const code = `@settings(kclVersion = 3.0)
 import makePost from "post.kcl"
-fn helper(size) { return size }
 height = 10mm
 caption = "start"
 // Keep the café 🏢 and the caller's formatting.
 pillar = makePost(height, doubled  = false, caption)
-later = 50mm
 `
     let projectDir = ''
     await folderSetupFn(async (dir) => {
@@ -105,25 +103,6 @@ later = 50mm
     await expect(modelingDialog.input('height')).toHaveText('24mm / (1 + 1)')
     await expect(modelingDialog.input('caption')).toHaveText('"XY"')
     await setAutoRender(true)
-    await modelingDialog.fillInput('caption', '[1, 2]')
-    await modelingDialog.submitButton.click()
-    await expect(modelingDialog.locator.getByRole('alert')).toContainText(
-      'number, boolean, or string'
-    )
-    expect(await readEditorCode(page)).toBe(edited)
-    await modelingDialog.fillInput('caption', '"XY"')
-    await modelingDialog.fillInput('height', 'helper(size = 20mm, typo = 1)')
-    await modelingDialog.submitButton.click()
-    await expect(modelingDialog.locator.getByRole('alert')).toContainText(
-      '`typo` is not an argument'
-    )
-    expect(await readEditorCode(page)).toBe(edited)
-    await modelingDialog.fillInput('height', 'later')
-    await modelingDialog.submitButton.click()
-    await expect(modelingDialog.locator.getByRole('alert')).toContainText(
-      'later'
-    )
-    expect(await readEditorCode(page)).toBe(edited)
     await modelingDialog.fillInput('height', '99mm +')
     await expect(modelingDialog.submitButton).toBeDisabled()
     await expect(

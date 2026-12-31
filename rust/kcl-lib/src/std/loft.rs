@@ -158,13 +158,6 @@ async fn inner_loft(
     args: Args,
 ) -> Result<Box<Solid>, KclError> {
     let body_type = body_type.unwrap_or_default();
-    if matches!(body_type, BodyType::Solid)
-        && sketches
-            .iter()
-            .any(|sketch| exec_state.draft_profile_closure_unverified(sketch))
-    {
-        exec_state.mark_unverified_geometry();
-    }
     if matches!(body_type, BodyType::Solid) && sketches.iter().any(|sk| matches!(sk.is_closed, ProfileClosed::No)) {
         return Err(KclError::new_semantic(KclErrorDetails::new(
             "Cannot solid loft an open profile. Either close the profile, or use a surface loft.".to_owned(),
@@ -179,12 +172,6 @@ async fn inner_loft(
                 "Loft requires at least two sketches, but only {} were provided.",
                 sketches.len()
             ),
-            vec![args.source_range],
-        )));
-    }
-    if exec_state.is_validating_draft() && sketches.len() > 2 && v_degree.get() as usize >= sketches.len() {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            "Loft degree must be less than the number of sections while editing".to_owned(),
             vec![args.source_range],
         )));
     }
@@ -249,16 +236,10 @@ async fn inner_loft(
         None,
         None,
         body_type,
-        true,
         crate::std::extrude::BeingExtruded::Sketch,
     )
     .await?;
     solid.tag_update_source_artifact_id = Some(source_artifact_id);
-    // The first section alone cannot establish that a loft wall is planar.
-    // A later section may bend it even when its first edge is straight.
-    if exec_state.is_validating_draft() {
-        super::extrude::mark_draft_swept_walls_nonplanar(&mut solid);
-    }
     Ok(Box::new(solid))
 }
 

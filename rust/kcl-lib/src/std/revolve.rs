@@ -1,7 +1,6 @@
 //! Standard library revolution surfaces.
 
 use anyhow::Result;
-use kcl_api::UnitLength;
 use kcmc::ModelingCmd;
 use kcmc::each_cmd as mcmd;
 use kcmc::length_unit::LengthUnit;
@@ -18,14 +17,8 @@ use crate::errors::KclError;
 use crate::errors::KclErrorDetails;
 use crate::execution::ExecState;
 use crate::execution::ExecutorContext;
-use crate::execution::ExtrudeSurface;
-use crate::execution::Geometry;
 use crate::execution::KclValue;
 use crate::execution::ModelingCmdMeta;
-use crate::execution::Path;
-use crate::execution::ProfileClosed;
-use crate::execution::SegmentKind;
-use crate::execution::SegmentRepr;
 use crate::execution::Sketch;
 use crate::execution::Solid;
 use crate::execution::types::ArrayLen;
@@ -36,8 +29,6 @@ use crate::std::axis_or_reference::Axis2dOrEdgeReference;
 use crate::std::edge;
 use crate::std::extrude::build_segment_surface_sketch;
 use crate::std::extrude::do_post_extrude;
-use crate::std::fillet::EdgeReference;
-use crate::std::utils::untyped_point_to_mm;
 
 extern crate nalgebra_glm as glm;
 
@@ -54,20 +45,6 @@ pub async fn revolve(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
 
     // axis accepts: (1) Edge or Axis2d (legacy), or (2) an object with sideFaces (edge reference payload)
     let axis_value: KclValue = args.get_kw_arg("axis", &RuntimeType::any(), exec_state)?;
-    crate::std::axis_or_reference::check_draft_construction_edge(&axis_value, exec_state, &args, "revolve axis")?;
-    let axis_segment = if let KclValue::Segment { value } = &axis_value
-        && let SegmentRepr::Solved { segment } = &value.repr
-        && let SegmentKind::Line { start, end, .. } = &segment.kind
-    {
-        Some((
-            [start[0].unwrap_to_mm(), start[1].unwrap_to_mm()],
-            [end[0].unwrap_to_mm(), end[1].unwrap_to_mm()],
-            segment.surface.id(),
-            segment.sketch_id,
-        ))
-    } else {
-        None
-    };
     exec_state.defer_axis(args.source_range, "revolve", &axis_value);
     let axis: Axis2dOrEdgeReference = if edge::is_edge_specifier_object(&axis_value) {
         let spec = edge::parse_edge_specifier_value(&axis_value, &args)?;
@@ -108,7 +85,6 @@ pub async fn revolve(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
     let value = inner_revolve(
         sketches,
         axis,
-        axis_segment,
         angle.map(|t| t.n),
         tolerance,
         tag_start,
@@ -127,7 +103,6 @@ pub async fn revolve(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
 async fn inner_revolve(
     sketches: Vec<Sketch>,
     axis: Axis2dOrEdgeReference,
-    axis_segment: Option<([f64; 2], [f64; 2], uuid::Uuid, uuid::Uuid)>,
     angle: Option<f64>,
     tolerance: Option<TyF64>,
     tag_start: Option<TagNode>,
@@ -193,36 +168,7 @@ async fn inner_revolve(
         )));
     }
 
-    let tolerance = tolerance
-        .as_ref()
-        .map(|t| t.unwrap_to_mm())
-        .unwrap_or(DEFAULT_TOLERANCE_MM);
-    if exec_state.is_validating_draft() && (!tolerance.is_finite() || tolerance < 0.0) {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            "Revolve tolerance must be nonnegative while editing".to_owned(),
-            vec![args.source_range],
-        )));
-    }
-    let angle = angle.unwrap_or(360.0);
-    if exec_state.is_validating_draft() && (angle.abs() + bidirectional_angle.unwrap_or(0.0)).abs() <= tolerance {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            "The combined revolve angle is zero within tolerance while editing".to_owned(),
-            vec![args.source_range],
-        )));
-    }
-    // A computed full turn can land a few floating-point steps below 360.
-    let cap_tolerance = if tolerance > 1e-9 { tolerance } else { 1e-9 };
-    let full_turn = (angle.abs() - 360.0).abs() <= cap_tolerance;
-    if exec_state.is_validating_draft()
-        && bidirectional_angle.is_some()
-        && !full_turn
-        && ((angle + angle.signum() * bidirectional_angle.unwrap_or(0.0)).abs() - 360.0).abs() <= 1e-9
-    {
-        // The engine adds caps based on the primary angle, but the side sweep
-        // closes on itself. Mock topology cannot verify faces at this seam.
-        exec_state.mark_unverified_geometry();
-    }
-    let angle = Angle::from_degrees(angle);
+    let angle = Angle::from_degrees(angle.unwrap_or(360.0));
 
     let bidirectional_angle = bidirectional_angle.map(Angle::from_degrees);
 
@@ -236,43 +182,12 @@ async fn inner_revolve(
 
     let mut solids = Vec::new();
     for sketch in &sketches {
-        if exec_state.is_validating_draft()
-            && matches!(body_type, BodyType::Solid)
-            && matches!(sketch.is_closed, ProfileClosed::No)
-        {
-            return Err(KclError::new_semantic(KclErrorDetails::new(
-                "Cannot solid revolve an open profile while editing".to_owned(),
-                vec![args.source_range],
-            )));
-        }
-        let draft_profile_was_transformed = exec_state.draft_sketch_was_transformed(sketch.id)
-            || sketch
-                .origin_sketch_id
-                .is_some_and(|id| exec_state.draft_sketch_was_transformed(id));
-        let draft_axis_is_unverified = if exec_state.is_validating_draft() {
-            match &axis {
-                Axis2dOrEdgeReference::Edge(EdgeReference::Tag(tag)) => {
-                    let info = args.get_tag_engine_info(exec_state, tag)?;
-                    let owner_id = match &info.geometry {
-                        Geometry::Sketch(owner) => Some(owner.id),
-                        Geometry::Solid(owner) => owner.sketch_id(),
-                    };
-                    owner_id != Some(sketch.id)
-                        || owner_id.is_some_and(|id| exec_state.draft_sketch_was_transformed(id))
-                }
-                _ => axis_segment
-                    .as_ref()
-                    .is_some_and(|(_, _, _, id)| exec_state.draft_sketch_was_transformed(*id)),
-            }
-        } else {
-            false
-        };
-        if draft_profile_was_transformed || draft_axis_is_unverified {
-            // The mock has no reliable path coordinates for a moved profile or an axis
-            // from another sketch, so axis-edge and surface classification would be a guess.
-            exec_state.mark_unverified_geometry();
-        }
         let new_solid_id = exec_state.next_uuid();
+        let tolerance = tolerance
+            .as_ref()
+            .map(|t| t.unwrap_to_mm())
+            .unwrap_or(DEFAULT_TOLERANCE_MM);
+
         let direction = match &axis {
             Axis2dOrEdgeReference::Axis { direction, origin } => {
                 exec_state
@@ -374,176 +289,25 @@ async fn inner_revolve(
             break;
         }
 
-        let can_trust_draft_axis =
-            exec_state.is_validating_draft() && !draft_profile_was_transformed && !draft_axis_is_unverified;
-        let draft_axis_line = if can_trust_draft_axis {
-            match &axis {
-                Axis2dOrEdgeReference::Axis { origin, .. } => Some((
-                    [origin[0].unwrap_to_mm(), origin[1].unwrap_to_mm()],
-                    [direction.x, direction.y],
-                )),
-                Axis2dOrEdgeReference::Edge(edge) if axis_segment.is_none() => {
-                    let edge_id = edge.get_engine_id(exec_state, &args)?;
-                    sketch
-                        .paths
-                        .iter()
-                        .find(|path| path.get_id() == edge_id && path.is_straight_line())
-                        .map(|path| {
-                            let [start, end] = [path.get_from(), path.get_to()];
-                            (
-                                [start[0].unwrap_to_mm(), start[1].unwrap_to_mm()],
-                                [
-                                    end[0].unwrap_to_mm() - start[0].unwrap_to_mm(),
-                                    end[1].unwrap_to_mm() - start[1].unwrap_to_mm(),
-                                ],
-                            )
-                        })
-                }
-                _ => axis_segment.and_then(|(start, end, surface_id, _)| {
-                    (surface_id == sketch.on.id()).then_some((start, [end[0] - start[0], end[1] - start[1]]))
-                }),
-            }
-        } else {
-            None
-        };
-        let axis_paths = if exec_state.is_validating_draft() {
-            if let Some((origin, axis_direction)) = draft_axis_line {
-                let axis_length = libm::hypot(axis_direction[0], axis_direction[1]);
-                if !axis_length.is_finite() || axis_length <= tolerance {
-                    exec_state.mark_unverified_geometry();
-                } else {
-                    let mut has_positive = false;
-                    let mut has_negative = false;
-                    for path in &sketch.paths {
-                        if sketch.synthetic_jump_path_ids.contains(&path.get_id())
-                            || exec_state.draft_region_path_is_uncertain(path.get_id())
-                        {
-                            continue;
-                        }
-                        let signed_distance = |point: [f64; 2]| {
-                            let offset = [point[0] - origin[0], point[1] - origin[1]];
-                            (offset[0] * axis_direction[1] - offset[1] * axis_direction[0]) / axis_length
-                        };
-                        if let Path::Circle { center, radius, .. } = path {
-                            let center = untyped_point_to_mm(*center, path.get_base().units);
-                            let radius = crate::execution::types::adjust_length(
-                                path.get_base().units,
-                                *radius,
-                                UnitLength::Millimeters,
-                            )
-                            .0
-                            .abs();
-                            let distance = signed_distance(center);
-                            has_positive |= distance + radius > tolerance;
-                            has_negative |= distance - radius < -tolerance;
-                        } else {
-                            for point in [path.get_from(), path.get_to()] {
-                                let distance = signed_distance([point[0].unwrap_to_mm(), point[1].unwrap_to_mm()]);
-                                has_positive |= distance > tolerance;
-                                has_negative |= distance < -tolerance;
-                            }
-                            if !path.is_straight_line() && !matches!(path, Path::Base { .. } | Path::Horizontal { .. })
-                            {
-                                exec_state.mark_unverified_geometry();
-                            }
-                        }
-                    }
-                    if has_positive && has_negative {
-                        return Err(KclError::new_semantic(KclErrorDetails::new(
-                            "Revolve profile crosses the axis while editing".to_owned(),
-                            vec![args.source_range],
-                        )));
-                    }
-                }
-                let on_axis = |point: [TyF64; 2]| {
-                    let offset = [point[0].unwrap_to_mm() - origin[0], point[1].unwrap_to_mm() - origin[1]];
-                    (offset[0] * axis_direction[1] - offset[1] * axis_direction[0]).abs() <= tolerance * axis_length
-                };
-                sketch
-                    .paths
-                    .iter()
-                    .filter(|path| path.is_straight_line() && on_axis(path.get_from()) && on_axis(path.get_to()))
-                    .map(|path| path.get_id())
-                    .collect::<Vec<_>>()
-            } else {
-                // Mock execution cannot identify which profile edges lie on an unresolved axis.
-                exec_state.mark_unverified_geometry();
-                Vec::new()
-            }
-        } else {
-            Vec::new()
-        };
-        let mut solid = do_post_extrude(
-            sketch,
-            new_solid_id.into(),
-            false,
-            &super::extrude::NamedCapTags {
-                start: tag_start.as_ref(),
-                end: tag_end.as_ref(),
-            },
-            kittycad_modeling_cmds::shared::ExtrudeMethod::New,
-            exec_state,
-            &args,
-            edge_id,
-            None,
-            body_type,
-            !full_turn,
-            crate::std::extrude::BeingExtruded::Sketch,
-        )
-        .await?;
-        if exec_state.is_validating_draft() {
-            for surface in &mut solid.value {
-                let Some(path) = sketch
-                    .paths
-                    .iter()
-                    .chain(sketch.inner_paths.iter())
-                    .find(|path| path.get_id() == surface.get_id())
-                else {
-                    continue;
-                };
-                // Sweeping a straight edge is planar only when it is perpendicular to the axis.
-                let planar = path.is_straight_line()
-                    && draft_axis_line.is_some_and(|(_, axis_direction)| {
-                        let [from, to] = [path.get_from(), path.get_to()];
-                        let edge = [
-                            to[0].unwrap_to_mm() - from[0].unwrap_to_mm(),
-                            to[1].unwrap_to_mm() - from[1].unwrap_to_mm(),
-                        ];
-                        let edge_length = libm::hypot(edge[0], edge[1]);
-                        let axis_length = libm::hypot(axis_direction[0], axis_direction[1]);
-                        edge_length > 1e-8
-                            && axis_length > 1e-8
-                            && (edge[0] * axis_direction[0] + edge[1] * axis_direction[1]).abs()
-                                <= 1e-10 * edge_length * axis_length
-                    });
-                if !planar && let ExtrudeSurface::ExtrudePlane(plane) = surface {
-                    *surface = ExtrudeSurface::ExtrudeArc(crate::execution::ExtrudeArc {
-                        face_id: plane.face_id,
-                        tag: plane.tag.clone(),
-                        geo_meta: plane.geo_meta.clone(),
-                    });
-                }
-            }
-        }
-        solid.draft_missing_edges = axis_paths.clone();
-        for path_id in &axis_paths {
-            exec_state.mark_draft_swept_path_missing(sketch.id, *path_id);
-        }
-        for surface in solid
-            .value
-            .iter()
-            .filter(|surface| axis_paths.contains(&surface.get_id()))
-        {
-            exec_state.mark_draft_face_removed(solid.id, surface.face_id());
-        }
-        solid.value.retain(|surface| !axis_paths.contains(&surface.get_id()));
-        if exec_state.is_validating_draft() && solid.value.is_empty() {
-            return Err(KclError::new_semantic(KclErrorDetails::new(
-                "Revolve profile has no face away from the axis while editing".to_owned(),
-                vec![args.source_range],
-            )));
-        }
-        solids.push(solid);
+        solids.push(
+            do_post_extrude(
+                sketch,
+                new_solid_id.into(),
+                false,
+                &super::extrude::NamedCapTags {
+                    start: tag_start.as_ref(),
+                    end: tag_end.as_ref(),
+                },
+                kittycad_modeling_cmds::shared::ExtrudeMethod::New,
+                exec_state,
+                &args,
+                edge_id,
+                None,
+                body_type,
+                crate::std::extrude::BeingExtruded::Sketch,
+            )
+            .await?,
+        );
     }
 
     Ok(solids)

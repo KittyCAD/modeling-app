@@ -148,10 +148,6 @@ impl OpArg {
     pub fn value(&self) -> &OpKclValue {
         &self.value
     }
-
-    pub fn source_range(&self) -> SourceRange {
-        self.source_range
-    }
 }
 
 fn is_false(b: &bool) -> bool {

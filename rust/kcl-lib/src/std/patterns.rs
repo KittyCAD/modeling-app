@@ -203,9 +203,6 @@ pub(crate) fn transforms_from_callback_value<T: GeometryTrait>(
     source_range: SourceRange,
     exec_state: &mut ExecState,
 ) -> Result<Vec<Transform>, KclError> {
-    if crate::std::args::has_non_finite_draft_input(&transform_fn_return) {
-        exec_state.mark_unverified_geometry();
-    }
     let source_ranges = vec![source_range];
     let transforms = match transform_fn_return {
         KclValue::Object { value, .. } => vec![value],
@@ -361,7 +358,6 @@ async fn send_pattern_transform<T: GeometryTrait>(
     args: &Args,
 ) -> Result<Vec<T>, KclError> {
     let extra_instances = transforms.len();
-    let skips_replica = transforms.iter().flatten().any(|transform| !transform.replicate);
     let geometry_id = geometry.id(&args.ctx).await?;
     let entity_id = if use_original {
         geometry.topology_id()
@@ -389,9 +385,6 @@ async fn send_pattern_transform<T: GeometryTrait>(
     {
         &pattern_info.entity_face_edge_ids.iter().map(|x| x.object_id).collect()
     } else if args.ctx.no_engine_commands().await {
-        if skips_replica {
-            exec_state.mark_unverified_geometry();
-        }
         mock_ids.reserve(extra_instances);
         for _ in 0..extra_instances {
             mock_ids.push(exec_state.next_uuid());
@@ -404,25 +397,11 @@ async fn send_pattern_transform<T: GeometryTrait>(
         )));
     };
 
-    let mut original = geometry.clone();
-    original.apply_draft_removed_caps(exec_state);
-    let mut geometries = vec![original];
-    let removed_face_ids = exec_state.draft_removed_faces_for(entity_id);
+    let mut geometries = vec![geometry.clone()];
     for id in entity_ids.iter().copied() {
         let mut new_geometry = geometry.clone();
-        exec_state.copy_draft_removed_faces(&removed_face_ids, id);
-        if use_original {
-            new_geometry.apply_draft_source_caps(exec_state, entity_id);
-        } else {
-            new_geometry.apply_draft_removed_caps_from(exec_state, entity_id);
-        }
         new_geometry.set_id(id);
         new_geometry.set_artifact_id(id);
-        new_geometry.mark_draft_transformed(exec_state);
-        if args.ctx.no_engine_commands().await {
-            new_geometry.mark_draft_mock_copy(exec_state);
-            new_geometry.rebind_mock_face_tags(entity_id, exec_state);
-        }
         geometries.push(new_geometry);
     }
     Ok(geometries)
@@ -596,16 +575,6 @@ pub trait GeometryTrait: Clone {
     fn topology_id(&self) -> Uuid;
     fn set_id(&mut self, id: Uuid);
     fn set_artifact_id(&mut self, id: Uuid);
-    fn apply_draft_removed_caps(&mut self, _: &ExecState) {}
-    fn apply_draft_removed_caps_from(&mut self, exec_state: &ExecState, _: Uuid) {
-        self.apply_draft_removed_caps(exec_state);
-    }
-    fn apply_draft_source_caps(&mut self, exec_state: &ExecState, source_id: Uuid) {
-        self.apply_draft_removed_caps_from(exec_state, source_id);
-    }
-    fn rebind_mock_face_tags(&mut self, _: Uuid, _: &ExecState) {}
-    fn mark_draft_mock_copy(&mut self, _: &mut ExecState) {}
-    fn mark_draft_transformed(&self, _: &mut ExecState) {}
     fn array_to_point3d(
         val: &KclValue,
         source_ranges: Vec<SourceRange>,
@@ -617,15 +586,6 @@ pub trait GeometryTrait: Clone {
 
 impl GeometryTrait for Sketch {
     type Set = Vec<Sketch>;
-    fn mark_draft_transformed(&self, exec_state: &mut ExecState) {
-        exec_state.mark_draft_sketch_transformed(self.id);
-    }
-    fn mark_draft_mock_copy(&mut self, exec_state: &mut ExecState) {
-        if exec_state.is_validating_draft() {
-            exec_state.mark_draft_mock_copy(self.id);
-            self.retarget_current_tags_to_self();
-        }
-    }
     fn set_id(&mut self, id: Uuid) {
         self.id = id;
     }
@@ -666,49 +626,6 @@ impl GeometryTrait for Solid {
 
     fn set_artifact_id(&mut self, id: Uuid) {
         self.become_pattern_copy(id);
-    }
-
-    fn apply_draft_removed_caps(&mut self, exec_state: &ExecState) {
-        exec_state.apply_draft_removed_caps(self);
-    }
-
-    fn apply_draft_removed_caps_from(&mut self, exec_state: &ExecState, source_id: Uuid) {
-        exec_state.apply_draft_removed_caps_from(self, source_id);
-    }
-
-    fn apply_draft_source_caps(&mut self, exec_state: &ExecState, source_id: Uuid) {
-        exec_state.apply_draft_source_caps(self, source_id);
-    }
-
-    fn rebind_mock_face_tags(&mut self, source_id: Uuid, exec_state: &ExecState) {
-        self.value
-            .retain(|surface| !exec_state.draft_face_was_removed(source_id, surface.face_id()));
-        let copy_id = self.id;
-        self.faces.retain(|_, tag| {
-            tag.info.retain(|(_, info)| {
-                !info
-                    .surface
-                    .as_ref()
-                    .is_some_and(|surface| exec_state.draft_face_was_removed(source_id, surface.face_id()))
-            });
-            for (_, info) in &mut tag.info {
-                if let Geometry::Solid(owner) = &mut info.geometry {
-                    owner.id = copy_id;
-                    owner.value_id = copy_id;
-                }
-            }
-            !tag.info.is_empty()
-        });
-    }
-
-    fn mark_draft_mock_copy(&mut self, exec_state: &mut ExecState) {
-        if exec_state.is_validating_draft() {
-            exec_state.mark_draft_mock_copy(self.id);
-            if let Some(sketch) = self.sketch_mut() {
-                sketch.retarget_current_tags_to_self();
-            }
-            exec_state.mark_draft_solid_missing_paths(self);
-        }
     }
 
     async fn id(&mut self, _: &ExecutorContext) -> Result<Uuid, KclError> {
@@ -1083,13 +1000,8 @@ async fn inner_pattern_circular_2d(
     let starting_sketches = sketch_set;
 
     if args.ctx.context_type == crate::execution::ContextType::Mock {
-        if instances > 1 {
-            // The mock keeps one sketch; the engine can return every copy.
-            exec_state.mark_unverified_geometry();
-        }
         return Ok(starting_sketches);
     }
-
     let center = center.unwrap_or(POINT_ZERO_ZERO);
     let data = CircularPattern2dData {
         instances,
@@ -1152,12 +1064,6 @@ pub async fn pattern_circular_3d(exec_state: &mut ExecState, args: Args) -> Resu
         exec_state,
     )?;
     let axis = axis.to_point3d();
-    if exec_state.is_validating_draft() && instances > 1 && axis.iter().all(|component| component.n == 0.0) {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            "Circular pattern axis cannot be zero while editing".to_owned(),
-            vec![args.source_range],
-        )));
-    }
 
     // The center about which to make the pattern. This is a 3D vector.
     let center: Option<[TyF64; 3]> = args.get_kw_arg_opt("center", &RuntimeType::point3d(), exec_state)?;
@@ -1233,10 +1139,18 @@ async fn execute_pattern_circular<T: GeometryTrait>(
     T::flush_batch(&args, exec_state, &geometry_set).await?;
     let starting: Vec<T> = geometry_set.into();
     if args.ctx.context_type == crate::execution::ContextType::Mock {
+        let seed = starting
+            .first()
+            .cloned()
+            .ok_or(KclError::new_internal(KclErrorDetails::new(
+                "Unexpected empty set".to_owned(),
+                vec![args.source_range],
+            )))?;
+        let mut mock_responses = starting;
         let num_repetitions = match data.repetitions() {
             RepetitionsNeeded::More(n) => n,
             RepetitionsNeeded::None => {
-                return Ok(starting);
+                return Ok(mock_responses);
             }
             RepetitionsNeeded::Invalid => {
                 return Err(KclError::new_semantic(KclErrorDetails::new(
@@ -1245,32 +1159,12 @@ async fn execute_pattern_circular<T: GeometryTrait>(
                 )));
             }
         };
-        let mut mock_responses = Vec::new();
-        for mut seed in starting {
-            let source_id = if data.use_original() {
-                seed.topology_id()
-            } else {
-                seed.id(&args.ctx).await?
-            };
-            let mut original = seed.clone();
-            original.apply_draft_removed_caps(exec_state);
-            mock_responses.push(original);
-            let removed_face_ids = exec_state.draft_removed_faces_for(source_id);
-            for _ in 0..num_repetitions {
-                let new_id = exec_state.next_uuid();
-                let mut new_geometry = seed.clone();
-                exec_state.copy_draft_removed_faces(&removed_face_ids, new_id);
-                if data.use_original() {
-                    new_geometry.apply_draft_source_caps(exec_state, seed.topology_id());
-                } else {
-                    new_geometry.apply_draft_removed_caps(exec_state);
-                }
-                new_geometry.set_id(new_id);
-                new_geometry.set_artifact_id(new_id);
-                new_geometry.mark_draft_mock_copy(exec_state);
-                new_geometry.rebind_mock_face_tags(source_id, exec_state);
-                mock_responses.push(new_geometry);
-            }
+        for _ in 0..num_repetitions {
+            let new_id = exec_state.next_uuid();
+            let mut new_geometry = seed.clone();
+            new_geometry.set_id(new_id);
+            new_geometry.set_artifact_id(new_id);
+            mock_responses.push(new_geometry);
         }
 
         return Ok(mock_responses);
@@ -1303,11 +1197,6 @@ async fn pattern_circular<T: GeometryTrait>(
     };
 
     let geometry_id = geometry.id(&args.ctx).await?;
-    let source_id = if data.use_original() {
-        geometry.topology_id()
-    } else {
-        geometry_id
-    };
     let center = data.center_mm();
     let resp = exec_state
         .send_modeling_cmd(
@@ -1315,7 +1204,11 @@ async fn pattern_circular<T: GeometryTrait>(
             ModelingCmd::from(
                 mcmd::EntityCircularPattern::builder()
                     .axis(kcmc::shared::Point3d::from(data.axis()))
-                    .entity_id(source_id)
+                    .entity_id(if data.use_original() {
+                        geometry.topology_id()
+                    } else {
+                        geometry_id
+                    })
                     .center(kcmc::shared::Point3d {
                         x: LengthUnit(center[0]),
                         y: LengthUnit(center[1]),
@@ -1350,24 +1243,11 @@ async fn pattern_circular<T: GeometryTrait>(
         )));
     };
 
-    let mut original = geometry.clone();
-    original.apply_draft_removed_caps(exec_state);
-    let mut geometries = vec![original];
-    let removed_face_ids = exec_state.draft_removed_faces_for(source_id);
+    let mut geometries = vec![geometry.clone()];
     for id in entity_ids.iter().copied() {
         let mut new_geometry = geometry.clone();
-        exec_state.copy_draft_removed_faces(&removed_face_ids, id);
-        if data.use_original() {
-            new_geometry.apply_draft_source_caps(exec_state, geometry.topology_id());
-        } else {
-            new_geometry.apply_draft_removed_caps(exec_state);
-        }
         new_geometry.set_id(id);
         new_geometry.set_artifact_id(id);
-        if args.ctx.no_engine_commands().await {
-            new_geometry.mark_draft_mock_copy(exec_state);
-            new_geometry.rebind_mock_face_tags(source_id, exec_state);
-        }
         geometries.push(new_geometry);
     }
     Ok(geometries)

@@ -1098,15 +1098,7 @@ impl Extrudable {
         match self {
             Extrudable::Sketch(sketch) => Ok(sketch.id),
             Extrudable::FaceTag(face_tag) => face_tag.get_face_id_from_tag(exec_state, args, must_be_planar).await,
-            Extrudable::Face(face) => {
-                if exec_state.draft_face_was_removed(face.parent_solid.solid_id, face.id) {
-                    return Err(KclError::new_type(KclErrorDetails::new(
-                        "Expected a face that has not been deleted".to_owned(),
-                        vec![args.source_range],
-                    )));
-                }
-                Ok(face.id)
-            }
+            Extrudable::Face(face) => Ok(face.id),
             Extrudable::EdgeTag(edge_tag) => match edge_tag.get_cur_info() {
                 Some(info) => Ok(info.id),
                 None => Err(KclError::new_type(KclErrorDetails::new(
@@ -1219,19 +1211,6 @@ impl GetTangentialInfoFromPathsResult {
 }
 
 impl Sketch {
-    /// Keep a tag's current geometry tied to this sketch after a region or mock clone forks it.
-    pub(crate) fn retarget_current_tags_to_self(&mut self) {
-        let mut snapshot = self.clone();
-        snapshot.tags.clear();
-        for tag in self.tags.values_mut() {
-            if let Some((_, info)) = tag.info.last_mut()
-                && matches!(info.geometry, Geometry::Sketch(_))
-            {
-                info.geometry = Geometry::Sketch(snapshot.clone());
-            }
-        }
-    }
-
     pub(crate) fn add_tag(
         &mut self,
         tag: NodeRef<'_, TagDeclarator>,
@@ -1335,10 +1314,6 @@ pub struct Solid {
     pub artifact_id: ArtifactId,
     /// The extrude surfaces.
     pub value: Vec<ExtrudeSurface>,
-    /// Sketch edges that disappear on this revolved body's axis during draft validation.
-    #[serde(skip)]
-    #[ts(skip)]
-    pub(crate) draft_missing_edges: Vec<uuid::Uuid>,
     /// Tag identifiers for the faces of this body, declared via tag arguments
     /// (e.g. `tag`, `tagStart`, `tagEnd`) on the call that created it.
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]

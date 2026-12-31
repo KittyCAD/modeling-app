@@ -87,17 +87,10 @@ async fn inner_clone(
                 GeometryWithImportedGeometry::ImportedGeometry(new_imported)
             }
             GeometryWithImportedGeometry::Sketch(sketch) => {
-                exec_state.mark_draft_mock_copy(new_id);
-                if exec_state.draft_sketch_was_transformed(sketch.id) {
-                    exec_state.mark_draft_sketch_transformed(new_id);
-                }
                 let mut new_sketch = sketch.clone();
                 new_sketch.id = new_id;
                 new_sketch.original_id = new_id;
                 new_sketch.artifact_id = new_id.into();
-                if args.ctx.no_engine_commands().await {
-                    new_sketch.retarget_current_tags_to_self();
-                }
                 GeometryWithImportedGeometry::Sketch(new_sketch)
             }
             GeometryWithImportedGeometry::Solid(solid) => {
@@ -110,9 +103,6 @@ async fn inner_clone(
                     .await?;
 
                 let mut new_solid = solid.clone();
-                // The engine clones the current entity. An older KCL binding
-                // may still describe a cap removed earlier in this draft.
-                exec_state.apply_draft_removed_caps(&mut new_solid);
                 // Sweep-backed solids have separate engine entity and body
                 // artifact IDs. Preserve that split so the cloned Path and
                 // Sweep can coexist. Pattern copies replace `artifact_id`
@@ -140,18 +130,6 @@ async fn inner_clone(
         };
 
         if args.ctx.no_engine_commands().await {
-            if let GeometryWithImportedGeometry::Solid(solid) = &mut new_geometry {
-                if exec_state.is_validating_draft() {
-                    exec_state.mark_draft_mock_copy(solid.id);
-                    let clone_id = solid.id;
-                    if let Some(sketch) = solid.sketch_mut() {
-                        sketch.id = clone_id;
-                        sketch.retarget_current_tags_to_self();
-                    }
-                    exec_state.mark_draft_solid_missing_paths(solid);
-                }
-                restore_mock_face_tags(solid, old_id, exec_state);
-            }
             res.push(new_geometry);
         } else {
             exec_state
@@ -246,7 +224,6 @@ pub(super) async fn fix_tags_and_references(
                 None,
                 Some(&entity_id_map.clone()),
                 body_type,
-                solid.start_cap_id.is_some() || solid.end_cap_id.is_some(),
                 BeingExtruded::Sketch,
             )
             .await?;
@@ -366,15 +343,6 @@ fn restore_sketch_tag_surfaces(solid: &mut Solid) {
 /// tags like tagging at creation time does, because the cloned sketch still
 /// carries the original solid's face info. Build fresh tag identifiers from
 /// the new surfaces, which have the clone's face ids.
-pub(super) fn restore_mock_face_tags(solid: &mut Solid, source_id: uuid::Uuid, exec_state: &ExecState) {
-    solid
-        .value
-        .retain(|surface| !exec_state.draft_face_was_removed(source_id, surface.face_id()));
-    let face_tag_names = solid.faces.keys().cloned().collect::<Vec<_>>();
-    solid.faces.clear();
-    restore_face_tags(solid, &face_tag_names, exec_state);
-}
-
 fn restore_face_tags(solid: &mut Solid, face_tag_names: &[String], exec_state: &ExecState) {
     let surfaces = solid.value.clone();
     for surface in surfaces {

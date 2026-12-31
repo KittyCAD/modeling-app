@@ -478,7 +478,7 @@ export type CommandArgument<
       completionSourceRange?: SourceRange
       /** Hide value details when the input's local scope is unavailable. */
       showCompletionValues?: boolean
-      /** Check syntax here when the owning command evaluates the full program in context. */
+      /** Parse using the file settings and leave evaluation to the model render. */
       parseOnly?: KclExpressionSettings
       allowArrays?: boolean
       allowStringArrays?: boolean

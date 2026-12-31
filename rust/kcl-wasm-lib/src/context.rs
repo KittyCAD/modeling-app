@@ -17,8 +17,6 @@ use kcl_lib::wasm_engine::FileManager;
 use wasm_bindgen::prelude::*;
 
 pub(crate) const TRUE_BUG: &str = "This is a bug in KCL and not in your code, please report this to Zoo.";
-const UNVERIFIED_GEOMETRY_EDIT: &str =
-    "The editor cannot verify this edit because geometry measurements are estimated. Edit the call in the code editor.";
 
 #[wasm_bindgen]
 extern "C" {
@@ -59,35 +57,6 @@ pub struct Context {
 pub(crate) enum ExecutionMode {
     Engine,
     Mock,
-}
-
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct DraftCall {
-    start: usize,
-    edited_argument_ranges: Vec<(usize, usize)>,
-    labels: Vec<String>,
-    implicit_input: bool,
-    editable: Vec<Option<String>>,
-}
-
-enum MockMode {
-    Shared {
-        use_prev_memory: bool,
-    },
-    Validate {
-        call_start: Option<usize>,
-        edited_argument_ranges: Vec<(usize, usize)>,
-    },
-}
-
-fn has_non_finite_draft_number(value: &kcl_api::OpKclValue) -> bool {
-    match value {
-        kcl_api::OpKclValue::Number { value, .. } | kcl_api::OpKclValue::SketchVar { value, .. } => !value.is_finite(),
-        kcl_api::OpKclValue::Array { value } => value.iter().any(has_non_finite_draft_number),
-        kcl_api::OpKclValue::Object { value } => value.values().any(has_non_finite_draft_number),
-        _ => false,
-    }
 }
 
 #[wasm_bindgen]
@@ -347,7 +316,7 @@ impl Context {
     ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
-        self.execute_mock_typed(program_ast_json, path, settings, MockMode::Shared { use_prev_memory })
+        self.execute_mock_typed(program_ast_json, path, settings, use_prev_memory)
             .await
             .and_then(|outcome| {
                 JsValue::from_serde(&outcome).map_err(|e| {
@@ -361,146 +330,12 @@ impl Context {
             .map_err(|e: KclErrorWithOutputs| JsValue::from_serde(&e).unwrap())
     }
 
-    /// Validate a draft without publishing its variables to the active model.
-    #[wasm_bindgen(js_name = validateProgram)]
-    pub async fn validate_program(
-        &self,
-        program_ast_json: &str,
-        settings: &str,
-        call_json: Option<String>,
-    ) -> Result<(), JsError> {
-        let call = call_json
-            .as_deref()
-            .map(serde_json::from_str::<DraftCall>)
-            .transpose()?;
-        let outcome = self
-            .execute_mock_typed(
-                program_ast_json,
-                None,
-                settings,
-                MockMode::Validate {
-                    call_start: call.as_ref().map(|call| call.start),
-                    edited_argument_ranges: call
-                        .as_ref()
-                        .map(|call| call.edited_argument_ranges.clone())
-                        .unwrap_or_default(),
-                },
-            )
-            .await
-            .map_err(|err| {
-                if call.is_some() && err.estimated_geometry {
-                    JsError::new(UNVERIFIED_GEOMETRY_EDIT)
-                } else {
-                    let message = err.error.get_message();
-                    if call.is_some() && err.error.message().starts_with("Cannot verify `") {
-                        if let Some(range) = err
-                            .error
-                            .source_ranges()
-                            .first()
-                            .filter(|range| range.module_id() == kcl_lib::ModuleId::default())
-                        {
-                            JsError::new(&format!("{message} (source offset {})", range.start()))
-                        } else {
-                            JsError::new(&message)
-                        }
-                    } else {
-                        JsError::new(&message)
-                    }
-                }
-            })?;
-        if let Some(issue) = outcome.errors().next() {
-            return Err(JsError::new(&issue.message));
-        }
-        let Some(call) = call else {
-            return Ok(());
-        };
-        let calls = outcome.operations.get(&kcl_lib::ModuleId::default());
-        let Some((source_range, labeled_args, unlabeled_arg)) = calls.into_iter().flatten().find_map(|op| match op {
-            kcl_api::Operation::GroupBegin {
-                group:
-                    kcl_api::Group::FunctionCall {
-                        labeled_args,
-                        unlabeled_arg,
-                        ..
-                    },
-                source_range,
-                ..
-            } if source_range.module_id().is_top_level() && source_range.start() == call.start => {
-                Some((source_range, labeled_args, unlabeled_arg))
-            }
-            _ => None,
-        }) else {
-            if outcome.estimated_geometry {
-                return Err(JsError::new(UNVERIFIED_GEOMETRY_EDIT));
-            }
-            return Err(JsError::new("Cannot find this function call in the draft."));
-        };
-
-        // A bare name can become shorthand and leave the pipe to supply the input.
-        let implicit_input = unlabeled_arg
-            .as_ref()
-            .is_some_and(|arg| arg.source_range() == *source_range);
-        if implicit_input != call.implicit_input
-            || labeled_args.len() != call.labels.len()
-            || !call.labels.iter().all(|label| labeled_args.contains_key(label))
-        {
-            return Err(JsError::new(
-                "Cannot confirm this edit supplies the same arguments. Edit the call in the code editor.",
-            ));
-        }
-        // Every field the dialog showed must still be editable after Submit.
-        for name in &call.editable {
-            let arg = match name {
-                Some(name) => labeled_args.get(name),
-                None => unlabeled_arg.as_ref(),
-            };
-            use kcl_api::OpKclValue::Bool;
-            use kcl_api::OpKclValue::Number;
-            use kcl_api::OpKclValue::String as Text;
-            let value = arg.map(kcl_api::OpArg::value);
-            if matches!(value, Some(Number { value, .. }) if !value.is_finite()) {
-                return Err(JsError::new(&format!(
-                    "Enter a finite number for {}.",
-                    name.as_deref().unwrap_or("the unlabeled input")
-                )));
-            }
-            if !matches!(value, Some(Bool { .. } | Number { .. } | Text { .. })) {
-                return Err(JsError::new(&format!(
-                    "Enter a number, boolean, or string for {}.",
-                    name.as_deref().unwrap_or("the unlabeled input")
-                )));
-            }
-        }
-        if outcome.operations.map.values().flatten().any(|operation| {
-            let kcl_api::Operation::StdLibCall {
-                unlabeled_arg,
-                labeled_args,
-                ..
-            } = operation
-            else {
-                return false;
-            };
-            unlabeled_arg
-                .as_ref()
-                .is_some_and(|arg| has_non_finite_draft_number(arg.value()))
-                || labeled_args
-                    .values()
-                    .any(|arg| has_non_finite_draft_number(arg.value()))
-        }) {
-            return Err(JsError::new("This edit produces a non-finite number."));
-        }
-        if outcome.estimated_geometry {
-            return Err(JsError::new(UNVERIFIED_GEOMETRY_EDIT));
-        }
-        Ok(())
-    }
-
     async fn execute_mock_typed(
         &self,
         program_ast_json: &str,
         path: Option<String>,
         settings: &str,
-        mode: MockMode,
+        use_prev_memory: bool,
     ) -> Result<ExecOutcome, KclErrorWithOutputs> {
         let program: Program = serde_json::from_str(program_ast_json).map_err(|e| {
             let err = KclError::internal(format!("Could not deserialize KCL AST. {TRUE_BUG} Details: {e}"));
@@ -510,21 +345,8 @@ impl Context {
         let (_owner, ctx) = self
             .executor_for_operation(settings, path.as_deref(), ExecutionMode::Mock)
             .await?;
-        let (ctx, use_prev_memory) = match &mode {
-            MockMode::Shared { use_prev_memory } => (ctx, *use_prev_memory),
-            MockMode::Validate { .. } => (ctx.with_cache(kcl_lib::Cache::default()), false),
-        };
-        let (unique_call_start, edited_argument_ranges) = match mode {
-            MockMode::Validate {
-                call_start,
-                edited_argument_ranges,
-            } => (call_start, edited_argument_ranges),
-            MockMode::Shared { .. } => (None, Vec::new()),
-        };
         let mock_config = MockConfig {
             use_prev_memory,
-            edited_argument_ranges,
-            unique_call_start,
             ..Default::default()
         };
         ctx.run_mock(&program, &mock_config).await

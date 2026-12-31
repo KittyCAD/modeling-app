@@ -31,7 +31,6 @@ pub async fn helix(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
     // axis accepts: (1) Edge or Axis3d (legacy), or (2) an object with sideFaces (edge reference payload)
     let axis_value: Option<KclValue> = args.get_kw_arg_opt("axis", &RuntimeType::any(), exec_state)?;
     let axis: Option<Axis3dOrEdgeReference> = if let Some(axis_val) = axis_value {
-        crate::std::axis_or_reference::check_draft_construction_edge(&axis_val, exec_state, &args, "helix axis")?;
         exec_state.defer_axis(args.source_range, "helix", &axis_val);
         if edge::is_edge_specifier_object(&axis_val) {
             let spec = edge::parse_edge_specifier_value(&axis_val, &args)?;
@@ -52,7 +51,7 @@ pub async fn helix(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
         None
     };
     let length: Option<TyF64> = args.get_kw_arg_opt("length", &RuntimeType::length(), exec_state)?;
-    let cylinder: Option<Solid> = args.get_kw_arg_opt("cylinder", &RuntimeType::solid(), exec_state)?;
+    let cylinder = args.get_kw_arg_opt("cylinder", &RuntimeType::solid(), exec_state)?;
 
     // Make sure we have a radius if we don't have a cylinder.
     if radius.is_none() && cylinder.is_none() {
@@ -102,37 +101,6 @@ pub async fn helix(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
         )));
     }
 
-    if matches!(axis.as_ref(), Some(Axis3dOrEdgeReference::Axis { .. })) && length.is_none() {
-        return Err(KclError::new_semantic(crate::errors::KclErrorDetails::new(
-            "Length is required when creating a helix around an axis.".to_string(),
-            vec![args.source_range],
-        )));
-    }
-
-    if exec_state.is_validating_draft()
-        && (revolutions.n.abs() <= super::DEFAULT_TOLERANCE_MM
-            || revolutions.n > 12_000.0
-            || (cylinder.is_none()
-                && radius
-                    .as_ref()
-                    .is_some_and(|value| value.unwrap_to_mm().abs() <= super::DEFAULT_TOLERANCE_MM))
-            || (matches!(axis, Some(Axis3dOrEdgeReference::Axis { .. }))
-                && length
-                    .as_ref()
-                    .is_some_and(|value| value.unwrap_to_mm().abs() <= super::DEFAULT_TOLERANCE_MM)))
-    {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            "Helix radius and explicit-axis length must be nonzero, and revolutions must be nonzero and at most 12000 while editing".to_owned(),
-            vec![args.source_range],
-        )));
-    }
-    if exec_state.is_validating_draft()
-        && let Some(solid) = &cylinder
-        && !exec_state.draft_known_cylinder(solid.id)
-    {
-        exec_state.mark_unverified_geometry();
-    }
-
     let value = inner_helix(
         revolutions.n,
         angle_start.n,
@@ -174,9 +142,6 @@ async fn inner_helix(
     });
 
     if args.ctx.no_engine_commands().await {
-        if let Some(Axis3dOrEdgeReference::Edge(edge)) = &axis {
-            edge.get_engine_id(exec_state, &args)?;
-        }
         return Ok(helix_result);
     }
 

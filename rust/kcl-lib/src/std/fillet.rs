@@ -43,82 +43,27 @@ pub enum EdgeReference {
 
 impl EdgeReference {
     pub fn get_engine_id(&self, exec_state: &mut ExecState, args: &Args) -> Result<uuid::Uuid, KclError> {
-        let (id, missing) = match self {
-            EdgeReference::Uuid(uuid) => (*uuid, false),
-            EdgeReference::Tag(tag) => {
-                let info = args.get_tag_engine_info(exec_state, tag)?;
-                let missing = exec_state.draft_swept_path_is_missing(&info.geometry, info.id);
-                if info.path.is_none() && !missing {
-                    exec_state.mark_unverified_geometry();
-                }
-                (info.id, missing)
-            }
-        };
-        if missing {
-            return Err(KclError::new_type(KclErrorDetails::new(
-                "Expected an edge that still exists after the revolve".to_owned(),
-                vec![args.source_range],
-            )));
+        match self {
+            EdgeReference::Uuid(uuid) => Ok(*uuid),
+            EdgeReference::Tag(tag) => Ok(args.get_tag_engine_info(exec_state, tag)?.id),
         }
-        Ok(id)
     }
 
     /// Get all engine IDs for this edge reference.
     /// For region-mapped tags, returns multiple IDs (one per region segment).
-    pub fn get_all_engine_ids(
-        &self,
-        solid: &Solid,
-        exec_state: &mut ExecState,
-        args: &Args,
-    ) -> Result<Vec<uuid::Uuid>, KclError> {
-        let ids = match self {
-            EdgeReference::Uuid(uuid) => vec![*uuid],
+    pub fn get_all_engine_ids(&self, exec_state: &mut ExecState, args: &Args) -> Result<Vec<uuid::Uuid>, KclError> {
+        match self {
+            EdgeReference::Uuid(uuid) => Ok(vec![*uuid]),
             EdgeReference::Tag(tag) => {
                 let infos = tag.get_all_cur_info();
                 if infos.is_empty() {
                     // Fallback to single ID lookup (checks the stack).
-                    let info = args.get_tag_engine_info(exec_state, tag)?;
-                    let id = self.get_engine_id(exec_state, args)?;
-                    if exec_state.draft_mock_copy_has_foreign_tag(solid, &info.geometry) {
-                        exec_state.mark_unverified_geometry();
-                    }
-                    vec![id]
+                    Ok(vec![args.get_tag_engine_info(exec_state, tag)?.id])
                 } else {
-                    for info in &infos {
-                        args.check_draft_tag_face(exec_state, tag, info)?;
-                        if exec_state.draft_swept_path_is_missing(&info.geometry, info.id) {
-                            return Err(KclError::new_type(KclErrorDetails::new(
-                                "Expected an edge that still exists after the revolve".to_owned(),
-                                vec![args.source_range],
-                            )));
-                        }
-                        if exec_state.draft_mock_copy_has_foreign_tag(solid, &info.geometry) {
-                            exec_state.mark_unverified_geometry();
-                        }
-                        if info.path.is_none() && !solid.draft_missing_edges.contains(&info.id) {
-                            exec_state.mark_unverified_geometry();
-                        }
-                    }
-                    infos.iter().map(|i| i.id).collect()
+                    Ok(infos.iter().map(|i| i.id).collect())
                 }
             }
-        };
-        if exec_state.is_validating_draft() && ids.iter().any(|id| solid.draft_missing_edges.contains(id)) {
-            return Err(KclError::new_type(KclErrorDetails::new(
-                "Expected an edge that still exists after the revolve".to_owned(),
-                vec![args.source_range],
-            )));
         }
-        // A tag can resolve to an edge on a different body. The mock cannot
-        // approve a cut unless the target body carries that edge.
-        if exec_state.is_validating_draft()
-            && ids
-                .iter()
-                .any(|id| !solid.value.iter().any(|surface| surface.get_id() == *id))
-        {
-            exec_state.mark_unverified_geometry();
-        }
-        Ok(ids)
     }
 }
 
@@ -293,7 +238,7 @@ async fn inner_fillet(
     let mut edge_ids = Vec::new();
     let mut tag_entries: Vec<crate::execution::DirectTagFilletTagEntry> = Vec::new();
     for (edge_ref, source_range) in &tags {
-        let ids = edge_ref.get_all_engine_ids(&solid, exec_state, &args)?;
+        let ids = edge_ref.get_all_engine_ids(exec_state, &args)?;
         edge_ids.extend(ids.iter().copied());
         if exec_state.defer_cut_faces(args.source_range, edge_ref) {
             continue;
@@ -303,14 +248,7 @@ async fn inner_fillet(
             EdgeReference::Uuid(_) => String::new(),
         };
         for edge_id in ids {
-            if let Ok(face_ids) = super::edge::get_face_ids_for_edge(
-                exec_state,
-                solid.id,
-                edge_id,
-                &args,
-                super::edge::FaceIdUse::RefactorMetadata,
-            )
-            .await
+            if let Ok(face_ids) = super::edge::get_face_ids_for_edge(exec_state, solid.id, edge_id, &args).await
                 && let [a, b] = face_ids.as_slice()
             {
                 if !tag_identifier.is_empty() {

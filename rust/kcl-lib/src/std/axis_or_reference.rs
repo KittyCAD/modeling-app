@@ -2,94 +2,18 @@
 
 use kittycad_modeling_cmds::shared::EdgeSpecifier as ModelingEdgeSpecifier;
 
-use super::DEFAULT_TOLERANCE_MM;
-use super::args::FromKclValue;
 use super::args::TyF64;
 use crate::KclError;
 use crate::errors::KclErrorDetails;
-use crate::execution::ExecState;
-use crate::execution::KclValue;
 use crate::execution::Plane;
 use crate::execution::Segment;
 use crate::execution::SegmentKind;
-use crate::execution::SegmentRepr;
 use crate::execution::Sketch;
 use crate::execution::Solid;
 use crate::execution::TagIdentifier;
-use crate::std::Args;
 use crate::std::edge::UnresolvedEdgeSpecifier;
 use crate::std::fillet::EdgeReference;
 use crate::std::sketch::FaceTag;
-
-pub(crate) fn check_draft_construction_edge(
-    value: &KclValue,
-    exec_state: &ExecState,
-    args: &Args,
-    use_as: &str,
-) -> Result<(), KclError> {
-    if !exec_state.is_validating_draft() {
-        return Ok(());
-    }
-    if let KclValue::Segment { value } = value
-        && let SegmentRepr::Solved { segment } = &value.repr
-        && segment.is_construction()
-    {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            format!("Cannot use a construction segment as a {use_as} while editing"),
-            vec![args.source_range],
-        )));
-    }
-    if let KclValue::TagIdentifier(tag) = value
-        && let Some(path) = tag.get_cur_info().and_then(|info| info.path.as_ref())
-        && !path.is_straight_line()
-    {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            format!("Cannot use a curved {use_as} while editing"),
-            vec![args.source_range],
-        )));
-    }
-    let points_length = |start: [f64; 2], end: [f64; 2]| libm::hypot(end[0] - start[0], end[1] - start[1]);
-    let length = match value {
-        KclValue::Segment { value } => match &value.repr {
-            SegmentRepr::Solved { segment } => match &segment.kind {
-                SegmentKind::Line { start, end, .. } => Some(points_length(
-                    start.clone().map(|v| v.unwrap_to_mm()),
-                    end.clone().map(|v| v.unwrap_to_mm()),
-                )),
-                _ => None,
-            },
-            SegmentRepr::Unsolved { .. } => None,
-        },
-        KclValue::TagIdentifier(tag) => tag
-            .get_cur_info()
-            .and_then(|info| info.path.as_ref())
-            .filter(|path| path.is_straight_line())
-            .map(|path| {
-                points_length(
-                    path.get_from().map(|v| v.unwrap_to_mm()),
-                    path.get_to().map(|v| v.unwrap_to_mm()),
-                )
-            }),
-        _ => {
-            let direction = value
-                .as_object()
-                .and_then(|object| object.get("direction"))
-                .unwrap_or(value);
-            <[TyF64; 3]>::from_kcl_val(direction)
-                .map(|[x, y, z]| libm::hypot(libm::hypot(x.unwrap_to_mm(), y.unwrap_to_mm()), z.unwrap_to_mm()))
-                .or_else(|| {
-                    <[TyF64; 2]>::from_kcl_val(direction).map(|[x, y]| libm::hypot(x.unwrap_to_mm(), y.unwrap_to_mm()))
-                })
-        }
-    };
-    if length.is_some_and(|length| !length.is_finite() || length <= DEFAULT_TOLERANCE_MM) {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            format!("Cannot use a collapsed {use_as} while editing"),
-            vec![args.source_range],
-        )));
-    }
-    Ok(())
-}
 
 /// A 2D axis or tagged edge.
 #[derive(Debug, Clone, PartialEq)]

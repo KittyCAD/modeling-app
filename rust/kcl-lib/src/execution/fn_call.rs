@@ -45,8 +45,6 @@ use crate::std::solid_consumption::warn_if_value_consumed_for_deprecated_call;
 pub struct Args<Status: ArgsStatus = Desugared> {
     /// Name of the function these args are being passed into.
     pub fn_name: Option<String>,
-    /// Pure calculations may turn an infinite intermediate into a finite modeling value.
-    pub(crate) draft_geometry_input: bool,
     /// Unlabeled keyword args. Currently only the first formal arg can be unlabeled.
     /// If the argument was a local variable, then the first element of the tuple is its name
     /// which may be used to treat this arg as a labelled arg.
@@ -91,7 +89,6 @@ impl Args<Sugary> {
     ) -> Args<Sugary> {
         Args {
             fn_name,
-            draft_geometry_input: true,
             labeled,
             unlabeled,
             source_range,
@@ -125,7 +122,6 @@ impl Args<Desugared> {
     ) -> Args {
         Args {
             fn_name,
-            draft_geometry_input: true,
             unlabeled: Default::default(),
             labeled: Default::default(),
             source_range,
@@ -250,15 +246,6 @@ impl FunctionSource {
         args: Args<Sugary>,
         callsite: SourceRange,
     ) -> Result<(CallState, Args), KclError> {
-        if callsite.module_id().is_top_level() && exec_state.global.unique_call_start == Some(callsite.start()) {
-            exec_state.global.unique_call_count += 1;
-            if exec_state.global.unique_call_count > 1 {
-                return Err(KclError::new_argument(KclErrorDetails::new(
-                    "This call runs multiple times. Edit it in the code editor to change all instances.".to_owned(),
-                    vec![callsite],
-                )));
-            }
-        }
         // The KCL stdlib is allowed to use deprecated sketch1 functions inside.
         let warn_on_deprecated_usage = !exec_state.mod_local.inside_stdlib;
         if warn_on_deprecated_usage {
@@ -309,11 +296,7 @@ impl FunctionSource {
                 .map(|(_, arg)| arg.source_range)
                 .collect::<Vec<_>>()
         });
-        let mut args = type_check_params_kw(fn_name.as_deref(), self, args, exec_state)?;
-        args.draft_geometry_input = !self
-            .std_props
-            .as_ref()
-            .is_some_and(|props| props.name.starts_with("std::math::") || props.name.starts_with("std::array::"));
+        let args = type_check_params_kw(fn_name.as_deref(), self, args, exec_state)?;
         let face_tag_names = face_tag_names_for_call(self, &args);
         let pending_region_consumption = prepare_region_consumption(
             self.std_props
@@ -1092,22 +1075,8 @@ fn type_check_params_kw(
     });
     args.unlabeled = unlabeled_unlabeled;
     for (l, arg) in labeled_unlabeled {
-        let label = l.unwrap();
-        if args.source_range.module_id().is_top_level()
-            && (exec_state.global.unique_call_start == Some(args.source_range.start())
-                || exec_state
-                    .global
-                    .edited_argument_ranges
-                    .iter()
-                    .any(|(start, end)| args.source_range.start() >= *start && args.source_range.end() <= *end))
-            && let Some(previous) = args.labeled.get(&label)
-        {
-            return Err(KclError::new_argument(KclErrorDetails::new(
-                format!("Argument `{label}` was supplied twice."),
-                vec![previous.source_range, arg.source_range],
-            )));
-        }
-        args.labeled.insert(label, arg);
+        let previous = args.labeled.insert(l.unwrap(), arg);
+        debug_assert!(previous.is_none());
     }
 
     if let Some(block) = trailing_block {
@@ -1759,7 +1728,6 @@ plane = XY
 
             let args = Args {
                 fn_name: Some("test".to_owned()),
-                draft_geometry_input: true,
                 labeled,
                 unlabeled: Vec::new(),
                 source_range: SourceRange::default(),

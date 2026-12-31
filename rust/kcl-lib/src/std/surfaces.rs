@@ -178,38 +178,10 @@ async fn inner_delete_face(
         )));
     }
 
-    // Mock execution only tracks removed caps while validating an edit.
+    // Early return for mock response, just return the same solid.
+    // If we tracked faces, we would remove some faces... but we don't really.
     let no_engine_commands = args.ctx.no_engine_commands().await;
     if no_engine_commands {
-        exec_state.record_draft_source_caps(&body);
-        exec_state.apply_draft_removed_caps(&mut body);
-        if face_indices.is_some() {
-            exec_state.mark_unverified_geometry();
-        }
-        let mut removed_caps = Vec::new();
-        if let Some(tagged_faces) = &tagged_faces {
-            for face in tagged_faces {
-                match face {
-                    FaceTag::StartOrEnd(_) => {
-                        let face_id = face.get_face_id(&body, exec_state, &args, false).await?;
-                        removed_caps.push(face_id);
-                    }
-                    FaceTag::Tag(_) => exec_state.mark_unverified_geometry(),
-                }
-            }
-        }
-        if exec_state.is_validating_draft() {
-            for face_id in removed_caps {
-                exec_state.mark_draft_face_removed(body.id, face_id);
-                if body.start_cap_id == Some(face_id) {
-                    body.start_cap_id = None;
-                }
-                if body.end_cap_id == Some(face_id) {
-                    body.end_cap_id = None;
-                }
-            }
-            body.best_guess_body_type = Some(BodyType::Surface);
-        }
         return Ok(body);
     }
 
@@ -336,15 +308,6 @@ async fn resolve_blend_edge(edge: KclValue, exec_state: &mut ExecState, args: &A
         KclValue::BoundedEdge { value, .. } => Ok(value),
         KclValue::TagIdentifier(tag) => {
             let tagged_edge = args.get_tag_engine_info(exec_state, &tag)?;
-            if exec_state.draft_swept_path_is_missing(&tagged_edge.geometry, tagged_edge.id) {
-                return Err(KclError::new_type(KclErrorDetails::new(
-                    "Expected an edge that still exists after the revolve".to_owned(),
-                    vec![args.source_range],
-                )));
-            }
-            if tagged_edge.path.is_none() {
-                exec_state.mark_unverified_geometry();
-            }
             Ok(BoundedEdge {
                 face_id: tagged_edge.geometry.id(),
                 edge_id: Some(tagged_edge.id),
@@ -419,7 +382,6 @@ async fn inner_blend(edges: Vec<BoundedEdge>, exec_state: &mut ExecState, args: 
         best_guess_body_type: Some(BodyType::Surface),
         artifact_id: id.into(),
         value: vec![],
-        draft_missing_edges: Vec::new(),
         faces: Default::default(),
         creator: SolidCreator::Procedural,
         start_cap_id: None,
@@ -494,7 +456,6 @@ async fn inner_join(
             best_guess_body_type: None,
             artifact_id: body_out_id.into(),
             value: vec![],
-            draft_missing_edges: Vec::new(),
             faces: Default::default(),
             creator: SolidCreator::Procedural,
             start_cap_id: None,

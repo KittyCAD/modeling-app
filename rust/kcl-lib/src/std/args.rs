@@ -231,18 +231,6 @@ fn is_lengths(nums: &[TyF64]) -> bool {
     nums.iter().all(|num| num.is_length_compatible())
 }
 
-pub(crate) fn has_non_finite_draft_input(value: &KclValue) -> bool {
-    match value {
-        KclValue::Number { value, .. } => !value.is_finite(),
-        KclValue::SketchVar { value } => !value.initial_value.is_finite(),
-        KclValue::Tuple { value, .. } | KclValue::HomArray { value, .. } => {
-            value.iter().any(has_non_finite_draft_input)
-        }
-        KclValue::Object { value, .. } => value.values().any(has_non_finite_draft_input),
-        _ => false,
-    }
-}
-
 impl Args {
     pub(crate) fn get_kw_arg_opt<T>(
         &self,
@@ -311,10 +299,6 @@ impl Args {
             }
             KclError::new_semantic(KclErrorDetails::new(message, arg.source_ranges()))
         })?;
-
-        if self.draft_geometry_input && has_non_finite_draft_input(&arg) {
-            exec_state.mark_unverified_geometry();
-        }
 
         T::from_kcl_val(&arg).ok_or_else(|| {
             KclError::new_internal(KclErrorDetails::new(
@@ -445,10 +429,6 @@ impl Args {
             KclError::new_semantic(KclErrorDetails::new(message, arg.source_ranges()))
         })?;
 
-        if self.draft_geometry_input && has_non_finite_draft_input(&arg) {
-            exec_state.mark_unverified_geometry();
-        }
-
         T::from_kcl_val(&arg).ok_or_else(|| {
             KclError::new_internal(KclErrorDetails::new(
                 format!("Mismatch between type coercion and value extraction (this isn't your fault).\nTo assist in bug-reporting, expected type: {ty:?}; actual value: {arg:?}"),
@@ -486,13 +466,11 @@ impl Args {
         exec_state: &mut ExecState,
         tag: &TagIdentifier,
     ) -> Result<crate::execution::TagEngineInfo, KclError> {
-        let info = if let Some(info) = tag.get_cur_info() {
-            info.clone()
-        } else {
-            self.get_tag_info_from_memory(exec_state, tag)?
-        };
-        self.check_draft_tag_face(exec_state, tag, &info)?;
-        Ok(info)
+        if let Some(info) = tag.get_cur_info() {
+            return Ok(info.clone());
+        }
+
+        self.get_tag_info_from_memory(exec_state, tag)
     }
 
     // TODO: Move this to the modeling module.
@@ -502,69 +480,21 @@ impl Args {
         tag: &TagIdentifier,
     ) -> Result<crate::execution::TagEngineInfo, KclError> {
         let info = tag.get_cur_info();
-        let resolved = if let Some(info) = info
+        if let Some(info) = info
             && info.surface.is_some()
         {
-            info.clone()
-        } else {
-            self.get_tag_info_from_memory(exec_state, tag).map_err(|err| {
-                if err.is_undefined_value() {
-                    self.tag_requires_face_error(tag, info)
-                } else {
-                    err
-                }
-            })?
-        };
-        self.check_draft_tag_face(exec_state, tag, &resolved)?;
-        Ok(resolved)
-    }
+            return Ok(info.clone());
+        }
 
-    pub(crate) fn check_draft_tag_face(
-        &self,
-        exec_state: &ExecState,
-        tag: &TagIdentifier,
-        info: &crate::execution::TagEngineInfo,
-    ) -> Result<(), KclError> {
-        if exec_state.draft_region_path_is_uncertain(info.id) {
-            return Err(KclError::new_type(KclErrorDetails::new(
-                format!(
-                    "Cannot verify the region face with the tag `{}` while editing",
-                    tag.value
-                ),
-                vec![self.source_range],
-            )));
-        }
-        if let Some(surface) = &info.surface {
-            self.check_draft_region_face(exec_state, tag, surface)?;
-        }
-        if let Geometry::Solid(solid) = &info.geometry
-            && let Some(surface) = &info.surface
-            && exec_state.draft_face_was_removed(solid.id, surface.face_id())
-        {
-            return Err(KclError::new_type(KclErrorDetails::new(
-                format!("Expected a face with the tag `{}`", tag.value),
-                vec![self.source_range],
-            )));
-        }
-        Ok(())
-    }
-
-    pub(crate) fn check_draft_region_face(
-        &self,
-        exec_state: &ExecState,
-        tag: &TagIdentifier,
-        surface: &ExtrudeSurface,
-    ) -> Result<(), KclError> {
-        if exec_state.draft_region_path_is_uncertain(surface.get_id()) {
-            return Err(KclError::new_type(KclErrorDetails::new(
-                format!(
-                    "Cannot verify the region face with the tag `{}` while editing",
-                    tag.value
-                ),
-                vec![self.source_range],
-            )));
-        }
-        Ok(())
+        self.get_tag_info_from_memory(exec_state, tag).map_err(|err| {
+            if err.is_undefined_value() {
+                // Looking the tag up in memory didn't find it. Provide a more
+                // helpful message.
+                self.tag_requires_face_error(tag, info)
+            } else {
+                err
+            }
+        })
     }
 
     fn tag_requires_face_error(&self, tag: &TagIdentifier, info: Option<&crate::execution::TagEngineInfo>) -> KclError {

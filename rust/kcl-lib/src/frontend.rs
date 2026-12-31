@@ -2159,7 +2159,6 @@ impl FrontendState {
 
         let KclErrorWithOutputs {
             error,
-            estimated_geometry,
             mut non_fatal,
             variables,
             operations,
@@ -2178,7 +2177,6 @@ impl FrontendState {
         non_fatal.push(CompilationIssue::fatal(issue_source_range(&error), error.get_message()));
 
         Ok(ExecOutcome {
-            estimated_geometry,
             variables,
             #[cfg(test)]
             test_program_memory: Default::default(),
@@ -10745,7 +10743,6 @@ cylinder = startSketchOn(XY)
         let mut frontend = FrontendState::new();
         frontend.program = Program::parse(initial_source).unwrap().0.unwrap();
         let outcome = ExecOutcome {
-            estimated_geometry: false,
             variables: Default::default(),
             test_program_memory: Default::default(),
             operations: Default::default(),
@@ -11147,7 +11144,6 @@ sketch(on = XY) {
         var_solutions: Vec<(SourceRange, Option<ast::NodePath>, Number)>,
     ) -> ExecOutcome {
         ExecOutcome {
-            estimated_geometry: false,
             variables: Default::default(),
             test_program_memory: Default::default(),
             operations: Default::default(),

@@ -65,7 +65,6 @@ use crate::std::Args;
 use crate::std::axis_or_reference::Point3dAxis3dOrGeometryReference;
 use crate::std::axis_or_reference::Point3dOrEdgeReference;
 use crate::std::edge::{self};
-use crate::std::fillet::EdgeReference;
 use crate::std::solver::create_segments_in_engine;
 
 fn must_be_lengths_err(source_range: crate::SourceRange) -> KclError {
@@ -151,14 +150,6 @@ pub async fn extrude(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
     let bidirectional_length: Option<TyF64> =
         args.get_kw_arg_opt("bidirectionalLength", &RuntimeType::length(), exec_state)?;
     let direction_raw = args.get_kw_arg_opt("direction", &RuntimeType::any(), exec_state)?;
-    if let Some(direction_value) = &direction_raw {
-        crate::std::axis_or_reference::check_draft_construction_edge(
-            direction_value,
-            exec_state,
-            &args,
-            "extrusion direction",
-        )?;
-    }
     let direction = match direction_raw {
         None => None,
         Some(v) => {
@@ -187,21 +178,6 @@ pub async fn extrude(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
     let twist_angle_step: Option<TyF64> = args.get_kw_arg_opt("twistAngleStep", &RuntimeType::degrees(), exec_state)?;
     let twist_center: Option<[TyF64; 2]> = args.get_kw_arg_opt("twistCenter", &RuntimeType::point2d(), exec_state)?;
     let tolerance: Option<TyF64> = args.get_kw_arg_opt("tolerance", &RuntimeType::length(), exec_state)?;
-    if exec_state.is_validating_draft()
-        && length.as_ref().is_some_and(|value| {
-            let distance = value.unwrap_to_mm();
-            distance == 0.0
-                || (twist_angle.is_none()
-                    && bidirectional_length
-                        .as_ref()
-                        .is_some_and(|opposite| distance + distance.signum() * opposite.unwrap_to_mm() == 0.0))
-        })
-    {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            "Extrusion height cannot be zero while editing".to_owned(),
-            vec![args.source_range],
-        )));
-    }
     let method: Option<String> = args.get_kw_arg_opt("method", &RuntimeType::string(), exec_state)?;
     let hide_seams: Option<bool> = args.get_kw_arg_opt("hideSeams", &RuntimeType::bool(), exec_state)?;
     let body_type: Option<BodyType> = args.get_kw_arg_opt("bodyType", &RuntimeType::string(), exec_state)?;
@@ -477,14 +453,6 @@ async fn inner_extrude(
 ) -> Result<Vec<Solid>, KclError> {
     let body_type = body_type.unwrap_or_default();
 
-    if matches!(body_type, BodyType::Solid)
-        && extrudables.iter().any(
-            |target| matches!(target, Extrudable::Sketch(sketch) if exec_state.draft_profile_closure_unverified(sketch)),
-        )
-    {
-        exec_state.mark_unverified_geometry();
-    }
-
     if matches!(body_type, BodyType::Solid) && extrudables.iter().any(|sk| matches!(sk.is_closed(), ProfileClosed::No))
     {
         return Err(KclError::new_semantic(KclErrorDetails::new(
@@ -493,242 +461,12 @@ async fn inner_extrude(
         )));
     }
 
-    if exec_state.is_validating_draft()
-        && let Some(Point3dAxis3dOrGeometryReference::Axis { direction, .. }) = &to
-    {
-        let axis = [
-            direction[0].unwrap_to_mm(),
-            direction[1].unwrap_to_mm(),
-            direction[2].unwrap_to_mm(),
-        ];
-        let axis_length_squared = axis.iter().map(|component| component * component).sum::<f64>();
-        if !axis_length_squared.is_finite() || axis_length_squared <= 1e-24 {
-            return Err(KclError::new_semantic(KclErrorDetails::new(
-                "Extrusion reference axis cannot be zero while editing".to_owned(),
-                vec![args.source_range],
-            )));
-        }
-        for target in &extrudables {
-            let axes = match target {
-                Extrudable::Sketch(sketch) => Some((sketch.on.x_axis(), sketch.on.y_axis())),
-                Extrudable::Face(face) => Some((face.x_axis, face.y_axis)),
-                _ => None,
-            };
-            let Some((x_axis, y_axis)) = axes else {
-                exec_state.mark_unverified_geometry();
-                continue;
-            };
-            let normal = x_axis.axes_cross_product(&y_axis);
-            let normal = [normal.x, normal.y, normal.z];
-            let normal_length_squared = normal.iter().map(|component| component * component).sum::<f64>();
-            if !normal_length_squared.is_finite() || normal_length_squared <= 1e-24 {
-                exec_state.mark_unverified_geometry();
-                continue;
-            }
-            let cross = [
-                axis[1] * normal[2] - axis[2] * normal[1],
-                axis[2] * normal[0] - axis[0] * normal[2],
-                axis[0] * normal[1] - axis[1] * normal[0],
-            ];
-            let cross_length_squared = cross.iter().map(|component| component * component).sum::<f64>();
-            if cross_length_squared <= 1e-12 * axis_length_squared * normal_length_squared {
-                return Err(KclError::new_semantic(KclErrorDetails::new(
-                    "Extrusion reference axis cannot be parallel to the sketch normal while editing".to_owned(),
-                    vec![args.source_range],
-                )));
-            }
-        }
-    }
-    if exec_state.is_validating_draft()
-        && let Some(reference) = &to
-        && matches!(
-            reference,
-            Point3dAxis3dOrGeometryReference::Point(_) | Point3dAxis3dOrGeometryReference::Axis { .. }
-        )
-    {
-        let (point, axis) = match reference {
-            Point3dAxis3dOrGeometryReference::Point(point) => (point, None),
-            Point3dAxis3dOrGeometryReference::Axis { direction, origin } => (origin, Some(direction)),
-            _ => unreachable!(),
-        };
-        for target in &extrudables {
-            let Extrudable::Sketch(sketch) = target else {
-                exec_state.mark_unverified_geometry();
-                continue;
-            };
-            if exec_state.draft_sketch_was_transformed(sketch.id) {
-                exec_state.mark_unverified_geometry();
-                continue;
-            }
-            let SketchSurface::Plane(plane) = &sketch.on else {
-                exec_state.mark_unverified_geometry();
-                continue;
-            };
-            let Some(units) = plane.info.origin.units else {
-                exec_state.mark_unverified_geometry();
-                continue;
-            };
-            let origin = [plane.info.origin.x, plane.info.origin.y, plane.info.origin.z]
-                .map(|value| crate::execution::types::adjust_length(units, value, kcl_api::UnitLength::Millimeters).0);
-            let point = [
-                point[0].unwrap_to_mm(),
-                point[1].unwrap_to_mm(),
-                point[2].unwrap_to_mm(),
-            ];
-            let normal = plane.info.x_axis.axes_cross_product(&plane.info.y_axis);
-            let normal = [normal.x, normal.y, normal.z];
-            let normal_length = f64::sqrt(normal.iter().map(|component| component * component).sum());
-            if !normal_length.is_finite() || normal_length <= 1e-12 {
-                exec_state.mark_unverified_geometry();
-                continue;
-            }
-            let point_distance = (0..3).map(|i| (point[i] - origin[i]) * normal[i]).sum::<f64>() / normal_length;
-            let axis_is_in_plane = axis.is_none_or(|direction| {
-                let axis = [
-                    direction[0].unwrap_to_mm(),
-                    direction[1].unwrap_to_mm(),
-                    direction[2].unwrap_to_mm(),
-                ];
-                let axis_length = f64::sqrt(axis.iter().map(|component| component * component).sum());
-                (0..3).map(|i| axis[i] * normal[i]).sum::<f64>().abs() <= 1e-12 * axis_length * normal_length
-            });
-            if point_distance.abs() <= DEFAULT_TOLERANCE_MM && axis_is_in_plane {
-                return Err(KclError::new_semantic(KclErrorDetails::new(
-                    "Extrusion reference is on the sketch plane while editing".to_owned(),
-                    vec![args.source_range],
-                )));
-            }
-            if !axis_is_in_plane && let Some(direction) = axis {
-                let direction = direction.clone().map(|value| value.unwrap_to_mm());
-                let axis_dot_normal = (0..3).map(|i| direction[i] * normal[i]).sum::<f64>();
-                let point_dot_normal = (0..3).map(|i| (point[i] - origin[i]) * normal[i]).sum::<f64>();
-                let intersection = (0..3)
-                    .map(|i| point[i] - point_dot_normal / axis_dot_normal * direction[i])
-                    .collect::<Vec<_>>();
-                let known_outside_circle = if sketch.paths.len() == 1 {
-                    if let Path::Circle { center, radius, .. } = &sketch.paths[0] {
-                        let center = crate::std::utils::untyped_point_to_mm(*center, sketch.units);
-                        let x_axis = [plane.info.x_axis.x, plane.info.x_axis.y, plane.info.x_axis.z];
-                        let y_axis = [plane.info.y_axis.x, plane.info.y_axis.y, plane.info.y_axis.z];
-                        let center_3d = (0..3)
-                            .map(|i| origin[i] + center[0] * x_axis[i] + center[1] * y_axis[i])
-                            .collect::<Vec<_>>();
-                        let radius = crate::execution::types::adjust_length(
-                            sketch.units,
-                            *radius,
-                            kcl_api::UnitLength::Millimeters,
-                        )
-                        .0
-                        .abs();
-                        (0..3).map(|i| (intersection[i] - center_3d[i]).powi(2)).sum::<f64>()
-                            > (radius + DEFAULT_TOLERANCE_MM).powi(2)
-                    } else {
-                        false
-                    }
-                } else {
-                    false
-                };
-                if !known_outside_circle {
-                    exec_state.mark_unverified_geometry();
-                }
-            }
-        }
-    }
-
-    if exec_state.is_validating_draft() {
-        let reference = match &to {
-            Some(Point3dAxis3dOrGeometryReference::Plane(reference)) => Some(reference),
-            Some(Point3dAxis3dOrGeometryReference::Sketch(sketch)) => {
-                if exec_state.draft_sketch_was_transformed(sketch.id) {
-                    exec_state.mark_unverified_geometry();
-                    None
-                } else if let SketchSurface::Plane(reference) = &sketch.on {
-                    Some(reference)
-                } else {
-                    exec_state.mark_unverified_geometry();
-                    None
-                }
-            }
-            _ => None,
-        };
-        if let Some(reference) = reference {
-            for target in &extrudables {
-                let Extrudable::Sketch(sketch) = target else {
-                    exec_state.mark_unverified_geometry();
-                    continue;
-                };
-                if exec_state.draft_sketch_was_transformed(sketch.id) {
-                    exec_state.mark_unverified_geometry();
-                    continue;
-                }
-                let SketchSurface::Plane(source) = &sketch.on else {
-                    exec_state.mark_unverified_geometry();
-                    continue;
-                };
-                let (Some(source_units), Some(reference_units)) =
-                    (source.info.origin.units, reference.info.origin.units)
-                else {
-                    exec_state.mark_unverified_geometry();
-                    continue;
-                };
-                let source_origin = [source.info.origin.x, source.info.origin.y, source.info.origin.z].map(|value| {
-                    crate::execution::types::adjust_length(source_units, value, kcl_api::UnitLength::Millimeters).0
-                });
-                let reference_origin = [
-                    reference.info.origin.x,
-                    reference.info.origin.y,
-                    reference.info.origin.z,
-                ]
-                .map(|value| {
-                    crate::execution::types::adjust_length(reference_units, value, kcl_api::UnitLength::Millimeters).0
-                });
-                let source_normal = source.info.x_axis.axes_cross_product(&source.info.y_axis);
-                let reference_normal = reference.info.x_axis.axes_cross_product(&reference.info.y_axis);
-                let cross = source_normal.axes_cross_product(&reference_normal);
-                let source_length =
-                    f64::sqrt(source_normal.x.powi(2) + source_normal.y.powi(2) + source_normal.z.powi(2));
-                let reference_length =
-                    f64::sqrt(reference_normal.x.powi(2) + reference_normal.y.powi(2) + reference_normal.z.powi(2));
-                let cross_length = f64::sqrt(cross.x.powi(2) + cross.y.powi(2) + cross.z.powi(2));
-                if !source_length.is_finite()
-                    || !reference_length.is_finite()
-                    || source_length <= 1e-12
-                    || reference_length <= 1e-12
-                    || cross_length > 1e-12 * source_length * reference_length
-                {
-                    exec_state.mark_unverified_geometry();
-                    continue;
-                }
-                let normal = [source_normal.x, source_normal.y, source_normal.z];
-                let distance = (0..3)
-                    .map(|i| (reference_origin[i] - source_origin[i]) * normal[i])
-                    .sum::<f64>()
-                    / source_length;
-                if distance.abs() <= DEFAULT_TOLERANCE_MM {
-                    return Err(KclError::new_semantic(KclErrorDetails::new(
-                        "Extrusion reference is on the sketch plane while editing".to_owned(),
-                        vec![args.source_range],
-                    )));
-                }
-            }
-        }
-    }
-
     if draft_angle.is_some() && twist_angle.is_some() {
         return Err(KclError::new_semantic(KclErrorDetails::new(
             "Zoo currently does not support adding both draft angle and twist angle to an extrude simultaneously"
                 .to_owned(),
             vec![args.source_range],
         )));
-    }
-
-    if exec_state.is_validating_draft()
-        && draft_angle
-            .as_ref()
-            .is_some_and(|angle| angle.unwrap_to_degrees(exec_state, args.source_range) != 0.0)
-    {
-        // The mock has no profile bounds to verify whether tapering collapses the extrusion.
-        exec_state.mark_unverified_geometry();
     }
 
     if direction.is_some() && twist_angle.is_some() {
@@ -741,10 +479,6 @@ async fn inner_extrude(
 
     // Extrude the element(s).
     let mut solids = Vec::new();
-    let draft_has_twist = exec_state.is_validating_draft()
-        && twist_angle
-            .as_ref()
-            .is_some_and(|angle| angle.unwrap_to_degrees(exec_state, args.source_range).abs() > 1e-9);
     let tolerance = LengthUnit(
         tolerance
             .as_ref()
@@ -1044,17 +778,7 @@ async fn inner_extrude(
                     )
                 }
                 Point3dAxis3dOrGeometryReference::Edge(edge_ref) => {
-                    let edge_id = if let EdgeReference::Tag(tag) = &edge_ref {
-                        let info = args.get_tag_engine_info(exec_state, tag)?;
-                        if info.path.is_none() && info.surface.is_some() {
-                            // A tagged cap is also a valid extrude-to reference.
-                            info.id
-                        } else {
-                            edge_ref.get_engine_id(exec_state, &args)?
-                        }
-                    } else {
-                        edge_ref.get_engine_id(exec_state, &args)?
-                    };
+                    let edge_id = edge_ref.get_engine_id(exec_state, &args)?;
                     ModelingCmd::from(
                         mcmd::ExtrudeToReference::builder()
                             .target(concrete_target()?.into())
@@ -1196,42 +920,25 @@ async fn inner_extrude(
             exec_state
                 .batch_modeling_cmds(ModelingCmdMeta::from_args_id(exec_state, &args, extrude_cmd_id), &cmds)
                 .await?;
-            let mut solid = do_post_extrude(
-                &post_extr_sketch,
-                extrude_cmd_id.into(),
-                false,
-                &NamedCapTags {
-                    start: tag_start.as_ref(),
-                    end: tag_end.as_ref(),
-                },
-                extrude_method,
-                exec_state,
-                &args,
-                None,
-                None,
-                body_type,
-                true,
-                being_extruded,
-            )
-            .await?;
-            if exec_state.is_validating_draft()
-                && matches!(body_type, BodyType::Solid)
-                && matches!(post_extr_sketch.on, SketchSurface::Plane(_))
-                && !exec_state.draft_sketch_was_transformed(post_extr_sketch.id)
-                && length.is_some()
-                && to.is_none()
-                && direction.is_none()
-                && twist_angle.is_none()
-                && draft_angle.is_none()
-                && post_extr_sketch.paths.len() == 1
-                && matches!(post_extr_sketch.paths[0], Path::Circle { .. })
-            {
-                exec_state.mark_draft_known_cylinder(solid.id);
-            }
-            if draft_has_twist {
-                mark_draft_swept_walls_nonplanar(&mut solid);
-            }
-            solids.push(solid);
+            solids.push(
+                do_post_extrude(
+                    &post_extr_sketch,
+                    extrude_cmd_id.into(),
+                    false,
+                    &NamedCapTags {
+                        start: tag_start.as_ref(),
+                        end: tag_end.as_ref(),
+                    },
+                    extrude_method,
+                    exec_state,
+                    &args,
+                    None,
+                    None,
+                    body_type,
+                    being_extruded,
+                )
+                .await?,
+            );
         } else if is_edge {
             // Ensure that edges do not use the MERGE method.
             match extrude_method {
@@ -1275,42 +982,6 @@ async fn inner_extrude(
     }
 
     Ok(solids)
-}
-
-/// Mock sweeps use the profile's edges to classify side faces. A twisted or
-/// curved trajectory can make those faces non-planar even for a straight edge.
-pub(crate) fn mark_draft_swept_walls_nonplanar(solid: &mut Solid) {
-    let cap_ids = [solid.start_cap_id, solid.end_cap_id];
-    for surface in &mut solid.value {
-        if cap_ids.contains(&Some(surface.face_id())) {
-            continue;
-        }
-        if let ExtrudeSurface::ExtrudePlane(plane) = surface {
-            *surface = ExtrudeSurface::ExtrudeArc(crate::execution::ExtrudeArc {
-                face_id: plane.face_id,
-                tag: plane.tag.clone(),
-                geo_meta: plane.geo_meta.clone(),
-            });
-        }
-    }
-
-    if solid.faces.is_empty() {
-        return;
-    }
-    let mut snapshot = solid.clone();
-    snapshot.faces.clear();
-    if let Some(sketch) = snapshot.sketch_mut() {
-        sketch.tags.clear();
-    }
-    for tag in solid.faces.values_mut() {
-        let Some((_, info)) = tag.info.last_mut() else {
-            continue;
-        };
-        if let Some(surface) = solid.value.iter().find(|surface| surface.get_id() == info.id) {
-            info.surface = Some(surface.clone());
-            info.geometry = Geometry::Solid(snapshot.clone());
-        }
-    }
 }
 
 #[derive(Debug, Default)]
@@ -1441,7 +1112,6 @@ pub(crate) async fn after_surface_creation(
         best_guess_body_type: Some(BodyType::Surface),
         artifact_id: extrude_cmd_id,
         value: new_value,
-        draft_missing_edges: Vec::new(),
         faces: Default::default(),
         meta: vec![args.source_range.into()],
         // Normally, we would propagate the units of the sketch. But an edge
@@ -1468,7 +1138,6 @@ pub(crate) async fn do_post_extrude<'a>(
     edge_id: Option<Uuid>,
     clone_id_map: Option<&HashMap<Uuid, Uuid>>, // old sketch id -> new sketch id
     body_type: BodyType,
-    mock_has_caps: bool,
     being_extruded: BeingExtruded,
 ) -> Result<Solid, KclError> {
     // Bring the object to the front of the scene.
@@ -1601,7 +1270,7 @@ pub(crate) async fn do_post_extrude<'a>(
         sides: mut face_id_map,
         mut start_cap_id,
         mut end_cap_id,
-    } = analyze_faces(exec_state, args, face_infos, &body_type, mock_has_caps).await;
+    } = analyze_faces(exec_state, args, face_infos).await;
 
     // If this is a clone, we will use the clone_id_map to map the face info from the original sketch to the clone sketch.
     if sketch.clone.is_some()
@@ -1758,7 +1427,6 @@ pub(crate) async fn do_post_extrude<'a>(
         best_guess_body_type: Some(body_type),
         artifact_id: extrude_cmd_id,
         value: new_value,
-        draft_missing_edges: Vec::new(),
         faces: Default::default(),
         meta,
         units,
@@ -1812,21 +1480,13 @@ struct Faces {
     start_cap_id: Option<Uuid>,
 }
 
-async fn analyze_faces(
-    exec_state: &mut ExecState,
-    args: &Args,
-    face_infos: Vec<ExtrusionFaceInfo>,
-    body_type: &BodyType,
-    mock_has_caps: bool,
-) -> Faces {
+async fn analyze_faces(exec_state: &mut ExecState, args: &Args, face_infos: Vec<ExtrusionFaceInfo>) -> Faces {
     let mut faces = Faces {
         sides: HashMap::with_capacity(face_infos.len()),
         ..Default::default()
     };
-    let skip_draft_caps = exec_state.is_validating_draft() && (body_type == &BodyType::Surface || !mock_has_caps);
-    if args.ctx.no_engine_commands().await && !skip_draft_caps {
-        // Keep legacy mock caps for normal execution; draft edits cannot trust
-        // caps on surface extrusions or complete revolutions.
+    if args.ctx.no_engine_commands().await {
+        // Create fake IDs for start and end caps, to make extrudes mock-execute safe
         faces.start_cap_id = Some(exec_state.next_uuid());
         faces.end_cap_id = Some(exec_state.next_uuid());
     }
@@ -1951,9 +1611,6 @@ fn clone_surface_of(path: &Path, clone_path_id: Uuid, actual_face_id: Uuid) -> O
 
 /// Create a fake extrude surface to report for mock execution, when there's no engine response.
 fn fake_extrude_surface(exec_state: &mut ExecState, path: &Path) -> Option<ExtrudeSurface> {
-    if exec_state.is_validating_draft() {
-        return surface_of(path, exec_state.next_uuid());
-    }
     let extrude_surface = ExtrudeSurface::ExtrudePlane(crate::execution::ExtrudePlane {
         // pushing this values with a fake face_id to make extrudes mock-execute safe
         face_id: exec_state.next_uuid(),

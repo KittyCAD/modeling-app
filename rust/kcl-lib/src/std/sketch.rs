@@ -114,44 +114,19 @@ impl FaceTag {
         must_be_planar: bool,
     ) -> Result<uuid::Uuid, KclError> {
         match self {
-            FaceTag::Tag(t) => {
-                let face_id = args.get_adjacent_face_to_tag(exec_state, t, must_be_planar).await?;
-                if exec_state.draft_face_was_removed(solid.id, face_id) {
-                    return Err(KclError::new_type(KclErrorDetails::new(
-                        format!("Expected a face with the tag `{}`", t.value),
-                        vec![args.source_range],
-                    )));
-                }
-                let info = args.get_tag_engine_info(exec_state, t)?;
-                if exec_state.draft_mock_copy_has_foreign_tag(solid, &info.geometry) {
-                    exec_state.mark_unverified_geometry();
-                }
-                if !solid.value.iter().any(|surface| surface.face_id() == face_id)
-                    && solid.start_cap_id != Some(face_id)
-                    && solid.end_cap_id != Some(face_id)
-                {
-                    exec_state.mark_unverified_geometry();
-                }
-                Ok(face_id)
-            }
-            FaceTag::StartOrEnd(StartOrEnd::Start) => solid
-                .start_cap_id
-                .filter(|id| !exec_state.draft_face_was_removed(solid.id, *id))
-                .ok_or_else(|| {
-                    KclError::new_type(KclErrorDetails::new(
-                        "Expected a start face".to_string(),
-                        vec![args.source_range],
-                    ))
-                }),
-            FaceTag::StartOrEnd(StartOrEnd::End) => solid
-                .end_cap_id
-                .filter(|id| !exec_state.draft_face_was_removed(solid.id, *id))
-                .ok_or_else(|| {
-                    KclError::new_type(KclErrorDetails::new(
-                        "Expected an end face".to_string(),
-                        vec![args.source_range],
-                    ))
-                }),
+            FaceTag::Tag(t) => args.get_adjacent_face_to_tag(exec_state, t, must_be_planar).await,
+            FaceTag::StartOrEnd(StartOrEnd::Start) => solid.start_cap_id.ok_or_else(|| {
+                KclError::new_type(KclErrorDetails::new(
+                    "Expected a start face".to_string(),
+                    vec![args.source_range],
+                ))
+            }),
+            FaceTag::StartOrEnd(StartOrEnd::End) => solid.end_cap_id.ok_or_else(|| {
+                KclError::new_type(KclErrorDetails::new(
+                    "Expected an end face".to_string(),
+                    vec![args.source_range],
+                ))
+            }),
         }
     }
 
@@ -1289,12 +1264,6 @@ pub(crate) async fn create_sketch(
 ) -> Result<Sketch, KclError> {
     match &sketch_surface {
         SketchSurface::Face(face) => {
-            if exec_state.draft_face_was_removed(face.parent_solid.solid_id, face.id) {
-                return Err(KclError::new_type(KclErrorDetails::new(
-                    "Expected a face that has not been deleted".to_owned(),
-                    vec![source_range],
-                )));
-            }
             // Flush the batch for our fillets/chamfers if there are any.
             // If we do not do these for sketch on face, things will fail with face does not exist.
             exec_state
@@ -3019,286 +2988,6 @@ const REGION_FROM_POINT_ENGINE_HELP: &str = "The engine found no closed boundary
 /// Guidance appended to engine rejections of `region(segments = [...])`.
 const REGION_FROM_SEGMENTS_ENGINE_HELP: &str = "The engine could not trace a closed boundary from those segments. Check that the segments belong to the same solved sketch and enclose an area. Use `intersectionIndex` and `direction` to choose between boundaries when more than one is possible.";
 
-enum DraftRegionBoundary {
-    Single,
-    Invalid,
-    Unverified,
-}
-
-fn mock_region_boundary(sketch: &Sketch) -> DraftRegionBoundary {
-    if matches!(sketch.is_closed, ProfileClosed::Maybe) || !sketch.synthetic_jump_path_ids.is_empty() {
-        return DraftRegionBoundary::Unverified;
-    }
-    let paths = sketch.paths.iter().collect::<Vec<_>>();
-    if paths.is_empty() {
-        return DraftRegionBoundary::Unverified;
-    }
-    if paths.len() == 1
-        && let Path::Circle { radius, .. } = paths[0]
-    {
-        return if radius.abs() <= 1e-12 {
-            DraftRegionBoundary::Invalid
-        } else {
-            DraftRegionBoundary::Single
-        };
-    }
-    if paths.len() > 1
-        && paths.iter().all(|path| {
-            matches!(
-                path,
-                Path::ToPoint { .. } | Path::Base { .. } | Path::Horizontal { .. } | Path::AngledLineTo { .. }
-            )
-        })
-    {
-        let axis = paths.iter().find_map(|path| {
-            let [from, to] = [path.get_base().from, path.get_base().to];
-            (libm::hypot(to[0] - from[0], to[1] - from[1]) > 1e-12).then_some((from, to))
-        });
-        let Some((origin, to)) = axis else {
-            return DraftRegionBoundary::Invalid;
-        };
-        let direction = [to[0] - origin[0], to[1] - origin[1]];
-        let direction_length = libm::hypot(direction[0], direction[1]);
-        let all_collinear = paths.iter().all(|path| {
-            [path.get_base().from, path.get_base().to].iter().all(|point| {
-                let offset = [point[0] - origin[0], point[1] - origin[1]];
-                (offset[0] * direction[1] - offset[1] * direction[0]).abs()
-                    <= 1e-12 * direction_length * libm::hypot(offset[0], offset[1])
-            })
-        });
-        if all_collinear {
-            return DraftRegionBoundary::Invalid;
-        }
-    }
-    if !matches!(sketch.is_closed, ProfileClosed::Explicitly | ProfileClosed::Implicitly) {
-        return DraftRegionBoundary::Unverified;
-    }
-    if paths.len() == 1 {
-        return DraftRegionBoundary::Single;
-    }
-    if paths.iter().any(|path| {
-        !matches!(
-            path,
-            Path::ToPoint { .. } | Path::Base { .. } | Path::Horizontal { .. } | Path::AngledLineTo { .. }
-        )
-    }) {
-        return DraftRegionBoundary::Unverified;
-    }
-    let same_point = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6;
-    let segments_intersect = |a: &Path, b: &Path| {
-        let [a0, a1] = [a.get_base().from, a.get_base().to];
-        let [b0, b1] = [b.get_base().from, b.get_base().to];
-        let cross =
-            |p: [f64; 2], q: [f64; 2], r: [f64; 2]| (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
-        let on_segment = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| {
-            r[0] >= libm::fmin(p[0], q[0]) - 1e-8
-                && r[0] <= libm::fmax(p[0], q[0]) + 1e-8
-                && r[1] >= libm::fmin(p[1], q[1]) - 1e-8
-                && r[1] <= libm::fmax(p[1], q[1]) + 1e-8
-        };
-        let sides = [
-            cross(a0, a1, b0),
-            cross(a0, a1, b1),
-            cross(b0, b1, a0),
-            cross(b0, b1, a1),
-        ];
-        (sides[0] * sides[1] < 0.0 && sides[2] * sides[3] < 0.0)
-            || (sides[0].abs() < 1e-8 && on_segment(a0, a1, b0))
-            || (sides[1].abs() < 1e-8 && on_segment(a0, a1, b1))
-            || (sides[2].abs() < 1e-8 && on_segment(b0, b1, a0))
-            || (sides[3].abs() < 1e-8 && on_segment(b0, b1, a1))
-    };
-    let mut twice_area = 0.0;
-    let mut edge_length_squared = 0.0;
-    let mut doubles_back = false;
-    let origin = paths[0].get_base().from;
-    for (i, path) in paths.iter().enumerate() {
-        let next = paths[(i + 1) % paths.len()];
-        let [from, to, after] = [path.get_base().from, path.get_base().to, next.get_base().to];
-        if !same_point(to, next.get_base().from) {
-            return DraftRegionBoundary::Unverified;
-        }
-        let edge = [to[0] - from[0], to[1] - from[1]];
-        let next_edge = [after[0] - to[0], after[1] - to[1]];
-        let cross = edge[0] * next_edge[1] - edge[1] * next_edge[0];
-        let dot = edge[0] * next_edge[0] + edge[1] * next_edge[1];
-        if cross.abs() <= 1e-12 * (libm::hypot(edge[0], edge[1]) * libm::hypot(next_edge[0], next_edge[1])) && dot < 0.0
-        {
-            doubles_back = true;
-        }
-        twice_area += (from[0] - origin[0]) * (to[1] - origin[1]) - (to[0] - origin[0]) * (from[1] - origin[1]);
-        edge_length_squared += edge[0] * edge[0] + edge[1] * edge[1];
-        if paths[i + 1..]
-            .iter()
-            .any(|other| same_point(path.get_base().from, other.get_base().from))
-        {
-            return DraftRegionBoundary::Unverified;
-        }
-        for (j, other) in paths.iter().enumerate().skip(i + 2) {
-            if i == 0 && j == paths.len() - 1 {
-                continue;
-            }
-            if segments_intersect(path, other) {
-                return DraftRegionBoundary::Unverified;
-            }
-        }
-    }
-    if doubles_back || twice_area.abs() <= 1e-12 * edge_length_squared {
-        DraftRegionBoundary::Invalid
-    } else {
-        DraftRegionBoundary::Single
-    }
-}
-
-fn mock_selected_circle_boundary(sketch: &Sketch, selected_id: Uuid) -> DraftRegionBoundary {
-    let Some(outer_path) = sketch.paths.iter().find(|path| path.get_id() == selected_id) else {
-        return DraftRegionBoundary::Unverified;
-    };
-    let Path::Circle {
-        center: outer_center,
-        radius: outer_radius,
-        ..
-    } = outer_path
-    else {
-        return DraftRegionBoundary::Unverified;
-    };
-    let outer_center = untyped_point_to_mm(*outer_center, outer_path.get_base().units);
-    let outer_radius =
-        crate::execution::types::adjust_length(outer_path.get_base().units, *outer_radius, UnitLength::Millimeters)
-            .0
-            .abs();
-    if outer_radius <= 1e-8 {
-        return DraftRegionBoundary::Invalid;
-    }
-
-    let mut holes = Vec::new();
-    for path in sketch
-        .paths
-        .iter()
-        .filter(|path| path.get_id() != selected_id && !sketch.synthetic_jump_path_ids.contains(&path.get_id()))
-    {
-        let Path::Circle { center, radius, .. } = path else {
-            if !matches!(
-                path,
-                Path::ToPoint { .. } | Path::Base { .. } | Path::Horizontal { .. } | Path::AngledLineTo { .. }
-            ) {
-                return DraftRegionBoundary::Unverified;
-            }
-            let base = path.get_base();
-            let from = untyped_point_to_mm(base.from, base.units);
-            let to = untyped_point_to_mm(base.to, base.units);
-            let delta = [to[0] - from[0], to[1] - from[1]];
-            let length_squared = delta[0] * delta[0] + delta[1] * delta[1];
-            let fraction = if length_squared <= 1e-16 {
-                0.0
-            } else {
-                ((outer_center[0] - from[0]) * delta[0] + (outer_center[1] - from[1]) * delta[1]) / length_squared
-            }
-            .clamp(0.0, 1.0);
-            let nearest = [from[0] + fraction * delta[0], from[1] + fraction * delta[1]];
-            if libm::hypot(nearest[0] - outer_center[0], nearest[1] - outer_center[1]) <= outer_radius + 1e-8 {
-                return DraftRegionBoundary::Unverified;
-            }
-            continue;
-        };
-        let center = untyped_point_to_mm(*center, path.get_base().units);
-        let radius = crate::execution::types::adjust_length(path.get_base().units, *radius, UnitLength::Millimeters)
-            .0
-            .abs();
-        let distance = libm::hypot(center[0] - outer_center[0], center[1] - outer_center[1]);
-        if distance + radius < outer_radius - 1e-8 {
-            if radius <= 1e-8 {
-                return DraftRegionBoundary::Invalid;
-            }
-            holes.push((center, radius));
-        } else if distance <= outer_radius + radius + 1e-8 {
-            return DraftRegionBoundary::Unverified;
-        }
-    }
-    for (index, (center, radius)) in holes.iter().enumerate() {
-        for (other_center, other_radius) in holes.iter().skip(index + 1) {
-            let distance = libm::hypot(center[0] - other_center[0], center[1] - other_center[1]);
-            if distance <= radius + other_radius + 1e-8 {
-                return DraftRegionBoundary::Unverified;
-            }
-        }
-    }
-    DraftRegionBoundary::Single
-}
-
-fn mock_region_contains_point(sketch: &Sketch, point: [f64; 2]) -> Option<bool> {
-    if sketch.paths.len() == 1
-        && let Path::Circle { center, radius, .. } = &sketch.paths[0]
-    {
-        let center = untyped_point_to_mm(*center, sketch.paths[0].get_base().units);
-        let radius =
-            crate::execution::types::adjust_length(sketch.paths[0].get_base().units, *radius, UnitLength::Millimeters)
-                .0;
-        let distance = libm::hypot(point[0] - center[0], point[1] - center[1]);
-        return ((distance - radius.abs()).abs() > 1e-8).then_some(distance < radius.abs());
-    }
-    let mut inside = false;
-    for path in &sketch.paths {
-        if !matches!(
-            path,
-            Path::ToPoint { .. } | Path::Base { .. } | Path::Horizontal { .. } | Path::AngledLineTo { .. }
-        ) {
-            return None;
-        }
-        let [from, to] = [
-            untyped_point_to_mm(path.get_base().from, path.get_base().units),
-            untyped_point_to_mm(path.get_base().to, path.get_base().units),
-        ];
-        let [dx, dy] = [to[0] - from[0], to[1] - from[1]];
-        let [px, py] = [point[0] - from[0], point[1] - from[1]];
-        if (dx * py - dy * px).abs() <= 1e-8 * libm::hypot(dx, dy)
-            && px >= libm::fmin(0.0, dx) - 1e-8
-            && px <= libm::fmax(0.0, dx) + 1e-8
-            && py >= libm::fmin(0.0, dy) - 1e-8
-            && py <= libm::fmax(0.0, dy) + 1e-8
-        {
-            return None;
-        }
-        if (from[1] > point[1]) != (to[1] > point[1]) && point[0] < from[0] + (point[1] - from[1]) * dx / dy {
-            inside = !inside;
-        }
-    }
-    Some(inside)
-}
-
-fn mock_selected_segments_intersect(first: &Segment, second: &Segment) -> Option<bool> {
-    if first.id == second.id {
-        return Some(true);
-    }
-    let (
-        SegmentKind::Line {
-            start: first_start,
-            end: first_end,
-            ..
-        },
-        SegmentKind::Line {
-            start: second_start,
-            end: second_end,
-            ..
-        },
-    ) = (&first.kind, &second.kind)
-    else {
-        return None;
-    };
-    let mm = |point: &[TyF64; 2]| [point[0].unwrap_to_mm(), point[1].unwrap_to_mm()];
-    let [a, b, c, d] = [mm(first_start), mm(first_end), mm(second_start), mm(second_end)];
-    let same_point = |p: [f64; 2], q: [f64; 2]| libm::hypot(p[0] - q[0], p[1] - q[1]) <= 1e-8;
-    if [a, b].iter().any(|p| [c, d].iter().any(|q| same_point(*p, *q))) {
-        return Some(true);
-    }
-    let cross = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
-    let [ac, ad, ca, cb] = [cross(a, b, c), cross(a, b, d), cross(c, d, a), cross(c, d, b)];
-    if [ac, ad, ca, cb].iter().any(|value| value.abs() <= 1e-8) {
-        return None;
-    }
-    Some((ac < 0.0) != (ad < 0.0) && (ca < 0.0) != (cb < 0.0))
-}
-
 /// Append region guidance to an engine rejection of a region command.
 ///
 /// Only `KclError::Engine` is enriched. Hangups and internal engine failures are
@@ -3335,7 +3024,7 @@ async fn inner_region(
         RegionVersion::V1
     };
 
-    let (sketch_or_segment, region_mapping, known_paths, query_point) = match (point, segments) {
+    let (sketch_or_segment, region_mapping) = match (point, segments) {
         (Some(point), None) => {
             let (sketch, pt) = region_from_point(point, sketch, &args)?;
 
@@ -3363,7 +3052,7 @@ async fn inner_region(
                 Default::default()
             };
 
-            (sketch, region_mapping, Vec::new(), Some(point_to_mm(pt)))
+            (sketch, region_mapping)
         }
         (None, Some(segments)) => {
             if sketch.is_some() {
@@ -3393,65 +3082,6 @@ async fn inner_region(
                     vec![args.source_range],
                 )));
             };
-            if exec_state.is_validating_draft() && seg0.sketch_id != seg1.sketch_id {
-                return Err(KclError::new_semantic(KclErrorDetails::new(
-                    "Cannot create a region from segments in different sketches while editing".to_owned(),
-                    vec![args.source_range],
-                )));
-            }
-            if exec_state.is_validating_draft() {
-                if seg0.is_construction() || seg1.is_construction() {
-                    return Err(KclError::new_semantic(KclErrorDetails::new(
-                        "Cannot create a region from construction segments while editing".to_owned(),
-                        vec![args.source_range],
-                    )));
-                }
-                if seg0.id == seg1.id && !matches!(seg0.kind, SegmentKind::Circle { .. }) {
-                    if matches!(seg0.kind, SegmentKind::Line { .. } | SegmentKind::Point { .. }) {
-                        match seg0.sketch.as_deref() {
-                            Some(sketch) if sketch.paths.len() == 1 => {
-                                return Err(KclError::new_semantic(KclErrorDetails::new(
-                                    "A single selected segment must form a closed loop while editing".to_owned(),
-                                    vec![args.source_range],
-                                )));
-                            }
-                            Some(sketch) if matches!(mock_region_boundary(sketch), DraftRegionBoundary::Single) => {}
-                            _ => exec_state.mark_unverified_geometry(),
-                        }
-                    } else {
-                        exec_state.mark_unverified_geometry();
-                    }
-                }
-                let intersection = mock_selected_segments_intersect(&seg0, &seg1);
-                match intersection {
-                    Some(false) => {
-                        return Err(KclError::new_semantic(KclErrorDetails::new(
-                            "Selected region segments do not intersect while editing".to_owned(),
-                            vec![args.source_range],
-                        )));
-                    }
-                    None => exec_state.mark_unverified_geometry(),
-                    Some(true) => {}
-                }
-                if seg0.id != seg1.id
-                    && matches!(intersection, Some(true))
-                    && intersection_index
-                        .as_ref()
-                        .is_some_and(|index| index.n != -1.0 && index.n != 0.0)
-                {
-                    return Err(KclError::new_semantic(KclErrorDetails::new(
-                        "Selected region segments have only one intersectionIndex while editing".to_owned(),
-                        vec![args.source_range],
-                    )));
-                }
-                if seg0.id == seg1.id
-                    && intersection_index
-                        .as_ref()
-                        .is_some_and(|index| index.n != -1.0 && index.n != 0.0)
-                {
-                    exec_state.mark_unverified_geometry();
-                }
-            }
             let intersection_index = intersection_index.map(|n| n.n as i32).unwrap_or(-1);
             let direction = direction.unwrap_or(CircularDirection::Counterclockwise);
 
@@ -3461,13 +3091,6 @@ async fn inner_region(
                     vec![args.source_range],
                 )));
             };
-            if exec_state.is_validating_draft()
-                && [seg0.id, seg1.id]
-                    .iter()
-                    .any(|id| !sketch.paths.iter().any(|path| path.get_id() == *id))
-            {
-                exec_state.mark_unverified_geometry();
-            }
 
             let meta = ModelingCmdMeta::from_args_id(exec_state, &args, region_id);
             let response = exec_state
@@ -3496,8 +3119,7 @@ async fn inner_region(
                 Default::default()
             };
 
-            let known_paths = vec![seg0.id, seg1.id];
-            (SketchOrSegment::Segment(seg0), region_mapping, known_paths, None)
+            (SketchOrSegment::Segment(seg0), region_mapping)
         }
         (Some(_), Some(_)) => {
             return Err(KclError::new_semantic(KclErrorDetails::new(
@@ -3566,10 +3188,6 @@ async fn inner_region(
             }
         }
     };
-    if exec_state.draft_sketch_was_transformed(sketch.id) {
-        exec_state.mark_unverified_geometry();
-        exec_state.mark_draft_sketch_transformed(region_id);
-    }
     sketch.origin_sketch_id = Some(sketch.id);
     sketch.id = region_id;
     sketch.original_id = region_id;
@@ -3578,74 +3196,8 @@ async fn inner_region(
     let mut region_mapping = region_mapping;
     if args.ctx.no_engine_commands().await && region_mapping.is_empty() {
         let mut mock_mapping = HashMap::new();
-        let boundary = if exec_state.is_validating_draft() {
-            mock_region_boundary(&sketch)
-        } else {
-            DraftRegionBoundary::Unverified
-        };
-        if matches!(boundary, DraftRegionBoundary::Invalid) {
-            return Err(KclError::new_semantic(KclErrorDetails::new(
-                "Cannot create a region with a collapsed boundary while editing".to_owned(),
-                vec![args.source_range],
-            )));
-        }
-        let selected_circle = !matches!(sketch.is_closed, ProfileClosed::Maybe)
-            && !known_paths.is_empty()
-            && known_paths.iter().all(|id| *id == known_paths[0])
-            && known_paths.iter().all(|id| {
-                sketch
-                    .paths
-                    .iter()
-                    .any(|path| path.get_id() == *id && matches!(path, Path::Circle { .. }))
-            });
-        let selected_circle_is_collapsed = selected_circle
-            && known_paths.iter().any(|id| {
-                sketch.paths.iter().any(|path| {
-                    path.get_id() == *id && matches!(path, Path::Circle { radius, .. } if radius.abs() <= 1e-12)
-                })
-            });
-        if exec_state.is_validating_draft() && selected_circle_is_collapsed {
-            return Err(KclError::new_semantic(KclErrorDetails::new(
-                "Cannot create a region with a collapsed boundary while editing".to_owned(),
-                vec![args.source_range],
-            )));
-        }
-        let verified_selected_circle = if selected_circle && exec_state.is_validating_draft() {
-            match mock_selected_circle_boundary(&sketch, known_paths[0]) {
-                DraftRegionBoundary::Single => true,
-                DraftRegionBoundary::Unverified => false,
-                DraftRegionBoundary::Invalid => {
-                    return Err(KclError::new_semantic(KclErrorDetails::new(
-                        "Cannot create a region with a collapsed hole while editing".to_owned(),
-                        vec![args.source_range],
-                    )));
-                }
-            }
-        } else {
-            selected_circle
-        };
-        let single_boundary = matches!(boundary, DraftRegionBoundary::Single);
-        if single_boundary && let Some(point) = query_point {
-            match mock_region_contains_point(&sketch, point) {
-                Some(false) => {
-                    return Err(KclError::new_semantic(KclErrorDetails::new(
-                        "Region point is outside the closed boundary while editing".to_owned(),
-                        vec![args.source_range],
-                    )));
-                }
-                None => exec_state.mark_unverified_geometry(),
-                Some(true) => {}
-            }
-        }
-        if matches!(boundary, DraftRegionBoundary::Unverified) && !verified_selected_circle {
-            exec_state.mark_unverified_geometry();
-        }
         for path in &sketch.paths {
-            let region_path_id = exec_state.next_uuid();
-            if !single_boundary && !(verified_selected_circle && known_paths.contains(&path.get_id())) {
-                exec_state.mark_draft_region_path_uncertain(region_path_id);
-            }
-            mock_mapping.insert(region_path_id, path.get_id());
+            mock_mapping.insert(exec_state.next_uuid(), path.get_id());
         }
         region_mapping = mock_mapping;
     }
@@ -3698,7 +3250,6 @@ async fn inner_region(
 
     sketch.meta.push(args.source_range.into());
     sketch.is_closed = ProfileClosed::Explicitly;
-    sketch.retarget_current_tags_to_self();
 
     Ok(KclValue::Sketch {
         value: Box::new(sketch),

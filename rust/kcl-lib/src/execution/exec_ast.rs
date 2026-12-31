@@ -2396,15 +2396,8 @@ impl Node<CallExpressionKw> {
                 // Ensure that it's been created in the engine.
                 ensure_sketch_plane_in_engine(plane, exec_state, &args.ctx, range, self.node_path.clone()).await?;
             }
-            SketchSurface::Face(face) => {
-                if exec_state.draft_face_was_removed(face.parent_solid.solid_id, face.id) {
-                    return Err(KclError::new_type(KclErrorDetails::new(
-                        "Expected a face that has not been deleted".to_owned(),
-                        vec![range],
-                    ))
-                    .into());
-                }
-                // All other faces should already be created in the engine.
+            SketchSurface::Face(_) => {
+                // All faces should already be created in the engine.
             }
         }
 
@@ -4050,12 +4043,8 @@ impl Node<MemberExpression> {
                     // We don't do this in sketch mode execution since it's
                     // forbidden from contacting the engine, meaning array
                     // lengths are always accurate, and the OOB error is real.
-                    if let Some(value) = arr.first() {
-                        exec_state.mark_unverified_geometry();
-                        Ok(value.to_owned().normal())
-                    } else {
-                        Err(oob_error)
-                    }
+                    let value = arr.first();
+                    value.map(|value| value.to_owned().normal()).ok_or(oob_error)
                 } else {
                     Err(oob_error)
                 }

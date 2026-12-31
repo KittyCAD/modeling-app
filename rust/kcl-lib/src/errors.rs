@@ -146,9 +146,6 @@ impl From<KclErrorWithOutputs> for KclError {
 #[serde(rename_all = "camelCase")]
 pub struct KclErrorWithOutputs {
     pub error: KclError,
-    #[serde(skip)]
-    #[ts(skip)]
-    pub estimated_geometry: bool,
     pub non_fatal: Vec<CompilationIssue>,
     /// Variables in the top-level of the root module. Note that functions will
     /// have an invalid env ref.
@@ -193,7 +190,6 @@ impl KclErrorWithOutputs {
         let variables_view = variables.into_iter().map(|(k, v)| (k, v.into())).collect();
         Self {
             error,
-            estimated_geometry: false,
             non_fatal,
             variables: variables_view,
             operations,
@@ -214,7 +210,6 @@ impl KclErrorWithOutputs {
     pub fn no_outputs(error: KclError) -> Self {
         Self {
             error,
-            estimated_geometry: false,
             non_fatal: Default::default(),
             variables: Default::default(),
             operations: Default::default(),
@@ -236,7 +231,6 @@ impl KclErrorWithOutputs {
     pub fn from_error_outcome(error: KclError, outcome: ExecOutcome) -> Self {
         KclErrorWithOutputs {
             error,
-            estimated_geometry: outcome.estimated_geometry,
             non_fatal: outcome.issues,
             variables: outcome.variables,
             operations: outcome.operations,

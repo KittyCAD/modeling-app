@@ -390,9 +390,9 @@ it('loads older chats without discarding a search', () => {
 it('loads older chats only when requested', () => {
   render(<RecentChats />)
   const load = screen.getByRole('button', { name: 'Load older chats' })
-  expect(loadMore).not.toHaveBeenCalled()
+  expect(history.loadMore).not.toHaveBeenCalled()
   fireEvent.click(load)
-  expect(loadMore).toHaveBeenCalledOnce()
+  expect(history.loadMore).toHaveBeenCalledOnce()
 })
 
 it('keeps older history accessible when there are no local chats', () => {

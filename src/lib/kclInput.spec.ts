@@ -13,6 +13,8 @@ import {
   stringToKclExpression,
 } from '@src/lib/kclHelpers'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
+import { modelingMachine } from '@src/machines/modelingMachine'
+import { generateModelingMachineDefaultContext } from '@src/machines/modelingSharedContext'
 import * as UserFeatures from '@src/machines/userFeaturesMachine'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -72,7 +74,7 @@ afterEach(() => {
 
 describe('KCL inputs in the model context', () => {
   async function editableInputsAfterChange(before: string, after: string) {
-    const { kclManager } = createKclManagerTestHarness(before)
+    const { app, kclManager } = createKclManagerTestHarness(before)
     mockEngine(kclManager)
     await kclManager.executeCode()
     kclManager.updateCodeEditor(after, {
@@ -80,9 +82,17 @@ describe('KCL inputs in the model context', () => {
       shouldWriteToDisk: false,
     })
     await kclManager.executeCode()
-    vi.spyOn(kclManager, 'modelingState', 'get').mockReturnValue({
-      matches: (value: unknown) => value === 'idle',
-    } as unknown as typeof kclManager.modelingState)
+    kclManager.modelingState = modelingMachine.resolveState({
+      value: 'idle',
+      context: generateModelingMachineDefaultContext({
+        kclManager,
+        wasmInstance: await kclManager.wasmInstancePromise,
+        commandBarActor: app.commands.actor,
+        engineCommandManager: app.engineCommandManager,
+        rustContext: app.rustContext,
+        machineManager: app.machineManager,
+      }),
+    })
     const calls = getAllOperations(kclManager.lastSuccessfulOperations).filter(
       isFunctionCallOperation
     )

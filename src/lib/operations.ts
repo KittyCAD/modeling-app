@@ -54,6 +54,7 @@ import { findKwArg, isTopLevelModule } from '@src/lang/util'
 import {
   type ArtifactGraph,
   type CallExpressionKw,
+  type Expr,
   type OperationsByModule,
   type Program,
   getOperationsForModule,
@@ -246,24 +247,26 @@ export async function prepareToEditFunctionCall({
     to: number
     prefix: string
     source: string
-    expressionIndex: number
   }[] = []
   const commandArgs: NonNullable<Command['args']> = {}
   const argDefaultValues: Record<string, unknown> = {}
   const { labeledArgs, unlabeledArg } = operation.group
-  const expressions = call.unlabeled
-    ? [{ arg: call.unlabeled, label: null }, ...call.arguments]
-    : call.arguments
+  const callArguments = (node: CallExpressionKw) =>
+    node.unlabeled
+      ? [{ arg: node.unlabeled, label: null }, ...node.arguments]
+      : node.arguments
+  const expressions = callArguments(call)
   const explicitLabels = new Set(call.arguments.map(({ label }) => label?.name))
-  const isShorthand = (
-    expression: (typeof expressions)[number]['arg']
-  ): expression is Extract<
-    (typeof expressions)[number]['arg'],
-    { type: 'Name' }
-  > =>
+  const isBareName = (
+    expression: Expr
+  ): expression is Extract<Expr, { type: 'Name' }> =>
     expression.type === 'Name' &&
     !expression.abs_path &&
-    expression.path.length === 0 &&
+    expression.path.length === 0
+  const isShorthand = (
+    expression: Expr
+  ): expression is Extract<Expr, { type: 'Name' }> =>
+    isBareName(expression) &&
     !explicitLabels.has(expression.name.name) &&
     Object.hasOwn(labeledArgs, expression.name.name)
   const implicitInput =
@@ -272,9 +275,7 @@ export async function prepareToEditFunctionCall({
   const inputCandidates = explicitInputs
     .map(({ arg }, index) => ({ arg, index }))
     .filter(({ arg }) => !isShorthand(arg))
-  const definiteInputs = inputCandidates.filter(
-    ({ arg }) => arg.type !== 'Name' || arg.abs_path || arg.path.length > 0
-  )
+  const definiteInputs = inputCandidates.filter(({ arg }) => !isBareName(arg))
   // Cached argument ranges may point at a different argument after formatting.
   // Without an explicit position, prefer one definite input over a name that
   // may have supplied an optional shorthand value omitted from runtime args.
@@ -302,10 +303,7 @@ export async function prepareToEditFunctionCall({
   )
   const comments = Object.values(call.nonCodeMeta?.nonCodeNodes ?? {}).flat()
   let unlabeledIndex = 0
-  for (const [
-    expressionIndex,
-    { arg: expression, label },
-  ] of expressions.entries()) {
+  for (const { arg: expression, label } of expressions) {
     // A block or several expressions can supply the input. Resolve shorthand
     // first, then use the interpreter's position for a single explicit input.
     const position = label ? undefined : unlabeledIndex++
@@ -353,7 +351,7 @@ export async function prepareToEditFunctionCall({
     }
     const source = code.slice(from, to)
     const prefix = name !== null && !label ? `${name} = ` : ''
-    args.push({ key, name, from, to, prefix, source, expressionIndex })
+    args.push({ key, name, from, to, prefix, source })
     commandArgs[key] = {
       inputType: 'kcl',
       displayName: name ?? 'Unlabeled input',
@@ -392,6 +390,20 @@ export async function prepareToEditFunctionCall({
         return new Error(`Enter ${arg.name ?? 'the unlabeled input'}.`)
       }
       if (value.valueText === arg.source) continue
+      // In a pipe, KCL can interpret a bare name as a keyword and silently
+      // substitute the piped value for the input being edited.
+      if (
+        arg.name === null &&
+        isBareName(value.valueAst) &&
+        (isShorthand(value.valueAst) ||
+          operation.nodePath.steps.some(
+            (step) => step.type === 'PipeBodyItem' && step.index > 0
+          ))
+      ) {
+        return new Error(
+          'This name could be a shorthand argument. Edit the input in the code editor.'
+        )
+      }
       draft =
         draft.slice(0, arg.from) +
         arg.prefix +
@@ -400,7 +412,6 @@ export async function prepareToEditFunctionCall({
     }
     return draft
   }
-  let validationId = 0
   let validatedCode: string | undefined
   const command: Command = {
     name: 'Edit Function Call',
@@ -411,7 +422,6 @@ export async function prepareToEditFunctionCall({
     needsReview: true,
     args: commandArgs,
     reviewValidation: async ({ argumentsToSubmit }) => {
-      const id = ++validationId
       validatedCode = undefined
       if (!isCurrent()) return staleError()
       const draft = draftFor(argumentsToSubmit)
@@ -432,42 +442,12 @@ export async function prepareToEditFunctionCall({
         parsedDraft.program,
         wasmInstance
       )
-      if (!draftCall) return staleError()
-      const draftExpressions = [
-        ...(draftCall.unlabeled ? [draftCall.unlabeled] : []),
-        ...draftCall.arguments.map(({ arg }) => arg),
-      ]
-      const editedArgumentRanges: [number, number][] = []
-      for (const arg of args) {
-        const value = argumentsToSubmit[arg.key]
-        if (!isKclCommandValue(value)) return staleError()
-        if (value.valueText === arg.source) continue
-        const expression = draftExpressions[arg.expressionIndex]
-        if (!expression) return staleError()
-        editedArgumentRanges.push([expression.start, expression.end])
-      }
-      const error = await kclManager.rustContext.validateProgram(
-        parsedDraft.program,
-        {
-          start: call.start,
-          editedArgumentRanges,
-          labels: Object.keys(labeledArgs),
-          implicitInput,
-          editable: args.map(({ name }) => name),
-        }
-      )
-      if (id !== validationId || !isCurrent()) return staleError()
-      if (error) {
-        const location = error.message.match(/ \(source offset (\d+)\)$/)
-        if (location) {
-          const line = draft
-            .slice(0, toUtf16(Number(location[1]), draft))
-            .split('\n').length
-          return new Error(
-            `${error.message.slice(0, -location[0].length)} (line ${line})`
-          )
-        }
-        return error
+      if (
+        !draftCall ||
+        parsedDraft.program.body.length !== parsed.program.body.length ||
+        callArguments(draftCall).length !== expressions.length
+      ) {
+        return new Error('Enter one expression per argument.')
       }
       validatedCode = draft
     },
