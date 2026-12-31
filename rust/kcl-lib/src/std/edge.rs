@@ -1116,6 +1116,12 @@ pub(crate) async fn inner_get_bounded_edge_with_id(
 ) -> Result<BoundedEdge, KclError> {
     let (lb, ub) = bounds_from_opts(lower_bound, upper_bound, &args)?;
     let edge_id = edge.get_engine_id(exec_state, &args)?;
+    if exec_state.is_validating_draft() && face.draft_missing_edges.contains(&edge_id) {
+        return Err(KclError::new_type(KclErrorDetails::new(
+            "Expected an edge that still exists after the revolve".to_owned(),
+            vec![args.source_range],
+        )));
+    }
     Ok(BoundedEdge {
         face_id: face.id,
         edge_id: Some(edge_id),

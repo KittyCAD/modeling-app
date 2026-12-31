@@ -1141,6 +1141,59 @@ result = makeBody(useWall = false)`
     }
   )
 
+  it('does not pass a missing revolve edge through getBoundedEdge to blend', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
+  right = line(start = [10mm, 0mm], end = [10mm, 10mm])
+  top = line(start = [10mm, 10mm], end = [0mm, 10mm])
+  left = line(start = [0mm, 10mm], end = [0mm, 0mm])
+}
+profile = region(point = [5mm, 5mm], sketch = base)
+otherSketch = sketch(on = XZ) {
+  edge = line(start = [0mm, 0mm], end = [10mm, 0mm])
+}
+other = extrude(otherSketch.edge, length = 10mm, bodyType = SURFACE)
+@(feature_tree = true)
+fn makeBody(useWall) {
+  body = revolve(profile, axis = Y, angle = 90deg, bodyType = SURFACE)
+  child = if useWall {
+    blend([
+      getBoundedEdge(body, edge = body.sketch.tags.left),
+      getBoundedEdge(other, edge = other.sketch.tags.edge),
+    ])
+  } else { body }
+  return body
+}
+result = makeBody(useWall = false)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const useWall = await getKclCommandValue(
+      'true',
+      world.instance,
+      world.rustContext
+    )
+    const values = { argument0: useWall }
+    const undoDepth = world.kclManager.undoDepth.value
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: values,
+      })
+    ).toMatchObject({
+      message: expect.stringContaining(
+        'Expected an edge that still exists after the revolve'
+      ),
+    })
+    expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
+    expect(world.kclManager.code).toBe(source)
+    expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+  })
+
   const deletedEndSource = (action: string) => `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
   circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
