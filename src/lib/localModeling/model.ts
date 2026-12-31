@@ -9,6 +9,7 @@ type ModelRuntime = {
   model: Wllama
   abort: AbortController
   promise: Promise<Wllama>
+  inference: Promise<void>
 }
 
 let runtime: ModelRuntime | undefined
@@ -43,6 +44,7 @@ export function loadLocalModelingModel(): Promise<Wllama> {
       model,
       abort: new AbortController(),
       promise: Promise.resolve(model),
+      inference: Promise.resolve(),
     }
     runtime = owner
     reportProgress(owner, 0)
@@ -123,6 +125,45 @@ export async function preloadLocalModelingModel(): Promise<void> {
   await loadLocalModelingModel()
 }
 
+export async function useLocalModelingModel<T>(
+  run: (model: Wllama, signal: AbortSignal) => Promise<T>,
+  signal?: AbortSignal
+): Promise<T> {
+  const model = await loadLocalModelingModel()
+  const owner = runtime
+  if (!owner || owner.model !== model) {
+    return Promise.reject(
+      new Error('The mini model session ended before inference started.')
+    )
+  }
+
+  const activeSignal = signal
+    ? AbortSignal.any([signal, owner.abort.signal])
+    : owner.abort.signal
+  const previous = owner.inference
+  let release: () => void = () => undefined
+  const finished = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  owner.inference = previous.then(() => finished)
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const onAbort = () =>
+        reject(activeSignal.reason ?? new DOMException('Aborted', 'AbortError'))
+      if (activeSignal.aborted) return onAbort()
+      activeSignal.addEventListener('abort', onAbort, { once: true })
+      void previous.then(resolve, reject).finally(() => {
+        activeSignal.removeEventListener('abort', onAbort)
+      })
+    })
+    activeSignal.throwIfAborted()
+    return await run(model, activeSignal)
+  } finally {
+    release()
+  }
+}
+
 export async function disposeLocalModelingModel(): Promise<void> {
   const owner = runtime
   if (!owner) return
@@ -136,5 +177,6 @@ export async function disposeLocalModelingModel(): Promise<void> {
   } catch {
     return
   }
+  await owner.inference
   await owner.model.exit()
 }
