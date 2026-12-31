@@ -4477,6 +4477,41 @@ result = makeBody(height = ${initial})`
     }
   )
 
+  it('does not validate a tapered extrusion without profile bounds', async () => {
+    const source = `@settings(kclVersion = 3.0, experimentalFeatures = allow)
+base = sketch(on = XY) {
+  c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.c])
+@(feature_tree = true)
+fn makeBody(angle) {
+  return extrude(profile, length = 10mm, draftAngle = angle)
+}
+result = makeBody(angle = 5deg)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const review = async (value: string) =>
+      edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: {
+          argument0: await getKclCommandValue(
+            value,
+            world.instance,
+            world.rustContext
+          ),
+        },
+      })
+    expect(await review('60deg')).toMatchObject({
+      message: expect.stringContaining('geometry measurements are estimated'),
+    })
+    expect(await review('0deg')).toBeUndefined()
+    expect(world.kclManager.code).toBe(source)
+  })
+
   it.each([
     { z: 0, x: '0', rejects: true },
     { z: 1, x: '0', rejects: true },

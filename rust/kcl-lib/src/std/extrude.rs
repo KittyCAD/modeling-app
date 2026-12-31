@@ -705,6 +705,15 @@ async fn inner_extrude(
         )));
     }
 
+    if exec_state.is_validating_draft()
+        && draft_angle
+            .as_ref()
+            .is_some_and(|angle| angle.unwrap_to_degrees(exec_state, args.source_range) != 0.0)
+    {
+        // The mock has no profile bounds to verify whether tapering collapses the extrusion.
+        exec_state.mark_unverified_geometry();
+    }
+
     if direction.is_some() && twist_angle.is_some() {
         return Err(KclError::new_semantic(KclErrorDetails::new(
             "Zoo currently does not support adding both direction and twist angle to an extrude simultaneously"
