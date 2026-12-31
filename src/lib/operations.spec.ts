@@ -2460,6 +2460,63 @@ result = makeBlend(useOther = false)`
     expect(world.kclManager.code).toBe(source)
   })
 
+  it('does not pair a copied surface with its source edge in either direction', async () => {
+    const source = `@settings(kclVersion = 3.0)
+firstSketch = sketch(on = XY) {
+  a = line(start = [0mm, 0mm], end = [10mm, 0mm])
+}
+secondSketch = sketch(on = XZ) {
+  b = line(start = [0mm, 0mm], end = [10mm, 0mm])
+}
+first = extrude(firstSketch.a, length = 10mm, bodyType = SURFACE)
+second = extrude(secondSketch.b, length = 10mm, bodyType = SURFACE)
+@(feature_tree = true)
+fn makeBlend(useCopy, useForeign) {
+  copy = translate(clone(first), x = 20mm)
+  firstEdge = if useCopy {
+    getBoundedEdge(copy, edge = if useForeign { first.sketch.tags.a } else { copy.sketch.tags.a })
+  } else {
+    getBoundedEdge(first, edge = if useForeign { copy.sketch.tags.a } else { first.sketch.tags.a })
+  }
+  return blend([firstEdge, getBoundedEdge(second, edge = second.sketch.tags.b)])
+}
+result = makeBlend(useCopy = false, useForeign = false)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const yes = await getKclCommandValue(
+      'true',
+      world.instance,
+      world.rustContext
+    )
+    const no = await getKclCommandValue(
+      'false',
+      world.instance,
+      world.rustContext
+    )
+    const context = world.commandBarActor.getSnapshot().context
+    expect(
+      await edit.command.reviewValidation?.({
+        ...context,
+        argumentsToSubmit: { argument0: yes, argument1: no },
+      })
+    ).toBeUndefined()
+    for (const useCopy of [no, yes]) {
+      expect(
+        await edit.command.reviewValidation?.({
+          ...context,
+          argumentsToSubmit: { argument0: useCopy, argument1: yes },
+        })
+      ).toMatchObject({
+        message: expect.stringContaining('geometry measurements are estimated'),
+      })
+    }
+    expect(world.kclManager.code).toBe(source)
+  })
+
   it.each([
     {
       name: 'extrusion target',

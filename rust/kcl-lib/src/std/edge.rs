@@ -1135,6 +1135,12 @@ pub(crate) async fn inner_get_bounded_edge_with_id(
     args: Args,
 ) -> Result<BoundedEdge, KclError> {
     let (lb, ub) = bounds_from_opts(lower_bound, upper_bound, &args)?;
+    if let EdgeReference::Tag(tag) = &edge {
+        let info = args.get_tag_engine_info(exec_state, tag)?;
+        if exec_state.draft_mock_copy_has_foreign_tag(&face, &info.geometry) {
+            exec_state.mark_unverified_geometry();
+        }
+    }
     let edge_id = edge.get_engine_id(exec_state, &args)?;
     if exec_state.is_validating_draft() && face.draft_missing_edges.contains(&edge_id) {
         return Err(KclError::new_type(KclErrorDetails::new(
