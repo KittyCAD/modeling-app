@@ -8,15 +8,17 @@ import {
 import {
   type BillingRegistryService,
   billingService,
+  billableUsage,
 } from '@src/lib/billing/registry/contract'
 import { withAPIBaseURL } from '@src/lib/withBaseURL'
 import { useSelector } from '@xstate/react'
 import { factory as defineFactory, provide, type Factory } from 'plankton'
+import { observe } from '@src/registry/inputs'
 import { createActor } from 'xstate'
 export const billingExtension = defineFactory({
   key: 'billing-extension',
-  dependencies: { auth: authInputs },
-  create: ({ auth }) => {
+  dependencies: { auth: authInputs, usage: observe(billableUsage) },
+  create: ({ auth, usage }) => {
     const token = computed(() => auth.authService.current.value?.token.value)
     const user = computed(() => auth.authService.current.value?.user?.value?.id)
     const organization = computed(
@@ -63,6 +65,20 @@ export const billingExtension = defineFactory({
             actor.send({ type: BillingTransition.Reset })
             if (apiToken)
               actor.send({ type: BillingTransition.Update, apiToken })
+          })
+          let running = false
+          return effect(() => {
+            const active = usage.value
+            if (active === running) return
+            running = active
+            untracked(() => {
+              if (active) actor.send({ type: BillingTransition.UsageStarted })
+              else {
+                actor.send({ type: BillingTransition.UsageEnded })
+                if (apiToken)
+                  actor.send({ type: BillingTransition.Update, apiToken })
+              }
+            })
           })
         }),
       dispose: () => {
