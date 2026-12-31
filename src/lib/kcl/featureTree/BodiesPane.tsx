@@ -107,7 +107,19 @@ function BodyItem({
     range: sourceRange,
     pathToNode: [],
   }
+  const source =
+    artifact.type === 'pattern'
+      ? artifactGraph.get(artifact.sourceId)
+      : undefined
+  const solidPattern =
+    source?.type === 'sweep' ||
+    source?.type === 'compositeSolid' ||
+    (source?.type === 'path' && source.sweepId)
   const selection: Selection = {
+    entityRef:
+      engineEntityId && solidPattern
+        ? { type: 'solid3d', solid3d_id: engineEntityId }
+        : undefined,
     artifact,
     codeRef,
     ...(engineEntityId ? { engineEntityId } : {}),

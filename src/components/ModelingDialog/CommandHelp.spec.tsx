@@ -25,6 +25,11 @@ it('shows the command description and configured-site docs link on demand', asyn
   await user.keyboard('{Escape}')
   expect(screen.queryByText(description)).not.toBeInTheDocument()
   expect(help).toHaveFocus()
+
+  await user.keyboard('{Enter}')
+  expect(screen.getByRole('link', { name: 'KCL docs' })).toHaveFocus()
+  await user.keyboard('{Escape}')
+  expect(help).toHaveFocus()
 })
 
 it('omits help when the command has no description or stdlib reference', () => {
