@@ -1,25 +1,27 @@
 import { effect, type ReadonlySignal } from '@preact/signals-core'
-import type { ExecState } from '@src/lang/wasm'
 import { exportVisualGlb } from '@src/clientSideScene/localRenderer/visualGlb'
+import type { ExecState } from '@src/lang/wasm'
+import {
+  type Inputs,
+  inspectBody,
+  inspectScene,
+  type KclGeometryService,
+  sameSource,
+  withDetachedGeometry,
+} from '@src/lib/kcl/execution/inspectGeometry'
 import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
 import type { KclSession } from '@src/lib/kcl/modeling/session'
 import type {
   KclGeometryResource,
   KclSceneResource,
 } from '@src/lib/kcl/scene/open'
-import {
-  inspectBody,
-  inspectScene,
-  sameSource,
-  withDetachedGeometry,
-  type Inputs,
-  type KclGeometryService,
-} from '@src/lib/kcl/execution/inspectGeometry'
 
+type Mode = 'interactive' | 'read-only' | 'live'
+type GeometryAccess = Pick<KclSceneResource['runtime'], 'ast' | 'exportModel'>
 export type BindGeometry = (
   session: Session,
-  mode: 'interactive' | 'read-only'
-) => Pick<KclSession, 'execute' | 'dispose'>
+  mode: Mode
+) => ReturnType<typeof geometrySession>
 type Session = Pick<KclSession, 'execute' | 'dispose'> & {
   resource: ReadonlySignal<KclGeometryResource | KclSceneResource | undefined>
 }
@@ -46,7 +48,9 @@ export function createGeometryExecution(inputs: Inputs, lifetime: AbortSignal) {
     signal: AbortSignal
   ) {
     for (const work of pending.values()) {
-      if (!sameSource(work.sources, sources)) continue
+      if (!sameSource(work.sources, sources)) {
+        continue
+      }
       const cancelled = Promise.withResolvers<undefined>()
       const abort = () => cancelled.resolve(undefined)
       signal.throwIfAborted()
@@ -63,8 +67,9 @@ export function createGeometryExecution(inputs: Inputs, lifetime: AbortSignal) {
   let saved: { sources: KclSourceSnapshot; result: ExecState } | undefined
   function matching(sources: KclSourceSnapshot) {
     for (const evaluation of live.values()) {
-      if (evaluation.current() && sameSource(evaluation.sources, sources))
+      if (evaluation.current() && sameSource(evaluation.sources, sources)) {
         return evaluation
+      }
     }
   }
   function capture(snapshot: KclSourceSnapshot): KclSourceSnapshot {
@@ -78,7 +83,9 @@ export function createGeometryExecution(inputs: Inputs, lifetime: AbortSignal) {
   const inspect: KclGeometryService['inspect'] = async (snapshot, signal) => {
     const run = AbortSignal.any([lifetime, signal])
     run.throwIfAborted()
-    if (saved && sameSource(saved.sources, snapshot)) return 'solid'
+    if (saved && sameSource(saved.sources, snapshot)) {
+      return 'solid'
+    }
     const captured = capture(snapshot)
     await waitForExecution(captured, run)
     const evaluation = matching(captured)
@@ -94,11 +101,15 @@ export function createGeometryExecution(inputs: Inputs, lifetime: AbortSignal) {
           run
         ).catch(() => undefined)
         run.throwIfAborted()
-        if (summary && evaluation.current()) return summary
+        if (summary && evaluation.current()) {
+          return summary
+        }
       }
     }
     const result = await inspectBody(inputs, captured, run, (result) => {
-      if (!run.aborted) saved = { sources: captured, result }
+      if (!run.aborted) {
+        saved = { sources: captured, result }
+      }
     })
     run.throwIfAborted()
     return result ?? 'unknown'
@@ -112,39 +123,56 @@ export function createGeometryExecution(inputs: Inputs, lifetime: AbortSignal) {
         inputs,
         capture(snapshot),
         run,
-        (scene) => exportVisualGlb(scene.runtime)
+        (scene) =>
+          exportVisualGlb(scene.runtime, { includeNamedViewGeometry: false })
       )
       run.throwIfAborted()
       return bytes
+    },
+    // A cached result alone cannot export solids. Only the runtime that
+    // produced these entity IDs can supply the corresponding mesh and AST.
+    runtimeFor(result: ExecState): GeometryAccess | undefined {
+      for (const entry of live.values()) {
+        if (entry.result === result && entry.current()) {
+          return entry.scene.runtime
+        }
+      }
     },
     release(session: Session) {
       live.delete(session)
     },
     async execute(
       session: Session,
-      mode: 'interactive' | 'read-only',
+      mode: Mode,
       sources: KclSourceSnapshot,
       signal: AbortSignal,
       configuration?: object
     ) {
-      if (mode === 'read-only') {
+      if (mode !== 'interactive') {
         // Let active Modeling subscribers start the same executor capture first.
         await Promise.resolve()
         signal.throwIfAborted()
-        if (pending.size)
+        if (pending.size) {
           await waitForExecution(sources, AbortSignal.any([lifetime, signal]))
-        if (lifetime.aborted)
+        }
+        if (lifetime.aborted) {
           return new Error('KCL settings changed during execution')
+        }
         const reusable =
           matching(sources) ??
-          (saved && sameSource(saved.sources, sources) ? saved : undefined)
-        if (reusable) return { result: reusable.result }
+          (mode === 'read-only' && saved && sameSource(saved.sources, sources)
+            ? saved
+            : undefined)
+        if (reusable) {
+          return { result: reusable.result }
+        }
       }
       live.delete(session)
       const completed = Promise.withResolvers<undefined>()
       const work = { sources, done: completed.promise }
-      if (mode === 'read-only' || session.resource.peek())
+      if (mode !== 'interactive' || session.resource.peek()) {
         pending.set(session, work)
+      }
       try {
         const outcome = await session.execute(sources, signal, configuration)
         const scene = session.resource.peek()
@@ -153,24 +181,28 @@ export function createGeometryExecution(inputs: Inputs, lifetime: AbortSignal) {
           !scene ||
           signal.aborted ||
           lifetime.aborted
-        )
+        ) {
           return outcome
+        }
         const { runtime } = scene
         const revision = runtime.executionRevision.peek()
         const current = () =>
-          session.resource.peek() === scene &&
+          session.resource.value === scene &&
           scene.isConnected() &&
           (scene.presentation === 'geometry-only' ||
             !scene.machineInput?.isDraft?.()) &&
-          !runtime.executing.peek() &&
-          !runtime.failed.peek() &&
-          runtime.state.peek() === outcome.result &&
-          runtime.executionRevision.peek() === revision
-        if (current())
+          !runtime.executing.value &&
+          !runtime.failed.value &&
+          runtime.state.value === outcome.result &&
+          runtime.executionRevision.value === revision
+        if (current()) {
           live.set(session, { scene, current, sources, result: outcome.result })
+        }
         return outcome
       } finally {
-        if (pending.get(session) === work) pending.delete(session)
+        if (pending.get(session) === work) {
+          pending.delete(session)
+        }
         completed.resolve(undefined)
       }
     },
@@ -182,12 +214,17 @@ export function createGeometryExecution(inputs: Inputs, lifetime: AbortSignal) {
 export function geometrySession(
   read: () => ReturnType<typeof createGeometryExecution> | undefined,
   session: Session,
-  mode: 'interactive' | 'read-only'
-): Pick<KclSession, 'execute' | 'dispose'> {
+  mode: Mode
+): Pick<KclSession, 'execute' | 'dispose'> & {
+  runtimeFor: (result: ExecState) => GeometryAccess | undefined
+} {
   const stop = effect(() => {
-    if (!session.resource.value) read()?.release(session)
+    if (!session.resource.value) {
+      read()?.release(session)
+    }
   })
   return {
+    runtimeFor: (result) => read()?.runtimeFor(result),
     execute: (sources, signal, configuration) => {
       const execution = read()
       return execution

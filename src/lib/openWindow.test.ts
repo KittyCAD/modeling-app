@@ -19,6 +19,15 @@ describe('getExternalURLWithDocsFallback', () => {
     })
   })
 
+  it('preserves the production API Overview anchor without a network probe', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new Error('Offline'))
+    const url = 'https://zoo.dev/docs#docs-api-overview'
+    await expect(getExternalURLWithDocsFallback(url)).resolves.toBe(url)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('returns allowed non-docs URLs without probing them', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch')
 

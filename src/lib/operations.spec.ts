@@ -611,6 +611,61 @@ fn unused(value) { return value }
     )
   }
 
+  it.each([
+    [true, true],
+    [true, false],
+    [false, true],
+  ])(
+    'keeps circular pattern options (rotateDuplicates = %s, useOriginal = %s) when editing instances',
+    async (rotateDuplicates, useOriginal) => {
+      const { instance, rustContext, kclManager } =
+        await buildTheWorldAndNoEngineConnection()
+      const code = `@settings(kclVersion = 3.0)
+rotateCopies = ${rotateDuplicates}
+keepOriginal = ${useOriginal}
+profile = sketch(on = XY) {
+  circle(center = [5mm, 0mm], start = [6mm, 0mm])
+}
+body = extrude(region(point = [5mm, 0mm], sketch = profile), length = 2mm)
+copies = patternCircular3d(body, instances = 3, axis = Z, center = [0mm, 0mm, 0mm], rotateDuplicates = rotateCopies, useOriginal = keepOriginal)`
+      const ast = assertParse(code, instance)
+      const { operations, artifactGraph } = await enginelessExecutor(
+        ast,
+        rustContext
+      )
+      const operation = getAllOperations(operations).find(
+        (op) => op.type === 'StdLibCall' && op.name === 'patternCircular3d'
+      )
+      if (!operation) throw new Error('Missing circular pattern operation')
+      const edit = await enterEditFlow({
+        operation,
+        code,
+        ast,
+        artifactGraph,
+        rustContext,
+      })
+      if (isErr(edit)) throw edit
+      if (edit.type !== 'Find and select command')
+        throw new Error('Expected edit command')
+      const defaults = edit.data
+        .argDefaultValues as ModelingCommandSchema['Pattern Circular 3D']
+      const instances = await stringToKclExpression('5', rustContext)
+      if (isErr(instances) || 'errors' in instances)
+        throw new Error('Invalid instance count')
+      const result = await modelingCommandCodemods['Pattern Circular 3D'].run({
+        ast,
+        model: kclManager,
+        wasmInstance: instance,
+        args: { ...defaults, instances },
+      })
+      if (isErr(result)) throw result
+      const output = recast(result.modifiedAst, instance)
+      expect(output).toContain('instances = 5')
+      expect(output).toContain(`rotateDuplicates = ${rotateDuplicates}`)
+      expect(output).toContain(`useOriginal = ${useOriginal}`)
+    }
+  )
+
   it('reads linear pattern arguments from the current call after an appearance edit', async () => {
     const world = await buildTheWorldAndNoEngineConnection()
     const original = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
@@ -700,7 +755,7 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
         if (isErr(size) || 'errors' in size) throw new Error('Invalid size')
         const context = {
           ast,
-          kclManager: world.kclManager,
+          model: world.kclManager,
           wasmInstance: world.instance,
         }
         const result =
@@ -1195,6 +1250,50 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
     })
   })
 
+  it.each([
+    ['[0, 0, 0]', ''],
+    ['[3mm, 4mm, 0mm]', ', center = [3mm, 4mm, 0mm]'],
+    ['pivot', ', center = pivot'],
+  ])(
+    'opens the circular pattern editor with center %s',
+    async (expected, center) => {
+      const { instance, rustContext } =
+        await buildTheWorldAndNoEngineConnection()
+      const code = `@settings(kclVersion = 3.0)
+pivot = [2mm, 3mm, 0mm]
+profile = sketch(on = XY) {
+  circle(center = [5mm, 0mm], start = [6mm, 0mm])
+}
+body = extrude(region(point = [5mm, 0mm], sketch = profile), length = 2mm)
+copies = patternCircular3d(body, axis = Z, instances = 3${center})`
+      const ast = assertParse(code, instance)
+      const { operations, artifactGraph } = await enginelessExecutor(
+        ast,
+        rustContext
+      )
+      const operation = getAllOperations(operations).find(
+        (op) => op.type === 'StdLibCall' && op.name === 'patternCircular3d'
+      )
+      if (!operation) throw new Error('Missing circular pattern operation')
+
+      const edit = await enterEditFlow({
+        ast,
+        operation,
+        code,
+        artifactGraph,
+        rustContext,
+      })
+      if (isErr(edit)) throw edit
+      expect(edit).toMatchObject({
+        type: 'Find and select command',
+        data: {
+          name: 'Pattern Circular 3D',
+          argDefaultValues: { center: { valueText: expected } },
+        },
+      })
+    }
+  )
+
   describe('GDT edit flow', () => {
     it.each([undefined, '0mm', '0.1mm'])(
       'opens Distance editing with tolerance %s',
@@ -1270,7 +1369,7 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
         }
         const result = await modelingCommandCodemods['GDT Distance'].run({
           ast: assertParse(code, instance),
-          kclManager,
+          model: kclManager,
           wasmInstance: instance,
           args: {
             objects: { graphSelections: [], otherSelections: [] },
