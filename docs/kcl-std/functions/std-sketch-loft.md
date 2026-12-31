@@ -1,11 +1,11 @@
 ---
 title: "loft"
 subtitle: "Function in std::sketch"
-excerpt: "Create a 3D surface or solid by interpolating between two or more sketches."
+excerpt: "Create a 3D surface or solid by interpolating between two or more sketches. The default solid loft requires every profile to be closed."
 layout: manual
 ---
 
-Create a 3D surface or solid by interpolating between two or more sketches.
+Create a 3D surface or solid by interpolating between two or more sketches. The default solid loft requires every profile to be closed.
 
 ```kcl
 loft(
@@ -20,7 +20,7 @@ loft(
 ): Solid
 ```
 
-
+To loft open profiles into a surface, set `bodyType = SURFACE`.
 
 ### Arguments
 

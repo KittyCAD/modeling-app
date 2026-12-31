@@ -1977,6 +1977,9 @@ export fn sweep(
 ): [Solid; 1+] {}
 
 /// Create a 3D surface or solid by interpolating between two or more sketches.
+/// The default solid loft requires every profile to be closed.
+///
+/// To loft open profiles into a surface, set `bodyType = SURFACE`.
 ///
 /// ```kcl,legacySketch
 /// // Loft a square and a triangle.
