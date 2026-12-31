@@ -2226,6 +2226,20 @@ ${extrude}
     ])
   })
 
+  test('keeps the selection at the same offsets in another KCL file', () => {
+    const region = (moduleId: number): Selection => ({
+      codeRef: { range: [356, 394, moduleId], pathToNode: [] },
+    })
+    const imported = region(19)
+
+    const result = removeReferenceFromSelections(
+      { graphSelections: [region(0), imported], otherSelections: [] },
+      { id: 'local', label: 'Region', code: 'area', graphSelection: region(0) }
+    )
+
+    expect(result.graphSelections).toEqual([imported])
+  })
+
   test('removes one face when two faces share a code range', async () => {
     const world = await setup()
     const faceA: Selection = {
