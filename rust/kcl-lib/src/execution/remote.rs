@@ -137,14 +137,16 @@ impl ExecutorContext {
         ctx.engine
             .validate_session(&ctx.engine_batch, SourceRange::default())
             .map_err(KclErrorWithOutputs::no_outputs)?;
+        // Command inputs evaluate against interpreter memory. If replay cannot
+        // supply it, rebuild the scene and its bindings together.
         let Some((metadata, mut memory)) = replay else {
-            return Ok(outcome);
+            return ctx.run_with_caching(program.clone()).await;
         };
         restore_sketch_argument_paths(&mut outcome.scene_objects, &metadata.scene_objects);
         // Sketch entry indexes the local stack by remote object ID. Never mix
         // results when the two executions assigned different objects to an ID.
         if !matching_scene(&outcome.scene_objects, &metadata.scene_objects) {
-            return Ok(outcome);
+            return ctx.run_with_caching(program.clone()).await;
         }
         memory.scene_objects.clone_from(&outcome.scene_objects);
         ctx.cache.write_old_memory(memory.clone()).await;
@@ -860,6 +862,10 @@ mod tests {
     enum TestTransport {
         Record(Arc<tokio::sync::Mutex<Vec<WebSocketRequest>>>),
         ExecuteProject,
+        FixedProject {
+            result: Box<ExecKclProjectOk>,
+            modeling: Arc<Box<dyn EngineTransport>>,
+        },
     }
 
     impl ExecutorContext {
@@ -915,17 +921,21 @@ mod tests {
         async fn inner_send_modeling_cmd(
             &self,
             id: uuid::Uuid,
-            _: SourceRange,
+            range: SourceRange,
             request: WebSocketRequest,
-            _: std::collections::HashMap<uuid::Uuid, SourceRange>,
+            id_to_range: std::collections::HashMap<uuid::Uuid, SourceRange>,
         ) -> Result<WebSocketResponse, KclError> {
             let response = match &request {
                 WebSocketRequest::ExecKclProject { project, .. } => OkWebSocketResponseData::ExecKclProject {
                     result: Box::new(Ok(match self {
                         Self::Record(_) => response(),
                         Self::ExecuteProject => execute_test_project(project).await,
+                        Self::FixedProject { result, .. } => (**result).clone(),
                     })),
                 },
+                _ if let Self::FixedProject { modeling, .. } = self => {
+                    return modeling.inner_send_modeling_cmd(id, range, request, id_to_range).await;
+                }
                 WebSocketRequest::ModelingCmdReq(request) if matches!(&request.cmd, ModelingCmd::Export3d(_)) => {
                     OkWebSocketResponseData::Export { files: Vec::new() }
                 }
@@ -964,6 +974,54 @@ mod tests {
         wrong[0] = calls[0].clone();
         wrong[0].source_range = SourceRange::synthetic();
         assert!(mock.replay_editor_project(&program, &wrong).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn editor_preserves_command_variables_when_replay_is_rejected() {
+        let mut unused_call = response();
+        unused_call.artifact_graph.boolean_results.push(BooleanResult {
+            module_id: ModuleId::default(),
+            source_range: SourceRange::synthetic(),
+            operation: kcl_api::artifact::CompositeSolidSubType::Subtract,
+            command_id: uuid::Uuid::new_v4(),
+            output_ids: Vec::new(),
+        });
+        let mut different_scene = response();
+        different_scene.scene_objects.push(kcl_api::Object::placeholder(
+            kcl_api::ObjectId(0),
+            SourceRange::synthetic(),
+            None,
+        ));
+
+        for result in [unused_call, different_scene] {
+            let mut engine = EngineManager::new_mock();
+            engine.transport = Arc::new(Box::new(TestTransport::FixedProject {
+                result: Box::new(result),
+                modeling: engine.transport.clone(),
+            }));
+            let ctx = ExecutorContext::new_with_engine(
+                Arc::new(engine),
+                ExecutorSettings {
+                    geometry_only: true,
+                    ..Default::default()
+                },
+            );
+            let mock = ExecutorContext::new_mock(None).await.with_cache(ctx.cache.clone());
+            let program = Program::parse_no_errs("@settings(kclVersion = 3.0)\nwidth = 10mm").unwrap();
+            let outcome = ctx.execute_editor_project(&program, &mock).await.unwrap();
+            let mut frontend = crate::frontend::FrontendState::new();
+            frontend.accept_execution(program, Ok(outcome)).unwrap();
+            let input = Program::parse_no_errs("__result__ = width * 2").unwrap();
+            let evaluated = frontend.evaluate_expression(&mock, input).await.unwrap();
+            assert_eq!(
+                evaluated.variables["__result__"],
+                crate::execution::KclValueView::Number {
+                    value: 20.0,
+                    ty: kcl_api::NumericType::Known(kcl_api::UnitType::Length(kcl_api::UnitLength::Millimeters)),
+                }
+            );
+            assert!(!ctx.cache.has_remote_execution().await);
+        }
     }
 
     #[tokio::test]
