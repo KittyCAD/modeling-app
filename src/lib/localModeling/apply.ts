@@ -47,6 +47,7 @@ export type LocalModelingApplication =
   | { status: 'unavailable'; reason: string }
 
 export type LocalModelingContextChange =
+  | 'account'
   | 'file'
   | 'code'
   | 'selection'
@@ -60,11 +61,13 @@ function contextChanged(
   return {
     status: 'unavailable',
     reason:
-      change === 'file'
-        ? 'The active file changed while this request was running. Send it again.'
-        : change === 'code'
-          ? 'The model changed while this request was running. Send it again.'
-          : 'The selection changed while this request was running. Send it again.',
+      change === 'account'
+        ? 'The signed-in account changed while this request was running. Send it again.'
+        : change === 'file'
+          ? 'The active file changed while this request was running. Send it again.'
+          : change === 'code'
+            ? 'The model changed while this request was running. Send it again.'
+            : 'The selection changed while this request was running. Send it again.',
   }
 }
 

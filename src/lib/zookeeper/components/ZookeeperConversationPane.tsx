@@ -1,6 +1,7 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import modelManifest from '@root/local-modeling-model.json'
 import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
+import { authService } from '@src/lib/auth/registry/contract'
 import { useApp } from '@src/lib/boot'
 import { isDesktop } from '@src/lib/isDesktop'
 import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
@@ -70,6 +71,8 @@ export const ZookeeperConversationPane = (props: {
   const launch = useLaunchRequest(promptLaunch)
   const controller = props.controller
   const registry = useApp().registry
+  const auth = registry.optional(authService)
+  const accountId = auth?.isLoggedIn.value ? auth.user.value?.id : undefined
   const miniHistory = registry.optional(miniHistoryService)
   const localModel = registry.optional(miniModelService)
   const miniHistorySignal = useMemo(
@@ -102,7 +105,7 @@ export const ZookeeperConversationPane = (props: {
 
   useEffect(() => {
     return () => localModelingRequest.current?.abort()
-  }, [controller])
+  }, [accountId, controller])
 
   function retryLocalModeling() {
     void localModel?.preload().catch(reportRejection)
@@ -200,6 +203,12 @@ export const ZookeeperConversationPane = (props: {
             getSelection: () => latestSelection.current,
             getCurrentModelingDocument: props.getCurrentModelingDocument,
             getCurrentEditorIdentity: props.getCurrentEditorIdentity,
+            getCurrentAccountId: () => {
+              const currentAuth = registry.optional(authService)
+              return currentAuth?.isLoggedIn.value
+                ? currentAuth.user.value?.id
+                : undefined
+            },
             activateCurrentModelingCommands:
               props.activateCurrentModelingCommands,
           },

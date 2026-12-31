@@ -12,6 +12,7 @@ type RequestContext = {
   getSelection: () => Selections | null
   getCurrentModelingDocument?: () => ModelingDocument | undefined
   getCurrentEditorIdentity?: () => unknown
+  getCurrentAccountId?: () => string | undefined
   activateCurrentModelingCommands?: () => void
 }
 
@@ -52,8 +53,15 @@ export async function runLocalModelingRequest(
   const selectionAtRequest = selectionKey(selection)
   const documentAtRequest = context.getCurrentModelingDocument?.()
   const editorAtRequest = context.getCurrentEditorIdentity?.()
+  const accountAtRequest = context.getCurrentAccountId?.()
   const parameterNames = documentAtRequest?.getNumericParameterNames?.() ?? []
   const getContextChange = (): LocalModelingContextChange => {
+    if (
+      context.getCurrentAccountId &&
+      context.getCurrentAccountId() !== accountAtRequest
+    ) {
+      return 'account'
+    }
     if (
       documentAtRequest?.signal.aborted ||
       context.getCurrentModelingDocument?.()?.signal !==
