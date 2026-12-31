@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 const loadModel = vi.hoisted(() => vi.fn())
 const loadModelFromUrl = vi.hoisted(() => vi.fn())
 const createChatCompletion = vi.hoisted(() => vi.fn())
+const setCompat = vi.hoisted(() => vi.fn())
 const exit = vi.hoisted(() => vi.fn())
 
 vi.mock('@wllama/wllama', () => ({
@@ -12,6 +13,7 @@ vi.mock('@wllama/wllama', () => ({
     loadModel = loadModel
     loadModelFromUrl = loadModelFromUrl
     createChatCompletion = createChatCompletion
+    setCompat = setCompat
     exit = exit
   },
 }))
@@ -31,6 +33,7 @@ beforeEach(() => {
   loadModel.mockReset().mockResolvedValue(undefined)
   loadModelFromUrl.mockReset().mockResolvedValue(undefined)
   createChatCompletion.mockReset()
+  setCompat.mockReset()
   exit.mockReset().mockResolvedValue(undefined)
 })
 
@@ -64,6 +67,10 @@ test('preloads the installed Desktop model without a remote request', async () =
     n_ctx: 1024,
   })
   expect(loadModelFromUrl).not.toHaveBeenCalled()
+  expect(setCompat).toHaveBeenCalledExactlyOnceWith({
+    wasm: expect.any(String),
+  })
+  expect(setCompat.mock.calls[0][0].wasm).not.toContain('cdn.jsdelivr.net')
   expect(model.readiness.value).toEqual({ status: 'ready' })
 
   await model.preload()
