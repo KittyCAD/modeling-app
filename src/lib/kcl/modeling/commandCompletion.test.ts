@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import { createActor, createMachine } from 'xstate'
+import { createActor, createMachine, fromPromise } from 'xstate'
 import { afterEach, describe, expect, test } from 'vitest'
 import type { KclManager } from '@src/lang/KclManager'
 import {
@@ -17,7 +17,12 @@ afterEach(() => {
 })
 
 function fixture(
-  options: { changeCode?: boolean; executeCode?: boolean } = {}
+  options: {
+    changeCode?: boolean
+    executeCode?: boolean
+    commandError?: Error
+    externalEditOnError?: boolean
+  } = {}
 ) {
   const model = {
     path: 'main.kcl',
@@ -30,20 +35,29 @@ function fixture(
       states: {
         idle: { on: { Appearance: 'Applying appearance' } },
         'Applying appearance': {
-          after: {
-            1: {
-              target: 'idle',
-              actions: () => {
-                if (options.changeCode !== false) {
-                  model.code = 'after'
-                }
-                if (options.executeCode !== false) {
-                  model.lastSuccessfulCode = model.code
-                }
-              },
-            },
+          invoke: {
+            src: 'appearance',
+            onDone: 'idle',
+            onError: 'idle',
           },
         },
+      },
+    }).provide({
+      actors: {
+        appearance: fromPromise(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 1))
+          if (options.commandError) {
+            if (options.externalEditOnError) {
+              model.code = 'unrelated edit'
+              model.lastSuccessfulCode = model.code
+            }
+            throw options.commandError
+          }
+          if (options.changeCode !== false) model.code = 'after'
+          if (options.executeCode !== false) {
+            model.lastSuccessfulCode = model.code
+          }
+        }),
       },
     })
   )
@@ -92,6 +106,16 @@ describe('modeling command completion', () => {
     const { command } = fixture({ executeCode: false })
     expect(await runCommand(command)).toMatchObject({
       message: 'The code changed, but the model did not finish executing.',
+    })
+  })
+
+  test('reports the invoked command failure', async () => {
+    const { command } = fixture({
+      commandError: new Error('Bad appearance'),
+      externalEditOnError: true,
+    })
+    expect(await runCommand(command)).toMatchObject({
+      message: 'Bad appearance',
     })
   })
 })

@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import { waitFor } from 'xstate'
+import { waitFor, type AnyActorRef } from 'xstate'
 import type { KclManager } from '@src/lang/KclManager'
 import { isCodeTheSame } from '@src/lib/codeEditor'
 import type { Command } from '@src/lib/commandTypes'
@@ -68,12 +68,36 @@ export function withModelingCommandCompletion(
                   actor,
                   (state) => state.matches(applyingState),
                   { signal: waitController.signal, timeout: 10_000 }
-                ).then(() =>
-                  waitFor(actor, (state) => state.matches('idle'), {
+                ).then(async (applying) => {
+                  const invoked = Object.values(applying.children)[0] as
+                    | AnyActorRef
+                    | undefined
+                  if (!invoked) {
+                    return Promise.reject(
+                      new Error('The modeling command did not start.')
+                    )
+                  }
+                  const outcome = await waitFor(
+                    invoked,
+                    (state) =>
+                      state.status === 'done' ||
+                      state.status === 'error' ||
+                      state.status === 'stopped',
+                    { signal: waitController.signal, timeout: 120_000 }
+                  )
+                  if (outcome.status === 'error') {
+                    return Promise.reject(asError(outcome.error))
+                  }
+                  if (outcome.status !== 'done') {
+                    return Promise.reject(
+                      new Error('The modeling command stopped before completion.')
+                    )
+                  }
+                  await waitFor(actor, (state) => state.matches('idle'), {
                     signal: waitController.signal,
-                    timeout: 120_000,
+                    timeout: 10_000,
                   })
-                )
+                })
                 void completed.catch(() => undefined)
                 try {
                   const result = await Effect.runPromise(execute)
