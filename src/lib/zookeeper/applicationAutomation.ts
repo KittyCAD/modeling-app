@@ -324,7 +324,9 @@ export function connectApplication(
             const relative = getRelativePathIfContained(root, entry.path)
             return relative && toWebSafePath(relative) === path
           })?.path
-        const source = findSource()
+        // A review frame can arrive before a local write or cloud refresh completes.
+        const received = await waitForArea(active, () => !!findSource(), 4000)
+        const source = received === 'ready' && active() && findSource()
         if (!source)
           return new ClientCommandError(
             'The plugin file has not reached this project yet.'

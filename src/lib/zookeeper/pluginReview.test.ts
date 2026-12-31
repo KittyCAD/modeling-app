@@ -20,7 +20,7 @@ beforeAll(async () => {
 })
 
 const path = 'tools/angle.zds.ts'
-async function chat() {
+async function chat(saved = true) {
   const root = await mkdtemp(join(tmpdir(), 'plugin-review-'))
   const registry = new Registry()
   const projects = createProjectSessionService(testFileOperations)
@@ -35,10 +35,12 @@ async function chat() {
     contents: { name: 'Demo', path: root, children: [] },
     metadata: { title: 'Demo', readWriteAccess: true },
   })
-  projects.applyFileMutation(opening, {
-    type: 'created',
-    path: join(root, path),
-  })
+  const publish = () =>
+    projects.applyFileMutation(opening, {
+      type: 'created',
+      path: join(root, path),
+    })
+  if (saved) publish()
   const enabled = signal(true)
   const file = signal('main.kcl')
   const openFile = vi.fn(() => {
@@ -88,7 +90,7 @@ async function chat() {
       vi.fn(),
       () => true
     )
-  return { review, enabled, automation, openFile, root, projects }
+  return { review, enabled, automation, openFile, root, projects, publish }
 }
 
 it('opens review for a saved project file without claiming installation', async () => {
@@ -112,7 +114,6 @@ it('rejects other files, extra grants and a disabled plugin host', async () => {
   for (const args of [
     { path: 'main.kcl' },
     { path: '../angle.zds.ts' },
-    { path: 'missing.zds.js' },
     { path, grants: ['ui.notify'] },
   ]) {
     expect(await review(args)).toBeInstanceOf(ClientCommandError)
@@ -130,4 +131,26 @@ it('does not navigate after the originating project closes', async () => {
   projects.closeProject()
   expect(await pending).toBeInstanceOf(ClientCommandError)
   expect(openFile).not.toHaveBeenCalled()
+})
+
+it('waits for the project tree when a file arrives just after review', async () => {
+  const { review, openFile, publish } = await chat(false)
+  const pending = review({ path })
+  expect(openFile).not.toHaveBeenCalled()
+  publish()
+  expect(await pending).toEqual({ outcome: 'review_opened' })
+  expect(openFile).toHaveBeenCalledOnce()
+})
+
+it('times out without opening another file when a write never arrives', async () => {
+  const { review, openFile } = await chat()
+  vi.useFakeTimers()
+  try {
+    const pending = review({ path: 'missing.zds.js' })
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(await pending).toBeInstanceOf(ClientCommandError)
+    expect(openFile).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
 })
