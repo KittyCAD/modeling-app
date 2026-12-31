@@ -246,9 +246,14 @@ classifier warmup still took about 17 seconds on each launch. This probe used a
 local asset server; Safari and the deployed Vercel route and CSP still need
 validation.
 
-An unpacked macOS arm64 app build passed the packaged model checksum check and
-contains both Wllama WASM variants in its renderer archive. The Windows,
-Linux, and signed release installers still need packaging checks.
+Refreshed unpacked macOS arm64, Windows x64/arm64, and Linux x64/arm64 builds
+passed the packaged model checksum check and contain both Wllama WASM variants.
+Unsigned distributables also built: a universal macOS DMG and ZIP, a combined
+Windows x64/arm64 NSIS installer, and separate Linux x64 and arm64 AppImages.
+The DMG mounted; its app had both CPU architectures, both WASM variants, and
+the exact pinned model SHA-256. Extracting the model from the Windows installer
+also reproduced that SHA-256. Signed/notarized release packages, installed
+startup, and Linux AppImage extraction remain unverified.
 
 Before enabling Mini in production, run a held-out evaluation with real request
 phrasing and the corresponding editable project and selection. Score command,

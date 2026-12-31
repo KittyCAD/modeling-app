@@ -137,7 +137,7 @@ work is split by owner:
 
 | Owner | Current implementation | Required release state |
 | --- | --- | --- |
-| Model delivery | Pinned desktop resource; registry-owned startup and cleanup; serialized inference and readiness service; same-origin browser route configured but asset not yet uploaded | Verify packaged installers and test the uploaded web asset, cache, and CSP |
+| Model delivery | Pinned desktop resource; registry-owned startup and cleanup; serialized inference and readiness service; unsigned macOS, Windows, and Linux packages built with unpacked resources checked; same-origin browser route configured but asset not yet uploaded | Check signed release packages and installed startup; test the uploaded web asset, cache, and CSP |
 | Modeling commands | Palette and Mini share field and review validation; direct operations check fields and the Geometry Tool checks the proposed edit; the receipt reports commit and scene outcome | Verify undo/redo and equivalent results for every enabled command through both callers |
 | Local Mini | Qwen proposes a command and values; Studio checks the proposal | Evaluate the pinned GGUF in Wllama on held-out real requests and geometry contexts; keep only commands that meet the release thresholds |
 | Composer | Explicit Mini or Zookeeper choice; Mini turns are saved locally and shown separately from cloud chat | Verify cancellation and storage failure behavior across account changes, and keep local requests out of cloud chat |
