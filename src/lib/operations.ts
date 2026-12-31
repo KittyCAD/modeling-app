@@ -334,7 +334,23 @@ export async function prepareToEditFunctionCall({
     let from = toUtf16(expression.start, code)
     let to = toUtf16(expression.end, code)
     from -= code.slice(start, from).match(/(?:\(\s*)+$/)?.[0].length ?? 0
-    to += code.slice(to, close).match(/^(?:\s*\))+/)?.[0].length ?? 0
+    let cursor = to
+    while (cursor < close) {
+      while (cursor < close && /\s/.test(code[cursor])) cursor++
+      if (code.startsWith('/*', cursor)) {
+        const end = code.indexOf('*/', cursor + 2)
+        if (end < 0 || end >= close) break
+        cursor = end + 2
+      } else if (code.startsWith('//', cursor)) {
+        const end = code.indexOf('\n', cursor + 2)
+        if (end < 0 || end >= close) break
+        cursor = end + 1
+      } else if (code[cursor] === ')') {
+        to = ++cursor
+      } else {
+        break
+      }
+    }
     const source = code.slice(from, to)
     const prefix = name !== null && !label ? `${name} = ` : ''
     args.push({ key, name, from, to, prefix, source, expressionIndex })

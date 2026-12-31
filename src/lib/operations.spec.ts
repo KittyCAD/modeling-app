@@ -305,6 +305,49 @@ pillar = post(height = 10mm as originalHeight, doubled = false)`)
     ).toBeUndefined()
   })
 
+  it.each(['3 + (4 * 3 /* note */)', '3 + (4 * 3 // note\n)'])(
+    'keeps grouped expression %s while editing another field',
+    async (height) => {
+      const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn post(height, by) { return height + by }
+pillar = post(height = ${height}, by = 1)`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      expect(edit.argDefaultValues.argument0).toBe(height)
+      const values = await resolveArguments(
+        { selectedCommand: edit.command, argumentsToSubmit: {} },
+        { ...edit.argDefaultValues, argument1: '2' },
+        world.rustContext,
+        world.kclManager.ast
+      )
+      if (isErr(values)) throw values
+      expect(
+        await edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: values,
+        })
+      ).toBeUndefined()
+      const replaced = await resolveArguments(
+        { selectedCommand: edit.command, argumentsToSubmit: {} },
+        { argument0: '12', argument1: '1' },
+        world.rustContext,
+        world.kclManager.ast
+      )
+      if (isErr(replaced)) throw replaced
+      expect(
+        await edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: replaced,
+        })
+      ).toBeUndefined()
+    }
+  )
+
   it('parses a KCL 4 argument without executing it outside its call scope', async () => {
     const { world, operation } =
       await loadFunctionCall(`@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
