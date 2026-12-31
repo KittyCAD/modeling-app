@@ -164,6 +164,18 @@ Integration tests will be slower, require more dependencies, and could be flaky.
 
 ## Running tests
 
+### Prioritizing urgent pull requests
+
+For an urgent fix, add `high-priority` to the PR before the next push or before
+adding `run-e2e`. When the shared eight-core Linux runner pool is full,
+[Namespace](https://namespace.so/docs/solutions/github-actions/runner-controls/job-ordering)
+schedules these PR jobs at priority 1 ahead of ordinary PR jobs at 100.
+The label does not enable extra tests.
+
+Each run uses the labels from its triggering event. Adding a label can restart
+E2E, Cargo and interaction benchmarks under their existing rules. Other checks
+pick it up on their next run. Remove the label when the fix is no longer urgent.
+
 ### Verifying without updating results
 
 Use these commands to compare against existing expected results. Existing

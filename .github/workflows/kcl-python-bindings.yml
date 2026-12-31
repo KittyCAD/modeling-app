@@ -84,7 +84,9 @@ jobs:
     runs-on: &general-runner >-
       namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2${{
         github.event_name == 'pull_request' && github.repository == 'KittyCAD/modeling-app' &&
-        format(';job.priority=100;github.run-id={0}', github.run_id) || '' }}
+        format(';job.priority={0};github.run-id={1}',
+          contains(github.event.pull_request.labels.*.name, 'high-priority') && 1 || 100,
+          github.run_id) || '' }}
     # The hourly schedule exists to observe flaky tests. It runs the test job
     # and nothing else.
     if: github.event_name != 'schedule'
