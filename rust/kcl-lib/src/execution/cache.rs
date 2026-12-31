@@ -49,6 +49,8 @@ struct CacheInner {
     remote: Option<Arc<RemoteExecution>>,
     // The last successful run's memory. Not cleared after an unsuccessful run.
     pub prev_memory: Option<SketchModeState>,
+    // Only for evaluating command inputs when the remote sketch stack was rejected.
+    command_inputs: Option<(KclVersion, IndexMap<String, KclValue>)>,
     /// Counts the runs that changed the engine scene. Never reset, so callers
     /// can tell whether the scene changed since they last looked.
     /// If the counter hasn't moved, the scene hasn't changed. If it has moved,
@@ -145,6 +147,7 @@ impl Cache {
         if changed {
             inner.remote = None;
             inner.old_ast = None;
+            inner.command_inputs = None;
             inner.prev_memory = None;
             inner.owner = Some(owner.clone());
         }
@@ -173,6 +176,11 @@ impl Cache {
         if self.owns(&inner) && result.outcome.engine_scene_generation == inner.engine_scene_generation {
             inner.remote = Some(Arc::new(result));
         }
+    }
+
+    pub(crate) async fn has_remote_execution(&self) -> bool {
+        let inner = self.storage.inner().read().await;
+        self.owns(&inner) && inner.remote.is_some()
     }
 
     pub(super) async fn unchanged_remote(
@@ -233,6 +241,44 @@ impl Cache {
         }
     }
 
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub(super) async fn store_command_inputs(&self, program: &crate::Program, outcome: &ExecOutcome) {
+        let Ok(version) = program.language_version() else {
+            return;
+        };
+        // Only scalar bindings are self-contained on the wire. Never infer
+        // sketch or solid identities from a rejected replay.
+        let values = outcome
+            .variables
+            .iter()
+            .filter_map(|(name, view)| {
+                let value = match view {
+                    KclValueView::Number { value, ty } => KclValue::from_number_with_type(*value, *ty, Vec::new()),
+                    KclValueView::Bool { value } => KclValue::Bool {
+                        value: *value,
+                        meta: Vec::new(),
+                    },
+                    KclValueView::String { value } => KclValue::String {
+                        value: value.clone(),
+                        meta: Vec::new(),
+                    },
+                    _ => return None,
+                };
+                Some((name.clone(), value))
+            })
+            .collect();
+        let mut inner = self.storage.inner().write().await;
+        if self.owns(&inner) && outcome.engine_scene_generation == inner.engine_scene_generation {
+            inner.command_inputs = Some((version, values));
+        }
+    }
+
+    pub(super) async fn command_inputs(&self, version: KclVersion) -> Option<IndexMap<String, KclValue>> {
+        let inner = self.storage.inner().read().await;
+        let (stored, values) = inner.command_inputs.as_ref()?;
+        (self.owns(&inner) && *stored == version).then(|| values.clone())
+    }
+
     pub(crate) async fn read_old_memory(&self) -> Option<SketchModeState> {
         let inner = self.storage.inner().read().await;
         if self.owns(&inner) {
@@ -247,6 +293,7 @@ impl Cache {
         if !self.owns(&inner) {
             return;
         }
+        inner.command_inputs = None;
         inner.prev_memory = Some(mem);
     }
 
@@ -261,6 +308,7 @@ impl Cache {
             return;
         }
         inner.remote = None;
+        inner.command_inputs = None;
         inner.engine_scene_generation = inner.engine_scene_generation.wrapping_add(1);
     }
 
@@ -281,6 +329,7 @@ impl Cache {
             return;
         }
         inner.remote = None;
+        inner.command_inputs = None;
         inner.prev_memory = None;
     }
 

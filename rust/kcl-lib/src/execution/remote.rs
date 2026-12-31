@@ -5,6 +5,8 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 
 use indexmap::IndexMap;
+#[cfg(any(target_arch = "wasm32", test))]
+use kcl_api::artifact::BooleanResult;
 use kittycad_modeling_cmds::exec_kcl::ExecKclProjectErr;
 use kittycad_modeling_cmds::exec_kcl::ExecKclProjectOk;
 use kittycad_modeling_cmds::exec_kcl::KclFile;
@@ -46,6 +48,14 @@ impl ExecutorContext {
         Ok(Some(result.outcome.clone()))
     }
 
+    pub(crate) async fn sketch_exit_outcome(&self, program: &Program) -> crate::front::ExecResult<Option<ExecOutcome>> {
+        if self.cache.has_remote_execution().await {
+            // Restore the whole scene on an unchanged exit. The editor rebuilds edits after draft cleanup.
+            return self.for_project_execution().await?.reuse_remote(program).await;
+        }
+        self.run_with_caching(program.clone()).await.map(Some)
+    }
+
     /// Default planes already exist. As for editing an existing sketch, keep
     /// the loaded solid in Engine until the user commits the draft.
     pub(crate) async fn draft_on_default_plane(
@@ -62,11 +72,15 @@ impl ExecutorContext {
         local.context_type = super::ContextType::Mock;
         local.engine_batch = Default::default();
         local.execution_callbacks = None;
-        let config = super::MockConfig {
-            use_prev_memory: false,
-            ..Default::default()
-        };
-        let (state, main) = local.run_mock_returning_state(draft, &config).await?;
+        // Interpret just the new sketch to cache its plane without replaying earlier Booleans.
+        if draft.ast.body.len() != previous.ast.body.len() + 1 {
+            return Ok(None);
+        }
+        let mut appended = draft.clone();
+        appended.ast.body.drain(..previous.ast.body.len());
+        let mut state = ExecState::new_mock(&local, &super::MockConfig::default());
+        Self::restore_mock_memory(&mut state, result.memory.clone(), result.outcome.scene_objects.len())?;
+        let main = local.run_mock_with_memory(&appended, &mut state).await?;
         if state.global.estimated_geometry || state.issues().iter().any(|issue| issue.severity.is_err()) {
             return Ok(None);
         }
@@ -75,6 +89,9 @@ impl ExecutorContext {
             .validate_session(&ctx.engine_batch, SourceRange::default())
             .map_err(KclErrorWithOutputs::no_outputs)?;
         ctx.cache.write_old_memory(memory).await;
+        let mut variables = result.outcome.variables.clone();
+        variables.append(&mut outcome.variables);
+        outcome.variables = variables;
         outcome.engine_scene_generation = result.outcome.engine_scene_generation;
         outcome.default_planes = result.outcome.default_planes.clone();
         Ok(Some(outcome))
@@ -117,14 +134,21 @@ impl ExecutorContext {
         ctx.engine
             .validate_session(&ctx.engine_batch, SourceRange::default())
             .map_err(KclErrorWithOutputs::no_outputs)?;
-        let Some((metadata, memory)) = candidate.filter(|_| pairs.unique()) else {
+        let verified = candidate.filter(|(metadata, _)| {
+            if !pairs.unique() {
+                return false;
+            }
+            restore_sketch_argument_paths(&mut outcome.scene_objects, &metadata.scene_objects);
+            // Sketch entry indexes the local stack by remote object ID.
+            matching_scene(&outcome.scene_objects, &metadata.scene_objects)
+        });
+        let Some((metadata, mut memory)) = verified else {
+            // Keep Engine's dimensions available to command inputs without rebuilding
+            // the scene or publishing an unverified sketch stack.
+            ctx.cache.store_command_inputs(program, &outcome).await;
             return Ok(outcome);
         };
-        restore_sketch_argument_paths(&mut outcome.scene_objects, &metadata.scene_objects);
-        // Sketch entry indexes the local stack by remote object ID.
-        if !matching_scene(&outcome.scene_objects, &metadata.scene_objects) {
-            return Ok(outcome);
-        }
+        memory.scene_objects.clone_from(&outcome.scene_objects);
         outcome.refactor_metadata = metadata.refactor_metadata;
         outcome.source_range_to_object = metadata.source_range_to_object;
         outcome.var_solutions = metadata.var_solutions;
@@ -151,12 +175,15 @@ impl ExecutorContext {
         outcome: &ExecOutcome,
         pairs: &mut edges::FacePairs,
     ) -> Option<(ExecOutcome, super::cache::SketchModeState)> {
-        let (mut metadata, mut memory, edges) = self.replay_editor_project(program, Default::default()).await?;
+        let calls = &outcome.artifact_graph.boolean_results;
+        let (mut metadata, mut memory, edges) = self.replay_editor_project(program, calls, Default::default()).await?;
         let resolved = edges.resolve(&metadata, outcome, pairs)?;
         if !resolved.answers.is_empty() {
             // Helpers can be stored in variables, closures and solids. Rebuild only
             // the editor stack with Engine's answers before publishing any memory.
-            let (confirmed, stack, edges) = self.replay_editor_project(program, resolved.answers.clone()).await?;
+            let (confirmed, stack, edges) = self
+                .replay_editor_project(program, calls, resolved.answers.clone())
+                .await?;
             if edges.resolve(&confirmed, outcome, pairs)? != resolved {
                 return None;
             }
@@ -171,6 +198,7 @@ impl ExecutorContext {
     async fn replay_editor_project(
         &self,
         program: &Program,
+        boolean_results: &[BooleanResult],
         answers: IndexMap<SourceRange, uuid::Uuid>,
     ) -> Option<(ExecOutcome, super::cache::SketchModeState, edges::ReplayEdges)> {
         let config = super::MockConfig {
@@ -178,6 +206,15 @@ impl ExecutorContext {
             ..Default::default()
         };
         let mut state = ExecState::new_mock(self, &config);
+        // Each local pass consumes its own ordered copy of the same Engine results.
+        for call in boolean_results {
+            state
+                .global
+                .boolean_results
+                .entry(call.module_id)
+                .or_default()
+                .push_back(call.clone());
+        }
         state.global.replay_edges = Some(Box::new(edges::ReplayEdges::new(answers)));
         // Engine discovers project imports before loading the prelude. Assign the same
         // module IDs here so the replay stack and all its source ranges agree with Engine.
@@ -185,8 +222,11 @@ impl ExecutorContext {
             self.get_universe(program, &mut state).await.ok()?;
         }
         let (mut state, main) = self.run_mock_in_state(program, &config, state).await.ok()?;
-        // A placeholder face plane or guessed body type is not valid sketch memory.
-        if state.global.estimated_geometry || state.issues().iter().any(|issue| issue.severity.is_err()) {
+        // Missing, mismatched or unused calls mean the replay diverged from the engine.
+        if state.global.estimated_geometry
+            || state.global.boolean_results.values().any(|calls| !calls.is_empty())
+            || state.issues().iter().any(|issue| issue.severity.is_err())
+        {
             return None;
         }
         let edges = state.global.replay_edges.take()?;
@@ -848,12 +888,58 @@ mod tests {
         ctx.run(&program, &mut state).await.unwrap();
     }
 
-    struct RecordingTransport {
-        requests: Arc<tokio::sync::Mutex<Vec<WebSocketRequest>>>,
+    type Requests = Arc<tokio::sync::Mutex<Vec<WebSocketRequest>>>;
+
+    enum TestTransport {
+        Record(Requests),
+        ExecuteProject(Option<Requests>),
+        FixedProject {
+            result: Box<ExecKclProjectOk>,
+            requests: Requests,
+        },
+    }
+
+    impl ExecutorContext {
+        // Use the KCL version under test on both sides of the project protocol.
+        // Only the producer talks to the geometry engine. It has its own cache.
+        pub(crate) fn for_remote_sketch_tests() -> Self {
+            let mut engine = EngineManager::new_mock();
+            engine.transport = Arc::new(Box::new(TestTransport::ExecuteProject(None)));
+            Self::new_with_engine(
+                Arc::new(engine),
+                ExecutorSettings {
+                    geometry_only: true,
+                    ..Default::default()
+                },
+            )
+        }
+    }
+
+    async fn execute_test_project(project: &KclProject) -> ExecKclProjectOk {
+        let [file] = project.files.as_slice() else {
+            panic!("expected a single-file sketch")
+        };
+        let program = Program::parse_no_errs(std::str::from_utf8(&file.contents).unwrap()).unwrap();
+        let ctx = ExecutorContext::new_geometry_only_with_version(program.language_version().unwrap())
+            .await
+            .unwrap();
+        let mut state = ExecState::new(&ctx);
+        let (main, _) = ctx.run(&program, &mut state).await.unwrap();
+        let outcome = state.into_exec_outcome(main, &ctx).await.unwrap();
+        ctx.close().await;
+        ExecKclProjectOk::builder()
+            .artifact_graph(outcome.artifact_graph)
+            .variables(outcome.variables)
+            .operations(outcome.operations.map)
+            .issues(outcome.issues)
+            .scene_objects(outcome.scene_objects)
+            .filenames(outcome.filenames)
+            .maybe_default_planes(outcome.default_planes.map(Box::new))
+            .build()
     }
 
     #[async_trait::async_trait]
-    impl EngineTransport for RecordingTransport {
+    impl EngineTransport for TestTransport {
         async fn inner_fire_modeling_cmd(
             &self,
             _: uuid::Uuid,
@@ -871,8 +957,12 @@ mod tests {
             _: std::collections::HashMap<uuid::Uuid, SourceRange>,
         ) -> Result<WebSocketResponse, KclError> {
             let response = match &request {
-                WebSocketRequest::ExecKclProject { .. } => OkWebSocketResponseData::ExecKclProject {
-                    result: Box::new(Ok(response())),
+                WebSocketRequest::ExecKclProject { project, .. } => OkWebSocketResponseData::ExecKclProject {
+                    result: Box::new(Ok(match self {
+                        Self::Record(_) => response(),
+                        Self::ExecuteProject(_) => execute_test_project(project).await,
+                        Self::FixedProject { result, .. } => (**result).clone(),
+                    })),
                 },
                 WebSocketRequest::ModelingCmdReq(request) if matches!(&request.cmd, ModelingCmd::Export3d(_)) => {
                     OkWebSocketResponseData::Export { files: Vec::new() }
@@ -881,7 +971,11 @@ mod tests {
                     modeling_response: kittycad_modeling_cmds::ok_response::OkModelingCmdResponse::Empty {},
                 },
             };
-            self.requests.lock().await.push(request);
+            if let Self::Record(requests) | Self::ExecuteProject(Some(requests)) | Self::FixedProject { requests, .. } =
+                self
+            {
+                requests.lock().await.push(request);
+            }
             Ok(WebSocketResponse::success(Some(id), response))
         }
         async fn close(&self) -> Result<(), crate::engine_connection::TransportCloseError> {
@@ -889,13 +983,115 @@ mod tests {
         }
     }
 
+    #[tokio::test(flavor = "multi_thread")]
+    async fn replay_requires_all_and_only_the_boolean_calls_that_ran() {
+        use crate::csg_test_fixtures::CsgFixture;
+
+        let program = Program::parse_no_errs(CsgFixture::UnionAddOperator.source()).unwrap();
+        let ctx = ExecutorContext::for_remote_sketch_tests();
+        let mock = ExecutorContext::new_mock(None).await;
+        let build = ctx.execute_editor_project(&program, &mock).await.unwrap();
+        let calls = &build.artifact_graph.boolean_results;
+        let cached = ctx.cache.read_old_memory_var("result").await.unwrap();
+        assert_eq!(cached.as_solid().unwrap().value_id, calls[0].command_id);
+        assert!(
+            mock.replay_editor_project(&program, &[], Default::default())
+                .await
+                .is_none()
+        );
+        let extra = [calls[0].clone(), calls[0].clone()];
+        assert!(
+            mock.replay_editor_project(&program, &extra, Default::default())
+                .await
+                .is_none()
+        );
+
+        let mut wrong = calls.clone();
+        wrong[0].operation = kcl_api::artifact::CompositeSolidSubType::Split;
+        assert!(
+            mock.replay_editor_project(&program, &wrong, Default::default())
+                .await
+                .is_none()
+        );
+        wrong[0] = calls[0].clone();
+        wrong[0].source_range = SourceRange::synthetic();
+        assert!(
+            mock.replay_editor_project(&program, &wrong, Default::default())
+                .await
+                .is_none()
+        );
+    }
+
+    #[tokio::test]
+    async fn editor_preserves_command_variables_when_replay_is_rejected() {
+        let mut unused_call = response();
+        unused_call.artifact_graph.boolean_results.push(BooleanResult {
+            module_id: ModuleId::default(),
+            source_range: SourceRange::synthetic(),
+            operation: kcl_api::artifact::CompositeSolidSubType::Subtract,
+            command_id: uuid::Uuid::new_v4(),
+            output_ids: Vec::new(),
+        });
+        let mut different_scene = response();
+        different_scene.scene_objects.push(kcl_api::Object::placeholder(
+            kcl_api::ObjectId(0),
+            SourceRange::synthetic(),
+            None,
+        ));
+
+        for mut result in [unused_call, different_scene] {
+            let requests = Arc::new(tokio::sync::Mutex::new(Vec::new()));
+            // Supply the authoritative value even when the local replay disagrees.
+            result.variables.insert(
+                "width".into(),
+                crate::execution::KclValueView::Number {
+                    value: 10.0,
+                    ty: kcl_api::NumericType::Known(kcl_api::UnitType::Length(kcl_api::UnitLength::Millimeters)),
+                },
+            );
+            let mut engine = EngineManager::new_mock();
+            engine.transport = Arc::new(Box::new(TestTransport::FixedProject {
+                result: Box::new(result),
+                requests: requests.clone(),
+            }));
+            let ctx = ExecutorContext::new_with_engine(
+                Arc::new(engine),
+                ExecutorSettings {
+                    geometry_only: true,
+                    ..Default::default()
+                },
+            );
+            let mock = ExecutorContext::new_mock(None).await.with_cache(ctx.cache.clone());
+            let program = Program::parse_no_errs("@settings(kclVersion = 3.0)\nwidth = 9mm").unwrap();
+            let outcome = ctx.execute_editor_project(&program, &mock).await.unwrap();
+            let mut frontend = crate::frontend::FrontendState::new();
+            frontend.accept_execution(program, Ok(outcome)).unwrap();
+            let input = Program::parse_no_errs("__result__ = width * 2").unwrap();
+            let evaluated = frontend.evaluate_expression(&mock, input).await.unwrap();
+            assert_eq!(
+                evaluated.variables["__result__"],
+                crate::execution::KclValueView::Number {
+                    value: 20.0,
+                    ty: kcl_api::NumericType::Known(kcl_api::UnitType::Length(kcl_api::UnitLength::Millimeters)),
+                }
+            );
+            assert!(!ctx.cache.has_remote_execution().await);
+            assert!(ctx.cache.read_old_memory().await.is_none());
+            assert!(matches!(
+                requests.lock().await.as_slice(),
+                [WebSocketRequest::ExecKclProject { .. }]
+            ));
+            ctx.cache.clear_mem_cache().await;
+            let input = Program::parse_no_errs("__result__ = width * 2").unwrap();
+            frontend.evaluate_expression(&mock, input).await.unwrap_err();
+        }
+    }
+
     #[tokio::test]
     async fn editor_keeps_replayed_memory_without_a_second_build() {
         let requests = Arc::new(tokio::sync::Mutex::new(Vec::new()));
         let mut engine = EngineManager::new_mock();
-        engine.transport = Arc::new(Box::new(RecordingTransport {
-            requests: requests.clone(),
-        }));
+        engine.transport = Arc::new(Box::new(TestTransport::Record(requests.clone())));
         let ctx = ExecutorContext::new_with_engine(
             Arc::new(engine),
             ExecutorSettings {
@@ -905,38 +1101,43 @@ mod tests {
         );
         let mock = ExecutorContext::new_mock(None).await;
         let program = Program::parse_no_errs("@settings(kclVersion = 3.0)\nwidth = 42").unwrap();
-        ctx.execute_editor_project(&program, &mock).await.unwrap();
+        let outcome = ctx.execute_editor_project(&program, &mock).await.unwrap();
         assert!(ctx.cache.read_old_memory_var("width").await.is_some());
         assert!(!ctx.cache.has_cached_execution().await);
         let count = requests.lock().await.len();
+        assert_eq!(count, 1);
         let whitespace = Program::parse_no_errs("@settings(kclVersion = 3.0)\nwidth = 42\n  \n").unwrap();
         ctx.execute_editor_project(&whitespace, &mock).await.unwrap();
-        let draft = Program::parse_no_errs(
-            "@settings(kclVersion = 3.0)\nwidth = 42\ns = sketch(on = XY) {\n  p = point(at = [var 0mm, width * 1mm])\n}",
-        )
-        .unwrap();
-        let outcome = ctx.draft_on_default_plane(&program, &draft).await.unwrap().unwrap();
         let mut frontend = crate::frontend::FrontendState::new();
-        frontend.accept_execution(draft, Ok(outcome)).unwrap();
-        let sketch = frontend
-            .scene_graph()
-            .objects
-            .iter()
-            .find(|object| matches!(object.kind, kcl_api::ObjectKind::Sketch(_)))
-            .unwrap()
-            .id;
+        frontend.accept_execution(program.clone(), Ok(outcome)).unwrap();
+        let (_, _, sketch) = frontend
+            .new_sketch(
+                &ctx,
+                ProjectId(0),
+                FileId(0),
+                Version(0),
+                kcl_api::SketchCtor {
+                    on: kcl_api::Plane::Default(crate::engine::PlaneName::Xy),
+                },
+            )
+            .await
+            .unwrap();
         let local = mock.clone().with_cache(ctx.cache.clone());
         frontend
             .edit_sketch(&local, ProjectId(0), FileId(0), Version(0), sketch)
             .await
             .unwrap();
+        assert!(matches!(
+            ctx.cache.read_old_memory_var("width").await,
+            Some(crate::execution::KclValue::Number { value: 42.0, .. })
+        ));
         assert!(ctx.cache.prepared_drag().await.is_some());
         ctx.run_with_caching(program.clone()).await.unwrap();
         assert!(ctx.cache.prepared_drag().await.is_none());
         assert_eq!(requests.lock().await.len(), count);
         ctx.bust_cache().await;
         ctx.execute_editor_project(&program, &mock).await.unwrap();
-        assert!(requests.lock().await.len() > count);
+        assert_eq!(requests.lock().await.len(), count + 1);
         assert!(matches!(
             requests.lock().await.first(),
             Some(WebSocketRequest::ExecKclProject { .. })
@@ -956,15 +1157,13 @@ mod tests {
         assert!(ctx.reuse_remote(&tagged).await.unwrap().is_none());
         ctx.execute_editor_project(&Program::empty(), &mock).await.unwrap();
         assert!(!ctx.cache.has_cached_execution().await);
-        assert_eq!(
-            requests
-                .lock()
-                .await
-                .iter()
-                .filter(|r| matches!(r, WebSocketRequest::ExecKclProject { .. }))
-                .count(),
-            2
-        );
+        assert!(matches!(
+            requests.lock().await.as_slice(),
+            [
+                WebSocketRequest::ExecKclProject { .. },
+                WebSocketRequest::ExecKclProject { .. }
+            ]
+        ));
     }
 
     const TAGGED_PLATE: &str = r#"@settings(kclVersion = 3.0)
@@ -978,6 +1177,47 @@ r = region(point = [15mm, 10mm], sketch = profile)
 body = extrude(r, length = 12mm, tagEnd = $topCap)
 "#;
 
+    #[tokio::test(flavor = "multi_thread")]
+    async fn edge_confirmation_reuses_boolean_results_without_rebuilding_geometry() {
+        use crate::csg_test_fixtures::CsgFixture;
+
+        let requests = Arc::new(tokio::sync::Mutex::new(Vec::new()));
+        let mut engine = EngineManager::new_mock();
+        engine.transport = Arc::new(Box::new(TestTransport::ExecuteProject(Some(requests.clone()))));
+        let ctx = ExecutorContext::new_with_engine(
+            Arc::new(engine),
+            ExecutorSettings {
+                geometry_only: true,
+                ..Default::default()
+            },
+        );
+        let mock = ExecutorContext::new_mock(None).await;
+        let union = CsgFixture::UnionAddOperator.source().split_once('\n').unwrap().1;
+        for radius in [1, 2] {
+            let program = Program::parse_no_errs(&format!(
+                "{TAGGED_PLATE}saved = getOppositeEdge(r.tags.left)\ncut = fillet(body, radius = {radius}mm, tags = [saved])\n{union}"
+            )).unwrap();
+            let outcome = ctx.execute_editor_project(&program, &mock).await.unwrap();
+            let [call] = outcome.artifact_graph.boolean_results.as_slice() else {
+                panic!("expected one union");
+            };
+            let cached = ctx.cache.read_old_memory_var("result").await.unwrap();
+            assert_eq!(cached.as_solid().unwrap().value_id, call.command_id);
+            let crate::execution::KclValueView::Uuid { value: edge } = outcome.variables["saved"] else {
+                panic!("expected a resolved edge");
+            };
+            assert!(
+                matches!(ctx.cache.read_old_memory_var("saved").await, Some(crate::execution::KclValue::Uuid { value, .. }) if value == edge)
+            );
+            ctx.execute_editor_project(&program, &mock).await.unwrap();
+            assert!(matches!(
+                requests.lock().await.as_slice(),
+                [WebSocketRequest::ExecKclProject { .. }]
+            ));
+            requests.lock().await.clear();
+        }
+    }
+
     #[tokio::test]
     async fn editor_replay_defers_edge_cuts_but_not_face_planes() {
         let ctx = ExecutorContext::new_mock(None).await;
@@ -989,13 +1229,17 @@ body = extrude(r, length = 12mm, tagEnd = $topCap)
         ] {
             let program = Program::parse_no_errs(&format!("{TAGGED_PLATE}result = {cut}")).unwrap();
             let (local, _, _) = ctx
-                .replay_editor_project(&program, Default::default())
+                .replay_editor_project(&program, &[], Default::default())
                 .await
                 .expect(cut);
             assert!(local.refactor_metadata.is_empty());
         }
         let program = Program::parse_no_errs(&format!("{TAGGED_PLATE}result = planeOf(body, face = END)")).unwrap();
-        assert!(ctx.replay_editor_project(&program, Default::default()).await.is_none());
+        assert!(
+            ctx.replay_editor_project(&program, &[], Default::default())
+                .await
+                .is_none()
+        );
     }
 
     #[tokio::test]
@@ -1018,7 +1262,9 @@ body = extrude(r, length = 12mm, tagEnd = $topCap)
         ctx.run_with_caching(direct.clone()).await.unwrap();
         assert!(ctx.cache.has_cached_execution().await);
         let plane = Program::parse_no_errs(&format!("{TAGGED_PLATE}p = planeOf(body, face = END)")).unwrap();
+        let before = ctx.cache.engine_scene_generation().await;
         let outcome = ctx.execute_editor_project(&plane, &mock).await.unwrap();
+        assert_eq!(ctx.cache.engine_scene_generation().await, before + 1);
         assert!(matches!(outcome.variables["p"], KclValueView::Plane { .. }));
         assert!(ctx.cache.read_old_memory().await.is_none());
         assert!(!ctx.cache.has_cached_execution().await);
@@ -1059,10 +1305,13 @@ result = chamfer(body, length = 1mm, tags = [
         ))
         .unwrap();
         super::edges::FACE_READS.set(0);
+        let before = ctx.cache.engine_scene_generation().await;
         let outcome = ctx.execute_editor_project(&helpers, &mock).await.unwrap();
+        assert_eq!(ctx.cache.engine_scene_generation().await, before + 1);
         // Confirmation repeats the four lookups but never the traversal.
         assert_eq!(super::edges::FACE_READS.get(), outcome.artifact_graph.len() + 2 * 4);
-        let cached = ctx.reuse_remote(&helpers).await.unwrap().unwrap();
+        let cached = ctx.execute_editor_project(&helpers, &mock).await.unwrap();
+        assert_eq!(ctx.cache.engine_scene_generation().await, before + 1);
         assert_eq!(cached.refactor_metadata, outcome.refactor_metadata);
         let KclValueView::Solid { value: solid } = &outcome.variables["result"] else {
             panic!("expected a chamfered solid");
@@ -1086,7 +1335,10 @@ result = chamfer(body, length = 1mm, tags = [
             );
         }
 
-        let (local, _, edges) = mock.replay_editor_project(&helpers, Default::default()).await.unwrap();
+        let (local, _, edges) = mock
+            .replay_editor_project(&helpers, &[], Default::default())
+            .await
+            .unwrap();
         // A stored helper and its alias must agree with the consumed edge.
         let mut conflicting = cached;
         conflicting.variables.insert(
@@ -1184,7 +1436,10 @@ part = button()
         let mut settings = ExecutorSettings::default();
         settings.with_current_file(TypedPath(dir.path().join("main.kcl")));
         let ctx = ExecutorContext::new_mock(Some(settings)).await;
-        let (outcome, memory, _) = ctx.replay_editor_project(&program, Default::default()).await.unwrap();
+        let (outcome, memory, _) = ctx
+            .replay_editor_project(&program, &[], Default::default())
+            .await
+            .unwrap();
         let id = ModuleId::from_usize(1);
         assert!(matches!(&outcome.filenames[&id], ModulePath::Local { value, .. } if value.0 == path));
         assert_eq!(memory.path_to_source_id[&outcome.filenames[&id]], id);
@@ -1205,11 +1460,14 @@ part = sketch(on = offsetPlane(XY, offset = 1mm)) {
         )
         .unwrap();
         let ctx = ExecutorContext::new_mock(None).await;
-        let (local, _, _) = ctx.replay_editor_project(&program, Default::default()).await.unwrap();
+        let (local, _, _) = ctx
+            .replay_editor_project(&program, &[], Default::default())
+            .await
+            .unwrap();
         let mut engine = ctx.clone();
         engine.node_path_format = crate::execution::NodePathFormat::LegacySketch;
         let (legacy, _, _) = engine
-            .replay_editor_project(&program, Default::default())
+            .replay_editor_project(&program, &[], Default::default())
             .await
             .unwrap();
         // Decode the legacy wire tags just as the editor would.
@@ -1241,9 +1499,7 @@ part = sketch(on = offsetPlane(XY, offset = 1mm)) {
     async fn executes_once_and_keeps_the_transport_for_followups() {
         let requests = Arc::new(tokio::sync::Mutex::new(Vec::new()));
         let mut engine = EngineManager::new_mock();
-        engine.transport = Arc::new(Box::new(RecordingTransport {
-            requests: requests.clone(),
-        }));
+        engine.transport = Arc::new(Box::new(TestTransport::Record(requests.clone())));
         let ctx = ExecutorContext::new_with_engine(
             Arc::new(engine),
             ExecutorSettings {
@@ -1311,9 +1567,7 @@ part = sketch(on = offsetPlane(XY, offset = 1mm)) {
 
         let requests = Arc::new(tokio::sync::Mutex::new(Vec::new()));
         let mut engine = EngineManager::new_mock();
-        engine.transport = Arc::new(Box::new(RecordingTransport {
-            requests: requests.clone(),
-        }));
+        engine.transport = Arc::new(Box::new(TestTransport::Record(requests.clone())));
         let ctx = ExecutorContext::new_with_engine(
             Arc::new(engine),
             ExecutorSettings {

@@ -259,6 +259,14 @@ export function createTabActions(
       if (tab && contributedWorkspace) return leaveTabs([tab], href)
       await openNewTab(store, router.navigate, href)
     },
+    openProjectInNewTab: async (entry: RecentProject, workspace: string) => {
+      const href = recentProjectHref(entry, workspace)
+      const router = getRouter()
+      if (!href || !router) return
+      await openNewTab(store, router.navigate, href, {
+        newWorkspaceTab: 'independent',
+      })
+    },
     selectProject: async (entry: RecentProject) => {
       const active = store.selection.peek()
       const destination = store.projectDestination
