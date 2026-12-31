@@ -539,6 +539,63 @@ async fn inner_extrude(
             }
         }
     }
+    if exec_state.is_validating_draft()
+        && let Some(reference) = &to
+        && matches!(
+            reference,
+            Point3dAxis3dOrGeometryReference::Point(_) | Point3dAxis3dOrGeometryReference::Axis { .. }
+        )
+    {
+        let (point, axis) = match reference {
+            Point3dAxis3dOrGeometryReference::Point(point) => (point, None),
+            Point3dAxis3dOrGeometryReference::Axis { direction, origin } => (origin, Some(direction)),
+            _ => unreachable!(),
+        };
+        for target in &extrudables {
+            let Extrudable::Sketch(sketch) = target else {
+                exec_state.mark_unverified_geometry();
+                continue;
+            };
+            let SketchSurface::Plane(plane) = &sketch.on else {
+                exec_state.mark_unverified_geometry();
+                continue;
+            };
+            let Some(units) = plane.info.origin.units else {
+                exec_state.mark_unverified_geometry();
+                continue;
+            };
+            let origin = [plane.info.origin.x, plane.info.origin.y, plane.info.origin.z]
+                .map(|value| crate::execution::types::adjust_length(units, value, kcl_api::UnitLength::Millimeters).0);
+            let point = [
+                point[0].unwrap_to_mm(),
+                point[1].unwrap_to_mm(),
+                point[2].unwrap_to_mm(),
+            ];
+            let normal = plane.info.x_axis.axes_cross_product(&plane.info.y_axis);
+            let normal = [normal.x, normal.y, normal.z];
+            let normal_length = f64::sqrt(normal.iter().map(|component| component * component).sum());
+            if !normal_length.is_finite() || normal_length <= 1e-12 {
+                exec_state.mark_unverified_geometry();
+                continue;
+            }
+            let point_distance = (0..3).map(|i| (point[i] - origin[i]) * normal[i]).sum::<f64>() / normal_length;
+            let axis_is_in_plane = axis.is_none_or(|direction| {
+                let axis = [
+                    direction[0].unwrap_to_mm(),
+                    direction[1].unwrap_to_mm(),
+                    direction[2].unwrap_to_mm(),
+                ];
+                let axis_length = f64::sqrt(axis.iter().map(|component| component * component).sum());
+                (0..3).map(|i| axis[i] * normal[i]).sum::<f64>().abs() <= 1e-12 * axis_length * normal_length
+            });
+            if point_distance.abs() <= DEFAULT_TOLERANCE_MM && axis_is_in_plane {
+                return Err(KclError::new_semantic(KclErrorDetails::new(
+                    "Extrusion reference is on the sketch plane while editing".to_owned(),
+                    vec![args.source_range],
+                )));
+            }
+        }
+    }
 
     if draft_angle.is_some() && twist_angle.is_some() {
         return Err(KclError::new_semantic(KclErrorDetails::new(

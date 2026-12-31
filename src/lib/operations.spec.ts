@@ -4308,6 +4308,52 @@ result = makeBody(x = 1)`
     }
   )
 
+  it.each([
+    { name: 'point', reference: '[10mm, 5mm, h]' },
+    {
+      name: 'axis',
+      reference: '{ direction = [1, 0, 0], origin = [10mm, 5mm, h] }',
+    },
+  ])(
+    'rejects an extrusion to a $name on the sketch plane',
+    async ({ reference }) => {
+      const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.c])
+@(feature_tree = true)
+fn makeBody(h) {
+  return extrude(profile, to = ${reference})
+}
+result = makeBody(h = 10mm)`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const review = async (value: string) =>
+        edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: {
+            argument0: await getKclCommandValue(
+              value,
+              world.instance,
+              world.rustContext
+            ),
+          },
+        })
+      expect(await review('0mm')).toMatchObject({
+        message: expect.stringContaining(
+          'Extrusion reference is on the sketch plane'
+        ),
+      })
+      expect(await review('20mm')).toBeUndefined()
+      expect(world.kclManager.code).toBe(source)
+    }
+  )
+
   it('does not trust a loft wall inferred from only its first section', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
