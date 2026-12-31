@@ -90,8 +90,12 @@ unique, a small operation adapter.
 
 Desktop packages the pinned model, license, and notice in app resources. The
 packaged files are checked against the pinned digest during the build. On app
-startup, a shared Mini runtime loads the bundled weights and publishes `loading`,
-`ready`, or `error`. Closing the runtime releases Wllama and its memory.
+startup, a shared Mini runtime loads the bundled weights and warms the command
+classifier before publishing `ready`. A cold classifier request took about
+15 seconds in the local browser probe; the warmup took about 11 seconds and
+left the next request at about 4.6 seconds. The runtime publishes `loading`
+or `error` until it can accept a warmed request. Closing it releases Wllama
+and its memory.
 
 Web has a same-origin Vercel route for the pinned digest that proxies Zoo's
 download host and caches the weights under a digest-versioned URL in the

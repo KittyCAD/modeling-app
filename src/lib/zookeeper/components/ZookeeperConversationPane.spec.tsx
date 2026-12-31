@@ -264,8 +264,9 @@ const miniModel = {
 
 beforeEach(() => {
   const originalOptional = app.registry.optional.bind(app.registry)
-  vi.spyOn(app.registry, 'optional').mockImplementation((service: unknown) =>
-    service === miniModelService ? miniModel : originalOptional(service)
+  vi.spyOn(app.registry, 'optional').mockImplementation(
+    (service: Parameters<typeof app.registry.optional>[0]) =>
+      service === miniModelService ? miniModel : originalOptional(service)
   )
   isDesktop.mockReturnValue(true)
   conversationRender.mockClear()

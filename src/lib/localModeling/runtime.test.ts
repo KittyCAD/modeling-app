@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { LocalModelingModel } from '@src/lib/localModeling/model'
+import type { Wllama } from '@wllama/wllama'
 
 const loadModel = vi.hoisted(() => vi.fn())
 const loadModelFromUrl = vi.hoisted(() => vi.fn())
@@ -16,11 +18,14 @@ vi.mock('@wllama/wllama', () => ({
 
 const originalElectron = window.electron
 
-async function testModel() {
-  const { createLocalModelingModel } = await import(
-    '@src/lib/localModeling/model'
-  )
-  return createLocalModelingModel()
+function testModel(): LocalModelingModel {
+  return {
+    withModel: <T>(run: (model: Wllama, signal: AbortSignal) => Promise<T>) =>
+      run(
+        { createChatCompletion } as unknown as Wllama,
+        new AbortController().signal
+      ),
+  } as LocalModelingModel
 }
 
 beforeEach(() => {
@@ -54,10 +59,7 @@ test('uses the local model to propose a command, parameter, and scope', async ()
   const { prepareLocalModelingIntent } = await import(
     '@src/lib/localModeling/runtime'
   )
-  const { createLocalModelingModel } = await import(
-    '@src/lib/localModeling/model'
-  )
-  const localModel = createLocalModelingModel()
+  const localModel = testModel()
 
   const response = await prepareLocalModelingIntent(
     localModel,
@@ -109,7 +111,7 @@ test('constrains Qwen to current numeric parameter names', async () => {
   )
 
   const response = await prepareLocalModelingIntent(
-    await testModel(),
+    testModel(),
     'Change Height to 10 mm',
     undefined,
     ['blockWidth', 'blockDepth', 'blockHeight']
@@ -144,7 +146,7 @@ test('does not offer parameter edits without an executed parameter', async () =>
     '@src/lib/localModeling/runtime'
   )
 
-  await prepareLocalModelingIntent(await testModel(), 'Change Height to 10 mm')
+  await prepareLocalModelingIntent(testModel(), 'Change Height to 10 mm')
 
   const commands =
     createChatCompletion.mock.calls[0][0].response_format.json_schema.schema
@@ -181,7 +183,7 @@ test.each([
       '@src/lib/localModeling/runtime'
     )
 
-    await prepareLocalModelingIntent(await testModel(), request)
+    await prepareLocalModelingIntent(testModel(), request)
 
     expect(
       createChatCompletion.mock.calls[1][0].response_format.json_schema.schema
@@ -209,7 +211,7 @@ test('lets Qwen infer an unfamiliar percentage property', async () => {
     '@src/lib/localModeling/runtime'
   )
   await prepareLocalModelingIntent(
-    await testModel(),
+    testModel(),
     'Make this body 40% transparent'
   )
   expect(
@@ -226,10 +228,7 @@ test('skips the parameter pass when the local model rejects an operation', async
   const { prepareLocalModelingIntent } = await import(
     '@src/lib/localModeling/runtime'
   )
-  const { createLocalModelingModel } = await import(
-    '@src/lib/localModeling/model'
-  )
-  const localModel = createLocalModelingModel()
+  const localModel = testModel()
 
   expect(
     await prepareLocalModelingIntent(localModel, 'Drill a 2 mm hole')

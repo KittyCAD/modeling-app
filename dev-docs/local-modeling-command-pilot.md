@@ -116,7 +116,8 @@ Production web requires the model asset path and
 `VITE_LOCAL_MINI_ENABLED=true`; installed production Desktop also requires
 that flag. Preview builds remain available for testing. Inference runs locally
 in Wllama's CPU WebAssembly worker and makes no model API request. The panel shows
-`Mini ready` after loading and offers a retry if loading fails.
+`Mini ready` after loading and classifier warmup, and offers a retry if either
+step fails.
 
 ## Evaluation and release checks
 
@@ -158,6 +159,15 @@ without a model error. Warm inference median/p95 was 0.93/2.35 seconds in a
 local browser, excluding model transfer and CAD execution. This sample has no
 project or selection context and has already informed the guard, so it is not
 a held-out release accuracy result.
+
+A separate browser run with 12 labeled, hand-written requests returned the
+expected proposal or `unsupported` in all 12 cases, including a misspelled
+parameter name and negated, compound, and missing-value requests. The first
+inference after loading took 15.05 seconds on that machine; the remaining
+11 had median/p95 latency of 2.19/4.49 seconds. Warming the classifier at
+startup took 11.1 seconds and left a first color request at 4.6 seconds.
+These cases are a startup and regression probe, not evidence of real-user
+accuracy.
 
 Before enabling Mini in production, run a held-out evaluation with real request
 phrasing and the corresponding editable project and selection. Score command,

@@ -26,6 +26,24 @@ test('Vercel routes the pinned model through the owned asset endpoint', () => {
   })
 })
 
+test('reports ready only after the first inference has warmed the model', async () => {
+  window.electron = undefined
+  const warmup = Promise.withResolvers<unknown>()
+  createChatCompletion.mockReturnValueOnce(warmup.promise)
+  const { createLocalModelingModel } = await import(
+    '@src/lib/localModeling/model'
+  )
+  const model = createLocalModelingModel()
+
+  const loading = model.preload()
+  await vi.waitFor(() => expect(createChatCompletion).toHaveBeenCalledOnce())
+  expect(model.readiness.value).toEqual({ status: 'loading' })
+  warmup.resolve(undefined)
+  await loading
+
+  expect(model.readiness.value).toEqual({ status: 'ready' })
+})
+
 beforeEach(() => {
   vi.resetModules()
   loadModel.mockReset().mockResolvedValue(undefined)

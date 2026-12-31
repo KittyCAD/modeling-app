@@ -100,7 +100,13 @@ export function createLocalModelingModel() {
         })
         return model
       })()
-        .then((model) => {
+        .then(async (model) => {
+          owner.abort.signal.throwIfAborted()
+          reportProgress(owner, undefined)
+          const { warmLocalModelingEngine } = await import(
+            '@src/lib/localModeling/runtime'
+          )
+          await warmLocalModelingEngine(model, owner.abort.signal)
           owner.abort.signal.throwIfAborted()
           if (session === owner) {
             readiness.value = { status: 'ready' }

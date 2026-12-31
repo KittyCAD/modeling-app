@@ -7,6 +7,7 @@ import {
 } from '@src/lib/localModeling/catalog'
 import { possibleLocalModelingCommands } from '@src/lib/localModeling/command'
 import type { LocalModelingModel } from '@src/lib/localModeling/model'
+import type { Wllama } from '@wllama/wllama'
 
 function commandSchema(input: string, parameterNames: readonly string[]) {
   return {
@@ -82,6 +83,43 @@ function parameterPrompt(
   return `For ${command}: ${definition.parameterGuidance}${parameterNames.length ? ` Available numeric parameters: ${parameterNames.join(', ')}.` : ''} Reply using the required JSON schema.`
 }
 
+function classifyCommand(
+  model: Wllama,
+  input: string,
+  parameterNames: readonly string[],
+  signal: AbortSignal
+) {
+  return model.createChatCompletion({
+    messages: [
+      { role: 'system', content: commandPrompt },
+      {
+        role: 'user',
+        content: `REQUEST: ${input}${namedTarget(input) && parameterNames.length ? `\nAVAILABLE NUMERIC PARAMETERS: ${parameterNames.join(', ')}` : ''}`,
+      },
+    ],
+    temperature: 0,
+    max_tokens: 32,
+    response_format: {
+      type: 'json_schema',
+      json_schema: {
+        name: 'command',
+        schema: commandSchema(input, parameterNames),
+        strict: true,
+      },
+    },
+    abortSignal: signal,
+  })
+}
+
+export async function warmLocalModelingEngine(
+  model: Wllama,
+  signal: AbortSignal
+): Promise<void> {
+  signal.throwIfAborted()
+  await classifyCommand(model, '__startup_warmup__', [], signal)
+  signal.throwIfAborted()
+}
+
 export async function prepareLocalModelingIntent(
   localModel: LocalModelingModel,
   input: string,
@@ -90,26 +128,12 @@ export async function prepareLocalModelingIntent(
 ): Promise<string> {
   return localModel.withModel(async (model, activeSignal) => {
     activeSignal.throwIfAborted()
-    const classification = await model.createChatCompletion({
-      messages: [
-        { role: 'system', content: commandPrompt },
-        {
-          role: 'user',
-          content: `REQUEST: ${input}${namedTarget(input) && parameterNames.length ? `\nAVAILABLE NUMERIC PARAMETERS: ${parameterNames.join(', ')}` : ''}`,
-        },
-      ],
-      temperature: 0,
-      max_tokens: 32,
-      response_format: {
-        type: 'json_schema',
-        json_schema: {
-          name: 'command',
-          schema: commandSchema(input, parameterNames),
-          strict: true,
-        },
-      },
-      abortSignal: activeSignal,
-    })
+    const classification = await classifyCommand(
+      model,
+      input,
+      parameterNames,
+      activeSignal
+    )
     const commandText = classification.choices[0]?.message.content ?? ''
     let parsedCommand: unknown
     try {
