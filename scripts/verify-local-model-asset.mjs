@@ -24,6 +24,9 @@ if (enabled) {
 
   const source = `${assetPath}/${model.sha256}/${model.filename}`
   const destination = `https://dl.zoo.dev${source}`
+  if (model.url !== destination) {
+    throw new Error('The pinned Mini model URL must use the owned asset route')
+  }
   if (
     !vercel.rewrites.some(
       (rewrite) =>
