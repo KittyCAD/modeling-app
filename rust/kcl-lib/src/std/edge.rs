@@ -1025,6 +1025,10 @@ async fn resolve_edge_specifiers_with_face_tags(
             vec![args.source_range],
         )));
     }
+    if solid.is_some() {
+        // The mock has face IDs, but cannot prove they share an edge or that its index exists.
+        exec_state.mark_unverified_geometry();
+    }
     Ok(references)
 }
 
