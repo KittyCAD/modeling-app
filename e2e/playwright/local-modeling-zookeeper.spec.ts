@@ -1,8 +1,9 @@
-import { resetView } from '@e2e/playwright/lib/sceneSupport'
 import { projectHistoryButtons } from '@e2e/playwright/lib/editorTestUtils'
+import { resetView } from '@e2e/playwright/lib/sceneSupport'
+import { getEndCapId } from '@e2e/playwright/lib/solidSelection'
 import { expect, test } from '@e2e/playwright/zoo-test'
-import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import type { Page } from '@playwright/test'
+import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 
 async function selectMini(page: Page) {
   await expect(page.getByText('Mini ready')).toBeVisible({ timeout: 300_000 })
@@ -153,19 +154,7 @@ test.describe(
       )
       await editor.closePane()
       await resetView(scene)
-      const capId = await page.evaluate(() => {
-        const caps = [
-          ...window.app.singletons.kclManager.artifactGraph.values(),
-        ].filter(
-          (artifact) => artifact.type === 'cap' && artifact.subType === 'end'
-        )
-        if (caps.length !== 1) {
-          throw new Error(
-            `Expected one extrusion end cap, found ${caps.length}`
-          )
-        }
-        return caps[0].id
-      })
+      const capId = await getEndCapId(page, 'extrude001')
       const [clickFace] = await scene.makeSelectionHelpers({
         kind: 'bodyFace',
         id: capId,
@@ -329,6 +318,10 @@ test.describe(
       )
       await copilot.submitButton.click()
 
+      await expect(page.getByTestId('mini-local-turn').last()).toContainText(
+        'Model updated',
+        { timeout: 30_000 }
+      )
       await editor.openPane()
       await editor.expectEditor.toContain('color = "#00FF00"')
       await editor.expectEditor.not.toContain('metalness =')
@@ -418,7 +411,10 @@ test.describe(
       await copilot.conversationInput.fill('Drill a 2 mm hole')
       await copilot.submitButton.click()
       await expect(
-        page.getByText(/Describe one supported modeling edit/)
+        page
+          .getByTestId('mini-local-turn')
+          .last()
+          .getByText(/Describe one supported modeling edit/)
       ).toBeVisible({ timeout: 300_000 })
       expect(await editor.getCurrentCode()).toBe(originalCode)
     })
