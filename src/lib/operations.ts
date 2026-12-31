@@ -1974,7 +1974,7 @@ const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
   const argDefaultValues: ModelingCommandSchema['Pattern Circular 3D'] = {
     solids,
     instances,
-    axis: axisString,
+    axis: ['X', 'Y', 'Z'].includes(axisString) ? axisString : 'Existing',
     center,
     arcDegrees,
     rotateDuplicates,
@@ -2050,7 +2050,7 @@ const prepareToEditPatternLinear3d: PrepareToEditCallback = async ({
     solids: retrieveUnlabeledSelectionsForEdit(operation, artifactGraph),
     instances,
     distance,
-    axis,
+    axis: ['X', 'Y', 'Z'].includes(axis) ? axis : 'Existing',
     useOriginal,
     useOriginalOnOpen: useOriginal,
     nodeToEdit,
