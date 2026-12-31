@@ -864,6 +864,78 @@ answer = post(height = 10mm)`
     expect(world.kclManager.code).toBe(source)
   })
 
+  it('does not trust mirrored profile coordinates when revolving', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  bottom = line(start = [10mm, 0mm], end = [20mm, 0mm])
+  right = line(start = [20mm, 0mm], end = [20mm, 10mm])
+  top = line(start = [20mm, 10mm], end = [10mm, 10mm])
+  left = line(start = [10mm, 10mm], end = [10mm, 0mm])
+}
+profile = region(point = [15mm, 5mm], sketch = base)
+@(feature_tree = true)
+fn makeBody(flip) {
+  moved = if flip { mirror2d(profile, axis = Y) } else { profile }
+  body = revolve(moved, axis = { direction = [0, 1], origin = [-20mm, 0mm] }, angle = 90deg)
+  return fillet(body, tags = [body.sketch.tags.right], radius = 0.2mm)
+}
+result = makeBody(flip = false)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const flip = await getKclCommandValue(
+      'true',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: flip },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('geometry measurements are estimated'),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
+  it('does not trust mirrored sketch closure when extruding', async () => {
+    const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeBody(offset) {
+  path = sketch(on = XZ) {
+    first = line(start = [0mm, 8.5mm], end = [20mm, 0mm])
+    second = line(start = [20mm, 0mm], end = [offset, -8.5mm])
+  }
+  mirrored = mirror2d(path, axis = Y)
+  return extrude(mirrored, length = 10mm)
+}
+result = makeBody(offset = 0mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const offset = await getKclCommandValue(
+      '5mm',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: offset },
+      })
+    ).toMatchObject({
+      message: expect.stringContaining('geometry measurements are estimated'),
+    })
+    expect(world.kclManager.code).toBe(source)
+  })
+
   it.each([
     'faces = [faceId(body, index = faceIndex)]',
     'faceIndices = [faceIndex]',

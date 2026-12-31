@@ -461,6 +461,12 @@ async fn inner_extrude(
 ) -> Result<Vec<Solid>, KclError> {
     let body_type = body_type.unwrap_or_default();
 
+    if extrudables.iter().any(
+        |target| matches!(target, Extrudable::Sketch(sketch) if matches!(sketch.is_closed, ProfileClosed::Maybe) && exec_state.draft_sketch_was_transformed(sketch.id)),
+    ) {
+        exec_state.mark_unverified_geometry();
+    }
+
     if matches!(body_type, BodyType::Solid) && extrudables.iter().any(|sk| matches!(sk.is_closed(), ProfileClosed::No))
     {
         return Err(KclError::new_semantic(KclErrorDetails::new(

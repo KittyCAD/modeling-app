@@ -244,6 +244,7 @@ async fn inner_mirror_2d(
         // Track that information.
         for sketch in starting_sketches.iter_mut() {
             sketch.is_closed = crate::execution::ProfileClosed::Maybe;
+            exec_state.mark_draft_sketch_transformed(sketch.id);
         }
         return Ok(starting_sketches);
     }
