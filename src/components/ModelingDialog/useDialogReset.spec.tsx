@@ -65,9 +65,10 @@ function Harness() {
 }
 
 async function openTransform(
-  name: 'Translate' | 'Scale',
+  name: 'Translate' | 'Scale' | 'Rotate',
   argDefaultValues: Record<string, string>
 ) {
+  const input = { inputType: 'string', required: false } as const
   const command: Command = {
     name,
     groupId: 'modeling',
@@ -75,13 +76,10 @@ async function openTransform(
     useModelingDialog: true,
     needsReview: true,
     operation: deferOperation(vi.fn()),
-    args: {
-      x: { inputType: 'string', required: false },
-      [name === 'Scale' ? 'factor' : 'xyz']: {
-        inputType: 'string',
-        required: false,
-      },
-    },
+    args:
+      name === 'Rotate'
+        ? { axis: input, angle: input, roll: input, pitch: input, yaw: input }
+        : { x: input, [name === 'Scale' ? 'factor' : 'xyz']: input },
   }
   const actor = world.commandBarActor
   actor.send({ type: 'Open' })
@@ -90,7 +88,7 @@ async function openTransform(
     data: { command, argDefaultValues },
   })
   render(<Harness />)
-  const x = await screen.findByRole('textbox', { name: 'X' })
+  await screen.findAllByRole('textbox')
   const submit = screen.getByRole<HTMLButtonElement>('button', {
     name: 'Submit',
   })
@@ -101,13 +99,14 @@ async function openTransform(
     fireEvent.submit(submit.form!)
     expect(resolve).not.toHaveBeenCalled()
   }
-  return { x, submit, expectBlocked }
+  return { submit, expectBlocked }
 }
 
 it('requires either axis offsets or Xyz for Translate', async () => {
-  const { x, submit, expectBlocked } = await openTransform('Translate', {
+  const { submit, expectBlocked } = await openTransform('Translate', {
     x: '5',
   })
+  const x = screen.getByRole('textbox', { name: 'X' })
   const xyz = screen.getByRole('textbox', { name: 'Xyz' })
   expect(submit).toBeEnabled()
 
@@ -125,9 +124,10 @@ it('requires either axis offsets or Xyz for Translate', async () => {
 })
 
 it('requires either Factor alone or axis values for Scale', async () => {
-  const { x, submit, expectBlocked } = await openTransform('Scale', {
+  const { submit, expectBlocked } = await openTransform('Scale', {
     factor: '2',
   })
+  const x = screen.getByRole('textbox', { name: 'X' })
   const factor = screen.getByRole('textbox', { name: 'Factor' })
   expect(submit).toBeEnabled()
 
@@ -139,6 +139,41 @@ it('requires either Factor alone or axis values for Scale', async () => {
   fireEvent.change(x, { target: { value: '' } })
   expectBlocked('Factor')
   fireEvent.change(factor, { target: { value: '-0.5' } })
+  expect(submit).toBeEnabled()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+})
+
+it('requires a complete axis-angle or Euler rotation in Rotate', async () => {
+  const { submit, expectBlocked } = await openTransform('Rotate', {
+    axis: 'Z',
+    angle: '45deg',
+  })
+  function change(name: string, value: string) {
+    fireEvent.change(screen.getByRole('textbox', { name }), {
+      target: { value },
+    })
+  }
+  expect(submit).toBeEnabled()
+  change('Roll', '10deg')
+  expectBlocked('Roll')
+  change('Angle', '')
+  expectBlocked('Axis')
+  change('Roll', '')
+  expectBlocked('Angle')
+  change('Axis', '')
+  expectBlocked('Axis')
+
+  change('Pitch', '0deg')
+  expect(submit).toBeEnabled()
+  change('Yaw', '5deg')
+  expect(submit).toBeEnabled()
+  change('Angle', '0deg')
+  expectBlocked('Angle')
+  change('Pitch', '')
+  change('Yaw', '')
+  expectBlocked('Axis')
+  change('Axis', 'Z')
   expect(submit).toBeEnabled()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
