@@ -894,6 +894,60 @@ result = makeRing(removeCap = false)`
     }
   )
 
+  it.each([
+    {
+      name: 'tagged full turn',
+      initialTurn: '180deg',
+      nextTurn: '360deg',
+      body: 'return revolve(profile, axis = Y, angle = turn, tagEnd = $endCap)',
+      error: 'Expected an end cap ID',
+    },
+    {
+      name: 'two-direction full turn',
+      initialTurn: '90deg',
+      nextTurn: '180deg',
+      body: `body = revolve(profile, axis = Y, angle = turn, bidirectionalAngle = 180deg)
+  return deleteFace(body, faces = [END])`,
+      error: 'Expected an end face',
+    },
+  ])(
+    'does not save a $name with a missing cap',
+    async ({ initialTurn, nextTurn, body, error }) => {
+      const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circle1 = circle(center = [15mm, 0mm], start = [20mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+@(feature_tree = true)
+fn makeRing(turn) {
+  ${body}
+}
+result = makeRing(turn = ${initialTurn})`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const turn = await getKclCommandValue(
+        nextTurn,
+        world.instance,
+        world.rustContext
+      )
+      const values = { argument0: turn }
+      const undoDepth = world.kclManager.undoDepth.value
+      expect(
+        await edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: values,
+        })
+      ).toMatchObject({ message: expect.stringContaining(error) })
+      expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
+      expect(world.kclManager.code).toBe(source)
+      expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+    }
+  )
+
   it('allows a call edit alongside fillet refactor metadata', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {

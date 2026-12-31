@@ -375,6 +375,7 @@ async fn inner_sweep(
                     None,
                     None,
                     body_type,
+                    true,
                     being_extruded,
                 )
                 .await?,

@@ -224,6 +224,7 @@ pub(super) async fn fix_tags_and_references(
                 None,
                 Some(&entity_id_map.clone()),
                 body_type,
+                solid.start_cap_id.is_some() || solid.end_cap_id.is_some(),
                 BeingExtruded::Sketch,
             )
             .await?;

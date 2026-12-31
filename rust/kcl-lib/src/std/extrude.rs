@@ -935,6 +935,7 @@ async fn inner_extrude(
                     None,
                     None,
                     body_type,
+                    true,
                     being_extruded,
                 )
                 .await?,
@@ -1138,6 +1139,7 @@ pub(crate) async fn do_post_extrude<'a>(
     edge_id: Option<Uuid>,
     clone_id_map: Option<&HashMap<Uuid, Uuid>>, // old sketch id -> new sketch id
     body_type: BodyType,
+    mock_has_caps: bool,
     being_extruded: BeingExtruded,
 ) -> Result<Solid, KclError> {
     // Bring the object to the front of the scene.
@@ -1270,7 +1272,7 @@ pub(crate) async fn do_post_extrude<'a>(
         sides: mut face_id_map,
         mut start_cap_id,
         mut end_cap_id,
-    } = analyze_faces(exec_state, args, face_infos, &body_type).await;
+    } = analyze_faces(exec_state, args, face_infos, &body_type, mock_has_caps).await;
 
     // If this is a clone, we will use the clone_id_map to map the face info from the original sketch to the clone sketch.
     if sketch.clone.is_some()
@@ -1485,13 +1487,16 @@ async fn analyze_faces(
     args: &Args,
     face_infos: Vec<ExtrusionFaceInfo>,
     body_type: &BodyType,
+    mock_has_caps: bool,
 ) -> Faces {
     let mut faces = Faces {
         sides: HashMap::with_capacity(face_infos.len()),
         ..Default::default()
     };
-    if args.ctx.no_engine_commands().await && body_type != &BodyType::Surface {
-        // Surface extrusions have no caps. Other extrudes need mock cap IDs.
+    let skip_draft_caps = exec_state.is_validating_draft() && (body_type == &BodyType::Surface || !mock_has_caps);
+    if args.ctx.no_engine_commands().await && !skip_draft_caps {
+        // Keep legacy mock caps for normal execution; draft edits cannot trust
+        // caps on surface extrusions or complete revolutions.
         faces.start_cap_id = Some(exec_state.next_uuid());
         faces.end_cap_id = Some(exec_state.next_uuid());
     }

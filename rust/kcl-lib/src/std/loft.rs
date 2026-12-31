@@ -236,6 +236,7 @@ async fn inner_loft(
         None,
         None,
         body_type,
+        true,
         crate::std::extrude::BeingExtruded::Sketch,
     )
     .await?;
