@@ -1,3 +1,7 @@
+import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
+import { getRelativePathIfContained, toWebSafePath } from '@src/lib/paths'
+import { projectFilePathParts } from '@src/lib/pathUtils'
+import { matchesPluginSource } from '@src/lib/personalPlugins/authoring'
 import { selectionEntry } from '@src/lib/navigation/selection'
 import { inSettings, readSettingsSection } from '@src/lib/settings/navigation'
 import {
@@ -51,6 +55,19 @@ type Options = Parameters<ProjectClientCommands['connect']>[0] & {
   conversationId: () => string | undefined
   isResponding: () => boolean
   resume: () => void
+}
+
+const pluginReviewCommand: ClientCommandDefinition = {
+  id: 'plugins.reviewInstall',
+  title: 'Review personal plugin',
+  description:
+    'Only when asked to install a plugin, open the saved project file in Plugin Builder for review. The user must approve installation there.',
+  input_schema: {
+    type: 'object',
+    properties: { path: { type: 'string' } },
+    required: ['path'],
+    additionalProperties: false,
+  },
 }
 
 const commands: ClientCommandDefinition[] = [
@@ -197,6 +214,7 @@ export function connectApplication(
       return [
         ...commands,
         ...(local ? [saveResultsCommand] : []),
+        ...(inputs.pluginReview(deps.opening) ? [pluginReviewCommand] : []),
         ...inputs.lookups.value.map((item) => item.command),
       ]
     },
@@ -279,6 +297,68 @@ export function connectApplication(
             'Paused to avoid interrupting the user. They have a Continue button. Work on independent tasks only and do not retry until they continue.'
           )
         }
+      }
+      if (id === pluginReviewCommand.id) {
+        const { path } = args
+        const { opening, projects } = deps
+        const active = () =>
+          isCurrent() &&
+          !opening.signal.aborted &&
+          projects.currentSession.value === opening
+        if (
+          !active() ||
+          !inputs.pluginReview(opening) ||
+          Object.keys(args).length !== 1 ||
+          typeof path !== 'string' ||
+          !matchesPluginSource({ src: path }) ||
+          !projectFilePathParts(path)
+        )
+          return new ClientCommandError(
+            'Choose a plugin file in the active project with Personal Plugins enabled.'
+          )
+
+        // Only navigate to an existing entry. Plugin Builder owns all grants and installation.
+        const root = opening.project.peek().contents.path
+        const findSource = () =>
+          projects.listFiles().find((entry) => {
+            const relative = getRelativePathIfContained(root, entry.path)
+            return relative && toWebSafePath(relative) === path
+          })?.path
+        const source = findSource()
+        if (!source)
+          return new ClientCommandError(
+            'The plugin file has not reached this project yet.'
+          )
+        await assertProjectPathWithoutSymlinks(files, root, source)
+        const view = inputs.pluginReview(opening)
+        if (
+          !active() ||
+          !view ||
+          findSource() !== source ||
+          activeInteraction(deps)
+        )
+          return new ClientCommandError('The active project or view changed.')
+        const visible = () => {
+          const selected = inputs.pluginReview(opening)
+          const layout = inputs.arrangement()?.get()
+          return (
+            selected?.file === path &&
+            selected.workspace === 'personalPlugins' &&
+            !!layout &&
+            leaves(layout).some(
+              (leaf) =>
+                leaf.areaId === 'personalPlugins.builder' && !leaf.collapsed
+            )
+          )
+        }
+        if (!visible()) view.openFile(source, { workspace: 'personalPlugins' })
+        const result = await waitForArea(active, visible, 5000)
+        if (result !== 'ready' || !active() || !visible())
+          return new ClientCommandError(
+            'Could not confirm Plugin Builder opened. Open the saved file in Plugins to review it.'
+          )
+        actionTurn.record({ label: 'Opened Plugin Builder for review' })
+        return { outcome: 'review_opened' }
       }
       if (id === 'application.instructions') {
         if (typeof args.text !== 'string')

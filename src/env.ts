@@ -302,6 +302,17 @@ export default (): EnvironmentVariables => {
   const apiSubdomain = browserApiSubdomain || environment.apiSubdomain
   if (apiSubdomain) API_URL = `https://${apiSubdomain}.${BASE_DOMAIN}`
 
+  // This showcase branch uses the plugin-capable Zookeeper on development previews.
+  if (
+    BASE_DOMAIN === ZOO_DOMAIN_STAGING &&
+    API_URL === 'https://api.dev.zoo.dev' &&
+    ZOOKEEPER_WEBSOCKET_URL === 'wss://api.dev.zoo.dev/ws/ml/copilot' &&
+    getBrowserApiOverrideDomain() &&
+    window.location.hostname.endsWith('.vercel.dev.zoo.dev')
+  ) {
+    ZOOKEEPER_WEBSOCKET_URL += '?pr=5071'
+  }
+
   // Allow the in-app settings to override local WebSocket URLs
   if (environment.kittycadWebSocketUrl) {
     KITTYCAD_WEBSOCKET_URL = environment.kittycadWebSocketUrl

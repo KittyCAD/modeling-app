@@ -199,6 +199,22 @@ describe('@src/env', () => {
       window.localStorage.removeItem('zds-api-subdomain-override')
     })
 
+    it('pairs the plugin showcase with the development preview only', () => {
+      expect(env().VITE_ZOOKEEPER_WEBSOCKET_URL).not.toContain('?pr=5071')
+      vi.stubEnv('VITE_ZOO_BASE_DOMAIN', 'dev.zoo.dev')
+      vi.stubEnv('VITE_ZOO_API_BASE_URL', 'https://api.dev.zoo.dev')
+      expect(env().VITE_ZOOKEEPER_WEBSOCKET_URL).toBe(
+        'wss://api.dev.zoo.dev/ws/ml/copilot?pr=5071'
+      )
+      vi.stubEnv(
+        'VITE_ZOOKEEPER_WEBSOCKET_URL',
+        'ws://localhost:8080/ws/ml/copilot'
+      )
+      expect(env().VITE_ZOOKEEPER_WEBSOCKET_URL).toBe(
+        'ws://localhost:8080/ws/ml/copilot'
+      )
+    })
+
     it('uses the preview API and staging sign-in, then restores the build defaults', () => {
       expect(
         saveBrowserApiSubdomain('https://api-pr-3072.dev.zoo.dev')

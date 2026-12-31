@@ -9,6 +9,8 @@ import {
 } from '@src/lib/editors/registry/contract'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import { personalPluginsService } from '@src/lib/personalPlugins/registry/contract'
+import { selectedTab } from '@src/lib/workspaces/tabs'
 import { workspaceCommandAreas } from '@src/lib/workspaces/automation'
 import {
   workspaceAreasFacet,
@@ -84,6 +86,25 @@ export function applicationInputs(registry: Registry) {
     modelingView: (group: EditorAreaGroup) =>
       registry.optional(modelingViewContextsService)?.peek().get(group),
     tabId: () => tabs()?.activeId.value,
+    pluginReview(opening: OpenProjectSession) {
+      const store = tabs()
+      if (!store || !registry.optional(personalPluginsService)) return
+      const tab = selectedTab(store)
+      const selection = store.selection.value
+      if (
+        !tab ||
+        tab.scope === 'global' ||
+        tab.opening !== opening ||
+        selection?.tabId !== tab.id ||
+        !selection.openFile
+      )
+        return
+      return {
+        openFile: selection.openFile,
+        file: tab.file,
+        workspace: selection.workspace.id,
+      }
+    },
     arrangement: () => tabs()?.selection.value?.arrangement,
     areas(opening: OpenProjectSession, group?: EditorAreaGroup) {
       const store = tabs()
