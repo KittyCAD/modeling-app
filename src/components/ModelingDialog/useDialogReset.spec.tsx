@@ -1,6 +1,13 @@
 import { deferOperation } from '@src/lib/commands/operation'
 import { signal } from '@preact/signals-core'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import { useSelector } from '@xstate/react'
 import { useRef } from 'react'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
@@ -12,6 +19,7 @@ vi.mock('@src/lib/boot', () => ({
 }))
 import ModelingDialog from '@src/components/ModelingDialog/ModelingDialog'
 import * as dialogArguments from '@src/components/ModelingDialog/arguments'
+import { useSelectionLifecycle } from '@src/hooks/useSelectionLifecycle'
 import { useDialogReset } from '@src/components/ModelingDialog/useDialogReset'
 import type { Command } from '@src/lib/commandTypes'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
@@ -71,6 +79,31 @@ function Harness() {
     </div>
   )
 }
+
+it('leaves picking alone when the modeling actor changes with the same filter', async () => {
+  const { kclManager } = world
+  const previous = kclManager.modelingSend
+  const reset = vi.spyOn(kclManager, 'setSelectionFilterToDefault')
+  const { unmount } = renderHook(() =>
+    useSelectionLifecycle({
+      arg: {
+        inputType: 'selection',
+        required: true,
+        selectionTypes: ['wall'],
+        multiple: false,
+      },
+      kclManager,
+      wasmPromise: kclManager.wasmInstancePromise,
+    })
+  )
+  try {
+    kclManager.modelingSend = vi.fn()
+    await act(async () => unmount())
+    expect(reset).not.toHaveBeenCalled()
+  } finally {
+    kclManager.modelingSend = previous
+  }
+})
 
 it('closes the owned dialog and preserves plane picking when a sketch starts', async () => {
   const { kclManager, commandBarActor } = world
