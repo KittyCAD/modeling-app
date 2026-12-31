@@ -85,16 +85,11 @@ impl Operation {
         let (range, caller, unlabeled, labeled) = match self {
             Self::StdLibCall {
                 source_range,
-                stdlib_entry_source_range,
+                stdlib_entry_source_range: entry,
                 unlabeled_arg,
                 labeled_args,
                 ..
-            } => (
-                source_range,
-                stdlib_entry_source_range.as_mut(),
-                unlabeled_arg,
-                labeled_args,
-            ),
+            } => (source_range, entry.as_mut(), unlabeled_arg, labeled_args),
             Self::GroupBegin {
                 source_range,
                 group:

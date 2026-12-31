@@ -1,6 +1,5 @@
 //! Functions for helping with caching an ast and finding the parts the changed.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use ahash::AHashMap;
@@ -10,7 +9,6 @@ use itertools::Itertools;
 use kcl_api::Object;
 use kcl_api::ObjectId;
 use kcl_api::ObjectKind;
-use kcl_api::Operation;
 use kcl_api::SourceRef;
 use kcl_api::artifact::Artifact;
 use kittycad_modeling_cmds::KclVersion;
@@ -353,19 +351,6 @@ impl GlobalState {
         }
     }
 
-    pub(super) fn refresh_ranges(&mut self, ast: &Program) {
-        let artifacts = &mut self.exec_state.artifacts;
-        let root = &mut self.exec_state.root_module_artifacts;
-        refresh_cached_ranges(
-            &self.main.ast,
-            ast,
-            &mut root.operations,
-            &mut root.scene_objects,
-            &mut root.source_range_to_object,
-            artifacts.graph.values_mut().chain(artifacts.artifacts.values_mut()),
-        );
-    }
-
     pub fn with_settings(mut self, settings: ExecutorSettings) -> GlobalState {
         self.settings = settings;
         self
@@ -648,15 +633,12 @@ pub(super) async fn get_changed_program(old: CacheInformation<'_>, new: CacheInf
     generate_changed_program(old_ast, new_ast, reapply_settings)
 }
 
-/// Only called for a semantically unchanged prefix. Formatting can move an
-/// argument even when the call around it has exactly the same byte range.
-pub(super) fn refresh_cached_ranges<'a>(
+/// Reusing the entire result keeps geometry intact. Only source locations can differ.
+pub(super) fn refresh_cached_ranges(
     old: &Program,
     new: &Program,
-    operations: &mut [Operation],
-    objects: impl IntoIterator<Item = &'a mut Object>,
-    index: &mut BTreeMap<SourceRange, ObjectId>,
-    artifacts: impl Iterator<Item = &'a mut Artifact>,
+    outcome: &mut ExecOutcome,
+    memory: &mut SketchModeState,
 ) {
     let mut moved = AHashMap::default();
     let mut nodes: Vec<_> = old
@@ -679,13 +661,16 @@ pub(super) fn refresh_cached_ranges<'a>(
     }
     let current = |range| moved.get(&range).copied().unwrap_or(range);
     let update = |range: &mut SourceRange| *range = current(*range);
-    for op in operations {
+    for op in outcome.operations.map.values_mut().flatten() {
         op.update_source_ranges(update);
     }
-    for reference in artifacts.filter_map(Artifact::source_ref_mut) {
+    for reference in outcome.artifact_graph.values_mut().filter_map(Artifact::source_ref_mut) {
         update(&mut reference.range);
     }
-    for object in objects {
+    for (range, _, _) in &mut outcome.var_solutions {
+        update(range);
+    }
+    for object in outcome.scene_objects.iter_mut().chain(&mut memory.scene_objects) {
         match &mut object.source {
             SourceRef::Simple { range, .. } => update(range),
             SourceRef::BackTrace { ranges } => ranges.iter_mut().for_each(|(range, _)| update(range)),
@@ -706,7 +691,7 @@ pub(super) fn refresh_cached_ranges<'a>(
             _ => {}
         }
     }
-    *index = std::mem::take(index)
+    outcome.source_range_to_object = std::mem::take(&mut outcome.source_range_to_object)
         .into_iter()
         .map(|(range, id)| (current(range), id))
         .collect();
@@ -725,6 +710,10 @@ pub(super) fn refresh_cached_ranges<'a>(
 /// Digests *must* be computed before calling this.
 fn generate_changed_program(old_ast: Node<Program>, mut new_ast: Node<Program>, reapply_settings: bool) -> CacheResult {
     if !old_ast.body.iter().zip(new_ast.body.iter()).all(|(old, new)| {
+        // Appends can execute cached functions whose bodies still carry the original ranges.
+        if new_ast.body.len() > old_ast.body.len() {
+            return old == new;
+        }
         let old_node: WalkNode = old.into();
         let new_node: WalkNode = new.into();
         old_node.digest() == new_node.digest()

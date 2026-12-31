@@ -1975,7 +1975,7 @@ impl ExecutorContext {
             reapply_settings: false,
         } = plan
         {
-            return self.reuse_cached_execution(*state).await;
+            return self.reuse_cached_execution(*state, &program.ast).await;
         }
 
         let exec_fut = self.execute_cached_plan(program, plan);
@@ -2029,7 +2029,7 @@ impl ExecutorContext {
         program: &'a crate::Program,
     ) -> BoxFuture<'a, Result<CachedExecutionPlan, KclErrorWithOutputs>> {
         Box::pin(async move {
-            let Some(mut cached_state) = self.cache.read_old_ast().await else {
+            let Some(cached_state) = self.cache.read_old_ast().await else {
                 return Ok(CachedExecutionPlan::Execute(Box::new(PlannedCachedExecution {
                     program: program.clone(),
                     cached_state: None,
@@ -2051,7 +2051,6 @@ impl ExecutorContext {
             let (clear_scene, reapply_settings, changed_program, import_check_info) =
                 match cache::get_changed_program(old, new).await {
                     CacheResult::NoAction(reapply_settings) => {
-                        cached_state.refresh_ranges(&program.ast);
                         return Ok(CachedExecutionPlan::Reuse {
                             state: Box::new(cached_state),
                             reapply_settings,
@@ -2078,7 +2077,6 @@ impl ExecutorContext {
                             }
                         });
                         if !imports_changed {
-                            cached_state.refresh_ranges(&program.ast);
                             return Ok(CachedExecutionPlan::Reuse {
                                 state: Box::new(cached_state),
                                 reapply_settings,
@@ -2092,9 +2090,6 @@ impl ExecutorContext {
                         )
                     }
                 };
-            if !clear_scene {
-                cached_state.refresh_ranges(&program.ast);
-            }
             Ok(CachedExecutionPlan::Execute(Box::new(PlannedCachedExecution {
                 program: crate::Program {
                     kcl_version: program.kcl_version,
@@ -2109,12 +2104,18 @@ impl ExecutorContext {
         })
     }
 
-    async fn reuse_cached_execution(&self, state: GlobalState) -> Result<ExecOutcome, KclErrorWithOutputs> {
-        let memory = state.mock_memory_state().map_err(KclErrorWithOutputs::no_outputs)?;
-        let outcome = state
+    async fn reuse_cached_execution(
+        &self,
+        mut state: GlobalState,
+        ast: &crate::AstProgram,
+    ) -> Result<ExecOutcome, KclErrorWithOutputs> {
+        let old = std::mem::take(&mut state.main.ast);
+        let mut memory = state.mock_memory_state().map_err(KclErrorWithOutputs::no_outputs)?;
+        let mut outcome = state
             .into_exec_outcome(self)
             .await
             .map_err(KclErrorWithOutputs::no_outputs)?;
+        cache::refresh_cached_ranges(&old, ast, &mut outcome, &mut memory);
         self.engine
             .validate_session(&self.engine_batch, SourceRange::default())
             .map_err(KclErrorWithOutputs::no_outputs)?;
@@ -2163,12 +2164,11 @@ impl ExecutorContext {
                             import_check_info: None,
                         }
                     } else {
-                        state.main.ast = program.ast.clone();
                         self.cache
                             .write_old_ast(GlobalState::with_settings((*state).clone(), self.settings.clone()))
                             .await;
                         return self
-                            .reuse_cached_execution(*state)
+                            .reuse_cached_execution(*state, &program.ast)
                             .await
                             .map(|outcome| PreparedCachedExecution::Cached(Box::new(outcome)));
                     }
@@ -6200,22 +6200,27 @@ solid7 = extrude(r7, length = width)
     async fn cached_ranges_match_fresh_execution_after_formatting() {
         let context = || ExecutorContext::new_with_engine(Arc::new(EngineManager::new_mock()), Default::default());
         let ctx = context();
-        let code = "@settings(kclVersion = 3.0)\nwidth = 12mm\nbase = offsetPlane(XY, offset =  width)";
+        let code = "@settings(kclVersion = 3.0)
+s = sketch(on = XY) { p = point(at = [var 1mm, var 2mm]) }
+fn makePlane(@width) { return offsetPlane(XY, offset =  width) }
+base = makePlane(12mm)";
         let program = crate::Program::parse_no_errs(code).unwrap();
         let first = ctx.run_with_caching(program).await.unwrap();
-        // Move only the argument, then reformat the prefix while appending another operation.
+        // Move just the argument, then shift the function before calling it again.
         let formatted = code.replace("  width)", " width )");
-        let appended = format!("// pièces\n{formatted}\nother = offsetPlane(XZ, offset = 2mm)");
-        for source in [&formatted, &appended, &appended] {
+        let shifted = format!("// pièces\n{formatted}");
+        let appended = format!("{shifted}\nother = makePlane(2mm)");
+        for source in [&formatted, &shifted, &appended, &appended] {
             let program = crate::Program::parse_no_errs(source).unwrap();
             let cached = ctx.run_with_caching(program.clone()).await.unwrap();
-            if source == &formatted {
+            if source != &appended {
                 assert_eq!(cached.engine_scene_generation, first.engine_scene_generation);
             }
             let fresh = context();
             let expected = fresh.run_with_caching(program).await.unwrap();
             assert_eq!(cached.operations, expected.operations);
             assert_eq!(cached.source_range_to_object, expected.source_range_to_object);
+            assert_eq!(cached.var_solutions, expected.var_solutions);
             itertools::assert_equal(
                 cached.artifact_graph.values().map(Artifact::code_ref),
                 expected.artifact_graph.values().map(Artifact::code_ref),
