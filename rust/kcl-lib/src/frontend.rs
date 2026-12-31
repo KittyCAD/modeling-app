@@ -8960,11 +8960,6 @@ probe = sketch(on = XY) {
             .edit_sketch(&mock, ProjectId(0), FileId(0), Version(0), sketch)
             .await
             .unwrap();
-        let point = |x, y| {
-            SegmentCtor::Point(PointCtor {
-                position: point_expr_mm(x, y),
-            })
-        };
         let named_point = SegmentCtor::Point(PointCtor {
             position: Point2d {
                 x: Expr::Variable("width".to_owned()),
@@ -8981,25 +8976,13 @@ probe = sketch(on = XY) {
             width(&added.new_graph)
         );
         let id = added.new_objects[0];
-        let (_, moved) = frontend
-            .edit_segments(
-                &mock,
-                Version(0),
-                sketch,
-                vec![ExistingSegmentCtor {
-                    id,
-                    ctor: point(15.0, 22.0),
-                }],
-            )
-            .await
-            .unwrap();
-        assert_point_position_close(point_position(&moved.new_graph, id), point_number_mm(40.0, 22.0));
-        assert!(
-            frontend
-                .program
-                .original_file_contents
-                .contains("at = [width, var 22mm]")
-        );
+        assert_point_position_close(point_position(&added.new_graph, id), point_number_mm(40.0, 8.0));
+        let drag = preview_and_commit_point_drag(&mut frontend, &mock, sketch, id, point_expr_mm(15.0, 22.0)).await;
+        for (source, delta) in &drag {
+            assert_point_position_close(point_position(&delta.new_graph, id), point_number_mm(40.0, 22.0));
+            assert!(source.text.contains("at = [width, var 22mm]"));
+        }
+        let [_, (_, moved)] = drag;
         let before = frontend
             .create_sketch_checkpoint(&ctx.cache, moved.exec_outcome)
             .await
