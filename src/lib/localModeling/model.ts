@@ -3,6 +3,7 @@ import localModel from '@root/local-modeling-model.json'
 import type { LocalModelingReadiness } from '@src/lib/localModeling/readiness'
 import type { Wllama } from '@wllama/wllama'
 import wasmUrl from '@wllama/wllama/esm/wasm/wllama.wasm?url'
+import compatWasmUrl from '@wllama/wllama-compat/wasm/wllama.wasm?url'
 
 const bundledModelUrl = `zoo-mini-model://bundled/${localModel.filename}`
 
@@ -43,6 +44,7 @@ export function createLocalModelingModel() {
           { default: wasmUrl },
           { suppressNativeLog: true, allowOffline: true }
         )
+        model.setCompat({ wasm: compatWasmUrl })
         owner.model = model
         const params = { n_gpu_layers: 0, n_ctx: 1024 }
         if (window.electron) {
