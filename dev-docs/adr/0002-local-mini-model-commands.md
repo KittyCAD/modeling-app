@@ -84,6 +84,10 @@ edit a switched or closed file.
 
 The command catalog describes command names, argument types, target kinds, and
 availability. It supplies Qwen's schema and the UI's supported-command list.
+The automatic path also requires one explicit edit action and an unambiguous
+source value. A December production-trace audit found Qwen proposals that
+borrowed values from unrelated requests, so model output alone is not an
+authorization to edit.
 Command-specific target handling stays with the owning operation. Parsing rules
 should only enforce facts the model cannot be trusted to decide, such as value
 units, numeric bounds, and whether a selected artifact is a valid target. A new
@@ -150,7 +154,7 @@ solely on a dialog definition.
    misspelled parameter names, missing selections, stale documents, repeated
    material edits, cancellation, and unsupported requests. Record intent,
    argument, target, execution, latency, and memory results separately. A
-   keyword-biased exploratory sample found proposals that dropped requested
+   unfiltered exploratory sample found proposals that dropped requested
    targets or conditions. Keep automatic execution behind the rollout flag
    until a held-out evaluation demonstrates an acceptable false-action rate;
    otherwise require explicit review of the prepared command before commit.

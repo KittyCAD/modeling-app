@@ -4,10 +4,9 @@ This draft tests a local Qwen2.5-0.5B model in Studio's Zookeeper panel. It is
 separate from the [KCL-writing pilot](https://github.com/KittyCAD/modeling-app/pull/15475).
 It expands the [four-command core](https://github.com/KittyCAD/modeling-app/pull/17199),
 which is stacked on [model delivery](https://github.com/KittyCAD/modeling-app/pull/17198).
-The request guard limits commands by the value type, without deciding the
-operation from action words. For example, a length request offers Qwen Fillet,
-Shell, Extrude, Chamfer, Offset plane, Translate, parameter.edit, and
-`unsupported`. Qwen proposes the command, argument, value, and target scope.
+The request guard offers commands only when the words contain a single explicit
+edit action, a compatible target, and an extractable value. Qwen proposes the
+command, argument, value, and target scope from that bounded catalog.
 Studio checks the proposal, uses explicitly stated whole-model scope, resolves the current
 selection, and runs the existing modeling command. The native command updates
 KCL. The native Extrude path has undo/redo coverage; other commands still need acceptance checks. The mini model does not write KCL or choose geometry IDs.
@@ -49,9 +48,10 @@ these criteria hold:
 - Studio is editing a project in Desktop or a Vercel branch preview, and the
   local model has reached `Mini ready`.
 - The request is text only, at most 320 characters, and has one extractable
-  explicit value. The action is left for Qwen to classify. Transforms still
-  require a stated axis or scale factor before execution. Parameter edits
-  require one identifiable numeric variable in the active file.
+  explicit value and a single edit action. The guard declines descriptive,
+  compound, conditional, and multi-sentence requests before inference.
+  Transforms require a stated axis or scale factor. Parameter edits require
+  one identifiable numeric variable in the active file.
 - A selection is not required to try Mini. Once Qwen proposes a command,
   edge, face, sketch, and plane commands require a compatible selection. Body
   commands can infer the target when exactly one visible body exists, and
@@ -192,6 +192,24 @@ rerun with the pinned GGUF then matched 133/133 corrected labels, including 54
 unsupported requests, with no model errors. Warm inference median/p95 was
 1.60/4.04 seconds. These prompts have no actual selection or KCL context and
 do not verify command execution or real-user accuracy.
+
+An unfiltered exploratory audit of 98,251 production prompts from December
+8–30 found several unsafe proposals before the request guard was tightened:
+Qwen treated design descriptions, unrelated percentages, and values for other
+features as executable edits. The guard now requires an explicit edit action,
+one matching material property for percentage edits, and rejects compound or
+conditional work. In those same prompt-only slices, the final guard offers a
+supported command for 72 prompts (0.073%); named parameter edits cannot be
+counted because these traces lack the active project's numeric names. These
+slices were used to tune the guard, so they are not a held-out accuracy measure
+or an estimate of Mini's potential demand. No command was applied to a model
+during this audit. Raw prompts and trace IDs are kept out of the repository.
+
+The audit shows why an automatic command proposal needs a separate release
+decision: the guard is intentionally narrow, and the prompt-only traces cannot
+verify that selected geometry matches a described edge, face, or solid. Keep
+the production flag off until an independent evaluation includes the editable
+project, selection, native result, and undo for every enabled command.
 
 Before enabling Mini in production, run a held-out evaluation with real request
 phrasing and the corresponding editable project and selection. Score command,

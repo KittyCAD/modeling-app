@@ -198,6 +198,79 @@ describe('local modeling command guard', () => {
   })
 
   it.each([
+    ['The panel needs to be 16 inches high', 'Extrude', 'length', '16in'],
+    ['Make it 3mm', 'Extrude', 'length', '3mm'],
+    ['This is a 33mm wall', 'Shell', 'thickness', '33mm'],
+    ['The corner is 45mm tall', 'Chamfer', 'length', '45mm'],
+    ['This edge has a 2mm radius', 'Fillet', 'radius', '2mm'],
+    ['Solid color white', 'Appearance', 'color', 'white'],
+    ['Make a blue print from this model', 'Appearance', 'color', 'blue'],
+    ['Make this clip opening 30% open', 'Appearance', 'opacity', '30%'],
+    ['Make this edge round beside a 6mm edge', 'Fillet', 'radius', '6mm'],
+    [
+      'Make another version of this 175mm tall sign with round corners',
+      'Fillet',
+      'radius',
+      '175mm',
+    ],
+    [
+      'Even if this face shell is 1cm thick, how would you locate the eye sockets?',
+      'Shell',
+      'thickness',
+      '1cm',
+    ],
+    [
+      'Add a 1mm chamfer only to the upper edges, avoiding the side edges',
+      'Chamfer',
+      'length',
+      '1mm',
+    ],
+    ['Print this part. Change it to purple.', 'Appearance', 'color', 'purple'],
+    [
+      'The clearance beside this wall is 8mm. Does the clip fit? Make it as wide as possible.',
+      'Shell',
+      'thickness',
+      '8mm',
+    ],
+    [
+      'Metalness is 100%? Adjust roughness to your recommendation.',
+      'Appearance',
+      'roughness',
+      '100%',
+    ],
+    [
+      'Change this bar into an oval. Color the frame gray.',
+      'Appearance',
+      'color',
+      'gray',
+    ],
+    [
+      'Keep the depth 1mm, and add the maximum possible fillet to this edge.',
+      'Fillet',
+      'radius',
+      '1mm',
+    ],
+    [
+      'Remove the selected face and extend the drawers to 300mm.',
+      'Shell',
+      'thickness',
+      '300mm',
+    ],
+    ['The thumbnail is number 2', 'Scale', 'factor', '2'],
+    ['Make it 1.25', 'Scale', 'factor', '1.25'],
+  ])(
+    'requires explicit edit intent before auto-applying %s',
+    (prompt, command, argument, value) => {
+      expect(
+        interpretLocalModelingResponse(
+          prompt,
+          response(command, argument, value)
+        ).status
+      ).toBe('unsupported')
+    }
+  )
+
+  it.each([
     ['Recolor the top layer white', 'Appearance', 'color', 'white'],
     ['Make it a full CAD model in green', 'Appearance', 'color', 'green'],
     ['Make a cube with 50% opacity', 'Appearance', 'opacity', '50%'],

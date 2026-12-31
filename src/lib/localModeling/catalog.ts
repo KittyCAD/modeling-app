@@ -31,6 +31,7 @@ type CommandDefinition = {
   example: string
   parameterGuidance: string
   target: RegExp
+  action?: RegExp
   evidence?: RegExp
   rejectEvidence?: RegExp
   arguments: readonly Argument[]
@@ -50,6 +51,11 @@ export const localCommandCatalog = {
     parameterGuidance:
       'Copy the explicit radius length to value. Use argument "radius" and scope "selected". Example: Round these edges by 2 mm -> {"argument":"radius","value":"2 mm","scope":"selected"}.',
     target: edge,
+    action:
+      /^\s*(?:(?:please|can you|could you)\s+)?(?:fillet|rou+nd)\b|\b(?:smooth|soften|curve|add|put|give|create|make)\b/i,
+    evidence: /\b(?:fillets?|rou+nd(?:ed|ing|over)?|radius)\b/i,
+    rejectEvidence:
+      /\b\d+(?:\.\d+)?\s*(?:mm|cm|m|in|ft)\s+(?:edges?|corners?)\b/i,
     arguments: [{ name: 'radius', value: 'length' }],
     selection: { name: 'selection', label: 'edges' },
   },
@@ -60,6 +66,8 @@ export const localCommandCatalog = {
     parameterGuidance:
       'Copy the explicit wall thickness to value. Use argument "thickness" and scope "selected". Example: Hollow this body with 3mm walls -> {"argument":"thickness","value":"3mm","scope":"selected"}.',
     target: /\b(this|selected|body|part|face|solid|enclosure)\b/i,
+    action:
+      /\b(?:shell|hollow)\s+(?:out\s+)?(?:this|the|selected)\b|\b(?:make|give|remove|turn|set|create)\b/i,
     evidence: /\b(?:shell|hollow|walls?)\b/i,
     arguments: [{ name: 'thickness', value: 'length' }],
     selection: { name: 'faces', label: 'faces' },
@@ -70,6 +78,8 @@ export const localCommandCatalog = {
     parameterGuidance:
       'Copy the explicit sketch or profile depth to value. Use argument "length" and scope "selected". Example: Pull this profile 5 cm -> {"argument":"length","value":"5 cm","scope":"selected"}.',
     target: profile,
+    action:
+      /\b(?:extrude|extrusion)\b|\b(?:pull|push|extend|raise|project)\b[^.!?;\n]{0,70}\b(?:sketch|profile|region|area)\b|\b(?:give|make|turn)\b[^.!?;\n]{0,70}\b(?:sketch|profile|region|area)\b[^.!?;\n]{0,70}\b(?:depth|solid)\b|\b(?:make|turn)\b[^.!?;\n]{0,70}\b(?:depth|solid)\b[^.!?;\n]{0,70}\b(?:sketch|profile|region|area)\b/i,
     arguments: [{ name: 'length', value: 'length' }],
     selection: { name: 'sketches', label: 'profiles' },
   },
@@ -82,6 +92,8 @@ export const localCommandCatalog = {
       'Choose argument color, backfaceColor, metalness, roughness, or opacity, matching the property named in the request. Use color for a plain color request; backfaceColor only when backface appears. Copy the explicit color or percentage to value, including the % sign. Scope is "model" for an explicit whole-model request; otherwise "selected". Examples: Change the colour of this model to green -> {"argument":"color","value":"green","scope":"model"}; Set opacity of this body to 40% -> {"argument":"opacity","value":"40%","scope":"selected"}; Change the opasity of this model to 40% -> {"argument":"opacity","value":"40%","scope":"model"}; Set backface color of this body to blue -> {"argument":"backfaceColor","value":"blue","scope":"selected"}.',
     target:
       /\b(this|selected|model|body|part|solid|objects?|shape|it|its|colou?r|opacity|opasity|roughness|metalness|transparent|transparency)\b/i,
+    action:
+      /^\s*colou?r\b|\b(?:set|change|update|make|turn|give|paint|recolou?r|tint|shade|decrease|increase|adjust)\b/i,
     arguments: [
       { name: 'color', value: 'color' },
       { name: 'backfaceColor', value: 'color' },
@@ -101,6 +113,9 @@ export const localCommandCatalog = {
     parameterGuidance:
       'Copy the explicit bevel length to value. Use argument "length" and scope "selected". Example: Bevel these edges by 2 mm -> {"argument":"length","value":"2 mm","scope":"selected"}.',
     target: edge,
+    action:
+      /^\s*(?:please\s+)?(?:chamfer|bevel)\b|\b(?:make|add|cut|put|give|create)\b/i,
+    evidence: /\b(?:chamfer|bevel)\b/i,
     rejectEvidence: /\b(angle|asymmetric|second)\b/i,
     arguments: [{ name: 'length', value: 'length' }],
     selection: { name: 'selection', label: 'edges' },
@@ -112,6 +127,7 @@ export const localCommandCatalog = {
     parameterGuidance:
       'Copy the offset length, unit, and sign exactly. A positive request stays positive; do not invent a minus sign or convert units. Use argument "offset" and scope "selected". Examples: Offset this face by 2mm -> {"argument":"offset","value":"2mm","scope":"selected"}; Offset this plane by -10 mm -> {"argument":"offset","value":"-10 mm","scope":"selected"}; Offset the selected plane 0.25 in -> {"argument":"offset","value":"0.25 in","scope":"selected"}.',
     target: /\b(plane|face)\b/i,
+    action: /^\s*(?:please\s+)?offset\b|\b(?:create|make|add)\b/i,
     evidence: /\b(?:offset|parallel)\b/i,
     arguments: [{ name: 'offset', value: 'signedLength' }],
     selection: { name: 'plane', label: 'planes or faces' },
@@ -123,6 +139,7 @@ export const localCommandCatalog = {
     parameterGuidance:
       'Use argument x, y, or z matching the axis explicitly named after along or on. Copy the signed distance to value and use scope "selected". Example: Move this body 5 mm along X -> {"argument":"x","value":"5 mm","scope":"selected"}.',
     target: body,
+    action: /\b(?:move|translate|shift)\s+(?:this|the|selected)\b/i,
     arguments: [
       { name: 'x', value: 'signedLength' },
       { name: 'y', value: 'signedLength' },
@@ -138,6 +155,7 @@ export const localCommandCatalog = {
     parameterGuidance:
       'Use argument "angle", copy the signed degree angle to value, and copy the axis after around or about into axis as X, Y, or Z. Use scope "selected". Example: Rotate this body 30 degrees around Z -> {"argument":"angle","value":"30deg","scope":"selected","axis":"Z"}.',
     target: body,
+    action: /\brotate\s+(?:this|the|selected)\b/i,
     arguments: [{ name: 'angle', value: 'angle' }],
     selection: { name: 'objects', label: 'solids' },
     axisRelation: 'around',
@@ -149,6 +167,7 @@ export const localCommandCatalog = {
     parameterGuidance:
       'Use argument "factor", copy the positive unitless multiplier to value, and use scope "selected". Example: Scale this body by 1.2 -> {"argument":"factor","value":"1.2","scope":"selected"}.',
     target: body,
+    action: /\b(?:scale|resize)\s+(?:this|the|selected)\b/i,
     arguments: [{ name: 'factor', value: 'factor' }],
     selection: { name: 'objects', label: 'solids' },
   },
@@ -192,8 +211,11 @@ export function eligibleArguments(
   const explicit = percentArguments.filter((argument) =>
     argument.evidence?.test(input)
   )
-  if (explicit.length) return explicit
-  return findRequestValue(input, 'percent') ? percentArguments : []
+  if (explicit.length) return explicit.length === 1 ? explicit : []
+  return findRequestValue(input, 'percent') &&
+    /\b(?:transparent|transparency|opaque|opasitty)\b/i.test(input)
+    ? percentArguments.filter((argument) => argument.name === 'opacity')
+    : []
 }
 
 export function findRequestValue(

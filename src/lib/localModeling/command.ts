@@ -29,17 +29,21 @@ export type LocalModelingResult =
 const unsupportedReason =
   'Describe one supported modeling edit with its target and explicit value.'
 const unsafeRequestPattern =
-  /^\s*(?:what|how|why|when|where|should|i have|i want)\b|\b(?:do not|don't|dont|not|never|except|skip|unless|then|also|plus|more|less|again|previous|before|rounder|smoother|thinner|thicker|wider|narrower|taller|shorter|larger|smaller)\b/i
+  /^\s*(?:what|how|why|when|where|should|i have|i want)\b|\?[\s\S]*\S|\.\s+\S|\bmax(?:imum)?\s+possible\b|\bas\b[^.!?;\n]{0,60}\bas\s+possible\b|\b(?:do not|don't|dont|not|never|except|skip|unless|even if|then|also|plus|more|less|again|previous|before|rounder|smoother|thinner|thicker|wider|narrower|taller|shorter|larger|smaller|only|avoid|avoiding)\b/i
 const multipleActionPattern =
-  /\band\s+(?:make|set|change|round|fillet|chamfer|bevel|extrude|move|translate|rotate|scale|offset|paint|colou?r|create|delete|remove)\b|\b(?:round|fillet|chamfer|bevel|extrude|move|translate|rotate|scale|offset|paint)\b.*\band\s+(?:hollow|shell)\b/i
+  /\band\s+(?:add|extend|make|set|change|round|fillet|chamfer|bevel|extrude|move|translate|rotate|scale|offset|paint|colou?r|create|delete|remove)\b|\b(?:round|fillet|chamfer|bevel|extrude|move|translate|rotate|scale|offset|paint)\b.*\band\s+(?:hollow|shell)\b/i
 const otherActionPattern =
-  /\b(?:delete|duplicate|copy|hide|show|rename|save|generate|drill|hole|loft|revolve|sweep|mirror|pattern|union|subtract|boolean|render|export|texture|mesh|slot|bolt|sphere|cylinder|circle|groove|draw|trim|measure|measured|measurement|dialog|layers?|realistic|red[ei]sign)\b|\b(?:full\s+cad|shape\s+like)\b/i
+  /\b(?:delete|duplicate|copy|hide|show|rename|save|generate|drill|hole|loft|revolve|sweep|mirror|pattern|union|subtract|boolean|render|export|print|texture|mesh|slot|bolt|sphere|cylinder|circle|groove|draw|trim|measure|measured|measurement|dialog|layers?|realistic|red[ei]sign)\b|\b(?:full\s+cad|shape\s+like|another\s+version)\b/i
 const newObjectPattern =
   /\b(?:make|create|build|design)\s+(?:a|an|new)\s+(?:\w+\s+){0,2}(?:cube|box|cylinder|sphere|model|part|shape|object)\b/i
 const colorMentionPattern =
   /#[0-9a-f]{6}\b|\b(?:black|blue|cyan|gr[ae]y|green|magenta|orange|pink|purple|red|white|yellow)\b/i
-const colorEditActionPattern =
-  /\b(?:colou?r|recolou?r|paint|tint|shade)\b|\b(?:make|turn|set|change)\s+(?:(?:this|that|the|selected|it|its|model|body|part|solid|object|to)\b)[^.!?;\n]{0,80}(?:#[0-9a-f]{6}\b|\b(?:black|blue|cyan|gr[ae]y|green|magenta|orange|pink|purple|red|white|yellow)\b)/i
+const explicitColorActionPattern =
+  /^\s*(?:(?:please|can you|could you)\s+)?(?:paint|colou?r|recolou?r|tint|shade)\b|\b(?:set|change|update)\b[^.!?;\n]{0,80}\bcolou?r\b/i
+const directColorTargetPattern =
+  /\b(?:make|turn|set|change)\b[^.!?;\n]{0,80}\b(?:it|this|that|models?|bod(?:y|ies)|parts?|solids?|objects?)\b/i
+const colorValuePattern =
+  /#[0-9a-f]{6}\b|\b(?:black|blue|cyan|gr[ae]y|green|magenta|orange|pink|purple|red|white|yellow)\b/gi
 const explicitCommands: Partial<Record<LocalModelingCommand, RegExp>> = {
   Fillet: /\b(?:fillet|round)\b/i,
   Shell: /\bhollow\b|\bshell\s+(?:this|the|selected|body|part|solid)\b/i,
@@ -53,6 +57,18 @@ const explicitCommands: Partial<Record<LocalModelingCommand, RegExp>> = {
   Scale: /\bscale\b/i,
 }
 const maximumParameterNames = 32
+
+function hasColorEditAction(input: string): boolean {
+  if (explicitColorActionPattern.test(input)) return true
+  const action = directColorTargetPattern.exec(input)
+  if (!action) return false
+  const afterTarget = input.slice(action.index + action[0].length)
+  return [...afterTarget.matchAll(colorValuePattern)].some((match) =>
+    /^\s*(?:$|[.!?;]|and\b|without\b)/i.test(
+      afterTarget.slice(match.index + match[0].length)
+    )
+  )
+}
 
 function conflictsWithExplicitCommand(
   input: string,
@@ -123,7 +139,14 @@ export function possibleLocalModelingCommands(
   input: string,
   parameterNames: readonly string[] = []
 ): (LocalModelingCommand | 'unsupported')[] {
-  if (!isLocalModelingCandidate(input)) return ['unsupported']
+  if (
+    !isLocalModelingCandidate(input) ||
+    unsafeRequestPattern.test(input) ||
+    otherActionPattern.test(input) ||
+    newObjectPattern.test(input) ||
+    multipleActionPattern.test(input)
+  )
+    return ['unsupported']
   const matchingValueType = (
     Object.keys(localCommandCatalog) as LocalModelingCommand[]
   ).filter((command) => {
@@ -131,10 +154,15 @@ export function possibleLocalModelingCommands(
     return (
       (command !== 'parameter.edit' || parameterNames.length > 0) &&
       definition.target.test(input) &&
+      (!definition.action || definition.action.test(input)) &&
       (!definition.evidence || definition.evidence.test(input)) &&
+      (!definition.rejectEvidence || !definition.rejectEvidence.test(input)) &&
+      (command !== 'Appearance' ||
+        findRequestValue(input, 'color') === undefined ||
+        hasColorEditAction(input)) &&
       (!definition.axisRelation ||
         requestAxis(input, definition.axisRelation) !== undefined) &&
-      definition.arguments.some(
+      eligibleArguments(command, input).some(
         (argument) => findRequestValue(input, argument.value) !== undefined
       )
     )
@@ -202,6 +230,7 @@ export function interpretLocalModelingResponse(
   const definition = commandDefinition(command)
   if (
     definition.rejectEvidence?.test(input) ||
+    (definition.action && !definition.action.test(input)) ||
     (definition.evidence && !definition.evidence.test(input)) ||
     !definition.target.test(input) ||
     conflictsWithExplicitCommand(input, command) ||
@@ -218,7 +247,7 @@ export function interpretLocalModelingResponse(
   if (
     command === 'Appearance' &&
     argument.name === 'color' &&
-    !colorEditActionPattern.test(input)
+    !hasColorEditAction(input)
   )
     return { status: 'unsupported', reason: unsupportedReason }
 
