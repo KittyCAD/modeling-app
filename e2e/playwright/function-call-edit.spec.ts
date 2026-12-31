@@ -197,22 +197,26 @@ pillar = maybePost(enabled = true)
       }, enabled)
     await setAutoRender(false)
     const operation = await toolbar.getFeatureTreeOperation('pillar', 0)
+    const functionCall = toolbar.featureTreePane.getByRole('button', {
+      name: /^pillar Function call/,
+    })
+    await expect(functionCall).toBeVisible()
     await operation.dblclick()
     await modelingDialog.fillInput('enabled', 'false')
     await scene.waitForExecutionDoneAfter(() => modelingDialog.submit())
     await expect.poll(() => readEditorCode(page)).toContain('enabled = false')
-    await expect(operation).toHaveCount(0)
+    await expect(functionCall).toHaveCount(0)
 
     const { undo } = projectHistoryButtons(page)
     await undo.click()
     await expect.poll(() => readEditorCode(page)).toBe(code)
-    await expect(operation).toHaveCount(0)
+    await expect(functionCall).toHaveCount(0)
 
     await page.locator('.cm-content').first().click()
     await scene.waitForExecutionDoneAfter(() =>
       page.keyboard.press('ControlOrMeta+Enter')
     )
-    await expect(operation).toBeVisible()
+    await expect(functionCall).toBeVisible()
     await setAutoRender(true)
   }
 )
