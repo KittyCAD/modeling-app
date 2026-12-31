@@ -125,7 +125,7 @@ export async function preloadLocalModelingModel(): Promise<void> {
   await loadLocalModelingModel()
 }
 
-export async function useLocalModelingModel<T>(
+export async function withLocalModelingModel<T>(
   run: (model: Wllama, signal: AbortSignal) => Promise<T>,
   signal?: AbortSignal
 ): Promise<T> {
