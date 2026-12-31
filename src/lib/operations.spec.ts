@@ -4714,6 +4714,40 @@ result = finish(useWall = false)`
     expect(world.kclManager.code).toBe(source)
   })
 
+  it('does not validate a loft degree at the section count', async () => {
+    const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeBody(degree) {
+  a = circle(XY, center = [0mm, 0mm], radius = 5mm)
+  b = circle(offsetPlane(XY, offset = 10mm), center = [0mm, 0mm], radius = 3mm)
+  c = circle(offsetPlane(XY, offset = 20mm), center = [0mm, 0mm], radius = 4mm)
+  return loft([a, b, c], vDegree = degree)
+}
+result = makeBody(degree = 2)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const review = async (value: string) =>
+      edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: {
+          argument0: await getKclCommandValue(
+            value,
+            world.instance,
+            world.rustContext
+          ),
+        },
+      })
+    expect(await review('3')).toMatchObject({
+      message: expect.stringContaining('Loft degree must be less'),
+    })
+    expect(await review('1')).toBeUndefined()
+    expect(world.kclManager.code).toBe(source)
+  })
+
   it('rejects a twisted wall reached through body.faces', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {

@@ -182,6 +182,12 @@ async fn inner_loft(
             vec![args.source_range],
         )));
     }
+    if exec_state.is_validating_draft() && sketches.len() > 2 && v_degree.get() as usize >= sketches.len() {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            "Loft degree must be less than the number of sections while editing".to_owned(),
+            vec![args.source_range],
+        )));
+    }
 
     let id = exec_state.next_uuid();
     exec_state
