@@ -29,6 +29,12 @@ import {
   reviewPlugin,
   type PendingApproval,
 } from '@src/lib/personalPlugins/permissions'
+import type { SettingValue } from '@zoo/zds-plugin'
+import type { SettingsPage } from '@src/registry/contracts/settingsPages'
+import {
+  acceptsSettingValue,
+  readPluginSetting,
+} from '@src/lib/personalPlugins/settings/schema'
 
 type StopAction = 'disable' | 'revoke permissions' | 'uninstall'
 // Settings needs to distinguish what the account saved from what can run now.
@@ -41,6 +47,8 @@ interface InstalledPlugin {
   review: Signal<PendingApproval | undefined>
   issue: Signal<string | undefined>
   status: ReadonlySignal<string>
+  settingsPage: ReadonlySignal<SettingsPage | undefined>
+  settingsValues: ReadonlySignal<Readonly<Record<string, SettingValue>>>
   suspended: boolean
   epoch: number
 }
@@ -50,6 +58,7 @@ export function createPluginInstallations({
   storage,
   publish,
   notify,
+  getSettingsPage = () => undefined,
 }: {
   storage: PluginStorage
   publish: (
@@ -57,8 +66,10 @@ export function createPluginInstallations({
     runtime: PluginRuntime | undefined
   ) => Promise<Error | undefined>
   notify: (message: string) => void
+  getSettingsPage?: (id: InstallationId) => SettingsPage | undefined
 }) {
   const entries = signal<readonly InstalledPlugin[]>([])
+  const values = signal<PluginPreferences['settings']>([])
   const ready = signal(false)
   const error = signal<Error | undefined>(undefined)
   const busy = signal(false)
@@ -101,6 +112,7 @@ export function createPluginInstallations({
     const saved = await storage.save(preferences, snapshot.token, source)
     if (isErr(saved)) return saved
     snapshot = saved
+    values.value = saved.preferences.settings
     for (const entry of entries.peek()) {
       const installation = saved.preferences.installations.find(
         (item) => item.id === entry.installation.id
@@ -111,9 +123,16 @@ export function createPluginInstallations({
     return undefined
   }
   const makeEntry = (installation: PluginInstallation): InstalledPlugin => {
+    const settingsValues = computed(
+      () =>
+        values.value.find((item) => item.installationId === installation.id)
+          ?.values ?? {}
+    )
     const session = createPluginSession(
       (runtime) => publish(installation.id, runtime),
-      notify
+      notify,
+      (key, contributions) =>
+        readPluginSetting(contributions, key, settingsValues.peek())
     )
     const issue = signal<string | undefined>(undefined)
     const failedAction = signal<StopAction | undefined>(undefined)
@@ -127,6 +146,8 @@ export function createPluginInstallations({
           ? `Stopped. Could not ${failedAction.value}. Retry to save this change before restarting ZDS.`
           : (issue.value ?? session.status.value)
       ),
+      settingsPage: computed(() => getSettingsPage(installation.id)),
+      settingsValues,
       review: signal<PendingApproval | undefined>(undefined),
       suspended: !installation.enabled,
       epoch: 0,
@@ -210,6 +231,10 @@ export function createPluginInstallations({
             })
       const failed = await save({
         ...preferences,
+        settings:
+          action === 'uninstall'
+            ? preferences.settings.filter((item) => item.installationId !== id)
+            : preferences.settings,
         installations,
       }).catch((cause: unknown) =>
         isErr(cause) ? cause : new Error(String(cause))
@@ -255,6 +280,7 @@ export function createPluginInstallations({
       if (isErr(loaded)) return loaded
       if (disposed || generation !== storeGeneration) return undefined
       snapshot = loaded
+      values.value = loaded.preferences.settings
       entries.value = loaded.preferences.installations.map(makeEntry)
       ready.value = true
       for (const entry of entries.peek()) await reconcile(entry)
@@ -305,6 +331,11 @@ export function createPluginInstallations({
                     : [item]
               )
             : [...snapshot.preferences.installations, installation],
+          settings: snapshot.preferences.settings.filter(
+            (item) =>
+              !replacedIds.has(item.installationId) ||
+              item.installationId === installation.id
+          ),
         },
         managed
       )
@@ -358,6 +389,8 @@ export function createPluginInstallations({
         return {
           installation: { id, pluginId, name, version, description, enabled },
           grants,
+          settingsPage: entry.settingsPage,
+          settingsValues: entry.settingsValues,
           running: entry.session.running.value && !entry.issue.value,
           status: entry.status.value,
           failedAction: entry.failedAction.value,
@@ -403,6 +436,53 @@ export function createPluginInstallations({
     revokePermissions: (id: InstallationId) =>
       stopAndSave(id, 'revoke permissions'),
     uninstall: (id: InstallationId) => stopAndSave(id, 'uninstall'),
+    setSetting: (id: InstallationId, key: string, value: SettingValue) =>
+      enqueue(async () => {
+        const entry = find(id)
+        const page = entry?.settingsPage.peek()
+        if (
+          !entry ||
+          entry.suspended ||
+          !page ||
+          !Object.hasOwn(page.fields, key)
+        )
+          return new Error('This setting is not active for the installation.')
+        if (!acceptsSettingValue(page.fields[key], value))
+          return new Error('The value does not match the declared setting.')
+        const previous = entry.settingsValues.peek()
+        return save({
+          ...snapshot.preferences,
+          settings: [
+            ...snapshot.preferences.settings.filter(
+              (item) => item.installationId !== id
+            ),
+            { installationId: id, values: { ...previous, [key]: value } },
+          ],
+        })
+      }),
+    resetSetting: (id: InstallationId, key?: string) =>
+      enqueue(async () => {
+        const entry = find(id)
+        if (!entry) return new Error('Plugin installation was removed.')
+        const previous = entry.settingsValues.peek()
+        const remaining =
+          key === undefined
+            ? {}
+            : Object.fromEntries(
+                Object.entries(previous).filter(([name]) => name !== key)
+              )
+        return save({
+          ...snapshot.preferences,
+          settings: [
+            ...snapshot.preferences.settings.filter(
+              (item) => item.installationId !== id
+            ),
+            ...(Object.keys(remaining).length
+              ? [{ installationId: id, values: remaining }]
+              : []),
+          ],
+        })
+      }),
   }
 
   return {
@@ -450,6 +530,8 @@ export interface InstalledPluginSettings {
         >
       >
       grants: PluginInstallation['grants']
+      settingsPage: InstalledPlugin['settingsPage']
+      settingsValues: InstalledPlugin['settingsValues']
       running: boolean
       status: string
       failedAction: StopAction | undefined
@@ -469,4 +551,10 @@ export interface InstalledPluginSettings {
   retry: (id: InstallationId) => InstallationChange
   revokePermissions: (id: InstallationId) => InstallationChange
   uninstall: (id: InstallationId) => InstallationChange
+  setSetting: (
+    id: InstallationId,
+    key: string,
+    value: SettingValue
+  ) => InstallationChange
+  resetSetting: (id: InstallationId, key?: string) => InstallationChange
 }

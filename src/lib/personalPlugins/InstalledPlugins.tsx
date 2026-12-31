@@ -1,9 +1,14 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { Toggle } from '@src/components/Toggle/Toggle'
 import { SettingsSection } from '@src/lib/settings/components/SettingsSection'
+import {
+  pluginButton,
+  pluginPrimaryButton,
+  pluginQuietButton,
+} from '@src/lib/personalPlugins/presentation'
 import { personalPluginsService } from '@src/lib/personalPlugins/registry/contract'
 import type { InstalledPluginSettings } from '@src/lib/personalPlugins/installations'
-
+import { useSettingsNavigation } from '@src/lib/settings/SettingsNavigation'
 import { reportRejection } from '@src/lib/trap'
 import type { Registry } from 'plankton'
 
@@ -16,12 +21,6 @@ export function InstalledPluginsSection({ registry }: { registry: Registry }) {
     <InstalledPlugins manager={resolution.value} />
   ) : null
 }
-
-/** Keep approval actions visually distinct from routine controls in Settings. */
-const pluginButton =
-  'inline-flex min-h-9 items-center justify-center gap-2 rounded-md border b-4 bg-default px-3 py-2 text-sm font-medium text-default transition-colors hover:bg-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-default'
-const pluginPrimaryButton = `${pluginButton} !border-transparent !bg-primary !text-6 dark:!text-default hover:!bg-primary/90`
-const pluginQuietButton = `${pluginButton} !border-transparent !bg-transparent text-2 hover:!bg-2`
 
 /** Settings remain available when an installed source is closed, missing, or invalid. */
 export function InstalledPlugins({
@@ -59,7 +58,7 @@ export function InstalledPlugins({
       {manager.entries.value.map((entry) => {
         const { installation, failedAction, review, running } = entry
         const heading = `installed-plugin-${installation.id}`
-
+        const page = installation.enabled ? entry.settingsPage.value : undefined
         return (
           <article
             key={installation.id}
@@ -85,7 +84,7 @@ export function InstalledPlugins({
                       .catch(reportRejection)
                   }
                 />
-
+                {page && <OpenPluginSettings id={page.id} />}
                 {failedAction ||
                 (installation.enabled && !running && !review && !busy) ? (
                   <button
@@ -173,5 +172,17 @@ export function InstalledPlugins({
         )
       })}
     </section>
+  )
+}
+function OpenPluginSettings({ id }: { id: string }) {
+  const { select } = useSettingsNavigation()
+  return (
+    <button
+      type="button"
+      className={`${pluginButton} self-start`}
+      onClick={() => select({ tab: 'user', target: id })}
+    >
+      Open settings
+    </button>
   )
 }

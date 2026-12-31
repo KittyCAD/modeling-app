@@ -16,6 +16,11 @@ import {
   isPluginPermission,
   type PluginPermission,
 } from '@src/lib/personalPlugins/permissions'
+import type { SettingValue } from '@zoo/zds-plugin'
+import {
+  isSettingKey,
+  isSettingValue,
+} from '@src/lib/personalPlugins/settings/schema'
 
 declare const installationId: unique symbol
 export type InstallationId = string & { readonly [installationId]: true }
@@ -57,6 +62,10 @@ export interface PluginInstallation {
 export interface PluginPreferences {
   version: 1
   installations: readonly PluginInstallation[]
+  settings: readonly {
+    installationId: InstallationId
+    values: Readonly<Record<string, SettingValue>>
+  }[]
 }
 
 export interface PluginPreferencesSnapshot {
@@ -118,6 +127,7 @@ function referencedSnapshots(preferences: PluginPreferences) {
 export const emptyPluginPreferences = (): PluginPreferences => ({
   version: 1,
   installations: [],
+  settings: [],
 })
 
 /** Parse the complete document before permitting any activation or mutation. Invalid stores are never reset implicitly. */
@@ -135,11 +145,6 @@ export function parsePluginPreferences(
       !isArray(value.grants)
     )
       return new Error('Unsupported plugin preferences schema.')
-    if (
-      value.settings !== undefined &&
-      (!isArray(value.settings) || value.settings.length > 0)
-    )
-      return new Error('This build cannot load plugin setting overrides.')
     if (value.installations.length > 32)
       return new Error('At most 32 plugins can be installed.')
     const installations = new Map<string, PluginInstallation>()
@@ -190,7 +195,33 @@ export function parsePluginPreferences(
       granted.add(installation.id)
       installation.grants = [...new Set(grant.permissions)]
     }
-    return { version: 1, installations: [...installations.values()] }
+    const settings: PluginPreferences['settings'][number][] = []
+    const configured = new Set<string>()
+    if (value.settings !== undefined && !isArray(value.settings))
+      return new Error('Invalid plugin settings collection.')
+    for (const record of value.settings ?? []) {
+      if (
+        !isRecord(record) ||
+        !isInstallationId(record.installation_id) ||
+        !installations.has(record.installation_id) ||
+        configured.has(record.installation_id) ||
+        !isRecord(record.values) ||
+        Object.keys(record.values).length > 128
+      )
+        return new Error('Invalid plugin setting overrides.')
+      configured.add(record.installation_id)
+      const values: [string, SettingValue][] = []
+      for (const [key, value] of Object.entries(record.values)) {
+        if (!isSettingKey(key) || !isSettingValue(value))
+          return new Error('Invalid plugin setting overrides.')
+        values.push([key, value])
+      }
+      settings.push({
+        installationId: record.installation_id,
+        values: Object.fromEntries(values),
+      })
+    }
+    return { version: 1, installations: [...installations.values()], settings }
   } catch (cause) {
     return new Error(
       `Cannot read plugin preferences: ${isErr(cause) ? cause.message : String(cause)}`
@@ -217,6 +248,10 @@ export function serializePluginPreferences(
     grants: preferences.installations.flatMap(({ id, grants }) =>
       grants.length ? [{ installation_id: id, permissions: [...grants] }] : []
     ),
+    settings: preferences.settings.map(({ installationId, values }) => ({
+      installation_id: installationId,
+      values: { ...values },
+    })),
   })
 }
 

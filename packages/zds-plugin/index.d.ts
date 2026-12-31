@@ -29,12 +29,30 @@ export interface CommandContribution {
   run: () => void
 }
 
+export type SettingValue = string | boolean | number
+
+/** User-scoped, host-rendered fields. Definitions describe data, never executable UI. */
+export type SettingDefinition = {
+  title: string
+  description?: string
+} & (
+  | { type: 'string'; default: string; maxLength?: number }
+  | { type: 'boolean'; default: boolean }
+  | { type: 'number'; default: number; min?: number; max?: number }
+)
+
+export interface SettingsContribution {
+  fields: Readonly<Record<string, SettingDefinition>>
+}
+
 /** Each API v1 shorthand is pinned to one contract major. Never follow the latest adapter. */
 export interface ContributionVersions {
   command: 1
+  settings: 1
 }
 export interface Contributions {
   command: CommandContribution
+  settings: SettingsContribution
 }
 
 /** Register commands during activation. Wait until a command runs to show notifications. */
@@ -46,6 +64,12 @@ export interface PluginAPI {
   ui: {
     /** Requires the declared and granted `ui.notify` permission. */
     notify: (message: string) => void
+  }
+  /** Read current values of this installation's declared settings. No additional permission is needed. */
+  settings: {
+    getString: (key: string) => string
+    getBoolean: (key: string) => boolean
+    getNumber: (key: string) => number
   }
 }
 

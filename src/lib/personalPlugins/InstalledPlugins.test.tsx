@@ -131,6 +131,7 @@ it('explains unsupported requests without offering approval', async () => {
     await fixture.storage.save(
       {
         version: 1,
+        settings: [],
         installations: [
           {
             id: requireSuccess(newInstallationId()),

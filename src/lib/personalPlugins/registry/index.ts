@@ -8,10 +8,16 @@ import {
 } from '@src/lib/personalPlugins/persistence'
 import toast from 'react-hot-toast'
 import { effect } from '@preact/signals-core'
+import { settingsPagesFacet } from '@src/registry/contracts/settingsPages'
+import { settingsContributionAdapter } from '@src/lib/personalPlugins/settings/adapter'
 import { createPluginInstallations } from '@src/lib/personalPlugins/installations'
 import { personalPluginsService } from '@src/lib/personalPlugins/registry/contract'
 import type { PluginRuntime } from '@src/lib/personalPlugins/runtime'
-import { prepareContributions } from '@src/lib/personalPlugins/registry/contributions'
+import {
+  prepareContributions,
+  commandAdapter,
+  type PersonalContributionOwner,
+} from '@src/lib/personalPlugins/registry/contributions'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { factory, provide, slot } from 'plankton'
 import { createPluginPublication } from '@src/lib/personalPlugins/registry/publication'
@@ -36,15 +42,26 @@ export const createPersonalPluginsExtension = (
     dependencies: { enqueue: registryReplacements },
     create: ({ enqueue }, scope) => {
       const { content, replace } = createPluginPublication(scope)
+      const settingsPages = scope.observe(settingsPagesFacet)
+      const adapters = {
+        'command@1': commandAdapter,
+        'settings@1': settingsContributionAdapter,
+      }
       const lifetime = new AbortController()
       const publish = (
         namespace: string,
-        runtime: PluginRuntime | undefined
+        runtime: PluginRuntime | undefined,
+        owner: PersonalContributionOwner
       ) => {
         return enqueue(
           async () => {
             if (!runtime) return replace(namespace, undefined)
-            const items = prepareContributions(runtime, namespace)
+            const items = prepareContributions(
+              runtime,
+              namespace,
+              adapters,
+              owner
+            )
             if (isErr(items)) return items
             return replace(namespace, items)
           },
@@ -56,7 +73,16 @@ export const createPersonalPluginsExtension = (
       }
       const installations = createPluginInstallations({
         storage,
-        publish: (id, runtime) => publish(`personal.installed-${id}`, runtime),
+        publish: (id, runtime) =>
+          publish(`personal.installed-${id}`, runtime, {
+            kind: 'personal',
+            installationId: id,
+          }),
+        getSettingsPage: (id) =>
+          settingsPages.value.find(
+            (page) =>
+              page.owner.kind === 'personal' && page.owner.installationId === id
+          ),
         notify: (message) => {
           toast(message)
         },
@@ -77,6 +103,7 @@ export const createPersonalPluginsExtension = (
           account?.addEventListener('abort', revoke, { once: true })
           void installations.restore().catch(reportRejection)
         },
+        exports: installations,
         items: [
           content,
           provide(personalPluginsService, installations.settings),

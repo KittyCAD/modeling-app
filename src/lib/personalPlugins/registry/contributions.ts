@@ -34,6 +34,10 @@ export function readCommandContribution(value: unknown) {
   return { id: value.id, title: value.title, run: value.run.invoke }
 }
 
+export type PersonalContributionOwner =
+  | { kind: 'preview' }
+  | { kind: 'personal'; installationId: string }
+
 /**
  * A trusted ZDS feature translates a guest value into a Plankton extension.
  * Keep preparation free of side effects. A later contribution can still
@@ -46,6 +50,8 @@ export interface PersonalContributionAdapter {
     context: {
       namespace: string
       pluginName: string
+      owner: PersonalContributionOwner
+      contributions: readonly GuestContribution[]
     }
   ) => Extension | Error
 }
@@ -53,7 +59,7 @@ export interface PersonalContributionAdapter {
 // Registering a command adds a palette entry. It grants no access to ZDS.
 // Use the installation namespace for lookup because titles and local IDs
 // come from plugin authors. QuickJS checks each privileged call separately.
-const commandAdapter: PersonalContributionAdapter = {
+export const commandAdapter: PersonalContributionAdapter = {
   requiredPermissions: [],
   prepare: (value, { namespace, pluginName }) => {
     const command = readCommandContribution(value)
@@ -77,7 +83,8 @@ export function prepareContributions(
   namespace: string,
   adapters: Partial<
     Record<GuestContribution['contract'], PersonalContributionAdapter>
-  > = { 'command@1': commandAdapter }
+  >,
+  owner: PersonalContributionOwner = { kind: 'preview' }
 ): Extension[] | Error {
   const items: Extension[] = []
   for (const contribution of runtime.contributions) {
@@ -95,6 +102,8 @@ export function prepareContributions(
     const item = adapter.prepare(contribution.definition, {
       namespace,
       pluginName: runtime.pluginName,
+      owner,
+      contributions: runtime.contributions,
     })
     if (isErr(item)) return item
     items.push(item)

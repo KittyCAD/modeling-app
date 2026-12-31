@@ -24,6 +24,7 @@ function preferences(reference = 'a'.repeat(64)): PluginPreferences {
     throw new Error('Invalid fixture')
   return {
     version: 1,
+    settings: [],
     installations: [
       {
         id,
