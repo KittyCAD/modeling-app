@@ -119,16 +119,7 @@ test('constrains Qwen to current numeric parameter names', async () => {
   expect(
     createChatCompletion.mock.calls[0][0].response_format.json_schema.schema
       .properties.command.enum
-  ).toEqual([
-    'Fillet',
-    'Shell',
-    'Extrude',
-    'Chamfer',
-    'Offset plane',
-    'Translate',
-    'parameter.edit',
-    'unsupported',
-  ])
+  ).toEqual(['parameter.edit', 'unsupported'])
 })
 
 test('does not offer parameter edits without an executed parameter', async () => {

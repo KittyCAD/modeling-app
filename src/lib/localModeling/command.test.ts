@@ -144,6 +144,15 @@ describe('local modeling command guard', () => {
     ).toBe('unsupported')
   })
 
+  it('only offers commands whose target matches a named dimension edit', () => {
+    expect(
+      possibleLocalModelingCommands('increase column height to 3mm', [
+        'columnHeight',
+        'columnWidth',
+      ])
+    ).toEqual(['parameter.edit', 'unsupported'])
+  })
+
   it.each([
     "Don't round these edges by 2mm",
     'Round these edges by 2mm and hollow this body',

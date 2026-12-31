@@ -135,6 +135,7 @@ export function possibleLocalModelingCommands(
   ).filter(
     (command) =>
       (command !== 'parameter.edit' || parameterNames.length > 0) &&
+      commandDefinition(command).target.test(input) &&
       commandDefinition(command).arguments.some(
         (argument) => findRequestValue(input, argument.value) !== undefined
       )
