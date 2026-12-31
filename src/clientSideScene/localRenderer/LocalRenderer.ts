@@ -2669,10 +2669,10 @@ export class LocalRenderer {
       this.pickingSuspendedForPreview = false
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
       this.nativeFinalModelVersion = version
-      const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
-      if (!isCurrent()) return
-      // Wait for annotation layout so the project thumbnail includes it.
+      // Include visible callouts in the opening fit and project thumbnail.
       await this.updateAnnotations(gltf, visibility ?? this.host.defaultView())
+      if (!isCurrent()) return
+      const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
       // A newer execution settles its own load.
       if (isCurrent()) {
         this.settle(framed)
