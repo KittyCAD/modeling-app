@@ -276,7 +276,7 @@ test.describe(
       await expect(modelingDialog.locator).toHaveCount(0)
     })
 
-    test('edits one named numeric parameter without geometry selection', async ({
+    test('infers an unambiguous numeric parameter without geometry selection', async ({
       homePage,
       scene,
       editor,
@@ -293,7 +293,7 @@ test.describe(
       )
       await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
       await selectMini(page)
-      await copilot.conversationInput.fill('Change blockHeight to 25 mm')
+      await copilot.conversationInput.fill('Change height to 25 mm')
       await copilot.submitButton.click()
 
       await editor.expectEditor.toContain('blockHeight = 25mm')
@@ -303,6 +303,10 @@ test.describe(
       await editor.expectEditor.toContain('blockHeight = 12mm')
       await redo.click()
       await editor.expectEditor.toContain('blockHeight = 25mm')
+
+      await copilot.conversationInput.fill('Change heigth to 20 mm')
+      await copilot.submitButton.click()
+      await editor.expectEditor.toContain('blockHeight = 20mm')
     })
 
     test('rejects an unsupported mini request without changing KCL', async ({
