@@ -1,5 +1,8 @@
 import { effect } from '@preact/signals-core'
-import { authService } from '@src/lib/auth/registry/contract'
+import {
+  type AuthRegistryService,
+  authService,
+} from '@src/lib/auth/registry/contract'
 import { createLocalModelingModel } from '@src/lib/localModeling/model'
 import { miniModelService } from '@src/lib/localModeling/registry/contract'
 import { reportRejection } from '@src/lib/trap'
@@ -12,6 +15,8 @@ const localModelingExtension = factory({
     let generation = 0
     let active = true
     let modelStarted = false
+    let activeAuth: AuthRegistryService | undefined
+    let activeAccountId: string | undefined
     let stopping = Promise.resolve()
     const enabled =
       !!window.electron ||
@@ -24,13 +29,24 @@ const localModelingExtension = factory({
       items: [provide(miniModelService, model)],
       start: () =>
         effect(() => {
-          const loggedIn = enabled && !!auth.current.value?.isLoggedIn.value
+          const authSession = auth.current.value
+          const accountId =
+            enabled && authSession?.isLoggedIn.value
+              ? authSession.user.value?.id
+              : undefined
+          if (authSession === activeAuth && accountId === activeAccountId) {
+            return
+          }
+          activeAuth = authSession
+          activeAccountId = accountId
           const current = ++generation
-          if (!loggedIn) {
-            if (modelStarted) {
-              modelStarted = false
-              stopping = model.dispose().catch(reportRejection)
-            }
+          if (modelStarted) {
+            modelStarted = false
+            stopping = stopping
+              .then(() => model.dispose())
+              .catch(reportRejection)
+          }
+          if (!accountId) {
             return
           }
           modelStarted = true
