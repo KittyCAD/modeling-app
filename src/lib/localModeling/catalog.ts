@@ -52,8 +52,8 @@ export const localCommandCatalog = {
       'Copy the explicit radius length to value. Use argument "radius" and scope "selected". Example: Round these edges by 2 mm -> {"argument":"radius","value":"2 mm","scope":"selected"}.',
     target: edge,
     action:
-      /^\s*(?:(?:please|can you|could you)\s+)?(?:fillet|rou+nd)\b|\b(?:smooth|soften|curve|add|put|give|create|make)\b/i,
-    evidence: /\b(?:fillets?|rou+nd(?:ed|ing|over)?|radius)\b/i,
+      /^\s*(?:(?:please|can you|could you)\s+)?(?:fillet|round|rouund)\b|\b(?:smooth|soften|curve|add|put|give|create|make)\b/i,
+    evidence: /\b(?:fillets?|round(?:ed|ing|over)?|rouund|radius)\b/i,
     rejectEvidence:
       /\b\d+(?:\.\d+)?\s*(?:mm|cm|m|in|ft)\s+(?:edges?|corners?)\b/i,
     arguments: [{ name: 'radius', value: 'length' }],
