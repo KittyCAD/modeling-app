@@ -1,3 +1,5 @@
+import { isArray } from '@src/lib/utils'
+import type { NativeItem } from '@src/lib/nativeMenus/items'
 import { editorDesignRole, modelingDesignRole } from '@src/menu/designRole'
 import {
   editorEditRole,
@@ -137,7 +139,8 @@ function appMenuMacOnly() {
 // All state management from the previous menu is going to be lost.
 export function buildAndSetMenuForModelingPage(
   mainWindow: BrowserWindow,
-  actions: FileMenuActions
+  actions: FileMenuActions,
+  items: NativeItem[] = []
 ): Electron.Menu {
   const template = [
     // Expand empty elements for environments that are not Mac
@@ -149,7 +152,7 @@ export function buildAndSetMenuForModelingPage(
     // Help role is the same for all pages
     helpRole(mainWindow),
   ]
-  const menu = Menu.buildFromTemplate(template)
+  const menu = buildCommandMenu(mainWindow, template, items)
   setNativeMenuForWindow(mainWindow, menu)
   return menu
 }
@@ -159,7 +162,8 @@ export function buildAndSetMenuForModelingPage(
 export function buildAndSetMenuForProjectPage(
   mainWindow: BrowserWindow,
   actions: FileMenuActions,
-  mode: 'native' | 'workspace' | 'editor' = 'native'
+  mode: 'native' | 'workspace' | 'editor' = 'native',
+  items: NativeItem[] = []
 ): Electron.Menu {
   const template = [
     // Expand empty elements for environments that are not Mac
@@ -175,7 +179,7 @@ export function buildAndSetMenuForProjectPage(
     // Help role is the same for all pages
     helpRole(mainWindow),
   ]
-  const menu = Menu.buildFromTemplate(template)
+  const menu = buildCommandMenu(mainWindow, template, items)
   setNativeMenuForWindow(mainWindow, menu)
   return menu
 }
@@ -191,4 +195,29 @@ export function setMenuItemEnabled(
   if (menuItem) {
     menuItem.enabled = enabled
   }
+}
+
+function buildCommandMenu(
+  target: BrowserWindow,
+  template: Electron.MenuItemConstructorOptions[],
+  items: NativeItem[]
+) {
+  for (const parent of template) {
+    const children = items.filter((item) => item.menu === parent.label)
+    if (!children.length || !isArray(parent.submenu)) continue
+    parent.submenu = [
+      ...parent.submenu,
+      { type: 'separator' },
+      ...children.map(({ label, id, enabled }) => ({
+        label,
+        id: 'command.' + id,
+        enabled,
+        click: () => {
+          if (!target.isDestroyed() && target.isFocused())
+            target.webContents.send('invoke-menu-command', id)
+        },
+      })),
+    ]
+  }
+  return Menu.buildFromTemplate(template)
 }
