@@ -59,7 +59,10 @@ export function checkReview(
 
 /** Adapter for step controls and dialogs. A missing required value directs
  * the step UI to the right field, while a dialog displays the error inline. */
-export function checkArguments(context: CommandBarContext) {
+export function checkArguments(
+  context: CommandBarContext,
+  checks: { selection?: boolean; review?: boolean } = {}
+) {
   return Effect.gen(function* () {
     const dialog = isModelingDialogCommand(context.selectedCommand)
     for (const [name, arg] of Object.entries(
@@ -132,13 +135,20 @@ export function checkArguments(context: CommandBarContext) {
             failure('Argument payload is falsy but is required')
           )
       }
-      if (dialog && value !== undefined)
+      if (
+        dialog &&
+        value !== undefined &&
+        (arg.inputType !== 'selection' || checks.selection !== false)
+      )
         yield* checkInput(context, name, arg, value).pipe(
           Effect.mapError((error) => failure(error.message))
         )
     }
-    const review = yield* Effect.either(checkReview(context))
-    const error = review._tag === 'Left' ? review.left : undefined
+    const review =
+      checks.review === false
+        ? undefined
+        : yield* Effect.either(checkReview(context))
+    const error = review?._tag === 'Left' ? review.left : undefined
     return {
       command: context.selectedCommand,
       argumentsToSubmit: context.argumentsToSubmit,

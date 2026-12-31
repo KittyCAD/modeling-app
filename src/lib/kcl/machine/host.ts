@@ -19,6 +19,7 @@ import {
 } from '@src/lib/kclCommands'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import type { ModelingEditReceipt } from '@src/lib/kcl/modeling/receipt'
+import { validatedModelingCommand } from '@src/lib/kcl/modeling/validatedCommand'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
 import { trackSelectionModifiers } from '@src/lib/selectionModifiers'
 import { bindMachinePicking } from '@src/lib/kcl/machine/picking'
@@ -589,7 +590,12 @@ export async function openMachineModelingOwner(
             EXPERIMENTAL_POINT_AND_CLICK_FLAG,
             false
           ),
-        }),
+        }).map((command) =>
+          validatedModelingCommand(
+            command,
+            () => commandsActor.getSnapshot().context
+          )
+        ),
       ]
       return context.editor.readOnly.value
         ? actorCommands.map((command) => ({ ...command, disabled: true }))
