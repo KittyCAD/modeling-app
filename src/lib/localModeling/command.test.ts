@@ -184,6 +184,13 @@ describe('local modeling command guard', () => {
       'color',
       'blue',
     ],
+    ['This white cabinet is a reference model', 'Appearance', 'color', 'white'],
+    [
+      'Redesign this white cabinet to be larger',
+      'Appearance',
+      'color',
+      'white',
+    ],
   ])(
     'rejects an edit that drops a requested constraint: %s',
     (prompt, command, argument, value) => {

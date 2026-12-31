@@ -147,6 +147,18 @@ context, and was used to change the guard, so these results cannot establish
 production accuracy or a false-action rate. The raw prompts and trace IDs are
 kept out of the repository.
 
+A fresh exploratory sample from the 500 most recent Opik traces contained 291
+distinct short text requests after filtering. We ran 112 requests: 100 sampled
+without a keyword filter, plus the remaining matches for supported-command words. The
+pinned GGUF produced one command proposal, and that proposal incorrectly treated
+a descriptive color in a broader design request as a color edit. The guard now
+requires evidence of a color-change action and rejects redesign requests; the
+affected request was rejected in a targeted model rerun. All 112 probes ran
+without a model error. Warm inference median/p95 was 0.93/2.35 seconds in a
+local browser, excluding model transfer and CAD execution. This sample has no
+project or selection context and has already informed the guard, so it is not
+a held-out release accuracy result.
+
 Before enabling Mini in production, run a held-out evaluation with real request
 phrasing and the corresponding editable project and selection. Score command,
 argument, target, KCL result, undo, and unsupported rejection separately.

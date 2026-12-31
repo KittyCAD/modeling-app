@@ -39,11 +39,13 @@ const unsafeRequestPattern =
 const multipleActionPattern =
   /\band\s+(?:make|set|change|round|fillet|chamfer|bevel|extrude|move|translate|rotate|scale|offset|paint|colou?r|create|delete|remove)\b|\b(?:round|fillet|chamfer|bevel|extrude|move|translate|rotate|scale|offset|paint)\b.*\band\s+(?:hollow|shell)\b/i
 const otherActionPattern =
-  /\b(?:delete|duplicate|copy|hide|show|rename|save|generate|drill|hole|loft|revolve|sweep|mirror|pattern|union|subtract|boolean|render|export|texture|mesh|slot|bolt|sphere|cylinder|circle|groove|draw|trim|measure|measured|measurement|dialog|layers?|realistic)\b|\b(?:full\s+cad|shape\s+like)\b/i
+  /\b(?:delete|duplicate|copy|hide|show|rename|save|generate|drill|hole|loft|revolve|sweep|mirror|pattern|union|subtract|boolean|render|export|texture|mesh|slot|bolt|sphere|cylinder|circle|groove|draw|trim|measure|measured|measurement|dialog|layers?|realistic|red[ei]sign)\b|\b(?:full\s+cad|shape\s+like)\b/i
 const newObjectPattern =
   /\b(?:make|create|build|design)\s+(?:a|an|new)\s+(?:\w+\s+){0,2}(?:cube|box|cylinder|sphere|model|part|shape|object)\b/i
 const colorMentionPattern =
   /#[0-9a-f]{6}\b|\b(?:black|blue|cyan|gr[ae]y|green|magenta|orange|pink|purple|red|white|yellow)\b/i
+const colorEditActionPattern =
+  /\b(?:colou?r|recolou?r|paint|tint|shade)\b|\b(?:make|turn|set|change)\s+(?:(?:this|that|the|selected|it|its|model|body|part|solid|object|to)\b)[^.!?;\n]{0,80}(?:#[0-9a-f]{6}\b|\b(?:black|blue|cyan|gr[ae]y|green|magenta|orange|pink|purple|red|white|yellow)\b)/i
 const explicitCommands: Partial<Record<LocalModelingCommand, RegExp>> = {
   Fillet: /\b(?:fillet|round)\b/i,
   Shell: /\bhollow\b|\bshell\s+(?:this|the|selected|body|part|solid)\b/i,
@@ -214,6 +216,12 @@ export function interpretLocalModelingResponse(
     (item) => item.name === parameters.argument
   )
   if (!argument) return { status: 'unsupported', reason: unsupportedReason }
+  if (
+    command === 'Appearance' &&
+    argument.name === 'color' &&
+    !colorEditActionPattern.test(input)
+  )
+    return { status: 'unsupported', reason: unsupportedReason }
 
   const expectedValue = findRequestValue(input, argument.value)
   const proposedValue = normalizeProposedValue(parameters.value, argument.value)
