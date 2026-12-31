@@ -264,7 +264,14 @@ Windows x64/arm64 NSIS installer, and separate Linux x64 and arm64 AppImages.
 The DMG mounted; its app had both CPU architectures, both WASM variants, and
 the exact pinned model SHA-256. Extracting the model from the Windows installer
 and both Linux AppImages reproduced that SHA-256. Signed/notarized release
-packages and installed startup remain unverified.
+packages and installed startup from those release packages remain unverified.
+
+An ad hoc signed macOS arm64 app built with the matching CI-generated WASM and
+bindings launched from a separate installation directory and reached sign-in.
+Its renderer fetched the entire 397,808,192-byte GGUF through
+`zoo-mini-model://bundled/` with HTTP 200 and a `GGUF` header. This checks the
+packaged delivery path, but not authenticated Mini inference or a notarized
+release install.
 
 Before enabling Mini in production, run a held-out evaluation with real request
 phrasing and the corresponding editable project and selection. Score command,
