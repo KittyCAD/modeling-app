@@ -1,3 +1,4 @@
+import { ErrorBanner } from '@src/components/ErrorBanner'
 import { CommandHelp } from '@src/components/ModelingDialog/CommandHelp'
 import {
   ModelingDialogView,
@@ -153,9 +154,19 @@ export default function ModelingDialog({
     }
   })
 
+  const { x, y, z, xyz } = context.argumentsToSubmit
+  const hasOffset = (value: unknown) =>
+    hasValue(typeof value === 'string' ? value.trim() : value)
+  const invalidOffset =
+    !initializing &&
+    command?.name === 'Translate' &&
+    [x, y, z].some(hasOffset) === hasOffset(xyz)
+  const canSubmit =
+    !initializing && !submitting && !checking && !invalid && !invalidOffset
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!command || initializing || submitting || checking || invalid) return
+    if (!command || !canSubmit) return
     const isCurrent = () => {
       const current = commands.actor.getSnapshot().context
       return (
@@ -220,7 +231,7 @@ export default function ModelingDialog({
       containerRef={containerRef}
       command={command}
       commandHelp={<CommandHelp command={command} />}
-      canSubmit={!initializing && !submitting && !checking && !invalid}
+      canSubmit={canSubmit}
       checking={checking || submitting}
       error={state.context.reviewValidationError}
       onCancel={() => commands.send({ type: 'Close' })}
@@ -233,6 +244,12 @@ export default function ModelingDialog({
         initializing={initializing}
         renderFields={renderFields}
       />
+      {invalidOffset && (
+        <ErrorBanner
+          title="Check the offset"
+          message="Enter one or more axis offsets (X, Y, Z) or use Xyz alone."
+        />
+      )}
     </ModelingDialogView>
   )
 }

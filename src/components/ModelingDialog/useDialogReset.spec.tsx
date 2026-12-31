@@ -64,6 +64,50 @@ function Harness() {
   )
 }
 
+it('requires either axis offsets or Xyz for Translate', async () => {
+  const command: Command = {
+    name: 'Translate',
+    groupId: 'modeling',
+    scopes: GLOBAL_COMMAND_SCOPES,
+    useModelingDialog: true,
+    needsReview: true,
+    operation: deferOperation(vi.fn()),
+    args: {
+      x: { inputType: 'string', required: false },
+      xyz: { inputType: 'string', required: false },
+    },
+  }
+  const actor = world.commandBarActor
+  actor.send({ type: 'Open' })
+  actor.send({
+    type: 'Select command',
+    data: { command, argDefaultValues: { x: '5' } },
+  })
+  render(<Harness />)
+  const x = await screen.findByRole('textbox', { name: 'X' })
+  const xyz = screen.getByRole('textbox', { name: 'Xyz' })
+  const submit = screen.getByRole<HTMLButtonElement>('button', {
+    name: 'Submit',
+  })
+  expect(submit).toBeEnabled()
+
+  fireEvent.change(xyz, { target: { value: '[4, 5, 6]' } })
+  expect(submit).toBeDisabled()
+  expect(screen.getByRole('alert')).toHaveTextContent('Xyz')
+  const resolve = vi.spyOn(dialogArguments, 'resolveArguments')
+  fireEvent.submit(submit.form!)
+  expect(resolve).not.toHaveBeenCalled()
+
+  fireEvent.change(x, { target: { value: '' } })
+  expect(submit).toBeEnabled()
+  fireEvent.change(xyz, { target: { value: '  ' } })
+  expect(submit).toBeDisabled()
+  fireEvent.change(x, { target: { value: '0' } })
+  expect(submit).toBeEnabled()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+})
+
 it('keeps a failed draft, resets for another edit, and discards its pending submission', async () => {
   const onSubmit = vi.fn()
   let failReview = true
