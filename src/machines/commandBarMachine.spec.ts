@@ -1,7 +1,7 @@
 import { deferOperation } from '@src/lib/commands/operation'
 import { describe, expect, it, vi } from 'vitest'
 import { validateGdtText } from '@src/lib/gdtTextValidation'
-import { createActor } from 'xstate'
+import { createActor, waitFor } from 'xstate'
 import toast from 'react-hot-toast'
 
 import type { App } from '@src/lib/app'
@@ -163,6 +163,53 @@ describe('commandBarMachine', () => {
       await vi.waitFor(() =>
         expect(actor.getSnapshot().matches('Review')).toBe(true)
       )
+    } finally {
+      actor.stop()
+    }
+  })
+
+  it('reopens the rejected option when a later argument is already filled', async () => {
+    const command = {
+      scopes: GLOBAL_COMMAND_SCOPES,
+      name: 'Test export',
+      groupId: 'test',
+      needsReview: true,
+      operation: deferOperation(vi.fn()),
+      args: {
+        storage: {
+          inputType: 'options',
+          required: true,
+          skip: true,
+          options: [{ name: 'Binary', value: 'binary' }],
+        },
+        scale: { inputType: 'string', required: false, prepopulate: true },
+      },
+    } satisfies Command
+    const actor = createActor(commandBarMachine, {
+      input: {
+        commands: [command],
+        wasmInstancePromise: Promise.resolve({} as ModuleType),
+        machineManager: {} as MachineManager,
+      },
+    }).start()
+    try {
+      actor.send({ type: 'Open' })
+      const argDefaultValues = { storage: 'embedded', scale: 'mm' }
+      actor.send({
+        type: 'Select command',
+        data: { command, argDefaultValues },
+      })
+      const rejected = await waitFor(actor, (state) =>
+        state.matches('Gathering arguments')
+      )
+      expect(rejected.context.currentArgument?.name).toBe('storage')
+
+      actor.send({ type: 'Submit argument', data: { storage: 'binary' } })
+      const review = await waitFor(actor, (state) => state.matches('Review'))
+      expect(review.context.argumentsToSubmit).toEqual({
+        storage: 'binary',
+        scale: 'mm',
+      })
     } finally {
       actor.stop()
     }
