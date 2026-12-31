@@ -203,6 +203,7 @@ export async function applyTestSceneMode(page: Page) {
     const actor = window.app.settings.actor
     const changed =
       !actor.getSnapshot().context.modeling.useLocalRenderer.current
+    if (!changed) return false
     actor.send({
       type: 'set.modeling.useLocalRenderer',
       data: { level: 'user', value: true },

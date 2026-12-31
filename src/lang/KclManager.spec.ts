@@ -1,6 +1,10 @@
 import type { SettingsActorType } from '@src/machines/settingsMachine'
 import { effect, signal } from '@preact/signals-core'
-import { createProjectForTest, loadWasm } from '@src/unitTestUtils'
+import {
+  buildModelingMachineInput,
+  createProjectForTest,
+  loadWasm,
+} from '@src/unitTestUtils'
 import * as screenshot from '@src/lib/screenshot'
 import * as desktop from '@src/lib/desktop'
 import * as wasmRuntime from '@src/lib/wasmRuntime'
@@ -62,6 +66,8 @@ import {
 import type { Artifact, ArtifactGraph, ExecState } from '@src/lang/wasm'
 import { defaultNodePath, emptyExecState, parse } from '@src/lang/wasm'
 import { getOperationVariableName } from '@src/lib/operations'
+import { modelingMachine } from '@src/machines/modelingMachine'
+import { generateModelingMachineDefaultContext } from '@src/machines/modelingSharedContext'
 import { createSceneGraphDelta } from '@src/machines/sketchSolve/tools/sketchToolTestUtils'
 
 function waitForSettingsIdle(actor: SettingsActorType) {
@@ -2478,6 +2484,28 @@ describe('KclManager resolved views', () => {
 })
 
 describe('KclManager sketch outcomes', () => {
+  it('withholds source during sketch editing and forwards the editor buffer on exit', async () => {
+    const input = await buildModelingMachineInput()
+    const { kclManager, rustContext, engineCommandManager } = input
+    const context = generateModelingMachineDefaultContext(input)
+    const code = '@settings(kclVersion = 3.0)\nsketch001 = sketch(on = XY) {}\n'
+    setEditorBuffer(kclManager, code)
+    engineCommandManager.started = true
+    const execute = vi
+      .spyOn(rustContext, 'execute')
+      .mockResolvedValue(emptyExecState())
+
+    for (const sketchSolveMode of ['active', 'exiting'] as const) {
+      kclManager.modelingState = modelingMachine.resolveState({
+        value: { sketchSolveMode },
+        context,
+      })
+      await kclManager.executeCode()
+    }
+
+    expect(execute.mock.calls.map((call) => call[4])).toEqual([undefined, code])
+  })
+
   it('resolves a new sketch name without executing the editor code', async () => {
     const { kclManager } = createKclManagerTestHarness()
     try {

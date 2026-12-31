@@ -1,3 +1,4 @@
+import toast from 'react-hot-toast'
 import { importDroppedFiles } from '@src/lib/projectExplorer/importDroppedFiles'
 import { selectionEntry } from '@src/lib/navigation/selection'
 import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
@@ -569,6 +570,7 @@ it('preserves edits made after a conflicting drop through retry', async () => {
 })
 
 it('protects unsaved edits from polling but adopts remote contents after a conflicting write', async () => {
+  const warning = vi.spyOn(toast, 'error').mockReturnValue('')
   const { cloud, editor, saving, projects } = await setup()
   editor.dispatch({
     changes: {
@@ -594,6 +596,7 @@ it('protects unsaved edits from polling but adopts remote contents after a confl
   )
   expect(await saving.save(editor)).toBeUndefined()
   expect(editor.contents.peek()).toBe('other person’s edit')
+  expect(warning.mock.calls[0]?.[0]).toContain('replaced your unsaved edits')
   expect(saving.state(editor).peek().dirty).toBe(false)
   expect(
     projects.currentSession.peek()?.project.peek().storage?.projectId
