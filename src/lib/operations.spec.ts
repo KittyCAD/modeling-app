@@ -2138,6 +2138,54 @@ result = makeBody(gap = 0mm)`
     }
   )
 
+  it.each(['point', 'segments'] as const)(
+    'does not save a zero-area %s region',
+    async (selection) => {
+      const region =
+        selection === 'point'
+          ? 'region(point = [5mm, 2mm], sketch = base)'
+          : 'region(segments = [base.bottom, base.right])'
+      const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeBody(height) {
+  base = sketch(on = XY) {
+    bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
+    right = line(start = [10mm, 0mm], end = [5mm, height])
+    left = line(start = [5mm, height], end = [0mm, 0mm])
+  }
+  profile = ${region}
+  body = extrude(profile, length = 10mm)
+  selected = faceOf(body, face = body.sketch.tags.bottom)
+  return body
+}
+result = makeBody(height = 10mm)`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const height = await getKclCommandValue(
+        '0mm',
+        world.instance,
+        world.rustContext
+      )
+      const values = { argument0: height }
+      const undoDepth = world.kclManager.undoDepth.value
+      expect(
+        await edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: values,
+        })
+      ).toMatchObject({
+        message: expect.stringContaining('Cannot verify the region face'),
+      })
+      expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
+      expect(world.kclManager.code).toBe(source)
+      expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+    }
+  )
+
   it('does not trust side faces from a self-crossing region', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {

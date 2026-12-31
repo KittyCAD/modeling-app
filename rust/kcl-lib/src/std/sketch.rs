@@ -3058,10 +3058,24 @@ fn mock_region_has_single_boundary(sketch: &Sketch) -> bool {
             || (sides[2].abs() < 1e-8 && on_segment(b0, b1, a0))
             || (sides[3].abs() < 1e-8 && on_segment(b0, b1, a1))
     };
+    let mut twice_area = 0.0;
+    let mut edge_length_squared = 0.0;
     for (i, path) in paths.iter().enumerate() {
-        if !same_point(path.get_base().to, paths[(i + 1) % paths.len()].get_base().from) {
+        let next = paths[(i + 1) % paths.len()];
+        let [from, to, after] = [path.get_base().from, path.get_base().to, next.get_base().to];
+        if !same_point(to, next.get_base().from) {
             return false;
         }
+        let edge = [to[0] - from[0], to[1] - from[1]];
+        let next_edge = [after[0] - to[0], after[1] - to[1]];
+        let cross = edge[0] * next_edge[1] - edge[1] * next_edge[0];
+        let dot = edge[0] * next_edge[0] + edge[1] * next_edge[1];
+        if cross.abs() <= 1e-12 * (libm::hypot(edge[0], edge[1]) * libm::hypot(next_edge[0], next_edge[1])) && dot < 0.0
+        {
+            return false;
+        }
+        twice_area += from[0] * to[1] - to[0] * from[1];
+        edge_length_squared += edge[0] * edge[0] + edge[1] * edge[1];
         if paths[i + 1..]
             .iter()
             .any(|other| same_point(path.get_base().from, other.get_base().from))
@@ -3077,7 +3091,7 @@ fn mock_region_has_single_boundary(sketch: &Sketch) -> bool {
             }
         }
     }
-    true
+    twice_area.abs() > 1e-12 * edge_length_squared
 }
 
 /// Append region guidance to an engine rejection of a region command.
