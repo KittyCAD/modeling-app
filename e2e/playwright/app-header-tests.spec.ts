@@ -8,7 +8,7 @@ import * as fsp from 'fs/promises'
 
 test(
   'Publish follows KCL execution in 3D Viewer',
-  { tag: ['@web', '@browsers'] },
+  { tag: '@web' },
   async ({ page, homePage, editor, fileTree }) => {
     await homePage.createAndGoToProject('publish-in-viewer')
     const picker = page
