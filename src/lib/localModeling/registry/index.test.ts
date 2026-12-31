@@ -99,7 +99,7 @@ test('does not preload an installed production model before rollout', async () =
 test('releases one account before preloading Mini for another', async () => {
   window.electron = {} as NonNullable<typeof window.electron>
   const user = signal({ id: 'alice' })
-  const release = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<undefined>()
   dispose.mockImplementationOnce(() => release.promise)
   const registry = new Registry()
   await registry.configure([
@@ -114,10 +114,10 @@ test('releases one account before preloading Mini for another', async () => {
     user.value = { id: 'bob' }
     await vi.waitFor(() => expect(dispose).toHaveBeenCalledTimes(1))
     expect(preload).toHaveBeenCalledTimes(1)
-    release.resolve()
+    release.resolve(undefined)
     await vi.waitFor(() => expect(preload).toHaveBeenCalledTimes(2))
   } finally {
-    release.resolve()
+    release.resolve(undefined)
     await registry.dispose()
   }
   expect(dispose).toHaveBeenCalledTimes(2)
