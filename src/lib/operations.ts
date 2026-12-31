@@ -4134,6 +4134,7 @@ async function prepareToEditRotate({
     angle,
     global,
     globalOnOpen: global,
+    axisOnOpen: axis,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
   return {

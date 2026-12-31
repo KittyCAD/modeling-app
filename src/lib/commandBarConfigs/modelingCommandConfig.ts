@@ -1612,10 +1612,14 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           inputType: 'options',
           defaultValue: KCL_AXIS_Z,
           prepopulate: true,
-          options: [
+          options: ({ argumentsToSubmit: { axisOnOpen } }) => [
             { name: 'X-axis', value: KCL_AXIS_X },
             { name: 'Y-axis', value: KCL_AXIS_Y },
             { name: 'Z-axis', isCurrent: true, value: KCL_AXIS_Z },
+            ...(typeof axisOnOpen === 'string' &&
+            ![KCL_AXIS_X, KCL_AXIS_Y, KCL_AXIS_Z].includes(axisOnOpen)
+              ? [{ name: 'Keep current axis', value: axisOnOpen }]
+              : []),
           ],
         },
         angle: {

@@ -2,6 +2,7 @@ import { join } from 'path'
 import type { NodePath } from '@rust/kcl-lib/bindings/NodePath'
 import type { OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
+import { runModelingCodemod } from '@src/lang/modifyAst/modelingCodemod'
 import { defaultSourceRange } from '@src/lang/sourceRange'
 import { topLevelRange } from '@src/lang/util'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
@@ -1183,6 +1184,55 @@ result = rotate(body, yaw = 15deg, global = useWorld)`
       )
       expect(await save(true)).toContain(
         'rotate(body, yaw = 30deg, global = true)'
+      )
+    })
+
+    it('preserves a vector axis when editing the angle unless another axis is selected', async () => {
+      const { instance, rustContext, kclManager } =
+        await buildTheWorldAndNoEngineConnection()
+      const code = `@settings(kclVersion = 3.0, experimentalFeatures = allow)
+coilA = helix(axis = X, revolutions = 2, angleStart = 0deg, radius = 3mm, length = 4mm)
+moved = rotate(coilA, axis = [0, 0, 1], angle = 45deg)`
+      const ast = assertParse(code, instance)
+      const { operations, artifactGraph } = await enginelessExecutor(
+        ast,
+        rustContext
+      )
+      const operation = getAllOperations(operations).find(
+        (op) => op.type === 'StdLibCall' && op.name === 'rotate'
+      )
+      if (!operation) throw new Error('Missing rotate operation')
+      const edit = await enterEditFlow({
+        operation,
+        code,
+        artifactGraph,
+        rustContext,
+      })
+      if (isErr(edit)) throw edit
+      if (edit.type !== 'Find and select command')
+        throw new Error('Expected edit command')
+      const defaults = edit.data
+        .argDefaultValues as ModelingCommandSchema['Rotate']
+      const angle = await stringToKclExpression('20deg', rustContext)
+      if (isErr(angle) || 'errors' in angle) throw new Error('Invalid angle')
+      const save = async (axis = defaults.axis) => {
+        const result = await runModelingCodemod({
+          codemod: modelingCommandCodemods.Rotate,
+          commandArgs: { ...defaults, angle, axis },
+          sourceSnapshot: { ast, code },
+          kclManager,
+          wasmInstance: instance,
+        })
+        if (isErr(result)) throw result
+        await enginelessExecutor(result.modifiedAst, rustContext)
+        return recast(result.modifiedAst, instance)
+      }
+
+      expect(await save()).toContain(
+        'rotate(coilA, axis = [0, 0, 1], angle = 20deg)'
+      )
+      expect(await save('Y')).toContain(
+        'rotate(coilA, axis = Y, angle = 20deg)'
       )
     })
 

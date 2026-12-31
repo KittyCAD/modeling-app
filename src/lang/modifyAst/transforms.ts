@@ -136,6 +136,7 @@ export function addRotate({
   axis,
   angle,
   global,
+  axisOnOpen,
   globalOnOpen,
   nodeToEdit,
 }: {
@@ -149,6 +150,7 @@ export function addRotate({
   axis?: string
   angle?: KclCommandValue
   global?: boolean
+  axisOnOpen?: string
   globalOnOpen?: boolean
   nodeToEdit?: PathToNode
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
@@ -217,7 +219,10 @@ export function addRotate({
     ast: modifiedAst,
     call,
     pathToEdit: mNodeToEdit,
-    labeledSelectionArgNames: global === globalOnOpen ? ['global'] : [],
+    labeledSelectionArgNames: [
+      ...(axis && axis === axisOnOpen ? ['axis'] : []),
+      ...(global === globalOnOpen ? ['global'] : []),
+    ],
     pathIfNewPipe: vars.pathIfPipe,
     variableIfNewDecl: undefined, // No variable declaration for transforms
     wasmInstance,
