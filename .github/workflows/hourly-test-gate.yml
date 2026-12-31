@@ -1,0 +1,52 @@
+name: Check for recent merges
+
+on:
+  workflow_call:
+    outputs:
+      skip:
+        description: A PR merged into main in the hour before this run.
+        value: ${{ jobs.check.outputs.skip }}
+
+permissions:
+  actions: read
+  pull-requests: read
+
+jobs:
+  check:
+    runs-on: namespace-profile-ubuntu-2-cores
+    timeout-minutes: 3
+    outputs:
+      skip: ${{ steps.merges.outputs.result }}
+    steps:
+      - name: Check the hour before the scheduled run was created
+        id: merges
+        uses: actions/github-script@v9
+        with:
+          script: |
+            try {
+              // Queue time must not move the window or count merges after this run began.
+              const { data: run } = await github.rest.actions.getWorkflowRun({
+                ...context.repo, run_id: context.runId,
+              })
+              const end = Date.parse(run.created_at)
+              if (!Number.isFinite(end)) throw new Error('Missing run creation time')
+              const start = end - 60 * 60 * 1000
+              const pages = github.paginate.iterator(github.rest.pulls.list, {
+                ...context.repo, base: 'main', state: 'closed',
+                sort: 'updated', direction: 'desc', per_page: 100,
+              })
+              for await (const { data: pulls } of pages) {
+                for (const pr of pulls) {
+                  // A merge updates the PR, so older pages cannot contain a recent merge.
+                  if (Date.parse(pr.updated_at) <= start) return false
+                  const merged = Date.parse(pr.merged_at)
+                  if (merged > start && merged <= end) {
+                    core.notice(`Skipping hourly tests. PR #${pr.number} merged into main at ${pr.merged_at}.`)
+                    return true
+                  }
+                }
+              }
+            } catch (error) {
+              core.warning(`Could not check recent merges. Running hourly tests. ${error.message}`)
+            }
+            return false

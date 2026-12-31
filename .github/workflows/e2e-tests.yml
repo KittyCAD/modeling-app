@@ -49,11 +49,21 @@ permissions:
   actions: read
 
 jobs:
+  hourly-gate:
+    if: github.event_name == 'schedule' && github.repository == 'KittyCAD/modeling-app'
+    permissions:
+      actions: read
+      pull-requests: read
+    uses: ./.github/workflows/hourly-test-gate.yml
+
   e2e-enabled:
+    needs: hourly-gate
     if: >-
-      github.event_name != 'pull_request' ||
-      contains(github.event.pull_request.labels.*.name, 'run-e2e') ||
-      contains(github.event.pull_request.labels.*.name, 'run-live-engine')
+      !cancelled() && needs.hourly-gate.outputs.skip != 'true' && (
+        github.event_name != 'pull_request' ||
+        contains(github.event.pull_request.labels.*.name, 'run-e2e') ||
+        contains(github.event.pull_request.labels.*.name, 'run-live-engine')
+      )
     runs-on: namespace-profile-ubuntu-2-cores
     steps:
       - run: echo "E2E is enabled for this event"
