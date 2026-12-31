@@ -25,7 +25,7 @@ interface CreateMachineCommandProps<
   type: EventFrom<T>['type']
   groupId: T['id']
   state: StateFrom<T>
-  send: Function
+  send: (event: EventFrom<T>, signal?: AbortSignal) => unknown
   actor: Actor<T>
   commandBarConfig?: StateMachineCommandSetConfig<T, S>
   getDefaultDescription?: (type: EventFrom<T>['type']) => string | undefined
@@ -114,11 +114,11 @@ export function createMachineCommand<
     scopes: commandConfig.scopes ?? defaultScopes,
     needsReview: commandConfig.needsReview || false,
     machineActor: actor,
-    operation: deferOperation((data?: S[typeof type]) => {
+    operation: deferOperation((data?: S[typeof type], options?) => {
       if (data !== undefined && data !== null) {
-        return send({ type, data })
+        return send({ type, data } as EventFrom<T>, options?.signal)
       } else {
-        return send({ type })
+        return send({ type } as EventFrom<T>, options?.signal)
       }
     }),
     disabled: forceDisable,

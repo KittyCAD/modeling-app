@@ -504,7 +504,7 @@ export async function openMachineModelingOwner(
           machineId: 'modeling',
           actor,
           state: modelingSnapshot.value,
-          send: (event) => {
+          send: (event, signal) => {
             if (!isGeometrySubmission(event)) return actor.send(event)
             const id = geometryToolId(event.type)
             const ast = scene.runtime.ast.peek()
@@ -550,7 +550,7 @@ export async function openMachineModelingOwner(
             })
             const before = actor.getSnapshot().context.selectionRanges
             return context.tools
-              .runWithReceipt(id, request)
+              .runWithReceipt(id, request, signal)
               .then(async (result) => {
                 if (result instanceof Error) return result
                 if (result.changed) {

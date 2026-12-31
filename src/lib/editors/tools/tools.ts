@@ -136,6 +136,10 @@ export function createAreaTools(
     input?: unknown,
     signal?: AbortSignal
   ): Promise<ToolPreview | Error> {
+    const stale = new Error(
+      'The tool was cancelled or its target changed. Try again.'
+    )
+    if (signal?.aborted) return stale
     const matches = available.peek().filter((tool) => tool.id === id)
     if (matches.length !== 1) return new Error('Tool unavailable or ambiguous.')
     const tool = matches[0]
@@ -188,9 +192,6 @@ export function createAreaTools(
       catalog.refactorings.value.filter((item) => item.id === tool.refactoring)
         .length === 1 &&
       catalog.refactorings.value.includes(provider)
-    const stale = new Error(
-      'The tool was cancelled or its target changed. Try again.'
-    )
     let stop: (() => void) | undefined
     function finish() {
       if (cancel === finish) cancel = undefined
@@ -295,9 +296,10 @@ export function createAreaTools(
     cancel: () => cancel?.(),
     async runWithReceipt(
       id: string,
-      input?: unknown
+      input?: unknown,
+      signal?: AbortSignal
     ): Promise<ToolReceipt | Error> {
-      const proposal = await preview(id, input)
+      const proposal = await preview(id, input, signal)
       if (proposal instanceof Error) return proposal
       const result = await runOperation(proposal.apply)
       if (result instanceof Error) return result

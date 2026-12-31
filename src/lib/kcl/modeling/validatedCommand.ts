@@ -12,7 +12,7 @@ export function validatedModelingCommand(
   return {
     ...command,
     operation: {
-      prepare: (raw) =>
+      prepare: (raw, options) =>
         Effect.gen(function* () {
           const checked = yield* checkArguments(
             {
@@ -28,7 +28,7 @@ export function validatedModelingCommand(
           )
           if (checked.reviewValidationError)
             return yield* Effect.fail(new Error(checked.reviewValidationError))
-          return yield* operation.prepare(raw)
+          return yield* operation.prepare(raw, options)
         }),
     },
   }
