@@ -2656,6 +2656,9 @@ it('resolves and commits named parameter edits against the active Design Workspa
       commit: 'changed',
       scene: 'succeeded',
     })
+    expect(opened.behavior.awaitNativeExecution).toHaveBeenCalledWith(
+      expect.stringContaining('blockHeight = 20mm')
+    )
     expect(opened.owner.model.code).toContain('blockHeight = 20mm')
     expect(opened.owner.model.lastSuccessfulCode).toContain(
       'blockHeight = 20mm'
@@ -2668,6 +2671,20 @@ it('resolves and commits named parameter edits against the active Design Workspa
     await vi.waitFor(() =>
       expect(opened.view.editor.contents.peek()).toContain('blockHeight = 20mm')
     )
+    const nativeFailure = new Error('Native scene failed')
+    vi.mocked(opened.behavior.awaitNativeExecution).mockResolvedValueOnce(
+      nativeFailure
+    )
+    const failedEdit = await document.editNumericParameter({
+      name: 'blockHeight',
+      expression: '25mm',
+    })
+    assert(failedEdit instanceof Error)
+    expect(failedEdit.message).toContain(
+      'The KCL edit was saved, but the model did not finish updating'
+    )
+    expect(failedEdit.cause).toBe(nativeFailure)
+    expect(opened.view.editor.contents.peek()).toContain('blockHeight = 25mm')
   } finally {
     await opened.dispose()
   }

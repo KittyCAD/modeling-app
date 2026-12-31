@@ -22,6 +22,9 @@ a Zookeeper request.
 - The KCL document owns named parameter edits. Mini may propose the parameter
   name and value from the document's available numeric parameters; the document
   checks the binding and applies the edit against the captured document version.
+  In Design Workspace, the document waits for its captured source to execute in
+  the native scene before returning a success receipt. The legacy editor path
+  still uses its KCL manager's successful code as the execution signal.
 - The composer displays which assistant will receive a request. Switching to
   Zookeeper is an explicit user action. Selection, file, or code changes during
   inference invalidate the proposal before it can be applied.

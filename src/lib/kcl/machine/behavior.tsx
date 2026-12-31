@@ -200,18 +200,25 @@ export function machineBehavior(
             return new Error(
               'Finish the current command before editing a parameter.'
             )
-          return editNumericParameter(owner.model, command, {
-            ...request,
-            beforeApply: () => {
-              if (owner.signal.aborted)
-                return new Error('The selected editor is no longer available.')
-              if (!owner.commands.actor.getSnapshot().matches('Closed'))
-                return new Error(
-                  'Finish the current command before editing a parameter.'
-                )
-              return request.beforeApply?.()
+          return editNumericParameter(
+            owner.model,
+            command,
+            {
+              ...request,
+              beforeApply: () => {
+                if (owner.signal.aborted)
+                  return new Error(
+                    'The selected editor is no longer available.'
+                  )
+                if (!owner.commands.actor.getSnapshot().matches('Closed'))
+                  return new Error(
+                    'Finish the current command before editing a parameter.'
+                  )
+                return request.beforeApply?.()
+              },
             },
-          })
+            context.awaitNativeExecution
+          )
         },
         editor: createModelingEditor(owner.model),
         sketchToolbar: owner.sketchToolbar,

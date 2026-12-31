@@ -18,7 +18,8 @@ export type NumericParameterEdit = {
 export async function editNumericParameter(
   model: KclManager,
   command: Command,
-  request: NumericParameterEdit
+  request: NumericParameterEdit,
+  awaitNativeExecution?: (source: string) => Promise<Error | undefined>
 ): Promise<Error | ModelingEditReceipt> {
   if (!isCodeTheSame(model.code, model.lastSuccessfulCode))
     return new Error(
@@ -58,13 +59,32 @@ export async function editNumericParameter(
   try {
     const result = await runCommand(command, { nodeToEdit, value })
     if (result instanceof Error) return result
+    const codeAfter = model.code
     if (
       model.path !== pathBefore ||
-      isCodeTheSame(model.code, codeBefore) ||
-      !isCodeTheSame(model.code, model.lastSuccessfulCode)
+      isCodeTheSame(codeAfter, codeBefore) ||
+      !isCodeTheSame(codeAfter, model.lastSuccessfulCode)
     )
       return new Error(
         'The parameter edit did not finish. Review the model before retrying.'
+      )
+    let execution: Error | undefined
+    try {
+      execution = await awaitNativeExecution?.(codeAfter)
+    } catch (error) {
+      execution =
+        error instanceof Error
+          ? error
+          : new Error('KCL scene execution failed.')
+    }
+    if (execution)
+      return new Error(
+        `The KCL edit was saved, but the model did not finish updating: ${execution.message}. Undo the edit or review the KCL before retrying.`,
+        { cause: execution }
+      )
+    if (model.path !== pathBefore || !isCodeTheSame(model.code, codeAfter))
+      return new Error(
+        'The model changed before the parameter edit finished. Review the model before retrying.'
       )
     return {
       kind: 'modeling-edit',
