@@ -21,6 +21,9 @@ import { commandsFacet } from '@src/registry/contracts/commands'
 import { settingsPagesFacet } from '@src/registry/contracts/settingsPages'
 import { requireSuccess } from '@src/lib/editors/testViews'
 
+// The shared settings input imports app startup, which loads generated KCL
+// bindings. These tests supply their own plugin registry.
+vi.mock('@src/lib/boot', () => ({}))
 vi.mock('react-hot-toast', () => ({ default: vi.fn(), toast: vi.fn() }))
 
 describe('personal plugin settings', () => {
