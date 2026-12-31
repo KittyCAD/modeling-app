@@ -37,7 +37,7 @@ pub fn format_number_literal(
     let rounded = (value * factor).round() / factor;
     let rounded = normalize_negative_zero(rounded);
     // Format with up to `d` decimal places, removing trailing zeros
-    let formatted = if rounded.fract().abs() < 1e-10 {
+    let formatted = if rounded.fract() == 0.0 {
         // Integer value
         format!("{:.0}", rounded)
     } else {
@@ -216,6 +216,14 @@ mod tests {
         assert_eq!(
             format_number_literal(1.2, NumericSuffix::None, Some(4)),
             Ok("1.2".to_owned())
+        );
+        assert_eq!(
+            format_number_literal(-0.00000000005, NumericSuffix::M, Some(12)),
+            Ok("-0.00000000005m".to_owned())
+        );
+        assert_eq!(
+            format_number_literal(1.00000000005, NumericSuffix::M, Some(12)),
+            Ok("1.00000000005m".to_owned())
         );
         assert_eq!(
             format_number_literal(1.0, NumericSuffix::Unknown, None),
