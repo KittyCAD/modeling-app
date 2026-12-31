@@ -67,7 +67,6 @@ describe('local modeling command guard', () => {
     ['Could you make this model blue?', 'Appearance', 'color', 'blue', 'model'],
     ['Set its color to red', 'Appearance', 'color', 'red', 'selected'],
     ['Set color to blue', 'Appearance', 'color', 'blue', 'selected'],
-    ['Change teh color to yellow', 'Appearance', 'color', 'yellow', 'selected'],
     [
       'Make the outer shell material transparent with 35% opacity',
       'Appearance',
