@@ -785,6 +785,36 @@ describe('local modeling application', () => {
     expect(await application).toMatchObject({ status: 'applied' })
   })
 
+  test('asks for a target when an implicit color request has multiple visible bodies', async () => {
+    prepareAppearance()
+    const body = (id: string) => ({
+      type: 'sweep',
+      id,
+      codeRef: { range: [0, 10, 0], pathToNode: [] },
+    })
+    getBodiesFromArtifactGraph.mockReturnValue(
+      new Map([
+        ['body-1', body('body-1')],
+        ['body-2', body('body-2')],
+      ])
+    )
+
+    const result = await applyLocalModelingSuggestion(
+      {
+        command: 'Appearance',
+        argument: 'color',
+        expression: '#0000FF',
+        scope: 'selected',
+      },
+      { graphSelections: [], otherSelections: [] },
+      undefined,
+      () => undefined
+    )
+
+    expect(result).toMatchObject({ status: 'needs-selection' })
+    expect(operationCall).not.toHaveBeenCalled()
+  })
+
   test('edits opacity from the last successful appearance when live operations are missing', async () => {
     const { emitModel } = prepareAppearance()
     const body = {

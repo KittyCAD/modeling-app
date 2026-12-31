@@ -40,7 +40,7 @@ type CommandDefinition = {
 
 const body = /\b(this|selected|body|part|solid|object|it)\b/i
 const edge = /\b(edges?|corners?|rims?|boundar(?:y|ies))\b/i
-const profile = /\b(sketch(?:ed)?|profiles?|regions?|areas?)\b/i
+const profile = /\b(sketch(?:ed)?|profiles?|regions?|areas?|it)\b/i
 
 export const localCommandCatalog = {
   Fillet: {
@@ -78,7 +78,8 @@ export const localCommandCatalog = {
       'Change the colour of this model to green -> Appearance, color, green',
     parameterGuidance:
       'Choose argument color, backfaceColor, metalness, roughness, or opacity, matching the property named in the request. Use color for a plain color request; backfaceColor only when backface appears. Copy the explicit color or percentage to value, including the % sign. Scope is "model" for an explicit whole-model request; otherwise "selected". Examples: Change the colour of this model to green -> {"argument":"color","value":"green","scope":"model"}; Set opacity of this body to 40% -> {"argument":"opacity","value":"40%","scope":"selected"}; Change the opasity of this model to 40% -> {"argument":"opacity","value":"40%","scope":"model"}; Set backface color of this body to blue -> {"argument":"backfaceColor","value":"blue","scope":"selected"}.',
-    target: /\b(this|selected|model|body|part|solid|object|shape|it)\b/i,
+    target:
+      /\b(this|selected|model|body|part|solid|objects?|shape|it|its|colou?r|opacity|opasity|roughness|metalness|transparent|transparency)\b/i,
     arguments: [
       { name: 'color', value: 'color' },
       { name: 'backfaceColor', value: 'color' },
@@ -243,7 +244,7 @@ export function normalizeProposedValue(
 
 export function namedTarget(input: string): string | undefined {
   const match =
-    /^\s*(?:set|change|update)\s+(?:the\s+)?(?:(?:parameter|variable)\s+)?([a-z_][a-z0-9_]*(?:\s+[a-z_][a-z0-9_]*)?)(?:\s+of\s+(?:the\s+)?[a-z_][a-z0-9_]*)?\s+(?:to|=)\s+(.+?)\s*$/i.exec(
+    /^\s*(?:set|change|update|increase|decrease)\s+(?:the\s+)?(?:(?:parameter|variable)\s+)?([a-z_][a-z0-9_]*(?:\s+[a-z_][a-z0-9_]*)?)(?:\s+of\s+(?:(?:the|this|selected)\s+)?[a-z_][a-z0-9_]*(?:\s+[a-z_][a-z0-9_]*)?)?\s+(?:to|=)\s+(.+?)\s*$/i.exec(
       input
     )
   const name = match?.[1]

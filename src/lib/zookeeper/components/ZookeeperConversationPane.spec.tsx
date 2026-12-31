@@ -381,14 +381,16 @@ describe('ZookeeperConversationPane', () => {
     expect(toastSuccess).toHaveBeenCalledWith(
       'Mini updated the model, but could not save this turn locally.'
     )
-    expect(latestConversationProps().miniTurns?.at(-1)).toMatchObject({
-      request: 'Round this edge by 2 mm',
-      status: 'applied',
-      message: 'Applied Fillet. The model updated.',
-      command: 'Fillet',
-      durationMs: expect.any(Number),
-      modelSha256: localModel.sha256,
-    })
+    await waitFor(() =>
+      expect(latestConversationProps().miniTurns?.at(-1)).toMatchObject({
+        request: 'Round this edge by 2 mm',
+        status: 'applied',
+        message: 'Applied Fillet. The model updated.',
+        command: 'Fillet',
+        durationMs: expect.any(Number),
+        modelSha256: localModel.sha256,
+      })
+    )
   })
 
   test('routes whole-model color without a selection through Mini', async () => {

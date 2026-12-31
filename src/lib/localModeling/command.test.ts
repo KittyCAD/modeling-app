@@ -49,6 +49,7 @@ describe('local modeling command guard', () => {
       'selected',
     ],
     ['Extrude this sketch 20mm', 'Extrude', 'length', '20mm', 'selected'],
+    ['Extrude it 14mm', 'Extrude', 'length', '14mm', 'selected'],
     [
       'Make a 3mm solid from this profile',
       'Extrude',
@@ -64,6 +65,18 @@ describe('local modeling command guard', () => {
       'model',
     ],
     ['Could you make this model blue?', 'Appearance', 'color', 'blue', 'model'],
+    ['Set its color to red', 'Appearance', 'color', 'red', 'selected'],
+    ['Set color to blue', 'Appearance', 'color', 'blue', 'selected'],
+    ['Change teh color to yellow', 'Appearance', 'color', 'yellow', 'selected'],
+    [
+      'Make the outer shell material transparent with 35% opacity',
+      'Appearance',
+      'opacity',
+      '35%',
+      'selected',
+    ],
+    ['Decrease opacity to 35%', 'Appearance', 'opacity', '35%', 'selected'],
+    ['Set all bodies to 70% opacity', 'Appearance', 'opacity', '70%', 'model'],
     [
       'Change the color of this model to #000080',
       'Appearance',
@@ -143,6 +156,15 @@ describe('local modeling command guard', () => {
       interpretLocalModelingResponse(
         prompt,
         response('Fillet', 'radius', '2mm')
+      ).status
+    ).toBe('unsupported')
+  })
+
+  it('rejects a material edit that also asks to shell the body', () => {
+    expect(
+      interpretLocalModelingResponse(
+        'Shell this body with 3mm walls and set opacity to 40%',
+        response('Appearance', 'opacity', '40%')
       ).status
     ).toBe('unsupported')
   })
@@ -320,6 +342,27 @@ describe('local modeling command guard', () => {
         'blockHeight',
       ]).status
     ).toBe('suggested')
+    expect(
+      interpretLocalModelingResponse(
+        'Set height of this box to 10 mm',
+        proposal,
+        ['blockWidth', 'blockHeight']
+      ).status
+    ).toBe('suggested')
+    expect(
+      interpretLocalModelingResponse(
+        'Increase block height to 10 mm',
+        proposal,
+        ['blockWidth', 'blockHeight']
+      ).status
+    ).toBe('suggested')
+    expect(
+      interpretLocalModelingResponse(
+        'Increase block height by 10 mm',
+        proposal,
+        ['blockWidth', 'blockHeight']
+      ).status
+    ).toBe('unsupported')
     expect(
       interpretLocalModelingResponse(
         'Change the block height to 10 mm',

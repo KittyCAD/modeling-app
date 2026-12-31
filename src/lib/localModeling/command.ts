@@ -44,7 +44,7 @@ const colorMentionPattern =
   /#[0-9a-f]{6}\b|\b(?:black|blue|cyan|gr[ae]y|green|magenta|orange|pink|purple|red|white|yellow)\b/i
 const explicitCommands: Partial<Record<LocalModelingCommand, RegExp>> = {
   Fillet: /\b(?:fillet|round)\b/i,
-  Shell: /\b(?:shell|hollow)\b/i,
+  Shell: /\bhollow\b|\bshell\s+(?:this|the|selected|body|part|solid)\b/i,
   Extrude: /\b(?:extrude|extrusion)\b/i,
   Appearance:
     /\b(?:colou?r|paint|backface|metalness|roughness|opacity|opasity)\b/i,
@@ -217,9 +217,13 @@ export function interpretLocalModelingResponse(
   if (!expectedValue || proposedValue !== expectedValue)
     return { status: 'unsupported', reason: unsupportedReason }
 
+  const wholeModelRequest =
+    /\bmodel\b|\b(?:all|every)\s+(?:(?:visible|selected)\s+)?(?:objects?|bodies|parts|solids)\b/i.test(
+      input
+    )
   const expectedScope = definition.namedTarget
     ? 'named'
-    : command === 'Appearance' && /\bmodel\b/i.test(input)
+    : command === 'Appearance' && wholeModelRequest
       ? 'model'
       : 'selected'
   const scopeIsSafe =
