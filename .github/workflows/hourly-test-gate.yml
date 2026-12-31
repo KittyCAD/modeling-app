@@ -19,6 +19,7 @@ jobs:
       skip: ${{ steps.merges.outputs.result }}
     steps:
       - name: Check the hour before the scheduled run was created
+        if: github.event_name == 'schedule' && github.repository == 'KittyCAD/modeling-app'
         id: merges
         uses: actions/github-script@v9
         with:
