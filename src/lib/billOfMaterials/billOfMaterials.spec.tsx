@@ -119,6 +119,134 @@ plate |> translate(x = dims::width)`
   ).toEqual({ quantities: { 'plate.kcl': 1 }, total: 1 })
 })
 
+it.each([
+  'assertIs(count([plate, hardware::bolt]) == 2)',
+  'kit = [plate, hardware::bolt]\nassertIs(count(kit) == 2)',
+])('keeps qualified items unresolved in %s', (check) => {
+  const src =
+    '@settings(kclVersion = 3.0)\nimport "plate.kcl"\nimport "hardware.kcl"\n'
+  expect(report(src + check)).toEqual({
+    quantities: { 'plate.kcl': 1 },
+    total: null,
+  })
+})
+
+it.each(['clone(cut)', 'mirror3d(cut, across = YZ)'])(
+  'leaves qualified solid operations partial through %s',
+  (copy) => {
+    const src =
+      '@settings(kclVersion = 3.0)\nimport "nut.kcl"\nimport "hardware.kcl"\ncut = hardware::plate - hardware::tool\ncopy = '
+    expect(report(src + copy)).toEqual({
+      quantities: { 'nut.kcl': 1 },
+      total: null,
+    })
+  }
+)
+
+it.each([
+  'extra = translate([plate], x = 10mm) |> clone(% |> translate(y = 3mm))',
+  'placed = translate([plate], x = 10mm) as positioned\nextra = clone(positioned)',
+])('preserves imported copies in %s', (operation) => {
+  const src =
+    '@settings(kclVersion = 3.0, experimentalFeatures = allow)\nimport plate from "plate.kcl"\n'
+  expect(report(src + operation)).toEqual({
+    quantities: { 'plate.kcl': 2 },
+    total: 2,
+  })
+})
+
+it.each([
+  ['main.kcl', 'main'],
+  ['sub/main.kcl', 'sub'],
+])('uses the KCL module name for %s', (file, name) => {
+  const src =
+    '@settings(kclVersion = 3.0)\nimport "' +
+    file +
+    '"\nspare = clone([' +
+    name +
+    '])'
+  expect(report(src)).toEqual({ quantities: { [file]: 2 }, total: 2 })
+})
+
+it('does not silently treat an unresolved slot as a local body', () => {
+  const src =
+    '@settings(kclVersion = 3.0, experimentalFeatures = allow)\nimport pin from "pin.kcl"\nplaced = translate([pin], x = 1mm)\nn = count([pin as seed])\nspare = clone([seed])'
+  expect(report(src)).toEqual({ quantities: { 'pin.kcl': null }, total: null })
+})
+
+it.each(['axis', 'axis = axis', 'distance, axis', 'instances, distance, axis'])(
+  'supports pattern keywords spelled %s',
+  (args) => {
+    const src =
+      '@settings(kclVersion = 3.0)\nimport bolt from "hardware.kcl"\naxis = X\ninstances = 3\ndistance = 10mm\n'
+    const options =
+      (args.includes('instances') ? '' : 'instances = 3, ') +
+      (args.includes('distance') ? '' : 'distance = 10mm, ') +
+      args
+    expect(
+      report(src + 'row = patternLinear3d([bolt], ' + options + ')')
+    ).toEqual({ quantities: { 'hardware.kcl': 3 }, total: 3 })
+  }
+)
+
+it('keeps plain piped counts exact and flags nested copies and cuts', () => {
+  const src =
+    '@settings(kclVersion = 3.0)\nimport pin from "pin.kcl"\nplaced = translate([pin], x = 1mm)\n'
+  expect(report(src + 'n = placed |> count()').total).toBe(1)
+  for (const copy of ['clone(%)', 'mirror3d(%, across = YZ)']) {
+    expect(report(src + 'n = placed |> count(' + copy + ')')).toEqual({
+      quantities: { 'pin.kcl': null },
+      total: null,
+    })
+  }
+  expect(
+    report(
+      src +
+        'import "plate.kcl"\npair = translate([plate,pin],x=1mm)\nn = pair |> count((%)[0] - (%)[1])'
+    )
+  ).toEqual({ quantities: { 'plate.kcl': null, 'pin.kcl': null }, total: null })
+})
+
+it.each([
+  'spare = clone([hardware::bolt])',
+  'profile = sketch(on = XY) {\n  spare = clone([hardware::bolt])\n}',
+])('marks a qualified copy partial in %s', (operation) => {
+  const src =
+    '@settings(kclVersion = 3.0)\nimport "hardware.kcl"\nimport plate from "plate.kcl"\nplaced = translate([plate],x=1mm)\n'
+  expect(report(src + operation)).toEqual({
+    quantities: { 'plate.kcl': 1 },
+    total: null,
+  })
+})
+
+it.each(['*', '/'])(
+  'keeps dimensions calculated with %s out of the part count',
+  (operator) => {
+    const src =
+      '@settings(kclVersion = 3.0)\nimport bolt, pitch from "hardware.kcl"\ngap = pitch ' +
+      operator +
+      ' 2\nplaced = translate([bolt], x = gap)'
+    expect(report(src)).toEqual({ quantities: { 'hardware.kcl': 1 }, total: 1 })
+  }
+)
+
+it.each(['pitch + 1mm', 'pitch * 2 + 1mm'])(
+  'recognizes a numeric offset %s stored in a variable',
+  (offset) => {
+    const src =
+      '@settings(kclVersion = 3.0)\nimport bolt, pitch from "hardware.kcl"\ngap = ' +
+      offset +
+      '\nplaced = translate([bolt], x = gap)'
+    expect(report(src)).toEqual({ quantities: { 'hardware.kcl': 1 }, total: 1 })
+  }
+)
+
+it('allows arithmetic in a dimension argument', () => {
+  const src =
+    '@settings(kclVersion = 3.0)\nimport bolt, pitch from "hardware.kcl"\nplaced = translate([bolt], x = pitch + 1mm)'
+  expect(report(src)).toEqual({ quantities: { 'hardware.kcl': 1 }, total: 1 })
+})
+
 it('never substitutes a local number for a qualified pattern count', () => {
   expect(
     report(
@@ -220,6 +348,14 @@ bolt |> patternLinear3d(instances = boltCount, distance = 10mm, axis = X)`)
   ).toEqual({ quantities: { 'hardware.kcl': null }, total: null })
 })
 
+it('does not silently drop a named solid used only in a checked array', () => {
+  expect(
+    report(
+      '@settings(kclVersion = 3.0)\nimport sheet from "sheet.kcl"\nimport "pin.kcl"\nkit = [sheet, pin]\nassertIs(count(kit) == 2)'
+    )
+  ).toEqual({ quantities: { 'pin.kcl': 1 }, total: null })
+})
+
 it('marks a BOM partial when a named value has no identifiable geometry use', () => {
   expect(
     report(`@settings(kclVersion = 3.0)
@@ -312,7 +448,9 @@ it('shares a calculation across visible BOM Areas, catches up after hidden edits
       '@settings(kclVersion = 3.0)\nimport bolt from "fasteners.kcl"\nbolt'
     )
     expect(
-      await screen.findAllByText('No parts could be identified.')
+      await screen.findAllByText(
+        /Open the file that imports the parts directly/
+      )
     ).toHaveLength(2)
     expect(screen.getAllByText('Partial BOM.')).toHaveLength(2)
     replace('broken = (')
@@ -364,4 +502,257 @@ it('shares a calculation across visible BOM Areas, catches up after hidden edits
     vi.unstubAllGlobals()
     await registry.dispose()
   }
+})
+
+const tenPieces = `@settings(kclVersion = 3.0)
+import sheet from "sheet.kcl"
+import frame from "frame.kcl"
+import upper, lower from "supports.kcl"
+import fitting from "fitting.kcl"
+
+profile = sketch(on = XY) {
+  rim = circle(center = [var 0mm, var 0mm], start = [var 2mm, var 0mm])
+}
+tool = extrude(region(segments = [profile.rim]), length = 2mm)
+plate = subtract([sheet], tools = clone(tool))
+tools = translate(tool, x = 1mm)
+rim = subtract([frame], tools = [tools[0]])
+top = translate([upper], x = 20mm)
+bottom = rotate([lower], axis = Y, angle = 45deg) |> translate(x = 20mm)
+leftTop = mirror3d(top, across = YZ)
+leftBottom = mirror3d(bottom, across = YZ)
+a = clone([fitting])
+b = clone([fitting])
+c = clone([fitting])
+parts = [plate[0], rim[0], top[0], leftTop[0], bottom[0], leftBottom[0], fitting, a[0], b[0], c[0]]
+assertIs(count(parts) == 10)`
+
+it('counts two mirrored pairs and four fittings after machining and validation', () => {
+  const report = billOfMaterials(assertParse(tenPieces, wasm))
+  expect(report.parts.map(({ name, quantity }) => [name, quantity])).toEqual([
+    ['sheet', 1],
+    ['frame', 1],
+    ['upper', 2],
+    ['lower', 2],
+    ['fitting', 4],
+  ])
+  expect(report.total).toBe(10)
+  expect(
+    billOfMaterials(assertParse(tenPieces + '\nextra = clone(fitting)', wasm))
+      .total
+  ).toBe(11)
+})
+
+it('keeps array indices when a local tool precedes the fitting', () => {
+  const code =
+    tenPieces.split('plate = subtract')[0] +
+    'placed = translate([fitting], x = 1mm)\nkit = [tool[0], placed[0]]\nspare = clone(kit['
+  const quantities = (index: number) =>
+    billOfMaterials(assertParse(code + index + '])', wasm))
+  expect(quantities(0).parts).toMatchObject([{ name: 'fitting', quantity: 1 }])
+  expect(quantities(0).total).toBe(1)
+  expect(quantities(1).parts).toMatchObject([{ name: 'fitting', quantity: 2 }])
+})
+
+it.each(['upper, lower', '[upper, lower]'])(
+  'counts both solids passed to mirror3d as %s',
+  (inputs) => {
+    const code =
+      '@settings(kclVersion = 3.0, experimentalFeatures = allow)\nimport upper, lower from "supports.kcl"\nmirror3d(' +
+      inputs +
+      ', across = YZ)'
+    const { parts, total } = billOfMaterials(assertParse(code, wasm))
+    expect(parts.map((part) => part.quantity)).toEqual([2, 2])
+    expect(total).toBe(4)
+  }
+)
+
+it('leaves copies through sketch properties unresolved', () => {
+  const code =
+    '@settings(kclVersion = 3.0)\nimport pin from "pin.kcl"\nplaced = translate([pin], x = 1mm)\nprofile = sketch(on = XY) {\n  seed = placed[0]\n}\nspare = clone([profile.seed])'
+  expect(report(code)).toEqual({ quantities: { 'pin.kcl': null }, total: null })
+})
+
+it('tracks both local and imported seeds through a linear pattern', () => {
+  const pattern =
+    tenPieces.split('plate = subtract')[0] +
+    'kit = [tool[0], fitting]\nrow = patternLinear3d(kit, instances = 2, distance = 10mm, axis = X)\n'
+  expect(report(pattern + 'spare = clone(row[0])').total).toBe(2)
+  expect(report(pattern + 'spare = clone(row[3])').total).toBe(3)
+})
+
+it.each(['tools', '%, tools = tools'])(
+  'passes the outer pipe into clone(subtract(%s))',
+  (args) => {
+    const src =
+      tenPieces.split('plate = subtract')[0] +
+      'tools = tool\nplaced = translate([sheet], x = 1mm)\nspare = placed |> clone(subtract(' +
+      args +
+      '))'
+    expect(report(src)).toEqual({ quantities: { 'sheet.kcl': 2 }, total: 2 })
+  }
+)
+
+it('allows a KCL 3 part named after a removed keyword', () => {
+  const src =
+    tenPieces
+      .split('plate = subtract')[0]
+      .replace('import sheet from', 'import sheet as legacyMethod from') +
+    'cut = subtract(legacyMethod, tools = tool)'
+  expect(report(src)).toEqual({ quantities: { 'sheet.kcl': 1 }, total: 1 })
+})
+
+it('preserves the piped target for subtract(tools) shorthand', () => {
+  const src =
+    tenPieces.split('plate = subtract')[0] +
+    'tools = tool\nother = [sheet] |> subtract(tools) |> mirror3d(across = YZ)'
+  expect(report(src)).toEqual({ quantities: { 'sheet.kcl': 2 }, total: 2 })
+})
+
+it.each(['tools', 'tools = tools'])(
+  'does not copy an imported cutter through subtract(%s)',
+  (args) => {
+    const src =
+      tenPieces.split('plate = subtract')[0] +
+      'tools = [fitting]\ncut = tool |> subtract(' +
+      args +
+      ')\nspare = clone(cut)'
+    expect(report(src).total).toBeNull()
+  }
+)
+
+it('keeps a pattern exact when only grouped into an outer array', () => {
+  const src =
+    '@settings(kclVersion = 3.0)\nimport pin from "pin.kcl"\nrow = patternLinear3d([pin], instances = 3, distance = 10mm, axis = X)\nsets = [row]'
+  expect(report(src).total).toBe(3)
+})
+
+it('does not claim a precise count for unbound copies of a cut', () => {
+  const src =
+    tenPieces.split('plate = subtract')[0] +
+    'subtract([sheet], tools = tool) |> mirror3d(across = YZ)'
+  expect(report(src)).toEqual({
+    quantities: { 'sheet.kcl': null },
+    total: null,
+  })
+})
+
+it('flattens patterned inputs at the transform boundary and detects grouped cutters', () => {
+  const src =
+    '@settings(kclVersion = 3.0)\nimport bolt from "bolt.kcl"\nimport nut from "nut.kcl"\nrow = patternLinear3d([bolt], instances = 2, distance = 10mm, axis = X)\n'
+  expect(
+    report(
+      src + 'moved = translate([row,nut], y = 1mm)\nspare = clone([moved[1]])'
+    )
+  ).toEqual({ quantities: { 'bolt.kcl': 3, 'nut.kcl': 1 }, total: 4 })
+  expect(report(src + 'cut = subtract([nut],tools = [row])')).toEqual({
+    quantities: { 'bolt.kcl': null, 'nut.kcl': 1 },
+    total: null,
+  })
+})
+
+it.each(['jigs', 'sets[0]', '[sets][0][0]'])(
+  'does not attribute an indexed local extrusion in %s to the next part',
+  (input) => {
+    const src =
+      '@settings(kclVersion = 3.0)\nimport pin from "pin.kcl"\njigs = extrude([r1, r2], length = 5mm)\nsets = [jigs]\nmoved = translate([' +
+      input +
+      ', pin], x = 1mm)\nspare = clone([moved[1]])'
+    expect(report(src)).toEqual({
+      quantities: { 'pin.kcl': null },
+      total: null,
+    })
+  }
+)
+
+it('does not assume a flattened imported group occupies a single slot', () => {
+  const src =
+    '@settings(kclVersion = 3.0)\nimport pins, nut from "hardware.kcl"\nmoved = translate([pins, nut], x = 1mm)\nspare = clone([moved[1]])'
+  const { parts, total } = billOfMaterials(assertParse(src, wasm))
+  expect(parts.map((part) => part.quantity)).toEqual([null, null])
+  expect(total).toBeNull()
+})
+
+it('requires a full cut result before trusting an indexed mirror', () => {
+  const src =
+    tenPieces.split('plate = subtract')[0] +
+    'half = subtract([sheet], tools = tool)[0]\nopposite = mirror3d([half], across = YZ)'
+  expect(report(src)).toEqual({
+    quantities: { 'sheet.kcl': null },
+    total: null,
+  })
+})
+
+it('keeps cuts inside grouped assertions partial', () => {
+  const src =
+    '@settings(kclVersion = 3.0)\nimport plate from "plate.kcl"\nimport cutter from "cutter.kcl"\npair = translate([plate, cutter], x = 1mm)\nsets = [pair]\nassertIs(count([sets[0][0] - sets[0][1]]) == 1)'
+  expect(report(src)).toEqual({
+    quantities: { 'plate.kcl': null, 'cutter.kcl': null },
+    total: null,
+  })
+})
+
+it('does not shift a later part into an unresolved nested group', () => {
+  const src =
+    '@settings(kclVersion = 3.0)\nimport "a.kcl"\nimport "b.kcl"\nimport "c.kcl"\ngroups = [[a,b],[c]]\nclone(groups[0])'
+  expect(report(src)).toEqual({
+    quantities: { 'a.kcl': null, 'b.kcl': null, 'c.kcl': 1 },
+    total: null,
+  })
+})
+
+it('does not trust solid arithmetic nested inside a count assertion', () => {
+  const code =
+    '@settings(kclVersion = 3.0)\nimport "plate.kcl"\nimport "cutter.kcl"\npair = translate([plate,cutter],x=1mm)\nassertIs(count([pair[0] - pair[1]]) == 1)'
+  expect(report(code)).toEqual({
+    quantities: { 'plate.kcl': null, 'cutter.kcl': null },
+    total: null,
+  })
+})
+
+it('checks nested extrusion limits, piped cutters and overloaded subtraction', () => {
+  const src = '@settings(kclVersion = 3.0)\nimport "stop.kcl"\n'
+  expect(report(src + 'extrude(profile, to = clone([stop])[0])').total).toBe(2)
+  expect(
+    report(src + 'import "plate.kcl"\n[stop] |> subtract([plate], tools = %)')
+      .total
+  ).toBeNull()
+  expect(
+    report(src + 'import sheet from "sheet.kcl"\ncut = sheet - stop').total
+  ).toBeNull()
+  expect(
+    report(
+      src +
+        'import sheet, thickness from "sheet.kcl"\nkit = [sheet, thickness]\nassertIs(kit[1] > 0mm)'
+    ).total
+  ).toBeNull()
+})
+
+it('leaves a named extrusion limit unclassified without execution', () => {
+  const code =
+    '@settings(kclVersion = 3.0)\nimport backstop from "stop.kcl"\npart = extrude(profile, to = backstop)'
+  expect(report(code).total).toBeNull()
+})
+
+it('explains a file that only forwards another assembly', () => {
+  expect(
+    report('@settings(kclVersion = 3.0)\nexport import group from "group.kcl"')
+  ).toEqual({ quantities: {}, total: null })
+})
+
+it('does not trust arbitrary helpers, imported cutters, or out-of-range counts', () => {
+  const src = '@settings(kclVersion = 3.0)\nimport "plate.kcl"\n'
+  expect(
+    report(src + 'assertIs(count(makeCopies(plate)) == 1)').total
+  ).toBeNull()
+  expect(
+    report(src + 'import "tool.kcl"\ncut = subtract(plate, tools = [tool])')
+      .total
+  ).toBeNull()
+  expect(
+    report(
+      src +
+        'patternLinear3d(plate, instances = 4294967296, axis = X, distance = 1mm)'
+    ).total
+  ).toBeNull()
 })

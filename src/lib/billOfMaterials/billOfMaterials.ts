@@ -1,6 +1,6 @@
 import { posix } from 'node:path'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
-import { traverse } from '@src/lang/queryAst'
+import { type KCLNode, traverse } from '@src/lang/queryAst'
 import {
   type Expr,
   type Name,
@@ -19,9 +19,42 @@ interface ImportedValue {
 }
 
 interface Instances {
-  part: ImportedValue
+  // A local extrusion and an unresolved value both occupy an array slot.
+  // Only the extrusion can safely be ignored when a copy is made.
+  part?: ImportedValue
+  localBody?: true
+  mayExpand?: boolean
+  cut?: boolean
+  group?: Instances[]
   count: number
 }
+
+const scalarCalls = new Set(['assertIs', 'count', 'cos', 'sin'])
+
+// An unlabeled name is shorthand only when it matches a keyword of this
+// particular KCL operation. Other positional arguments are geometry.
+const keywords = new Map([
+  ['patternLinear3d', ['instances', 'distance', 'axis', 'useOriginal']],
+  [
+    'patternCircular3d',
+    [
+      'instances',
+      'axis',
+      'center',
+      'arcDegrees',
+      'rotateDuplicates',
+      'useOriginal',
+    ],
+  ],
+  ['mirror3d', ['across']],
+  ['translate', ['x', 'y', 'z', 'xyz', 'global']],
+  ['rotate', ['roll', 'pitch', 'yaw', 'axis', 'angle', 'global']],
+  ['subtract', ['tools', 'tolerance']],
+  [
+    'appearance',
+    ['color', 'backfaceColor', 'metalness', 'roughness', 'opacity'],
+  ],
+])
 
 function isLocal(name: Name) {
   return !name.abs_path && name.path.length === 0
@@ -29,7 +62,9 @@ function isLocal(name: Name) {
 
 function partName(file: string) {
   const stem = posix.basename(file, '.kcl')
-  return stem === 'main' ? posix.basename(posix.dirname(file)) : stem
+  return stem === 'main' && file.includes('/')
+    ? posix.basename(posix.dirname(file))
+    : stem
 }
 
 export function billOfMaterials(program: Node<Program>) {
@@ -40,6 +75,7 @@ export function billOfMaterials(program: Node<Program>) {
 
   const imports = new Map<string, ImportedValue>()
   const bindings = new Map<string, Instances[]>()
+  const unboundCuts = new Set<Instances>()
   const numbers = new Map<string, number>()
   const valueNames = new Set<string>()
   const namespaces = new Set<string>()
@@ -80,10 +116,34 @@ export function billOfMaterials(program: Node<Program>) {
     }
   }
 
-  function referencedInstances(expr: Expr) {
+  // Multiplication and division require numbers. Addition and subtraction
+  // are also solid operations unless one operand is known to be numeric.
+  function numericExpression(expr: Expr): boolean {
+    if (expr.type === 'Literal') return typeof expr.value === 'object'
+    if (expr.type === 'Name') return numberOf(expr) !== undefined
+    if (expr.type !== 'BinaryExpression') return false
+    const left = numericExpression(expr.left)
+    const right = numericExpression(expr.right)
+    if (
+      (!left && expr.left.type !== 'Name') ||
+      (!right && expr.right.type !== 'Name')
+    )
+      return false
+    return (
+      ['*', '/', '%', '^'].includes(expr.operator) ||
+      (['+', '-'].includes(expr.operator) && (left || right))
+    )
+  }
+
+  function referencedInstances(expr: KCLNode, piped?: Instances[]) {
     const found: Instances[] = []
     traverse(expr, {
       enter(node) {
+        // A sketch block can construct a solid from a qualified export
+        // without ever mentioning the module as a standalone name.
+        if (expr.type === 'Block' && node.type === 'Name' && !isLocal(node))
+          partial = true
+        if (node.type === 'PipeSubstitution' && piped) found.push(...piped)
         if (node.type === 'Name' && isLocal(node)) {
           found.push(...(bindings.get(node.name.name) ?? []))
         }
@@ -94,103 +154,270 @@ export function billOfMaterials(program: Node<Program>) {
 
   function unknown(input: Instances[]): Instances[] {
     partial = true
-    for (const { part } of input) part.quantity = null
+    for (const { part, group } of input) {
+      if (part) part.quantity = null
+      if (group) unknown(group)
+    }
     return []
   }
 
-  function checkScalar(expr: Expr) {
-    // Even a scalar argument can call a function that creates geometry.
-    let hasCall = false
-    traverse(expr, {
-      enter(node) {
-        if (node.type === 'CallExpressionKw') hasCall = true
-        if (node.type === 'Name' && isLocal(node)) {
-          for (const { part } of bindings.get(node.name.name) ?? []) {
-            part.kind ??= 'scalar'
-          }
-        }
-      },
-    })
-    if (hasCall) unknown(referencedInstances(expr))
+  function mayContainPart({ part, group }: Instances): boolean {
+    return Boolean(
+      (part && part.kind !== 'scalar') || group?.some(mayContainPart)
+    )
   }
 
-  function instancesOf(expr: Expr, piped: Instances[] = []): Instances[] {
+  function builtin(callee: Name) {
+    return isLocal(callee) && !bindings.has(callee.name.name) && !hasLocalGlob
+  }
+
+  function checkScalar(expr: Expr, piped?: Instances[], standalone = false) {
+    // Even a scalar argument can call a function that creates geometry.
+    let uncertain = false
+    let inspectsValues = false
+    let qualified = false
+    let arithmetic = false
+    traverse(expr, {
+      enter(node) {
+        if (
+          node.type === 'CallExpressionKw' &&
+          (!builtin(node.callee) || !scalarCalls.has(node.callee.name.name))
+        )
+          uncertain = true
+        if (node.type === 'Name' && !isLocal(node)) qualified = true
+        // A label created inside a check can escape and be copied later.
+        if (node.type === 'LabelledExpression') uncertain = true
+        // An assertion can inspect the result of a solid boolean operation.
+        // Leave those operands unknown even inside a scalar expression.
+        if (
+          node.type === 'BinaryExpression' &&
+          ['+', '-', '&', '|'].includes(node.operator) &&
+          referencedInstances(node, piped).some(mayContainPart)
+        )
+          arithmetic = true
+        // Inspecting a collection says nothing about the type of its elements.
+        if (
+          node.type === 'MemberExpression' ||
+          (node.type === 'CallExpressionKw' &&
+            ['count', 'assertIs'].includes(node.callee.name.name))
+        )
+          inspectsValues = true
+      },
+    })
+    const refs = referencedInstances(expr, piped)
+    if ((standalone || inspectsValues) && qualified) partial = true
+    if (uncertain || (arithmetic && inspectsValues))
+      unknown(inspectsValues && piped ? [...piped, ...refs] : refs)
+    else if (!inspectsValues) {
+      for (const { part } of refs) if (part) part.kind ??= 'scalar'
+    }
+  }
+
+  function arrayOf(elements: Expr[], piped?: Instances[]): Instances[] {
+    return elements.flatMap((item) => {
+      const values = instancesOf(item, piped)
+      // Nested collections have a different index space from their contents.
+      const first = values[0]
+      if (
+        values.length > 1 ||
+        first?.count > 1 ||
+        first?.mayExpand ||
+        first?.cut ||
+        first?.group
+      ) {
+        return [{ count: 1, group: values }]
+      }
+      return values.length ? values : [{ count: 1 }]
+    })
+  }
+
+  // KCL flattens one level when coercing an array to solid inputs. Keep
+  // grouping for ordinary indexing, and defer deeper shapes.
+  function bodies(values: Instances[]) {
+    const flat = values.flatMap((value) => value.group ?? value)
+    if (flat.some((value) => value.group)) return unknown(flat)
+    // An imported name may itself be a collection. Once KCL flattens
+    // mixed inputs, its width can shift every subsequent index.
+    if (flat.length < 2) return flat
+    return flat.map((value) =>
+      value.localBody || value.cut ? value : { ...value, mayExpand: true }
+    )
+  }
+
+  function instancesOf(expr: Expr, piped?: Instances[]): Instances[] {
     switch (expr.type) {
       case 'Name':
         return isLocal(expr)
           ? (bindings.get(expr.name.name) ?? [])
           : unknown([])
       case 'PipeSubstitution':
-        return piped
-      case 'PipeExpression':
-        return expr.body.reduce<Instances[]>(
-          (value, step) => instancesOf(step, value),
-          []
-        )
-      case 'ArrayExpression':
-        return expr.elements.flatMap((item) => instancesOf(item, piped))
+        return piped ?? []
+      case 'PipeExpression': {
+        let value = piped
+        for (const step of expr.body) value = instancesOf(step, value)
+        return value ?? []
+      }
+      case 'ArrayExpression': {
+        return arrayOf(expr.elements, piped)
+      }
       case 'CallExpressionKw': {
         const name = expr.callee.name.name
-        if (!isLocal(expr.callee) || bindings.has(name) || hasLocalGlob) {
-          return unknown([...piped, ...referencedInstances(expr)])
+        // Sketch properties can hold imported solids. Until we track their
+        // names, a later clone(profile.seed) cannot be attributed safely.
+        if (expr.block) {
+          const captured = referencedInstances(expr.block, piped).filter(
+            mayContainPart
+          )
+          if (captured.length) unknown(captured)
         }
-        const input = expr.unlabeled
-          ? instancesOf(expr.unlabeled, piped)
-          : piped
-        for (const { arg } of expr.arguments) checkScalar(arg)
+        if (!builtin(expr.callee)) {
+          return unknown([...(piped ?? []), ...referencedInstances(expr)])
+        }
+        if (scalarCalls.has(name)) {
+          checkScalar(expr, piped)
+          return []
+        }
+        // A locally drawn cutter is not an imported part. Keep imported tools
+        // unresolved since the cut may consume them.
+        if (['sketch', 'extrude', 'region'].includes(name)) {
+          // A limit such as extrude(to = backstop) can itself be a solid.
+          // Only infer a scalar for arguments that require one.
+          if (expr.unlabeled) instancesOf(expr.unlabeled, piped)
+          for (const { label, arg } of expr.arguments) {
+            if (name === 'extrude' && label?.name === 'length')
+              checkScalar(arg, piped)
+            else instancesOf(arg, piped)
+          }
+          // Remember a local extrusion explicitly. An untracked copy input
+          // elsewhere must not silently become a known local body.
+          return name === 'extrude'
+            ? [{ count: 1, localBody: true, mayExpand: true }]
+            : []
+        }
+        const inputs: Expr[] = []
+        let instances: Expr | undefined
+        const args = expr.unlabeled
+          ? [{ label: null, arg: expr.unlabeled }, ...expr.arguments]
+          : expr.arguments
+        for (const { label, arg } of args) {
+          const key =
+            label?.name ??
+            (arg.type === 'Name' &&
+            isLocal(arg) &&
+            keywords.get(name)?.includes(arg.name.name) &&
+            !expr.arguments.some((other) => other.label?.name === arg.name.name)
+              ? arg.name.name
+              : undefined)
+          if (!key) inputs.push(arg)
+          else if (name === 'subtract' && key === 'tools') {
+            const tools = bodies(instancesOf(arg, piped))
+            if (tools.some((tool) => tool.part)) unknown(tools)
+          } else {
+            if (key === 'instances') instances = arg
+            checkScalar(arg, piped)
+          }
+        }
+        const input = bodies(
+          inputs.length > 1
+            ? arrayOf(inputs, piped)
+            : inputs.length
+              ? instancesOf(inputs[0], piped)
+              : (piped ?? [])
+        )
         const transform = [
           'translate',
           'rotate',
           'appearance',
           'hide',
+          'subtract',
         ].includes(name)
         const pattern =
           name === 'patternLinear3d' || name === 'patternCircular3d'
-        if (!transform && !pattern && name !== 'clone') {
+        const copy = name === 'clone' || name === 'mirror3d'
+        if (!transform && !pattern && !copy) {
           return unknown([...input, ...referencedInstances(expr)])
         }
-        for (const { part } of input) part.kind = 'geometry'
+        for (const { part } of input) if (part) part.kind = 'geometry'
+        if (name === 'subtract')
+          return input.map((value) => ({ ...value, cut: true }))
         if (transform) return input
         let copies = 1
         if (pattern) {
-          const n = numberOf(
-            expr.arguments.find((arg) => arg.label?.name === 'instances')?.arg
+          const n = numberOf(instances)
+          if (
+            n === undefined ||
+            !Number.isSafeInteger(n) ||
+            n < 1 ||
+            n > 0xffff_ffff
           )
-          if (n === undefined || !Number.isSafeInteger(n) || n < 1)
             return unknown(input)
           copies = n - 1
         }
-        if (!input.length) return unknown([])
+        if (
+          !input.length ||
+          input.some((value) => !value.part && !value.localBody)
+        )
+          return unknown(input)
         for (const { part, count } of input) {
-          if (part.quantity === null) continue
+          if (!part || part.quantity === null) continue
           const quantity = part.quantity + count * copies
           if (Number.isSafeInteger(quantity)) part.quantity = quantity
           else unknown([{ part, count }])
         }
-        return name === 'clone'
-          ? input
-          : input.map(({ part, count }) => ({
-              part,
-              count: count * (copies + 1),
-            }))
+        // A cut may produce extra bodies. A named result lets Modeling
+        // check the output size. Don't assume an unbound copy is exact.
+        return input.map((value) => {
+          const result = {
+            ...value,
+            count: copy ? value.count : value.count * (copies + 1),
+          }
+          if (value.cut && value.part) unboundCuts.add(result)
+          return result
+        })
       }
       case 'MemberExpression': {
         const input = instancesOf(expr.object, piped)
-        if (expr.computed) checkScalar(expr.property)
+        if (expr.computed) checkScalar(expr.property, piped)
+        if (!input.length) return []
         const index = numberOf(expr.property)
         if (
           expr.computed &&
           index !== undefined &&
           Number.isSafeInteger(index) &&
-          index >= 0 &&
-          input.length === 1 &&
-          index < input[0].count
+          index >= 0
         ) {
-          return [{ part: input[0].part, count: 1 }]
+          // Patterns emit each seed followed by its copies. Keep runs compact
+          // even for very large literal counts.
+          let offset = index
+          for (const value of input) {
+            if (offset < value.count) {
+              if (value.group) {
+                // Indexing the outer container extracts the entire result.
+                // Only indexing the result itself proves it is one body.
+                return value.group.length === 1
+                  ? value.group
+                  : unknown(value.group)
+              }
+              // An inline index discards the rest of the cut. Only a
+              // binding for the full result lets Modeling verify its size.
+              if (value.cut && value.part) unboundCuts.add(value)
+              return [
+                { part: value.part, localBody: value.localBody, count: 1 },
+              ]
+            }
+            // An extrusion can emit one body per region, and a cut can
+            // split. A later index may still belong to this input.
+            if (value.mayExpand || value.cut) return unknown(input)
+            offset -= value.count
+          }
         }
         return unknown(input)
       }
-      case 'LabelledExpression':
+      case 'LabelledExpression': {
+        const value = instancesOf(expr.expr, piped)
+        bindings.set(expr.label.name, value)
+        return value
+      }
       case 'AscribedExpression':
         return instancesOf(expr.expr, piped)
       case 'FunctionExpression':
@@ -198,11 +425,22 @@ export function billOfMaterials(program: Node<Program>) {
         return referencedInstances(expr)
       case 'IfExpression':
       case 'ObjectExpression':
-        return unknown([...piped, ...referencedInstances(expr)])
-      case 'BinaryExpression':
+        return unknown([...(piped ?? []), ...referencedInstances(expr)])
+      case 'BinaryExpression': {
+        if (numericExpression(expr)) {
+          checkScalar(expr, piped)
+          return []
+        }
+        // KCL also overloads arithmetic for solids. A standalone expression
+        // does not prove that the operands are dimensions.
+        const refs = referencedInstances(expr, piped)
+        if (refs.some(mayContainPart)) return unknown(refs)
+        checkScalar(expr, piped, true)
+        return []
+      }
       case 'UnaryExpression':
       case 'ArrayRangeExpression':
-        checkScalar(expr)
+        checkScalar(expr, piped)
         return []
       case 'Literal':
       case 'TagDeclarator':
@@ -220,7 +458,10 @@ export function billOfMaterials(program: Node<Program>) {
       if (item.selector.type === 'List') {
         for (const entry of item.selector.items) {
           const name = (entry.alias ?? entry.name).name
-          if (!valueNames.has(name)) continue
+          if (!valueNames.has(name)) {
+            if (file && item.visibility === 'export') partial = true
+            continue
+          }
           if (file) {
             bindImport(file, name, entry.name.name)
           } else {
@@ -252,6 +493,10 @@ export function billOfMaterials(program: Node<Program>) {
       instancesOf(item.expression)
     }
   }
+  for (const values of bindings.values()) {
+    for (const value of values) unboundCuts.delete(value)
+  }
+  if (unboundCuts.size) unknown([...unboundCuts])
   const rows: ImportedValue[] = []
   for (const part of imports.values()) {
     if (!part.kind) partial = true
