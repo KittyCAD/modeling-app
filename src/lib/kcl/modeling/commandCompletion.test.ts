@@ -35,9 +35,10 @@ function fixture(
     createMachine({
       initial: 'idle',
       states: {
-        idle: { on: { Appearance: 'Applying appearance' } },
-        'Applying appearance': {
+        idle: { on: { Appearance: 'Applying legacy codemod' } },
+        'Applying legacy codemod': {
           invoke: {
+            id: 'legacyCodemod',
             src: 'appearance',
             onDone: 'idle',
             onError: 'idle',
@@ -61,12 +62,14 @@ function fixture(
           }
           if (options.reportReceipt === false) return
           return {
-            committedCode: model.code,
-            executionSucceeded:
-              options.executeCode !== false && !options.executionError,
-            ...(options.executionError
-              ? { executionError: options.executionError }
-              : {}),
+            receipt: {
+              committedCode: model.code,
+              executionSucceeded:
+                options.executeCode !== false && !options.executionError,
+              ...(options.executionError
+                ? { executionError: options.executionError }
+                : {}),
+            },
           }
         }),
       },

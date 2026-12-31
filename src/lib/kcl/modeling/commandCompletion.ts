@@ -45,7 +45,7 @@ export function withModelingCommandCompletion(
     return command
   }
   const native = command.operation
-  const applyingState = `Applying ${command.name.toLowerCase()}`
+  const applyingState = 'Applying legacy codemod'
 
   return {
     ...command,
@@ -86,7 +86,7 @@ export function withModelingCommandCompletion(
                   (state) => state.matches(applyingState),
                   { signal: waitController.signal, timeout: 10_000 }
                 ).then(async (applying) => {
-                  const invoked = Object.values(applying.children)[0] as
+                  const invoked = applying.children.legacyCodemod as
                     | AnyActorRef
                     | undefined
                   if (!invoked) {

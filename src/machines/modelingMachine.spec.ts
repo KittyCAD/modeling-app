@@ -1,3 +1,4 @@
+import { exportModel, makeModel } from '@src/lib/kcl/modeling/outputCommands'
 import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { KclManager } from '@src/lang/KclManager'
@@ -23,10 +24,8 @@ import { StepSchema } from '@src/lib/stepSchema'
 import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { CommandBarActorType } from '@src/machines/commandBarMachine'
-import {
-  modelingMachine,
-  positionLocalSketchSolveCamera,
-} from '@src/machines/modelingMachine'
+import { modelingMachine } from '@src/machines/modelingMachine'
+import { positionLocalSketchSolveCamera } from '@src/lib/kcl/modeling/sketchLifecycle'
 import {
   dummyInitSketchGraphDelta,
   generateModelingMachineDefaultContext,
@@ -221,6 +220,39 @@ describe('sketch entry on default planes', () => {
 })
 
 describe('model export requests', () => {
+  it('selects the printer and requests a binary STL in millimeters for Make', async () => {
+    const { machineManager, rustContext } = worldWithoutEngine
+    const previous = machineManager.currentMachine
+    const machine: ModelingCommandSchema['Make']['machine'] = {
+      id: 'printer',
+      hardware_configuration: { type: 'none' },
+      machine_type: 'fused_deposition',
+      make_model: {},
+      state: { state: 'idle' },
+    }
+    const loading = vi.spyOn(toast, 'loading').mockReturnValue('make-test')
+    const request = vi
+      .spyOn(rustContext, 'export')
+      .mockImplementation(async () => {
+        expect(machineManager.currentMachine).toBe(machine)
+        return undefined
+      })
+    try {
+      await makeModel({ input: { machine, machineManager, rustContext } })
+      expect(request).toHaveBeenCalledOnce()
+      expect(request.mock.calls[0]?.[0]).toMatchObject({
+        type: 'stl',
+        storage: 'binary',
+        units: 'mm',
+        selection: { type: 'default_scene' },
+      })
+    } finally {
+      request.mockRestore()
+      loading.mockRestore()
+      machineManager.currentMachine = previous
+    }
+  })
+
   async function exportFormat(
     data: ModelingCommandSchema['Export'],
     execState: ExecState = emptyExecState()
@@ -247,25 +279,19 @@ describe('model export requests', () => {
     const loading = vi
       .spyOn(toast, 'loading')
       .mockReturnValue('schema-export-test')
-    const implementation =
-      modelingMachine.implementations.actors.exportFromEngine
-    const logic = 'src' in implementation ? implementation.src : implementation
-    const actor = createActor(logic, {
-      input: {
-        data,
-        kclManager: world.kclManager,
-        rustContext: world.rustContext,
-        fileName: 'model.step',
-      },
-    })
     try {
-      const done = toPromise(actor)
-      actor.start()
-      await done
+      await exportModel({
+        input: {
+          data,
+          kclManager: world.kclManager,
+          rustContext: world.rustContext,
+          fileName: 'model.step',
+        },
+        signal: new AbortController().signal,
+      })
       expect(exportRequest).toHaveBeenCalledOnce()
       return exportRequest.mock.calls[0]?.[0]
     } finally {
-      actor.stop()
       loading.mockRestore()
       exportRequest.mockRestore()
       world.kclManager.artifactGraph = previousGraph
@@ -453,11 +479,18 @@ describe('modelingMachine.test.ts', () => {
               ...world,
               wasmInstance: world.instance,
             })
+            const primitive = {
+              type: 'enginePrimitive',
+              primitiveType: 'edge',
+              primitiveIndex: 0,
+              entityId: 'used-edge',
+            } as const
+            const otherPrimitive = { ...primitive, entityId: 'unused-edge' }
             const selection: typeof input.selectionRanges = {
               graphSelections: [
                 { entityRef: { type: 'edge', side_faces: ['wall', 'cap'] } },
               ],
-              otherSelections: [],
+              otherSelections: [primitive],
             }
             const other = {
               type: 'edge' as const,
@@ -465,6 +498,7 @@ describe('modelingMachine.test.ts', () => {
             }
             input.selectionRanges = structuredClone(selection)
             input.selectionRanges.graphSelections.push({ entityRef: other })
+            input.selectionRanges.otherSelections.push(otherPrimitive)
             const size = await stringToKclExpression('2', world.rustContext)
             if (!('valueAst' in size)) throw new Error('Expected a dimension')
             const run = vi
@@ -515,6 +549,9 @@ describe('modelingMachine.test.ts', () => {
               if (scenario === 'submitted') {
                 expect(done.context.selectionRanges.graphSelections).toEqual([
                   { entityRef: other },
+                ])
+                expect(done.context.selectionRanges.otherSelections).toEqual([
+                  otherPrimitive,
                 ])
               } else {
                 expect(done.context.selectionRanges).toBe(
