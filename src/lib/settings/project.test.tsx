@@ -7,7 +7,6 @@ import {
 } from '@src/test-setup/navigation'
 import { act, fireEvent, render } from '@testing-library/react'
 import { Themes } from '@src/lib/theme'
-import { MachineManager } from '@src/lib/MachineManager'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import { prepareProjectSettings } from '@src/lib/settings/project'
@@ -31,7 +30,6 @@ async function setup() {
     input: {
       commands: [],
       wasmInstancePromise,
-      machineManager: new MachineManager(),
     },
   }).start()
   const actor = createActor(
