@@ -133,6 +133,11 @@ async fn inner_clone(
         };
 
         if args.ctx.no_engine_commands().await {
+            if let GeometryWithImportedGeometry::Solid(solid) = &mut new_geometry {
+                let face_tag_names = solid.faces.keys().cloned().collect::<Vec<_>>();
+                solid.faces.clear();
+                restore_face_tags(solid, &face_tag_names, exec_state);
+            }
             res.push(new_geometry);
         } else {
             exec_state

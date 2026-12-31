@@ -1241,6 +1241,39 @@ result = makeBody(length = 10mm)`
     ).toBeUndefined()
   })
 
+  it('keeps a cloned face tag valid when the original cap is deleted', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+@(feature_tree = true)
+fn makeBody(useCopy) {
+  body = extrude(profile, length = 10mm, tagEnd = $lid)
+  copy = clone(body)
+  openBody = deleteFace(body, faces = [END])
+  return if useCopy { shell(copy, faces = [copy.faces.lid], thickness = 1mm) } else { openBody }
+}
+result = makeBody(useCopy = false)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const useCopy = await getKclCommandValue(
+      'true',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: useCopy },
+      })
+    ).toBeUndefined()
+  })
+
   it.each([
     {
       name: 'line and arc',
