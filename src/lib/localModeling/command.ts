@@ -202,7 +202,8 @@ export function interpretLocalModelingResponse(
     (command === 'Shell' && !/\b(?:shell|hollow|walls?)\b/i.test(input)) ||
     (command === 'Offset plane' && !/\b(?:offset|parallel)\b/i.test(input)) ||
     (colorMentionPattern.test(input) &&
-      findRequestValue(input, 'numeric') !== undefined) ||
+      findRequestValue(input, 'numeric') !== undefined &&
+      findRequestValue(input, 'color') === undefined) ||
     (command === 'Appearance' && /\b(face|edge)\b/i.test(input))
   )
     return { status: 'unsupported', reason: unsupportedReason }

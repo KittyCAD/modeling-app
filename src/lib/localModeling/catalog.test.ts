@@ -63,7 +63,11 @@ describe('catalog proposal validation', () => {
         },
       }
       expect(
-        interpretLocalModelingResponse(prompt, JSON.stringify(proposal))
+        interpretLocalModelingResponse(
+          prompt,
+          JSON.stringify(proposal),
+          command === 'parameter.edit' ? ['blockHeight'] : []
+        )
       ).toEqual({
         status: 'suggested',
         suggestion: {

@@ -65,6 +65,13 @@ describe('local modeling command guard', () => {
     ],
     ['Could you make this model blue?', 'Appearance', 'color', 'blue', 'model'],
     [
+      'Change the color of this model to #000080',
+      'Appearance',
+      'color',
+      '#000080',
+      'model',
+    ],
+    [
       'Change the color of this model to blue without changing its geometry',
       'Appearance',
       'color',
