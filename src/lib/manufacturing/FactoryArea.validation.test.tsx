@@ -182,7 +182,12 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
     reveal()
     return new Error('Connect Zookeeper to this project, then try again.')
   })
-  const forProject = vi.fn(() => ({ visible: visible.value, reveal, ask }))
+  const forProject = vi.fn(() => ({
+    visible: visible.value,
+    reveal,
+    ask,
+    startConversation: vi.fn(),
+  }))
   const account = await projectQuote(projects, undefined, [
     workspaces,
     provide(zookeeperQuickPromptService, {

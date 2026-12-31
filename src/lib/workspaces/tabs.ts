@@ -353,12 +353,13 @@ export function createWorkspaceTabs(
       items.value = next
     },
     activeId,
-    // Multi-scope layouts keep their identity. A family of distinct presets
-    // can instead supply its own project layout (e.g. Design).
+    // Multi-scope layouts keep their identity. Presets can supply a project layout.
     get projectDestination() {
       const active = selection.value?.workspace
       if (!active) return
       if (active.id === 'home.preview') return
+      // Design chooses its layout after the project's entrypoint is known.
+      if (active.globalId === 'design') return 'design'
       if (active.globalId) {
         // The first project layout in a family handles a project without a
         // selected file. A file-specific layout can take over after selection.

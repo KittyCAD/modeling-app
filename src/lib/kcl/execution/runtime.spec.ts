@@ -56,17 +56,25 @@ async function runtime(
     Pick<
       Parameters<typeof createKclRuntime>[1],
       | 'geometryOnly'
+      | 'getObjectsHidden'
+      | 'setObjectsHidden'
+      | 'tearDown'
       | 'fireModelingCommandFromWasm'
       | 'trackExecution'
       | 'rejectAllModelingCommands'
       | 'waitForAllModelingCommands'
       | 'sendModelingCommandFromWasm'
     >
-  > = {}
+  > & { connection?: { id: string } } = {}
 ) {
   const engine = {
-    engineSessionId: undefined,
+    get engineSessionId() {
+      return hooks.connection?.id
+    },
     geometryOnly: false,
+    getObjectsHidden: vi.fn<ConnectionManager['getObjectsHidden']>(),
+    setObjectsHidden: async () => undefined,
+    tearDown: vi.fn(),
     startNewSession: vi.fn(async () => {}),
     executionIsStale: false,
     rejectAllModelingCommands: vi.fn(),
@@ -112,6 +120,99 @@ async function runtime(
   runtimes.push(model)
   return model
 }
+it('uploads only the entry and imports by default, then caches local fallback for an unsupported peer', async () => {
+  const settings = createSettings()
+  const requests: EngineCommand[] = []
+  const model = await runtime(wasm, settings, requests, { geometryOnly: true })
+  const code =
+    '@settings(kclVersion = 3.0)\nimport width from "size.kcl"\nanswer = width'
+  const project = snapshot(code, {
+    '/model/size.kcl': '@settings(kclVersion = 3.0)\nexport width = 42',
+    '/model/unused.kcl': 'private = 1',
+  })
+  // This test peer only speaks modeling commands.
+  const result = await model.execute(project)
+  expect(result.variables.answer).toMatchObject({ value: 42 })
+  expect(requests[0]).toMatchObject({
+    type: 'exec_kcl_project',
+    project: {
+      entrypoint: 'main.kcl',
+      files: [
+        { path: 'main.kcl', contents: [...new TextEncoder().encode(code)] },
+        { path: 'size.kcl' },
+      ],
+    },
+  })
+  requests.length = 0
+  const updated = await model.execute(
+    snapshot(code + ' + 1', {
+      '/model/size.kcl': '@settings(kclVersion = 3.0)\nexport width = 42',
+    })
+  )
+  expect(updated.variables.answer).toMatchObject({ value: 43 })
+  expect(requests).not.toContainEqual(
+    expect.objectContaining({ type: 'exec_kcl_project' })
+  )
+})
+
+it('does not retry a disconnected project upload as modeling commands', async () => {
+  const commands: string[] = []
+  const model = await runtime(wasm, createSettings(), [], {
+    geometryOnly: true,
+    sendModelingCommandFromWasm: async (_id, _range, command) => {
+      commands.push(JSON.parse(command).type)
+      throw new DOMException('Disconnected', 'AbortError')
+    },
+  })
+  await expect(
+    model.execute(snapshot('@settings(kclVersion = 3.0)\nanswer = 42'))
+  ).rejects.toMatchObject({ kind: 'execution_interrupted' })
+  expect(commands).toEqual(['exec_kcl_project'])
+})
+
+it('routes planeOf to normal execution before uploading a project', async () => {
+  const requests: EngineCommand[] = []
+  const model = await runtime(wasm, createSettings(), requests, {
+    geometryOnly: true,
+  })
+  const project = snapshot(`@settings(kclVersion = 3.0)
+s = sketch(on = XY) {
+  c = circle(start = [3mm, 0mm], center = [0mm, 0mm])
+}
+body = extrude(region(point = s.c.center, sketch = s), length = 5mm)
+p = planeOf(body, face = END)
+`)
+  // The recording peer cannot answer geometry queries. Only check routing.
+  await model.execute(project).catch(() => undefined)
+  expect(requests[0]).toMatchObject({
+    type: 'modeling_cmd_req',
+    cmd: { type: 'begin_execution' },
+  })
+  expect(requests).not.toContainEqual(
+    expect.objectContaining({ type: 'exec_kcl_project' })
+  )
+})
+
+it.each([
+  { geometryOnly: false, enabled: true },
+  { geometryOnly: true, enabled: false },
+])(
+  'keeps execution local for streaming or opt-out ($geometryOnly, $enabled)',
+  async ({ geometryOnly, enabled }) => {
+    const settings = createSettings()
+    settings.modeling.executeKclOnEngine.user = enabled
+    const requests: EngineCommand[] = []
+    const model = await runtime(wasm, settings, requests, { geometryOnly })
+    const result = await model.execute(
+      snapshot('@settings(kclVersion = 3.0)\nanswer = 42')
+    )
+    expect(result.variables.answer).toMatchObject({ value: 42 })
+    expect(requests).not.toContainEqual(
+      expect.objectContaining({ type: 'exec_kcl_project' })
+    )
+  }
+)
+
 it('executes current KCL and resolves imports from the captured project bytes', async () => {
   const model = await runtime()
   const result = await model.execute(
@@ -137,6 +238,25 @@ it('executes current KCL and resolves imports from the captured project bytes', 
   )
   expect(updated.variables.answer).toMatchObject({ value: 44 })
 })
+it('reports a missing import without the project root or JavaScript stack', async () => {
+  const model = await runtime()
+  const source = snapshot(
+    '@settings(kclVersion = 3.0)\nimport "bolt-12.kcl" as bolt'
+  )
+  const msg = 'KCL import not found: bolt-12.kcl'
+  await expect(model.execute(source)).rejects.toMatchObject({ msg })
+  expect(model.logs.peek()).toEqual([msg])
+
+  const settings = createTestKclExecutionSettings(() => createSettings())
+  const result = await evaluateVariables(
+    source,
+    Promise.resolve(wasm),
+    settings.configuration.peek(),
+    new AbortController().signal
+  )
+  expect(result).toMatchObject({ msg })
+})
+
 it('reports modeling replies during native execution', async () => {
   const requests: EngineCommand[] = []
   const model = await runtime(wasm, createSettings(), requests)
@@ -267,6 +387,264 @@ it('serializes native exports with execution and waits for borrowed memory befor
   await expect(model.execute(snapshot('answer = 1'))).rejects.toBeInstanceOf(
     Error
   )
+})
+
+const hiddenPlane = `@settings(kclVersion = 3.0)
+plane = offsetPlane(XY, offset = 10mm)
+hide(plane)
+`
+const planeView = `front = view::named(
+  "Front",
+  camera = view::oriented(view::Orientation::Front),
+  baseline = view::Visibility::Hide,
+)
+`
+
+async function setupGlbExport(
+  code = hiddenPlane + planeView,
+  geometryOnly = true
+) {
+  const readVisibility = vi.fn<ConnectionManager['getObjectsHidden']>()
+  const visibility = vi
+    .fn<ConnectionManager['setObjectsHidden']>()
+    .mockResolvedValue(undefined)
+  const tearDown = vi.fn()
+  const connection = { id: 'original' }
+  const model = await runtime(wasm, createSettings(), [], {
+    connection,
+    geometryOnly,
+    getObjectsHidden: readVisibility,
+    setObjectsHidden: visibility,
+    tearDown,
+  })
+  const state = await model.execute(snapshot(code))
+  const plane = state.variables.plane
+  if (plane?.type !== 'Plane') throw new Error('Missing offset plane')
+  readVisibility.mockImplementation(
+    async (ids) =>
+      new Map(
+        ids.map((id) => [id, state.namedViews?.batch.defaultView[id] === true])
+      )
+  )
+  const native = await model.nativeContextHost.create()
+  const exportScene = vi.spyOn(native, 'export').mockResolvedValue([])
+  const exportGlb = () =>
+    model.exportModel(
+      { type: 'gltf', storage: 'binary', presentation: 'compact' },
+      { includeNamedViewGeometry: true }
+    )
+  return {
+    model,
+    connection,
+    readVisibility,
+    visibility,
+    tearDown,
+    exportScene,
+    exportGlb,
+    id: plane.value.id,
+  }
+}
+
+it('exports the unchanged scene when there are no named views', async () => {
+  const { exportGlb, visibility, exportScene } =
+    await setupGlbExport(hiddenPlane)
+  await exportGlb()
+  expect(visibility).not.toHaveBeenCalled()
+  expect(exportScene).toHaveBeenCalledOnce()
+})
+
+it('never reveals geometry on a streamed connection', async () => {
+  const { exportGlb, visibility, exportScene } = await setupGlbExport(
+    hiddenPlane + planeView,
+    false
+  )
+  await exportGlb()
+  expect(visibility).not.toHaveBeenCalled()
+  expect(exportScene).toHaveBeenCalledOnce()
+})
+
+it('exports Default and a matching named view without changing visibility', async () => {
+  const { model, readVisibility, visibility } = await setupGlbExport()
+  const view = model.state.peek().namedViews?.batch.namedViews[0]
+  if (!view) throw new Error('Missing named view')
+  const write = vi.fn(async () => 'file')
+  await expect(model.runExport(undefined, write)).resolves.toBe('file')
+  await expect(model.runExport(view.visibility, write)).resolves.toBe('file')
+  expect(write).toHaveBeenCalledTimes(2)
+  expect(readVisibility).not.toHaveBeenCalled()
+  expect(visibility).not.toHaveBeenCalled()
+})
+
+it('leaves an object alone when the engine already has the requested visibility', async () => {
+  const { readVisibility, visibility, exportGlb, exportScene, id } =
+    await setupGlbExport()
+  readVisibility.mockResolvedValueOnce(new Map([[id, false]]))
+  await exportGlb()
+  expect(readVisibility).toHaveBeenCalledExactlyOnceWith([id])
+  expect(visibility).not.toHaveBeenCalled()
+  expect(exportScene).toHaveBeenCalledOnce()
+})
+
+it('rejects a failed visibility query before changing the engine or exporting', async () => {
+  const { readVisibility, visibility, exportGlb, exportScene, tearDown } =
+    await setupGlbExport()
+  const failure = new Error('Incomplete visibility')
+  readVisibility.mockRejectedValueOnce(failure)
+  await expect(exportGlb()).rejects.toBe(failure)
+  expect(visibility).not.toHaveBeenCalled()
+  expect(exportScene).not.toHaveBeenCalled()
+  expect(tearDown).not.toHaveBeenCalled()
+})
+
+it('discards a visibility response from a replaced engine session', async () => {
+  const { connection, readVisibility, visibility, exportGlb, exportScene, id } =
+    await setupGlbExport()
+  readVisibility.mockImplementationOnce(async () => {
+    connection.id = 'replacement'
+    return new Map([[id, true]])
+  })
+  await expect(exportGlb()).rejects.toThrow('The engine connection changed')
+  expect(visibility).not.toHaveBeenCalled()
+  expect(exportScene).not.toHaveBeenCalled()
+})
+
+it('restores only the changed objects before a second tab can export Default', async () => {
+  const { model, visibility, id } = await setupGlbExport(`${hiddenPlane}
+other = offsetPlane(XY, offset = 20mm)
+unchanged = offsetPlane(XY, offset = 30mm)
+front = view::named(
+  "Front",
+  camera = view::oriented(view::Orientation::Front),
+  baseline = view::Visibility::Show,
+  except = [other],
+)
+`)
+  const { namedViews, variables } = model.state.peek()
+  const view = namedViews?.batch.namedViews[0]
+  if (!view || variables.other?.type !== 'Plane')
+    throw new Error('Missing named view or plane')
+  const other = variables.other.value.id
+  const restoring = Promise.withResolvers<undefined>()
+  visibility
+    .mockResolvedValueOnce(undefined)
+    .mockReturnValueOnce(restoring.promise)
+  const failed = model.runExport(view.visibility, async () => {
+    expect(visibility).toHaveBeenCalledExactlyOnceWith(
+      new Map([
+        [id, false],
+        [other, true],
+      ])
+    )
+    throw new Error('Native export failed')
+  })
+  const second = vi.fn(async () => 'default')
+  const next = model.runExport(undefined, second)
+  try {
+    await vi.waitFor(() => expect(visibility).toHaveBeenCalledTimes(2))
+    expect(visibility).toHaveBeenLastCalledWith(
+      new Map([
+        [id, true],
+        [other, false],
+      ])
+    )
+    expect(second).not.toHaveBeenCalled()
+  } finally {
+    restoring.resolve(undefined)
+    await expect(failed).rejects.toThrow('Native export failed')
+    await expect(next).resolves.toBe('default')
+  }
+})
+
+it('rejects a queued view export when an earlier edit replaced the execution', async () => {
+  const { model, visibility } = await setupGlbExport()
+  const view = model.state.peek().namedViews?.batch.namedViews[0]
+  if (!view) throw new Error('Missing named view')
+  const edit = model.execute(snapshot(hiddenPlane))
+  const write = vi.fn(async () => 'file')
+  const exporting = model.runExport(view.visibility, write)
+  await edit
+  await expect(exporting).rejects.toThrow('The model changed before export')
+  expect(visibility).not.toHaveBeenCalled()
+  expect(write).not.toHaveBeenCalled()
+})
+
+it('waits for restoration before executing an edit even when every view hides the object', async () => {
+  const { model, visibility, exportGlb, exportScene, id } =
+    await setupGlbExport()
+  const restoring = Promise.withResolvers<undefined>()
+  visibility
+    .mockResolvedValueOnce(undefined)
+    .mockReturnValueOnce(restoring.promise)
+  const revision = model.executionRevision.peek()
+  const exporting = exportGlb()
+  const editing = model.execute(snapshot('@settings(kclVersion = 3.0)\nx = 1'))
+  try {
+    await vi.waitFor(() => expect(visibility).toHaveBeenCalledTimes(2))
+    expect(visibility.mock.calls).toEqual([
+      [new Map([[id, false]])],
+      [new Map([[id, true]])],
+    ])
+    expect(exportScene).toHaveBeenCalledOnce()
+    expect(model.executionRevision.peek()).toBe(revision)
+  } finally {
+    restoring.resolve(undefined)
+    await Promise.all([exporting, editing])
+  }
+  expect(model.executionRevision.peek()).toBe(revision + 1)
+})
+
+it.each(['reveal', 'export'])(
+  'restores hidden objects after a failed %s',
+  async (stage) => {
+    const { visibility, exportGlb, exportScene, tearDown, id } =
+      await setupGlbExport()
+    const failure = new Error(stage)
+    if (stage === 'reveal') visibility.mockRejectedValueOnce(failure)
+    else exportScene.mockRejectedValueOnce(failure)
+    await expect(exportGlb()).rejects.toBe(failure)
+    expect(exportScene).toHaveBeenCalledTimes(stage === 'reveal' ? 0 : 1)
+    expect(visibility).toHaveBeenLastCalledWith(new Map([[id, true]]))
+    expect(tearDown).not.toHaveBeenCalled()
+  }
+)
+
+it.each(['reveal', 'export'])(
+  'does not restore visibility on a connection replaced during %s',
+  async (stage) => {
+    const { connection, visibility, exportGlb, exportScene, tearDown } =
+      await setupGlbExport()
+    if (stage === 'reveal') {
+      visibility.mockImplementationOnce(async () => {
+        connection.id = 'replacement'
+        return undefined
+      })
+    } else {
+      exportScene.mockImplementationOnce(async () => {
+        connection.id = 'replacement'
+        return []
+      })
+    }
+    await expect(exportGlb()).rejects.toThrow('The engine connection changed')
+    expect(exportScene).toHaveBeenCalledTimes(stage === 'reveal' ? 0 : 1)
+    expect(visibility).toHaveBeenCalledOnce()
+    expect(tearDown).not.toHaveBeenCalled()
+  }
+)
+
+it('discards the GLB and blocks queued work if visibility cannot be restored', async () => {
+  const { model, visibility, exportGlb, tearDown } = await setupGlbExport()
+  visibility
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new Error('failed restore'))
+  const queued = vi.fn(async () => undefined)
+  await Promise.all([
+    expect(exportGlb()).rejects.toThrow('Failed to restore object visibility'),
+    expect(model.nativeContextHost.run(queued)).rejects.toThrow(
+      'The KCL scene closed'
+    ),
+  ])
+  expect(tearDown).toHaveBeenCalledOnce()
+  expect(queued).not.toHaveBeenCalled()
 })
 
 it('updates streamed edge visibility when settings change with unchanged KCL', async () => {

@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { computed } from '@preact/signals-core'
 import type { Command } from '@src/lib/commandTypes'
 import {
@@ -50,10 +51,10 @@ const openMeasureToolCommand: Command = {
   description: 'Open the measurement panel for the current modeling selection.',
   icon: 'ruler',
   needsReview: false,
-  onSubmit: () => {
+  operation: deferOperation(() => {
     measurementToolService.open()
     return true
-  },
+  }),
 }
 
 const openPhysicalAnalysisToolCommand: Command = {
@@ -65,10 +66,10 @@ const openPhysicalAnalysisToolCommand: Command = {
   description: 'Open the physical analysis panel for the whole modeling scene.',
   icon: 'scales',
   needsReview: false,
-  onSubmit: () => {
+  operation: deferOperation(() => {
     physicalAnalysisService.open()
     return true
-  },
+  }),
 }
 
 const openMeasureToolKeymapItem: KeymapItem = {

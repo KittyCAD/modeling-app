@@ -370,7 +370,8 @@ export function localView(
       deliverResponse: (work) =>
         active.peek().nativeContextHost.deliverResponse(work),
     },
-    exportModel: (format) => active.peek().exportModel(format),
+    exportModel: (...args) => active.peek().exportModel(...args),
+    runExport: (visibility, work) => active.peek().runExport(visibility, work),
     interrupt: () => active.peek().interrupt(),
     borrowModel(invalidate) {
       if (owner || disposed)

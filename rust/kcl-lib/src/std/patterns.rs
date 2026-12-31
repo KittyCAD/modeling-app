@@ -69,7 +69,7 @@ pub const POINT_ZERO_ZERO_ZERO: [TyF64; 3] = [
     ),
 ];
 
-const MUST_HAVE_ONE_INSTANCE: &str = "There must be at least 1 instance of your geometry";
+const MUST_HAVE_ONE_INSTANCE: &str = "Instances must be a positive whole number.";
 const PATTERN_LINEAR_2D_REGIONS_ONLY: &str = "patternLinear2d should only be used with regions";
 
 /// Something that can be 3D patterned, e.g. a 3D body.
@@ -83,6 +83,19 @@ pub(crate) enum Patternable3d {
 /// in a 3D pattern.
 fn pattern_geometry_3d_type() -> RuntimeType {
     RuntimeType::Union(vec![RuntimeType::solids(), RuntimeType::imported()])
+}
+
+fn pattern_instances(args: &Args, exec_state: &mut ExecState) -> Result<u32, KclError> {
+    let instances: TyF64 = args.get_kw_arg("instances", &RuntimeType::count(), exec_state)?;
+    crate::try_f64_to_u32(instances.n)
+        .filter(|&count| count > 0)
+        .ok_or_else(|| {
+            let range = args
+                .labeled
+                .get("instances")
+                .map_or(args.source_range, |arg| arg.source_range);
+            KclError::new_semantic(KclErrorDetails::new(MUST_HAVE_ONE_INSTANCE.to_owned(), vec![range]))
+        })
 }
 
 /// Repeat some 3D geometry, changing each repetition slightly.
@@ -122,7 +135,7 @@ pub(crate) fn pattern_transform_parse_args(
         SolidOrImportedGeometry::SolidSet(solids) => Patternable3d::Solids(solids),
         SolidOrImportedGeometry::ImportedGeometry(geometry) => Patternable3d::ImportedGeometry(*geometry),
     };
-    let instances: u32 = args.get_kw_arg("instances", &RuntimeType::count(), exec_state)?;
+    let instances = pattern_instances(args, exec_state)?;
     let transform: FunctionSource = args.get_kw_arg("transform", &RuntimeType::function(), exec_state)?;
     let use_original = args.get_kw_arg_opt("useOriginal", &RuntimeType::bool(), exec_state)?;
     Ok((geometry, instances, transform, use_original))
@@ -134,7 +147,7 @@ pub(crate) fn pattern_transform_2d_parse_args(
     exec_state: &mut ExecState,
 ) -> Result<(Vec<Sketch>, u32, FunctionSource, Option<bool>), KclError> {
     let sketches = args.get_unlabeled_kw_arg("sketches", &RuntimeType::sketches(), exec_state)?;
-    let instances: u32 = args.get_kw_arg("instances", &RuntimeType::count(), exec_state)?;
+    let instances = pattern_instances(args, exec_state)?;
     let transform: FunctionSource = args.get_kw_arg("transform", &RuntimeType::function(), exec_state)?;
     let use_original = args.get_kw_arg_opt("useOriginal", &RuntimeType::bool(), exec_state)?;
     Ok((sketches, instances, transform, use_original))
@@ -668,6 +681,578 @@ impl GeometryTrait for ImportedGeometry {
     }
 }
 
+/// A linear pattern on a 2D sketch.
+pub async fn pattern_linear_2d(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
+    let sketches_source_range = args
+        .unlabeled_kw_arg_unconverted()
+        .map_or(args.source_range, |arg| arg.source_range);
+    let sketches: Vec<Sketch> = args.get_unlabeled_kw_arg("sketches", &RuntimeType::sketches(), exec_state)?;
+    let instances = pattern_instances(&args, exec_state)?;
+    let distance: TyF64 = args.get_kw_arg("distance", &RuntimeType::length(), exec_state)?;
+    let axis: Axis2dOrPoint2d = args.get_kw_arg(
+        "axis",
+        &RuntimeType::Union(vec![
+            RuntimeType::Primitive(PrimitiveType::Axis2d),
+            RuntimeType::point2d(),
+        ]),
+        exec_state,
+    )?;
+    let use_original = args.get_kw_arg_opt("useOriginal", &RuntimeType::bool(), exec_state)?;
+
+    let has_sketch_solver_block = sketches.iter().any(|sketch| {
+        sketch.origin_sketch_id.is_none()
+            && (exec_state.is_sketch_block_path(sketch.artifact_id)
+                || exec_state.is_sketch_block_path(sketch.original_id.into()))
+    });
+    if has_sketch_solver_block {
+        if exec_state.kcl_version() >= KclVersion::V3Preview {
+            return Err(KclError::new_semantic(KclErrorDetails::new(
+                PATTERN_LINEAR_2D_REGIONS_ONLY.to_owned(),
+                vec![sketches_source_range],
+            )));
+        }
+
+        exec_state.warn(
+            CompilationIssue {
+                source_range: sketches_source_range,
+                message: PATTERN_LINEAR_2D_REGIONS_ONLY.to_owned(),
+                suggestion: None,
+                severity: Severity::Warning,
+                tag: Tag::Deprecated,
+            },
+            annotations::WARN_DEPRECATED,
+        );
+    }
+
+    let axis = axis.to_point2d();
+    if axis[0].n == 0.0 && axis[1].n == 0.0 {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            "The axis of the linear pattern cannot be the zero vector. Otherwise they will just duplicate in place."
+                .to_owned(),
+            vec![args.source_range],
+        )));
+    }
+
+    let sketches = inner_pattern_linear_2d(sketches, instances, distance, axis, use_original, exec_state, args).await?;
+    Ok(sketches.into())
+}
+
+async fn inner_pattern_linear_2d(
+    sketches: Vec<Sketch>,
+    instances: u32,
+    distance: TyF64,
+    axis: [TyF64; 2],
+    use_original: Option<bool>,
+    exec_state: &mut ExecState,
+    args: Args,
+) -> Result<Vec<Sketch>, KclError> {
+    let [x, y] = point_to_mm(axis);
+    let axis_len = f64::sqrt(x * x + y * y);
+    let normalized_axis = kcmc::shared::Point2d::from([x / axis_len, y / axis_len]);
+    let transforms: Vec<_> = (1..instances)
+        .map(|i| {
+            let d = distance.unwrap_to_mm() * (i as f64);
+            let translate = (normalized_axis * d).with_z(0.0).map(LengthUnit);
+            vec![Transform::builder().translate(translate).build()]
+        })
+        .collect();
+    execute_pattern_transform(
+        transforms,
+        sketches,
+        use_original.unwrap_or_default(),
+        exec_state,
+        &args,
+    )
+    .await
+}
+
+/// A linear pattern on a 3D model.
+pub async fn pattern_linear_3d(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
+    let geometry: SolidOrImportedGeometry =
+        args.get_unlabeled_kw_arg("solids", &pattern_geometry_3d_type(), exec_state)?;
+    let instances = pattern_instances(&args, exec_state)?;
+    let distance: TyF64 = args.get_kw_arg("distance", &RuntimeType::length(), exec_state)?;
+    let axis: Axis3dOrPoint3d = args.get_kw_arg(
+        "axis",
+        &RuntimeType::Union(vec![
+            RuntimeType::Primitive(PrimitiveType::Axis3d),
+            RuntimeType::point3d(),
+        ]),
+        exec_state,
+    )?;
+    let use_original = args.get_kw_arg_opt("useOriginal", &RuntimeType::bool(), exec_state)?;
+
+    let axis = axis.to_point3d();
+    if axis[0].n == 0.0 && axis[1].n == 0.0 && axis[2].n == 0.0 {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            "The axis of the linear pattern cannot be the zero vector. Otherwise they will just duplicate in place."
+                .to_owned(),
+            vec![args.source_range],
+        )));
+    }
+
+    match geometry {
+        SolidOrImportedGeometry::SolidSet(solids) => {
+            Ok(
+                inner_pattern_linear_3d(solids, instances, distance, axis, use_original, exec_state, args)
+                    .await?
+                    .into(),
+            )
+        }
+        SolidOrImportedGeometry::ImportedGeometry(geometry) => Ok(KclValue::from_imported_geometries(
+            inner_pattern_linear_3d(
+                vec![*geometry],
+                instances,
+                distance,
+                axis,
+                use_original,
+                exec_state,
+                args,
+            )
+            .await?,
+        )),
+    }
+}
+
+async fn inner_pattern_linear_3d<T: GeometryTrait<Set = Vec<T>>>(
+    geometry: Vec<T>,
+    instances: u32,
+    distance: TyF64,
+    axis: [TyF64; 3],
+    use_original: Option<bool>,
+    exec_state: &mut ExecState,
+    args: Args,
+) -> Result<Vec<T>, KclError> {
+    let [x, y, z] = point_3d_to_mm(axis);
+    let axis_len = f64::sqrt(x * x + y * y + z * z);
+    let normalized_axis = kcmc::shared::Point3d::from([x / axis_len, y / axis_len, z / axis_len]);
+    let transforms: Vec<_> = (1..instances)
+        .map(|i| {
+            let d = distance.unwrap_to_mm() * (i as f64);
+            let translate = (normalized_axis * d).map(LengthUnit);
+            vec![Transform::builder().translate(translate).build()]
+        })
+        .collect();
+    execute_pattern_transform(
+        transforms,
+        geometry,
+        use_original.unwrap_or_default(),
+        exec_state,
+        &args,
+    )
+    .await
+}
+
+/// Data for a circular pattern on a 2D sketch.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct CircularPattern2dData {
+    /// The number of total instances. Must be greater than or equal to 1.
+    /// This includes the original entity. For example, if instances is 2,
+    /// there will be two copies -- the original, and one new copy.
+    /// If instances is 1, this has no effect.
+    pub instances: u32,
+    /// The center about which to make the pattern. This is a 2D vector.
+    pub center: [TyF64; 2],
+    /// The arc angle (in degrees) to place the repetitions. Must be greater than 0.
+    pub arc_degrees: Option<f64>,
+    /// Whether or not to rotate the duplicates as they are copied.
+    pub rotate_duplicates: Option<bool>,
+    /// If the target being patterned is itself a pattern, then, should you use the original solid,
+    /// or the pattern?
+    #[serde(default)]
+    pub use_original: Option<bool>,
+}
+
+/// Data for a circular pattern on a 3D model.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct CircularPattern3dData {
+    /// The number of total instances. Must be greater than or equal to 1.
+    /// This includes the original entity. For example, if instances is 2,
+    /// there will be two copies -- the original, and one new copy.
+    /// If instances is 1, this has no effect.
+    pub instances: u32,
+    /// The axis around which to make the pattern. This is a 3D vector.
+    // Only the direction should matter, not the magnitude so don't adjust units to avoid normalisation issues.
+    pub axis: [f64; 3],
+    /// The center about which to make the pattern. This is a 3D vector.
+    pub center: [TyF64; 3],
+    /// The arc angle (in degrees) to place the repetitions. Must be greater than 0.
+    pub arc_degrees: Option<f64>,
+    /// Whether or not to rotate the duplicates as they are copied.
+    pub rotate_duplicates: Option<bool>,
+    /// If the target being patterned is itself a pattern, then, should you use the original solid,
+    /// or the pattern?
+    #[serde(default)]
+    pub use_original: Option<bool>,
+}
+
+#[allow(clippy::large_enum_variant)]
+#[derive(Clone)]
+enum CircularPattern {
+    ThreeD(CircularPattern3dData),
+    TwoD(CircularPattern2dData),
+}
+
+enum RepetitionsNeeded {
+    /// Add this number of repetitions
+    More(u32),
+    /// No repetitions needed
+    None,
+    /// Invalid number of total instances.
+    Invalid,
+}
+
+impl From<u32> for RepetitionsNeeded {
+    fn from(n: u32) -> Self {
+        match n.cmp(&1) {
+            Ordering::Less => Self::Invalid,
+            Ordering::Equal => Self::None,
+            Ordering::Greater => Self::More(n - 1),
+        }
+    }
+}
+
+impl CircularPattern {
+    pub fn axis(&self) -> [f64; 3] {
+        match self {
+            CircularPattern::TwoD(_lp) => [0.0, 0.0, 0.0],
+            CircularPattern::ThreeD(lp) => [lp.axis[0], lp.axis[1], lp.axis[2]],
+        }
+    }
+
+    pub fn center_mm(&self) -> [f64; 3] {
+        match self {
+            CircularPattern::TwoD(lp) => [lp.center[0].unwrap_to_mm(), lp.center[1].unwrap_to_mm(), 0.0],
+            CircularPattern::ThreeD(lp) => [
+                lp.center[0].unwrap_to_mm(),
+                lp.center[1].unwrap_to_mm(),
+                lp.center[2].unwrap_to_mm(),
+            ],
+        }
+    }
+
+    fn repetitions(&self) -> RepetitionsNeeded {
+        let n = match self {
+            CircularPattern::TwoD(lp) => lp.instances,
+            CircularPattern::ThreeD(lp) => lp.instances,
+        };
+        RepetitionsNeeded::from(n)
+    }
+
+    pub fn arc_degrees(&self) -> Option<f64> {
+        match self {
+            CircularPattern::TwoD(lp) => lp.arc_degrees,
+            CircularPattern::ThreeD(lp) => lp.arc_degrees,
+        }
+    }
+
+    pub fn rotate_duplicates(&self) -> Option<bool> {
+        match self {
+            CircularPattern::TwoD(lp) => lp.rotate_duplicates,
+            CircularPattern::ThreeD(lp) => lp.rotate_duplicates,
+        }
+    }
+
+    pub fn use_original(&self) -> bool {
+        match self {
+            CircularPattern::TwoD(lp) => lp.use_original.unwrap_or_default(),
+            CircularPattern::ThreeD(lp) => lp.use_original.unwrap_or_default(),
+        }
+    }
+}
+
+/// A circular pattern on a 2D sketch.
+pub async fn pattern_circular_2d(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
+    let sketches = args.get_unlabeled_kw_arg("sketches", &RuntimeType::sketches(), exec_state)?;
+    let instances = pattern_instances(&args, exec_state)?;
+    let center: Option<[TyF64; 2]> = args.get_kw_arg_opt("center", &RuntimeType::point2d(), exec_state)?;
+    let arc_degrees: Option<TyF64> = args.get_kw_arg_opt("arcDegrees", &RuntimeType::degrees(), exec_state)?;
+    let rotate_duplicates = args.get_kw_arg_opt("rotateDuplicates", &RuntimeType::bool(), exec_state)?;
+    let use_original = args.get_kw_arg_opt("useOriginal", &RuntimeType::bool(), exec_state)?;
+
+    let sketches = inner_pattern_circular_2d(
+        sketches,
+        instances,
+        center,
+        arc_degrees.map(|x| x.n),
+        rotate_duplicates,
+        use_original,
+        exec_state,
+        args,
+    )
+    .await?;
+    Ok(sketches.into())
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn inner_pattern_circular_2d(
+    sketch_set: Vec<Sketch>,
+    instances: u32,
+    center: Option<[TyF64; 2]>,
+    arc_degrees: Option<f64>,
+    rotate_duplicates: Option<bool>,
+    use_original: Option<bool>,
+    exec_state: &mut ExecState,
+    args: Args,
+) -> Result<Vec<Sketch>, KclError> {
+    let starting_sketches = sketch_set;
+
+    if args.ctx.context_type == crate::execution::ContextType::Mock {
+        return Ok(starting_sketches);
+    }
+    let center = center.unwrap_or(POINT_ZERO_ZERO);
+    let data = CircularPattern2dData {
+        instances,
+        center,
+        arc_degrees,
+        rotate_duplicates,
+        use_original,
+    };
+
+    let mut sketches = Vec::new();
+    for sketch in starting_sketches.iter() {
+        let geometries =
+            pattern_circular_sketch(data.clone(), Geometry::Sketch(sketch.clone()), exec_state, args.clone()).await?;
+
+        let Geometries::Sketches(new_sketches) = geometries else {
+            return Err(KclError::new_semantic(KclErrorDetails::new(
+                "Expected a vec of sketches".to_string(),
+                vec![args.source_range],
+            )));
+        };
+
+        sketches.extend(new_sketches);
+    }
+
+    Ok(sketches)
+}
+
+async fn pattern_circular_sketch(
+    data: CircularPattern2dData,
+    geometry: Geometry,
+    exec_state: &mut ExecState,
+    args: Args,
+) -> Result<Geometries, KclError> {
+    let Geometry::Sketch(mut sketch) = geometry else {
+        return Err(KclError::new_internal(KclErrorDetails::new(
+            "A 2D circular pattern requires a sketch".to_owned(),
+            vec![args.source_range],
+        )));
+    };
+    let geometries = pattern_circular(&CircularPattern::TwoD(data), &mut sketch, exec_state, &args).await?;
+    Ok(Geometries::Sketches(geometries))
+}
+
+/// A circular pattern on a 3D model.
+pub async fn pattern_circular_3d(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
+    let geometry: SolidOrImportedGeometry =
+        args.get_unlabeled_kw_arg("solids", &pattern_geometry_3d_type(), exec_state)?;
+    // The number of total instances. Must be greater than or equal to 1.
+    // This includes the original entity. For example, if instances is 2,
+    // there will be two copies -- the original, and one new copy.
+    // If instances is 1, this has no effect.
+    let instances = pattern_instances(&args, exec_state)?;
+    // The axis around which to make the pattern. This is a 3D vector.
+    let axis: Axis3dOrPoint3d = args.get_kw_arg(
+        "axis",
+        &RuntimeType::Union(vec![
+            RuntimeType::Primitive(PrimitiveType::Axis3d),
+            RuntimeType::point3d(),
+        ]),
+        exec_state,
+    )?;
+    let axis = axis.to_point3d();
+
+    // The center about which to make the pattern. This is a 3D vector.
+    let center: Option<[TyF64; 3]> = args.get_kw_arg_opt("center", &RuntimeType::point3d(), exec_state)?;
+    // The arc angle (in degrees) to place the repetitions. Must be greater than 0.
+    let arc_degrees: Option<TyF64> = args.get_kw_arg_opt("arcDegrees", &RuntimeType::degrees(), exec_state)?;
+    // Whether or not to rotate the duplicates as they are copied.
+    let rotate_duplicates = args.get_kw_arg_opt("rotateDuplicates", &RuntimeType::bool(), exec_state)?;
+    // If the target being patterned is itself a pattern, then, should you use the original solid,
+    // or the pattern?
+    let use_original = args.get_kw_arg_opt("useOriginal", &RuntimeType::bool(), exec_state)?;
+
+    match geometry {
+        SolidOrImportedGeometry::SolidSet(solids) => Ok(inner_pattern_circular_3d(
+            solids,
+            instances,
+            [axis[0].n, axis[1].n, axis[2].n],
+            center,
+            arc_degrees.map(|x| x.n),
+            rotate_duplicates,
+            use_original,
+            exec_state,
+            args,
+        )
+        .await?
+        .into()),
+        SolidOrImportedGeometry::ImportedGeometry(geometry) => Ok(KclValue::from_imported_geometries(
+            inner_pattern_circular_3d(
+                vec![*geometry],
+                instances,
+                [axis[0].n, axis[1].n, axis[2].n],
+                center,
+                arc_degrees.map(|x| x.n),
+                rotate_duplicates,
+                use_original,
+                exec_state,
+                args,
+            )
+            .await?,
+        )),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn inner_pattern_circular_3d<T: GeometryTrait<Set = Vec<T>>>(
+    geometry: Vec<T>,
+    instances: u32,
+    axis: [f64; 3],
+    center: Option<[TyF64; 3]>,
+    arc_degrees: Option<f64>,
+    rotate_duplicates: Option<bool>,
+    use_original: Option<bool>,
+    exec_state: &mut ExecState,
+    args: Args,
+) -> Result<Vec<T>, KclError> {
+    let center = center.unwrap_or(POINT_ZERO_ZERO_ZERO);
+    let data = CircularPattern3dData {
+        instances,
+        axis,
+        center,
+        arc_degrees,
+        rotate_duplicates,
+        use_original,
+    };
+    execute_pattern_circular(CircularPattern::ThreeD(data), geometry, exec_state, args).await
+}
+
+async fn execute_pattern_circular<T: GeometryTrait>(
+    data: CircularPattern,
+    geometry_set: T::Set,
+    exec_state: &mut ExecState,
+    args: Args,
+) -> Result<Vec<T>, KclError> {
+    T::flush_batch(&args, exec_state, &geometry_set).await?;
+    let starting: Vec<T> = geometry_set.into();
+    if args.ctx.context_type == crate::execution::ContextType::Mock {
+        let seed = starting
+            .first()
+            .cloned()
+            .ok_or(KclError::new_internal(KclErrorDetails::new(
+                "Unexpected empty set".to_owned(),
+                vec![args.source_range],
+            )))?;
+        let mut mock_responses = starting;
+        let num_repetitions = match data.repetitions() {
+            RepetitionsNeeded::More(n) => n,
+            RepetitionsNeeded::None => {
+                return Ok(mock_responses);
+            }
+            RepetitionsNeeded::Invalid => {
+                return Err(KclError::new_semantic(KclErrorDetails::new(
+                    MUST_HAVE_ONE_INSTANCE.to_owned(),
+                    vec![args.source_range],
+                )));
+            }
+        };
+        for _ in 0..num_repetitions {
+            let new_id = exec_state.next_uuid();
+            let mut new_geometry = seed.clone();
+            new_geometry.set_id(new_id);
+            new_geometry.set_artifact_id(new_id);
+            mock_responses.push(new_geometry);
+        }
+
+        return Ok(mock_responses);
+    }
+
+    let mut output = Vec::new();
+    for mut geometry in starting {
+        output.extend(pattern_circular(&data, &mut geometry, exec_state, &args).await?);
+    }
+    Ok(output)
+}
+
+async fn pattern_circular<T: GeometryTrait>(
+    data: &CircularPattern,
+    geometry: &mut T,
+    exec_state: &mut ExecState,
+    args: &Args,
+) -> Result<Vec<T>, KclError> {
+    let num_repetitions = match data.repetitions() {
+        RepetitionsNeeded::More(n) => n,
+        RepetitionsNeeded::None => {
+            return Ok(vec![geometry.clone()]);
+        }
+        RepetitionsNeeded::Invalid => {
+            return Err(KclError::new_semantic(KclErrorDetails::new(
+                MUST_HAVE_ONE_INSTANCE.to_owned(),
+                vec![args.source_range],
+            )));
+        }
+    };
+
+    let geometry_id = geometry.id(&args.ctx).await?;
+    let center = data.center_mm();
+    let resp = exec_state
+        .send_modeling_cmd(
+            ModelingCmdMeta::from_args(exec_state, args),
+            ModelingCmd::from(
+                mcmd::EntityCircularPattern::builder()
+                    .axis(kcmc::shared::Point3d::from(data.axis()))
+                    .entity_id(if data.use_original() {
+                        geometry.topology_id()
+                    } else {
+                        geometry_id
+                    })
+                    .center(kcmc::shared::Point3d {
+                        x: LengthUnit(center[0]),
+                        y: LengthUnit(center[1]),
+                        z: LengthUnit(center[2]),
+                    })
+                    .num_repetitions(num_repetitions)
+                    .arc_degrees(data.arc_degrees().unwrap_or(360.0))
+                    .rotate_duplicates(data.rotate_duplicates().unwrap_or(true))
+                    .build(),
+            ),
+        )
+        .await?;
+
+    // The common case is borrowing from the response.  Instead of cloning,
+    // create a Vec to borrow from in mock mode.
+    let mut mock_ids = Vec::new();
+    let entity_ids = if let OkWebSocketResponseData::Modeling {
+        modeling_response: OkModelingCmdResponse::EntityCircularPattern(pattern_info),
+    } = &resp
+    {
+        &pattern_info.entity_face_edge_ids.iter().map(|e| e.object_id).collect()
+    } else if args.ctx.no_engine_commands().await {
+        mock_ids.reserve(num_repetitions as usize);
+        for _ in 0..num_repetitions {
+            mock_ids.push(exec_state.next_uuid());
+        }
+        &mock_ids
+    } else {
+        return Err(KclError::new_engine(KclErrorDetails::new(
+            format!("EntityCircularPattern response was not as expected: {resp:?}"),
+            vec![args.source_range],
+        )));
+    };
+
+    let mut geometries = vec![geometry.clone()];
+    for id in entity_ids.iter().copied() {
+        let mut new_geometry = geometry.clone();
+        new_geometry.set_id(id);
+        new_geometry.set_artifact_id(id);
+        geometries.push(new_geometry);
+    }
+    Ok(geometries)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -896,576 +1481,4 @@ patterned = startSketchOn(XY)
             outcome.issues
         );
     }
-}
-
-/// A linear pattern on a 2D sketch.
-pub async fn pattern_linear_2d(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
-    let sketches_source_range = args
-        .unlabeled_kw_arg_unconverted()
-        .map_or(args.source_range, |arg| arg.source_range);
-    let sketches: Vec<Sketch> = args.get_unlabeled_kw_arg("sketches", &RuntimeType::sketches(), exec_state)?;
-    let instances: u32 = args.get_kw_arg("instances", &RuntimeType::count(), exec_state)?;
-    let distance: TyF64 = args.get_kw_arg("distance", &RuntimeType::length(), exec_state)?;
-    let axis: Axis2dOrPoint2d = args.get_kw_arg(
-        "axis",
-        &RuntimeType::Union(vec![
-            RuntimeType::Primitive(PrimitiveType::Axis2d),
-            RuntimeType::point2d(),
-        ]),
-        exec_state,
-    )?;
-    let use_original = args.get_kw_arg_opt("useOriginal", &RuntimeType::bool(), exec_state)?;
-
-    let has_sketch_solver_block = sketches.iter().any(|sketch| {
-        sketch.origin_sketch_id.is_none()
-            && (exec_state.is_sketch_block_path(sketch.artifact_id)
-                || exec_state.is_sketch_block_path(sketch.original_id.into()))
-    });
-    if has_sketch_solver_block {
-        if exec_state.kcl_version() >= KclVersion::V3Preview {
-            return Err(KclError::new_semantic(KclErrorDetails::new(
-                PATTERN_LINEAR_2D_REGIONS_ONLY.to_owned(),
-                vec![sketches_source_range],
-            )));
-        }
-
-        exec_state.warn(
-            CompilationIssue {
-                source_range: sketches_source_range,
-                message: PATTERN_LINEAR_2D_REGIONS_ONLY.to_owned(),
-                suggestion: None,
-                severity: Severity::Warning,
-                tag: Tag::Deprecated,
-            },
-            annotations::WARN_DEPRECATED,
-        );
-    }
-
-    let axis = axis.to_point2d();
-    if axis[0].n == 0.0 && axis[1].n == 0.0 {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            "The axis of the linear pattern cannot be the zero vector. Otherwise they will just duplicate in place."
-                .to_owned(),
-            vec![args.source_range],
-        )));
-    }
-
-    let sketches = inner_pattern_linear_2d(sketches, instances, distance, axis, use_original, exec_state, args).await?;
-    Ok(sketches.into())
-}
-
-async fn inner_pattern_linear_2d(
-    sketches: Vec<Sketch>,
-    instances: u32,
-    distance: TyF64,
-    axis: [TyF64; 2],
-    use_original: Option<bool>,
-    exec_state: &mut ExecState,
-    args: Args,
-) -> Result<Vec<Sketch>, KclError> {
-    let [x, y] = point_to_mm(axis);
-    let axis_len = f64::sqrt(x * x + y * y);
-    let normalized_axis = kcmc::shared::Point2d::from([x / axis_len, y / axis_len]);
-    let transforms: Vec<_> = (1..instances)
-        .map(|i| {
-            let d = distance.unwrap_to_mm() * (i as f64);
-            let translate = (normalized_axis * d).with_z(0.0).map(LengthUnit);
-            vec![Transform::builder().translate(translate).build()]
-        })
-        .collect();
-    execute_pattern_transform(
-        transforms,
-        sketches,
-        use_original.unwrap_or_default(),
-        exec_state,
-        &args,
-    )
-    .await
-}
-
-/// A linear pattern on a 3D model.
-pub async fn pattern_linear_3d(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
-    let geometry: SolidOrImportedGeometry =
-        args.get_unlabeled_kw_arg("solids", &pattern_geometry_3d_type(), exec_state)?;
-    let instances: u32 = args.get_kw_arg("instances", &RuntimeType::count(), exec_state)?;
-    let distance: TyF64 = args.get_kw_arg("distance", &RuntimeType::length(), exec_state)?;
-    let axis: Axis3dOrPoint3d = args.get_kw_arg(
-        "axis",
-        &RuntimeType::Union(vec![
-            RuntimeType::Primitive(PrimitiveType::Axis3d),
-            RuntimeType::point3d(),
-        ]),
-        exec_state,
-    )?;
-    let use_original = args.get_kw_arg_opt("useOriginal", &RuntimeType::bool(), exec_state)?;
-
-    let axis = axis.to_point3d();
-    if axis[0].n == 0.0 && axis[1].n == 0.0 && axis[2].n == 0.0 {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            "The axis of the linear pattern cannot be the zero vector. Otherwise they will just duplicate in place."
-                .to_owned(),
-            vec![args.source_range],
-        )));
-    }
-
-    match geometry {
-        SolidOrImportedGeometry::SolidSet(solids) => {
-            Ok(
-                inner_pattern_linear_3d(solids, instances, distance, axis, use_original, exec_state, args)
-                    .await?
-                    .into(),
-            )
-        }
-        SolidOrImportedGeometry::ImportedGeometry(geometry) => Ok(KclValue::from_imported_geometries(
-            inner_pattern_linear_3d(
-                vec![*geometry],
-                instances,
-                distance,
-                axis,
-                use_original,
-                exec_state,
-                args,
-            )
-            .await?,
-        )),
-    }
-}
-
-async fn inner_pattern_linear_3d<T: GeometryTrait<Set = Vec<T>>>(
-    geometry: Vec<T>,
-    instances: u32,
-    distance: TyF64,
-    axis: [TyF64; 3],
-    use_original: Option<bool>,
-    exec_state: &mut ExecState,
-    args: Args,
-) -> Result<Vec<T>, KclError> {
-    let [x, y, z] = point_3d_to_mm(axis);
-    let axis_len = f64::sqrt(x * x + y * y + z * z);
-    let normalized_axis = kcmc::shared::Point3d::from([x / axis_len, y / axis_len, z / axis_len]);
-    let transforms: Vec<_> = (1..instances)
-        .map(|i| {
-            let d = distance.unwrap_to_mm() * (i as f64);
-            let translate = (normalized_axis * d).map(LengthUnit);
-            vec![Transform::builder().translate(translate).build()]
-        })
-        .collect();
-    execute_pattern_transform(
-        transforms,
-        geometry,
-        use_original.unwrap_or_default(),
-        exec_state,
-        &args,
-    )
-    .await
-}
-
-/// Data for a circular pattern on a 2D sketch.
-#[derive(Debug, Clone, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-struct CircularPattern2dData {
-    /// The number of total instances. Must be greater than or equal to 1.
-    /// This includes the original entity. For example, if instances is 2,
-    /// there will be two copies -- the original, and one new copy.
-    /// If instances is 1, this has no effect.
-    pub instances: u32,
-    /// The center about which to make the pattern. This is a 2D vector.
-    pub center: [TyF64; 2],
-    /// The arc angle (in degrees) to place the repetitions. Must be greater than 0.
-    pub arc_degrees: Option<f64>,
-    /// Whether or not to rotate the duplicates as they are copied.
-    pub rotate_duplicates: Option<bool>,
-    /// If the target being patterned is itself a pattern, then, should you use the original solid,
-    /// or the pattern?
-    #[serde(default)]
-    pub use_original: Option<bool>,
-}
-
-/// Data for a circular pattern on a 3D model.
-#[derive(Debug, Clone, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-struct CircularPattern3dData {
-    /// The number of total instances. Must be greater than or equal to 1.
-    /// This includes the original entity. For example, if instances is 2,
-    /// there will be two copies -- the original, and one new copy.
-    /// If instances is 1, this has no effect.
-    pub instances: u32,
-    /// The axis around which to make the pattern. This is a 3D vector.
-    // Only the direction should matter, not the magnitude so don't adjust units to avoid normalisation issues.
-    pub axis: [f64; 3],
-    /// The center about which to make the pattern. This is a 3D vector.
-    pub center: [TyF64; 3],
-    /// The arc angle (in degrees) to place the repetitions. Must be greater than 0.
-    pub arc_degrees: Option<f64>,
-    /// Whether or not to rotate the duplicates as they are copied.
-    pub rotate_duplicates: Option<bool>,
-    /// If the target being patterned is itself a pattern, then, should you use the original solid,
-    /// or the pattern?
-    #[serde(default)]
-    pub use_original: Option<bool>,
-}
-
-#[allow(clippy::large_enum_variant)]
-#[derive(Clone)]
-enum CircularPattern {
-    ThreeD(CircularPattern3dData),
-    TwoD(CircularPattern2dData),
-}
-
-enum RepetitionsNeeded {
-    /// Add this number of repetitions
-    More(u32),
-    /// No repetitions needed
-    None,
-    /// Invalid number of total instances.
-    Invalid,
-}
-
-impl From<u32> for RepetitionsNeeded {
-    fn from(n: u32) -> Self {
-        match n.cmp(&1) {
-            Ordering::Less => Self::Invalid,
-            Ordering::Equal => Self::None,
-            Ordering::Greater => Self::More(n - 1),
-        }
-    }
-}
-
-impl CircularPattern {
-    pub fn axis(&self) -> [f64; 3] {
-        match self {
-            CircularPattern::TwoD(_lp) => [0.0, 0.0, 0.0],
-            CircularPattern::ThreeD(lp) => [lp.axis[0], lp.axis[1], lp.axis[2]],
-        }
-    }
-
-    pub fn center_mm(&self) -> [f64; 3] {
-        match self {
-            CircularPattern::TwoD(lp) => [lp.center[0].unwrap_to_mm(), lp.center[1].unwrap_to_mm(), 0.0],
-            CircularPattern::ThreeD(lp) => [
-                lp.center[0].unwrap_to_mm(),
-                lp.center[1].unwrap_to_mm(),
-                lp.center[2].unwrap_to_mm(),
-            ],
-        }
-    }
-
-    fn repetitions(&self) -> RepetitionsNeeded {
-        let n = match self {
-            CircularPattern::TwoD(lp) => lp.instances,
-            CircularPattern::ThreeD(lp) => lp.instances,
-        };
-        RepetitionsNeeded::from(n)
-    }
-
-    pub fn arc_degrees(&self) -> Option<f64> {
-        match self {
-            CircularPattern::TwoD(lp) => lp.arc_degrees,
-            CircularPattern::ThreeD(lp) => lp.arc_degrees,
-        }
-    }
-
-    pub fn rotate_duplicates(&self) -> Option<bool> {
-        match self {
-            CircularPattern::TwoD(lp) => lp.rotate_duplicates,
-            CircularPattern::ThreeD(lp) => lp.rotate_duplicates,
-        }
-    }
-
-    pub fn use_original(&self) -> bool {
-        match self {
-            CircularPattern::TwoD(lp) => lp.use_original.unwrap_or_default(),
-            CircularPattern::ThreeD(lp) => lp.use_original.unwrap_or_default(),
-        }
-    }
-}
-
-/// A circular pattern on a 2D sketch.
-pub async fn pattern_circular_2d(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
-    let sketches = args.get_unlabeled_kw_arg("sketches", &RuntimeType::sketches(), exec_state)?;
-    let instances: u32 = args.get_kw_arg("instances", &RuntimeType::count(), exec_state)?;
-    let center: Option<[TyF64; 2]> = args.get_kw_arg_opt("center", &RuntimeType::point2d(), exec_state)?;
-    let arc_degrees: Option<TyF64> = args.get_kw_arg_opt("arcDegrees", &RuntimeType::degrees(), exec_state)?;
-    let rotate_duplicates = args.get_kw_arg_opt("rotateDuplicates", &RuntimeType::bool(), exec_state)?;
-    let use_original = args.get_kw_arg_opt("useOriginal", &RuntimeType::bool(), exec_state)?;
-
-    let sketches = inner_pattern_circular_2d(
-        sketches,
-        instances,
-        center,
-        arc_degrees.map(|x| x.n),
-        rotate_duplicates,
-        use_original,
-        exec_state,
-        args,
-    )
-    .await?;
-    Ok(sketches.into())
-}
-
-#[allow(clippy::too_many_arguments)]
-async fn inner_pattern_circular_2d(
-    sketch_set: Vec<Sketch>,
-    instances: u32,
-    center: Option<[TyF64; 2]>,
-    arc_degrees: Option<f64>,
-    rotate_duplicates: Option<bool>,
-    use_original: Option<bool>,
-    exec_state: &mut ExecState,
-    args: Args,
-) -> Result<Vec<Sketch>, KclError> {
-    let starting_sketches = sketch_set;
-
-    if args.ctx.context_type == crate::execution::ContextType::Mock {
-        return Ok(starting_sketches);
-    }
-    let center = center.unwrap_or(POINT_ZERO_ZERO);
-    let data = CircularPattern2dData {
-        instances,
-        center,
-        arc_degrees,
-        rotate_duplicates,
-        use_original,
-    };
-
-    let mut sketches = Vec::new();
-    for sketch in starting_sketches.iter() {
-        let geometries =
-            pattern_circular_sketch(data.clone(), Geometry::Sketch(sketch.clone()), exec_state, args.clone()).await?;
-
-        let Geometries::Sketches(new_sketches) = geometries else {
-            return Err(KclError::new_semantic(KclErrorDetails::new(
-                "Expected a vec of sketches".to_string(),
-                vec![args.source_range],
-            )));
-        };
-
-        sketches.extend(new_sketches);
-    }
-
-    Ok(sketches)
-}
-
-async fn pattern_circular_sketch(
-    data: CircularPattern2dData,
-    geometry: Geometry,
-    exec_state: &mut ExecState,
-    args: Args,
-) -> Result<Geometries, KclError> {
-    let Geometry::Sketch(mut sketch) = geometry else {
-        return Err(KclError::new_internal(KclErrorDetails::new(
-            "A 2D circular pattern requires a sketch".to_owned(),
-            vec![args.source_range],
-        )));
-    };
-    let geometries = pattern_circular(&CircularPattern::TwoD(data), &mut sketch, exec_state, &args).await?;
-    Ok(Geometries::Sketches(geometries))
-}
-
-/// A circular pattern on a 3D model.
-pub async fn pattern_circular_3d(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
-    let geometry: SolidOrImportedGeometry =
-        args.get_unlabeled_kw_arg("solids", &pattern_geometry_3d_type(), exec_state)?;
-    // The number of total instances. Must be greater than or equal to 1.
-    // This includes the original entity. For example, if instances is 2,
-    // there will be two copies -- the original, and one new copy.
-    // If instances is 1, this has no effect.
-    let instances: u32 = args.get_kw_arg("instances", &RuntimeType::count(), exec_state)?;
-    // The axis around which to make the pattern. This is a 3D vector.
-    let axis: Axis3dOrPoint3d = args.get_kw_arg(
-        "axis",
-        &RuntimeType::Union(vec![
-            RuntimeType::Primitive(PrimitiveType::Axis3d),
-            RuntimeType::point3d(),
-        ]),
-        exec_state,
-    )?;
-    let axis = axis.to_point3d();
-
-    // The center about which to make the pattern. This is a 3D vector.
-    let center: Option<[TyF64; 3]> = args.get_kw_arg_opt("center", &RuntimeType::point3d(), exec_state)?;
-    // The arc angle (in degrees) to place the repetitions. Must be greater than 0.
-    let arc_degrees: Option<TyF64> = args.get_kw_arg_opt("arcDegrees", &RuntimeType::degrees(), exec_state)?;
-    // Whether or not to rotate the duplicates as they are copied.
-    let rotate_duplicates = args.get_kw_arg_opt("rotateDuplicates", &RuntimeType::bool(), exec_state)?;
-    // If the target being patterned is itself a pattern, then, should you use the original solid,
-    // or the pattern?
-    let use_original = args.get_kw_arg_opt("useOriginal", &RuntimeType::bool(), exec_state)?;
-
-    match geometry {
-        SolidOrImportedGeometry::SolidSet(solids) => Ok(inner_pattern_circular_3d(
-            solids,
-            instances,
-            [axis[0].n, axis[1].n, axis[2].n],
-            center,
-            arc_degrees.map(|x| x.n),
-            rotate_duplicates,
-            use_original,
-            exec_state,
-            args,
-        )
-        .await?
-        .into()),
-        SolidOrImportedGeometry::ImportedGeometry(geometry) => Ok(KclValue::from_imported_geometries(
-            inner_pattern_circular_3d(
-                vec![*geometry],
-                instances,
-                [axis[0].n, axis[1].n, axis[2].n],
-                center,
-                arc_degrees.map(|x| x.n),
-                rotate_duplicates,
-                use_original,
-                exec_state,
-                args,
-            )
-            .await?,
-        )),
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-async fn inner_pattern_circular_3d<T: GeometryTrait<Set = Vec<T>>>(
-    geometry: Vec<T>,
-    instances: u32,
-    axis: [f64; 3],
-    center: Option<[TyF64; 3]>,
-    arc_degrees: Option<f64>,
-    rotate_duplicates: Option<bool>,
-    use_original: Option<bool>,
-    exec_state: &mut ExecState,
-    args: Args,
-) -> Result<Vec<T>, KclError> {
-    let center = center.unwrap_or(POINT_ZERO_ZERO_ZERO);
-    let data = CircularPattern3dData {
-        instances,
-        axis,
-        center,
-        arc_degrees,
-        rotate_duplicates,
-        use_original,
-    };
-    execute_pattern_circular(CircularPattern::ThreeD(data), geometry, exec_state, args).await
-}
-
-async fn execute_pattern_circular<T: GeometryTrait>(
-    data: CircularPattern,
-    geometry_set: T::Set,
-    exec_state: &mut ExecState,
-    args: Args,
-) -> Result<Vec<T>, KclError> {
-    T::flush_batch(&args, exec_state, &geometry_set).await?;
-    let starting: Vec<T> = geometry_set.into();
-    if args.ctx.context_type == crate::execution::ContextType::Mock {
-        let seed = starting
-            .first()
-            .cloned()
-            .ok_or(KclError::new_internal(KclErrorDetails::new(
-                "Unexpected empty set".to_owned(),
-                vec![args.source_range],
-            )))?;
-        let mut mock_responses = starting;
-        let num_repetitions = match data.repetitions() {
-            RepetitionsNeeded::More(n) => n,
-            RepetitionsNeeded::None => {
-                return Ok(mock_responses);
-            }
-            RepetitionsNeeded::Invalid => {
-                return Err(KclError::new_semantic(KclErrorDetails::new(
-                    MUST_HAVE_ONE_INSTANCE.to_owned(),
-                    vec![args.source_range],
-                )));
-            }
-        };
-        for _ in 0..num_repetitions {
-            let new_id = exec_state.next_uuid();
-            let mut new_geometry = seed.clone();
-            new_geometry.set_id(new_id);
-            new_geometry.set_artifact_id(new_id);
-            mock_responses.push(new_geometry);
-        }
-
-        return Ok(mock_responses);
-    }
-
-    let mut output = Vec::new();
-    for mut geometry in starting {
-        output.extend(pattern_circular(&data, &mut geometry, exec_state, &args).await?);
-    }
-    Ok(output)
-}
-
-async fn pattern_circular<T: GeometryTrait>(
-    data: &CircularPattern,
-    geometry: &mut T,
-    exec_state: &mut ExecState,
-    args: &Args,
-) -> Result<Vec<T>, KclError> {
-    let num_repetitions = match data.repetitions() {
-        RepetitionsNeeded::More(n) => n,
-        RepetitionsNeeded::None => {
-            return Ok(vec![geometry.clone()]);
-        }
-        RepetitionsNeeded::Invalid => {
-            return Err(KclError::new_semantic(KclErrorDetails::new(
-                MUST_HAVE_ONE_INSTANCE.to_owned(),
-                vec![args.source_range],
-            )));
-        }
-    };
-
-    let geometry_id = geometry.id(&args.ctx).await?;
-    let center = data.center_mm();
-    let resp = exec_state
-        .send_modeling_cmd(
-            ModelingCmdMeta::from_args(exec_state, args),
-            ModelingCmd::from(
-                mcmd::EntityCircularPattern::builder()
-                    .axis(kcmc::shared::Point3d::from(data.axis()))
-                    .entity_id(if data.use_original() {
-                        geometry.topology_id()
-                    } else {
-                        geometry_id
-                    })
-                    .center(kcmc::shared::Point3d {
-                        x: LengthUnit(center[0]),
-                        y: LengthUnit(center[1]),
-                        z: LengthUnit(center[2]),
-                    })
-                    .num_repetitions(num_repetitions)
-                    .arc_degrees(data.arc_degrees().unwrap_or(360.0))
-                    .rotate_duplicates(data.rotate_duplicates().unwrap_or(true))
-                    .build(),
-            ),
-        )
-        .await?;
-
-    // The common case is borrowing from the response.  Instead of cloning,
-    // create a Vec to borrow from in mock mode.
-    let mut mock_ids = Vec::new();
-    let entity_ids = if let OkWebSocketResponseData::Modeling {
-        modeling_response: OkModelingCmdResponse::EntityCircularPattern(pattern_info),
-    } = &resp
-    {
-        &pattern_info.entity_face_edge_ids.iter().map(|e| e.object_id).collect()
-    } else if args.ctx.no_engine_commands().await {
-        mock_ids.reserve(num_repetitions as usize);
-        for _ in 0..num_repetitions {
-            mock_ids.push(exec_state.next_uuid());
-        }
-        &mock_ids
-    } else {
-        return Err(KclError::new_engine(KclErrorDetails::new(
-            format!("EntityCircularPattern response was not as expected: {resp:?}"),
-            vec![args.source_range],
-        )));
-    };
-
-    let mut geometries = vec![geometry.clone()];
-    for id in entity_ids.iter().copied() {
-        let mut new_geometry = geometry.clone();
-        new_geometry.set_id(id);
-        new_geometry.set_artifact_id(id);
-        geometries.push(new_geometry);
-    }
-    Ok(geometries)
 }

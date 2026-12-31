@@ -1,0 +1,5 @@
+fn assembly() { return 7 }
+assert(assembly(), isEqualTo = 7)
+
+import create from "lib.kcl"
+constructor = create

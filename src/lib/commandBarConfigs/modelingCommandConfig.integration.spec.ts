@@ -1,3 +1,6 @@
+import { deferOperation } from '@src/lib/commands/operation'
+import { geometryTools } from '@src/lib/kcl/registry/geometryTools'
+import { mockExecAstAndReportErrors } from '@src/lang/modelingWorkflows'
 import { createPathToNodeForLastVariable } from '@src/lang/modifyAst'
 import { getNextAvailableDatumName } from '@src/lang/modifyAst/gdt'
 import { type Artifact, assertParse, recast } from '@src/lang/wasm'
@@ -241,7 +244,7 @@ describe('GDT dialog text validation', () => {
         scopes: GLOBAL_COMMAND_SCOPES,
         useModelingDialog: true,
         needsReview: false,
-        onSubmit,
+        operation: deferOperation(onSubmit),
         args: {
           [argName]: {
             inputType: arg.inputType,
@@ -317,6 +320,30 @@ describe('GDT dialog text validation', () => {
       }
     }
   )
+})
+
+it('distinguishes named GD&T datum lists from typed shorthand', async () => {
+  const config = modelingMachineCommandConfig['GDT Parallelism']
+  if (!config || isArray(config)) throw new Error('Expected GDT config')
+  const datums = config.args?.datums
+  if (
+    datums?.inputType !== 'kcl' ||
+    !datums.kclValueToInput ||
+    !datums.inputToKclValue
+  ) {
+    throw new Error('Expected GD&T datum converters')
+  }
+
+  const { instance } = await buildTheWorldAndNoEngineConnection()
+  for (const name of ['D', 'REFS']) {
+    const input = datums.kclValueToInput(name)
+    const value = datums.inputToKclValue(input)
+    const ast = assertParse(`datums = ${value}`, instance)
+    expect(recast(ast, instance)).toBe(`datums = ${name}\n`)
+  }
+  expect(datums.kclValueToInput('["D"]')).toBe('D')
+  expect(datums.inputToKclValue('D')).toBe('["D"]')
+  expect(datums.inputToKclValue('A, B')).toBe('["A", "B"]')
 })
 
 describe('GDT tolerance defaults', () => {
@@ -397,6 +424,34 @@ describe('GDT tolerance defaults', () => {
     }
   })
 })
+
+it.each([
+  ['[primary, "B"]'],
+  ['["B", primary]'],
+  ['["A", /* backup */ "B"]'],
+  ['["a"]'],
+  ['["AB"]'],
+  ['[primary + "", "B"]'],
+  ['["A", "B"]', 'A, B'],
+  [`[ 'A', "B", ]`, 'A, B', '["A", "B"]'],
+])(
+  'round-trips GD&T datum references in %s',
+  (kcl, input = kcl, output = kcl) => {
+    const config = modelingMachineCommandConfig['GDT Parallelism']
+    if (!config || isArray(config)) throw new Error('Expected GDT config')
+    const datums = config.args?.datums
+    if (
+      datums?.inputType !== 'kcl' ||
+      !datums.kclValueToInput ||
+      !datums.inputToKclValue
+    ) {
+      throw new Error('Expected GD&T datum converters')
+    }
+    const displayed = datums.kclValueToInput(kcl)
+    expect(displayed).toBe(input)
+    expect(datums.inputToKclValue(displayed)).toBe(output)
+  }
+)
 
 describe('Extrude surface arguments', () => {
   it('allows extrude profiles to include body edge selections', () => {
@@ -742,22 +797,35 @@ describe('Transform arguments', () => {
       ],
     ] as const) {
       const ast = assertParse(
-        `@settings(kclVersion = 3.0)\ncopies = ${call}`,
+        `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  rim = circle(start = [4mm, 0mm], center = [0mm, 0mm])
+}
+post = extrude(region(segments = [profile.rim]), length = 12mm)
+copies = ${call}`,
         wasmInstance
       )
       const nodeToEdit = createPathToNodeForLastVariable(ast, false)
-      const apply = async (text: string) =>
-        modelingCommandCodemods[name].transform({
+      const apply = async (text: string) => {
+        const result = await modelingCommandCodemods[name].run({
           ast,
-          artifactGraph: new Map(),
+          model: world.kclManager,
           wasmInstance,
           args: { ...args, nodeToEdit, instances: await value(text) },
         })
+        if (result instanceof Error) throw result
+        const error = await mockExecAstAndReportErrors(
+          result.modifiedAst,
+          world.rustContext
+        )
+        return error ?? result
+      }
       for (const text of ['2.5', '5 / 2', '-1', '0']) {
         expect(await apply(text), `${name}: ${text}`).toEqual(
-          new Error('Instances must be a positive whole number.')
+          new Error('semantic: Instances must be a positive whole number.')
         )
       }
+      expect(await apply('1')).not.toBeInstanceOf(Error)
       const result = await apply('1 + 2')
       if (result instanceof Error) throw result
       expect(recast(result.modifiedAst, wasmInstance)).toContain(
@@ -1005,6 +1073,20 @@ describe('stdlib command arg derivation', () => {
 })
 
 describe('modeling command stdlib drift', () => {
+  it('gives every shared edit one Area tool and a distinct refactoring', () => {
+    expect(geometryTools.map(({ name }) => name).sort()).toEqual(
+      Object.keys(modelingCommandCodemods).sort()
+    )
+    expect(new Set(geometryTools.map(({ tool }) => tool.id)).size).toBe(
+      geometryTools.length
+    )
+    expect(
+      new Set(geometryTools.map(({ refactoring }) => refactoring.id)).size
+    ).toBe(geometryTools.length)
+    for (const { tool, refactoring } of geometryTools)
+      expect(tool.refactoring).toBe(refactoring.id)
+  })
+
   it('covers every shared modeling codemod', () => {
     expect(Object.keys(modelingCommandStdLibDriftConfig).sort()).toEqual(
       Object.keys(modelingCommandCodemods).sort()
