@@ -703,17 +703,21 @@ impl ExecState {
         }
     }
 
-    pub(crate) fn copy_draft_removed_faces(&mut self, source_id: Uuid, copy_id: Uuid) {
+    pub(crate) fn draft_removed_faces_for(&self, source_id: Uuid) -> Vec<Uuid> {
         if !self.is_validating_draft() {
-            return;
+            return Vec::new();
         }
-        let removed = self
-            .global
+        self.global
             .draft_removed_faces
             .iter()
-            .filter_map(|(solid_id, face_id)| (*solid_id == source_id).then_some((copy_id, *face_id)))
-            .collect::<Vec<_>>();
-        self.global.draft_removed_faces.extend(removed);
+            .filter_map(|(solid_id, face_id)| (*solid_id == source_id).then_some(*face_id))
+            .collect()
+    }
+
+    pub(crate) fn copy_draft_removed_faces(&mut self, removed_face_ids: &[Uuid], copy_id: Uuid) {
+        self.global
+            .draft_removed_faces
+            .extend(removed_face_ids.iter().map(|face_id| (copy_id, *face_id)));
     }
 
     pub fn new_mock(exec_context: &super::ExecutorContext, mock_config: &MockConfig) -> Self {

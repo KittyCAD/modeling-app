@@ -404,9 +404,10 @@ async fn send_pattern_transform<T: GeometryTrait>(
     let mut original = geometry.clone();
     original.apply_draft_removed_caps(exec_state);
     let mut geometries = vec![original];
+    let removed_face_ids = exec_state.draft_removed_faces_for(entity_id);
     for id in entity_ids.iter().copied() {
         let mut new_geometry = geometry.clone();
-        exec_state.copy_draft_removed_faces(entity_id, id);
+        exec_state.copy_draft_removed_faces(&removed_face_ids, id);
         if use_original {
             new_geometry.apply_draft_source_caps(exec_state, entity_id);
         } else {
@@ -1222,10 +1223,11 @@ async fn execute_pattern_circular<T: GeometryTrait>(
             let mut original = seed.clone();
             original.apply_draft_removed_caps(exec_state);
             mock_responses.push(original);
+            let removed_face_ids = exec_state.draft_removed_faces_for(source_id);
             for _ in 0..num_repetitions {
                 let new_id = exec_state.next_uuid();
                 let mut new_geometry = seed.clone();
-                exec_state.copy_draft_removed_faces(source_id, new_id);
+                exec_state.copy_draft_removed_faces(&removed_face_ids, new_id);
                 if data.use_original() {
                     new_geometry.apply_draft_source_caps(exec_state, seed.topology_id());
                 } else {
@@ -1318,9 +1320,10 @@ async fn pattern_circular<T: GeometryTrait>(
     let mut original = geometry.clone();
     original.apply_draft_removed_caps(exec_state);
     let mut geometries = vec![original];
+    let removed_face_ids = exec_state.draft_removed_faces_for(source_id);
     for id in entity_ids.iter().copied() {
         let mut new_geometry = geometry.clone();
-        exec_state.copy_draft_removed_faces(source_id, id);
+        exec_state.copy_draft_removed_faces(&removed_face_ids, id);
         if data.use_original() {
             new_geometry.apply_draft_source_caps(exec_state, geometry.topology_id());
         } else {
