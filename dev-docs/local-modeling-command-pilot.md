@@ -10,8 +10,8 @@ command, argument, value, and target scope from that bounded catalog.
 Studio checks the proposal, uses explicitly stated whole-model scope, resolves the current
 selection, and runs the existing modeling command. The native command updates
 KCL. The macOS Desktop E2E exercises each enabled command through Mini, with
-undo/redo assertions for several paths; installed cross-platform acceptance
-remains. The mini model does not write KCL or choose geometry IDs.
+undo/redo assertions for the native command paths; installed cross-platform
+acceptance remains. The mini model does not write KCL or choose geometry IDs.
 Each command's model guidance, argument types, target checks, and selection
 requirements live in one catalog. Mini and the palette use the same field and
 review validator. Modeling operations also check fields for direct callers;
@@ -218,7 +218,18 @@ slices were used to tune the guard, so they are not a held-out accuracy measure
 or an estimate of Mini's potential demand. No command was applied to a model
 during this audit. Raw prompts and trace IDs are kept out of the repository.
 
-The audit shows why an automatic command proposal needs a separate release
+An independent December 3–7 Opik slice contained 19,232 filtered user prompts,
+including 15,094 at most 320 characters long. Without active project parameter
+names or selection context, the current request guard found two eligible
+single-step edits (0.013% of short prompts). The pinned GGUF proposed Chamfer
+with the stated 1.5 mm length and Appearance with the requested gray color.
+Both traces included a Zookeeper project-file edit of the corresponding command
+type. This small time slice checks that two genuine requests pass command and
+value proposal; it cannot establish target resolution, CAD execution, recall,
+or overall demand. Raw prompts, KCL, and trace IDs remain outside this
+repository.
+
+These audits show why an automatic command proposal needs a separate release
 decision: the guard is intentionally narrow, and the prompt-only traces cannot
 verify that selected geometry matches a described edge, face, or solid. Keep
 the production flag off until an independent evaluation includes the editable

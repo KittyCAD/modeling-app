@@ -133,6 +133,12 @@ test.describe(
 
       await editor.expectEditor.toContain('chamfer001 = chamfer(')
       await expect(modelingDialog.locator).toHaveCount(0)
+
+      const { undo, redo } = projectHistoryButtons(page)
+      await undo.click()
+      await editor.expectEditor.not.toContain('chamfer001 = chamfer(')
+      await redo.click()
+      await editor.expectEditor.toContain('chamfer001 = chamfer(')
     })
 
     test('applies a Shell to a selected face from one mini prompt', async ({
@@ -169,6 +175,12 @@ test.describe(
 
       await editor.expectEditor.toContain('shell001 = shell(')
       await expect(modelingDialog.locator).toHaveCount(0)
+
+      const { undo, redo } = projectHistoryButtons(page)
+      await undo.click()
+      await editor.expectEditor.not.toContain('shell001 = shell(')
+      await redo.click()
+      await editor.expectEditor.toContain('shell001 = shell(')
     })
 
     test('extrudes a selected profile from one mini prompt', async ({
@@ -196,6 +208,12 @@ test.describe(
 
       await editor.expectEditor.toContain('extrude001 = extrude(')
       await expect(modelingDialog.locator).toHaveCount(0)
+
+      const { undo, redo } = projectHistoryButtons(page)
+      await undo.click()
+      await editor.expectEditor.not.toContain('extrude001 = extrude(')
+      await redo.click()
+      await editor.expectEditor.toContain('extrude001 = extrude(')
     })
 
     for (const { command, prompt, call } of [
@@ -356,6 +374,12 @@ test.describe(
       await editor.expectEditor.not.toContain('roughness =')
       await editor.expectEditor.toContain('opacity = 40')
       await expect(modelingDialog.locator).toHaveCount(0)
+
+      await undo.click()
+      await editor.expectEditor.not.toContain('opacity = 40')
+      await editor.expectEditor.toContain('color = "#0000FF"')
+      await redo.click()
+      await editor.expectEditor.toContain('opacity = 40')
     })
 
     test('infers an unambiguous numeric parameter without geometry selection', async ({
