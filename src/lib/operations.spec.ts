@@ -1422,6 +1422,49 @@ result = finish(useMissing = false)`
     }
   )
 
+  it.each(['fillet', 'chamfer'] as const)(
+    'rejects a missing edge from another body in %s edges',
+    async (cut) => {
+      const parameter = cut === 'fillet' ? 'radius' : 'length'
+      const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
+  right = line(start = [10mm, 0mm], end = [10mm, 10mm])
+  top = line(start = [10mm, 10mm], end = [0mm, 10mm])
+  left = line(start = [0mm, 10mm], end = [0mm, 0mm])
+}
+profile = region(point = [5mm, 5mm], sketch = base)
+duplicate = clone(profile)
+body = revolve(profile, axis = Y, angle = 90deg)
+duplicateBody = extrude(duplicate, length = 10mm, tagEnd = $lid)
+@(feature_tree = true)
+fn finish(useMissing) {
+  edge = if useMissing { body.sketch.tags.left } else { duplicateBody.sketch.tags.left }
+  return ${cut}(duplicateBody, edges = [{ sideFaces = [edge, duplicateBody.faces.lid] }], ${parameter} = 0.5mm)
+}
+result = finish(useMissing = false)`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const useMissing = await getKclCommandValue(
+        'true',
+        world.instance,
+        world.rustContext
+      )
+      expect(
+        await edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: { argument0: useMissing },
+        })
+      ).toMatchObject({
+        message: expect.stringContaining('missing revolve face'),
+      })
+    }
+  )
+
   it('does not trust original profile coordinates after moving it before revolve', async () => {
     const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {

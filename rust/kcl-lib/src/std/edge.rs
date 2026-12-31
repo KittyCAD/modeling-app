@@ -829,6 +829,20 @@ async fn resolve_as_face_ids(
         TagOrUuid::Uuid(uuid) => Ok(vec![*uuid]),
         TagOrUuid::Tag(tag) => {
             let infos = tag.get_all_cur_info();
+            let missing_swept_path = if infos.is_empty() && exec_state.is_validating_draft() {
+                let info = args.get_tag_engine_info(exec_state, tag)?;
+                exec_state.draft_swept_path_is_missing(&info.geometry, info.id)
+            } else {
+                infos
+                    .iter()
+                    .any(|info| exec_state.draft_swept_path_is_missing(&info.geometry, info.id))
+            };
+            if missing_swept_path {
+                return Err(KclError::new_type(KclErrorDetails::new(
+                    format!("Tag `{}` refers to a missing revolve face", tag.value),
+                    vec![args.source_range],
+                )));
+            }
             if !infos.is_empty() {
                 let face_ids = infos
                     .iter()
