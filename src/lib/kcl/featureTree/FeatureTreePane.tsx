@@ -53,7 +53,6 @@ import {
   getHideOperations,
   onHide,
   onUnhide,
-  staleEditMessage,
   stdLibMap,
 } from '@src/lib/operations'
 import { projectRoute } from '@src/lib/navigation/paths'
@@ -716,7 +715,9 @@ async function prepareFeatureTreeEditCommand({
   const selectedGraph = kclManager.artifactGraph
   await selectOperation()
   if (!isCurrent(selectedGraph))
-    return Promise.reject(new Error(staleEditMessage))
+    return Promise.reject(
+      new Error('This feature is out of date. Render the model and try again.')
+    )
 
   let operationToEdit: Operation | undefined = operation
   if (
@@ -745,9 +746,8 @@ async function prepareFeatureTreeEditCommand({
       : getFeatureTreeArtifactForEditOperation(operationToEdit, artifactGraph)
 
   return prepareEditCommand({
-    ast: systemDeps.kclManager.ast,
     artifactGraph,
-    code: systemDeps.kclManager.code,
+    code: kclManager.code,
     commandBarActor,
     activateEditSource: () =>
       isCurrent(artifactGraph) && (systemDeps.activateEditSource?.() ?? true),

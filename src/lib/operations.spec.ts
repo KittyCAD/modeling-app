@@ -613,14 +613,18 @@ fn unused(value) { return value }
 
   it('reads linear pattern arguments from the current call after an appearance edit', async () => {
     const world = await buildTheWorldAndNoEngineConnection()
-    const original = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+    const code = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 profile = sketch(on = XY) {
   circle(center = [0mm, 0mm], start = [2mm, 0mm])
 }
 body = extrude(region(point = [0mm, 0mm], sketch = profile), length = 5mm)
-copies = patternLinear3d(body, instances = 4, distance = 4cm / 2, axis = Y, useOriginal = true)`
-    const { operations } = await enginelessExecutor(
-      assertParse(original, world.instance),
+// pièces
+copies = patternLinear3d(body,
+  instances = 4,
+  distance = 4cm / 2, axis = Y, useOriginal = true)
+appearance(copies[1], color = "#00ffff")`
+    const { operations, artifactGraph } = await enginelessExecutor(
+      assertParse(code, world.instance),
       world.rustContext
     )
     const operation = getAllOperations(operations).find(
@@ -630,18 +634,10 @@ copies = patternLinear3d(body, instances = 4, distance = 4cm / 2, axis = Y, useO
       throw new Error('Missing pattern operation')
     }
 
-    // Appending Appearance can reuse an operation whose byte offsets predate formatting.
-    const code =
-      original
-        .replace('copies =', '// pièces\ncopies =')
-        .replace('body, instances', 'body,\n  instances')
-        .replace('4, distance', '4,\n  distance') +
-      '\nappearance(copies[1], color = "#00ffff")'
     const edit = await enterEditFlow({
       operation,
       code,
-      ast: assertParse(code, world.instance),
-      artifactGraph: new Map(),
+      artifactGraph,
       rustContext: world.rustContext,
     })
     if (isErr(edit)) {
@@ -655,40 +651,6 @@ copies = patternLinear3d(body, instances = 4, distance = 4cm / 2, axis = Y, useO
       distance: { valueText: '4cm / 2' },
       axis: 'Y',
       useOriginal: true,
-    })
-  })
-
-  it('uses the current offset even when formatting leaves the call range unchanged', async () => {
-    const { instance, rustContext } = await buildTheWorldAndNoEngineConnection()
-    const original =
-      '@settings(kclVersion = 3.0)\nbase = offsetPlane(XY, offset =  12mm)'
-    const { operations, artifactGraph } = await enginelessExecutor(
-      assertParse(original, instance),
-      rustContext
-    )
-    const operation = getAllOperations(operations).find(
-      (op) => op.type === 'StdLibCall' && op.name === 'offsetPlane'
-    )
-    if (!operation) throw new Error('Missing offset plane')
-    const edit = (code: string) =>
-      enterEditFlow({
-        operation,
-        code,
-        ast: assertParse(code, instance),
-        artifactGraph,
-        rustContext,
-      })
-
-    // The old range still parses successfully as 2mm.
-    await expect(
-      edit(original.replace('  12mm)', ' 12mm )'))
-    ).resolves.toMatchObject({
-      data: { argDefaultValues: { offset: { valueText: '12mm' } } },
-    })
-    await expect(
-      edit(original.replace('offsetPlane', 'offsetPlate'))
-    ).resolves.toMatchObject({
-      message: expect.stringContaining('out of date'),
     })
   })
 
@@ -1256,7 +1218,6 @@ copies = patternCircular3d(body, axis = Z, instances = 3${center})`
       if (!operation) throw new Error('Missing circular pattern operation')
 
       const edit = await enterEditFlow({
-        ast,
         operation,
         code,
         artifactGraph,

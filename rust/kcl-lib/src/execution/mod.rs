@@ -2029,7 +2029,7 @@ impl ExecutorContext {
         program: &'a crate::Program,
     ) -> BoxFuture<'a, Result<CachedExecutionPlan, KclErrorWithOutputs>> {
         Box::pin(async move {
-            let Some(cached_state) = self.cache.read_old_ast().await else {
+            let Some(mut cached_state) = self.cache.read_old_ast().await else {
                 return Ok(CachedExecutionPlan::Execute(Box::new(PlannedCachedExecution {
                     program: program.clone(),
                     cached_state: None,
@@ -2051,6 +2051,7 @@ impl ExecutorContext {
             let (clear_scene, reapply_settings, changed_program, import_check_info) =
                 match cache::get_changed_program(old, new).await {
                     CacheResult::NoAction(reapply_settings) => {
+                        cached_state.refresh_ranges(&program.ast);
                         return Ok(CachedExecutionPlan::Reuse {
                             state: Box::new(cached_state),
                             reapply_settings,
@@ -2077,6 +2078,7 @@ impl ExecutorContext {
                             }
                         });
                         if !imports_changed {
+                            cached_state.refresh_ranges(&program.ast);
                             return Ok(CachedExecutionPlan::Reuse {
                                 state: Box::new(cached_state),
                                 reapply_settings,
@@ -2090,6 +2092,9 @@ impl ExecutorContext {
                         )
                     }
                 };
+            if !clear_scene {
+                cached_state.refresh_ranges(&program.ast);
+            }
             Ok(CachedExecutionPlan::Execute(Box::new(PlannedCachedExecution {
                 program: crate::Program {
                     kcl_version: program.kcl_version,
@@ -2158,6 +2163,7 @@ impl ExecutorContext {
                             import_check_info: None,
                         }
                     } else {
+                        state.main.ast = program.ast.clone();
                         self.cache
                             .write_old_ast(GlobalState::with_settings((*state).clone(), self.settings.clone()))
                             .await;
@@ -6187,6 +6193,35 @@ solid7 = extrude(r7, length = width)
             Some(2),
             "a failed run may still change the scene"
         );
+        ctx.close().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn cached_ranges_match_fresh_execution_after_formatting() {
+        let context = || ExecutorContext::new_with_engine(Arc::new(EngineManager::new_mock()), Default::default());
+        let ctx = context();
+        let code = "@settings(kclVersion = 3.0)\nwidth = 12mm\nbase = offsetPlane(XY, offset =  width)";
+        let program = crate::Program::parse_no_errs(code).unwrap();
+        let first = ctx.run_with_caching(program).await.unwrap();
+        // Move only the argument, then reformat the prefix while appending another operation.
+        let formatted = code.replace("  width)", " width )");
+        let appended = format!("// pièces\n{formatted}\nother = offsetPlane(XZ, offset = 2mm)");
+        for source in [&formatted, &appended, &appended] {
+            let program = crate::Program::parse_no_errs(source).unwrap();
+            let cached = ctx.run_with_caching(program.clone()).await.unwrap();
+            if source == &formatted {
+                assert_eq!(cached.engine_scene_generation, first.engine_scene_generation);
+            }
+            let fresh = context();
+            let expected = fresh.run_with_caching(program).await.unwrap();
+            assert_eq!(cached.operations, expected.operations);
+            assert_eq!(cached.source_range_to_object, expected.source_range_to_object);
+            itertools::assert_equal(
+                cached.artifact_graph.values().map(Artifact::code_ref),
+                expected.artifact_graph.values().map(Artifact::code_ref),
+            );
+            fresh.close().await;
+        }
         ctx.close().await;
     }
 

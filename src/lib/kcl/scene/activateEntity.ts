@@ -123,7 +123,6 @@ export async function activateSceneEntityAtPoint(
     const { prepareEditCommand } = await import('@src/lib/kcl/featureTree')
     if (!isCurrent()) return
     await prepareEditCommand({
-      ast: kclManager.ast,
       artifactGraph: kclManager.artifactGraph,
       code: kclManager.code,
       commandBarActor: commandBarActor,

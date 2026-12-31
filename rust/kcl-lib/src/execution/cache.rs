@@ -1,12 +1,18 @@
 //! Functions for helping with caching an ast and finding the parts the changed.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use ahash::AHashMap;
 use indexmap::IndexMap;
 use itertools::EitherOrBoth;
 use itertools::Itertools;
 use kcl_api::Object;
 use kcl_api::ObjectId;
+use kcl_api::ObjectKind;
+use kcl_api::Operation;
+use kcl_api::SourceRef;
+use kcl_api::artifact::Artifact;
 use kittycad_modeling_cmds::KclVersion;
 use tokio::sync::RwLock;
 
@@ -38,6 +44,7 @@ use crate::parsing::ast::types::Annotation;
 use crate::parsing::ast::types::Node;
 use crate::parsing::ast::types::Program;
 use crate::walk::Node as WalkNode;
+use crate::walk::Visitable;
 
 #[derive(Debug, Default)]
 struct CacheInner {
@@ -346,6 +353,19 @@ impl GlobalState {
         }
     }
 
+    pub(super) fn refresh_ranges(&mut self, ast: &Program) {
+        let artifacts = &mut self.exec_state.artifacts;
+        let root = &mut self.exec_state.root_module_artifacts;
+        refresh_cached_ranges(
+            &self.main.ast,
+            ast,
+            &mut root.operations,
+            &mut root.scene_objects,
+            &mut root.source_range_to_object,
+            artifacts.graph.values_mut().chain(artifacts.artifacts.values_mut()),
+        );
+    }
+
     pub fn with_settings(mut self, settings: ExecutorSettings) -> GlobalState {
         self.settings = settings;
         self
@@ -580,7 +600,7 @@ pub(super) async fn get_changed_program(old: CacheInformation<'_>, new: CacheInf
         // Tell the CacheResult we need to check all the imports, but the main ast is the same.
         return CacheResult::CheckImportsOnly {
             reapply_settings,
-            ast: old.ast.clone(),
+            ast: new.ast.clone(),
         };
     }
 
@@ -626,6 +646,70 @@ pub(super) async fn get_changed_program(old: CacheInformation<'_>, new: CacheInf
 
     // Check if the changes were only to Non-code areas, like comments or whitespace.
     generate_changed_program(old_ast, new_ast, reapply_settings)
+}
+
+/// Only called for a semantically unchanged prefix. Formatting can move an
+/// argument even when the call around it has exactly the same byte range.
+pub(super) fn refresh_cached_ranges<'a>(
+    old: &Program,
+    new: &Program,
+    operations: &mut [Operation],
+    objects: impl IntoIterator<Item = &'a mut Object>,
+    index: &mut BTreeMap<SourceRange, ObjectId>,
+    artifacts: impl Iterator<Item = &'a mut Artifact>,
+) {
+    let mut moved = AHashMap::default();
+    let mut nodes: Vec<_> = old
+        .body
+        .iter()
+        .zip(&new.body)
+        .filter(|(a, b)| a != b)
+        .map(|(a, b)| (WalkNode::from(a), WalkNode::from(b)))
+        .collect();
+    while let Some((a, b)) = nodes.pop() {
+        if let (Ok(from), Ok(to)) = (SourceRange::try_from(&a), SourceRange::try_from(&b))
+            && from != to
+        {
+            moved.insert(from, to);
+        }
+        nodes.extend(a.children().into_iter().zip(b.children()));
+    }
+    if moved.is_empty() {
+        return;
+    }
+    let current = |range| moved.get(&range).copied().unwrap_or(range);
+    let update = |range: &mut SourceRange| *range = current(*range);
+    for op in operations {
+        op.update_source_ranges(update);
+    }
+    for reference in artifacts.filter_map(Artifact::source_ref_mut) {
+        update(&mut reference.range);
+    }
+    for object in objects {
+        match &mut object.source {
+            SourceRef::Simple { range, .. } => update(range),
+            SourceRef::BackTrace { ranges } => ranges.iter_mut().for_each(|(range, _)| update(range)),
+        }
+        match &mut object.kind {
+            ObjectKind::Wall(wall) => {
+                update(&mut wall.source.solid.range);
+                update(&mut wall.source.sweep.range);
+                update(&mut wall.source.segment.range);
+                if let Some(path) = &mut wall.source.path {
+                    update(&mut path.range);
+                }
+            }
+            ObjectKind::Cap(cap) => {
+                update(&mut cap.source.solid.range);
+                update(&mut cap.source.sweep.range);
+            }
+            _ => {}
+        }
+    }
+    *index = std::mem::take(index)
+        .into_iter()
+        .map(|(range, id)| (current(range), id))
+        .collect();
 }
 
 /// Force-generate a new CacheResult, even if one shouldn't be made. The

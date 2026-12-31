@@ -38,8 +38,20 @@ impl ExecutorContext {
         self.engine
             .validate_session(&self.engine_batch, SourceRange::default())
             .map_err(KclErrorWithOutputs::no_outputs)?;
-        self.cache.write_old_memory(result.memory.clone()).await;
-        Ok(Some(result.outcome.clone()))
+        let mut memory = result.memory.clone();
+        let mut outcome = result.outcome.clone();
+        if let Some(operations) = outcome.operations.map.get_mut(&ModuleId::default()) {
+            super::cache::refresh_cached_ranges(
+                &result.program.ast,
+                &program.ast,
+                operations,
+                outcome.scene_objects.iter_mut().chain(&mut memory.scene_objects),
+                &mut outcome.source_range_to_object,
+                outcome.artifact_graph.values_mut(),
+            );
+        }
+        self.cache.write_old_memory(memory).await;
+        Ok(Some(outcome))
     }
 
     /// Default planes already exist. As for editing an existing sketch, keep

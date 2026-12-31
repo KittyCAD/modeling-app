@@ -46,14 +46,11 @@ import {
   getArtifactOfTypes,
   getCodeRefsByArtifactId,
 } from '@src/lang/std/artifactGraph'
-import { isTopLevelModule, topLevelRange } from '@src/lang/util'
 import {
   type ArtifactGraph,
   type CallExpressionKw,
   type OperationsByModule,
   type Program,
-  type Expr,
-  type VariableDeclarator,
   pathToNodeFromRustNodePath,
 } from '@src/lang/wasm'
 import type {
@@ -3800,7 +3797,6 @@ export function getHideOperations(ops: Operation[]): Operation[] {
 }
 
 export interface EnterEditFlowProps {
-  ast?: Node<Program>
   operation: Operation
   code: string
   artifactGraph: ArtifactGraph
@@ -3808,80 +3804,13 @@ export interface EnterEditFlowProps {
   rustContext: RustContext
 }
 
-export const staleEditMessage =
-  'This feature is out of date. Render the model and try again.'
-
-// Cached operations keep their node path across formatting, but even an
-// unchanged call range can contain arguments that moved independently.
-function operationForEdit(
-  operation: Operation,
-  ast: Node<Program>,
-  wasm: ModuleType
-): Operation | undefined {
-  const isParameter = operation.type === 'VariableDeclaration'
-  if (!isParameter && operation.type !== 'StdLibCall') return operation
-  if (!isTopLevelModule(operation.sourceRange)) return
-
-  const path = pathToNodeFromRustNodePath(operation.nodePath)
-  const result = getNodeFromPath<Expr | VariableDeclarator>(
-    ast,
-    isParameter ? path.slice(0, -1) : path,
-    wasm
-  )
-  if (isErr(result)) return
-  const { node } = result
-  const range = (expr: Expr) => topLevelRange(expr.start, expr.end)
-  if (isParameter) {
-    if (node.type !== 'VariableDeclarator' || node.id.name !== operation.name)
-      return
-    return { ...operation, sourceRange: range(node.init) }
-  }
-
-  if (node.type !== 'CallExpressionKw') return
-  const { path: namespace, name } = node.callee
-  const callee = [...namespace, name].map((part) => part.name).join('::')
-  if (callee !== operation.name) return
-
-  // A bare name can be shorthand for a keyword argument, even in first position.
-  const args =
-    node.unlabeled && !operation.unlabeledArg
-      ? [{ label: null, arg: node.unlabeled }, ...node.arguments]
-      : node.arguments
-  if (args.length !== Object.keys(operation.labeledArgs).length) return
-  const labeledArgs: StdLibCallOp['labeledArgs'] = {}
-  for (const { label, arg } of args) {
-    const key = label?.name ?? (arg.type === 'Name' ? arg.name.name : undefined)
-    if (!key || !operation.labeledArgs[key] || labeledArgs[key]) return
-    labeledArgs[key] = {
-      ...operation.labeledArgs[key],
-      sourceRange: range(arg),
-    }
-  }
-
-  return {
-    ...operation,
-    sourceRange: range(node),
-    labeledArgs,
-    unlabeledArg: operation.unlabeledArg && {
-      ...operation.unlabeledArg,
-      sourceRange: range(node.unlabeled ?? node),
-    },
-  }
-}
-
 export async function enterEditFlow({
-  ast,
-  operation: cached,
+  operation,
   code,
   artifact,
   rustContext,
   artifactGraph,
 }: EnterEditFlowProps): Promise<Error | CommandBarMachineEvent> {
-  const operation = ast
-    ? operationForEdit(cached, ast, await rustContext.wasmInstancePromise)
-    : cached
-  if (!operation) return new Error(staleEditMessage)
-
   // Operate on VariableDeclarations differently from StdLibCall's
   if (operation.type === 'VariableDeclaration') {
     const eventPayload = await prepareToEditParameter({
@@ -3912,7 +3841,6 @@ export async function enterEditFlow({
   if (stdLibInfo && stdLibInfo.prepareToEdit) {
     if (typeof stdLibInfo.prepareToEdit === 'function') {
       const eventPayload = await stdLibInfo.prepareToEdit({
-        ast,
         operation,
         code,
         artifact,
