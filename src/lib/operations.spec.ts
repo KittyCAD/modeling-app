@@ -2483,6 +2483,53 @@ answer = makeBody(value = ${initial})`
 
   it.each([
     {
+      name: 'nonintersecting',
+      selected: 'base.top',
+      expected: 'do not intersect',
+    },
+    { name: 'construction', selected: 'base.guide', expected: 'construction' },
+  ])('does not save a $name segment pair', async ({ selected, expected }) => {
+    const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeBody(useOther) {
+  base = sketch(on = XY) {
+    bottom = line(start = [0mm, 0mm], end = [10mm, 0mm])
+    right = line(start = [10mm, 0mm], end = [10mm, 10mm])
+    top = line(start = [10mm, 10mm], end = [0mm, 10mm])
+    left = line(start = [0mm, 10mm], end = [0mm, 0mm])
+    guide = line(start = [-1mm, 0mm], end = [-1mm, 10mm], construction = true)
+  }
+  second = if useOther { ${selected} } else { base.right }
+  profile = region(segments = [base.bottom, second])
+  return extrude(profile, length = 10mm)
+}
+answer = makeBody(useOther = false)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const useOther = await getKclCommandValue(
+      'true',
+      world.instance,
+      world.rustContext
+    )
+    const values = { argument0: useOther }
+    const undoDepth = world.kclManager.undoDepth.value
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: values,
+      })
+    ).toMatchObject({ message: expect.stringContaining(expected) })
+    expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
+    expect(world.kclManager.code).toBe(source)
+    expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+  })
+
+  it.each([
+    {
       name: 'circle',
       paths: 'circle1 = circle(center = [50cm, 50cm], start = [60cm, 50cm])',
     },

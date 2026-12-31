@@ -3179,6 +3179,39 @@ fn mock_region_contains_point(sketch: &Sketch, point: [f64; 2]) -> Option<bool> 
     Some(inside)
 }
 
+fn mock_selected_segments_intersect(first: &Segment, second: &Segment) -> Option<bool> {
+    if first.id == second.id {
+        return Some(true);
+    }
+    let (
+        SegmentKind::Line {
+            start: first_start,
+            end: first_end,
+            ..
+        },
+        SegmentKind::Line {
+            start: second_start,
+            end: second_end,
+            ..
+        },
+    ) = (&first.kind, &second.kind)
+    else {
+        return None;
+    };
+    let mm = |point: &[TyF64; 2]| [point[0].unwrap_to_mm(), point[1].unwrap_to_mm()];
+    let [a, b, c, d] = [mm(first_start), mm(first_end), mm(second_start), mm(second_end)];
+    let same_point = |p: [f64; 2], q: [f64; 2]| libm::hypot(p[0] - q[0], p[1] - q[1]) <= 1e-8;
+    if [a, b].iter().any(|p| [c, d].iter().any(|q| same_point(*p, *q))) {
+        return Some(true);
+    }
+    let cross = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+    let [ac, ad, ca, cb] = [cross(a, b, c), cross(a, b, d), cross(c, d, a), cross(c, d, b)];
+    if [ac, ad, ca, cb].iter().any(|value| value.abs() <= 1e-8) {
+        return None;
+    }
+    Some((ac < 0.0) != (ad < 0.0) && (ca < 0.0) != (cb < 0.0))
+}
+
 /// Append region guidance to an engine rejection of a region command.
 ///
 /// Only `KclError::Engine` is enriched. Hangups and internal engine failures are
@@ -3279,6 +3312,24 @@ async fn inner_region(
                     vec![args.source_range],
                 )));
             }
+            if exec_state.is_validating_draft() {
+                if seg0.is_construction() || seg1.is_construction() {
+                    return Err(KclError::new_semantic(KclErrorDetails::new(
+                        "Cannot create a region from construction segments while editing".to_owned(),
+                        vec![args.source_range],
+                    )));
+                }
+                match mock_selected_segments_intersect(&seg0, &seg1) {
+                    Some(false) => {
+                        return Err(KclError::new_semantic(KclErrorDetails::new(
+                            "Selected region segments do not intersect while editing".to_owned(),
+                            vec![args.source_range],
+                        )));
+                    }
+                    None => exec_state.mark_unverified_geometry(),
+                    Some(true) => {}
+                }
+            }
             let intersection_index = intersection_index.map(|n| n.n as i32).unwrap_or(-1);
             let direction = direction.unwrap_or(CircularDirection::Counterclockwise);
 
@@ -3288,6 +3339,13 @@ async fn inner_region(
                     vec![args.source_range],
                 )));
             };
+            if exec_state.is_validating_draft()
+                && [seg0.id, seg1.id]
+                    .iter()
+                    .any(|id| !sketch.paths.iter().any(|path| path.get_id() == *id))
+            {
+                exec_state.mark_unverified_geometry();
+            }
 
             let meta = ModelingCmdMeta::from_args_id(exec_state, &args, region_id);
             let response = exec_state
