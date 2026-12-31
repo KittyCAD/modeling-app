@@ -43,10 +43,17 @@ pub enum EdgeReference {
 
 impl EdgeReference {
     pub fn get_engine_id(&self, exec_state: &mut ExecState, args: &Args) -> Result<uuid::Uuid, KclError> {
-        match self {
-            EdgeReference::Uuid(uuid) => Ok(*uuid),
-            EdgeReference::Tag(tag) => Ok(args.get_tag_engine_info(exec_state, tag)?.id),
+        let id = match self {
+            EdgeReference::Uuid(uuid) => *uuid,
+            EdgeReference::Tag(tag) => args.get_tag_engine_info(exec_state, tag)?.id,
+        };
+        if exec_state.draft_swept_path_is_missing(id) {
+            return Err(KclError::new_type(KclErrorDetails::new(
+                "Expected an edge that still exists after the revolve".to_owned(),
+                vec![args.source_range],
+            )));
         }
+        Ok(id)
     }
 
     /// Get all engine IDs for this edge reference.
@@ -72,7 +79,11 @@ impl EdgeReference {
                 }
             }
         };
-        if exec_state.is_validating_draft() && ids.iter().any(|id| solid.draft_missing_edges.contains(id)) {
+        if exec_state.is_validating_draft()
+            && ids
+                .iter()
+                .any(|id| solid.draft_missing_edges.contains(id) || exec_state.draft_swept_path_is_missing(*id))
+        {
             return Err(KclError::new_type(KclErrorDetails::new(
                 "Expected an edge that still exists after the revolve".to_owned(),
                 vec![args.source_range],

@@ -1178,6 +1178,71 @@ result = makeBody(useGuide = false)`
     expect(world.kclManager.undoDepth.value).toBe(undoDepth)
   })
 
+  it.each([
+    {
+      name: 'helix axis',
+      action:
+        'helix(axis = body.sketch.tags.left, radius = 2mm, revolutions = 3, angleStart = 0deg, length = 10mm)',
+    },
+    {
+      name: 'mirror axis',
+      action: 'mirror3d(body, across = body.sketch.tags.left)',
+    },
+  ])('does not use a missing revolve edge as a $name', async ({ action }) => {
+    const source = revolveAxisSource('Y', action, 'body')
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const useWall = await getKclCommandValue(
+      'true',
+      world.instance,
+      world.rustContext
+    )
+    const values = { argument0: useWall }
+    const undoDepth = world.kclManager.undoDepth.value
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: values,
+      })
+    ).toMatchObject({
+      message: expect.stringContaining(
+        'edge that still exists after the revolve'
+      ),
+    })
+    expect(await runCommand(edit.command, values)).toBeInstanceOf(Error)
+    expect(world.kclManager.code).toBe(source)
+    expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+  })
+
+  it('keeps the original sketch edge available after revolve', async () => {
+    const source = revolveAxisSource(
+      'Y',
+      'helix(axis = base.left, radius = 2mm, revolutions = 3, angleStart = 0deg, length = 10mm)',
+      'body'
+    )
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const useWall = await getKclCommandValue(
+      'true',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: useWall },
+      })
+    ).toBeUndefined()
+  })
+
   it.each(['Y', 'base.left'] as const)(
     'keeps an offset revolve edge available for editing around %s',
     async (axis) => {
