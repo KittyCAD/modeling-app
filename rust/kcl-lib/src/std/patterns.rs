@@ -401,9 +401,12 @@ async fn send_pattern_transform<T: GeometryTrait>(
         )));
     };
 
-    let mut geometries = vec![geometry.clone()];
+    let mut original = geometry.clone();
+    original.apply_draft_removed_caps(exec_state);
+    let mut geometries = vec![original];
     for id in entity_ids.iter().copied() {
         let mut new_geometry = geometry.clone();
+        new_geometry.apply_draft_removed_caps(exec_state);
         new_geometry.set_id(id);
         new_geometry.set_artifact_id(id);
         geometries.push(new_geometry);
@@ -579,6 +582,7 @@ pub trait GeometryTrait: Clone {
     fn topology_id(&self) -> Uuid;
     fn set_id(&mut self, id: Uuid);
     fn set_artifact_id(&mut self, id: Uuid);
+    fn apply_draft_removed_caps(&mut self, _: &ExecState) {}
     fn array_to_point3d(
         val: &KclValue,
         source_ranges: Vec<SourceRange>,
@@ -630,6 +634,10 @@ impl GeometryTrait for Solid {
 
     fn set_artifact_id(&mut self, id: Uuid) {
         self.become_pattern_copy(id);
+    }
+
+    fn apply_draft_removed_caps(&mut self, exec_state: &ExecState) {
+        exec_state.apply_draft_removed_caps(self);
     }
 
     async fn id(&mut self, _: &ExecutorContext) -> Result<Uuid, KclError> {
@@ -1162,10 +1170,13 @@ async fn execute_pattern_circular<T: GeometryTrait>(
         };
         let mut mock_responses = Vec::new();
         for seed in starting {
-            mock_responses.push(seed.clone());
+            let mut original = seed.clone();
+            original.apply_draft_removed_caps(exec_state);
+            mock_responses.push(original);
             for _ in 0..num_repetitions {
                 let new_id = exec_state.next_uuid();
                 let mut new_geometry = seed.clone();
+                new_geometry.apply_draft_removed_caps(exec_state);
                 new_geometry.set_id(new_id);
                 new_geometry.set_artifact_id(new_id);
                 mock_responses.push(new_geometry);
@@ -1248,9 +1259,12 @@ async fn pattern_circular<T: GeometryTrait>(
         )));
     };
 
-    let mut geometries = vec![geometry.clone()];
+    let mut original = geometry.clone();
+    original.apply_draft_removed_caps(exec_state);
+    let mut geometries = vec![original];
     for id in entity_ids.iter().copied() {
         let mut new_geometry = geometry.clone();
+        new_geometry.apply_draft_removed_caps(exec_state);
         new_geometry.set_id(id);
         new_geometry.set_artifact_id(id);
         geometries.push(new_geometry);

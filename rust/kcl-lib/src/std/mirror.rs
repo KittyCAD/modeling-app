@@ -59,6 +59,7 @@ async fn inner_mirror_3d(
     if args.ctx.no_engine_commands().await {
         let mut unmapped_mirrored_bodies = unmapped_mirrored_bodies;
         for mirrored_body in &mut unmapped_mirrored_bodies {
+            exec_state.apply_draft_removed_caps(mirrored_body);
             let id = exec_state.next_uuid();
             mirrored_body.set_id(id);
             mirrored_body.become_new_body(id, id.into(), NewBodyKind::IndependentCopy);
