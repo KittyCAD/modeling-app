@@ -34,6 +34,7 @@ export function createCodeSurface(
   const editing = new Compartment()
   let sending = false
   let updating = false
+  let firstCompositionChange = false
   let closed = false
   // Completion documentation can extend past the pane's clipping boundary.
   const tooltipParent = document.createElement('div')
@@ -44,6 +45,11 @@ export function createCodeSurface(
       extensions: [
         compartment.of([]),
         editing.of([]),
+        EditorView.domEventObservers({
+          compositionstart() {
+            firstCompositionChange = true
+          },
+        }),
         tooltips({ parent: tooltipParent }),
       ],
     }),
@@ -68,6 +74,12 @@ export function createCodeSurface(
               const isolation =
                 transaction.annotation(isolateHistory) ??
                 (transaction.isUserEvent('rename') ? 'full' : undefined)
+              // Firefox can deliver the first change after compositionend as a continuation.
+              const userEvent =
+                transaction.annotation(Transaction.userEvent) ?? 'input'
+              const startsComposition =
+                firstCompositionChange && userEvent === 'input.type.compose'
+              firstCompositionChange = false
               editor.dispatch({
                 changes: transaction.changes,
                 selection: transaction.state.selection,
@@ -76,7 +88,7 @@ export function createCodeSurface(
                     transaction.annotation(Transaction.addToHistory) ?? true
                   ),
                   Transaction.userEvent.of(
-                    transaction.annotation(Transaction.userEvent) ?? 'input'
+                    startsComposition ? 'input.type.compose.start' : userEvent
                   ),
                   Transaction.time.of(
                     transaction.annotation(Transaction.time) ?? Date.now()

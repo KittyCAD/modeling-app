@@ -19,13 +19,14 @@ import {
 } from '@src/lang/modelingWorkflows'
 import { recast, type Program } from '@src/lang/wasm'
 import type { CommandReviewValidationError } from '@src/lib/commandTypes'
-import { EXECUTION_TYPE_REAL } from '@src/lib/constants'
+import {
+  EXECUTION_TYPE_REAL,
+  NO_INPUT_PROVIDED_MESSAGE,
+} from '@src/lib/constants'
 import type RustContext from '@src/lib/rustContext'
 import { err, isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
-
-const NO_INPUT_PROVIDED_MESSAGE = 'No input provided'
 
 const hasEngineConnection = (
   engineCommandManager: ConnectionManager
