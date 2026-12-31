@@ -234,9 +234,9 @@ test.describe(
       await copilot.submitButton.click()
 
       await editor.openPane()
-      await editor.expectEditor.toContain(
-        'appearance(extrude001, color = "#00FF00")'
-      )
+      await editor.expectEditor.toContain('color = "#00FF00"')
+      await editor.expectEditor.toContain('metalness = 100')
+      await editor.expectEditor.toContain('roughness = 100')
       await expect(modelingDialog.locator).toHaveCount(0)
 
       await editor.closePane()
@@ -247,9 +247,8 @@ test.describe(
       )
       await copilot.submitButton.click()
       await editor.openPane()
-      await editor.expectEditor.toContain(
-        'appearance(extrude001, color = "#0000FF")'
-      )
+      await editor.expectEditor.toContain('color = "#0000FF"')
+      await editor.expectEditor.not.toContain('color = "#00FF00"')
       await expect(modelingDialog.locator).toHaveCount(0)
     })
 
