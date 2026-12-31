@@ -281,6 +281,37 @@ describe('operations.test.ts', () => {
     }
   }
 
+  it('does not save a validated edit without an owning editor', async () => {
+    const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn post(height) { return height }
+pillar = post(height = 10mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const height = await getKclCommandValue(
+      '20mm',
+      world.instance,
+      world.rustContext
+    )
+    const values = { argument0: height }
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: values,
+      })
+    ).toBeUndefined()
+    const undoDepth = world.kclManager.undoDepth.value
+    expect(await runCommand(edit.command, values)).toEqual(
+      new Error('Function call editing is unavailable in this view.')
+    )
+    expect(world.kclManager.code).toBe(source)
+    expect(world.kclManager.undoDepth.value).toBe(undoDepth)
+  })
+
   it('keeps experimental expressions valid while editing another field', async () => {
     const { world, operation } =
       await loadFunctionCall(`@settings(kclVersion = 3.0, experimentalFeatures = allow)

@@ -468,32 +468,22 @@ export async function prepareToEditFunctionCall({
         )
       }
       if (validatedCode === code) return
-      if (owningView) {
-        const { editor, render } = owningView
-        if (
-          editor.signal.aborted ||
-          editor.readOnly.peek() ||
-          editor.contents.peek() !== code
-        )
-          return staleError()
-        editor.dispatch({
-          changes: documentChanges(editor.state.doc, validatedCode),
-          annotations: [isolateHistory.of('full')],
-        })
-        if (editor.contents.peek() !== validatedCode) return staleError()
-        return render()
+      if (!owningView) {
+        return new Error('Function call editing is unavailable in this view.')
       }
-      kclManager.updateCodeEditor(
-        validatedCode,
-        {
-          shouldExecute: false,
-          shouldWriteToDisk: true,
-          shouldAddToHistory: true,
-        },
-        { annotations: [isolateHistory.of('full')] }
+      const { editor, render } = owningView
+      if (
+        editor.signal.aborted ||
+        editor.readOnly.peek() ||
+        editor.contents.peek() !== code
       )
-      if (kclManager.code !== validatedCode) return staleError()
-      return kclManager.executeCode(validatedCode)
+        return staleError()
+      editor.dispatch({
+        changes: documentChanges(editor.state.doc, validatedCode),
+        annotations: [isolateHistory.of('full')],
+      })
+      if (editor.contents.peek() !== validatedCode) return staleError()
+      return render()
     }),
   }
   return { command, argDefaultValues }
