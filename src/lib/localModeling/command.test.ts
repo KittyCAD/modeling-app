@@ -156,13 +156,8 @@ describe('local modeling command guard', () => {
   it('classifies one bounded request with the on-device model', async () => {
     classify.mockResolvedValueOnce(response('Fillet', 'radius', '2 mm'))
     const signal = new AbortController().signal
-    const onProgress = vi.fn()
     expect(
-      await suggestLocalModelingCommand(
-        'Round these edges by 2 mm',
-        signal,
-        onProgress
-      )
+      await suggestLocalModelingCommand('Round these edges by 2 mm', signal)
     ).toMatchObject({
       status: 'suggested',
       suggestion: {
@@ -172,11 +167,7 @@ describe('local modeling command guard', () => {
         scope: 'selected',
       },
     })
-    expect(classify).toHaveBeenCalledWith(
-      'Round these edges by 2 mm',
-      signal,
-      onProgress
-    )
+    expect(classify).toHaveBeenCalledWith('Round these edges by 2 mm', signal)
   })
 
   it('never calls the model for a clear out-of-scope request', async () => {

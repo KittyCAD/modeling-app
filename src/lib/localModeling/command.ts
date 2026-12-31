@@ -192,8 +192,7 @@ export function interpretLocalModelingResponse(
 
 export async function suggestLocalModelingCommand(
   input: string,
-  signal?: AbortSignal,
-  onProgress?: (percent: number | undefined) => void
+  signal?: AbortSignal
 ): Promise<LocalModelingResult> {
   if (possibleLocalModelingCommands(input)[0] === 'unsupported')
     return { status: 'unsupported', reason: unsupportedReason }
@@ -202,7 +201,7 @@ export async function suggestLocalModelingCommand(
       '@src/lib/localModeling/runtime'
     )
     signal?.throwIfAborted()
-    const response = await prepareLocalModelingIntent(input, signal, onProgress)
+    const response = await prepareLocalModelingIntent(input, signal)
     signal?.throwIfAborted()
     return interpretLocalModelingResponse(input, response)
   } catch {
