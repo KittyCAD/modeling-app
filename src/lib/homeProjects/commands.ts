@@ -625,13 +625,13 @@ export function createProjectCommands({
               { name: 'New project', value: 'newProject' },
               { name: 'Existing project', value: 'existingProject' },
             ]
-          : [{ name: 'Overwrite', value: 'existingProject' }],
+          : [{ name: 'New file', value: 'existingProject' }],
         valueSummary(value) {
           return isDesktop()
             ? value === 'newProject'
               ? 'New project'
               : 'Existing project'
-            : 'Overwrite'
+            : 'New file'
         },
       },
       // TODO: We can't get the currently-opened project to auto-populate here because
@@ -663,19 +663,8 @@ export function createProjectCommands({
         },
       },
     },
-    reviewMessage(commandBarContext) {
-      return isDesktop()
-        ? `Will add the contents from URL to a new ${
-            commandBarContext.argumentsToSubmit.method === 'newProject'
-              ? 'project with file main.kcl'
-              : `file within the project "${commandBarContext.argumentsToSubmit.projectName}"`
-          } named "${
-            commandBarContext.argumentsToSubmit.name
-          }", and set default units to "${
-            commandBarContext.argumentsToSubmit.units
-          }".`
-        : `Will overwrite the contents of the current file with the contents from the URL.`
-    },
+    reviewMessage:
+      'The imported code will open in a new file. If the name is taken, Studio will choose a unique name.',
   }
 
   return [
