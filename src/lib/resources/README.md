@@ -33,6 +33,5 @@ missing folders on the first write.
 
 [Popup dismissals](../announcements/dismissals.ts) use `create` to save one
 marker per announcement. Two windows can dismiss different popups without
-overwriting each other’s choices. [Recent Chats](../zookeeper/recentChats.ts)
-uses `write` to replace the saved view in `chat-view.txt` whenever the user
-changes it.
+overwriting each other’s choices. [Recent Chats](../zookeeper/chats.ts)
+uses `write` to save the latest 100 conversation references in `recent.json`.

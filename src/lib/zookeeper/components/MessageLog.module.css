@@ -1,0 +1,28 @@
+.row > * {
+  width: min(100%, var(--column));
+  margin-inline: auto;
+}
+.scroll {
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+  overflow-wrap: anywhere;
+  overflow-anchor: none;
+}
+.row {
+  padding-block: 0.25rem;
+}
+.request {
+  max-width: calc(100% / 1.618);
+  overflow-wrap: anywhere;
+}
+.reply {
+  overflow-wrap: anywhere;
+}
+.reply :global(.parsed-markdown) > :first-child {
+  margin-top: 0;
+}
+@media (hover: hover) and (pointer: fine) {
+  .reply:not(:hover) [data-zookeeper-copy]:not(:focus-visible) {
+    opacity: 0;
+  }
+}

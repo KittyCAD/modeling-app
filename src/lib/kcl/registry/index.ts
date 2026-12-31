@@ -1,3 +1,6 @@
+import { replyInterpretersFacet } from '@src/lib/zookeeper/next/registry/contract'
+import { kclReply } from '@src/lib/kcl/reply'
+import { modelingSelectionAttachment } from '@src/lib/kcl/registry/promptSelection'
 import { sketchToolsFacet } from '@src/lib/kcl/registry/contract'
 import { builtInSketchTools } from '@src/lib/kcl/registry/sketchTools'
 import { createAreaTools } from '@src/lib/editors/tools/tools'
@@ -623,6 +626,9 @@ export const kclEditorsExtension = factory({
           contribute(editorRefactorings, () => refactoring),
         ]),
         provide(modelingViewContextsService, contexts),
+        modelingSelectionAttachment(
+          (group) => contexts.value.get(group)?.document?.value
+        ),
         provide(
           editorGeometryService,
           createLiveEditorGeometry(acquireGeometry, execution.capability)
@@ -669,6 +675,7 @@ export const kclEditorsExtension = factory({
 })
 
 export default [
+  contribute(replyInterpretersFacet, () => kclReply),
   kclExecutionSettingsExtension,
   [
     kclEditorsExtension,

@@ -13,6 +13,9 @@ export type ResolveSelectionReferences = (
 /** One stable editor per machine owner. Reads stay live across edits and executions. */
 export function createModelingEditor(model: KclManager) {
   return {
+    get programVersion() {
+      return model.kclProgramVersionSignal.value
+    },
     get path() {
       return model.path
     },

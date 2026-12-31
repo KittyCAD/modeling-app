@@ -1,3 +1,4 @@
+import { PROJECT_ARTIFACTS_DIRECTORY } from '@src/lib/constants'
 import { isReservedWindowsDeviceName } from '@src/lib/fileSystem/fileNames'
 import fsZds from '@src/lib/fs-zds'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
@@ -43,6 +44,26 @@ export function personalDirectory(
     const { getAppSettingsFilePath } = await import('@src/lib/desktop')
     return fsZds.dirname(await getAppSettingsFilePath())
   }
+  return resourceDirectory(files, base, components)
+}
+
+export function projectDirectory(
+  files: Files,
+  root: string,
+  namespace: string
+) {
+  if (!isResourceName(namespace)) return
+  return resourceDirectory(files, async () => root, [
+    PROJECT_ARTIFACTS_DIRECTORY,
+    namespace,
+  ])
+}
+
+function resourceDirectory(
+  files: Files,
+  base: () => Promise<string>,
+  components: readonly string[]
+) {
   async function kind(path: string) {
     try {
       return (await files.stat(path, { followSymlinks: false })).kind
