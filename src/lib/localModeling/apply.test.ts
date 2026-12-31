@@ -1200,6 +1200,31 @@ describe('local modeling application', () => {
     expect(await application).toMatchObject({ status: 'applied' })
   })
 
+  test('ignores commented Appearance calls when setting opacity', async () => {
+    const { selection, emitModel } = prepareAppearance()
+    kclManager.code =
+      '// appearance(block, color = "#FFFFFF")\nblock = extrude(profile, length = 12mm)'
+    kclManager.lastSuccessfulCode = kclManager.code
+
+    const application = applyLocalModelingSuggestion(
+      {
+        command: 'Appearance',
+        argument: 'opacity',
+        expression: '40',
+        scope: 'selected',
+      },
+      selection,
+      undefined,
+      () => undefined
+    )
+    await vi.waitFor(() => expect(operationCall).toHaveBeenCalledOnce())
+
+    kclManager.code += '\n// applied'
+    kclManager.lastSuccessfulCode = kclManager.code
+    emitModel('idle')
+    expect(await application).toMatchObject({ status: 'applied' })
+  })
+
   test('does not overwrite a shared appearance while setting opacity', async () => {
     prepareAppearance()
     const selection = selectedBody('body-1')

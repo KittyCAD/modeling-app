@@ -398,7 +398,9 @@ export async function applyLocalModelingSuggestion(
     }
   }
 
-  const sourceHasAppearance = /\bappearance\s*\(/.test(kclManager.code)
+  const sourceHasAppearance = /\bappearance\s*\(/.test(
+    kclManager.code.replace(/"(?:\\.|[^"\\])*"|\/\/[^\r\n]*/g, '')
+  )
   if (
     (suggestion.command === 'Appearance' ||
       (selectionArgument.name === 'objects' && count(selectionRanges) === 0)) &&
