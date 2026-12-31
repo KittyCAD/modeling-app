@@ -188,11 +188,17 @@ pub async fn extrude(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
     let twist_center: Option<[TyF64; 2]> = args.get_kw_arg_opt("twistCenter", &RuntimeType::point2d(), exec_state)?;
     let tolerance: Option<TyF64> = args.get_kw_arg_opt("tolerance", &RuntimeType::length(), exec_state)?;
     if exec_state.is_validating_draft()
-        && twist_angle.is_some()
-        && length.as_ref().is_some_and(|value| value.unwrap_to_mm() == 0.0)
+        && length.as_ref().is_some_and(|value| {
+            let distance = value.unwrap_to_mm();
+            distance == 0.0
+                || (twist_angle.is_none()
+                    && bidirectional_length
+                        .as_ref()
+                        .is_some_and(|opposite| distance + distance.signum() * opposite.unwrap_to_mm() == 0.0))
+        })
     {
         return Err(KclError::new_semantic(KclErrorDetails::new(
-            "Twist extrusion length cannot be zero while editing".to_owned(),
+            "Extrusion height cannot be zero while editing".to_owned(),
             vec![args.source_range],
         )));
     }

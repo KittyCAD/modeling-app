@@ -4049,38 +4049,73 @@ result = makeBody(twist = 0deg)`
     })
   })
 
-  it('does not validate a zero-length twist extrusion', async () => {
-    const source = `@settings(kclVersion = 3.0)
+  it.each([
+    {
+      name: 'zero length',
+      options: 'length = height',
+      initial: '10mm',
+      changed: '0mm',
+      rejects: true,
+    },
+    {
+      name: 'canceling opposite length',
+      options: 'length = height, bidirectionalLength = -10mm',
+      initial: '5mm',
+      changed: '10mm',
+      rejects: true,
+    },
+    {
+      name: 'zero twist length',
+      options: 'length = height, twistAngle = 90deg',
+      initial: '10mm',
+      changed: '0mm',
+      rejects: true,
+    },
+    {
+      name: 'negative length',
+      options: 'length = height',
+      initial: '10mm',
+      changed: '-5mm',
+      rejects: false,
+    },
+  ])(
+    'handles $name extrusion in a draft',
+    async ({ options, initial, changed, rejects }) => {
+      const source = `@settings(kclVersion = 3.0)
 base = sketch(on = XY) {
   c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
 }
 profile = region(segments = [base.c])
 @(feature_tree = true)
 fn makeBody(height) {
-  return extrude(profile, length = height, twistAngle = 90deg)
+  return extrude(profile, ${options})
 }
-result = makeBody(height = 10mm)`
-    const { world, operation } = await loadFunctionCall(source)
-    const edit = await prepareToEditFunctionCall({
-      operation,
-      kclManager: world.kclManager,
-    })
-    if (isErr(edit)) throw edit
-    const height = await getKclCommandValue(
-      '0mm',
-      world.instance,
-      world.rustContext
-    )
-    expect(
-      await edit.command.reviewValidation?.({
+result = makeBody(height = ${initial})`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const height = await getKclCommandValue(
+        changed,
+        world.instance,
+        world.rustContext
+      )
+      const validation = await edit.command.reviewValidation?.({
         ...world.commandBarActor.getSnapshot().context,
         argumentsToSubmit: { argument0: height },
       })
-    ).toMatchObject({
-      message: expect.stringContaining('Twist extrusion length cannot be zero'),
-    })
-    expect(world.kclManager.code).toBe(source)
-  })
+      if (rejects) {
+        expect(validation).toMatchObject({
+          message: expect.stringContaining('Extrusion height cannot be zero'),
+        })
+      } else {
+        expect(validation).toBeUndefined()
+      }
+      expect(world.kclManager.code).toBe(source)
+    }
+  )
 
   it('does not trust a loft wall inferred from only its first section', async () => {
     const source = `@settings(kclVersion = 3.0)
