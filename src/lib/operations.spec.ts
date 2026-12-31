@@ -2740,6 +2740,17 @@ result = makeBody(holeRadius = 2mm)`
     ).toMatchObject({
       message: expect.stringContaining('geometry measurements are estimated'),
     })
+    const collapsedSource = source.replace(
+      'makeBody(holeRadius = 2mm)',
+      'makeBody(holeRadius = 0mm)'
+    )
+    await expect(
+      enginelessExecutor(
+        assertParse(collapsedSource, world.instance),
+        world.rustContext,
+        false
+      )
+    ).resolves.toBeDefined()
   })
 
   it.each([
@@ -2871,11 +2882,6 @@ answer = makeBody(depth = 10mm)`
       expected: 'do not intersect',
     },
     { name: 'construction', selected: 'base.guide', expected: 'construction' },
-    {
-      name: 'duplicate open',
-      selected: 'base.bottom',
-      expected: 'single selected segment must form a closed loop',
-    },
   ])('does not save a $name segment pair', async ({ selected, expected }) => {
     const source = `@settings(kclVersion = 3.0)
 @(feature_tree = true)

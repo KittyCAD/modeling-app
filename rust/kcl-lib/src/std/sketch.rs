@@ -3167,7 +3167,28 @@ fn mock_selected_circle_boundary(sketch: &Sketch, selected_id: Uuid) -> DraftReg
         .filter(|path| path.get_id() != selected_id && !sketch.synthetic_jump_path_ids.contains(&path.get_id()))
     {
         let Path::Circle { center, radius, .. } = path else {
-            return DraftRegionBoundary::Unverified;
+            if !matches!(
+                path,
+                Path::ToPoint { .. } | Path::Base { .. } | Path::Horizontal { .. } | Path::AngledLineTo { .. }
+            ) {
+                return DraftRegionBoundary::Unverified;
+            }
+            let base = path.get_base();
+            let from = untyped_point_to_mm(base.from, base.units);
+            let to = untyped_point_to_mm(base.to, base.units);
+            let delta = [to[0] - from[0], to[1] - from[1]];
+            let length_squared = delta[0] * delta[0] + delta[1] * delta[1];
+            let fraction = if length_squared <= 1e-16 {
+                0.0
+            } else {
+                ((outer_center[0] - from[0]) * delta[0] + (outer_center[1] - from[1]) * delta[1]) / length_squared
+            }
+            .clamp(0.0, 1.0);
+            let nearest = [from[0] + fraction * delta[0], from[1] + fraction * delta[1]];
+            if libm::hypot(nearest[0] - outer_center[0], nearest[1] - outer_center[1]) <= outer_radius + 1e-8 {
+                return DraftRegionBoundary::Unverified;
+            }
+            continue;
         };
         let center = untyped_point_to_mm(*center, path.get_base().units);
         let radius = crate::execution::types::adjust_length(path.get_base().units, *radius, UnitLength::Millimeters)
@@ -3574,18 +3595,20 @@ async fn inner_region(
                 vec![args.source_range],
             )));
         }
-        let selected_circle_boundary = if selected_circle {
-            mock_selected_circle_boundary(&sketch, known_paths[0])
+        let verified_selected_circle = if selected_circle && exec_state.is_validating_draft() {
+            match mock_selected_circle_boundary(&sketch, known_paths[0]) {
+                DraftRegionBoundary::Single => true,
+                DraftRegionBoundary::Unverified => false,
+                DraftRegionBoundary::Invalid => {
+                    return Err(KclError::new_semantic(KclErrorDetails::new(
+                        "Cannot create a region with a collapsed hole while editing".to_owned(),
+                        vec![args.source_range],
+                    )));
+                }
+            }
         } else {
-            DraftRegionBoundary::Unverified
+            selected_circle
         };
-        if matches!(selected_circle_boundary, DraftRegionBoundary::Invalid) {
-            return Err(KclError::new_semantic(KclErrorDetails::new(
-                "Cannot create a region with a collapsed hole while editing".to_owned(),
-                vec![args.source_range],
-            )));
-        }
-        let verified_selected_circle = matches!(selected_circle_boundary, DraftRegionBoundary::Single);
         let single_boundary = matches!(boundary, DraftRegionBoundary::Single);
         if single_boundary && let Some(point) = query_point {
             match mock_region_contains_point(&sketch, point) {
