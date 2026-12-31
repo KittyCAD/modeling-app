@@ -69,6 +69,12 @@ fn segment_endpoints(segment: &Segment) -> Option<([f64; 2], [f64; 2])> {
 
 /// None means the segments cannot be connected into one path.
 fn segment_path_has_caps(segments: &[Segment]) -> Option<bool> {
+    if segments.iter().any(|segment| {
+        matches!(&segment.kind, SegmentKind::Line { .. })
+            && segment_endpoints(segment).is_some_and(|(start, end)| points_match(start, end))
+    }) {
+        return None;
+    }
     if let [
         Segment {
             kind: SegmentKind::Circle { start, center, .. },
@@ -178,6 +184,13 @@ pub async fn sweep(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
         SweepPath::Sketch(sketch)
             if !sketch.synthetic_jump_path_ids.is_empty()
                 || exec_state.draft_profile_closure_unverified(sketch)
+                || sketch.paths.iter().any(|path| {
+                    path.is_straight_line()
+                        && points_match(
+                            path.get_from().map(|point| point.unwrap_to_mm()),
+                            path.get_to().map(|point| point.unwrap_to_mm()),
+                        )
+                })
                 || sketch
                     .paths
                     .iter()

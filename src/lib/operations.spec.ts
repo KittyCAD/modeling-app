@@ -3328,6 +3328,45 @@ result = makeBody(railRadius = 20mm)`
     }
   )
 
+  it.each(['[rail.a]', 'rail'])(
+    'does not validate a sweep along a collapsed line with path = %s',
+    async (path) => {
+      const source = `@settings(kclVersion = 3.0)
+profileSketch = sketch(on = XZ) {
+  c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [profileSketch.c])
+@(feature_tree = true)
+fn makeBody(run) {
+  rail = sketch(on = XY) {
+    a = line(start = [0mm, 0mm], end = [0mm, run])
+  }
+  return sweep(profile, path = ${path})
+}
+result = makeBody(run = 20mm)`
+      const { world, operation } = await loadFunctionCall(source)
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: world.kclManager,
+      })
+      if (isErr(edit)) throw edit
+      const run = await getKclCommandValue(
+        '0mm',
+        world.instance,
+        world.rustContext
+      )
+      expect(
+        await edit.command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: { argument0: run },
+        })
+      ).toMatchObject({
+        message: expect.stringContaining('geometry measurements are estimated'),
+      })
+      expect(world.kclManager.code).toBe(source)
+    }
+  )
+
   it('does not trust closure of a mirrored sweep path', async () => {
     const source = `@settings(kclVersion = 3.0)
 profileSketch = sketch(on = XZ) {
