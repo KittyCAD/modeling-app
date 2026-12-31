@@ -1,4 +1,5 @@
 import { resetView } from '@e2e/playwright/lib/sceneSupport'
+import { projectHistoryButtons } from '@e2e/playwright/lib/editorTestUtils'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import type { Page } from '@playwright/test'
@@ -90,6 +91,12 @@ test.describe(
       await editor.expectEditor.toContain('fillet001 = fillet(')
       await expect(page.getByTestId('local-modeling-suggestion')).toHaveCount(0)
       await expect(modelingDialog.locator).toHaveCount(0)
+
+      const { undo, redo } = projectHistoryButtons(page)
+      await undo.click()
+      await editor.expectEditor.not.toContain('fillet001 = fillet(')
+      await redo.click()
+      await editor.expectEditor.toContain('fillet001 = fillet(')
     })
 
     test('applies a symmetric Chamfer to a selected edge', async ({
@@ -239,6 +246,12 @@ test.describe(
       await editor.expectEditor.not.toContain('roughness =')
       await expect(modelingDialog.locator).toHaveCount(0)
 
+      const { undo, redo } = projectHistoryButtons(page)
+      await undo.click()
+      await editor.expectEditor.not.toContain('color = "#00FF00"')
+      await redo.click()
+      await editor.expectEditor.toContain('color = "#00FF00"')
+
       await editor.closePane()
       await clearSelection()
       await expect(toolbar.selectionStatus).toContainText('No selection')
@@ -283,6 +296,12 @@ test.describe(
       await copilot.conversationInput.fill('Change blockHeight to 25 mm')
       await copilot.submitButton.click()
 
+      await editor.expectEditor.toContain('blockHeight = 25mm')
+
+      const { undo, redo } = projectHistoryButtons(page)
+      await undo.click()
+      await editor.expectEditor.toContain('blockHeight = 12mm')
+      await redo.click()
       await editor.expectEditor.toContain('blockHeight = 25mm')
     })
 

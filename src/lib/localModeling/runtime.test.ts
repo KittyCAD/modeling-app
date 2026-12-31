@@ -192,7 +192,7 @@ test.each([
   }
 )
 
-test('lets Qwen infer an unfamiliar percentage property', async () => {
+test('constrains transparency requests to opacity', async () => {
   window.electron = undefined
   createChatCompletion
     .mockResolvedValueOnce({
@@ -210,14 +210,19 @@ test('lets Qwen infer an unfamiliar percentage property', async () => {
   const { prepareLocalModelingIntent } = await import(
     '@src/lib/localModeling/runtime'
   )
-  await prepareLocalModelingIntent(
+  const response = await prepareLocalModelingIntent(
     testModel(),
     'Make this body 40% transparent'
   )
+  expect(JSON.parse(response)).toEqual({
+    command: 'Appearance',
+    parameters: { argument: 'opacity', value: '40%' },
+    target: { scope: 'selected' },
+  })
   expect(
     createChatCompletion.mock.calls[1][0].response_format.json_schema.schema
       .properties.argument.enum
-  ).toEqual(['metalness', 'roughness', 'opacity'])
+  ).toEqual(['opacity'])
 })
 
 test('skips the parameter pass when the local model rejects an operation', async () => {
