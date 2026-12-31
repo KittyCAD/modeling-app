@@ -1,7 +1,6 @@
 import { TestNavigation } from '@src/test-setup/navigation'
 import { workspaceHeaderItems } from '@src/lib/appHeader/registry/workspaceHeaderItems'
 import { AppHeader } from '@src/lib/appHeader/AppHeader'
-import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { lspService, type LspService } from '@src/lang/lsp/registry/contract'
 import { APP_NAME } from '@src/lib/constants'
 import { AppHeaderView } from '@src/lib/appHeader/AppHeaderView'
@@ -41,7 +40,7 @@ it('lays out the supplied header content without registry providers', () => {
   ).toBeVisible()
 })
 
-it('keeps the legacy project header colors and control styling', async () => {
+it('keeps the default header colors and control styling', async () => {
   registry = new Registry()
   await registry.configure([
     contribute(appHeaderEndItemsFacet, () => ({
@@ -51,7 +50,14 @@ it('keeps the legacy project header colors and control styling', async () => {
       ),
     })),
   ])
-  render(<LegacyAppHeader />)
+  render(
+    <AppHeader
+      items={{
+        start: registry.observe(appHeaderStartItemsFacet),
+        end: registry.observe(appHeaderEndItemsFacet),
+      }}
+    />
+  )
   expect(screen.queryByText(APP_NAME)).not.toBeInTheDocument()
 
   expect(screen.getByTestId('app-header')).toHaveClass(

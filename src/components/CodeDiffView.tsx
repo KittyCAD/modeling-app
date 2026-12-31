@@ -10,7 +10,7 @@ import {
   editorMarkdownHighlight,
   editorTheme,
   editorVisualTheme,
-} from '@src/editor/plugins/theme'
+} from '@src/lib/editors/theme'
 import type { ResolvedTheme } from '@src/lib/theme'
 
 type CodeDiffViewProps = {

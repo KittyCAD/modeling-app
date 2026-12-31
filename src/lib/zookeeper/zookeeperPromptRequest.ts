@@ -1,5 +1,4 @@
-import type { Rule as PluginRule } from '@src/lib/personalPlugins/quality'
-import { pluginPrompt } from '@src/lib/personalPlugins/authoring'
+import { sourceRangesEqual } from '@src/lang/sourceRange'
 import type { ResolveSelectionReferences } from '@src/lib/kcl/modeling/document'
 import type {
   SourceRange as ApiSourceRange,
@@ -14,6 +13,8 @@ import {
 } from '@src/lang/std/artifactGraph'
 import type { Artifact, ArtifactGraph, SourceRange } from '@src/lang/wasm'
 import { parentPathRelativeToProject, toWebSafePath } from '@src/lib/paths'
+import type { Rule as PluginRule } from '@src/lib/personalPlugins/quality'
+import { pluginPrompt } from '@src/lib/personalPlugins/authoring'
 import type { FileEntry } from '@src/lib/project'
 import {
   getUnresolvedEnginePrimitiveSelections,
@@ -385,9 +386,7 @@ function wallSourceRangePrompt({
   )
   if (
     sourceSegment &&
-    (sourceSegment.codeRef.range[0] !== selection.codeRef.range[0] ||
-      sourceSegment.codeRef.range[1] !== selection.codeRef.range[1] ||
-      sourceSegment.codeRef.range[2] !== selection.codeRef.range[2])
+    !sourceRangesEqual(sourceSegment.codeRef.range, selection.codeRef.range)
   ) {
     prompts.push({
       prompt:

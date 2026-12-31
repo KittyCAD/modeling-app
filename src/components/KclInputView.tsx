@@ -8,7 +8,7 @@ import {
 } from '@codemirror/autocomplete'
 import { Compartment, EditorState } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
-import { editorTheme } from '@src/editor/plugins/theme'
+import { editorTheme } from '@src/lib/editors/theme'
 import { parse, resultIsOk } from '@src/lang/wasm'
 import { DUMMY_VARIABLE_NAME } from '@src/lib/kclHelpers'
 import { getResolvedTheme } from '@src/lib/theme'

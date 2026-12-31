@@ -1,4 +1,8 @@
-import { openPane, paneRegion } from '@e2e/playwright/lib/paneSupport'
+import {
+  chatProjectTabAction,
+  openPane,
+  paneRegion,
+} from '@e2e/playwright/lib/paneSupport'
 import { applyTestSceneMode } from '@e2e/playwright/fixtures/fixtureSetup'
 import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import {
@@ -154,6 +158,25 @@ test.describe(
       await openProject(context, page, testInfo, 'mock')
       await page.reload()
       await expectSavedChat(page)
+    })
+
+    test('A grouped chat can open its project in another Design tab', async ({
+      context,
+      page,
+    }, testInfo) => {
+      await openProject(context, page, testInfo, 'mock')
+      await page.getByRole('button', { name: 'By project' }).click()
+      const open = await chatProjectTabAction(savedChat(page))
+      await expect(open).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(open).toBeHidden()
+      await expect(activeProject(page)).toHaveAttribute('aria-current', 'page')
+      await (await chatProjectTabAction(savedChat(page))).click()
+      await expect(activeProject(page, 'Gear rack / main.kcl')).toHaveAttribute(
+        'aria-current',
+        'page'
+      )
+      await expect(activeProject(page)).toBeVisible()
     })
 
     test('Chats keeps the selected view when opening another project', async ({
