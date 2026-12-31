@@ -267,6 +267,36 @@ it('filters hidden libraries in Projects and Libraries while keeping shared entr
   }
 })
 
+it('keeps the Libraries preview for a whitespace-only search', () => {
+  workspaceTabs.mockReturnValue({
+    ...tabStore,
+    activeId: signal('libraries'),
+    items: signal([{ id: 'libraries', scope: 'global', query: signal('') }]),
+  })
+  const extra = Array.from({ length: 7 }, (_, i) => ({
+    ...entries[1],
+    id: String(i),
+    name: 'Plate ' + i,
+  }))
+  entries.push(...extra)
+  onTestFinished(() => {
+    entries.splice(-extra.length)
+  })
+  render(
+    <TestNavigation>
+      <Libraries />
+    </TestNavigation>
+  )
+
+  const search = screen.getByPlaceholderText(/Search projects/)
+  const preview = screen.getByRole('link', { name: 'View all 8 projects' })
+  fireEvent.change(search, { target: { value: ' ' } })
+  expect(search).toHaveValue(' ')
+  expect(preview).toBeInTheDocument()
+  fireEvent.change(search, { target: { value: 'Plate' } })
+  expect(screen.getAllByText(/^Plate /)).toHaveLength(7)
+})
+
 it('opens the registered Libraries workspace from the project filter', async () => {
   const user = userEvent.setup()
   render(
