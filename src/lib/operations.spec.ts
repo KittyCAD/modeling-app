@@ -2563,6 +2563,41 @@ result = makeBody(useCap = false)`
     ).toBeUndefined()
   })
 
+  it('accepts a live tagged cap as an extrude-to reference', async () => {
+    const source = `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  outer = circle(center = [0mm, 0mm], start = [5mm, 0mm])
+}
+sectionSketch = sketch(on = XY) {
+  inner = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(segments = [base.outer])
+section = region(segments = [sectionSketch.inner])
+@(feature_tree = true)
+fn makeBody(height) {
+  body = extrude(profile, length = height, tagEnd = $lid)
+  return extrude(section, to = body.faces.lid)
+}
+result = makeBody(height = 10mm)`
+    const { world, operation } = await loadFunctionCall(source)
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: world.kclManager,
+    })
+    if (isErr(edit)) throw edit
+    const height = await getKclCommandValue(
+      '15mm',
+      world.instance,
+      world.rustContext
+    )
+    expect(
+      await edit.command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: { argument0: height },
+      })
+    ).toBeUndefined()
+  })
+
   it.each([
     {
       name: 'tag for a deleted cap',

@@ -65,6 +65,7 @@ use crate::std::Args;
 use crate::std::axis_or_reference::Point3dAxis3dOrGeometryReference;
 use crate::std::axis_or_reference::Point3dOrEdgeReference;
 use crate::std::edge::{self};
+use crate::std::fillet::EdgeReference;
 use crate::std::solver::create_segments_in_engine;
 
 fn must_be_lengths_err(source_range: crate::SourceRange) -> KclError {
@@ -798,7 +799,17 @@ async fn inner_extrude(
                     )
                 }
                 Point3dAxis3dOrGeometryReference::Edge(edge_ref) => {
-                    let edge_id = edge_ref.get_engine_id(exec_state, &args)?;
+                    let edge_id = if let EdgeReference::Tag(tag) = &edge_ref {
+                        let info = args.get_tag_engine_info(exec_state, tag)?;
+                        if info.path.is_none() && info.surface.is_some() {
+                            // A tagged cap is also a valid extrude-to reference.
+                            info.id
+                        } else {
+                            edge_ref.get_engine_id(exec_state, &args)?
+                        }
+                    } else {
+                        edge_ref.get_engine_id(exec_state, &args)?
+                    };
                     ModelingCmd::from(
                         mcmd::ExtrudeToReference::builder()
                             .target(concrete_target()?.into())
