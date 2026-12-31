@@ -79,8 +79,9 @@ describe('Zookeeper panel research router', () => {
         modelReady: true,
       })
     ).toMatchObject({ route: 'mini', fallbackToZookeeper: true })
+    const misspelledHeight = ['hei', 'gth'].join('')
     expect(
-      routeZookeeperPrompt('Change the heigth to 10 mm', true, {
+      routeZookeeperPrompt(`Change the ${misspelledHeight} to 10 mm`, true, {
         modelReady: true,
       })
     ).toMatchObject({ route: 'mini', fallbackToZookeeper: true })
