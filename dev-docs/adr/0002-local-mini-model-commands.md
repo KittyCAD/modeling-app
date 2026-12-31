@@ -17,9 +17,10 @@ a Zookeeper request.
   cancel control and busy state.
 - Modeling commands expose a direct operation that runs the existing command
   behavior and resolves only when the edit is committed or fails. The palette
-  and Mini use the same field and review validation helper before calling that
-  operation. The operation still needs to enforce those checks for direct
-  callers before Mini can be enabled by default.
+  and Mini use the same field and review validation helper. The Modeling
+  operation checks fields for direct callers; its Geometry Tool checks the
+  proposed edit before committing it. The palette's review validation previews
+  that edit in the dialog.
 - The KCL document owns named parameter edits. Mini may propose the parameter
   name and value from the document's available numeric parameters; the document
   checks the binding and applies the edit against the captured document version.
@@ -62,8 +63,9 @@ The KCL document provides a separate operation for a named parameter edit.
 Modeling commands now wait for the KCL scene to execute the exact captured
 source and return native execution failures. The Geometry Tool returns a typed
 receipt for the committed code and scene result; Mini accepts a successful
-receipt only for its proposed command. The receipt does not yet identify the
-undo entry. Mini displays each outcome in its own conversation view and saves
+receipt only for its proposed command. CodeMirror isolates the edit in undo
+history; the receipt does not name a history entry. Mini displays each outcome
+in its own conversation view and saves
 the last 50 turns per project in per-user device storage. The legacy
 `updateModelingState` path can still write KCL while
 catching execution errors for other commands. Production results need to
@@ -120,13 +122,13 @@ Modeling commands now invoke the shared Geometry Tool, which captures the
 source and target, checks the proposed edit, commits through editor history,
 and waits for the native scene result. A named parameter edit awaits its
 native KCL result. The Geometry Tool returns a typed commit and scene receipt,
-and Mini still owns some argument and review checks. The release
+and the operation checks fields for direct callers. The release
 work is split by owner:
 
 | Owner | Current implementation | Required release state |
 | --- | --- | --- |
 | Model delivery | Pinned desktop resource; registry-owned startup and cleanup; serialized inference and readiness service; same-origin browser route configured but asset not yet uploaded | Verify packaged installers and test the uploaded web asset, cache, and CSP |
-| Modeling commands | Palette and Mini share field and review validation, then await the same Geometry Tool; its typed receipt reports commit and scene outcome, and its editor commit records undo history | Enforce validation in the operation for direct callers; verify undo/redo for every enabled command and identify the undo entry in the receipt |
+| Modeling commands | Palette and Mini share field and review validation; direct operations check fields and the Geometry Tool checks the proposed edit; the receipt reports commit and scene outcome | Verify undo/redo and equivalent results for every enabled command through both callers |
 | Local Mini | Qwen proposes a command and values; Studio checks the proposal | Evaluate the pinned GGUF in Wllama on held-out real requests and geometry contexts; keep only commands that meet the release thresholds |
 | Composer | Explicit Mini or Zookeeper choice; Mini turns are saved locally and shown separately from cloud chat | Verify cancellation and storage failure behavior across account changes, and keep local requests out of cloud chat |
 
@@ -137,10 +139,9 @@ must use this same path. A command is available to Mini only when its native
 operation can meet this contract; the catalog must not promise a command based
 solely on a dialog definition.
 
-1. Enforce the shared field and review checks in the command operation for
-   direct callers. Palette and Mini now await the same Geometry Tool; verify
-   equivalent behavior and undo/redo, then identify the undo entry in its
-   typed execution result.
+1. Palette and Mini now await the same Geometry Tool. Direct Modeling
+   operations check fields, and the Geometry Tool runs the native edit check.
+   Verify equivalent behavior and undo/redo for every enabled command.
 2. Keep the composer’s explicit local/cloud choice and verify that attachments,
    unsupported requests, loading, and cancellation never trigger a hidden cloud
    handoff.
@@ -178,12 +179,12 @@ To reach that structure, keep the stack in this order:
 2. Command core: keep the native Geometry Tool path and build on the common
    command-operation API in
    [#16369](https://github.com/KittyCAD/modeling-app/pull/16369). The
-   temporary machine-state observer and direct-codemod bypass are gone; move
-   field and review validation in the operation and extend the typed
-   commit and execution result with undo identity.
+   temporary machine-state observer and direct-codemod bypass are gone. Field
+   checks now run in the Modeling operation; the Geometry Tool runs the edit
+   check. Verify undo/redo across the enabled commands.
 3. Qwen adapter: keep the bounded prompt, typed proposal, and checks of stated
    values and target identity. It now calls the palette's shared argument
-   validator; remove that caller-side check once the operation owns it. Keep
+   validator so rejected proposals can be reported before the operation. Keep
    special handling only for Appearance
    feature reuse and named parameters until those behaviors have native
    operations.

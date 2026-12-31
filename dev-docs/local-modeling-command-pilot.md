@@ -12,9 +12,9 @@ Studio checks the proposal, uses explicitly stated whole-model scope, resolves t
 selection, and runs the existing modeling command. The native command updates
 KCL. The native Extrude path has undo/redo coverage; other commands still need acceptance checks. The mini model does not write KCL or choose geometry IDs.
 Each command's model guidance, argument types, target checks, and selection
-requirements live in one catalog. Mini and the palette now use the same field
-and review validator, which still needs to be enforced by the command operation
-for direct callers;
+requirements live in one catalog. Mini and the palette use the same field and
+review validator. Modeling operations also check fields for direct callers;
+the native Geometry Tool checks the proposed edit before committing it.
 Appearance and named KCL parameter edits retain small adapters for their
 distinct native edit flows.
 
