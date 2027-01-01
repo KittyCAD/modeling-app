@@ -15,7 +15,8 @@ import type {
 
 export function getHomeProjectDisplayName(project: HomeProjectEntry) {
   const name = project.title || project.name
-  return name.endsWith(FILE_EXT) ? name.slice(0, -FILE_EXT.length) : name
+  const stem = name.endsWith(FILE_EXT) ? name.slice(0, -FILE_EXT.length) : name
+  return stem.trim() ? stem : name
 }
 
 export function findHomeProjectByPath(
