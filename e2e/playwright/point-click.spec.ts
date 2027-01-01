@@ -3593,19 +3593,19 @@ hole001 = hole::hole(
           .locator('[data-onboarding-id="gears-dropdown-button"]')
           .click()
         await expect(page.getByTestId(`dropdown-${item}`)).toBeVisible()
+        await page.getByTestId(`dropdown-${item}`).click()
       } catch (error) {
         if (apiReconnect) {
           test.info().annotations.push({
             type: 'engine-api-reconnect',
             description:
-              'The API requested an Engine reconnect while opening the gear menu.',
+              'The API requested an Engine reconnect during gear selection.',
           })
         }
         throw error
       } finally {
         page.off('request', recordReconnect)
       }
-      await page.getByTestId(`dropdown-${item}`).click()
     }
 
     await test.step('Settle the scene', async () => {
