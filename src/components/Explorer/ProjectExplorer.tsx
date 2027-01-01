@@ -43,6 +43,7 @@ import { isPathNotFoundError } from '@src/lib/desktop'
 import { getNextFileName, sortFilesAndDirectories } from '@src/lib/desktopFS'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import { readDroppedDirectoryEntries } from '@src/lib/fileSystem/readDroppedDirectoryEntries'
+import { FileAlreadyExists } from '@src/lib/fileSystem/fileOperations'
 import fsZds from '@src/lib/fs-zds'
 import {
   desktopSafePathJoin,
@@ -358,6 +359,8 @@ export function ProjectExplorerTree({
     undefined
   )
   onRowEnterRef.current = onRowEnter
+  const explorerId = useId()
+  const [treeFocused, setTreeFocused] = useState(false)
   const pendingFileOperationId = useId()
   const isFileTreeInteractionDisabled = isFileTreeMutationPending
   isFileTreeInteractionDisabledRef.current = isFileTreeInteractionDisabled
@@ -374,7 +377,20 @@ export function ProjectExplorerTree({
       await run()
       await host.refresh()
     } catch (error) {
-      trap(error)
+      if (
+        error instanceof FileAlreadyExists &&
+        error.operation === 'rename' &&
+        error.destination &&
+        fsZds.dirname(error.path) === fsZds.dirname(error.destination)
+      ) {
+        trap(error, { suppress: true })
+        toast.error(
+          `“${fsZds.basename(error.destination)}” already exists here. Choose a different name.`,
+          { id: 'error' }
+        )
+      } else {
+        trap(error)
+      }
     } finally {
       setFileTreeMutationPending(false)
     }
@@ -640,6 +656,14 @@ export function ProjectExplorerTree({
     newOpenedRows[key] = !value
     setOpenedRowsWrapper(newOpenedRows)
   }, [setOpenedRowsWrapper])
+  useEffect(() => {
+    const tree = fileExplorerContainer.current
+    if (!tree || tree !== document.activeElement) return
+    if (activeIndex < STARTING_INDEX_TO_SELECT) return
+    tree
+      .querySelector(`[role="treeitem"][data-index="${activeIndex}"]`)
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [activeIndex])
   const handleArrowUpCommand = useCallback(() => {
     if (isFileTreeInteractionDisabledRef.current) {
       return
@@ -958,6 +982,7 @@ export function ProjectExplorerTree({
       await runFileTreeMutation(async () => {
         const targetPath = getDropTargetPath(target, project.path)
         const createdDirs = new Set<string>()
+        let imported = 0
         for (const { file, relativePath } of supportedFiles) {
           if (!canWrite()) return
           try {
@@ -981,11 +1006,14 @@ export function ProjectExplorerTree({
               destinationPath,
               new Uint8Array(arrayBuffer)
             )
+            imported++
           } catch (e) {
             console.error('Failed to copy file:', file.name, e)
             toast.error(`Failed to import ${file.name}.`)
           }
         }
+
+        if (imported === 0) return
 
         // Open the target folder so the user can see the imported files
         if (target?.children) {
@@ -995,9 +1023,7 @@ export function ProjectExplorerTree({
           newOpenedRows[target.key] = true
           setOpenedRows(newOpenedRows)
         }
-        toast.success(
-          `Imported ${supportedFiles.length} file${supportedFiles.length > 1 ? 's' : ''}.`
-        )
+        toast.success(`Imported ${imported} file${imported > 1 ? 's' : ''}.`)
       })
     }
   }
@@ -1039,6 +1065,11 @@ export function ProjectExplorerTree({
       const sortedData = sortFilesAndDirectories(project.children)
       flattenedData = flattenProject(sortedData, project.name)
       // insert fake row if one is present
+    }
+    const copied = copyToClipBoard.current
+    if (copied && !flattenedData.some((entry) => entry.path === copied.path)) {
+      copyToClipBoard.current = null
+      setIsCopying(false)
     }
     const openedRowsForRender = {
       ...openedRows,
@@ -1151,6 +1182,7 @@ export function ProjectExplorerTree({
         const row: FileExplorerRow = {
           // copy over all the other data that was built up to the DOM render row
           ...child,
+          treeItemId: `${explorerId}-item-${child.index}`,
           icon,
           isFolder: !isFile,
           status: hasRuntimeError ? StatusDot() : <></>,
@@ -1245,8 +1277,26 @@ export function ProjectExplorerTree({
             // TODO: Implement renameFolder and renameFile to navigate
             setIsRenaming(false)
             setFakeRow(null)
-            if (!event) {
-              // Wait for the input to unmount so blur won't submit the edit.
+            const requestedName = String(
+              (event?.target &&
+                'value' in event.target &&
+                event.target.value) ||
+                ''
+            )
+            if (!event || (row.isFake && 'key' in event && !requestedName)) {
+              // Unmount the temporary row in this update so focus can return after the commit.
+              if (row.isFake) {
+                const rows = rowsToRenderRef.current.filter(
+                  (item) => !item.isFake
+                )
+                rowsToRenderRef.current = rows
+                setRowsToRender(rows)
+                setActiveIndexWrapper(
+                  rows.findIndex(
+                    (item) => item.path === selectedRowRef.current?.path
+                  )
+                )
+              }
               queueMicrotask(() => {
                 if (document.activeElement === document.body) {
                   fileExplorerContainer.current?.focus()
@@ -1254,14 +1304,7 @@ export function ProjectExplorerTree({
               })
               return
             }
-            const requestedName = String(
-              (event?.target &&
-                'value' in event.target &&
-                event.target.value) ||
-                ''
-            )
             if (!requestedName) {
-              // user pressed esc
               return
             }
             const name = row.name
@@ -1474,6 +1517,7 @@ export function ProjectExplorerTree({
     errors,
     file?.path,
     importExtensions,
+    explorerId,
   ])
   useEffect(() => {
     if (isRenaming) {
@@ -1526,6 +1570,7 @@ export function ProjectExplorerTree({
   const highlightedEntry = getHighlightedEntry()
   const handleExplorerFocus = useCallback(
     (event: ReactFocusEvent<HTMLDivElement>) => {
+      setTreeFocused(event.target === event.currentTarget)
       keymap?.applyScope(PROJECT_EXPLORER_FOCUSED_COMMAND_SCOPE)
       if (
         event.target === fileExplorerContainer.current &&
@@ -1538,6 +1583,7 @@ export function ProjectExplorerTree({
   )
   const handleExplorerBlur = useCallback(
     (event: ReactFocusEvent<HTMLDivElement>) => {
+      setTreeFocused(false)
       const nextTarget = event.relatedTarget
       if (
         nextTarget instanceof Node &&
@@ -1562,6 +1608,11 @@ export function ProjectExplorerTree({
         tabIndex={0}
         role="tree"
         aria-label="Files Explorer"
+        aria-activedescendant={
+          treeFocused && !isRenaming
+            ? rowsToRender[activeIndex]?.treeItemId
+            : undefined
+        }
         aria-describedby={
           isFileTreeInteractionDisabled ? pendingFileOperationId : undefined
         }
@@ -1591,14 +1642,15 @@ export function ProjectExplorerTree({
           if (isFileTreeInteractionDisabled) {
             return
           }
+          // Rows handle dragover first. The background targets the project root.
+          const isOverBackground = !e.defaultPrevented
           if (handleExternalDragEvent(e)) {
+            if (isOverBackground) setDragOverTarget(null)
             e.dataTransfer.dropEffect = readOnly ? 'none' : 'copy'
           } else if (
             !readOnly &&
             e.dataTransfer.types.includes(FILE_EXPLORER_DRAG_TYPE)
           ) {
-            // Rows already accept dragover; only the background targets the root.
-            const isOverBackground = !e.defaultPrevented
             setIsRootDragOver(isOverBackground)
             if (isOverBackground) {
               e.preventDefault()

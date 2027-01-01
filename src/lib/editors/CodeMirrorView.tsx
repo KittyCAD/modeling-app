@@ -12,6 +12,14 @@ import type { ComponentProps } from 'react'
 import { lazy, Suspense, useContext, useEffect, useRef } from 'react'
 import styles from './CodeMirrorView.module.css'
 
+const scrollPositions = new WeakMap<
+  NativeEditorView,
+  Pick<NativeEditorView['state'], 'doc' | 'selection'> & {
+    top: number
+    left: number
+  }
+>()
+
 /** Attach the presentation-owned CodeMirror surface without resetting or destroying it on unmount. */
 export function CodeMirrorView({
   view,
@@ -41,12 +49,34 @@ export function CodeMirrorView({
     }
     container.addEventListener('input', commitDroppedSearch)
     if (mounted) mounted.value = true
+    const saved = scrollPositions.get(view)
+    scrollPositions.delete(view)
+    if (
+      saved?.doc === view.state.doc &&
+      saved.selection.eq(view.state.selection)
+    ) {
+      view.scrollDOM.scrollTop = saved.top
+      view.scrollDOM.scrollLeft = saved.left
+    }
+    // A workspace can detach the entire portal before this effect cleans up.
+    const scroller = view.scrollDOM
+    let top = scroller.scrollTop
+    let left = scroller.scrollLeft
+    const remember = () => {
+      top = scroller.scrollTop
+      left = scroller.scrollLeft
+    }
+    scroller.addEventListener('scroll', remember)
     return () => {
       container.removeEventListener('input', commitDroppedSearch)
       if (view.dom.parentElement === container) {
+        if (scroller.isConnected && scroller.getClientRects().length) remember()
+        const { doc, selection } = view.state
+        scrollPositions.set(view, { doc, selection, top, left })
         if (mounted) mounted.value = false
         container.removeChild(view.dom)
       }
+      scroller.removeEventListener('scroll', remember)
     }
   }, [view, mounted])
   useEffect(() => {

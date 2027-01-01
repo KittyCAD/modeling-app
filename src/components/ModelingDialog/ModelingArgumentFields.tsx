@@ -11,11 +11,13 @@ import { MarkdownText } from '@src/components/MarkdownText'
 import { ArgumentHelp } from '@src/components/ModelingDialog/ArgumentHelp'
 import {
   fieldText,
+  getDialogFields,
   hasValue,
   type DialogField,
   type SelectionArgument,
 } from '@src/components/ModelingDialog/arguments'
 import { noAutofillInputProps } from '@src/lib/autofill'
+import { isKclCommandValue } from '@src/lib/commandUtils'
 import { getSelectionTypeDisplayText, isSelections } from '@src/lib/selections'
 import { capitaliseFC, isRecord } from '@src/lib/utils'
 import type { AppSettingsSystem } from '@src/lib/app'
@@ -145,6 +147,17 @@ export function ModelingArgumentFields({
             value={getKclInputValue(arg, value)}
             submittedValue={submittedValues[name]}
             nodeToEdit={submittedValues.nodeToEdit}
+            isVariableNameTaken={(candidate) =>
+              getDialogFields(context)
+                .filter(({ name: other }) => other !== name)
+                .map(({ name: other }) => context.argumentsToSubmit[other])
+                .some(
+                  (draft) =>
+                    isKclCommandValue(draft) &&
+                    'variableName' in draft &&
+                    draft.variableName === candidate
+                )
+            }
             variableName={
               typeof arg.variableName === 'function'
                 ? arg.variableName(context, machineContext)
@@ -171,7 +184,7 @@ export function ModelingArgumentFields({
           ...arg,
           inputType: 'kcl',
           allowArrays: true,
-          vectorSize: name === 'cutAt' ? 2 : name === 'xyz' ? 3 : undefined,
+          vectorSize: arg.inputType === 'vector2d' ? 2 : 3,
           createVariable: 'disallow',
         }
         return (

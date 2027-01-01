@@ -85,25 +85,6 @@ describe('KCL expression calculations', () => {
     expect(coercedActual.astNode).toBeDefined()
   })
 
-  it.each([
-    [3, '[4, 5]', 'NAN'],
-    [3, '[1..4]', 'NAN'],
-    [3, '[1..3]', '[1, 2, 3]'],
-    [2, '[4]', 'NAN'],
-    [2, '4', 'NAN'],
-    [2, '[4, 2 + 3]', '[4, 5]'],
-  ] as const)(
-    'checks the evaluated vector size %i for %s',
-    async (vectorSize, value, expected) => {
-      const { rustContext } = await buildTheWorldAndNoEngineConnection()
-      const result = await getCalculatedKclExpressionValue(value, rustContext, {
-        allowArrays: true,
-        vectorSize,
-      })
-      expect(result).toMatchObject({ valueAsString: expected })
-    }
-  )
-
   it('formats arrays with units when allowArrays is true', async () => {
     const { rustContext } = await buildTheWorldAndNoEngineConnection()
     const actual = await getCalculatedKclExpressionValue(

@@ -37,12 +37,13 @@ export function useCalculateKclExpression({
   code: string
   ast: Node<Program>
   variables: VariableMap
-  options?: Parameters<typeof getCalculatedKclExpressionValue>[2]
+  options?: { allowArrays?: boolean; allowStringArrays?: boolean }
 }): {
   inputRef: React.RefObject<HTMLInputElement | null>
   setInputRef: React.RefCallback<HTMLInputElement>
   valueNode: Expr | null
   calcResult: string
+  arrayLength?: number
   prevVariables: PrevVariable<unknown>[]
   newVariableName: string
   isNewVariableNameUnique: boolean
@@ -84,6 +85,7 @@ export function useCalculateKclExpression({
   const [insertIndex, setInsertIndex] = useState(0)
   const [valueNode, setValueNode] = useState<Expr | null>(null)
   const [calcResult, setCalcResult] = useState('NAN')
+  const [arrayLength, setArrayLength] = useState<number>()
   const [newVariableName, _setNewVariableName] = useState('')
   const [isNewVariableNameUnique, setIsNewVariableNameUnique] = useState(true)
 
@@ -141,6 +143,7 @@ export function useCalculateKclExpression({
       const newInsertIndex = getSafeInsertIndex(result.astNode, ast)
       setInsertIndex(newInsertIndex)
       setCalcResult(result?.valueAsString || 'NAN')
+      setArrayLength(result.arrayLength)
       if (result?.astNode) setValueNode(result.astNode)
     }
     if (!value) {
@@ -169,6 +172,7 @@ export function useCalculateKclExpression({
   return {
     valueNode: hasCurrentResult ? valueNode : null,
     calcResult: hasCurrentResult ? calcResult : 'NAN',
+    arrayLength: hasCurrentResult && valueNode ? arrayLength : undefined,
     prevVariables: availableVarInfo.variables,
     newVariableInsertIndex: insertIndex,
     newVariableName,

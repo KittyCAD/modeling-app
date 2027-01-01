@@ -101,6 +101,7 @@ export function CommandKclInput({
   value,
   nodeToEdit,
   variableName,
+  isVariableNameTaken,
   selectionRanges,
   submittedValue,
   autoFocus,
@@ -123,6 +124,7 @@ export function CommandKclInput({
   value: string
   nodeToEdit?: unknown
   variableName?: string
+  isVariableNameTaken?: (name: string) => boolean
   selectionRanges: Selections
   submittedValue?: unknown
   autoFocus?: boolean
@@ -210,17 +212,18 @@ export function CommandKclInput({
   const allowArrays = arg.allowArrays ?? false
   const allowStringArrays = arg.allowStringArrays ?? false
   const options = useMemo(
-    () => ({ allowArrays, allowStringArrays, vectorSize: arg.vectorSize }),
-    [allowArrays, allowStringArrays, arg.vectorSize]
+    () => ({ allowArrays, allowStringArrays }),
+    [allowArrays, allowStringArrays]
   )
 
   const {
+    arrayLength,
     calcResult,
     newVariableInsertIndex,
     valueNode,
     newVariableName,
     setNewVariableName,
-    isNewVariableNameUnique,
+    isNewVariableNameUnique: uniqueInFile,
     prevVariables,
     isExecuting,
   } = useCalculateKclExpression({
@@ -413,14 +416,25 @@ export function CommandKclInput({
   ])
 
   const isEmpty = value.trim() === ''
+  const calculationError =
+    arg.vectorSize &&
+    (arrayLength !== undefined || calcResult !== 'NAN') &&
+    arrayLength !== arg.vectorSize
+      ? `Enter ${arg.vectorSize} coordinates`
+      : calcResult === 'NAN'
+        ? "Can't calculate"
+        : undefined
   const canUseUncalculatedValue =
     Boolean(arg.allowUncalculated) && valueNode !== null
   const canSubmitKclValue =
     (isEmpty && !isRequired) ||
     (!isExecuting &&
       valueNode !== null &&
-      (calcResult !== 'NAN' || canUseUncalculatedValue) &&
-      (!createNewVariable || isNewVariableNameUnique))
+      (!calculationError || canUseUncalculatedValue) &&
+      (!createNewVariable || uniqueInFile))
+  const isNewVariableNameUnique =
+    uniqueInFile &&
+    (isEmpty || !createNewVariable || !isVariableNameTaken?.(newVariableName))
   const validationMessage =
     isEmpty && isRequired
       ? 'Enter a value.'
@@ -428,9 +442,9 @@ export function CommandKclInput({
         ? 'Unable to submit undefined command value.'
         : !isEmpty &&
             !isExecuting &&
-            calcResult === 'NAN' &&
+            calculationError &&
             !canUseUncalculatedValue
-          ? "Can't calculate"
+          ? calculationError
           : createNewVariable && !isNewVariableNameUnique
             ? 'Variable name unavailable'
             : undefined
@@ -485,7 +499,7 @@ export function CommandKclInput({
 
   useEffect(() => {
     const nextValidationState: CommandInputValidationState = {
-      canSubmit: canSubmitKclValue,
+      canSubmit: canSubmitKclValue && (isEmpty || !validationMessage),
       isChecking: !isEmpty && isExecuting,
       message: validationMessage,
     }
@@ -551,7 +565,7 @@ export function CommandKclInput({
             />
             <span
               className={
-                calcResult === 'NAN'
+                calculationError
                   ? 'text-destroy-80 dark:text-destroy-40'
                   : 'text-succeed-80 dark:text-succeed-40'
               }
@@ -560,12 +574,8 @@ export function CommandKclInput({
                 <Spinner className="text-inherit w-4 h-4" />
               ) : arg.valueSummary && valueNode ? (
                 arg.valueSummary(valueForSummary, wasmInstance)
-              ) : calcResult === 'NAN' ? (
-                arg.vectorSize && valueNode ? (
-                  `Enter ${arg.vectorSize} coordinates`
-                ) : (
-                  "Can't calculate"
-                )
+              ) : calculationError ? (
+                calculationError
               ) : (
                 roundOffWithUnits(calcResult, 4)
               )}

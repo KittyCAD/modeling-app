@@ -106,6 +106,22 @@ innerRadius = 1mm`
     }
   )
 
+  it('reports the evaluated length of vector expressions', async () => {
+    const { kclManager } = createKclManagerTestHarness(
+      '@settings(kclVersion = 3.0)\noffset = [4mm, 5mm]'
+    )
+    mockEngine(kclManager)
+    await kclManager.executeCode()
+    const calculate = (value: string) =>
+      getCalculatedKclExpressionValue(value, kclManager.rustContext, {
+        allowArrays: true,
+      })
+    expect(await calculate('offset')).toHaveProperty('arrayLength', 2)
+    expect(await calculate('[1..3]')).toHaveProperty('arrayLength', 3)
+    expect(await calculate('[1, 2 + 3]')).toHaveProperty('arrayLength', 2)
+    expect(await calculate('missingVector')).not.toHaveProperty('arrayLength')
+  })
+
   it('uses the settings and variables restored by a sketch checkpoint', async () => {
     const { kclManager } = createKclManagerTestHarness()
     mockEngine(kclManager)

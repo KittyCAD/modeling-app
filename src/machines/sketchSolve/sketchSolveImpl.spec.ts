@@ -6,8 +6,10 @@ import { topLevelRange } from '@src/lang/util'
 import { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDiagram'
 import {
   buildSegmentCtorFromObject,
+  deleteDraftEntities,
   isSketchBlockSelected,
   sendToActorIfActive,
+  setDraftEntities,
   updateHoveredId,
   updateSelectedCodeHighlight,
   updateSelectedIds,
@@ -18,6 +20,7 @@ import { getSketchSolveBlockingIssues } from '@src/machines/sketchSolve/sketchSo
 import {
   createControlPointSplineApiObject,
   createLineApiObject,
+  createMockRustContext,
   createPointApiObject,
   createSceneGraphDelta,
 } from '@src/machines/sketchSolve/tools/sketchToolTestUtils'
@@ -322,6 +325,69 @@ describe('updateSelectedCodeHighlight', () => {
       to: 177,
       empty: true,
     })
+  })
+})
+
+describe('canceling a line draft', () => {
+  test.each([
+    { label: 'first snap', segments: [4, 5, 6], checkpoint: 0, restore: true },
+    { label: 'chained line', segments: [6], checkpoint: 0, restore: false },
+    { label: 'later edit', segments: [4, 5, 6], checkpoint: 1, restore: false },
+    {
+      label: 'no checkpoint',
+      segments: [4, 5, 6],
+      checkpoint: null,
+      restore: false,
+    },
+  ])('$label', async ({ segments, checkpoint, restore }) => {
+    const restored = {
+      kclSource: { text: 'arc()' },
+      sceneGraphDelta: createSceneGraphDelta([]),
+    }
+    const restoreSketchCheckpoint = vi.fn().mockResolvedValue(restored)
+    const deleteObjects = vi.fn()
+    const rustContext = {
+      ...createMockRustContext(),
+      restoreSketchCheckpoint,
+      deleteObjects,
+    }
+    const kclManager = {
+      currentSketchCheckpointId: checkpoint === null ? null : 0,
+      code: 'arc1 = arc()',
+    }
+    const send = vi.fn()
+    const args = {
+      context: {
+        sketchSolveToolName: 'lineTool',
+        sketchExecOutcome: { sourceDelta: { text: kclManager.code } },
+        kclManager,
+        rustContext,
+      },
+      self: { getSnapshot: () => ({ status: 'active' }), send },
+      event: {
+        type: 'set draft entities',
+        data: { segmentIds: segments, constraintIds: [7] },
+      },
+    } as unknown as Parameters<typeof setDraftEntities>[0]
+    Object.assign(args.context, setDraftEntities(args))
+    kclManager.currentSketchCheckpointId = checkpoint
+    await deleteDraftEntities(args)
+
+    if (restore) {
+      expect(restoreSketchCheckpoint).toHaveBeenCalledWith(0)
+      expect(deleteObjects).not.toHaveBeenCalled()
+      expect(send).toHaveBeenCalledWith({
+        type: 'update sketch outcome',
+        data: {
+          sourceDelta: restored.kclSource,
+          sceneGraphDelta: restored.sceneGraphDelta,
+          writeToDisk: false,
+        },
+      })
+    } else {
+      expect(restoreSketchCheckpoint).not.toHaveBeenCalled()
+      expect(deleteObjects).toHaveBeenCalledOnce()
+    }
   })
 })
 

@@ -3328,7 +3328,11 @@ hole001 = hole::hole(
       await expect(modelingDialog.submitButton).toBeEnabled()
 
       await expect(modelingDialog.input('cut at')).toHaveText('[0, 0]')
-      // Update cut at from [0, 0] to [2, 2]
+      await modelingDialog.fillInput('cut at', '[1..3]')
+      await expect(
+        modelingDialog.locator.getByText('Enter 2 coordinates')
+      ).toBeVisible()
+      await expect(modelingDialog.submitButton).toBeDisabled()
       await modelingDialog.fillInput('cut at', '[2, 2]')
 
       await expect(modelingDialog.submitButton).toBeEnabled()
