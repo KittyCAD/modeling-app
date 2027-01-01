@@ -1312,7 +1312,7 @@ export class ConnectionManager extends EventTarget {
     }
 
     if (
-      exportDecompressionFailed &&
+      (exportDecompressionFailed || typeof Worker === 'undefined') &&
       message.command.type === 'modeling_cmd_req' &&
       message.command.cmd.type === 'export3d' &&
       'compression' in message.command.cmd
