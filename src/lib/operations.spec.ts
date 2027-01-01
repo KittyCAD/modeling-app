@@ -483,25 +483,27 @@ heights = map([10mm], f = post)`,
     })
   })
 
-  it('directs a call with repeated shorthand arguments to the code editor', async () => {
-    const code = `@settings(kclVersion = 3.0)
+  it.each(['2', 'nothing()'])(
+    'rejects repeated shorthand when by = %s',
+    async (by) => {
+      const code = `@settings(kclVersion = 3.0)
+@(feature_tree = false)
+fn nothing(value?) { return value }
 @(feature_tree = true)
-fn makePost(height, doubled? = false, caption? = "a") {
-  length = height * 2
-  return length
-}
-height = 10mm
-post = makePost(height, height, doubled = false, caption = "a")`
-    // Debug Wasm asserts on duplicate shorthand, so only the editor sees the duplicate.
-    const { prepare, kclManager } = await loadFunctionCall(
-      code.replace('height, height', 'height')
-    )
-    vi.spyOn(kclManager, 'code', 'get').mockReturnValue(code)
-    kclManager.lastSuccessfulCode = code
-    expect(await prepare()).toMatchObject({
-      message: expect.stringContaining('supplies height more than once'),
-    })
-  })
+fn myDiff(@x, by? = 1) { return x - by }
+by = ${by}
+answer = myDiff(10, by, by)`
+      // Debug Wasm asserts on duplicate shorthand, so only the editor sees the duplicate.
+      const { prepare, kclManager } = await loadFunctionCall(
+        code.replace('by, by)', 'by)')
+      )
+      vi.spyOn(kclManager, 'code', 'get').mockReturnValue(code)
+      kclManager.lastSuccessfulCode = code
+      expect(await prepare()).toMatchObject({
+        message: expect.stringContaining('supplies by more than once'),
+      })
+    }
+  )
 
   it.each([
     ['@body: Block', 'post(height) {}'],
@@ -596,18 +598,25 @@ answer = ${call}`)
     })
   })
 
-  it('uses the old shorthand name as input when the same edit expands it', async () => {
-    const code = `@settings(kclVersion = 3.0)
+  it.each(['', '5 |> '])(
+    'uses the old shorthand name as input when the same edit expands it with prefix %s',
+    async (prefix) => {
+      const code = `@settings(kclVersion = 3.0)
 @(feature_tree = true)
 fn increment(@x, by) { return x + by }
 by = 20
-answer = increment(10, by)`
-    const { review, submit, editor } = await editCall(code)
-    const change = { argument0: 'by', argument1: '3' }
-    expect(await review(change)).toBeUndefined()
-    expect(await submit(change)).toBeUndefined()
-    expect(editor.contents.peek()).toBe(code.replace('10, by)', 'by, by = 3)'))
-  })
+answer = ${prefix}increment(10, by)`
+      const { review, submit, editor } = await editCall(code)
+      const change = { argument0: 'by', argument1: '3' }
+      expect(await review(change)).toBeUndefined()
+      expect(await submit(change)).toBeUndefined()
+      expect(editor.contents.peek()).toBe(
+        code.replace('10, by)', 'by, by = 3)')
+      )
+      expect(editor.undo()).toBe(true)
+      expect(editor.contents.peek()).toBe(code)
+    }
+  )
 
   it('skips an omitted optional argument named constructor', async () => {
     const { argDefaultValues } = await editCall(`@settings(kclVersion = 3.0)

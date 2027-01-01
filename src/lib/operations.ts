@@ -229,15 +229,15 @@ function functionCallFields(
   const fields = []
   const seen = new Set<string>()
   for (const [index, { arg, label }] of expressions.entries()) {
-    const name = label?.name ?? (isShorthand(arg) ? arg.name.name : null)
+    // Optional shorthand set to None is absent from runtime arguments.
+    // Repeated values in an array spread, however, can be intentional.
+    const shorthand =
+      isBareName(arg) &&
+      arg !== inputExpr &&
+      (input?.value.type !== 'Array' || isShorthand(arg)) &&
+      !explicitLabels.has(arg.name.name)
+    const name = label?.name ?? (shorthand ? arg.name.name : null)
     if (name === null && arg !== inputExpr) continue
-    const runtime =
-      name === null
-        ? input
-        : Object.hasOwn(labeledArgs, name)
-          ? labeledArgs[name]
-          : undefined
-    if (!runtime || !isScalarValue(runtime.value)) continue
     if (name !== null) {
       if (seen.has(name))
         return new Error(
@@ -245,6 +245,13 @@ function functionCallFields(
         )
       seen.add(name)
     }
+    const runtime =
+      name === null
+        ? input
+        : Object.hasOwn(labeledArgs, name)
+          ? labeledArgs[name]
+          : undefined
+    if (!runtime || !isScalarValue(runtime.value)) continue
     const prefix = name !== null && !label ? `${name} = ` : ''
     const range = call.argumentRanges?.[index]
     const from = toUtf16(range?.[0] ?? arg.start, code)
@@ -272,9 +279,10 @@ function functionCallFields(
   const reversed = fields.toReversed()
   const ambiguousInput = (value: Expr, values: Record<string, unknown>) => {
     if (!isBareName(value)) return false
-    if (piped) return true
     const name = value.name.name
+    if (explicitLabels.has(name)) return false
     if (
+      !piped &&
       !inputs.some(
         (arg) => arg !== inputExpr && isBareName(arg) && arg.name.name === name
       )

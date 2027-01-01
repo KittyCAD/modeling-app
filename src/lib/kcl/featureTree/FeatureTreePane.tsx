@@ -919,7 +919,7 @@ export const OperationItem = ({
     [
       isModuleOwned,
       unresolvedCall,
-      rowHost.clearSelection,
+      rowHost,
       modelingActor,
       onSelect,
       item,
@@ -1316,7 +1316,7 @@ export const OperationItem = ({
           ? [
               <ContextMenuItem
                 onClick={deleteOperation}
-                hotkey="Delete"
+                hotkey={sourceOnlyCall ? undefined : 'Delete'}
                 data-testid="context-menu-delete"
                 disabled={cannotRemoveCall}
                 disabledReason={
