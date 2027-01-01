@@ -55,6 +55,7 @@ export function addHelix({
   radius,
   length,
   ccw,
+  ccwOnOpen,
   nodeToEdit,
 }: {
   ast: Node<Program>
@@ -69,6 +70,7 @@ export function addHelix({
   radius?: KclCommandValue
   length?: KclCommandValue
   ccw?: boolean
+  ccwOnOpen?: boolean
   nodeToEdit?: PathToNode
 }):
   | {
@@ -176,7 +178,10 @@ export function addHelix({
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.HELIX,
     // During edits, `axis` is set only for explicit X/Y/Z values. If it is
     // undefined, keep whichever selection-backed input exists: `axis` or `cylinder`.
-    labeledSelectionArgNames: mNodeToEdit && !axis ? ['axis', 'cylinder'] : [],
+    labeledSelectionArgNames: [
+      ...(mNodeToEdit && !axis ? ['axis', 'cylinder'] : []),
+      ...(ccwOnOpen !== undefined && ccw === ccwOnOpen ? ['ccw'] : []),
+    ],
     wasmInstance,
   })
   if (err(pathToNode)) {

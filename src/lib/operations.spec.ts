@@ -2,6 +2,7 @@ import { join } from 'path'
 import type { NodePath } from '@rust/kcl-lib/bindings/NodePath'
 import type { OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
+import { addHelix } from '@src/lang/modifyAst/geometry'
 import { defaultSourceRange } from '@src/lang/sourceRange'
 import { topLevelRange } from '@src/lang/util'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
@@ -819,16 +820,19 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
 
   it.each([
     ['ccw = leftHand', true],
+    ['ccw = rightHand', false],
     ['ccw = 1 < 2', true],
     ['ccw = false', false],
     ['', undefined],
-  ] as const)('restores the helix direction with "%s"', async (arg, ccw) => {
+  ] as const)('edits the helix direction with "%s"', async (arg, ccw) => {
     const { instance, rustContext } = await buildTheWorldAndNoEngineConnection()
     const code = `@settings(kclVersion = 3.0)
 leftHand = true
-coil = helix(axis = Z, radius = 5mm, length = 25mm, revolutions = 5, angleStart = 0deg, ${arg})`
-    const { operations } = await enginelessExecutor(
-      assertParse(code, instance),
+rightHand = false
+coil = helix(axis = Z, revolutions = 5, angleStart = 0deg, radius = 5mm, length = 25mm, ${arg})`
+    const ast = assertParse(code, instance)
+    const { operations, artifactGraph } = await enginelessExecutor(
+      ast,
       rustContext
     )
     const operation = getAllOperations(operations).find(
@@ -838,13 +842,34 @@ coil = helix(axis = Z, radius = 5mm, length = 25mm, revolutions = 5, angleStart 
     const edit = await enterEditFlow({
       operation,
       code,
-      artifactGraph: new Map(),
+      artifactGraph,
       rustContext,
     })
-    expect(edit).toMatchObject({
-      type: 'Find and select command',
-      data: { argDefaultValues: { ccw } },
-    })
+    if (isErr(edit)) throw edit
+    if (edit.type !== 'Find and select command')
+      throw new Error('Expected edit command')
+    const defaults = edit.data
+      .argDefaultValues as ModelingCommandSchema['Helix']
+    expect(defaults.ccw).toBe(ccw)
+
+    const revolutions = await stringToKclExpression('8', rustContext)
+    if (isErr(revolutions) || 'errors' in revolutions)
+      throw new Error('Invalid revolutions')
+    const save = (direction: boolean | undefined) => {
+      const result = addHelix({
+        ...defaults,
+        ast,
+        artifactGraph,
+        wasmInstance: instance,
+        revolutions,
+        ccw: direction,
+      })
+      if (isErr(result)) throw result
+      return recast(result.modifiedAst, instance)
+    }
+    const expected = code.replace('revolutions = 5', 'revolutions = 8')
+    expect(save(ccw)).toBe(recast(assertParse(expected, instance), instance))
+    expect(save(!ccw)).toContain(`ccw = ${!ccw}`)
   })
 
   describe('Extrude edit flow', () => {

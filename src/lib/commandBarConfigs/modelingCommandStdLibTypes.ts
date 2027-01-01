@@ -209,6 +209,7 @@ export type HelixCommandArgs = Override<
   Omit<PointAndClickCommandArgs<'Helix'>, 'axis'>,
   {
     mode: HelixModes
+    ccwOnOpen?: boolean
     axis?: string
     edge?: Selections
   }
