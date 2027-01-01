@@ -65,7 +65,7 @@ const SettingsDialog = ({
       target.scrollIntoView({ block: 'center', behavior: 'instant' })
       target.querySelector<HTMLElement>('input, select, textarea')?.focus()
     },
-    [section.target]
+    [section]
   )
   const settingsSearchKeybinding = keymapKeystrokesDisplay(
     keymap

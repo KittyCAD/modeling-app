@@ -1295,9 +1295,9 @@ export fn revolve(
   angle?: number(Angle),
   /// Defines the smallest distance below which two entities are considered coincident, intersecting, coplanar, or similar. For most use cases, it should not be changed from its default value of 10^-7 millimeters.
   tolerance?: number(Length),
-  /// If true, the extrusion will happen symmetrically around the sketch. Otherwise, the extrusion will happen on only one side of the sketch.
+  /// If true, revolves the profile equally in both directions from the sketch.
   symmetric?: bool,
-  /// If specified, will also revolve in the opposite direction to 'angle' to the specified angle. If 'symmetric' is true, this value is ignored.
+  /// How far to revolve in the opposite direction. Cannot be used with `symmetric = true`.
   bidirectionalAngle?: number(Angle),
   /// A named tag for the face at the start of the revolve, i.e. the original sketch.
   tagStart?: TagDecl,
