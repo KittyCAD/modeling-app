@@ -1457,9 +1457,65 @@ test.describe(
         await scene.settled()
         await editorFixture.openPaneAndRevealCode()
         const original = await code.innerText()
-        await code.focus()
-        await page.keyboard.type(edit)
-        await expect(code).toContainText(edit)
+        // A caret jump and out-of-order input can leave identical text.
+        const trace = await code.evaluateHandle((el, marker) => {
+          const events: string[] = []
+          let sequence = 0
+          const view =
+            el instanceof HTMLElement ? window.EditorView.findFromDOM(el) : null
+          const before = (event: Event) => {
+            if (event instanceof InputEvent) {
+              const state = view?.state
+              const key = [...marker].find((char) => char === event.data) ?? '?'
+              events.push(
+                `input ${++sequence} ${key} at ${state?.selection.main.head}/${state?.doc.length}`
+              )
+            }
+          }
+          el.addEventListener('beforeinput', before)
+          const editor = document.querySelector(
+            '[data-testid="native-file-menu"]'
+          )?.playwrightProject?.editor
+          // A newly opened Code surface shares its initial Text with the document.
+          const documentEditor =
+            view && editor?.state.doc === view.state.doc ? editor : undefined
+          if (!documentEditor) {
+            events.push('No matching project document for change ranges')
+          }
+          const stop = documentEditor?.subscribe(({ transactions }) => {
+            for (const tr of transactions) {
+              const source = tr.isUserEvent('input.type') ? 'typed' : 'other'
+              tr.changes.iterChangedRanges((from, to, a, b) => {
+                events.push(`${source} ${from}..${to} inserted ${b - a}`)
+              })
+            }
+          })
+          return () => {
+            el.removeEventListener('beforeinput', before)
+            stop?.()
+            return events
+          }
+        }, edit)
+        let matched = false
+        try {
+          await code.focus()
+          await page.keyboard.type(edit)
+          await expect(code).toContainText(edit)
+          matched = true
+        } finally {
+          try {
+            const events = await trace.evaluate((finish) => finish())
+            if (!matched) {
+              await testInfo.attach('redo-marker-input', {
+                body: events.join('\n'),
+                contentType: 'text/plain',
+              })
+            }
+          } catch {
+            // Preserve the original failure if the renderer or attachment is unavailable.
+          }
+          await trace.dispose().catch(() => {})
+        }
         const edited = await code.innerText()
 
         await expect(undo).toBeEnabled()
