@@ -345,7 +345,11 @@ s = sketch(on = ${expression}) {}`
 
 it('highlights a moved call without selecting geometry and respects shift-click', async () => {
   const { calls, mount, owner, view } = await openFunctionTree(posts)
+  // The unresolved second call still points at the first one's new location.
+  const firstRange = calls[0].sourceRange
   calls[0].sourceRange = calls[1].sourceRange
+  calls[1].sourceRange = firstRange
+  calls[1].nodePath.steps = []
   await mount()
   const row = await functionRow(/pillar Function call/)
   const item = row.closest('[data-testid="feature-tree-operation-item"]')
@@ -368,6 +372,11 @@ it('highlights a moved call without selecting geometry and respects shift-click'
   owner.model.setIsShiftDown(false)
   fireEvent.click(row)
   expect(item).toHaveClass('bg-primary/25')
+  expect(
+    screen
+      .getAllByTestId('feature-tree-operation-item')
+      .filter((element) => element.classList.contains('bg-primary/25'))
+  ).toHaveLength(1)
   fireEvent.contextMenu(row)
   fireEvent.click(
     await screen.findByRole('button', { name: 'View KCL source code' })
@@ -559,6 +568,18 @@ it('switches drafts and reveals the right call even when both cached ranges poin
   expect(code.state.selection.main.head).toBe(
     posts.indexOf('post(height = 40mm)')
   )
+})
+
+it('does not open an invisible function command in a preview without tools', async () => {
+  const { view, owner, mount } = await openFunctionTree(posts)
+  view.preview.value = true
+  await mount()
+  const row = await functionRow(/pillar Function call/)
+  await act(async () => fireEvent.doubleClick(row))
+  expect(owner.commands.actor.getSnapshot().matches('Closed')).toBe(true)
+  fireEvent.contextMenu(row)
+  await screen.findByTestId('context-menu-delete')
+  expect(screen.queryByRole('button', { name: /^Edit\b/ })).toBeNull()
 })
 
 it('closes the old edit when the next call has no written arguments', async () => {

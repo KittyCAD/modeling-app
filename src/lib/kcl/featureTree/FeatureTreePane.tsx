@@ -841,7 +841,7 @@ export const OperationItem = ({
     !!(
       resolvedCall &&
       sourceRange &&
-      sourceRange[0] !== resolvedCall.sourceRange[0]
+      !sourceRangesEqual(sourceRange, resolvedCall.sourceRange)
     )
   const staleObjectCommandReason = sourceOnlyCall
     ? 'This call cannot safely use cached geometry. Use the code editor for this command.'
@@ -859,7 +859,8 @@ export const OperationItem = ({
   }, [editorSelection, sourceRange])
   const isSelected =
     isLiveLatest ||
-    (rowHost.isOperationSelected?.(item, sourceOnlyCall) ?? isEditorSelected)
+    (!unresolvedCall &&
+      (rowHost.isOperationSelected?.(item, sourceOnlyCall) ?? isEditorSelected))
   const valueDetail = useMemo(() => {
     return getFeatureTreeValueDetail(item, code)
   }, [item, code])
@@ -1228,7 +1229,7 @@ export const OperationItem = ({
           : []),
         ...(item.type === 'StdLibCall' ||
         item.type === 'VariableDeclaration' ||
-        localCall ||
+        (localCall && rowHost.editFunctionCall) ||
         (item.type === 'GroupBegin' && item.group.type === 'SketchBlock')
           ? [
               <ContextMenuItem
@@ -1348,6 +1349,7 @@ export const OperationItem = ({
       isStaleReference,
       viewOperationSource,
       localCall,
+      rowHost.editFunctionCall,
       cannotRemoveCall,
       sourceOnlyCall,
       enterEditFlow,

@@ -240,15 +240,18 @@ function functionCallFields(
         'Cannot identify the unlabeled input from this execution. Edit the call in the code editor.'
       )
   }
-  // Spreading an array can legitimately repeat an input (n, n). Only
-  // treat it as a spread if every unlabeled value is accounted for.
-  const spread =
+  // The repeated name in post(height, n, n) must supply the entire
+  // array input. Mixed repeats without binding metadata are ambiguous.
+  const first = candidates[0]
+  const repeatedInput =
     !inputExpr &&
     input?.value.type === 'Array' &&
     candidates.length > 1 &&
     candidates.length === input.value.value.length &&
-    candidates[0].start === input.sourceRange[0] &&
-    candidates.at(-1)?.end === input.sourceRange[1]
+    isBareName(first) &&
+    candidates.every(
+      (arg) => isBareName(arg) && arg.name.name === first.name.name
+    )
   const fields = []
   const seen = new Set<string>()
   for (const [index, { arg, label }] of expressions.entries()) {
@@ -256,15 +259,20 @@ function functionCallFields(
     const shorthand =
       isBareName(arg) &&
       arg !== inputExpr &&
-      (!spread || isShorthand(arg)) &&
+      (!repeatedInput || isShorthand(arg)) &&
       !explicitLabels.has(arg.name.name)
     const name = label?.name ?? (shorthand ? arg.name.name : null)
     if (name === null && arg !== inputExpr) continue
     if (name !== null) {
-      if (seen.has(name))
+      if (seen.has(name)) {
+        if (!inputExpr && input?.value.type === 'Array' && !isShorthand(arg))
+          return new Error(
+            'Cannot distinguish repeated array values from shorthand. Edit this call in the code editor.'
+          )
         return new Error(
           `This call supplies ${name} more than once. Fix it in the code editor.`
         )
+      }
       seen.add(name)
     }
     const runtime =
