@@ -302,23 +302,27 @@ export function revealEditorArea(
   opening?: OpenProjectSession,
   pinned?: EditorAreaGroup
 ) {
-  const prefix = pinned && choice.placementPrefix
   const view = (id: string) =>
     opening && arrangement.fileLocks.get(opening, id, choice.id)?.view
-  const placements = prefix
-    ? leaves(arrangement.get()).filter(
-        (item) => item.scope === 'file' && item.areaId === choice.id
-      )
-    : []
-  const unlocked = placements.filter((item) => !view(item.id))
-  const spare =
-    prefix && !placements.some((item) => view(item.id) === pinned)
-      ? unlocked.find(
-          (item) =>
-            item.id.startsWith(prefix) &&
-            unlocked.some((other) => other !== item && !other.collapsed)
+  const placements =
+    pinned && choice.placementPrefix
+      ? leaves(arrangement.get()).filter(
+          (item) => item.scope === 'file' && item.areaId === choice.id
         )
-      : undefined
+      : []
+  const unlocked = placements.some((item) => view(item.id) === pinned)
+    ? []
+    : placements.filter((item) => !view(item.id))
+  const visibleCount = unlocked.reduce(
+    (count, item) => (item.collapsed ? count : count + 1),
+    0
+  )
+  const spare = unlocked.find(
+    (item) =>
+      choice.placementPrefix &&
+      item.id.startsWith(choice.placementPrefix) &&
+      (visibleCount > 1 || (visibleCount === 1 && item.collapsed))
+  )
   // A locked pane stays on its own file when a problem in another file is revealed.
   const area =
     opening && choice.scope === 'file'

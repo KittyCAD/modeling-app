@@ -22,6 +22,7 @@ import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { StatusBar } from '@src/lib/statusBar/StatusBar'
 import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import { createArrangement, leaves } from '@src/lib/workspaces/layout'
+import { insertArea } from '@src/lib/workspaces/layoutEdits'
 import { area } from '@src/lib/workspaces/presets'
 
 it('reveals missing Code, selects the error and offers searchable recovery while providers change', async () => {
@@ -456,4 +457,35 @@ it('reuses the imported error editor after reopening the saved layout', async ()
     ).toBeUndefined()
     expect(saved).not.toContain(path)
   }
+})
+
+it('keeps the last visible editor free and prefers a matching import lock', async () => {
+  await using registry = new Registry()
+  const { workspace, editors } = await importedProblem(registry)
+  const { opening, active, arrangement, areas } = workspace
+  const [choice] = recoveryChoices(
+    { opening, group: active, editors, arrangement },
+    areas,
+    registry.get(diagnosticSources)(active)
+  )
+  const reveal = async () => {
+    expect(await choice.run(new AbortController().signal)).toBeUndefined()
+    return arrangement.reveal.peek()?.placementId
+  }
+
+  await reveal()
+  const [main, previous] = leaves(arrangement.get())
+  arrangement.fileLocks.unlock(previous.id)
+  arrangement.set(previous)
+  const target = await reveal()
+  expect(leaves(arrangement.get()).map((item) => item.id)).toEqual([
+    previous.id,
+    target,
+  ])
+
+  arrangement.set(insertArea(arrangement.get(), previous.id, main, 'left'))
+  expect(await reveal()).toBe(target)
+  expect(
+    arrangement.fileLocks.get(opening, previous.id, previous.areaId)
+  ).toBeUndefined()
 })
