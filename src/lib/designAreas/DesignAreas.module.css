@@ -7,6 +7,18 @@
   font-size: 0.875rem;
 }
 
+@container workspaceArea (width < 12rem) {
+  button.openProjects {
+    @apply px-2 text-xs;
+  }
+}
+
+@container workspaceArea (width < 10rem) {
+  .openProjects > svg {
+    display: none;
+  }
+}
+
 .content {
   --content-inset: clamp(0.5rem, 4cqi, 1.5rem);
   display: grid;

@@ -1,6 +1,7 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
+import OpenProjectsButton from '@src/lib/designAreas/OpenProjectsButton'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { selectedTab } from '@src/lib/workspaces/tabs'
 import styles from './EmptyViewer.module.css'
@@ -28,6 +29,7 @@ export function EmptyViewer() {
           Select a KCL file to model it or open a STEP file in 3D Viewer.
         </>
       )}
+      {browsing && <OpenProjectsButton />}
     </div>
   )
 }

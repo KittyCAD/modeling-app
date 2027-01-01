@@ -8,6 +8,8 @@ import {
 import { jobNavigation } from '@src/lib/manufacturing/navigation'
 import { testNavigation, TestView } from '@src/test-setup/navigation'
 import viewer from '@src/lib/viewer/registry'
+import projectExplorer from '@src/lib/projectExplorer/registry'
+import { kclEditorsExtension } from '@src/lib/kcl/registry'
 import { projectAreas } from '@src/lib/designAreas/registry'
 import {
   GlobalWorkspace,
@@ -22,6 +24,7 @@ import {
   screen,
   within,
 } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { contribute, provide, Registry, slot } from 'plankton'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
@@ -128,6 +131,42 @@ it('falls back to Home for the former Libraries link and keeps the composer avai
   expect(
     await screen.findByText('Select a supported 3D file to preview it.')
   ).toBeVisible()
+})
+
+it('opens the same Projects pane from empty Project Files and Modeling', async () => {
+  const user = userEvent.setup()
+  const { providers } = await setup()
+  const tabs = registry.required(workspaceTabsService)
+  const { arrangement, tabId } = tabs.selection.peek()!
+  await act(async () => {
+    await registry.replace(providers, [projectExplorer, kclEditorsExtension])
+    arrangement.set({
+      kind: 'split',
+      id: 'empty-design',
+      direction: 'horizontal',
+      sizes: [50, 50],
+      children: [
+        area('files', 'project'),
+        area('scene', 'file', 'kcl.modeling'),
+      ],
+    })
+  })
+  const openFrom = async (name: string) => {
+    const pane = screen.getByRole('region', { name })
+    await user.click(
+      await within(pane).findByRole('button', { name: 'Open Projects' })
+    )
+    const projects = await screen.findByRole('region', { name: 'Projects' })
+    await vi.waitFor(() => expect(projects).toHaveFocus())
+    return projects
+  }
+  const projects = await openFrom('Project Files')
+  await user.click(screen.getByRole('button', { name: 'Collapse Projects' }))
+  expect(screen.getByRole('button', { name: 'Expand Projects' })).toBeVisible()
+  expect(await openFrom('Modeling')).toBe(projects)
+  expect(await openFrom('Project Files')).toBe(projects)
+  expect(tabs.activeId.peek()).toBe(tabId)
+  expect(leaves(arrangement.get())).toHaveLength(3)
 })
 
 it('isolates the draft tab and releases it when switching to another workspace', async () => {
