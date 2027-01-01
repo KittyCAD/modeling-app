@@ -353,6 +353,42 @@ function functionCallFields(
   return { fields, draftFor }
 }
 
+// Offer declarations from the same statement list only. A parent name
+// can resolve to a solver function, tag or local binding inside a block.
+// Execution paths survive formatting, unlike cached byte offsets.
+function variablesAtCall(operations: Operation[], call: FunctionCallOperation) {
+  const path = call.nodePath.steps
+  const depth = path.findLastIndex(
+    (step) => step.type === 'ProgramBodyItem' || step.type === 'BlockItem'
+  )
+  const current = path[depth]
+  if (current?.type !== 'ProgramBodyItem' && current?.type !== 'BlockItem')
+    return []
+  const scope = path.slice(0, depth)
+  const names = new Set<string>()
+  for (const op of operations) {
+    if (
+      op.type !== 'VariableDeclaration' ||
+      op.sourceRange[2] !== ROOT_MODULE_ID
+    )
+      continue
+    const steps = op.nodePath.steps
+    const item = steps[depth]
+    if (
+      item?.type !== current.type ||
+      item.index >= current.index ||
+      steps.length !== depth + 3 ||
+      steps[depth + 1].type !== 'VariableDeclarationDeclaration' ||
+      steps[depth + 2].type !== 'VariableDeclarationInit' ||
+      !isEqual(steps.slice(0, depth), scope)
+    )
+      continue
+    if (isScalarValue(op.value) && !op.name.startsWith('_')) names.add(op.name)
+    else names.delete(op.name)
+  }
+  return [...names]
+}
+
 export async function prepareToEditFunctionCall({
   operation,
   kclManager,
@@ -430,6 +466,7 @@ export async function prepareToEditFunctionCall({
   const editable = functionCallFields(code, call, operation)
   if (isErr(editable)) return editable
   const { fields, draftFor } = editable
+  const suggestions = variablesAtCall(operations, operation)
   const commandArgs: NonNullable<Command['args']> = {}
   const argDefaultValues: Record<string, string> = {}
   for (const { key, name, source } of fields) {
@@ -437,7 +474,8 @@ export async function prepareToEditFunctionCall({
       inputType: 'kcl',
       displayName: name ?? 'Unlabeled input',
       required: true,
-      variableSuggestions: [],
+      // A bare positional name may bind to an omitted keyword parameter.
+      variableSuggestions: name === null ? [] : suggestions,
       parseOnly: {
         kclVersion: parsed.kclVersion,
         experimentalFeatures: settings?.experimentalFeatures,

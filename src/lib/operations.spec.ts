@@ -659,12 +659,50 @@ answer = post(height = 10, constructor = nothing())`)
     expect(argDefaultValues).toEqual({ argument0: '10' })
   })
 
+  it('suggests earlier scalars in the active branch and respects shadowing', async () => {
+    const { command } = await editCall(`@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn post(height) { return height }
+width = 50mm
+outer = 2mm
+result = if true {
+  title = "Title"
+  _title = "Internal"
+  width = [2mm, 3mm]
+  size = width[0]
+  visible = true
+  post(height = size)
+} else { 0mm }
+later = 10mm`)
+    expect(command.args?.argument0).toMatchObject({
+      variableSuggestions: ['title', 'size', 'visible'],
+    })
+  })
+
+  it('suggests sketch-local scalars without offering shadowed arrays', async () => {
+    const { command } = await editCall(`@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn post(height) { return height }
+width = 50mm
+radius = 10mm
+s = sketch(on = XY) {
+  width = [2mm, 3mm]
+  size = width[0]
+  h = post(height = size)
+}`)
+    expect(command.args?.argument0).toMatchObject({
+      variableSuggestions: ['size'],
+    })
+  })
+
   it('can reopen and edit a scalar pipe substitution', async () => {
-    const { argDefaultValues, resolve } =
+    const { argDefaultValues, command, resolve } =
       await editCall(`@settings(kclVersion = 3.0)
 @(feature_tree = true)
 fn increment(@x) { return x + 1 }
-answer = 5 |> increment(%)`)
+start = 5
+answer = start |> increment(%)`)
+    expect(command.args?.argument0).toMatchObject({ variableSuggestions: [] })
     expect(argDefaultValues).toEqual({ argument0: '%' })
     expect(await resolve({})).toMatchObject({ argument0: { valueText: '%' } })
   })
