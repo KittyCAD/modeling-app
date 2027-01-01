@@ -651,6 +651,21 @@ later = 10mm`)
     })
   })
 
+  it('suggests sketch-local scalars without offering shadowed arrays', async () => {
+    const { command } = await editCall(`@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn post(height) { return height }
+width = 50mm
+s = sketch(on = XY) {
+  width = [2mm, 3mm]
+  size = width[0]
+  h = post(height = size)
+}`)
+    expect(command.args?.argument0).toMatchObject({
+      variableSuggestions: ['size'],
+    })
+  })
+
   it('can reopen and edit a scalar pipe substitution', async () => {
     const { argDefaultValues, command, resolve } =
       await editCall(`@settings(kclVersion = 3.0)

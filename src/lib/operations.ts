@@ -322,7 +322,7 @@ function functionCallFields(
     }
     return draft
   }
-  return { fields, draftFor, piped }
+  return { fields, draftFor }
 }
 
 // Look up scalar values by declaration. An outer variable can have the same
@@ -335,15 +335,22 @@ function variablesAtCall(
 ) {
   const scalars = new Set<Node<VariableDeclaration>>()
   for (const op of operations) {
-    if (op.type !== 'VariableDeclaration' || !isScalarValue(op.value)) continue
+    if (
+      op.type !== 'VariableDeclaration' ||
+      op.sourceRange[2] !== ROOT_MODULE_ID ||
+      !isScalarValue(op.value)
+    )
+      continue
+    const path = pathToNodeFromRustNodePath(op.nodePath)
     const declaration = getNodeFromPath<Node<VariableDeclaration>>(
       program,
-      pathToNodeFromRustNodePath(op.nodePath),
+      path,
       wasmInstance,
       'VariableDeclaration'
     )
     if (
       !isErr(declaration) &&
+      declaration.deepPath.length === path.length &&
       declaration.node.type === 'VariableDeclaration' &&
       declaration.node.declaration.id.name === op.name
     )
@@ -355,7 +362,7 @@ function variablesAtCall(
   const names = new Set<string>()
   const path = pathToNodeFromRustNodePath(call.nodePath)
   for (const [depth, [field, kind]] of path.entries()) {
-    if (field !== 'body' || (kind !== '' && kind !== 'IfExpression')) continue
+    if (field !== 'body' && !(field === 'items' && kind === 'Block')) continue
     const index = path[depth + 1]?.[0]
     if (typeof index !== 'number') continue
     const body = getNodeFromPath<Program['body']>(
@@ -365,6 +372,13 @@ function variablesAtCall(
     )
     if (isErr(body)) continue
     for (const item of body.node.slice(0, index)) {
+      const value =
+        item.type === 'ExpressionStatement'
+          ? item.expression
+          : item.type === 'VariableDeclaration'
+            ? item.declaration.init
+            : undefined
+      if (value?.type === 'LabelledExpression') names.delete(value.label.name)
       if (item.type !== 'VariableDeclaration') continue
       const { name } = item.declaration.id
       if (scalars.has(item)) names.add(name)
@@ -445,7 +459,7 @@ export async function prepareToEditFunctionCall({
 
   const editable = functionCallFields(code, call, operation)
   if (isErr(editable)) return editable
-  const { fields, draftFor, piped } = editable
+  const { fields, draftFor } = editable
   const suggestions = variablesAtCall(
     parsed.program,
     operations,
@@ -459,7 +473,8 @@ export async function prepareToEditFunctionCall({
       inputType: 'kcl',
       displayName: name ?? 'Unlabeled input',
       required: true,
-      variableSuggestions: name === null && piped ? [] : suggestions,
+      // A bare positional name may bind to an omitted keyword parameter.
+      variableSuggestions: name === null ? [] : suggestions,
       parseOnly: {
         kclVersion: parsed.kclVersion,
         experimentalFeatures: settings?.experimentalFeatures,
