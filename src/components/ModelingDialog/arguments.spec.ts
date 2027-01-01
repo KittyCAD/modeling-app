@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   initializeArguments,
@@ -51,6 +52,7 @@ describe('modeling dialog arguments', () => {
       { axis: undefined, angle: undefined, pitch: '90' },
       { axis: 'Z', angle: '45deg' },
     ],
+    ['Scale', { factor: undefined, x: '3' }, { factor: '2' }],
   ] as const)(
     'keeps omitted %s arguments empty on edit',
     async (name, edited, defaults) => {
@@ -66,7 +68,7 @@ describe('modeling dialog arguments', () => {
             scopes: GLOBAL_COMMAND_SCOPES,
             useModelingDialog: true,
             needsReview: true,
-            onSubmit: () => undefined,
+            operation: deferOperation(() => undefined),
             args: config.args,
           },
           argumentsToSubmit,
@@ -90,7 +92,7 @@ describe('modeling dialog arguments', () => {
       scopes: GLOBAL_COMMAND_SCOPES,
       useModelingDialog: true,
       needsReview: false,
-      onSubmit: () => undefined,
+      operation: deferOperation(() => undefined),
       args,
     }
     return resolveArguments(

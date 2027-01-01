@@ -184,17 +184,21 @@ afterEach(async () => {
 
 describe('SessionExpiredDialog', () => {
   test('restarts desktop sign-in against the configured API preview', async () => {
+    const verificationUri = 'https://zoo.dev/device?code=ABCD-EFGH'
     const startDeviceFlow = vi.fn().mockResolvedValue({
       userCode: 'ABCD-EFGH',
-      verificationUri: 'https://zoo.dev/device',
+      verificationUri,
     })
-    const loginWithDeviceFlow = vi.fn().mockResolvedValue('fresh-token')
+    const login = Promise.withResolvers<string>()
+    const loginWithDeviceFlow = vi.fn(() => login.promise)
+    const openExternal = vi.fn().mockResolvedValue(undefined)
     window.electron = {
       createFallbackMenu: vi.fn().mockResolvedValue(undefined),
       disableMenu: vi.fn().mockResolvedValue(undefined),
       menuOn: vi.fn(() => vi.fn()),
       startDeviceFlow,
       loginWithDeviceFlow,
+      openExternal,
     } as unknown as Window['electron']
     vi.stubGlobal(
       'fetch',
@@ -253,19 +257,20 @@ describe('SessionExpiredDialog', () => {
     expect(
       await screen.findByRole('dialog', { name: /session expired/i })
     ).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        "Your account may be blocked if you've seen this multiple times."
-      )
-    ).toBeInTheDocument()
-    expect(
-      screen.getByRole('link', { name: /check your account standing/i })
-    ).toHaveAttribute('href', withSiteBaseURL('/account'))
+    const accountLink = screen.getByRole('link', {
+      name: /check your account standing/i,
+    })
+    expect(accountLink).toHaveAttribute('href', withSiteBaseURL('/account'))
+    expect(accountLink.closest('p')).toHaveTextContent(
+      'If this keeps happening, check your account standing.'
+    )
 
     sessionExpiredDialogSpecMocks.readEnvironmentConfigurationApiSubdomain.mockResolvedValue(
       'api-review'
     )
-    fireEvent.click(screen.getByRole('button', { name: /sign in again/i }))
+    const signInAgain = screen.getByRole('button', { name: /sign in again/i })
+    expect(signInAgain).toHaveFocus()
+    fireEvent.click(signInAgain)
 
     await waitFor(() => {
       expect(router.entry.pathname).toBe(PATHS.SIGN_IN)
@@ -273,11 +278,41 @@ describe('SessionExpiredDialog', () => {
     expect(router.entry.state).toEqual({
       [SESSION_EXPIRED_SIGN_IN_ROUTE_STATE_KEY]: true,
     })
-    await waitFor(() => expect(startDeviceFlow).toHaveBeenCalledTimes(1))
-    expect(startDeviceFlow).toHaveBeenCalledWith(
+    const reopen = await screen.findByRole('button', {
+      name: 'Open browser again',
+    })
+    fireEvent.click(reopen)
+    await waitFor(() =>
+      expect(openExternal).toHaveBeenCalledExactlyOnceWith(verificationUri)
+    )
+
+    const writeText = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Clipboard unavailable'))
+      .mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', {
+      userAgent: navigator.userAgent,
+      clipboard: { writeText },
+    })
+    const copy = screen.getByRole('button', { name: 'Copy sign-in link' })
+    fireEvent.click(copy)
+    const manualLink = await screen.findByRole('textbox', {
+      name: 'Sign-in link',
+    })
+    expect(manualLink).toHaveValue(verificationUri)
+    expect(manualLink).toHaveAttribute('readonly')
+    fireEvent.click(copy)
+    await waitFor(() => expect(manualLink).not.toBeInTheDocument())
+    expect(writeText).toHaveBeenLastCalledWith(verificationUri)
+    expect(screen.getByText('ABCD-EFGH')).toBeVisible()
+    expect(startDeviceFlow).toHaveBeenCalledExactlyOnceWith(
       'https://api-review.dev.zoo.dev'
     )
-    await waitFor(() => expect(loginWithDeviceFlow).toHaveBeenCalledTimes(1))
+    expect(loginWithDeviceFlow).toHaveBeenCalledOnce()
+
+    await act(async () => {
+      login.resolve('fresh-token')
+    })
     expect(sentAuthEvents).toContainEqual({ type: 'Session expired' })
     expect(sentAuthEvents).toContainEqual({
       type: 'Acknowledge session expired',

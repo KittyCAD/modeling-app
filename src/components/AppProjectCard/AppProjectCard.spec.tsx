@@ -1382,6 +1382,7 @@ describe('ProjectCard', () => {
           list
           project={{
             ...cloudProject,
+            modified: 0,
             directoryCount: 2,
             duplicateProjectIdPaths: ['/copy'],
           }}
@@ -1392,6 +1393,10 @@ describe('ProjectCard', () => {
     )
     const row = screen.getByTestId('project-link')
     expect(row).toHaveTextContent('Edited')
+    expect(screen.getByTestId('project-edit-date')).toHaveAttribute(
+      'title',
+      new Date(0).toLocaleString()
+    )
     expect(row).not.toHaveTextContent('Local')
     expect(row).not.toHaveTextContent('Synced')
     expect(screen.getByTestId('project-folder-count')).toHaveTextContent('2')

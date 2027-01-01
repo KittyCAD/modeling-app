@@ -87,6 +87,32 @@ it('keeps Home shortcuts above expanded tools without duplicating commands from 
   expect(expansion.hide).toHaveBeenCalledOnce()
 })
 
+it('keeps enabled recent constraints in the tab order', () => {
+  const constraints = [
+    action('Coincident'),
+    { ...action('Parallel'), disabled: true },
+    action('Fixed'),
+  ]
+  render(
+    <ToolbarView
+      items={[{ id: 'constraints', display: 'recent', array: constraints }]}
+      mode="sketchSolve"
+      platform="linux"
+    />
+  )
+  const trigger = screen.getByRole('button', { name: /constraints: open menu/ })
+  fireEvent.click(trigger)
+  expect(trigger).toHaveAttribute('aria-expanded', 'true')
+
+  const first = screen.getByTestId('dropdown-coincident')
+  const last = screen.getByTestId('dropdown-fixed')
+  expect(first).toBeEnabled()
+  expect(first.tabIndex).toBe(0)
+  expect(screen.getByTestId('dropdown-parallel')).toBeDisabled()
+  expect(last).toBeEnabled()
+  expect(last.tabIndex).toBe(0)
+})
+
 it('retains split-button choices so the selected command can be invoked again', () => {
   const extrude = action('Extrude'),
     loft = action('Loft')

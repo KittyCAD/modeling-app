@@ -6,7 +6,7 @@ import {
   type WorkspaceFile,
 } from '@codemirror/lsp-client'
 import { foldService, highlightingFor } from '@codemirror/language'
-import { StateEffect, StateField, type EditorState } from '@codemirror/state'
+import { StateEffect, StateField, EditorState } from '@codemirror/state'
 import {
   Decoration,
   EditorView,
@@ -186,6 +186,9 @@ export function kclExtensions(): LSPClientExtension[] {
   return [
     {
       editorExtension: [
+        EditorState.phrases.of({
+          'New name': 'New name (start at the declaration)',
+        }),
         colorPicker,
         analysis,
         // The KCL server supports signature help but advertises no trigger characters.

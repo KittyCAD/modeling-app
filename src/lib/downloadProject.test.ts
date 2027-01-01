@@ -1,13 +1,11 @@
 import JSZip from 'jszip'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import env from '@src/env'
 import {
   getProjectArchiveEntrypointPath,
   parseProjectArchive,
 } from '@src/lib/cloudProjects/runtime/archive'
 import {
-  createOpenProjectIdUrl,
   downloadProjectById,
   getProjectNameById,
 } from '@src/lib/cloudProjects/runtime/project'
@@ -57,6 +55,12 @@ describe('downloadProject helpers', () => {
       cloud: 'a.kcl',
     },
     {
+      paths: ['main.kcl', 'parts/plate.kcl'],
+      configured: './parts/plate.kcl',
+      imported: 'parts/plate.kcl',
+      cloud: 'parts/plate.kcl',
+    },
+    {
       paths: ['z.kcl', 'main.kcl'],
       configured: 'missing.kcl',
       imported: 'main.kcl',
@@ -91,25 +95,17 @@ describe('downloadProject helpers', () => {
     const imported = await downloadProjectById('project-123')
     if (imported instanceof Error) throw imported
     expect(imported.projectName).toBe('sample')
-    expect(imported.files.map((file) => file.requestedFileName)).toEqual([
+    expect(imported.files.map((file) => file.relativePath)).toEqual([
       'main.kcl',
       'assets/shape.stl',
     ])
-    expect([...imported.files[1].requestedData]).toEqual([0, 128, 255])
+    expect([...imported.files[1].data]).toEqual([0, 128, 255])
     const cloud = await parseProjectArchive(archive)
     expect(cloud.map((file) => file.relativePath)).toEqual([
       'sample/main.kcl',
       'sample/assets/shape.stl',
     ])
     expect([...cloud[1].data]).toEqual([0, 128, 255])
-  })
-
-  test('createOpenProjectIdUrl builds an app URL that can prompt for desktop', () => {
-    const result = createOpenProjectIdUrl('project-123')
-
-    expect(result.toString()).toBe(
-      `${env().VITE_ZOO_SITE_APP_URL}/?project-id=project-123&ask-open-desktop=true`
-    )
   })
 
   test('getProjectNameById reads and sanitizes the project title', async () => {
@@ -170,12 +166,12 @@ describe('downloadProject helpers', () => {
     )
     expect(result.projectName).toBe('sample-project')
     expect(result.entrypointFilePath).toBe('main.kcl')
-    expect(result.files.map((file) => file.requestedFileName)).toEqual([
+    expect(result.files.map((file) => file.relativePath)).toEqual([
       'main.kcl',
       'project.toml',
       'assets/shape.stl',
     ])
-    expect(Array.from(result.files[2].requestedData)).toEqual([1, 2, 3])
+    expect(Array.from(result.files[2].data)).toEqual([1, 2, 3])
   })
 
   test('downloadProjectById returns an error when the archive has no KCL entry file', async () => {

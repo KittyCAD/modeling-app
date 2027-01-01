@@ -15,8 +15,29 @@ import {
   submittedParts,
 } from '@src/lib/manufacturing/FactoryAreaFixtures'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import { JobFormView } from '@src/lib/manufacturing/ManufacturingJobs'
+
+it.each(['', 'calif'])(
+  'commits the clicked state when filtering by "%s"',
+  async (query) => {
+    const user = userEvent.setup()
+    const account = await projectQuote()
+    seedDraft(account, { parts: [specified(cloudPart('pin.kcl'))] })
+    render(<JobFormView />)
+    await advanceToShipping()
+    const state = screen.getByRole('combobox', { name: 'State' })
+    await user.click(state)
+    if (query) await user.keyboard(query)
+    await user.click(
+      await screen.findByRole('option', { name: 'California (CA)' })
+    )
+    await user.tab()
+    expect(account.draft.peek().delivery?.state).toBe('CA')
+    expect(state).toHaveDisplayValue('California (CA)')
+  }
+)
 
 it('selects a delivery state by name or abbreviation and validates phone and ZIP', async () => {
   const account = await projectQuote()

@@ -270,8 +270,21 @@ fn inner_concat(
 
 pub async fn slice(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let (array, ty) = args.get_unlabeled_kw_arg_array_and_type("array", exec_state)?;
-    let start: Option<i64> = args.get_kw_arg_opt("start", &RuntimeType::count(), exec_state)?;
-    let end: Option<i64> = args.get_kw_arg_opt("end", &RuntimeType::count(), exec_state)?;
+    let mut bound = |name: &str| -> Result<Option<i64>, KclError> {
+        let number: Option<super::args::TyF64> = args.get_kw_arg_opt(name, &RuntimeType::count(), exec_state)?;
+        number
+            .map(|n| {
+                crate::try_f64_to_i64(n.n).ok_or_else(|| {
+                    KclError::new_argument(KclErrorDetails::new(
+                        format!("Slice `{name}` must be an integer."),
+                        vec![args.labeled.get(name).map_or(args.source_range, |arg| arg.source_range)],
+                    ))
+                })
+            })
+            .transpose()
+    };
+    let start = bound("start")?;
+    let end = bound("end")?;
 
     if start.is_none() && end.is_none() {
         return Err(KclError::new_semantic(KclErrorDetails::new(
@@ -369,10 +382,33 @@ fn infer_flattened_type(original_ty: RuntimeType, values: &[KclValue]) -> Runtim
 
 #[cfg(test)]
 mod tests {
+    use crate::errors::KclError;
     use crate::errors::Severity;
     use crate::errors::Tag;
     use crate::execution::KclValueView;
     use crate::execution::MockConfig;
+    use crate::execution::parse_execute;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn slice_requires_integer_bounds() {
+        for name in ["start", "end"] {
+            let code = format!("result = slice([1, 2, 3, 4], {name} = 3.5)");
+            let err = parse_execute(&code).await.unwrap_err();
+            assert!(matches!(err, KclError::Argument { .. }), "{err:?}");
+            assert_eq!(err.message(), format!("Slice `{name}` must be an integer."));
+            let range = err.source_ranges()[0];
+            assert_eq!(&code[range.start()..range.end()], "3.5");
+        }
+
+        parse_execute(
+            r#"result = slice([1, 2, 3, 4], start = -3, end = -1)
+assert(count(result), isEqualTo = 2)
+assert(result[0], isEqualTo = 2)
+assert(result[1], isEqualTo = 3)"#,
+        )
+        .await
+        .unwrap();
+    }
 
     #[tokio::test(flavor = "multi_thread")]
     async fn flatten_consumed_solid_reports_deprecation_warning() {

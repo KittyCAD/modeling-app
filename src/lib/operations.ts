@@ -62,6 +62,7 @@ import type { KclCommandValue, KclExpression } from '@src/lib/commandTypes'
 import {
   EXECUTION_TYPE_REAL,
   KCL_DEFAULT_CONSTANT_PREFIXES,
+  KCL_DEFAULT_ORIGIN,
   KCL_PRELUDE_EXTRUDE_METHOD_MERGE,
   KCL_PRELUDE_EXTRUDE_METHOD_NEW,
   type KclPreludeBodyType,
@@ -891,8 +892,10 @@ const prepareToEditFillet: PrepareToEditCallback = async ({
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
   // to edit the node that corresponds to the StdLibCall.
+  const tangentChain = extractBooleanArgument(operation, 'tangentChain')
   const argDefaultValues: ModelingCommandSchema['Fillet'] = {
-    tangentChain: extractBooleanArgument(operation, 'tangentChain'),
+    tangentChain,
+    tangentChainOnOpen: tangentChain,
     selection,
     radius,
     tolerance,
@@ -1696,17 +1699,17 @@ const prepareToEditHelix: PrepareToEditCallback = async ({
     length = r
   }
 
-  // counterClockWise boolean arg (optional)
-  let ccw: boolean | undefined
-  if ('ccw' in operation.labeledArgs && operation.labeledArgs.ccw) {
-    ccw =
-      code.slice(...operation.labeledArgs.ccw.sourceRange.map(boundToUtf16)) ===
-      'true'
+  const ccw = extractBooleanArgument(operation, 'ccw')
+
+  // Direction alone loses an offset or a named reference.
+  if (
+    axis &&
+    axisArg &&
+    code.slice(...axisArg.sourceRange.map(boundToUtf16)).trim() !== axis
+  ) {
+    axis = 'Existing'
   }
 
-  // Assemble the default argument values for the Offset Plane command,
-  // with `nodeToEdit` set, which will let the Offset Plane actor know
-  // to edit the node that corresponds to the StdLibCall.
   const argDefaultValues: ModelingCommandSchema['Helix'] = {
     mode,
     axis,
@@ -1940,12 +1943,14 @@ const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
 
   // 4. Convert the center argument from a string to a KCL expression
   const centerArg = operation.labeledArgs?.['center']
-  if (!centerArg || !centerArg.sourceRange) {
+  if (centerArg && !centerArg.sourceRange) {
     return { reason: 'Missing or invalid center argument' }
   }
 
   const center = await stringToKclExpression(
-    code.slice(...centerArg.sourceRange.map(boundToUtf16)),
+    centerArg
+      ? code.slice(...centerArg.sourceRange.map(boundToUtf16))
+      : KCL_DEFAULT_ORIGIN,
     rustContext,
     { allowArrays: true }
   )
@@ -1971,27 +1976,8 @@ const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
     arcDegrees = result
   }
 
-  let rotateDuplicates: boolean | undefined
-  if (
-    'rotateDuplicates' in operation.labeledArgs &&
-    operation.labeledArgs.rotateDuplicates
-  ) {
-    rotateDuplicates =
-      code.slice(
-        ...operation.labeledArgs.rotateDuplicates.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
-
-  let useOriginal: boolean | undefined
-  if (
-    'useOriginal' in operation.labeledArgs &&
-    operation.labeledArgs.useOriginal
-  ) {
-    useOriginal =
-      code.slice(
-        ...operation.labeledArgs.useOriginal.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
+  const rotateDuplicates = extractBooleanArgument(operation, 'rotateDuplicates')
+  const useOriginal = extractBooleanArgument(operation, 'useOriginal')
 
   // 6. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
@@ -3735,8 +3721,16 @@ export function getOperationCalculatedDisplay(op: OpKclValue): string {
       return `${op.enum_name}::${op.variant}`
     case 'Bool':
       return String(op.value)
-    case 'Number':
-      return isNonNullable(op.value) ? op.value.toPrecision(5) : ''
+    case 'Number': {
+      if (!isNonNullable(op.value)) return ''
+      const value = op.value.toPrecision(5)
+      const unit = op.ty?.type === 'Known' ? op.ty.value : undefined
+      if (unit?.type === 'Length') return value + unit.value
+      if (unit?.type === 'Angle') {
+        return value + (unit.value === 'degrees' ? 'deg' : 'rad')
+      }
+      return value
+    }
     case 'Helix':
     case 'Sketch':
     case 'Part':

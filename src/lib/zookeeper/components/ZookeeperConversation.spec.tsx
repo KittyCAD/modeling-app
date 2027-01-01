@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { activateZoodleRuntimeExtension } from '@src/lib/zoodle/registry/runtime'
 import { OUT_OF_CREDITS_BILLING_GUIDANCE } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
 import type { Command } from '@src/lib/commandTypes'
@@ -39,20 +40,6 @@ const bootMockState = vi.hoisted<{
   commands?: CommandSystemService
 }>(() => ({
   registry: undefined,
-}))
-
-// Mock modules that access localStorage at import time
-vi.mock('@src/routes/utils', () => ({
-  getAppVersion: () => 'test',
-  isPlaywrightTestEnv: false,
-  IS_STAGING_OR_DEBUG: true,
-}))
-
-vi.mock('@src/lib/desktop', () => ({
-  getDesktopAppInfo: () => null,
-  isDesktop: () => false,
-  openExternalBrowserIfDesktop: vi.fn(),
-  DESKTOP_OS_INFO: null,
 }))
 
 vi.mock('@src/lib/announcements/useAnnouncements', () => ({
@@ -344,6 +331,61 @@ describe('ZookeeperConversation', () => {
     expect(onProcess).not.toHaveBeenCalled()
   })
 
+  test('offers billing once for a completed simulation upgrade, never from chat text', () => {
+    const { update } = renderComposer([])
+    const answer =
+      'Compare the outlet flows. [Manage plan](https://zoo.dev/account?updatePlan=true)'
+    const activity = {
+      kind: 'tool',
+      call_id: 'a',
+      name: 'show_simulation_upgrade',
+      status: 'completed',
+      ok: true,
+    }
+    const end = { end_of_stream: { whole_response: answer } }
+    const show = (responses: Conversation['exchanges'][number]['responses']) =>
+      update({
+        conversation: {
+          exchanges: [
+            {
+              request: { type: 'user', content: 'Does the water flow evenly?' },
+              responses,
+              deltasAggregated: answer,
+            },
+          ],
+        },
+      })
+    const upgrade = () =>
+      screen.queryByRole('button', { name: 'Upgrade to Pro' })
+    show([end])
+    expect(upgrade()).toBeNull()
+    show([{ activity }])
+    expect(upgrade()).toBeNull()
+    show([{ activity }, { error: { detail: 'Interrupted' } }])
+    expect(upgrade()).toBeNull()
+    for (const change of [
+      { ok: false },
+      { status: 'started' },
+      { name: 'inspect' },
+    ]) {
+      show([{ activity: { ...activity, ...change } }, end])
+      expect(upgrade()).toBeNull()
+    }
+    show([{ activity }, { activity }, end])
+    expect(screen.getByRole('link', { name: 'Manage plan' })).toBeVisible()
+    expect(screen.getByText('Simulations on Pro and up')).toBeVisible()
+    expect(screen.getByText('Example heatmap')).toBeVisible()
+    const button = screen.getByRole('button', { name: 'Upgrade to Pro' })
+    expect(button).toAppearBefore(
+      screen.getByRole('button', { name: 'Copy to clipboard' })
+    )
+    fireEvent.click(button)
+    expect(openGlobal).toHaveBeenCalledExactlyOnceWith(
+      'account',
+      'account.billing'
+    )
+  })
+
   test('the live feed remains available as an alternative to the simulation announcement', () => {
     renderComposer([], {
       composer: { autoFocus: false },
@@ -435,7 +477,7 @@ describe('ZookeeperConversation', () => {
           groupId: 'workspaces',
           scopes: GLOBAL_COMMAND_SCOPES,
           needsReview: false,
-          onSubmit: arrange,
+          operation: deferOperation(arrange),
         },
       ])
       expect(prompt).toHaveFocus()
@@ -478,7 +520,7 @@ describe('ZookeeperConversation', () => {
           groupId: 'projects',
           scopes: GLOBAL_COMMAND_SCOPES,
           needsReview: false,
-          onSubmit: () => creation.promise,
+          operation: deferOperation(() => creation.promise),
         },
       ])
       fireEvent.change(prompt, { target: { value: 'create project' } })
@@ -2633,6 +2675,57 @@ describe('ZookeeperConversation', () => {
       ).mockImplementation(() => {})
       vi.stubGlobal('Image', MockImage)
     }
+
+    test('uses the last active Modeling pane for the camera without changing the Zoodle picker', async () => {
+      const [first, second] = ['1', '2'].map((id) => ({
+        id,
+        label: 'Modeling pane ' + id,
+        target: document.createElement('div'),
+        capture: vi.fn(() => 'data:image/png;base64,aGVsbG8='),
+      }))
+      const { update } = renderComposer([], {
+        composer: {
+          autoFocus: false,
+          previewCapture: first,
+          zoodleViewports: [first, second],
+        },
+      })
+      const camera = screen.getByRole('button', {
+        name: 'Capture viewport screenshot',
+      })
+      fireEvent.pointerDown(second.target)
+      fireEvent.click(camera)
+      expect(second.capture).toHaveBeenCalledOnce()
+      expect(first.capture).not.toHaveBeenCalled()
+      fireEvent.focusIn(first.target)
+      fireEvent.click(camera)
+      expect(first.capture).toHaveBeenCalledOnce()
+      fireEvent.pointerDown(second.target)
+      update({
+        composer: {
+          autoFocus: false,
+          previewCapture: first,
+          zoodleViewports: [first],
+        },
+      })
+      fireEvent.click(camera)
+      expect(first.capture).toHaveBeenCalledTimes(2)
+      update({
+        composer: {
+          autoFocus: false,
+          previewCapture: first,
+          zoodleViewports: [first, second],
+        },
+      })
+      fireEvent.click(camera)
+      expect(first.capture).toHaveBeenCalledTimes(3)
+      fireEvent.click(screen.getByRole('button', { name: 'Zoodle' }))
+      expect(
+        await screen.findByRole('button', { name: 'Annotate Modeling pane 2' })
+      ).toBeTruthy()
+      expect(second.capture).toHaveBeenCalledOnce()
+      expect(captureViewportScreenshot).not.toHaveBeenCalled()
+    })
 
     test('Design annotates the mounted Modeling viewport', () => {
       const target = document.createElement('div')
