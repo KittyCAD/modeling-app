@@ -1,7 +1,13 @@
 import type { ProjectionCurveView } from '@rust/kcl-lib/bindings/ProjectionCurveView'
 import type { ProjectionView } from '@rust/kcl-lib/bindings/ProjectionView'
 import { describe, expect, it } from 'vitest'
-import { cutLine, geometry, sample } from './projectionGeometry'
+import {
+  annotationText,
+  positionLabels,
+  cutLine,
+  geometry,
+  sample,
+} from '@src/lib/kcl/drawings/projectionGeometry'
 
 const frame: ProjectionView['frame'] = {
   origin: [0, 0, 0],
@@ -9,6 +15,10 @@ const frame: ProjectionView['frame'] = {
   yAxis: [0, 1, 0],
 }
 describe('section geometry', () => {
+  it('removes only the vector-font suffix from a tool callout', () => {
+    expect(annotationText('H2-100-03\u00ed')).toBe('H2-100-03')
+    expect(annotationText('Límite')).toBe('Límite')
+  })
   it('moves a cutting line with its plane and parent center', () => {
     const line = cutLine(
       frame,
@@ -63,7 +73,39 @@ describe('section geometry', () => {
         [4, 5, 6],
       ],
     }
+    const labels = positionLabels(
+      {
+        ...view,
+        annotations: [
+          {
+            id: 'one',
+            text: 'A-1',
+            tip: [1, 1],
+            label: [1, 3],
+            secondTip: null,
+          },
+          {
+            id: 'two',
+            text: 'A-2',
+            tip: [2, 1],
+            label: [1, 3],
+            secondTip: null,
+          },
+        ],
+      },
+      { cx: 2, cy: 2, w: 4, h: 4 },
+      4
+    )
+    expect(labels[0].tip).toEqual([1, 1])
+    expect(labels[1].x - labels[0].x).toBeGreaterThanOrEqual(72)
+    expect(labels[0].y).toBeLessThan(-8)
     expect(geometry(view)?.hatch.match(/Z/g)).toHaveLength(2)
     expect(geometry({ ...view, sectionLoops: [[1, 3]] })?.hatch).toBe('')
+    const fragmented = {
+      ...view,
+      curves: [...curves, edge([4, 0.0002], [4, 4]), edge([4, 0.0002], [4, 0])],
+      sectionLoops: [[0, 7, 8, 2, 3]],
+    }
+    expect(geometry(fragmented)?.hatch).toContain('4,0.0002')
   })
 })

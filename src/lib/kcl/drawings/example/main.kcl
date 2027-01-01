@@ -51,7 +51,7 @@ rightBank = grid(columns = [1], rows = [332,339,322], cells = [
 ])
 toolsLayout = {
   titleBlock = info,
-  grid = grid(columns = [892,401,617], rows = [993,43,169], cells = [
+  grid = grid(columns = [892,401,617], rows = [965,71,169], cells = [
     cell(leftBank),
     cell(rightBank, col = 2, across = 2),
     cell(sectionH, row = 2, down = 2, across = 2, reverse = true, scale = ratio),

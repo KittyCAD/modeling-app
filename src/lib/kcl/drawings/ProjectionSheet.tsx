@@ -5,18 +5,24 @@ import {
   type Placement,
   unitsPerMm as grid,
 } from '@src/lib/kcl/drawings/layout'
-import { cutLine, geometry } from '@src/lib/kcl/drawings/projectionGeometry'
+import {
+  positionLabels,
+  cutLine,
+  geometry,
+} from '@src/lib/kcl/drawings/projectionGeometry'
 import { SheetFrame } from '@src/lib/kcl/drawings/SheetFrame'
 
 function Projection({
   view,
   scale,
   pair,
+  loopsPerBody,
   active,
 }: {
   view: ProjectionView
   scale: number
   pair?: Placement
+  loopsPerBody?: number[]
   active: boolean
 }) {
   const id = useId()
@@ -30,6 +36,12 @@ function Projection({
   }
   const { cx, cy, w, h, hatch, paths } = shape
   const s = grid * scale
+  let cursor = 0
+  const fills = (loopsPerBody ?? [shape.loops.length]).map((count) => {
+    const d = shape.loops.slice(cursor, cursor + count).join('')
+    cursor += count
+    return d
+  })
   const line = pair && cutLine(view.frame, pair.cut.frame, cx, cy)
   const extent = line
     ? ((Math.abs(Math.sin((line.angle * Math.PI) / 180)) * w +
@@ -53,9 +65,32 @@ function Projection({
             strokeWidth={0.85 / s}
           />
         </pattern>
+        <pattern
+          id={id + '-back'}
+          patternUnits="userSpaceOnUse"
+          width={9 / s}
+          height={9 / s}
+        >
+          <path
+            d={`M0 ${9 / s}L${9 / s} 0`}
+            stroke="currentColor"
+            strokeWidth={0.85 / s}
+          />
+        </pattern>
       </defs>
       <g transform={`scale(${s} ${-s}) translate(${-cx} ${-cy})`}>
-        {hatch && <path d={hatch} fillRule="evenodd" fill={`url(#${id})`} />}
+        {hatch &&
+          fills.map(
+            (d, i) =>
+              d && (
+                <path
+                  key={view.bodyId + ':' + i}
+                  d={d}
+                  fillRule="evenodd"
+                  fill={`url(#${id}${i % 2 ? '-back' : ''})`}
+                />
+              )
+          )}
         {paths.map(({ d, hidden }, i) => (
           <path
             key={view.bodyId + ':' + i}
@@ -94,44 +129,46 @@ function Projection({
           ))}
         </g>
       )}
-      {view.annotations?.map(({ id, tip, secondTip, label, text }) => {
-        const x = (label[0] - cx) * s,
-          y = (cy - label[1]) * s
-        return (
-          <g key={id}>
-            {(secondTip ? [tip, secondTip] : [tip]).map(([a, b]) => (
-              <g key={a + ',' + b}>
-                <line
-                  x1={(a - cx) * s}
-                  y1={(cy - b) * s}
-                  x2={x}
-                  y2={y}
-                  stroke="currentColor"
-                  strokeWidth="1.1"
-                />
-                <circle
-                  cx={(a - cx) * s}
-                  cy={(cy - b) * s}
-                  r="2.6"
-                  fill="currentColor"
-                />
-              </g>
-            ))}
-            <text
-              x={x}
-              y={y - 3}
-              fontSize={14}
-              textAnchor={label[0] < tip[0] ? 'end' : 'start'}
-              stroke="white"
-              strokeWidth="3"
-              paintOrder="stroke"
-              fill="currentColor"
-            >
-              {text}
-            </text>
-          </g>
-        )
-      })}
+      {positionLabels(view, shape, s).map(
+        ({ id, tip, secondTip, label, text, x, y, row }) => {
+          return (
+            <g key={id}>
+              {(secondTip ? [tip, secondTip] : [tip]).map(([a, b]) => (
+                <g key={a + ',' + b}>
+                  <line
+                    x1={(a - cx) * s}
+                    y1={(cy - b) * s}
+                    x2={x}
+                    y2={y}
+                    stroke="currentColor"
+                    strokeWidth="1.1"
+                  />
+                  <circle
+                    cx={(a - cx) * s}
+                    cy={(cy - b) * s}
+                    r="2.6"
+                    fill="currentColor"
+                  />
+                </g>
+              ))}
+              <text
+                x={x}
+                y={y + (row > 0 ? 14 : -3)}
+                fontSize={14}
+                textAnchor={
+                  row ? 'middle' : label[0] < tip[0] ? 'end' : 'start'
+                }
+                stroke="white"
+                strokeWidth="3"
+                paintOrder="stroke"
+                fill="currentColor"
+              >
+                {text}
+              </text>
+            </g>
+          )
+        }
+      )}
     </g>
   )
 }
@@ -187,6 +224,7 @@ export function ProjectionSheet({
             <g transform={`translate(${gap * grid} 0)`}>
               <Projection
                 view={pair.cut}
+                loopsPerBody={pair.loopsPerBody}
                 scale={scale}
                 active={selected === `${name}/${letter}`}
               />

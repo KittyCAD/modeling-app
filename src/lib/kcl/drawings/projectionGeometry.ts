@@ -25,6 +25,26 @@ export function sample(g: ProjectionCurveGeometryView): Point[] {
       ]
     })
   }
+  // A cut face often has hundreds of short, straight cubic spans.
+  // Keep their exact endpoints instead of resampling every span.
+  const a = g.controlPoints[0],
+    b = g.controlPoints[g.controlPoints.length - 1]
+  const dx = b[0] - a[0],
+    dy = b[1] - a[1]
+  const length = Math.hypot(dx, dy)
+  if (
+    length > 0 &&
+    g.weights.every((w) => w > 0) &&
+    g.controlPoints.every(([x, y]) => {
+      const distance = ((x - a[0]) * dx + (y - a[1]) * dy) / length
+      return (
+        distance >= -1e-8 &&
+        distance <= length + 1e-8 &&
+        Math.abs((x - a[0]) * dy - (y - a[1]) * dx) <= 1e-8 * length
+      )
+    })
+  )
+    return [a, b]
   const points = g.controlPoints.map(
     ([x, y], i) => new Vector4(x, y, 0, g.weights[i] ?? 1)
   )
@@ -55,15 +75,24 @@ function loopPath(indices: number[], paths: Point[][]) {
   // Trimmed edges may run in the opposite direction around a face.
   while (edges.length) {
     const p = loop[loop.length - 1]
-    const i = edges.findIndex(
-      (e) =>
-        e?.length && Math.min(dist(p, e[0]), dist(p, e[e.length - 1])) < 0.001
-    )
-    if (i === -1) {
-      return ''
+    // A trim fragment can be shorter than the join tolerance. Prefer
+    // the closest endpoint, or the next edge may skip over that fragment.
+    let index = -1,
+      best = 0.001,
+      reverse = false
+    for (const [i, edge] of edges.entries()) {
+      if (!edge?.length) return ''
+      const start = dist(p, edge[0]),
+        end = dist(p, edge[edge.length - 1])
+      if (Math.min(start, end) < best) {
+        best = Math.min(start, end)
+        index = i
+        reverse = end < start
+      }
     }
-    const [next] = edges.splice(i, 1)
-    loop.push(...(dist(p, next[0]) < 0.001 ? next : [...next].reverse()))
+    if (index < 0) return ''
+    const [next] = edges.splice(index, 1)
+    loop.push(...(reverse ? [...next].reverse() : next))
   }
   return dist(loop[0], loop[loop.length - 1]) < 0.001
     ? `M${loop.join('L')}Z`
@@ -94,6 +123,7 @@ export function geometry(view: ProjectionView) {
     cy: (bottom + top) / 2,
     w: right - left,
     h: top - bottom,
+    loops,
     hatch: loops.every(Boolean) ? loops.join('') : '',
     paths: paths.map((points, i) => ({
       d: `M${points.join('L')}`,
@@ -125,4 +155,49 @@ export function cutLine(
     y: -ny * offset,
     angle: (Math.atan2(-ny, nx) * 180) / Math.PI,
   }
+}
+
+// MBD's vector font appends Symbol::QuarterSpace (237) to prefix text.
+// A browser would render the font code as an accented character.
+export function annotationText(text: string) {
+  return text.replace(/\u00ed$/, '')
+}
+
+// Use two rows for assemblies. Preserve the projected anchor and the side
+// chosen in KCL. Keep single annotations and linear dimensions in place.
+export function positionLabels(
+  view: ProjectionView,
+  shape: { cx: number; cy: number; w: number; h: number },
+  scale: number
+) {
+  const marks = (view.annotations ?? []).map((mark) => ({
+    ...mark,
+    text: annotationText(mark.text),
+    x: (mark.label[0] - shape.cx) * scale,
+    y: (shape.cy - mark.label[1]) * scale,
+    row: 0,
+  }))
+  if (!view.sectionLoops?.length || marks.length < 2) return marks
+  for (const sign of [-1, 1]) {
+    const entries = marks
+      .filter((m) => !m.secondTip && (m.label[1] >= m.tip[1] ? -1 : 1) === sign)
+      .sort((a, b) => a.tip[0] - b.tip[0] || a.x - b.x)
+    const widths = entries.map((m) => Math.max(72, m.text.length * 8.4 + 16))
+    const span = Math.max(
+      shape.w * scale + 62,
+      widths.reduce((sum, w) => sum + w, 0)
+    )
+    let left = -span / 2
+    let free = span - widths.reduce((sum, w) => sum + w, 0)
+    for (const [i, m] of entries.entries()) {
+      const center = left + widths[i] / 2
+      const extra = Math.max(0, Math.min(free, m.x - center))
+      m.x = center + extra
+      m.y = sign * ((shape.h * scale) / 2 + 10)
+      m.row = sign
+      left += extra + widths[i]
+      free -= extra
+    }
+  }
+  return marks
 }

@@ -36,6 +36,7 @@ function projections(value: Value) {
   }
   return {
     ids: parts.map((p) => p.bodyId),
+    loopsPerBody: parts.map((p) => p.sectionLoops?.length ?? 0),
     view: {
       ...first,
       curves: parts.every((p) => p.curves)
@@ -67,6 +68,7 @@ export interface Placement {
   letter: string
   parent: ProjectionView
   cut: ProjectionView
+  loopsPerBody: number[]
   x: number
   y: number
   gap: number
@@ -211,18 +213,19 @@ export function readLayout(value: Value): Layout | undefined {
       if (!main.view.curves || !child.view.curves || !child.view.sectionLoops)
         warnings.add('Waiting for engine projections')
       const reverse = spec.reverse?.type === 'Bool' && spec.reverse.value
-      const center = y + h * (0.54 + 0.46 * inset)
+      const center = y + h * (0.5 + 0.5 * inset)
       views.push({
         name,
         letter: str(letter),
         parent: main.view,
         cut: child.view,
+        loopsPerBody: child.loopsPerBody,
         x: (x + w * (reverse ? 0.84 : 0.16)) / unitsPerMm,
         y: center / unitsPerMm,
         gap: (w * (reverse ? -0.45 : 0.45)) / unitsPerMm,
         scale,
         headingY: y + h * inset + 27 - center,
-        captionY: y + h - 15 - center,
+        captionY: y + h - 10 - center,
       })
     }
   }
