@@ -537,7 +537,7 @@ heights = map([10mm], f = post)`)
   })
 
   it('directs a call with repeated shorthand arguments to the code editor', async () => {
-    const source = `@settings(kclVersion = 3.0)
+    const code = `@settings(kclVersion = 3.0)
 @(feature_tree = true)
 fn makePost(height, doubled? = false, caption? = "a") {
   length = height * 2
@@ -545,7 +545,12 @@ fn makePost(height, doubled? = false, caption? = "a") {
 }
 height = 10mm
 post = makePost(height, height, doubled = false, caption = "a")`
-    const { world, operation } = await loadFunctionCall(source)
+    // Debug Wasm asserts on duplicate shorthand, so only the editor sees the duplicate.
+    const { world, operation, source } = await loadFunctionCall(
+      code.replace('height, height', 'height')
+    )
+    source.mockReturnValue(code)
+    world.kclManager.lastSuccessfulCode = code
     expect(
       await prepareToEditFunctionCall({
         operation,
@@ -554,7 +559,7 @@ post = makePost(height, height, doubled = false, caption = "a")`
     ).toMatchObject({
       message: expect.stringContaining('supplies height more than once'),
     })
-    expect(world.kclManager.code).toBe(source)
+    expect(world.kclManager.code).toBe(code)
   })
 
   it.each([
