@@ -23,9 +23,7 @@ Report separately
 - Observed impact. Name the scenario and recorded propagation if supplied.
   Null means unmeasured. Silence in a trace cannot establish isolation.
 
-Give a receipt table with one row per independent decision. Include requirement,
-owner, architectural win, remaining cost, classification, base/head file and
-symbol evidence, and suggested action. Use these classifications
+Classify each independent decision using the evidence available at the time
 
 - Sound. Cite how the owner supports the behavior. Credit repairs explicitly.
 - Architecture-limited. Name the missing capability, alternatives checked and
@@ -34,8 +32,34 @@ symbol evidence, and suggested action. Use these classifications
   that meets the requirements. Identify the avoidable work.
 - Uncertain. Name the missing evidence or question that would resolve it.
 
-Tally independent wins and costs separately. Avoid counting a single decision
-once per file. Never net unrelated findings or recommend blocking on breadth.
+## Write a GitHub Markdown receipt
+
+Group findings under Wins, Costs, and Investments. Within each group, give
+each nonempty category its own collapsible block. Show empty groups as
+“None identified”. Keep uncertainties outside the tally. For example
+
+<details>
+<summary>Implementation dependencies removed (2)</summary>
+
+1. **Owner A** — Explain the requirement, classification and consequence. Link the old dependency and its replacement.
+2. **Owner B** — Explain the other independent removal with its own evidence.
+
+</details>
+
+Use real names and evidence in place of placeholders. Set the summary count
+to the number of numbered findings inside. A finding may need several links.
+Count a decision once even if it changes several files. Distinguish a gap
+encountered from a repair delivered. Avoid counting the same repair as a win
+too. Never net unrelated findings or recommend blocking on breadth.
+
+For each finding link the relevant symbols with Markdown links of the form
+`[symbol](https://github.com/KittyCAD/modeling-app/blob/FULL_SHA/path#L12-L18)`.
+Verify line numbers with `git show SHA:path | nl -ba`. Use the merge base for
+removed code and prior capabilities, the head for new behavior. Show both
+sides of a replacement. Encode path segments for URLs. For unpublished code,
+give exact local SHA, path and lines instead of promising a working web link.
+Keep blank lines around the list so GitHub renders links inside the block.
+
 End with separate suggestions for the author and architecture maintainers.
 
 ## Git evidence
