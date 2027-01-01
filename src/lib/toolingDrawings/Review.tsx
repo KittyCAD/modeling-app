@@ -13,17 +13,12 @@ import {
 import { basicSetup, EditorView } from 'codemirror'
 import { kcl } from '@kittycad/codemirror-lang-kcl'
 import { editorTheme } from '@src/editor/plugins/theme'
-import { useResolvedTheme } from '@src/hooks/useResolvedTheme'
 import { Themes, type ResolvedTheme } from '@src/lib/theme'
 import { bundle, readBundle } from '@src/lib/toolingDrawings/bundle'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { ActionButton } from '@src/components/ActionButton'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
-import { useSignals } from '@preact/signals-react/runtime'
-import { useApp } from '@src/lib/boot'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
-import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import { DrawingRulers } from '@src/lib/kcl/drawings/DrawingRulers'
 import { pixelsPerUnit } from '@src/lib/kcl/drawings/rulers'
 import { sample } from '@src/lib/toolingDrawings/sample'
@@ -101,19 +96,6 @@ function Code({
     return () => editor.destroy()
   }, [])
   return <div className={styles.code} ref={host} />
-}
-
-export default function ToolingArea() {
-  useSignals()
-  const { auth, registry } = useApp()
-  const theme = useResolvedTheme()
-  const loggedIn = auth.useAuthState().matches('loggedIn')
-  const wasm = registry.get(wasmPromiseFacet)
-  const settings = registry.optional(kclExecutionSettingsService)?.configuration
-    .value
-  if (!loggedIn) return <p>Sign in to Studio to open the drawing.</p>
-  if (!wasm || !settings) return <p>Studio could not load its KCL runtime.</p>
-  return <Review wasm={wasm} settings={settings} theme={theme} />
 }
 
 export function Review({

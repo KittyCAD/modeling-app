@@ -10,7 +10,7 @@ const id = 'tooling.sheet'
 
 // Each copy owns a synthetic project in memory. It never binds to the active editor.
 function tooling(): Extension {
-  const ToolingArea = lazy(() => import('@src/lib/toolingDrawings/Review'))
+  const ToolingArea = lazy(() => import('@src/lib/toolingDrawings/ToolingArea'))
   return [
     contribute(workspaceAreasFacet, () => ({
       id,
