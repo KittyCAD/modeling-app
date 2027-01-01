@@ -59,7 +59,7 @@ export const line: SketchTool = {
       signal: session.signal,
     }
     while (true) {
-      const start = yield* session.pick({ kind: 'point' })
+      const start = yield* session.pick({ kind: 'point', queueEndpoint: true })
       if (start.type === 'escape' || start.type === 'unequip') return
       if (start.type !== 'add point') continue
       const first = yield* nativeEdit(() =>

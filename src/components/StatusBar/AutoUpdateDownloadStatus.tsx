@@ -1,7 +1,8 @@
 import type { AutoUpdateDownloadProgress } from '@src/lib/autoUpdate'
 
-const clampProgress = (progress: number) => {
-  return Math.max(0, Math.min(100, progress))
+const getDisplayPercent = (progress: number) => {
+  if (progress >= 100) return 100
+  return Math.max(0, Math.min(99, Math.round(progress)))
 }
 
 const bytesToMegabytes = (bytes: number) => {
@@ -15,7 +16,7 @@ export function AutoUpdateDownloadStatus({
   progress: AutoUpdateDownloadProgress
   showProgressBar?: boolean
 }) {
-  const percent = clampProgress(Math.round(progress.percent))
+  const percent = getDisplayPercent(progress.percent)
   const transferredMb = bytesToMegabytes(progress.transferred).toFixed(1)
   const totalMb = bytesToMegabytes(progress.total).toFixed(1)
 

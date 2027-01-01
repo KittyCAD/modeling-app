@@ -18,7 +18,18 @@ permissions:
   actions: read
 
 jobs:
+  # The hourly gate is skipped on other events. Check each direct dependency
+  # explicitly because GitHub's implicit success() also checks skipped ancestors.
+  hourly-gate:
+    if: github.event_name == 'schedule' && github.repository == 'KittyCAD/modeling-app'
+    permissions:
+      actions: read
+      pull-requests: read
+    uses: ./.github/workflows/hourly-test-gate.yml
+
   track-setup:
+    needs: hourly-gate
+    if: ${{ !cancelled() && needs.hourly-gate.outputs.skip != 'true' }}
     runs-on: namespace-profile-ubuntu-2-cores
     steps:
       - uses: actions/checkout@v7.0.1
@@ -55,12 +66,14 @@ jobs:
 
   build-wasm:
     needs: [track-setup]
+    if: ${{ !cancelled() && needs.track-setup.result == 'success' }}
     uses: ./.github/workflows/build-wasm.yml
     secrets:
       TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
 
   npm-test-unit:
     needs: [track-setup]
+    if: ${{ !cancelled() && needs.track-setup.result == 'success' }}
     runs-on: namespace-profile-ubuntu-2-cores
     steps:
       - uses: actions/checkout@v7.0.1
@@ -166,6 +179,7 @@ jobs:
   npm-test-integration:
     runs-on: namespace-profile-ubuntu-8-cores
     needs: build-wasm
+    if: ${{ !cancelled() && needs.build-wasm.result == 'success' }}
     steps:
       - uses: actions/checkout@v7.0.1
 

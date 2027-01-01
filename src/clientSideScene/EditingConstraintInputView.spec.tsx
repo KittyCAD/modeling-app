@@ -196,6 +196,7 @@ it.each([
     await openEditor(id)
     const input = screen.getByRole('textbox')
     expect(input).toHaveTextContent(expression)
+    expect(input).toHaveAccessibleName('Sketch dimension')
     expect(input).toHaveFocus()
   }
 )

@@ -9,6 +9,7 @@ export const ZOO_STATUS_URL = 'https://status.zoo.dev'
 export const ConnectionRecovery = ({
   title = 'Failed to connect.',
   description,
+  paused = false,
   onReconnect,
   reconnectDisabled,
   className,
@@ -16,6 +17,7 @@ export const ConnectionRecovery = ({
 }: {
   title?: ReactNode
   description?: ReactNode
+  paused?: boolean
   onReconnect: () => void
   reconnectDisabled?: boolean
   className?: string
@@ -25,15 +27,19 @@ export const ConnectionRecovery = ({
     <div
       className={`flex min-w-0 max-w-full flex-col items-center justify-center overflow-y-auto px-4 py-6 text-center text-chalkboard-80 dark:text-chalkboard-20 ${className ?? ''}`}
       data-testid={dataTestId}
-      role="alert"
+      role={paused ? 'status' : 'alert'}
     >
       <CustomIcon
-        name="close"
-        className="h-8 w-8 shrink-0 rounded-full bg-destroy-60 !text-chalkboard-10"
+        name={paused ? 'pause' : 'close'}
+        className={`h-8 w-8 shrink-0 rounded-full ${paused ? 'bg-5 !text-5' : 'bg-destroy-60 !text-chalkboard-10'}`}
         aria-hidden={true}
         focusable="false"
       />
-      <h2 className="mt-3 text-base font-normal text-destroy-60">{title}</h2>
+      <h2
+        className={`mt-3 text-base font-normal ${paused ? 'text-default' : 'text-destroy-60'}`}
+      >
+        {title}
+      </h2>
       <hr className="mt-3 w-full max-w-[22rem] border-0 border-t border-chalkboard-30 dark:border-chalkboard-70" />
       <p className="mt-4 mb-3 w-full max-w-[22rem] text-base leading-tight text-chalkboard-70 dark:text-chalkboard-30">
         {description ?? (
