@@ -124,6 +124,15 @@ export default function Docs({
   const input = useRef<HTMLInputElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const visible = useAreaVisibility()
+  const positions = useRef(new WeakMap<View, number>())
+  const scroller = () =>
+    root.current?.querySelector<HTMLElement>(`.${styles.scroll}`)
+  const remember = () => positions.current.set(view, scroller()?.scrollTop ?? 0)
+  useLayoutEffect(() => {
+    const pane = scroller()
+    const top = positions.current.get(view)
+    if (pane && top !== undefined) pane.scrollTop = top
+  }, [view])
   // The parent portal attaches its container during layout effects.
   useEffect(() => {
     if (!visible || !root.current || !register) return
@@ -161,7 +170,13 @@ export default function Docs({
     if (found) open({ kind: 'article', page: found })
   }
   return (
-    <div ref={root} className={styles.area} data-reading-surface>
+    <div
+      ref={root}
+      className={styles.area}
+      data-reading-surface
+      onClickCapture={remember}
+      onScrollCapture={remember}
+    >
       <div className={styles.toolbar}>
         {history.length > 1 && (
           <ActionButton
