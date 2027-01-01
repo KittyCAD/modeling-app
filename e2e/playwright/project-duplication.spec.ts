@@ -15,6 +15,7 @@ import {
   mockCloudStorage,
   uploadedProject,
 } from '@e2e/playwright/lib/cloudStorageFixture'
+import { matchNativeWebSocketCloseBehavior } from '@e2e/playwright/lib/webSocketClose'
 import { projectToml } from '@e2e/playwright/lib/cloudProjectTestUtils'
 import {
   mockClientErrorReports,
@@ -273,6 +274,12 @@ for (const [source, destination] of [
         expect(files[0]).not.toContain('previous-conversation')
         expect(files[0]).toContain('keep = "yes"')
         expect(files[1]).toBe('nested bytes')
+        if (web && destination === 'cloud') {
+          // Playwright can relay a frame after the project socket closes on navigation.
+          await page.addInitScript(matchNativeWebSocketCloseBehavior, {
+            incomingOnly: true,
+          })
+        }
         await reloadApp(page)
         await page.locator('.cm-content').first().waitFor({ state: 'visible' })
         await expect(page.locator('.cm-content').first()).toContainText(

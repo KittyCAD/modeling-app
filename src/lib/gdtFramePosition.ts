@@ -614,9 +614,12 @@ export async function withDefaultGdtFrameDefaults<T extends GdtCommandData>({
 }): Promise<T> {
   const selections = getSelectionsFromGdtData(data)
   const entityIds = getEngineEntityIdsForGdtSelections(selections)
-  const existingFontSize = data.fontSize
-    ? undefined
-    : getExistingGdtFontSize(ast, sourceCode)
+  // On edit, an omitted size already means KCL's default. Only new frames
+  // should inherit another annotation's size or use the model bounds.
+  const existingFontSize =
+    data.fontSize || data.nodeToEdit
+      ? undefined
+      : getExistingGdtFontSize(ast, sourceCode)
   let nextData =
     existingFontSize === undefined
       ? data
@@ -699,7 +702,7 @@ export async function withDefaultGdtFrameDefaults<T extends GdtCommandData>({
     }
   }
 
-  if (!nextData.fontSize) {
+  if (!nextData.fontSize && !data.nodeToEdit) {
     const modelBoundingBox = await getBoundingBoxForGdtEntities({
       engineCommandManager,
       entityIds: [],

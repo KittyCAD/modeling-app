@@ -83,13 +83,20 @@ export function captureModelingSelection(
     defaultPlanes: otherSelections
       .filter(isDefaultPlaneSelection)
       .map(({ name }) => name),
-    graphSelections: graphSelections.map(({ artifact, codeRef }) => ({
-      codeRef,
-      start: artifact && getFaceCodeRef(artifact)?.range[0],
-      artifactKey: artifact
-        ? artifactKey(owner.model.artifactGraph, artifact.id)
-        : undefined,
-    })),
+    graphSelections: graphSelections.map(({ entityRef, codeRef, artifact }) => {
+      const selected =
+        artifact ??
+        (entityRef?.type === 'solid3d'
+          ? owner.model.artifactGraph.get(entityRef.solid3d_id)
+          : undefined)
+      return {
+        codeRef,
+        start: selected && getFaceCodeRef(selected)?.range[0],
+        artifactKey: selected
+          ? artifactKey(owner.model.artifactGraph, selected.id)
+          : undefined,
+      }
+    }),
   }
 }
 

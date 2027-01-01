@@ -27,6 +27,8 @@ export interface NativeContextHost {
   create: () => Promise<Context>
   /** Queue an operation alongside the runtime's execution and exports. */
   run: <T>(work: () => Promise<T>) => Promise<T>
+  /** Queue a scene export with the visibility selected in the requesting tab. */
+  runExport?: <T>(work: () => Promise<T>) => Promise<T>
   /**
    * Deliver a reply outside the operation queue: the running operation may be
    * waiting for it. Replies remain allowed during closing until memory is freed.
