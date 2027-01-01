@@ -337,6 +337,36 @@ it.each([
   expect(activity).not.toHaveBeenCalled()
 })
 
+it('prefills modeling choices and leaves the dialog open for review', async () => {
+  const { run, actor, submit } = await palette({
+    name: 'Extrude',
+    groupId: 'modeling',
+    useModelingDialog: true,
+    args: {
+      symmetric: { inputType: 'boolean', required: false },
+      bodyType: {
+        inputType: 'options',
+        required: false,
+        options: [{ name: 'Solid', value: 'SOLID' }],
+      },
+    },
+  })
+  const result = run({
+    id: 'modeling:Extrude',
+    arguments_json: '{"symmetric":false,"bodyType":"Solid"}',
+  })
+  await vi.waitFor(() =>
+    expect(actor.getSnapshot().matches('Review')).toBe(true)
+  )
+  expect(actor.getSnapshot().context.argumentsToSubmit).toMatchObject({
+    symmetric: false,
+    bodyType: 'SOLID',
+  })
+  actor.send({ type: 'Close' })
+  expect(await result).toMatchObject({ status: 'cancelled' })
+  expect(submit).not.toHaveBeenCalled()
+})
+
 it('does not expose personal choices or local files in command discovery', async () => {
   const { ask, run, submit } = await palette({
     args: {

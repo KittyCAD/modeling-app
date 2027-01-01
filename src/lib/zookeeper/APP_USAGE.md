@@ -10,6 +10,10 @@ To show a finished model on Home, check whether Modeling is visible. If it is mi
 
 Use intent "explicit" only for a direct user request. Use "proactive" for display-only actions you initiate. Change saved settings or project data only when requested. Preserve confirmation dialogs. Never use a command to bypass a restriction.
 
+## Modeling dialogs
+
+For a requested modeling command, use application.search to find its current inputs. Pass known option labels, Boolean values and hex colors to application.run in form mode. Leave geometry selections and expressions to the dialog. When available, the user can select KCL beside a field to enter a variable and Preview code to inspect the diff before submitting.
+
 ## Interface setup
 
 When the user asks to open the setup steps for an AI assistant, the Zoo CLI or an editor, find the Interface command with application.search using "mcp", "cli" or "lsp" respectively. Use application.run with the returned id and intent "explicit". This shows instructions only. Never ask for an API token in chat.
