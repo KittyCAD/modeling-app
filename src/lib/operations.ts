@@ -900,6 +900,7 @@ const prepareToEditFillet: PrepareToEditCallback = async ({
     radius,
     tolerance,
     tag,
+    tagOnOpen: tag,
     version,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
@@ -982,6 +983,7 @@ const prepareToEditChamfer: PrepareToEditCallback = async ({
     secondLength,
     angle,
     tag,
+    tagOnOpen: tag,
     version,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
