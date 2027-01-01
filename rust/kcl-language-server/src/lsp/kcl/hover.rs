@@ -317,7 +317,7 @@ impl HoverProvider for Node<Type> {
         let range = self.as_source_range();
         if range.contains(pos) {
             match &self.inner {
-                ty @ Type::Array { .. } | ty @ Type::Primitive(_) => {
+                ty @ Type::Named { .. } | ty @ Type::Array { .. } | ty @ Type::Primitive(_) => {
                     let mut name = ty.to_string();
                     if name.ends_with(')') {
                         let new_len = if let Some(open_paren_index) = name.find('(') {

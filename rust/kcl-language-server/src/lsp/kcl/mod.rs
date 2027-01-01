@@ -1364,7 +1364,10 @@ impl LanguageServer for Backend {
                 }))
             }
             Hover::Type { name, range } => {
-                let Some(completion) = stdlib_completions.get(&name) else {
+                let Some(completion) = stdlib_completions
+                    .get(&name)
+                    .filter(|item| item.kind == Some(CompletionItemKind::STRUCT))
+                else {
                     return Ok(None);
                 };
                 let Some(docs) = &completion.documentation else {
