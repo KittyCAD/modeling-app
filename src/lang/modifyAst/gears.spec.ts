@@ -1,4 +1,5 @@
 import type { KclManager } from '@src/lang/KclManager'
+import { createLocalName } from '@src/lang/create'
 import { createPathToNodeForLastVariable } from '@src/lang/modifyAst'
 import { deleteFromSelection } from '@src/lang/modifyAst/deleteFromSelection'
 import {
@@ -9,7 +10,7 @@ import {
 } from '@src/lang/modifyAst/gears'
 import { codeRefFromRange } from '@src/lang/std/artifactGraph'
 import { topLevelRange } from '@src/lang/util'
-import { recast } from '@src/lang/wasm'
+import { assertParse, recast } from '@src/lang/wasm'
 import type { KclCommandValue } from '@src/lib/commandTypes'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
 import type RustContext from '@src/lib/rustContext'
@@ -21,7 +22,7 @@ import { err } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
-import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, assert, beforeEach, describe, expect, it } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
 let kclManagerInThisFile: KclManager = null!
@@ -249,6 +250,42 @@ gear001 = gear::herringbone(
   pressureAngle = 14deg,
   gearHeight = 6,
 )`)
+    })
+
+    it('keeps a named height after its dependency when inserting the tooth count', async () => {
+      const ast = assertParse(`${settings}\nprior = 7`, instanceInThisFile)
+      function named(name: string, valueText: string, insertIndex: number) {
+        const [decl] = assertParse(
+          `${name} = ${valueText}`,
+          instanceInThisFile
+        ).body
+        assert(decl.type === 'VariableDeclaration')
+        return {
+          variableName: name,
+          variableDeclarationAst: decl,
+          variableIdentifierAst: createLocalName(name),
+          valueAst: decl.declaration.init,
+          valueText,
+          valueCalculated: '',
+          insertIndex,
+        }
+      }
+
+      const gearHeight = named('toothHeight', 'prior + 1', 1)
+      const result = addSpurGear({
+        ast,
+        nTeeth: named('teethCount', '21', 0),
+        module: await toKclValue('1.5'),
+        pressureAngle: await toKclValue('14deg'),
+        gearHeight,
+        wasmInstance: instanceInThisFile,
+      })
+      assert(!(result instanceof Error))
+      expect(recast(result.modifiedAst, instanceInThisFile)).toContain(
+        'teethCount = 21\nprior = 7\ntoothHeight = prior + 1'
+      )
+      expect(gearHeight.insertIndex).toBe(1)
+      await enginelessExecutor(result.modifiedAst, rustContextInThisFile, false)
     })
 
     it('should edit a standalone spur gear call', async () => {
