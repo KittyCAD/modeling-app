@@ -313,10 +313,11 @@ impl Context {
         path: Option<String>,
         settings: &str,
         use_prev_memory: bool,
+        isolated: Option<bool>,
     ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
-        self.execute_mock_typed(program_ast_json, path, settings, use_prev_memory)
+        self.execute_mock_typed(program_ast_json, path, settings, use_prev_memory, isolated)
             .await
             .and_then(|outcome| {
                 JsValue::from_serde(&outcome).map_err(|e| {
@@ -336,6 +337,7 @@ impl Context {
         path: Option<String>,
         settings: &str,
         use_prev_memory: bool,
+        isolated: Option<bool>,
     ) -> Result<ExecOutcome, KclErrorWithOutputs> {
         let program: Program = serde_json::from_str(program_ast_json).map_err(|e| {
             let err = KclError::internal(format!("Could not deserialize KCL AST. {TRUE_BUG} Details: {e}"));
@@ -345,6 +347,15 @@ impl Context {
         let (_owner, ctx) = self
             .executor_for_operation(settings, path.as_deref(), ExecutionMode::Mock)
             .await?;
+        // Whole-file edit checks must neither read saved variables nor publish
+        // the proposed file as the model for subsequent mock executions.
+        let ctx = if isolated.unwrap_or_default() {
+            let mut ctx = ctx.with_cache(kcl_lib::Cache::default());
+            ctx.execution_callbacks = None;
+            ctx
+        } else {
+            ctx
+        };
         let mock_config = MockConfig {
             use_prev_memory,
             ..Default::default()

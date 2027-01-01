@@ -54,7 +54,7 @@ export async function executeAstMock({
   ast: Node<Program>
   rustContext: RustContext
   path?: string
-  usePrevMemory?: boolean
+  usePrevMemory?: boolean | 'isolated'
   callbacks?: ExecCallbacks
 }): Promise<ExecutionResultMock> {
   try {

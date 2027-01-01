@@ -24,10 +24,20 @@ export async function mockExecAstAndReportErrors(
   ast: Node<Program>,
   rustContext: RustContext
 ): Promise<undefined | Error> {
-  const { errors } = await executeAstMock({ ast, rustContext })
-  if (errors.length > 0) {
-    return new Error(errors.map((e) => e.message).join('\n'))
-  }
+  const { errors, execState, isInterrupted, logs } = await executeAstMock({
+    ast,
+    rustContext,
+    usePrevMemory: 'isolated',
+  })
+  if (isInterrupted) return new Error('The modeling edit was interrupted.')
+  const messages = [
+    ...errors.map((error) => error.message),
+    ...execState.issues
+      .filter((issue) => issue.severity !== 'Warning')
+      .map((issue) => issue.message),
+    ...logs,
+  ]
+  if (messages.length) return new Error(messages.join('\n'))
 }
 
 /**

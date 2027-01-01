@@ -416,7 +416,7 @@ class RustContext {
     node: Node<Program>,
     settings: DeepPartial<Configuration>,
     path?: string,
-    usePrevMemory?: boolean,
+    usePrevMemory: boolean | 'isolated' = true,
     callbacks?: ExecCallbacks
   ): Promise<ExecState> {
     return await this.withContext(async (instance) => {
@@ -425,18 +425,18 @@ class RustContext {
         ? instance.cloneWithExecuteCallbacks(callbacks)
         : instance
 
-      if (usePrevMemory === undefined) {
-        usePrevMemory = true
-      }
+      const isolated = usePrevMemory === 'isolated'
 
       try {
         const result = await executionContext.executeMock(
           JSON.stringify(node),
           path,
           JSON.stringify(settings),
-          usePrevMemory
+          usePrevMemory === true,
+          isolated
         )
         const outcome = execStateFromRust(result)
+        if (isolated) return outcome
         this.setDefaultPlanes(
           outcome.defaultPlanes,
           outcome.engineSceneGeneration,
