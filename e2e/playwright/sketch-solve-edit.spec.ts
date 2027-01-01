@@ -1749,22 +1749,30 @@ dragSketch = sketch(on = XY) {
         circlePointHandlesBefore
       )
 
+      const expectRestoredSketch = async (
+        codeBefore: string,
+        handlesBefore: number
+      ) => {
+        let restoredCount = 0
+        await expect
+          .poll(async () => {
+            const code = await editor.getCurrentCode()
+            expect(normaliseCode(code)).toBe(normaliseCode(codeBefore))
+            restoredCount = await pointHandles.count()
+            return Math.abs(restoredCount - handlesBefore)
+          })
+          .toBeLessThanOrEqual(1)
+        return restoredCount
+      }
+
       await pressUndo()
-      const circleCodeAfterUndo = await editor.getCurrentCode()
-      expect(normaliseCode(circleCodeAfterUndo)).toBe(
-        normaliseCode(circleCodeBefore)
-      )
-      const circleHandlesAfterUndo = await pointHandles.count()
-      expect(circleHandlesAfterUndo).toBeGreaterThanOrEqual(
-        circlePointHandlesBefore - 1
-      )
-      expect(circleHandlesAfterUndo).toBeLessThanOrEqual(
-        circlePointHandlesBefore + 1
+      const tangentialPointHandlesBefore = await expectRestoredSketch(
+        circleCodeBefore,
+        circlePointHandlesBefore
       )
 
       const tangentialCodeBefore = await editor.getCurrentCode()
       const tangentialCountsBefore = getCodeCounts(tangentialCodeBefore)
-      const tangentialPointHandlesBefore = await pointHandles.count()
 
       await toolbar.selectTangentialArc()
 
@@ -1788,21 +1796,13 @@ dragSketch = sketch(on = XY) {
       )
 
       await pressUndo()
-      const tangentialCodeAfterUndo = await editor.getCurrentCode()
-      expect(normaliseCode(tangentialCodeAfterUndo)).toBe(
-        normaliseCode(tangentialCodeBefore)
-      )
-      const tangentialHandlesAfterUndo = await pointHandles.count()
-      expect(tangentialHandlesAfterUndo).toBeGreaterThanOrEqual(
-        tangentialPointHandlesBefore - 1
-      )
-      expect(tangentialHandlesAfterUndo).toBeLessThanOrEqual(
-        tangentialPointHandlesBefore + 1
+      const threePointHandlesBefore = await expectRestoredSketch(
+        tangentialCodeBefore,
+        tangentialPointHandlesBefore
       )
 
       const threePointCodeBefore = await editor.getCurrentCode()
       const threePointCountsBefore = getCodeCounts(threePointCodeBefore)
-      const threePointHandlesBefore = await pointHandles.count()
 
       await toolbar.selectThreePointArc()
 
@@ -1830,17 +1830,7 @@ dragSketch = sketch(on = XY) {
       )
 
       await pressUndo()
-      const threePointCodeAfterUndo = await editor.getCurrentCode()
-      expect(normaliseCode(threePointCodeAfterUndo)).toBe(
-        normaliseCode(threePointCodeBefore)
-      )
-      const threePointHandlesAfterUndo = await pointHandles.count()
-      expect(threePointHandlesAfterUndo).toBeGreaterThanOrEqual(
-        threePointHandlesBefore - 1
-      )
-      expect(threePointHandlesAfterUndo).toBeLessThanOrEqual(
-        threePointHandlesBefore + 1
-      )
+      await expectRestoredSketch(threePointCodeBefore, threePointHandlesBefore)
     })
   })
 
