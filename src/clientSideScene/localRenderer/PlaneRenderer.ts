@@ -138,7 +138,11 @@ export class PlaneRenderer {
     this.applyScale()
   }
 
-  updateOffsetPlanes(artifacts: ArtifactGraph) {
+  updateOffsetPlanes(
+    artifacts: ArtifactGraph,
+    visibility?: Record<string, boolean>,
+    defaultView?: Record<string, boolean>
+  ) {
     for (const [id, plane] of this.planes) {
       if (plane.defaultPlane) continue
       plane.group.removeFromParent()
@@ -148,7 +152,12 @@ export class PlaneRenderer {
     for (const artifact of artifacts.values()) {
       if (
         artifact.type !== 'plane' ||
-        artifact.hidden ||
+        visibility?.[artifact.id] === true ||
+        // Only a plane hidden explicitly by KCL may override its hidden flag.
+        (artifact.hidden &&
+          !(
+            defaultView?.[artifact.id] && visibility?.[artifact.id] === false
+          )) ||
         !artifact.planeInfo ||
         artifact.size == null
       )

@@ -9,11 +9,11 @@ use std::ops::DerefMut;
 use std::ops::RangeInclusive;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::Mutex;
 
 use anyhow::Result;
 use kcl_api::NumericSuffix;
 pub use kcl_api::ast::ItemVisibility;
+use kcl_syntax::syntax_kind::SyntaxKind;
 use kittycad_modeling_cmds::KclVersion;
 use parse_display::Display;
 use parse_display::FromStr;
@@ -568,9 +568,9 @@ impl Node<Program> {
 
     /// Returns all the lsp symbols in the program.
     pub fn get_lsp_symbols<'a>(&'a self, code: &str) -> Result<Vec<DocumentSymbol>> {
-        let symbols = Arc::new(Mutex::new(vec![]));
+        let symbols = RefCell::new(vec![]);
         crate::walk::walk(self, |node: crate::walk::Node<'a>| {
-            let mut findings = symbols.lock().map_err(|_| anyhow::anyhow!("mutex"))?;
+            let mut findings = symbols.borrow_mut();
             match node {
                 crate::walk::Node::TagDeclarator(tag) => {
                     findings.extend::<Vec<DocumentSymbol>>(tag.get_lsp_symbols(code));
@@ -582,8 +582,7 @@ impl Node<Program> {
             }
             Ok::<bool, anyhow::Error>(true)
         })?;
-        let x = symbols.lock().unwrap();
-        Ok(x.clone())
+        Ok(symbols.into_inner())
     }
 
     /// Check the provided Program for any lint findings.
@@ -591,14 +590,12 @@ impl Node<Program> {
     where
         RuleT: crate::lint::Rule<'a>,
     {
-        let v = Arc::new(Mutex::new(vec![]));
+        let findings = RefCell::new(vec![]);
         crate::walk::walk(self, |node: crate::walk::Node<'a>| {
-            let mut findings = v.lock().map_err(|_| anyhow::anyhow!("mutex"))?;
-            findings.append(&mut rule.check(node, self)?);
+            findings.borrow_mut().extend(rule.check(node, self)?);
             Ok::<bool, anyhow::Error>(true)
         })?;
-        let x = v.lock().unwrap();
-        Ok(x.clone())
+        Ok(findings.into_inner())
     }
 
     pub fn lint_all(&self) -> Result<Vec<crate::lint::Discovered>> {
@@ -1009,10 +1006,36 @@ impl Program {
     /// Returns whether anything was actually renamed. Only top-level
     /// declarations, import aliases, and parameters of top-level functions are
     /// supported; a position inside a nested declaration (e.g. a local in a
-    /// function body or an if-expression arm) renames nothing and returns
-    /// false.
+    /// function body or an if-expression arm) returns false. Top-level variables
+    /// also reject invalid names, duplicates and edits that change bindings.
     #[must_use = "if this returns false, nothing was renamed"]
     pub fn rename_symbol(&mut self, new_name: &str, pos: usize) -> bool {
+        if let Some(BodyItem::VariableDeclaration(var)) = self.get_body_item_for_position(pos)
+            && var.declaration.id.as_source_range().contains(pos)
+        {
+            if self.get_variable(new_name).is_some() {
+                return false;
+            }
+            let mut check = Node::no_src(self.clone());
+            let valid = match new_name {
+                // These two names only became keywords in KCL 3.
+                "enum" | "use" => matches!(crate::execution::declared_kcl_version(&check),
+                    Ok(version) if version.map(|(v, _)| v).unwrap_or_default() < KclVersion::V3Preview),
+                _ => matches!(kcl_syntax::lexer::lex(new_name).tokens(), [token] if token.kind() == SyntaxKind::Word),
+            };
+            // A reference captured by a parameter or local won't rename back.
+            if !valid
+                || !check.apply_rename(new_name, pos)
+                || !check.apply_rename(&var.declaration.id.name, pos)
+                || check.inner != *self
+            {
+                return false;
+            }
+        }
+        self.apply_rename(new_name, pos)
+    }
+
+    fn apply_rename(&mut self, new_name: &str, pos: usize) -> bool {
         // The position must be within the variable declaration.
         let mut old_name = None;
         for item in &mut self.body {
@@ -1522,13 +1545,9 @@ impl Expr {
             0,
             crate::unparser::ExprContext::Other,
         );
-        // If the code only has one line then we don't need to fold it.
-        if recasted.lines().count() <= 1 {
-            return None;
-        }
-
-        // This unwrap is safe because we know that the code has at least one line.
-        let first_line = recasted.lines().next().unwrap().to_string();
+        let mut lines = recasted.lines();
+        let first_line = lines.next()?;
+        lines.next()?; // Only fold multiline expressions.
 
         Some(FoldingRange {
             start_line: (self.start() + first_line.len()) as u32,
@@ -1536,7 +1555,7 @@ impl Expr {
             end_line: self.end() as u32,
             end_character: None,
             kind: Some(FoldingRangeKind::Region),
-            collapsed_text: Some(first_line),
+            collapsed_text: Some(first_line.to_owned()),
         })
     }
 
@@ -2719,12 +2738,17 @@ impl From<&ImportStatement> for Vec<CompletionItem> {
             }
             // TODO can't do completion for glob imports without static name resolution
             ImportSelector::Glob(_) => vec![],
-            ImportSelector::None { .. } => vec![CompletionItem {
-                label: import.module_name().unwrap(),
-                kind: Some(CompletionItemKind::MODULE),
-                detail: Some(format!("from '{}'", import.path)),
-                ..CompletionItem::default()
-            }],
+            ImportSelector::None { .. } => {
+                let Some(label) = import.module_name() else {
+                    return vec![];
+                };
+                vec![CompletionItem {
+                    label,
+                    kind: Some(CompletionItemKind::MODULE),
+                    detail: Some(format!("from '{}'", import.path)),
+                    ..CompletionItem::default()
+                }]
+            }
         }
     }
 }
@@ -2993,13 +3017,9 @@ impl Node<VariableDeclaration> {
     pub fn get_lsp_folding_range(&self) -> Option<FoldingRange> {
         let mut recasted = String::new();
         self.recast(&mut recasted, &FormatOptions::default(), 0);
-        // If the recasted value only has one line, don't fold it.
-        if recasted.lines().count() <= 1 {
-            return None;
-        }
-
-        // This unwrap is safe because we know that the code has at least one line.
-        let first_line = recasted.lines().next().unwrap().to_string();
+        let mut lines = recasted.lines();
+        let first_line = lines.next()?;
+        lines.next()?; // Only fold multiline declarations.
 
         Some(FoldingRange {
             start_line: (self.start + first_line.len()) as u32,
@@ -3007,7 +3027,7 @@ impl Node<VariableDeclaration> {
             end_line: self.end as u32,
             end_character: None,
             kind: Some(FoldingRangeKind::Region),
-            collapsed_text: Some(first_line),
+            collapsed_text: Some(first_line.to_owned()),
         })
     }
 
@@ -5728,6 +5748,40 @@ startSketchOn(XY)
 5
 "#
         );
+    }
+
+    #[test]
+    fn test_rename_preserves_the_original_bindings() {
+        for (body, target) in [
+            ("pinSize = 3", "pinSize"),
+            ("fn f(pinSize) { return pin_size + pinSize }", "pinSize"),
+            ("fn f() {\n  pinSize = 3\n  return pin_size + pinSize\n}", "pinSize"),
+            ("x = pin_size", "if"),
+            ("x = pin_size", "enum"),
+            ("x = pin_size", "use"),
+        ] {
+            let code = format!("@settings(kclVersion = 3.0)\npin_size = 4\n{body}");
+            let mut program = parse(&code);
+            let before = program.clone();
+            assert!(
+                !program.rename_symbol(target, code.find("pin_size").unwrap()),
+                "{code} -> {target}"
+            );
+            assert_eq!(program, before);
+        }
+    }
+
+    #[test]
+    fn test_rename_allows_an_unrelated_parameter_and_legacy_names() {
+        let code = "pin_size = 4\nfn f(pinSize) { return pinSize + 1 }\nx = pin_size";
+        for target in ["pinSize", "use", "enum"] {
+            let mut program = parse(code);
+            assert!(program.rename_symbol(target, 0));
+            assert_eq!(
+                program.recast_top(&Default::default(), 0),
+                parse(&code.replace("pin_size", target)).recast_top(&Default::default(), 0)
+            );
+        }
     }
 
     #[test]

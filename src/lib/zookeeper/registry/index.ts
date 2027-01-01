@@ -1,3 +1,4 @@
+import { stepConversion } from '@src/lib/zookeeper/registry/stepConversion'
 import { launchFacet } from '@src/lib/navigation/registry/launch'
 import { promptLaunch } from '@src/lib/zookeeper/registry/launch'
 import { composerDrafts } from '@src/lib/zookeeper/registry/drafts'
@@ -60,6 +61,7 @@ const zookeeperCredits = defineFactory({
 const zookeeper = [
   contribute(launchFacet, () => promptLaunch),
   zookeeperRuntimeRegistryItem,
+  stepConversion,
   zookeeperCredits,
   contribute(workspaceAreasFacet, () => homeComposerArea),
   composerDrafts,
