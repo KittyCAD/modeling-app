@@ -6648,7 +6648,7 @@ export default {
     "moduleName": "sketch",
     "returnType": "Solid",
     "addedIn": null,
-    "summary": "Create a 3D surface or solid by interpolating between two or more sketches.",
+    "summary": "Create a 3D surface or solid by interpolating between two or more sketches. The default solid loft requires every profile to be closed.",
     "deprecated": false,
     "deprecatedSince": null,
     "experimental": false,
