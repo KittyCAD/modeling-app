@@ -33,6 +33,15 @@ test(
     const accountButton = page.getByTestId('user-sidebar-toggle')
     await expect(accountButton).toBeVisible()
 
+    await accountButton.evaluate((button: HTMLButtonElement) => {
+      button.addEventListener('mouseleave', (event) => {
+        const { x, y, width, height } = button.getBoundingClientRect()
+        console.debug(
+          `User menu mouseleave at ${event.clientX},${event.clientY} (button ${x},${y} ${width}x${height})`,
+          `hasRelatedTarget=${event.relatedTarget !== null} focused=${document.hasFocus()}`
+        )
+      })
+    })
     await accountButton.hover()
 
     const tooltip = page.getByRole('tooltip').filter({ hasText: 'User menu' })
