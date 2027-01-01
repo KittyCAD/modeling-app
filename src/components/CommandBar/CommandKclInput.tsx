@@ -419,7 +419,8 @@ export function CommandKclInput({
   const isEmpty = value.trim() === ''
   const canUseUncalculatedValue =
     Boolean(arg.allowUncalculated || arg.parseOnly) && valueNode !== null
-  const showCalculation = !arg.parseOnly || Boolean(arg.valueSummary)
+  const showCalculation =
+    !arg.parseOnly || Boolean(arg.valueSummary && valueNode)
   const canSubmitKclValue =
     (isEmpty && !isRequired) ||
     (!isExecuting &&
@@ -545,6 +546,14 @@ export function CommandKclInput({
               : styles.compactEditor
           }
         />
+        {arg.parseOnly && !isExecuting && !isEmpty && !valueNode && (
+          <span
+            className="text-destroy-80 dark:text-destroy-40 text-xs"
+            role="alert"
+          >
+            Enter one valid KCL expression.
+          </span>
+        )}
         {(inline || !isEmpty) && showCalculation && (
           <span
             className={inline ? 'contents' : 'flex items-center gap-1 text-xs'}

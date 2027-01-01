@@ -66,25 +66,25 @@ export async function getCalculatedKclExpressionValue(
   const pResult = parse(dummyProgramCode, wasmInstance)
   if (err(pResult) || !resultIsOk(pResult)) return pResult
   const ast = pResult.program
-  const [result] = ast.body
-  if (
-    ast.body.length !== 1 ||
-    result.type !== 'VariableDeclaration' ||
-    result.declaration.id.name !== DUMMY_VARIABLE_NAME
-  ) {
-    return new Error('Enter a single KCL expression.')
-  }
-  // A trailing line comment would swallow the next argument on the same line.
-  if (
-    ast.nonCodeMeta?.nonCodeNodes[0]?.some(
-      ({ value }) => value.type !== 'newLine' && value.style === 'line'
-    )
-  ) {
-    return new Error('Remove the trailing line comment from the expression.')
-  }
-  const variableDeclaratorAstNode = result.declaration.init
-  if (options?.parseOnly) {
-    return { astNode: variableDeclaratorAstNode, valueAsString: 'NAN' }
+  if (grammar) {
+    const [result] = ast.body
+    if (
+      ast.innerAttrs?.length !== 1 ||
+      ast.body.length !== 1 ||
+      result.type !== 'VariableDeclaration' ||
+      result.declaration.id.name !== DUMMY_VARIABLE_NAME
+    ) {
+      return new Error('Enter a single KCL expression.')
+    }
+    // Raw argument text is inserted verbatim. A line comment would hide the next argument.
+    if (
+      ast.nonCodeMeta?.nonCodeNodes[0]?.some(
+        ({ value }) => value.type !== 'newLine' && value.style === 'line'
+      )
+    ) {
+      return new Error('Remove the trailing line comment from the expression.')
+    }
+    return { astNode: result.declaration.init, valueAsString: 'NAN' }
   }
 
   // Evaluate the input using the current model's settings and variables.
@@ -93,6 +93,15 @@ export async function getCalculatedKclExpressionValue(
     rustContext,
   })
 
+  // Find the variable declaration for the result
+  const resultDeclaration = ast.body.find(
+    (a) =>
+      a.type === 'VariableDeclaration' &&
+      a.declaration.id?.name === DUMMY_VARIABLE_NAME
+  )
+  const variableDeclaratorAstNode =
+    resultDeclaration?.type === 'VariableDeclaration' &&
+    resultDeclaration?.declaration.init
   const varValue = execState.variables[DUMMY_VARIABLE_NAME]
 
   // Handle array values when allowArrays is true
