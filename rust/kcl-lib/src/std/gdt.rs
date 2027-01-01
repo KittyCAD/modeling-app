@@ -1655,14 +1655,13 @@ async fn inner_annotation(
 
 fn resolve_precision(precision: Option<TyF64>, args: &Args) -> Result<u32, KclError> {
     if let Some(precision) = precision {
-        let rounded = precision.n.round();
-        if !(0.0..=9.0).contains(&rounded) {
+        if !(0.0..=9.0).contains(&precision.n) {
             return Err(KclError::new_semantic(KclErrorDetails::new(
                 "Precision must be between 0 and 9".to_owned(),
                 vec![args.source_range],
             )));
         }
-        Ok(rounded as u32)
+        Ok(precision.n.round() as u32)
     } else {
         Ok(3)
     }
@@ -2373,6 +2372,31 @@ gdt::flatness(
                 f64::from(feature_control.font_scale),
                 gdt_font_scale_for_height_mm(50.8).into(),
             );
+        }
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn gdt_checks_precision_before_rounding() -> Result<(), KclError> {
+        let template = gdt_flatness_kcl("mm", "0.125mm", "[10, -10]");
+        let with_precision = |value: &str| template.replace("fontSize = 2in", &format!("precision = {value}"));
+
+        for value in ["9.25", "-0.25"] {
+            let Err(error) = parse_execute(&with_precision(value)).await else {
+                panic!("accepted out-of-range precision {value}");
+            };
+            assert_eq!(error.message(), "Precision must be between 0 and 9");
+        }
+
+        for (code, expected) in [
+            (with_precision("0"), 0),
+            (with_precision("1.5"), 2),
+            (with_precision("9"), 9),
+            (template, 3),
+        ] {
+            let commands = gdt_commands(&code).await;
+            let index = new_annotation_command_index(&commands)?;
+            assert_eq!(feature_control(&commands[index])?.precision, expected);
         }
         Ok(())
     }
