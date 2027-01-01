@@ -4591,6 +4591,10 @@ fn fn_call_or_sketch_block(i: &mut TokenSlice) -> ModalResult<Expr> {
                     .map(|(index, nodes)| (index + 1, nodes))
                     .collect();
             } else {
+                // Drop the corresponding written value from the recovered call too.
+                if let Some(ranges) = &mut fn_call.argument_ranges {
+                    ranges.drain(..1);
+                }
                 ParseContext::err(CompilationIssue::err(
                     unlabeled.into(),
                     "Sketch blocks cannot have an unlabeled argument. Use a labeled argument instead, like `on = XY`.",
@@ -4614,7 +4618,7 @@ fn fn_call_kw(i: &mut TokenSlice) -> ModalResult<Node<CallExpressionKw>> {
     // Special case: no args or one arg (unlabeled)
     let checkpoint = i.checkpoint();
     let (mut initial_unlabeled_arg, initial_range) = opt(argument_value).parse_next(i)?.unzip();
-    let mut argument_ranges = initial_range.flatten().map(|range| BTreeMap::from([(0, range)]));
+    let mut argument_ranges = initial_range.flatten().map(|range| vec![Some(range)]);
 
     // A label would parse as an expression, but if there's an `=` following then it is more likely
     // to be a labelled arg.
@@ -4674,9 +4678,9 @@ fn fn_call_kw(i: &mut TokenSlice) -> ModalResult<Node<CallExpressionKw>> {
     let mut record_range = |index: usize, range: Option<SourceRange>| {
         if let Some(range) = range {
             let position = usize::from(initial_unlabeled_arg.is_some()) + index;
-            argument_ranges
-                .get_or_insert_with(BTreeMap::new)
-                .insert(position, range);
+            let ranges = argument_ranges.get_or_insert_with(Vec::new);
+            ranges.resize(position, None);
+            ranges.push(Some(range));
         }
     };
     let (args, non_code_nodes): (Vec<_>, BTreeMap<usize, _>) = args.into_iter().enumerate().try_fold(
@@ -5053,6 +5057,17 @@ e
     }
 
     #[test]
+    fn grouped_argument_program_json_round_trip() {
+        let (program, _) = crate::Program::parse("pillar = post(height = 20mm / (1 + 1))").unwrap();
+        let program = program.unwrap();
+        // Match Studio's JSON.parse and JSON.stringify round trip through JS objects.
+        let json = serde_json::to_value(&program).unwrap().to_string();
+        assert!(json.contains("argumentRanges"));
+        let decoded: crate::Program = serde_json::from_str(&json).unwrap();
+        assert_eq!(serde_json::to_value(decoded).unwrap().to_string(), json);
+    }
+
+    #[test]
     fn complete_argument_ranges() {
         let module = ModuleId::from_usize(7);
         for (src, index, value) in [
@@ -5085,8 +5100,9 @@ e
             let span = call
                 .argument_ranges
                 .as_ref()
-                .and_then(|ranges| ranges.get(&index))
+                .and_then(|ranges| ranges.get(index))
                 .copied()
+                .flatten()
                 .unwrap_or_else(|| SourceRange::from(arg));
             assert_eq!(span.module_id(), module);
             assert_eq!(&src[span.start()..span.end()], value);

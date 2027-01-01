@@ -2775,7 +2775,7 @@ pub struct CallExpressionKw {
     /// source order, including the initial unlabeled argument. Use only on a fresh parse.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub argument_ranges: Option<BTreeMap<usize, SourceRange>>,
+    pub argument_ranges: Option<Vec<Option<SourceRange>>>,
 
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

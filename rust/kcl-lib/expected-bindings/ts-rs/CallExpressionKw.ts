@@ -12,4 +12,4 @@ export type CallExpressionKw = { "type": "CallExpressionKw", callee: Node<Name>,
  * Complete written values when grouping extends the expression range. Indexed in
  * source order, including the initial unlabeled argument. Use only on a fresh parse.
  */
-argumentRanges?: { [key in number]: SourceRange }, digest?: [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number], nonCodeMeta?: NonCodeMeta, block?: Node<Block>, };
+argumentRanges?: Array<SourceRange | null>, digest?: [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number], nonCodeMeta?: NonCodeMeta, block?: Node<Block>, };
