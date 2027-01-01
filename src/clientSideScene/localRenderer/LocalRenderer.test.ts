@@ -27,6 +27,7 @@ import {
   BoxGeometry,
   Box3,
   BufferGeometry,
+  CircleGeometry,
   Float32BufferAttribute,
   Group,
   Mesh,
@@ -813,6 +814,51 @@ describe('local GLB loading', () => {
         ? { source: f.gpu.sketchLineRenderer.lines, targets: [] }
         : undefined
     )
+    f.renderer.dispose()
+  })
+
+  it('picks the visible sketch under an unused region and keeps both highlights', () => {
+    const f = selectionFixture()
+    f.manager.selectionFilter.value = ['region', 'face']
+    function region(sketchId: string) {
+      const mesh = new Mesh(new CircleGeometry())
+      mesh.userData = {
+        isSketchRegion: true,
+        sketchId,
+        faceUuid: `${sketchId}-face`,
+      }
+      f.state.currentModel?.add(mesh)
+      return mesh
+    }
+    const waist = region('waist')
+    const belt = region('belt')
+    const anonymous = region('rim')
+    const moved = region('moved')
+    moved.geometry.translate(2, 0, 0)
+    const consumed = region('consumed')
+    for (const id of ['belt', 'moved', 'consumed']) {
+      f.manager.artifactGraph.set(id, {
+        type: 'path',
+        subType: 'region',
+        originPathId: 'waist',
+        consumed: id === 'consumed',
+      } as Artifact)
+    }
+    const picks = () => {
+      f.state.rebuildSelectionTargets()
+      return f.picker.setTargets.mock.lastCall?.[0]
+    }
+    expect(picks()).toEqual([waist, anonymous, moved, consumed])
+    expect(f.picker.setTargets.mock.lastCall?.[4].isTarget(f.face)).toBe(true)
+    expect(f.highlights.setTargets.mock.lastCall?.[0]).toEqual(
+      expect.arrayContaining([waist, belt])
+    )
+    waist.visible = false
+    expect(picks()).toEqual([belt, anonymous, moved, consumed])
+    waist.visible = true
+    expect(picks()).toEqual([waist, anonymous, moved, consumed])
+    waist.removeFromParent()
+    expect(picks()).toEqual([belt, anonymous, moved, consumed])
     f.renderer.dispose()
   })
 
