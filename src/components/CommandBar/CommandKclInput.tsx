@@ -415,11 +415,21 @@ export function CommandKclInput({
   ])
 
   const isEmpty = value.trim() === ''
+  const editIndex = isPathToNode(nodeToEdit) ? nodeToEdit[1]?.[0] : undefined
+  // Inline expressions can use tags earlier in the same pipe. A new variable must precede it.
+  const dependencyError =
+    !isEmpty &&
+    valueNode &&
+    typeof editIndex === 'number' &&
+    newVariableInsertIndex > editIndex + (createNewVariable ? 0 : 1)
+      ? 'Use a value declared before this feature.'
+      : undefined
   const canUseUncalculatedValue =
     Boolean(arg.allowUncalculated) && valueNode !== null
   const canSubmitKclValue =
     (isEmpty && !isRequired) ||
     (!isExecuting &&
+      !dependencyError &&
       valueNode !== null &&
       (calcResult !== 'NAN' || canUseUncalculatedValue) &&
       (!createNewVariable || uniqueInFile))
@@ -438,7 +448,7 @@ export function CommandKclInput({
           ? "Can't calculate"
           : createNewVariable && !isNewVariableNameUnique
             ? 'Variable name unavailable'
-            : undefined
+            : dependencyError
   const resolvedKclValue = useMemo<KclCommandValue | undefined>(() => {
     if (isEmpty || !canSubmitKclValue || valueNode === null) {
       return undefined
@@ -556,13 +566,15 @@ export function CommandKclInput({
             />
             <span
               className={
-                calcResult === 'NAN'
+                dependencyError || calcResult === 'NAN'
                   ? 'text-destroy-80 dark:text-destroy-40'
                   : 'text-succeed-80 dark:text-succeed-40'
               }
             >
               {isExecuting === true || !calcResult ? (
                 <Spinner className="text-inherit w-4 h-4" />
+              ) : dependencyError ? (
+                dependencyError
               ) : arg.valueSummary && valueNode ? (
                 arg.valueSummary(valueForSummary, wasmInstance)
               ) : calcResult === 'NAN' ? (
