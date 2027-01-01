@@ -179,7 +179,10 @@ const browsing = factory({
         Arrangement,
         { opening?: OpenProjectSession; file?: string }
       >()
+      let jobTab: { id: string; href: string } | undefined
       return effect(() => {
+        const lastJob = jobTab
+        jobTab = undefined
         const store = tabs.current.value
         const active = store?.selection.value
         if (!active || active.workspace.id !== 'manufacture') return
@@ -191,6 +194,9 @@ const browsing = factory({
           tab.resource?.kind === 'manufacturing.job'
         ) {
           const view = manufacturing.current.value?.value.view
+          // A refresh of the same job can arrive while Revise job is opening the form.
+          jobTab = tab
+          if (lastJob?.id === tab.id && lastJob.href === tab.href) return
           if (view?.target.peek()?.tabId === tab.id) view.close()
           return
         }

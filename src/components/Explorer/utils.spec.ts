@@ -1,12 +1,14 @@
 import {
   addPlaceHoldersForNewFileAndFolder,
   copyPasteSourceAndTarget,
+  flattenProject,
   getUniqueCopyPath,
   isPathWithinFileExplorerEntry,
   isRowFake,
   shouldDroppedEntryBeMoved,
 } from '@src/components/Explorer/utils'
 import type { FileExplorerEntry } from '@src/components/Explorer/utils'
+import { sortFilesAndDirectories } from '@src/lib/desktopFS'
 import { StorageName, moduleFsViaModuleImport } from '@src/lib/fs-zds'
 import type { FileEntry } from '@src/lib/project'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -46,6 +48,33 @@ describe('Explorer utils.ts', () => {
         )
       ).toBe(false)
     })
+  })
+
+  it('numbers real siblings from one at each level of the project', () => {
+    const children: FileEntry[] = [
+      {
+        name: 'parts',
+        path: '/parts',
+        children: [
+          { name: 'left', path: '/parts/left', children: [] },
+          { name: 'right', path: '/parts/right', children: [] },
+        ],
+      },
+      { name: 'main.kcl', path: '/main.kcl', children: null },
+    ]
+    addPlaceHoldersForNewFileAndFolder(children, '/')
+
+    const rows = flattenProject(sortFilesAndDirectories(children), '/')
+    expect(
+      rows
+        .filter((row) => !isRowFake(row))
+        .map((row) => [row.name, row.positionInSet, row.setSize])
+    ).toEqual([
+      ['parts', 1, 2],
+      ['left', 1, 2],
+      ['right', 2, 2],
+      ['main.kcl', 2, 2],
+    ])
   })
 
   describe('isRowFake', () => {
@@ -636,6 +665,33 @@ describe('Explorer utils.ts', () => {
 
         expect(result).toEqual(false)
       })
+      it.each(['spare-gear', 'bracket'])(
+        'allows drops into %s except from that folder or its direct children',
+        (name) => {
+          const path = `/zoo/gear/${name}`
+          const [folder, child, file] = flattenProject(
+            [
+              {
+                name,
+                path,
+                children: [
+                  { name: 'pin.kcl', path: `${path}/pin.kcl`, children: null },
+                ],
+              },
+              {
+                name: 'drive.kcl',
+                path: '/zoo/gear/drive.kcl',
+                children: null,
+              },
+            ],
+            'gear'
+          )
+
+          expect(shouldDroppedEntryBeMoved(file, folder)).toBe(true)
+          expect(shouldDroppedEntryBeMoved(child, folder)).toBe(false)
+          expect(shouldDroppedEntryBeMoved(folder, folder)).toBe(false)
+        }
+      )
       it('should not move a directory into any of its own descendents', () => {
         const result = shouldDroppedEntryBeMoved(
           {

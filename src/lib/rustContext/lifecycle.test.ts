@@ -138,6 +138,10 @@ describe('RustContext export', () => {
 
   it.each([
     {
+      files: [],
+      message: 'The export returned no files.',
+    },
+    {
       cause: JSON.stringify({ details: { msg: 'No solid body to export.' } }),
       message: 'No solid body to export.',
     },
@@ -149,11 +153,13 @@ describe('RustContext export', () => {
       cause: new Error('The modeling connection closed.'),
       message: 'The modeling connection closed.',
     },
-  ])('replaces export progress with $message', async ({ cause, message }) => {
+  ])('replaces export progress with $message', async (result) => {
     const native = createNativeModule('export')
     const context = createTestRustContext(Promise.resolve(native.module))
     await vi.waitFor(() => expect(native.instances).toHaveLength(1))
-    native.instances[0].export.mockRejectedValueOnce(cause)
+    const nativeExport = native.instances[0].export
+    if ('files' in result) nativeExport.mockResolvedValueOnce(result.files)
+    else nativeExport.mockRejectedValueOnce(result.cause)
 
     const view = render(createElement(AppToaster))
     let toastId = ''
@@ -167,7 +173,7 @@ describe('RustContext export', () => {
           context.export({ type: 'step' }, {}, toastId)
         ).resolves.toBeUndefined()
       })
-      expect(screen.getByRole('status')).toHaveTextContent(message)
+      expect(screen.getByRole('status')).toHaveTextContent(result.message)
       expect(screen.queryByTestId('spinner')).not.toBeInTheDocument()
     } finally {
       view.unmount()
