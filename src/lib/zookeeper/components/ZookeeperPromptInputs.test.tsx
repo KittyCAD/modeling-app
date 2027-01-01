@@ -1,16 +1,24 @@
 import { ZookeeperExtraInputs } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ConversationQuestionPreview } from '@src/lib/zookeeper/components/ConversationQuestionPreview'
+import { completedConversationState } from '@src/lib/zookeeper/conversationStatus'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/boot', () => ({ useApp: vi.fn() }))
 
-it('shows drawer reply choices in order with CRLF line endings', () => {
+it.each([
+  'Which thickness?\r\n1. 2 mm\r\n2. 4 mm\r\n3. 6 mm',
+  'Which thickness?\r1. 2 mm\r2. 4 mm\r3. 6 mm',
+  'Which thickness?\n1. 2 mm\r2. 4 mm\r3. 6 mm',
+])('shows drawer reply choices in order for %j', (response) => {
+  const state = completedConversationState(response)
+  expect(state).toEqual({ status: 'question', question: response })
+
   render(
     <ConversationQuestionPreview
       projectName="Bracket"
       anchor={document.createElement('button')}
-      question={'Which thickness?\r\n1. 2 mm\r\n2. 4 mm\r\n3. 6 mm'}
+      question={state.question}
       onReply={vi.fn()}
       onOpen={vi.fn()}
       onClose={vi.fn()}

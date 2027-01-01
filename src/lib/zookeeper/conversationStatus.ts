@@ -53,7 +53,7 @@ export function completedConversationState(
 ): ConversationState {
   const response = wholeResponse?.trim()
   const question = response
-    ?.split('\n')
+    ?.split(/\r\n?|\n/)
     .some((line) => line.trimEnd().endsWith('?'))
     ? response
     : undefined
