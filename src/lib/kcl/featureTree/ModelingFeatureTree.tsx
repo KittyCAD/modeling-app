@@ -9,7 +9,10 @@ import {
   FeatureTreeContents,
   type FeatureTreeRowHost,
 } from '@src/lib/kcl/featureTree/FeatureTreePane'
-import { sendSelectionEvent } from '@src/lib/kcl/featureTree'
+import {
+  featureTreeSelectionRange,
+  sendSelectionEvent,
+} from '@src/lib/kcl/featureTree'
 import type { ModelingFeatureTreeProps } from '@src/lib/kcl/featureTree/editorView'
 import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
 import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
@@ -109,10 +112,11 @@ export function ModelingFeatureTree({
                 selection,
                 model.artifactGraph
               )?.codeRef
+              if (!ref) return false
+              const range = featureTreeSelectionRange(ref)
               return (
-                ref &&
-                ref.range[2] === item.sourceRange[2] &&
-                isOverlap(ref.range, item.sourceRange)
+                range[2] === item.sourceRange[2] &&
+                isOverlap(range, item.sourceRange)
               )
             }
           )),
