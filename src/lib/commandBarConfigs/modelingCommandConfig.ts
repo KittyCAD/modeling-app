@@ -1650,7 +1650,8 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           defaultValue: KCL_DEFAULT_SCALE,
         },
         factor: {
-          defaultValue: KCL_DEFAULT_SCALE_FACTOR,
+          defaultValue: (context) =>
+            isEditingNode(context) ? undefined : KCL_DEFAULT_SCALE_FACTOR,
           prepopulate: true,
         },
       },
