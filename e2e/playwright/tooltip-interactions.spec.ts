@@ -226,7 +226,7 @@ test.describe(
               ? ` related=${!!event.relatedTarget}`
               : ''
           events.push(
-            `${kind ?? 'end'} scroll=${scroller?.scrollTop} focused=${document.hasFocus()} attached=${tip?.isConnected}${target}`
+            `${kind ?? 'end'} scroll=${scroller?.scrollTop} focused=${document.hasFocus()} rowAttached=${row.isConnected} tipAttached=${tip?.isConnected}${target}`
           )
           if (events.length > 16) {
             events.shift()
