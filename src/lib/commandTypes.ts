@@ -148,6 +148,10 @@ export type Command<
   /** Place this invocation's argument and review panels next to its launcher. */
   commandBarAnchor?: RefObject<HTMLElement | null>
   operation: Operation<CommandSchema | undefined>
+  previewCode?: (
+    args: Record<string, unknown>,
+    signal: AbortSignal
+  ) => Promise<{ before: string; after: string } | Error>
   onCancel?: () => void
   args?: {
     [ArgName in keyof CommandSchema]: CommandArgument<CommandSchema[ArgName], T>

@@ -1,5 +1,8 @@
 import { selectionAfterCut } from '@src/lib/kcl/machine/selectionAfterCut'
-import { isGeometrySubmission } from '@src/lib/kcl/registry/geometryTools'
+import {
+  geometryTools,
+  isGeometrySubmission,
+} from '@src/lib/kcl/registry/geometryTools'
 import { GeometryRequest, geometryToolId } from '@src/lib/kcl/tools/geometry'
 import { mockExecAstAndReportErrors } from '@src/lang/modelingWorkflows'
 import { createModelingCommandFocus } from '@src/lib/kcl/machine/commandFocus'
@@ -51,6 +54,7 @@ import {
   type ModelingCommandSchema,
 } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import { createMachineCommand } from '@src/lib/createMachineCommand'
+import type { Command } from '@src/lib/commandTypes'
 import { commandKey } from '@src/lib/commandUtils'
 import type {
   ModelExportTarget,
@@ -465,7 +469,50 @@ export async function openMachineModelingOwner(
       // An open dialog can retain its command after a replacement model has published.
       const dialogModel = scene.selection.model.value
       const dialogSource = context.editor.src.value
-      const actorCommands = [
+      const geometryRequest = (event: GeometryRequest['command']) => {
+        const ast = scene.runtime.ast.peek()
+        const sources = scene.runtime.sources.peek()
+        const bytes = sources?.files.get(sources.src)
+        if (
+          !event.data ||
+          !dialogModel ||
+          scene.selection.model.peek() !== dialogModel ||
+          context.editor.src.peek() !== dialogSource ||
+          !ast ||
+          !bytes ||
+          !isCurrentEditor() ||
+          !actor.getSnapshot().matches('idle')
+        ) {
+          return new Error('Wait for the current model before editing.')
+        }
+        const state = scene.runtime.state.peek()
+        return new GeometryRequest(event, {
+          areaId: context.view.id,
+          editorId: context.editor.id,
+          ast,
+          execution: {
+            code: new TextDecoder().decode(bytes),
+            artifactGraph: state.artifactGraph,
+            variables: state.variables,
+            fileSettings: scene.runtime.fileSettings.peek(),
+            engineCommandManager: manager,
+            rustContext: rust,
+          },
+          wasmInstance: wasm,
+          check: async (program) => {
+            const error = await mockExecAstAndReportErrors(program, rust)
+            if (error) return error
+            // Closing the dialog restores highlights on the old model.
+            // Finish those requests before the edit replaces its geometry.
+            await scene.selection.finishPendingHighlights()
+          },
+          current: () =>
+            isCurrentEditor() &&
+            scene.selection.model.peek() === dialogModel &&
+            !modelingDisabledReason(),
+        })
+      }
+      const actorCommands: Command[] = [
         ...commonCommands.value,
         ...Object.values(projectNamedViews),
         createExperimentalFeaturesCommand({
@@ -505,47 +552,8 @@ export async function openMachineModelingOwner(
           send: (event) => {
             if (!isGeometrySubmission(event)) return actor.send(event)
             const id = geometryToolId(event.type)
-            const ast = scene.runtime.ast.peek()
-            const sources = scene.runtime.sources.peek()
-            const bytes = sources?.files.get(sources.src)
-            if (
-              !event.data ||
-              !dialogModel ||
-              scene.selection.model.peek() !== dialogModel ||
-              context.editor.src.peek() !== dialogSource ||
-              !ast ||
-              !bytes ||
-              !isCurrentEditor() ||
-              !actor.getSnapshot().matches('idle')
-            ) {
-              return new Error('Wait for the current model before editing.')
-            }
-            const state = scene.runtime.state.peek()
-            const request = new GeometryRequest(event, {
-              areaId: context.view.id,
-              editorId: context.editor.id,
-              ast,
-              execution: {
-                code: new TextDecoder().decode(bytes),
-                artifactGraph: state.artifactGraph,
-                variables: state.variables,
-                fileSettings: scene.runtime.fileSettings.peek(),
-                engineCommandManager: manager,
-                rustContext: rust,
-              },
-              wasmInstance: wasm,
-              check: async (program) => {
-                const error = await mockExecAstAndReportErrors(program, rust)
-                if (error) return error
-                // Closing the dialog restores highlights on the old model.
-                // Finish those requests before the edit replaces its geometry.
-                await scene.selection.finishPendingHighlights()
-              },
-              current: () =>
-                isCurrentEditor() &&
-                scene.selection.model.peek() === dialogModel &&
-                !modelingDisabledReason(),
-            })
+            const request = geometryRequest(event)
+            if (request instanceof Error) return request
             const before = actor.getSnapshot().context.selectionRanges
             return context.tools.run(id, request).then((result) => {
               if (result instanceof Error) return result
@@ -572,6 +580,19 @@ export async function openMachineModelingOwner(
           ),
         }),
       ]
+      for (const command of actorCommands) {
+        if (command.machineActor !== actor) continue
+        const tool = geometryTools.find(({ name }) => name === command.name)
+        if (!tool) continue
+        command.previewCode = async (data, signal) => {
+          const request = geometryRequest({
+            type: tool.name,
+            data,
+          } as GeometryRequest['command'])
+          if (request instanceof Error) return request
+          return context.tools.preview(tool.tool.id, request, signal)
+        }
+      }
       return context.editor.readOnly.value
         ? actorCommands.map((command) => ({ ...command, disabled: true }))
         : actorCommands

@@ -201,6 +201,7 @@ export function MachineModelingView({
             wasmPromise={context.wasm}
             selectionRanges={modelingSnapshot.context.selectionRanges}
             modelingSend={(event) => owner.actor.send(event)}
+            openCodePreview={context.openCodePreview}
           />
         </div>
       )}

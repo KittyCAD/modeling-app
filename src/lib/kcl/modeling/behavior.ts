@@ -4,6 +4,7 @@ import type { SourceRange } from '@src/lang/wasm'
 import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
 import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
 import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
+import type { OpenCodePreview } from '@src/lib/editors/codePreview'
 import type { ModelExportTarget } from '@src/lib/kcl/modeling/modelExportActions'
 import type { ComponentType } from 'react'
 import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
@@ -33,6 +34,7 @@ export interface ModelingBehaviorContext {
   wasm: Promise<ModuleType>
   render: () => Promise<void>
   revealSource?: (location: ModelingSourceLocation) => Promise<void>
+  openCodePreview?: OpenCodePreview
   interactions: Pick<
     ReturnType<typeof createModelingInteractions>,
     'observe' | 'reportError'

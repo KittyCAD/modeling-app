@@ -10,6 +10,7 @@ import {
 import { AreaMenu, AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
 import type { ComponentProps } from 'react'
 import { lazy, Suspense, useContext, useEffect, useRef } from 'react'
+import { codePreviewFor } from '@src/lib/editors/codePreview'
 import styles from './CodeMirrorView.module.css'
 
 /** Attach the presentation-owned CodeMirror surface without resetting or destroying it on unmount. */
@@ -57,6 +58,12 @@ export function CodeMirrorView({
   )
 }
 
+const CodePreviewPanel = lazy(() =>
+  import('@src/lib/editors/CodePreviewPanel').then(({ CodePreviewPanel }) => ({
+    default: CodePreviewPanel,
+  }))
+)
+
 const CodeHeaderMenu = lazy(() =>
   import('@src/lib/editors/CodeHeaderMenu').then(({ CodeHeaderMenu }) => ({
     default: CodeHeaderMenu,
@@ -75,13 +82,21 @@ export function CodeArea({
 }) {
   useSignals()
   const header = useContext(AreaMenuTarget)
+  const changes = codePreviewFor(surface.view)
+  const diff = changes.value
+  useEffect(
+    () => () => {
+      changes.value = undefined
+    },
+    [changes]
+  )
   const loading = !!(opening && pendingFileOpen(opening).value)
   const candidate = opening && filePreview(opening).value
   const preview =
     candidate && isPreviewTarget(candidate.owner) ? candidate : undefined
   return (
     <>
-      {header && !loading && !preview?.message && (
+      {header && !loading && !preview?.message && !diff && (
         <AreaMenu>
           <Suspense fallback={null}>
             <CodeHeaderMenu editor={editor} view={surface.view} />
@@ -126,8 +141,20 @@ export function CodeArea({
           )}
         </div>
       )}
-      <div className="contents" inert={loading}>
-        {!preview?.message && <CodeMirrorView {...surface} />}
+      {diff && !loading && !preview && (
+        <Suspense fallback={null}>
+          <CodePreviewPanel
+            preview={diff}
+            onClose={() => {
+              changes.value = undefined
+            }}
+          />
+        </Suspense>
+      )}
+      <div className={diff ? 'hidden' : 'contents'} inert={loading || !!diff}>
+        {!preview?.message && (
+          <CodeMirrorView {...surface} active={surface.active && !diff} />
+        )}
       </div>
     </>
   )

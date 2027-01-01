@@ -1,4 +1,4 @@
-import { waitForCodeView } from '@src/lib/editors/waitForCodeView'
+import { revealCodeView } from '@src/lib/editors/revealCodeView'
 import { effect } from '@preact/signals-core'
 import { EditorSelection } from '@codemirror/state'
 import { sourceRangeToUtf16 } from '@src/lang/errors'
@@ -73,41 +73,16 @@ export function createModelingSourceNavigation({
         trap(target)
         return
       }
-      // Project Workspaces share the document's primary group across Areas.
-      // Standalone tabs each display one selection, so preserve other selections.
-      const existing = opening
-        ? editors
-            .areaGroupsForProject(opening)
-            .find((group) => group.editor === target)
-        : editors.areaGroups
-            .peek()
-            .find(
-              (group) =>
-                group.editor === target &&
-                editors.areaState(group).peek().selected?.id === 'editors.code'
-            )
-      const instance =
-        existing ?? editors.createAreaGroup(target, 'editors.code')
-      if (isErr(instance)) {
-        trap(instance)
+      const code = await revealCodeView(
+        editors,
+        target,
+        request.signal,
+        opening
+      )
+      if (isErr(code)) {
+        trap(code)
         return
       }
-      if (request.signal.aborted) return
-      if (opening) {
-        editors.bindArea?.(instance, 'editors.code')
-        editors.revealArea(instance.id, 'editors.code')
-      } else editors.revealArea(instance.id)
-      const binding = editors.observeBinding?.(instance, 'editors.code')
-      const code = await waitForCodeView(
-        editors,
-        instance,
-        request.signal,
-        () =>
-          opening
-            ? editors.areaGroupsForProject(opening).includes(instance) &&
-              binding?.value?.type !== 'error'
-            : editors.areaState(instance).value.selected?.id === 'editors.code'
-      )
       if (!code?.dom.isConnected || request.signal.aborted) return
       if (!code.state.doc.eq(code.state.toText(source))) {
         trap(

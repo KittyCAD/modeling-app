@@ -65,6 +65,7 @@ import {
   modelingPreview,
   modelingToolAccess,
 } from '@src/lib/kcl/modeling/preview'
+import { revealCodeView } from '@src/lib/editors/revealCodeView'
 import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
 import { createStaleModelIndicator } from '@src/lib/kcl/modeling/StaleIndicator'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
@@ -352,9 +353,10 @@ export const kclEditorsExtension = factory({
       const requestRender = () => executor.run(execution.capability)
       onDispose(render.attach(editor, requestRender))
       const fileOperations = filesInput.fileOperationsService.required()
+      const editors = editorsInput.editorsService.required()
       const revealSource = createModelingSourceNavigation({
         editor,
-        editors: editorsInput.editorsService.required(),
+        editors,
         projects: projectsInput.projectSessionService.current.peek(),
         files: fileOperations,
         onDispose,
@@ -464,6 +466,7 @@ export const kclEditorsExtension = factory({
           },
           render: requestRender,
           revealSource,
+          openCodePreview: (signal) => revealCodeView(editors, editor, signal),
           interactions: context.interactions,
         },
         behaviorProvider
