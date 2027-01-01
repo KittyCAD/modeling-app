@@ -1590,9 +1590,10 @@ class SessionController implements ZookeeperSessionController {
         status === 'error'
           ? 'Your prompt failed. Open the chat for details.'
           : promptResultPreview(conversation.exchanges.at(-1)?.deltasAggregated)
+      const preview = { title: 'Zookeeper', body }
       const options = {
         toast: false,
-        push: { desktop: { title: 'Zookeeper', body } },
+        push: { desktop: preview, browser: preview },
       }
       if (status === 'question') {
         notifications.info(`Zookeeper requested input in ${project}.`, options)

@@ -4,11 +4,14 @@ import {
 } from '@src/registry/contracts/runtime'
 import { signal } from '@preact/signals-core'
 import { Registry, provide, slot } from 'plankton'
-import { act, cleanup, render, screen } from '@testing-library/react'
-import { it, expect } from 'vitest'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { it, expect, vi } from 'vitest'
 import toast from 'react-hot-toast'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { activityItems } from '@src/lib/activity/registry'
+import { Activity } from '@src/lib/activity/Activity'
+import { createHistory } from '@src/lib/notifications/history'
+import { notificationPresenter } from '@src/lib/notifications/notificationPresenter'
 import {
   notificationHistory,
   notificationPublisher,
@@ -18,6 +21,7 @@ import {
   notificationHistoryService,
 } from '@src/lib/notifications/registry/contract'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import { Launcher } from '@src/lib/workspaces/Launcher'
 import { companionsFacet } from '@src/lib/workspaces/registry/companions'
 
 it('records completed notifications while the Activity Area is absent and shares read state with the companion', async ({
@@ -57,6 +61,59 @@ it('records completed notifications while the Activity Area is absent and shares
   expect(companion.present().badge).toBe(0)
   expect(button).toHaveAccessibleName('Activity')
   expect(history.entries.value).toHaveLength(1)
+})
+
+it('enables browser alerts from Activity and only shows them in the background', async ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+  const browserAlerts = Object.assign(vi.fn(), {
+    permission: 'default',
+    requestPermission: vi.fn(),
+  })
+  browserAlerts.requestPermission.mockImplementation(async () => {
+    browserAlerts.permission = 'granted'
+  })
+  vi.stubGlobal('Notification', browserAlerts)
+  vi.stubGlobal('isSecureContext', true)
+  using focused = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+  const history = createHistory()
+  render(<Activity history={history} />)
+  render(
+    <Launcher top side="end" value={{ label: 'Activity', icon: 'logs' }}>
+      <Activity history={history} />
+    </Launcher>
+  )
+  const browser = { title: 'Zookeeper', body: 'Which edge?' }
+  const notify = () =>
+    notificationPresenter.show('id', 'info', 'Question', {
+      toast: false,
+      push: { browser },
+    })
+  notify()
+  expect(browserAlerts).not.toHaveBeenCalled()
+  const menu = { name: 'Activity menu' }
+  const enable = { name: 'Enable browser notifications' }
+  act(() => screen.getByRole('button', { name: 'Activity' }).click())
+  const tray = within(screen.getByRole('dialog', { name: 'Activity' }))
+  expect(screen.queryByText(enable.name)).toBeNull()
+  await act(async () => tray.getByRole('button', menu).click())
+  expect(browserAlerts.requestPermission).not.toHaveBeenCalled()
+  await act(async () => tray.getByRole('menuitem', enable).click())
+  expect(browserAlerts.requestPermission).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('button', menu)).toBeNull()
+  focused.mockReturnValueOnce(true)
+  notify()
+  expect(browserAlerts).not.toHaveBeenCalled()
+  notify()
+  browserAlerts.permission = 'denied'
+  notify()
+  expect(browserAlerts).toHaveBeenCalledExactlyOnceWith('Zookeeper', {
+    body: 'Which edge?',
+  })
 })
 
 it('keeps the current feed on runtime refresh and switches feeds when the app environment changes', async ({

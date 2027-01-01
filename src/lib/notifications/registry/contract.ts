@@ -13,14 +13,17 @@ export interface Progress {
   dismiss(): void
 }
 
-export interface DesktopNotification {
+export interface NotificationPreview {
   title: string
   body: string
 }
 
 export interface NotificationOptions {
   toast?: boolean
-  push?: { desktop: boolean | DesktopNotification }
+  push?: {
+    desktop?: boolean | NotificationPreview
+    browser?: boolean | NotificationPreview
+  }
 }
 
 export interface Notifications {

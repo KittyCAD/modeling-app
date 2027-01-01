@@ -499,11 +499,12 @@ describe('Zookeeper session controller', () => {
       actor.emit('ready', { awaitingResponse: true })
       controller.cancel()
       actor.emit('ready', result)
+      const preview = { title: 'Zookeeper', body }
       expect(showNotification).toHaveBeenCalledExactlyOnceWith(
         expect.any(String),
         entry.kind,
         entry.message,
-        { toast: false, push: { desktop: { title: 'Zookeeper', body } } }
+        { toast: false, push: { desktop: preview, browser: preview } }
       )
     }
   )

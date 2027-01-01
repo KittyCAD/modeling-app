@@ -1,4 +1,11 @@
+import { Menu, Portal } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
+import { useRef } from 'react'
+import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
+import {
+  canRequestBrowserAlerts,
+  requestBrowserAlerts,
+} from '@src/lib/notifications/browserNotification'
 import type { NotificationFeed } from '@src/lib/notifications/registry/contract'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { areaNotice } from '@src/lib/workspaces/areaNotice'
@@ -6,6 +13,7 @@ import styles from './Activity.module.css'
 
 export function Activity({ history }: { history: NotificationFeed }) {
   useSignals()
+  const menu = useRef<HTMLDivElement>(null)
   const entries = history.entries.value
   return (
     <>
@@ -26,6 +34,22 @@ export function Activity({ history }: { history: NotificationFeed }) {
         >
           Clear
         </button>
+        {canRequestBrowserAlerts() && (
+          <Portal.Group as="div" ref={menu} target={menu}>
+            <HeaderMenu buttonLabel="Activity menu">
+              <Menu.Item>
+                <button
+                  type="button"
+                  className="menuButton"
+                  title="Show notification previews when this tab is in the background"
+                  onClick={() => void requestBrowserAlerts()}
+                >
+                  Enable browser notifications
+                </button>
+              </Menu.Item>
+            </HeaderMenu>
+          </Portal.Group>
+        )}
       </AreaMenu>
       <div className={styles.feed}>
         {history.temporary.value && (
