@@ -9,7 +9,7 @@ import {
   formatDocument,
   type WorkspaceFile,
 } from '@codemirror/lsp-client'
-import { acceptCompletion } from '@codemirror/autocomplete'
+import { acceptCompletion, nextSnippetField } from '@codemirror/autocomplete'
 import { formatterFor } from '@src/lib/editors/format'
 import { ChangeSet, Prec, type Extension, type Text } from '@codemirror/state'
 import { keymap, type EditorView } from '@codemirror/view'
@@ -165,12 +165,28 @@ class EditorWorkspace extends Workspace {
   }
 }
 
+// CodeMirror silently drops a null rename. Its rejection handler shows
+// the error in the editor that requested the rename, even with split views.
+class EditorLanguageClient extends LSPClient {
+  override request<Result>(method: string, params: unknown): Promise<Result> {
+    const reply = super.request<unknown, Result>(method, params)
+    if (method !== 'textDocument/rename') return reply
+    return reply.then((edit) =>
+      edit === null
+        ? Promise.reject(
+            new Error('Try an unused name at the symbol’s declaration.')
+          )
+        : edit
+    )
+  }
+}
+
 export function startClient(
   connection: LanguageConnection,
   root: { uri: string; name: string }
 ) {
   let workspace: EditorWorkspace
-  const client = new LSPClient({
+  const client = new EditorLanguageClient({
     rootUri: root.uri,
     timeout: 30000,
     sanitizeHTML: (html) => DOMPurify.sanitize(html),
@@ -182,7 +198,10 @@ export function startClient(
     extensions: [
       {
         editorExtension: Prec.highest(
-          keymap.of([{ key: 'Tab', run: acceptCompletion }])
+          keymap.of([
+            { key: 'Tab', run: nextSnippetField },
+            { key: 'Tab', run: acceptCompletion },
+          ])
         ),
       },
       serverCompletion(),

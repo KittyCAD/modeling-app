@@ -6,7 +6,10 @@ import {
   authService,
   type AuthRegistryService,
 } from '@src/lib/auth/registry/contract'
-import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
+import {
+  createLocalDraft,
+  firstPromptKey,
+} from '@src/lib/zookeeper/composerDrafts'
 import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
 import { composerDrafts } from '@src/lib/zookeeper/registry/drafts'
 import { mockMicrophone } from '@src/lib/zookeeper/testUtils'
@@ -57,6 +60,41 @@ it('shows live and finalized speech and releases the microphone after finishing'
     expect(audio.stopTrack).toHaveBeenCalledOnce()
     expect(audio.close).toHaveBeenCalledOnce()
   } finally {
+    audio.restore()
+  }
+})
+
+it('cancels a pending send when the input ends before recognition finishes', async () => {
+  const audio = mockMicrophone()
+  const owner = {}
+  const input = audio.stream.getAudioTracks()[0]
+  try {
+    render(
+      <ComposerDictation
+        owner={owner}
+        disabled={false}
+        onActiveChange={() => {}}
+        onTranscript={() => {}}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Start dictation' }))
+    await screen.findByText('Listening for dictation')
+    let send: Promise<boolean> | undefined
+    act(() => {
+      send = finishDictation(owner)
+      input.dispatchEvent(new Event('ended'))
+    })
+    expect(screen.getByRole('status')).toHaveTextContent(
+      /microphone disconnected/i
+    )
+    await expect(send).resolves.toBe(false)
+    expect(audio.recognition.abort).toHaveBeenCalledOnce()
+    expect(audio.close).toHaveBeenCalledOnce()
+    expect(
+      screen.getByRole('button', { name: 'Start dictation' })
+    ).toBeEnabled()
+  } finally {
+    discardDictation()
     audio.restore()
   }
 })
@@ -156,6 +194,54 @@ it('waits for the final transcript before allowing a send', async () => {
     })
     await sent
     expect(events).toEqual(['final words', 'sent'])
+  } finally {
+    discardDictation()
+    audio.restore()
+  }
+})
+
+it('applies interim speech revisions without losing selected or final text', async () => {
+  const audio = mockMicrophone()
+  const draft = createLocalDraft()
+  draft.setText('Use 8 mm bolts')
+  draft.startSpeech(4, 8)
+  const speech = (transcript: string, isFinal = false) => ({
+    isFinal,
+    0: { transcript },
+  })
+  const result = (
+    resultIndex: number,
+    ...results: ReturnType<typeof speech>[]
+  ) => act(() => audio.recognition.onresult?.({ resultIndex, results }))
+  try {
+    render(
+      <ComposerDictation
+        owner={draft}
+        disabled={false}
+        onActiveChange={() => {}}
+        onTranscript={(text, final) => draft.insertSpeech(text, final)}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Start dictation' }))
+    await screen.findByText('Listening for dictation')
+    result(0, speech('120 mm'))
+    expect(draft.text()).toBe('Use 120 mm bolts')
+    result(0)
+    expect(draft.text()).toBe('Use 8 mm bolts')
+    const final = speech('10 mm', true)
+    const first = speech('stainless')
+    result(0, final, first, speech('steel'))
+    expect(draft.text()).toBe('Use 10 mm stainless steel bolts')
+    result(2, final, first)
+    expect(draft.text()).toBe('Use 10 mm stainless bolts')
+    let send: Promise<boolean> | undefined
+    act(() => {
+      send = finishDictation(draft)
+    })
+    result(1, final)
+    act(() => audio.recognition.onend?.())
+    await expect(send).resolves.toBe(true)
+    expect(draft.text()).toBe('Use 10 mm bolts')
   } finally {
     discardDictation()
     audio.restore()
