@@ -12,7 +12,8 @@ import {
 import { foldable } from '@codemirror/language'
 import { kclExtensions } from '@src/lib/kcl/lsp/extensions'
 import { diagnosticCount } from '@codemirror/lint'
-import { LSPPlugin, type Transport } from '@codemirror/lsp-client'
+import { LSPPlugin, renameSymbol, type Transport } from '@codemirror/lsp-client'
+import { fireEvent, within } from '@testing-library/react'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import editorsExtension from '@src/lib/editors/registry'
 import {
@@ -56,6 +57,7 @@ function server() {
         request.method === 'initialize'
           ? {
               capabilities: {
+                renameProvider: true,
                 textDocumentSync: 1,
                 completionProvider: {},
                 foldingRangeProvider: true,
@@ -64,7 +66,12 @@ function server() {
           : request.method === 'textDocument/foldingRange'
             ? [{ startLine: 22, endLine: 36 }]
             : [{ label: 'extrude' }]
-      queueMicrotask(() => receive({ id: request.id, result }))
+      queueMicrotask(() =>
+        receive({
+          id: request.id,
+          result: request.method === 'textDocument/rename' ? null : result,
+        })
+      )
     },
   }
   return {
@@ -407,6 +414,42 @@ vi.mock('@src/lib/json/worker.ts?worker', () => ({
     }
   },
 }))
+
+it('explains a refused rename in the requesting Code surface', async () => {
+  const { registry, workers, editors } = await setup()
+  try {
+    const code = 'width = 3\nlength = width * 2'
+    const editor = requireSuccess(editors.openEditor('/one/main.kcl', code))
+    const first = requireSuccess(
+      editors.createAreaGroup(editor)
+    ).codeView.peek()!
+    const second = requireSuccess(
+      editors.createAreaGroup(editor)
+    ).codeView.peek()!
+    const client = server()
+    workers[0].publish({ ...client, extensions: kclExtensions() })
+    await vi.waitFor(() =>
+      expect(
+        LSPPlugin.get(second)?.client.serverCapabilities?.renameProvider
+      ).toBe(true)
+    )
+    second.dispatch({ selection: { anchor: code.lastIndexOf('width') } })
+    expect(renameSymbol(second)).toBe(true)
+    const form = within(second.dom)
+    const input = form.getByRole('textbox', {
+      name: /New name \(start at the declaration\)/,
+    })
+    fireEvent.change(input, { target: { value: 'panelWidth' } })
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 13 })
+    await vi.waitFor(() => expect(client.messages('rename')).toHaveLength(1))
+    const hint = /Try an unused name at the symbol’s declaration/
+    await form.findByText(hint)
+    expect(within(first.dom).queryByText(hint)).toBeNull()
+    expect(editor.state.doc.toString()).toBe(code)
+  } finally {
+    await registry.dispose()
+  }
+})
 
 it('starts a real JSON server only for JSON and clears its diagnostics after an edit', async () => {
   const { registry, editors, workers } = await setup()
