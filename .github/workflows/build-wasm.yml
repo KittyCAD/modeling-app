@@ -54,12 +54,12 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
 
-      - name: Verify Rust cache is writable
-        run: .github/ci-cd-scripts/verify-rust-cache-writable.sh
-
       - name: Test optimizer reuse and rejection paths
         if: github.workflow == 'App Tests'
         run: python3 .github/ci-cd-scripts/wasm-opt/test_optimizer.py
+
+      - name: Verify Rust cache is writable
+        run: .github/ci-cd-scripts/verify-rust-cache-writable.sh
 
       - name: Build Wasm
         shell: bash

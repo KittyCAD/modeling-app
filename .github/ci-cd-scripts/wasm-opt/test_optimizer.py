@@ -85,6 +85,28 @@ class OptimizerTest(unittest.TestCase):
                 self.lookup(member=member)
         self.assertEqual(self.lookup(older=True), self.lookup())
 
+    def test_discovery_outage_warns_and_runs_the_real_build_path(self):
+        for error in [
+            subprocess.TimeoutExpired('gh', 20),
+            subprocess.CalledProcessError(1, 'gh'),
+        ]:
+            with (
+                self.subTest(error=error),
+                patch('subprocess.check_output', side_effect=error),
+                patch('builtins.print') as log,
+                patch.dict(os.environ, KCL_OPT_MODE='read'),
+                patch.object(Path, 'read_bytes', return_value=b'input'),
+                patch.dict(main.__globals__, optimize=self.fail_optimizer),
+                self.assertRaisesRegex(subprocess.CalledProcessError, 'exit status 7'),
+            ):
+                try:
+                    main(['kcl_wasm_lib_bg.wasm', '-o', 'out', '-O'])
+                finally:
+                    self.assertIn('::warning::', log.call_args_list[0].args[0])
+
+    def fail_optimizer(self, args):
+        raise subprocess.CalledProcessError(7, args)
+
     def test_one_budget_across_requests(self):
         with patch.object(cache.time, 'monotonic', side_effect=[0, 1, 19, 21]):
             with self.assertRaises(TimeoutError):
@@ -158,12 +180,11 @@ class OptimizerTest(unittest.TestCase):
             self.assertEqual(target.read_bytes(), result)
 
     def test_cold_optimizer_failure_propagates(self):
-        def fail(args):
-            raise subprocess.CalledProcessError(1, args)
-
         with (
             patch.dict(os.environ, KCL_OPT_MODE='read'),
-            patch.dict(main.__globals__, restore=lambda _: None, optimize=fail),
+            patch.dict(
+                main.__globals__, restore=lambda _: None, optimize=self.fail_optimizer
+            ),
             patch.object(Path, 'read_bytes', return_value=b'input'),
         ):
             with self.assertRaises(subprocess.CalledProcessError):

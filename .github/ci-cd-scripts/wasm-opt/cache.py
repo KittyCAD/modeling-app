@@ -52,6 +52,27 @@ def restore(name):
             ['gh', 'api', f'repos/{repo}/actions/{path}'], timeout=remaining
         )
 
+    # Only discovery is optional. Once selected, downloading and validating
+    # the exact producer's output must succeed or the build stays red.
+    try:
+        match = discover(name, repo, api)
+    except (
+        TimeoutError,
+        subprocess.TimeoutExpired,
+        subprocess.CalledProcessError,
+    ) as error:
+        print(
+            f'::warning::Optimizer discovery failed ({type(error).__name__}). Running Binaryen.',
+            flush=True,
+        )
+        return None
+    if match is None:
+        return None
+    item, run = match
+    return unpack(item, run, api(f'artifacts/{item["id"]}/zip'))
+
+
+def discover(name, repo, api):
     items = json.loads(api(f'artifacts?name={name}&per_page=10'))['artifacts']
     for item in items:
         producer = item.get('workflow_run') or {}
@@ -71,5 +92,5 @@ def restore(name):
             and run['head_sha'] == producer['head_sha']
             and run['conclusion'] == 'success'
         ):
-            return unpack(item, run, api(f'artifacts/{item["id"]}/zip'))
+            return item, run
     return None
