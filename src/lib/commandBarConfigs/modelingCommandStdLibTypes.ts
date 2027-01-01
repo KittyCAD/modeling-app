@@ -263,7 +263,7 @@ export type PatternCircular3DCommandArgs = Override<
 
 export type PatternLinear3DCommandArgs = Override<
   PointAndClickCommandArgs<'Pattern Linear 3D'>,
-  { axis: string }
+  { axis: string; useOriginalOnOpen?: boolean }
 >
 
 export type GdtFlatnessCommandArgs = Override<

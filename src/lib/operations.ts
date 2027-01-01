@@ -2047,12 +2047,14 @@ const prepareToEditPatternLinear3d: PrepareToEditCallback = async ({
     return { reason: "Couldn't retrieve distance argument" }
   }
 
+  const useOriginal = extractBooleanArgument(operation, 'useOriginal')
   const argDefaultValues: ModelingCommandSchema['Pattern Linear 3D'] = {
     solids: retrieveUnlabeledSelectionsForEdit(operation, artifactGraph),
     instances,
     distance,
     axis,
-    useOriginal: extractBooleanArgument(operation, 'useOriginal'),
+    useOriginal,
+    useOriginalOnOpen: useOriginal,
     nodeToEdit,
   }
   return {
