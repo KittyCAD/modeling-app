@@ -40,6 +40,42 @@ describe('KCL expression calculations', () => {
     })
   })
 
+  it.each([
+    '20mm\nother = 30mm',
+    '20mm // revised height',
+    'enum\n@settings(kclVersion = 2.0)',
+  ])(
+    'rejects input that can change code outside the argument: %s',
+    async (input) => {
+      const { rustContext } = await buildTheWorldAndNoEngineConnection()
+      const result = await getCalculatedKclExpressionValue(input, rustContext, {
+        parseOnly: { kclVersion: '3.0' },
+      })
+      expect(result).toBeInstanceOf(Error)
+    }
+  )
+
+  it('still calculates numeric inputs with trailing comments', async () => {
+    const { rustContext } = await buildTheWorldAndNoEngineConnection()
+    expect(
+      await stringToKclExpression('20mm // revised height', rustContext)
+    ).toMatchObject({
+      valueCalculated: '20mm',
+    })
+  })
+
+  it('keeps double slashes inside a string argument', async () => {
+    const { rustContext } = await buildTheWorldAndNoEngineConnection()
+    const url = '"https://zoo.dev"'
+    expect(
+      await stringToKclExpression(url, rustContext, {
+        parseOnly: { kclVersion: '3.0' },
+      })
+    ).toMatchObject({
+      valueText: url,
+    })
+  })
+
   it('returns NAN for an invalid expression', async () => {
     const { rustContext } = await buildTheWorldAndNoEngineConnection()
     const actual = await getCalculatedKclExpressionValue('1 + x', rustContext)
