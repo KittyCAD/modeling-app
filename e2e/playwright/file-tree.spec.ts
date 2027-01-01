@@ -210,12 +210,15 @@ test(
     const dataTransfer = await page.evaluateHandle((contents) => {
       const data = new DataTransfer()
       data.items.add(new File([contents], 'notes.txt', { type: 'text/plain' }))
-      // Synthetic files have no backing filesystem entry in WebKit.
+      return data
+    }, contents)
+    // Keep this item alive through dispatch. WebKit can otherwise recreate it
+    // without the override and look for the synthetic file on disk.
+    const dropItem = await dataTransfer.evaluateHandle((data) =>
       Object.defineProperty(data.items[0], 'webkitGetAsEntry', {
         value: () => null,
       })
-      return data
-    }, contents)
+    )
 
     try {
       await mainFile.dispatchEvent('drop', { dataTransfer })
@@ -238,6 +241,7 @@ test(
     } finally {
       await fileRead.evaluate(({ release }) => release())
       await fileRead.dispose()
+      await dropItem.dispose()
       await dataTransfer.dispose()
     }
   }
