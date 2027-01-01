@@ -57,7 +57,7 @@ import {
   selectionV2Equals,
 } from '@src/lang/queryAst'
 import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
-import { defaultSourceRange } from '@src/lang/sourceRange'
+import { defaultSourceRange, sourceRangesEqual } from '@src/lang/sourceRange'
 import type {
   Artifact,
   ArtifactId,
@@ -1386,10 +1386,7 @@ function isSameCodeRange(left: Selection, right: Selection) {
     return false
   }
 
-  return (
-    left.codeRef.range[0] === right.codeRef.range[0] &&
-    left.codeRef.range[1] === right.codeRef.range[1]
-  )
+  return sourceRangesEqual(left.codeRef.range, right.codeRef.range)
 }
 
 function isSameGraphSelection(left: Selection, right: Selection) {
