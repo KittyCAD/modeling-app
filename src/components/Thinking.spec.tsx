@@ -176,14 +176,35 @@ describe('FilesSnapshot', () => {
     expect(revokeObjectURLMock).not.toHaveBeenCalled()
   })
 
-  test('only recreates URLs when an attachment finishes loading', () => {
+  test('downloads a saved inline attachment without serializing its bytes', () => {
+    const data = Object.assign([...MOCK_PDF_DATA], {
+      toJSON() {
+        throw new RangeError('Invalid string length')
+      },
+    })
+    const file = { name: 'drawing.pdf', mimetype: 'application/pdf', data }
+    const download = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {})
+
+    render(<FilesSnapshot files={[file]} />)
+    fireEvent.click(screen.getByTitle('Click to download drawing.pdf'))
+
+    expect(download.mock.instances[0]).toHaveAttribute('download', file.name)
+    expect(download.mock.instances[0]).toHaveAttribute(
+      'href',
+      createObjectURLMock.mock.results[0].value
+    )
+  })
+
+  test('keeps the first preview usable when a second attachment loads', () => {
     const firstRef = {
       prompt_id: 'prompt',
       seq: 1,
       index: 0,
       content_hash: 'sha256:' + '0'.repeat(64),
     }
-    const secondRef = { ...firstRef, index: 1 }
+    const secondRef = { prompt_id: 'prompt', seq: 1, index: 1 }
     const first: MlCopilotFile = {
       name: 'first.png',
       mimetype: 'image/png',
@@ -231,12 +252,14 @@ describe('FilesSnapshot', () => {
         onFetchAttachment={onFetchAttachment}
       />
     )
-    expect(screen.getByAltText(first.name)).not.toHaveAttribute('src', firstUrl)
-    expect(screen.getByAltText(second.name)).toBeInTheDocument()
-    expect(createObjectURLMock).toHaveBeenCalledTimes(3)
-    expect(revokeObjectURLMock).toHaveBeenCalledExactlyOnceWith(firstUrl)
+    expect(screen.getByAltText(first.name)).toHaveAttribute('src', firstUrl)
+    const secondUrl = screen.getByAltText(second.name).getAttribute('src')
+    expect(createObjectURLMock).toHaveBeenCalledTimes(2)
+    expect(revokeObjectURLMock).not.toHaveBeenCalled()
     unmount()
-    expect(revokeObjectURLMock).toHaveBeenCalledTimes(3)
+    expect(revokeObjectURLMock).toHaveBeenCalledTimes(2)
+    expect(revokeObjectURLMock).toHaveBeenCalledWith(firstUrl)
+    expect(revokeObjectURLMock).toHaveBeenCalledWith(secondUrl)
   })
 
   test.each([
