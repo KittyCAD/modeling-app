@@ -7,11 +7,10 @@ import { legacyLocalRendererHost } from '@src/clientSideScene/localRenderer/lega
 import { requireSuccess } from '@src/lib/editors/testViews'
 import { encode } from '@msgpack/msgpack'
 import { signal } from '@preact/signals-core'
-import { Registry, factory, contribute, provide } from 'plankton'
+import { Registry, contribute, provide } from 'plankton'
 import { assert, vi } from 'vitest'
 import type { WebSocketResponse } from '@kittycad/lib'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { MachineManager } from '@src/lib/MachineManager'
 import type { LegacyProjectMetadata } from '@src/lib/project'
 import type { ScenePresentation } from '@src/lib/kcl/scene/connection'
 import type { MachineSceneResource } from '@src/lib/kcl/scene/open'
@@ -48,7 +47,6 @@ import {
 
 async function commandEnvironment(
   wasm: ModuleType,
-  manager: MachineManager,
   fileOperations: FileOperationsRegistryService
 ) {
   const registry = new Registry()
@@ -65,9 +63,7 @@ async function commandEnvironment(
         command: 'modeling:Extrude',
       }),
     ],
-    createCommandsExtension(
-      factory({ create: () => ({ exports: { manager } }) })
-    ),
+    createCommandsExtension(),
     [[contribute(wasmPromiseFacet, () => Promise.resolve(wasm))]],
   ])
   return {
@@ -299,7 +295,6 @@ export async function openMachineTestView(
     sharedCommands ??
     (await commandEnvironment(
       world.instance,
-      world.machineManager,
       world.kclManager.systemDeps.fileOperations
     ))
   const deps = {

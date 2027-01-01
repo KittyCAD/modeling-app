@@ -2,7 +2,6 @@ import { runCommand, deferOperation } from '@src/lib/commands/operation'
 import { signal } from '@preact/signals-core'
 import type { KclManager } from '@src/lang/KclManager'
 import type { Command } from '@src/lib/commandTypes'
-import { MachineManager } from '@src/lib/MachineManager'
 import type { ZDSProject } from '@src/lib/projectSession'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { UserFeaturesService } from '@src/machines/userFeaturesMachine'
@@ -29,7 +28,6 @@ import {
   getKeymapItemWhen,
   matchKeymapKeystrokes,
 } from '@src/registry/contracts/keymap'
-import { machineManagerService } from '@src/registry/contracts/machineManager'
 import { projectSession } from '@src/registry/contracts/projectSession'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import { defaultKeymap } from '@src/registry/extensions/keymap/defaultKeymap'
@@ -39,14 +37,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { createCommandsExtension, toolbarCommandsItem } from '.'
 import { APP_COMMAND_IDS, createAppCommands } from './appCommands'
 import { createToolbarCommands, TOOLBAR_COMMAND_IDS } from './toolbarCommands'
-
-function commandsForTest(manager = new MachineManager()) {
-  return createCommandsExtension(
-    defineFactory({
-      create: () => ({ exports: { manager } }),
-    })
-  )
-}
 
 const appCommands = createAppCommands(() => undefined)
 const toolbarCommands = createToolbarCommands(() => undefined)
@@ -88,25 +78,6 @@ describe('commands extension', () => {
       await registry.dispose()
     }
   })
-  it('constructs its actor with the injected machine manager', async () => {
-    const registry = new Registry()
-    const injected = new MachineManager()
-    const published = new MachineManager()
-    await registry.configure([
-      provideWasmPromise(() => Promise.resolve({} as ModuleType)),
-      provide(machineManagerService, { manager: published }),
-      commandsForTest(injected),
-    ])
-    try {
-      expect(
-        registry.required(commandSystemService).actor.getSnapshot().context
-          .machineManager
-      ).toBe(injected)
-      expect(registry.required(machineManagerService).manager).toBe(published)
-    } finally {
-      await registry.dispose()
-    }
-  })
   it('syncs registry command contributions into the command system service', async () => {
     const commandsSlot = slot([], Symbol())
     const command: Command = {
@@ -120,7 +91,7 @@ describe('commands extension', () => {
     const registry = new Registry()
     await registry.configure([
       [provideWasmPromise(() => Promise.resolve({} as ModuleType))],
-      commandsForTest(),
+      createCommandsExtension(),
       defineFactory({
         ...commandsSlot,
         create: () => ({
@@ -150,7 +121,7 @@ describe('commands extension', () => {
     const registry = new Registry()
     await registry.configure([
       [provideWasmPromise(() => Promise.resolve({} as ModuleType))],
-      commandsForTest(),
+      createCommandsExtension(),
       defineFactory({
         ...commandsSlot,
         create: () => ({
@@ -193,11 +164,7 @@ describe('commands extension', () => {
     })
     const activeScopes = signal<readonly string[]>([])
     await registry.configure([
-      createCommandsExtension(
-        defineFactory({
-          create: () => ({ exports: { manager: new MachineManager() } }),
-        })
-      ),
+      createCommandsExtension(),
       provideWasmPromise(() => Promise.resolve({} as ModuleType)),
       provideCommand(command('default')),
       provide(commandScopeService, {
@@ -285,7 +252,7 @@ describe('commands extension', () => {
           }),
         }),
       ],
-      commandsForTest(),
+      createCommandsExtension(),
       [
         provideCommand({
           scopes: GLOBAL_COMMAND_SCOPES,
@@ -577,7 +544,7 @@ describe('commands extension', () => {
     const registry = new Registry()
     await registry.configure([
       [provideWasmPromise(() => Promise.resolve({} as ModuleType))],
-      commandsForTest(),
+      createCommandsExtension(),
       [provideCommand(command)],
     ])
     const commandSystem = registry.required(commandSystemService)
