@@ -491,6 +491,21 @@ describe('getArtifactFromRange', () => {
     expect(getArtifactFromRange([10, 40, 2], graph)).toBe(path)
   })
 
+  it('keeps partial segment matches in the requested module', () => {
+    const { sourceSegment: imported } = createSourceSegmentGraph('imported')
+    const { sourceSegment: local } = createSourceSegmentGraph('local')
+    imported.codeRef = { ...codeRef, range: [126, 190, 19] }
+    local.codeRef = { ...codeRef, range: [156, 220, 0] }
+    const graph: ArtifactGraph = new Map([[imported.id, imported]])
+
+    expect(getArtifactFromRange([156, 157, 0], graph, 'segment')).toBeNull()
+    graph.set(local.id, local)
+    for (const order of [graph, new Map([...graph].reverse())]) {
+      expect(getArtifactFromRange([156, 157, 0], order, 'segment')).toBe(local)
+      expect(getArtifactFromRange([125, 221, 0], order, 'segment')).toBe(local)
+    }
+  })
+
   it('prefers the requested sketchBlock over a same-range path match', () => {
     const artifactGraph: ArtifactGraph = new Map()
     const range: [number, number, number] = [10, 40, 0]
