@@ -11,7 +11,7 @@
   "basic_fillet_cube_previous_adjacent/output/kcl-1.0": {"area_mm2": 589.6965651571044, "mass_g": 0.9914102571638119},
   "basic_fillet_cube_start/output/kcl-1.0": {"area_mm2": 579.3931540090842, "mass_g": 0.9828205769149763},
   "basic_revolve_circle/output/kcl-1.0": {"area_mm2": 2960.418939562266, "mass_g": 7.399561304304051},
-  "beam_sweeps/output/kcl-2.0": {"area_mm2": 105485514.14174674, "mass_g": 667800.3892326785},
+  "beam_sweeps/output/kcl-2.0": {"area_mm2": 105485514.14174674, "mass_g": 667800.389237739},
   "blend_with_edge_specifier_objects/output/kcl-1.0": {"area_mm2": 79.0724934723622, "mass_g": 0.02073206675313014},
   "bracket_with_fillets/output/kcl-3.0": {"area_mm2": 199.83022327589836, "mass_g": 0.0298322364129485},
   "chamfer_multiple_auto_hole_region_face_api/output/kcl-3.0": {"area_mm2": 5765.842558487466, "mass_g": 11.181236889542895},
