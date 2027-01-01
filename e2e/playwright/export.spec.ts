@@ -125,7 +125,7 @@ test.describe('Export', { tag: '@web' }, () => {
   }) => {
     await homePage.createAndGoToProject('sketch-project')
     await toolbar.openPane(DefaultLayoutPaneID.Code)
-    await editor.replaceCode(
+    await editor.replaceCodeByTyping(
       '',
       `sketch001 = startSketchOn(XY)
 profile001 = startProfile(sketch001, at = [-18.26, 13.11])
@@ -164,7 +164,7 @@ extrude001 = extrude(profile001, length = 5)`
   }) => {
     await homePage.createAndGoToProject('second-sketch-project')
     await toolbar.openPane(DefaultLayoutPaneID.Code)
-    await editor.replaceCode(
+    await editor.replaceCodeByTyping(
       '',
       `sketch001 = startSketchOn(XY)
 profile001 = startProfile(sketch001, at = [0, 0])

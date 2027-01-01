@@ -45,8 +45,7 @@ describe('slicer plugin', () => {
     expect(toggle.active.value).toBe(false)
     expect(
       registry.get(settingsFacet).plugins[SLICER_PLUGIN_ID].createSetting()
-        .default
-    ).toBe(false)
+    ).toMatchObject({ default: false, hideOnPlatform: 'web' })
 
     expect(registry.get(commandsFacet)).toEqual([])
     expect(registry.get(layoutActionLibraryFacet)).toEqual({})

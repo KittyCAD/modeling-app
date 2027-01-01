@@ -188,7 +188,8 @@ export async function openKclScene({
           manager.tearDown({ route: 'service-disposed', initiatedBy: 'client' })
         return new SceneDisconnected(
           connection.message,
-          !manager.lastConnectionError?.terminal
+          !manager.lastConnectionError?.terminal,
+          { connectionErrorKind: manager.lastConnectionError?.kind }
         )
       }
       return {

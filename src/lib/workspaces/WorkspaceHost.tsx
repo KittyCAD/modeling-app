@@ -1043,7 +1043,12 @@ export function WorkspaceHost({
   useAreaReveal(arrangement, choices, context, tabs)
   const owners = useRef<PresentationOwners>(new Map())
   const { nextOwners, primary, commandOwners, duplicates, targets } =
-    planPresentations(items, contextFor, owners.current)
+    planPresentations(
+      items,
+      contextFor,
+      owners.current,
+      context.scope === 'global' ? undefined : context.active?.id
+    )
   useLayoutEffect(() => {
     owners.current = nextOwners
   })
