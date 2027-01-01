@@ -105,6 +105,18 @@ export const defaultKeymap: KeymapDocument = {
       keystrokes: [isDesktop() ? 'mod+,' : 'mod+shift+,'],
       command: 'zds.settings.open',
     },
+    ...(isDesktop()
+      ? []
+      : [
+          {
+            id: 'settings.open-shifted-comma',
+            title: 'Open settings',
+            keystrokes: ['mod+shift+<'],
+            command: 'zds.settings.open',
+            hidden: true,
+            userBindingCommand: 'zds.settings.open',
+          },
+        ]),
     {
       id: 'settings.project',
       title: 'Project settings',
@@ -158,7 +170,7 @@ export const defaultKeymap: KeymapDocument = {
     {
       id: 'editor.undo',
       title: 'Undo',
-      when: FILE_KEYMAP_SCOPES,
+      when: [...FILE_KEYMAP_SCOPES, PROJECT_EXPLORER_FOCUSED_KEYMAP_SCOPE],
       keystrokes: ['mod+z'],
       command: APP_COMMAND_IDS.editor.undo,
     },
@@ -174,7 +186,7 @@ export const defaultKeymap: KeymapDocument = {
     {
       id: 'editor.redo',
       title: 'Redo',
-      when: FILE_KEYMAP_SCOPES,
+      when: [...FILE_KEYMAP_SCOPES, PROJECT_EXPLORER_FOCUSED_KEYMAP_SCOPE],
       keystrokes: ['mod+shift+z'],
       command: APP_COMMAND_IDS.editor.redo,
     },

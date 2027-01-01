@@ -2,9 +2,11 @@ import { deepStrictEqual } from 'node:assert'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
+import type { WebSocketRequest, WebSocketResponse } from '@kittycad/lib'
 import { decode, encode } from '@msgpack/msgpack'
 import type { Page, TestInfo } from '@playwright/test'
-import { isArray } from '@src/lib/utils'
+import { binaryToUuid, isArray } from '@src/lib/utils'
+import { decompress } from 'fzstd'
 
 type Frame = { from: 'client' | 'engine'; wire: string; binary?: true }
 type Session = Frame[]
@@ -12,9 +14,15 @@ const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i
 const endpoint = '**/ws/modeling/commands**'
 
 function unpack(frame: Frame): unknown {
-  return frame.binary
-    ? decode(Buffer.from(frame.wire, 'base64'))
-    : JSON.parse(frame.wire)
+  if (!frame.binary) {
+    return JSON.parse(frame.wire)
+  }
+  const data = Buffer.from(frame.wire, 'base64')
+  const compressed =
+    frame.from === 'engine' &&
+    data.length >= 4 &&
+    data.readUInt32LE(0) === 0xfd2fb528
+  return decode(compressed ? decompress(data) : data)
 }
 
 function pack(from: Frame['from'], data: string | Buffer): Frame {
@@ -61,6 +69,45 @@ function previewUnavailable(id: string) {
 
 class CassetteMismatch extends Error {}
 
+// Keep the cursor across teardown checks so large geometry replies are decoded once.
+function trackSession(frames: Session) {
+  const pending = new Map<string, string>()
+  let executing = false
+  let index = 0
+  return () => {
+    while (index < frames.length) {
+      const frame = frames[index++]
+      if (frame.from === 'engine') {
+        const reply = unpack(frame) as WebSocketResponse
+        if (reply.request_id) {
+          pending.delete(binaryToUuid(reply.request_id))
+        }
+        continue
+      }
+      const message = unpack(frame) as WebSocketRequest
+      if (message.type === 'modeling_cmd_req') {
+        const command = message.cmd.type
+        pending.set(message.cmd_id, command)
+        if (command === 'begin_execution') {
+          executing = true
+        }
+        if (command === 'end_execution') {
+          executing = false
+        }
+      } else if (
+        message.type === 'modeling_cmd_batch_req' &&
+        message.responses
+      ) {
+        pending.set(message.batch_id, message.type)
+      }
+    }
+    for (const [id, command] of pending) {
+      return `missing response to ${command} (${id})`
+    }
+    return executing ? 'missing end_execution' : undefined
+  }
+}
+
 async function readIfPresent(filename: string) {
   return readFile(filename, 'utf8').catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'ENOENT') {
@@ -68,6 +115,17 @@ async function readIfPresent(filename: string) {
     }
     return undefined
   })
+}
+
+function rememberPlanes(planes: Set<string>, request: WebSocketRequest) {
+  if (request.type !== 'modeling_cmd_batch_req') {
+    return
+  }
+  for (const item of request.requests) {
+    if (item.cmd.type === 'make_plane') {
+      planes.add(item.cmd_id)
+    }
+  }
 }
 
 function planeVisibilityId(
@@ -277,10 +335,22 @@ function emptyStartupSelection(frames: Session) {
   return requests.size === 0 ? { indices, end, startupFilter } : undefined
 }
 
+function prepareReplay(frames: Session) {
+  const incomplete = trackSession(frames)()
+  if (incomplete) {
+    throw new CassetteMismatch(`Incomplete engine cassette: ${incomplete}`)
+  }
+  return (send: (data: string | Buffer) => void) => startReplay(frames, send)
+}
+
 export function replaySession(
   frames: Session,
   send: (data: string | Buffer) => void
 ) {
+  return prepareReplay(frames)(send)
+}
+
+function startReplay(frames: Session, send: (data: string | Buffer) => void) {
   const ids = new Map<string, string>()
   const assigned = new Set<string>()
   // Plane visibility updates can race with selection. Keep each request and its
@@ -308,14 +378,7 @@ export function replaySession(
       return false
     }
     if (frame.from === 'client' && !frame.binary) {
-      const request = JSON.parse(frame.wire)
-      if (request.type === 'modeling_cmd_batch_req') {
-        for (const item of request.requests) {
-          if (item.cmd.type === 'make_plane') {
-            planes.add(item.cmd_id)
-          }
-        }
-      }
+      rememberPlanes(planes, JSON.parse(frame.wire))
     }
     if (frame.from === 'client' && !isSelectionCommand(frame)) {
       boundary++
@@ -342,6 +405,9 @@ export function replaySession(
     }
     return true
   })
+  // Project execution can return IDs reused by a later make_plane batch.
+  // Only move visibility across selection after replay reaches that batch.
+  const replayPlanes = new Set<string>()
   const batches = visibility.values()
   let nextBatch = batches.next().value
   boundary = 0
@@ -457,11 +523,7 @@ export function replaySession(
         send(JSON.stringify({ success: true, resp: { type: 'pong' } }))
         return
       }
-      if (
-        planeVisibilityId(frame, (id) =>
-          [...planes].some((plane) => ids.get(plane) === id)
-        )
-      ) {
+      if (planeVisibilityId(frame, (id) => replayPlanes.has(id))) {
         const batch = nextBatch
         if (!batch || boundary !== batch.boundary) {
           throw new CassetteMismatch('Unexpected visibility batch')
@@ -509,7 +571,11 @@ export function replaySession(
         )
       }
       try {
-        match(unpack(expected), unpack(frame))
+        const request = unpack(frame) as WebSocketRequest
+        match(unpack(expected), request)
+        if (!frame.binary) {
+          rememberPlanes(replayPlanes, request)
+        }
         if (
           startup?.startupFilter &&
           boundary === optionalSelectionStart &&
@@ -578,16 +644,47 @@ export async function installEngineCassette(page: Page, info: TestInfo) {
   const existing: Session[] | undefined =
     content === undefined ? undefined : JSON.parse(content)
   // Re-record older tapes that include snapshots and their replies.
-  const recorded = existing?.some((session) =>
+  const replayable = existing?.some((session) =>
     session.some((frame) => previewRequestId(frame) !== undefined)
   )
     ? undefined
     : existing
-  if (verifying && recorded === undefined) {
+  if (verifying && replayable === undefined) {
     info.skip(true, 'This test did not produce a fresh cassette on this shard')
   }
 
+  async function failReplay(mismatch: Error): Promise<never> {
+    if (
+      mismatch instanceof CassetteMismatch &&
+      marker &&
+      !verifying &&
+      info.retry < info.project.retries
+    ) {
+      await writeFile(marker, String(info.retry + 1))
+      info.annotations.push({
+        type: 'engine-cassette',
+        description: mismatch.message,
+      })
+      console.log(`Engine cassette: ${mismatch.message}. Retrying live.`)
+    }
+    throw mismatch
+  }
+
+  // Fail before app setup can block on a connection with missing replies.
+  let recorded: ReturnType<typeof prepareReplay>[] | undefined
+  if (replayable !== undefined) {
+    try {
+      recorded = replayable.map(prepareReplay)
+    } catch (error) {
+      if (error instanceof CassetteMismatch) {
+        return failReplay(error)
+      }
+      throw error
+    }
+  }
+
   const sessions: Session[] = []
+  const checks: ReturnType<typeof trackSession>[] = []
   const replays: ReturnType<typeof replaySession>[] = []
   let failure: Error | undefined
   console.log(
@@ -596,13 +693,13 @@ export async function installEngineCassette(page: Page, info: TestInfo) {
   await page.routeWebSocket(endpoint, (socket) => {
     if (recorded) {
       try {
-        const frames = recorded[replays.length]
-        if (!frames) {
+        const start = recorded[replays.length]
+        if (!start) {
           throw new CassetteMismatch(
             'Unexpected engine connection during cassette replay'
           )
         }
-        const replay = replaySession(frames, (data) => socket.send(data))
+        const replay = start((data) => socket.send(data))
         replays.push(replay)
         socket.onMessage((data) => {
           try {
@@ -621,6 +718,7 @@ export async function installEngineCassette(page: Page, info: TestInfo) {
     }
     const frames: Session = []
     sessions.push(frames)
+    checks.push(trackSession(frames))
     const server = socket.connectToServer()
     let recordedHandshakePing = false
     let recordedHandshakePong = false
@@ -662,20 +760,7 @@ export async function installEngineCassette(page: Page, info: TestInfo) {
         ? new CassetteMismatch('Unused engine cassette frames or connections')
         : undefined)
     if (mismatch) {
-      if (
-        mismatch instanceof CassetteMismatch &&
-        marker &&
-        !verifying &&
-        info.retry < info.project.retries
-      ) {
-        await writeFile(marker, String(info.retry + 1))
-        info.annotations.push({
-          type: 'engine-cassette',
-          description: mismatch.message,
-        })
-        console.log(`Engine cassette: ${mismatch.message}. Retrying live.`)
-      }
-      throw mismatch
+      return failReplay(mismatch)
     }
     if (!setupComplete || info.status !== 'passed') {
       return
@@ -685,6 +770,17 @@ export async function installEngineCassette(page: Page, info: TestInfo) {
       console.log(`Verified engine cassette ${filename} (${info.title})`)
     }
     if (!recorded) {
+      const deadline = Date.now() + 5000
+      while (true) {
+        const incomplete = checks.map((check) => check()).find(Boolean)
+        if (!incomplete) {
+          break
+        }
+        if (Date.now() >= deadline) {
+          throw new Error(`Incomplete engine recording: ${incomplete}`)
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
       if (
         !sessions.some((frames) =>
           frames.some((frame) => frame.from === 'engine')
@@ -692,10 +788,11 @@ export async function installEngineCassette(page: Page, info: TestInfo) {
       ) {
         throw new Error('No engine responses captured')
       }
+      const recording = `${JSON.stringify(sessions, null, 2)}\n`
       const output = process.env.ZDS_VCR_RECORDINGS ?? directory
       await mkdir(output, { recursive: true })
       const temporary = join(output, `${key}.${randomUUID()}.tmp`)
-      await writeFile(temporary, `${JSON.stringify(sessions, null, 2)}\n`)
+      await writeFile(temporary, recording)
       await rename(temporary, join(output, filename))
     }
   }

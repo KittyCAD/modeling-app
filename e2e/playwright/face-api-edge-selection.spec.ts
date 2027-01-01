@@ -149,7 +149,8 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
       ).not.toBeVisible()
       await scene.settled()
 
-      await toolbar.expectSelection('1 edge')
+      // The first axis belonged to the execution before Revolve changed the model.
+      await toolbar.expectSelection('No selection')
       await expect(modelingDialog.selection('Profiles')).toHaveAttribute(
         'aria-pressed',
         'true'

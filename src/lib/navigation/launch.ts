@@ -4,7 +4,6 @@ import type {
 } from '@src/lib/navigation/registry/launch'
 import type { Persistence } from '@src/lib/navigation/registry/persistence'
 import {
-  ASK_TO_OPEN_QUERY_PARAM,
   IMMEDIATE_SIGN_IN_IF_NECESSARY_QUERY_PARAM,
   VERCEL_PLAYWRIGHT_TOKEN_QUERY_PARAM,
 } from '@src/lib/constants'
@@ -53,12 +52,10 @@ export type PendingLaunch = {
 
 export function readLaunch(
   search: string,
-  desktop: boolean,
   launches: LaunchInstructions,
   owners: Persistence
 ): PendingLaunch | undefined {
   const params = new URLSearchParams(search)
-  if (!desktop && params.has(ASK_TO_OPEN_QUERY_PARAM)) return
   const first = matches(params, launches, owners)[0]
   if (!first) return
   const fields = new URLSearchParams()
@@ -108,7 +105,6 @@ export function persistentQuery(
   for (const key of [...params.keys()]) {
     if (key.startsWith('ui.')) params.delete(key)
   }
-  params.delete(ASK_TO_OPEN_QUERY_PARAM)
   params.delete(IMMEDIATE_SIGN_IN_IF_NECESSARY_QUERY_PARAM)
   params.delete(VERCEL_PLAYWRIGHT_TOKEN_QUERY_PARAM)
   if (params.get('action') === 'new-token') params.delete('action')

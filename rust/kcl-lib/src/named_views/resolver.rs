@@ -191,13 +191,6 @@ impl NamedViewResolutionFailure {
     }
 }
 
-fn declared_views(artifact_graph: &ArtifactGraph) -> impl Iterator<Item = &NamedViewArtifact> {
-    artifact_graph.values().filter_map(|artifact| match artifact {
-        Artifact::NamedView(view) => Some(view),
-        _ => None,
-    })
-}
-
 fn named_view_info(
     view: &NamedViewArtifact,
     filenames: &IndexMap<ModuleId, ModulePath>,
@@ -220,8 +213,27 @@ pub(crate) fn resolve_all(
     operations: &IndexMap<ModuleId, Vec<Operation>>,
     filenames: &IndexMap<ModuleId, ModulePath>,
 ) -> ResolvedViewBatch {
+    resolve_all_with_inspection(artifact_graph, operations, filenames, |_| {})
+}
+
+/// Share the declaration walk with callers that need to inspect every artifact.
+pub(crate) fn resolve_all_with_inspection(
+    artifact_graph: &ArtifactGraph,
+    operations: &IndexMap<ModuleId, Vec<Operation>>,
+    filenames: &IndexMap<ModuleId, ModulePath>,
+    mut inspect: impl FnMut(&Artifact),
+) -> ResolvedViewBatch {
     let targets = VisibilityTargets::new(artifact_graph);
-    let named_views: Vec<_> = declared_views(artifact_graph).collect();
+    let named_views: Vec<_> = artifact_graph
+        .values()
+        .filter_map(|artifact| {
+            inspect(artifact);
+            match artifact {
+                Artifact::NamedView(view) => Some(view),
+                _ => None,
+            }
+        })
+        .collect();
     let views_by_identity = named_views
         .iter()
         .map(|view| ((view.declaring_module_id, view.name.as_str()), *view))
