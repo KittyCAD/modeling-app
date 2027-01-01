@@ -72,7 +72,8 @@ export function chatDestination(
             'modeling'
       )
     const target =
-      design.find((tab) => tab.id === tabs.activeId.peek()) ?? design[0]
+      design.find((tab) => tab.id === tabs.activeId.peek()) ??
+      design.sort((a, b) => tabs.lastVisit(b.id) - tabs.lastVisit(a.id))[0]
     if (target) return { href: target.href, state: historyForTab(target) }
   }
   return {

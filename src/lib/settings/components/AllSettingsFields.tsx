@@ -31,7 +31,7 @@ import { formatSettingsLabel } from '@src/lib/settings/settingsUtils'
 import { reportRejection } from '@src/lib/trap'
 import { capitaliseFC, toSync } from '@src/lib/utils'
 import { fileOperationsMountsFacet } from '@src/registry/contracts/fileOperations'
-import { APP_VERSION, getReleaseUrl } from '@src/routes/utils'
+import { APP_VERSION, getReleaseUrl } from '@src/lib/appVersion'
 import type { ComponentType, ForwardedRef } from 'react'
 import { forwardRef, useState } from 'react'
 import { useSettingsNavigation } from '@src/lib/settings/SettingsNavigation'
@@ -106,6 +106,7 @@ export const AllSettingsFields = forwardRef(
           stacked
           title={setting.title ?? formatSettingsLabel(settingName)}
           id={settingName}
+          headingId={`${selected}-${settingName}-heading`}
           className={
             section.target === settingName
               ? 'bg-primary/5 dark:bg-chalkboard-90'
@@ -271,19 +272,21 @@ export const AllSettingsFields = forwardRef(
                             View version on GitHub
                           </ActionButton>
                         )}
-                        <ActionButton
-                          variant="secondary"
-                          size="sm"
-                          Element="button"
-                          onClick={() => {
-                            window.electron
-                              ?.appCheckForUpdates()
-                              .catch(reportRejection)
-                          }}
-                          iconStart={{ icon: 'refresh' }}
-                        >
-                          Check for Updates
-                        </ActionButton>
+                        {isDesktop() && (
+                          <ActionButton
+                            variant="secondary"
+                            size="sm"
+                            Element="button"
+                            onClick={() => {
+                              window.electron
+                                ?.appCheckForUpdates()
+                                .catch(reportRejection)
+                            }}
+                            iconStart={{ icon: 'refresh' }}
+                          >
+                            Check for Updates
+                          </ActionButton>
+                        )}
                       </div>
                       <p className="max-w-2xl mt-6">
                         Don't see the feature you want? Check to see if it's on{' '}

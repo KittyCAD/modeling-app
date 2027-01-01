@@ -47,7 +47,7 @@ export function addHelix({
   ast,
   artifactGraph,
   wasmInstance,
-  axis,
+  axis: selectedAxis,
   edge,
   cylinder,
   revolutions,
@@ -85,8 +85,9 @@ export function addHelix({
   let pathIfNewPipe: PathToNode | undefined
   const axisExpr: LabeledArg[] = []
   const cylinderExpr: LabeledArg[] = []
-  // Only explicit X/Y/Z axes are editable. Selection-backed axis and cylinder
-  // arguments are omitted here, then restored verbatim by setCallInAst.
+  // Let setCallInAst retain the original expression when the axis is unchanged.
+  const axis =
+    mNodeToEdit && selectedAxis === 'Existing' ? undefined : selectedAxis
   if (cylinder && !mNodeToEdit) {
     const vars = getVariableExprsFromSelection(
       cylinder,
