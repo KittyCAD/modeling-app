@@ -145,6 +145,14 @@ describe('clamp', () => {
 })
 
 describe('roundOffWithUnits', () => {
+  it.each([
+    ['0.00001', '0.00001'],
+    ['-0.00001mm', '-0.00001mm'],
+    ['0.00000mm', '0mm'],
+    ['0.00005', '0.0001'],
+  ])('displays %s as %s near zero', (input, expected) => {
+    expect(roundOffWithUnits(input, 4)).toBe(expected)
+  })
   it('works with no units', () => {
     expect(roundOffWithUnits('1.23456789')).toBe('1.23')
     expect(roundOffWithUnits('1.23456789', 3)).toBe('1.235')
