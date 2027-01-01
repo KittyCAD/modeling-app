@@ -1,3 +1,4 @@
+import { sourceRangesEqual } from '@src/lang/sourceRange'
 import type { CompilationIssue } from '@rust/kcl-lib/bindings/CompilationIssue'
 import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
 import toast from 'react-hot-toast'
@@ -95,11 +96,8 @@ export function getSketchSolveBlockingIssues(
       return true
     }
 
-    return !legacyAngleRanges.some(
-      (range) =>
-        range[0] === issue.sourceRange[0] &&
-        range[1] === issue.sourceRange[1] &&
-        range[2] === issue.sourceRange[2]
+    return !legacyAngleRanges.some((range) =>
+      sourceRangesEqual(range, issue.sourceRange)
     )
   })
 }

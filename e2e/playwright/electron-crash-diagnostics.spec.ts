@@ -4,6 +4,27 @@ import {
   attachRendererCrashDiagnostics,
   startRendererCrashDiagnostics,
 } from '@e2e/playwright/fixtures/electronCrashDiagnostics'
+import { ElectronZoo } from '@e2e/playwright/fixtures/fixtureSetup'
+
+test('reports a clean Electron exit before the first window @desktop @macos @windows', async () => {
+  const testInfo = test.info()
+  await writeFile(testInfo.outputPath('package.json'), '{"main":"main.cjs"}')
+  await writeFile(testInfo.outputPath('main.cjs'), '')
+  const fixture = new ElectronZoo({ appDirectory: testInfo.outputDir })
+  try {
+    await Promise.all([
+      expect(fixture.createInstanceIfMissing(testInfo)).rejects.toThrow(
+        'Electron exited before first window (0)'
+      ),
+      expect
+        .poll(() => Boolean(fixture.electron), { timeout: testInfo.timeout })
+        .toBe(true)
+        .then(() => fixture.electron.close()),
+    ])
+  } finally {
+    await fixture.dispose(testInfo)
+  }
+})
 
 test('retains native renderer exit evidence after a crash @desktop @macos @windows', async ({}, testInfo) => {
   const entrypoint = testInfo.outputPath('main.cjs')

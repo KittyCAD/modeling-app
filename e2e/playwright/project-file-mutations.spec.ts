@@ -1,4 +1,5 @@
 import { paneRegion } from '@e2e/playwright/lib/paneSupport'
+import type { Request } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { expectActiveFile } from '@e2e/playwright/lib/editorTestUtils'
 import { expect, test as browserTest } from '@e2e/playwright/base-test'
@@ -25,6 +26,56 @@ const storageBrowserTest = browserTest.extend<{
 const test = web ? storageBrowserTest : appTest
 
 const code = '@settings(kclVersion = 3.0)\nvalue = 100\n'
+
+storageBrowserTest(
+  'counts only the files that succeeded in a mixed external drop',
+  { tag: '@web' },
+  async ({ context, page, fileTree }, testInfo) => {
+    const storage = await prepareStorage('cloud', page, context, testInfo)
+    const root = await storage.seedAndOpen('Partial drop', code)
+    await fileTree.openPane()
+    const dataTransfer = await page.evaluateHandle((contents) => {
+      const data = new DataTransfer()
+      data.items.add(new File([contents], 'missing.kcl'))
+      data.items.add(new File([contents], 'guide.kcl'))
+      for (const item of Array.from(data.items)) {
+        // Synthetic files have no backing filesystem entry in WebKit.
+        Object.defineProperty(item, 'webkitGetAsEntry', { value: () => null })
+      }
+      return data
+    }, code)
+    const restore = await page.evaluateHandle(() => {
+      // Firefox can return a new File when reading the dropped item.
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- Called with the original File receiver below.
+      const original = File.prototype.arrayBuffer
+      File.prototype.arrayBuffer = async function () {
+        if (this.name === 'missing.kcl') {
+          throw new DOMException('File moved', 'NotFoundError')
+        }
+        return original.call(this)
+      }
+      return () => {
+        File.prototype.arrayBuffer = original
+      }
+    })
+    try {
+      await page
+        .getByTestId('file-explorer')
+        .dispatchEvent('drop', { dataTransfer })
+      await expect(
+        page.getByText('Failed to import missing.kcl.')
+      ).toBeVisible()
+      await expect(page.getByText(/^Imported \d+ files?\.$/)).toHaveText(
+        'Imported 1 file.'
+      )
+      expect(await storage.read(root, 'guide.kcl')).toBe(code)
+    } finally {
+      await restore.evaluate((reset) => reset())
+      await restore.dispose()
+      await dataTransfer.dispose()
+    }
+  }
+)
 
 storageBrowserTest(
   'imports a STEP preview into the selected KCL file and saves it',
@@ -94,6 +145,37 @@ storageBrowserTest(
   }
 )
 
+storageBrowserTest(
+  'drops an external file at the root after passing over a folder',
+  { tag: '@web' },
+  async ({ context, page, fileTree }, testInfo) => {
+    const storage = await prepareStorage('cloud', page, context, testInfo)
+    const root = await storage.seedAndOpen('External drop', code, {
+      'parts/other.kcl': code,
+    })
+    await fileTree.openPane()
+    const folder = page.getByRole('treeitem', { name: 'parts', exact: true })
+    const background = page.getByTestId('file-explorer')
+    const dataTransfer = await page.evaluateHandle((contents) => {
+      const data = new DataTransfer()
+      data.items.add(new File([contents], 'spool.kcl'))
+      return data
+    }, code)
+    try {
+      await folder.dispatchEvent('dragenter', { dataTransfer })
+      await folder.dispatchEvent('dragover', { dataTransfer })
+      await background.dispatchEvent('dragover', { dataTransfer })
+      await background.dispatchEvent('drop', { dataTransfer })
+      await expect(
+        page.getByRole('treeitem', { name: 'spool.kcl', exact: true })
+      ).toHaveAttribute('aria-level', '1')
+      expect(await storage.read(root, 'spool.kcl')).toBe(code)
+    } finally {
+      await dataTransfer.dispose()
+    }
+  }
+)
+
 appTest(
   'moves the only visible root file into a new folder and back to the root',
   { tag: '@desktop' },
@@ -144,9 +226,42 @@ appTest(
     await expect(storage.read(root, 'project.toml')).resolves.toContain(
       'default_file = "main.kcl"'
     )
-    await page.reload()
-    await expect(page).toHaveURL(rootUrl)
-    await fileTree.openPane()
+
+    // The desktop trace omits mocked error bodies. Keep only known categories during reload.
+    const reports = new Set<string>()
+    const recordReport = (request: Request) => {
+      try {
+        if (request.frame() !== page.mainFrame()) return
+        if (request.isNavigationRequest()) reports.clear()
+        if (!request.url().endsWith('/user/client-errors')) return
+        const { code, message } = request.postDataJSON()
+        if (code === 'route_error_boundary') {
+          reports.add(
+            message === 'The requested file is unavailable in this project'
+              ? 'requested file unavailable'
+              : code
+          )
+        } else if (
+          code === 'file_operations_error' ||
+          code === 'system_io_error'
+        ) {
+          reports.add(code)
+        }
+      } catch {
+        // Keep the original failure if the frame or report is unavailable.
+      }
+    }
+    page.on('request', recordReport)
+    try {
+      await page.reload()
+      await expect(page).toHaveURL(rootUrl)
+      await fileTree.openPane()
+    } catch (error) {
+      if (reports.size) console.error('Root file reload', [...reports])
+      throw error
+    } finally {
+      page.off('request', recordReport)
+    }
     await expect(main).toHaveAttribute('aria-level', '1')
   }
 )

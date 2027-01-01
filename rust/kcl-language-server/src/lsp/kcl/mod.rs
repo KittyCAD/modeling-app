@@ -9,6 +9,7 @@ use std::sync::Mutex;
 use anyhow::Result;
 use clap::Parser;
 use dashmap::DashMap;
+use ropey::RopeSlice;
 use tokio::sync::Mutex as AsyncMutex;
 use tokio::sync::RwLock;
 use tower_lsp::Client;
@@ -121,7 +122,9 @@ use crate::lsp::kcl::hover::HoverOpts;
 use crate::lsp::kcl::hover::HoverProvider;
 use crate::lsp::util::IntoDiagnostic;
 use crate::parsing::PIPE_OPERATOR;
+use crate::parsing::ast::types::BodyItem;
 use crate::parsing::ast::types::Expr;
+use crate::parsing::ast::types::ImportPath;
 use crate::parsing::ast::types::VariableKind;
 use crate::parsing::token::RESERVED_WORDS;
 use crate::parsing::token::TokenStream;
@@ -311,10 +314,7 @@ impl Backend {
         } else {
             &self.stdlib_completions
         };
-        StdlibItems {
-            items,
-            version: ast.kcl_version,
-        }
+        StdlibItems::for_position(items, ast, position)
     }
 
     fn stdlib_signatures_for_position<'a>(
@@ -327,10 +327,7 @@ impl Backend {
         } else {
             &self.stdlib_signatures
         };
-        StdlibItems {
-            items,
-            version: ast.kcl_version,
-        }
+        StdlibItems::for_position(items, ast, position)
     }
 
     fn stdlib_args_for_position<'a>(
@@ -343,10 +340,7 @@ impl Backend {
         } else {
             &self.stdlib_args
         };
-        StdlibItems {
-            items,
-            version: ast.kcl_version,
-        }
+        StdlibItems::for_position(items, ast, position)
     }
 
     fn remove_from_ast_maps(&self, filename: &str) {
@@ -1289,7 +1283,14 @@ impl LanguageServer for Backend {
             return Ok(None);
         };
 
-        let pos = position_to_char_index(params.text_document_position_params.position, current_code);
+        let Position { line, character } = params.text_document_position_params.position;
+        let Some(text) = current_code.lines().nth(line as usize) else {
+            return Ok(None);
+        };
+        let text = ropey::RopeSlice::from(text);
+        let column = (character as usize).min(text.len_utf16_cu());
+        let byte_column = text.char_to_byte(text.utf16_cu_to_char(column));
+        let pos = position_to_char_index(Position::new(line, 0), current_code) + byte_column;
 
         // Let's iterate over the AST and find the node that contains the cursor.
         let Some(ast) = self.ast_map.get(&filename) else {
@@ -1335,7 +1336,7 @@ impl LanguageServer for Backend {
                     };
 
                     let docs = if docs.len() > 320 {
-                        let end = docs.find("\n\n").or_else(|| docs.find("\n\r\n")).unwrap_or(320);
+                        let end = docs.find("\n\n").or_else(|| docs.find("\n\r\n")).unwrap_or(docs.len());
                         &docs[..end]
                     } else {
                         &**docs
@@ -1376,7 +1377,7 @@ impl LanguageServer for Backend {
                 };
 
                 let docs = if docs.len() > 320 {
-                    let end = docs.find("\n\n").or_else(|| docs.find("\n\r\n")).unwrap_or(320);
+                    let end = docs.find("\n\n").or_else(|| docs.find("\n\r\n")).unwrap_or(docs.len());
                     &docs[..end]
                 } else {
                     &**docs
@@ -1490,52 +1491,48 @@ impl LanguageServer for Backend {
             return Ok(Some(CompletionResponse::Array(completions)));
         };
 
-        // Get the current line up to cursor, with bounds checking
-        if let Some(line) = current_code
+        let cursor = params.text_document_position.position;
+        let line_prefix = current_code
             .lines()
-            .nth(params.text_document_position.position.line as usize)
-        {
-            let char_pos = params.text_document_position.position.character as usize;
-            if char_pos <= line.len() {
-                let line_prefix = &line[..char_pos];
-                // Get last word
-                let last_word = line_prefix
-                    .split(|c: char| c.is_whitespace() || c.is_ascii_punctuation())
-                    .next_back()
-                    .unwrap_or("");
-
-                // If the last word starts with a digit, return no completions
-                if !last_word.is_empty() && last_word.chars().next().unwrap().is_ascii_digit() {
-                    return Ok(None);
-                }
-            }
+            .nth(cursor.line as usize)
+            .and_then(|line| {
+                let line = RopeSlice::from(line);
+                let end = line.try_utf16_cu_to_char(cursor.character as usize).ok()?;
+                line.get_slice(..end)?.as_str()
+            })
+            .unwrap_or_default();
+        let last_word = line_prefix
+            .rsplit(|c: char| c.is_whitespace() || c.is_ascii_punctuation())
+            .next()
+            .unwrap_or_default();
+        if last_word.starts_with(|c: char| c.is_ascii_digit()) {
+            return Ok(None);
         }
 
-        // Add more to the completions if we have more.
-        let Some(ast) = self
+        let ast = self
             .ast_map
-            .get(params.text_document_position.text_document.uri.as_ref())
-        else {
-            completions.extend(
-                StdlibItems {
-                    items: &self.stdlib_completions,
-                    version: Default::default(),
-                }
-                .values()
-                .cloned(),
-            );
-            completions.extend(self.kcl_keywords.values().cloned());
-            return Ok(Some(CompletionResponse::Array(completions)));
-        };
-
-        let position = position_to_char_index(params.text_document_position.position, current_code);
-        if ast.ast.in_comment(position) {
+            .get(params.text_document_position.text_document.uri.as_ref());
+        let position = position_to_char_index(cursor, current_code);
+        let comment_position = current_code
+            .substr_range(line_prefix)
+            .map_or(position, |range| range.end);
+        if ast.as_ref().is_some_and(|ast| ast.ast.in_comment(comment_position)) {
             // If we are in a code comment we don't want to show completions.
             return Ok(None);
         }
 
-        completions.extend(self.stdlib_completions_for_position(&ast, position).values().cloned());
+        let stdlib = ast
+            .as_ref()
+            .map(|ast| self.stdlib_completions_for_position(ast, position))
+            .unwrap_or_else(|| StdlibItems::without_ast(&self.stdlib_completions));
+        match stdlib.completions(line_prefix) {
+            StdlibCompletions::MembersOnly(items) => return Ok(Some(CompletionResponse::Array(items))),
+            StdlibCompletions::InScope(items) => completions.extend(items),
+        }
         completions.extend(self.kcl_keywords.values().cloned());
+        let Some(ast) = ast else {
+            return Ok(Some(CompletionResponse::Array(completions)));
+        };
 
         // If we're inside a CallExpression or something where a function parameter label could be completed,
         // then complete it.
@@ -1607,13 +1604,10 @@ impl LanguageServer for Backend {
         let stdlib_signatures = ast
             .as_ref()
             .map(|ast| self.stdlib_signatures_for_position(ast, pos))
-            .unwrap_or(StdlibItems {
-                items: &self.stdlib_signatures,
-                version: Default::default(),
-            });
+            .unwrap_or_else(|| StdlibItems::without_ast(&self.stdlib_signatures));
 
         // Get the character at the position.
-        let Some(ch) = current_code.chars().nth(pos) else {
+        let Some(ch) = current_code.get(pos..).and_then(|tail| tail.chars().next()) else {
             return Ok(None);
         };
 
@@ -1641,7 +1635,7 @@ impl LanguageServer for Backend {
                 let last_word = current_code[..p2].split_whitespace().last()?;
 
                 // Get the function name.
-                return stdlib_signatures.get(last_word);
+                return stdlib_signatures.signature(last_word);
             } else if ch == ',' {
                 // If we have a comma, then get the string in front of
                 // the closest ( and try to get the signature.
@@ -1651,14 +1645,14 @@ impl LanguageServer for Backend {
                 // Get the string in front of the (.
                 let last_word = current_code[..last_paren].split_whitespace().last()?;
                 // Get the function name.
-                return stdlib_signatures.get(last_word);
+                return stdlib_signatures.signature(last_word);
             }
 
             None
         };
 
         if let Some(signature) = check_char(ch) {
-            return Ok(Some(signature.clone()));
+            return Ok(Some(signature));
         }
 
         // Check if we have context.
@@ -1670,7 +1664,7 @@ impl LanguageServer for Backend {
                 if (character == '(' || character == ',')
                     && let Some(signature) = check_char(character)
                 {
-                    return Ok(Some(signature.clone()));
+                    return Ok(Some(signature));
                 }
             }
         }
@@ -1690,25 +1684,15 @@ impl LanguageServer for Backend {
         };
 
         match hover {
-            Hover::Function { name, range: _ } => {
-                // Get the docs for this function.
-                let Some(signature) = stdlib_signatures.get(&name) else {
-                    return Ok(None);
-                };
-
-                Ok(Some(signature.clone()))
-            }
+            Hover::Function { name, .. } => Ok(stdlib_signatures.signature(&name)),
             Hover::Signature {
                 name,
                 parameter_index,
                 range: _,
             } => {
-                let Some(signature) = stdlib_signatures.get(&name) else {
+                let Some(mut signature) = stdlib_signatures.signature(&name) else {
                     return Ok(None);
                 };
-
-                let mut signature = signature.clone();
-
                 signature.active_parameter = Some(parameter_index);
 
                 Ok(Some(signature))
@@ -1947,19 +1931,71 @@ impl LanguageServer for Backend {
     }
 }
 
+const ASSEMBLY_ITEMS: [&str; 4] = ["assembly", "AssemblyDefinition", "part", "Part"];
+
 // Older sketches have their own syntax. Offering the KCL 4 function's
 // signature there would suggest passing a named Block argument.
 fn block_builtin_available(name: &str, version: kcl_lib::KclVersion) -> bool {
-    version >= kcl_lib::KclVersion::V4Preview || !matches!(name, "sketch" | "Block")
+    version >= kcl_lib::KclVersion::V4Preview
+        || (!matches!(name, "sketch" | "Block") && !ASSEMBLY_ITEMS.contains(&name))
 }
 
 struct StdlibItems<'a, T> {
     items: &'a HashMap<String, T>,
     version: kcl_lib::KclVersion,
+    assembly_modules: Vec<String>,
 }
 
 impl<'a, T> StdlibItems<'a, T> {
+    fn without_ast(items: &'a HashMap<String, T>) -> Self {
+        Self {
+            items,
+            version: Default::default(),
+            assembly_modules: Vec::new(),
+        }
+    }
+
+    fn for_position(items: &'a HashMap<String, T>, ast: &Program, position: usize) -> Self {
+        // The prelude imports the items. Only a whole-module import binds a qualifier.
+        let assembly_modules = ast
+            .ast
+            .body
+            .iter()
+            .take_while(|item| item.end() <= position)
+            .filter_map(|item| {
+                if let BodyItem::ImportStatement(import) = item
+                    && !import.selector.imports_items()
+                    && let ImportPath::Std { path } = &import.path
+                    && path == &["std", "assembly"]
+                {
+                    import.module_name()
+                } else {
+                    None
+                }
+            })
+            .collect();
+        Self {
+            items,
+            version: ast.kcl_version,
+            assembly_modules,
+        }
+    }
+
+    fn strip_assembly_qualifier<'n>(&self, name: &'n str) -> Option<&'n str> {
+        let (module, member) = name.rsplit_once("::")?;
+        self.assembly_modules
+            .iter()
+            .any(|name| name == module)
+            .then_some(member)
+    }
+
+    fn assembly_member<'n>(&self, name: &'n str) -> Option<&'n str> {
+        self.strip_assembly_qualifier(name)
+            .filter(|member| ASSEMBLY_ITEMS.contains(member))
+    }
+
     fn get(&self, name: &str) -> Option<&'a T> {
+        let name = self.assembly_member(name).unwrap_or(name);
         if block_builtin_available(name, self.version) {
             self.items.get(name)
         } else {
@@ -1972,6 +2008,57 @@ impl<'a, T> StdlibItems<'a, T> {
             .iter()
             .filter(|(name, _)| block_builtin_available(name, self.version))
             .map(|(_, item)| item)
+    }
+}
+
+enum StdlibCompletions {
+    MembersOnly(Vec<CompletionItem>),
+    InScope(Vec<CompletionItem>),
+}
+
+impl StdlibItems<'_, CompletionItem> {
+    fn completion_name(line_prefix: &str) -> &str {
+        let is_ident = |c: char| c.is_alphanumeric() || c == '_';
+        let mut before = line_prefix.trim_end_matches(is_ident);
+        while let Some(prefix) = before.strip_suffix("::") {
+            before = prefix.trim_end_matches(is_ident);
+        }
+        &line_prefix[before.len()..]
+    }
+
+    fn assembly_items(&self) -> impl Iterator<Item = CompletionItem> {
+        ASSEMBLY_ITEMS.into_iter().filter_map(|name| self.get(name).cloned())
+    }
+
+    fn completions(&self, line_prefix: &str) -> StdlibCompletions {
+        let name = Self::completion_name(line_prefix);
+        if self.strip_assembly_qualifier(name).is_some() {
+            // Editors replace only the word after `::`, leaving the qualifier in
+            // place.
+            return StdlibCompletions::MembersOnly(self.assembly_items().collect());
+        }
+
+        let mut items: Vec<_> = self.values().cloned().collect();
+        for module in &self.assembly_modules {
+            for mut item in self.assembly_items() {
+                item.label = format!("{module}::{}", item.label);
+                item.insert_text = item.insert_text.map(|text| format!("{module}::{text}"));
+                items.push(item);
+            }
+        }
+        StdlibCompletions::InScope(items)
+    }
+}
+
+impl StdlibItems<'_, SignatureHelp> {
+    fn signature(&self, name: &str) -> Option<SignatureHelp> {
+        let mut help = self.get(name)?.clone();
+        if let Some(member) = self.assembly_member(name) {
+            for signature in &mut help.signatures {
+                signature.label = signature.label.replacen(member, name, 1);
+            }
+        }
+        Some(help)
     }
 }
 
@@ -2192,9 +2279,9 @@ fn get_arg_maps_from_stdlib_in_context(
 fn position_to_char_index(position: Position, code: &str) -> usize {
     // Get the character position from the start of the file.
     let mut char_position = 0;
-    for (index, line) in code.lines().enumerate() {
+    for (index, line) in code.split('\n').enumerate() {
         if index == position.line as usize {
-            char_position += position.character as usize;
+            char_position += (position.character as usize).min(line.strip_suffix('\r').unwrap_or(line).len());
             break;
         } else {
             char_position += line.len() + 1;
@@ -2492,6 +2579,28 @@ return 42"#;
     }
 
     #[test]
+    fn test_position_to_char_index_with_different_line_endings() {
+        for code in [
+            "a = 1\nb = 2\nc = pow(12, exp = 3)",
+            "a = 1\r\nb = 2\r\nc = pow(12, exp = 3)",
+            "a = 1\r\n\nc = pow(12, exp = 3)",
+        ] {
+            let index = position_to_char_index(Position::new(2, 8), code);
+            assert_eq!(index, code.find("12").unwrap());
+        }
+    }
+
+    #[test]
+    fn test_position_to_char_index_stays_on_requested_line() {
+        for (comment, newline) in [("// ok", "\n"), ("// ok", "\r\n"), ("// 猫", "\n")] {
+            let code = format!("{comment}{newline}next = 12");
+            let end = comment.len();
+            assert_eq!(position_to_char_index(Position::new(0, end as u32 + 1), &code), end);
+            assert_eq!(position_to_char_index(Position::new(1, 0), &code), end + newline.len());
+        }
+    }
+
+    #[test]
     fn test_position_to_char_at_end() {
         let code = r#"def foo():
 return 42"#;
@@ -2645,9 +2754,14 @@ return 42"#;
             let entries = StdlibItems {
                 items: &completions,
                 version,
+                assembly_modules: Vec::new(),
             };
-            for name in ["Block", "sketch"] {
-                assert_eq!(entries.get(name).is_some(), version == kcl_lib::KclVersion::V4Preview);
+            for name in ["Block", "sketch", "assembly", "AssemblyDefinition", "part", "Part"] {
+                assert_eq!(
+                    entries.get(name).is_some(),
+                    version == kcl_lib::KclVersion::V4Preview,
+                    "{name}"
+                );
             }
         }
     }

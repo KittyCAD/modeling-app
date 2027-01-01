@@ -96,6 +96,7 @@ export type SettingsMachineEvent = (
 
 export type SettingsMachineContext = SettingsMachineInput & {
   deferredEvents: SettingsMachineEvent[]
+  pendingConfirmation?: SettingsMachineEvent
   backfaceColorToPersist: Record<SettingsLevel, string | undefined>
   pendingBackfaceColors: Partial<Record<SettingsLevel, SettingsMachineEvent>>
 }
@@ -325,7 +326,28 @@ export const settingsMachine = setup({
     }),
   },
   actions: {
-    toastSuccess: ({ context, event }) => {
+    toastSuccess: enqueueActions(({ context, event, enqueue }) => {
+      const level =
+        event.type === 'Reset settings'
+          ? event.level
+          : 'data' in event
+            ? event.data.level
+            : undefined
+      if (
+        level === 'project' &&
+        context.currentProject?.readWriteAccess === false
+      )
+        return
+      // In-memory previews have no write to wait for.
+      if (event.doNotPersist) enqueue('confirmSettings')
+      else enqueue.assign({ pendingConfirmation: event })
+    }),
+    confirmSettings: ({ context, event: trigger }) => {
+      const event = context.pendingConfirmation ?? trigger
+      if (event.type === 'Reset settings') {
+        toast.success(`Your ${event.level}-level settings were reset.`)
+        return
+      }
       if (!('data' in event)) {
         return
       }
@@ -355,7 +377,7 @@ export const settingsMachine = setup({
         .split(' ')
         .map(capitaliseFC)
         .join(' ')
-      let message =
+      const message =
         `Set ${settingLabel}` +
         (truncatedNewValue
           ? ` to "${truncatedNewValue}${
@@ -366,17 +388,8 @@ export const settingsMachine = setup({
                 : ' as a user default'
             }`
           : '')
-      let duration = 1_500
-      const category: unknown = context[eventParts[0]]
-      const setting = hasProperty(category, eventParts[1])
-        ? category[eventParts[1]]
-        : undefined
-      if (setting instanceof Setting && setting.restartRequired) {
-        message += '. Reload the app to apply this change'
-        duration = 5_000
-      }
       toast.success(`${message}.`, {
-        duration: message.split(' ').length * 100 + duration,
+        duration: message.split(' ').length * 100 + 1_500,
         id: `${event.type}.success`,
       })
     },
@@ -429,10 +442,6 @@ export const settingsMachine = setup({
         },
       }
     }),
-    toastSettingsReset: ({ event }) => {
-      if (event.type !== 'Reset settings') return
-      toast.success(`Your ${event.level}-level settings were reset.`)
-    },
     setAllSettings: assign(({ event, context }) =>
       event.type === 'Set all settings'
         ? replaceSettings(context, event.settings)
@@ -578,7 +587,11 @@ export const settingsMachine = setup({
   ],
   states: {
     idle: {
-      entry: ['setThemeClass', 'sendThemeToWatcher'],
+      entry: [
+        assign({ pendingConfirmation: undefined }),
+        'setThemeClass',
+        'sendThemeToWatcher',
+      ],
 
       on: {
         '*': {
@@ -690,7 +703,7 @@ export const settingsMachine = setup({
 
           actions: [
             'resetSettings',
-            'toastSettingsReset',
+            'toastSuccess',
             'sendThemeToWatcher',
             'updateRegisteredCommands',
           ],
@@ -788,13 +801,19 @@ export const settingsMachine = setup({
         src: 'persistSettings',
         onDone: {
           target: 'idle',
-          actions: ['flushDeferredSettingsEvents'],
+          actions: ['confirmSettings', 'flushDeferredSettingsEvents'],
         },
         onError: {
           target: 'idle',
           actions: [
-            ({ event }) => {
+            ({ context, event }) => {
               console.error('Error persisting settings', event.error)
+              if (context.pendingConfirmation) {
+                toast.error(
+                  'Couldn’t save settings. Changes may be lost on reload.',
+                  { id: 'settings.persist.error' }
+                )
+              }
             },
             'flushDeferredSettingsEvents',
           ],
@@ -920,6 +939,7 @@ export function getOnlySettingsFromContext(
     fileOperations: _fileOperations,
     wasmInstancePromise: _w,
     deferredEvents: _deferredEvents,
+    pendingConfirmation: _pendingConfirmation,
     backfaceColorToPersist: _backfaceColorToPersist,
     pendingBackfaceColors: _pendingBackfaceColors,
     ...settings

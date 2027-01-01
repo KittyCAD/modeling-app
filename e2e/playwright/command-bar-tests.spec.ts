@@ -25,9 +25,7 @@ function launchImportCommand(page: Page) {
   return launchWithQuery(page, {
     'create-file': '',
     name: 'test',
-    units: 'mm',
     code: btoa('extrusionDistance = 12'),
-    'ask-open-desktop': '',
   })
 }
 

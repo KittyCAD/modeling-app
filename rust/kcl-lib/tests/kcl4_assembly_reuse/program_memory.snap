@@ -1,0 +1,46 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Variables in memory after executing kcl4_assembly_reuse.kcl
+---
+{
+  "first": {
+    "type": "AssemblyDefinition"
+  },
+  "forward": {
+    "type": "Function"
+  },
+  "id": {
+    "type": "Number",
+    "value": 2.0,
+    "ty": {
+      "type": "Default",
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
+    }
+  },
+  "make": {
+    "type": "Function"
+  },
+  "on": {
+    "type": "Number",
+    "value": 10.0,
+    "ty": {
+      "type": "Default",
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
+    }
+  },
+  "save": {
+    "type": "Function"
+  },
+  "saved": {
+    "type": "Block"
+  },
+  "second": {
+    "type": "AssemblyDefinition"
+  }
+}

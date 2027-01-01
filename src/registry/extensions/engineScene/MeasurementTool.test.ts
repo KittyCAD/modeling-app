@@ -586,6 +586,9 @@ describe('MeasurementTool helpers', () => {
     expect(convertLengthFromMm(609.6, 'in')).toBe(24)
     expect(convertLengthFromMm(609.6, 'ft')).toBe(2)
     expect(convertLengthFromMm(609.6, 'mm')).toBe(609.6)
+    expect(formatDistance(convertLengthFromMm(0.01234, 'm'))).toBe('1.234e-5')
+    expect(formatDistance(convertLengthFromMm(0.00004, 'm'))).toBe('4.000e-8')
+    expect(convertLengthFromMm(-0, 'm')).toBe(0)
   })
 
   it('formats 3d points', () => {

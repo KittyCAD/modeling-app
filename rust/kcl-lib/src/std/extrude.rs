@@ -532,16 +532,14 @@ async fn inner_extrude(
 
     if symmetric.unwrap_or(false) && bidirectional_length.is_some() {
         return Err(KclError::new_semantic(KclErrorDetails::new(
-            "You cannot give both `symmetric` and `bidirectional` params, you have to choose one or the other"
-                .to_owned(),
+            "Cannot use `bidirectionalLength` with `symmetric = true`.".to_owned(),
             vec![args.source_range],
         )));
     }
 
     if (length.is_some() || twist_angle.is_some()) && to.is_some() {
         return Err(KclError::new_semantic(KclErrorDetails::new(
-            "You cannot give `length` or `twist` params with the `to` param, you have to choose one or the other"
-                .to_owned(),
+            "Cannot use `to` with `length` or `twistAngle`.".to_owned(),
             vec![args.source_range],
         )));
     }

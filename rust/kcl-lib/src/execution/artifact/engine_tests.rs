@@ -251,6 +251,16 @@ impl BooleanCase {
     }
 }
 
+fn assert_last_boolean_result(outcome: &ExecOutcome, operation: CompositeSolidSubType, outputs: &[&Solid]) {
+    let call = outcome.artifact_graph.boolean_results.last().unwrap();
+    assert_eq!(call.operation, operation);
+    assert_eq!(
+        call.output_ids,
+        outputs.iter().map(|solid| solid.id).collect::<Vec<_>>()
+    );
+    assert_eq!(call.command_id, outputs[0].value_id);
+}
+
 async fn assert_boolean_consumption(case: BooleanCase) {
     let BooleanExpectations {
         fixture,
@@ -262,6 +272,7 @@ async fn assert_boolean_consumption(case: BooleanCase) {
     let outcome = &execution.outcome;
     let outputs = solids(outcome, "result").unwrap();
     assert_eq!(outputs.len(), 1, "{fixture:?} must return one output body");
+    assert_last_boolean_result(outcome, sub_type, &outputs);
     for name in input_names {
         assert_absent(&execution, input(outcome, name).id);
     }
@@ -304,11 +315,55 @@ async fn assert_boolean_consumption(case: BooleanCase) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn boolean_results_keep_call_order_when_a_cut_reuses_a_body_id() {
+    let source = r#"@settings(kclVersion = 3.0, experimentalFeatures = allow)
+fn post(@x, postRadius) {
+  profile = sketch(on = XY) {
+    c = circle(center = [x, 0mm], start = [x + postRadius, 0mm])
+  }
+  return extrude(region(segments = [profile.c]), length = 5mm)
+}
+fn cut(@stock, tool) { return subtract(stock, tools = [tool]) }
+left = post(0mm, postRadius = 4mm)
+right = post(12mm, postRadius = 4mm)
+first = cut(left, tool = post(6mm, postRadius = 4mm))
+second = cut([first, right], tool = post(0mm, postRadius = 1mm))
+empty = cut(second[0], tool = second[0])
+"#;
+    let program = Program::parse_no_errs(source).unwrap();
+    let ctx = ExecutorContext::new_geometry_only_with_version(program.language_version().unwrap())
+        .await
+        .unwrap();
+    let outcome = ctx.run_with_caching(program).await.unwrap();
+    let extended = Program::parse_no_errs(&format!("{source}\nmarker = 1\n")).unwrap();
+    let cached = ctx.run_with_caching(extended).await.unwrap();
+    ctx.close().await;
+
+    let results = &outcome.artifact_graph.boolean_results;
+    assert_eq!(results.len(), 3);
+    let expression = "subtract(stock, tools = [tool])";
+    let start = source.find(expression).unwrap();
+    for (call, name) in results.iter().zip(["first", "second", "empty"]) {
+        let ids = solids(&outcome, name).unwrap().iter().map(|s| s.id).collect::<Vec<_>>();
+        assert_eq!(call.operation, CompositeSolidSubType::Subtract);
+        assert_eq!(
+            call.source_range,
+            crate::SourceRange::new(start, start + expression.len(), Default::default())
+        );
+        assert_eq!(call.output_ids, ids);
+    }
+    assert_eq!(results[1].output_ids[1], input(&outcome, "right").id);
+    assert!(results[2].output_ids.is_empty());
+    assert_eq!(cached.artifact_graph.boolean_results, *results);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn kcl_test_multi_target_subtract_outputs_remain_unconsumed_in_artifact_graph() {
     let execution = execute_fixture(CsgFixture::SubtractReusedOutputs, &["leftBody", "rightBody", "tool"]).await;
     let outcome = &execution.outcome;
     let outputs = solids(outcome, "result").unwrap();
     assert_eq!(outputs.len(), 2, "the fixture must return two subtraction outputs");
+    assert_last_boolean_result(outcome, CompositeSolidSubType::Subtract, &outputs);
     for output in &outputs {
         assert_live(
             &execution,
@@ -419,6 +474,7 @@ async fn assert_split_consumption(case: SplitCase) {
     let target = input(outcome, "target");
     let cutter = input(outcome, expected.tool_name);
     let outputs = solids(outcome, "result").unwrap();
+    assert_last_boolean_result(outcome, CompositeSolidSubType::Split, &outputs);
     assert_eq!(
         outputs.len(),
         expected.output_count,

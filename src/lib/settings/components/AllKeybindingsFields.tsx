@@ -44,6 +44,7 @@ import {
   forwardRef,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 import { useSettingsNavigation } from '@src/lib/settings/SettingsNavigation'
@@ -77,8 +78,9 @@ export const AllKeybindingsFields = forwardRef(
     scrollRef: ForwardedRef<HTMLDivElement>
   ) => {
     useSignals()
+    const list = useRef<HTMLDivElement>(null)
     const { registry } = useApp()
-    const { section } = useSettingsNavigation()
+    const { section, select } = useSettingsNavigation()
     const keymap = registry.optional(keymapService)
     const contributedKeymap = registry.observe(keymapFacet).value
     const commands = registry.observe(commandsFacet).value
@@ -99,9 +101,28 @@ export const AllKeybindingsFields = forwardRef(
       contributedKeymap.items,
       persistedKeymap.bindings
     )
+    const { current: keys } = useRef(new WeakMap<readonly string[], number>())
+    const nextKey = useRef(0)
+    function rowKey({ id, state, keystrokes }: KeybindingRow) {
+      if (state !== 'user') return id
+      if (!keys.has(keystrokes)) keys.set(keystrokes, nextKey.current++)
+      return `user:${keys.get(keystrokes)}`
+    }
     const [isAdding, setIsAdding] = useState(false)
 
     const saveBindings = (bindings: readonly KeymapBinding[]) => {
+      if (bindings.length < persistedKeymap.bindings.length) {
+        const match = rows.find((row) => row.id === section.target)
+        if (match?.state === 'user' && match.userBindingIndex !== undefined) {
+          const index = bindings.indexOf(
+            persistedKeymap.bindings[match.userBindingIndex]
+          )
+          const row = getKeybindingRows(contributedKeymap.items, bindings).find(
+            (item) => item.userBindingIndex === index
+          )
+          select({ tab: 'keybindings', target: row?.id })
+        }
+      }
       keymap
         ?.savePersistedKeymap({
           ...persistedKeymap,
@@ -118,7 +139,10 @@ export const AllKeybindingsFields = forwardRef(
               <button
                 type="button"
                 className="px-2 py-1 text-sm flex gap-1 pl-0.5 pr-2"
-                onClick={() => setIsAdding(true)}
+                onClick={() => {
+                  list.current?.scrollTo(0, 0)
+                  setIsAdding(true)
+                }}
               >
                 <CustomIcon className="w-5 h-5" name="plus" />
                 Add keybinding
@@ -134,7 +158,7 @@ export const AllKeybindingsFields = forwardRef(
               </button>
             </div>
           </div>
-          <div className="overflow-auto pb-16">
+          <div ref={list} className="overflow-auto pb-16">
             <table className="w-full min-w-[920px] border-collapse text-left">
               <thead className="sticky top-0 z-10 bg-default">
                 <tr className="border-0 border-b border-solid b-4 text-xs text-2">
@@ -161,7 +185,7 @@ export const AllKeybindingsFields = forwardRef(
                 )}
                 {rows.map((row) => (
                   <KeybindingTableRow
-                    key={row.id}
+                    key={rowKey(row)}
                     row={row}
                     rows={rows}
                     keymap={keymap}
@@ -222,6 +246,7 @@ function KeybindingTableRow({
   const [draftKeystrokes, setDraftKeystrokes] = useState<
     readonly string[] | null
   >(null)
+  const [isListening, setIsListening] = useState(false)
   const isEditing = draftKeystrokes !== null
   const visibleKeystrokes = draftKeystrokes ?? row.keystrokes
   const isUnbound = row.state === 'unbound'
@@ -313,8 +338,12 @@ function KeybindingTableRow({
             <KeystrokesField
               keymap={keymap}
               value={visibleKeystrokes}
-              isListening={isEditing}
-              onStartListening={() => setDraftKeystrokes([])}
+              isListening={isEditing && isListening}
+              onStartListening={() => {
+                setDraftKeystrokes([])
+                setIsListening(true)
+              }}
+              onStopListening={() => setIsListening(false)}
               onChange={setDraftKeystrokes}
             />
             {isEditing && (
@@ -406,6 +435,11 @@ function NewKeybindingRow({
     field: 'command' | 'keystrokes' | 'arguments'
     message: string
   } | null>(null)
+  const showCommandError = error?.field === 'command' && !command.trim()
+  const checkedArguments =
+    error?.field === 'arguments'
+      ? parseArgumentsInput(argumentsText)
+      : undefined
   const conflict = findKeybindingConflict(rows, { keystrokes, when })
   const showsTypingCollisionWarning = keymapBindingCanCollideWithTyping({
     command,
@@ -445,6 +479,7 @@ function NewKeybindingRow({
         <input
           className="studio-field w-48 text-sm font-medium block"
           value={title}
+          autoFocus
           placeholder="Title"
           onChange={(event) => setTitle(event.target.value)}
         />
@@ -453,10 +488,10 @@ function NewKeybindingRow({
           value={command}
           placeholder="command.id"
           options={commandOptions}
-          hasError={error?.field === 'command'}
+          hasError={showCommandError}
           onChange={setCommand}
         />
-        {error?.field === 'command' && (
+        {showCommandError && (
           <p className="m-0 mt-1 text-xs text-destroy-80">{error.message}</p>
         )}
       </td>
@@ -472,7 +507,7 @@ function NewKeybindingRow({
           onStopListening={() => setIsListening(false)}
           onChange={setKeystrokes}
         />
-        {error?.field === 'keystrokes' && (
+        {error?.field === 'keystrokes' && keystrokes.length === 0 && (
           <p className="m-0 mt-1 text-xs text-destroy-80">{error.message}</p>
         )}
         {conflict && (
@@ -486,8 +521,10 @@ function NewKeybindingRow({
           placeholder='{"tab":"project"}'
           onChange={(event) => setArgumentsText(event.target.value)}
         />
-        {error?.field === 'arguments' && (
-          <p className="m-0 mt-1 text-xs text-destroy-80">{error.message}</p>
+        {checkedArguments instanceof Error && (
+          <p className="m-0 mt-1 text-xs text-destroy-80">
+            {checkedArguments.message}
+          </p>
         )}
       </td>
       <td className="px-2 py-3">
@@ -521,6 +558,14 @@ function NewKeybindingRow({
   )
 }
 
+function containsNullArgument(value: KeymapArguments): boolean {
+  return (
+    value === null ||
+    (typeof value === 'object' &&
+      Object.values(value).some(containsNullArgument))
+  )
+}
+
 function parseArgumentsInput(
   value: string
 ): KeymapArguments | undefined | Error {
@@ -529,7 +574,10 @@ function parseArgumentsInput(
   }
 
   try {
-    return JSON.parse(value) as KeymapArguments
+    const parsed = JSON.parse(value) as KeymapArguments
+    return containsNullArgument(parsed)
+      ? new Error('Keybinding arguments cannot contain null.')
+      : parsed
   } catch {
     return new Error('Arguments must be valid JSON.')
   }
@@ -802,7 +850,9 @@ function KeystrokesField({
       event.preventDefault()
       event.stopPropagation()
       event.stopImmediatePropagation()
-      onChange([...value, chord])
+      if (!event.repeat) {
+        onChange([...value, chord])
+      }
     }
 
     window.addEventListener('keydown', handleKeyDown, { capture: true })
