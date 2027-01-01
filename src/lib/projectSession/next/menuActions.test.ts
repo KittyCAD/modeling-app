@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import * as samples from '@src/lib/kclSamples'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -23,7 +24,7 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-async function setup(readWriteAccess = true) {
+async function setup(readWriteAccess = true, title = 'My part') {
   const root = await mkdtemp(join(tmpdir(), 'project-menu-'))
   cleanups.push(() => rm(root, { recursive: true, force: true }))
   const registry = new Registry()
@@ -36,7 +37,7 @@ async function setup(readWriteAccess = true) {
   const projects = createProjectSessionService(files)
   const session = projects.openProject({
     contents: { name: 'part', path: root, children: [] },
-    metadata: { title: 'My part', readWriteAccess },
+    metadata: { title, readWriteAccess },
   })
   // Real coordinated file creation, with the same collision policy as the shared
   // project writer. Its project.toml initialization is covered by that writer's tests.
@@ -87,7 +88,7 @@ describe('session project imports', () => {
       'sample',
       'files',
     ])
-    await command.onSubmit({ source: 'local', files: source })
+    await runCommand(command, { source: 'local', files: source })
     expect(new TextDecoder().decode(await files.readFile(source))).toBe(
       '// imported text'
     )
@@ -135,7 +136,7 @@ describe('session project imports', () => {
         },
       },
     })
-    await command.onSubmit({
+    await runCommand(command, {
       source: 'kcl-samples',
       sample: 'example/main.kcl',
     })
@@ -164,7 +165,7 @@ describe('session project imports', () => {
         },
       },
     })
-    await command.onSubmit({ source: 'local', files: source })
+    await runCommand(command, { source: 'local', files: source })
     expect(session.project.value.contents.children).toHaveLength(2)
     expect(openFile).not.toHaveBeenCalled()
   })
@@ -175,7 +176,7 @@ describe('session project imports', () => {
       ...setupResult,
       files,
     })
-    const result = await command.onSubmit({
+    const result = await runCommand(command, {
       source: 'local',
       files: '/missing.kcl',
     })
@@ -204,7 +205,7 @@ describe('session project imports', () => {
         },
       },
     })
-    const importResult = command.onSubmit({ source: 'local', files: source })
+    const importResult = runCommand(command, { source: 'local', files: source })
     await writeStarted.promise
     const replacement = projects.openProject({
       contents: { name: 'other', path: '/other', children: [] },
@@ -259,6 +260,32 @@ it('exports all unsaved project documents, preserves binary bytes, and excludes 
     false
   )
 })
+
+it.each([
+  ['exact fit', 'a'.repeat(247) + '🚀', 'a'.repeat(247) + '🚀'],
+  ['extra ASCII byte', 'a'.repeat(252), 'a'.repeat(251)],
+  ['partial emoji', 'a'.repeat(250) + '🚀', 'a'.repeat(250)],
+  ['trailing space', 'a'.repeat(250) + ' b', 'a'.repeat(250)],
+  ['trailing period', 'é'.repeat(125) + '.b', 'é'.repeat(125)],
+  ['mixed ending', 'part.v2'.padEnd(251, '. ') + 'b', 'part.v2'],
+  ['fitting period', 'part.v2.', 'part.v2.'],
+  ['dot-only prefix', '..'.padEnd(251) + 'b', 'project'],
+])(
+  'keeps project ZIP names within 255 UTF-8 bytes (%s)',
+  async (_, title, stem) => {
+    const { root, session } = await setup(true, title)
+    const metadata = `title = "${title}"`
+    await files.writeFile(join(root, 'project.toml'), metadata)
+    const archive = requireValue(
+      await createSessionArchive(session, [], files, new Promise(() => {}))
+    )
+    expect(archive.fileName).toBe(`${stem}.zip`)
+    const zip = await JSZip.loadAsync(archive.contents)
+    expect(await zip.file(`${stem}/project.toml`)?.async('string')).toBe(
+      metadata
+    )
+  }
+)
 
 it('preserves the original binary bytes after the file has been opened in a text editor', async () => {
   const { root, session, editors } = await setup()

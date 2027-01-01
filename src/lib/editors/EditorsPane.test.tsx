@@ -96,6 +96,25 @@ describe('EditorsPane', () => {
     cleanup()
     await registry.dispose()
   })
+  it('keeps a composed character separate from an earlier dimension edit on Undo', () => {
+    const editor = openView('/project/main.kcl', 'rib = 4mm\n// touch')
+    const view = codeSurface(service, editor)
+    view.dispatch({ changes: { from: 6, to: 7, insert: '8' } })
+
+    // Firefox can finish the composition before CodeMirror reports its first change.
+    fireEvent.compositionStart(view.contentDOM)
+    fireEvent.compositionEnd(view.contentDOM)
+    view.dispatch({
+      changes: { from: view.state.doc.length, insert: 'é' },
+      userEvent: 'input.type.compose',
+    })
+
+    editor.undo()
+    expect(editor.contents.peek()).toBe('rib = 8mm\n// touch')
+    editor.redo()
+    expect(editor.contents.peek()).toBe('rib = 8mm\n// touché')
+  })
+
   it('shows CodeMirror tooltips outside the pane only while the Code view is mounted', () => {
     const editor = openView('/project/model.kcl', 'extr')
     const view = codeSurface(service, editor)
@@ -254,6 +273,54 @@ describe('EditorsPane', () => {
       codeSurface(service, editor).dom
     )
     expect(destroy).not.toHaveBeenCalled()
+  })
+  it('keeps an incomplete regexp instead of restoring the selected text', () => {
+    const source = 'markerProfile = 5\nmarkerArea = 6'
+    const editor = openView('/project/model.kcl', source)
+    const view = codeSurface(service, editor)
+    render(<EditorsPane editors={service} layout={layout} />)
+    act(() => {
+      openSearchPanel(view)
+    })
+    const find = screen.getByRole('textbox', { name: 'Find' })
+    const regexp = screen.getByRole('checkbox', { name: 'regexp' })
+    const next = screen.getByRole('button', { name: 'next' })
+    fireEvent.click(regexp)
+    fireEvent.change(find, { target: { value: 'markerProfile' } })
+    fireEvent.keyDown(find, { key: 'Enter', keyCode: 13 })
+    const selected = () =>
+      view.state.sliceDoc(
+        view.state.selection.main.from,
+        view.state.selection.main.to
+      )
+    expect(selected()).toBe('markerProfile')
+    fireEvent.change(find, { target: { value: 'markerArea[' } })
+    act(() => {
+      next.focus()
+      next.click()
+    })
+    expect(find).toHaveValue('markerArea[')
+    expect(find).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText('Invalid regular expression')).toBeVisible()
+    expect(next).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'replace all' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'close' })).toBeEnabled()
+    const replace = screen.getByRole('textbox', { name: 'Replace' })
+    replace.focus()
+    fireEvent.keyDown(replace, { key: 'Enter', keyCode: 13 })
+    expect(find).toHaveValue('markerArea[')
+    regexp.focus()
+    fireEvent.keyDown(regexp, { key: 'F3', keyCode: 114 })
+    expect(find).toHaveValue('markerArea[')
+    fireEvent.click(regexp)
+    expect(next).toBeEnabled()
+    expect(screen.queryByText('Invalid regular expression')).toBeNull()
+    fireEvent.click(regexp)
+    expect(next).toBeDisabled()
+    fireEvent.change(find, { target: { value: 'markerArea' } })
+    fireEvent.click(next)
+    expect(selected()).toBe('markerArea')
+    expect(view.state.doc.toString()).toBe(source)
   })
   it('finds the full dropped query on the first Enter', () => {
     const source = 'markerProfile = 5\nmarkerArea = 6'
@@ -441,6 +508,24 @@ describe('EditorsPane', () => {
       })
     )
     expect(open).toHaveBeenCalledOnce()
+  })
+  it('restores both scroll axes when a workspace detaches before cleanup', () => {
+    const editor = openView('/project/main.kcl', 'x = 1')
+    const scroller = codeSurface(service, editor).scrollDOM
+    const pane = <EditorsPane editors={service} layout={layout} />
+    const { container, unmount } = render(pane)
+    scroller.scrollTop = 450
+    scroller.scrollLeft = 70
+    fireEvent.scroll(scroller)
+    // The workspace removes the portal before the editor cleans up.
+    container.remove()
+    scroller.scrollTop = 0
+    scroller.scrollLeft = 0
+    unmount()
+    render(pane)
+    expect(scroller).toBeInTheDocument()
+    expect(scroller.scrollTop).toBe(450)
+    expect(scroller.scrollLeft).toBe(70)
   })
   it('switches the same views without losing edits, selection or history', () => {
     const first = openView('/project/main.kcl', '')
