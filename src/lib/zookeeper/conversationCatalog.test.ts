@@ -1,5 +1,5 @@
+import fc from 'fast-check'
 import { createConversationCatalog } from '@src/lib/zookeeper/conversationCatalog'
-import { addConversationReplayCandidates } from '@src/lib/zookeeper/registry/projectConversations'
 import { afterEach, expect, it, vi } from 'vitest'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -116,36 +116,41 @@ it('does not add a page from a previous account after switching accounts', async
   expect(catalog.hasMore.value).toBe(false)
 })
 
-it('prioritizes an older chat with a newer update once its page is loaded', async () => {
-  const fetch = vi
-    .fn<typeof globalThis.fetch>()
-    .mockResolvedValueOnce(page('newer chat', 'page-2'))
-    .mockResolvedValueOnce(
-      page('reopened chat', 'page-3', '2026-12-02T00:00:00Z')
-    )
-  vi.stubGlobal('fetch', fetch)
-  const catalog = createConversationCatalog()
-  const latest = () => {
-    const candidates = new Map<string, number>()
-    addConversationReplayCandidates(
-      candidates,
-      {
-        path: '/projects/bracket',
-        savedIds: ['reopened chat', 'newer chat'],
-        catalog: catalog.entries.peek(),
-        preparingPrompts: new Map(),
-      },
-      1,
-      false
-    )
-    return [...candidates.keys()]
-  }
-
-  await catalog.load('token')
-  expect(latest()).toEqual(['newer chat'])
-  expect(fetch).toHaveBeenCalledTimes(1)
-  await catalog.loadMore()
-  expect(latest()).toEqual(['reopened chat'])
-  expect(fetch).toHaveBeenCalledTimes(2)
-  expect(catalog.hasMore.value).toBe(true)
+it('never scans remaining catalog pages on startup or prefetches after a burst of load requests', async () => {
+  await fc.assert(
+    fc.asyncProperty(
+      fc.integer({ min: 1, max: 10000 }),
+      fc.array(fc.integer({ min: 1, max: 8 }), { maxLength: 6 }),
+      async (pageCount, bursts) => {
+        let calls = 0
+        const fetch = vi.fn(async () => {
+          const current = ++calls
+          return page(
+            String(current),
+            current < pageCount ? String(current + 1) : null
+          )
+        })
+        vi.stubGlobal('fetch', fetch)
+        const catalog = createConversationCatalog()
+        try {
+          expect(fetch).not.toHaveBeenCalled()
+          await catalog.load('token')
+          expect(fetch).toHaveBeenCalledTimes(1)
+          for (const [i, count] of bursts.entries()) {
+            await Promise.all(
+              Array.from({ length: count }, () => catalog.loadMore())
+            )
+            const expected = Math.min(pageCount, i + 2)
+            expect(fetch).toHaveBeenCalledTimes(expected)
+            expect(catalog.entries.peek().size).toBe(expected)
+            expect(catalog.hasMore.peek()).toBe(expected < pageCount)
+          }
+        } finally {
+          catalog.clear()
+          vi.unstubAllGlobals()
+        }
+      }
+    ),
+    { numRuns: 30 }
+  )
 })

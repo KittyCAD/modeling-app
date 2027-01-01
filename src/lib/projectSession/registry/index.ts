@@ -1,4 +1,4 @@
-import { replyInterpretersFacet } from '@src/lib/zookeeper/next/registry/contract'
+import { replyInterpretersFacet } from '@src/lib/zookeeper/registry/contract'
 import { fileReply } from '@src/lib/projectSession/fileReply'
 import { projectWorkspaceController } from '@src/lib/projectSession/next/projectWorkspaceController'
 import { loadProject } from '@src/lib/projectSession/registry/loadProject'

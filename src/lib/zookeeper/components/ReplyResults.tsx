@@ -4,7 +4,7 @@ import { useApp } from '@src/lib/boot'
 import {
   replyActivitiesFacet,
   type ReplyContext,
-} from '@src/lib/zookeeper/next/registry/contract'
+} from '@src/lib/zookeeper/registry/contract'
 export function ReplyResults(props: ReplyContext) {
   useSignals()
   const interpret = useApp().registry.observe(replyActivitiesFacet).value

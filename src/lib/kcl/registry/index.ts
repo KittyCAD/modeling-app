@@ -1,4 +1,4 @@
-import { replyInterpretersFacet } from '@src/lib/zookeeper/next/registry/contract'
+import { replyInterpretersFacet } from '@src/lib/zookeeper/registry/contract'
 import { kclReply } from '@src/lib/kcl/reply'
 import { modelingSelectionAttachment } from '@src/lib/kcl/registry/promptSelection'
 import { sketchToolsFacet } from '@src/lib/kcl/registry/contract'

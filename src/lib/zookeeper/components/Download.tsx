@@ -1,9 +1,9 @@
 import { ActionButton } from '@src/components/ActionButton'
 import type { MlCopilotFile } from '@kittycad/lib'
-import type { ReplyContext } from '@src/lib/zookeeper/next/registry/contract'
+import type { ReplyContext } from '@src/lib/zookeeper/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import { getZookeeperAttachmentKey } from '@src/lib/zookeeper/results'
-import { ZookeeperAttachment } from '@src/lib/zookeeper/next/components/ZookeeperAttachment'
+import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 export function Download({
   file,

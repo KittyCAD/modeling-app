@@ -4,7 +4,7 @@ import { it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { kclReply } from '@src/lib/kcl/reply'
 import { fileReply } from '@src/lib/projectSession/fileReply'
-import { replyInterpretersFacet } from '@src/lib/zookeeper/next/registry/contract'
+import { replyInterpretersFacet } from '@src/lib/zookeeper/registry/contract'
 import {
   replyContributions,
   toolActivities,

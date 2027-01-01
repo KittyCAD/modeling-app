@@ -4,7 +4,7 @@ import { ActionIcon } from '@src/components/ActionIcon'
 import { isImageMimetype } from '@src/lib/mimeTypes'
 import { ZookeeperAttachmentImage } from '@src/lib/zookeeper/components/ZookeeperAttachmentImage'
 import { decodeTextFile } from '@src/lib/textFiles'
-import type { ZookeeperAttachmentFetchState } from '@src/lib/zookeeper/zookeeperManagerMachine'
+import type { ZookeeperAttachmentFetchState } from '@src/lib/zookeeper/results'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 

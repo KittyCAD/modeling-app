@@ -57,8 +57,8 @@ export function ComposerDictation({
     startDictation({
       owner,
       onDevice,
-      onTranscript(text, final) {
-        if (final) transcript.current(text)
+      onTranscript(text) {
+        transcript.current(text)
       },
       onError: setProblem,
       onLocalStart() {
@@ -93,7 +93,7 @@ export function ComposerDictation({
           }
           aria-pressed={active}
           onClick={() => {
-            if (session) void session.stop()
+            if (session) session.stop()
             else start()
           }}
           className="m-0 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-0 bg-transparent hover:bg-3 p-0 disabled:opacity-60"

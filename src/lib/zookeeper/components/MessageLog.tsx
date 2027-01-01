@@ -1,6 +1,6 @@
 import { ActionButton } from '@src/components/ActionButton'
 import styles from './MessageLog.module.css'
-import { ZookeeperAttachment } from '@src/lib/zookeeper/next/components/ZookeeperAttachment'
+import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import { getZookeeperAttachmentKey } from '@src/lib/zookeeper/results'
 import { ReplyResults } from '@src/lib/zookeeper/components/ReplyResults'

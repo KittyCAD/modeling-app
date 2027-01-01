@@ -16,7 +16,7 @@ import {
   mockCloudQuote,
   cloudProjectId,
 } from '@src/lib/manufacturing/FactoryAreaFixtures'
-import { zookeeperQuickPromptService } from '@src/lib/zookeeper/next/registry/contract'
+import { zookeeperQuickPromptService } from '@src/lib/zookeeper/registry/contract'
 import {
   BodyCheckError,
   MultipleSolidsError,

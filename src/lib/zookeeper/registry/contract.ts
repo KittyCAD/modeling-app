@@ -1,144 +1,158 @@
+import type {
+  PromptAttachments,
+  ComposerShortcut,
+} from '@src/lib/composer/registry/contract'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import type { Conversation } from '@src/lib/zookeeper/conversation'
+import type { ActivityItem } from '@src/lib/activity/registry/contract'
+import type { AttachmentRef, MlCopilotFile } from '@kittycad/lib'
+import type { ZookeeperAttachmentFetchState } from '@src/lib/zookeeper/results'
+import type { createConversationCatalog } from '@src/lib/zookeeper/conversationCatalog'
+import type { drafts } from '@src/lib/zookeeper/drafts'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type {
-  ApplicationAutomation,
-  ClientCommandDefinition,
-  ClientCommandError,
-  ClientCommandTransport,
-} from '@src/lib/zookeeper/clientCommands'
-import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+  chats,
+  recentChats,
+  Destination,
+  Recent,
+} from '@src/lib/zookeeper/chats'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import type { createProjectConnections } from '@src/lib/zookeeper/registry/projectConnections'
-import type { ProjectAddress } from '@src/lib/projectSession/address'
-import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
-import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabilities'
-import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
-import type { ProjectConversationSummary } from '@src/lib/zookeeper/registry/projectConversations'
-import type { ReasoningModes } from '@src/lib/zookeeper/reasoningModes'
-import { contract, Facet, service } from 'plankton'
+import { Facet, service } from 'plankton'
+import type { ReplyFact, ReplyInterpreter } from '@src/lib/zookeeper/replyFacts'
 
-import type { Conversion } from '@src/lib/zookeeper/stepConversion'
-
-/** All entry points share one picker and confirmation at a time. */
-export const stepConversionService = service<{
-  convert(target: Conversion): void
-  attachHome(run: () => void): () => void
-}>('zookeeper.stepConversion')
+export const replyInterpretersFacet = new Facet<
+  ReplyInterpreter,
+  ReplyInterpreter
+>('zookeeper.replyInterpreters', (sources) => (payload) => {
+  for (const interpret of sources) {
+    const detail = interpret(payload)
+    if (detail) return detail
+  }
+})
 
 export const ZOOKEEPER_PROJECT_DRAWER = 'zookeeper.projectDrawer'
 
-export function conversationKey(projectPath: string, conversationId?: string) {
-  return JSON.stringify([projectPath, conversationId])
-}
-
-export type ConversationAction =
-  | { type: 'prompt'; prompt: string }
-  | { type: 'resume' }
-
-export interface PreparingQuickPrompt {
-  token: symbol
-  summary: string | undefined
-}
-
-export interface ZookeeperHomeService {
-  readonly reasoningModes?: ReadonlySignal<ReasoningModes | undefined>
-  readonly history?: {
-    /** Keep saved chat discovery running while at least one history view is visible. */
-    observeProjects(): () => void
-    discovering: ReadonlySignal<boolean>
-    hasMore: ReadonlySignal<boolean>
-    loading: ReadonlySignal<boolean>
-    loadMore(): Promise<Error | undefined>
-  }
-  conversationsFor(
-    project: HomeProjectEntry
-  ): readonly ProjectConversationSummary[]
-  cancelConversation(
-    project: HomeProjectEntry,
-    conversationId: string
-  ): Error | undefined
-  runConversationAction(
-    project: HomeProjectEntry,
-    conversationId: string,
-    getEditor: () => ZookeeperSessionEditor,
-    action: ConversationAction
-  ): Promise<Error | undefined>
-  selectConversation(projectPath: string, conversationId?: string): void
-  setPaneOpen(open: boolean): void
-}
-
-export const zookeeperHomeContract = contract({
-  zookeeperHomeService: service<ZookeeperHomeService>('zookeeper.home'),
-})
-
-export const { zookeeperHomeService } = zookeeperHomeContract
-
-export const projectConnectionsService = service<
-  ReturnType<typeof createProjectConnections>
->('zookeeper.projectConnections')
-
-export interface HomePrompt {
-  projectPath: string
-  text: string
-  mode?: string
-  attachments: File[]
-}
-
 export const zookeeperQuickPromptService = service<{
-  /** Bound to the displayed project conversation. Never navigates to another tab. */
   forProject(opening: OpenProjectSession):
     | {
         readonly visible: boolean
         reveal(): Error | undefined
-        startConversation: ZookeeperSessionController['startConversation']
-        ask(prompt: string): Error | undefined
+        ask(prompt: string | Skill): Error | undefined
       }
     | undefined
-  openWithDraft: (
-    destination: { href: string; state: object },
-    prompt: HomePrompt
-  ) => Promise<boolean>
-  openWithPrompt: (
-    projectPath: string,
-    prompt: string,
-    address: ProjectAddress
-  ) => Promise<void>
-  attach: (
-    controller: ZookeeperSessionController,
-    opening?: OpenProjectSession,
-    activePath?: () => string | undefined
-  ) => () => void
 }>('zookeeper.quickPrompt')
 
-export interface ProjectClientCommands {
-  connect: (context: {
-    automation?: ApplicationAutomation
-    opening: OpenProjectSession
-    activeGroup: () => EditorAreaGroup | undefined
-    isCurrent: () => boolean
-    getApiToken: () => string
-    confirm: (message: string) => boolean
-  }) => ClientCommandTransport
+export interface ChatService {
+  opening: ReadonlySignal<OpenProjectSession | undefined>
+  catalog: ReturnType<typeof createConversationCatalog>
+  loadCatalog(): Promise<void>
+  drafts: ReturnType<typeof drafts>
+  directory: ReturnType<typeof chats>
+  recent: ReturnType<typeof recentChats>
+  visit: (request: Destination) => Promise<void>
+  older: () => Promise<Recent[]>
+  problem: ReadonlySignal<string>
 }
+export const chatService =
+  service<ReadonlySignal<ChatService | undefined>>('zookeeper.chat')
 
-export const projectClientCommandsService = service<ProjectClientCommands>(
-  'zookeeper.projectClientCommands'
-)
-
-/** Lookups can return reference data during editing. Only Zookeeper may
- * present the result, after checking the active turn and user permissions. */
-type AreaLookup = {
-  command: ClientCommandDefinition
-  instructions: string
-  lookup: (args: Record<string, unknown>) => Promise<
-    | ClientCommandError
-    | {
-        result: Record<string, unknown>
-        display: { area_id: string; action: string; value: string }
+/** Features can present their own results without owning the conversation. */
+export interface ReplyContext {
+  running?: boolean
+  seconds?: number
+  opening: OpenProjectSession
+  results: ReplyFact[]
+  downloads: {
+    readonly states: ReadonlySignal<
+      Readonly<Record<string, ZookeeperAttachmentFetchState>>
+    >
+    readonly fetch: (ref: AttachmentRef) => void
+  }
+}
+export type ReplyContribution =
+  | {
+      interpret: (context: ReplyContext) => {
+        items: readonly ActivityItem[]
+        handled?: readonly MlCopilotFile[]
       }
-  >
-}
+    }
+  | {
+      timeline?: (
+        context: ReplyContext,
+        handled: ReadonlySet<MlCopilotFile>
+      ) => {
+        items: readonly ActivityItem[]
+        handled: readonly MlCopilotFile[]
+      }
+      download: (
+        file: MlCopilotFile,
+        index: number,
+        downloads: ReplyContext['downloads']
+      ) => ActivityItem
+    }
 
-export const areaLookupsFacet = new Facet<AreaLookup, readonly AreaLookup[]>(
-  'zookeeper.areaLookups',
-  (lookups) => lookups
-)
+/** A result viewer can take responsibility for its own exports. Everything
+ * else keeps a download action, including files from an absent extension. */
+export function replyActivities(contributions: readonly ReplyContribution[]) {
+  return (context: ReplyContext) => {
+    const items: ActivityItem[] = []
+    const handled = new Set<MlCopilotFile>()
+    for (const source of contributions) {
+      if (!('interpret' in source)) continue
+      const result = source.interpret(context)
+      items.push(...result.items)
+      for (const file of result.handled ?? []) handled.add(file)
+    }
+    const fallback = contributions.find((source) => 'download' in source)
+    // A dedicated viewer gets first choice of its files, including plots.
+    if (fallback?.timeline) {
+      const timeline = fallback.timeline(context, handled)
+      items.unshift(...timeline.items)
+      for (const file of timeline.handled) handled.add(file)
+    }
+    if (fallback)
+      context.results
+        .flatMap((frame) => ('files' in frame ? frame.files.files : []))
+        .forEach((file, index) => {
+          if (!handled.has(file))
+            items.push(fallback.download(file, index, context.downloads))
+        })
+    return items
+  }
+}
+export const replyActivitiesFacet = new Facet<
+  ReplyContribution,
+  ReturnType<typeof replyActivities>
+>('zookeeper.replyActivities', replyActivities)
+
+/** Instructions travel with an explicit invocation. A skill carries no authority to run tools. */
+export type Skill = {
+  readonly newChat?: boolean
+  readonly instructions: string
+  readonly references?: PromptAttachments['references']
+  readonly files?: readonly File[]
+}
+export type ProjectBehavior = {
+  readonly afterPrompt?: boolean
+  sent?: (
+    opening: OpenProjectSession,
+    conversationId: string,
+    projectId: string,
+    requestId: string,
+    type: string
+  ) => void
+  readonly id: string
+  readonly label: string
+  forProject(
+    opening: OpenProjectSession,
+    chat: Pick<
+      Conversation,
+      'id' | 'submitRequest' | 'busy' | 'messages' | 'error' | 'history'
+    >,
+    active?: EditorAreaGroup
+  ): Pick<ComposerShortcut, 'run' | 'suggestion'> | undefined
+}
+export const projectBehaviorsFacet = new Facet<
+  ProjectBehavior,
+  readonly ProjectBehavior[]
+>('zookeeper.projectBehaviors', (items) => items)

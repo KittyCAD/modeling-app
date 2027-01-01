@@ -2,7 +2,7 @@ import { contribute } from 'plankton'
 import { composerAttachmentsFacet } from '@src/lib/composer/registry/contract'
 import { FILE_EXPLORER_DRAG_TYPE } from '@src/components/Explorer/utils'
 import type { ComposerAttachmentSource } from '@src/lib/composer/registry/contract'
-import { ZookeeperAttachment } from '@src/lib/zookeeper/next/components/ZookeeperAttachment'
+import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 
 const fileSources: ComposerAttachmentSource[] = [

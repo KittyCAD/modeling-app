@@ -1,111 +1,163 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import { CustomIcon } from '@src/components/CustomIcon'
+import { Combobox, Dialog } from '@headlessui/react'
+import { useState } from 'react'
+import type { ComposerDestination } from '@src/lib/composer/registry/contract'
 import { useApp } from '@src/lib/boot'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { visibleHomeLibraries } from '@src/lib/homeProjects/visibility'
 import { projectLabels } from '@src/lib/projectDisplayName'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
-import type { Project } from '@src/lib/projectSession/next/types'
-import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
-import { recentChatsService } from '@src/lib/zookeeper/registry/recentChats'
 import {
   homeProjectEntriesFacet,
   homeProjectLoadingLibraryIdsFacet,
   homeProjectSettledLibraryIdsFacet,
 } from '@src/registry/contracts/homeProjects'
-import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
-import { conversationProjectPath } from '@src/lib/zookeeper/registry/projectConversations'
-import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
-import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
-import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
+import type { ChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
+export type Choice = { label: string; project: ChatProject }
+export function homeDestination(
+  selected: Choice | undefined,
+  select: (value: Choice | undefined) => void
+): ComposerDestination {
+  return {
+    kind: 'selectable',
+    label: selected?.label,
+    menuLabel: 'Choose project…',
+    renderPicker: (close) => (
+      <HomeProjectPicker close={close} select={select} />
+    ),
+  }
+}
+const pageSize = 50
 
-export function HomeProjectPicker({
-  project,
-  locked = false,
-  existingChat = false,
+function HomeProjectPicker({
+  close,
+  select,
 }: {
-  project?: Project
-  locked?: boolean
-  existingChat?: boolean
+  close: () => void
+  select: (value: Choice | undefined) => void
 }) {
   useSignals()
   const { registry } = useApp()
-  const navigation = useRecentChatNavigation()
-  const title = project?.metadata.title ?? 'New project'
-  if (locked)
-    return (
-      <div
-        title={title}
-        className="flex min-w-0 items-center gap-1 rounded px-1.5 py-1 text-xs text-2"
-      >
-        <CustomIcon
-          name="lockClosed"
-          className="h-4 w-4 shrink-0"
-          aria-label="Project locked"
-          role="img"
-        />
-        <span className="truncate">{title}</span>
-      </div>
-    )
+
+  const [query, setQuery] = useState('')
+  const [limit, setLimit] = useState(pageSize)
+  const search = query.trim().toLowerCase()
   const { ids } = visibleHomeLibraries(registry)
-  const entries =
-    registry.optional(recentChatsService)?.projects.value ??
-    registry.observe(homeProjectEntriesFacet).value
-  if (!project && !entries.length && ids.size) {
-    const loading = registry.observe(homeProjectLoadingLibraryIdsFacet).value
-    const settled = registry.observe(homeProjectSettledLibraryIdsFacet).value
-    if (
-      registry.optional(cloudStorageService)?.projectListStatus.value !==
-        'failed' &&
-      [...ids].every((id) => settled.includes(id) && !loading.includes(id))
-    )
-      return null
-  }
+  const entries = registry.observe(homeProjectEntriesFacet).value
+  const loading = registry.observe(homeProjectLoadingLibraryIdsFacet).value
+  const settled = registry.observe(homeProjectSettledLibraryIdsFacet).value
+  const discovering =
+    !entries.length &&
+    registry.optional(cloudStorageService)?.projectListStatus.value !==
+      'failed' &&
+    [...ids].some((id) => !settled.includes(id) || loading.includes(id))
   const projects = entries.filter(
     (entry) =>
       entry.readWriteAccess &&
       (entry.localProjectPath || entry.remoteProjectId) &&
       (!entry.libraryIds?.length || entry.libraryIds.some((id) => ids.has(id)))
   )
-  const options = [
-    { id: 'new', label: 'New project', icon: 'plus' as const },
-    ...projects.map((entry) => ({
-      id: entry.id,
+  const labels = projectLabels(
+    projects.map((entry) => ({
       label: getHomeProjectDisplayName(entry),
       cloudId: entry.remoteProjectId,
-    })),
-  ]
-  const labels = projectLabels(options)
-  const path = project?.contents.path
-  const current = path
-    ? projects.find((entry) => conversationProjectPath(entry) === path)
-    : undefined
+    }))
+  )
+  const options = projects
+    .map((entry, index) => ({ label: labels[index], entry }))
+    .filter((option) => option.label.toLowerCase().includes(search))
+
+  function choose({ entry, label }: (typeof options)[number]) {
+    const project: ChatProject | undefined = entry.remoteProjectId
+      ? { kind: 'cloud', id: entry.remoteProjectId }
+      : entry.localProjectPath
+        ? { kind: 'local', path: entry.localProjectPath }
+        : undefined
+    if (project) {
+      select({ label, project })
+      close()
+    }
+  }
   return (
-    <SearchablePicker
-      label="Project"
-      buttonLabel="Choose project"
-      placement="inline"
-      value={current?.id ?? (path ? 'current' : 'new')}
-      fallbackLabel={title}
-      options={options.map((option, i) => ({ ...option, label: labels[i] }))}
-      onChange={(id) => {
-        const next = projects.find((entry) => entry.id === id)
-        const destination = next && conversationProjectPath(next)
-        if (destination === path) return
-        const current = registry.required(composerDraftService).current
-        const drafts = current.peek()
-        const sessions = registry.optional(homeComposerPrompts)
-        const drafting =
-          sessions?.draftRequest.peek()?.key === firstPromptKey(path)
-        void navigation.open(next).then((opened) => {
-          if (!opened || existingChat || current.peek() !== drafts) return
-          const resume = drafts.firstPrompts
-            .peek()
-            .some((draft) => draft.projectPath === destination)
-          if (!resume) drafts.moveFirstPrompt(path, destination)
-          if (drafting) sessions?.startDraft(destination)
-        })
-      }}
-    />
+    <Dialog open onClose={close} className="relative z-[100]">
+      <div className="fixed inset-0 bg-black/20" aria-hidden />
+      <div className="fixed inset-0 flex items-start justify-center px-3 pt-[15vh]">
+        <Dialog.Panel className="studio-dialog flex w-full max-w-sm flex-col gap-2 p-3 text-sm text-default">
+          <Dialog.Title className="px-1 text-sm font-medium">
+            Choose project
+          </Dialog.Title>
+          <Combobox
+            onChange={(option: (typeof options)[number]) => {
+              void choose(option)
+            }}
+          >
+            <Combobox.Input
+              className="studio-field w-full px-2 py-1.5"
+              aria-label="Project"
+              placeholder="Search projects"
+              onChange={(event) => {
+                setQuery(event.currentTarget.value)
+                setLimit(pageSize)
+              }}
+              onKeyDownCapture={(event) => {
+                if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+                  event.stopPropagation()
+                  close()
+                }
+              }}
+            />
+            <Combobox.Options
+              static
+              className="m-0 max-h-[50vh] list-none overflow-y-auto p-0"
+            >
+              {options.slice(0, limit).map((option) => (
+                <Combobox.Option
+                  key={option.entry ? 'project:' + option.entry.id : 'new'}
+                  value={option}
+                  className={({ active }) =>
+                    'cursor-pointer truncate rounded-md px-2 py-1.5 ' +
+                    (active ? 'bg-chat/15' : '')
+                  }
+                >
+                  {option.label}
+                </Combobox.Option>
+              ))}
+            </Combobox.Options>
+          </Combobox>
+          {!options.length && (
+            <p role="status" className="m-0 px-2 py-1 text-2">
+              {discovering
+                ? 'Loading projects…'
+                : 'No matching writable projects'}
+            </p>
+          )}
+          {options.length > limit && (
+            <button
+              type="button"
+              className="rounded-md px-2 py-1 hover:bg-3"
+              onClick={() => setLimit(limit + pageSize)}
+            >
+              Show more ({limit} of {options.length})
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              select(undefined)
+              close()
+            }}
+          >
+            New project
+          </button>
+          <button
+            type="button"
+            className="self-end rounded-md px-2 py-1 hover:bg-3"
+            onClick={close}
+          >
+            Cancel
+          </button>
+        </Dialog.Panel>
+      </div>
+    </Dialog>
   )
 }
