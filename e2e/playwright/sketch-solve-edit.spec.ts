@@ -2603,7 +2603,26 @@ sketch001 = sketch(on = XY) {
 }`
       await homePage.goToModelingScene()
       await scene.settled()
-      await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCodeByTyping('', code)
+      )
+      await expect
+        .poll(() =>
+          scene.streamWrapper.evaluate((element) => {
+            const view = element.playwrightModeling
+            if (!view) return
+            const { running, stale, error, successfulSources } =
+              view.viewExecution.state.value
+            if (running || stale || error || !successfulSources) return
+            const { src, files } = successfulSources
+            if (src !== view.executor.editor.src.value) return
+            return {
+              editor: view.executor.editor.contents.value,
+              executed: new TextDecoder().decode(files.get(src)),
+            }
+          })
+        )
+        .toEqual({ editor: code, executed: code })
       await toolbar.editSketch()
       await toolbar.exitSketch()
       await editor.expectEditor.toContain('sketch001 = sketch(on = XY)')
