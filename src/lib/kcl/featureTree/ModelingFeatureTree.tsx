@@ -181,6 +181,16 @@ export function ModelingFeatureTree({
         new Error('Finish the current command before editing a function call.')
       )
     }
+    openModeling?.()
+    // A visible pane may be locked to another file. Give the workspace a
+    // frame to reattach this scene before checking the edit target.
+    if (!owner.scene.element.isConnected)
+      await new Promise(requestAnimationFrame)
+    if (owner.signal.aborted) return
+    if (!owner.scene.element.isConnected)
+      return Promise.reject(
+        new Error('Open the Modeling pane for this file to edit the call.')
+      )
     const edit = await prepareToEditFunctionCall({
       operation,
       kclManager: model,
@@ -195,21 +205,8 @@ export function ModelingFeatureTree({
       },
     })
     if (isErr(edit)) return Promise.reject(edit)
-    if (!commands.getSnapshot().matches('Closed')) return
-    openModeling?.()
-    // A visible pane may be locked to another file. Give the workspace a
-    // frame to reattach this scene before claiming the shared command.
-    if (!owner.scene.element.isConnected) {
-      await new Promise(requestAnimationFrame)
-      if (!commands.getSnapshot().matches('Closed')) return
-      if (
-        !owner.scene.element.isConnected ||
-        context.scene.peek() !== owner.scene
-      )
-        return Promise.reject(
-          new Error('Open the Modeling pane for this file to edit the call.')
-        )
-    }
+    if (owner.signal.aborted || !commands.getSnapshot().matches('Closed'))
+      return
     commands.send({ type: 'Open' })
     commands.send({
       type: 'Select command',
