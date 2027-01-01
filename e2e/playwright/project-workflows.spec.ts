@@ -30,7 +30,7 @@ import {
   pauseAppClock,
 } from '@e2e/playwright/lib/appTestUtils'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
-import { IS_PLAYWRIGHT_KEY } from '@src/lib/constants'
+import { EDITOR_SAVE_DEBOUNCE_MS, IS_PLAYWRIGHT_KEY } from '@src/lib/constants'
 import { PNG } from 'pngjs'
 
 const test = process.env.TARGET === 'web' ? browserTest : appTest
@@ -2727,9 +2727,17 @@ for (const kind of storageKinds) {
           await page.clock.resume()
         }
         await expect.poll(() => storage.read(root)).toBe(code)
+        // The target edit happened after we resumed the clock for the file switch.
+        if (kind === 'cloud') {
+          await page.clock.runFor(EDITOR_SAVE_DEBOUNCE_MS)
+        }
         await expect
           .poll(() => storage.read(root, 'other.kcl'))
           .toBe(`${blankCode}// Target buffer edited\n`)
+        // A cloud upload replaces the whole project. Both edits must survive it.
+        if (kind === 'cloud') {
+          expect(await storage.read(root)).toBe(code)
+        }
         await storage.assertStorage(root)
       })
     }
