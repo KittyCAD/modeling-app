@@ -286,9 +286,12 @@ export function createWorkspaceTabs(
 
   const stopFollowing = new Map<string, () => void>()
   const releases = new Map<string, () => void>()
+  const visits = new Map<string, number>()
+  let visit = 0
   function activate(tab: WorkspaceTab) {
     if (projectMenu.peek()?.tabId !== tab.id) projectMenu.value = undefined
     const previous = items.peek()
+    visits.set(tab.id, ++visit)
     batch(() => {
       items.value = previous.some(({ id }) => id === tab.id)
         ? previous.map((item) => (item.id === tab.id ? tab : item))
@@ -330,6 +333,7 @@ export function createWorkspaceTabs(
       )
         editors.closeAreaGroup(view.id)
     }
+    visits.delete(id)
     releases.delete(id)
     release?.()
     if (!releases.size) {
@@ -353,6 +357,7 @@ export function createWorkspaceTabs(
       items.value = next
     },
     activeId,
+    lastVisit: (id: string) => visits.get(id) ?? 0,
     // Multi-scope layouts keep their identity. Presets can supply a project layout.
     get projectDestination() {
       const active = selection.value?.workspace
