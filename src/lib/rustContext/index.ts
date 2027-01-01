@@ -43,7 +43,10 @@ import { EXPORT_TOAST_MESSAGES } from '@src/lib/constants'
 import type ModelingAppFile from '@src/lib/modelingAppFile'
 import type { DefaultPlaneStr } from '@src/lib/planes'
 import { defaultPlaneStrToKey } from '@src/lib/planes'
-import { jsAppSettings } from '@src/lib/settings/settingsUtils'
+import {
+  executeKclOnEngine,
+  jsAppSettings,
+} from '@src/lib/settings/settingsUtils'
 import { Signal as LegacySignal } from '@src/lib/signal'
 import { err, reportRejection } from '@src/lib/trap'
 import type { DeepPartial } from '@src/lib/types'
@@ -368,7 +371,8 @@ class RustContext {
     node: Node<Program>,
     settings: DeepPartial<Configuration>,
     path?: string,
-    callbacks?: ExecCallbacks
+    callbacks?: ExecCallbacks,
+    source?: string
   ): Promise<ExecState> {
     return await this.withContext(async (instance) => {
       const planeOwner = this.#capturePlaneOwner(instance)
@@ -380,7 +384,8 @@ class RustContext {
         const result: SceneGraphDelta = await executionContext.execute(
           JSON.stringify(node),
           path,
-          JSON.stringify(settings)
+          JSON.stringify(settings),
+          executeKclOnEngine(settings) ? source : undefined
         )
         const outcome = execStateFromRust(result.exec_outcome)
 
@@ -439,13 +444,8 @@ class RustContext {
         )
         return outcome
       } catch (e: any) {
-        const err = errFromErrWithOutputs(e)
-        this.setDefaultPlanes(
-          err.defaultPlanes,
-          err.engineSceneGeneration,
-          planeOwner
-        )
-        return Promise.reject(err)
+        // A rejected mock edit leaves the active scene and its planes intact.
+        return Promise.reject(errFromErrWithOutputs(e))
       }
     })
   }
@@ -509,12 +509,11 @@ class RustContext {
     toastId?: string
   ): Promise<ModelingAppFile[] | undefined> {
     try {
-      return await this.withContext(async (instance) => {
-        return await instance.export(
-          JSON.stringify(format),
-          JSON.stringify(settings)
-        )
-      })
+      return await this.withContext(
+        (instance) =>
+          instance.export(JSON.stringify(format), JSON.stringify(settings)),
+        this.nativeHost?.runExport
+      )
     } catch (cause) {
       const error = exportError(cause)
       if (!toastId) return Promise.reject(error)
@@ -908,6 +907,46 @@ class RustContext {
     })
   }
 
+  async previewSketchDrag(
+    sketch: ApiObjectId,
+    segments: ExistingSegmentCtor[],
+    anchors: ApiObjectId[],
+    bodyAnchors: SegmentDragAnchor[]
+  ): Promise<Pick<
+    SketchMutationResult,
+    'kclSource' | 'sceneGraphDelta'
+  > | null> {
+    return this.withContext(async (instance) => {
+      const preview: [SourceDelta, SceneGraphDelta] | null =
+        await instance.previewSketchDrag(
+          sketch,
+          JSON.stringify(segments),
+          JSON.stringify(anchors),
+          JSON.stringify(bodyAnchors)
+        )
+      return preview && { kclSource: preview[0], sceneGraphDelta: preview[1] }
+    })
+  }
+
+  async previewConstraintLabelDrag(
+    sketch: ApiObjectId,
+    constraint: ApiObjectId,
+    position: ApiPoint2d<Number>
+  ): Promise<Pick<
+    SketchMutationResult,
+    'kclSource' | 'sceneGraphDelta'
+  > | null> {
+    return this.withContext(async (instance) => {
+      const preview: [SourceDelta, SceneGraphDelta] | null =
+        await instance.previewConstraintLabelDrag(
+          sketch,
+          constraint,
+          JSON.stringify(position)
+        )
+      return preview && { kclSource: preview[0], sceneGraphDelta: preview[1] }
+    })
+  }
+
   /** Edit segments and optional constraint label positions in one sketch execution. */
   async editSegments(
     version: ApiVersion,
@@ -918,7 +957,8 @@ class RustContext {
     anchorSegmentIds?: ApiObjectId[],
     commitSolverResults = true,
     dragAnchors: SegmentDragAnchor[] = [],
-    constraintLabelEdits: ConstraintLabelPositionEdit[] = []
+    constraintLabelEdits: ConstraintLabelPositionEdit[] = [],
+    commitDragPose = false
   ): Promise<SketchMutationResult> {
     return await this.withContext(async (instance) => {
       try {
@@ -941,7 +981,8 @@ class RustContext {
           JSON.stringify(anchorSegmentIds ?? null),
           JSON.stringify(dragAnchors),
           commitSolverResults,
-          JSON.stringify(constraintLabelEdits)
+          JSON.stringify(constraintLabelEdits),
+          commitDragPose
         )
         const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
         if (checkpointId instanceof Error) {
@@ -1335,14 +1376,17 @@ class RustContext {
 
   /** Helper to check if context instance exists */
   /** Borrowed operations share the scene's queue, including result conversion. */
-  private withContext<T>(work: (context: Context) => Promise<T>): Promise<T> {
+  private withContext<T>(
+    work: (context: Context) => Promise<T>,
+    enqueue = this.nativeHost?.run
+  ): Promise<T> {
     const run = async () => {
       const context = await this.#_checkContextInstance()
       if (this.destroyed)
         return Promise.reject(new Error('Rust context has been destroyed.'))
       return work(context)
     }
-    return this.nativeHost ? this.nativeHost.run(run) : run()
+    return enqueue ? enqueue(run) : run()
   }
 
   async #_checkContextInstance(): Promise<Context> {

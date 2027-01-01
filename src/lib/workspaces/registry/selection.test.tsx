@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import * as settingsUtils from '@src/lib/settings/settingsUtils'
 import settingsExtension from '@src/lib/settings/registry'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
@@ -229,7 +230,7 @@ it('offers Arrange immediately after returning Home, before any Area reads the s
       .find((command) => command.id === 'workspaces.arrange')
   const command = arrange()
   if (!command) throw new Error('No Arrange command on Home')
-  await command.onSubmit({})
+  await runCommand(command, {})
   expect(
     registry
       .required(workspaceTabsService)
@@ -472,6 +473,37 @@ it('captures startup before a direct visit and applies edits on the next launch'
   ).toBe('account')
   stop()
 })
+
+it.each(['pending', 'resolved', 'restored'])(
+  'keeps Home when opening Account during startup (%s)',
+  async (startup) => {
+    await using registry = new Registry()
+    const { router, finish } = await startWithPendingSettings(registry)
+    const tabs = registry.required(workspaceTabsService)
+    const id = startup === 'restored' ? 'home:restored' : 'home'
+    await router.navigate('/home', {
+      state: startup === 'restored' ? { workspaceTabId: id } : undefined,
+    })
+    const home = selectionEntry(router.selection.peek())
+    const stop = globalWorkspaceFor(registry).connect()
+    try {
+      if (startup === 'resolved') await finish()
+      await tabs.openGlobal('account', 'account.profile')
+      const account = selectionEntry(router.selection.peek())
+      if (startup !== 'resolved') await finish()
+      const second = tabs.activeId.peek()
+      expect(tabs.selection.value?.workspace.id).toBe('account')
+      expect(tabs.items.peek().map((tab) => tab.id)).toEqual([id, second])
+      router.commit(home)
+      expect(tabs.activeId.peek()).toBe(id)
+      router.commit(account)
+      expect(tabs.activeId.peek()).toBe(second)
+      expect(tabs.items.peek()).toHaveLength(2)
+    } finally {
+      stop()
+    }
+  }
+)
 
 it('waits for a default without delaying explicit workspaces or library visits', async () => {
   await using registry = new Registry()

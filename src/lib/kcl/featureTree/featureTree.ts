@@ -9,6 +9,7 @@ import {
 import { artifactToEntityRef, findOperationArtifact } from '@src/lang/queryAst'
 import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
 import {
+  type CodeRef,
   codeRefFromRange,
   getArtifactFromRange,
   getArtifactsMatchingPathToNode,
@@ -167,6 +168,13 @@ export function prepareEditCommand(
   })
 }
 
+// Tree clicks send editor offsets in UTF-16. Keep their original byte
+// ranges for comparisons with KCL operations. Graph references already use bytes.
+const treeRanges = new WeakMap<CodeRef, SourceRange>()
+export function featureTreeSelectionRange(ref: CodeRef) {
+  return treeRanges.get(ref) ?? ref.range
+}
+
 export function sendSelectionEvent(input: {
   sourceRange: SourceRange
   kclManager: KclManager
@@ -191,6 +199,7 @@ export function sendSelectionEvent(input: {
     sourceRangeToUtf16(input.sourceRange, input.kclManager.code),
     input.kclManager.ast
   )
+  treeRanges.set(codeRef, input.sourceRange)
   // Selecting a gdt call selects every annotation it made. Shift toggles them
   // in the current selection, as it does for other operations.
   const annotations =

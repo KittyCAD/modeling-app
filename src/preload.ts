@@ -3,7 +3,7 @@ import type { StatOptions } from '@src/lib/fs-zds/interface'
 import { readFileBounded } from '@src/lib/fs-zds/readFileBounded'
 import os from 'node:os'
 import path from 'path'
-import type { DeviceFlowAuthorization } from '@root/interface'
+import type { DeviceFlowAuthorization, IElectronAPI } from '@root/interface'
 import packageJson from '@root/package.json'
 import type { MachinesListing } from '@src/lib/MachineManager'
 import chokidar from 'chokidar'
@@ -30,6 +30,9 @@ const typeSafeIpcRendererOn = (
   listener: (event: IpcRendererEvent, ...args: any[]) => void
 ) => ipcRenderer.on(channel, listener)
 
+const showDesktopNotification: IElectronAPI['showDesktopNotification'] = (
+  notification
+) => ipcRenderer.invoke('app.showDesktopNotification', notification)
 const resizeWindow = (width: number, height: number) =>
   ipcRenderer.invoke('app.resizeWindow', [width, height])
 const open = (args: any) => ipcRenderer.invoke('dialog.showOpenDialog', args)
@@ -352,6 +355,7 @@ const menuOn = (callback: (payload: WebContentSendPayload) => void) => {
 }
 
 contextBridge.exposeInMainWorld('electron', {
+  showDesktopNotification,
   drainElectronLifecycleReports,
   onElectronLifecycleReportAvailable,
   startDeviceFlow,

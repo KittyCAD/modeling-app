@@ -4,6 +4,7 @@ import type {
   RtcSessionDescription,
   WebSocketResponse,
 } from '@kittycad/lib/dist/types/src'
+import type { KclProject } from '@rust/kcl-lib/bindings/ModelingCmd'
 import type { EngineCommand } from '@src/lang/std/artifactGraph'
 import type { SourceRange } from '@src/lang/wasm'
 import type { Connection } from '@src/lib/engineConnection/connection'
@@ -134,7 +135,9 @@ export function isHighlightSetEntity_type(
   return data.entity_id && data.sequence
 }
 
-export function isExecutionBoundaryCommand(command: EngineCommand): boolean {
+export function isExecutionBoundaryCommand(
+  command: PendingMessage['command']
+): boolean {
   return (
     command.type === 'modeling_cmd_req' &&
     (command.cmd.type === 'begin_execution' ||
@@ -310,8 +313,6 @@ export enum EngineConnectionEvents {
   // Fires for each ping-pong success or failure.
   PingPongChanged = 'ping-pong-changed', // (state: PingPongState) => void
 
-  // For now, this is only used by the NetworkHealthIndicator.
-  // We can eventually use it for more, but one step at a time.
   ConnectionStateChanged = 'connection-state-changed', // (state: EngineConnectionState) => void
 
   // There are various failure scenarios where we want to try a restart.
@@ -405,7 +406,9 @@ export interface UnreliableSubscription<T extends UnreliableResponses['type']> {
 }
 
 export interface PendingMessage {
-  command: EngineCommand
+  command:
+    | EngineCommand
+    | { type: 'exec_kcl_project'; request_id: string; project: KclProject }
   range: SourceRange
   idToRangeMap: { [key: string]: SourceRange }
   resolve: (data: [WebSocketResponse]) => void

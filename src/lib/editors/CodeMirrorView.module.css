@@ -8,6 +8,12 @@
   @apply overflow-auto;
 }
 
+.surface :global(.cm-panels:has(.cm-search)) {
+  flex-shrink: 0;
+  max-height: 60%;
+  overflow-y: auto;
+}
+
 .surface :global(.cm-panel.cm-search) {
   @apply bg-2 p-1.5 pr-5 font-sans text-xs leading-7 text-default;
 }

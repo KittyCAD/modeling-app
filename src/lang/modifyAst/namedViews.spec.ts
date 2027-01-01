@@ -43,6 +43,42 @@ async function kclValue(value: string): Promise<KclCommandValue> {
 describe('addNamedView', () => {
   const settings = '@settings(kclVersion = 3.0)'
 
+  function orientedView(name: string) {
+    return addNamedView({
+      ast: assertParse(settings, instance),
+      artifactGraph: new Map(),
+      name,
+      orientation: 'Top',
+      projection: 'Orthographic',
+      baseline: 'Show',
+      wasmInstance: instance,
+    })
+  }
+
+  it.each(['Upper 2"', "Operator's side", 'Pair\\\\'])(
+    'round trips the view name %s through KCL',
+    async (name) => {
+      const result = orientedView(name)
+      if (err(result)) throw result
+      const code = recast(result.modifiedAst, instance)
+      if (err(code)) throw code
+      const state = await enginelessExecutor(
+        assertParse(code, instance),
+        rustContext
+      )
+      expect([...state.artifactGraph.values()]).toContainEqual(
+        expect.objectContaining({ type: 'namedView', name })
+      )
+    }
+  )
+
+  it.each([`Pin 2' 3"`, 'Panel \\'])(
+    'keeps an incomplete view name %s out of the AST',
+    (name) => {
+      expect(orientedView(name)).toBeInstanceOf(Error)
+    }
+  )
+
   it('adds an oriented named view with camera options', async () => {
     const ast = assertParse(settings, instance)
     const result = addNamedView({

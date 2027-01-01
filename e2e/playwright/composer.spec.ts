@@ -1,6 +1,9 @@
 import { expectWorkspaceVisit } from '@e2e/playwright/lib/appTestUtils'
 import type { Page } from '@playwright/test'
-import { expandChats } from '@e2e/playwright/lib/paneSupport'
+import {
+  chatProjectTabAction,
+  expandChats,
+} from '@e2e/playwright/lib/paneSupport'
 import { openUserSettings } from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/base-test'
 import { setup } from '@e2e/playwright/lib/appSetup'
@@ -579,6 +582,49 @@ test(
 )
 
 test(
+  'Chats opens a new Design tab from Recent and a collapsed project group',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
+  async ({ page }) => {
+    await openHome(page)
+    const project = page.getByRole('combobox', { name: 'Project', exact: true })
+    await project.click()
+    await page.getByRole('option', { name: 'Cloud memory model' }).click()
+    await expect(project).toHaveValue('Cloud memory model')
+    // Keep the live preview out of the Chats resize while testing tab navigation.
+    await page
+      .getByRole('button', { name: 'Collapse Modeling', exact: true })
+      .click()
+    const chats = await expandChats(page)
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    await prompt.fill('Make a bracket')
+    const draft = chats.getByRole('button', { name: /Make a bracket/ })
+    const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
+    const workspace = tabs.getByRole('combobox', { name: 'Workspace' })
+    const designs = tabs.getByRole('link', {
+      name: 'Cloud memory model / main.kcl',
+      exact: true,
+    })
+    const home = tabs.getByRole('link', { name: 'Home', exact: true })
+
+    await (await chatProjectTabAction(draft)).click()
+    await expect(workspace).toHaveValue('Design')
+    await expect(designs).toHaveAttribute('aria-current', 'page')
+    await home.click()
+    await expect(prompt).toHaveValue('Make a bracket')
+
+    await expandChats(page)
+    await chats.getByRole('button', { name: 'By project' }).click()
+    const group = chats.getByRole('button', { name: /^Cloud memory model/ })
+    await group.click()
+    await expect(draft).toBeHidden()
+    await (await chatProjectTabAction(group)).click()
+    await expect(workspace).toHaveValue('Design')
+    await expect(designs).toHaveCount(2)
+    await expect(home).toBeVisible()
+  }
+)
+
+test(
   'New chat opens a separate Design tab and creates the project after confirmation',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
@@ -1087,7 +1133,7 @@ test(
     await expect(page.locator('[data-area-type="ttc"]')).toBeVisible()
     await expandChats(page)
     await expect(chats.getByRole('searchbox')).toBeVisible()
-    await expect(chats.getByRole('img', { name: 'Unsent draft' })).toBeVisible()
+    await expect(chats.getByText('Draft', { exact: true })).toBeVisible()
     await chats.getByText('ne', { exact: true }).click()
     await expect(prompt).toHaveValue('ne')
   }
