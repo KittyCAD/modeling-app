@@ -328,3 +328,9 @@ export default (): EnvironmentVariables => {
 
   return environmentVariables
 }
+
+// Development previews identify a per-PR engine deployment in the URL.
+export function readEnginePool() {
+  const value = new URLSearchParams(globalThis.location?.search).get('pool')
+  return value && /^pr-[1-9]\d*$/.test(value) ? value : undefined
+}

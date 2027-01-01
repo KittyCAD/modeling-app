@@ -1,22 +1,26 @@
 import { signal } from '@preact/signals-core'
-import env from '@src/env'
-import type { App } from '@src/lib/app'
+import env, { readEnginePool } from '@src/env'
+import { useApp } from '@src/lib/boot'
 import { evaluateVariables } from '@src/lib/kcl/execution/runtime'
 import { createSceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
 import { coreKclExecutionInputDefinitions } from '@src/lib/kcl/scene/executionSettingsRegistry'
 import { openKclGeometryExecution } from '@src/lib/kcl/scene/open'
 import { useEffect, useState } from 'react'
-import { SheetCanvas } from './DrawingsView'
-import { exampleFiles, snapshot } from './example'
-import { type Layout, readLayout } from './layout'
-import { type DrawingSheet, getDrawingSheets } from './sheets'
+import { SheetCanvas } from '@src/lib/kcl/drawings/DrawingsView'
+import { exampleFiles, snapshot } from '@src/lib/kcl/drawings/example'
+import { type Layout, readLayout } from '@src/lib/kcl/drawings/layout'
+import {
+  type DrawingSheet,
+  getDrawingSheets,
+} from '@src/lib/kcl/drawings/sheets'
 
 interface Result {
   sheet: DrawingSheet
   layout: Layout
 }
 
-export function DrawingPreview({ app }: { app: App }) {
+export function DrawingPreview() {
+  const app = useApp()
   const token = app.auth.useToken()
   const [files, edit] = useState(exampleFiles)
   const [request, submit] = useState({ files: exampleFiles })
@@ -29,12 +33,12 @@ export function DrawingPreview({ app }: { app: App }) {
     try {
       const data: unknown = JSON.parse(await file.text())
       if (!data || typeof data !== 'object' || !('main.kcl' in data)) {
-        throw new Error('Choose a JSON object with a main.kcl file.')
+        return setError('Choose a JSON object with a main.kcl file.')
       }
       const next = new Map<string, string>()
       for (const [name, source] of Object.entries(data)) {
         if (typeof source !== 'string' || !/^[^/\\]+\.kcl$/.test(name)) {
-          throw new Error('The project must contain only KCL files.')
+          return setError('The project must contain only KCL files.')
         }
         next.set(`/${name}`, source)
       }
@@ -47,7 +51,7 @@ export function DrawingPreview({ app }: { app: App }) {
       setError(cause instanceof Error ? cause.message : 'Invalid project')
     }
   }
-  const pool = new URLSearchParams(location.search).get('pool')
+  const pool = readEnginePool()
   useEffect(() => {
     const abort = new AbortController()
     const { signal: lifetime } = abort
@@ -75,19 +79,19 @@ export function DrawingPreview({ app }: { app: App }) {
       }
       const local = await evaluateVariables(sources, wasm, inputs, lifetime)
       if (local instanceof Error) {
-        throw local
+        return local
       }
       lifetime.throwIfAborted()
       const [sheet] = getDrawingSheets(local.variables)
       const layout = sheet && readLayout(local.variables[`${sheet.name}Layout`])
       if (!layout) {
-        throw new Error(
+        return new Error(
           'Declare a sheet and a matching Layout record in main.kcl.'
         )
       }
       display({ sheet, layout })
-      if (!layout.views.length) {
-        setStatus('Title block only')
+      if (!layout.views.length || !pool) {
+        setStatus('Layout only')
         return
       }
       if (!token) {
@@ -95,11 +99,9 @@ export function DrawingPreview({ app }: { app: App }) {
         return
       }
       if (
-        !pool ||
-        !/^pr-[1-9]\d*$/.test(pool) ||
         !env().VITE_KITTYCAD_WEBSOCKET_URL?.startsWith('wss://api.dev.zoo.dev/')
       ) {
-        throw new Error('Use a preview pool on the development API.')
+        return new Error('Use a preview pool on the development API.')
       }
       setStatus(`Connecting to ${pool}`)
       const scene = await openKclGeometryExecution({
@@ -117,7 +119,7 @@ export function DrawingPreview({ app }: { app: App }) {
         },
       })
       if (scene instanceof Error) {
-        throw scene
+        return scene
       }
       lifetime.addEventListener(
         'abort',
@@ -133,7 +135,7 @@ export function DrawingPreview({ app }: { app: App }) {
         lifetime.throwIfAborted()
         const projected = readLayout(output.variables[`${sheet.name}Layout`])
         if (!projected || projected.warnings.length) {
-          throw new Error(
+          return new Error(
             projected?.warnings.join(' • ') || 'Missing projections'
           )
         }
@@ -149,16 +151,19 @@ export function DrawingPreview({ app }: { app: App }) {
         await scene.dispose()
       }
     }
-    void render().catch((reason) => {
+    function fail(reason: unknown) {
       if (!lifetime.aborted) {
         setStatus('Projection unavailable')
         setError(reason instanceof Error ? reason.message : String(reason))
       }
-    })
+    }
+    void render().then((reason) => {
+      if (reason instanceof Error) fail(reason)
+    }, fail)
     return () => abort.abort()
   }, [app, request, token, pool])
   return (
-    <main className="flex h-screen w-full flex-col bg-default">
+    <main className="flex h-full min-h-0 w-full flex-col bg-default">
       <header className="flex items-center gap-4 border-b b-3 px-4 py-2 text-sm">
         <strong>Drawings</strong>
         <span className="text-xs text-2">ANSI B · 17 × 11 in</span>

@@ -19,8 +19,12 @@ import {
   TransformWrapper,
 } from 'react-zoom-pan-pinch'
 import styles from './DrawingsView.module.css'
-import { type Layout, readLayout } from './layout'
-import { ProjectionSheet } from './ProjectionSheet'
+import {
+  type Layout,
+  readLayout,
+  unitsPerMm,
+} from '@src/lib/kcl/drawings/layout'
+import { ProjectionSheet } from '@src/lib/kcl/drawings/ProjectionSheet'
 
 /** One tab per top-level Sheet declaration in the bound file's evaluated output. */
 export function DrawingsView({
@@ -113,6 +117,7 @@ export function SheetCanvas({
   const paper = useRef<HTMLDivElement>(null)
   const supported =
     sheet.size === 'ANSI B' && sheet.width.value > sheet.height.value
+  const title = layout?.title
   function focus(name: string, x: number, y: number) {
     select(name)
     const el = viewport.current
@@ -265,9 +270,20 @@ export function SheetCanvas({
                 </button>
               </div>
             ))}
-            <button type="button" onClick={() => focus('title', 356, 252)}>
-              Title block
-            </button>
+            {title && (
+              <button
+                type="button"
+                onClick={() =>
+                  focus(
+                    'title',
+                    (title.x + title.w / 2) / unitsPerMm,
+                    (title.y + title.h / 2) / unitsPerMm
+                  )
+                }
+              >
+                Title block
+              </button>
+            )}
           </details>
         )}
         <div

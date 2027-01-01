@@ -37,7 +37,7 @@ to the corner.
 
 ## Drawing preview
 
-Open `/?drawing-spike&pool=pr-N` on a development build with a matching
+Open `/home?workspace=drawings.preview&pool=pr-N` on a development build with a matching
 preview engine. The example uses KCL 4.0 preview throughout. Choose **Edit KCL**
 to edit any of the station files or the sheet, then **Render changes**.
 Select a named view under **Sheet views** to inspect the pair, or its child
@@ -47,8 +47,14 @@ For an ANSI B landscape sheet named `tools`, declare `toolsLayout` as in
 [main.kcl](example/main.kcl). Each module exports a pair containing a named
 view, the parent projection and a section record with a letter and cut projection.
 For multiple bodies, map both calls over the same list of solids in the same
-order, using a common frame for each view. Placement coordinates and divider
-endpoints are in paper millimeters. Section scale matches its parent.
+order, using a common frame for each view. Both the title block and station banks use [grid and cell](example/grid.kcl).
+Column and row weights divide the available space. Entries start at row and
+column 1. `across` and `down` span tracks. Each cell holds text, another grid
+or a named view with its section. For example, `cell(sectionC, row = 3,
+reverse = true, scale = 0.5)` puts the parent on the right at half scale and
+keeps its section on the left. Resize a row in `main.kcl` to move both views.
+Scale is physical and stays fixed when a cell shrinks. Allow room for the geometry.
+Edit [title.kcl](example/title.kcl) to change the title grid.
 
 The title block accepts KCL expressions returning strings or arrays of lines.
 Separate revision and approval columns with a pipe. **Open bundle** accepts a

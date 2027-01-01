@@ -1,4 +1,4 @@
-import env from '@src/env'
+import env, { readEnginePool } from '@src/env'
 
 export function withAPIBaseURL(path: string): string {
   return env().VITE_ZOO_API_BASE_URL + path
@@ -10,16 +10,12 @@ export function withSiteBaseURL(path: string): string {
 
 export function withKittycadWebSocketURL(qs: string): string {
   const url = mergeQueryString(env().VITE_KITTYCAD_WEBSOCKET_URL, qs)
-  const params = new URLSearchParams(globalThis.location?.search)
-  const pool = params.get('pool')
-  if (
-    params.has('drawing-spike') &&
-    pool &&
-    /^pr-[1-9]\d*$/.test(pool) &&
-    url.startsWith('wss://api.dev.zoo.dev/')
-  ) {
+  const pool = readEnginePool()
+  if (pool && url.startsWith('wss://api.dev.zoo.dev/')) {
     const target = new URL(url)
-    target.searchParams.set('pool', pool)
+    // The API selects the PR's CPU or GPU deployment from geometry_only.
+    target.searchParams.delete('pool')
+    target.searchParams.set('pr', pool.slice(3))
     return target.href
   }
   return url

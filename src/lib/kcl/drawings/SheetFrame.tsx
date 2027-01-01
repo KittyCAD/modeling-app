@@ -1,3 +1,4 @@
+import type { GridCell } from '@src/lib/kcl/drawings/layout'
 // ANSI B pattern, in drafting grid coordinates. Keep the cells independently
 // editable, with pipe-delimited rows for approvals and revision history.
 function Cell({
@@ -98,8 +99,75 @@ function Rows({
     </g>
   )
 }
-export function SheetFrame({ fields: f }: { fields: Record<string, string> }) {
-  const approvals = (f.approvals || '').split('\n')
+function GridContent({ cell }: { cell: GridCell }) {
+  const { x, y, w, h, style, value } = cell
+  if (style === 'open') return null
+  const lines = value.split('\n')
+  if (style === 'approvals') {
+    return (
+      <Rows
+        x={x}
+        y={y}
+        widths={[42, 32, 32].map((n) => (n * w) / 106)}
+        h={h / (1 + lines.length)}
+        rows={['|NAME|DATE', ...lines]}
+        size={7.5}
+      />
+    )
+  }
+  if (style === 'brand') {
+    const [company, division] = lines
+    return (
+      <g transform={`translate(${x} ${y}) scale(${w / 174} ${h / 45})`}>
+        <Cell x={0} y={0} w={174} h={45} />
+        <text
+          x={87}
+          y={29}
+          fontStyle="italic"
+          fontWeight="900"
+          fontSize={Math.min(31, 230 / Math.max(1, company.length))}
+          fill="#e46522"
+        >
+          {company}
+        </text>
+        <text x={87} y={41} fontSize={9} letterSpacing=".8">
+          {division}
+        </text>
+      </g>
+    )
+  }
+  if (style === 'projection') {
+    return (
+      <g transform={`translate(${x} ${y}) scale(${w / 88} ${h / 30})`}>
+        <Cell x={0} y={0} w={88} h={30} />
+        <g
+          transform="translate(22 15)"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.2"
+        >
+          <circle r="10" />
+          <circle r="5" />
+          <path d="M24 -5L46 -10V10L24 5Z" />
+          <path
+            d="M-14 0H52M0 -13V13"
+            strokeDasharray="9 2 2 2"
+            strokeWidth=".7"
+          />
+        </g>
+      </g>
+    )
+  }
+  return <Cell {...cell} />
+}
+
+export function SheetFrame({
+  fields: f,
+  cells,
+}: {
+  fields: Record<string, string>
+  cells: GridCell[]
+}) {
   return (
     <g textAnchor="middle">
       <g fill="none" stroke="currentColor">
@@ -161,128 +229,9 @@ export function SheetFrame({ fields: f }: { fields: Record<string, string> }) {
           ...(f.revisions || '').split('\n'),
         ]}
       />
-      <g transform="translate(1342 1086)">
-        <rect
-          width="617"
-          height="169"
-          fill="white"
-          stroke="currentColor"
-          strokeWidth="1.7"
-        />
-        <Cell x={0} y={0} w={617} h={21} size={8} value={f.notice} />
-        <Cell
-          x={0}
-          y={21}
-          w={199}
-          h={12}
-          size={8}
-          value={f.general || 'UNLESS OTHERWISE SPECIFIED'}
-        />
-        <Cell x={0} y={33} w={88} h={44} size={7.5} value={f.standard} />
-        <g
-          transform="translate(22 91)"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.2"
-        >
-          <circle r="10" />
-          <circle r="5" />
-          <path d="M24 -5L46 -10V10L24 5Z" />
-          <path
-            d="M-14 0H52M0 -13V13"
-            strokeDasharray="9 2 2 2"
-            strokeWidth=".7"
-          />
-        </g>
-        <Cell x={88} y={33} w={111} h={74} size={8.5} value={f.tolerances} />
-        <Rows
-          x={199}
-          y={21}
-          h={17.2}
-          size={7.5}
-          widths={[42, 32, 32]}
-          rows={[
-            '|NAME|DATE',
-            ...['CAD', 'DRAWN', 'CHECKED', 'APPROVED'].map(
-              (role, i) => approvals[i] || role
-            ),
-          ]}
-        />
-        <Cell
-          x={0}
-          y={107}
-          w={305}
-          h={30}
-          caption="MATERIAL"
-          value={f.material}
-        />
-        <Cell x={0} y={137} w={305} h={32} caption="FINISH" value={f.finish} />
-        <Cell x={305} y={21} w={138} h={45} size={9} value={f.address} />
-        <text
-          x={530}
-          y={50}
-          fontStyle="italic"
-          fontWeight="900"
-          fontSize={Math.min(31, 230 / Math.max(1, f.company?.length || 0))}
-          fill="#e46522"
-        >
-          {f.company}
-        </text>
-        <text x={530} y={62} fontSize="9" letterSpacing=".8">
-          {f.division}
-        </text>
-        <Cell
-          x={305}
-          y={66}
-          w={312}
-          h={29}
-          caption="PROJECT"
-          value={f.project}
-        />
-        <Cell x={305} y={95} w={312} h={29} caption="TITLE" value={f.title} />
-        <Cell
-          x={305}
-          y={124}
-          w={36}
-          h={30}
-          caption="SIZE"
-          value="B"
-          size={18}
-        />
-        <Cell
-          x={341}
-          y={124}
-          w={241}
-          h={30}
-          caption="PART #"
-          value={f.part}
-          size={18}
-        />
-        <Cell
-          x={582}
-          y={124}
-          w={35}
-          h={45}
-          caption="REV"
-          value={f.rev}
-          size={19}
-        />
-        <Rows
-          x={305}
-          y={154}
-          widths={[101, 72, 104]}
-          h={15}
-          size={9}
-          rows={[
-            'WT/LBS ' +
-              (f.weight || '') +
-              '|SCALE ' +
-              (f.scale || 'AS SHOWN') +
-              '|SHEET ' +
-              (f.sheet || '1 OF 1'),
-          ]}
-        />
-      </g>
+      {cells.map((cell) => (
+        <GridContent key={[cell.x, cell.y].join(',')} cell={cell} />
+      ))}
     </g>
   )
 }

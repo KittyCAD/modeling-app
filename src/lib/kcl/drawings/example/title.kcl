@@ -1,0 +1,40 @@
+@settings(kclVersion = "4.0-preview", defaultLengthUnit = mm)
+import grid, cell from "grid.kcl"
+
+export fn titleGrid(@info) {
+  specs = grid(columns = [88,111], rows = [12,44,30], cells = [
+    cell("UNLESS OTHERWISE SPECIFIED", across = 2, size = 8),
+    cell(info.standard, row = 2, size = 7),
+    cell("", row = 3, style = "projection"),
+    cell(info.tolerances, col = 2, row = 2, down = 2, size = 8)
+  ])
+  notes = grid(columns = [199,106], rows = [86,30,32], cells = [
+    cell(specs),
+    cell(info.approvals, col = 2, style = "approvals"),
+    cell(info.material, row = 2, across = 2, caption = "MATERIAL"),
+    cell(info.finish, row = 3, across = 2, caption = "FINISH")
+  ])
+  brand = grid(columns = [138,174], rows = [1], cells = [
+    cell(info.address, size = 9),
+    cell([info.company,info.division], col = 2, style = "brand")
+  ])
+  footer = grid(columns = [101,72,104], rows = [1], cells = [
+    cell("WT/LBS " + info.weight, size = 9),
+    cell("SCALE " + info.scale, col = 2, size = 9),
+    cell("SHEET " + info.sheet, col = 3, size = 9)
+  ])
+  details = grid(columns = [36,241,35], rows = [45,29,29,30,15], cells = [
+    cell(brand, across = 3),
+    cell(info.project, row = 2, across = 3, caption = "PROJECT"),
+    cell(info.title, row = 3, across = 3, caption = "TITLE"),
+    cell("B", row = 4, caption = "SIZE", size = 18),
+    cell(info.part, row = 4, col = 2, caption = "PART #", size = 18),
+    cell(info.rev, row = 4, col = 3, down = 2, caption = "REV", size = 19),
+    cell(footer, row = 5, across = 2)
+  ])
+  return grid(columns = [305,312], rows = [21,148], cells = [
+    cell(info.notice, across = 2, size = 8),
+    cell(notes, row = 2),
+    cell(details, col = 2, row = 2)
+  ])
+}

@@ -1,10 +1,12 @@
 import type { ProjectionView } from '@rust/kcl-lib/bindings/ProjectionView'
 import { useId, useMemo } from 'react'
-import type { Layout, Placement } from './layout'
-import { cutLine, geometry } from './projectionGeometry'
-import { SheetFrame } from './SheetFrame'
-
-const grid = 2004 / 431.8
+import {
+  type Layout,
+  type Placement,
+  unitsPerMm as grid,
+} from '@src/lib/kcl/drawings/layout'
+import { cutLine, geometry } from '@src/lib/kcl/drawings/projectionGeometry'
+import { SheetFrame } from '@src/lib/kcl/drawings/SheetFrame'
 
 function Projection({
   view,
@@ -158,18 +160,7 @@ export function ProjectionSheet({
     >
       <title>{layout.fields.title || 'Drawing'}</title>
       <rect width="2004" height="1298" fill="white" />
-      <SheetFrame fields={layout.fields} />
-      {layout.dividers.map(([x1, y1, x2, y2]) => (
-        <line
-          key={[x1, y1, x2, y2].join(',')}
-          x1={x1 * grid}
-          y1={y1 * grid}
-          x2={x2 * grid}
-          y2={y2 * grid}
-          stroke="currentColor"
-          strokeWidth={1.3}
-        />
-      ))}
+      <SheetFrame fields={layout.fields} cells={layout.cells} />
       {layout.views.map((pair) => {
         const { x, y, gap, scale, name, letter } = pair
         return (
@@ -186,7 +177,7 @@ export function ProjectionSheet({
             />
             <text
               x={gap * grid * 0.8}
-              y={-97}
+              y={pair.headingY}
               textAnchor="middle"
               fontSize={21}
               fontWeight="bold"
@@ -200,7 +191,7 @@ export function ProjectionSheet({
                 active={selected === `${name}/${letter}`}
               />
               <text
-                y={85}
+                y={pair.captionY}
                 textAnchor="middle"
                 fontSize={17}
                 textDecoration="underline"

@@ -3,7 +3,7 @@ import {
   withKittycadWebSocketURL,
   withSiteBaseURL,
 } from '@src/lib/withBaseURL'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 describe('withBaseURL', () => {
   /**
@@ -65,6 +65,27 @@ describe('withBaseURL', () => {
   })
 
   describe('withKittycadWebSocketURL', () => {
+    it.each([
+      ['pr-42', '&pr=42'],
+      ['pr-0', ''],
+      ['unrelated', ''],
+    ])(
+      'routes a preview pool %s without losing geometry_only',
+      (pool, query) => {
+        vi.stubGlobal(
+          'location',
+          new URL('http://localhost:3006/?pool=' + pool)
+        )
+        try {
+          expect(withKittycadWebSocketURL('?geometry_only=true')).toBe(
+            'wss://api.dev.zoo.dev/ws/modeling/commands?geometry_only=true' +
+              query
+          )
+        } finally {
+          vi.unstubAllGlobals()
+        }
+      }
+    )
     it('should return url', () => {
       const expected = 'wss://api.dev.zoo.dev/ws/modeling/commands'
       const actual = withKittycadWebSocketURL('')

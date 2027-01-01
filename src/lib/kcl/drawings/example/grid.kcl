@@ -1,0 +1,14 @@
+@settings(kclVersion = "4.0-preview", defaultLengthUnit = mm)
+
+export fn grid(columns, rows, cells) {
+  return {columns = columns, rows = rows, cells = cells}
+}
+
+export fn cell(@content, col?: number = 1, row?: number = 1, across?: number = 1, down?: number = 1, caption?: string = "", style?: string = "", size?: number = 14, reverse?: bool = false, scale?: number = 1, inset?: number = 0) {
+  return {
+    content = content,
+    col = col, row = row, across = across, down = down,
+    caption = caption, style = style, size = size,
+    reverse = reverse, scale = scale, inset = inset
+  }
+}

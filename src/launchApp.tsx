@@ -15,7 +15,6 @@ import { initializeWindowExceptionHandler } from '@src/lib/exceptions'
 import monkeyPatchForBrowserTranslation from '@src/lib/monkeyPatchBrowserTranslate'
 import { markOnce } from '@src/lib/performance'
 import { reportRejection } from '@src/lib/trap'
-import { DrawingPreview } from '@src/lib/kcl/drawings/DrawingPreview'
 import { Router } from '@src/Router'
 import reportWebVitals from '@src/reportWebVitals'
 import type { Root } from 'react-dom/client'
@@ -109,11 +108,7 @@ function mountAppToReact(app: App, root: Root) {
     <AppContext.Provider value={app}>
       <HotkeysProvider>
         <AppStreamProvider>
-          {new URLSearchParams(window.location.search).has('drawing-spike') ? (
-            <DrawingPreview app={app} />
-          ) : (
-            <Router />
-          )}
+          <Router />
           <LegacyToastCapture registry={app.registry} />
           <AppToaster />
           <ModalContainer enterTimeout={0} exitTimeout={0} />
