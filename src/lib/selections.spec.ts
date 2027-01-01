@@ -4,6 +4,7 @@ import type { Plane } from '@rust/kcl-lib/bindings/Plane'
 import type { PlaneInfo } from '@rust/kcl-lib/bindings/PlaneInfo'
 import type { Point3d } from '@rust/kcl-lib/bindings/Point3d'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
+import { createEmptyAst } from '@src/editor/plugins/ast'
 import { createEdgeRefObjectExpression } from '@src/lang/modifyAst/edges'
 import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
 import type {
@@ -24,9 +25,10 @@ import {
   getCodeRefsFromEntityReference,
   getSelectionReferences,
   getSelectionTypeDisplayText,
+  getSketchPlaneForSelection,
   getStableOffsetPlaneData,
   getUnresolvedEnginePrimitiveSelections,
-  handleSelectionBatch,
+  planSelectionBatch,
   normalizeEntityReference,
   removeEnginePrimitiveSelectionFromSelections,
   removeReferenceFromSelections,
@@ -2498,7 +2500,8 @@ body = extrude(profile001, length = 5)
   })
 
   async function parsedSelectionWorld(code: string) {
-    const { instance } = await buildTheWorldAndNoEngineConnection()
+    const { instance, sceneInfra, sceneEntitiesManager, rustContext } =
+      await buildTheWorldAndNoEngineConnection()
     const ast = assertParse(code, instance)
     const codeRefForSnippet = (snippet: string) => {
       const start = code.indexOf(snippet)
@@ -2510,7 +2513,17 @@ body = extrude(profile001, length = 5)
         pathToNode: getNodePathFromSourceRange(ast, range),
       }
     }
-    return { instance, ast, codeRefForSnippet }
+    return {
+      instance,
+      ast,
+      codeRefForSnippet,
+      planeInputs: {
+        wasmInstance: instance,
+        sceneInfra,
+        sceneEntitiesManager,
+        rustContext,
+      },
+    }
   }
 
   function extrudeSweep(
@@ -2999,6 +3012,49 @@ lowerPlane = offsetPlane(XY, offset = -15)
     }
   }
 
+  test('scales the plane origin to project units and keeps the direction vectors unchanged', async () => {
+    const { planeInputs, upperPlane, artifactGraph, ast } =
+      await offsetPlaneWorld()
+    planeInputs.sceneInfra.baseUnit = 'cm'
+    vi.spyOn(
+      planeInputs.sceneEntitiesManager,
+      'getFaceDetails'
+    ).mockResolvedValue({
+      origin: { x: 20, y: -30, z: 50 },
+      x_axis: { x: 1, y: 0, z: 0 },
+      y_axis: { x: 0, y: 0, z: 1 },
+      z_axis: { x: 0, y: -1, z: 0 },
+    })
+    const plane = await getSketchPlaneForSelection(
+      upperPlane.id,
+      artifactGraph,
+      ast,
+      planeInputs
+    )
+    expect(plane).toMatchObject({
+      type: 'offsetPlane',
+      position: [2, -3, 5],
+      yAxis: [0, 0, 1],
+      zAxis: [0, -1, 0],
+    })
+  })
+
+  test('does not query a failed offset plane again as a body face', async () => {
+    const { planeInputs, upperPlane, artifactGraph, ast } =
+      await offsetPlaneWorld()
+    const details = vi
+      .spyOn(planeInputs.sceneEntitiesManager, 'getFaceDetails')
+      .mockRejectedValue(new Error('Plane unavailable'))
+    const plane = await getSketchPlaneForSelection(
+      upperPlane.id,
+      artifactGraph,
+      ast,
+      planeInputs
+    )
+    expect(plane).toBeInstanceOf(Error)
+    expect(details).toHaveBeenCalledExactlyOnceWith(upperPlane.id)
+  })
+
   test('copies an offset plane from an entity reference', async () => {
     const world = await offsetPlaneWorld()
     const references = await referencesFor(world, [
@@ -3223,7 +3279,7 @@ describe('pattern copy selection highlighting', () => {
   })
 
   test('keeps a selected copied pattern entity highlighted through selection batching', () => {
-    const result = handleSelectionBatch({
+    const result = planSelectionBatch({
       selections: {
         graphSelections: [
           {
@@ -3236,13 +3292,10 @@ describe('pattern copy selection highlighting', () => {
       },
       artifactGraph,
       code: 'patternLinear3d(body, instances = 3)',
-      ast: {} as any,
       systemDeps: {
         engineCommandManager: {
           connection: { pingIntervalId: 1 },
         } as any,
-        sceneEntitiesManager: { activeSegments: {} } as any,
-        wasmInstance: {} as any,
       },
     })
 
@@ -3261,20 +3314,17 @@ describe('pattern copy selection highlighting', () => {
 describe('default plane selection synchronization', () => {
   test('selects the plane in the engine and clears the code selection', () => {
     const code = 'body001 = extrude(region001, length = 10)'
-    const result = handleSelectionBatch({
+    const result = planSelectionBatch({
       selections: {
         graphSelections: [],
         otherSelections: [{ name: 'XY', id: 'xy-plane-id' }],
       },
       artifactGraph: new Map(),
       code,
-      ast: {} as any,
       systemDeps: {
         engineCommandManager: {
           connection: { pingIntervalId: 1 },
         } as any,
-        sceneEntitiesManager: { activeSegments: {} } as any,
-        wasmInstance: {} as any,
       },
     })
 
@@ -3299,7 +3349,7 @@ describe('mixed entity-reference selection highlighting', () => {
       pathToNode: [],
     }
 
-    const result = handleSelectionBatch({
+    const result = planSelectionBatch({
       selections: {
         graphSelections: [
           {
@@ -3319,13 +3369,10 @@ describe('mixed entity-reference selection highlighting', () => {
       },
       artifactGraph: new Map(),
       code: 'body001 = extrude(region001, length = 10)',
-      ast: {} as any,
       systemDeps: {
         engineCommandManager: {
           connection: { pingIntervalId: 1 },
         } as any,
-        sceneEntitiesManager: { activeSegments: {} } as any,
-        wasmInstance: {} as any,
       },
     })
 
@@ -3353,7 +3400,7 @@ describe('mixed entity-reference selection highlighting', () => {
   })
 
   test('creates a valid editor selection when only some graph selections have code refs', () => {
-    const result = handleSelectionBatch({
+    const result = planSelectionBatch({
       selections: {
         graphSelections: [
           {
@@ -3371,13 +3418,10 @@ describe('mixed entity-reference selection highlighting', () => {
       },
       artifactGraph: new Map(),
       code: 'body001 = extrude(region001, length = 10)',
-      ast: {} as any,
       systemDeps: {
         engineCommandManager: {
           connection: { pingIntervalId: 1 },
         } as any,
-        sceneEntitiesManager: { activeSegments: {} } as any,
-        wasmInstance: {} as any,
       },
     })
 
@@ -3387,7 +3431,7 @@ describe('mixed entity-reference selection highlighting', () => {
   })
 
   test('does not send a legacy select_add for an entity-reference edge', () => {
-    const result = handleSelectionBatch({
+    const result = planSelectionBatch({
       selections: {
         graphSelections: [
           {
@@ -3406,13 +3450,10 @@ describe('mixed entity-reference selection highlighting', () => {
       },
       artifactGraph: new Map(),
       code: 'body001 = extrude(region001, length = 10)',
-      ast: {} as any,
       systemDeps: {
         engineCommandManager: {
           connection: { pingIntervalId: 1 },
         } as any,
-        sceneEntitiesManager: { activeSegments: {} } as any,
-        wasmInstance: {} as any,
       },
     })
 
@@ -3448,7 +3489,7 @@ describe('mixed entity-reference selection highlighting', () => {
       [codeOnlyArtifact.id, codeOnlyArtifact],
     ])
 
-    const result = handleSelectionBatch({
+    const result = planSelectionBatch({
       selections: {
         graphSelections: [
           {
@@ -3466,13 +3507,10 @@ describe('mixed entity-reference selection highlighting', () => {
       },
       artifactGraph,
       code: 'body001 = extrude(region001, length = 10)',
-      ast: {} as any,
       systemDeps: {
         engineCommandManager: {
           connection: { pingIntervalId: 1 },
         } as any,
-        sceneEntitiesManager: { activeSegments: {} } as any,
-        wasmInstance: {} as any,
       },
     })
 
@@ -3585,6 +3623,22 @@ bodies = patternLinear3d(body001, instances = 3, distance = 10, axis = X)`
     expect(
       getSelectionTypeDisplayText({} as any, selection, artifactGraph)
     ).toBe('1 helix')
+  })
+
+  test('pluralizes sketches and helices in a mixed selection', () => {
+    const selection: Selections = {
+      graphSelections: [
+        { artifact: { type: 'sketchBlock', id: 'sketch-1' } as Artifact },
+        { entityRef: { type: 'helix', helix_id: 'helix-1' } },
+        { artifact: { type: 'sketchBlock', id: 'sketch-2' } as Artifact },
+        { entityRef: { type: 'helix', helix_id: 'helix-2' } },
+      ],
+      otherSelections: [],
+    }
+
+    expect(getSelectionTypeDisplayText(createEmptyAst(), selection)).toBe(
+      '2 sketches, 2 helices'
+    )
   })
 
   test('normalizes region entity references', () => {
@@ -3990,6 +4044,20 @@ describe('canSubmitSelectionArg', () => {
     expect(canSubmitSelectionArg(new Map([['sweep', 1]]), bodyArgument)).toBe(
       true
     )
+  })
+
+  test('accepts a plane and a face together only when multiple selections are allowed', () => {
+    const counts = new Map<ResolvedSelectionType, number>([
+      ['plane', 1],
+      ['wall', 1],
+    ])
+    const arg: typeof bodyArgument = {
+      ...bodyArgument,
+      selectionTypes: ['plane', 'wall'],
+    }
+
+    expect(canSubmitSelectionArg(counts, arg)).toBe(false)
+    expect(canSubmitSelectionArg(counts, { ...arg, multiple: true })).toBe(true)
   })
 
   test('rejects a selection containing an allowed and a disallowed type', () => {

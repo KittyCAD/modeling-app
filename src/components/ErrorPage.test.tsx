@@ -19,13 +19,6 @@ vi.mock('@src/lib/isDesktop', () => ({
   isDesktop: mocks.isDesktop,
 }))
 
-vi.mock('@src/routes/utils', () => ({
-  APP_DOWNLOAD_PATH: 'design-studio/download',
-  APP_VERSION: '1.0.0',
-  getReleaseUrl: () =>
-    'https://github.com/KittyCAD/modeling-app/releases/tag/v1.0.0',
-}))
-
 import { ErrorPage } from '@src/components/ErrorPage'
 import { clearAutoUpdateReady, setAutoUpdateReady } from '@src/lib/autoUpdate'
 
@@ -100,6 +93,10 @@ describe('ErrorPage', () => {
         name: 'An unexpected error occurred',
       })
     ).toBeVisible()
+    expect(screen.getByRole('link', { name: /Go Home$/ })).toHaveAttribute(
+      'href',
+      '/'
+    )
     expect(screen.getByRole('button', { name: /Reload$/ })).toBeVisible()
     expect(screen.getByRole('button', { name: /Clear Storage$/ })).toBeVisible()
     expect(screen.queryByRole('link', { name: 'Update browser' })).toBeNull()
@@ -114,6 +111,10 @@ describe('ErrorPage', () => {
     renderErrorPage(new Error('unrelated failure'))
 
     await screen.findByRole('heading', { name: 'An unexpected error occurred' })
+    expect(screen.getByRole('link', { name: /Go Home$/ })).toHaveAttribute(
+      'href',
+      '/'
+    )
     expect(
       screen.queryByText(
         'An update is available, which could help with this issue.'

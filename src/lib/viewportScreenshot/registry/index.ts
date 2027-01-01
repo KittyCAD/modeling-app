@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { useSignals } from '@preact/signals-react/runtime'
 import { contribute, factory } from 'plankton'
 import { createElement, lazy, Suspense } from 'react'
@@ -54,8 +55,9 @@ export default factory({
             'Save a snapshot of the current modeling viewport as a PNG image.',
           icon: 'camera',
           needsReview: false,
-          onSubmit: () =>
-            saveViewportScreenshot(files.required(), viewport.required()),
+          operation: deferOperation(() =>
+            saveViewportScreenshot(files.required(), viewport.required())
+          ),
         }),
         contribute(statusBarLocalItemsFacet, () =>
           session.current.value?.executingEditor.value

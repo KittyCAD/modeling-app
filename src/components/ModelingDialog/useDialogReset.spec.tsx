@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useSelector } from '@xstate/react'
@@ -74,7 +75,7 @@ it('keeps a failed draft, resets for another edit, and discards its pending subm
     needsReview: true,
     reviewValidation: async () =>
       failReview ? new Error('The codemod could not execute.') : undefined,
-    onSubmit,
+    operation: deferOperation(onSubmit),
     args: {
       name: { inputType: 'text', required: true },
       tag: { inputType: 'tagDeclarator', required: false },

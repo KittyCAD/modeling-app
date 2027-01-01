@@ -1,6 +1,10 @@
 import type { SettingsActorType } from '@src/machines/settingsMachine'
 import { effect, signal } from '@preact/signals-core'
-import { createProjectForTest, loadWasm } from '@src/unitTestUtils'
+import {
+  buildModelingMachineInput,
+  createProjectForTest,
+  loadWasm,
+} from '@src/unitTestUtils'
 import * as screenshot from '@src/lib/screenshot'
 import * as desktop from '@src/lib/desktop'
 import * as wasmRuntime from '@src/lib/wasmRuntime'
@@ -22,6 +26,7 @@ import {
 } from '@src/editor/plugins/artifacts'
 import { createEmptyAst } from '@src/editor/plugins/ast'
 import { KclManager, KclManagerEvents } from '@src/lang/KclManager'
+import { openMachineTestView } from '@src/lib/kcl/machine/hostTestUtils'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import fsZds from '@src/lib/fs-zds'
 import { posix } from '@chainner/node-path'
@@ -62,6 +67,8 @@ import {
 import type { Artifact, ArtifactGraph, ExecState } from '@src/lang/wasm'
 import { defaultNodePath, emptyExecState, parse } from '@src/lang/wasm'
 import { getOperationVariableName } from '@src/lib/operations'
+import { modelingMachine } from '@src/machines/modelingMachine'
+import { generateModelingMachineDefaultContext } from '@src/machines/modelingSharedContext'
 import { createSceneGraphDelta } from '@src/machines/sketchSolve/tools/sketchToolTestUtils'
 
 function waitForSettingsIdle(actor: SettingsActorType) {
@@ -2478,6 +2485,28 @@ describe('KclManager resolved views', () => {
 })
 
 describe('KclManager sketch outcomes', () => {
+  it('withholds source during sketch editing and forwards the editor buffer on exit', async () => {
+    const input = await buildModelingMachineInput()
+    const { kclManager, rustContext, engineCommandManager } = input
+    const context = generateModelingMachineDefaultContext(input)
+    const code = '@settings(kclVersion = 3.0)\nsketch001 = sketch(on = XY) {}\n'
+    setEditorBuffer(kclManager, code)
+    engineCommandManager.started = true
+    const execute = vi
+      .spyOn(rustContext, 'execute')
+      .mockResolvedValue(emptyExecState())
+
+    for (const sketchSolveMode of ['active', 'exiting'] as const) {
+      kclManager.modelingState = modelingMachine.resolveState({
+        value: { sketchSolveMode },
+        context,
+      })
+      await kclManager.executeCode()
+    }
+
+    expect(execute.mock.calls.map((call) => call[4])).toEqual([undefined, code])
+  })
+
   it('resolves a new sketch name without executing the editor code', async () => {
     const { kclManager } = createKclManagerTestHarness()
     try {
@@ -4454,6 +4483,42 @@ describe('KclManager diagnostics', () => {
     expect(kclManager.code).toBe('local newer')
     expect(modelingSendSpy).not.toHaveBeenCalled()
   })
+
+  it.each(['edit', 'drag'])(
+    'restores a sketch %s on undo and redo without queuing another execution',
+    async (kind) => {
+      const { owner, dispose } = await openMachineTestView('streamed', 'x = 0')
+      const { model } = owner
+      try {
+        enableSketchSolveEditorExecution(model)
+        const restore = vi
+          .spyOn(model.rustContext, 'restoreSketchCheckpoint')
+          .mockImplementation(async (id) => ({
+            kclSource: { text: `x = ${id}` },
+            sceneGraphDelta: createEmptySceneGraphDelta(),
+          }))
+
+        model.updateCodeEditor('x = 0', {}, { sketchCheckpointId: 0 })
+        if (kind === 'drag') {
+          model.updateCodeEditor('x = 1', {
+            shouldAddToHistory: false,
+            shouldWriteToDisk: false,
+          })
+        }
+        model.updateCodeEditor('x = 1', {}, { sketchCheckpointId: 1 })
+
+        model.undo()
+        expect(restore).toHaveBeenCalledExactlyOnceWith(0)
+        expect(model.hasPendingEditorExecution.peek()).toBe(false)
+
+        model.redo()
+        expect(restore).toHaveBeenLastCalledWith(1)
+        expect(model.hasPendingEditorExecution.peek()).toBe(false)
+      } finally {
+        await dispose()
+      }
+    }
+  )
 
   it('restores the pre-drag checkpoint when undoing a recovered drag commit', async () => {
     const baselineCode = 'baseline sketch'

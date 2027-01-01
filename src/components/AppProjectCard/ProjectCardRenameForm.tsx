@@ -28,6 +28,11 @@ export const ProjectCardRenameForm = forwardRef(
           defaultValue={projectName}
           ref={ref}
           onKeyDown={(e) => {
+            // In Firefox the same Enter can activate the surrounding project link.
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              e.currentTarget.form?.requestSubmit()
+            }
             if (e.key === 'Escape') {
               onDismiss()
             }
