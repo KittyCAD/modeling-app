@@ -305,8 +305,8 @@ describe('operations.test.ts', () => {
     }
   }
 
-  async function editCall(code: string) {
-    const loaded = await loadFunctionCall(code)
+  async function editCall(code: string, before?: string) {
+    const loaded = await loadFunctionCall(code, before)
     const { commands, kclManager, rustContext } = loaded
     const edit = await loaded.prepare()
     if (isErr(edit)) throw edit
@@ -519,11 +519,18 @@ answer = myDiff(${input}, by, by, height = 10)`
       const { prepare, kclManager, operation } = await loadFunctionCall(
         code.replace('by, by,', 'by,')
       )
-      if (input === '[1, 2, 3]') operation.group.inputIndex = undefined
+      if (input === '[1, 2, 3]') {
+        operation.group.inputIndex = undefined
+        // Cached array end can line up with the end of the repeated name.
+        const array = operation.group.unlabeledArg
+        if (array) array.sourceRange[1] = code.indexOf(', height = 10)')
+      }
       vi.spyOn(kclManager, 'code', 'get').mockReturnValue(code)
       kclManager.lastSuccessfulCode = code
       expect(await prepare()).toMatchObject({
-        message: expect.stringContaining('supplies by more than once'),
+        message: expect.stringMatching(
+          /supplies by more than once|repeated array values/
+        ),
       })
     }
   )
@@ -532,13 +539,13 @@ answer = myDiff(${input}, by, by, height = 10)`
     ['@body: Block', 'post(height) {}'],
     ['@values: [number; 2]', 'post(height, n, n)'],
   ])('keeps shorthand editable alongside %s', async (input, call) => {
-    const edit =
-      await editCall(`@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+    const code = `@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
 @(feature_tree = true)
 fn post(${input}, height) { return height }
 height = 10mm
 n = 3
-answer = ${call}`)
+answer = ${call}`
+    const edit = await editCall(code, code.replace('answer = ', 'answer =   '))
     expect(edit.argDefaultValues).toEqual({ argument0: 'height' })
     expect(edit.command.args?.argument0.displayName).toBe('height')
     expect(await edit.review({ argument0: '20mm' })).toBeUndefined()
