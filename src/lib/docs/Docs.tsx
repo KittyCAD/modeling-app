@@ -27,7 +27,7 @@ function Article({
 }) {
   const root = useRef<HTMLElement>(null)
   const markup = useMemo(
-    () => ({ __html: renderSafeMarkdown(page.body) }),
+    () => ({ __html: renderSafeMarkdown(page.body, { breaks: false }) }),
     [page]
   )
   useLayoutEffect(() => {
@@ -240,6 +240,7 @@ export default function Docs({
                           type="button"
                           className={`${styles.row} ${styles.result}`}
                           aria-label={hit.title}
+                          title={hit.excerpt}
                           onClick={() => show(hit.path)}
                         >
                           <span className="font-medium">{hit.title}</span>

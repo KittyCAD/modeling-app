@@ -31,7 +31,6 @@ import {
   type SweepRelativeTo,
   retrieveAxisOrEdgeSelectionsFromOpArg,
   retrieveBodyTypeFromOpArg,
-  retrieveTagDeclaratorFromOpArg,
 } from '@src/lang/modifyAst/sweeps'
 import {
   artifactToEntityRef,
@@ -62,6 +61,7 @@ import type { KclCommandValue, KclExpression } from '@src/lib/commandTypes'
 import {
   EXECUTION_TYPE_REAL,
   KCL_DEFAULT_CONSTANT_PREFIXES,
+  KCL_DEFAULT_ORIGIN,
   KCL_PRELUDE_EXTRUDE_METHOD_MERGE,
   KCL_PRELUDE_EXTRUDE_METHOD_NEW,
   type KclPreludeBodyType,
@@ -451,6 +451,16 @@ const prepareToEditParameter: PrepareToEditCallback = async ({
   }
 }
 
+function capTagDefaults({ labeledArgs }: StdLibCallOp) {
+  const start = labeledArgs.tagStart?.value
+  const end = labeledArgs.tagEnd?.value
+  const originalCapTags = {
+    tagStart: start?.type === 'TagDeclarator' ? start.name : undefined,
+    tagEnd: end?.type === 'TagDeclarator' ? end.name : undefined,
+  }
+  return { ...originalCapTags, originalCapTags }
+}
+
 /**
  * Gather up the argument values for the Extrude command
  * to be used in the command bar edit flow.
@@ -546,19 +556,6 @@ const prepareToEditExtrude: PrepareToEditCallback = async ({
     }
 
     bidirectionalLength = result
-  }
-
-  // tagStart and tagEng arguments
-  let tagStart: string | undefined
-  let tagEnd: string | undefined
-  if ('tagStart' in operation.labeledArgs && operation.labeledArgs.tagStart) {
-    tagStart = retrieveTagDeclaratorFromOpArg(
-      operation.labeledArgs.tagStart,
-      code
-    )
-  }
-  if ('tagEnd' in operation.labeledArgs && operation.labeledArgs.tagEnd) {
-    tagEnd = retrieveTagDeclaratorFromOpArg(operation.labeledArgs.tagEnd, code)
   }
 
   // twistAngle argument from a string to a KCL expression
@@ -671,8 +668,7 @@ const prepareToEditExtrude: PrepareToEditCallback = async ({
     direction,
     symmetric,
     bidirectionalLength,
-    tagStart,
-    tagEnd,
+    ...capTagDefaults(operation),
     draftAngle,
     twistAngle,
     twistAngleStep,
@@ -772,19 +768,6 @@ const prepareToEditLoft: PrepareToEditCallback = async ({
   }
   const tolerance = toleranceResult
 
-  // tagStart and tagEnd arguments
-  let tagStart: string | undefined
-  let tagEnd: string | undefined
-  if ('tagStart' in operation.labeledArgs && operation.labeledArgs.tagStart) {
-    tagStart = retrieveTagDeclaratorFromOpArg(
-      operation.labeledArgs.tagStart,
-      code
-    )
-  }
-  if ('tagEnd' in operation.labeledArgs && operation.labeledArgs.tagEnd) {
-    tagEnd = retrieveTagDeclaratorFromOpArg(operation.labeledArgs.tagEnd, code)
-  }
-
   // bodyType argument from a string
   let bodyType: KclPreludeBodyType | undefined
   if ('bodyType' in operation.labeledArgs && operation.labeledArgs.bodyType) {
@@ -802,8 +785,7 @@ const prepareToEditLoft: PrepareToEditCallback = async ({
     bezApproximateRational,
     baseCurveIndex,
     tolerance,
-    tagStart,
-    tagEnd,
+    ...capTagDefaults(operation),
     bodyType,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
@@ -1503,19 +1485,6 @@ const prepareToEditSweep: PrepareToEditCallback = async ({
     }
   }
 
-  // tagStart and tagEng arguments
-  let tagStart: string | undefined
-  let tagEnd: string | undefined
-  if ('tagStart' in operation.labeledArgs && operation.labeledArgs.tagStart) {
-    tagStart = retrieveTagDeclaratorFromOpArg(
-      operation.labeledArgs.tagStart,
-      code
-    )
-  }
-  if ('tagEnd' in operation.labeledArgs && operation.labeledArgs.tagEnd) {
-    tagEnd = retrieveTagDeclaratorFromOpArg(operation.labeledArgs.tagEnd, code)
-  }
-
   // bodyType argument from a string
   let bodyType: KclPreludeBodyType | undefined
   if ('bodyType' in operation.labeledArgs && operation.labeledArgs.bodyType) {
@@ -1549,8 +1518,7 @@ const prepareToEditSweep: PrepareToEditCallback = async ({
     relativeTo,
     translateProfileToPath,
     orientProfilePerpendicular,
-    tagStart,
-    tagEnd,
+    ...capTagDefaults(operation),
     bodyType,
     version,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
@@ -1695,9 +1663,15 @@ const prepareToEditHelix: PrepareToEditCallback = async ({
       'true'
   }
 
-  // Assemble the default argument values for the Offset Plane command,
-  // with `nodeToEdit` set, which will let the Offset Plane actor know
-  // to edit the node that corresponds to the StdLibCall.
+  // Direction alone loses an offset or a named reference.
+  if (
+    axis &&
+    axisArg &&
+    code.slice(...axisArg.sourceRange.map(boundToUtf16)).trim() !== axis
+  ) {
+    axis = 'Existing'
+  }
+
   const argDefaultValues: ModelingCommandSchema['Helix'] = {
     mode,
     axis,
@@ -1840,19 +1814,6 @@ const prepareToEditRevolve: PrepareToEditCallback = async ({
     bidirectionalAngle = result
   }
 
-  // tagStart and tagEng arguments
-  let tagStart: string | undefined
-  let tagEnd: string | undefined
-  if ('tagStart' in operation.labeledArgs && operation.labeledArgs.tagStart) {
-    tagStart = retrieveTagDeclaratorFromOpArg(
-      operation.labeledArgs.tagStart,
-      code
-    )
-  }
-  if ('tagEnd' in operation.labeledArgs && operation.labeledArgs.tagEnd) {
-    tagEnd = retrieveTagDeclaratorFromOpArg(operation.labeledArgs.tagEnd, code)
-  }
-
   // bodyType argument from a string
   let bodyType: KclPreludeBodyType | undefined
   if ('bodyType' in operation.labeledArgs && operation.labeledArgs.bodyType) {
@@ -1873,8 +1834,7 @@ const prepareToEditRevolve: PrepareToEditCallback = async ({
     tolerance,
     symmetric,
     bidirectionalAngle,
-    tagStart,
-    tagEnd,
+    ...capTagDefaults(operation),
     bodyType,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
@@ -1931,12 +1891,14 @@ const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
 
   // 4. Convert the center argument from a string to a KCL expression
   const centerArg = operation.labeledArgs?.['center']
-  if (!centerArg || !centerArg.sourceRange) {
+  if (centerArg && !centerArg.sourceRange) {
     return { reason: 'Missing or invalid center argument' }
   }
 
   const center = await stringToKclExpression(
-    code.slice(...centerArg.sourceRange.map(boundToUtf16)),
+    centerArg
+      ? code.slice(...centerArg.sourceRange.map(boundToUtf16))
+      : KCL_DEFAULT_ORIGIN,
     rustContext,
     { allowArrays: true }
   )
@@ -1962,27 +1924,8 @@ const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
     arcDegrees = result
   }
 
-  let rotateDuplicates: boolean | undefined
-  if (
-    'rotateDuplicates' in operation.labeledArgs &&
-    operation.labeledArgs.rotateDuplicates
-  ) {
-    rotateDuplicates =
-      code.slice(
-        ...operation.labeledArgs.rotateDuplicates.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
-
-  let useOriginal: boolean | undefined
-  if (
-    'useOriginal' in operation.labeledArgs &&
-    operation.labeledArgs.useOriginal
-  ) {
-    useOriginal =
-      code.slice(
-        ...operation.labeledArgs.useOriginal.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
+  const rotateDuplicates = extractBooleanArgument(operation, 'rotateDuplicates')
+  const useOriginal = extractBooleanArgument(operation, 'useOriginal')
 
   // 6. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
@@ -3726,8 +3669,16 @@ export function getOperationCalculatedDisplay(op: OpKclValue): string {
       return `${op.enum_name}::${op.variant}`
     case 'Bool':
       return String(op.value)
-    case 'Number':
-      return isNonNullable(op.value) ? op.value.toPrecision(5) : ''
+    case 'Number': {
+      if (!isNonNullable(op.value)) return ''
+      const value = op.value.toPrecision(5)
+      const unit = op.ty?.type === 'Known' ? op.ty.value : undefined
+      if (unit?.type === 'Length') return value + unit.value
+      if (unit?.type === 'Angle') {
+        return value + (unit.value === 'degrees' ? 'deg' : 'rad')
+      }
+      return value
+    }
     case 'Helix':
     case 'Sketch':
     case 'Part':
@@ -3854,14 +3805,6 @@ export async function enterEditFlow({
     return new Error(
       'Feature tree editing not yet supported for user-defined functions or modules. Please edit in the code editor.'
     )
-  }
-  if (['extrude', 'loft', 'sweep', 'revolve'].includes(operation.name)) {
-    for (const key of ['tagStart', 'tagEnd']) {
-      const arg = operation.labeledArgs[key]
-      if (arg && code[toUtf16(arg.sourceRange[0], code)] !== '$') {
-        return new Error('Use the code editor to preserve this tag expression.')
-      }
-    }
   }
   const stdLibInfo = stdLibMap[operation.name]
 

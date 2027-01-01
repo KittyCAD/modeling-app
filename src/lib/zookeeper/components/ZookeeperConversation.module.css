@@ -91,7 +91,7 @@
   );
 }
 
-:global(:root:not([data-chat-color-scheme="blue"]))
+:global(:root:not([data-chat-color-scheme="blue"]) .dark)
   .send:enabled:not([aria-disabled="true"]) {
   background-color: var(--chat-action-bg);
   color: var(--chat-accent);
@@ -322,6 +322,12 @@
   .composer {
     padding-block: 2px;
     gap: 2px;
+  }
+
+  /* Leave room for the last queued row’s controls when the workspace
+     header wraps. The outer column can scroll the footer below the prompt. */
+  [data-zookeeper-thread]:has(.queue) {
+    min-height: 2.5rem;
   }
 
   [data-zookeeper-thread] {

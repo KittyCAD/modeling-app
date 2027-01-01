@@ -80,9 +80,8 @@ fn visit_module(path: &str, preferred_prefix: &str, names: WalkForNames) -> Resu
 
     let source = crate::modules::read_std(path).ok_or_else(|| format!("Unknown std module: {path}"))?;
     let (_, parsed, never_type_ranges) =
-        crate::parsing::parse_str_syntax(source, ModuleId::from_usize(0), Default::default()).unwrap();
-    crate::parsing::validate_never_type_ranges(&never_type_ranges, crate::parsing::SyntaxSource::BundledStdlib)
-        .unwrap();
+        crate::parsing::parse_str_syntax(source, ModuleId::from_usize(0), Default::default())?;
+    crate::parsing::validate_never_type_ranges(&never_type_ranges, crate::parsing::SyntaxSource::BundledStdlib)?;
 
     let mut summary = String::new();
     let mut description = None;

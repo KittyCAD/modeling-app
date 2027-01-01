@@ -3777,7 +3777,7 @@ async fn test_trim_three_arcs_intersecting_each_other() {
     let expr_to_f64 = |expr: &kcl_api::Expr| -> Option<f64> {
         match expr {
             kcl_api::Expr::Var(n) | kcl_api::Expr::Number(n) => Some(n.value),
-            _ => None,
+            kcl_api::Expr::Variable(_) => None,
         }
     };
 

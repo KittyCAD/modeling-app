@@ -3,7 +3,12 @@ import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node'
 import jsonExtension from '@src/lib/json/registry'
-import { currentCompletions, startCompletion } from '@codemirror/autocomplete'
+import {
+  autocompletion,
+  currentCompletions,
+  snippet,
+  startCompletion,
+} from '@codemirror/autocomplete'
 import { foldable } from '@codemirror/language'
 import { kclExtensions } from '@src/lib/kcl/lsp/extensions'
 import { diagnosticCount } from '@codemirror/lint'
@@ -14,7 +19,7 @@ import {
   editorLanguagesFacet,
   editorsService,
 } from '@src/lib/editors/registry/contract'
-import { requireSuccess } from '@src/lib/editors/testViews'
+import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import languageServices from '@src/lib/lsp/registry'
 import {
   languageServersFacet,
@@ -169,6 +174,34 @@ it('leaves a standalone Editor unbound when language support starts after projec
     )
     editors.closeEditor(owned.id)
     expect(workers[0].dispose).toHaveBeenCalledOnce()
+  } finally {
+    await registry.dispose()
+  }
+})
+
+it('moves past the snippet on Tab even when a completion is ready', async () => {
+  const { registry, workers, editors } = await setup()
+  try {
+    const editor = requireSuccess(editors.openEditor('/one/main.kcl', ''))
+    const view = codeSurface(editors, editor)
+    const client = server()
+    workers[0].publish({
+      ...client,
+      extensions: [
+        { editorExtension: autocompletion({ interactionDelay: 0 }) },
+      ],
+    })
+    await vi.waitFor(() => expect(client.messages('didOpen')).toHaveLength(1))
+    snippet('f(#{ext})#{}')(view, null, 0, 0)
+    view.dispatch({ selection: { anchor: 5 } })
+    expect(startCompletion(view)).toBe(true)
+    await vi.waitFor(() =>
+      expect(currentCompletions(view.state)[0]?.label).toBe('extrude')
+    )
+    view.contentDOM.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }))
+    expect(view.state.doc.toString()).toBe('f(ext)')
+    expect(view.state.selection.main.head).toBe(6)
+    expect(currentCompletions(view.state)).toHaveLength(0)
   } finally {
     await registry.dispose()
   }
