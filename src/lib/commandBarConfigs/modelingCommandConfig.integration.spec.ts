@@ -3,7 +3,12 @@ import { geometryTools } from '@src/lib/kcl/registry/geometryTools'
 import { mockExecAstAndReportErrors } from '@src/lang/modelingWorkflows'
 import { createPathToNodeForLastVariable } from '@src/lang/modifyAst'
 import { getNextAvailableDatumName } from '@src/lang/modifyAst/gdt'
-import { type Artifact, assertParse, recast } from '@src/lang/wasm'
+import {
+  type Artifact,
+  assertParse,
+  getAllOperations,
+  recast,
+} from '@src/lang/wasm'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import {
   extrudeSelectionRequiresBodyType,
@@ -44,13 +49,14 @@ import {
   type ResolvedSelectionType,
 } from '@src/lib/selections'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
+import { enginelessExecutor } from '@src/lib/testHelpers'
 import { isArray } from '@src/lib/utils'
 import type {
   ModelingMachineContext,
   Selections,
 } from '@src/machines/modelingSharedTypes'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
-import { describe, expect, it, vi } from 'vitest'
+import { assert, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createActor } from 'xstate'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
 import type { MachineManager } from '@src/lib/MachineManager'
@@ -180,6 +186,36 @@ gdt::datum(face = capEnd001, name = "A")`
 
     // Should return 'B' since 'A' is already used
     expect(getNextAvailableDatumName(ast)).toBe('B')
+  })
+
+  it('skips a datum name supplied by a variable', async () => {
+    const world = await buildTheWorldAndNoEngineConnection()
+    onTestFinished(() => {
+      world.commandBarActor.stop()
+      world.settingsActor.stop()
+    })
+    const ast = assertParse(
+      `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  rim = circle(center = [0mm, 0mm], start = [15mm, 0mm])
+}
+part = extrude(region(segments = [profile.rim]), length = 10mm, tagEnd = $cap)
+label = "A"
+gdt::datum(face = cap, name = label)`,
+      world.instance
+    )
+    const { operations } = await enginelessExecutor(ast, world.rustContext)
+    const context = {
+      kclManager: { ast, operations: getAllOperations(operations) },
+    } as ModelingMachineContext
+    const config = modelingMachineCommandConfig['GDT Datum']
+    assert(config && !isArray(config))
+    const name = config.args?.name
+    assert(name?.inputType === 'string')
+    assert(typeof name.defaultValue === 'function')
+    expect(
+      name.defaultValue(world.commandBarActor.getSnapshot().context, context)
+    ).toBe('B')
   })
 })
 
