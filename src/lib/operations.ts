@@ -143,14 +143,14 @@ export function getFunctionCallNode(
   if (Array.isArray(node)) {
     // Older Engine paths stop at the sketch's argument list. Only a
     // unique matching call is safe to resolve after whitespace changes.
-    if (!name || operation.nodePath.steps.at(-1)?.type !== 'CallKwArgs') return
+    if (operation.nodePath.steps.at(-1)?.type !== 'CallKwArgs') return
     const matches: Node<CallExpressionKw>[] = []
     for (const { arg } of node) {
       traverse(arg, {
         enter(child) {
           if (
             child.type === 'CallExpressionKw' &&
-            child.callee.name.name === name
+            (name == null || child.callee.name.name === name)
           )
             matches.push(child)
         },
