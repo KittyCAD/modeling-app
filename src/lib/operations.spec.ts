@@ -487,14 +487,15 @@ heights = map([10mm], f = post)`,
     ['2', '10'],
     ['nothing()', '10'],
     ['nothing()', '[1, 2]'],
+    ['nothing()', '1, 2'],
   ])(
     'rejects repeated shorthand when by = %s and the input is %s',
     async (by, input) => {
-      const code = `@settings(kclVersion = 3.0)
+      const code = `@settings(kclVersion = 3.0, experimentalFeatures = allow)
 @(feature_tree = false)
 fn nothing(value?) { return value }
 @(feature_tree = true)
-fn myDiff(@x, height, by? = 1) { return height }
+fn myDiff(@x${input === '1, 2' ? ': [number; 2]' : ''}, height, by? = 1) { return height }
 by = ${by}
 answer = myDiff(${input}, by, by, height = 10)`
       // Debug Wasm asserts on duplicate shorthand, so only the editor sees the duplicate.

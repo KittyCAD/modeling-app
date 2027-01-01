@@ -50,6 +50,7 @@ import {
   type FunctionDefinition,
 } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 import {
+  type FunctionCallOperation,
   getFunctionCallNode,
   isFunctionCallOperation,
   getOperationCalculatedDisplay,
@@ -114,6 +115,7 @@ export interface FeatureTreeRowHost {
   fileOperations: FileOperationsRegistryService
   revealSource: (range: SourceRange) => Promise<void>
   clearSelection?: () => void
+  editFunctionCall?: (operation: FunctionCallOperation) => Promise<void>
   isOperationSelected?: (
     operation: Operation | FunctionDefinition,
     sourceOnly?: boolean
@@ -952,6 +954,12 @@ export const OperationItem = ({
     if (isModuleOwned) {
       return
     }
+    if (localCall && rowHost.editFunctionCall) {
+      selectOperation()
+        .then(() => rowHost.editFunctionCall?.(localCall))
+        .catch((e) => toast.error(err(e) ? e.message : String(e)))
+      return
+    }
     if (
       item.type === 'StdLibCall' ||
       item.type === 'VariableDeclaration' ||
@@ -996,6 +1004,7 @@ export const OperationItem = ({
   }, [
     isModuleOwned,
     item,
+    localCall,
     modelingActor,
     commandBarActor,
     selectOperation,
@@ -1219,6 +1228,7 @@ export const OperationItem = ({
           : []),
         ...(item.type === 'StdLibCall' ||
         item.type === 'VariableDeclaration' ||
+        localCall ||
         (item.type === 'GroupBegin' && item.group.type === 'SketchBlock')
           ? [
               <ContextMenuItem

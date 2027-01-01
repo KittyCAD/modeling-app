@@ -18,6 +18,8 @@ import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
 import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
 import fsZds from '@src/lib/fs-zds'
 import { isOverlap } from '@src/lib/utils'
+import { isErr } from '@src/lib/trap'
+import { prepareToEditFunctionCall } from '@src/lib/operations'
 import { sourceRangesEqual } from '@src/lang/sourceRange'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 
@@ -146,6 +148,47 @@ export function ModelingFeatureTree({
     openModeling,
     revealSource,
     clearSelection,
+    async editFunctionCall(operation) {
+      const commands = owner.commands.actor
+      const snapshot = commands.getSnapshot()
+      const current = snapshot.context.selectedCommand
+      // An unsupported second call must not leave Submit editing the first.
+      if (
+        current?.name === 'Edit Function Call' &&
+        current.machineActor === owner.actor &&
+        !snapshot.matches('Checking Arguments for Dialog')
+      ) {
+        commands.send({ type: 'Close' })
+      }
+      if (!commands.getSnapshot().matches('Closed')) {
+        throw new Error(
+          'Finish the current command before editing a function call.'
+        )
+      }
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: model,
+        owningView: {
+          editor: context.editor,
+          render: context.render,
+          isCurrent: () =>
+            !execution.peek().readOnly &&
+            context.scene.peek() === owner.scene &&
+            owner.actor.getSnapshot().status === 'active',
+        },
+      })
+      if (isErr(edit)) return Promise.reject(edit)
+      if (!commands.getSnapshot().matches('Closed')) return
+      openModeling?.()
+      commands.send({ type: 'Open' })
+      commands.send({
+        type: 'Select command',
+        data: {
+          command: { ...edit.command, machineActor: owner.actor },
+          argDefaultValues: edit.argDefaultValues,
+        },
+      })
+    },
     isOperationSelected: (item, sourceOnly) => {
       if (state.readOnly || !('sourceRange' in item)) return false
       const range = item.sourceRange
