@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   build-wasm:
@@ -52,10 +53,41 @@ jobs:
         run: .github/ci-cd-scripts/verify-rust-cache-writable.sh
 
       - name: Build Wasm
+        id: kcl
         shell: bash
         env:
           SKIP_WASM_OPT: ${{ inputs.skip_wasm_opt && 'true' || '' }}
-        run: ./scripts/build-wasm.sh
+          KCL_OPT_MODE: >-
+            ${{ github.workflow == 'App Tests' && github.event_name == 'push' && github.ref == 'refs/heads/main' && 'publish' ||
+            (github.workflow == 'E2E Tests' || github.workflow == 'build-apps') && github.event_name == 'pull_request' &&
+            github.event.pull_request.head.repo.full_name == github.repository && 'read' || '' }}
+          GH_TOKEN: >-
+            ${{ (github.workflow == 'E2E Tests' || github.workflow == 'build-apps') &&
+            github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+            github.token || '' }}
+        run: |
+          # Keep wasm-pack in charge of compilation, bindings and optimizer flags.
+          if [[ -z "$SKIP_WASM_OPT" && -n "$KCL_OPT_MODE" && "$RUNNER_ARCH" == X64 &&
+                "$(wasm-pack --version)" == 'wasm-pack 0.14.0' ]] && ! command -v wasm-opt; then
+            if [[ "$KCL_OPT_MODE" == publish ]] || { command -v gh && command -v node; }; then
+              export PATH="$PWD/.github/ci-cd-scripts/wasm-opt:$PATH"
+            else
+              echo 'No cache reader available. Using the bundled optimizer.'
+              unset GH_TOKEN
+            fi
+          else
+            unset GH_TOKEN
+          fi
+          ./scripts/build-wasm.sh
+
+      - name: Publish optimized KCL for identical inputs
+        if: steps.kcl.outputs.optimized != '' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.kcl.outputs.optimized }}
+          path: ${{ runner.temp }}/optimized.wasm
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Build preview tessellator Wasm
         run: wasm-pack build rust/display-tessellation --release --target web --out-dir pkg -- --locked
