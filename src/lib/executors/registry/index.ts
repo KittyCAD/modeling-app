@@ -10,7 +10,10 @@ import {
   type ExecutorCapability,
   type ExecutorsService,
 } from '@src/lib/executors/registry/contract'
-import type { Editor } from '@src/lib/editors/registry/contract'
+import {
+  type Editor,
+  observations as editorObservations,
+} from '@src/lib/editors/registry/contract'
 import { observations as projectObservations } from '@src/lib/projectSession/next/contract'
 
 /** Owns explicitly created executors, without owning editors, files, or their contents. */
@@ -18,9 +21,10 @@ const extension = factory({
   key: 'executors',
   dependencies: {
     capabilities: observe(executorCapabilityFacet),
+    editors: editorObservations,
     projects: projectObservations,
   },
-  create: ({ capabilities, projects }) => {
+  create: ({ capabilities, editors, projects }) => {
     const executors = signal<readonly Executor[]>([])
     const disposers = new Map<symbol, () => void>()
     const leases = new Map<
@@ -45,10 +49,12 @@ const extension = factory({
         requested
       )
       const id = executor.id
-      // Executors may also watch editor handles owned outside the editors service.
-      const lifetime = projects.projectSessionService.current
-        .peek()
-        ?.currentSession.peek()?.signal
+      // Navigation can prepare an editor before selecting its project.
+      // Only external editors need the current session as a fallback.
+      const opening =
+        editors.editorsService.current.peek()?.openingFor(editor) ??
+        projects.projectSessionService.current.peek()?.currentSession.peek()
+      const lifetime = opening?.signal
       const close = () => service.closeExecutor(id)
       lifetime?.addEventListener('abort', close, { once: true })
       disposers.set(id, () => {

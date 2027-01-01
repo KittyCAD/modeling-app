@@ -37,7 +37,7 @@ test(
     await page.keyboard.insertText('\nspareBracket = clone(bracket)\n')
     await paneRegion(page, 'code')
       .getByRole('combobox', { name: 'Area type' })
-      .fill('Bill of Materials')
+      .fill('BOM')
     await page.getByRole('option', { name: 'Bill of Materials' }).click()
     const bom = page.getByRole('region', { name: 'Bill of Materials' })
     await expect(bom.getByText('1 part · 2 pieces')).toBeVisible()

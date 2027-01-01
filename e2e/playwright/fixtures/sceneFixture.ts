@@ -615,19 +615,35 @@ export class SceneFixture {
           { timeout: 15_000 }
         )
         .toBe(true)
+      // Avoid a separate element handle lookup while the renderer starts.
+      await expect
+        .poll(
+          () =>
+            this.page.evaluate(() => {
+              const streams = document.querySelectorAll(
+                '[data-testid="stream"]'
+              )
+              if (streams.length > 1) {
+                throw new Error('Expected a single stream for the failed scene')
+              }
+              return !!streams[0]?.playwrightScene?.sceneInfra?.localRenderer
+            }),
+          { message: 'Waiting for the local renderer after failed execution' }
+        )
+        .toBe(true)
     } else {
       await expect(this.startEditSketchBtn).toBeVisible({ timeout: 15_000 })
       await expect(this.startEditSketchBtn).not.toBeDisabled({
         timeout: 15_000,
       })
-    }
-    await expect
-      .poll(() =>
-        this.streamWrapper.evaluate(
-          (element) => !!element.playwrightScene?.sceneInfra?.localRenderer
+      await expect
+        .poll(() =>
+          this.streamWrapper.evaluate(
+            (element) => !!element.playwrightScene?.sceneInfra?.localRenderer
+          )
         )
-      )
-      .toBe(true)
+        .toBe(true)
+    }
     await expect
       .poll(() =>
         this.streamWrapper.evaluate(

@@ -1638,10 +1638,15 @@ fn find_knot_span(parameter: f64, degree: usize, knots: &[f64], control_count: u
 }
 
 fn de_boor_point(parameter: f64, degree: usize, knots: &[f64], controls: &[Coords2d]) -> Coords2d {
-    let span = find_knot_span(parameter, degree, knots, controls.len());
+    de_boor_blossom(|_| parameter, degree, knots, controls)
+}
+
+fn de_boor_blossom(param_at: impl Fn(usize) -> f64, degree: usize, knots: &[f64], controls: &[Coords2d]) -> Coords2d {
+    let span = find_knot_span(param_at(1), degree, knots, controls.len());
     let mut points = (0..=degree).map(|j| controls[span - degree + j]).collect::<Vec<_>>();
 
     for r in 1..=degree {
+        let parameter = param_at(r);
         for j in (r..=degree).rev() {
             let knot_index = span - degree + j;
             let denominator = knots[knot_index + degree + 1 - r] - knots[knot_index];
@@ -3197,7 +3202,7 @@ where
         }
     }
 
-    if iteration_count >= max_iterations {
+    if start_index < points.len().saturating_sub(1) {
         return Err(format!("Reached max iterations ({})", max_iterations));
     }
 
@@ -3564,7 +3569,7 @@ pub async fn execute_trim_loop_with_context(
         }
     }
 
-    if iteration_count >= max_iterations {
+    if start_index < points.len().saturating_sub(1) {
         return Err(format!("Reached max iterations ({})", max_iterations));
     }
 
@@ -3667,6 +3672,15 @@ fn resample_control_point_spline_interval(
     let knots = build_open_uniform_knot_vector(controls.len(), degree);
     (0..control_count)
         .map(|index| {
+            // On one Bezier span, control i uses the end parameter at i levels and the start at the rest.
+            if controls.len() == degree + 1 && control_count == controls.len() {
+                return de_boor_blossom(
+                    |level| if level <= index { end_parameter } else { start_parameter },
+                    degree,
+                    &knots,
+                    controls,
+                );
+            }
             let ratio = if control_count <= 1 {
                 0.0
             } else {

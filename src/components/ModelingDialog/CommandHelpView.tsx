@@ -38,6 +38,7 @@ export function CommandHelpView({
             positionTryFallbacks:
               'flip-block, flip-inline, flip-block flip-inline',
           }}
+          focus={Boolean(docs)}
         >
           {description && <p>{description}</p>}
           {docs && (
