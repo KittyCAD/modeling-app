@@ -170,7 +170,9 @@ function reveal(
       arrangement.fileLocks.get(opening, compact.id, compact.areaId)?.view)
   const result = revealEditorArea(
     arrangement,
-    imported ? { ...area, placementPrefix: 'imported-error-' } : area,
+    imported
+      ? { ...area, fileFallback: { prefix: 'imported-error-', opening } }
+      : area,
     opening,
     pinned
   )

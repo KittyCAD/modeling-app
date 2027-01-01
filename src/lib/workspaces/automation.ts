@@ -27,7 +27,10 @@ export type Intent = 'explicit' | 'standing' | 'proactive'
 export type AvailableArea = Pick<
   AreaContribution,
   'id' | 'label' | 'scope' | 'zookeeper'
-> & { placementPrefix?: string; canReuse?: (placementId: string) => boolean }
+> & {
+  fileFallback?: { prefix: string; opening: OpenProjectSession }
+  canReuse?: (placementId: string) => boolean
+}
 
 function matchesPlacement(
   area: AvailableArea,
@@ -138,6 +141,26 @@ export function openAndRevealArea(
 ) {
   const root = arrangement.get()
   const items = leaves(root)
+  const fallback = area.fileFallback
+  if (fallback && !items.some((item) => matchesPlacement(area, item))) {
+    const unlocked = (item: (typeof items)[number]) =>
+      item.scope === 'file' &&
+      item.areaId === area.id &&
+      !arrangement.fileLocks.get(fallback.opening, item.id, area.id)
+    const visibleCount = items.reduce(
+      (count, item) => (unlocked(item) && !item.collapsed ? count + 1 : count),
+      0
+    )
+    const spare =
+      visibleCount > 0 &&
+      items.find(
+        (item) =>
+          item.id.startsWith(fallback.prefix) &&
+          unlocked(item) &&
+          (visibleCount > 1 || item.collapsed)
+      )
+    if (spare) area = { ...area, canReuse: (id) => id === spare.id }
+  }
   const sibling =
     position && position !== 'rightmost' && 'below' in position
       ? items.find((item) => item.areaId === position.below && !item.collapsed)
@@ -207,7 +230,7 @@ export function openLayout(
       collapsed: false,
     }))
   const item = area(
-    (choice.placementPrefix ?? '') + crypto.randomUUID(),
+    (choice.fileFallback?.prefix ?? '') + crypto.randomUUID(),
     choice.scope,
     choice.id
   )
@@ -302,33 +325,13 @@ export function revealEditorArea(
   opening?: OpenProjectSession,
   pinned?: EditorAreaGroup
 ) {
-  const view = (id: string) =>
-    opening && arrangement.fileLocks.get(opening, id, choice.id)?.view
-  const placements =
-    pinned && choice.placementPrefix
-      ? leaves(arrangement.get()).filter(
-          (item) => item.scope === 'file' && item.areaId === choice.id
-        )
-      : []
-  const unlocked = placements.some((item) => view(item.id) === pinned)
-    ? []
-    : placements.filter((item) => !view(item.id))
-  const visibleCount = unlocked.reduce(
-    (count, item) => (item.collapsed ? count : count + 1),
-    0
-  )
-  const spare = unlocked.find(
-    (item) =>
-      choice.placementPrefix &&
-      item.id.startsWith(choice.placementPrefix) &&
-      (visibleCount > 1 || (visibleCount === 1 && item.collapsed))
-  )
   // A locked pane stays on its own file when a problem in another file is revealed.
   const area =
     opening && choice.scope === 'file'
       ? {
           ...choice,
-          canReuse: (id: string) => view(id) === pinned || id === spare?.id,
+          canReuse: (id: string) =>
+            arrangement.fileLocks.get(opening, id, choice.id)?.view === pinned,
         }
       : choice
   const below = arrangement.definition.areas?.[area.id]?.preferBelow
