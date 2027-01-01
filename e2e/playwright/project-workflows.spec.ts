@@ -657,6 +657,7 @@ for (const kind of storageKinds) {
         await expect.poll(() => storage.read(root)).toContain('point(')
         await expect.poll(() => storage.read(root)).toContain('line(')
         await toolbar.lineBtn.click()
+        await expect(toolbar.lineBtn).toHaveAttribute('aria-pressed', 'true')
         const [startLine] = scene.makeMouseHelpers(0.3, 0.35, {
           format: 'ratio',
         })
