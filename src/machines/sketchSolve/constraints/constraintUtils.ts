@@ -957,6 +957,21 @@ export function exprToNumber(expr: Expr): number | null {
   return expr.type === 'Number' || expr.type === 'Var' ? expr.value : null
 }
 
+export function indexCoincidences(objects: ApiObject[]) {
+  const bySegment: Array<number[][] | undefined> = []
+  objects.forEach((obj) => {
+    if (!isConstraint(obj, 'Coincident')) {
+      return
+    }
+    const ids = getCoincidentSegmentIds(obj.kind.constraint)
+    for (const id of ids) {
+      const groups = (bySegment[id] ??= [])
+      groups.push(ids)
+    }
+  })
+  return bySegment
+}
+
 /**
  * Returns all points that are in the same coincident constraint as the given point,
  * or points that are in a coincident constraint with those point transitively.
@@ -968,7 +983,8 @@ export function exprToNumber(expr: Expr): number | null {
  */
 export function getCoincidentCluster(
   pointId: number,
-  objects: ApiObject[]
+  objects: ApiObject[],
+  bySegment = indexCoincidences(objects)
 ): number[] {
   const connectedPointIds = new Set<number>([pointId])
   const pendingPointIds = [pointId]
@@ -979,23 +995,14 @@ export function getCoincidentCluster(
       continue
     }
 
-    const coincidentPointIds = objects
-      .filter(
-        (obj): obj is CoincidentConstraint =>
-          isConstraint(obj, 'Coincident') &&
-          coincidentContainsSegment(obj.kind.constraint, currentPointId)
-      )
-      .flatMap((obj) => getCoincidentSegmentIds(obj.kind.constraint))
-
-    coincidentPointIds.forEach((coincidentPointId) => {
-      if (
-        !connectedPointIds.has(coincidentPointId) &&
-        isPointSegment(objects[coincidentPointId])
-      ) {
-        connectedPointIds.add(coincidentPointId)
-        pendingPointIds.push(coincidentPointId)
+    for (const ids of bySegment[currentPointId] ?? []) {
+      for (const id of ids) {
+        if (!connectedPointIds.has(id) && isPointSegment(objects[id])) {
+          connectedPointIds.add(id)
+          pendingPointIds.push(id)
+        }
       }
-    })
+    }
   }
 
   return [...connectedPointIds]

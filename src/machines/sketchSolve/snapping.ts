@@ -338,7 +338,8 @@ export function getSnappingCandidates(
   const geometricCandidates = findClosestApiObjects(
     mousePosition,
     objects,
-    sceneInfra
+    sceneInfra,
+    'snapping'
   ).flatMap((candidate) => {
     return getSnappingCandidateForApiObject(
       mousePosition,

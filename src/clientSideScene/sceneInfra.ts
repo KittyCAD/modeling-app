@@ -499,7 +499,13 @@ export class SceneInfra {
     this.updateCurrentMouseVector(mouseEvent)
 
     const planeIntersectPoint = this.getPlaneIntersectPoint()
-    const intersects = this.raycastRing()
+    // Sketch-solve drags use the plane point. Keep the ring available to
+    // callbacks that read it, and share one result with hover handling.
+    let ringHits =
+      this.selected && this.onMouseDownSelection
+        ? undefined
+        : this.raycastRing()
+    const getIntersects = () => (ringHits ??= this.raycastRing())
 
     if (this.selected) {
       const hasBeenDragged = !vec2WithinDistance(
@@ -521,7 +527,9 @@ export class SceneInfra {
               twoD: planeIntersectPoint.twoD,
               threeD: planeIntersectPoint.threeD,
             },
-            intersects,
+            get intersects() {
+              return getIntersects()
+            },
             selected: this.selected.object,
           })
         }
@@ -539,7 +547,9 @@ export class SceneInfra {
             twoD: planeIntersectPoint.twoD,
             threeD: planeIntersectPoint.threeD,
           },
-          intersects,
+          get intersects() {
+            return getIntersects()
+          },
           selected: selected.object,
         })
         this.updateMouseState({
@@ -569,7 +579,7 @@ export class SceneInfra {
               twoD: planeIntersectPoint.twoD,
               threeD: planeIntersectPoint.threeD,
             },
-            intersects,
+            intersects: getIntersects(),
           })
         }
       }
@@ -586,7 +596,7 @@ export class SceneInfra {
             twoD: planeIntersectPoint.twoD,
             threeD: planeIntersectPoint.threeD,
           },
-          intersects,
+          intersects: getIntersects(),
         })
       }
     } else if (
@@ -600,11 +610,12 @@ export class SceneInfra {
           twoD: planeIntersectPoint.twoD,
           threeD: planeIntersectPoint.threeD,
         },
-        intersects,
+        intersects: getIntersects(),
       })
     }
 
     if (!this.selected) {
+      const intersects = getIntersects()
       if (intersects[0]) {
         const firstIntersectObject = intersects[0].object
         const planeIntersectPoint = this.getPlaneIntersectPoint()

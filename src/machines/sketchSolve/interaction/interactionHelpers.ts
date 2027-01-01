@@ -4,13 +4,7 @@ import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import { SKETCH_SOLVE_GROUP } from '@src/clientSideScene/sceneUtils'
 import type { Coords2d } from '@src/lang/util'
 import { isArray } from '@src/lib/utils'
-import {
-  distance2d,
-  dot2d,
-  getAngleDiff,
-  polar2d,
-  subVec,
-} from '@src/lib/utils2d'
+import { distance2d, getAngleDiff, polar2d } from '@src/lib/utils2d'
 import {
   getArcPoints,
   getControlPointSplinePoints,
@@ -53,8 +47,9 @@ export function getClosestPointOnLineSegment(
   line: readonly [Coords2d, Coords2d]
 ): { closestPoint: Coords2d; distance: number } {
   const [start, end] = line
-  const segment = subVec(end, start)
-  const segmentLengthSquared = dot2d(segment, segment)
+  const dx = end[0] - start[0]
+  const dy = end[1] - start[1]
+  const segmentLengthSquared = dx * dx + dy * dy
   if (segmentLengthSquared === 0) {
     return {
       closestPoint: [...start],
@@ -62,15 +57,9 @@ export function getClosestPointOnLineSegment(
     }
   }
 
-  const startToPoint = subVec(point, start)
-  const t = Math.max(
-    0,
-    Math.min(1, dot2d(startToPoint, segment) / segmentLengthSquared)
-  )
-  const closestPoint: Coords2d = [
-    start[0] + segment[0] * t,
-    start[1] + segment[1] * t,
-  ]
+  const projection = (point[0] - start[0]) * dx + (point[1] - start[1]) * dy
+  const t = Math.max(0, Math.min(1, projection / segmentLengthSquared))
+  const closestPoint: Coords2d = [start[0] + dx * t, start[1] + dy * t]
 
   return {
     closestPoint,
@@ -349,7 +338,8 @@ export function getSketchHoverDistance(scale: number) {
 export function findClosestApiObjects(
   mousePosition: Coords2d,
   objects: ApiObject[],
-  sceneInfra: SceneInfra
+  sceneInfra: SceneInfra,
+  purpose: 'selection' | 'snapping' = 'selection'
 ): ClosestApiObject[] {
   const sketchSceneObject = sceneInfra.scene.getObjectByName(SKETCH_SOLVE_GROUP)
   const sketchSceneGroup =
@@ -416,6 +406,11 @@ export function findClosestApiObjects(
           })
         }
       }
+      return
+    }
+
+    // Spline bodies and constraint graphics can be selected but not snapped to.
+    if (purpose === 'snapping') {
       return
     }
 
