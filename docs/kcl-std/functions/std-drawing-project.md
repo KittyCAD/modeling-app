@@ -14,6 +14,8 @@ drawing::project(
   @body: Solid,
   plane: Plane,
   includeHidden?: bool,
+  section?: bool,
+  includeAnnotations?: bool,
 ): Projection
 ```
 
@@ -26,6 +28,8 @@ The viewing direction is opposite to the plane's normal.
 | `body` | [`Solid`](/docs/kcl-std/types/std-types-Solid) | The body to project. | Yes |
 | `plane` | [`Plane`](/docs/kcl-std/types/std-types-Plane) | The model-space origin and axes of the projection. | Yes |
 | `includeHidden` | [`bool`](/docs/kcl-std/types/std-types-bool) | Whether to include curves obscured by the body. | No |
+| `section` | [`bool`](/docs/kcl-std/types/std-types-bool) | Cut the body on the projection plane. | No |
+| `includeAnnotations` | [`bool`](/docs/kcl-std/types/std-types-bool) | Project the body's visible model annotations. | No |
 
 ### Returns
 

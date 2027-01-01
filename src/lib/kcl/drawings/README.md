@@ -35,5 +35,27 @@ sheet, each ruler uses the corresponding side's unit after applying the sheet's
 orientation. The ruler corner reads `mixed`, with one unit label per axis next
 to the corner.
 
-This prototype shows paper and rulers; geometry projections and drawing
-annotations are not implemented.
+## Drawing preview
+
+Open `/?drawing-spike&pool=pr-N` on a development build with a matching
+preview engine. The example uses KCL 4.0 preview throughout. Choose **Edit KCL**
+to edit any of the station files or the sheet, then **Render changes**.
+Select a named view under **Sheet views** to inspect the pair, or its child
+to center on the cut. **Save SVG** exports the sheet at its physical size.
+
+For an ANSI B landscape sheet named `tools`, declare `toolsLayout` as in
+[main.kcl](example/main.kcl). Each module exports a pair containing a named
+view, the parent projection and a section record with a letter and cut projection.
+For multiple bodies, map both calls over the same list of solids in the same
+order, using a common frame for each view. Placement coordinates and divider
+endpoints are in paper millimeters. Section scale matches its parent.
+
+The title block accepts KCL expressions returning strings or arrays of lines.
+Separate revision and approval columns with a pipe. **Open bundle** accepts a
+JSON object mapping filenames to KCL source strings, including `main.kcl`.
+Review the files before rendering. Editing is in memory only.
+
+The engine supplies per-body curves, cut loops and supported annotation
+anchors. Inter-body occlusion, arbitrary oblique sections, and drafting-grade
+dimension placement are outside this spike. Local evaluation without the
+preview pool can show the title block and view hierarchy only.

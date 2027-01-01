@@ -1,0 +1,54 @@
+@settings(kclVersion = "4.0-preview", defaultLengthUnit = mm, experimentalFeatures = allow)
+import sectionA from "guide1.kcl"
+import sectionB from "guide2.kcl"
+import sectionC from "guide3.kcl"
+import sectionD from "guide4.kcl"
+import sectionE from "sleeve1.kcl"
+import sectionF from "sleeve2.kcl"
+import sectionG from "sleeve3.kcl"
+import sectionH from "sleeve4.kcl"
+
+tools = drawing::standardSheet(size = drawing::SheetSize::AnsiB, orientation = drawing::SheetOrientation::Landscape)
+
+// Placement is in mm from the top left. A negative gap puts the cut on the left.
+toolsLayout = {
+  titleBlock = {
+    project = "BENCH FIXTURE / SERIES 04",
+    title = "TOOLING LAYOUT",
+    part = "TF-0400",
+    rev = "01",
+    company = "ZOO",
+    division = "DESIGN STUDIO",
+    address = ["ENGINEERING", "ZOO.DEV"],
+    notice = ["DEVELOPMENT DRAWING", "FOR REVIEW ONLY   •   DO NOT USE FOR MANUFACTURE"],
+    legend = "CRITICAL FEATURE",
+    standard = ["INTERPRET DIMENSIONS", "AND TOLERANCES", "PER ASME Y14.5", "THIRD ANGLE PROJECTION"],
+    tolerances = ["DIMENSIONS ARE IN mm", "TOLERANCES ARE", "ANGULAR     ± 1°", "X.X     ± 0.1", "X.XX     ± 0.05"],
+    material = "SEE PART DRAWINGS",
+    finish = "AS SPECIFIED",
+    weight = "N/A",
+    scale = "1:1",
+    sheet = "1 OF 1",
+    approvals = ["CAD|ZDS|01/01/27", "DRAWN|ZDS|01/01/27", "CHECKED||", "APPROVED||"],
+    revisions = ["01|-|INITIAL DRAFT|ZDS|01/01/27|-"]
+  },
+  dividers = [
+    [203, 11, 203, 225],
+    [11, 63, 203, 63],
+    [11, 119, 203, 119],
+    [11, 175, 203, 175],
+    [203, 82, 422, 82],
+    [203, 155, 422, 155],
+    [11, 225, 422, 225]
+  ],
+  views = [
+    {pair = sectionA, at = [37, 41], gap = 91, scale = 1},
+    {pair = sectionB, at = [37, 96], gap = 91, scale = 1},
+    {pair = sectionC, at = [37, 152], gap = 91, scale = 1},
+    {pair = sectionD, at = [37, 204], gap = 91, scale = 1},
+    {pair = sectionE, at = [385, 56], gap = -88, scale = 1},
+    {pair = sectionF, at = [385, 120], gap = -88, scale = 1},
+    {pair = sectionG, at = [385, 192], gap = -88, scale = 1},
+    {pair = sectionH, at = [253, 248], gap = -104, scale = 1}
+  ]
+}

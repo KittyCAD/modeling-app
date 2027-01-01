@@ -1724,6 +1724,30 @@ export default {
         "deprecated": false,
         "deprecatedSince": null,
         "removedIn": null
+      },
+      {
+        "name": "section",
+        "ty": "bool",
+        "docs": "Cut the body on the projection plane.",
+        "required": false,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "includeAnnotations",
+        "ty": "bool",
+        "docs": "Project the body's visible model annotations.",
+        "required": false,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
       }
     ]
   },

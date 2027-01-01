@@ -279,6 +279,14 @@ pub(crate) async fn project(exec_state: &mut ExecState, args: Args) -> Result<Kc
     let include_hidden = args
         .get_kw_arg_opt("includeHidden", &RuntimeType::bool(), exec_state)?
         .unwrap_or(false);
+    let section = args
+        .get_kw_arg_opt("section", &RuntimeType::bool(), exec_state)?
+        .unwrap_or(false);
+    let include_annotations = args
+        .get_kw_arg_opt("includeAnnotations", &RuntimeType::bool(), exec_state)?
+        .unwrap_or(false);
+    let mut section_loops = None;
+    let mut annotations = None;
     let curves = if args.ctx.no_engine_commands().await {
         None
     } else {
@@ -292,6 +300,8 @@ pub(crate) async fn project(exec_state: &mut ExecState, args: Args) -> Result<Kc
                 .object_id(body.id)
                 .frame(frame)
                 .hidden_lines(hidden_lines)
+                .section(section)
+                .include_annotations(include_annotations)
                 .build(),
         );
         // The projection query requires its own response after the body has been modeled.
@@ -310,6 +320,26 @@ pub(crate) async fn project(exec_state: &mut ExecState, args: Args) -> Result<Kc
                 vec![args.source_range],
             )));
         };
+        if (section && projection.section_loops.is_none()) || (include_annotations && projection.annotations.is_none())
+        {
+            return Err(KclError::new_engine(KclErrorDetails::new(
+                "This engine does not support the requested sections or projected annotations. Connect to the drawing preview pool.".to_owned(),
+                vec![args.source_range],
+            )));
+        }
+        section_loops = projection.section_loops;
+        annotations = projection.annotations.map(|items| {
+            items
+                .into_iter()
+                .map(|a| kcl_api::ProjectedAnnotationView {
+                    id: a.id,
+                    text: a.text,
+                    tip: a.tip,
+                    second_tip: a.second_tip,
+                    label: a.label,
+                })
+                .collect()
+        });
         let curves = projection
             .curves
             .into_iter()
@@ -327,6 +357,8 @@ pub(crate) async fn project(exec_state: &mut ExecState, args: Args) -> Result<Kc
                 body_id: body.id,
                 frame: frame_view,
                 curves,
+                annotations,
+                section_loops,
             }),
             meta: vec![args.source_range.into()],
         }),
@@ -514,6 +546,8 @@ mod tests {
                         y_axis: [0.0, 0.0, 1.0],
                     },
                     curves: Some(curves),
+                    annotations: None,
+                    section_loops: None,
                 }),
                 meta: vec![],
             }),
@@ -530,6 +564,8 @@ mod tests {
                         "xAxis": [1.0, 0.0, 0.0],
                         "yAxis": [0.0, 0.0, 1.0]
                     },
+                    "annotations": null,
+                    "sectionLoops": null,
                     "curves": [
                         {
                             "segmentIndex": 1,

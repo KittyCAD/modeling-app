@@ -124,6 +124,7 @@ debug = "line-tables-only"
 # - Publication: Cargo omits these patches from packaged manifests and removes
 #   dependency paths, keeping the declared registry version requirements.
 [patch.crates-io]
+kittycad-modeling-cmds = { git = "https://github.com/KittyCAD/modeling-api.git", rev = "22ba531378ea86c73ec78023c7a3d7ededb8a524" }
 kcl-api = { path = "kcl-api" }
 kcl-error = { path = "kcl-error" }
 

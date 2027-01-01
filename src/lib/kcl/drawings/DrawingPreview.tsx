@@ -1,0 +1,246 @@
+import { signal } from '@preact/signals-core'
+import env from '@src/env'
+import type { App } from '@src/lib/app'
+import { evaluateVariables } from '@src/lib/kcl/execution/runtime'
+import { createSceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
+import { coreKclExecutionInputDefinitions } from '@src/lib/kcl/scene/executionSettingsRegistry'
+import { openKclGeometryExecution } from '@src/lib/kcl/scene/open'
+import { useEffect, useState } from 'react'
+import { SheetCanvas } from './DrawingsView'
+import { exampleFiles, snapshot } from './example'
+import { type Layout, readLayout } from './layout'
+import { type DrawingSheet, getDrawingSheets } from './sheets'
+
+interface Result {
+  sheet: DrawingSheet
+  layout: Layout
+}
+
+export function DrawingPreview({ app }: { app: App }) {
+  const token = app.auth.useToken()
+  const [files, edit] = useState(exampleFiles)
+  const [request, submit] = useState({ files: exampleFiles })
+  const [active, setActive] = useState('/main.kcl')
+  const [result, display] = useState<Result>()
+  const [error, setError] = useState('')
+  const [status, setStatus] = useState('Loading KCL')
+  const [editing, setEditing] = useState(false)
+  async function loadProject(file: File) {
+    try {
+      const data: unknown = JSON.parse(await file.text())
+      if (!data || typeof data !== 'object' || !('main.kcl' in data)) {
+        throw new Error('Choose a JSON object with a main.kcl file.')
+      }
+      const next = new Map<string, string>()
+      for (const [name, source] of Object.entries(data)) {
+        if (typeof source !== 'string' || !/^[^/\\]+\.kcl$/.test(name)) {
+          throw new Error('The project must contain only KCL files.')
+        }
+        next.set(`/${name}`, source)
+      }
+      edit(next)
+      setActive('/main.kcl')
+      setEditing(true)
+      setError('')
+      setStatus('Check the code, then render the project')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Invalid project')
+    }
+  }
+  const pool = new URLSearchParams(location.search).get('pool')
+  useEffect(() => {
+    const abort = new AbortController()
+    const { signal: lifetime } = abort
+    async function render() {
+      setError('')
+      display(undefined)
+      setStatus('Reading KCL')
+      const sources = snapshot(request.files)
+      const wasm = app.singletons.kclManager.wasmInstancePromise
+      const nativeSettings = createSceneExecutionSettings(
+        () => app.settings.current.peek(),
+        signal(coreKclExecutionInputDefinitions)
+      )
+      // Keep KCL in this build's Wasm. Only modeling commands go to the preview pool.
+      const configuration = nativeSettings.configuration.peek()
+      const inputs = {
+        ...configuration,
+        settings: {
+          ...configuration.settings,
+          modeling: {
+            ...configuration.settings?.modeling,
+            execute_kcl_on_engine: false,
+          },
+        },
+      }
+      const local = await evaluateVariables(sources, wasm, inputs, lifetime)
+      if (local instanceof Error) {
+        throw local
+      }
+      lifetime.throwIfAborted()
+      const [sheet] = getDrawingSheets(local.variables)
+      const layout = sheet && readLayout(local.variables[`${sheet.name}Layout`])
+      if (!layout) {
+        throw new Error(
+          'Declare a sheet and a matching Layout record in main.kcl.'
+        )
+      }
+      display({ sheet, layout })
+      if (!layout.views.length) {
+        setStatus('Title block only')
+        return
+      }
+      if (!token) {
+        setStatus('Sign in to Studio to project geometry')
+        return
+      }
+      if (
+        !pool ||
+        !/^pr-[1-9]\d*$/.test(pool) ||
+        !env().VITE_KITTYCAD_WEBSOCKET_URL?.startsWith('wss://api.dev.zoo.dev/')
+      ) {
+        throw new Error('Use a preview pool on the development API.')
+      }
+      setStatus(`Connecting to ${pool}`)
+      const scene = await openKclGeometryExecution({
+        wasm,
+        settings: app.settings,
+        nativeSettings,
+        token,
+        size: { width: 256, height: 256 },
+        signal: lifetime,
+        kclVersion: '4.0-preview',
+        onDisconnect: (error) => {
+          if (!lifetime.aborted) {
+            setError(error.message)
+          }
+        },
+      })
+      if (scene instanceof Error) {
+        throw scene
+      }
+      lifetime.addEventListener(
+        'abort',
+        () => {
+          void scene.dispose()
+        },
+        { once: true }
+      )
+      try {
+        lifetime.throwIfAborted()
+        setStatus(`Projecting ${layout.views.length} sections`)
+        const output = await scene.runtime.execute(sources, inputs)
+        lifetime.throwIfAborted()
+        const projected = readLayout(output.variables[`${sheet.name}Layout`])
+        if (!projected || projected.warnings.length) {
+          throw new Error(
+            projected?.warnings.join(' • ') || 'Missing projections'
+          )
+        }
+        display({ sheet, layout: projected })
+        const count = projected.views.reduce(
+          (n, p) => n + (p.cut.annotations?.length ?? 0),
+          0
+        )
+        setStatus(
+          `${pool} · ${projected.views.length} sections · ${count} annotations`
+        )
+      } finally {
+        await scene.dispose()
+      }
+    }
+    void render().catch((reason) => {
+      if (!lifetime.aborted) {
+        setStatus('Projection unavailable')
+        setError(reason instanceof Error ? reason.message : String(reason))
+      }
+    })
+    return () => abort.abort()
+  }, [app, request, token, pool])
+  return (
+    <main className="flex h-screen w-full flex-col bg-default">
+      <header className="flex items-center gap-4 border-b b-3 px-4 py-2 text-sm">
+        <strong>Drawings</strong>
+        <span className="text-xs text-2">ANSI B · 17 × 11 in</span>
+        <output className="ml-auto text-xs">{status}</output>
+        <label className="cursor-pointer text-xs underline">
+          Open bundle
+          <input
+            className="sr-only"
+            type="file"
+            accept=".json"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              if (file) {
+                void loadProject(file)
+              }
+              event.target.value = ''
+            }}
+          />
+        </label>
+        {!token && <a href="/">Open Studio</a>}
+        <button type="button" onClick={() => setEditing(!editing)}>
+          {editing ? 'Hide KCL' : 'Edit KCL'}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            submit({ files })
+          }}
+        >
+          {files === request.files ? 'Render' : 'Render changes'}
+        </button>
+      </header>
+      {error && (
+        <div
+          role="alert"
+          className="max-h-24 overflow-auto bg-2 px-4 py-2 text-sm"
+        >
+          {error}
+        </div>
+      )}
+      <div className="flex min-h-0 flex-1">
+        {editing && (
+          <aside className="flex w-[36%] min-w-[255px] flex-col border-r b-3 bg-2 p-2">
+            <select
+              aria-label="KCL file"
+              value={active}
+              onChange={(e) => setActive(e.target.value)}
+            >
+              {Array.from(files.keys())
+                .sort((a, b) =>
+                  a === '/main.kcl'
+                    ? -1
+                    : b === '/main.kcl'
+                      ? 1
+                      : a.localeCompare(b)
+                )
+                .map((path) => (
+                  <option value={path} key={path}>
+                    {path.slice(1)}
+                  </option>
+                ))}
+            </select>
+            <textarea
+              aria-label="KCL source"
+              key={active}
+              spellCheck={false}
+              className="my-2 min-h-0 flex-1 resize-none bg-default p-3 font-mono text-xs leading-5"
+              value={files.get(active)}
+              onChange={(e) => edit(new Map(files).set(active, e.target.value))}
+            />
+            <small>
+              Changes stay in this tab. Render sends modeling commands to the
+              development engine.
+            </small>
+          </aside>
+        )}
+        <section className="min-w-0 flex-1">
+          {result && (
+            <SheetCanvas sheet={result.sheet} layout={result.layout} />
+          )}
+        </section>
+      </div>
+    </main>
+  )
+}

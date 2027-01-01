@@ -9,7 +9,20 @@ export function withSiteBaseURL(path: string): string {
 }
 
 export function withKittycadWebSocketURL(qs: string): string {
-  return mergeQueryString(env().VITE_KITTYCAD_WEBSOCKET_URL, qs)
+  const url = mergeQueryString(env().VITE_KITTYCAD_WEBSOCKET_URL, qs)
+  const params = new URLSearchParams(globalThis.location?.search)
+  const pool = params.get('pool')
+  if (
+    params.has('drawing-spike') &&
+    pool &&
+    /^pr-[1-9]\d*$/.test(pool) &&
+    url.startsWith('wss://api.dev.zoo.dev/')
+  ) {
+    const target = new URL(url)
+    target.searchParams.set('pool', pool)
+    return target.href
+  }
+  return url
 }
 
 export function withZookeeperWebSocketURL(

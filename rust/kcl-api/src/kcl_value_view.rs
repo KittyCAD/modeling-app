@@ -235,6 +235,22 @@ pub struct ProjectionView {
     pub frame: ProjectionFrameView,
     /// Curves in projection-local millimeters. Null means geometry was unavailable during mock execution.
     pub curves: Option<Vec<ProjectionCurveView>>,
+    /// Loop indices address the returned curves, including holes.
+    pub section_loops: Option<Vec<Vec<u32>>>,
+    /// None signals an unsupported engine or a request without annotations.
+    pub annotations: Option<Vec<ProjectedAnnotationView>>,
+}
+
+/// A feature label and its geometry anchors, in projection-local millimeters.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS, JsonSchema)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectedAnnotationView {
+    pub id: uuid::Uuid,
+    pub text: String,
+    pub tip: [f64; 2],
+    pub second_tip: Option<[f64; 2]>,
+    pub label: [f64; 2],
 }
 
 /// Model-space coordinate system used to compute the projection.

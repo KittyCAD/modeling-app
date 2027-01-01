@@ -26,3 +26,16 @@
 .hint {
   @apply pointer-events-none absolute top-9 left-3 m-0 text-xs text-2;
 }
+.tree {
+  @apply absolute right-3 top-9 z-10 max-h-[75%] overflow-auto rounded-lg border b-3/60 bg-2 p-2 text-xs shadow-sm;
+}
+.tree summary {
+  @apply cursor-pointer font-semibold;
+}
+.tree button {
+  @apply mt-1 block w-full rounded border-0 bg-transparent py-1 text-left text-xs shadow-none;
+}
+.tree button:hover,
+.tree button[aria-pressed="true"] {
+  @apply bg-4/20;
+}

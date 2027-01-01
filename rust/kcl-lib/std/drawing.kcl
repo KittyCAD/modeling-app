@@ -112,4 +112,8 @@ export fn project(
   plane: Plane,
   /// Whether to include curves obscured by the body.
   includeHidden?: bool = false,
+  /// Cut the body on the projection plane.
+  section?: bool = false,
+  /// Project the body's visible model annotations.
+  includeAnnotations?: bool = false,
 ): Projection {}

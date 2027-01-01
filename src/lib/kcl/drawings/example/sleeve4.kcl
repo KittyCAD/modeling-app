@@ -1,0 +1,14 @@
+@settings(kclVersion = "4.0-preview", defaultLengthUnit = mm, experimentalFeatures = allow)
+import station from "station.kcl"
+
+// This module owns the cut plane and exports only the drawing pair.
+cutPlane = XZ
+export sectionH = station(
+  name = "SLEEVE 4",
+  letter = "H",
+  cutPlane = cutPlane,
+  outer = 11mm,
+  bore = 6mm,
+  depth = 92mm,
+  callout = "S-104",
+)

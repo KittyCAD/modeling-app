@@ -1,0 +1,14 @@
+@settings(kclVersion = "4.0-preview", defaultLengthUnit = mm, experimentalFeatures = allow)
+import station from "station.kcl"
+
+// This module owns the cut plane and exports only the drawing pair.
+cutPlane = XZ
+export sectionC = station(
+  name = "GUIDE 3",
+  letter = "C",
+  cutPlane = cutPlane,
+  outer = 9mm,
+  bore = 5mm,
+  depth = 58mm,
+  callout = "G-103",
+)

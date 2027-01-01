@@ -1,24 +1,26 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSignals } from '@preact/signals-react/runtime'
-import type { ReadonlySignal } from '@preact/signals-core'
 import { Tabs } from '@kittycad/ui-components'
+import type { ReadonlySignal } from '@preact/signals-core'
+import { useSignals } from '@preact/signals-react/runtime'
 import { DrawingRulers } from '@src/lib/kcl/drawings/DrawingRulers'
 import { pixelsPerUnit } from '@src/lib/kcl/drawings/rulers'
 import {
-  getDrawingSheets,
   type DrawingSheet,
+  getDrawingSheets,
 } from '@src/lib/kcl/drawings/sheets'
 import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
 import type { KclSession } from '@src/lib/kcl/modeling/session'
 import type { KclViewExecutionState } from '@src/lib/kcl/modeling/viewExecution'
 import { reportRejection } from '@src/lib/trap'
 import { areaNotice } from '@src/lib/workspaces/areaNotice'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  type ReactZoomPanPinchRef,
   TransformComponent,
   TransformWrapper,
-  type ReactZoomPanPinchRef,
 } from 'react-zoom-pan-pinch'
 import styles from './DrawingsView.module.css'
+import { type Layout, readLayout } from './layout'
+import { ProjectionSheet } from './ProjectionSheet'
 
 /** One tab per top-level Sheet declaration in the bound file's evaluated output. */
 export function DrawingsView({
@@ -37,13 +39,14 @@ export function DrawingsView({
     ? selectedName
     : (sheets[0]?.name ?? null)
   const connection = session.state.value.type
-  if (connection === 'error' || (connection === 'connecting' && !error))
+  if (connection === 'error' || (connection === 'connecting' && !error)) {
     return (
       <div className="relative h-full w-full">
         <KclConnectionStatus session={session} />
       </div>
     )
-  if (error)
+  }
+  if (error) {
     return (
       <div className="w-full overflow-auto p-2.5">
         <p role="alert" className={areaNotice.blockingError}>
@@ -51,12 +54,14 @@ export function DrawingsView({
         </p>
       </div>
     )
-  if (output.running && !output.result)
+  }
+  if (output.running && !output.result) {
     return (
       <p role="status" className="p-4">
         Loading drawings...
       </p>
     )
+  }
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
       {output.stale && !output.running && (
@@ -82,7 +87,14 @@ export function DrawingsView({
           id: sheet.name,
           label: sheet.name,
           title: `${sheet.size}: ${sheet.width.value} ${sheet.width.unit} x ${sheet.height.value} ${sheet.height.unit}`,
-          renderPanel: () => <SheetCanvas sheet={sheet} />,
+          renderPanel: () => (
+            <SheetCanvas
+              sheet={sheet}
+              layout={readLayout(
+                output.result?.variables[`${sheet.name}Layout`]
+              )}
+            />
+          ),
         }))}
       />
     </div>
@@ -90,7 +102,56 @@ export function DrawingsView({
 }
 
 /** Physical paper dimensions become CSS pixels before the viewport's pan and zoom transform. */
-function SheetCanvas({ sheet }: { sheet: DrawingSheet }) {
+export function SheetCanvas({
+  sheet,
+  layout,
+}: {
+  sheet: DrawingSheet
+  layout?: Layout
+}) {
+  const [selected, select] = useState<string>()
+  const paper = useRef<HTMLDivElement>(null)
+  const supported =
+    sheet.size === 'ANSI B' && sheet.width.value > sheet.height.value
+  function focus(name: string, x: number, y: number) {
+    select(name)
+    const el = viewport.current
+    if (!el) {
+      return
+    }
+    const scale = Math.min(
+      4,
+      el.clientWidth / (name === 'title' ? 600 : 850),
+      el.clientHeight / 310
+    )
+    transform.current
+      ?.setTransform(
+        el.clientWidth / 2 - (x * width * scale) / 431.8,
+        el.clientHeight / 2 - (y * height * scale) / 279.4,
+        scale
+      )
+      .catch(reportRejection)
+  }
+  function download() {
+    const svg = paper.current?.querySelector('svg')?.cloneNode(true)
+    if (!(svg instanceof SVGSVGElement)) {
+      return
+    }
+    svg.style.removeProperty('width')
+    svg.style.removeProperty('height')
+    for (const node of svg.querySelectorAll('[color]')) {
+      node.setAttribute('color', '#101214')
+    }
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(
+      new Blob([new XMLSerializer().serializeToString(svg)], {
+        type: 'image/svg+xml',
+      })
+    )
+    a.download = `${sheet.name}.svg`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  }
   const width = sheet.width.value * pixelsPerUnit(sheet.width.unit)
   const height = sheet.height.value * pixelsPerUnit(sheet.height.unit)
   const viewport = useRef<HTMLDivElement>(null)
@@ -100,8 +161,12 @@ function SheetCanvas({ sheet }: { sheet: DrawingSheet }) {
   const [fitScale, setFitScale] = useState(1)
   const measureFitScale = useCallback(() => {
     const el = viewport.current
-    if (!el || el.clientWidth === 0 || el.clientHeight === 0) return
-    if (!controls.current || !hint.current) return
+    if (!el || el.clientWidth === 0 || el.clientHeight === 0) {
+      return
+    }
+    if (!controls.current || !hint.current) {
+      return
+    }
     // centerView uses equal margins. Leave room for the larger overlay plus a small gap.
     const inset =
       Math.max(
@@ -117,7 +182,9 @@ function SheetCanvas({ sheet }: { sheet: DrawingSheet }) {
   const fitSheet = useCallback(
     (duration = 200) => {
       const scale = measureFitScale()
-      if (scale === undefined) return
+      if (scale === undefined) {
+        return
+      }
       transform.current?.centerView(scale, duration).catch(reportRejection)
     },
     [measureFitScale]
@@ -125,13 +192,19 @@ function SheetCanvas({ sheet }: { sheet: DrawingSheet }) {
 
   useEffect(() => {
     const el = viewport.current
-    if (!el) return
+    if (!el) {
+      return
+    }
     let fitted = false
     const observer = new ResizeObserver(() => {
       const scale = measureFitScale()
-      if (scale === undefined) return
+      if (scale === undefined) {
+        return
+      }
       setFitScale(scale)
-      if (fitted) return
+      if (fitted) {
+        return
+      }
       fitted = true
       fitSheet(0)
     })
@@ -150,13 +223,53 @@ function SheetCanvas({ sheet }: { sheet: DrawingSheet }) {
       >
         <TransformComponent wrapperClass={styles.canvas}>
           <div
+            ref={paper}
             role="img"
             aria-label={`${sheet.name} - ${sheet.size} drawing sheet`}
             className={styles.paper}
             style={{ width, height }}
-          />
+          >
+            {layout && supported && (
+              <ProjectionSheet layout={layout} selected={selected} />
+            )}
+          </div>
         </TransformComponent>
         <DrawingRulers sheet={sheet} />
+        {layout && (
+          <details className={styles.tree}>
+            <summary>Sheet views ({layout.views.length})</summary>
+            {!supported && (
+              <p role="alert">Use ANSI B landscape for this layout.</p>
+            )}
+            {layout.warnings.map((w) => (
+              <p key={w} role="alert">
+                {w}
+              </p>
+            ))}
+            {layout.views.map(({ name, letter, x, y, gap }) => (
+              <div key={[name, letter, x, y].join(',')}>
+                <button
+                  type="button"
+                  aria-pressed={selected === name}
+                  onClick={() => focus(name, x + gap / 2, y)}
+                >
+                  {name}
+                </button>
+                <button
+                  className="pl-4"
+                  type="button"
+                  aria-pressed={selected === `${name}/${letter}`}
+                  onClick={() => focus(`${name}/${letter}`, x + gap, y)}
+                >
+                  ↳ Section {letter}-{letter}
+                </button>
+              </div>
+            ))}
+            <button type="button" onClick={() => focus('title', 356, 252)}>
+              Title block
+            </button>
+          </details>
+        )}
         <div
           ref={controls}
           className={styles.controls}
@@ -172,7 +285,13 @@ function SheetCanvas({ sheet }: { sheet: DrawingSheet }) {
           >
             -
           </button>
-          <button type="button" onClick={() => fitSheet()}>
+          <button
+            type="button"
+            onClick={() => {
+              select(undefined)
+              fitSheet()
+            }}
+          >
             Fit sheet
           </button>
           <button
@@ -184,6 +303,15 @@ function SheetCanvas({ sheet }: { sheet: DrawingSheet }) {
           >
             +
           </button>
+          {layout && supported && (
+            <button
+              type="button"
+              disabled={layout.warnings.length > 0}
+              onClick={download}
+            >
+              Save SVG
+            </button>
+          )}
         </div>
         <p ref={hint} className={styles.hint}>
           Drag to pan, scroll to zoom
