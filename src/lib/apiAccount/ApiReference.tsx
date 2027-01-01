@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { signal, type Signal } from '@preact/signals-core'
+import type { GlobalAreaProps } from '@src/lib/workspaces/registry/contract'
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { onEnvironmentDomainChange } from '@src/env'
 import { withAPIBaseURL } from '@src/lib/withBaseURL'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
@@ -44,13 +52,43 @@ function useEndpoints() {
   }
 }
 
-export function ApiReference() {
+type Lookup = { topic: string; query: string; workflow?: APIWorkflow }
+type Placement = NonNullable<GlobalAreaProps['placement']>
+
+// Each tab owns an arrangement per workspace. Duplicated panes within
+// that arrangement have distinct placement IDs.
+const lookups = new WeakMap<
+  Placement['arrangement'],
+  Map<string, Signal<Lookup>>
+>()
+
+export function ApiReference({ placement }: GlobalAreaProps) {
+  const { arrangement, id } = placement ?? {}
+  const lookup = useMemo(() => {
+    const empty = () => signal<Lookup>({ topic: '', query: '' })
+    if (!arrangement || !id) return empty()
+    let panes = lookups.get(arrangement)
+    if (!panes) {
+      panes = new Map()
+      lookups.set(arrangement, panes)
+    }
+    let state = panes.get(id)
+    if (!state) {
+      state = empty()
+      panes.set(id, state)
+    }
+    return state
+  }, [arrangement, id])
+  const { topic, query, workflow } = useSyncExternalStore(
+    (notify) => lookup.subscribe(notify),
+    () => lookup.peek()
+  )
+  function update(changes: Partial<Lookup>) {
+    lookup.value = { ...lookup.peek(), ...changes }
+  }
   const { endpoints, failed, retry } = useEndpoints()
   const pane = useRef<HTMLElement>(null)
   const search = useRef<HTMLInputElement>(null)
-  const [topic, setTopic] = useState('')
-  const [query, setQuery] = useState('')
-  const [workflow, setWorkflow] = useState<APIWorkflow>()
   const terms = query.toLowerCase().trim().split(/\s+/)
   const filtered = endpoints.filter((item) => {
     if (topic && topic !== item.topic) return false
@@ -58,9 +96,7 @@ export function ApiReference() {
     return terms.every((term) => text.includes(term))
   })
   function explore(group?: APIWorkflow) {
-    setWorkflow(group)
-    setTopic(group?.title ?? '')
-    setQuery('')
+    update({ workflow: group, topic: group?.title ?? '', query: '' })
     if (pane.current) {
       pane.current.scrollTop = 0
       pane.current.focus({ preventScroll: true })
@@ -79,7 +115,7 @@ export function ApiReference() {
             type="button"
             key={title}
             aria-pressed={topic === title}
-            onClick={() => setTopic(topic === title ? '' : title)}
+            onClick={() => update({ topic: topic === title ? '' : title })}
           >
             {title}
           </button>
@@ -143,7 +179,7 @@ export function ApiReference() {
             aria-label="Search endpoints"
             placeholder="Try volume or POST /file"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => update({ query: event.target.value })}
           />
           {filters('Design and manufacturing', apiWorkflows)}
           {filters(
@@ -167,8 +203,7 @@ export function ApiReference() {
               <button
                 type="button"
                 onClick={() => {
-                  setTopic('')
-                  setQuery('')
+                  update({ topic: '', query: '' })
                   search.current?.focus()
                 }}
               >
