@@ -198,7 +198,7 @@ mod tests {
             "extensionsUsed": ["KITTYCAD_boundary_representation"],
             "extensionsRequired": ["KITTYCAD_boundary_representation"]
         }))
-        .unwrap();
+        .map_err(|error| error.to_string())?;
         let gltf = gltf::Gltf::from_slice(&bytes).map_err(|error| error.to_string())?;
         BrepRenderData::from_document(&gltf.document)
     }

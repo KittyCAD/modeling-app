@@ -415,6 +415,7 @@ my_var = 1 + 2`.replaceAll('\n', '')
       ).toBeVisible()
     }
     await expectLint()
+    await content.hover()
     await content.press('Alt+Shift+KeyF')
     await expect(content).toHaveText(
       `sketch_001 = startSketchOn(XY)

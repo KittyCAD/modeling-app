@@ -167,13 +167,8 @@ export async function waitForAppLoad(page: Page) {
     .getByRole('main', { name: 'Editor views' })
     .locator('[data-workspace-canvas]')
   const ready = home.or(project).first()
-  const continueInBrowser = page.getByTestId('continue-to-web-app-button')
-  await expect(ready.or(continueInBrowser)).toBeVisible({
-    timeout: 20_000,
-  })
-  if (await continueInBrowser.isVisible()) await continueInBrowser.click()
   await expect(ready).toBeVisible({ timeout: 20_000 })
-  // A completed document navigation does not await the deferred app bootstrap
+  // A completed document navigation does not await the app bootstrap
   // or its settings I/O. Fixture callers need the current, loaded actor.
   await page.waitForFunction(
     () => window.app?.settings.actor.getSnapshot().matches('idle'),
@@ -233,8 +228,15 @@ export async function installVercelProtectionBypass(context: BrowserContext) {
 
 export async function waitForAuth(page: Page) {
   if (process.env.VERCEL_BASE_URL) {
-    if (token) {
-      // Vercel is external to Playwright, so the token is provided in the URL
+    // Replacing a loading preview interrupts WebKit's pending Home imports.
+    // setup() already seeds the preview cookie before the first navigation.
+    const hasWebKitCookie =
+      process.env.PLAYWRIGHT_WEBKIT_PERSISTENT_CONTEXT === '1' &&
+      (await page.context().cookies(process.env.VERCEL_BASE_URL)).some(
+        ({ name, value }) =>
+          name === COOKIE_NAME_PREFIX + 'dev.zoo.dev' && value === token
+      )
+    if (token && !hasWebKitCookie) {
       await page.goto(`/?${VERCEL_PLAYWRIGHT_TOKEN_QUERY_PARAM}=${token}`)
       await waitForAppLoad(page)
     }

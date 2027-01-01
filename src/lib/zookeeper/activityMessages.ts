@@ -2,6 +2,8 @@ import type { MlCopilotServerMessage } from '@kittycad/lib'
 
 const LEGACY_ATTACHMENT_WARNING =
   '⚠️ Some files were not supported and will be ignored:'
+const LEGACY_COMPACTION_WARNING =
+  'OpenAI compaction failed. Trying a summary of recent history;'
 
 export type ZookeeperActivity =
   | { kind: 'commentary'; text: string }
@@ -20,17 +22,18 @@ export type ActivityItem =
   | ZookeeperActivity
   | { kind: 'legacy'; message: MlCopilotServerMessage }
 
-export const legacyAttachmentWarningText = (
+export const legacyWarningText = (
   message: MlCopilotServerMessage
 ): string | undefined => {
   if (
     !('reasoning' in message) ||
-    (message.reasoning.type !== 'text' &&
-      message.reasoning.type !== 'markdown') ||
-    !message.reasoning.content.startsWith(LEGACY_ATTACHMENT_WARNING)
+    (message.reasoning.type !== 'text' && message.reasoning.type !== 'markdown')
   )
     return undefined
-  return message.reasoning.content.replace(/^⚠️\s*/, '')
+  const content = message.reasoning.content
+  if (content.startsWith(LEGACY_ATTACHMENT_WARNING))
+    return content.replace(/^⚠️\s*/, '')
+  return content.startsWith(LEGACY_COMPACTION_WARNING) ? content : undefined
 }
 
 export const parseZookeeperActivity = (
