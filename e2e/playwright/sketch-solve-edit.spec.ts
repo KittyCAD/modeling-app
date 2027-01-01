@@ -206,7 +206,14 @@ dragSketch = sketch(on = XY) {
         page.evaluate((mark) => performance.getEntriesByName(mark).length, name)
       const handle = async (index: number) => {
         const box = await handles.nth(index).boundingBox()
-        if (!box) throw new Error('The sketch handle is not visible')
+        if (
+          !box ||
+          box.width <= 0 ||
+          box.height <= 0 ||
+          !Object.values(box).every(Number.isFinite)
+        ) {
+          throw new Error('The sketch handle is not visible')
+        }
         return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
       }
       const positions = () =>
@@ -298,7 +305,14 @@ dragSketch = sketch(on = XY) {
       await page.keyboard.press('ControlOrMeta+z')
       await expect.poll(checkpoint).not.toBe(checkpointAfterDrag)
       await editor.expectEditor.toContain(marker)
-      const pointAfterUndo = await handle(0)
+      let pointAfterUndo: typeof point | undefined
+      await expect(async () => {
+        expect(await handles.count()).toBe(12)
+        pointAfterUndo = await handle(0)
+      }).toPass({ timeout: 5_000 })
+      if (!pointAfterUndo) {
+        throw new Error('Missing sketch handle after Undo')
+      }
       await drag(pointAfterUndo.x, pointAfterUndo.y, 20, -11)
 
       // Moving into snap range should preview the endpoint before the
@@ -1713,7 +1727,7 @@ dragSketch = sketch(on = XY) {
 
       const circleCodeBefore = await editor.getCurrentCode()
       const circleCountsBefore = getCodeCounts(circleCodeBefore)
-      const circlePointHandlesBefore = await pointHandles.count()
+      const circlePointHandlesBefore = pointHandleCountBeforePointDrag
 
       await toolbar.circleBtn.click()
       await expect(toolbar.circleBtn).toHaveAttribute('aria-pressed', 'true')
