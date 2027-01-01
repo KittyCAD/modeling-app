@@ -11,6 +11,61 @@ vi.mock('@src/lib/commandBarConfigs/modelingCommandStdLibCommands', () => ({
   STD_LIB_COMMANDS: {},
 }))
 
+it('selects a patterned solid and its copies by their own body IDs', () => {
+  const codeRef = {
+    range: [0, 4, 0] as SourceRange,
+    pathToNode: [],
+    nodePath: { steps: [] },
+  }
+  const source: Artifact = {
+    type: 'sweep',
+    id: 'original',
+    subType: 'extrusion',
+    trajectoryId: null,
+    method: 'new',
+    codeRef,
+    pathId: 'profile',
+    surfaceIds: [],
+    edgeIds: [],
+    consumed: false,
+  }
+  const pattern: Artifact = {
+    type: 'pattern',
+    id: 'pattern',
+    subType: 'linear',
+    sourceId: source.id,
+    copyIds: ['first', 'second'],
+    copyFaceIds: [],
+    copyEdgeIds: [],
+    codeRef,
+  }
+  const artifactGraph: ArtifactGraph = new Map(
+    [source, pattern].map((a) => [a.id, a])
+  )
+  const send = vi.fn()
+  const host = {
+    send,
+    readOnly: false,
+    context: { selectionRanges: { graphSelections: [], otherSelections: [] } },
+    kclManager: {
+      code: 'part',
+      artifactGraph,
+      execStateSignal: signal({ operations: [], artifactGraph }),
+    },
+  } as unknown as ComponentProps<typeof BodiesContents>['host']
+  render(<BodiesContents host={host} />)
+  for (const name of ['Body 1', 'Body 3', 'Body 2']) {
+    fireEvent.click(screen.getByRole('button', { name }))
+  }
+  const picks = send.mock.calls.map(([event]) => event.data.selection)
+  expect(picks.map((p) => [p.entityRef, p.patternIndex])).toEqual([
+    [{ type: 'solid3d', solid3d_id: 'original' }, 0],
+    [{ type: 'solid3d', solid3d_id: 'second' }, 2],
+    [{ type: 'solid3d', solid3d_id: 'first' }, 1],
+  ])
+  expect(selectionV2Equals(picks[1], picks[2])).toBe(false)
+})
+
 it('selects each body by identity when the same source range also describes a profile', () => {
   const codeRef = {
     range: [0, 4, 0] as SourceRange,
