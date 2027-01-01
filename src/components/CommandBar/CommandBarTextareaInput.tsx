@@ -71,21 +71,24 @@ function CommandBarTextareaInput({
           ref={inputRef}
           required={!arg.allowEmpty}
           aria-describedby={arg.description ? descriptionId : undefined}
-          className="flex-grow mx-2 my-1 bg-transparent placeholder:text-2 focus:outline-none min-h-12"
+          className="flex-grow mx-2 my-1 bg-transparent placeholder:text-2 focus:outline-none min-h-12 max-h-[50vh]"
           placeholder="Enter a value"
           defaultValue={
             typeof defaultValue === 'string' ? defaultValue : undefined
           }
           onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) {
+              event.stopPropagation()
+              return
+            }
             if (event.key === 'Backspace' && event.metaKey) {
               stepBack()
-            } else if (
-              event.key === 'Enter' &&
-              (event.metaKey || event.shiftKey)
-            ) {
-              // Insert a newline
+            } else if (event.key === 'Enter' && event.metaKey) {
               event.preventDefault()
               const target = event.currentTarget
+              // Cmd+Enter needs an explicit edit. Preserve native undo when available.
+              if (target.ownerDocument.execCommand?.('insertText', false, '\n'))
+                return
               const value = target.value
               const selectionStart = target.selectionStart
               const selectionEnd = target.selectionEnd
@@ -96,7 +99,7 @@ function CommandBarTextareaInput({
               target.selectionStart = selectionStart + 1
               target.selectionEnd = selectionStart + 1
               target.dispatchEvent(new Event('input', { bubbles: true }))
-            } else if (event.key === 'Enter') {
+            } else if (event.key === 'Enter' && !event.shiftKey) {
               event.preventDefault()
               formRef.current?.dispatchEvent(
                 new Event('submit', { bubbles: true })
@@ -126,6 +129,7 @@ const useTextareaAutoGrow = (ref: RefObject<HTMLTextAreaElement | null>) => {
     const listener = () => {
       if (ref.current === null) return
       ref.current.style.padding = '0px'
+      ref.current.style.height = 'auto'
       ref.current.style.height = ref.current.scrollHeight + 'px'
       ref.current.style.removeProperty('padding')
     }
@@ -134,8 +138,10 @@ const useTextareaAutoGrow = (ref: RefObject<HTMLTextAreaElement | null>) => {
     // Run initially to set all this stuff at the start
     listener()
     ref.current.addEventListener('input', listener)
+    window.addEventListener('resize', listener)
 
     return () => {
+      window.removeEventListener('resize', listener)
       if (ref.current === null) return
       // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
       ref.current.removeEventListener('input', listener)

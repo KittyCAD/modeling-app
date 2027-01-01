@@ -1,4 +1,8 @@
-import { openPane, paneRegion } from '@e2e/playwright/lib/paneSupport'
+import {
+  chatProjectTabAction,
+  openPane,
+  paneRegion,
+} from '@e2e/playwright/lib/paneSupport'
 import { applyTestSceneMode } from '@e2e/playwright/fixtures/fixtureSetup'
 import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import {
@@ -9,6 +13,7 @@ import {
   holdModelingOpen,
 } from '@e2e/playwright/lib/editorTestUtils'
 import {
+  expectWorkspaceVisit,
   installPausedClock,
   pauseAppClock,
   openLayoutPanes,
@@ -156,6 +161,25 @@ test.describe(
       await expectSavedChat(page)
     })
 
+    test('A grouped chat can open its project in another Design tab', async ({
+      context,
+      page,
+    }, testInfo) => {
+      await openProject(context, page, testInfo, 'mock')
+      await page.getByRole('button', { name: 'By project' }).click()
+      const open = await chatProjectTabAction(savedChat(page))
+      await expect(open).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(open).toBeHidden()
+      await expect(activeProject(page)).toHaveAttribute('aria-current', 'page')
+      await (await chatProjectTabAction(savedChat(page))).click()
+      await expect(activeProject(page, 'Gear rack / main.kcl')).toHaveAttribute(
+        'aria-current',
+        'page'
+      )
+      await expect(activeProject(page)).toBeVisible()
+    })
+
     test('Chats keeps the selected view when opening another project', async ({
       context,
       page,
@@ -187,12 +211,16 @@ test.describe(
       const composer = page.getByRole('textbox', { name: 'Ask Zookeeper' })
       await expect(composer).toBeVisible()
       const footer = page.locator('footer[aria-label="Modeling view status"]')
-      await footer.getByRole('button', { name: 'File units' }).click()
-      await footer.getByRole('button', { name: 'Feet', exact: true }).click()
+      const units = footer.getByRole('button', { name: 'File units' })
+      await units.click()
+      const confirmation = page.getByText('Updated per-file units to ft.')
+      await expect(confirmation).toBeHidden()
+      await Promise.all([
+        expect(confirmation).toBeVisible(),
+        footer.getByRole('button', { name: 'Feet', exact: true }).click(),
+      ])
       await expect(composer).toBeVisible()
-      await expect(
-        page.getByText('Updated per-file units to ft.')
-      ).toBeVisible()
+      await expect(units).toContainText('ft')
     })
 
     test('restores another project’s saved chat when its settings request fails after reload', async ({
@@ -314,6 +342,108 @@ test(
   }
 )
 
+const aquariumUrl = `/project/${projectId}?version=aquarium`
+const publishedCode = '@settings(kclVersion = 3.0)\nwidth = 42\n'
+
+async function mockPublication(
+  context: BrowserContext,
+  username: string,
+  files: Record<string, string>
+) {
+  const project = `**/projects/public/${projectId}`
+  const json = { id: projectId, title: 'Published plate', owner: { username } }
+  await context.route(project, (route) => route.fulfill({ json }))
+  await context.route(`${project}/download**`, async (route) =>
+    route.fulfill({
+      contentType: 'application/zip',
+      body: await zipProject(files),
+    })
+  )
+}
+
+async function expectCode(page: Page, width: number, editable: boolean) {
+  await openPane(page, 'code')
+  await expect.poll(() => readEditorCode(page)).toContain(`width = ${width}`)
+  const editor = page.locator('.cm-content').first()
+  await expect(editor).toHaveAttribute('contenteditable', String(editable))
+}
+
+test(
+  'copies the viewed Aquarium publication only on request',
+  { tag: ['@web', '@default-workspace'] },
+  async ({ context, page }, testInfo) => {
+    await mockClientErrorReports(context)
+    const remote = await mockCloudStorage(context, { startEmpty: true })
+    const files = {
+      // With no configured default, the publication opens the first KCL file in the ZIP.
+      'parts/plate.kcl': publishedCode,
+      'a.kcl': '@settings(kclVersion = 3.0)\n',
+      '.zoo/thumbnail.png': 'cached',
+    }
+    await mockPublication(context, remote.user.username, files)
+    await setup(context, page, testInfo, [], { reload: false })
+    await page.goto(`/?project-id=${projectId}&ask-open-desktop=true`)
+    const copy = page
+      .getByRole('region', { name: 'Workspace status' })
+      .getByRole('button', { name: 'Create an editable copy' })
+    await expect(copy).toBeVisible({ timeout: 30_000 })
+    const file = 'file=parts%2Fplate.kcl'
+    await expect(page).toHaveURL(`${aquariumUrl}&${file}`)
+    await expectCode(page, 42, false)
+    expect(remote.creates).toEqual([])
+    expect(remote.downloads).toEqual([])
+    files['parts/plate.kcl'] = publishedCode.replace('42', '55')
+    await copy.click()
+    await expect.poll(() => remote.creates).toHaveLength(1)
+    const [created] = remote.creates
+    expect(created.title).toBe('Published plate')
+    expect(created.files['parts/plate.kcl']).toBe(publishedCode)
+    expect(created.files['.zoo/thumbnail.png']).toBeUndefined()
+    await expect(page).toHaveURL(`/project/${created.id}?${file}`)
+    await expectCode(page, 42, true)
+    expect(remote.uploads).toEqual([])
+    await page.goto(aquariumUrl)
+    await expectCode(page, 55, false)
+  }
+)
+
+test(
+  'an Aquarium link lets anyone with edit access open the working copy',
+  { tag: ['@web'] },
+  async ({ context, page }, testInfo) => {
+    await mockClientErrorReports(context)
+    const remote = await mockCloudStorage(context)
+    remote.project.files['main.kcl'] = publishedCode
+    const editable = {
+      ...cloudProjectResponse(remote.project),
+      access: { can_edit: true },
+    }
+    await context.route(
+      (url) => url.pathname === '/user/projects',
+      (route) => route.fulfill({ json: { items: [editable], next_page: null } })
+    )
+    await mockPublication(context, 'maker', { 'main.kcl': publishedCode })
+    await setup(context, page, testInfo, [], { reload: false })
+    await page.goto(aquariumUrl)
+    const draft = page.getByRole('button', { name: 'Open working copy' })
+    await expect(draft).toBeVisible({ timeout: 30_000 })
+    await expectCode(page, 42, false)
+    expect(
+      remote.downloadRequests.flatMap((request) => request.paths)
+    ).not.toContain('main.kcl')
+
+    remote.project.revision = '2'
+    remote.project.files['main.kcl'] = publishedCode.replace('42', '55')
+    await draft.click()
+    await expect(page).toHaveURL(
+      (url) => isProjectUrl(url) && !url.searchParams.has('version')
+    )
+    await expectCode(page, 55, true)
+    expect(remote.creates).toEqual([])
+    expect(remote.uploads).toEqual([])
+  }
+)
+
 async function mockReadOnlyCloudProject(context: BrowserContext) {
   await mockClientErrorReports(context)
   const remote = await mockCloudStorage(context)
@@ -358,6 +488,8 @@ test(
       reload: false,
     })
     await page.goto('/home?workspace=design')
+    await waitForAppLoad(page)
+    await expectWorkspaceVisit(page, 'design')
     await openPane(page, 'libraries')
     const library = page.getByRole('region', { name: 'Libraries', exact: true })
     const link = library.getByTestId('project-link')
@@ -575,7 +707,7 @@ test(
       page.getByText('Cloud memory model', { exact: true })
     ).toBeVisible()
     await page.clock.install()
-    await page.clock.pauseAt(new Date())
+    await pauseAppClock(page)
     remote.project.title = 'Changed elsewhere'
     await new HomePageFixture(page).setSortBy('name-desc')
     await page.evaluate(() => {
@@ -606,6 +738,32 @@ test(
     await page.getByTestId('app-logo').click()
     await expect(
       page.getByText('Changed while modeling', { exact: true })
+    ).toBeVisible()
+  }
+)
+
+test(
+  'a binary file requested in a new tab leaves the current code visible',
+  { tag: '@web' },
+  async ({ context, page }, testInfo) => {
+    const { project } = await mockCloudStorage(context)
+    project.files['part.stl'] = Buffer.from([0, 1, 2])
+    await setup(context, page, testInfo, [], { reload: false })
+    await page.goto(`/project/${project.id}`)
+    await openLayoutPanes(page, DefaultLayoutPaneID.Files)
+    const code = paneRegion(page, 'code').getByRole('textbox')
+    await expect(code).toContainText('kclVersion')
+    const file = page.getByRole('treeitem', { name: 'part.stl', exact: true })
+    await file.click({ button: 'right' })
+    await page.getByText('Open in new Tab', { exact: true }).click()
+    await expect(page.getByText(/"part\.stl" in a new tab/)).toBeVisible()
+    await expect(code).toContainText('kclVersion')
+
+    await file.click()
+    await expect(
+      page.getByText('This file is binary or is not UTF-8 text.', {
+        exact: true,
+      })
     ).toBeVisible()
   }
 )

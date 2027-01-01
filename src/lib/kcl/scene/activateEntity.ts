@@ -28,8 +28,7 @@ import toast from 'react-hot-toast'
  * and entities without a supported edit action leave the view unchanged. KCL 1.0
  * sketch geometry shows the message that legacy sketch mode was removed.
  *
- * ConnectionStream and the hosted modeling machine both call this function. The
- * supplied element converts browser coordinates to scene coordinates, and the
+ * The supplied element converts browser coordinates to scene coordinates, and the
  * supplied managers, command actor, and send callback belong to the clicked view.
  * acceptsInput checks whether that view still allows the action after async work.
  */
@@ -191,8 +190,7 @@ export async function activateSceneEntityAtPoint(
 /**
  * Handle left-button double-clicks on a hosted Modeling view's Three.js canvas.
  * Ignore camera drags, and allow editing while the modeling machine is idle and
- * the command bar is closed. The legacy file route uses ConnectionStream's DOM
- * double-click handler instead, so skip managers without a document host.
+ * the command bar is closed.
  */
 export async function tryEnterSketchOnDoubleClickFromScene(
   args: OnClickCallbackArgs,

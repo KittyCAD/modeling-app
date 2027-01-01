@@ -248,8 +248,8 @@ export function getNormalisedCoordinates(
   const browserX = e.clientX - left
   const browserY = e.clientY - top
   return {
-    x: Math.round((browserX / width) * streamDimensions.width),
-    y: Math.round((browserY / height) * streamDimensions.height),
+    x: Math.round((browserX * streamDimensions.width) / width),
+    y: Math.round((browserY * streamDimensions.height) / height),
   }
 }
 

@@ -1,3 +1,4 @@
+import { sourceRangesEqual } from '@src/lang/sourceRange'
 import type { Diagnostic } from '@codemirror/lint'
 import { lspCodeActionEvent } from '@kittycad/codemirror-lsp-client'
 import type { Discovered } from '@rust/kcl-lib/bindings/Discovered'
@@ -147,11 +148,8 @@ function createZ0007Actions({
 }: RefactorLintActionsParams): RefactorLintActionsResult {
   if (lint.finding.code !== 'Z0007') return {}
 
-  const metadata = legacyAngleRefactorMetadata.find(
-    ({ sourceRange }) =>
-      sourceRange[0] === lint.pos[0] &&
-      sourceRange[1] === lint.pos[1] &&
-      sourceRange[2] === lint.pos[2]
+  const metadata = legacyAngleRefactorMetadata.find(({ sourceRange }) =>
+    sourceRangesEqual(sourceRange, lint.pos)
   )
   if (!metadata) return {}
 

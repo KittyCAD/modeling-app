@@ -87,6 +87,7 @@ async fn inner_is_equal_body_type(
     expected: BodyType,
 ) -> Result<bool, KclError> {
     if args.ctx.no_engine_commands().await {
+        exec_state.mark_estimated_geometry();
         // In mock execution, we can't query the surface type and know it for real.
         // So just give a best-effort attempt to figure out the surface/solid type.
         return if let Some(body_type) = surface.best_guess_body_type {

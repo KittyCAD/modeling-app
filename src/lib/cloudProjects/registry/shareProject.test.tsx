@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals-core'
+import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import {
   cloudStorageService,
   type CloudStorageService,
@@ -58,7 +59,11 @@ it('shares the open cloud project and hides Share on Home', async () => {
     </ProjectHeaderSessionContext.Provider>
   )
   try {
-    fireEvent.click(screen.getByRole('button', { name: 'Share' }))
+    const share = screen.getByRole('button', { name: 'Share' })
+    expect(share).toHaveClass(
+      getActionButtonClasses({ variant: 'ghost', size: 'sm' })
+    )
+    fireEvent.click(share)
     expect(
       await screen.findByRole('dialog', { name: 'Share project' })
     ).toBeVisible()
