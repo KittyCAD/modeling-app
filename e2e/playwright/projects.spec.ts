@@ -527,15 +527,88 @@ test(
           await expect(page.locator('.cm-lint-marker-error')).toBeVisible({
             timeout: 10_000,
           })
-          // error text on hover
-          await page.hover('.cm-lint-marker-error')
-          const error = page
-            .locator('.cm-tooltip-lint .cm-diagnosticText')
-            .first()
-          await expectRenderedDiagnosticText(
-            error,
-            'tag requires a value with type TagDecl, but found a value with type string.'
-          )
+          // CodeMirror cancels a pending gutter tooltip on mouseout. Capture
+          // pointer events across marker replacements during the file switch.
+          const trace = await page
+            .evaluateHandle(() => {
+              const controller = new AbortController()
+              const options = { signal: controller.signal, capture: true }
+              const selector = '.cm-lint-marker-error'
+              const events: string[] = []
+              const start = performance.now()
+              const ids = new WeakMap<Element, number>()
+              let nextId = 1
+              const markerId = (node: Element) => {
+                const id = ids.get(node) ?? nextId++
+                ids.set(node, id)
+                return id
+              }
+              let lastEntered: number | null = null
+              const record = (event: Event) => {
+                const node = event.target
+                let kind = event.type
+                if (kind === 'scroll') {
+                  if (!(node instanceof Node)) return
+                  if (!node.contains(document.querySelector(selector))) return
+                  if (
+                    !(node instanceof Element && node.matches('.cm-scroller'))
+                  ) {
+                    kind = 'ancestor-scroll'
+                  }
+                } else {
+                  if (!(node instanceof Element && node.matches(selector)))
+                    return
+                  const id = markerId(node)
+                  if (kind === 'mouseover') lastEntered = id
+                  kind = `${kind} #${id}`
+                }
+                const ms = Math.round(performance.now() - start)
+                events.push(`${ms}ms ${kind}`)
+                if (events.length > 12) events.shift()
+              }
+              const types = ['mouseover', 'mousemove', 'mouseout', 'scroll']
+              for (const type of types)
+                document.addEventListener(type, record, options)
+              return () => {
+                controller.abort()
+                const marker = document.querySelector(selector)
+                return {
+                  events,
+                  lastEntered,
+                  markerAtEnd: marker ? markerId(marker) : null,
+                  tooltipPresent: !!document.querySelector('.cm-tooltip-lint'),
+                }
+              }
+            })
+            .catch(() => null)
+          let matched = false
+          try {
+            await page.hover('.cm-lint-marker-error')
+            const error = page
+              .locator('.cm-tooltip-lint .cm-diagnosticText')
+              .first()
+            await expectRenderedDiagnosticText(
+              error,
+              'tag requires a value with type TagDecl, but found a value with type string.'
+            )
+            matched = true
+          } finally {
+            if (trace) {
+              const data = await trace
+                .evaluate((finish) => finish())
+                .catch(() => null)
+              await trace.dispose().catch(() => {})
+              if (!matched && data) {
+                await test
+                  .info()
+                  .attach('broken-file-lint-hover', {
+                    body: JSON.stringify(data),
+                    contentType: 'application/json',
+                  })
+                  .catch(() => {})
+              }
+            }
+          }
         })
       },
       500,
