@@ -127,7 +127,6 @@ function projectHome(preview: boolean): Workspace {
           { id: 'files', label: 'Project Files' },
           { id: 'editors.code', label: 'KCL' },
         ],
-        destination: { id: 'modeling', label: 'Open in Design Workspace' },
       },
       'kcl.feature-tree': {
         preferBelow: 'files',

@@ -1,5 +1,5 @@
 import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
-import { IS_STAGING_OR_DEBUG } from '@src/routes/utils'
+import { IS_STAGING_OR_DEBUG } from '@src/lib/appVersion'
 
 const DEFAULT_KCL_VERSION_INTERNAL: KclVersion = '3.0'
 const DEFAULT_KCL_VERSION_PUBLIC: KclVersion = '3.0'
