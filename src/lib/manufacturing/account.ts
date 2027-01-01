@@ -10,6 +10,7 @@ import { signal, type ReadonlySignal } from '@preact/signals-core'
 import { createKCClient } from '@src/lib/kcClient'
 import { loadCatalog, type Order, submitJob } from '@src/lib/manufacturing/api'
 import { validate } from 'uuid'
+import { subscribeToSet } from '@src/lib/utils'
 
 import {
   isPending,
@@ -101,6 +102,7 @@ export function createFactoryAccount(
       signal,
       cache: 'no-store',
     })
+  const details = new Set<(jobs?: ReadonlySet<string>) => void>()
   let listing: AbortController | undefined
   async function refresh(pageToken?: string) {
     listing?.abort()
@@ -110,26 +112,31 @@ export function createFactoryAccount(
     loading.value = true
     failed.value = false
     try {
-      // Refresh the loaded rows in one request without walking the whole history.
-      const limit = pageToken
-        ? 30
-        : Math.min(100, Math.max(30, history.peek().length))
-      const params = { client, limit, page_token: pageToken }
-      const page = await (org
-        ? factory.list_org_factory_jobs(params)
-        : factory.list_user_factory_jobs(params))
-      if (signal.aborted) return
+      // A live refresh must not collapse an already paged list. Re-read only
+      // the loaded range, keeping the current rows until all pages arrive.
+      const loaded = history.peek().length
+      const limit = pageToken ? 30 : Math.min(100, Math.max(30, loaded))
       const known = new Map(history.peek().map((job) => [job.id, job]))
       const rows = pageToken ? known : new Map<string, RecentJob>()
-      for (const job of page.items) {
-        const row = summary(job)
-        const cached = known.get(job.id)
-        if (sameSubmission(row, cached))
-          row.submittedFile = cached?.submittedFile
-        rows.set(job.id, row)
+      let cursor = pageToken
+      for (let offset = 0; ; offset += limit) {
+        const params = { client, limit, page_token: cursor }
+        const page = await (org
+          ? factory.list_org_factory_jobs(params)
+          : factory.list_user_factory_jobs(params))
+        if (signal.aborted || !verified()) return
+        for (const job of page.items) {
+          const row = summary(job)
+          const cached = known.get(job.id)
+          if (sameSubmission(row, cached))
+            row.submittedFile = cached?.submittedFile
+          rows.set(job.id, row)
+        }
+        cursor = page.next_page
+        if (pageToken || !cursor || offset + limit >= loaded) break
       }
       history.value = [...rows.values()]
-      nextPage.value = page.next_page
+      nextPage.value = cursor
     } catch {
       if (!signal.aborted) failed.value = true
     } finally {
@@ -205,6 +212,19 @@ export function createFactoryAccount(
         )
     },
     nextPage,
+    onJobsChanged: (listener: (jobs?: ReadonlySet<string>) => void) =>
+      subscribeToSet(details, listener),
+    clearHistory() {
+      // An ownership change does not disclose which job left this account.
+      listing?.abort()
+      history.value = []
+      nextPage.value = undefined
+      loading.value = false
+      account.invalidateDetails()
+    },
+    invalidateDetails(jobs?: ReadonlySet<string>) {
+      for (const listener of details) listener(jobs)
+    },
     detail,
     loading,
     failed,

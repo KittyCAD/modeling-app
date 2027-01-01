@@ -46,7 +46,7 @@ import {
 } from '@src/lib/workspaces/tabs'
 import { projectLibraryTypesFacet } from '@src/registry/contracts/projectLibraries'
 import { selectedJob } from '@src/lib/manufacturing/navigation'
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { validate } from 'uuid'
 import styles from './Factory.module.css'
 import type { Binding } from '@src/lib/manufacturing/PartPicker'
@@ -216,6 +216,8 @@ function JobDetail({
   const { detail, row } = loaded ?? {}
   const [failed, setFailed] = useState(false)
   const [attempt, retry] = useState(0)
+  const confirmed = useRef<FactoryDraft | undefined>(undefined)
+  const [replacing, setReplacing] = useState<FactoryDraft>()
   useEffect(() => {
     const controller = new AbortController()
     setFailed(false)
@@ -225,7 +227,12 @@ function JobDetail({
     request
       .then((result) => {
         if (controller.signal.aborted || account.lifetime.aborted) return
-        const expected = submitted?.receipt?.current_version_id
+        // First confirm the submitted revision, including on manual retries.
+        // The open job can subsequently advance to another saved revision.
+        const expected =
+          confirmed.current === submitted
+            ? undefined
+            : submitted?.receipt?.current_version_id
         if (
           result?.job?.id !== id ||
           (expected &&
@@ -239,6 +246,7 @@ function JobDetail({
           setFailed(true)
           return
         }
+        confirmed.current = submitted
         const row = detailSummary(result)
         setLoaded({ detail: result, row })
         if (row.jobVersionId && result.current_version?.id === row.jobVersionId)
@@ -247,7 +255,17 @@ function JobDetail({
       .catch(() => {
         if (!controller.signal.aborted) setFailed(true)
       })
-    return () => controller.abort()
+    const unsubscribe = account.onJobsChanged((jobs) => {
+      if (jobs && !jobs.has(id)) return
+      controller.abort()
+      setReplacing(undefined)
+      setLoaded(undefined)
+      retry((n) => n + 1)
+    })
+    return () => {
+      unsubscribe()
+      controller.abort()
+    }
   }, [account, id, attempt, submitted])
   const version = detail?.current_version
   const projectId = detail?.project_id
@@ -255,7 +273,6 @@ function JobDetail({
   const revision =
     detail && detail.job.id === id ? revisionFor(detail) : undefined
   const draft = account.draft.value
-  const [replacing, setReplacing] = useState<FactoryDraft>()
   const confirming = replacing === draft ? discardCopy(draft) : undefined
   const blocked =
     account.pending.value ||
@@ -423,14 +440,6 @@ function History({
   const jobs = account.history.value
   const loading = account.loading.value
   const next = account.nextPage.value
-  useEffect(() => {
-    const refresh = () => {
-      if (!document.hidden && !account.loading.peek()) void account.refresh()
-    }
-    document.addEventListener('visibilitychange', refresh)
-    return () => document.removeEventListener('visibilitychange', refresh)
-  }, [account])
-
   if (selected === null)
     return (
       <div>

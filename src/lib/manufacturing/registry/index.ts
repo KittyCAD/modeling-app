@@ -1,3 +1,6 @@
+import { watchJobs } from '@src/lib/manufacturing/live'
+import { notificationsService } from '@src/lib/notifications/registry/contract'
+import { userEventsService } from '@src/lib/userEvents/registry/contract'
 import { isPending } from '@src/lib/manufacturing/draft'
 import {
   type OpenProjectSession,
@@ -38,9 +41,11 @@ const account = factory({
   key: 'factory.account',
   dependencies: {
     auth: observeService(authService),
+    events: observeService(userEventsService),
+    notifications: observeService(notificationsService),
     projects: observeService(projectSessionService),
   },
-  create: ({ auth, projects }) => {
+  create: ({ auth, events, notifications, projects }) => {
     const view = createJobView()
     const state = signal<FactoryState>({
       view,
@@ -117,9 +122,16 @@ const account = factory({
           const next = { view, userId, account, generation: ++generation }
           session.value = next
           state.value = next
-          void account.refresh()
+        })
+        const stopJobs = effect(() => {
+          const active = state.value
+          if ('account' in active)
+            return watchJobs(active.account, events.current.value, () =>
+              notifications.current.peek()
+            )
         })
         return () => {
+          stopJobs()
           stop()
           release()
           clearSession()

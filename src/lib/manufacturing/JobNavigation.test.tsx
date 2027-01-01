@@ -59,6 +59,7 @@ const factory = signal({
     detail,
     startRevision,
     rememberSubmission: vi.fn(),
+    onJobsChanged: () => () => {},
     pending: signal(false),
     readingPart: signal(undefined),
     uncertain: signal(false),
