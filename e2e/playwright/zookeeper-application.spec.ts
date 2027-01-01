@@ -1004,7 +1004,7 @@ for (const { project, reduceMotion } of [
         await expect(send).toBeVisible()
       }
       const samples = await page.evaluateHandle(() => {
-        const positions: number[] = []
+        const frames: [ms: number, top: number][] = []
         let missingFrames = 0
         let frame: number
         function sample() {
@@ -1017,7 +1017,10 @@ for (const { project, reduceMotion } of [
               checkVisibilityCSS: true,
             })
           )
-            positions.push(field.getBoundingClientRect().top)
+            frames.push([
+              Math.round(performance.now()),
+              field.getBoundingClientRect().top,
+            ])
           else missingFrames++
           frame = requestAnimationFrame(sample)
         }
@@ -1038,7 +1041,7 @@ for (const { project, reduceMotion } of [
           )
           await new Promise(requestAnimationFrame)
           cancelAnimationFrame(frame)
-          return { positions, missingFrames }
+          return { frames, missingFrames }
         }
       })
       if (project === 'new') await title.press('Enter')
@@ -1057,10 +1060,11 @@ for (const { project, reduceMotion } of [
           })
         )
         .toBeLessThanOrEqual(9)
-      const { positions, missingFrames } = await samples.evaluate((finish) =>
+      const { frames, missingFrames } = await samples.evaluate((finish) =>
         finish()
       )
       expect(missingFrames).toBe(0)
+      const positions = frames.map(([, top]) => top)
       const start = positions[0]
       const end = positions.at(-1) ?? start
       expect(end - start).toBeGreaterThan(100)
@@ -1071,7 +1075,11 @@ for (const { project, reduceMotion } of [
         positions.filter((top) => top > start + 1 && top < end - 1)
       )
       if (reduceMotion) expect(intermediate.size).toBe(0)
-      else expect(intermediate.size).toBeGreaterThan(2)
+      else
+        expect(
+          intermediate.size,
+          `Prompt frames [ms, top px] ${JSON.stringify(frames)}`
+        ).toBeGreaterThan(2)
       expect(positions.every((top) => top <= end + 1)).toBe(true)
       await expect(
         page.getByRole('button', { name: 'Queue', exact: true })
