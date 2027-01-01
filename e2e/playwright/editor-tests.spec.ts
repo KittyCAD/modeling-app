@@ -1190,11 +1190,15 @@ test(
       await expect(fileToDelete).toBeVisible()
       await fileToDelete.click({ button: 'right' })
       await deleteMenuItem.click()
-      await deleteConfirmation.click()
+      const success = page
+        .locator('[data-toast-type="success"]')
+        .getByText('Deleted successfully', { exact: true })
+      await expect(success).toHaveCount(0)
+      await Promise.all([
+        expect(success).toBeVisible(),
+        deleteConfirmation.click(),
+      ])
       await expect(fileToDelete).not.toBeAttached()
-      await expect(
-        page.getByText('Deleted successfully', { exact: true })
-      ).toBeVisible()
     })
 
     await test.step('Undo code edits and the intervening file deletion', async () => {

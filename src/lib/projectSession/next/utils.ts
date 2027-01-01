@@ -49,9 +49,15 @@ export async function getProjectContents(
   for (const name of await fileOperations.readDirectory(projectPath)) {
     signal?.throwIfAborted()
     const path = fsZds.join(projectPath, name)
-    const childStats = await fileOperations.stat(path, {
-      followSymlinks: false,
-    })
+    let childStats: FileStat
+    try {
+      childStats = await fileOperations.stat(path, { followSymlinks: false })
+    } catch (error) {
+      if (name.endsWith('.crswap') && isPathNotFoundError(error)) {
+        continue
+      }
+      return Promise.reject(error)
+    }
     children.push(
       childStats.kind === 'directory'
         ? await getProjectContents(fileOperations, path, signal)
