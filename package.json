@@ -162,7 +162,7 @@
     "test:e2e:kcl": "(cd rust && just test && just lint)",
     "test:e2e:replay:acceptance": "cross-env TARGET=web NODE_ENV=development ZOOKEEPER_REPLAY_ACCEPTANCE=1 playwright test e2e/playwright/zookeeper-pagination.spec.ts --project=\"Google Chrome\" --workers=1 --retries=0",
     "test:e2e:web": "cross-env TARGET=web NODE_ENV=development playwright test --config=playwright.config.ts --project=chrome --grep=@web",
-    "test:e2e:web:firefox": "cross-env TARGET=web NODE_ENV=development playwright test --config=playwright.config.ts --project=firefox --grep \"(?=.*@web)(?=.*@browsers)\"",
+    "test:e2e:web:firefox": "node scripts/firefox-exit.mjs TARGET=web NODE_ENV=development playwright test --config=playwright.config.ts --project=firefox --grep \"(?=.*@web)(?=.*@browsers)\"",
     "test:e2e:web:webkit": "cross-env TARGET=web NODE_ENV=development PLAYWRIGHT_WEBKIT_PERSISTENT_CONTEXT=1 playwright test --config=playwright.config.ts --project=webkit --workers=1 --grep \"(?=.*@web)(?=.*@browsers)\"",
     "test:e2e:desktop": "cross-env TARGET=desktop playwright test --config=playwright.electron.config.ts --grep=@desktop"
   },
