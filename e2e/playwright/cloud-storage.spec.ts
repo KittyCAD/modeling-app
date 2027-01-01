@@ -30,6 +30,7 @@ import {
   mockCloudStorage,
   mockProjectEvents,
 } from '@e2e/playwright/lib/cloudStorageFixture'
+import { matchNativeWebSocketCloseBehavior } from '@e2e/playwright/lib/webSocketClose'
 import {
   CLOUD_ENVIRONMENT,
   cloudProjectResponse,
@@ -699,6 +700,10 @@ test(
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
     await setup(context, page, testInfo)
+    // Playwright can relay a late frame when returning to the library.
+    await page.addInitScript(matchNativeWebSocketCloseBehavior, {
+      incomingOnly: true,
+    })
     await page.goto(librariesUrl)
     await waitForAppLoad(page)
     const refresh = page.getByRole('button', { name: 'Refresh projects' })
