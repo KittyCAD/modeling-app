@@ -1688,13 +1688,7 @@ const prepareToEditHelix: PrepareToEditCallback = async ({
     length = r
   }
 
-  // counterClockWise boolean arg (optional)
-  let ccw: boolean | undefined
-  if ('ccw' in operation.labeledArgs && operation.labeledArgs.ccw) {
-    ccw =
-      code.slice(...operation.labeledArgs.ccw.sourceRange.map(boundToUtf16)) ===
-      'true'
-  }
+  const ccw = extractBooleanArgument(operation, 'ccw')
 
   // Direction alone loses an offset or a named reference.
   if (
