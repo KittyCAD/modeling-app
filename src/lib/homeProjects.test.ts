@@ -1,6 +1,7 @@
 import fc from 'fast-check'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
 import {
+  getHomeProjectDisplayName,
   homeProjectDisplayNameExists,
   findHomeProjectByPath,
   homeProjectEntryFromProject,
@@ -160,10 +161,14 @@ describe('project title uniqueness within libraries', () => {
             readWriteAccess: true,
           }
           const entries = [local, cloud]
+          const requestedName = title.replace(/\.kcl$/, '')
+          expect(
+            getHomeProjectDisplayName({ ...cloud, title: '', name: title })
+          ).toBe(requestedName)
           expect(
             homeProjectDisplayNameExists({
               entries,
-              requestedName: title.replace('.kcl', ''),
+              requestedName,
               projectId: local.id,
             })
           ).toBe(false)
@@ -171,12 +176,19 @@ describe('project title uniqueness within libraries', () => {
           expect(
             homeProjectDisplayNameExists({
               entries,
-              requestedName: title.replace('.kcl', ''),
+              requestedName,
               projectId: local.id,
             })
           ).toBe(true)
         }
-      )
+      ),
+      {
+        examples: [
+          ['Rotor.kcl backup', 'local', 'cloud'],
+          ['Rotor.kcl.v2.kcl', 'local', 'cloud'],
+          ['Rotor.kcl', 'local', 'cloud'],
+        ],
+      }
     )
   })
 })

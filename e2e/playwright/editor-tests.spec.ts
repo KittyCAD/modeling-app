@@ -133,40 +133,61 @@ cloud = patternCircular3d(body, instances = 10, axis = X, center = [20, 2, 20])
   |> patternCircular3d(instances = 10, axis = Y, center = [0, 20, 0])
   |> patternCircular3d(instances = 10, axis = Z, center = [100, 10, 10])
 `
-      await editor.codeContent.fill(slowCode)
       const stream = page.getByTestId('stream')
-      const interrupted = await stream.evaluate(async (element, code) => {
+      const input = { slowCode, code: cacheModelCode }
+      const watch = await stream.evaluateHandle((element, args) => {
+        const { slowCode, code } = args
         const scene = element.playwrightScene!
         const editor = element.playwrightModeling!.executor.editor
         const manager = scene.machineInput!.manager
-        while (
-          !scene.runtime.executing.value ||
-          !Object.values(manager.pendingCommands).some(
+        // A modeling RPC can finish before fill returns or between frames.
+        // Observe the real send, then edit in a microtask before the reply.
+        const connection = manager.connection
+        if (!connection) {
+          throw new Error('Expected a connected modeling scene')
+        }
+        const send = connection.send.bind(connection)
+        const sent = Promise.withResolvers<undefined>()
+        connection.send = (message) => {
+          send(message)
+          if (
+            scene.runtime.executing.value &&
+            editor.contents.value.trim() === slowCode.trim() &&
+            Object.values(manager.pendingCommands).some(
+              (pending) =>
+                !pending.isSceneCommand && pending.command === message
+            )
+          ) {
+            Reflect.deleteProperty(connection, 'send')
+            sent.resolve(undefined)
+          }
+        }
+        const interrupted = sent.promise.then(async () => {
+          const commands = Object.values(manager.pendingCommands).filter(
             ({ isSceneCommand }) => !isSceneCommand
           )
-        )
-          await new Promise(requestAnimationFrame)
-        const commands = Object.values(manager.pendingCommands).filter(
-          ({ isSceneCommand }) => !isSceneCommand
-        )
-        // Observe real pending RPCs and edit in the same browser task, so an
-        // engine reply cannot race between capturing the run and changing it.
-        const settled = Promise.allSettled(
-          commands.map(({ promise }) => promise)
-        )
-        editor.dispatch({
-          changes: {
-            from: 0,
-            to: editor.state.doc.length,
-            insert: code,
-          },
+          const settled = Promise.allSettled(
+            commands.map(({ promise }) => promise)
+          )
+          editor.dispatch({
+            changes: {
+              from: 0,
+              to: editor.state.doc.length,
+              insert: code,
+            },
+          })
+          return (await settled).map((result) =>
+            result.status === 'rejected' &&
+            result.reason instanceof DOMException
+              ? result.reason.name
+              : null
+          )
         })
-        return (await settled).map((result) =>
-          result.status === 'rejected' && result.reason instanceof DOMException
-            ? result.reason.name
-            : null
-        )
-      }, cacheModelCode)
+        return { interrupted }
+      }, input)
+      await editor.codeContent.fill(slowCode)
+      const interrupted = await watch.evaluate((result) => result.interrupted)
+      await watch.dispose()
       expect(interrupted.length).toBeGreaterThan(0)
       for (const reason of interrupted) expect(reason).toBe('AbortError')
       await waitForExecutedModel(page, cacheModelCode)
@@ -415,6 +436,7 @@ my_var = 1 + 2`.replaceAll('\n', '')
       ).toBeVisible()
     }
     await expectLint()
+    await content.hover()
     await content.press('Alt+Shift+KeyF')
     await expect(content).toHaveText(
       `sketch_001 = startSketchOn(XY)

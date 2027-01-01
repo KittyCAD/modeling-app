@@ -39,5 +39,5 @@ export function codeSelection(selections: Selections, length: number) {
     return [EditorSelection.range(from, Math.min(to, length || to))]
   })
   ranges.push(EditorSelection.cursor(Math.min(last[1], length || last[1])))
-  return EditorSelection.create(ranges, 1)
+  return EditorSelection.create(ranges, ranges.length - 1)
 }

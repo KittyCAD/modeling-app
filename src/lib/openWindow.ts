@@ -4,7 +4,10 @@ import { generateDomainsFromBaseDomain } from '@src/env'
 import { getAllowedExternalURL } from '@src/lib/externalUrls'
 import { reportRejection } from '@src/lib/trap'
 
-const docsFallbackURL = `${generateDomainsFromBaseDomain('zoo.dev').SITE_URL}/docs`
+const docsFallbackURL = new URL(
+  '/docs',
+  generateDomainsFromBaseDomain('zoo.dev').SITE_URL
+)
 
 export const openExternalBrowserIfDesktop = (to?: string) =>
   async function (e) {
@@ -46,14 +49,17 @@ export async function getExternalURLWithDocsFallback(
 
   const parsedURL = new URL(allowedURL)
 
-  if (parsedURL.href === docsFallbackURL || parsedURL.pathname !== '/docs') {
+  if (
+    parsedURL.origin === docsFallbackURL.origin ||
+    parsedURL.pathname !== docsFallbackURL.pathname
+  ) {
     return allowedURL
   }
 
   try {
     const response = await fetch(allowedURL, { method: 'HEAD' })
-    return response.ok ? allowedURL : docsFallbackURL
+    return response.ok ? allowedURL : docsFallbackURL.href
   } catch {
-    return docsFallbackURL
+    return docsFallbackURL.href
   }
 }

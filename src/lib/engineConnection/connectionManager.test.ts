@@ -10,6 +10,7 @@ import type { ModelingCmdReq } from '@kittycad/lib'
 import type * as ClientErrorsModule from '@src/lib/clientErrors'
 import type {
   BatchResponse,
+  HiddenState,
   WebSocketRequest,
   WebSocketResponse,
 } from '@kittycad/lib'
@@ -1192,7 +1193,7 @@ describe('ConnectionManager', () => {
     expect(manager.pendingCommands).toEqual({})
   })
 
-  it('returns project execution results only to the waiting WASM executor', async () => {
+  it.each(['live', 'aborted'])('routes %s project results', async (state) => {
     vi.useFakeTimers()
     const manager = createConnectionManager()
     addConnectedState(manager).send = vi.fn()
@@ -1213,8 +1214,12 @@ describe('ConnectionManager', () => {
       request_id: 'project',
       resp: { type: 'exec_kcl_project', data: { result: { issues: [] } } },
     }
+    if (state === 'aborted') {
+      manager.rejectAllModelingCommands()
+      await expect(result).rejects.toMatchObject({ name: 'AbortError' })
+    }
     receive(new MessageEvent('message', { data: JSON.stringify(reply) }))
-    expect(await result).toEqual(encode(reply))
+    if (state === 'live') expect(await result).toEqual(encode(reply))
     expect(sendResponse).not.toHaveBeenCalled()
     expect(manager.pendingCommands).toEqual({})
   })
@@ -1302,6 +1307,54 @@ describe('ConnectionManager', () => {
     expect(await manager.sendSceneCommand(batch)).toBeNull()
     expect(send).toHaveBeenCalledExactlyOnceWith(batch)
     expect(manager.pendingCommands).toEqual({})
+  })
+
+  it('skips absent objects without shifting subsequent visibility states', async () => {
+    const manager = createConnectionManager()
+    const send = vi.spyOn(manager, 'sendSceneCommand').mockResolvedValue({
+      success: true,
+      resp: {
+        type: 'modeling',
+        data: {
+          modeling_response: {
+            type: 'object_is_hidden',
+            data: { hidden: ['visible', 'no_such_object', 'hidden'] },
+          },
+        },
+      },
+    })
+    const ids = ['second', 'deleted', 'first']
+    expect(await manager.getObjectsHidden(ids)).toEqual(
+      new Map([
+        ['second', false],
+        ['first', true],
+      ])
+    )
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        cmd: { type: 'object_is_hidden', object_ids: ids },
+      })
+    )
+  })
+
+  it.each<{ hidden: HiddenState[] }>([
+    { hidden: ['visible'] },
+    { hidden: ['visible', 'hidden', 'hidden'] },
+    { hidden: ['hidden', 'invalid' as HiddenState] },
+  ])('rejects unusable visibility states $hidden', async ({ hidden }) => {
+    const manager = createConnectionManager()
+    vi.spyOn(manager, 'sendSceneCommand').mockResolvedValue({
+      success: true,
+      resp: {
+        type: 'modeling',
+        data: {
+          modeling_response: { type: 'object_is_hidden', data: { hidden } },
+        },
+      },
+    })
+    await expect(manager.getObjectsHidden(['a', 'b'])).rejects.toThrow(
+      /visibility/
+    )
   })
 
   it.each(['acknowledged', 'missing', 'failed'])(
