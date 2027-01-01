@@ -431,6 +431,21 @@ impl UploadedProject {
         }));
         let mut files = IndexMap::new();
         files.insert(root.clone(), program.original_file_contents.as_bytes().to_vec());
+        // Retry unversioned imports under the entry point. Module parsing defers reserved names to execution.
+        let parse_inherited = |source: &str| {
+            let id = ModuleId::default();
+            let policy = (program.kcl_version >= crate::KclVersion::V3Preview)
+                .then_some(crate::parsing::VersionedSyntaxPolicy::LocalModule(program.kcl_version))?;
+            let (_, ast, _) = crate::parsing::parse_module_syntax(source, id, ctx.node_path_format, policy).ok()?;
+            crate::parsing::validate_use_keyword_source(source, id).ok()?;
+            crate::parsing::validate_enum_keyword_source(source, id).ok()?;
+            crate::parsing::validate_import_modifier_source(source, id).ok()?;
+            super::declared_kcl_version(&ast).ok()?.is_none().then(|| Program {
+                kcl_version: program.kcl_version,
+                ast,
+                original_file_contents: source.to_owned(),
+            })
+        };
         let mut pending = VecDeque::from([(root.clone(), Cow::Borrowed(program), Vec::<TypedPath>::new())]);
         while let Some((path, program, ancestors)) = pending.pop_front() {
             #[cfg(not(target_arch = "wasm32"))]
@@ -467,7 +482,7 @@ impl UploadedProject {
                 };
                 if is_kcl {
                     if let Ok(source) = std::str::from_utf8(&bytes)
-                        && let Ok(imported) = Program::parse_no_errs(source)
+                        && let Some(imported) = Program::parse_no_errs(source).ok().or_else(|| parse_inherited(source))
                     {
                         pending.push_back((imported_path.clone(), Cow::Owned(imported), ancestors.clone()));
                     }
@@ -749,6 +764,36 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["main.kcl", "sub/main.kcl"]
         );
+    }
+
+    #[tokio::test]
+    async fn uploads_transitive_imports_using_the_entrypoint_version() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("calculations.kcl"),
+            "import width from \"dimensions.kcl\"\nexport fn stop(): never {}\nexport doubled = width * 2\n",
+        )
+        .unwrap();
+        std::fs::write(dir.path().join("dimensions.kcl"), "export width = 10\n").unwrap();
+        std::fs::write(dir.path().join("unused.kcl"), "export x = 1\n").unwrap();
+        let ctx = ExecutorContext::new_mock(Some(ExecutorSettings {
+            current_file: Some(TypedPath(dir.path().join("main.kcl"))),
+            ..Default::default()
+        }))
+        .await;
+        for (version, expected) in [
+            ("2.0", vec!["main.kcl", "calculations.kcl"]),
+            ("3.0", vec!["main.kcl", "calculations.kcl", "dimensions.kcl"]),
+        ] {
+            let main = format!(
+                "@settings(kclVersion = {version})\nimport doubled from \"calculations.kcl\"\nresult = doubled\n"
+            );
+            let project = UploadedProject::collect(&ctx, &Program::parse_no_errs(&main).unwrap())
+                .await
+                .unwrap();
+            let paths: Vec<_> = project.request.files.iter().map(|file| file.path.to_string()).collect();
+            assert_eq!(paths, expected, "KCL {version}");
+        }
     }
 
     #[tokio::test]
