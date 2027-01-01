@@ -5,7 +5,17 @@ import { evaluateVariables } from '@src/lib/kcl/execution/runtime'
 import { createSceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
 import { coreKclExecutionInputDefinitions } from '@src/lib/kcl/scene/executionSettingsRegistry'
 import { openKclGeometryExecution } from '@src/lib/kcl/scene/open'
-import { useEffect, useState } from 'react'
+import { basicSetup, EditorView } from 'codemirror'
+import { kcl } from '@kittycad/codemirror-lang-kcl'
+import { editorTheme } from '@src/editor/plugins/theme'
+import { useResolvedTheme } from '@src/hooks/useResolvedTheme'
+import type { ResolvedTheme } from '@src/lib/theme'
+import { ActionButton } from '@src/components/ActionButton'
+import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
+import { CustomIcon } from '@src/components/CustomIcon'
+import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
+import styles from './DrawingPreview.module.css'
+import { useEffect, useRef, useState } from 'react'
 import { SheetCanvas } from '@src/lib/kcl/drawings/DrawingsView'
 import { exampleFiles, snapshot } from '@src/lib/kcl/drawings/example'
 import { type Layout, readLayout } from '@src/lib/kcl/drawings/layout'
@@ -19,7 +29,44 @@ interface Result {
   layout: Layout
 }
 
-export function DrawingPreview() {
+function Code({
+  theme,
+  source,
+  onChange,
+}: {
+  theme: ResolvedTheme
+  source: string
+  onChange: (text: string) => void
+}) {
+  const host = useRef<HTMLDivElement>(null)
+  const initial = useRef({ source, theme })
+  const change = useRef(onChange)
+  change.current = onChange
+  useEffect(() => {
+    if (!host.current) return
+    const editor = new EditorView({
+      parent: host.current,
+      doc: initial.current.source,
+      extensions: [
+        basicSetup,
+        EditorView.contentAttributes.of({ 'aria-label': 'KCL source' }),
+        kcl(),
+        editorTheme[initial.current.theme],
+        EditorView.lineWrapping,
+        EditorView.updateListener.of((update) => {
+          if (update.docChanged) change.current(update.state.doc.toString())
+        }),
+      ],
+    })
+    return () => editor.destroy()
+  }, [])
+  return <div className={styles.code} ref={host} />
+}
+
+export default function DrawingPreview() {
+  const input = useRef<HTMLInputElement>(null)
+  const theme = useResolvedTheme()
+  const [version, increment] = useState(0)
   const app = useApp()
   const token = app.auth.useToken()
   const [files, edit] = useState(exampleFiles)
@@ -42,6 +89,7 @@ export function DrawingPreview() {
         }
         next.set(`/${name}`, source)
       }
+      increment((value) => value + 1)
       edit(next)
       setActive('/main.kcl')
       setEditing(true)
@@ -60,7 +108,8 @@ export function DrawingPreview() {
       display(undefined)
       setStatus('Reading KCL')
       const sources = snapshot(request.files)
-      const wasm = app.singletons.kclManager.wasmInstancePromise
+      const wasm = app.registry.get(wasmPromiseFacet)
+      if (!wasm) return new Error('Studio could not load its KCL runtime.')
       const nativeSettings = createSceneExecutionSettings(
         () => app.settings.current.peek(),
         signal(coreKclExecutionInputDefinitions)
@@ -163,38 +212,54 @@ export function DrawingPreview() {
     return () => abort.abort()
   }, [app, request, token, pool])
   return (
-    <main className="flex h-full min-h-0 w-full flex-col bg-default">
-      <header className="flex items-center gap-4 border-b b-3 px-4 py-2 text-sm">
-        <strong>Drawings</strong>
-        <span className="text-xs text-2">ANSI B · 17 × 11 in</span>
-        <output className="ml-auto text-xs">{status}</output>
-        <label className="cursor-pointer text-xs underline">
-          Open bundle
-          <input
-            className="sr-only"
-            type="file"
-            accept=".json"
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              if (file) {
-                void loadProject(file)
-              }
-              event.target.value = ''
-            }}
-          />
-        </label>
-        {!token && <a href="/">Open Studio</a>}
-        <button type="button" onClick={() => setEditing(!editing)}>
+    <div className={styles.preview}>
+      <AreaMenu persistent>
+        <ActionButton
+          Element="button"
+          size="sm"
+          variant="secondary"
+          aria-pressed={editing}
+          onClick={() => setEditing((v) => !v)}
+        >
+          <CustomIcon aria-hidden="true" name="code" />
           {editing ? 'Hide KCL' : 'Edit KCL'}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            submit({ files })
+        </ActionButton>
+      </AreaMenu>
+      <header className={styles.toolbar}>
+        <span className={styles.badge}>
+          {version === 0 ? 'Synthetic tooling' : 'Imported project'} · ANSI B
+        </span>
+        <output className="min-w-0 flex-1 truncate text-xs" title={status}>
+          {status}
+        </output>
+        <input
+          ref={input}
+          hidden
+          type="file"
+          accept=".json"
+          aria-label="Import drawing bundle"
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            event.target.value = ''
+            if (file) void loadProject(file)
           }}
+        />
+        <ActionButton
+          Element="button"
+          size="sm"
+          variant="secondary"
+          onClick={() => input.current?.click()}
+        >
+          Open bundle
+        </ActionButton>
+        <ActionButton
+          Element="button"
+          size="sm"
+          variant="primary"
+          onClick={() => submit({ files })}
         >
           {files === request.files ? 'Render' : 'Render changes'}
-        </button>
+        </ActionButton>
       </header>
       {error && (
         <div
@@ -204,9 +269,9 @@ export function DrawingPreview() {
           {error}
         </div>
       )}
-      <div className="flex min-h-0 flex-1">
+      <div className={styles.body}>
         {editing && (
-          <aside className="flex w-[36%] min-w-[255px] flex-col border-r b-3 bg-2 p-2">
+          <aside className={styles.editor}>
             <select
               aria-label="KCL file"
               value={active}
@@ -226,13 +291,13 @@ export function DrawingPreview() {
                   </option>
                 ))}
             </select>
-            <textarea
-              aria-label="KCL source"
-              key={active}
-              spellCheck={false}
-              className="my-2 min-h-0 flex-1 resize-none bg-default p-3 font-mono text-xs leading-5"
-              value={files.get(active)}
-              onChange={(e) => edit(new Map(files).set(active, e.target.value))}
+            <Code
+              key={[active, theme, version].join(':')}
+              source={files.get(active) ?? ''}
+              theme={theme}
+              onChange={(source) =>
+                edit((current) => new Map(current).set(active, source))
+              }
             />
             <small>
               Changes stay in this tab. Render sends modeling commands to the
@@ -240,12 +305,12 @@ export function DrawingPreview() {
             </small>
           </aside>
         )}
-        <section className="min-w-0 flex-1">
+        <section className="min-h-0 min-w-0 flex-1">
           {result && (
             <SheetCanvas sheet={result.sheet} layout={result.layout} />
           )}
         </section>
       </div>
-    </main>
+    </div>
   )
 }

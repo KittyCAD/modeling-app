@@ -1,0 +1,67 @@
+.preview {
+  @apply flex h-full min-h-0 w-full flex-col;
+  container: drawing / size;
+}
+.toolbar {
+  @apply flex shrink-0 flex-wrap items-center gap-2 px-2 py-1;
+}
+.badge {
+  @apply px-2 text-xs text-2;
+}
+.body {
+  @apply flex min-h-0 flex-1;
+}
+.editor {
+  @apply flex min-h-0 w-[38%] min-w-[16rem] flex-col gap-2 border-r b-3 p-2;
+}
+.editor select {
+  @apply w-full rounded-md border b-3 bg-2 p-1 text-xs;
+}
+.editor small {
+  @apply leading-4 text-2;
+}
+.code {
+  @apply min-h-0 flex-1 overflow-hidden;
+}
+.code :global(.cm-editor) {
+  height: 100%;
+}
+.code :global(.cm-scroller) {
+  font-size: 12px;
+  overflow: auto;
+}
+@container drawing (inline-size < 46rem) {
+  .badge {
+    display: none;
+  }
+  .body {
+    flex-direction: column;
+  }
+  .editor {
+    width: 100%;
+    min-width: 0;
+    height: 45%;
+    border-right: none;
+  }
+  .editor small {
+    display: none;
+  }
+}
+@container drawing (inline-size < 26rem) {
+  .toolbar output {
+    flex-basis: 100%;
+  }
+}
+@container drawing (block-size < 19rem) {
+  .editor small {
+    display: none;
+  }
+  .body {
+    flex-direction: row;
+  }
+  .editor {
+    width: 45%;
+    min-width: 0;
+    height: 100%;
+  }
+}

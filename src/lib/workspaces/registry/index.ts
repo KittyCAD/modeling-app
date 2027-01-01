@@ -67,11 +67,6 @@ import {
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
 
-const DrawingPreview = lazy(async () => ({
-  default: (await import('@src/lib/kcl/drawings/DrawingPreview'))
-    .DrawingPreview,
-}))
-
 const Tabs = lazy(async () => ({
   default: (await import('@src/lib/workspaces/WorkspaceTabs')).WorkspaceTabs,
 }))
@@ -152,16 +147,6 @@ export const presets: WorkspaceCandidate[] = [
     },
   },
   { workspace: libraryView },
-  {
-    workspace: {
-      id: 'drawings.preview',
-      label: 'Drawings',
-      defaultScope: 'global',
-      defaultVersion: 1,
-      statusBar,
-      layout: area('drawings.preview', 'global'),
-    },
-  },
   design('global'),
   {
     ...design('project'),
@@ -208,19 +193,6 @@ export const presets: WorkspaceCandidate[] = [
 ]
 export default [
   contribute(scopeAddressFacet, () => globalAddress),
-  contribute(workspaceAreasFacet, () => ({
-    id: 'drawings.preview',
-    scope: 'global' as const,
-    label: 'Drawing preview',
-    icon: 'file' as const,
-    Component: function DrawingArea() {
-      return createElement(
-        Suspense,
-        { fallback: 'Opening drawings…' },
-        createElement(DrawingPreview)
-      )
-    },
-  })),
   workspaceVisibility,
   contribute(settingsFacet, () => workspaceSettings),
   ...presets.map((candidate) =>

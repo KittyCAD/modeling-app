@@ -1,0 +1,36 @@
+@settings(kclVersion = "4.0-preview", defaultLengthUnit = mm, experimentalFeatures = allow)
+
+import station from "station.kcl"
+import turned from "turned.kcl"
+
+holder = turned(
+  [[7, -47], [10.35, -47], [11, -46.35], [11, -17], [9.4, -17], [9.4, -10.65], [8.75, -10], [7, -10]],
+  tool = "H1-100-02", leader = [5.5, -10.325],
+)
+liner = turned(
+  [[4.2, -49], [6.0, -49], [6.6, -48.4], [6.6, -9], [5.4, -9], [5.4, -5.6], [4.8, -5], [4.2, -5]],
+  tool = "H1-113-02", leader = [-9.9, 5.7],
+)
+guide = turned(
+  [[2.4, -51], [3.6, -51], [4, -50.6], [4, -4], [3.2, -4], [3.2, 0.6], [2.8, 1], [2.4, 1]],
+  tool = "H1-126-02", leader = [12.5, 20.3],
+)
+punch = turned(
+  [[0, -55], [1.6, -55], [2.1, -54.5], [2.1, -2], [1, -2], [1, 54.5], [0.5, 55], [0, 55]],
+  tool = "H1-139-02", leader = [14.4, 37], atStep = true,
+)
+retainer = turned(
+  [[6.65, -52], [9.75, -52], [10.4, -51.35], [10.4, -49.7], [9.3, -49.7], [9.3, -47.65], [8.65, -47], [6.65, -47]],
+  tool = "H1-152-02", leader = [-6.1, 0.525],
+)
+nose = turned(
+  [[4.2, -5], [6.35, -5], [6.9, -4.45], [6.9, 2], [5.3, 2], [5.3, 6.45], [4.75, 7], [4.2, 7]],
+  tool = "H1-165-02", leader = [-9.6, 17.225],
+)
+
+// This assembly owns the front view and the cut. Only the pair is exported.
+members = [holder.body, liner.body, guide.body, punch.body, retainer.body, nose.body]
+front = view::named("HAMMER STATION 1", camera = view::oriented(view::Orientation::Front),
+  baseline = view::Visibility::Hide, except = members)
+sectionPlane = YZ
+export sectionA = station(front, members = members, letter = "A", cutPlane = sectionPlane)

@@ -23,8 +23,13 @@ async function evaluate(main?: string) {
 it('evaluates sections imported from independent station modules', async () => {
   const layout = await evaluate()
   expect(layout?.views.map((p) => p.letter)).toEqual(Array.from('ABCDEFGH'))
-  expect(layout?.views[0].name).toBe('GUIDE 1')
+  expect(layout?.views[0].name).toBe('HAMMER STATION 1')
   expect(layout?.fields.title).toBe('TOOLING LAYOUT')
+  expect(
+    Array.from(exampleFiles.values())
+      .join('\n')
+      .match(/tool = "[HD]\d-\d{3}-\d{2}"/g)
+  ).toHaveLength(52)
   expect(layout?.views[0].cut.curves).toBeNull()
 }, 30000)
 

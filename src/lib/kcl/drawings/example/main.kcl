@@ -1,27 +1,27 @@
 @settings(kclVersion = "4.0-preview", defaultLengthUnit = mm, experimentalFeatures = allow)
 import grid, cell from "grid.kcl"
 import titleGrid from "title.kcl"
-import sectionA from "guide1.kcl"
-import sectionB from "guide2.kcl"
-import sectionC from "guide3.kcl"
-import sectionD from "guide4.kcl"
-import sectionE from "sleeve1.kcl"
-import sectionF from "sleeve2.kcl"
-import sectionG from "sleeve3.kcl"
-import sectionH from "sleeve4.kcl"
+import sectionA from "hammer1.kcl"
+import sectionB from "hammer2.kcl"
+import sectionC from "hammer3.kcl"
+import sectionD from "hammer4.kcl"
+import sectionE from "die1.kcl"
+import sectionF from "die2.kcl"
+import sectionG from "die3.kcl"
+import sectionH from "die4.kcl"
 
 tools = drawing::standardSheet(size = drawing::SheetSize::AnsiB, orientation = drawing::SheetOrientation::Landscape)
 
 ratio = 1
 info = {
-  project = "BENCH FIXTURE / SERIES 04",
+  project = "PRESS SERIES 08",
   title = "TOOLING LAYOUT",
-  part = "TF-0400",
-  rev = "01",
+  part = "ZDS-008",
+  rev = "02",
   company = "ZOO",
   division = "DESIGN STUDIO",
   address = ["ENGINEERING", "ZOO.DEV"],
-  notice = ["DEVELOPMENT DRAWING", "FOR REVIEW ONLY   •   DO NOT USE FOR MANUFACTURE"],
+  notice = ["SYNTHETIC ASSEMBLY   /   INTERNAL DESIGN REVIEW", "FOR REVIEW ONLY   •   DO NOT USE FOR MANUFACTURE"],
   legend = "CRITICAL FEATURE",
   standard = ["INTERPRET DIMENSIONS", "AND TOLERANCES", "PER ASME Y14.5", "THIRD ANGLE PROJECTION"],
   tolerances = ["DIMENSIONS ARE IN mm", "TOLERANCES ARE", "ANGULAR     ± 1°", "X.X     ± 0.1", "X.XX     ± 0.05"],
@@ -31,7 +31,7 @@ info = {
   scale = "1:1",
   sheet = "1 OF 1",
   approvals = ["CAD|ZDS|01/01/27", "DRAWN|ZDS|01/01/27", "CHECKED||", "APPROVED||"],
-  revisions = ["01|-|INITIAL DRAFT|ZDS|01/01/27|-"]
+  revisions = ["01|-|INITIAL LAYOUT|KL|12/09/26|JP", "02|104|REVISED GUIDE|KL|12/16/26|JP"]
 }
 
 // All tracks are relative. A cell can hold a view pair, text or another grid.
@@ -42,7 +42,7 @@ leftBank = grid(columns = [1], rows = [242,259,260,232], cells = [
   cell(sectionD, row = 4, scale = ratio)
 ])
 rightBank = grid(columns = [1], rows = [332,339,322], cells = [
-  cell(sectionE, reverse = true, scale = ratio, inset = 0.19),
+  cell(sectionE, reverse = true, scale = ratio, inset = 0.25),
   cell(sectionF, row = 2, reverse = true, scale = ratio),
   cell(sectionG, row = 3, reverse = true, scale = ratio)
 ])

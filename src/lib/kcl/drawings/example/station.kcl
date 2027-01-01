@@ -1,26 +1,16 @@
 @settings(kclVersion = "4.0-preview", defaultLengthUnit = mm, experimentalFeatures = allow)
 
-export fn station(name, letter, cutPlane, outer, bore, depth, callout) {
-  profile = sketch(on = YZ) {
-    rim = circle(start = [var 12mm, var 0mm], center = [var 0mm, var 0mm])
-    hole = circle(start = [var 4mm, var 0mm], center = [var 0mm, var 0mm])
-    coincident([rim.center, ORIGIN])
-    coincident([hole.center, ORIGIN])
-    horizontal([rim.center, rim.start])
-    horizontal([hole.center, hole.start])
-    radius(rim) == outer
-    radius(hole) == bore
-  }
-  wall = region(point = [(outer + bore) / 2, 0mm], sketch = profile)
-  body = extrude(wall, length = depth, tagEnd = $cap)
-  gdt::annotation(faces = [cap], annotation = callout, framePlane = XZ, framePosition = [8mm, 16mm], fontSize = 3mm)
-  parent = view::named(name, camera = view::oriented(view::Orientation::Right), baseline = view::Visibility::Hide, except = [body])
+export fn station(@parent, members, letter, cutPlane) {
   return {
     view = parent,
-    projection = drawing::project(body, plane = YZ),
+    projection = map(members, f = fn(@partBody) {
+      return drawing::project(partBody, plane = XZ)
+    }),
     section = {
       letter = letter,
-      cut = drawing::project(body, plane = cutPlane, section = true, includeAnnotations = true)
+      cut = map(members, f = fn(@partBody) {
+        return drawing::project(partBody, plane = cutPlane, section = true, includeAnnotations = true)
+      })
     }
   }
 }

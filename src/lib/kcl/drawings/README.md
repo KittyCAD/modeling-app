@@ -37,8 +37,10 @@ to the corner.
 
 ## Drawing preview
 
-Open `/home?workspace=drawings.preview&pool=pr-N` on a development build with a matching
-preview engine. The example uses KCL 4.0 preview throughout. Choose **Edit KCL**
+Open `/?workspace=drawings.preview&pool=pr-N` on a development build with a matching
+preview engine. The Tooling layout Area has its own KCL 4.0 preview files.
+Press Series 08 is a synthetic review drawing. Its four hammer stations and four die stations use 52 turned bodies with face-attached labels.
+Open two copies from the Area picker to compare edits. Choose **Edit KCL**
 to edit any of the station files or the sheet, then **Render changes**.
 Select a named view under **Sheet views** to inspect the pair, or its child
 to center on the cut. **Save SVG** exports the sheet at its physical size.
