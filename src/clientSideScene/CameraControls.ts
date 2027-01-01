@@ -780,7 +780,8 @@ export class CameraControls {
       this.pendingRotation.y += deltaMove.y
     } else if (interaction === 'zoom') {
       this.pendingZoom = this.pendingZoom ? this.pendingZoom : 1
-      this.pendingZoom *= 1 + deltaMove.y * 0.01
+      const factor = 1 + Math.abs(deltaMove.y) * 0.01
+      this.pendingZoom *= deltaMove.y < 0 ? 1 / factor : factor
     } else if (interaction === 'pan') {
       this.pendingPan = this.pendingPan ?? new Vector3()
       if (this.camera instanceof PerspectiveCamera) {
