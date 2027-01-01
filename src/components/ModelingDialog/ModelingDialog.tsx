@@ -6,9 +6,12 @@ import {
 import { ModelingArgumentFields } from '@src/components/ModelingDialog/ModelingArgumentFields'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { RefObject } from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { DialogSelectionList } from '@src/components/ModelingDialog/DialogSelectionList'
 import type { KclManager } from '@src/lang/KclManager'
+import { resolveToCodeRef } from '@src/lang/queryAst'
+import { getPatternArtifactForCopyId } from '@src/lang/std/artifactGraph'
+import { getEngineTopologyFallbackNormalized } from '@src/lib/primitiveBodySelection'
 import type { AppCommandSystem, AppSettingsSystem } from '@src/lib/app'
 import type { CommandInputValidationState } from '@src/lib/commandTypes'
 import { isErr, trap } from '@src/lib/trap'
@@ -129,7 +132,36 @@ export default function ModelingDialog({
   }, [])
 
   const checking = state.matches('Checking Arguments for Dialog')
+  const unsupportedPatternEdge = useMemo(
+    () =>
+      command?.name === 'Fillet' &&
+      selection.activeName === 'selection' &&
+      !context.argumentsToSubmit.nodeToEdit &&
+      selection.selectionRanges.graphSelections.some((edge) => {
+        const parentId = getEngineTopologyFallbackNormalized(edge)?.parentId
+        return (
+          edge.entityRef?.type === 'edge' &&
+          (!parentId || !kclManager.artifactGraph.has(parentId)) &&
+          !resolveToCodeRef(edge, kclManager.artifactGraph) &&
+          [
+            parentId,
+            edge.engineEntityId ?? edge.entityRef.side_faces?.[0],
+          ].some(
+            (id) =>
+              id && getPatternArtifactForCopyId(id, kclManager.artifactGraph)
+          )
+        )
+      }),
+    [
+      command?.name,
+      selection.activeName,
+      context.argumentsToSubmit.nodeToEdit,
+      selection.selectionRanges,
+      kclManager.artifactGraph,
+    ]
+  )
   const invalid = visible.some(({ name, arg, required }) => {
+    if (name === 'selection' && unsupportedPatternEdge) return true
     switch (arg.inputType) {
       case 'kcl':
       case 'vector2d':
@@ -222,7 +254,11 @@ export default function ModelingDialog({
       commandHelp={<CommandHelp command={command} />}
       canSubmit={!initializing && !submitting && !checking && !invalid}
       checking={checking || submitting}
-      error={state.context.reviewValidationError}
+      error={
+        unsupportedPatternEdge
+          ? "Fillet can't round this edge on a pattern copy. Select an edge on the original body."
+          : state.context.reviewValidationError
+      }
       onCancel={() => commands.send({ type: 'Close' })}
       onSubmit={(event) => {
         void submit(event)

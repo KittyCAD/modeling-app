@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import ModelingDialog from '@src/components/ModelingDialog/ModelingDialog'
 import * as dialogArguments from '@src/components/ModelingDialog/arguments'
 import { useDialogReset } from '@src/components/ModelingDialog/useDialogReset'
+import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
 import type { Command } from '@src/lib/commandTypes'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 import { getOnlySettingsFromContext } from '@src/machines/settingsMachine'
@@ -29,7 +30,11 @@ afterAll(() => {
   })
 })
 
-function Harness() {
+function Harness({
+  selectionRanges = { graphSelections: [], otherSelections: [] },
+}: {
+  selectionRanges?: Selections
+}) {
   const actor = world.commandBarActor
   const state = useSelector(actor, (snapshot) => snapshot)
   const resetting = useDialogReset(actor)
@@ -55,8 +60,8 @@ function Harness() {
             get: () => settings,
             useSettings: () => settings,
           }}
-          wasmPromise={Promise.resolve(world.instance)}
-          selectionRanges={{ graphSelections: [], otherSelections: [] }}
+          wasmPromise={world.kclManager.wasmInstancePromise}
+          selectionRanges={selectionRanges}
           modelingSend={() => {}}
         />
       )}
@@ -164,4 +169,95 @@ it('keeps a failed draft, resets for another edit, and discards its pending subm
       detail: undefined,
     })
   )
+})
+
+it('blocks an unresolved pattern copy in Fillet until the selection changes', async ({
+  onTestFinished,
+}) => {
+  const graph = world.kclManager.artifactGraph
+  graph.set('rack', {
+    type: 'pattern',
+    id: 'rack',
+    subType: 'transform',
+    sourceId: 'tube',
+    copyIds: ['copy'],
+    copyEdgeIds: ['rim'],
+    copyFaceIds: ['top', 'outside'],
+    codeRef: { range: [0, 1, 0], nodePath: { steps: [] }, pathToNode: [] },
+  })
+  onTestFinished(() => {
+    graph.delete('rack')
+    graph.delete('copy')
+  })
+  const onSubmit = vi.fn()
+  const command: Command = {
+    name: 'Fillet',
+    groupId: 'modeling',
+    scopes: GLOBAL_COMMAND_SCOPES,
+    useModelingDialog: true,
+    needsReview: true,
+    operation: deferOperation(onSubmit),
+    args: {
+      selection: {
+        inputType: 'selection',
+        selectionTypes: ['segment'],
+        required: true,
+        multiple: true,
+      },
+    },
+  }
+  const actor = world.commandBarActor
+  actor.send({ type: 'Open' })
+  actor.send({ type: 'Select command', data: { command } })
+  const copy: Selection = {
+    entityRef: { type: 'edge', side_faces: ['top', 'outside'], end_faces: [] },
+    engineEntityId: 'rim',
+    engineTopologyFallback: { parentId: 'copy', primitiveIndex: 0 },
+  }
+  const dialog = (...graphSelections: Selection[]) => (
+    <Harness selectionRanges={{ graphSelections, otherSelections: [] }} />
+  )
+  const { rerender } = render(dialog(copy))
+  await screen.findByText('1 edge')
+  const submit = screen.getByRole('button', { name: 'Submit' })
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    /pattern copy.*original body/i
+  )
+  expect(submit).toBeDisabled()
+  const resolve = vi.spyOn(dialogArguments, 'resolveArguments')
+  fireEvent.submit(submit.closest('form')!)
+  expect(resolve).not.toHaveBeenCalled()
+
+  const original: Selection = {
+    entityRef: {
+      type: 'edge',
+      side_faces: ['top1', 'outside1'],
+      end_faces: [],
+    },
+    engineTopologyFallback: { parentId: 'tube', primitiveIndex: 0 },
+  }
+  rerender(dialog(original, { ...copy, engineTopologyFallback: undefined }))
+  expect(submit).toBeDisabled()
+
+  graph.set('copy', {
+    type: 'sweep',
+    id: 'copy',
+    subType: 'extrusion',
+    method: 'new',
+    trajectoryId: null,
+    consumed: false,
+    surfaceIds: [],
+    edgeIds: [],
+    codeRef: { range: [0, 1, 0], nodePath: { steps: [] }, pathToNode: [] },
+  })
+  rerender(dialog(copy))
+  expect(submit).toBeEnabled()
+  graph.delete('copy')
+  rerender(dialog(copy))
+  expect(submit).toBeDisabled()
+  rerender(dialog(original))
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(submit).toBeEnabled()
+  fireEvent.click(submit)
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce())
 })
