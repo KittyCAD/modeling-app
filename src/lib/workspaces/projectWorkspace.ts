@@ -15,6 +15,7 @@ import {
 import { homePreview, newProjectHome } from '@src/lib/workspaces/presets'
 import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import {
+  type Arrangement,
   arrangementKey,
   createArrangement,
   leaves,
@@ -59,6 +60,7 @@ export function createProjectWorkspace(
         key: string
         tabId: string
         editor?: Editor
+        arrangement?: Arrangement
         fileLayout?: { workspace: Workspace; options: Workspace[] }
       }
     | undefined
@@ -309,7 +311,20 @@ export function createProjectWorkspace(
       )
       const id = tabs.activeId.peek()
       if (!id) return
+      // Design uses different arrangements for modeling and text files.
+      if (
+        id === tabId &&
+        displayed?.tabId === id &&
+        displayed.editor &&
+        initialView &&
+        displayed.editor !== initialView.editor &&
+        displayed.arrangement &&
+        displayed.arrangement !== arrangement
+      ) {
+        arrangement?.keepCollapsed('files', displayed.arrangement.get())
+      }
       displayed = {
+        arrangement,
         key: location.key,
         tabId: id,
         editor: initialView?.editor,
@@ -353,9 +368,15 @@ export function createProjectWorkspace(
         )
       ).catch(reportRejection)
     }
+    // A same-tab file change needs the same Home layout as a workspace switch.
+    const tabHistory = {
+      ...workspaceTabHistory(tabId ?? ''),
+      newHomeProject: location.state?.newHomeProject,
+    }
     return {
       root,
       ref,
+      tabHistory,
       publish,
       navigate,
       synchronize,
@@ -391,8 +412,7 @@ export function createProjectWorkspace(
           return navigate(destination, {
             replace: !onProjectRoute,
             state: {
-              ...workspaceTabHistory(tabId ?? ''),
-              newHomeProject: location.state?.newHomeProject,
+              ...tabHistory,
               ...(areaId &&
                 tabs && { revealArea: tabs.requestArea(destination, areaId) }),
             },
@@ -407,6 +427,7 @@ export function createProjectWorkspace(
     const {
       root,
       ref,
+      tabHistory,
       navigate,
       publish,
       selection: { tabs, tabId, arrangement, workspace },
@@ -435,7 +456,7 @@ export function createProjectWorkspace(
         ? openNewTab(tabs, navigate, destination, {
             newWorkspaceTab: 'independent',
           })
-        : navigate(destination, { state: workspaceTabHistory(tabId ?? '') })
+        : navigate(destination, { state: tabHistory })
     ).catch(reportRejection)
   }
   return {

@@ -422,6 +422,23 @@ describe('testing hiddenOnPlatform', () => {
 // this regression test protects against that.
 
 describe('project settings serialization regression', () => {
+  it('does not allow a project to opt a user into sending KCL to Engine', async () => {
+    const wasmInstance = await loadAndInitialiseWasmInstance(
+      join(process.cwd(), 'public/kcl_wasm_lib_bg.wasm')
+    )
+    const config = parseProjectSettings(
+      '[settings.modeling]\nexecute_kcl_on_engine = true\n',
+      wasmInstance
+    )
+    if (config instanceof Error) throw config
+    const settings = createSettings()
+    settings.modeling.executeKclOnEngine.user = false
+    const payload = projectConfigurationToSettingsPayload(config)
+    setSettingsAtLevel(settings, 'project', payload)
+    expect(payload.modeling?.executeKclOnEngine).toBeUndefined()
+    expect(settings.modeling.executeKclOnEngine.current).toBe(false)
+  })
+
   it('preserves app-owned user settings through wasm round-trip', async () => {
     const WASM_PATH = join(process.cwd(), 'public/kcl_wasm_lib_bg.wasm')
     const wasmInstance = await loadAndInitialiseWasmInstance(WASM_PATH)
@@ -457,6 +474,7 @@ describe('project settings serialization regression', () => {
             gizmoType: 'axis',
             enableTouchControls: false,
             useLocalRenderer: false,
+            executeKclOnEngine: true,
             showSketchGrid: true,
             snapToGrid: true,
             majorGridSpacing: 2.5,
@@ -499,6 +517,7 @@ describe('project settings serialization regression', () => {
     expect(serializedToml).toContain('gizmo_type = "axis"')
     expect(serializedToml).toContain('enable_touch_controls = false')
     expect(serializedToml).toContain('use_local_renderer = false')
+    expect(serializedToml).toContain('execute_kcl_on_engine = true')
     expect(serializedToml).toContain('show_sketch_grid = true')
     expect(serializedToml).toContain('snap_to_grid = true')
     expect(serializedToml).toContain('major_grid_spacing = 2.5')
@@ -546,6 +565,7 @@ describe('project settings serialization regression', () => {
     expect(parsedPayload.modeling?.mouseControls).toBe('OnShape')
     expect(parsedPayload.modeling?.gizmoType).toBe('axis')
     expect(parsedPayload.modeling?.enableTouchControls).toBe(false)
+    expect(parsedPayload.modeling?.executeKclOnEngine).toBe(true)
     expect(parsedPayload.modeling?.showSketchGrid).toBe(true)
     expect(parsedPayload.modeling?.snapToGrid).toBe(true)
     expect(parsedPayload.modeling?.majorGridSpacing).toBe(2.5)
@@ -806,6 +826,14 @@ describe('project settings serialization regression', () => {
     expect(parsedProjectConfiguration.cloud?.['dev.zoo.dev']?.project_id).toBe(
       'e9632dae-19ca-49ea-bcc1-ee8e34ff9de3'
     )
+  })
+
+  it('does not let a project opt into uploading its source', () => {
+    const modeling = { execute_kcl_on_engine: true, highlight_edges: true }
+    const payload = projectConfigurationToSettingsPayload({
+      settings: { modeling },
+    })
+    expect(payload.modeling?.executeKclOnEngine).toBeUndefined()
   })
 
   it('preserves project-scoped app-owned settings through wasm round-trip', async () => {

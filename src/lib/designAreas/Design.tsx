@@ -1,3 +1,5 @@
+import { CONVERT_TO_KCL_LABEL } from '@src/lib/constants'
+import { useConvertIntoProject } from '@src/lib/zookeeper/components/useConvertIntoProject'
 import { activeProjectEntry } from '@src/lib/homeProjects/projectRowState'
 import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
 import {
@@ -176,10 +178,11 @@ function transitionProjectList(
   update: () => void,
   reducedMotion: boolean
 ) {
-  const reveal = () =>
-    row
-      .querySelector(`.${styles.projectActionBar}`)
-      ?.scrollIntoView?.({ block: 'nearest' })
+  const reveal = () => {
+    const actions = row.querySelector(`.${styles.projectActionBar}`)
+    const target = actions?.querySelector('[data-open-instead]') ?? actions
+    target?.scrollIntoView?.({ block: 'nearest' })
+  }
   if (reducedMotion || !row.animate) {
     flushSync(update)
     reveal()
@@ -210,15 +213,23 @@ function transitionProjectList(
 
 function ProjectRow({
   project,
+  convert,
+  nameCounts,
   active,
   libraryId,
   expanded,
+  openInTab,
+  showOpenWarning,
   onToggle,
 }: {
   project: HomeProjectEntry
+  convert: ((project: HomeProjectEntry) => void) | undefined
+  nameCounts: ReadonlyMap<string, number>
   active: boolean
   libraryId: string | undefined
   expanded: boolean
+  openInTab: () => Promise<void>
+  showOpenWarning?: (row: HTMLLIElement) => void
   onToggle: (open: () => void, row: HTMLLIElement | null) => void
 }) {
   useSignals()
@@ -229,11 +240,12 @@ function ProjectRow({
   const labelId = useId()
   const anchorName =
     '--project-actions-' + labelId.replace(/[^a-zA-Z0-9_-]/g, '')
-  const [editing, setEditing] = useState(false)
+  const [renameFrom, setRenameFrom] = useState<string>()
+  const editing = renameFrom !== undefined
   const renameInput = useRef<HTMLInputElement>(null)
   const menuButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    if (!expanded) setEditing(false)
+    if (!expanded) setRenameFrom(undefined)
     else if (editing) {
       queueMicrotask(() => {
         renameInput.current?.focus()
@@ -262,6 +274,10 @@ function ProjectRow({
       : undefined
   )
   const { name, files, location, sync, edited } = projectDetails(project)
+  const rowLabel =
+    project.remoteProjectId && (nameCounts.get(name.normalize()) ?? 0) > 1
+      ? `${project.remoteProjectId.slice(-8)} · ${name}`
+      : name
   const address = recentProjectRef(project)
   const [opening, setOpening] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -308,7 +324,7 @@ function ProjectRow({
       : undefined)
 
   function dismissRename() {
-    setEditing(false)
+    setRenameFrom(undefined)
     requestAnimationFrame(() => {
       if (document.activeElement === document.body) menuButton.current?.focus()
     })
@@ -326,7 +342,9 @@ function ProjectRow({
       input.reportValidity()
       return
     }
-    if (next !== name) await actions.rename(project, next)
+    if (next !== name && next !== renameFrom?.trim()) {
+      await actions.rename(project, next)
+    }
     dismissRename()
   }
 
@@ -350,6 +368,12 @@ function ProjectRow({
       .catch(reportRejection)
   }
 
+  const warn = showOpenWarning && !openDisabledReason
+  function handleShortcut() {
+    if (warn && row.current) showOpenWarning(row.current)
+    else handleOpen()
+  }
+
   function handleOpen() {
     if (row.current) void openProject().catch(reportRejection)
   }
@@ -367,7 +391,7 @@ function ProjectRow({
     setOpening(true)
     try {
       if (select) await tabs.selectProject(project)
-      else await tabs.openProject(project)
+      else await openInTab()
     } finally {
       setOpening(false)
     }
@@ -379,6 +403,12 @@ function ProjectRow({
       aria-busy={state.isBusy}
       className={`${styles.entry} ${styles.projectEntry}`}
       data-expanded={expanded}
+      onContextMenu={(event) => {
+        if (editing) return
+        event.preventDefault()
+        if (!expanded) onToggle(handleOpen, row.current)
+        menuButton.current?.click()
+      }}
     >
       <div className={styles.row}>
         <span className={`${styles.thumbnail} bg-2 text-2`}>
@@ -394,7 +424,7 @@ function ProjectRow({
               <ProjectCardRenameForm
                 className={styles.renameForm}
                 ref={renameInput}
-                projectName={name}
+                projectName={renameFrom}
                 onDismiss={dismissRename}
                 onInput={() => renameInput.current?.setCustomValidity('')}
                 onSubmit={(event) => {
@@ -417,19 +447,19 @@ function ProjectRow({
                 id={labelId}
                 aria-labelledby={`${labelId} ${labelId}-details ${labelId}-edited`}
                 aria-expanded={expanded}
-                title={description ?? name}
+                title={description ?? rowLabel}
                 onClick={(event) => {
                   if (event.metaKey || event.ctrlKey) {
-                    handleOpen()
+                    handleShortcut()
                     return
                   }
-                  onToggle(handleOpen, row.current)
+                  onToggle(handleShortcut, row.current)
                   if (canSelect && !active && !openDisabledReason)
                     void openProject(true).catch(reportRejection)
                 }}
                 className={`${styles.rowToggle} truncate text-sm font-medium`}
               >
-                {name}
+                {rowLabel}
               </button>
             </div>
           )}
@@ -496,11 +526,21 @@ function ProjectRow({
               >
                 {(
                   [
+                    ...(convert
+                      ? [
+                          {
+                            label: CONVERT_TO_KCL_LABEL,
+                            icon: 'file' as const,
+                            reason: state.editDisabledReason,
+                            run: () => convert(project),
+                          },
+                        ]
+                      : []),
                     {
                       label: 'Rename Project',
                       icon: 'sketch',
                       reason: renameDisabledReason,
-                      run: () => setEditing(true),
+                      run: () => setRenameFrom(name),
                     },
                     {
                       label: 'Manage in Libraries...',
@@ -570,12 +610,26 @@ function ProjectRow({
               Duplicate Project
             </ActionButton>
           </span>
-          <span title={openDisabledReason}>
+          <span
+            title={openDisabledReason}
+            data-open-instead={warn || undefined}
+            className={
+              warn
+                ? 'flex flex-wrap items-center justify-end gap-x-2 text-xs'
+                : undefined
+            }
+          >
+            {warn && (
+              <span id={`${labelId}-warning`} role="status">
+                Only the last project will open.
+              </span>
+            )}
             <ActionButton
               Element="button"
               type="button"
               variant="primary"
               size="sm"
+              aria-describedby={warn ? `${labelId}-warning` : undefined}
               disabled={!!openDisabledReason}
               title={openDisabledReason}
               onClick={handleOpen}
@@ -594,16 +648,33 @@ function ProjectRow({
 export default function Projects() {
   useSignals()
   const { registry, commands } = useApp()
+  const convert = useConvertIntoProject()
   const projectSearchRef = useProjectSearchFocus()
   const reducedMotion = useReducedMotion()
   const [expandedId, setExpandedId] = useState<string>()
+  const [pendingOpen, setPendingOpen] = useState<Promise<void>>()
   const openOnSecondClick = useRef<(() => void) | undefined>(undefined)
   const [query, setQuery] = useState('')
   const search = query.trim().normalize().toLocaleLowerCase()
   const visible = visibleHomeProjects(registry)
+  const nameCounts = new Map<string, number>()
+  for (const { title, name } of visible.projects) {
+    const key = (title || name).normalize()
+    nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1)
+  }
   const tabs = registry.required(workspaceTabsService)
   const current = selectedProject(tabs)
   const activeProject = activeProjectEntry(visible.projects, current)
+
+  async function openInTab(project: HomeProjectEntry) {
+    const request = tabs.openProject(project)
+    setPendingOpen(request)
+    try {
+      await request
+    } finally {
+      setPendingOpen((pending) => (pending === request ? undefined : pending))
+    }
+  }
   const [excluded, setExcluded] = useState<ReadonlySet<string>>(() => new Set())
   const selected = new Set([...visible.ids].filter((id) => !excluded.has(id)))
   const entries =
@@ -744,10 +815,23 @@ export default function Projects() {
               {projects.map((project) => (
                 <ProjectRow
                   key={project.id}
+                  convert={convert}
                   project={project}
+                  nameCounts={nameCounts}
                   libraryId={project.libraryIds?.find((id) => selected.has(id))}
                   active={project === activeProject}
                   expanded={expandedId === project.id}
+                  openInTab={() => openInTab(project)}
+                  showOpenWarning={
+                    pendingOpen && !tabs.projectDestination
+                      ? (row) =>
+                          transitionProjectList(
+                            row,
+                            () => setExpandedId(project.id),
+                            reducedMotion
+                          )
+                      : undefined
+                  }
                   onToggle={(open, row) => {
                     openOnSecondClick.current = open
                     const toggle = () =>

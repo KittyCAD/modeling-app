@@ -25,6 +25,7 @@ import { dataUrlToFile } from '@src/lib/screenshot'
 import { getSelectionTypeDisplayText } from '@src/lib/selections'
 import { err, reportRejection, trap } from '@src/lib/trap'
 import { isNonNullable } from '@src/lib/utils'
+import { SimulationUpgrade } from '@src/lib/zookeeper/simulation/SimulationUpgrade'
 import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import {
   animateNewTurn,
@@ -631,6 +632,23 @@ export const ZookeeperConversationInput = (
   useLayoutEffect(() => stopAnnotation, [draft, previewCapture, stopAnnotation])
 
   const zoodleViewports = props.composer?.zoodleViewports
+  const lastViewport = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    if (!zoodleViewports?.some(({ target }) => target === lastViewport.current))
+      lastViewport.current = null
+    if (!zoodleViewports || zoodleViewports.length < 2) return
+    const controller = new AbortController()
+    const options = { capture: true, signal: controller.signal }
+    for (const { target } of zoodleViewports) {
+      const remember = () => {
+        lastViewport.current = target
+      }
+      const pane = target.closest('[data-area-instance]') ?? target
+      pane.addEventListener('focusin', remember, options)
+      pane.addEventListener('pointerdown', remember, options)
+    }
+    return () => controller.abort()
+  }, [zoodleViewports])
   useLayoutEffect(() => {
     const source = viewerAnnotation?.source
     if (
@@ -699,7 +717,8 @@ export const ZookeeperConversationInput = (
       void final
         .then((success) => {
           sending.current = false
-          if (success) submit(draft.text())
+          if (success && draft.attachments() === attachments)
+            submit(draft.text())
         })
         .catch(reportRejection)
       return
@@ -757,7 +776,7 @@ export const ZookeeperConversationInput = (
     existingNames: string[]
   ): string => {
     if (!existingNames.includes(name)) return name
-    const dotIndex = name.lastIndexOf('.')
+    const dotIndex = fileNameHasExtension(name) ? name.lastIndexOf('.') : -1
     const base = dotIndex !== -1 ? name.slice(0, dotIndex) : name
     const ext = dotIndex !== -1 ? name.slice(dotIndex) : ''
     let i = 1
@@ -814,7 +833,10 @@ export const ZookeeperConversationInput = (
   const onCaptureScreenshot = () => {
     if (props.disabled) return
     try {
-      const dataUrl = captureViewport()
+      const viewport = zoodleViewports?.find(
+        ({ target }) => target === lastViewport.current
+      )
+      const dataUrl = viewport ? viewport.capture() : captureViewport()
       if (!dataUrl) return
       appendDataUrlAttachment(
         dataUrl,
@@ -1115,7 +1137,11 @@ export const ZookeeperConversationInput = (
                   </ZookeeperAttachment>
                   <button
                     type="button"
-                    onClick={() => onRemoveAttachment(index)}
+                    onClick={(event) => {
+                      onRemoveAttachment(index)
+                      // Keep keyboard users in the draft without opening a touch keyboard.
+                      if (event.detail === 0) refDiv.current?.focus()
+                    }}
                     className="group absolute right-0 top-0 m-0 flex h-6 w-6 items-center justify-center rounded-sm border-none bg-transparent p-0 hover:bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-appForeground"
                     aria-label={
                       isImageMimetype(file.type)
@@ -1490,6 +1516,13 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
             {...exchange}
             onBeforeActivityToggle={onBeforeActivityToggle}
             isLastResponse={isLastResponse}
+            replyActions={
+              isLastResponse &&
+              lastResponse &&
+              'end_of_stream' in lastResponse && (
+                <SimulationUpgrade responses={exchange.responses} />
+              )
+            }
             attachmentFetches={props.attachmentFetches}
             onFetchAttachment={props.onFetchAttachment}
           />

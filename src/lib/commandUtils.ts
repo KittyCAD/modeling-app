@@ -40,6 +40,26 @@ export function isModelingDialogCommand(command: Command | undefined): boolean {
   return command?.groupId === 'modeling' && command.useModelingDialog === true
 }
 
+/**
+ * Hiding a body can re-run the model while a creation dialog stays open.
+ * Validate and run the command from that same view's current execution.
+ * Keep the original dialog mounted so its draft and active field survive.
+ * Edit dialogs still refer to the original AST node.
+ */
+export function dialogSubmissionCommand(
+  selected: Command | undefined,
+  commands: readonly Command[]
+) {
+  if (!selected?.machineActor) return selected
+  return (
+    commands.find(
+      (candidate) =>
+        candidate.machineActor === selected.machineActor &&
+        commandKey(candidate) === commandKey(selected)
+    ) ?? selected
+  )
+}
+
 export const commandKey = (command: Pick<Command, 'id' | 'groupId' | 'name'>) =>
   command.id ?? `${command.groupId}:${String(command.name)}`
 

@@ -574,6 +574,15 @@ export function createArrangement(
     root: layout,
     statusBar: pruneStatus(statusBar, layout),
   })
+  // A fold inherited from another preset belongs only to the presentation.
+  // Keep snapshots and the undo stack independent of these temporary folds.
+  const carried = signal<ReadonlySet<string>>(new Set())
+  const presented = computed(() => {
+    const root = current.value.root
+    const ids = carried.value
+    if (!ids.size) return root
+    return collapsePeers(root, (item) => !ids.has(item.id)) ?? root
+  })
   const reveal = signal<{ placementId: string } | undefined>()
   // A pending placement only applies to the snapshot where it started.
   const pendingPlacement = signal<PendingPlacement>()
@@ -666,6 +675,23 @@ export function createArrangement(
   }
   function record(next: Snapshot, changed?: HistoryStep['changed']) {
     const previous = current.peek()
+    if (next.root !== previous.root && carried.peek().size) {
+      // Layout controls edit the presented tree. Strip inherited folds before
+      // recording edits and release any placements explicitly expanded.
+      const remaining = new Set<string>()
+      for (const item of leaves(next.root)) {
+        if (!item.collapsed || !carried.peek().has(item.id)) continue
+        remaining.add(item.id)
+        next = {
+          ...next,
+          root: updateLayout(next.root, item.id, () => ({
+            ...item,
+            collapsed: false,
+          })),
+        }
+      }
+      carried.value = remaining
+    }
     if (!validLayout(next.root)) return
     const compact = compactEmpty(next.root)
     if (compact !== next.root) next = { ...next, root: compact }
@@ -772,6 +798,22 @@ export function createArrangement(
     definition: workspace,
     fileLocks,
     manuallyCollapsed: (id: string) => manualCollapses.has(id),
+    // A file change can select another preset in the same Tab. Carry the fold
+    // without saving a new default or recording a layout edit.
+    keepCollapsed(areaId: string, source: Layout) {
+      if (draft.peek()) return
+      const placements = leaves(source).filter((item) => item.areaId === areaId)
+      if (!placements.length || placements.some((item) => !item.collapsed))
+        return
+      const root = presented.peek()
+      const folded = collapsePeers(root, (item) => item.areaId !== areaId)
+      if (!folded || folded === root) return
+      const ids = new Set(carried.peek())
+      for (const item of leaves(root)) {
+        if (item.areaId === areaId && !item.collapsed) ids.add(item.id)
+      }
+      carried.value = ids
+    },
     automate(
       root: Layout,
       statusBar: StatusLayout,
@@ -798,7 +840,7 @@ export function createArrangement(
       return handle(entry)
     },
     wasRemoved: (areaId: string) => removedAreas.has(areaId),
-    get: () => current.value.root,
+    get: () => presented.value,
     statusBar: computed(() => current.value.statusBar),
     setStatus(statusBar: StatusLayout) {
       record({
@@ -815,6 +857,11 @@ export function createArrangement(
     reveal,
     revealPlacement(placementId: string) {
       const root = current.peek().root
+      if (carried.peek().has(placementId)) {
+        const ids = new Set(carried.peek())
+        ids.delete(placementId)
+        carried.value = ids
+      }
       const item = leaves(root).find((a) => a.id === placementId)
       if (!item || item.areaId === emptyId) return
       if (item.collapsed)
@@ -1004,11 +1051,19 @@ export function collapseOthers(
 ) {
   if (arrangement.arranging.peek()) return
   const root = arrangement.get()
-  let next = reveal ? revealDefaultArea(arrangement, reveal) : root
-  const open = leaves(next).filter((item) => !item.collapsed)
+  const next = collapsePeers(
+    reveal ? revealDefaultArea(arrangement, reveal) : root,
+    keep
+  )
+  if (next && next !== root) arrangement.set(next)
+}
+
+function collapsePeers(root: Layout, keep: (item: LayoutLeaf) => boolean) {
+  const open = leaves(root).filter((item) => !item.collapsed)
   const others = open.filter((item) => !keep(item))
   if (others.length === open.length) return
+  let next = root
   for (const item of others)
     next = updateLayout(next, item.id, () => ({ ...item, collapsed: true }))
-  if (next !== root) arrangement.set(next)
+  return next
 }
