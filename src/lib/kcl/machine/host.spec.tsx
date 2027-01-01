@@ -1,6 +1,13 @@
 import { runCommand } from '@src/lib/commands/operation'
 import { getAllOperations } from '@src/lang/wasm'
-import { isFunctionCallOperation } from '@src/lib/operations'
+import {
+  isFunctionCallOperation,
+  prepareToEditFunctionCall,
+} from '@src/lib/operations'
+import { getKclCommandValue } from '@src/lib/testHelpers'
+import { createCodeSurface } from '@src/lib/editors/codeSurface'
+import { undoDepth } from '@codemirror/commands'
+import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import { StateEffect } from '@codemirror/state'
 import { correspondenceCodeExtension } from '@src/lib/kcl/correspondence/codeExtension'
 import { gatherKclProjectSource } from '@src/lib/kclProjectSource'
@@ -269,26 +276,30 @@ async function openFunctionTree(
     isFunctionCallOperation
   )
   const openModeling = vi.fn()
+  document.body.append(owner.scene.element)
   onTestFinished(async () => {
+    owner.scene.element.remove()
     cleanupReact()
     execution.dispose()
     await opened.dispose()
   })
   // Some tests reproduce stale cached ranges before the tree first renders.
-  async function mount() {
+  async function mount(projectReadOnly = false) {
     await act(async () =>
       render(
-        <Suspense fallback={<p>Loading</p>}>
-          <ModelingFeatureTree
-            owner={owner}
-            context={behavior}
-            execution={execution.state}
-            revealSource={vi.fn()}
-            fileOperations={deps.fileOperations}
-            openModeling={openModeling}
-          />
-          <MachineModelingView owner={owner} context={behavior} />
-        </Suspense>
+        <AreaPresentationContext.Provider value={{ projectReadOnly }}>
+          <Suspense fallback={<p>Loading</p>}>
+            <ModelingFeatureTree
+              owner={owner}
+              context={behavior}
+              execution={execution.state}
+              revealSource={vi.fn()}
+              fileOperations={deps.fileOperations}
+              openModeling={openModeling}
+            />
+            <MachineModelingView owner={owner} context={behavior} />
+          </Suspense>
+        </AreaPresentationContext.Provider>
       )
     )
   }
@@ -396,8 +407,9 @@ b = map([6mm], f = post)`
   calls[0].sourceRange = calls[1].sourceRange
   await mount()
   const firstRow = await functionRow(/a Function call/)
-  await act(async () => fireEvent.click(firstRow))
+  await act(async () => fireEvent.doubleClick(firstRow))
   expect(code.state.selection.main.head).toBe(source.indexOf('map([5mm]'))
+  expect(screen.queryByRole('region', { name: /Edit post/ })).toBeNull()
   fireEvent.contextMenu(firstRow)
   expect(await screen.findByTestId('context-menu-delete')).toBeDisabled()
   await act(async () => owner.actor.send({ type: 'Delete selection' }))
@@ -533,6 +545,220 @@ coil = makeCoil( height = 10mm)`
   ]) {
     expect(await screen.findByTestId(`context-menu-${action}`)).toBeDisabled()
   }
+})
+
+it('keeps the command free when the owning Modeling pane stays collapsed', async () => {
+  const { owner, mount, openModeling } = await openFunctionTree(posts)
+  await mount()
+  owner.scene.element.remove()
+  const notify = vi.spyOn(toast, 'error').mockReturnValue('toast')
+  onTestFinished(() => notify.mockRestore())
+  const row = await functionRow(/pillar Function call/)
+  fireEvent.doubleClick(row)
+  await waitFor(() =>
+    expect(notify).toHaveBeenCalledWith(
+      'Open the Modeling pane for this file to edit the call.'
+    )
+  )
+  expect(owner.commands.actor.getSnapshot().matches('Closed')).toBe(true)
+  openModeling.mockImplementation(() =>
+    document.body.append(owner.scene.element)
+  )
+  fireEvent.doubleClick(row)
+  await screen.findByRole('region', { name: 'Edit post' })
+})
+
+it('leaves the command closed if the pane gets a new owner while reopening', async () => {
+  const { owner, mount, openModeling } = await openFunctionTree(posts)
+  await mount()
+  owner.scene.element.remove()
+  const retired = Promise.withResolvers()
+  openModeling.mockImplementation(() => {
+    queueMicrotask(() => {
+      document.body.append(owner.scene.element)
+      retired.resolve(owner.dispose())
+    })
+  })
+  const row = await functionRow(/pillar Function call/)
+  await act(async () => {
+    fireEvent.doubleClick(row)
+    await retired.promise
+    await new Promise(requestAnimationFrame)
+  })
+  expect(owner.commands.actor.getSnapshot().matches('Closed')).toBe(true)
+})
+
+it('switches drafts and reveals the right call even when both cached ranges point to the second call', async () => {
+  const { calls, mount, attachCodeView, openModeling } =
+    await openFunctionTree(posts)
+  const code = attachCodeView()
+  calls[0].sourceRange = calls[1].sourceRange
+  await mount()
+  fireEvent.doubleClick(await functionRow(/pillar Function call/))
+  await screen.findByRole('region', { name: 'Edit post' })
+  expect(openModeling).toHaveBeenCalledOnce()
+  const height = () => screen.getByRole('textbox', { name: /height/i })
+  expect(height()).toHaveTextContent('10mm')
+  expect(code.state.selection.main.head).toBe(
+    posts.indexOf('post(height = 10mm)')
+  )
+  await act(async () =>
+    fireEvent.doubleClick(await functionRow(/second Function call/))
+  )
+  expect(height()).toHaveTextContent('40mm')
+  expect(code.state.selection.main.head).toBe(
+    posts.indexOf('post(height = 40mm)')
+  )
+})
+
+it.each([
+  { tools: false, projectReadOnly: false },
+  { tools: true, projectReadOnly: true },
+  { tools: true, projectReadOnly: false },
+])(
+  'only offers the dialog in an editable preview ($tools, $projectReadOnly)',
+  async ({ tools, projectReadOnly }) => {
+    const { view, owner, mount } = await openFunctionTree(posts)
+    view.preview.value = true
+    if (tools) view.config.value = { preview: true, toolbar: 'collapsible' }
+    await mount(projectReadOnly)
+    const row = await functionRow(/pillar Function call/)
+    await act(async () => fireEvent.doubleClick(row))
+    if (tools && !projectReadOnly) {
+      await screen.findByRole('region', { name: 'Edit post' })
+      return
+    }
+    expect(owner.commands.actor.getSnapshot().matches('Closed')).toBe(true)
+    fireEvent.contextMenu(row)
+    await screen.findByTestId('context-menu-delete')
+    expect(screen.queryByRole('button', { name: /^Edit\b/ })).toBeNull()
+  }
+)
+
+it('closes the old edit when the next call has no written arguments', async () => {
+  const { mount, view } = await openFunctionTree(
+    posts
+      .replace('fn post(height)', 'fn post(height? = 10mm)')
+      .replace('post(height = 40mm)', 'post()')
+  )
+  await mount()
+  fireEvent.doubleClick(await functionRow(/pillar Function call/))
+  await screen.findByRole('region', { name: 'Edit post' })
+  fireEvent.contextMenu(await functionRow(/second Function call/))
+  await act(async () =>
+    fireEvent.click(await screen.findByRole('button', { name: /^Edit\b/ }))
+  )
+  expect(screen.queryByRole('region', { name: 'Edit post' })).toBeNull()
+  expect(view.editor.contents.peek()).toContain('pillar = post(height = 10mm)')
+})
+
+async function prepareHeightEdit(
+  tree: Awaited<ReturnType<typeof openFunctionTree>>,
+  render: () => Promise<void>
+) {
+  const { calls, owner, view, execution, deps } = tree
+  const edit = await prepareToEditFunctionCall({
+    operation: calls[0],
+    kclManager: owner.model,
+    owningView: {
+      editor: view.editor,
+      render,
+      isCurrent: () => !execution.state.peek().readOnly,
+    },
+  })
+  if (edit instanceof Error) throw edit
+  const value = await getKclCommandValue(
+    '120mm',
+    await owner.model.wasmInstancePromise,
+    owner.rust
+  )
+  const values = { argument0: value }
+  expect(
+    await edit.command.reviewValidation?.({
+      ...deps.commands.actor.getSnapshot().context,
+      argumentsToSubmit: values,
+    })
+  ).toBeUndefined()
+  return () => runCommand(edit.command, values)
+}
+
+it('renders a submitted function edit from the shared document across two code views', async () => {
+  const code = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn post(height) { return height }
+pillar = post(height = 10mm)
+last = 30mm`
+  const tree = await openFunctionTree(code)
+  const { owner, view, native, behavior } = tree
+  const makeCodeView = () =>
+    createCodeSurface(
+      {
+        editor: view.editor,
+        instance: behavior.view,
+        onDispose: onTestFinished,
+      },
+      signal([]),
+      (run) => run()
+    ).view
+  const firstCode = makeCodeView()
+  const secondCode = makeCodeView()
+  const lastStart = code.indexOf('last')
+  firstCode.dispatch({ selection: { anchor: code.indexOf('pillar') } })
+  secondCode.dispatch({
+    selection: { anchor: lastStart, head: lastStart + 4 },
+  })
+  Object.assign(behavior.settings.current.value.textEditor, {
+    automaticallyRender: { current: false },
+  })
+  const revision = native.executionRevision.peek()
+  const renderModel = vi.fn(async () => {
+    await owner.dispose()
+    await native.execute({
+      src: '/main.kcl',
+      files: new Map([
+        ['/main.kcl', new TextEncoder().encode(view.editor.contents.peek())],
+      ]),
+    })
+  })
+  const submit = await prepareHeightEdit(tree, renderModel)
+  expect(await submit()).toBeUndefined()
+  const edited = code.replace('post(height = 10mm)', 'post(height = 120mm)')
+  expect(view.editor.contents.peek()).toBe(edited)
+  expect(firstCode.state.selection.main.head).toBe(code.indexOf('pillar'))
+  expect(secondCode.state.selection.main.from).toBe(edited.indexOf('last'))
+  expect(secondCode.state.selection.main.to).toBe(edited.indexOf('last') + 4)
+  expect(renderModel).toHaveBeenCalledOnce()
+  expect(native.executionRevision.peek()).toBe(revision + 1)
+  expect(native.state.peek().variables.pillar).toMatchObject({ value: 120 })
+  expect(view.editor.undo()).toBe(true)
+  expect(view.editor.contents.peek()).toBe(code)
+  expect(secondCode.state.selection.main.from).toBe(lastStart)
+  expect(view.editor.redo()).toBe(true)
+  expect(view.editor.contents.peek()).toBe(edited)
+  expect(secondCode.state.selection.main.from).toBe(edited.indexOf('last'))
+})
+
+it('rejects a prepared function edit when an imported source makes the view stale', async () => {
+  const code = `@settings(kclVersion = 3.0)
+import post from "post.kcl"
+pillar = post(height = 10mm)`
+  const definition = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+export fn post(height) { return height }`
+  const tree = await openFunctionTree(code, { '/post.kcl': definition })
+  const { view, native, execution } = tree
+  const renderModel = vi.fn(async () => {})
+  const submit = await prepareHeightEdit(tree, renderModel)
+  const history = undoDepth(view.editor.state)
+  const revision = native.executionRevision.peek()
+  // An imported-file change marks this view stale even if main.kcl is untouched.
+  view.areaState.value = { ...view.areaState.peek(), stale: true }
+  expect(execution.state.peek().readOnly).toBe(true)
+  expect(await submit()).toBeInstanceOf(Error)
+  expect(view.editor.contents.peek()).toBe(code)
+  expect(undoDepth(view.editor.state)).toBe(history)
+  expect(native.executionRevision.peek()).toBe(revision)
+  expect(renderModel).not.toHaveBeenCalled()
 })
 
 it('keeps selection changes in one Modeling view separate from its sibling', async () => {

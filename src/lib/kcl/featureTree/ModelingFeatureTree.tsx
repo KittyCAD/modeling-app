@@ -1,6 +1,15 @@
 import { featureTreeParseNotice } from '@src/lib/kcl/featureTree/modelingDiagnostics'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import { sourceRangeToUtf16 } from '@src/lang/errors'
 import { codeCursor } from '@src/lib/kcl/machine/codeSketch'
 import { resolveToCodeRef } from '@src/lang/queryAst'
@@ -18,6 +27,8 @@ import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
 import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
 import fsZds from '@src/lib/fs-zds'
 import { isOverlap } from '@src/lib/utils'
+import { isErr } from '@src/lib/trap'
+import { prepareToEditFunctionCall } from '@src/lib/operations'
 import { sourceRangesEqual } from '@src/lang/sourceRange'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 
@@ -141,11 +152,76 @@ export function ModelingFeatureTree({
     !selection.otherSelections.length
       ? selectedSource.range
       : undefined
+  const { projectReadOnly } = useContext(AreaPresentationContext)
+  const canEditCall =
+    !projectReadOnly &&
+    !context.editor.readOnly.value &&
+    (!owner.preview.value || !!context.previewTools?.value)
+  // A prepared command can outlive the render which opened the dialog.
+  const editAllowed = useRef(canEditCall)
+  useLayoutEffect(() => {
+    editAllowed.current = canEditCall
+  }, [canEditCall])
+  const editFunctionCall: NonNullable<
+    FeatureTreeRowHost['editFunctionCall']
+  > = async (operation) => {
+    const commands = owner.commands.actor
+    const snapshot = commands.getSnapshot()
+    const current = snapshot.context.selectedCommand
+    // An unsupported second call must not leave Submit editing the first.
+    if (
+      current?.name === 'Edit Function Call' &&
+      current.machineActor === owner.actor &&
+      !snapshot.matches('Checking Arguments for Dialog')
+    ) {
+      commands.send({ type: 'Close' })
+    }
+    if (!commands.getSnapshot().matches('Closed')) {
+      return Promise.reject(
+        new Error('Finish the current command before editing a function call.')
+      )
+    }
+    openModeling?.()
+    // A visible pane may be locked to another file. Give the workspace a
+    // frame to reattach this scene before checking the edit target.
+    if (!owner.scene.element.isConnected)
+      await new Promise(requestAnimationFrame)
+    if (owner.signal.aborted) return
+    if (!owner.scene.element.isConnected)
+      return Promise.reject(
+        new Error('Open the Modeling pane for this file to edit the call.')
+      )
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: model,
+      owningView: {
+        editor: context.editor,
+        render: context.render,
+        isCurrent: () =>
+          editAllowed.current &&
+          !execution.peek().readOnly &&
+          context.scene.peek() === owner.scene &&
+          owner.actor.getSnapshot().status === 'active',
+      },
+    })
+    if (isErr(edit)) return Promise.reject(edit)
+    if (owner.signal.aborted || !commands.getSnapshot().matches('Closed'))
+      return
+    commands.send({ type: 'Open' })
+    commands.send({
+      type: 'Select command',
+      data: {
+        command: { ...edit.command, machineActor: owner.actor },
+        argDefaultValues: edit.argDefaultValues,
+      },
+    })
+  }
   const rowHost: FeatureTreeRowHost = {
     fileOperations,
     openModeling,
     revealSource,
     clearSelection,
+    editFunctionCall: canEditCall ? editFunctionCall : undefined,
     isOperationSelected: (item, sourceOnly) => {
       if (state.readOnly || !('sourceRange' in item)) return false
       const range = item.sourceRange
