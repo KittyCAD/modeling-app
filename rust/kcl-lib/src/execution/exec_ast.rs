@@ -140,6 +140,9 @@ use crate::std::utils::vec2_len;
 use crate::std::utils::vec2_sub;
 use crate::walk::Visitable;
 
+const LOCAL_EXPORT_ERROR: &str =
+    "Exports are only supported at the top-level of a file. Remove `export` or move it to the top-level.";
+
 fn internal_err(message: impl Into<String>, range: impl Into<SourceRange>) -> KclError {
     KclError::new_internal(KclErrorDetails::new(message.into(), vec![range.into()]))
 }
@@ -1517,7 +1520,13 @@ impl ExecutorContext {
                         })?;
 
                     if let ItemVisibility::Export = ty.visibility {
-                        exec_state.mod_local.module_exports.push(name_in_mem);
+                        if matches!(body_type, BodyType::Root)
+                            || !exec_state.entry_point_version_at_least(KclVersion::V4Preview)
+                        {
+                            exec_state.mod_local.module_exports.push(name_in_mem);
+                        } else {
+                            exec_state.err(CompilationIssue::err(ty.as_source_range(), LOCAL_EXPORT_ERROR));
+                        }
                     }
                 }
                 TypeDeclarationDefinition::Bare => {
@@ -1676,9 +1685,9 @@ impl ExecutorContext {
                 exec_state.mod_local.module_exports.push(var_name);
             } else {
                 exec_state.err(CompilationIssue::err(
-                                variable_declaration.as_source_range(),
-                                "Exports are only supported at the top-level of a file. Remove `export` or move it to the top-level.",
-                            ));
+                    variable_declaration.as_source_range(),
+                    LOCAL_EXPORT_ERROR,
+                ));
             }
         }
         Ok(rhs)
