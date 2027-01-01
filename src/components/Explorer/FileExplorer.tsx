@@ -188,6 +188,7 @@ function FileExplorerRowContextMenu({
     <ContextMenu
       className="studio-menu"
       menuTargetElement={itemRef}
+      data-file-row-menu
       callback={callback}
       items={[
         ...(row.isFolder && !row.isFake
@@ -267,8 +268,8 @@ function RenameForm({
     if ('key' in e && e.key !== 'Enter') {
       return
     }
-    // To get out of the renaming state, without this the current file is still in renaming mode
-    onSubmit(e)
+    // Enter on an empty name cancels like Escape, including restoring tree focus.
+    onSubmit('key' in e && inputRef.current?.value === '' ? null : e)
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -439,6 +440,7 @@ export const FileExplorerRowElement = ({
     <div
       ref={rowElementRef}
       role="treeitem"
+      id={row.treeItemId}
       data-testid="file-tree-item"
       className={`h-5 flex flex-row items-center text-xs -outline-offset-1 ${outlineCSS} ${interactionCSS} ${isSelected ? 'bg-primary/10' : ''} ${externalHighlightCSS}`}
       data-index={row.domIndex}
@@ -451,6 +453,27 @@ export const FileExplorerRowElement = ({
       aria-selected={isSelected}
       aria-level={row.level + 1}
       aria-expanded={row.isFolder ? row.isOpen : undefined}
+      onKeyDownCapture={({ key, currentTarget: item, target }) => {
+        if (
+          key !== 'Escape' ||
+          !isContextMenuRow ||
+          isIndexActive ||
+          row.isFake ||
+          !(target instanceof Element) ||
+          !(isMyRowRenaming || target.closest('[data-file-row-menu]'))
+        )
+          return
+        // Wait for the menu or rename field to unmount without stealing focus.
+        requestAnimationFrame(() => {
+          const active = document.activeElement
+          if (
+            item.isConnected &&
+            (active === document.body || active === item.closest('[role=tree]'))
+          ) {
+            row.onContextMenuOpen(Number(item.dataset.index))
+          }
+        })
+      }}
       onClick={() => {
         if (isInteractionDisabled) {
           return

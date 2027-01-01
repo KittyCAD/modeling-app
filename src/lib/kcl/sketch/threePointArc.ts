@@ -17,7 +17,12 @@ import type { Coords2d } from '@src/lang/util'
 import { baseUnitToNumericSuffix } from '@src/lang/wasm'
 import type RustContext from '@src/lib/rustContext'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
-import { getAngleDiff, lerp2d, subVec } from '@src/lib/utils2d'
+import {
+  distancePointToLine2d,
+  getAngleDiff,
+  lerp2d,
+  subVec,
+} from '@src/lib/utils2d'
 import {
   isArcSegment,
   isPointSegment,
@@ -63,6 +68,10 @@ function findThreePointArcCenter(
     throughPoint: Coords2d
   }
 ): Coords2d | null {
+  // The circle helper returns the centroid for collinear points.
+  const height = distancePointToLine2d(endPoint, [startPoint, throughPoint])
+  if (height === null || height < EPSILON) return null
+
   const { center_x, center_y, radius } = calculate_circle_from_3_points(
     startPoint[0],
     startPoint[1],

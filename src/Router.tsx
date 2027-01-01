@@ -16,7 +16,7 @@ import { GlobalWorkspaceEffects } from '@src/lib/workspaces/GlobalWorkspaceEffec
 import { Settings } from '@src/routes/Settings'
 import { createWorkspaceRoutes } from '@src/lib/workspaces/routes'
 import SignIn from '@src/routes/SignIn'
-import { IS_STAGING_OR_DEBUG } from '@src/routes/utils'
+import { IS_STAGING_OR_DEBUG } from '@src/lib/appVersion'
 import { urlPersistenceFacet } from '@src/lib/navigation/registry/persistence'
 import { createBrowserBoundary } from '@src/lib/navigation/boundary'
 import { browserNavigationService } from '@src/lib/navigation/registry/contract'

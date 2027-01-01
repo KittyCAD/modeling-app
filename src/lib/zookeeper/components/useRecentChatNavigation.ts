@@ -45,6 +45,7 @@ import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 type ChatRequest =
   | { kind: 'picker' }
   | { kind: 'draft' }
+  | { kind: 'send'; prompt: HomePrompt; newProject?: boolean }
   | { kind: 'conversation'; conversationId: string }
 
 function blocker(controller?: ChatActivity) {
@@ -89,17 +90,15 @@ export function useRecentChatNavigation() {
     const visible = revealArea(root, areaId)
     if (visible !== root) active.set(visible)
   }
-  async function openProject(
-    project: ChatProject,
-    action: ChatRequest | { kind: 'send'; prompt: HomePrompt }
-  ) {
+  async function openProject(project: ChatProject, action: ChatRequest) {
     if (!tabs || !router || !sessions) return false
     const conversationId =
       action.kind === 'conversation' ? action.conversationId : undefined
     const prompt = action.kind === 'send' ? action.prompt : undefined
-    const destination = prompt
-      ? newProjectDestination(tabs, project)
-      : chatDestination(tabs, project, home)
+    const destination =
+      action.kind === 'send' && action.newProject
+        ? newProjectDestination(tabs, project)
+        : chatDestination(tabs, project, home)
     if (home)
       prepareHomeChatTransition(
         registry,
@@ -123,12 +122,17 @@ export function useRecentChatNavigation() {
         tabs.focusConversation(source)
       return sent
     }
+    const history = destination.state
+    const code =
+      'automaticWorkspace' in history &&
+      'preferredWorkspace' in history &&
+      (history.automaticWorkspace ?? history.preferredWorkspace) === 'code'
     const state =
       action.kind !== 'picker'
         ? {
             ...destination.state,
             revealArea: tabs.requestArea(destination.href, recentChats.areaId, {
-              keepVisibleIn: home ? 'home.preview' : 'modeling',
+              keepVisibleIn: home ? 'home.preview' : code ? 'code' : 'modeling',
             }),
           }
         : destination.state
@@ -302,7 +306,7 @@ export function useRecentChatNavigation() {
     hasDesignDraft: !!draftTab,
     inDesignDraft,
     openNewProject: (project: ChatProject, prompt: HomePrompt) =>
-      openProject(project, { kind: 'send', prompt }),
+      openProject(project, { kind: 'send', prompt, newProject: true }),
     activeKey: sessions?.activeKey.value,
   }
 }

@@ -389,6 +389,16 @@ export class KclManager extends File {
     return this.viewHost !== undefined
   }
   readonly systemDeps: ProjectSystemDeps
+
+  // Until the Modeling session supplies export inputs, read them from this manager.
+  get project() {
+    return this.systemDeps.project
+  }
+
+  get fileOperations() {
+    return this.systemDeps.fileOperations
+  }
+
   private _modelingSend: (eventInfo: ModelingMachineEvent) => void = () => {}
   /** React publishes modeling snapshots for consumers such as Named Views. */
   private readonly _modelingState = signal<StateFrom<
@@ -1423,17 +1433,22 @@ export class KclManager extends File {
         (tr) => tr.isUserEvent('undo') || tr.isUserEvent('redo')
       )
       const isSketchSolveMode = this.modelingState?.matches('sketchSolveMode')
-      const isDirectSketchHistoryReplay =
+      const isCheckpointHistoryReplay =
         isSketchSolveMode &&
         update.transactions.some(
           (tr) =>
             (tr.isUserEvent('undo') || tr.isUserEvent('redo')) &&
             tr.effects.some(
               (effect) =>
-                effect.is(directSketchHistoryMarkerEffect) &&
-                this.directSketchHistoryCheckpointsByEntryId.has(
-                  effect.value.entryId
-                )
+                (effect.is(directSketchHistoryMarkerEffect) &&
+                  this.directSketchHistoryCheckpointsByEntryId.has(
+                    effect.value.entryId
+                  )) ||
+                (effect.is(sketchCheckpointHistoryEffect) &&
+                  effect.value.redoCheckpointId != null) ||
+                (effect.is(syntheticHistoryCommitEffect) &&
+                  (effect.value.redoAdditionalSpec?.sketchCheckpointId ??
+                    effect.value.redoCheckpointId) != null)
             )
         )
       const isNonSketchHistoryReplay =
@@ -1441,7 +1456,7 @@ export class KclManager extends File {
       const shouldSkipExecutionForAnnotation =
         hasSkipExecutionAnnotation && !isNonSketchHistoryReplay
 
-      if (isDirectSketchHistoryReplay) return
+      if (isCheckpointHistoryReplay) return
       if (shouldSkipExecutionForAnnotation) return
 
       this.scheduleEditorExecution({
@@ -2582,7 +2597,7 @@ export class KclManager extends File {
         path: this.path,
         rustContext: this.rustContext,
         callbacks: this.createExecutionCallbacks(currentExecutionId),
-        source: this.modelingState?.matches('sketchSolveMode')
+        source: this.modelingState?.matches({ sketchSolveMode: 'active' })
           ? undefined
           : args.source,
       })

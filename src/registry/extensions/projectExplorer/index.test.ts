@@ -6,10 +6,7 @@ import * as trap from '@src/lib/trap'
 import { getModule, type ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { commandSystemService } from '@src/registry/contracts/commands'
 import { fileOperationsMountsFacet } from '@src/registry/contracts/fileOperations'
-import {
-  projectExplorerProjectMenuItemsFacet,
-  projectExplorerRowContextMenuItemsFacet,
-} from '@src/registry/contracts/projectExplorer'
+import { projectExplorerRowContextMenuItemsFacet } from '@src/registry/contracts/projectExplorer'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import projectExplorerExtension from '@src/registry/extensions/projectExplorer'
 import {
@@ -121,9 +118,6 @@ describe('project explorer extension', () => {
   it('contributes the import and reveal menu items in order', async () => {
     await registry.configure([projectExplorerExtension])
     expect(
-      registry.get(projectExplorerProjectMenuItemsFacet).map((item) => item.id)
-    ).toEqual(['reveal-in-file-explorer.project-menu'])
-    expect(
       registry
         .get(projectExplorerRowContextMenuItemsFacet)
         .map((item) => item.id)
@@ -133,7 +127,7 @@ describe('project explorer extension', () => {
     ])
   })
 
-  it('hides both reveal actions for cloud projects on desktop', async () => {
+  it('hides the row reveal action for cloud projects on desktop', async () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Electron')
     vi.stubGlobal('electron', { showInFolder: vi.fn() })
     const root = fsZds.join(fsZds.sep, '__zoo_cloud__')
@@ -144,18 +138,11 @@ describe('project explorer extension', () => {
         operations: testFileOperations,
       })),
     ])
-    const [projectReveal] = registry.get(projectExplorerProjectMenuItemsFacet)
     const rowReveal = registry
       .get(projectExplorerRowContextMenuItemsFacet)
       .find((item) => item.id === 'reveal-in-file-explorer.row-context-menu')
     const cloud = context('cube.step', fsZds.join(root, 'assembly'))
 
-    expect(
-      projectReveal?.isVisible?.({
-        project: cloud.project,
-        projectPath: cloud.project.path,
-      })
-    ).toBe(false)
     expect(rowReveal?.isVisible?.(cloud)).toBe(false)
     expect(rowReveal?.isVisible?.(context())).toBe(true)
   })
