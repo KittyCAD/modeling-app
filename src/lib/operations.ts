@@ -233,7 +233,9 @@ function functionCallFields(
     const shorthand =
       isBareName(arg) &&
       arg !== inputExpr &&
-      (input?.value.type !== 'Array' || isShorthand(arg)) &&
+      (inputExpr !== undefined ||
+        input?.value.type !== 'Array' ||
+        isShorthand(arg)) &&
       !explicitLabels.has(arg.name.name)
     const name = label?.name ?? (shorthand ? arg.name.name : null)
     if (name === null && arg !== inputExpr) continue
