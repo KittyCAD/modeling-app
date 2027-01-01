@@ -270,6 +270,7 @@ export type CommandArgumentConfig<
       allowArrays?: boolean
       allowStringArrays?: boolean
       allowUncalculated?: boolean
+      validateNumber?: (value: number, wasm: ModuleType) => string | undefined
       inputToKclValue?: (value: string) => string
       kclValueToInput?: (value: string) => string
       createVariable?: 'byDefault' | 'force' | 'disallow'
@@ -468,6 +469,7 @@ export type CommandArgument<
       allowArrays?: boolean
       allowStringArrays?: boolean
       allowUncalculated?: boolean
+      validateNumber?: (value: number, wasm: ModuleType) => string | undefined
       inputToKclValue?: (value: string) => string
       kclValueToInput?: (value: string) => string
       createVariable?: 'byDefault' | 'force' | 'disallow'

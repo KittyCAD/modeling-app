@@ -153,6 +153,7 @@ export async function getCalculatedKclExpressionValue(
 
   return {
     astNode: variableDeclaratorAstNode,
+    valueAsNumber: varValue?.type === 'Number' ? varValue.value : undefined,
     valueAsString,
   }
 }

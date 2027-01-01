@@ -218,6 +218,7 @@ export function CommandKclInput({
 
   const {
     calcResult,
+    numberValue,
     newVariableInsertIndex,
     valueNode,
     newVariableName,
@@ -426,6 +427,10 @@ export function CommandKclInput({
   const isNewVariableNameUnique =
     uniqueInFile &&
     (isEmpty || !createNewVariable || !isVariableNameTaken?.(newVariableName))
+  const numberError =
+    numberValue === undefined
+      ? undefined
+      : arg.validateNumber?.(numberValue, wasmInstance)
   const validationMessage =
     isEmpty && isRequired
       ? 'Enter a value.'
@@ -438,7 +443,7 @@ export function CommandKclInput({
           ? "Can't calculate"
           : createNewVariable && !isNewVariableNameUnique
             ? 'Variable name unavailable'
-            : undefined
+            : numberError
   const resolvedKclValue = useMemo<KclCommandValue | undefined>(() => {
     if (isEmpty || !canSubmitKclValue || valueNode === null) {
       return undefined
@@ -542,7 +547,15 @@ export function CommandKclInput({
               : styles.compactEditor
           }
         />
-        {(inline || !isEmpty) && (
+        {numberError && (
+          <span
+            role="alert"
+            className="text-xs text-destroy-80 dark:text-destroy-40"
+          >
+            {numberError}
+          </span>
+        )}
+        {!numberError && (inline || !isEmpty) && (
           <span
             className={inline ? 'contents' : 'flex items-center gap-1 text-xs'}
           >

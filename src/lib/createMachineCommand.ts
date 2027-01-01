@@ -248,6 +248,7 @@ export function buildCommandArgument<
       allowArrays: arg.allowArrays,
       allowStringArrays: arg.allowStringArrays,
       allowUncalculated: arg.allowUncalculated,
+      validateNumber: arg.validateNumber,
       inputToKclValue: arg.inputToKclValue,
       kclValueToInput: arg.kclValueToInput,
       createVariable: arg.createVariable,
