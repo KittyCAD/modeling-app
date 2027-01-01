@@ -163,8 +163,7 @@ export const ZookeeperConversationPane = (props: {
   const showManualConnect = controller.showManualConnect.value
   const isClearingChat = controller.isClearingChat.value
   const isResumingInterruptedTurn = controller.isResumingInterruptedTurn.value
-  const lookupFailed = controller.conversationLookupFailed.value
-  const needsReconnect = abruptlyClosed || showManualConnect || lookupFailed
+  const needsReconnect = abruptlyClosed || showManualConnect
   const isLoadingAttachments =
     !attachmentsLoadedForCurrentPrompt && conversation !== undefined
   const initialMlCopilotMode =
@@ -270,13 +269,9 @@ export const ZookeeperConversationPane = (props: {
         onCheckBilling={checkBillingAccess}
         onOpenBilling={onOpenBilling}
         connectionError={
-          showManualConnect
-            ? 'No internet connection.'
-            : lookupFailed
-              ? "Zookeeper couldn't check access to this conversation."
-              : closeReason
+          showManualConnect ? 'No internet connection.' : closeReason
         }
-        connectionFailed={setupFailed || lookupFailed}
+        connectionFailed={setupFailed}
         accessDeniedCode={accessDeniedCode}
         showManualConnect={showManualConnect}
         isClearingChat={isClearingChat}

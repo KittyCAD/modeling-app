@@ -16,7 +16,7 @@ import type {
   StateMachineCommandSetSchema,
 } from '@src/lib/commandTypes'
 import { isDesktop } from '@src/lib/isDesktop'
-import { IS_STAGING_OR_DEBUG } from '@src/routes/utils'
+import { IS_STAGING_OR_DEBUG } from '@src/lib/appVersion'
 
 interface CreateMachineCommandProps<
   T extends AnyStateMachine,
@@ -116,9 +116,9 @@ export function createMachineCommand<
     machineActor: actor,
     operation: deferOperation((data?: S[typeof type]) => {
       if (data !== undefined && data !== null) {
-        send({ type, data })
+        return send({ type, data })
       } else {
-        send({ type })
+        return send({ type })
       }
     }),
     disabled: forceDisable,

@@ -4,12 +4,15 @@ import type { ModelingViewContext } from '@src/lib/kcl/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ScreenshotStatusBarItemView } from '@src/lib/viewportScreenshot/ScreenshotStatusBarItemView'
 import { MeasurementStatusBarItemView } from '@src/registry/extensions/engineScene/MeasurementToolView'
-import { PhysicalAnalysisStatusBarItemView } from '@src/registry/extensions/engineScene/physicalAnalysis/PhysicalAnalysisToolView'
+import {
+  PhysicalAnalysisRunFailedContext,
+  PhysicalAnalysisStatusBarItemView,
+} from '@src/registry/extensions/engineScene/physicalAnalysis/PhysicalAnalysisToolView'
 import { SelectionFilterControlsView } from '@src/registry/extensions/engineScene/SelectionFilterControlsView'
 import { SelectionStatusBarItem } from '@src/components/SelectionStatusBarItem'
 import { UnitsMenuView } from '@src/components/UnitsMenuView'
 import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/StatusBar'
-import { viewSceneToolsHost } from '@src/lib/kcl/modeling/sceneToolsHost'
+import { useSceneToolsHost } from '@src/lib/kcl/modeling/sceneToolsHost'
 import { getSelectionTypeDisplayText } from '@src/lib/selections'
 import { setViewFileUnits } from '@src/lib/kcl/modeling/viewCommands'
 import { isErr, reportRejection } from '@src/lib/trap'
@@ -28,7 +31,8 @@ export function ScreenshotItem({ context }: { context: ModelingViewContext }) {
 }
 export function MeasurementItem({ context }: { context: ModelingViewContext }) {
   useSignals()
-  return <MeasurementStatusBarItemView host={viewSceneToolsHost(context)} />
+  const host = useSceneToolsHost(context)
+  return <MeasurementStatusBarItemView host={host} />
 }
 export function PhysicalAnalysisItem({
   context,
@@ -36,8 +40,18 @@ export function PhysicalAnalysisItem({
   context: ModelingViewContext
 }) {
   useSignals()
+  const host = useSceneToolsHost(context)
+  const execution = context.viewExecution.state.value
+  const interaction = context.interactions.active.value
+  const runFailed =
+    !!execution.error &&
+    !execution.running &&
+    !context.interactions.busy.value &&
+    (!interaction || interaction.id === 'kcl.modeling')
   return (
-    <PhysicalAnalysisStatusBarItemView host={viewSceneToolsHost(context)} />
+    <PhysicalAnalysisRunFailedContext.Provider value={runFailed}>
+      <PhysicalAnalysisStatusBarItemView host={host} />
+    </PhysicalAnalysisRunFailedContext.Provider>
   )
 }
 export function FilterItem({ context }: { context: ModelingViewContext }) {
@@ -56,7 +70,7 @@ export function FilterItem({ context }: { context: ModelingViewContext }) {
 }
 export function SelectionItem({ context }: { context: ModelingViewContext }) {
   useSignals()
-  const host = viewSceneToolsHost(context)
+  const host = useSceneToolsHost(context)
   const scene = context.session.resource.value
   const active = context.selection
   const count = active.items.value.length
@@ -94,7 +108,7 @@ export function SelectionItem({ context }: { context: ModelingViewContext }) {
 }
 export function UnitsItem({ context }: { context: ModelingViewContext }) {
   useSignals()
-  const host = viewSceneToolsHost(context)
+  const host = useSceneToolsHost(context)
   return (
     <UnitsMenuView
       currentUnit={host.unit}

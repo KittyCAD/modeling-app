@@ -286,9 +286,12 @@ export function createWorkspaceTabs(
 
   const stopFollowing = new Map<string, () => void>()
   const releases = new Map<string, () => void>()
+  const visits = new Map<string, number>()
+  let visit = 0
   function activate(tab: WorkspaceTab) {
     if (projectMenu.peek()?.tabId !== tab.id) projectMenu.value = undefined
     const previous = items.peek()
+    visits.set(tab.id, ++visit)
     batch(() => {
       items.value = previous.some(({ id }) => id === tab.id)
         ? previous.map((item) => (item.id === tab.id ? tab : item))
@@ -330,6 +333,7 @@ export function createWorkspaceTabs(
       )
         editors.closeAreaGroup(view.id)
     }
+    visits.delete(id)
     releases.delete(id)
     release?.()
     if (!releases.size) {
@@ -353,12 +357,14 @@ export function createWorkspaceTabs(
       items.value = next
     },
     activeId,
-    // Multi-scope layouts keep their identity. A family of distinct presets
-    // can instead supply its own project layout (e.g. Design).
+    lastVisit: (id: string) => visits.get(id) ?? 0,
+    // Multi-scope layouts keep their identity. Presets can supply a project layout.
     get projectDestination() {
       const active = selection.value?.workspace
       if (!active) return
       if (active.id === 'home.preview') return
+      // Design chooses its layout after the project's entrypoint is known.
+      if (active.globalId === 'design') return 'design'
       if (active.globalId) {
         // The first project layout in a family handles a project without a
         // selected file. A file-specific layout can take over after selection.

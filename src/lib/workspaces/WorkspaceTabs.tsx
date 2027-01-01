@@ -1,7 +1,7 @@
-import useResizeObserver from '@react-hook/resize-observer'
 import styles from './AreaHeader.module.css'
 import './WorkspaceTabs.module.css'
 import { useGesture } from '@src/lib/dragging/useGesture'
+import { observeResize } from '@src/lib/observeResize'
 import { tabCandidates, type TabDrop } from '@src/lib/workspaces/tabDrag'
 import {
   useContext,
@@ -65,13 +65,11 @@ export function WorkspaceTabs() {
       0
     )
   }
-  useLayoutEffect(reveal, [
-    active,
-    activeTitle,
-    selection?.workspace?.id,
-    store?.visible.value,
-  ])
-  useResizeObserver(store?.visible.value ? stripRef : null, reveal)
+  useLayoutEffect(() => {
+    reveal()
+    const strip = stripRef.current
+    if (strip) return observeResize([strip], reveal)
+  }, [active, activeTitle, selection?.workspace?.id, store?.visible.value])
   if (!store?.visible.value) return null
 
   const items = store.items.value
@@ -248,6 +246,8 @@ export function WorkspaceTabs() {
                   label="Workspace"
                   buttonLabel="Show workspaces"
                   placement="inline"
+                  panelClassName="studio-menu-neutral"
+                  blurOnSelect
                   value={workspace.id}
                   options={selection.options.filter(
                     (option) =>
