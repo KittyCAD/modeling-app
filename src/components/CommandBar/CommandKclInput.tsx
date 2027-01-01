@@ -568,9 +568,11 @@ export function CommandKclInput({
             />
             <span
               className={
-                calcResult === 'NAN'
-                  ? 'text-destroy-80 dark:text-destroy-40'
-                  : 'text-succeed-80 dark:text-succeed-40'
+                arg.parseOnly
+                  ? 'text-2'
+                  : calcResult === 'NAN'
+                    ? 'text-destroy-80 dark:text-destroy-40'
+                    : 'text-succeed-80 dark:text-succeed-40'
               }
             >
               {isExecuting === true || !calcResult ? (
