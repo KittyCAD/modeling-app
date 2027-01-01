@@ -1457,9 +1457,11 @@ test.describe(
         const trace = await code.evaluateHandle((el, marker) => {
           const events: string[] = []
           let sequence = 0
+          const view =
+            el instanceof HTMLElement ? window.EditorView.findFromDOM(el) : null
           const before = (event: Event) => {
-            if (el instanceof HTMLElement && event instanceof InputEvent) {
-              const state = window.EditorView.findFromDOM(el)?.state
+            if (event instanceof InputEvent) {
+              const state = view?.state
               const key = [...marker].find((char) => char === event.data) ?? '?'
               events.push(
                 `input ${++sequence} ${key} at ${state?.selection.main.head}/${state?.doc.length}`
@@ -1470,7 +1472,13 @@ test.describe(
           const editor = document.querySelector(
             '[data-testid="native-file-menu"]'
           )?.playwrightProject?.editor
-          const stop = editor?.subscribe(({ transactions }) => {
+          // A newly opened Code surface shares its initial Text with the document.
+          const documentEditor =
+            view && editor?.state.doc === view.state.doc ? editor : undefined
+          if (!documentEditor) {
+            events.push('No matching project document for change ranges')
+          }
+          const stop = documentEditor?.subscribe(({ transactions }) => {
             for (const tr of transactions) {
               const source = tr.isUserEvent('input.type') ? 'typed' : 'other'
               tr.changes.iterChangedRanges((from, to, a, b) => {
