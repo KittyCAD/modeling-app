@@ -327,11 +327,11 @@ export class IntegerIdPicker {
     const clampPixel = (value: number, size: number) =>
       Math.max(0, Math.min(value, size - 1))
     const readbackPixelX = clampPixel(
-      Math.floor((x / streamWidth) * target.width),
+      Math.floor((x * target.width) / streamWidth),
       target.width
     )
     const readbackPixelY = clampPixel(
-      Math.floor((y / streamHeight) * target.height),
+      Math.floor((y * target.height) / streamHeight),
       target.height
     )
 
