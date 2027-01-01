@@ -1,6 +1,7 @@
 import type { ImportStatement } from '@rust/kcl-lib/bindings/ImportStatement'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type {
+  Group,
   OpArg,
   OpKclValue,
   Operation,
@@ -107,6 +108,46 @@ interface StdLibCallInfo {
   supportsTranslate?: boolean
   supportsRotate?: boolean
   supportsScale?: boolean
+}
+
+export type FunctionCallOperation = Extract<
+  Operation,
+  { type: 'GroupBegin' }
+> & {
+  group: Extract<Group, { type: 'FunctionCall' }>
+}
+
+export function isFunctionCallOperation(
+  operation: Operation
+): operation is FunctionCallOperation {
+  return (
+    operation.type === 'GroupBegin' && operation.group.type === 'FunctionCall'
+  )
+}
+
+// Whitespace changes can leave cached byte offsets behind. Use the same AST
+// path for the row's selection and the dialog's arguments.
+export function getFunctionCallNode(
+  operation: FunctionCallOperation,
+  program: Program,
+  wasmInstance: ModuleType
+) {
+  const path = pathToNodeFromRustNodePath(operation.nodePath)
+  const result = getNodeFromPath<Node<CallExpressionKw>>(
+    program,
+    path,
+    wasmInstance
+  )
+  if (
+    isErr(result) ||
+    result.deepPath.length !== path.length ||
+    result.node.type !== 'CallExpressionKw' ||
+    (operation.group.name != null &&
+      result.node.callee.name.name !== operation.group.name.split('::').at(-1))
+  ) {
+    return undefined
+  }
+  return result.node
 }
 
 function retrieveUnlabeledSelectionsForEdit(
