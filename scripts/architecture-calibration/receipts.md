@@ -1,7 +1,8 @@
 # Four sample architecture receipts
 
 Complete the [worksheet](worksheet.md) first. These are provisional assessments
-from source and test inspection, with no independent human labels yet.
+from source and test inspection, revised after a guided review. The reviewer
+had seen the observer repair before case D, so this round cannot measure blind agreement.
 Intent comes from each linked squash commit. No runtime traces were collected.
 The alias counts describe other src/lib concerns referencing changed modules
 at the base and head. They do not establish behavioral impact.
@@ -87,7 +88,8 @@ query in the inspected src/lib snapshot.
 </details>
 
 **Author** — Chat decides which Design tabs qualify. Consider letting Workspace
-supply the most recently visited match. The [caller](https://github.com/KittyCAD/modeling-app/blob/7f0c16ab53c3089ccf5399056f742352eb98f261/src/lib/zookeeper/components/useRecentChatNavigation.ts#L93-L101)
+supply the most recently visited match via a query such as
+`tabs.mostRecent(isEligibleDesignTab)`. The [caller](https://github.com/KittyCAD/modeling-app/blob/7f0c16ab53c3089ccf5399056f742352eb98f261/src/lib/zookeeper/components/useRecentChatNavigation.ts#L93-L101)
 reads the result once per action. The [current sort](https://github.com/KittyCAD/modeling-app/blob/7f0c16ab53c3089ccf5399056f742352eb98f261/src/lib/zookeeper/registry/chatNavigation.ts#L74-L76)
 requires Chat to know that larger sequence numbers mean more recent visits.
 
@@ -99,6 +101,13 @@ interface refinement. No equivalent ordering API was identified on the base.
 
 Only WorkspaceTabs changed. Other alias matches were 0 → 0. The resize
 subscription and cleanup changed while the offset calculation stayed in place.
+The layout effect synchronizes the mounted strip with the DOM and returns the
+observer disposer. It makes no tab selection decisions.
+
+In the [PR](https://github.com/KittyCAD/modeling-app/pull/17542) comparison,
+the [base app build failed](https://github.com/KittyCAD/modeling-app/actions/runs/53098942096/job/164430332777)
+and the [candidate app build passed](https://github.com/KittyCAD/modeling-app/actions/runs/53098942096/job/164430332769).
+This corroborates the repair without counting the build as a second architectural win.
 
 **Wins and costs** — None counted separately from the repair.
 
