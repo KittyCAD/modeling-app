@@ -1,10 +1,18 @@
+import { ActivityList } from '@src/lib/activity/ActivityList'
+import type { ActivityItem } from '@src/lib/activity/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { NotificationFeed } from '@src/lib/notifications/registry/contract'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { areaNotice } from '@src/lib/workspaces/areaNotice'
 import styles from './Activity.module.css'
 
-export function Activity({ history }: { history: NotificationFeed }) {
+export function Activity({
+  history,
+  live = [],
+}: {
+  history: NotificationFeed
+  live?: readonly ActivityItem[]
+}) {
   useSignals()
   const entries = history.entries.value
   return (
@@ -33,7 +41,8 @@ export function Activity({ history }: { history: NotificationFeed }) {
             History is available for this session only.
           </p>
         )}
-        {!entries.length && (
+        <ActivityList items={live} />
+        {!live.length && !entries.length && (
           <p className="m-auto p-4 text-center text-sm text-2">
             No recent activity
           </p>

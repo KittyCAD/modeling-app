@@ -5,7 +5,7 @@ import type {
   BillingContext,
   billingMachine,
 } from '@src/lib/billing/machine'
-import { contract, service } from 'plankton'
+import { contract, service, Facet } from 'plankton'
 import type { SnapshotFrom } from 'xstate'
 
 export type BillingRegistryService = {
@@ -24,3 +24,9 @@ export const { billingService } = billingContract
 export const observations = inputs({
   billingService: observeService(billingService),
 })
+
+/** Each contributor reports whether it has billable work in progress. */
+export const billableUsage = new Facet<boolean, boolean>(
+  'billing.usage',
+  (values) => values.some(Boolean)
+)
