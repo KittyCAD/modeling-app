@@ -1513,7 +1513,10 @@ impl LanguageServer for Backend {
             .ast_map
             .get(params.text_document_position.text_document.uri.as_ref());
         let position = position_to_char_index(cursor, current_code);
-        if ast.as_ref().is_some_and(|ast| ast.ast.in_comment(position)) {
+        let comment_position = current_code
+            .substr_range(line_prefix)
+            .map_or(position, |range| range.end);
+        if ast.as_ref().is_some_and(|ast| ast.ast.in_comment(comment_position)) {
             // If we are in a code comment we don't want to show completions.
             return Ok(None);
         }

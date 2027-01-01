@@ -3,32 +3,29 @@ import { MarkdownText } from '@src/components/MarkdownText'
 import { AnnouncementPopup } from '@src/lib/announcements/AnnouncementPopup'
 import { useAnnouncements } from '@src/lib/announcements/useAnnouncements'
 
-export function Announcements({
-  token,
-  popupUserId,
+export function LatestAnnouncementPopup({
+  userId,
   suspendShortcuts,
 }: {
-  token?: string
-  popupUserId?: string
+  userId: string
   suspendShortcuts?: () => () => void
 }) {
-  const { popup, banners } = useAnnouncements(token)
+  const { popup } = useAnnouncements()
+  return popup ? (
+    <AnnouncementPopup
+      key={userId + '.' + popup.id}
+      announcement={popup}
+      userId={userId}
+      suspendShortcuts={suspendShortcuts}
+    />
+  ) : null
+}
 
-  return (
-    <>
-      {popup && popupUserId && (
-        <AnnouncementPopup
-          key={popupUserId + '.' + popup.id}
-          announcement={popup}
-          userId={popupUserId}
-          suspendShortcuts={suspendShortcuts}
-        />
-      )}
-      {banners.map((announcement) => (
-        <AnnouncementBanner key={announcement.id} announcement={announcement} />
-      ))}
-    </>
-  )
+export function Announcements() {
+  const { banners } = useAnnouncements()
+  return banners.map((announcement) => (
+    <AnnouncementBanner key={announcement.id} announcement={announcement} />
+  ))
 }
 
 function AnnouncementBanner({ announcement }: { announcement: Announcement }) {
