@@ -1,3 +1,4 @@
+import type { FileEntry } from '@src/lib/project'
 import { batch, signal, type Signal } from '@preact/signals-core'
 import type {
   Editor,
@@ -370,6 +371,19 @@ export function createEditorNaming(
         fail('That path is already open in another buffer')
         return
       }
+      const occupied = (items: readonly FileEntry[]): boolean =>
+        items.some(
+          (item) =>
+            item.path === destination ||
+            (item.children !== null && occupied(item.children))
+        )
+      if (
+        current.source &&
+        occupied(current.session.project.peek().contents.children)
+      )
+        return fail(
+          `“${fsZds.basename(destination)}” already exists here. Choose a different name.`
+        )
       entry.state.value = { ...state, pending: true }
       try {
         const mutate = () =>

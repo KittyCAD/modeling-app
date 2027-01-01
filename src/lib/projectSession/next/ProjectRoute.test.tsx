@@ -131,6 +131,7 @@ import executorsExtension from '@src/lib/executors/registry'
 import markdownExtension from '@src/lib/markdown/registry'
 import {
   type EditorAreaHost,
+  editorNamingService,
   editorsService,
 } from '@src/lib/editors/registry/contract'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
@@ -1331,6 +1332,55 @@ describe('project screen', () => {
       services.required(settingsService).current.value.app.showAllFiles
         .currentSignal.value
     ).toBeFalsy()
+  })
+
+  it('shows the editor rename field in the project workspace', async () => {
+    await services.replace(menuEntries, [saveExtension])
+    const path = '/projects/Bracket/notes.txt'
+    const session = services.required(projectSessionService).openProject({
+      contents: {
+        name: 'Bracket',
+        path: '/projects/Bracket',
+        children: ['notes.txt', 'other.txt', 'parts'].map((name) => ({
+          name,
+          path: '/projects/Bracket/' + name,
+          children: name === 'parts' ? [] : null,
+        })),
+      },
+      metadata: { title: 'Bracket', readWriteAccess: true },
+    })
+    const editors = services.required(editorsService)
+    const editor = requireSuccess(editors.openEditor(path, 'draft'))
+    const group = requireSuccess(
+      editors.createAreaGroup(editor, 'editors.code')
+    )
+    editors.revealArea(group.id)
+    await renderFilesPane(
+      session,
+      undefined,
+      '/local/%2Fprojects%2FBracket?file=notes.txt&workspace=code'
+    )
+    const naming = services.required(editorNamingService)
+    act(() => {
+      requireSuccess(naming.rename(editor, group.id))
+    })
+    const input = await screen.findByRole('textbox', {
+      name: 'Project-relative file path',
+    })
+    expect(input).toHaveFocus()
+    expect(input).toHaveValue('notes.txt')
+    for (const value of ['other.txt', 'parts']) {
+      fireEvent.change(input, { target: { value } })
+      fireEvent.keyDown(input, { key: 'Enter' })
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        `“${value}” already exists here. Choose a different name.`
+      )
+      expect(input).toHaveFocus()
+    }
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(naming.state(editor).peek()).toBeUndefined()
+    expect(input).not.toBeInTheDocument()
+    expect(editor.src.peek()).toBe(path)
   })
 
   it('follows a rename while locked and offers unlock when the file disappears', async () => {

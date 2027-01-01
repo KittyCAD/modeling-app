@@ -1,5 +1,6 @@
 import { useSignal } from '@preact/signals-react'
 import { useSignals } from '@preact/signals-react/runtime'
+import { EditorPathInput } from '@src/lib/editors/EditorPathInput'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
@@ -35,6 +36,12 @@ export function ProjectView({
       .catch(reportRejection)
   }, [])
   const editors = inputs.editors.value
+  const naming = inputs.naming.value
+  const renaming =
+    naming &&
+    editors
+      .areaGroupsForProject(session)
+      .find((view) => naming.state(view.editor).value?.viewId === view.id)
   const activeChatView = useSignal<EditorAreaGroup>()
   useEffect(() => {
     activeChatView.value = active
@@ -78,6 +85,15 @@ export function ProjectView({
           aria-label="Editor views"
           className="isolate flex min-h-0 flex-1 flex-col"
         >
+          {naming && renaming && (
+            <EditorPathInput
+              editor={renaming.editor}
+              naming={naming}
+              onFinish={() =>
+                (renaming.codeView.peek() ?? renaming.element.peek())?.focus()
+              }
+            />
+          )}
           <ProjectLayout
             key={selected.tabId}
             selected={selected}
