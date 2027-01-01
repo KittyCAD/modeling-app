@@ -23,6 +23,7 @@ export interface ProjectSettingsTarget {
  * to the settings actor and clears them when the project session ends.
  */
 export interface PreparedProjectSettings {
+  readonly actor?: SettingsActorType
   applyToSession: (sessionLifetime: AbortSignal) => Error | undefined
 }
 
@@ -87,6 +88,7 @@ export async function prepareProjectSettings(
   const projectOverridesAtRead = serializeProjectOverrides()
   let applied = false
   return {
+    actor,
     applyToSession(sessionLifetime) {
       if (
         applied ||

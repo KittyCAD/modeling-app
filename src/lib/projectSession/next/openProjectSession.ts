@@ -1,3 +1,4 @@
+import { waitFor } from 'xstate'
 import { batch } from '@preact/signals-core'
 import type { CloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
@@ -209,6 +210,12 @@ export async function openProjectSession(
     prepared?: PreparedProjectSettings
   ): Promise<OpeningResult> {
     const error = file && (await inputs.openEditor(session, file))
+    const ref = file && !error && prepared?.actor
+    const options = { signal: AbortSignal.any([signal, session.signal]) }
+    while (ref && !options.signal.aborted && !ref.getSnapshot().matches('idle'))
+      await waitFor(ref, (s) => s.matches('idle'), options).catch((error) => {
+        if (!options.signal.aborted) return Promise.reject(error)
+      })
     signal.throwIfAborted()
     if (isErr(error)) return Promise.reject(error)
     if (!ownsServices() || session.signal.aborted) return 'superseded'
