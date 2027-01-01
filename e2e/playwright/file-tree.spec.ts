@@ -1453,9 +1453,56 @@ test.describe(
         await scene.settled()
         await editorFixture.openPaneAndRevealCode()
         const original = await code.innerText()
-        await code.focus()
-        await page.keyboard.type(edit)
-        await expect(code).toContainText(edit)
+        // A caret jump and out-of-order input can leave identical text.
+        const trace = await code.evaluateHandle((el, marker) => {
+          const events: string[] = []
+          const before = (event: Event) => {
+            if (el instanceof HTMLElement && event instanceof InputEvent) {
+              const state = window.EditorView.findFromDOM(el)?.state
+              const index = event.data ? marker.indexOf(event.data) : -1
+              events.push(
+                `marker[${index}] at ${state?.selection.main.head}/${state?.doc.length}`
+              )
+            }
+          }
+          el.addEventListener('beforeinput', before)
+          const editor = document.querySelector(
+            '[data-testid="native-file-menu"]'
+          )?.playwrightProject?.editor
+          const stop = editor?.subscribe(({ transactions }) => {
+            for (const tr of transactions) {
+              const source = tr.isUserEvent('input.type') ? 'typed' : 'other'
+              tr.changes.iterChangedRanges((from, to, a, b) => {
+                events.push(`${source} ${from}..${to} inserted ${b - a}`)
+              })
+            }
+          })
+          return () => {
+            el.removeEventListener('beforeinput', before)
+            stop?.()
+            return events
+          }
+        }, edit)
+        let matched = false
+        try {
+          await code.focus()
+          await page.keyboard.type(edit)
+          await expect(code).toContainText(edit)
+          matched = true
+        } finally {
+          try {
+            const events = await trace.evaluate((finish) => finish())
+            if (!matched) {
+              await testInfo.attach('redo-marker-input', {
+                body: events.join('\n'),
+                contentType: 'text/plain',
+              })
+            }
+          } catch {
+            // Preserve the original failure if the renderer or attachment is unavailable.
+          }
+          await trace.dispose().catch(() => {})
+        }
         const edited = await code.innerText()
 
         await expect(undo).toBeEnabled()
