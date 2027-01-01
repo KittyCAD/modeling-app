@@ -16,6 +16,7 @@ import {
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import { effect, untracked } from '@preact/signals-core'
+import { projectMount } from '@src/lib/projectSession/next/types'
 import { watchLocalFiles } from '@src/lib/projectSession/next/watchLocalFiles'
 import { isPathWithinFileExplorerEntry } from '@src/components/Explorer/utils'
 import {
@@ -168,7 +169,7 @@ export const createProjectSessionExtension = (
             const electron = window.electron
             if (
               !session ||
-              session.project.peek().storage ||
+              !projectMount(session.project.peek()).watchLocalDirectory ||
               !editorService ||
               !saving ||
               !electron?.watchFileOn

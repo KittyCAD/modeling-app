@@ -9,28 +9,15 @@ import {
 } from '@src/lib/cloudProjects/runtime/api'
 import { parseProjectArchive } from '@src/lib/cloudProjects/runtime/archive'
 import type { CloudApiConfig } from '@src/lib/cloudProjects/runtime/types'
-import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import type { IZooDesignStudioFS } from '@src/lib/fs-zds/interface'
-import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
-import { isErr, reportRejection } from '@src/lib/trap'
+import { isErr } from '@src/lib/trap'
+import { createVersionMount } from '@src/lib/versionControl/versionMount'
 
-/** A saved version must never share the live project's writable mount or save queue. */
 export function createCloudVersions(
   paths: IZooDesignStudioFS,
   config: () => CloudApiConfig
 ) {
-  const root = paths.resolve('/__zoo_project_versions__')
-  const memory = createMemoryFileSystem(paths)
-  const scheduler = createFileOperationsScheduler(memory, {
-    pathLockKey: (path) => path,
-    atomicFileReads: true,
-    captureMutationGuard: () => () =>
-      new Error('Saved versions are read-only.'),
-  })
-  const mount = {
-    root,
-    operations: { ...scheduler.operations, canReadWrite: async () => false },
-  }
+  const snapshots = createVersionMount(paths, '/__zoo_project_versions__')
 
   // A retained Tab can outlive the sign-in that authorized its download.
   let owner = new AbortController()
@@ -94,37 +81,16 @@ export function createCloudVersions(
         ? await downloadPublished(projectId, signal)
         : await downloadSaved(session, projectId, versionId, signal)
     signal.throwIfAborted()
-    const path = paths.join(root, crypto.randomUUID())
-    let released = false
-    const release = () => {
-      if (released) return
-      released = true
-      lifetime.removeEventListener('abort', release)
-      void memory
-        .rm(path, { recursive: true, force: true })
-        .catch(reportRejection)
-    }
-    try {
-      await hydrateCloudProject(memory, path, files)
-      signal.throwIfAborted()
-    } catch (error) {
-      release()
-      return Promise.reject(error)
-    }
+    const snapshot = await snapshots.open(signal, lifetime, (memory, path) =>
+      hydrateCloudProject(memory, path, files)
+    )
     if (session.accountId !== config().accountId) {
-      release()
+      snapshot.release()
       return Promise.reject(
         new Error('The cloud account changed while opening this version.')
       )
     }
-    lifetime.addEventListener('abort', release, { once: true })
-    return {
-      signal: lifetime,
-      caseSensitive: true,
-      ...metadata,
-      path,
-      release,
-    }
+    return { ...snapshot, ...metadata }
   }
 
   async function downloadPublished(projectId: string, signal: AbortSignal) {
@@ -145,11 +111,11 @@ export function createCloudVersions(
   }
 
   return {
-    mount,
+    mount: snapshots.mount,
     dispose: () => {
       stop?.()
       owner.abort()
-      return scheduler.dispose()
+      return snapshots.dispose()
     },
     versions: {
       accountId: computed(() => {

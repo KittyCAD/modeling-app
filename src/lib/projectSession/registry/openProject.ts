@@ -8,6 +8,7 @@ import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { openProjectSession } from '@src/lib/projectSession/next/openProjectSession'
 import { openProjectRouteEditor } from '@src/lib/projectSession/next/routeEditor'
 import { projectSettingsService } from '@src/lib/settings/registry/contract'
+import { versionHistorySourcesFacet } from '@src/lib/versionControl/registry/contract'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 
 /** Capture the providers for this attempt. A replacement must not inherit pending work. */
@@ -32,6 +33,15 @@ export function openProject(
   return openProjectSession(origin, target, signal, {
     projects,
     files,
+    openVersion: (id) => {
+      const providers = app.registry
+        .get(versionHistorySourcesFacet)
+        .map((provider) => provider.bind(source))
+        .filter((provider) => provider !== undefined)
+      if (providers.length !== 1)
+        return Promise.reject(new Error('This project version is unavailable.'))
+      return providers[0].open(id, signal)
+    },
     ownsServices: () =>
       app.registry.optional(projectSessionService) === projects &&
       (origin.type === 'local' ||

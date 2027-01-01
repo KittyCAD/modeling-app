@@ -80,16 +80,11 @@ function createSession(
 }
 
 function matchesSource(project: Project, source: ProjectSource) {
+  if (project.version?.versionId !== source.versionId) return false
   const origin = projectOrigin(project)
   if (source.type === 'local')
-    return (
-      origin.type === 'local' && !project.version && origin.path === source.path
-    )
-  return (
-    origin.type === 'cloud' &&
-    origin.projectId === source.projectId &&
-    project.version?.versionId === source.versionId
-  )
+    return origin.type === 'local' && origin.path === source.path
+  return origin.type === 'cloud' && origin.projectId === source.projectId
 }
 
 function sameProject(a: Project, b: Project) {
