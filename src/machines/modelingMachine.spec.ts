@@ -35,6 +35,7 @@ import type {
   DefaultPlane,
   ExtrudeFacePlane,
   OffsetPlane,
+  SetSelections,
 } from '@src/machines/modelingSharedTypes'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import {
@@ -566,6 +567,59 @@ describe('modelingMachine.test.ts', () => {
     })
 
     describe('selection synchronization', () => {
+      it.each(['primitive', 'graph'])(
+        'Shift-click deselects only the matching edge when the first pick is a %s selection',
+        (first) => {
+          const graph = (id: string): SetSelections => ({
+            selectionType: 'singleCodeCursor',
+            selection: {
+              entityRef: { type: 'edge', side_faces: [id + '-a', id + '-b'] },
+              engineEntityId: id,
+              engineTopologyFallback: {
+                parentId: id + '-body',
+                primitiveIndex: 0,
+              },
+            },
+          })
+          const primitive = (id: string): SetSelections => ({
+            selectionType: 'enginePrimitiveSelection',
+            selection: {
+              type: 'enginePrimitive',
+              primitiveType: 'edge',
+              entityId: id,
+              parentEntityId: id + '-body',
+              primitiveIndex: 0,
+            },
+          })
+          const [select, toggle] =
+            first === 'primitive' ? [primitive, graph] : [graph, primitive]
+          const actor = createActor(modelingMachine, {
+            input: {
+              ...worldWithoutEngine,
+              wasmInstance: worldWithoutEngine.instance,
+            },
+          }).start()
+          const pick = (data: SetSelections) =>
+            actor.send({ type: 'Set selection', data })
+          try {
+            const otherGraph = graph('other-graph')
+            const otherPrimitive = primitive('other-primitive')
+            pick(otherGraph)
+            worldWithoutEngine.kclManager.setIsShiftDown(true)
+            pick(otherPrimitive)
+            pick(select('target'))
+            pick(toggle('target'))
+            expect(actor.getSnapshot().context.selectionRanges).toEqual({
+              graphSelections: [otherGraph.selection],
+              otherSelections: [otherPrimitive.selection],
+            })
+          } finally {
+            worldWithoutEngine.kclManager.setIsShiftDown(false)
+            actor.stop()
+          }
+        }
+      )
+
       it('synchronizes default plane selection with the engine and editor', () => {
         const body = 'body001 = extrude(region001, length = 10)'
         const code = body + '\n// More code follows'
