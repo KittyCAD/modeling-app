@@ -227,7 +227,37 @@ appTest(
     )
     await page.reload()
     await expect(page).toHaveURL(rootUrl)
-    await fileTree.openPane()
+    try {
+      await fileTree.openPane()
+    } catch (error) {
+      // The desktop trace omits mocked client error bodies. Only print known categories.
+      const reports = new Set<string>()
+      const requests = await page.requests().catch(() => [])
+      for (const request of requests.reverse()) {
+        try {
+          if (request.frame() !== page.mainFrame()) continue
+          if (request.isNavigationRequest()) break
+          if (!request.url().endsWith('/user/client-errors')) continue
+          const { code, message } = request.postDataJSON()
+          if (code === 'route_error_boundary') {
+            reports.add(
+              message === 'The requested file is unavailable in this project'
+                ? 'requested file unavailable'
+                : code
+            )
+          } else if (
+            code === 'file_operations_error' ||
+            code === 'system_io_error'
+          ) {
+            reports.add(code)
+          }
+        } catch {
+          // Keep the original failure if the frame or report is unavailable.
+        }
+      }
+      if (reports.size) console.error('Root file reload', [...reports])
+      throw error
+    }
     await expect(main).toHaveAttribute('aria-level', '1')
   }
 )
