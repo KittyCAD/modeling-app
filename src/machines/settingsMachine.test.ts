@@ -493,6 +493,30 @@ describe('settingsMachine', () => {
     }
   )
 
+  it('confirms local rendering after the write without asking for a reload', async () => {
+    const settings = createSettings()
+    settings.modeling.useLocalRenderer.user = false
+    const harness = createColorSettingsHarness(settings)
+    try {
+      await waitFor(harness.actor, (snapshot) => snapshot.matches('idle'))
+      mockToast.success.mockClear()
+      harness.actor.send({
+        type: 'set.modeling.useLocalRenderer',
+        data: { level: 'user', value: true },
+      })
+      await vi.waitFor(() => expect(harness.writes).toHaveLength(1))
+      expect(mockToast.success).not.toHaveBeenCalled()
+      harness.writes[0].finish()
+      await waitFor(harness.actor, (snapshot) => snapshot.matches('idle'))
+      expect(mockToast.success).toHaveBeenLastCalledWith(
+        'Set Use Local Renderer to "true" as a user default.',
+        expect.objectContaining({ id: 'set.modeling.useLocalRenderer.success' })
+      )
+    } finally {
+      harness.stop()
+    }
+  })
+
   it('reports a Workspace update without printing the saved definitions', async () => {
     const harness = createColorSettingsHarness(
       createSettings(workspaceSettings)

@@ -157,6 +157,14 @@ it('retains a released dismissal if the marker cannot be written', async () => {
     ...collection,
     directory: { ...collection.directory, create },
   })
+  expect(await reloaded.shouldShow(marker('release'))).toBe(false)
+  expect(create).toHaveBeenCalledWith(marker('release').name, 'true')
+  expect(localStorage.getItem(legacy)).toBeNull()
+  const development = createDismissals({
+    ...collection,
+    environment: 'dev.zoo.dev',
+  })
+  expect(await development.shouldShow(marker('release'))).toBe(true)
   expect(await reloaded.shouldShow(marker('other'))).toBe(true)
   expect(await reloaded.shouldShow(marker('next'))).toBe(false)
   expect(create).toHaveBeenCalledWith(marker('next').name, 'true')

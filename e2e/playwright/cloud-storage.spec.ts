@@ -13,6 +13,7 @@ import {
   holdModelingOpen,
 } from '@e2e/playwright/lib/editorTestUtils'
 import {
+  expectWorkspaceVisit,
   installPausedClock,
   pauseAppClock,
   openLayoutPanes,
@@ -487,6 +488,8 @@ test(
       reload: false,
     })
     await page.goto('/home?workspace=design')
+    await waitForAppLoad(page)
+    await expectWorkspaceVisit(page, 'design')
     await openPane(page, 'libraries')
     const library = page.getByRole('region', { name: 'Libraries', exact: true })
     const link = library.getByTestId('project-link')

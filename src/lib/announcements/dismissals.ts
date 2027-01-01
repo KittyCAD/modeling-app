@@ -34,7 +34,6 @@ export function createDismissals({
       dismissed.value = new Set([...dismissed.peek(), id])
   }
   async function save(name: ResourceName) {
-    Either.try(() => sessionStorage.setItem(key + name, 'true'))
     try {
       await directory.create(name, 'true')
       Either.try(() => sessionStorage.removeItem(key + name))
@@ -84,6 +83,7 @@ export function createDismissals({
       }
     },
     dismiss({ id, name }: DismissalMarker) {
+      Either.try(() => sessionStorage.setItem(key + name, 'true'))
       remember(id)
       channel?.postMessage(id)
       return save(name)
