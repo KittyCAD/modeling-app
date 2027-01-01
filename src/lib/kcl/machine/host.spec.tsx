@@ -334,7 +334,11 @@ s = sketch(on = ${expression}) {}`
 
 it('highlights a moved call without selecting geometry and respects shift-click', async () => {
   const { calls, mount, owner, view } = await openFunctionTree(posts)
+  // The unresolved second call still points at the first one's new location.
+  const firstRange = calls[0].sourceRange
   calls[0].sourceRange = calls[1].sourceRange
+  calls[1].sourceRange = firstRange
+  calls[1].nodePath.steps = []
   await mount()
   const row = await functionRow(/pillar Function call/)
   const item = row.closest('[data-testid="feature-tree-operation-item"]')
@@ -357,6 +361,11 @@ it('highlights a moved call without selecting geometry and respects shift-click'
   owner.model.setIsShiftDown(false)
   fireEvent.click(row)
   expect(item).toHaveClass('bg-primary/25')
+  expect(
+    screen
+      .getAllByTestId('feature-tree-operation-item')
+      .filter((element) => element.classList.contains('bg-primary/25'))
+  ).toHaveLength(1)
   fireEvent.contextMenu(row)
   fireEvent.click(
     await screen.findByRole('button', { name: 'View KCL source code' })
