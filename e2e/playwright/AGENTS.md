@@ -1,6 +1,7 @@
 # Playwright tests
 
 - Reuse the fixture that owns the part of the app you are testing. Put shared low-level helpers in focused modules under `lib/`.
+- Reuse existing KCL fixtures or samples from `public/kcl-samples/`. Add a new fixture only when existing ones cannot cover the behavior under test.
 - Prefer `@web` for new tests unless they cover desktop-only behavior. Add `@browsers` when a web regression test should run on all supported browsers.
 
 ## Running tests

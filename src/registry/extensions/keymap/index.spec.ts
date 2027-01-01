@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { selectionEntry } from '@src/lib/navigation/selection'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import { createNavigationService } from '@src/lib/navigation/registry/service'
@@ -635,7 +636,7 @@ describe('keymap extension', () => {
                 required: true,
               },
             },
-            onSubmit,
+            operation: deferOperation(onSubmit),
           }),
         ],
         send,
@@ -1339,7 +1340,7 @@ function createTestCommand(
     groupId: 'test',
     name: id,
     needsReview: false,
-    onSubmit: vi.fn(),
+    operation: deferOperation(vi.fn()),
     ...overrides,
   }
 }

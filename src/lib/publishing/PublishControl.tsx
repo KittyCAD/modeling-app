@@ -1,10 +1,7 @@
 import { Popover } from '@headlessui/react'
 import { type Signal, signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import {
-  getActionButtonClasses,
-  getProjectHeaderButtonClasses,
-} from '@src/components/actionButtonStyles'
+import { getProjectHeaderButtonClasses } from '@src/components/actionButtonStyles'
 import { getAquariumStatusBadge } from '@src/components/AquariumStatusBadge'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import {
@@ -166,13 +163,9 @@ function PublishPopoverContent({
       })
     return true
   }
-  const buttonClasses = buttonPresentation.highlight
-    ? getProjectHeaderButtonClasses(true)
-    : getActionButtonClasses({
-        variant: 'ghost',
-        size: 'sm',
-        className: 'disabled:!bg-transparent',
-      })
+  const buttonClasses = getProjectHeaderButtonClasses(
+    buttonPresentation.highlight
+  )
   return (
     <>
       <Popover.Button

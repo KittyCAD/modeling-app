@@ -1,3 +1,5 @@
+import { renderHook } from '@testing-library/react'
+import { useSceneToolsHost } from '@src/lib/kcl/modeling/sceneToolsHost'
 import { expect, it } from 'vitest'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import { boundSceneCommands } from '@src/lib/kcl/modeling/viewCommands'
@@ -108,6 +110,29 @@ it('rejects a query response if its scene is replaced while waiting', async () =
       await send({ type: 'volume', entity_ids: [], output_unit: 'mm3' })
     ).toBeInstanceOf(Error)
   } finally {
+    view.dispose()
+  }
+})
+
+it('keeps the measurement sender stable until the rendered model changes', () => {
+  const view = modelingTestContext()
+  const { result, rerender, unmount } = renderHook(() =>
+    useSceneToolsHost(view.context)
+  )
+  try {
+    const first = result.current.sendModelingCommand
+    const selections = result.current.selections
+    rerender()
+    expect(result.current.sendModelingCommand).toBe(first)
+    expect(result.current.selections).toBe(selections)
+    view.resource.selection.setModel({
+      sceneId: Symbol(),
+      executionId: Symbol(),
+    })
+    rerender()
+    expect(result.current.sendModelingCommand).not.toBe(first)
+  } finally {
+    unmount()
     view.dispose()
   }
 })

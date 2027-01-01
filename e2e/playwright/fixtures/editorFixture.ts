@@ -204,8 +204,10 @@ export class EditorFixture {
         if (from === -1) {
           throw new Error(`Could not find code to replace: ${findCode}`)
         }
+        // As in replaceCode, an empty search replaces the whole document.
+        const to = findCode ? from + findCode.length : currentCode.length
         editorView.dispatch({
-          changes: { from, to: from + findCode.length, insert: replaceCode },
+          changes: { from, to, insert: replaceCode },
         })
       },
       { findCode, replaceCode }

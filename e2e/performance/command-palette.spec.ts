@@ -126,6 +126,7 @@ test('harness detects a delayed pointerdown before the command-palette click', a
           })
         })
     )
+    await cmdBar.cmdBarOpenBtn.hover()
     await page.mouse.up()
     await waitForSample(page, OPEN, 1)
     await expect(page.getByTestId('cmd-bar-search')).toBeEditable()

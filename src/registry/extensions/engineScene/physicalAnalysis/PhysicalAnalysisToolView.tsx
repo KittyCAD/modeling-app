@@ -19,7 +19,15 @@ import {
 } from '@src/lib/engineConnection/utils'
 import { reportRejection } from '@src/lib/trap'
 import { uuidv4 } from '@src/lib/utils'
-import { type RefObject, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  createContext,
+  type RefObject,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { createPortal } from 'react-dom'
 import toast from 'react-hot-toast'
 import {
@@ -43,6 +51,8 @@ import {
   unitMassOptions,
   unitVolumeOptions,
 } from './physicalAnalysisUtils'
+
+export const PhysicalAnalysisRunFailedContext = createContext(false)
 
 const physicalAnalysisFailedMessage = 'Physical analysis failed'
 const densityCommitDebounceMs = 400
@@ -310,6 +320,7 @@ export function PhysicalAnalysisToolView({ host }: { host: SceneToolsHost }) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const latestRequestKey = useRef<string | null>(null)
 
+  const runFailed = useContext(PhysicalAnalysisRunFailedContext)
   const isIdle = host.idle
   const isExecuting = host.executing
   const preferences = physicalAnalysisService.preferences.value
@@ -433,8 +444,18 @@ export function PhysicalAnalysisToolView({ host }: { host: SceneToolsHost }) {
   ])
 
   if (!isIdle) {
-    return null
+    return runFailed && !isExecuting ? (
+      <p role="status" className="p-2 text-sm">
+        Check the model for errors. Physical analysis will resume when the model
+        runs successfully.
+      </p>
+    ) : null
   }
+
+  const displayError =
+    errorMessage === 'Nothing to export'
+      ? 'Show or add a solid to run physical analysis.'
+      : errorMessage
 
   return (
     <div className="flex min-h-0 min-w-64 flex-1 flex-col gap-2 overflow-y-auto p-2 text-chalkboard-100 dark:text-chalkboard-10">
@@ -566,15 +587,15 @@ export function PhysicalAnalysisToolView({ host }: { host: SceneToolsHost }) {
         </CopyTextButton>
       )}
 
-      {errorMessage && (
+      {displayError && (
         <CopyTextButton
-          textToCopy={errorMessage}
+          textToCopy={displayError}
           title="Copy physical analysis error"
           onCopySuccess={showCopySuccess}
           onCopyError={showCopyError}
           className={`${copyResultsButtonClassName} whitespace-pre-wrap break-words border-t border-chalkboard-20 pt-2 text-xs text-destroy-80 dark:border-chalkboard-80`}
         >
-          <span>{errorMessage}</span>
+          <span>{displayError}</span>
         </CopyTextButton>
       )}
     </div>

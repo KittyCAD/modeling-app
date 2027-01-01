@@ -14,7 +14,6 @@ import { observations as fileOperationsObservations } from '@src/registry/contra
 import {
   type ProjectExplorerRowContextMenuItem,
   type ProjectExplorerRowContextMenuItemContext,
-  projectExplorerProjectMenuItemsFacet,
   projectExplorerRowContextMenuItemsFacet,
 } from '@src/registry/contracts/projectExplorer'
 import { observations as wasmObservations } from '@src/registry/contracts/wasm'
@@ -108,18 +107,6 @@ const revealInFileExplorerExtension = defineFactory({
 
     return {
       items: [
-        contribute(
-          projectExplorerProjectMenuItemsFacet,
-          () => ({
-            id: 'reveal-in-file-explorer.project-menu',
-            order: 100,
-            label: 'Reveal in file explorer',
-            dataTestId: 'project-sidebar-reveal-in-file-explorer',
-            isVisible: ({ projectPath }) => canRevealPath(projectPath),
-            onSelect: ({ projectPath }) => revealInFileExplorer(projectPath),
-          }),
-          { key: 'reveal-in-file-explorer.project-menu' }
-        ),
         contribute(
           projectExplorerRowContextMenuItemsFacet,
           () => ({

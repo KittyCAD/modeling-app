@@ -78,6 +78,7 @@ export const AllKeybindingsFields = forwardRef(
     scrollRef: ForwardedRef<HTMLDivElement>
   ) => {
     useSignals()
+    const list = useRef<HTMLDivElement>(null)
     const { registry } = useApp()
     const { section, select } = useSettingsNavigation()
     const keymap = registry.optional(keymapService)
@@ -138,7 +139,10 @@ export const AllKeybindingsFields = forwardRef(
               <button
                 type="button"
                 className="px-2 py-1 text-sm flex gap-1 pl-0.5 pr-2"
-                onClick={() => setIsAdding(true)}
+                onClick={() => {
+                  list.current?.scrollTo(0, 0)
+                  setIsAdding(true)
+                }}
               >
                 <CustomIcon className="w-5 h-5" name="plus" />
                 Add keybinding
@@ -154,7 +158,7 @@ export const AllKeybindingsFields = forwardRef(
               </button>
             </div>
           </div>
-          <div className="overflow-auto pb-16">
+          <div ref={list} className="overflow-auto pb-16">
             <table className="w-full min-w-[920px] border-collapse text-left">
               <thead className="sticky top-0 z-10 bg-default">
                 <tr className="border-0 border-b border-solid b-4 text-xs text-2">
@@ -431,6 +435,11 @@ function NewKeybindingRow({
     field: 'command' | 'keystrokes' | 'arguments'
     message: string
   } | null>(null)
+  const showCommandError = error?.field === 'command' && !command.trim()
+  const checkedArguments =
+    error?.field === 'arguments'
+      ? parseArgumentsInput(argumentsText)
+      : undefined
   const conflict = findKeybindingConflict(rows, { keystrokes, when })
   const showsTypingCollisionWarning = keymapBindingCanCollideWithTyping({
     command,
@@ -470,6 +479,7 @@ function NewKeybindingRow({
         <input
           className="studio-field w-48 text-sm font-medium block"
           value={title}
+          autoFocus
           placeholder="Title"
           onChange={(event) => setTitle(event.target.value)}
         />
@@ -478,10 +488,10 @@ function NewKeybindingRow({
           value={command}
           placeholder="command.id"
           options={commandOptions}
-          hasError={error?.field === 'command'}
+          hasError={showCommandError}
           onChange={setCommand}
         />
-        {error?.field === 'command' && (
+        {showCommandError && (
           <p className="m-0 mt-1 text-xs text-destroy-80">{error.message}</p>
         )}
       </td>
@@ -497,7 +507,7 @@ function NewKeybindingRow({
           onStopListening={() => setIsListening(false)}
           onChange={setKeystrokes}
         />
-        {error?.field === 'keystrokes' && (
+        {error?.field === 'keystrokes' && keystrokes.length === 0 && (
           <p className="m-0 mt-1 text-xs text-destroy-80">{error.message}</p>
         )}
         {conflict && (
@@ -511,8 +521,10 @@ function NewKeybindingRow({
           placeholder='{"tab":"project"}'
           onChange={(event) => setArgumentsText(event.target.value)}
         />
-        {error?.field === 'arguments' && (
-          <p className="m-0 mt-1 text-xs text-destroy-80">{error.message}</p>
+        {checkedArguments instanceof Error && (
+          <p className="m-0 mt-1 text-xs text-destroy-80">
+            {checkedArguments.message}
+          </p>
         )}
       </td>
       <td className="px-2 py-3">
