@@ -56,7 +56,23 @@ test(
     await expect(
       sheet.getByRole('row', { name: /bracket\.kcl 2/ })
     ).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Print BOM' })).toBeHidden()
+    try {
+      await expect(page.getByRole('button', { name: 'Print BOM' })).toBeHidden()
+    } catch (error) {
+      const layout = await page
+        .evaluate(() => {
+          const display = (element: Element | null) =>
+            element && getComputedStyle(element).display
+          return {
+            printMedia: matchMedia('print').matches,
+            sheetDisplay: display(document.querySelector('body > article')),
+            rootDisplay: display(document.getElementById('root')),
+          }
+        })
+        .catch(() => null)
+      console.error('BOM print layout', layout)
+      throw error
+    }
     if (browserName === 'chromium')
       await page.pdf({ path: testInfo.outputPath('bill-of-materials.pdf') })
 
