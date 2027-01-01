@@ -115,6 +115,15 @@ test.describe(
         const hotkey = row.locator('kbd')
         const text = process.platform === 'darwin' ? 'Command+K' : 'Control+K'
         await expect(hotkey).toHaveText(text)
+
+        await hotkey.click()
+        await page.keyboard.down('v')
+        await page.keyboard.down('v')
+        await page.keyboard.up('v')
+        await expect(hotkey).toHaveText(['V'])
+        await page.keyboard.press('v')
+        await expect(hotkey).toHaveText(['V', 'V'])
+        await row.getByLabel('Cancel keybinding edit').click()
       }
     )
 
@@ -790,7 +799,7 @@ test.describe(
 
         await test.step(`Manually write inline settings`, async () => {
           await editor.openPane()
-          await editor.replaceCode(
+          await editor.replaceCodeByTyping(
             `fn cube`,
             `${inlineSettingsString(initialInlineUnits)}
 fn cube`

@@ -6,7 +6,15 @@ import {
 } from '@src/lib/workspaces/ArrangeBarTarget'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { LayoutHistoryButtons } from '@src/lib/workspaces/LayoutHistoryButtons'
-import type { Arrangement, Workspace } from '@src/lib/workspaces/layout'
+import {
+  leaves,
+  type Arrangement,
+  type Workspace,
+} from '@src/lib/workspaces/layout'
+import { selectedTab, type createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
+import { reportRejection } from '@src/lib/trap'
+import { useSignals } from '@preact/signals-react/runtime'
 import type { WorkspaceManagement } from '@src/lib/workspaces/library'
 import { createContext } from 'react'
 import { Link } from '@src/lib/navigation/NavigationView'
@@ -14,6 +22,7 @@ import type { settingsLink } from '@src/lib/settings/navigation'
 import styles from './ArrangeBar.module.css'
 
 type Selection = WorkspaceManagement & {
+  tabs?: ReturnType<typeof createWorkspaceTabs>
   workspace?: Workspace
   arrangement?: Arrangement
   settings: ReturnType<typeof settingsLink>
@@ -22,7 +31,63 @@ export const WorkspaceSelectionContext = createContext<Selection | undefined>(
   undefined
 )
 
+function OpenDesign({
+  tabs,
+  arrangement,
+}: {
+  tabs: ReturnType<typeof createWorkspaceTabs>
+  arrangement: Arrangement
+}) {
+  useSignals()
+  const tab = selectedTab(tabs)
+  const current = tabs.selection.value
+  if (
+    !tab ||
+    tab.scope === 'global' ||
+    current?.tabId !== tab.id ||
+    current.arrangement !== arrangement
+  )
+    return null
+
+  // A pinned preview can show a different model than the selected file.
+  const preview = leaves(arrangement.get()).find(
+    (item) => item.areaId === 'kcl.modeling' && !item.collapsed
+  )
+  const lock =
+    preview &&
+    arrangement.fileLocks.get(tab.opening, preview.id, preview.areaId)
+  const file =
+    lock?.available.value && !lock.view.editor.signal.aborted
+      ? lock.view.editor.src.value
+      : undefined
+  const destination = file
+    ? 'modeling'
+    : current.options.find(
+        (option) =>
+          option.globalId === 'design' && option.defaultScope === 'project'
+      )?.id
+  if (!destination) return null
+  return (
+    <ActionButton
+      Element="button"
+      type="button"
+      variant="primary"
+      size="sm"
+      onClick={() => {
+        if (tabs.selection.peek()?.arrangement === arrangement)
+          void switchWorkspace(tabs.selection, destination, { file }).catch(
+            reportRejection
+          )
+      }}
+    >
+      <CustomIcon name="arrowRight" aria-hidden="true" />
+      <span>Open in Design Workspace</span>
+    </ActionButton>
+  )
+}
+
 export function WorkspaceOptions({
+  tabs,
   settings,
   workspace,
   arrangement: current,
@@ -32,6 +97,9 @@ export function WorkspaceOptions({
   return (
     <ArrangeBarSlot>
       <div className={styles.options}>
+        {tabs && workspace.id === 'home.preview' && (
+          <OpenDesign tabs={tabs} arrangement={current} />
+        )}
         <Menu
           as="div"
           className="relative flex shrink-0 items-center rounded-md bg-default/60"

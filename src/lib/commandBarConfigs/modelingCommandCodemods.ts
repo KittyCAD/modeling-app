@@ -198,33 +198,18 @@ const withArtifactGraph = <
   commandName: Name,
   add: CompleteAddFunction<Name, Add>,
   options?: CommandCodemodOptions<Name>
-) => {
-  /** Both command hosts use the same transform; only the legacy adapter reads `KclManager`. */
-  const transform = ({
-    args,
-    ast,
-    artifactGraph,
-    wasmInstance,
-  }: {
-    args: CommandArgsByName[Name]
-    ast: Node<Program>
-    artifactGraph: ArtifactGraph
-    wasmInstance: ModuleType
-  }) => add(addCodemodArgs(args, { ast, artifactGraph, wasmInstance }))
-  return {
-    ...defineModelingCodemod<CommandArgsByName[Name]>({
-      ...withStdLibExperimentalFeatures(commandName, options),
-      run: ({ args, ast, kclManager, wasmInstance }) =>
-        transform({
-          args,
+) =>
+  defineModelingCodemod<CommandArgsByName[Name]>({
+    ...withStdLibExperimentalFeatures(commandName, options),
+    run: ({ args, ast, model, wasmInstance }) =>
+      add(
+        addCodemodArgs(args, {
           ast,
-          artifactGraph: kclManager.artifactGraph,
+          artifactGraph: model.artifactGraph,
           wasmInstance,
-        }),
-    }),
-    transform,
-  }
-}
+        })
+      ),
+  })
 
 // A sketch segment does not identify which solid edge the user intends.
 const withSolidEdgeSelections = <
@@ -243,7 +228,7 @@ const withSolidEdgeSelections = <
     if (selections && !context.args.nodeToEdit) {
       const error = validateSolidEdgeSelections(
         selections,
-        context.kclManager.artifactGraph
+        context.model.artifactGraph
       )
       if (error) return error
     }
@@ -264,12 +249,12 @@ const withArtifactGraphAndVariables = <
 ) =>
   defineModelingCodemod<CommandArgsByName[Name]>({
     ...withStdLibExperimentalFeatures(commandName, options),
-    run: ({ args, ast, kclManager, wasmInstance }) =>
+    run: ({ args, ast, model, wasmInstance }) =>
       add(
         addCodemodArgs(args, {
           ast,
-          artifactGraph: kclManager.artifactGraph,
-          variables: kclManager.variables,
+          artifactGraph: model.artifactGraph,
+          variables: model.variables,
           wasmInstance,
         })
       ),
@@ -287,20 +272,20 @@ const withGdtDefaults = <
 ) =>
   defineModelingCodemod<CommandArgsByName[Name]>({
     ...withStdLibExperimentalFeatures(commandName, options),
-    run: async ({ args, ast, kclManager, wasmInstance }) => {
+    run: async ({ args, ast, model, wasmInstance }) => {
       const data = await withDefaultGdtFrameDefaults({
         data: args as GdtCommandData,
-        engineCommandManager: kclManager.engineCommandManager,
+        engineCommandManager: model.engineCommandManager,
         ast,
-        sourceCode: kclManager.code,
-        outputUnit: kclManager.fileSettings.defaultLengthUnit,
+        sourceCode: model.code,
+        outputUnit: model.fileSettings.defaultLengthUnit,
         wasmInstance,
       })
 
       return add(
         addCodemodArgs(data as CommandArgsByName[Name], {
           ast,
-          artifactGraph: kclManager.artifactGraph,
+          artifactGraph: model.artifactGraph,
           wasmInstance,
         })
       )
@@ -311,8 +296,8 @@ const distanceCodemod = defineModelingCodemod<
   CommandArgsByName['GDT Distance']
 >({
   ...withStdLibExperimentalFeatures('GDT Distance'),
-  run: async ({ args, ast, kclManager, wasmInstance }) => {
-    const { artifactGraph, engineCommandManager } = kclManager
+  run: async ({ args, ast, model, wasmInstance }) => {
+    const { artifactGraph, engineCommandManager } = model
     const context = { ast, artifactGraph, wasmInstance }
     if (args.nodeToEdit) return addDistanceGdt({ ...args, ...context })
 
@@ -329,10 +314,10 @@ const distanceCodemod = defineModelingCodemod<
       engineCommandManager,
       artifactGraph,
       ast,
-      sourceCode: kclManager.code,
-      outputUnit: kclManager.fileSettings.defaultLengthUnit,
+      sourceCode: model.code,
+      outputUnit: model.fileSettings.defaultLengthUnit,
       wasmInstance,
-      rustContext: kclManager.rustContext,
+      rustContext: model.rustContext,
     })
     if (isErr(defaults)) return defaults
     return addDistanceGdtDefaults(

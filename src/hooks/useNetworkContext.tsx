@@ -29,7 +29,6 @@ export const NetworkContext = createContext<NetworkStatus>({
   setHasCopied: (b: boolean) => {},
   hasCopied: false,
 })
-const NetworkPingContext = createContext<number | undefined>(undefined)
 
 export function NetworkStatusProvider({
   engineCommandManager,
@@ -38,18 +37,12 @@ export function NetworkStatusProvider({
   engineCommandManager: ConnectionManager
   children: ReactNode
 }) {
-  const { status, ping } = useNetworkStatus(engineCommandManager)
+  const status = useNetworkStatus(engineCommandManager)
   return (
-    <NetworkContext.Provider value={status}>
-      <NetworkPingContext.Provider value={ping}>
-        {children}
-      </NetworkPingContext.Provider>
-    </NetworkContext.Provider>
+    <NetworkContext.Provider value={status}>{children}</NetworkContext.Provider>
   )
 }
 
 export const useNetworkContext = () => {
   return useContext(NetworkContext)
 }
-
-export const useNetworkPing = () => useContext(NetworkPingContext)

@@ -125,7 +125,7 @@ export const cameraMouseDragGuards: Record<CameraSystem, MouseGuard> = {
     },
     zoom: {
       description: 'Scroll or Ctrl + Right click drag',
-      dragCallback: (e) => !!(e.buttons & 2) && e.ctrlKey,
+      dragCallback: (e) => btnName(e).right && e.ctrlKey,
       scrollCallback: (e) => e.buttons === 0,
     },
     rotate: {

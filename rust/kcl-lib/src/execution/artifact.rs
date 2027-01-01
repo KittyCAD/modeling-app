@@ -383,9 +383,26 @@ fn merge_gdt_annotation(old: &mut GdtAnnotationArtifact, new: Artifact) -> Optio
 
 fn merge_pattern(old: &mut Pattern, new: Artifact) -> Option<Artifact> {
     let Artifact::Pattern(new) = new else { return Some(new) };
+    // Merging can change the copy indices. Resolve each owner by ID first.
+    let mut owners = AHashMap::default();
+    for pattern in [&*old, &new] {
+        for (&edge, &owner) in pattern.copy_edge_ids.iter().zip(&pattern.copy_edge_owner_indices) {
+            if let Some(&copy) = pattern.copy_ids.get(owner) {
+                owners.insert(edge, copy);
+            }
+        }
+    }
     merge_ids(&mut old.copy_ids, new.copy_ids);
     merge_ids(&mut old.copy_face_ids, new.copy_face_ids);
     merge_ids(&mut old.copy_edge_ids, new.copy_edge_ids);
+    let indices: AHashMap<_, _> = old.copy_ids.iter().enumerate().map(|(i, &id)| (id, i)).collect();
+    // A partial list would assign the wrong owner to every edge after a gap.
+    old.copy_edge_owner_indices = old
+        .copy_edge_ids
+        .iter()
+        .map(|edge| indices.get(owners.get(edge)?).copied())
+        .collect::<Option<_>>()
+        .unwrap_or_default();
     None
 }
 
@@ -1101,6 +1118,7 @@ fn remap_artifact_for_clone(
             copy_ids: remap_ids_for_clone(&source.copy_ids, entity_id_map),
             copy_face_ids: remap_ids_for_clone(&source.copy_face_ids, entity_id_map),
             copy_edge_ids: remap_ids_for_clone(&source.copy_edge_ids, entity_id_map),
+            copy_edge_owner_indices: source.copy_edge_owner_indices.clone(),
             code_ref: clone_code_ref.clone(),
         }),
     }
@@ -1172,10 +1190,11 @@ fn pattern_artifact_updates(
         .iter()
         .flat_map(|info| info.faces.iter().copied().map(ArtifactId::new))
         .collect::<Vec<_>>();
-    let copy_edge_ids = face_edge_infos
+    let (copy_edge_ids, copy_edge_owner_indices) = face_edge_infos
         .iter()
-        .flat_map(|info| info.edges.iter().copied().map(ArtifactId::new))
-        .collect::<Vec<_>>();
+        .enumerate()
+        .flat_map(|(owner, info)| info.edges.iter().map(move |&edge| (ArtifactId::new(edge), owner)))
+        .unzip();
 
     let source_ids = pattern_source_ids(artifacts, source_id);
     let mut return_arr = vec![Artifact::Pattern(Pattern {
@@ -1185,6 +1204,7 @@ fn pattern_artifact_updates(
         copy_ids,
         copy_face_ids,
         copy_edge_ids,
+        copy_edge_owner_indices,
         code_ref,
     })];
 

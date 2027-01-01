@@ -31,6 +31,7 @@ import { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import { SignInPageFixture } from '@e2e/playwright/fixtures/signInPageFixture'
 import { ToolbarFixture } from '@e2e/playwright/fixtures/toolbarFixture'
 
+import { configureBillingFixture } from '@e2e/playwright/lib/billingFixture'
 import { installEngineCassette } from '@e2e/playwright/lib/engine-cassette'
 import { matchNativeWebSocketCloseBehavior } from '@e2e/playwright/lib/webSocketClose'
 import {
@@ -134,6 +135,7 @@ export class AuthenticatedApp {
     userFeatures: readonly Feature[] = [],
     mockApiRoutes = true
   ) {
+    await configureBillingFixture(this.context, mockApiRoutes)
     await setup(this.context, this.page, this.testInfo, userFeatures, {
       mockApiRoutes,
     })
@@ -201,6 +203,7 @@ export async function applyTestSceneMode(page: Page) {
     const actor = window.app.settings.actor
     const changed =
       !actor.getSnapshot().context.modeling.useLocalRenderer.current
+    if (!changed) return false
     actor.send({
       type: 'set.modeling.useLocalRenderer',
       data: { level: 'user', value: true },
@@ -247,7 +250,7 @@ export class ElectronZoo {
     }
     if (!this.electron) return
     this.disposal ??= (async () => {
-      await attachRendererCrashDiagnostics(this.electron, testInfo)
+      await attachRendererCrashDiagnostics(this.page && this.electron, testInfo)
       // Bypass unload handlers in an unresponsive renderer before quitting.
       await Promise.all(
         this.electron
@@ -375,6 +378,7 @@ export class ElectronZoo {
 
       // Mac takes quite a long time to create the first window in CI.
       // Turns out we can't trust firstWindow() either. So loop.
+      const child = this.electron.process()
       let timeoutId: ReturnType<typeof setTimeout>
       const tryToGetWindowPage = () =>
         new Promise((resolve, reject) => {
@@ -388,6 +392,12 @@ export class ElectronZoo {
               if (this.page) {
                 clearTimeout(timeoutId)
                 return resolve(undefined)
+              }
+              const exit = child?.exitCode ?? child?.signalCode
+              if (exit != null) {
+                return reject(
+                  new Error(`Electron exited before first window (${exit})`)
+                )
               }
               fn()
             }, 0)
@@ -434,6 +444,7 @@ export class ElectronZoo {
       }
     }
 
+    await configureBillingFixture(this.context, mockApiRoutes)
     // Electron reuses its context; prior tests may have mocked the engine socket.
     await this.context.routeWebSocket('**/ws/modeling/commands**', (socket) => {
       socket.connectToServer()
