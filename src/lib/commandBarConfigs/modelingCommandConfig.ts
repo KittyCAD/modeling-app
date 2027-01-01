@@ -85,15 +85,6 @@ function supportsExportOrientationAndScale(exportType: unknown): boolean {
   return exportType !== 'gltf' && exportType !== 'sldprt'
 }
 
-export const EXTRUSION_RESULTS = [
-  'new',
-  'add',
-  'subtract',
-  'intersect',
-] as const
-
-export const COMMAND_APPEARANCE_COLOR_DEFAULT = 'default'
-
 const FRAME_PLANE_OPTIONS = Object.freeze([
   Object.freeze({ name: 'XY Plane', value: KCL_PLANE_XY, isCurrent: true }),
   Object.freeze({ name: 'XZ Plane', value: KCL_PLANE_XZ }),
@@ -265,15 +256,20 @@ export type ModelingCommandSchema = {
 
 const kclDatumArrayToInput = (value: string) => {
   const trimmed = value.trim()
-  const quotedDatumRefs = [...trimmed.matchAll(/["']([^"']+)["']/g)].map(
-    ([, datumRef]) => datumRef
-  )
-  if (quotedDatumRefs.length > 0) {
-    return quotedDatumRefs.join(', ')
+  if (!trimmed.startsWith('[') || !trimmed.endsWith(']')) return trimmed
+  const entries = trimmed
+    .slice(1, -1)
+    .replace(/,\s*$/, '')
+    .split(',')
+    .map((entry) => entry.trim())
+  if (entries.every((entry) => /^(?:"[A-Z]"|'[A-Z]')$/.test(entry))) {
+    return entries.map((entry) => entry.slice(1, -1)).join(', ')
   }
 
   return trimmed
 }
+
+const datumShorthand = /^[A-Z][A-Z0-9_-]*$/
 
 const datumInputToKclArray = (value: string) => {
   const trimmed = value.trim()
@@ -291,7 +287,7 @@ const datumInputToKclArray = (value: string) => {
     .map((datumRef) => datumRef.trim())
     .filter(Boolean)
   const isDatumRefList = datumRefs.every((datumRef) =>
-    /^[A-Z][A-Z0-9_-]*$/.test(datumRef)
+    datumShorthand.test(datumRef)
   )
   if (!isDatumRefList) {
     return trimmed
@@ -309,6 +305,13 @@ const isKclValueSummary = (
       'valueText' in value &&
       'valueCalculated' in value
   )
+
+// Instances must be integers. Rounding a fractional result can make it look valid.
+const summarizePatternInstances = (value: unknown) => {
+  if (!isKclValueSummary(value)) return ''
+  if (value.valueCalculated === 'NAN') return "Can't calculate"
+  return value.valueCalculated
+}
 
 const summarizeDatumKclValue = (value: unknown) =>
   isKclValueSummary(value)
@@ -346,7 +349,12 @@ const datumsProps = {
   allowStringArrays: true,
   allowUncalculated: true,
   inputToKclValue: datumInputToKclArray,
-  kclValueToInput: kclDatumArrayToInput,
+  kclValueToInput: (value) => {
+    // Keep a list variable like D distinct from shorthand for ["D"].
+    const trimmed = value.trim()
+    if (datumShorthand.test(trimmed)) return `(${trimmed})`
+    return kclDatumArrayToInput(trimmed)
+  },
   valueSummary: summarizeDatumKclValue,
   required: false,
   description: 'Comma separated list of 1-3 characters',
@@ -1255,7 +1263,10 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
         },
         axis: {
           inputType: 'options',
-          options: [
+          options: (context) => [
+            ...(isEditingNode(context)
+              ? [{ name: 'Keep current axis', value: 'Existing' }]
+              : []),
             { name: 'X Axis', value: 'X' },
             { name: 'Y Axis', value: 'Y' },
             { name: 'Z Axis', value: 'Z' },
@@ -1639,7 +1650,8 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           defaultValue: KCL_DEFAULT_SCALE,
         },
         factor: {
-          defaultValue: KCL_DEFAULT_SCALE_FACTOR,
+          defaultValue: (context) =>
+            isEditingNode(context) ? undefined : KCL_DEFAULT_SCALE_FACTOR,
           prepopulate: true,
         },
       },
@@ -1743,6 +1755,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
         },
         instances: {
           defaultValue: KCL_DEFAULT_INSTANCES,
+          valueSummary: summarizePatternInstances,
         },
         axis: {
           inputType: 'options',
@@ -1780,6 +1793,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           },
           instances: {
             defaultValue: KCL_DEFAULT_INSTANCES,
+            valueSummary: summarizePatternInstances,
           },
           distance: {
             defaultValue: KCL_DEFAULT_LENGTH,
@@ -2348,10 +2362,3 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
 }
 
 // TODO: update modelingMachineCommandConfig with satisfies?
-
-/** Both machine hosts apply the same machine-API visibility policy. */
-export function modelingCommandsForMachineApi(enabled: boolean) {
-  if (enabled) return modelingMachineCommandConfig
-  const { Make: _make, ...commands } = modelingMachineCommandConfig
-  return commands
-}

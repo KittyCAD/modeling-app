@@ -48,7 +48,7 @@ export async function finishCapture(
   tronApp: ElectronZoo | undefined,
   comparison?: Readonly<ComparisonSessionIdentity>
 ): Promise<InteractionReport> {
-  const snapshot = await page.evaluate(async (reportingWindowMs) => {
+  const [snapshot, frames] = await page.evaluate(async (reportingWindowMs) => {
     const recorder = window.app.interactionPerformance
     if (!recorder) {
       throw new Error('Build the app with VITE_INTERACTION_PERFORMANCE=1.')
@@ -56,7 +56,11 @@ export async function finishCapture(
     // GPU presentation feedback can arrive after the final DOM outcome. Keep
     // collecting without changing completed durations or exercising more inputs.
     await new Promise((resolve) => setTimeout(resolve, reportingWindowMs))
-    return recorder.stop()
+    const snapshot = recorder.stop()
+    const frames = performance
+      .getEntriesByType('long-animation-frame')
+      .map(({ startTime, duration }) => ({ startTime, duration }))
+    return [snapshot, frames] as const
   }, EVENT_TIMING_REPORTING_WINDOW_MS)
   const report = reportInteractions(snapshot, expected)
   if (!tronApp) throw new Error('Interaction measurements require Electron.')
@@ -83,6 +87,7 @@ export async function finishCapture(
     memoryBytes: totalmem(),
     node: process.version,
     ...runtime,
+    longAnimationFrames: frames,
     viewport: page.viewportSize(),
     motion: 'no-preference',
     timing: 'pointerdown-to-outcome-observed-after-render',

@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { updateModelingState } from '@src/lang/modelingWorkflows'
 import {
   activeTextFileSignal,
@@ -21,6 +22,34 @@ vi.mock('@src/lib/fileSystem/operationErrors', () => ({
 afterEach(() => {
   clearActiveTextFile()
   vi.clearAllMocks()
+})
+
+it('omits only the active file when two folders have a main.kcl', async () => {
+  await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+  const root = fsZds.join(fsZds.sep, 'project')
+  const folder = fsZds.join(root, 'parts')
+  const active = fsZds.join(root, 'main.kcl')
+  const command = kclCommands({
+    getProject: () => ({
+      path: root,
+      name: 'project',
+      children: [
+        { path: active },
+        { path: folder, children: [{ path: fsZds.join(folder, 'main.kcl') }] },
+      ],
+    }),
+    kclManager: { path: active, fileSettings: {} },
+    wasmInstance: { relevant_file_extensions: () => ['kcl'] },
+    isCurrentEditor: () => true,
+  } as unknown as Parameters<typeof kclCommands>[0]).find(
+    ({ name }) => name === 'Import'
+  )
+  const arg = command?.args?.path
+  if (arg?.inputType !== 'options' || typeof arg.options !== 'function')
+    throw new Error('Missing import options')
+  expect(arg.options({ argumentsToSubmit: {} })).toEqual([
+    { name: 'parts/main.kcl', value: 'parts/main.kcl' },
+  ])
 })
 
 it.each([
@@ -70,7 +99,7 @@ it.each([
   )
   if (!command) throw new Error('Missing Import command')
 
-  const submission = command.onSubmit({
+  const submission = runCommand(command, {
     path: 'models/parts/cube.step',
     localName: 'cube',
   })

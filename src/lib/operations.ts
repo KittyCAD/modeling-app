@@ -46,6 +46,7 @@ import {
   getArtifactOfTypes,
   getCodeRefsByArtifactId,
 } from '@src/lang/std/artifactGraph'
+import { findKwArg, isTopLevelModule } from '@src/lang/util'
 import {
   type ArtifactGraph,
   type CallExpressionKw,
@@ -61,6 +62,7 @@ import type { KclCommandValue, KclExpression } from '@src/lib/commandTypes'
 import {
   EXECUTION_TYPE_REAL,
   KCL_DEFAULT_CONSTANT_PREFIXES,
+  KCL_DEFAULT_ORIGIN,
   KCL_PRELUDE_EXTRUDE_METHOD_MERGE,
   KCL_PRELUDE_EXTRUDE_METHOD_NEW,
   type KclPreludeBodyType,
@@ -812,6 +814,9 @@ const prepareToEditLoft: PrepareToEditCallback = async ({
   }
 }
 
+const tagExpressionError =
+  'Use the code editor to preserve this tag expression.'
+
 /**
  * Gather up the argument values for the Chamfer command
  * to be used in the command bar edit flow.
@@ -863,6 +868,9 @@ const prepareToEditFillet: PrepareToEditCallback = async ({
 
   const tagValue = operation.labeledArgs.tag?.value
   const tag = tagValue?.type === 'TagDeclarator' ? tagValue.name : undefined
+  if (tagValue && extractStringArgument(code, operation, 'tag') !== `$${tag}`) {
+    return { reason: tagExpressionError }
+  }
   const toleranceResult = await extractOptionalKclArgument(
     code,
     operation,
@@ -884,8 +892,10 @@ const prepareToEditFillet: PrepareToEditCallback = async ({
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
   // to edit the node that corresponds to the StdLibCall.
+  const tangentChain = extractBooleanArgument(operation, 'tangentChain')
   const argDefaultValues: ModelingCommandSchema['Fillet'] = {
-    tangentChain: extractBooleanArgument(operation, 'tangentChain'),
+    tangentChain,
+    tangentChainOnOpen: tangentChain,
     selection,
     radius,
     tolerance,
@@ -958,6 +968,9 @@ const prepareToEditChamfer: PrepareToEditCallback = async ({
 
   const tagValue = operation.labeledArgs.tag?.value
   const tag = tagValue?.type === 'TagDeclarator' ? tagValue.name : undefined
+  if (tagValue && extractStringArgument(code, operation, 'tag') !== `$${tag}`) {
+    return { reason: tagExpressionError }
+  }
 
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
@@ -1686,17 +1699,17 @@ const prepareToEditHelix: PrepareToEditCallback = async ({
     length = r
   }
 
-  // counterClockWise boolean arg (optional)
-  let ccw: boolean | undefined
-  if ('ccw' in operation.labeledArgs && operation.labeledArgs.ccw) {
-    ccw =
-      code.slice(...operation.labeledArgs.ccw.sourceRange.map(boundToUtf16)) ===
-      'true'
+  const ccw = extractBooleanArgument(operation, 'ccw')
+
+  // Direction alone loses an offset or a named reference.
+  if (
+    axis &&
+    axisArg &&
+    code.slice(...axisArg.sourceRange.map(boundToUtf16)).trim() !== axis
+  ) {
+    axis = 'Existing'
   }
 
-  // Assemble the default argument values for the Offset Plane command,
-  // with `nodeToEdit` set, which will let the Offset Plane actor know
-  // to edit the node that corresponds to the StdLibCall.
   const argDefaultValues: ModelingCommandSchema['Helix'] = {
     mode,
     axis,
@@ -1930,12 +1943,14 @@ const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
 
   // 4. Convert the center argument from a string to a KCL expression
   const centerArg = operation.labeledArgs?.['center']
-  if (!centerArg || !centerArg.sourceRange) {
+  if (centerArg && !centerArg.sourceRange) {
     return { reason: 'Missing or invalid center argument' }
   }
 
   const center = await stringToKclExpression(
-    code.slice(...centerArg.sourceRange.map(boundToUtf16)),
+    centerArg
+      ? code.slice(...centerArg.sourceRange.map(boundToUtf16))
+      : KCL_DEFAULT_ORIGIN,
     rustContext,
     { allowArrays: true }
   )
@@ -1961,27 +1976,8 @@ const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
     arcDegrees = result
   }
 
-  let rotateDuplicates: boolean | undefined
-  if (
-    'rotateDuplicates' in operation.labeledArgs &&
-    operation.labeledArgs.rotateDuplicates
-  ) {
-    rotateDuplicates =
-      code.slice(
-        ...operation.labeledArgs.rotateDuplicates.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
-
-  let useOriginal: boolean | undefined
-  if (
-    'useOriginal' in operation.labeledArgs &&
-    operation.labeledArgs.useOriginal
-  ) {
-    useOriginal =
-      code.slice(
-        ...operation.labeledArgs.useOriginal.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
+  const rotateDuplicates = extractBooleanArgument(operation, 'rotateDuplicates')
+  const useOriginal = extractBooleanArgument(operation, 'useOriginal')
 
   // 6. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
@@ -2007,83 +2003,72 @@ const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
  * to be used in the command bar edit flow.
  */
 const prepareToEditPatternLinear3d: PrepareToEditCallback = async ({
+  ast,
   operation,
   rustContext,
   code,
   artifactGraph,
 }) => {
-  const baseCommand = {
-    name: 'Pattern Linear 3D',
-    groupId: 'modeling',
-  }
-  if (operation.type !== 'StdLibCall') {
-    return { reason: 'Wrong operation type' }
-  }
-
-  /** Version of `toUtf16` bound to our code, for mapping source range values. */
-  const boundToUtf16 = (n: number) => toUtf16(n, code)
-
-  const solids = retrieveUnlabeledSelectionsForEdit(operation, artifactGraph)
-
-  // 2. Convert the instances argument from a string to a KCL expression
-  const instancesArg = operation.labeledArgs?.['instances']
-  if (!instancesArg || !instancesArg.sourceRange) {
-    return { reason: 'Missing or invalid instances argument' }
+  if (
+    !ast ||
+    operation.type !== 'StdLibCall' ||
+    !isTopLevelModule(operation.sourceRange)
+  ) {
+    return { reason: 'Missing linear pattern in the current file' }
   }
 
-  const instances = await stringToKclExpression(
-    code.slice(...instancesArg.sourceRange.map(boundToUtf16)),
-    rustContext
+  // A cached operation can predate formatting. Its path still identifies the
+  // call, but each argument can move independently within it.
+  const nodeToEdit = pathToNodeFromRustNodePath(operation.nodePath)
+  const call = getNodeFromPath<CallExpressionKw>(
+    ast,
+    nodeToEdit,
+    await rustContext.wasmInstancePromise
   )
+  if (
+    isErr(call) ||
+    call.node.type !== 'CallExpressionKw' ||
+    call.node.callee.name.name !== operation.name
+  ) {
+    return { reason: 'Could not find the linear pattern to edit' }
+  }
+
+  const argumentText = (label: string) => {
+    const arg = findKwArg(label, call.node)
+    if (!arg) {
+      return undefined
+    }
+    return code.slice(toUtf16(arg.start, code), toUtf16(arg.end, code))
+  }
+  const instancesText = argumentText('instances')
+  const distanceText = argumentText('distance')
+  const axis = argumentText('axis')
+  if (!instancesText || !distanceText || !axis) {
+    return { reason: 'Missing required linear pattern argument' }
+  }
+
+  const instances = await stringToKclExpression(instancesText, rustContext)
   if (err(instances) || 'errors' in instances) {
     return { reason: "Couldn't retrieve instances argument" }
   }
-
-  // 3. Convert the distance argument from a string to a KCL expression
-  const distanceArg = operation.labeledArgs?.['distance']
-  if (!distanceArg || !distanceArg.sourceRange) {
-    return { reason: 'Missing or invalid distance argument' }
-  }
-
-  const distance = await stringToKclExpression(
-    code.slice(...distanceArg.sourceRange.map((r) => toUtf16(r, code))),
-    rustContext
-  )
+  const distance = await stringToKclExpression(distanceText, rustContext)
   if (err(distance) || 'errors' in distance) {
     return { reason: "Couldn't retrieve distance argument" }
   }
 
-  // 4. Convert the axis argument from a string to a string value
-  // Axis is configured as 'options' inputType, so it should be a string, not a KCL expression
-  const axisResult = extractRequiredStringArgument(code, operation, 'axis')
-  if (typeof axisResult !== 'string') {
-    return { reason: axisResult.error }
-  }
-  const axisString = axisResult
-
-  // 5. Convert the useOriginal argument from a string to a boolean
-  const useOriginalArg = operation.labeledArgs?.['useOriginal']
-  let useOriginal: boolean | undefined
-  if (useOriginalArg && useOriginalArg.sourceRange) {
-    const useOriginalString = code.slice(
-      ...useOriginalArg.sourceRange.map(boundToUtf16)
-    )
-    useOriginal = useOriginalString === 'true'
-  }
-
-  // 6. Assemble the default argument values for the command,
-  // with `nodeToEdit` set, which will let the actor know
-  // to edit the node that corresponds to the StdLibCall.
+  const useOriginal = extractBooleanArgument(operation, 'useOriginal')
   const argDefaultValues: ModelingCommandSchema['Pattern Linear 3D'] = {
-    solids,
+    solids: retrieveUnlabeledSelectionsForEdit(operation, artifactGraph),
     instances,
     distance,
-    axis: axisString,
+    axis,
     useOriginal,
-    nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
+    useOriginalOnOpen: useOriginal,
+    nodeToEdit,
   }
   return {
-    ...baseCommand,
+    name: 'Pattern Linear 3D',
+    groupId: 'modeling',
     argDefaultValues,
   }
 }
@@ -2332,6 +2317,11 @@ const prepareToEditGdtCylindricity: PrepareToEditCallback = async ({
   }
 }
 
+const gdtTextLiteral = /^(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')$/s
+const gdtTextExpressionError = {
+  reason: 'This GD&T text is an expression. Edit it in the code editor.',
+}
+
 const prepareToEditGdtDatum: PrepareToEditCallback = async ({
   operation,
   rustContext,
@@ -2349,8 +2339,8 @@ const prepareToEditGdtDatum: PrepareToEditCallback = async ({
   const faceArg = operation.labeledArgs?.['face']
   const faces = retrieveFaceAndEdgeSelectionsForEdit(artifactGraph, faceArg)
 
-  // Extract name argument as a plain string (strip quotes if present)
   const nameRaw = extractStringArgument(code, operation, 'name')
+  if (nameRaw && !gdtTextLiteral.test(nameRaw)) return gdtTextExpressionError
   const name = stripQuotes(nameRaw)
 
   // Extract optional parameters
@@ -3061,6 +3051,7 @@ const prepareToEditGdtAnnotation: PrepareToEditCallback = async ({
   if (!annotationRaw) {
     return { reason: 'Missing or invalid annotation argument' }
   }
+  if (!gdtTextLiteral.test(annotationRaw)) return gdtTextExpressionError
   const annotation = stripQuotes(annotationRaw)
 
   const optionalArgs = await Promise.all([
@@ -3108,6 +3099,7 @@ const prepareToEditGdtNote: PrepareToEditCallback = async ({
   if (!noteRaw) {
     return { reason: 'Missing or invalid note argument' }
   }
+  if (!gdtTextLiteral.test(noteRaw)) return gdtTextExpressionError
   const note = stripQuotes(noteRaw)
 
   const optionalArgs = await Promise.all([
@@ -3696,7 +3688,7 @@ export function getOperationIcon(op: Operation): CustomIconName {
       return 'make-variable'
     case 'GroupBegin':
       if (op.group.type === 'FunctionCall') {
-        return 'function'
+        return 'functionCall'
       }
       return 'sketch'
     case 'ModuleInstance':
@@ -3731,8 +3723,16 @@ export function getOperationCalculatedDisplay(op: OpKclValue): string {
       return `${op.enum_name}::${op.variant}`
     case 'Bool':
       return String(op.value)
-    case 'Number':
-      return isNonNullable(op.value) ? op.value.toPrecision(5) : ''
+    case 'Number': {
+      if (!isNonNullable(op.value)) return ''
+      const value = op.value.toPrecision(5)
+      const unit = op.ty?.type === 'Known' ? op.ty.value : undefined
+      if (unit?.type === 'Length') return value + unit.value
+      if (unit?.type === 'Angle') {
+        return value + (unit.value === 'degrees' ? 'deg' : 'rad')
+      }
+      return value
+    }
     case 'Helix':
     case 'Sketch':
     case 'Part':
@@ -3819,6 +3819,7 @@ export function getHideOperations(ops: Operation[]): Operation[] {
 }
 
 export interface EnterEditFlowProps {
+  ast?: Node<Program>
   operation: Operation
   code: string
   artifactGraph: ArtifactGraph
@@ -3827,6 +3828,7 @@ export interface EnterEditFlowProps {
 }
 
 export async function enterEditFlow({
+  ast,
   operation,
   code,
   artifact,
@@ -3863,6 +3865,7 @@ export async function enterEditFlow({
   if (stdLibInfo && stdLibInfo.prepareToEdit) {
     if (typeof stdLibInfo.prepareToEdit === 'function') {
       const eventPayload = await stdLibInfo.prepareToEdit({
+        ast,
         operation,
         code,
         artifact,

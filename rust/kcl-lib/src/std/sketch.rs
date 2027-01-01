@@ -138,7 +138,7 @@ impl FaceTag {
     ) -> Result<uuid::Uuid, KclError> {
         match self {
             FaceTag::Tag(t) => args.get_adjacent_face_to_tag(exec_state, t, must_be_planar).await,
-            _ => Err(KclError::new_type(KclErrorDetails::new(
+            FaceTag::StartOrEnd(_) => Err(KclError::new_type(KclErrorDetails::new(
                 "Could not find the face corresponding to this tag".to_string(),
                 vec![args.source_range],
             ))),
@@ -148,7 +148,7 @@ impl FaceTag {
     pub fn geometry(&self) -> Option<Geometry> {
         match self {
             FaceTag::Tag(t) => t.geometry(),
-            _ => None,
+            FaceTag::StartOrEnd(_) => None,
         }
     }
 }
@@ -1283,7 +1283,7 @@ pub(crate) async fn create_sketch(
                 )
                 .await?;
         }
-        _ => {}
+        SketchSurface::Plane(_) => {}
     }
 
     let path_id = id;
@@ -3082,7 +3082,18 @@ async fn inner_region(
                     vec![args.source_range],
                 )));
             };
-            let intersection_index = intersection_index.map(|n| n.n as i32).unwrap_or(-1);
+            let index = intersection_index.map_or(-1.0, |n| n.n);
+            let intersection_index = index as i32;
+            if f64::from(intersection_index) != index {
+                return Err(KclError::new_argument(KclErrorDetails::new(
+                    "Region `intersectionIndex` must be an integer from -2147483648 to 2147483647.".to_owned(),
+                    vec![
+                        args.labeled
+                            .get("intersectionIndex")
+                            .map_or(args.source_range, |arg| arg.source_range),
+                    ],
+                )));
+            }
             let direction = direction.unwrap_or(CircularDirection::Counterclockwise);
 
             let Some(sketch) = &seg0.sketch else {
@@ -3454,6 +3465,43 @@ startProfile(planeOf(block, face = END), at = [0, 0])"#,
         )
         .await
         .unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn region_requires_an_exact_i32_intersection_index() {
+        let sketch = r#"@settings(kclVersion = "3.0")
+sk = sketch(on = XY) {
+  a = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
+  b = circle(start = [var 10mm, var 0mm], center = [var 5mm, var 0mm])
+}"#;
+        let region = |arg: &str| format!("{sketch}\nresult = region(segments = [sk.a, sk.b]{arg})");
+
+        for (arg, expected) in [
+            ("", -1),
+            (", intersectionIndex = -2147483648", i32::MIN),
+            (", intersectionIndex = 2147483647", i32::MAX),
+        ] {
+            let result = parse_execute(&region(arg)).await.unwrap();
+            let index = result
+                .root_module_artifact_commands()
+                .iter()
+                .find_map(|cmd| match &cmd.command {
+                    super::ModelingCmd::CreateRegion(region) => Some(region.intersection_index),
+                    _ => None,
+                });
+            assert_eq!(index, Some(expected));
+        }
+
+        for index in ["0.5", "2147483648", "-2147483649"] {
+            let code = region(&format!(", intersectionIndex = {index}"));
+            let Err(err) = parse_execute(&code).await else {
+                panic!("Expected region to reject intersectionIndex = {index}");
+            };
+            assert!(matches!(err, KclError::Argument { .. }));
+            assert!(err.message().contains("intersectionIndex"));
+            let range = err.source_ranges()[0];
+            assert_eq!(&code[range.start()..range.end()], index);
+        }
     }
 
     #[test]

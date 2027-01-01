@@ -1,3 +1,4 @@
+import { CONVERT_TO_KCL_LABEL } from '@src/lib/constants'
 import { recentProjectHref, selectedProject } from '@src/lib/workspaces/tabs'
 import { projectRoute } from '@src/lib/navigation/paths'
 import { openNewTab } from '@src/lib/workspaces/tabTransition'
@@ -34,6 +35,7 @@ import { activeProjectEntry } from '@src/lib/homeProjects/projectRowState'
 import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
 import { useApp } from '@src/lib/boot'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import { getProjectDisplayName } from '@src/lib/projectDisplayName'
 import { ProjectDeleteDialog } from '@src/lib/homeProjects/ProjectDeleteDialog'
 import { reportRejection, trap } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
@@ -55,6 +57,7 @@ type AppProjectCardProps = HTMLAttributes<HTMLLIElement> & {
   fileOperations: Pick<FileOperationsRegistryService, 'readFile'>
   projectStatus?: ProjectStatus
   density?: 'default' | 'compact'
+  onConvert?: (project: HomeProjectEntry) => void
   onDuplicateToLibrary?: (project: HomeProjectEntry) => void
 }
 
@@ -89,6 +92,7 @@ function AppProjectCard({
   fileOperations,
   projectStatus,
   density = 'default',
+  onConvert,
   onDuplicateToLibrary,
   ...props
 }: AppProjectCardProps) {
@@ -113,8 +117,9 @@ function AppProjectCard({
   }, [])
 
   const { navigate, entry } = useNavigation()
-  useHotkeys('esc', () => setIsEditing(false))
-  const [isEditing, setIsEditing] = useState(false)
+  const [initialRenameValue, setInitialRenameValue] = useState<string>()
+  const isEditing = initialRenameValue !== undefined
+  useHotkeys('esc', () => setInitialRenameValue(undefined))
   const [isOpening, setIsOpening] = useState(false)
   const tabs = app.registry.optional(workspaceTabsService)
   const activeTab = tabs?.items.value.find(
@@ -134,6 +139,7 @@ function AppProjectCard({
     busyReason,
     openDisabledReason,
     readOnlyProjectDescription,
+    editDisabledReason,
     hasCloudConflict,
     hasCloudSyncFailure,
     hasDuplicateProjectId,
@@ -169,7 +175,7 @@ function AppProjectCard({
   } | null>(null)
 
   const inputRef = useRef<HTMLInputElement>(null)
-  const projectDisplayName = getHomeProjectDisplayName(project)
+  const savedTitle = project.title || project.name
   const displayedProject =
     optimisticProjectName?.projectId === project.id
       ? {
@@ -185,22 +191,26 @@ function AppProjectCard({
   function handleSave(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (isBusy) return
+    setInitialRenameValue(undefined)
+    if (inputRef.current?.value === initialRenameValue) {
+      return
+    }
     const newProjectName = new FormData(e.currentTarget).get('newProjectName')
+    const nextTitle =
+      project.source === 'local' && typeof newProjectName === 'string'
+        ? getProjectDisplayName({ name: project.name, title: newProjectName })
+        : newProjectName
 
-    if (
-      typeof newProjectName === 'string' &&
-      newProjectName !== projectDisplayName
-    ) {
+    if (typeof nextTitle === 'string' && nextTitle !== savedTitle) {
       setOptimisticProjectName({
         projectId: project.id,
-        name: newProjectName,
+        name: nextTitle,
         modified: Date.now(),
       })
     } else {
       setOptimisticProjectName(null)
     }
 
-    setIsEditing(false)
     projectActions.rename(project, String(newProjectName)).catch((error) => {
       setOptimisticProjectName(null)
       trap(error)
@@ -237,13 +247,13 @@ function AppProjectCard({
       }
       if (
         optimisticName.projectId !== project.id ||
-        optimisticName.name === projectDisplayName
+        optimisticName.name === savedTitle
       ) {
         return null
       }
       return optimisticName
     })
-  }, [project.id, projectDisplayName])
+  }, [project.id, savedTitle])
 
   const projectName = getHomeProjectDisplayName(displayedProject)
   const canRename = projectActions.canRename(project)
@@ -374,7 +384,7 @@ function AppProjectCard({
           <span
             data-testid="project-edit-date"
             title={
-              displayedProject.modified
+              displayedProject.modified != null
                 ? new Date(displayedProject.modified).toLocaleString()
                 : undefined
             }
@@ -386,7 +396,7 @@ function AppProjectCard({
         <span className="px-2 text-chalkboard-60 text-xs">
           Edited{' '}
           <span data-testid="project-edit-date">
-            {displayedProject.modified
+            {displayedProject.modified != null
               ? getDisplayedTime(displayedProject.modified)
               : 'never'}
           </span>
@@ -602,6 +612,19 @@ function AppProjectCard({
           className="studio-menu"
           menuTargetElement={menuTargetElement}
           items={[
+            ...(onConvert
+              ? [
+                  <ContextMenuItem
+                    key="convert"
+                    icon="file"
+                    disabled={!!editDisabledReason}
+                    disabledReason={editDisabledReason}
+                    onClick={() => onConvert(project)}
+                  >
+                    {CONVERT_TO_KCL_LABEL}
+                  </ContextMenuItem>,
+                ]
+              : []),
             <ContextMenuItem
               key="duplicate"
               icon="clone"
@@ -639,7 +662,7 @@ function AppProjectCard({
                 'This project cannot be renamed from this library.'
               }
               data-testid="project-card-context-rename"
-              onClick={() => setIsEditing(true)}
+              onClick={() => setInitialRenameValue(projectName)}
             >
               Rename project
             </ContextMenuItem>,
@@ -712,12 +735,18 @@ function AppProjectCard({
       renameForm={
         <ProjectCardRenameForm
           onSubmit={handleSave}
+          onInput={() => {
+            const input = inputRef.current
+            input?.setCustomValidity(
+              input.value.trim() ? '' : 'Enter a project name.'
+            )
+          }}
           className={
             list ? libraryListStyles.rename : 'flex items-center gap-2 p-2'
           }
           onClick={(e) => e.stopPropagation()}
           projectName={projectName}
-          onDismiss={() => setIsEditing(false)}
+          onDismiss={() => setInitialRenameValue(undefined)}
           ref={inputRef}
         />
       }

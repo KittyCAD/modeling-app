@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import type { ModelingViewContext } from '@src/lib/kcl/registry/contract'
 import type { SceneToolsHost } from '@src/registry/extensions/engineScene/sceneToolsHost'
 import { boundSceneCommands } from '@src/lib/kcl/modeling/viewCommands'
@@ -9,32 +10,41 @@ import type { ArtifactGraph } from '@src/lang/wasm'
 const emptyGraph: ArtifactGraph = new Map()
 
 /** Supplies shared status controls with geometry and services from their owning view. */
-export function viewSceneToolsHost(
+export function useSceneToolsHost(
   context: ModelingViewContext
 ): SceneToolsHost {
   const scene = context.session.resource.value
   const model = scene?.selection.model.value ?? null
   const selected = context.selection.items.value
   const graph = scene?.runtime.state.value.artifactGraph ?? emptyGraph
-  const selections: Selections = {
-    graphSelections: selected.flatMap((item) =>
-      item.kind === 'model'
-        ? [
-            {
-              entityRef: item.value.reference,
-              ...resolveToCodeRef({ entityRef: item.value.reference }, graph),
-              engineTopologyFallback: engineTopologyFallbackFromReference(
-                item.value.reference
-              ),
-            },
-          ]
-        : []
-    ),
-    otherSelections: selected.flatMap((item) =>
-      item.kind === 'engine-primitive' ? [item.selection] : []
-    ),
-  }
-  const sendModelingCommand = boundSceneCommands(context, scene, model)
+  // The measurement lookup also tracks the selection object by reference.
+  const selections = useMemo<Selections>(
+    () => ({
+      graphSelections: selected.flatMap((item) =>
+        item.kind === 'model'
+          ? [
+              {
+                entityRef: item.value.reference,
+                ...resolveToCodeRef({ entityRef: item.value.reference }, graph),
+                engineTopologyFallback: engineTopologyFallbackFromReference(
+                  item.value.reference
+                ),
+              },
+            ]
+          : []
+      ),
+      otherSelections: selected.flatMap((item) =>
+        item.kind === 'engine-primitive' ? [item.selection] : []
+      ),
+    }),
+    [selected, graph]
+  )
+  // Measurement effects subscribe to this sender. Moving the pointer changes
+  // selections, but only a new scene or execution should invalidate requests.
+  const sendModelingCommand = useMemo(
+    () => boundSceneCommands(context, scene, model),
+    [context, scene, model]
+  )
   const executing = scene?.runtime.executing.value ?? false
   const idle =
     !!model &&

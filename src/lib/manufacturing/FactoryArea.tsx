@@ -176,9 +176,11 @@ export function Request({
                 ))}
               </ol>
             </div>
-            {state.jobId && (
+            {(state.jobId || confirmation) && (
               <div className={styles.stack}>
-                <span className={styles.status}>Job {state.jobId}</span>
+                {state.jobId && (
+                  <span className={styles.status}>Job {state.jobId}</span>
+                )}
                 {!order && needsLinkedProject && (
                   <ActionButton
                     Element="button"

@@ -32,9 +32,6 @@ cloud API access, and recovery lifecycle. It uses `fs-zds/memory` for file bytes
 - `registry/extension.ts` forwards project events from the app-wide
   `userEventsService` to cloud storage. The service shares one authenticated
   SDK stream across features and replaces it when the token or API URL changes.
-- `cloneOpenedProjectToCloudLibrary.ts` owns the explicit workflow of cloning an
-  existing project into Cloud for publication. Publication itself lives in
-  `lib/publishing`.
 
 The generic file-operations service routes paths to contributed mounts and asks
 those mounts to batch edits when required. Each provider owns its runtime's
