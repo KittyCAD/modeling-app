@@ -1,3 +1,4 @@
+import useResizeObserver from '@react-hook/resize-observer'
 import styles from './AreaHeader.module.css'
 import './WorkspaceTabs.module.css'
 import { useGesture } from '@src/lib/dragging/useGesture'
@@ -50,9 +51,24 @@ export function WorkspaceTabs() {
   const stripRef = useRef<HTMLDivElement>(null)
   const activeTab = useRef<HTMLDivElement>(null)
   const active = store?.activeId.value
-  useLayoutEffect(() => {
-    activeTab.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
-  }, [active, selection?.workspace?.id])
+  const reveal = () => {
+    const strip = stripRef.current
+    const tab = activeTab.current
+    if (!strip || !tab) return
+    const left =
+      tab.getBoundingClientRect().left - strip.getBoundingClientRect().left
+    strip.scrollTo(
+      strip.scrollLeft +
+        Math.min(left, Math.max(0, left + tab.offsetWidth - strip.clientWidth)),
+      0
+    )
+  }
+  useLayoutEffect(reveal, [
+    active,
+    selection?.workspace?.id,
+    store?.visible.value,
+  ])
+  useResizeObserver(store?.visible.value ? stripRef : null, reveal)
   if (!store?.visible.value) return null
 
   const items = store.items.value
