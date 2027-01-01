@@ -232,8 +232,6 @@ export const commandBarMachine = setup({
       currentArgument: ({ context, event }) => {
         const { selectedCommand } = context
         if (!(selectedCommand && selectedCommand.args)) return undefined
-        const rejectedArg =
-          'data' in event && 'arg' in event.data && event.data.arg
 
         // Find the first argument that is not to be skipped:
         // that is, the first argument that is not already in the argumentsToSubmit
@@ -268,10 +266,8 @@ export const commandBarMachine = setup({
               argConfig.skip === false) &&
             (!context.argumentsToSubmit.hasOwnProperty(argName) ||
               context.argumentsToSubmit[argName] === undefined ||
-              (rejectedArg &&
-                typeof rejectedArg === 'object' &&
-                'name' in rejectedArg &&
-                rejectedArg.name === argName))
+              (event.type === 'xstate.error.actor.validateArguments' &&
+                event.error?.arg?.name === argName))
 
           if (mustNotSkipArg) {
             return {
