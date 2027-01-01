@@ -200,22 +200,32 @@ export function SheetCanvas({
     if (!el) {
       return
     }
-    let fitted = false
+    let lastFit: { scale: number; x: number; y: number } | undefined
     const observer = new ResizeObserver(() => {
       const scale = measureFitScale()
       if (scale === undefined) {
         return
       }
       setFitScale(scale)
-      if (fitted) {
-        return
+      // Keep a fitted sheet framed when an editor or adjacent Area changes
+      // size. Leave a manually panned or zoomed view alone.
+      const current = transform.current?.state
+      const wasFitted =
+        !lastFit ||
+        (current &&
+          Math.abs(current.scale - lastFit.scale) < 0.0001 &&
+          Math.abs(current.positionX - lastFit.x) < 1 &&
+          Math.abs(current.positionY - lastFit.y) < 1)
+      lastFit = {
+        scale,
+        x: (el.clientWidth - width * scale) / 2,
+        y: (el.clientHeight - height * scale) / 2,
       }
-      fitted = true
-      fitSheet(0)
+      if (wasFitted) fitSheet(0)
     })
     observer.observe(el)
     return () => observer.disconnect()
-  }, [fitSheet, measureFitScale])
+  }, [fitSheet, measureFitScale, width, height])
 
   return (
     <div ref={viewport} className={styles.viewport} aria-label="Drawing canvas">

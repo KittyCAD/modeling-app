@@ -38,11 +38,14 @@ it('moves view pairs as a unit and anchors the title to its spanning tracks', as
   const layout = await evaluate()
   const changed = await evaluate(
     main
+      .replace('model = 1', 'model = 2')
       .replace('[242,259,260,232]', '[300,201,260,232]')
       .replace('[892,401,617]', '[892,301,717]')
   )
   expect(layout?.warnings).toEqual(['Waiting for engine projections'])
   expect(changed?.warnings).toEqual(layout?.warnings)
+  expect(changed?.views.every((v) => v.scale === 0.5)).toBe(true)
+  expect(changed?.cells.some((cell) => cell.value === 'SCALE 1:2')).toBe(true)
   expect(layout?.title).toMatchObject({ x: 1342, y: 1086, w: 617, h: 169 })
   expect(changed?.title?.x).toBeCloseTo(1242)
   expect(changed?.title?.w).toBeCloseTo(717)

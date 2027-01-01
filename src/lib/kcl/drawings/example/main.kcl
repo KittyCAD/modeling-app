@@ -12,7 +12,10 @@ import sectionH from "die4.kcl"
 
 tools = drawing::standardSheet(size = drawing::SheetSize::AnsiB, orientation = drawing::SheetOrientation::Landscape)
 
-ratio = 1
+// One ratio drives both the view pairs and the printed scale.
+paper = 1
+model = 1
+ratio = paper / model
 info = {
   project = "PRESS SERIES 08",
   title = "TOOLING LAYOUT",
@@ -28,7 +31,7 @@ info = {
   material = "SEE PART DRAWINGS",
   finish = "AS SPECIFIED",
   weight = "N/A",
-  scale = "1:1",
+  scale = string::toString(paper) + ":" + string::toString(model),
   sheet = "1 OF 1",
   approvals = ["CAD|ZDS|01/01/27", "DRAWN|ZDS|01/01/27", "CHECKED||", "APPROVED||"],
   revisions = ["01|-|INITIAL LAYOUT|KL|12/09/26|JP", "02|104|REVISED GUIDE|KL|12/16/26|JP"]

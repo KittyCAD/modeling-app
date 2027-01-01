@@ -55,7 +55,7 @@ column 1. `across` and `down` span tracks. Each cell holds text, another grid
 or a named view with its section. For example, `cell(sectionC, row = 3,
 reverse = true, scale = 0.5)` puts the parent on the right at half scale and
 keeps its section on the left. Resize a row in `main.kcl` to move both views.
-Scale is physical and stays fixed when a cell shrinks. Allow room for the geometry.
+Set `paper = 1` and `model = 2` to halve every pair and print `1:2` in the title block. Scale is physical and stays fixed when a cell shrinks. Allow room for the geometry.
 Edit [title.kcl](example/title.kcl) to change the title grid.
 
 The title block accepts KCL expressions returning strings or arrays of lines.
