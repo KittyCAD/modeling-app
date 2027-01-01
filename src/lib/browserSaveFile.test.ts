@@ -113,6 +113,32 @@ describe('browserSaveFile', () => {
     }
   )
 
+  it.each([
+    ['createWritable', 'NotAllowedError'],
+    ['write', 'SecurityError'],
+    ['close', 'AbortError'],
+  ] as const)(
+    'reports a save failure when %s rejects with %s',
+    async (step, name) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const writable = { write: vi.fn(), close: vi.fn() }
+      const handle = { createWritable: vi.fn().mockResolvedValue(writable) }
+      const steps = { ...handle, ...writable }
+      steps[step].mockRejectedValue(new DOMException('Save failed', name))
+      setShowSaveFilePicker(async () => handle)
+
+      await browserSaveFile(new Blob(['contents']), 'main.step', 'toast-id')
+
+      expect(clickSpy).not.toHaveBeenCalled()
+      expect(mockToast.success).not.toHaveBeenCalled()
+      expect(mockToast.dismiss).not.toHaveBeenCalled()
+      expect(mockToast.error).toHaveBeenCalledWith(
+        EXPORT_TOAST_MESSAGES.FAILED,
+        { id: 'toast-id' }
+      )
+    }
+  )
+
   it('does not fall back to download when the user cancels the file picker', async () => {
     const showSaveFilePicker = vi
       .fn()
