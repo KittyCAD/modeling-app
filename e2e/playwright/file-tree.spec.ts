@@ -1456,12 +1456,13 @@ test.describe(
         // A caret jump and out-of-order input can leave identical text.
         const trace = await code.evaluateHandle((el, marker) => {
           const events: string[] = []
+          let sequence = 0
           const before = (event: Event) => {
             if (el instanceof HTMLElement && event instanceof InputEvent) {
               const state = window.EditorView.findFromDOM(el)?.state
-              const index = event.data ? marker.indexOf(event.data) : -1
+              const key = [...marker].find((char) => char === event.data) ?? '?'
               events.push(
-                `marker[${index}] at ${state?.selection.main.head}/${state?.doc.length}`
+                `input ${++sequence} ${key} at ${state?.selection.main.head}/${state?.doc.length}`
               )
             }
           }
