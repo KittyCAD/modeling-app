@@ -183,10 +183,11 @@ function summary(id: string, label: string) {
 }
 
 function renderHistory(
-  conversationsFor: ZookeeperHomeService['conversationsFor']
+  conversationsFor: ZookeeperHomeService['conversationsFor'],
+  project = historyProject
 ) {
   registry.required.mockReturnValue({})
-  registry.observe.mockReturnValue(signal([historyProject]))
+  registry.observe.mockReturnValue(signal([project]))
   const openProject = vi.fn(async () => {})
   render(
     <ZookeeperProjectDrawer
@@ -202,6 +203,15 @@ function renderHistory(
   )
   return openProject
 }
+
+it('keeps the file extension in the project drawer tooltip', () => {
+  renderHistory(() => [summary('saved', 'Saved prompt')], {
+    ...historyProject,
+    title: 'Gear.kcl',
+  })
+  const heading = screen.getByRole('heading', { name: 'Gear' })
+  expect(heading).toHaveAttribute('title', 'Gear.kcl')
+})
 
 it('collapses on outside blur when More disappears without a mouseleave', async () => {
   renderHistory(() => [

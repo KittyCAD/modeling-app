@@ -588,7 +588,7 @@ function AppProjectCard({
           )}
         </>
       }
-      titleText={projectName}
+      titleText={displayedProject.title || displayedProject.name}
       canOpen={canOpen && !isBusy}
       aria-busy={isBusy}
       isEditing={isEditing}

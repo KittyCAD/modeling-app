@@ -576,6 +576,16 @@ describe('ProjectCard', () => {
     )
   })
 
+  test.each(['default', 'compact'] as const)(
+    'keeps the file extension in the %s card tooltip',
+    (density) => {
+      const project = { ...cloudProject, title: 'Gear.kcl' }
+      renderProjectCard({ density, project })
+      const heading = screen.getByRole('heading', { name: 'Gear' })
+      expect(heading).toHaveAttribute('title', 'Gear.kcl')
+    }
+  )
+
   test('pressing Enter without edits preserves a newer project title', async () => {
     const user = userEvent.setup()
     const projectActions = createProjectActions()
