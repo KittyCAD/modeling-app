@@ -978,19 +978,19 @@ impl Program {
     }
 
     // Return all the lsp folding ranges in the program.
-    pub fn get_lsp_folding_ranges(&self) -> Vec<FoldingRange> {
+    pub fn get_lsp_folding_ranges(&self, code: &str) -> Vec<FoldingRange> {
         let mut ranges = vec![];
         // We only care about the top level things in the program.
         for item in &self.body {
             match item {
                 BodyItem::ImportStatement(_) | BodyItem::TypeDeclaration(_) => continue,
                 BodyItem::ExpressionStatement(expression_statement) => {
-                    if let Some(folding_range) = expression_statement.expression.get_lsp_folding_range() {
+                    if let Some(folding_range) = expression_statement.expression.get_lsp_folding_range(code) {
                         ranges.push(folding_range)
                     }
                 }
                 BodyItem::VariableDeclaration(variable_declaration) => {
-                    if let Some(folding_range) = variable_declaration.get_lsp_folding_range() {
+                    if let Some(folding_range) = variable_declaration.get_lsp_folding_range(code) {
                         ranges.push(folding_range)
                     }
                 }
@@ -1537,7 +1537,7 @@ pub enum Expr {
 }
 
 impl Expr {
-    pub fn get_lsp_folding_range(&self) -> Option<FoldingRange> {
+    pub fn get_lsp_folding_range(&self, code: &str) -> Option<FoldingRange> {
         let mut recasted = String::new();
         self.recast(
             &mut recasted,
@@ -1545,9 +1545,8 @@ impl Expr {
             0,
             crate::unparser::ExprContext::Other,
         );
-        let mut lines = recasted.lines();
-        let first_line = lines.next()?;
-        lines.next()?; // Only fold multiline expressions.
+        recasted.lines().nth(1)?; // Only fold multiline expressions.
+        let first_line = code.get(self.start()..self.end())?.lines().next()?;
 
         Some(FoldingRange {
             start_line: (self.start() + first_line.len()) as u32,
@@ -3014,12 +3013,11 @@ impl From<&VariableDeclaration> for Vec<CompletionItem> {
 }
 
 impl Node<VariableDeclaration> {
-    pub fn get_lsp_folding_range(&self) -> Option<FoldingRange> {
+    pub fn get_lsp_folding_range(&self, code: &str) -> Option<FoldingRange> {
         let mut recasted = String::new();
         self.recast(&mut recasted, &FormatOptions::default(), 0);
-        let mut lines = recasted.lines();
-        let first_line = lines.next()?;
-        lines.next()?; // Only fold multiline declarations.
+        recasted.lines().nth(1)?; // Only fold multiline declarations.
+        let first_line = code.get(self.start..self.end)?.lines().next()?;
 
         Some(FoldingRange {
             start_line: (self.start + first_line.len()) as u32,
@@ -4932,7 +4930,8 @@ fn ghi(@x) {
 ghi("things")
 "#;
         let program = crate::parsing::top_level_parse(code).unwrap();
-        let folding_ranges = program.get_lsp_folding_ranges();
+        assert!(program.get_lsp_folding_ranges("").is_empty());
+        let folding_ranges = program.get_lsp_folding_ranges(code);
         assert_eq!(folding_ranges.len(), 3);
         assert_eq!(folding_ranges[0].start_line, 27);
         assert_eq!(folding_ranges[0].end_line, 123);
