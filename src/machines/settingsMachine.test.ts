@@ -5,6 +5,8 @@ import { createSettings } from '@src/lib/settings/initialSettings'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import type { BaseUnit, SettingsLevel } from '@src/lib/settings/settingsTypes'
 import * as settingsUtils from '@src/lib/settings/settingsUtils'
+import { area } from '@src/lib/workspaces/presets'
+import { workspaceSettings } from '@src/lib/workspaces/registry/settings'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
 import {
@@ -17,15 +19,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createActor, fromCallback, fromPromise, waitFor } from 'xstate'
 
 const { mockToast } = vi.hoisted(() => ({
-  mockToast: { success: vi.fn() },
+  mockToast: { success: vi.fn(), error: vi.fn() },
 }))
 
 vi.mock('react-hot-toast', () => ({ default: mockToast }))
 
 afterEach(() => vi.restoreAllMocks())
 
-function createColorSettingsHarness() {
-  const initialSettings = createSettings()
+function createColorSettingsHarness(initialSettings = createSettings()) {
   const wasmInstancePromise = new Promise<ModuleType>(() => {})
   const commandBarActor = createActor(commandBarMachine, {
     input: {
@@ -121,6 +122,48 @@ function createColorSettingsHarness() {
     },
   }
 }
+
+it('confirms only successful settings writes, even with another change queued', async () => {
+  const harness = createColorSettingsHarness()
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    await waitFor(harness.actor, (snapshot) => snapshot.matches('idle'))
+    mockToast.success.mockClear()
+    mockToast.error.mockClear()
+    harness.actor.send({
+      type: 'set.app.shininess',
+      data: { level: 'user', value: 'flat' },
+    })
+    harness.actor.send({
+      type: 'set.app.shininess',
+      data: { level: 'user', value: 'polished' },
+    })
+    await vi.waitFor(() => expect(harness.writes).toHaveLength(1))
+    expect(mockToast.success).not.toHaveBeenCalled()
+    expect(
+      settingsUtils.getSettingsFromActorContext(harness.actor)
+    ).not.toHaveProperty('pendingConfirmation')
+    harness.writes[0].fail()
+    await vi.waitFor(() => expect(harness.writes).toHaveLength(2))
+    expect(mockToast.error).toHaveBeenCalledWith(
+      expect.stringContaining('Couldn’t save settings'),
+      expect.anything()
+    )
+    expect(mockToast.success).not.toHaveBeenCalled()
+    harness.writes[1].finish()
+    await waitFor(harness.actor, (snapshot) => snapshot.matches('idle'))
+    expect(
+      settingsUtils.jsAppSettings(harness.actor).settings?.modeling?.base_unit
+    ).toBe(harness.actor.getSnapshot().context.modeling.defaultUnit.current)
+    expect(mockToast.success).toHaveBeenCalledTimes(1)
+    expect(mockToast.success).toHaveBeenCalledWith(
+      'Set Shininess to "polished" as a user default.',
+      expect.anything()
+    )
+  } finally {
+    harness.stop()
+  }
+})
 
 describe('backface color persistence', () => {
   it.each([false, true])(
@@ -450,6 +493,34 @@ describe('settingsMachine', () => {
     }
   )
 
+  it('reports a Workspace update without printing the saved definitions', async () => {
+    const harness = createColorSettingsHarness(
+      createSettings(workspaceSettings)
+    )
+    try {
+      await waitFor(harness.actor, (snapshot) => snapshot.matches('idle'))
+      mockToast.success.mockClear()
+      const workspace = {
+        id: 'user.global.review',
+        label: 'Review',
+        defaultScope: 'global' as const,
+        defaultVersion: 1,
+        layout: area('files', 'global'),
+      }
+      harness.actor.send({
+        type: 'set.layout.workspaces',
+        data: { level: 'user', value: [workspace] },
+        doNotPersist: true,
+      })
+      expect(mockToast.success).toHaveBeenLastCalledWith(
+        'Updated personal Workspaces.',
+        { id: 'set.layout.workspaces.success' }
+      )
+    } finally {
+      harness.stop()
+    }
+  })
+
   it('keeps service dependencies out of settings values', () => {
     const settings = createSettings()
     const wasmInstancePromise = Promise.resolve({} as ModuleType)
@@ -589,12 +660,15 @@ describe('settingsMachine', () => {
         snapshot.matches('persisting settings') &&
         snapshot.context.modeling.defaultUnit.user === undefined
     )
-    expect(mockToast.success).toHaveBeenCalledWith(
+    expect(mockToast.success).not.toHaveBeenCalledWith(
       'Your user-level settings were reset.'
     )
 
     finishPersisting.shift()?.()
     await waitFor(actor, (snapshot) => snapshot.matches('idle'))
+    expect(mockToast.success).toHaveBeenCalledWith(
+      'Your user-level settings were reset.'
+    )
 
     expect(actor.getSnapshot().context.deferredEvents).toEqual([])
     expect(actor.getSnapshot().context.modeling.defaultUnit.project).toBe('cm')

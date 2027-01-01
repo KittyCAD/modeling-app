@@ -167,6 +167,7 @@ pub(crate) mod annotations;
 mod artifact;
 #[cfg(test)]
 pub(crate) use artifact::mermaid_tests::ArtifactGraphMermaidExt;
+mod block;
 pub(crate) mod cache;
 mod cad_op;
 pub(crate) mod exec_ast;
@@ -187,9 +188,8 @@ mod memory;
 mod modeling;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod named_view_tests;
-#[cfg(not(target_arch = "wasm32"))]
 mod remote;
-mod sketch_solve;
+pub(crate) mod sketch_solve;
 mod solver_arc;
 mod state;
 pub use kcl_api::typed_path;
@@ -1689,7 +1689,7 @@ impl ExecutorContext {
     fn restore_mock_memory(
         exec_state: &mut ExecState,
         mem: cache::SketchModeState,
-        _mock_config: &MockConfig,
+        scene_prefix_len: usize,
     ) -> Result<(), KclErrorWithOutputs> {
         *exec_state.mut_stack() = mem.stack;
         exec_state.global.module_infos = mem.module_infos;
@@ -1698,11 +1698,7 @@ impl ExecutorContext {
         exec_state.global.never_type_ranges = mem.never_type_ranges;
         exec_state.global.std_not_yet_added = mem.std_not_yet_added;
         exec_state.mod_local.constraint_state = mem.constraint_state;
-        let len = _mock_config
-            .sketch_block_id
-            .map(|sketch_block_id| sketch_block_id.0)
-            .unwrap_or(0);
-        if let Some(scene_objects) = mem.scene_objects.get(0..len) {
+        if let Some(scene_objects) = mem.scene_objects.get(..scene_prefix_len) {
             exec_state
                 .global
                 .root_module_artifacts
@@ -1711,7 +1707,7 @@ impl ExecutorContext {
             let message = format!(
                 "Cached scene objects length {} is less than expected length from cached object ID generator {}",
                 mem.scene_objects.len(),
-                len
+                scene_prefix_len
             );
             debug_assert!(false, "{message}");
             return Err(KclErrorWithOutputs::no_outputs(KclError::new_internal(
@@ -1729,6 +1725,16 @@ impl ExecutorContext {
     ) -> Result<ExecOutcome, KclErrorWithOutputs> {
         let (exec_state, main_ref) = self.run_mock_returning_state(program, mock_config).await?;
 
+        let (outcome, state) = self.finish_mock(exec_state, main_ref).await?;
+        self.cache.write_old_memory(state).await;
+        Ok(outcome)
+    }
+
+    async fn finish_mock(
+        &self,
+        mut exec_state: ExecState,
+        main_ref: EnvironmentRef,
+    ) -> Result<(ExecOutcome, cache::SketchModeState), KclErrorWithOutputs> {
         // Restore any temporary variables, then save any newly created variables back to
         // memory in case another run wants to use them. Note this is just saved to the preserved
         // memory, not to the exec_state which is not cached for mock execution.
@@ -1742,13 +1748,22 @@ impl ExecutorContext {
         let scene_objects = exec_state.global.root_module_artifacts.scene_objects.clone();
         let std_not_yet_added = exec_state.global.std_not_yet_added.clone();
         let kcl_version = exec_state.entry_point_kcl_version();
+        let prepared = exec_state
+            .global
+            .preview_sketch
+            .zip(exec_state.global.prepared_sketch_input.take());
         let outcome = exec_state
             .into_exec_outcome(main_ref, self)
             .await
             .map_err(KclErrorWithOutputs::no_outputs)?;
 
         stack.squash_env(main_ref).map_err(KclErrorWithOutputs::no_outputs)?;
+        let prepared_drag = prepared.and_then(|(sketch, input)| {
+            (!outcome.issues.iter().any(|issue| issue.is_err()))
+                .then(|| Arc::new(crate::frontend::PreparedPointDrag::new(sketch, input, outcome.clone())))
+        });
         let state = cache::SketchModeState {
+            prepared_drag,
             stack,
             module_infos,
             path_to_source_id,
@@ -1759,9 +1774,58 @@ impl ExecutorContext {
             std_not_yet_added,
             kcl_version,
         };
-        self.cache.write_old_memory(state).await;
+        Ok((outcome, state))
+    }
 
-        Ok(outcome)
+    /// Evaluate an expression using the cached model without replacing sketch state.
+    pub(crate) async fn evaluate_mock(&self, program: &crate::Program) -> Result<ExecOutcome, KclErrorWithOutputs> {
+        let version = program.language_version().map_err(KclErrorWithOutputs::no_outputs)?;
+        let (state, main_ref) = if let Some(inputs) = self.cache.command_inputs(version).await {
+            assert!(self.is_mock(), "Command inputs require a mock executor");
+            let mut state = ExecState::new_mock(self, &MockConfig::default());
+            state
+                .set_entry_point_kcl_version(program)
+                .map_err(KclErrorWithOutputs::no_outputs)?;
+            self.prepare_mem(&mut state).await?;
+            for (name, value) in inputs {
+                state
+                    .mut_stack()
+                    .add(name, value, SourceRange::synthetic())
+                    .map_err(KclErrorWithOutputs::no_outputs)?;
+            }
+            let main = self.run_mock_with_memory(program, &mut state).await?;
+            (state, main)
+        } else {
+            self.run_mock_returning_state(program, &MockConfig::default()).await?
+        };
+        state
+            .into_exec_outcome(main_ref, self)
+            .await
+            .map_err(KclErrorWithOutputs::no_outputs)
+    }
+
+    /// Rebuild the active sketch's preview after a full program execution.
+    pub(crate) async fn refresh_prepared_drag(
+        &self,
+        program: &crate::Program,
+        sketch: ObjectId,
+    ) -> Result<(), KclErrorWithOutputs> {
+        let mut mock = self.clone_with_fresh_execution_batch();
+        mock.engine = Arc::new(EngineManager::new_mock());
+        mock.context_type = ContextType::Mock;
+        let (mut state, main_ref) = mock
+            .run_mock_returning_state(program, &MockConfig::new_sketch_mode(sketch))
+            .await?;
+        let input = state.global.prepared_sketch_input.take();
+        let outcome = state
+            .into_exec_outcome(main_ref, &mock)
+            .await
+            .map_err(KclErrorWithOutputs::no_outputs)?;
+        let prepared = input
+            .filter(|_| !outcome.issues.iter().any(|issue| issue.is_err()))
+            .map(|input| Arc::new(crate::frontend::PreparedPointDrag::new(sketch, input, outcome)));
+        self.cache.write_prepared_drag(prepared).await;
+        Ok(())
     }
 
     /// The mock-execution pipeline through interpretation: set up mock state,
@@ -1773,13 +1837,23 @@ impl ExecutorContext {
         program: &crate::Program,
         mock_config: &MockConfig,
     ) -> Result<(ExecState, EnvironmentRef), KclErrorWithOutputs> {
+        self.run_mock_in_state(program, mock_config, ExecState::new_mock(self, mock_config))
+            .await
+    }
+
+    async fn run_mock_in_state(
+        &self,
+        program: &crate::Program,
+        mock_config: &MockConfig,
+        mut exec_state: ExecState,
+    ) -> Result<(ExecState, EnvironmentRef), KclErrorWithOutputs> {
         assert!(
             self.is_mock(),
             "To use mock execution, instantiate via ExecutorContext::new_mock, not ::new"
         );
 
         let use_prev_memory = mock_config.use_prev_memory;
-        let mut exec_state = ExecState::new_mock(self, mock_config);
+        exec_state.global.preview_sketch = mock_config.sketch_block_id;
         // Before the prelude runs below, so that `added_in` gating in std sees
         // the program's version rather than the default.
         exec_state
@@ -1788,7 +1862,8 @@ impl ExecutorContext {
         if use_prev_memory {
             match self.cache.read_old_memory().await {
                 Some(mem) if mem.reusable_for(exec_state.entry_point_kcl_version()) => {
-                    Self::restore_mock_memory(&mut exec_state, mem, mock_config)?
+                    let prefix = mock_config.sketch_block_id.map_or(0, |sketch| sketch.0);
+                    Self::restore_mock_memory(&mut exec_state, mem, prefix)?
                 }
                 // No memory, or memory from another effective kclVersion, whose
                 // bindings, module outcomes, and prelude this program must not
@@ -1799,6 +1874,15 @@ impl ExecutorContext {
             self.prepare_mem(&mut exec_state).await?
         };
 
+        let main = self.run_mock_with_memory(program, &mut exec_state).await?;
+        Ok((exec_state, main))
+    }
+
+    async fn run_mock_with_memory(
+        &self,
+        program: &crate::Program,
+        exec_state: &mut ExecState,
+    ) -> Result<EnvironmentRef, KclErrorWithOutputs> {
         // Push a scope so that old variables can be overwritten (since we might be re-executing some
         // part of the scene).
         exec_state
@@ -1806,16 +1890,15 @@ impl ExecutorContext {
             .push_new_env_for_scope()
             .map_err(KclErrorWithOutputs::no_outputs)?;
 
-        let (main_ref, _) = self
+        let (main, _) = self
             .inner_run(
                 program,
-                &mut exec_state,
+                exec_state,
                 PreserveMem::Always,
                 SceneSettingsApplication::Required,
             )
             .await?;
-
-        Ok((exec_state, main_ref))
+        Ok(main)
     }
 
     /// Parse the next entry point without discarding a usable model for an
@@ -1865,23 +1948,30 @@ impl ExecutorContext {
         })
     }
 
+    fn for_project_execution(&self) -> BoxFuture<'_, Result<Self, KclErrorWithOutputs>> {
+        Box::pin(async move {
+            let session = self
+                .engine_batch
+                .expected_session()
+                .cloned()
+                .unwrap_or_else(|| self.engine.session_identity());
+            let batch = EngineBatchContext::for_session(session);
+            let (cache, _) = self
+                .cache
+                .for_execution(&self.engine, &batch, &self.settings)
+                .await
+                .map_err(KclErrorWithOutputs::no_outputs)?;
+            let mut ctx = self.clone().with_cache(cache);
+            ctx.engine_batch = batch;
+            Ok(ctx)
+        })
+    }
+
     /// Plan, execute, and save in separate phases so cache-management stack
     /// frames are not held underneath deep KCL execution in debug builds.
     pub async fn run_with_caching(&self, program: crate::Program) -> Result<ExecOutcome, KclErrorWithOutputs> {
         assert!(!self.is_mock());
-        let session = self
-            .engine_batch
-            .expected_session()
-            .cloned()
-            .unwrap_or_else(|| self.engine.session_identity());
-        let batch = EngineBatchContext::for_session(session);
-        let (cache, _) = self
-            .cache
-            .for_execution(&self.engine, &batch, &self.settings)
-            .await
-            .map_err(KclErrorWithOutputs::no_outputs)?;
-        let mut ctx = self.clone().with_cache(cache);
-        ctx.engine_batch = batch;
+        let ctx = self.for_project_execution().await?;
         let result = ctx.run_with_caching_inner(program).await;
         match result {
             Ok(outcome) => Ok(outcome),
@@ -1894,6 +1984,9 @@ impl ExecutorContext {
     }
 
     async fn run_with_caching_inner(&self, program: crate::Program) -> Result<ExecOutcome, KclErrorWithOutputs> {
+        if let Some(outcome) = self.reuse_remote(&program).await? {
+            return Ok(outcome);
+        }
         let plan = self.plan_cached_execution(&program).await?;
         // Import reads can yield to a reconnect. A cache hit must not publish
         // retired scene IDs just because it no longer sends engine commands.
@@ -2686,6 +2779,7 @@ impl ExecutorContext {
             let mut stack = exec_state.stack().deep_clone()?;
             stack.restore_env(env_ref)?;
             let state = cache::SketchModeState {
+                prepared_drag: None,
                 stack,
                 module_infos: exec_state.global.module_infos.clone(),
                 path_to_source_id: exec_state.global.path_to_source_id.clone(),
@@ -4901,22 +4995,6 @@ not_equal_without_normalization = "{composed}" != "{decomposed}"
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn equality_in_sketch_if_conditions() {
-        let code = r#"@settings(kclVersion = 3.0)
-someVar = 8
-sketch(on = XY) {
-  different = if someVar == 7 { 500 } else { 1000 }
-  equal = if someVar == 8 { 500 } else { 1000 }
-  chained = if false { 0 } else if someVar == 8 { 500 } else { 1000 }
-  assert(different, isEqualTo = 1000)
-  assert(equal, isEqualTo = 500)
-  assert(chained, isEqualTo = 500)
-}
-"#;
-        parse_execute(code).await.unwrap();
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
     async fn test_string_equality_inside_sketch_block_fails_like_number_equality() {
         let string_code = r#"
 @settings(experimentalFeatures = allow)
@@ -5757,7 +5835,7 @@ solid7 = extrude(r7, length = width)
             .insert(imported_id, vec![SourceRange::new(0, 5, imported_id)]);
 
         let mut exec_state = ExecState::new_mock(&ctx, &MockConfig::default());
-        ExecutorContext::restore_mock_memory(&mut exec_state, mem.clone(), &MockConfig::default()).unwrap();
+        ExecutorContext::restore_mock_memory(&mut exec_state, mem.clone(), 0).unwrap();
 
         assert_eq!(exec_state.global.path_to_source_id, mem.path_to_source_id);
         assert_eq!(exec_state.global.id_to_source, mem.id_to_source);
@@ -6737,6 +6815,34 @@ solid = extrude(profile, length = 10)
 fillet(solid, tags = [edge], radius = 1)
 "#;
 
+    // In KCL 2, completing a module flushes deferred fillets. Load the solver
+    // in both cases so only the first use of std::string changes the result.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn kcl_test_v2_lazy_stdlib_initialization_flushes_deferred_fillet() {
+        let program = |first_body: &str| {
+            format!(
+                r#"@settings(kclVersion = 2.0)
+first = sketch(on = XY) {{ {first_body} }}
+{FILLET_AT_MODULE_TOP_LEVEL}
+second = sketch(on = XY) {{
+  label = string::uppercase("b")
+}}
+opposite = getOppositeEdge(edge)
+"#
+            )
+        };
+        let cached = program(r#"label = string::uppercase("a")"#);
+        crate::test_server::execute(&cached, None).await.unwrap();
+
+        let uncached = program("");
+        let err = crate::test_server::execute(&uncached, None).await.unwrap_err();
+        let Some(KclError::Engine { details }) = err.as_kcl_error() else {
+            panic!("expected an engine error, got {err}");
+        };
+        let range = details.source_ranges[0];
+        assert_eq!(&uncached[range.start()..range.end()], "getOppositeEdge(edge)");
+    }
+
     const FILLET_IN_EXPORTED_FN: &str = r#"
 export fn filletedBox() {
   profile = startSketchOn(XY)
@@ -6871,6 +6977,55 @@ face = disc()
         let result = ctx.run_mock_returning_state(&program, &mock_config).await;
         ctx.close().await;
         result.map(|_| ()).map_err(|err| err.error)
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn mock_sketch_can_load_a_user_module_that_creates_a_plane() {
+        let main = r#"@settings(kclVersion = 3.0)
+import "part.kcl" as part
+sketch(on = XY) {
+  plane = part
+}
+"#;
+        let ctx = versioned_modules_context(&[
+            ("part.kcl", "import base from \"base.kcl\"\nbase\n"),
+            ("base.kcl", "export base = offsetPlane(XY, offset = 1mm)\n"),
+        ]);
+        let program = crate::Program::parse_no_errs(main).unwrap();
+        ctx.run_mock(&program, &MockConfig::default())
+            .await
+            .map_err(|err| err.error)
+            .unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn mock_lazy_import_preserves_annotation_error_in_sketch_and_function() {
+        let annotation = "@settings(defaultAngleUnit = deg)";
+        let part = format!("{annotation}\nexport x = 1\n");
+        let config = MockConfig {
+            use_prev_memory: false,
+            ..Default::default()
+        };
+        for body in [
+            "sketch(on = XY) {\n  value = part::x\n}",
+            "fn usePart() {\n  return part::x\n}\nvalue = usePart()",
+        ] {
+            let main = format!("@settings(kclVersion = 3.0)\nimport \"part.kcl\" as part\n{body}\n");
+            let ctx = versioned_modules_context(&[("part.kcl", &part)]);
+            let program = crate::Program::parse_no_errs(&main).unwrap();
+            let err = ctx.run_mock(&program, &config).await.unwrap_err();
+            ctx.close().await;
+
+            assert_eq!(
+                err.error.message(),
+                "The `defaultAngleUnit` setting was removed in KCL 3.0; use explicit units for angles",
+                "{body}"
+            );
+            let range = err.error.source_ranges()[0];
+            let file = &err.source_files[&range.module_id()];
+            assert_eq!(file.path.import_name(), "part.kcl");
+            assert_eq!(&file.source[range.start()..range.end()], annotation);
+        }
     }
 
     const V3_MAIN_IMPORTING_DEP: &str =
@@ -7519,6 +7674,73 @@ face = disc()
         );
     }
 
+    async fn initialize_stdlib_module(
+        ctx: &ExecutorContext,
+        state: &mut ExecState,
+        name: &str,
+        source: &str,
+    ) -> Result<ModuleExecutionOutcome, KclError> {
+        // Mock only the transport. Mock execution skips some engine commands.
+        assert!(!ctx.is_mock());
+        let path = ModulePath::Std { value: name.to_owned() };
+        let id = state.id_for_module(&path).unwrap_or_else(|| state.next_module_id());
+        let (_, ast, _) = crate::parsing::parse_module_syntax(
+            source,
+            id,
+            ctx.node_path_format,
+            crate::parsing::VersionedSyntaxPolicy::BundledStdlib(state.entry_point_kcl_version()),
+        )?;
+        ctx.exec_module_from_ast(&ast, id, &path, state, SourceRange::synthetic(), PreserveMem::Normal)
+            .await
+    }
+
+    #[tokio::test]
+    async fn stdlib_initialization_rejects_modeling_commands_outside_a_sketch() {
+        let ctx = ExecutorContext::new_with_engine(Arc::new(EngineManager::new_mock()), Default::default());
+        let mut state = ExecState::new(&ctx);
+        ctx.eval_prelude(&mut state, SourceRange::synthetic()).await.unwrap();
+        // helix skips its engine command during mock execution.
+        let call = "helix(revolutions = 1, angleStart = 0deg, radius = 1mm, axis = Z, length = 5mm)";
+        let source = format!("export path = {call}");
+        let err = initialize_stdlib_module(&ctx, &mut state, "invalid", &source)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, KclError::Internal { .. }), "{err:?}");
+        assert!(err.message().contains("std::invalid"), "{err:?}");
+        let range = err.source_ranges()[0];
+        assert_eq!(&source[range.start()..range.end()], call);
+        assert_eq!(ctx.engine.stats().commands_batched.load(Ordering::Relaxed), 0);
+    }
+
+    #[tokio::test]
+    async fn bundled_stdlib_modules_initialize_without_engine_commands() {
+        let ctx = ExecutorContext::new_with_engine(Arc::new(EngineManager::new_mock()), Default::default());
+        let mut state = ExecState::new(&ctx);
+        state.global.entry_point_kcl_version = Some(KclVersion::V4Preview);
+        ctx.eval_prelude(&mut state, SourceRange::synthetic()).await.unwrap();
+
+        // Include modules that can only be opened by a block, such as std::solver.
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("std");
+        for entry in walkdir::WalkDir::new(&root) {
+            let entry = entry.unwrap();
+            if entry.path().extension().is_none_or(|ext| ext != "kcl") {
+                continue;
+            }
+            let relative = entry.path().strip_prefix(&root).unwrap().with_extension("");
+            let name = relative.to_str().unwrap().replace(std::path::MAIN_SEPARATOR, "::");
+            let source = crate::modules::read_std(&name).unwrap_or_else(|| panic!("missing std::{name}"));
+            initialize_stdlib_module(&ctx, &mut state, &name, source)
+                .await
+                .unwrap_or_else(|err| panic!("initializing std::{name}: {err}"));
+            assert_eq!(
+                ctx.engine.stats().commands_batched.load(Ordering::Relaxed),
+                0,
+                "std::{name}"
+            );
+            assert!(ctx.engine.take_responses().await.is_empty(), "std::{name}");
+        }
+    }
+
     /// Standard library modules declare kclVersion 1.0 but are exempt: they
     /// always run under the entry point's version, and the user cannot edit
     /// them. The prelude is imported implicitly; `std::turns` is imported
@@ -7531,10 +7753,10 @@ face = disc()
     }
 
     #[tokio::test]
-    async fn assembly_prelude_export_requires_kcl_four() {
+    async fn assembly_module_path_requires_an_explicit_import() {
         let kcl_three = "@settings(kclVersion = 3.0)";
         let kcl_four = "@settings(kclVersion = \"4.0-preview\")";
-        let lookup = "value = assembly::missing";
+        let lookup = "value = assembly::assembly";
 
         run_versioned_modules(&format!("{kcl_three}\nvalue = 2mm"), &[])
             .await
@@ -7550,7 +7772,7 @@ face = disc()
         let error = run_versioned_modules(&format!("{kcl_four}\n{lookup}"), &[])
             .await
             .unwrap_err();
-        assert_eq!(error.message(), "`missing` is not defined");
+        assert_eq!(error.message(), "`assembly` is not defined");
     }
 
     #[tokio::test]
@@ -7567,6 +7789,152 @@ face = disc()
             "The `std::assembly` module requires KCL 4.0-preview, but this program uses KCL 3.0."
         );
         run_versioned_modules(&source("\"4.0-preview\""), &[]).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn assembly_lang_requires_kcl_four_and_an_assembly_block() {
+        let source = |version: &str, import: &str| {
+            format!("@no_std\n@settings(kclVersion = {version}, experimentalFeatures = allow)\n{import}")
+        };
+        let direct = r#"import "std::assembly::lang""#;
+        let error = run_versioned_modules(&source("3.0", direct), &[]).await.unwrap_err();
+        assert_eq!(
+            error.message(),
+            "The `std::assembly::lang` module requires KCL 4.0-preview, but this program uses KCL 3.0."
+        );
+
+        for import in [
+            direct,
+            r#"import "std::assembly::lang" as other"#,
+            r#"import * from "std::assembly::lang""#,
+            r#"import item from "std::assembly::lang""#,
+        ] {
+            let code = source("\"4.0-preview\"", import);
+            let error = run_versioned_modules(&code, &[]).await.unwrap_err();
+            assert_eq!(
+                error.message(),
+                "The `std::assembly::lang` module is only available inside assembly blocks."
+            );
+            let mock_error = run_versioned_modules_mock(&code, &[]).await.unwrap_err();
+            assert_eq!(mock_error.message(), error.message());
+        }
+    }
+
+    #[tokio::test]
+    async fn open_module_rejects_block_languages_even_when_cached() {
+        let ctx = new_mock_executor_context(None);
+        let range = SourceRange::synthetic();
+        for (version, module, block) in [
+            (KclVersion::V3, "std::solver", "sketch"),
+            (KclVersion::V4Preview, "std::assembly::lang", "assembly"),
+        ] {
+            let mut state = ExecState::new(&ctx);
+            state.global.entry_point_kcl_version = Some(version);
+            let path = module.split("::").map(str::to_owned).collect::<Vec<_>>();
+            let resolved = ModulePath::from_std_import_path(&path).unwrap();
+            let import = ImportPath::Std { path };
+
+            for cached in [false, true] {
+                if cached {
+                    ctx.open_std_module(&resolved, &mut state, range).await.unwrap();
+                }
+                let error = ctx
+                    .open_module(&import, &[], &resolved, &mut state, range)
+                    .await
+                    .unwrap_err();
+                assert_eq!(
+                    error.message(),
+                    format!("The `{module}` module is only available inside {block} blocks.")
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn block_languages_reserve_double_underscore_prefix() {
+        for (call, expected) in [
+            (
+                "sketch(on = XY)",
+                "`__reserved` is a reserved name and cannot be defined in a sketch.",
+            ),
+            (
+                "assembly()",
+                "`__reserved` is a reserved name and cannot be defined in an assembly.",
+            ),
+        ] {
+            let code = format!(
+                r#"@settings(kclVersion = "4.0-preview")
+{call} {{
+  _local = 1
+  __reserved = 2
+}}"#
+            );
+            let error = run_versioned_modules(&code, &[]).await.unwrap_err();
+            assert_eq!(error.message(), expected);
+            assert_eq!(error.source_ranges()[0].start(), code.find("__reserved").unwrap());
+        }
+    }
+
+    #[tokio::test]
+    async fn forwarded_assembly_looks_up_locals_then_captures_then_exports_then_prelude() {
+        let ctx = new_mock_executor_context(None);
+        let mut state = ExecState::new(&ctx);
+        // Give just this execution an assembly language with colliding names.
+        let path = block::BlockLanguage::Assembly.module_path();
+        let id = state.next_module_id();
+        let (_, lang, _) = crate::parsing::parse_module_syntax(
+            "@no_std\nexport fixtureOnly = 1\nexport abs = 2\nexport width = 3\nexport height = 4",
+            id,
+            ctx.node_path_format,
+            crate::parsing::VersionedSyntaxPolicy::BundledStdlib(KclVersion::V4Preview),
+        )
+        .unwrap();
+        state.add_path_to_source_id(path.clone(), id);
+        state.add_module(id, path, ModuleRepr::Kcl(Arc::new(lang), None));
+
+        let code = r#"@settings(kclVersion = "4.0-preview")
+fn forward(body: Block) {
+  fixtureOnly = 99
+  width = 99
+  return assembly(block = body)
+}
+width = 5
+height = 6
+forward() {
+  height = 7
+  assert(height, isEqualTo = 7)
+  assert(width, isEqualTo = 5)
+  assert(abs, isEqualTo = 2)
+  assert(fixtureOnly, isEqualTo = 1)
+}
+assert(height, isEqualTo = 6)
+assert(abs(-8), isEqualTo = 8)
+outside = fixtureOnly"#;
+        let program = crate::Program::parse_no_errs(code).unwrap();
+        let error = ctx.run(&program, &mut state).await.unwrap_err().error;
+        assert_eq!(error.message(), "`fixtureOnly` is not defined");
+        assert_eq!(error.source_ranges()[0].start(), code.rfind("fixtureOnly").unwrap());
+    }
+
+    #[tokio::test]
+    async fn assembly_lang_is_not_a_prelude_or_assembly_export() {
+        for lookup in ["value = lang", "import \"std::assembly\"\nvalue = assembly::lang"] {
+            let code = format!("@settings(kclVersion = \"4.0-preview\", experimentalFeatures = allow)\n{lookup}");
+            let error = run_versioned_modules(&code, &[]).await.unwrap_err();
+            assert_eq!(error.message(), "`lang` is not defined");
+        }
+    }
+
+    #[tokio::test]
+    async fn nested_std_import_preserves_the_entire_path() {
+        let code = r#"@no_std
+@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+import "std::assembly::lang::missing::module""#;
+        let error = run_versioned_modules(code, &[]).await.unwrap_err();
+        assert_eq!(
+            error.message(),
+            "Cannot find standard library module to import: std::assembly::lang::missing::module."
+        );
     }
 
     /// When execution was started without a file path, the message still
@@ -10864,7 +11232,7 @@ x = [1, 2]: NewT
 
         let mock_config = MockConfig::default();
         let mut restored = ExecState::new_mock(&ctx, &mock_config);
-        ExecutorContext::restore_mock_memory(&mut restored, mem, &mock_config).unwrap();
+        ExecutorContext::restore_mock_memory(&mut restored, mem, 0).unwrap();
         assert!(
             !restored.stack().memory.requires_std(),
             "cached memory already has the prelude"

@@ -5,13 +5,6 @@ import type { Operation } from '@rust/kcl-lib/bindings/Operation'
 import type { Program } from '@rust/kcl-lib/bindings/Program'
 
 import type { Artifact, Plane } from '@rust/kcl-lib/bindings/Artifact'
-import { ARG_END_ABSOLUTE } from '@src/lang/constants'
-import {
-  createArrayExpression,
-  createCallExpressionStdLibKw,
-  createLabeledArg,
-  createPipeSubstitution,
-} from '@src/lang/create'
 import {
   artifactToEntityRef,
   doesSceneHaveExtrudedSketch,
@@ -19,7 +12,6 @@ import {
   findAllPreviousVariables,
   findOperationForArtifact,
   findOperationPlaneArtifact,
-  findUsesOfTagInPipe,
   getNodeFromPath,
   getOwningSweepForEdgeCut,
   getSelectedPlaneAsNode,
@@ -32,11 +24,11 @@ import {
   isOffsetPlane,
   resolveToCodeRef,
   retrieveSelectionsFromOpArg,
+  sourceRangeForPath,
   traverse,
 } from '@src/lang/queryAst'
 import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
 import { codeRefFromRange } from '@src/lang/std/artifactGraph'
-import { addCallExpressionsToPipe, addCloseToPipe } from '@src/lang/std/sketch'
 import { topLevelRange } from '@src/lang/util'
 import type {
   ArtifactGraph,
@@ -74,6 +66,22 @@ setupEngineTestWorld(
   },
   { webrtc: false, geometryOnly: true }
 )
+
+it('sourceRangeForPath keeps the module ID of the selected node', () => {
+  const ast = assertParse('x = 1\ny = 2', instanceInThisFile)
+  const statement = ast.body[1]
+  statement.moduleId = 7
+  const path: PathToNode = [
+    ['body', ''],
+    [1, 'index'],
+  ]
+
+  expect(sourceRangeForPath(ast, path, instanceInThisFile)).toEqual([
+    statement.start,
+    statement.end,
+    7,
+  ])
+})
 
 describe('findAllPreviousVariables', () => {
   it('should find all previous variables', async () => {
@@ -439,46 +447,6 @@ describe('testing getNodePathFromSourceRange', () => {
   })
 })
 
-describe('Testing findUsesOfTagInPipe', () => {
-  const exampleCode = `part001 = startSketchOn(-XZ)
-|> startProfile(at = [68.12, 156.65])
-|> line(end = [306.21, 198.82])
-|> line(end = [306.21, 198.85], tag = $seg01)
-|> angledLine(angle = -65, length = segLen(seg01))
-|> line(end = [306.21, 198.87])
-|> angledLine(angle = 65, length = segLen(seg01))`
-  it('finds the current segment', async () => {
-    const ast = assertParse(exampleCode, instanceInThisFile)
-
-    const lineOfInterest = `198.85], tag = $seg01`
-    const characterIndex =
-      exampleCode.indexOf(lineOfInterest) + lineOfInterest.length
-    expect(characterIndex).toBeGreaterThanOrEqual(0)
-    const pathToNode = getNodePathFromSourceRange(
-      ast,
-      topLevelRange(characterIndex, characterIndex)
-    )
-    const result = findUsesOfTagInPipe(ast, pathToNode, instanceInThisFile)
-    expect(result).toHaveLength(2)
-    result.forEach((range) => {
-      expect(exampleCode.slice(range[0], range[1])).toContain('segLen')
-    })
-  })
-  it('find no tag if line has no tag', () => {
-    const ast = assertParse(exampleCode, instanceInThisFile)
-
-    const lineOfInterest = `line(end = [306.21, 198.82])`
-    const characterIndex =
-      exampleCode.indexOf(lineOfInterest) + lineOfInterest.length
-    const pathToNode = getNodePathFromSourceRange(
-      ast,
-      topLevelRange(characterIndex, characterIndex)
-    )
-    const result = findUsesOfTagInPipe(ast, pathToNode, instanceInThisFile)
-    expect(result).toHaveLength(0)
-  })
-})
-
 describe('Testing hasSketchPipeBeenExtruded', () => {
   const exampleCode = `sketch001 = startSketchOn(XZ)
   |> startProfile(at = [3.29, 7.86])
@@ -706,106 +674,6 @@ describe('Testing specific sketch getNodeFromPath workflow', () => {
     const ast = assertParse(openSketch, instanceInThisFile)
     expect(ast.start).toEqual(0)
     expect(ast.end).toEqual(231)
-  })
-  it('should find the location to add new lineTo', () => {
-    const openSketch = `sketch001 = startSketchOn(XZ)
-|> startProfile(at = [0.02, 0.22])
-|> xLine(length = 0.39)
-|> line([0.02, -0.17])
-|> yLine(length = -0.15)
-|> line([-0.21, -0.02])
-|> xLine(length = -0.15)
-|> line([-0.02, 0.21])
-|> line([-0.08, 0.05])`
-    const ast = assertParse(openSketch, instanceInThisFile)
-
-    const sketchSnippet = `startProfile(at = [0.02, 0.22])`
-    const sketchRange = topLevelRange(
-      openSketch.indexOf(sketchSnippet),
-      openSketch.indexOf(sketchSnippet) + sketchSnippet.length
-    )
-    const sketchPathToNode = getNodePathFromSourceRange(ast, sketchRange)
-    const modifiedAst = addCallExpressionsToPipe({
-      node: ast,
-      variables: {},
-      pathToNode: sketchPathToNode,
-      expressions: [
-        createCallExpressionStdLibKw('line', null, [
-          createLabeledArg(
-            ARG_END_ABSOLUTE,
-            createArrayExpression([
-              createCallExpressionStdLibKw(
-                'profileStartX',
-                createPipeSubstitution(),
-                []
-              ),
-              createCallExpressionStdLibKw(
-                'profileStartY',
-                createPipeSubstitution(),
-                []
-              ),
-            ])
-          ),
-        ]),
-      ],
-      wasmInstance: instanceInThisFile,
-    })
-    if (err(modifiedAst)) throw modifiedAst
-    const recasted = recast(modifiedAst, instanceInThisFile)
-    const expectedCode = `sketch001 = startSketchOn(XZ)
-  |> startProfile(at = [0.02, 0.22])
-  |> xLine(length = 0.39)
-  |> line([0.02, -0.17])
-  |> yLine(length = -0.15)
-  |> line([-0.21, -0.02])
-  |> xLine(length = -0.15)
-  |> line([-0.02, 0.21])
-  |> line([-0.08, 0.05])
-  |> line(endAbsolute = [profileStartX(%), profileStartY(%)])
-`
-    expect(recasted).toEqual(expectedCode)
-  })
-  it('it should find the location to add close', () => {
-    const openSketch = `sketch001 = startSketchOn(XZ)
-|> startProfile(at = [0.02, 0.22])
-|> xLine(length = 0.39)
-|> line([0.02, -0.17])
-|> yLine(length = -0.15)
-|> line([-0.21, -0.02])
-|> xLine(length = -0.15)
-|> line([-0.02, 0.21])
-|> line([-0.08, 0.05])
-|> lineTo([profileStartX(%), profileStartY(%)])
-`
-    const ast = assertParse(openSketch, instanceInThisFile)
-    const sketchSnippet = `startProfile(at = [0.02, 0.22])`
-    const sketchRange = topLevelRange(
-      openSketch.indexOf(sketchSnippet),
-      openSketch.indexOf(sketchSnippet) + sketchSnippet.length
-    )
-    const sketchPathToNode = getNodePathFromSourceRange(ast, sketchRange)
-    const modifiedAst = addCloseToPipe({
-      node: ast,
-      variables: {},
-      pathToNode: sketchPathToNode,
-      wasmInstance: instanceInThisFile,
-    })
-
-    if (err(modifiedAst)) throw modifiedAst
-    const recasted = recast(modifiedAst, instanceInThisFile)
-    const expectedCode = `sketch001 = startSketchOn(XZ)
-  |> startProfile(at = [0.02, 0.22])
-  |> xLine(length = 0.39)
-  |> line([0.02, -0.17])
-  |> yLine(length = -0.15)
-  |> line([-0.21, -0.02])
-  |> xLine(length = -0.15)
-  |> line([-0.02, 0.21])
-  |> line([-0.08, 0.05])
-  |> lineTo([profileStartX(%), profileStartY(%)])
-  |> close()
-`
-    expect(recasted).toEqual(expectedCode)
   })
   it('regression: it not freak out while getting a node, but the nodeToPath is wrong/stale', () => {
     const ast: Node<Program> = JSON.parse(

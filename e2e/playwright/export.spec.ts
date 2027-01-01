@@ -1,3 +1,4 @@
+import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
 import path from 'path'
 import fsp from 'fs/promises'
 
@@ -65,7 +66,7 @@ test.describe('Export on desktop', { tag: '@desktop' }, () => {
     await scene.settled()
     await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
 
-    await page.getByTestId('export-pane-button').click()
+    await selectProjectAction(page, 'Export 3D model')
     await expect(cmdBar.selectOption({ name: 'glTF' })).toBeVisible()
     await page.keyboard.press('Enter')
     await cmdBar.submit()
@@ -102,7 +103,7 @@ test.describe('Export', { tag: '@web' }, () => {
     await scene.settled()
     await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
 
-    await page.getByTestId('export-pane-button').click()
+    await selectProjectAction(page, 'Export 3D model')
     await expect(cmdBar.selectOption({ name: 'glTF' })).toBeVisible()
     await page.keyboard.press('Enter')
 
@@ -124,7 +125,7 @@ test.describe('Export', { tag: '@web' }, () => {
   }) => {
     await homePage.createAndGoToProject('sketch-project')
     await toolbar.openPane(DefaultLayoutPaneID.Code)
-    await editor.replaceCode(
+    await editor.replaceCodeByTyping(
       '',
       `sketch001 = startSketchOn(XY)
 profile001 = startProfile(sketch001, at = [-18.26, 13.11])
@@ -163,7 +164,7 @@ extrude001 = extrude(profile001, length = 5)`
   }) => {
     await homePage.createAndGoToProject('second-sketch-project')
     await toolbar.openPane(DefaultLayoutPaneID.Code)
-    await editor.replaceCode(
+    await editor.replaceCodeByTyping(
       '',
       `sketch001 = startSketchOn(XY)
 profile001 = startProfile(sketch001, at = [0, 0])

@@ -15,7 +15,6 @@ import {
   MODE_MODELING_KEYMAP_SCOPE,
   MODE_SKETCH_NO_FACE_KEYMAP_SCOPE,
   MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
-  MODE_SKETCHING_KEYMAP_SCOPE,
   MODELING_DIALOG_FOCUSED_KEYMAP_SCOPE,
   PROJECT_EXPLORER_FOCUSED_KEYMAP_SCOPE,
 } from '@src/registry/contracts/keymap'
@@ -26,7 +25,6 @@ import { contribute } from 'plankton'
 const BASE_KEYMAP_SOURCE = 'Base'
 const FILE_KEYMAP_SCOPES = [
   MODE_MODELING_KEYMAP_SCOPE,
-  MODE_SKETCHING_KEYMAP_SCOPE,
   MODE_SKETCH_NO_FACE_KEYMAP_SCOPE,
   MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
 ]
@@ -107,6 +105,18 @@ export const defaultKeymap: KeymapDocument = {
       keystrokes: [isDesktop() ? 'mod+,' : 'mod+shift+,'],
       command: 'zds.settings.open',
     },
+    ...(isDesktop()
+      ? []
+      : [
+          {
+            id: 'settings.open-shifted-comma',
+            title: 'Open settings',
+            keystrokes: ['mod+shift+<'],
+            command: 'zds.settings.open',
+            hidden: true,
+            userBindingCommand: 'zds.settings.open',
+          },
+        ]),
     {
       id: 'settings.project',
       title: 'Project settings',
@@ -160,7 +170,7 @@ export const defaultKeymap: KeymapDocument = {
     {
       id: 'editor.undo',
       title: 'Undo',
-      when: FILE_KEYMAP_SCOPES,
+      when: [...FILE_KEYMAP_SCOPES, PROJECT_EXPLORER_FOCUSED_KEYMAP_SCOPE],
       keystrokes: ['mod+z'],
       command: APP_COMMAND_IDS.editor.undo,
     },
@@ -176,7 +186,7 @@ export const defaultKeymap: KeymapDocument = {
     {
       id: 'editor.redo',
       title: 'Redo',
-      when: FILE_KEYMAP_SCOPES,
+      when: [...FILE_KEYMAP_SCOPES, PROJECT_EXPLORER_FOCUSED_KEYMAP_SCOPE],
       keystrokes: ['mod+shift+z'],
       command: APP_COMMAND_IDS.editor.redo,
     },
@@ -189,17 +199,13 @@ export const defaultKeymap: KeymapDocument = {
       hidden: true,
       userBindingCommand: APP_COMMAND_IDS.editor.redo,
     },
-    ...(!isDesktop()
-      ? [
-          {
-            id: 'editor.format',
-            title: 'Format code',
-            when: [CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE],
-            keystrokes: ['alt+shift+f'],
-            command: APP_COMMAND_IDS.editor.format,
-          },
-        ]
-      : []),
+    {
+      id: 'editor.format',
+      title: 'Format code',
+      when: [CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE],
+      keystrokes: ['alt+shift+f'],
+      command: APP_COMMAND_IDS.editor.format,
+    },
     {
       id: 'editor.convert-to-variable',
       title: 'Convert to variable',
@@ -217,11 +223,7 @@ export const defaultKeymap: KeymapDocument = {
     {
       id: 'modeling.select-all-in-current-sketch',
       title: 'Select all in current sketch',
-      when: [
-        MODE_SKETCHING_KEYMAP_SCOPE,
-        MODE_SKETCH_NO_FACE_KEYMAP_SCOPE,
-        MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
-      ],
+      when: [MODE_SKETCH_NO_FACE_KEYMAP_SCOPE, MODE_SKETCH_SOLVE_KEYMAP_SCOPE],
       keystrokes: ['mod+a'],
       command: APP_COMMAND_IDS.modeling.selectAllInCurrentSketch,
     },

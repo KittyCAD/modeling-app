@@ -1,3 +1,4 @@
+import type { createEditorHistory } from '@src/lib/editors/history'
 import { editorAppearance } from '@src/editor/plugins/theme/appearance'
 import {
   closeBrackets,
@@ -13,7 +14,13 @@ import {
   indentOnInput,
 } from '@codemirror/language'
 import { lintGutter, lintKeymap } from '@codemirror/lint'
-import { highlightSelectionMatches, searchKeymap } from '@codemirror/search'
+import {
+  getSearchQuery,
+  highlightSelectionMatches,
+  searchKeymap,
+  searchPanelOpen,
+  type SearchQuery,
+} from '@codemirror/search'
 import { EditorState } from '@codemirror/state'
 import type { CodeEditorHost } from '@src/lib/editors/registry/contract'
 import {
@@ -28,14 +35,24 @@ import {
   rectangularSelection,
 } from '@codemirror/view'
 
+const invalidRegexp = (query: SearchQuery) =>
+  query.regexp && !!query.search && !query.valid
+
+// CodeMirror reopens an invalid search with the editor selection.
+const keepInvalidQuery = ({ state }: EditorView) =>
+  searchPanelOpen(state) && invalidRegexp(getSearchQuery(state))
+
+const keepInvalidReplacement = (view: EditorView) =>
+  view.root.activeElement?.matches('input[name=replace]') === true &&
+  keepInvalidQuery(view)
+
 /** Standard editing behavior shared by every file, independent of modeling and storage. */
-export function defaultEditorExtensions({ editor, view }: CodeEditorHost) {
-  const runHistory = (redo: boolean) => {
-    const changed = redo ? editor.redo() : editor.undo()
-    if (changed)
-      view.dispatch({ selection: editor.state.selection, scrollIntoView: true })
-    return changed
-  }
+export function defaultEditorExtensions(
+  { editor, view }: CodeEditorHost,
+  run: ReturnType<typeof createEditorHistory>['run']
+) {
+  const runHistory = (redo: boolean) =>
+    run(editor, redo ? 'redo' : 'undo', view)
   return [
     editorAppearance(),
     EditorView.domEventHandlers({
@@ -57,6 +74,18 @@ export function defaultEditorExtensions({ editor, view }: CodeEditorHost) {
     keymap.of([
       ...closeBracketsKeymap,
       ...defaultKeymap,
+      {
+        key: 'Enter',
+        scope: 'search-panel',
+        run: keepInvalidReplacement,
+        shift: keepInvalidReplacement,
+      },
+      ...['F3', 'Mod-g'].map((key) => ({
+        key,
+        scope: 'editor search-panel',
+        run: keepInvalidQuery,
+        shift: keepInvalidQuery,
+      })),
       ...searchKeymap,
       { key: 'Mod-z', run: () => runHistory(false), preventDefault: true },
       { key: 'Mod-Shift-z', run: () => runHistory(true), preventDefault: true },
@@ -76,6 +105,32 @@ export function defaultEditorExtensions({ editor, view }: CodeEditorHost) {
     bracketMatching(),
     highlightActiveLine(),
     highlightSelectionMatches(),
+    EditorView.updateListener.of(({ view, state, startState }) => {
+      if (!searchPanelOpen(state)) return
+      const query = getSearchQuery(state)
+      if (searchPanelOpen(startState) && query === getSearchQuery(startState))
+        return
+      const panel = view.dom.querySelector('.cm-search')
+      const find = panel?.querySelector<HTMLInputElement>('input[name=search]')
+      if (!panel || !find) return
+      const invalid = invalidRegexp(query)
+      const warning = panel.querySelector('[data-invalid-regexp]')
+      if (invalid === !!warning) return
+      find.setAttribute('aria-invalid', String(invalid))
+      for (const button of panel.querySelectorAll<HTMLButtonElement>(
+        '.cm-button'
+      ))
+        button.disabled = invalid
+      if (invalid) {
+        const message = view.dom.ownerDocument.createElement('div')
+        message.setAttribute('role', 'status')
+        message.dataset.invalidRegexp = ''
+        message.textContent = 'Invalid regular expression'
+        panel.prepend(message)
+      } else {
+        warning?.remove()
+      }
+    }),
     rectangularSelection(),
     dropCursor(),
   ]

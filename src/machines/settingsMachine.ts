@@ -23,6 +23,7 @@ import {
   clearSettingsAtLevel,
   formatSettingsLabel,
   loadAndValidateSettings,
+  readAndValidateSettings,
   saveSettings,
 } from '@src/lib/settings/settingsUtils'
 import {
@@ -95,6 +96,7 @@ export type SettingsMachineEvent = (
 
 export type SettingsMachineContext = SettingsMachineInput & {
   deferredEvents: SettingsMachineEvent[]
+  pendingConfirmation?: SettingsMachineEvent
   backfaceColorToPersist: Record<SettingsLevel, string | undefined>
   pendingBackfaceColors: Partial<Record<SettingsLevel, SettingsMachineEvent>>
 }
@@ -108,9 +110,10 @@ type SettingsLoadInput = Omit<
 
 async function loadSettings(
   input: SettingsLoadInput,
-  project?: ProjectSettingsTarget
+  project?: ProjectSettingsTarget,
+  read = readAndValidateSettings
 ) {
-  const { settings } = await loadAndValidateSettings(
+  const { settings } = await read(
     input.fileOperations,
     input.wasmInstancePromise,
     {
@@ -225,13 +228,17 @@ export const settingsMachine = setup({
     loadUserSettings: fromPromise<SettingsType, SettingsLoadInput>(
       ({ input }) => loadSettings(input)
     ),
+    // Only legacy project activation initializes a missing identity. Reloading
+    // a user setting must never cause a project.toml write or cloud upload.
     loadProjectSettings: fromPromise<
       SettingsType,
       SettingsLoadInput & {
         project: ProjectSettingsTarget
         settings: SettingsType
       }
-    >(({ input }) => loadSettings(input, input.project)),
+    >(({ input }) =>
+      loadSettings(input, input.project, loadAndValidateSettings)
+    ),
     reloadSettings: fromPromise<
       SettingsType,
       SettingsLoadInput & { currentProject?: ProjectSettingsTarget }
@@ -319,7 +326,28 @@ export const settingsMachine = setup({
     }),
   },
   actions: {
-    toastSuccess: ({ context, event }) => {
+    toastSuccess: enqueueActions(({ context, event, enqueue }) => {
+      const level =
+        event.type === 'Reset settings'
+          ? event.level
+          : 'data' in event
+            ? event.data.level
+            : undefined
+      if (
+        level === 'project' &&
+        context.currentProject?.readWriteAccess === false
+      )
+        return
+      // In-memory previews have no write to wait for.
+      if (event.doNotPersist) enqueue('confirmSettings')
+      else enqueue.assign({ pendingConfirmation: event })
+    }),
+    confirmSettings: ({ context, event: trigger }) => {
+      const event = context.pendingConfirmation ?? trigger
+      if (event.type === 'Reset settings') {
+        toast.success(`Your ${event.level}-level settings were reset.`)
+        return
+      }
       if (!('data' in event)) {
         return
       }
@@ -332,10 +360,16 @@ export const settingsMachine = setup({
         return
       }
       const eventParts = settingPath.split('.') as [keyof SettingsType, string]
-      if (settingPath === 'app.libraries') {
-        toast.success('Updated project libraries.', {
-          id: `${event.type}.success`,
-        })
+      if (
+        settingPath === 'app.libraries' ||
+        settingPath === 'layout.workspaces'
+      ) {
+        toast.success(
+          settingPath === 'layout.workspaces'
+            ? 'Updated personal Workspaces.'
+            : 'Updated project libraries.',
+          { id: `${event.type}.success` }
+        )
         return
       }
       const truncatedNewValue = event.data.value?.toString().slice(0, 28)
@@ -417,10 +451,6 @@ export const settingsMachine = setup({
         },
       }
     }),
-    toastSettingsReset: ({ event }) => {
-      if (event.type !== 'Reset settings') return
-      toast.success(`Your ${event.level}-level settings were reset.`)
-    },
     setAllSettings: assign(({ event, context }) =>
       event.type === 'Set all settings'
         ? replaceSettings(context, event.settings)
@@ -566,7 +596,11 @@ export const settingsMachine = setup({
   ],
   states: {
     idle: {
-      entry: ['setThemeClass', 'sendThemeToWatcher'],
+      entry: [
+        assign({ pendingConfirmation: undefined }),
+        'setThemeClass',
+        'sendThemeToWatcher',
+      ],
 
       on: {
         '*': {
@@ -577,13 +611,6 @@ export const settingsMachine = setup({
         'set.app.namedViews': {
           target: 'persisting settings',
 
-          actions: ['setSettingAtLevel'],
-        },
-
-        'set.app.onboardingStatus': {
-          target: 'persisting settings',
-
-          // No toast
           actions: ['setSettingAtLevel'],
         },
 
@@ -685,7 +712,7 @@ export const settingsMachine = setup({
 
           actions: [
             'resetSettings',
-            'toastSettingsReset',
+            'toastSuccess',
             'sendThemeToWatcher',
             'updateRegisteredCommands',
           ],
@@ -783,13 +810,19 @@ export const settingsMachine = setup({
         src: 'persistSettings',
         onDone: {
           target: 'idle',
-          actions: ['flushDeferredSettingsEvents'],
+          actions: ['confirmSettings', 'flushDeferredSettingsEvents'],
         },
         onError: {
           target: 'idle',
           actions: [
-            ({ event }) => {
+            ({ context, event }) => {
               console.error('Error persisting settings', event.error)
+              if (context.pendingConfirmation) {
+                toast.error(
+                  'Couldn’t save settings. Changes may be lost on reload.',
+                  { id: 'settings.persist.error' }
+                )
+              }
             },
             'flushDeferredSettingsEvents',
           ],
@@ -915,6 +948,7 @@ export function getOnlySettingsFromContext(
     fileOperations: _fileOperations,
     wasmInstancePromise: _w,
     deferredEvents: _deferredEvents,
+    pendingConfirmation: _pendingConfirmation,
     backfaceColorToPersist: _backfaceColorToPersist,
     pendingBackfaceColors: _pendingBackfaceColors,
     ...settings

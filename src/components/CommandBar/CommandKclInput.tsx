@@ -19,6 +19,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 
+import { commandBarStyles } from '@src/components/CommandBar/commandBarStyles'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { Spinner } from '@src/components/Spinner'
 import {
@@ -100,6 +101,7 @@ export function CommandKclInput({
   value,
   nodeToEdit,
   variableName,
+  isVariableNameTaken,
   selectionRanges,
   submittedValue,
   autoFocus,
@@ -122,6 +124,7 @@ export function CommandKclInput({
   value: string
   nodeToEdit?: unknown
   variableName?: string
+  isVariableNameTaken?: (name: string) => boolean
   selectionRanges: Selections
   submittedValue?: unknown
   autoFocus?: boolean
@@ -219,7 +222,7 @@ export function CommandKclInput({
     valueNode,
     newVariableName,
     setNewVariableName,
-    isNewVariableNameUnique,
+    isNewVariableNameUnique: uniqueInFile,
     prevVariables,
     isExecuting,
   } = useCalculateKclExpression({
@@ -419,7 +422,10 @@ export function CommandKclInput({
     (!isExecuting &&
       valueNode !== null &&
       (calcResult !== 'NAN' || canUseUncalculatedValue) &&
-      (!createNewVariable || isNewVariableNameUnique))
+      (!createNewVariable || uniqueInFile))
+  const isNewVariableNameUnique =
+    uniqueInFile &&
+    (isEmpty || !createNewVariable || !isVariableNameTaken?.(newVariableName))
   const validationMessage =
     isEmpty && isRequired
       ? 'Enter a value.'
@@ -484,7 +490,7 @@ export function CommandKclInput({
 
   useEffect(() => {
     const nextValidationState: CommandInputValidationState = {
-      canSubmit: canSubmitKclValue,
+      canSubmit: canSubmitKclValue && (isEmpty || !validationMessage),
       isChecking: !isEmpty && isExecuting,
       message: validationMessage,
     }
@@ -514,7 +520,7 @@ export function CommandKclInput({
       <FieldContainer
         className={
           inline
-            ? 'flex gap-4 items-center mx-4 my-4 border-solid border-b border-chalkboard-50'
+            ? 'flex gap-4 items-center mx-4 my-4 border-b border-transparent'
             : 'flex flex-col gap-1'
         }
       >
@@ -530,7 +536,11 @@ export function CommandKclInput({
           id={inputId}
           data-testid="cmd-bar-arg-value"
           ref={editorRef}
-          className={inline ? styles.editor : styles.compactEditor}
+          className={
+            inline
+              ? `${styles.editor} ${commandBarStyles.field}`
+              : styles.compactEditor
+          }
         />
         {(inline || !isEmpty) && (
           <span
@@ -605,7 +615,11 @@ export function CommandKclInput({
                 id={`${inputId}-variable-name`}
                 name={`${inputId}-variable-name`}
                 aria-label="Variable name"
-                className="min-w-0 flex-1 border-0 border-b border-chalkboard-50 bg-transparent focus:outline-none"
+                className={`min-w-0 flex-1 border-0 border-b ${
+                  inline
+                    ? `${commandBarStyles.field} border-transparent`
+                    : 'border-chalkboard-50 bg-transparent focus:outline-none'
+                }`}
                 placeholder="Variable name"
                 value={newVariableName}
                 autoFocus

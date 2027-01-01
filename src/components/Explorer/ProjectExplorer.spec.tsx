@@ -1,9 +1,15 @@
-import { ProjectExplorer } from '@src/components/Explorer/ProjectExplorer'
+import {
+  ProjectExplorer,
+  ProjectExplorerTree,
+} from '@src/components/Explorer/ProjectExplorer'
+import { keymapService } from '@src/registry/contracts/keymap'
 import {
   addPlaceHoldersForNewFileAndFolder,
   type FileExplorerEntry,
 } from '@src/components/Explorer/utils'
 import { app } from '@src/lib/boot'
+import { FileAlreadyExists } from '@src/lib/fileSystem/fileOperations'
+import toast from 'react-hot-toast'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import type { FileEntry, Project } from '@src/lib/project'
 import { platform } from '@src/lib/utils'
@@ -42,8 +48,9 @@ beforeAll(async () => {
 const projectName = 'project-001'
 const applicationDirectory = 'applicationDirectory'
 
-// These tests do not exercise external file drops, which need Wasm.
-const wasmInstance = {} as ModuleType
+const wasmInstance = {
+  import_file_extensions: () => ['step', 'stp', 'stl', 'obj', 'prt'],
+} as ModuleType
 const createFile = (name: string, parent?: string): FileEntry => {
   return {
     name: name,
@@ -108,13 +115,23 @@ describe('ProjectExplorer', () => {
     const container = screen.getByTestId('file-explorer')
     expect(container.childNodes.length).toBe(0)
   })
-  it('should render one file', () => {
-    project.children = [oneFile]
+  it.each([
+    ['main.kcl', 'file box'],
+    ['bracket.STEP', 'box'],
+    ['bracket.stp', 'box'],
+    ['bracket.stl', 'box'],
+    ['bracket.obj', 'box'],
+    ['bracket.prt.2', 'box'],
+    ['bracket.step.png', 'file'],
+    ['step', 'file'],
+  ])('renders %s with the %s icon', (name, icon) => {
+    const entry = createFile(name)
+    project.children = [entry]
     render(
       <ProjectExplorer
         wasmInstance={wasmInstance}
         project={project}
-        file={oneFile}
+        file={entry}
         createFilePressed={-1}
         createFolderPressed={-1}
         refreshExplorerPressed={-1}
@@ -128,7 +145,8 @@ describe('ProjectExplorer', () => {
     const container = screen.getByTestId('file-explorer')
     const file = screen.getByTestId('file-tree-item')
     expect(container.childNodes.length).toBe(1)
-    expect(file.innerText).toBe('main.kcl')
+    expect(file.innerText).toBe(name)
+    expect(file).toContainElement(screen.getByLabelText(icon))
   })
   it('should render two files A-Z', () => {
     project.children = [createFile('main.kcl'), createFile('dog.kcl')]
@@ -348,7 +366,7 @@ describe('ProjectExplorer', () => {
     })
     expect(onRowEnter.mock.calls[0][0].path).toBe(oneFile.path)
   })
-  it('should start renaming the active row with the F2 keymap shortcut', async () => {
+  it('restores tree focus after Escape or an empty F2 rename', async () => {
     project.children = [oneFile]
 
     render(
@@ -377,17 +395,86 @@ describe('ProjectExplorer', () => {
     fireEvent.click(screen.getByText('main.kcl'))
     fireEvent.keyDown(window, { key: 'F2' })
 
-    await waitFor(() => {
-      expect(screen.getByTestId('file-rename-field')).toHaveAttribute(
-        'placeholder',
-        'main.kcl'
-      )
-    })
+    const input = await screen.findByRole('textbox', { name: 'Rename file' })
+    expect(input).toHaveAttribute('placeholder', 'main.kcl')
+    await waitFor(() => expect(input).toHaveFocus())
+
+    fireEvent.change(input, { target: { value: 'draft.kcl' } })
+    fireEvent.keyDown(input, { key: 'Escape' })
+
+    await waitFor(() => expect(screen.getByRole('tree')).toHaveFocus())
+    expect(screen.getByRole('treeitem')).toHaveTextContent('main.kcl')
+
+    fireEvent.keyDown(window, { key: 'F2' })
+    const blank = await screen.findByRole('textbox', { name: 'Rename file' })
+    await waitFor(() => expect(blank).toHaveFocus())
+    fireEvent.change(blank, { target: { value: '' } })
+    fireEvent.keyDown(blank, { key: 'Enter' })
+    fireEvent.keyUp(blank, { key: 'Enter' })
+
+    await waitFor(() => expect(screen.getByRole('tree')).toHaveFocus())
+    expect(screen.getByRole('treeitem')).toHaveTextContent('main.kcl')
   })
-  it('should enable paste after copying the active row with the keymap shortcut', async () => {
+  it('names the conflicting entry when a rename is rejected', async ({
+    onTestFinished,
+  }) => {
+    project.children = [oneFile]
+    const notice = vi.spyOn(toast, 'error').mockReturnValue('error')
+    onTestFinished(() => notice.mockRestore())
+    render(
+      <ProjectExplorerTree
+        host={{
+          commands: app.commands,
+          fileOperations: app.fileOperations,
+          keymap: app.registry.optional(keymapService),
+          rowContextMenuItems: [],
+          errors: [],
+          defaultUnit: 'mm',
+          isCurrent: () => true,
+          refresh: vi.fn(),
+          open: vi.fn(),
+          remove: vi.fn(),
+          flush: vi.fn(),
+          rename: (path, destination) =>
+            Promise.reject(
+              new FileAlreadyExists({
+                operation: 'rename',
+                path,
+                destination,
+                cause: new Error('Name already exists.'),
+                message: 'Unable to rename an internal project path',
+              })
+            ),
+        }}
+        wasmInstance={wasmInstance}
+        project={project}
+        file={oneFile}
+        createFilePressed={-1}
+        createFolderPressed={-1}
+        refreshExplorerPressed={-1}
+        collapsePressed={-1}
+        onRowClicked={vi.fn()}
+        onRowEnter={vi.fn()}
+        readOnly={false}
+        canNavigate={true}
+      />
+    )
+
+    fireEvent.click(await screen.findByText('main.kcl'))
+    fireEvent.keyDown(window, { key: 'F2' })
+    const field = await screen.findByRole('textbox', { name: 'Rename file' })
+    fireEvent.change(field, { target: { value: 'copy' } })
+    fireEvent.keyUp(field, { key: 'Enter' })
+
+    await waitFor(() => expect(notice).toHaveBeenCalledTimes(1))
+    expect(notice.mock.calls[0][0]).toBe(
+      '“copy.kcl” already exists here. Choose a different name.'
+    )
+  })
+  it('enables paste after copying until the source path disappears', async () => {
     project.children = [oneFile]
 
-    render(
+    const explorer = (project: Project) => (
       <ProjectExplorer
         wasmInstance={wasmInstance}
         project={project}
@@ -403,6 +490,7 @@ describe('ProjectExplorer', () => {
       />
     )
 
+    const { rerender } = render(explorer(project))
     await waitFor(() => {
       expect(screen.getByTestId('file-tree-item')).toHaveAttribute(
         'aria-selected',
@@ -419,6 +507,15 @@ describe('ProjectExplorer', () => {
         'disabled'
       )
     })
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    const renamed = createFile('renamed.kcl')
+    rerender(explorer({ ...project, children: [renamed] }))
+    rerender(
+      explorer({ ...project, children: [renamed, createFile('main.kcl')] })
+    )
+    fireEvent.contextMenu(screen.getByText('renamed.kcl'))
+    expect(screen.getByTestId('context-menu-paste')).toHaveAttribute('disabled')
   })
   it.each(deleteShortcutKeys)('confirms deletion with Mod+%s', async (key) => {
     project.children = [oneFile]
@@ -471,6 +568,39 @@ describe('ProjectExplorer', () => {
       ])
     )
   })
+  it('continues from the clicked file after closing its menu with Escape', async () => {
+    const main = createFile('main.kcl', '')
+    const next = createFile('next.kcl', '')
+    const onRowEnter = vi.fn()
+    project.children = [createFile('first.kcl', ''), main, next]
+    render(
+      <ProjectExplorer
+        wasmInstance={wasmInstance}
+        project={project}
+        file={main}
+        createFilePressed={-1}
+        createFolderPressed={-1}
+        refreshExplorerPressed={-1}
+        collapsePressed={-1}
+        onRowClicked={vi.fn()}
+        onRowEnter={onRowEnter}
+        readOnly={false}
+        canNavigate={true}
+      />
+    )
+
+    const row = await screen.findByText('main.kcl')
+    fireEvent.click(row)
+    fireEvent.contextMenu(row)
+    const rename = await screen.findByTestId('context-menu-rename')
+    act(() => rename.focus())
+    fireEvent.keyDown(rename, { key: 'Escape', code: 'Escape' })
+    await waitFor(() => expect(screen.getByRole('tree')).toHaveFocus())
+    fireEvent.keyDown(window, { key: 'ArrowDown' })
+    fireEvent.keyDown(window, { key: 'Enter' })
+    await waitFor(() => expect(onRowEnter).toHaveBeenCalledTimes(1))
+    expect(onRowEnter.mock.calls[0][0].path).toBe(next.path)
+  })
   it('should move the active row with keymap arrow navigation without resetting to the current file', async () => {
     const mainFile = createFile('main.kcl')
     const dogFile = createFile('dog.kcl')
@@ -500,16 +630,37 @@ describe('ProjectExplorer', () => {
     const [dogRow, mainRow] = screen.getAllByTestId('file-tree-item')
     expect(dogRow.innerText).toBe('dog.kcl')
     expect(mainRow.innerText).toBe('main.kcl')
+    const revealDog = vi.fn()
+    dogRow.scrollIntoView = revealDog
 
+    const explorer = screen.getByRole('tree', { name: 'Files Explorer' })
+    expect(explorer).not.toHaveAttribute('aria-activedescendant')
     fireEvent.click(mainRow)
+    expect(explorer).toHaveFocus()
     expect(mainRow.className).toContain('outline-primary')
+    expect(mainRow.id).toBeTruthy()
+    expect(explorer).toHaveAttribute('aria-activedescendant', mainRow.id)
 
     fireEvent.keyDown(window, { key: 'ArrowUp' })
 
     await waitFor(() => {
       expect(dogRow.className).toContain('outline-primary')
+      expect(dogRow.id).toBeTruthy()
+      expect(dogRow.id).not.toBe(mainRow.id)
+      expect(explorer).toHaveAttribute('aria-activedescendant', dogRow.id)
     })
     expect(mainRow).toHaveAttribute('aria-selected', 'true')
+    expect(revealDog).toHaveBeenCalledWith(
+      expect.objectContaining({ block: 'nearest' })
+    )
+    const revealMain = vi.fn()
+    mainRow.scrollIntoView = revealMain
+    fireEvent.keyDown(window, { key: 'ArrowDown' })
+    await waitFor(() =>
+      expect(revealMain).toHaveBeenCalledWith(
+        expect.objectContaining({ block: 'nearest' })
+      )
+    )
   })
   it('should collapse and reopen the current file parent folder with keymap arrow navigation', async () => {
     const mainFile = createFile('main.kcl', 'parts/')
@@ -730,7 +881,7 @@ describe('ProjectExplorer', () => {
     expect(items.length).toBe(1)
     expect(items[0].innerText).toBe('parts')
   })
-  it('should render a placefolder for a file when create file is pressed', () => {
+  it('labels the empty field for a new file', () => {
     const mainFile = createFile('main.kcl')
     project.children = [createFolder('parts', [mainFile])]
     addPlaceHoldersForNewFileAndFolder(project.children, project.path)
@@ -776,9 +927,64 @@ describe('ProjectExplorer', () => {
     expect(items.length).toBe(2)
     expect(items[0].innerText).toBe('parts')
 
-    const renameField = screen.getByTestId('file-rename-field')
-    expect(renameField.innerText).toBe('')
+    expect(screen.getByRole('textbox', { name: 'New file name' })).toHaveValue(
+      ''
+    )
   })
+  it.each([
+    ['file', 'Escape'],
+    ['folder', 'Enter'],
+  ])(
+    'resumes at the selected file after canceling a new %s with %s',
+    async (kind, key) => {
+      project.children = [
+        createFile('first.kcl'),
+        oneFile,
+        createFile('next.kcl'),
+      ]
+      addPlaceHoldersForNewFileAndFolder(project.children, project.path)
+      const onRowEnter = vi.fn()
+      const props = {
+        wasmInstance,
+        project,
+        file: oneFile,
+        onRowClicked: vi.fn(),
+        onRowEnter,
+        createFilePressed: -1,
+        createFolderPressed: -1,
+        refreshExplorerPressed: -1,
+        collapsePressed: -1,
+        readOnly: false,
+        canNavigate: true,
+      }
+      const { rerender } = render(<ProjectExplorer {...props} />)
+      fireEvent.click(screen.getByText('main.kcl'))
+      fireEvent.click(document.body)
+      rerender(
+        <ProjectExplorer
+          {...props}
+          createFilePressed={kind === 'file' ? 1 : -1}
+          createFolderPressed={kind === 'folder' ? 1 : -1}
+        />
+      )
+      const input = await screen.findByRole('textbox', {
+        name: `New ${kind} name`,
+      })
+      await waitFor(() => expect(input).toHaveFocus())
+      fireEvent.keyDown(input, { key })
+      if (key === 'Enter') fireEvent.keyUp(input, { key })
+      await waitFor(() => expect(screen.getByRole('tree')).toHaveFocus())
+      fireEvent.keyDown(window, { key: 'ArrowDown' })
+      expect(
+        screen.getByRole('treeitem', { name: 'next.kcl' }).className
+      ).toContain('outline-primary')
+      fireEvent.keyDown(window, { key: 'Enter' })
+      expect(onRowEnter).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'next.kcl' }),
+        2
+      )
+    }
+  )
   it('should create a file in the folder targeted by the toolbar or context menu', async () => {
     project.children = [
       createFolder('active-folder'),
@@ -857,7 +1063,7 @@ describe('ProjectExplorer', () => {
     expect(activeFolder.nextElementSibling).toBe(contextMenuFileRow)
     expect(contextMenuFileRow).toHaveAttribute('aria-level', '2')
   })
-  it('should render a placefolder for a folder when create folder is pressed', () => {
+  it('labels the empty field for a new folder', () => {
     const mainFile = createFile('main.kcl')
     project.children = [createFolder('parts', [mainFile])]
     addPlaceHoldersForNewFileAndFolder(project.children, project.path)
@@ -904,8 +1110,9 @@ describe('ProjectExplorer', () => {
     // The folder is shifted down because placeholders always render to the top of the correct tree level it is in.
     expect(items[1].innerText).toBe('parts')
 
-    const renameField = screen.getByTestId('file-rename-field')
-    expect(renameField.innerText).toBe('')
+    expect(
+      screen.getByRole('textbox', { name: 'New folder name' })
+    ).toHaveValue('')
   })
   it('should press create file, press create folder, press create file', () => {
     /**

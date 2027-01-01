@@ -31,6 +31,7 @@ const owned = vi.hoisted(() => {
     isReady = true
     settings = { viewportRendering: {} }
     pendingCommands = {}
+    addCommandLog = vi.fn()
     constructor() {
       super()
       managers.push(this)
@@ -42,8 +43,8 @@ const owned = vi.hoisted(() => {
     setViewportRendering = vi.fn()
   }
   class TestInfra {
+    baseUnit = ''
     theme = 'system'
-    resumeRendering = vi.fn()
     renderer = { domElement: document.createElement('canvas') }
     labelRenderer = { domElement: document.createElement('div') }
     camControls = {
@@ -118,6 +119,22 @@ function setup() {
     },
   }
 }
+it('projects sketch handles in the document unit even when new files use inches', async () => {
+  const { model, preferences, options } = setup()
+  options.settings.current.value.modeling.defaultUnit.user = 'in'
+  const scene = await openKclScene({ ...options, presentation: 'local' })
+  if (scene instanceof Error) return expect.fail(scene.message)
+  try {
+    expect(owned.infra[0].baseUnit).toBe('mm')
+    model.fileSettings.value = { defaultLengthUnit: 'cm' }
+    expect(owned.infra[0].baseUnit).toBe('cm')
+    model.fileSettings.value = {}
+    expect(owned.infra[0].baseUnit).toBe('mm')
+  } finally {
+    await scene.dispose()
+    preferences.dispose()
+  }
+})
 it.each(['local', 'streamed'] as const)(
   'supplies the native model to the %s presentation and releases owned resources',
   async (presentation) => {
@@ -210,6 +227,30 @@ it('frames a local camera only once across renderer attachments, and independent
     await second.dispose()
     preferences.dispose()
   }
+})
+
+it('logs completed executions only while the scene owns the connection', async () => {
+  const { model, options, preferences } = setup()
+  const scene = await openKclScene({ ...options, presentation: 'streamed' })
+  if (scene instanceof Error) return expect.fail(scene.message)
+  const complete = () =>
+    model.events.dispatchEvent(
+      new CustomEvent(SceneExecutionEvents.ExecutionDone, {
+        detail: { successful: true },
+      })
+    )
+  try {
+    complete()
+    expect(owned.managers[0].addCommandLog).toHaveBeenCalledExactlyOnceWith({
+      type: 'execution-done',
+      data: null,
+    })
+  } finally {
+    await scene.dispose()
+    preferences.dispose()
+  }
+  complete()
+  expect(owned.managers[0].addCommandLog).toHaveBeenCalledOnce()
 })
 
 it('does not share a connection manager or camera between KCL scenes', async () => {
@@ -338,22 +379,48 @@ it.each(['local', 'streamed'] as const)(
       expect(infra.theme).toBe(Themes.Dark)
       await scene.applySettings()
       expect(infra.theme).toBe(Themes.Dark)
-      infra.resumeRendering.mockClear()
       settings.modeling.viewportRendering.user = 'retrocad'
       await scene.applySettings()
       // Both renderers draw Retro CAD on black, so overlays switch to light foregrounds.
       expect(infra.theme).toBe(Themes.Light)
-      expect(infra.resumeRendering).toHaveBeenCalled()
       settings.app.theme.user = Themes.Dark
       await scene.applySettings()
       expect(infra.theme).toBe(Themes.Light)
       settings.modeling.viewportRendering.user = 'default'
       await scene.applySettings()
-      infra.resumeRendering.mockClear()
       settings.app.theme.user = Themes.Light
       await scene.applySettings()
       expect(infra.theme).toBe(Themes.Dark)
-      expect(infra.resumeRendering).toHaveBeenCalled()
+    } finally {
+      await scene.dispose()
+      preferences.dispose()
+    }
+  }
+)
+
+it.each([
+  EngineConnectionManagerEvents.dataChannelClose,
+  EngineConnectionManagerEvents.peerConnectionClosed,
+  EngineConnectionManagerEvents.peerConnectionDisconnected,
+])(
+  'preserves a requested renderer reconnect when %s precedes the websocket close',
+  async (event) => {
+    const { options, preferences } = setup()
+    const scene = await openKclScene({ ...options, presentation: 'streamed' })
+    if (scene instanceof Error) throw scene
+    try {
+      const manager = owned.managers[0]
+      Object.assign(manager.connection, { isReconnectRequested: true })
+      manager.dispatchEvent(new Event(event))
+      expect(options.onDisconnect).toHaveBeenCalledWith(
+        expect.objectContaining({
+          retryable: true,
+          details: expect.objectContaining({
+            eventType: event,
+            reconnectRequested: true,
+          }),
+        })
+      )
     } finally {
       await scene.dispose()
       preferences.dispose()

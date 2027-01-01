@@ -1,5 +1,8 @@
+import type { Operation } from '@src/lib/commands/operation'
+import type { KclExpressionInputContext } from '@src/components/CommandBar/CommandKclInput'
+import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { EntityType } from '@kittycad/lib'
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import type {
   Actor,
   ActorRefFrom,
@@ -142,7 +145,9 @@ export type Command<
   machineActor?: Actor<T>
   /** Capture an invocation target before opening command arguments. */
   prepare?: () => Command | undefined
-  onSubmit: (data?: CommandSchema, wasmInstance?: ModuleType) => unknown
+  /** Place this invocation's argument and review panels next to its launcher. */
+  commandBarAnchor?: RefObject<HTMLElement | null>
+  operation: Operation<CommandSchema | undefined>
   onCancel?: () => void
   args?: {
     [ArgName in keyof CommandSchema]: CommandArgument<CommandSchema[ArgName], T>
@@ -152,6 +157,8 @@ export type Command<
   icon?: Icon
   hide?: TARGET[number]
   hideFromSearch?: boolean
+  /** Hide this fallback command ID when this command is visible and enabled. */
+  replacesInSearch?: string
   /** App contexts where the command palette and keymap may expose this command. */
   scopes: CommandScopes
   disabled?: boolean
@@ -171,7 +178,7 @@ export type CommandConfig<
   Command<T, CommandName, CommandSchema>,
   | 'name'
   | 'groupId'
-  | 'onSubmit'
+  | 'operation'
   | 'onCancel'
   | 'args'
   | 'needsReview'
@@ -379,6 +386,12 @@ export type CommandArgumentConfig<
 ) &
   CommandArgumentStatusAndRequired<C>
 
+// A scene can own the expression input even while focus is in another pane.
+export interface CommandExpressionContext {
+  model: KclExpressionInputContext
+  selectionRanges: Selections
+}
+
 export type CommandArgument<
   OutputType,
   T extends AnyStateMachine = AnyStateMachine,
@@ -450,6 +463,7 @@ export type CommandArgument<
       }) => Promise<boolean | string>
     }
   | {
+      expressionContext?: () => CommandExpressionContext
       inputType: 'kcl'
       allowArrays?: boolean
       allowStringArrays?: boolean
@@ -488,6 +502,7 @@ export type CommandArgument<
     }
   | {
       inputType: 'path'
+      hideInputLabel?: boolean
       defaultValue?:
         | OutputType
         | ((

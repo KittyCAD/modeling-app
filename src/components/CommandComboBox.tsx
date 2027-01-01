@@ -1,7 +1,8 @@
 import { Combobox } from '@headlessui/react'
 import Fuse from 'fuse.js'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
+import { commandBarStyles } from '@src/components/CommandBar/commandBarStyles'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { noAutofillInputProps } from '@src/lib/autofill'
 import { useApp } from '@src/lib/boot'
@@ -22,6 +23,14 @@ function CommandComboBox({
   placeholder?: string
 }) {
   const [query, setQuery] = useState('')
+  const opener = useRef(document.activeElement)
+  useEffect(() => {
+    return () => {
+      const el = opener.current
+      if (document.activeElement === document.body && el instanceof HTMLElement)
+        el.focus({ preventScroll: true })
+    }
+  }, [])
   const { commands } = useApp()
   const usageHistory = useMemo(() => readCommandPaletteUsage(), [])
 
@@ -64,43 +73,55 @@ function CommandComboBox({
   )
 
   function handleSelection(command: Command) {
+    opener.current = null
     recordCommandPaletteUsage(command)
     commands.send({ type: 'Select command', data: { command } })
   }
 
   return (
     <Combobox defaultValue={defaultOption} onChange={handleSelection}>
-      <div className="flex items-center gap-2 px-4 pb-2 border-solid border-0 border-b border-b-chalkboard-20 dark:border-b-chalkboard-80">
-        <CustomIcon
-          name="search"
-          className="w-5 h-5 shrink-0 bg-primary/10 dark:bg-primary text-primary dark:text-inherit"
-        />
-        <Combobox.Input
-          {...noAutofillInputProps}
-          data-testid="cmd-bar-search"
-          onChange={(event) => setQuery(event.target.value)}
-          className="w-full bg-transparent focus:outline-none selection:bg-primary/20 dark:selection:bg-primary/40 dark:focus:outline-none"
-          onKeyDown={(event) => {
-            if (
-              (event.metaKey && event.key === 'k') ||
-              event.key === 'Escape'
-            ) {
-              event.preventDefault()
-              commands.send({ type: 'Close' })
+      <div className="border-b b-4/50 pb-2 pl-2 pr-11">
+        <div
+          className={`${commandBarStyles.field} flex items-center gap-2 pl-2`}
+        >
+          <CustomIcon name="search" className="w-5 h-5 shrink-0 text-2" />
+          <Combobox.Input
+            {...noAutofillInputProps}
+            data-testid="cmd-bar-search"
+            // Headless UI otherwise selects the active command on blur, even on Cancel.
+            onBlur={(event) => event.preventDefault()}
+            onChange={(event) => setQuery(event.target.value)}
+            className="min-h-7 w-full bg-transparent placeholder:text-2 focus:outline-none"
+            onKeyDown={(event) => {
+              if (
+                event.key === 'Enter' &&
+                !event.nativeEvent.isComposing &&
+                filteredOptions.every(optionIsDisabled)
+              ) {
+                event.preventDefault()
+                return
+              }
+              if (
+                (event.metaKey && event.key === 'k') ||
+                event.key === 'Escape'
+              ) {
+                event.preventDefault()
+                commands.send({ type: 'Close' })
+              }
+            }}
+            placeholder={
+              (defaultOption && defaultOption.name) ||
+              placeholder ||
+              'Search commands'
             }
-          }}
-          placeholder={
-            (defaultOption && defaultOption.name) ||
-            placeholder ||
-            'Search commands'
-          }
-          autoFocus
-        />
+            autoFocus
+          />
+        </div>
       </div>
       {filteredOptions?.length ? (
         <Combobox.Options
           static
-          className="overflow-y-auto max-h-96 cursor-pointer"
+          className="overflow-y-auto max-h-96 cursor-pointer rounded-b-xl"
         >
           {filteredOptions?.map((option, index) => (
             <Combobox.Option
@@ -109,7 +130,7 @@ function CommandComboBox({
               // sorting the DOM again whenever an option mounts or unmounts.
               order={index}
               value={option}
-              className="flex items-center gap-4 px-4 py-1.5 first:mt-2 last:mb-2 ui-active:bg-primary/10 dark:ui-active:bg-chalkboard-90 ui-disabled:!text-chalkboard-50"
+              className={`${commandBarStyles.option} gap-4 py-1.5 ui-disabled:text-3`}
               disabled={optionIsDisabled(option)}
               data-testid={`cmd-bar-option`}
             >
@@ -126,9 +147,7 @@ function CommandComboBox({
                   {option.displayName || option.name}{' '}
                 </p>
                 {option.description && (
-                  <p className="my-0 text-xs text-chalkboard-60 dark:text-chalkboard-50">
-                    {option.description}
-                  </p>
+                  <p className="my-0 text-xs text-2">{option.description}</p>
                 )}
               </div>
               {option.status === 'experimental' && (
@@ -150,9 +169,7 @@ function CommandComboBox({
           ))}
         </Combobox.Options>
       ) : (
-        <p className="px-4 pt-2 text-chalkboard-60 dark:text-chalkboard-50">
-          No results found
-        </p>
+        <p className="px-4 pt-2 text-2">No results found</p>
       )}
     </Combobox>
   )

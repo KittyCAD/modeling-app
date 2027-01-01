@@ -75,6 +75,7 @@ export function readFileExplorerDropData(
  * Pass this to the FileExplorer to render
  */
 export interface FileExplorerRow extends FileExplorerEntry {
+  treeItemId?: string
   icon: CustomIconName
   name: string
   isFolder: boolean
@@ -95,7 +96,6 @@ export interface FileExplorerRow extends FileExplorerEntry {
   onOpen: () => void
   onContextMenuOpen: (domIndex: number) => void
   onCreateFile: () => void
-  onOpenInNewWindow: () => void
   onDelete: () => void
   onCopy: () => void
   onPaste: () => void
@@ -117,7 +117,6 @@ export interface FileExplorerRowContextMenuProps {
   row: FileExplorerRender
   onRename: () => void
   onDelete: () => void
-  onOpenInNewWindow: () => void
   callback: () => void
   onCopy: () => void
   onPaste: () => void

@@ -1,9 +1,5 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
-import {
-  RouterProvider,
-  createMemoryRouter,
-  type LoaderFunction,
-} from 'react-router-dom'
+import { TestNavigation } from '@src/test-setup/navigation'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -23,35 +19,15 @@ vi.mock('@src/lib/isDesktop', () => ({
   isDesktop: mocks.isDesktop,
 }))
 
-vi.mock('@src/routes/utils', () => ({
-  APP_DOWNLOAD_PATH: 'design-studio/download',
-  APP_VERSION: '1.0.0',
-  getReleaseUrl: () =>
-    'https://github.com/KittyCAD/modeling-app/releases/tag/v1.0.0',
-}))
-
 import { ErrorPage } from '@src/components/ErrorPage'
 import { clearAutoUpdateReady, setAutoUpdateReady } from '@src/lib/autoUpdate'
 
 function renderErrorPage(error: unknown) {
-  const loader: LoaderFunction = () => {
-    // eslint-disable-next-line suggest-no-throw/suggest-no-throw
-    throw error
-  }
-  const router = createMemoryRouter([
-    {
-      path: '/',
-      loader,
-      errorElement: <ErrorPage />,
-      element: <></>,
-    },
-    {
-      path: '/home',
-      element: <></>,
-    },
-  ])
-
-  return render(<RouterProvider router={router} />)
+  return render(
+    <TestNavigation>
+      <ErrorPage error={error} />
+    </TestNavigation>
+  )
 }
 
 describe('ErrorPage', () => {
@@ -86,7 +62,7 @@ describe('ErrorPage', () => {
     ).toBeVisible()
     expect(screen.getByRole('link', { name: /Go Home$/ })).toHaveAttribute(
       'href',
-      '/home'
+      '/'
     )
     expect(
       screen.getByRole('link', { name: 'Update browser' })
@@ -117,6 +93,10 @@ describe('ErrorPage', () => {
         name: 'An unexpected error occurred',
       })
     ).toBeVisible()
+    expect(screen.getByRole('link', { name: /Go Home$/ })).toHaveAttribute(
+      'href',
+      '/'
+    )
     expect(screen.getByRole('button', { name: /Reload$/ })).toBeVisible()
     expect(screen.getByRole('button', { name: /Clear Storage$/ })).toBeVisible()
     expect(screen.queryByRole('link', { name: 'Update browser' })).toBeNull()
@@ -131,6 +111,10 @@ describe('ErrorPage', () => {
     renderErrorPage(new Error('unrelated failure'))
 
     await screen.findByRole('heading', { name: 'An unexpected error occurred' })
+    expect(screen.getByRole('link', { name: /Go Home$/ })).toHaveAttribute(
+      'href',
+      '/'
+    )
     expect(
       screen.queryByText(
         'An update is available, which could help with this issue.'

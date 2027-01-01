@@ -17,7 +17,6 @@ import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
 import { noAutofillFormProps, noAutofillInputProps } from '@src/lib/autofill'
 import { removeDragPreviewElement, setDragPreview } from '@src/lib/dragPreview'
 import fsZds from '@src/lib/fs-zds'
-import { isDesktop } from '@src/lib/isDesktop'
 import type { MaybePressOrBlur, SubmitByPressOrBlur } from '@src/lib/types'
 import { uuidv4 } from '@src/lib/utils'
 import type {
@@ -149,13 +148,14 @@ function FileExplorerRowContextMenu({
   onRename,
   onDelete,
   onCopy,
-  onOpenInNewWindow,
   callback,
   onPaste,
   isCopying,
   rowContextMenuItems,
   rowContextMenuContext,
 }: FileExplorerRowContextMenuProps) {
+  const readOnly = rowContextMenuContext?.readOnly ?? false
+  const readOnlyReason = readOnly ? 'This project is read-only.' : undefined
   const extensionItems = rowContextMenuItems.flatMap((item) => {
     const context = { ...rowContextMenuContext, row }
     if (item.isVisible && !item.isVisible(context)) {
@@ -186,7 +186,9 @@ function FileExplorerRowContextMenu({
 
   return (
     <ContextMenu
+      className="studio-menu"
       menuTargetElement={itemRef}
+      data-file-row-menu
       callback={callback}
       items={[
         ...(row.isFolder && !row.isFake
@@ -194,40 +196,43 @@ function FileExplorerRowContextMenu({
               <ContextMenuItem
                 key="create-file"
                 data-testid="context-menu-create-file"
+                disabled={readOnly}
+                disabledReason={readOnlyReason}
                 onClick={row.onCreateFile}
               >
                 Create new file
               </ContextMenuItem>,
             ]
           : []),
-        <ContextMenuItem data-testid="context-menu-rename" onClick={onRename}>
+        <ContextMenuItem
+          data-testid="context-menu-rename"
+          disabled={readOnly}
+          disabledReason={readOnlyReason}
+          onClick={onRename}
+        >
           Rename
         </ContextMenuItem>,
-        <ContextMenuItem data-testid="context-menu-delete" onClick={onDelete}>
+        <ContextMenuItem
+          data-testid="context-menu-delete"
+          disabled={readOnly}
+          disabledReason={readOnlyReason}
+          onClick={onDelete}
+        >
           Delete
         </ContextMenuItem>,
         <ContextMenuItem data-testid="context-menu-copy" onClick={onCopy}>
           Copy
         </ContextMenuItem>,
         <ContextMenuItem
-          disabled={!isCopying}
-          disabledReason="Copy a file or folder before pasting."
+          disabled={readOnly || !isCopying}
+          disabledReason={
+            readOnlyReason ?? 'Copy a file or folder before pasting.'
+          }
           data-testid="context-menu-paste"
           onClick={onPaste}
         >
           Paste
         </ContextMenuItem>,
-        ...(isDesktop()
-          ? [
-              <ContextMenuItem
-                key="open-in-new-window"
-                data-testid="context-menu-open-in-new-window"
-                onClick={onOpenInNewWindow}
-              >
-                Open in new window
-              </ContextMenuItem>,
-            ]
-          : []),
         ...extensionItems,
       ]}
     />
@@ -263,8 +268,8 @@ function RenameForm({
     if ('key' in e && e.key !== 'Enter') {
       return
     }
-    // To get out of the renaming state, without this the current file is still in renaming mode
-    onSubmit(e)
+    // Enter on an empty name cancels like Escape, including restoring tree focus.
+    onSubmit('key' in e && inputRef.current?.value === '' ? null : e)
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -284,10 +289,12 @@ function RenameForm({
     }
   }
   const formattedPlaceHolder = isRowFake(row) ? '' : row.name
+  const item = row.isFolder ? 'folder' : 'file'
+  const label = row.isFake ? `New ${item} name` : `Rename ${item}`
   return (
     <form {...noAutofillFormProps} onKeyUp={handleRenameSubmit}>
       <label>
-        <span className="sr-only">Rename file</span>
+        <span className="sr-only">{label}</span>
         <input
           {...noAutofillInputProps}
           data-testid="file-rename-field"
@@ -295,7 +302,7 @@ function RenameForm({
           type="text"
           defaultValue={formattedPlaceHolder}
           placeholder={formattedPlaceHolder}
-          className="p-1 overflow-hidden whitespace-nowrap text-ellipsis py-1 bg-transparent outline outline-primary -outline-offset-4 text-chalkboard-100 placeholder:text-chalkboard-70 dark:text-chalkboard-10 dark:placeholder:text-chalkboard-50 focus:ring-0"
+          className="rounded bg-3 p-1 text-default truncate outline outline-1 outline-primary -outline-offset-1 placeholder:text-2 focus:ring-0"
           onClick={(event) => event.stopPropagation()}
           onDoubleClick={(event) => event.stopPropagation()}
           onKeyDown={handleKeyDown}
@@ -370,6 +377,7 @@ export const FileExplorerRowElement = ({
   onDeleteEnd: () => void
   onExternalDragOverRow?: (entry: FileExplorerEntry | null) => void
 }) => {
+  const canDrag = !isInteractionDisabled && !rowContextMenuContext?.readOnly
   const dragPreviewId = `drag-preview-${row.key}`
 
   // Removes the drag preview element from the DOM
@@ -412,16 +420,16 @@ export const FileExplorerRowElement = ({
 
   const outlineCSS =
     isIndexActive && !isMyRowRenaming
-      ? 'outline outline-1 outline-primary'
+      ? 'group-focus-within/files:outline group-focus-within/files:outline-1 outline-primary'
       : 'outline-0 outline-none'
 
   // External drag highlight styling
   const externalHighlightCSS = isExternalDragHighlighted
-    ? 'ring-2 ring-inset ring-blue-500 bg-blue-500/10'
+    ? 'ring-2 ring-inset ring-primary bg-primary/10'
     : ''
   const interactionCSS = isInteractionDisabled
     ? 'cursor-wait opacity-70'
-    : 'cursor-pointer hover:outline hover:outline-1 hover:bg-gray-300/50'
+    : 'cursor-pointer hover:bg-2 aria-selected:hover:bg-primary/15'
   const handleDeleteDismiss = useCallback(() => {
     setIsConfirmingDelete(false)
     onDeleteEnd()
@@ -432,6 +440,7 @@ export const FileExplorerRowElement = ({
     <div
       ref={rowElementRef}
       role="treeitem"
+      id={row.treeItemId}
       data-testid="file-tree-item"
       className={`h-5 flex flex-row items-center text-xs -outline-offset-1 ${outlineCSS} ${interactionCSS} ${isSelected ? 'bg-primary/10' : ''} ${externalHighlightCSS}`}
       data-index={row.domIndex}
@@ -444,6 +453,27 @@ export const FileExplorerRowElement = ({
       aria-selected={isSelected}
       aria-level={row.level + 1}
       aria-expanded={row.isFolder ? row.isOpen : undefined}
+      onKeyDownCapture={({ key, currentTarget: item, target }) => {
+        if (
+          key !== 'Escape' ||
+          !isContextMenuRow ||
+          isIndexActive ||
+          row.isFake ||
+          !(target instanceof Element) ||
+          !(isMyRowRenaming || target.closest('[data-file-row-menu]'))
+        )
+          return
+        // Wait for the menu or rename field to unmount without stealing focus.
+        requestAnimationFrame(() => {
+          const active = document.activeElement
+          if (
+            item.isConnected &&
+            (active === document.body || active === item.closest('[role=tree]'))
+          ) {
+            row.onContextMenuOpen(Number(item.dataset.index))
+          }
+        })
+      }}
       onClick={() => {
         if (isInteractionDisabled) {
           return
@@ -461,9 +491,9 @@ export const FileExplorerRowElement = ({
             }
           : undefined
       }
-      draggable={!isInteractionDisabled}
+      draggable={canDrag}
       onDragOver={(event) => {
-        if (isInteractionDisabled) {
+        if (!canDrag) {
           return
         }
         event.preventDefault()
@@ -514,7 +544,7 @@ export const FileExplorerRowElement = ({
         cancelOpening()
       }}
       onDragStart={(event) => {
-        if (isInteractionDisabled) {
+        if (!canDrag) {
           event.preventDefault()
           return
         }
@@ -539,7 +569,7 @@ export const FileExplorerRowElement = ({
       }}
       onDrop={(event) => {
         cancelOpening()
-        if (isInteractionDisabled) {
+        if (!canDrag) {
           return
         }
         event.preventDefault()
@@ -567,7 +597,7 @@ export const FileExplorerRowElement = ({
       )}
       <CustomIcon
         name={row.icon}
-        className="inline-block w-4 text-current mr-1"
+        className="inline-block h-4 w-4 shrink-0 text-current mr-1"
       />
       {!isMyRowRenaming && !row.isFake ? (
         <span className="overflow-hidden whitespace-nowrap text-ellipsis">
@@ -595,9 +625,6 @@ export const FileExplorerRowElement = ({
           }}
           onDelete={() => {
             setIsConfirmingDelete(true)
-          }}
-          onOpenInNewWindow={() => {
-            row.onOpenInNewWindow()
           }}
           onCopy={() => {
             row.onCopy()

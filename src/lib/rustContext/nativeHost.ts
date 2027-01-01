@@ -1,3 +1,4 @@
+import type { ExecState } from '@src/lang/wasm'
 import type { Context } from '@rust/kcl-wasm-lib/pkg/kcl_wasm_lib'
 
 /**
@@ -18,10 +19,16 @@ import type { Context } from '@rust/kcl-wasm-lib/pkg/kcl_wasm_lib'
  * both to finish before freeing native memory.
  */
 export interface NativeContextHost {
+  /** Return a replacement execution only if another area needs the current one. */
+  forkForSketch?: () => Promise<ExecState | undefined>
+  /** Read the KCL sources owned by this executor without opening the project again. */
+  projectSourceFiles: () => readonly { path: string; text: string }[]
   /** Return the runtime's existing context; this does not allocate another one. */
   create: () => Promise<Context>
   /** Queue an operation alongside the runtime's execution and exports. */
   run: <T>(work: () => Promise<T>) => Promise<T>
+  /** Queue a scene export with the visibility selected in the requesting tab. */
+  runExport?: <T>(work: () => Promise<T>) => Promise<T>
   /**
    * Deliver a reply outside the operation queue: the running operation may be
    * waiting for it. Replies remain allowed during closing until memory is freed.

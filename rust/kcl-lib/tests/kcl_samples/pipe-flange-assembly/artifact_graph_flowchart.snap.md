@@ -518,7 +518,7 @@ flowchart LR
   216["SweepEdge Adjacent"]
   217["CompositeSolid Union<br>[2356, 2384, 5]<br>Consumed: false"]
     %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 9 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  218["Pattern Circular<br>[1536, 1688, 0]<br>Copies: 3<br>Faces: 54<br>Edges: 120"]
+  218["Pattern Circular<br>[1536, 1688, 0]<br>Copies: 3<br>Faces: 54<br>Edges: 144"]
     %% [ProgramBodyItem { index: 11 }, ExpressionStatementExpr, PipeBodyItem { index: 3 }]
   219["Plane<br>[282, 1227, 6]"]
     %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit, FunctionExpressionBody, FunctionExpressionBodyItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]

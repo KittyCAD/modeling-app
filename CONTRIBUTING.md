@@ -164,6 +164,19 @@ Integration tests will be slower, require more dependencies, and could be flaky.
 
 ## Running tests
 
+### Prioritizing urgent pull requests
+
+For an urgent fix, add `ci-high-priority` to the PR before the next push or
+before adding `run-e2e`. When the shared eight-core Linux runner pool is full,
+[Namespace](https://namespace.so/docs/solutions/github-actions/runner-controls/job-ordering)
+schedules these PR jobs at priority 1 ahead of ordinary PR jobs at 100.
+The general `high-priority` label has no effect on queue order.
+Neither label enables extra tests.
+
+Each run uses the labels from its triggering event. Adding a label can restart
+E2E, Cargo and interaction benchmarks under their existing rules. Other checks
+pick it up on their next run. Remove the label when the fix is no longer urgent.
+
 ### Verifying without updating results
 
 Use these commands to compare against existing expected results. Existing
@@ -216,8 +229,8 @@ database performance. They use disposable local projects and do not send generat
 #### Desktop tests (Electron on all platforms)
 
 ```
-npm run playwright -- install chromium
-npm run test:e2e:desktop:local
+npx playwright install
+npm run test:e2e:desktop
 ```
 
 You may use `-- -g "my test"` to match specific test titles, or `-- path/to/file.spec.ts` for a test file.
@@ -225,12 +238,12 @@ You may use `-- -g "my test"` to match specific test titles, or `-- path/to/file
 #### Web tests (Google Chrome on all platforms)
 
 ```
+npx playwright install
 npm run test:e2e:web
 ```
 
-CI builds the web app once and shares it across the web and snapshot jobs. Tests
-serve that build without running Vite's development server. To use the same path
-locally after preparing Wasm and installing dependencies:
+To run local tests against a built app instead of the Vite development server,
+after preparing Wasm and installing dependencies:
 
 ```sh
 npm run build:e2e:web
@@ -238,9 +251,9 @@ E2E_USE_PREBUILT_APP=1 npm run test:e2e:web
 ```
 
 The build keeps the development environment settings. Test credentials are read
-by Playwright at runtime; the CI build does not embed an API token. Rebuild after
-changing application code. Without `E2E_USE_PREBUILT_APP=1`, local tests continue
-to use the development server. The flag also works with WebKit and snapshot tests.
+by Playwright at runtime. Rebuild after changing application code. Without
+`E2E_USE_PREBUILT_APP=1`, local tests continue to use the development server.
+The flag also works with WebKit and snapshot tests.
 
 #### Web tests (WebKit on macOS)
 

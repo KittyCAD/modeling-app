@@ -30,20 +30,25 @@ test(
         '[role="tooltip"][popover] { position-anchor: none !important; }',
     })
 
-    const helpButton = page.getByRole('button', {
-      name: 'Help and resources',
+    const accountButton = page.getByTestId('user-sidebar-toggle')
+    await expect(accountButton).toBeVisible()
+
+    await accountButton.evaluate((button: HTMLButtonElement) => {
+      button.addEventListener('mouseleave', (event) => {
+        const { x, y, width, height } = button.getBoundingClientRect()
+        console.debug(
+          `User menu mouseleave at ${event.clientX},${event.clientY} (button ${x},${y} ${width}x${height})`,
+          `hasRelatedTarget=${event.relatedTarget !== null} focused=${document.hasFocus()}`
+        )
+      })
     })
-    await expect(helpButton).toBeVisible()
+    await accountButton.hover()
 
-    await helpButton.hover()
-
-    const tooltip = page
-      .getByRole('tooltip')
-      .filter({ hasText: 'Help and resources' })
+    const tooltip = page.getByRole('tooltip').filter({ hasText: 'User menu' })
     await expect(tooltip).toBeVisible()
 
     const boxes = await Promise.all([
-      helpButton.boundingBox(),
+      accountButton.boundingBox(),
       tooltip.boundingBox(),
     ])
     const [triggerBox, tooltipBox] = boxes
@@ -58,7 +63,7 @@ test(
       )
     ).toBeLessThanOrEqual(2)
     expect(
-      Math.abs(tooltipBox.y + tooltipBox.height - triggerBox.y)
+      Math.abs(tooltipBox.y - (triggerBox.y + triggerBox.height))
     ).toBeLessThanOrEqual(2)
   }
 )

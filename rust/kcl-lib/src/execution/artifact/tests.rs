@@ -158,6 +158,55 @@ appearance(body, color = "#2266FF")
     );
 }
 
+#[tokio::test]
+async fn plane_visibility_hides_plane_from_nested_import() {
+    let project = tempfile::TempDir::with_prefix("kcl-plane-visibility-import").unwrap();
+    tokio::fs::write(
+        project.path().join("plane.kcl"),
+        r#"@settings(kclVersion = 3.0)
+export p = offsetPlane(XY, offset = 20mm)
+"#,
+    )
+    .await
+    .unwrap();
+    tokio::fs::write(
+        project.path().join("hidden.kcl"),
+        r#"@settings(kclVersion = 3.0)
+import p from "plane.kcl"
+export hiddenPlane = hide(p)
+"#,
+    )
+    .await
+    .unwrap();
+
+    let result = crate::execution::parse_execute_with_project_dir(
+        r#"@settings(kclVersion = 3.0)
+import hiddenPlane from "hidden.kcl"
+"#,
+        Some(crate::TypedPath(project.path().into())),
+    )
+    .await
+    .unwrap();
+    let outcome = result
+        .exec_state
+        .into_exec_outcome(result.mem_env, &result.exec_ctxt)
+        .await
+        .unwrap();
+    let planes: Vec<_> = outcome
+        .artifact_graph
+        .values()
+        .filter_map(|artifact| match artifact {
+            Artifact::Plane(plane) => Some(plane),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(planes.len(), 1);
+    assert!(
+        planes[0].hidden,
+        "hide() in an importing module must update the plane's artifact visibility"
+    );
+}
+
 #[test]
 fn plane_visibility_commands_update_cached_planes() {
     let plane_id = ArtifactId::new(Uuid::new_v4());
@@ -1722,6 +1771,82 @@ fn pattern_artifact_links_to_source_geometry() {
 }
 
 #[test]
+fn pattern_edge_owners_survive_merge_and_clone() {
+    let id = |n| ArtifactId::new(Uuid::from_u128(n));
+    let pattern = |copies: serde_json::Value| {
+        let infos: Vec<kcmc::output::FaceEdgeInfo> = serde_json::from_value(copies).unwrap();
+        pattern_artifact_updates(
+            &IndexMap::new(),
+            id(1),
+            PatternSubType::Linear,
+            id(2),
+            &infos,
+            CodeRef::default(),
+        )
+        .remove(0)
+    };
+    let mut original = pattern(serde_json::json!([
+        { "object_id": id(3), "faces": [], "edges": [id(10), id(11)] },
+        { "object_id": id(4), "faces": [], "edges": [] },
+        { "object_id": id(5), "faces": [], "edges": [id(12)] },
+    ]));
+    let Artifact::Pattern(initial) = &original else {
+        panic!("Expected a pattern");
+    };
+    assert_eq!(initial.copy_edge_owner_indices, [0, 0, 2]);
+
+    // The update repeats one edge and changes the order of the copies.
+    let update = pattern(serde_json::json!([
+        { "object_id": id(5), "faces": [], "edges": [id(12), id(13)] },
+        { "object_id": id(6), "faces": [], "edges": [id(14)] },
+        { "object_id": id(3), "faces": [], "edges": [id(15)] },
+    ]));
+    assert!(merge_artifacts(&mut original, update).is_none());
+    let Artifact::Pattern(merged) = &original else {
+        panic!("Expected a pattern");
+    };
+    assert_eq!(merged.copy_ids, [id(3), id(4), id(5), id(6)]);
+    assert_eq!(merged.copy_edge_ids, [id(10), id(11), id(12), id(13), id(14), id(15)]);
+    assert_eq!(merged.copy_edge_owner_indices, [0, 0, 2, 2, 3, 0]);
+
+    let remap = AHashMap::from_iter([(id(5), id(7)), (id(13), id(16))]);
+    let Artifact::Pattern(cloned) =
+        remap_artifact_for_clone(&original, &remap, &CodeRef::default(), Uuid::new_v4(), id(1))
+    else {
+        panic!("Expected a pattern");
+    };
+    assert_eq!(cloned.copy_edge_owner_indices, merged.copy_edge_owner_indices);
+    assert_eq!(cloned.copy_edge_ids[3], id(16));
+    assert_eq!(cloned.copy_ids[cloned.copy_edge_owner_indices[3]], id(7));
+}
+
+#[test]
+fn pattern_merge_does_not_assign_new_owners_to_legacy_edges() {
+    let id = |n| ArtifactId::new(Uuid::from_u128(n));
+    let mut legacy: Pattern = serde_json::from_value(serde_json::json!({
+        "id": id(1),
+        "subType": "linear",
+        "sourceId": id(2),
+        "copyIds": [id(3)],
+        "copyFaceIds": [],
+        "copyEdgeIds": [id(4)],
+        "codeRef": CodeRef::default(),
+    }))
+    .unwrap();
+    let update = Pattern {
+        copy_ids: vec![id(5)],
+        copy_edge_ids: vec![id(6)],
+        copy_edge_owner_indices: vec![0],
+        ..legacy.clone()
+    };
+    assert!(merge_pattern(&mut legacy, Artifact::Pattern(update)).is_none());
+    assert_eq!(legacy.copy_edge_ids, [id(4), id(6)]);
+    assert!(legacy.copy_edge_owner_indices.is_empty());
+    let serialized = serde_json::to_value(legacy).unwrap();
+    assert!(serialized.get("copyEdgeOwnerIndices").is_none());
+}
+
+#[test]
 fn pattern_artifact_does_not_materialize_composite_solid_copies() {
     let source_id = ArtifactId::new(Uuid::new_v4());
     let pattern_id = ArtifactId::new(Uuid::new_v4());
@@ -2010,6 +2135,7 @@ fn entity_clone_of_2d_pattern_copy_does_not_create_body() {
             copy_ids: vec![ArtifactId::new(copy_id)],
             copy_face_ids: Vec::new(),
             copy_edge_ids: Vec::new(),
+            copy_edge_owner_indices: Vec::new(),
             code_ref,
         }),
     );

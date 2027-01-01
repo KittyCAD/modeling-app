@@ -1,3 +1,4 @@
+import { runCommand, deferOperation } from '@src/lib/commands/operation'
 import { signal } from '@preact/signals-core'
 import type { KclManager } from '@src/lang/KclManager'
 import type { Command } from '@src/lib/commandTypes'
@@ -17,11 +18,17 @@ import {
   HOME_COMMAND_SCOPE,
   MODE_MODELING_COMMAND_SCOPE,
   MODE_SKETCH_SOLVE_COMMAND_SCOPE,
+  PROJECT_EXPLORER_FOCUSED_COMMAND_SCOPE,
+  PROJECT_EXPLORER_RENAMING_COMMAND_SCOPE,
   provideCommand,
   SETTINGS_COMMAND_SCOPE,
   SKETCH_COMMAND_SCOPES,
 } from '@src/registry/contracts/commands'
-import { getKeymapItemWhen } from '@src/registry/contracts/keymap'
+import {
+  createKeymapTreeFromContributions,
+  getKeymapItemWhen,
+  matchKeymapKeystrokes,
+} from '@src/registry/contracts/keymap'
 import { machineManagerService } from '@src/registry/contracts/machineManager'
 import { projectSession } from '@src/registry/contracts/projectSession'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
@@ -65,16 +72,16 @@ describe('commands extension', () => {
         .get(commandsFacet)
         .find((command) => command.id === APP_COMMAND_IDS.editor.undo)
       expect(undo).toBeDefined()
-      undo?.onSubmit({})
+      await runCommand(undo!, {})
       expect(undoFirst).not.toHaveBeenCalled()
       registry.required(projectSession).setProject(project)
-      undo?.onSubmit({})
+      await runCommand(undo!, {})
       expect(undoFirst).toHaveBeenCalledTimes(1)
       executingEditor.value = second
-      undo?.onSubmit({})
+      await runCommand(undo!, {})
       expect(undoSecond).toHaveBeenCalledTimes(1)
       registry.required(projectSession).clearProject()
-      undo?.onSubmit({})
+      await runCommand(undo!, {})
       expect(undoFirst).toHaveBeenCalledTimes(1)
       expect(undoSecond).toHaveBeenCalledTimes(1)
     } finally {
@@ -107,7 +114,7 @@ describe('commands extension', () => {
       groupId: 'test',
       name: 'test-command',
       needsReview: false,
-      onSubmit: vi.fn(),
+      operation: deferOperation(vi.fn()),
     }
     const commandItem = [provideCommand(command)]
     const registry = new Registry()
@@ -137,7 +144,7 @@ describe('commands extension', () => {
       name: 'late-command',
       scopes: GLOBAL_COMMAND_SCOPES,
       needsReview: false,
-      onSubmit,
+      operation: deferOperation(onSubmit),
     }
     const commandItem = [provideCommand(command)]
     const registry = new Registry()
@@ -180,9 +187,9 @@ describe('commands extension', () => {
       name: 'Run',
       scopes: GLOBAL_COMMAND_SCOPES,
       needsReview: false,
-      onSubmit: () => {
+      operation: deferOperation(() => {
         submitted.push(target)
-      },
+      }),
     })
     const activeScopes = signal<readonly string[]>([])
     await registry.configure([
@@ -285,7 +292,7 @@ describe('commands extension', () => {
           groupId: 'test',
           name: 'test-command',
           needsReview: false,
-          onSubmit: vi.fn(),
+          operation: deferOperation(vi.fn()),
         }),
       ],
     ])
@@ -322,8 +329,20 @@ describe('commands extension', () => {
   })
 
   it.each([
-    [APP_COMMAND_IDS.editor.undo, FILE_AND_CODE_EDITOR_COMMAND_SCOPES],
-    [APP_COMMAND_IDS.editor.redo, FILE_AND_CODE_EDITOR_COMMAND_SCOPES],
+    [
+      APP_COMMAND_IDS.editor.undo,
+      [
+        ...FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
+        PROJECT_EXPLORER_FOCUSED_COMMAND_SCOPE,
+      ],
+    ],
+    [
+      APP_COMMAND_IDS.editor.redo,
+      [
+        ...FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
+        PROJECT_EXPLORER_FOCUSED_COMMAND_SCOPE,
+      ],
+    ],
     [APP_COMMAND_IDS.editor.format, FILE_AND_CODE_EDITOR_COMMAND_SCOPES],
     [
       APP_COMMAND_IDS.editor.convertToVariable,
@@ -340,6 +359,23 @@ describe('commands extension', () => {
       appCommands.find((command) => command.id === commandId)?.scopes
     ).toEqual(scopes)
   })
+
+  it.each([
+    ['mod+z', APP_COMMAND_IDS.editor.undo],
+    ['mod+shift+z', APP_COMMAND_IDS.editor.redo],
+  ])(
+    'routes %s in Project Files but leaves inline renaming alone',
+    (key, command) => {
+      const tree = createKeymapTreeFromContributions([defaultKeymap])
+      const match = (scope: string) =>
+        matchKeymapKeystrokes(tree, [scope], [key])
+      expect(match(PROJECT_EXPLORER_FOCUSED_COMMAND_SCOPE)).toMatchObject({
+        type: 'full',
+        item: { command },
+      })
+      expect(match(PROJECT_EXPLORER_RENAMING_COMMAND_SCOPE).type).toBe('none')
+    }
+  )
 
   it('scopes toolbar command families to their owning mode', () => {
     expect(
@@ -403,7 +439,7 @@ describe('commands extension', () => {
     )
   })
 
-  it('runs toolbar commands against the resolved executing editor', () => {
+  it('runs toolbar commands against the resolved executing editor', async () => {
     const sentEvents: unknown[] = []
     const kclManager = {
       modelingState: {
@@ -420,13 +456,13 @@ describe('commands extension', () => {
       (candidate) => candidate.id === TOOLBAR_COMMAND_IDS.sketchSolve.line
     )
 
-    expect(command?.onSubmit({})).toBe(true)
+    expect(await runCommand(command!, {})).toBe(true)
     expect(sentEvents).toEqual([
       { type: 'equip tool', data: { tool: 'lineTool' } },
     ])
   })
 
-  it('runs the hovered sketch tool picker command', () => {
+  it('runs the hovered sketch tool picker command', async () => {
     const sentEvents: unknown[] = []
     const kclManager = {
       modelingState: {
@@ -443,11 +479,11 @@ describe('commands extension', () => {
       (candidate) => candidate.id === TOOLBAR_COMMAND_IDS.sketchSolve.toolPicker
     )
 
-    expect(command?.onSubmit({})).toBe(true)
+    expect(await runCommand(command!, {})).toBe(true)
     expect(sentEvents).toEqual([{ type: 'pick hovered tool' }])
   })
 
-  it('does not run experimental toolbar commands without the user feature flag', () => {
+  it('does not run experimental toolbar commands without the user feature flag', async () => {
     const sentEvents: unknown[] = []
     const kclManager = {
       modelingState: {
@@ -465,11 +501,11 @@ describe('commands extension', () => {
     )
 
     expect(command).toBeDefined()
-    expect(command?.onSubmit({})).toBeUndefined()
+    expect(await runCommand(command!, {})).toBeUndefined()
     expect(sentEvents).toEqual([])
   })
 
-  it('runs experimental toolbar commands with the user feature flag', () => {
+  it('runs experimental toolbar commands with the user feature flag', async () => {
     const sentEvents: unknown[] = []
     const kclManager = {
       modelingState: {
@@ -493,13 +529,13 @@ describe('commands extension', () => {
     )
 
     expect(command).toBeDefined()
-    expect(command?.onSubmit({})).toBe(true)
+    expect(await runCommand(command!, {})).toBe(true)
     expect(sentEvents).toEqual([
       { type: 'equip tool', data: { tool: 'splineTool' } },
     ])
   })
 
-  it('exits sketch solve mode while a sketch solve tool is equipped', () => {
+  it('exits sketch solve mode while a sketch solve tool is equipped', async () => {
     const sentEvents: unknown[] = []
     const kclManager = {
       modelingState: {
@@ -516,7 +552,7 @@ describe('commands extension', () => {
       (candidate) => candidate.id === TOOLBAR_COMMAND_IDS.sketchSolve.exit
     )
 
-    expect(command?.onSubmit({})).toBe(true)
+    expect(await runCommand(command!, {})).toBe(true)
     expect(sentEvents).toEqual([{ type: 'Exit sketch' }])
   })
   it('runs toolbar commands selected by keymaps against the resolved editor', async () => {
@@ -559,7 +595,7 @@ describe('commands extension', () => {
     await registry.dispose()
   })
 
-  it('runs select all in current sketch from keymaps outside legacy sketch state', () => {
+  it('runs select all in current sketch from keymaps outside legacy sketch state', async () => {
     const sentEvents: unknown[] = []
     const kclManager = {
       modelingState: {
@@ -580,7 +616,7 @@ describe('commands extension', () => {
     )
 
     expect(command).toBeDefined()
-    command?.onSubmit({})
+    await runCommand(command!, {})
 
     expect(sentEvents).toEqual([
       {
@@ -607,7 +643,7 @@ describe('commands extension', () => {
       (candidate) => candidate.id === APP_COMMAND_IDS.editor.format
     )
 
-    await command?.onSubmit({})
+    await runCommand(command!, {})
 
     expect(format).toHaveBeenCalledOnce()
     expect(focus).toHaveBeenCalledOnce()
@@ -627,7 +663,7 @@ describe('commands extension', () => {
     const command = createAppCommands(() => current).find(
       (command) => command.id === APP_COMMAND_IDS.editor.format
     )
-    const pending = command?.onSubmit({})
+    const pending = runCommand(command!, {})
     current = undefined
     finish()
     await pending
@@ -649,7 +685,7 @@ describe('commands extension', () => {
     const command = createToolbarCommands(() => editor).find(
       (command) => command.id === TOOLBAR_COMMAND_IDS.modeling.sketch
     )
-    const pending = command?.onSubmit({})
+    const pending = runCommand(command!, {})
     editor.path = '/project/second.kcl'
     finish({} as ModuleType)
     await pending
