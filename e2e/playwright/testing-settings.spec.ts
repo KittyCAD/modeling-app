@@ -9,6 +9,7 @@ import {
 import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import {
+  openUserSettings,
   selectSettingsCategory,
   settingsToToml,
   tomlToSettings,
@@ -42,6 +43,46 @@ const settingsSwitchTab = (page: Page) => async (tab: 'user' | 'proj') => {
       break
   }
 }
+
+test(
+  'Enter adds the highlighted keybinding context or the typed text when none is active',
+  { tag: '@web' },
+  async ({ page, homePage }) => {
+    await homePage.projectsLoaded()
+    await openUserSettings(page)
+    await page.getByRole('radio', { name: 'Keybindings' }).click()
+    await page.getByRole('button', { name: 'Add keybinding' }).click()
+
+    const cancel = page.getByRole('button', { name: 'Cancel new keybinding' })
+    const row = page.getByRole('row').filter({ has: cancel })
+    const context = row.getByPlaceholder('Add context')
+    await context.fill('sket')
+    await context.press('ArrowUp')
+    await row
+      .locator('[role="option"][data-headlessui-state~="active"]')
+      .hover()
+    await context.hover()
+    await expect(row.getByRole('listbox')).toBeVisible()
+    await expect(context).not.toHaveAttribute('aria-activedescendant')
+    await context.press('Enter')
+    await context.press('Tab')
+    const typed = row.getByRole('button', { name: 'Remove sket condition' })
+    await expect(typed).toBeVisible()
+    await typed.click()
+
+    await context.fill('mode-sketch-solv')
+    await context.press('ArrowUp')
+    await context.press('Enter')
+    await context.press('Tab')
+    await expect(
+      row.getByRole('button', { name: 'Remove mode-sketch-solve condition' })
+    ).toBeVisible()
+    await expect(
+      row.getByRole('button', { name: /^Remove .* condition$/ })
+    ).toHaveCount(1)
+    await cancel.click()
+  }
+)
 
 test.describe(
   'Testing settings',

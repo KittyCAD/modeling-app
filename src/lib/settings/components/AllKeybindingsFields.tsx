@@ -791,8 +791,10 @@ function WhenField({
               placeholder="Add context"
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault()
+                if (
+                  event.key === 'Enter' &&
+                  !event.currentTarget.hasAttribute('aria-activedescendant')
+                ) {
                   addContext(query)
                 }
               }}
