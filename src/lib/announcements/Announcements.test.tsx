@@ -1,7 +1,19 @@
 import { createDismissals } from '@src/lib/announcements/dismissals'
 import { signal } from '@preact/signals-core'
-import { Announcements } from '@src/components/Announcements'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import {
+  Announcements,
+  LatestAnnouncementPopup,
+} from '@src/components/Announcements'
+import { Registry } from 'plankton'
+import announcements from '@src/lib/announcements/registry'
+import { announcementFeed } from '@src/lib/announcements/registry/contract'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/isDesktop', () => ({ isDesktop: () => false }))
@@ -13,12 +25,42 @@ const account = (accountId: string) =>
     directory: { read: async () => undefined, create: async () => true },
   })
 const current = signal(account('alex'))
+let registry: Registry
 vi.mock('@src/lib/boot', () => ({
-  useApp: () => ({ registry: { optional: () => current } }),
+  useApp: () => ({
+    registry: {
+      optional: (service: unknown) =>
+        service === announcementFeed
+          ? registry.required(announcementFeed)
+          : current,
+    },
+  }),
 }))
-beforeEach(() => {
+beforeEach(async () => {
+  registry = new Registry()
+  await registry.configure([announcements])
   current.value = account('alex')
 })
+
+function Home({
+  popupUserId,
+  suspendShortcuts,
+}: {
+  popupUserId?: string
+  suspendShortcuts?: () => () => void
+}) {
+  return (
+    <>
+      {popupUserId && (
+        <LatestAnnouncementPopup
+          userId={popupUserId}
+          suspendShortcuts={suspendShortcuts}
+        />
+      )}
+      <Announcements />
+    </>
+  )
+}
 
 const popup = {
   id: 'release',
@@ -36,7 +78,9 @@ function respondWith(...items: unknown[]) {
   vi.stubGlobal('fetch', async () => Response.json({ items, next_page: null }))
 }
 
-afterEach(() => {
+afterEach(async () => {
+  cleanup()
+  await registry.dispose()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   localStorage.clear()
@@ -46,7 +90,7 @@ describe('Home announcements', () => {
   it('skips an invalid popup marker without losing banners', async () => {
     respondWith({ ...popup, id: '../outside' }, banner)
     const read = vi.spyOn(current.value, 'shouldShow')
-    render(<Announcements popupUserId="alex" />)
+    render(<Home popupUserId="alex" />)
     await screen.findByText(banner.title)
     expect(read).not.toHaveBeenCalled()
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -67,10 +111,11 @@ describe('Home announcements', () => {
         Response.json({ items: [{ ...popup, video }], next_page: null })
       )
     vi.stubGlobal('fetch', transport)
-    render(<Announcements popupUserId="alex" suspendShortcuts={suspend} />)
+    render(<Home popupUserId="alex" suspendShortcuts={suspend} />)
 
     const modal = await screen.findByRole('dialog', { name: popup.title })
     expect(modal.getAttribute('aria-modal')).toBe('true')
+    expect(transport).toHaveBeenCalledTimes(2)
     expect(suspend).toHaveBeenCalledOnce()
     const dialog = within(modal)
     expect(screen.getAllByTestId('announcement-banner')).toHaveLength(1)
@@ -103,7 +148,7 @@ describe('Home announcements', () => {
         <div role="dialog" aria-modal="true">
           Create project
         </div>
-        <Announcements popupUserId="alex" />
+        <Home popupUserId="alex" />
       </>
     )
     await screen.findByText(banner.title)
@@ -112,7 +157,7 @@ describe('Home announcements', () => {
 
   it('uses a cover on its own as an image and falls back to the message on load errors', async () => {
     respondWith({ ...popup, video: { cover_url: video.cover_url } })
-    render(<Announcements popupUserId="alex" />)
+    render(<Home popupUserId="alex" />)
     const image = await screen.findByRole('img', { name: popup.title })
     expect(image.getAttribute('src')).toBe(video.cover_url)
     expect(screen.queryByRole('button', { name: 'Sound' })).toBeNull()
@@ -127,17 +172,17 @@ describe('Home announcements', () => {
       { ...popup, id: 'older', title: 'Previous popup' },
       banner
     )
-    const first = render(<Announcements popupUserId="alex" />)
+    const first = render(<Home popupUserId="alex" />)
     fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     first.unmount()
 
     respondWith({ ...popup, title: 'Edited title' }, banner)
-    const next = render(<Announcements popupUserId="alex" />)
+    const next = render(<Home popupUserId="alex" />)
     await screen.findByText(banner.title)
     expect(screen.queryByRole('dialog')).toBeNull()
     current.value = account('sam')
-    next.rerender(<Announcements popupUserId="sam" />)
+    next.rerender(<Home popupUserId="sam" />)
     expect(
       await screen.findByRole('dialog', { name: 'Edited title' })
     ).toBeTruthy()
@@ -145,7 +190,7 @@ describe('Home announcements', () => {
 
     current.value = account('alex')
     respondWith({ ...popup, id: 'new' })
-    render(<Announcements popupUserId="alex" />)
+    render(<Home popupUserId="alex" />)
     expect(await screen.findByRole('dialog')).toBeTruthy()
   })
 
@@ -157,10 +202,10 @@ describe('Home announcements', () => {
         cover_url: 'http://example.test/cover.jpg',
       },
     })
-    const home = render(<Announcements />)
+    const home = render(<Home />)
     await screen.findByText(banner.title)
     expect(screen.queryByText(popup.title)).toBeNull()
-    home.rerender(<Announcements popupUserId="alex" />)
+    home.rerender(<Home popupUserId="alex" />)
     const dialog = await screen.findByRole('dialog')
     expect(dialog.querySelector('video, img')).toBeNull()
     fireEvent.keyDown(

@@ -1,4 +1,5 @@
 import type { CameraControls } from '@src/clientSideScene/CameraControls'
+import type { LocalViewRenderer } from '@src/clientSideScene/localRenderer/host'
 import type { KITTYCAD_GLTF } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
 import type * as FaceBatches from '@src/clientSideScene/localRenderer/faceBatches'
 import type * as FaceDepthBias from '@src/clientSideScene/localRenderer/faceDepthBias'
@@ -84,7 +85,10 @@ import {
   LocalRenderer,
   assignFaceUuids,
 } from '@src/clientSideScene/localRenderer/LocalRenderer'
-import { getSketchLineColor } from '@src/clientSideScene/localRenderer/EdgeRenderer'
+import {
+  getBodyEdges,
+  getSketchLineColor,
+} from '@src/clientSideScene/localRenderer/EdgeRenderer'
 import { PlaneRenderer } from '@src/clientSideScene/localRenderer/PlaneRenderer'
 import { reportClientError } from '@src/lib/clientErrors'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
@@ -251,25 +255,22 @@ function fixture(
   const onModelLoadSettled = vi.fn()
   const onRendererFailed = vi.fn()
   const container = document.createElement('div')
-  const renderer = new LocalRenderer(
-    container,
-    {
-      ...legacyLocalRendererHost(manager as unknown as KclManager),
-      claimInitialCameraFrame,
-      executionRevision,
-      framingCamera,
-    },
-    {
-      theme: Themes.Light,
-      enableSSAO: false,
-      viewportRendering: 'default',
-      shouldHighlightEdges: false,
-      fixedSizeGrid: true,
-      backfaceColor: '#00D5FF',
-      onModelLoadSettled,
-      onRendererFailed,
-    }
-  )
+  const host = {
+    ...legacyLocalRendererHost(manager as unknown as KclManager),
+    claimInitialCameraFrame,
+    executionRevision,
+    framingCamera,
+  }
+  const renderer = new LocalRenderer(container, host, {
+    theme: Themes.Light,
+    enableSSAO: false,
+    viewportRendering: 'default',
+    shouldHighlightEdges: false,
+    fixedSizeGrid: true,
+    backfaceColor: '#00D5FF',
+    onModelLoadSettled,
+    onRendererFailed,
+  })
   const state = renderer as unknown as RendererInternals
   const gpu = fakeGpu()
   state.gpu = gpu
@@ -286,6 +287,7 @@ function fixture(
   return {
     container,
     renderer,
+    host,
     state,
     gpu,
     manager,
@@ -380,6 +382,92 @@ describe('exported face planes', () => {
     expect(mesh.userData.faceUuid).toBe('planar-face')
     expect(planes.get(mesh)?.constant).toBe(-2)
   })
+})
+
+it('filters seam edges when the exported surface has no boundary edges', () => {
+  const solid = (uuid: string, mesh: number) => ({
+    mesh,
+    shells: [[mesh, 1]],
+    extras: { KITTYCAD: { uuid } },
+  })
+  const gltf = {
+    userData: {
+      gltfExtensions: {
+        KITTYCAD_boundary_representation: {
+          solids: [solid('torus', 0), solid('sphere', 1)],
+          shells: [{ faces: [[0, 1]] }, { faces: [[1, 1]] }],
+          // The torus omits loops. The sphere has two empty loops.
+          faces: [
+            {},
+            {
+              loops: [
+                [0, 1],
+                [1, 1],
+              ],
+            },
+          ],
+          loops: [{ edges: [] }, { edges: [] }],
+          edges: ['major', 'minor', 'meridian'].map((uuid) => ({
+            extras: { KITTYCAD: { uuid } },
+          })),
+        },
+      },
+    },
+  } as unknown as KITTYCAD_GLTF
+  const artifacts = new Map<string, Artifact>([
+    ['torus', { type: 'path', sweepId: 'ring' } as Artifact],
+    ['ring', { type: 'sweep', edgeIds: ['major', 'minor'] } as Artifact],
+    ['sphere', { type: 'path', sweepId: 'ball' } as Artifact],
+    ['ball', { type: 'sweep', edgeIds: ['meridian'] } as Artifact],
+  ])
+  expect(getBodyEdges(gltf, artifacts, new Set([0]))).toEqual([
+    { index: 2, uuid: 'meridian' },
+  ])
+  expect(getBodyEdges(gltf, artifacts, new Set([1]))).toEqual([
+    { index: 0, uuid: 'major' },
+    { index: 1, uuid: 'minor' },
+  ])
+})
+
+it('filters pattern seams by copy even when the copies have different edge counts', () => {
+  const gltf = {
+    userData: {
+      gltfExtensions: {
+        KITTYCAD_boundary_representation: {
+          solids: ['near', 'far'].map((uuid, mesh) => ({
+            mesh,
+            shells: [],
+            extras: { KITTYCAD: { uuid } },
+          })),
+          edges: ['a', 'b', 'c'].map((uuid) => ({
+            extras: { KITTYCAD: { uuid } },
+          })),
+        },
+      },
+    },
+  } as unknown as KITTYCAD_GLTF
+  const pattern: Extract<Artifact, { type: 'pattern' }> = {
+    type: 'pattern',
+    id: 'pattern',
+    subType: 'linear',
+    sourceId: 'source',
+    copyIds: ['near', 'far'],
+    copyFaceIds: [],
+    copyEdgeIds: ['a', 'b', 'c'],
+    copyEdgeOwnerIndices: [0, 1, 0],
+    codeRef: { range: [0, 1, 0], pathToNode: [], nodePath: { steps: [] } },
+  }
+  const artifacts = new Map([[pattern.id, pattern]])
+  const edges = (...hidden: number[]) =>
+    getBodyEdges(gltf, artifacts, new Set(hidden)).map((edge) => edge.uuid)
+  expect(edges()).toEqual(['a', 'b', 'c'])
+  expect(edges(0)).toEqual(['b'])
+  expect(edges(1)).toEqual(['a', 'c'])
+  expect(edges(0, 1)).toEqual([])
+
+  // Older artifacts provide no ownership information for individual copies.
+  delete pattern.copyEdgeOwnerIndices
+  expect(edges(0)).toEqual(['a', 'b', 'c'])
 })
 
 describe('local GLB loading', () => {
@@ -584,6 +672,26 @@ describe('local GLB loading', () => {
     }
   }
 
+  it('declines the selection filter synchronously so it cannot clear a later selection', () => {
+    const f = planeFixture()
+    try {
+      const result = f.state.handleLocalSelectionCommand(
+        {
+          type: 'modeling_cmd_req',
+          cmd_id: 'filter',
+          cmd: {
+            type: 'set_selection_filter',
+            filter: [...defaultSelectionFilter],
+          },
+        },
+        { streamDimensions: { width: 800, height: 600 } }
+      )
+      expect(result).toBeNull()
+    } finally {
+      f.renderer.dispose()
+    }
+  })
+
   it('lets the new picking adapter use the existing local GPU handler through ConnectionManager', async () => {
     const f = planeFixture()
     const commands = new ConnectionManager({
@@ -747,6 +855,38 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
   })
 
+  it.each([
+    { faces: { side_faces: [] }, expected: { entity_id: 'surface-edge' } },
+    { faces: { side_faces: ['side'] }, expected: {} },
+    { faces: { side_faces: [], end_faces: ['end'] }, expected: {} },
+  ])(
+    'returns the picked edge ID only without face IDs ($faces)',
+    async ({ faces, expected }) => {
+      const f = selectionFixture()
+      f.manager.selectionFilter.value = ['edge']
+      const edge = new Mesh()
+      edge.userData.edgeUuid = 'surface-edge'
+      f.picker.pick.mockResolvedValue({ target: edge, stale: false })
+      const reference = { type: 'edge', ...faces }
+      f.manager.engineCommandManager.sendSceneCommand.mockResolvedValue({
+        resp: {
+          type: 'modeling',
+          data: {
+            modeling_response: {
+              type: 'query_entity_type',
+              data: { reference },
+            },
+          },
+        },
+      })
+      expect((await f.pick(true))?.modelingResponse?.data).toStrictEqual({
+        reference,
+        ...expected,
+      })
+      f.renderer.dispose()
+    }
+  )
+
   it('ignores picks until the faces are merged', async () => {
     const f = selectionFixture()
     f.state.drawnFaces = null
@@ -810,6 +950,117 @@ describe('local GLB loading', () => {
     const invalidations = f.picker.invalidate.mock.calls.length
     await f.pick()
     expect(f.picker.invalidate).toHaveBeenCalledTimes(invalidations)
+  })
+
+  it('uses the view requested during loading on the first draw and retains it on a cache hit', async () => {
+    const f = fixture()
+    const viewRenderer = signal<LocalViewRenderer>()
+    const selected = { body: true, sketch: false }
+    let active: Record<string, boolean> | undefined
+    const glb = Promise.withResolvers<ModelingAppFile[]>()
+    Object.assign(f.host, { viewRenderer })
+    f.host.hasNamedViews = () => true
+    f.host.defaultView = () => ({ body: false })
+    f.host.activeViewVisibility = () => active
+    f.manager.rustContext.export.mockReturnValueOnce(glb.promise)
+    try {
+      f.done()
+      expect(viewRenderer.peek()).toBeUndefined()
+      active = selected
+      glb.resolve([triangleGlb(true)])
+      await f.renderer.modelLoadSettled
+      expect(viewRenderer.peek()).toBe(f.renderer)
+      expect(f.state.drawnFaces?.faces).toEqual([])
+      await f.renderer.setViewVisibility(selected)
+      expect(buildDrawnFaces).toHaveBeenCalledOnce()
+
+      f.manager.isExecutingSignal.value = true
+      expect(viewRenderer.peek()).toBeUndefined()
+      // Wasm returns a new visibility record even when the engine reuses the scene.
+      active = { sketch: false, body: true }
+      f.done(true, false)
+      expect(viewRenderer.peek()).toBe(f.renderer)
+      await f.renderer.setViewVisibility(active)
+      expect(buildDrawnFaces).toHaveBeenCalledOnce()
+      expect(f.gpu.edgeRenderer.buildEdges).toHaveBeenCalledOnce()
+      expect(f.gpu.sketchLineRenderer.buildEdges).toHaveBeenCalledOnce()
+      expect(f.gpu.mbdRenderer.update).toHaveBeenCalledOnce()
+      expect(f.state.drawnFaces?.faces).toEqual([])
+      expect(f.manager.rustContext.export).toHaveBeenCalledOnce()
+
+      // A new scene still needs its first draw with the same visibility.
+      f.manager.rustContext.export.mockResolvedValueOnce([triangleGlb(true)])
+      f.done()
+      await f.renderer.modelLoadSettled
+      expect(buildDrawnFaces).toHaveBeenCalledTimes(2)
+      expect(f.state.drawnFaces?.faces).toEqual([])
+    } finally {
+      f.renderer.dispose()
+    }
+    expect(viewRenderer.peek()).toBeUndefined()
+  })
+
+  it('filters the first frame and reuses the GLB for subsequent views', async () => {
+    const f = planeFixture()
+    const hidden = { body: true }
+    f.host.hasNamedViews = () => true
+    f.host.defaultView = () => hidden
+    const exportModel = vi
+      .fn<typeof f.host.exportModel>()
+      .mockResolvedValue([triangleGlb(true)])
+    f.host.exportModel = exportModel
+    f.renderer.setDefaultPlaneVisibility({ xy: false, xz: false, yz: false })
+    try {
+      f.done()
+      await f.renderer.modelLoadSettled
+      expect(exportModel.mock.calls[0][1]).toEqual({
+        includeNamedViewGeometry: true,
+      })
+      const face = f.state.currentModel?.children[0]
+      if (!(face instanceof Mesh)) throw new Error('Missing face')
+      const dispose = vi.spyOn(face.geometry, 'dispose')
+      expect(vi.mocked(buildDrawnFaces).mock.calls[0][0]).toEqual([])
+      expect(f.state.targetsByEntityId.has('face')).toBe(false)
+      expect(f.renderer.getFitBounds()).toBeUndefined()
+      expect(f.highlights.setTargets.mock.lastCall?.[0]).not.toContain(face)
+      expect(f.gpu.mbdRenderer.update).toHaveBeenLastCalledWith(
+        f.manager.artifactGraph,
+        hidden
+      )
+
+      await f.renderer.setViewVisibility({ body: false })
+      expect(f.state.drawnFaces?.faces).toEqual([face])
+      expect(f.state.targetsByEntityId.get('face')).toEqual([face])
+      expect(f.highlights.setTargets.mock.lastCall?.[0]).toContain(face)
+      expect(f.renderer.getFitBounds()?.max.x).toBe(1000)
+      const pick = Promise.withResolvers<{ target: Mesh; stale: boolean }>()
+      f.picker.pick.mockReturnValueOnce(pick.promise)
+      const pending = f.pick(true)
+      await f.renderer.setViewVisibility(hidden)
+      pick.resolve({ target: face, stale: false })
+      expect(await pending).toEqual({})
+      expect(
+        f.manager.engineCommandManager.sendSceneCommand
+      ).not.toHaveBeenCalled()
+      expect(f.state.drawnFaces?.faces).toEqual([])
+      expect(f.renderer.getFitBounds()).toBeUndefined()
+      f.manager.selectionFilter.value = ['face']
+      expect(f.state.targetsByEntityId.has('face')).toBe(false)
+      expect(exportModel).toHaveBeenCalledOnce()
+      expect(dispose).not.toHaveBeenCalled()
+
+      f.host.hasNamedViews = () => false
+      f.done()
+      await f.renderer.modelLoadSettled
+      expect(dispose).toHaveBeenCalledOnce()
+      expect(exportModel.mock.calls[1][1]).toEqual({
+        includeNamedViewGeometry: false,
+      })
+      await f.renderer.setViewVisibility(hidden)
+      expect(f.state.drawnFaces?.faces).toHaveLength(1)
+    } finally {
+      f.renderer.dispose()
+    }
   })
 
   it('merges the faces after the depth bias, without ever drawing them one by one', async () => {
@@ -1134,6 +1385,35 @@ describe('local GLB loading', () => {
       }
     }
   )
+
+  it('includes callouts in the first fit after their layout finishes', async () => {
+    const f = fixture()
+    const callout = new Box3(new Vector3(2, 3, 4), new Vector3(3, 5, 6))
+    const layout = Promise.withResolvers<undefined>()
+    let openingBounds: Box3 | undefined
+    f.gpu.mbdRenderer.update.mockImplementationOnce(async () => {
+      await layout.promise
+      f.gpu.mbdRenderer.getVisibleBounds.mockReturnValue(callout)
+    })
+    vi.mocked(resetCameraPosition).mockImplementationOnce(async () => {
+      openingBounds = f.renderer.getFitBounds()
+    })
+    try {
+      f.done()
+      await vi.waitFor(() =>
+        expect(f.gpu.mbdRenderer.update).toHaveBeenCalledOnce()
+      )
+      layout.resolve(undefined)
+      await f.renderer.modelLoadSettled
+      expect(resetCameraPosition).toHaveBeenCalledOnce()
+      expect(openingBounds?.containsPoint(new Vector3(3000, -6000, 5000))).toBe(
+        true
+      )
+    } finally {
+      layout.resolve(undefined)
+      f.renderer.dispose()
+    }
+  })
 
   it('frames visible callouts in camera coordinates and excludes them from execution previews', async () => {
     const f = fixture()
@@ -2186,6 +2466,55 @@ describe('local GLB loading', () => {
     }
   })
 
+  it.each(['visible', 'worker', 'export'])(
+    'refreshes surviving solids when an earlier preview is %s at failure',
+    async (phase) => {
+      const worker = stubPreviewWorker()
+      const f = fixture()
+      try {
+        const send = f.manager.engineCommandManager.sendCommand
+        const first =
+          Promise.withResolvers<ReturnType<typeof nativeExportResponse>>()
+        send.mockResolvedValue(nativeExportResponse())
+        if (phase === 'export') send.mockReturnValueOnce(first.promise)
+        f.manager.isExecutingSignal.value = true
+        f.state.nextExecutionPreviewAt = 0
+        const early = f.state.captureExecutionPreview(previewCheckpoint)
+        expect(send).toHaveBeenCalledOnce()
+        if (phase !== 'export') await early
+        if (phase === 'visible') {
+          worker.onmessage?.(previewWorkerResult(worker))
+          expect(f.state.executionPreviewModel).not.toBeNull()
+        }
+        f.state.nextExecutionPreviewAt = performance.now() + 2000
+        await f.state.captureExecutionPreview(previewCheckpoint)
+        expect(send).toHaveBeenCalledOnce()
+        f.manager.execState.engineSceneGeneration = 1
+        f.done(false)
+        if (phase === 'export') {
+          first.resolve(nativeExportResponse())
+          await early
+        }
+        if (phase !== 'visible') worker.onmessage?.(previewWorkerResult(worker))
+        const partial = f.state.executionPreviewModel
+        await vi.waitFor(() =>
+          expect(worker.postMessage).toHaveBeenCalledTimes(2)
+        )
+        expect(send).toHaveBeenCalledTimes(2)
+        worker.onmessage?.(previewWorkerResult(worker))
+        expect(f.state.executionPreviewModel).not.toBeNull()
+        expect(f.state.executionPreviewModel).not.toBe(partial)
+        expect(send).toHaveBeenCalledTimes(2)
+        expect(f.manager.rustContext.export).not.toHaveBeenCalled()
+        expect(f.state.nativePreviewNotice?.textContent).toBe(
+          'Preview only · model update failed'
+        )
+      } finally {
+        f.renderer.dispose()
+      }
+    }
+  )
+
   it('captures surviving geometry for an early failure without requesting final GLTF', async () => {
     const worker = stubPreviewWorker()
     const f = fixture()
@@ -2359,20 +2688,36 @@ function offsetPlane(): Extract<Artifact, { type: 'plane' }> {
   }
 }
 
-function triangleGlb(): ModelingAppFile {
+function triangleGlb(withBody = false): ModelingAppFile {
   const vertices = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])
   const json = JSON.stringify({
     asset: { version: '2.0' },
-    // Engine exports carry this; here it describes no faces or edges. Like the
-    // engine, it omits every empty array except curves3D.
     extensionsUsed: ['KITTYCAD_boundary_representation'],
     extensions: {
-      KITTYCAD_boundary_representation: { curves3D: [] },
+      KITTYCAD_boundary_representation: {
+        curves3D: [],
+        solids: withBody
+          ? [{ mesh: 0, shells: [], extras: { KITTYCAD: { uuid: 'body' } } }]
+          : undefined,
+        faces: withBody
+          ? [{ surface: [0, 1], extras: { KITTYCAD: { uuid: 'face' } } }]
+          : undefined,
+      },
     },
     scene: 0,
     scenes: [{ nodes: [0] }],
     nodes: [{ mesh: 0 }],
-    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] }],
+    meshes: [
+      {
+        primitives: [
+          {
+            attributes: { POSITION: 0 },
+            material: 0,
+            extras: withBody ? { KITTYCAD: { faceIndex: 0 } } : undefined,
+          },
+        ],
+      },
+    ],
     materials: [
       { pbrMetallicRoughness: { metallicFactor: 0.3, roughnessFactor: 0.4 } },
     ],
