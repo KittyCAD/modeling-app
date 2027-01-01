@@ -419,6 +419,9 @@ export function createProjectPaneFiles(
   }
 }
 
+// The selected file may open in a different workspace with a new tree.
+const pendingTreeFocus = new WeakMap<AbortSignal, string | undefined>()
+
 export type ProjectFileInputs = {
   activeTab?: ReadonlySignal<string | undefined>
   active?: EditorAreaGroup
@@ -660,6 +663,10 @@ export function ProjectFilesPane(
     [snapshot, entries, children, includeHidden, revealed]
   )
   const openEntry = (entry: FileEntry, intent: FileOpenIntent = 'open') => {
+    pendingTreeFocus.set(
+      props.session.signal,
+      intent === 'open' && entry.children === null ? entry.path : undefined
+    )
     if (entry.children === null) open(entry.path, intent)
   }
   return (
@@ -670,7 +677,10 @@ export function ProjectFilesPane(
         selectCommand(commands.actor, PROJECT_ARCHIVE_COMMAND)
       }
       renderTree={(requests) => (
-        <div className="flex h-full w-full flex-col">
+        <div
+          className="flex h-full w-full flex-col"
+          onBlurCapture={() => pendingTreeFocus.delete(props.session.signal)}
+        >
           <ProjectExplorerTree
             {...requests}
             revealHiddenFile={revealHiddenFile}
@@ -684,6 +694,9 @@ export function ProjectFilesPane(
             readOnly={readOnly}
             host={{
               ...actions,
+              takeFocusRequest: (path) =>
+                pendingTreeFocus.get(props.session.signal) === path &&
+                pendingTreeFocus.delete(props.session.signal),
               commands,
               keymap,
               fileOperations: files,

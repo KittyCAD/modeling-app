@@ -192,6 +192,7 @@ type ProjectExplorerProps = {
 }
 
 export interface ProjectExplorerHost {
+  takeFocusRequest?: (path: string) => boolean
   commands: CommandSystemService
   fileOperations: FileOperationsRegistryService
   keymap?: KeymapService
@@ -1507,6 +1508,12 @@ export function ProjectExplorerTree({
     if (shouldSyncCurrentFileSelection) {
       setSelectedRowWrapper(requestedRowsToRender[currentFileRowIndex])
       setActiveIndexWrapper(currentFileRowIndex)
+      if (
+        host.takeFocusRequest?.(currentFileRow.path) &&
+        document.activeElement === document.body
+      ) {
+        fileExplorerContainer.current?.focus({ preventScroll: true })
+      }
       lastSyncedFilePathRef.current = file?.path
     }
     if (openedRowsChanged) {
@@ -1544,6 +1551,11 @@ export function ProjectExplorerTree({
   // Handle clicks outside of the explorer at the global DOM level.
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest('[role="tree"]')?.isConnected === false
+      )
+        return
       const path = event.composedPath ? event.composedPath() : []
       if (
         projectExplorerRef.current &&
