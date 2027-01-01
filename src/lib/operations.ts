@@ -229,9 +229,9 @@ function functionCallFields(
     unlabeledArg?.sourceRange[0] !== operation.sourceRange[0]
       ? unlabeledArg
       : undefined
+  const candidates = inputs.filter((arg) => !isShorthand(arg))
   let inputExpr = inputIndex == null ? undefined : inputs[inputIndex]
   if (input && isScalarValue(input.value) && !inputExpr) {
-    const candidates = inputs.filter((arg) => !isShorthand(arg))
     const definite = candidates.filter((arg) => !isBareName(arg))
     if (candidates.length === 1) inputExpr = candidates[0]
     else if (definite.length === 1) inputExpr = definite[0]
@@ -245,8 +245,10 @@ function functionCallFields(
   const spread =
     !inputExpr &&
     input?.value.type === 'Array' &&
-    inputs.filter((arg) => !isShorthand(arg)).length ===
-      input.value.value.length
+    candidates.length > 1 &&
+    candidates.length === input.value.value.length &&
+    candidates[0].start === input.sourceRange[0] &&
+    candidates.at(-1)?.end === input.sourceRange[1]
   const fields = []
   const seen = new Set<string>()
   for (const [index, { arg, label }] of expressions.entries()) {
@@ -382,6 +384,11 @@ export async function prepareToEditFunctionCall({
   }
   if (!operation.group.name) {
     return new Error('Edit this callback in the code editor.')
+  }
+  // An older Engine can omit a containing pipe or function body. A
+  // unique source location is enough for navigation but not for edits.
+  if (operation.nodePath.steps.at(-1)?.type === 'CallKwArgs') {
+    return new Error('Edit this sketch argument in the code editor.')
   }
   if (
     operations.some(
