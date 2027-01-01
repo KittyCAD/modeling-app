@@ -7,7 +7,6 @@ import { selectCommand } from '@src/lib/commandUtils'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { homeSidebarItemsFacet } from '@src/registry/contracts/homeSidebar'
 import HomeInvitation from '@src/lib/home/HomeInvitation'
 import { useHomeLibraries } from '@src/lib/home/useHomeLibraries'
 export default function Welcome() {
@@ -20,7 +19,6 @@ export default function Welcome() {
     openCreateProjectCommand,
     openImportProjectCommand,
   } = useHomeLibraries()
-  const homeSidebarItems = registry.observe(homeSidebarItemsFacet).value
   const sidebarButtonClasses = '!justify-start text-left'
   return (
     <div className="h-full overflow-auto p-4 lg:p-6">
@@ -91,13 +89,6 @@ export default function Welcome() {
           <li className="contents">
             <Announcements />
           </li>
-          {homeSidebarItems
-            .filter((item) => item.isVisible?.() ?? true)
-            .map(({ id, Component }) => (
-              <li key={id} className="contents">
-                <Component className={sidebarButtonClasses} />
-              </li>
-            ))}
           <li className="contents">
             <ActionButton
               variant="ghost"

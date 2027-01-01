@@ -210,12 +210,16 @@ test.describe(
       const composer = page.getByRole('textbox', { name: 'Ask Zookeeper' })
       await expect(composer).toBeVisible()
       const footer = page.locator('footer[aria-label="Modeling view status"]')
-      await footer.getByRole('button', { name: 'File units' }).click()
-      await footer.getByRole('button', { name: 'Feet', exact: true }).click()
+      const units = footer.getByRole('button', { name: 'File units' })
+      await units.click()
+      const confirmation = page.getByText('Updated per-file units to ft.')
+      await expect(confirmation).toBeHidden()
+      await Promise.all([
+        expect(confirmation).toBeVisible(),
+        footer.getByRole('button', { name: 'Feet', exact: true }).click(),
+      ])
       await expect(composer).toBeVisible()
-      await expect(
-        page.getByText('Updated per-file units to ft.')
-      ).toBeVisible()
+      await expect(units).toContainText('ft')
     })
 
     test('restores another project’s saved chat when its settings request fails after reload', async ({
@@ -731,6 +735,32 @@ test(
     await page.getByTestId('app-logo').click()
     await expect(
       page.getByText('Changed while modeling', { exact: true })
+    ).toBeVisible()
+  }
+)
+
+test(
+  'a binary file requested in a new tab leaves the current code visible',
+  { tag: '@web' },
+  async ({ context, page }, testInfo) => {
+    const { project } = await mockCloudStorage(context)
+    project.files['part.stl'] = Buffer.from([0, 1, 2])
+    await setup(context, page, testInfo, [], { reload: false })
+    await page.goto(`/project/${project.id}`)
+    await openLayoutPanes(page, DefaultLayoutPaneID.Files)
+    const code = paneRegion(page, 'code').getByRole('textbox')
+    await expect(code).toContainText('kclVersion')
+    const file = page.getByRole('treeitem', { name: 'part.stl', exact: true })
+    await file.click({ button: 'right' })
+    await page.getByText('Open in new Tab', { exact: true }).click()
+    await expect(page.getByText(/"part\.stl" in a new tab/)).toBeVisible()
+    await expect(code).toContainText('kclVersion')
+
+    await file.click()
+    await expect(
+      page.getByText('This file is binary or is not UTF-8 text.', {
+        exact: true,
+      })
     ).toBeVisible()
   }
 )

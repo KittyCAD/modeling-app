@@ -94,15 +94,24 @@ function SheetCanvas({ sheet }: { sheet: DrawingSheet }) {
   const width = sheet.width.value * pixelsPerUnit(sheet.width.unit)
   const height = sheet.height.value * pixelsPerUnit(sheet.height.unit)
   const viewport = useRef<HTMLDivElement>(null)
+  const controls = useRef<HTMLDivElement>(null)
+  const hint = useRef<HTMLParagraphElement>(null)
   const transform = useRef<ReactZoomPanPinchRef>(null)
   const [fitScale, setFitScale] = useState(1)
   const measureFitScale = useCallback(() => {
     const el = viewport.current
     if (!el || el.clientWidth === 0 || el.clientHeight === 0) return
+    if (!controls.current || !hint.current) return
+    // centerView uses equal margins. Leave room for the larger overlay plus a small gap.
+    const inset =
+      Math.max(
+        el.clientHeight - controls.current.offsetTop,
+        hint.current.offsetTop + hint.current.offsetHeight
+      ) + 4
     return Math.min(
       1,
       Math.max(el.clientWidth - 64, el.clientWidth / 2) / width,
-      Math.max(el.clientHeight - 64, el.clientHeight / 2) / height
+      Math.max(el.clientHeight - 2 * inset, el.clientHeight / 2) / height
     )
   }, [width, height])
   const fitSheet = useCallback(
@@ -149,6 +158,7 @@ function SheetCanvas({ sheet }: { sheet: DrawingSheet }) {
         </TransformComponent>
         <DrawingRulers sheet={sheet} />
         <div
+          ref={controls}
           className={styles.controls}
           role="group"
           aria-label="Drawing navigation"
@@ -175,7 +185,9 @@ function SheetCanvas({ sheet }: { sheet: DrawingSheet }) {
             +
           </button>
         </div>
-        <p className={styles.hint}>Drag to pan, scroll to zoom</p>
+        <p ref={hint} className={styles.hint}>
+          Drag to pan, scroll to zoom
+        </p>
       </TransformWrapper>
     </div>
   )

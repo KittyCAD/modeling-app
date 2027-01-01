@@ -205,6 +205,10 @@ function ProjectDrawerView({
   const previewed = conversations.get(preview?.key ?? '')
   const composing = preview?.source === 'compose'
   const question = composing || previewed?.question ? previewed : undefined
+  const previewHasFocus = () =>
+    replyInput.current
+      ?.closest('[role="dialog"]')
+      ?.contains(document.activeElement)
   const leaveDrawer = () => {
     if (question) close()
     else if (!railHasKeyboardFocus()) setExpanded(false)
@@ -262,7 +266,7 @@ function ProjectDrawerView({
           }}
           onMouseLeave={() => {
             railHovered.current = false
-            leaveDrawer()
+            if (!previewHasFocus()) leaveDrawer()
           }}
           onBlurCapture={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) {
@@ -328,10 +332,7 @@ function ProjectDrawerView({
                   if (source === 'thumbnail' && preview.source === 'summary')
                     return
                 }
-                if (
-                  source !== 'compose' &&
-                  (!question || replyInput.current === document.activeElement)
-                ) {
+                if (source !== 'compose' && (!question || previewHasFocus())) {
                   return
                 }
                 if (source === 'thumbnail') setExpanded(false)
