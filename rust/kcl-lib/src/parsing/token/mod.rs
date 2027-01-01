@@ -138,11 +138,7 @@ impl<'a> TokenSlice<'a> {
         } else {
             self.token(0)
         };
-        let last_token = if stream_len == self.end {
-            &self.stream.tokens[stream_len - 1]
-        } else {
-            self.token(self.end - self.start)
-        };
+        let last_token = self.last().unwrap_or(first_token);
         SourceRange::new(first_token.start, last_token.end, last_token.module_id)
     }
 }
@@ -520,11 +516,25 @@ pub fn lex(s: &str, module_id: ModuleId) -> Result<TokenStream, KclError> {
 
 #[cfg(test)]
 mod tests {
+    use winnow::stream::Stream;
+
     use super::Token;
     use super::TokenSlice;
     use super::TokenType;
     use super::lex;
     use crate::ModuleId;
+
+    #[test]
+    fn token_slice_range_ends_at_last_included_token() {
+        let source = "a+b";
+        let tokens = lex(source, ModuleId::default()).unwrap();
+        let mut input = tokens.as_slice();
+        let _ = input.next_slice(1);
+        let operator = input.next_slice(1).as_source_range();
+        assert_eq!(&source[operator.start()..operator.end()], "+");
+        let last = input.as_source_range();
+        assert_eq!(&source[last.start()..last.end()], "b");
+    }
 
     #[test]
     fn lex_uses_syntax_lexer() {
