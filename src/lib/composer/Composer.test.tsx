@@ -151,7 +151,11 @@ it('tabs from the prompt to Add attachment before the other controls', async () 
         {
           id: 'file',
           menu: { label: 'Attach a file', run: vi.fn() },
-          automatic: () => ({ revision: 1, label: 'Plane', reference: 1 }),
+          automatic: () => ({
+            revision: 1,
+            label: 'Plane',
+            reference: async () => [],
+          }),
         },
       ]}
       controls={[
@@ -165,4 +169,79 @@ it('tabs from the prompt to Add attachment before the other controls', async () 
   expect(screen.getByRole('button', { name: 'Add attachment' })).toHaveFocus()
   await user.tab()
   expect(screen.getByRole('button', { name: 'Mode' })).toHaveFocus()
+})
+
+it('promotes one relevant action and keeps dismissed actions available in the plus menu', async () => {
+  const user = userEvent.setup()
+  const run = vi.fn()
+  const plan = { id: 'plan', label: 'Plan for manufacturing', run }
+  const convert = { id: 'step', label: 'Convert to KCL', run }
+  function chat(path?: string) {
+    return (
+      <Composer
+        label="Chat"
+        surface="conversation"
+        behaviors={[]}
+        shortcuts={[
+          plan,
+          {
+            ...convert,
+            suggestion: path ? { target: path, priority: 1 } : undefined,
+          },
+        ]}
+      />
+    )
+  }
+  const { rerender } = render(chat())
+  expect(screen.queryByText(plan.label)).toBeNull()
+  expect(screen.queryByText(convert.label)).toBeNull()
+  rerender(chat('a.step'))
+  await user.click(screen.getByLabelText('Dismiss Convert to KCL'))
+  expect(screen.queryByText(convert.label)).toBeNull()
+  expect(run).not.toHaveBeenCalled()
+  await user.click(screen.getByLabelText('Add attachment or run action'))
+  expect(screen.getByText(plan.label)).toBeTruthy()
+  await user.click(screen.getByText(convert.label))
+  expect(run).toHaveBeenCalledOnce()
+  rerender(chat('b.step'))
+  expect(screen.getByLabelText('Dismiss Convert to KCL')).toBeTruthy()
+  const editor = EditorView.findFromDOM(screen.getByLabelText('Chat'))!
+  act(() => editor.dispatch({ changes: { from: 0, insert: 'Draft' } }))
+  expect(screen.queryByText(convert.label)).toBeNull()
+  rerender(<Composer label="Chat" surface="conversation" behaviors={[]} />)
+  expect(screen.getByLabelText('Chat')).toHaveTextContent('Draft')
+})
+
+it('ranks contextual suggestions and removes them when their provider leaves', () => {
+  const run = vi.fn()
+  const actions = [
+    {
+      id: 'plan',
+      label: 'Plan',
+      run,
+      suggestion: { target: 'part', priority: 10 },
+    },
+    {
+      id: 'fix',
+      label: 'Fix',
+      run,
+      suggestion: { target: 'part', priority: 20 },
+    },
+  ]
+  const chat = (shortcuts: typeof actions) => (
+    <Composer
+      label="Chat"
+      surface="conversation"
+      behaviors={[]}
+      shortcuts={shortcuts}
+    />
+  )
+  const { rerender } = render(chat(actions))
+  expect(screen.queryByText('Plan')).toBeNull()
+  expect(screen.getByText('Fix')).toBeTruthy()
+  rerender(chat(actions.slice(0, 1)))
+  expect(screen.getByText('Plan')).toBeTruthy()
+  rerender(chat([]))
+  expect(screen.queryByText('Plan')).toBeNull()
+  expect(run).not.toHaveBeenCalled()
 })
