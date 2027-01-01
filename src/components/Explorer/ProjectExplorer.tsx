@@ -1277,8 +1277,26 @@ export function ProjectExplorerTree({
             // TODO: Implement renameFolder and renameFile to navigate
             setIsRenaming(false)
             setFakeRow(null)
-            if (!event) {
-              // Wait for the input to unmount so blur won't submit the edit.
+            const requestedName = String(
+              (event?.target &&
+                'value' in event.target &&
+                event.target.value) ||
+                ''
+            )
+            if (!event || (row.isFake && 'key' in event && !requestedName)) {
+              // Unmount the temporary row in this update so focus can return after the commit.
+              if (row.isFake) {
+                const rows = rowsToRenderRef.current.filter(
+                  (item) => !item.isFake
+                )
+                rowsToRenderRef.current = rows
+                setRowsToRender(rows)
+                setActiveIndexWrapper(
+                  rows.findIndex(
+                    (item) => item.path === selectedRowRef.current?.path
+                  )
+                )
+              }
               queueMicrotask(() => {
                 if (document.activeElement === document.body) {
                   fileExplorerContainer.current?.focus()
@@ -1286,14 +1304,7 @@ export function ProjectExplorerTree({
               })
               return
             }
-            const requestedName = String(
-              (event?.target &&
-                'value' in event.target &&
-                event.target.value) ||
-                ''
-            )
             if (!requestedName) {
-              // user pressed esc
               return
             }
             const name = row.name
