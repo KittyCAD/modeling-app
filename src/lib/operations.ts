@@ -218,7 +218,7 @@ function functionCallFields(
   const { labeledArgs, unlabeledArg, inputIndex } = operation.group
   const expressions = callArguments(call)
   const explicitLabels = new Set(call.arguments.map(({ label }) => label?.name))
-  const isShorthand = (arg: Expr): arg is Extract<Expr, { type: 'Name' }> =>
+  const isShorthand = (arg: Expr): boolean =>
     isBareName(arg) &&
     !explicitLabels.has(arg.name.name) &&
     Object.hasOwn(labeledArgs, arg.name.name)
