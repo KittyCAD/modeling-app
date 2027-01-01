@@ -391,7 +391,13 @@ impl FunctionSource {
                         function_source_range: self.ast.as_source_range(),
                         input_index: input_ranges.and_then(|ranges| {
                             let input = args.unlabeled_kw_arg_unconverted()?;
-                            ranges.iter().position(|range| *range == input.source_range)
+                            // Generated ASTs can reuse the same placeholder range for several inputs.
+                            let mut matches = ranges
+                                .iter()
+                                .enumerate()
+                                .filter(|(_, range)| **range == input.source_range);
+                            let (index, _) = matches.next()?;
+                            matches.next().is_none().then_some(index)
                         }),
                         unlabeled_arg: args
                             .unlabeled_kw_arg_unconverted()
