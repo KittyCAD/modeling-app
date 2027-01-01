@@ -1622,7 +1622,13 @@ class SessionController implements ZookeeperSessionController {
         question,
         summary,
         exchangeCount,
-        updatedAt: prompt ? Date.now() : previous?.updatedAt,
+        // Restoring history also populates the prompt. Only a live turn
+        // or its final snapshot should move the chat ahead of the catalog.
+        updatedAt:
+          prompt &&
+          (snapshot.context.awaitingResponse || this.promptRunning.peek())
+            ? Date.now()
+            : previous?.updatedAt,
       })
     }
   }
