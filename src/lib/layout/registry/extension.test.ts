@@ -1,6 +1,9 @@
 import type { Feature } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
-import { EXPERIMENTAL_POINT_AND_CLICK_FLAG } from '@src/lib/constants'
+import {
+  EXPERIMENTAL_POINT_AND_CLICK_FLAG,
+  LAYOUT_SAVE_THROTTLE,
+} from '@src/lib/constants'
 import {
   DefaultLayoutToolbarID,
   defaultLayoutConfig,
@@ -206,6 +209,44 @@ describe('layout extension', () => {
     await registry?.dispose()
     registry = undefined
   })
+
+  it('skips the unchanged layout restore and saves the next pane edit', async () => {
+    vi.useFakeTimers({ now: Date.now() + LAYOUT_SAVE_THROTTLE })
+    try {
+      const settings = createSettings()
+      settings.layout.configs.user = {
+        test: createLayoutWithMetadata(structuredClone(defaultLayoutConfig)),
+      }
+      const service = createSettingsService({
+        settings,
+        initialValue: 'loadingUser',
+      })
+      registry = new Registry()
+      await registry.configure([
+        layoutForRuntime(playwrightRuntime, { settings: service }),
+      ])
+      const layout = registry.required(layoutService)
+      expect(layout.get()).toEqual(playwrightLayoutConfig)
+      service.resolve()
+      expect(layout.get()).toEqual(defaultLayoutConfig)
+      vi.advanceTimersByTime(LAYOUT_SAVE_THROTTLE)
+      expect(service.actor.send).not.toHaveBeenCalled()
+
+      const edited = layout.togglePane('variables')
+      expect(edited).not.toEqual(defaultLayoutConfig)
+      vi.advanceTimersByTime(LAYOUT_SAVE_THROTTLE)
+      expect(service.actor.send).toHaveBeenCalledExactlyOnceWith({
+        type: 'set.layout.configs',
+        data: {
+          level: 'user',
+          value: { test: createLayoutWithMetadata(edited) },
+        },
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('applies the tab preference to loading, opening, contributions, and resets', async () => {
     const settings = createSettings()
     const service = createSettingsService({

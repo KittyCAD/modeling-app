@@ -24,6 +24,7 @@ import { settingsExtension } from '@src/lib/settings/registry'
 import type { UserFeaturesRegistryService } from '@src/registry/contracts/userFeatures'
 import { userFeaturesExtension } from '@src/registry/extensions/userFeatures'
 import { factory as defineFactory, provide, type Factory } from 'plankton'
+import isEqual from 'react-fast-compare'
 import type { SnapshotFrom } from 'xstate'
 
 const DEFAULT_LAYOUT_CONFIG_NAME = 'default'
@@ -178,7 +179,12 @@ export const createLayoutExtension = (
             return
           }
 
-          setLayoutSaveHandler(({ layout, layoutName }) => {
+          const saved = snapshot.context.layout.configs.current
+          let restored: Layout | undefined
+          setLayoutSaveHandler(({ layout, layoutName, value }) => {
+            const restoring = !hasHydratedLayout || layout === restored
+            restored = undefined
+            if (restoring && isEqual(value, saved[layoutConfigName])) return
             const currentLayouts = getOnlySettingsFromContext(
               settingsActor.getSnapshot().context
             ).layout.configs.current
@@ -217,6 +223,7 @@ export const createLayoutExtension = (
           hasHydratedLayout = true
           applyRegistryLayoutContributions()
           syncUserFeatureLayout()
+          restored = layoutSignal.peek()
         }
 
         const settingsSubscription = settingsActor.subscribe(
