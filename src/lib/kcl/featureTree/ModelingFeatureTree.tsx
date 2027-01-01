@@ -1,6 +1,15 @@
 import { featureTreeParseNotice } from '@src/lib/kcl/featureTree/modelingDiagnostics'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import { sourceRangeToUtf16 } from '@src/lang/errors'
 import { codeCursor } from '@src/lib/kcl/machine/codeSketch'
 import { resolveToCodeRef } from '@src/lang/queryAst'
@@ -143,8 +152,16 @@ export function ModelingFeatureTree({
     !selection.otherSelections.length
       ? selectedSource.range
       : undefined
-  const canEditCall = () =>
-    !owner.preview.value || !!context.previewTools?.value
+  const { projectReadOnly } = useContext(AreaPresentationContext)
+  const canEditCall =
+    !projectReadOnly &&
+    !context.editor.readOnly.value &&
+    (!owner.preview.value || !!context.previewTools?.value)
+  // A prepared command can outlive the render which opened the dialog.
+  const editAllowed = useRef(canEditCall)
+  useLayoutEffect(() => {
+    editAllowed.current = canEditCall
+  }, [canEditCall])
   const editFunctionCall: NonNullable<
     FeatureTreeRowHost['editFunctionCall']
   > = async (operation) => {
@@ -171,7 +188,7 @@ export function ModelingFeatureTree({
         editor: context.editor,
         render: context.render,
         isCurrent: () =>
-          canEditCall() &&
+          editAllowed.current &&
           !execution.peek().readOnly &&
           context.scene.peek() === owner.scene &&
           owner.actor.getSnapshot().status === 'active',
@@ -194,7 +211,7 @@ export function ModelingFeatureTree({
     openModeling,
     revealSource,
     clearSelection,
-    editFunctionCall: canEditCall() ? editFunctionCall : undefined,
+    editFunctionCall: canEditCall ? editFunctionCall : undefined,
     isOperationSelected: (item, sourceOnly) => {
       if (state.readOnly || !('sourceRange' in item)) return false
       const range = item.sourceRange

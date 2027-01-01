@@ -12,6 +12,7 @@ import {
   currentCompletions,
   startCompletion,
 } from '@codemirror/autocomplete'
+import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import { StateEffect } from '@codemirror/state'
 import { correspondenceCodeExtension } from '@src/lib/kcl/correspondence/codeExtension'
 import { gatherKclProjectSource } from '@src/lib/kclProjectSource'
@@ -286,20 +287,22 @@ async function openFunctionTree(
     await opened.dispose()
   })
   // Some tests reproduce stale cached ranges before the tree first renders.
-  async function mount() {
+  async function mount(projectReadOnly = false) {
     await act(async () =>
       render(
-        <Suspense fallback={<p>Loading</p>}>
-          <ModelingFeatureTree
-            owner={owner}
-            context={behavior}
-            execution={execution.state}
-            revealSource={vi.fn()}
-            fileOperations={deps.fileOperations}
-            openModeling={openModeling}
-          />
-          <MachineModelingView owner={owner} context={behavior} />
-        </Suspense>
+        <AreaPresentationContext.Provider value={{ projectReadOnly }}>
+          <Suspense fallback={<p>Loading</p>}>
+            <ModelingFeatureTree
+              owner={owner}
+              context={behavior}
+              execution={execution.state}
+              revealSource={vi.fn()}
+              fileOperations={deps.fileOperations}
+              openModeling={openModeling}
+            />
+            <MachineModelingView owner={owner} context={behavior} />
+          </Suspense>
+        </AreaPresentationContext.Provider>
       )
     )
   }
@@ -570,17 +573,29 @@ it('switches drafts and reveals the right call even when both cached ranges poin
   )
 })
 
-it('does not open an invisible function command in a preview without tools', async () => {
-  const { view, owner, mount } = await openFunctionTree(posts)
-  view.preview.value = true
-  await mount()
-  const row = await functionRow(/pillar Function call/)
-  await act(async () => fireEvent.doubleClick(row))
-  expect(owner.commands.actor.getSnapshot().matches('Closed')).toBe(true)
-  fireEvent.contextMenu(row)
-  await screen.findByTestId('context-menu-delete')
-  expect(screen.queryByRole('button', { name: /^Edit\b/ })).toBeNull()
-})
+it.each([
+  { tools: false, projectReadOnly: false },
+  { tools: true, projectReadOnly: true },
+  { tools: true, projectReadOnly: false },
+])(
+  'only offers the dialog in an editable preview ($tools, $projectReadOnly)',
+  async ({ tools, projectReadOnly }) => {
+    const { view, owner, mount } = await openFunctionTree(posts)
+    view.preview.value = true
+    if (tools) view.config.value = { preview: true, toolbar: 'collapsible' }
+    await mount(projectReadOnly)
+    const row = await functionRow(/pillar Function call/)
+    await act(async () => fireEvent.doubleClick(row))
+    if (tools && !projectReadOnly) {
+      await screen.findByRole('region', { name: 'Edit post' })
+      return
+    }
+    expect(owner.commands.actor.getSnapshot().matches('Closed')).toBe(true)
+    fireEvent.contextMenu(row)
+    await screen.findByTestId('context-menu-delete')
+    expect(screen.queryByRole('button', { name: /^Edit\b/ })).toBeNull()
+  }
+)
 
 it('closes the old edit when the next call has no written arguments', async () => {
   const { mount, view } = await openFunctionTree(
