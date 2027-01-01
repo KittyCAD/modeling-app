@@ -6,6 +6,7 @@ import type { WebSocketRequest, WebSocketResponse } from '@kittycad/lib'
 import { decode, encode } from '@msgpack/msgpack'
 import type { Page, TestInfo } from '@playwright/test'
 import { binaryToUuid, isArray } from '@src/lib/utils'
+import { decompress } from 'fzstd'
 
 type Frame = { from: 'client' | 'engine'; wire: string; binary?: true }
 type Session = Frame[]
@@ -13,9 +14,15 @@ const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i
 const endpoint = '**/ws/modeling/commands**'
 
 function unpack(frame: Frame): unknown {
-  return frame.binary
-    ? decode(Buffer.from(frame.wire, 'base64'))
-    : JSON.parse(frame.wire)
+  if (!frame.binary) {
+    return JSON.parse(frame.wire)
+  }
+  const data = Buffer.from(frame.wire, 'base64')
+  const compressed =
+    frame.from === 'engine' &&
+    data.length >= 4 &&
+    data.readUInt32LE(0) === 0xfd2fb528
+  return decode(compressed ? decompress(data) : data)
 }
 
 function pack(from: Frame['from'], data: string | Buffer): Frame {
@@ -108,6 +115,17 @@ async function readIfPresent(filename: string) {
     }
     return undefined
   })
+}
+
+function rememberPlanes(planes: Set<string>, request: WebSocketRequest) {
+  if (request.type !== 'modeling_cmd_batch_req') {
+    return
+  }
+  for (const item of request.requests) {
+    if (item.cmd.type === 'make_plane') {
+      planes.add(item.cmd_id)
+    }
+  }
 }
 
 function planeVisibilityId(
@@ -360,14 +378,7 @@ function startReplay(frames: Session, send: (data: string | Buffer) => void) {
       return false
     }
     if (frame.from === 'client' && !frame.binary) {
-      const request = JSON.parse(frame.wire)
-      if (request.type === 'modeling_cmd_batch_req') {
-        for (const item of request.requests) {
-          if (item.cmd.type === 'make_plane') {
-            planes.add(item.cmd_id)
-          }
-        }
-      }
+      rememberPlanes(planes, JSON.parse(frame.wire))
     }
     if (frame.from === 'client' && !isSelectionCommand(frame)) {
       boundary++
@@ -394,6 +405,9 @@ function startReplay(frames: Session, send: (data: string | Buffer) => void) {
     }
     return true
   })
+  // Project execution can return IDs reused by a later make_plane batch.
+  // Only move visibility across selection after replay reaches that batch.
+  const replayPlanes = new Set<string>()
   const batches = visibility.values()
   let nextBatch = batches.next().value
   boundary = 0
@@ -509,11 +523,7 @@ function startReplay(frames: Session, send: (data: string | Buffer) => void) {
         send(JSON.stringify({ success: true, resp: { type: 'pong' } }))
         return
       }
-      if (
-        planeVisibilityId(frame, (id) =>
-          [...planes].some((plane) => ids.get(plane) === id)
-        )
-      ) {
+      if (planeVisibilityId(frame, (id) => replayPlanes.has(id))) {
         const batch = nextBatch
         if (!batch || boundary !== batch.boundary) {
           throw new CassetteMismatch('Unexpected visibility batch')
@@ -561,7 +571,11 @@ function startReplay(frames: Session, send: (data: string | Buffer) => void) {
         )
       }
       try {
-        match(unpack(expected), unpack(frame))
+        const request = unpack(frame) as WebSocketRequest
+        match(unpack(expected), request)
+        if (!frame.binary) {
+          rememberPlanes(replayPlanes, request)
+        }
         if (
           startup?.startupFilter &&
           boundary === optionalSelectionStart &&

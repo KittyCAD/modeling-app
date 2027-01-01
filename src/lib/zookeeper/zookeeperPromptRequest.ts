@@ -1,3 +1,4 @@
+import { sourceRangesEqual } from '@src/lang/sourceRange'
 import type { ResolveSelectionReferences } from '@src/lib/kcl/modeling/document'
 import type {
   SourceRange as ApiSourceRange,
@@ -379,9 +380,7 @@ function wallSourceRangePrompt({
   )
   if (
     sourceSegment &&
-    (sourceSegment.codeRef.range[0] !== selection.codeRef.range[0] ||
-      sourceSegment.codeRef.range[1] !== selection.codeRef.range[1] ||
-      sourceSegment.codeRef.range[2] !== selection.codeRef.range[2])
+    !sourceRangesEqual(sourceSegment.codeRef.range, selection.codeRef.range)
   ) {
     prompts.push({
       prompt:

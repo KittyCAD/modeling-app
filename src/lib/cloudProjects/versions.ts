@@ -136,12 +136,8 @@ export function createCloudVersions(
     signal.throwIfAborted()
     const download = await downloadProjectById(projectId, signal)
     if (isErr(download)) return Promise.reject(download)
-    const files = download.files.map((file) => ({
-      relativePath: file.requestedFileName,
-      data: file.requestedData,
-    }))
     return {
-      files,
+      files: download.files,
       label: AQUARIUM_VERSION,
       title,
       defaultFile: download.entrypointFilePath,

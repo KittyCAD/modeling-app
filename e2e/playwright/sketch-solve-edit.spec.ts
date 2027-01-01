@@ -206,7 +206,14 @@ dragSketch = sketch(on = XY) {
         page.evaluate((mark) => performance.getEntriesByName(mark).length, name)
       const handle = async (index: number) => {
         const box = await handles.nth(index).boundingBox()
-        if (!box) throw new Error('The sketch handle is not visible')
+        if (
+          !box ||
+          box.width <= 0 ||
+          box.height <= 0 ||
+          !Object.values(box).every(Number.isFinite)
+        ) {
+          throw new Error('The sketch handle is not visible')
+        }
         return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
       }
       const positions = () =>
@@ -298,7 +305,14 @@ dragSketch = sketch(on = XY) {
       await page.keyboard.press('ControlOrMeta+z')
       await expect.poll(checkpoint).not.toBe(checkpointAfterDrag)
       await editor.expectEditor.toContain(marker)
-      const pointAfterUndo = await handle(0)
+      let pointAfterUndo: typeof point | undefined
+      await expect(async () => {
+        expect(await handles.count()).toBe(12)
+        pointAfterUndo = await handle(0)
+      }).toPass({ timeout: 5_000 })
+      if (!pointAfterUndo) {
+        throw new Error('Missing sketch handle after Undo')
+      }
       await drag(pointAfterUndo.x, pointAfterUndo.y, 20, -11)
 
       // Moving into snap range should preview the endpoint before the
@@ -874,7 +888,8 @@ dragSketch = sketch(on = XY) {
         const [line1Start] = scene.makeMouseHelpers(0.3, 0.4, {
           format: 'ratio',
         })
-        const [line1End] = scene.makeMouseHelpers(0.3, 0.8, {
+        // Keep the endpoint above the Local Renderer notification at 1200 × 500.
+        const [line1End] = scene.makeMouseHelpers(0.3, 0.65, {
           format: 'ratio',
         })
 
@@ -1712,7 +1727,7 @@ dragSketch = sketch(on = XY) {
 
       const circleCodeBefore = await editor.getCurrentCode()
       const circleCountsBefore = getCodeCounts(circleCodeBefore)
-      const circlePointHandlesBefore = await pointHandles.count()
+      const circlePointHandlesBefore = pointHandleCountBeforePointDrag
 
       await toolbar.circleBtn.click()
       await expect(toolbar.circleBtn).toHaveAttribute('aria-pressed', 'true')
@@ -1734,22 +1749,30 @@ dragSketch = sketch(on = XY) {
         circlePointHandlesBefore
       )
 
+      const expectRestoredSketch = async (
+        codeBefore: string,
+        handlesBefore: number
+      ) => {
+        let restoredCount = 0
+        await expect
+          .poll(async () => {
+            const code = await editor.getCurrentCode()
+            expect(normaliseCode(code)).toBe(normaliseCode(codeBefore))
+            restoredCount = await pointHandles.count()
+            return Math.abs(restoredCount - handlesBefore)
+          })
+          .toBeLessThanOrEqual(1)
+        return restoredCount
+      }
+
       await pressUndo()
-      const circleCodeAfterUndo = await editor.getCurrentCode()
-      expect(normaliseCode(circleCodeAfterUndo)).toBe(
-        normaliseCode(circleCodeBefore)
-      )
-      const circleHandlesAfterUndo = await pointHandles.count()
-      expect(circleHandlesAfterUndo).toBeGreaterThanOrEqual(
-        circlePointHandlesBefore - 1
-      )
-      expect(circleHandlesAfterUndo).toBeLessThanOrEqual(
-        circlePointHandlesBefore + 1
+      const tangentialPointHandlesBefore = await expectRestoredSketch(
+        circleCodeBefore,
+        circlePointHandlesBefore
       )
 
       const tangentialCodeBefore = await editor.getCurrentCode()
       const tangentialCountsBefore = getCodeCounts(tangentialCodeBefore)
-      const tangentialPointHandlesBefore = await pointHandles.count()
 
       await toolbar.selectTangentialArc()
 
@@ -1773,21 +1796,13 @@ dragSketch = sketch(on = XY) {
       )
 
       await pressUndo()
-      const tangentialCodeAfterUndo = await editor.getCurrentCode()
-      expect(normaliseCode(tangentialCodeAfterUndo)).toBe(
-        normaliseCode(tangentialCodeBefore)
-      )
-      const tangentialHandlesAfterUndo = await pointHandles.count()
-      expect(tangentialHandlesAfterUndo).toBeGreaterThanOrEqual(
-        tangentialPointHandlesBefore - 1
-      )
-      expect(tangentialHandlesAfterUndo).toBeLessThanOrEqual(
-        tangentialPointHandlesBefore + 1
+      const threePointHandlesBefore = await expectRestoredSketch(
+        tangentialCodeBefore,
+        tangentialPointHandlesBefore
       )
 
       const threePointCodeBefore = await editor.getCurrentCode()
       const threePointCountsBefore = getCodeCounts(threePointCodeBefore)
-      const threePointHandlesBefore = await pointHandles.count()
 
       await toolbar.selectThreePointArc()
 
@@ -1815,17 +1830,7 @@ dragSketch = sketch(on = XY) {
       )
 
       await pressUndo()
-      const threePointCodeAfterUndo = await editor.getCurrentCode()
-      expect(normaliseCode(threePointCodeAfterUndo)).toBe(
-        normaliseCode(threePointCodeBefore)
-      )
-      const threePointHandlesAfterUndo = await pointHandles.count()
-      expect(threePointHandlesAfterUndo).toBeGreaterThanOrEqual(
-        threePointHandlesBefore - 1
-      )
-      expect(threePointHandlesAfterUndo).toBeLessThanOrEqual(
-        threePointHandlesBefore + 1
-      )
+      await expectRestoredSketch(threePointCodeBefore, threePointHandlesBefore)
     })
   })
 
@@ -2598,7 +2603,26 @@ sketch001 = sketch(on = XY) {
 }`
       await homePage.goToModelingScene()
       await scene.settled()
-      await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCodeByTyping('', code)
+      )
+      await expect
+        .poll(() =>
+          scene.streamWrapper.evaluate((element) => {
+            const view = element.playwrightModeling
+            if (!view) return
+            const { running, stale, error, successfulSources } =
+              view.viewExecution.state.value
+            if (running || stale || error || !successfulSources) return
+            const { src, files } = successfulSources
+            if (src !== view.executor.editor.src.value) return
+            return {
+              editor: view.executor.editor.contents.value,
+              executed: new TextDecoder().decode(files.get(src)),
+            }
+          })
+        )
+        .toEqual({ editor: code, executed: code })
       await toolbar.editSketch()
       await toolbar.exitSketch()
       await editor.expectEditor.toContain('sketch001 = sketch(on = XY)')
