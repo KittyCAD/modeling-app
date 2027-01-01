@@ -219,6 +219,14 @@ type WithCommandBarEditFlowArgs<Schema> = {
   [CommandName in keyof Schema]: Schema[CommandName] & CommandBarEditFlowArgs
 }
 
+function revolveUsesEdge(context: {
+  argumentsToSubmit: Record<string, unknown>
+}) {
+  // Edits use a single axis menu so only an explicit edge pick replaces KCL.
+  const args = context.argumentsToSubmit
+  return (args.nodeToEdit ? args.axis : args.axisOrEdge) === 'Edge'
+}
+
 const isEditingNode = (context: {
   argumentsToSubmit: Record<string, unknown>
 }) => Boolean(context.argumentsToSubmit.nodeToEdit)
@@ -934,7 +942,8 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           },
           axis: {
             required: (context) =>
-              ['Axis'].includes(context.argumentsToSubmit.axisOrEdge as string),
+              isEditingNode(context) ||
+              context.argumentsToSubmit.axisOrEdge === 'Axis',
             hidden: (context: {
               argumentsToSubmit: Record<string, unknown>
               selectedCommand?: { useModelingDialog?: boolean }
@@ -944,22 +953,32 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
               !isEditingNode(context),
             inputType: 'options',
             displayName: 'Sketch Axis',
-            options: [
-              { name: 'X Axis', isCurrent: true, value: 'X' },
+            options: (context) => [
+              {
+                name: 'X Axis',
+                isCurrent: !isEditingNode(context),
+                value: 'X',
+              },
               { name: 'Y Axis', isCurrent: false, value: 'Y' },
+              ...(isEditingNode(context)
+                ? [
+                    {
+                      name: 'Keep current axis',
+                      isCurrent: true,
+                      value: 'Existing',
+                    },
+                    { name: 'Select edge', isCurrent: false, value: 'Edge' },
+                  ]
+                : []),
             ],
           },
           edge: {
-            required: (context) =>
-              ['Edge'].includes(context.argumentsToSubmit.axisOrEdge as string),
+            required: revolveUsesEdge,
             inputType: 'selection',
             selectionTypes: ['segment', 'sweepEdge', 'edgeCutEdge'],
             multiple: false,
-            hidden: (context) =>
-              isEditingNode(context) ||
-              !['Edge'].includes(
-                context.argumentsToSubmit.axisOrEdge as string
-              ),
+            dialog: { allowSelectionEdit: true },
+            hidden: (context) => !revolveUsesEdge(context),
           },
           angle: {
             defaultValue: KCL_DEFAULT_DEGREE,

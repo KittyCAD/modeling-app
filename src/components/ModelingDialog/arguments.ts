@@ -152,8 +152,11 @@ export async function resolveArguments(
     const { isRequired } = evaluateCommandArgumentFlags(arg, current)
     let value = resolved[name]
     if (arg.inputType === 'selection') {
-      if (context.argumentsToSubmit.nodeToEdit) {
-        // Edit collectors are read-only. Their original references can use
+      if (
+        context.argumentsToSubmit.nodeToEdit &&
+        !arg.dialog?.allowSelectionEdit
+      ) {
+        // Most edit collectors are read-only. Their original references can use
         // legacy selection types that the creation collector does not accept.
         resolved[name] = context.argumentsToSubmit[name]
         continue

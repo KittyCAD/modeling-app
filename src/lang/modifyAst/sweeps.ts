@@ -897,9 +897,11 @@ export function addRevolve({
 
   // Retrieve axis expression depending on mode
   const axisExpr: LabeledArg[] = []
-  if (axis || !mNodeToEdit) {
+  const preserveAxis: boolean =
+    Boolean(mNodeToEdit) && (!axis || axis === 'Existing')
+  if (!preserveAxis) {
     const getAxisResult = getAxisExpression(
-      axis,
+      axis === 'Edge' ? undefined : axis,
       edge,
       modifiedAst,
       wasmInstance,
@@ -983,9 +985,7 @@ export function addRevolve({
     pathToEdit: mNodeToEdit,
     pathIfNewPipe: vars.pathIfPipe,
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.REVOLVE,
-    // During edits, `axis` is set only for explicit X/Y/Z values. If it is
-    // undefined, keep the existing selection-backed `axis` argument.
-    labeledSelectionArgNames: mNodeToEdit && !axis ? ['axis'] : [],
+    labeledSelectionArgNames: preserveAxis ? ['axis'] : [],
     wasmInstance,
   })
   if (err(pathToNode)) {

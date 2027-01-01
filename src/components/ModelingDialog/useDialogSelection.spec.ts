@@ -33,6 +33,11 @@ function faces(...ids: string[]): Selections {
   }
 }
 
+const EMPTY_SELECTIONS: Selections = {
+  graphSelections: [],
+  otherSelections: [],
+}
+
 it('updates only the chosen field and synchronizes the scene only for the active field', () => {
   const arg: SelectionArgument = {
     inputType: 'selection',
@@ -95,4 +100,69 @@ it('updates only the chosen field and synchronizes the scene only for the active
   expect(result.current.scene).toEqual(faces('other'))
   act(() => result.current.select('first', arg))
   expect(result.current.scene).toEqual(faces())
+})
+
+it('clears an active field when it becomes hidden', () => {
+  const arg: SelectionArgument = {
+    inputType: 'selection',
+    required: false,
+    selectionTypes: ['wall'],
+    multiple: false,
+  }
+  const context = world.commandBarActor.getSnapshot().context
+  const send = vi.fn()
+  const { result, rerender } = renderHook(
+    ({ fields }: { fields: DialogField[] }) =>
+      useDialogSelection({
+        context,
+        fields,
+        values: {},
+        save: vi.fn(),
+        selectionRanges: faces('one'),
+        kclManager: world.kclManager,
+        wasmPromise: world.kclManager.wasmInstancePromise,
+        modelingSend: send,
+      }),
+    { initialProps: { fields: [{ name: 'edge', arg, required: false }] } }
+  )
+
+  act(() => result.current.select('edge', arg))
+  expect(result.current.activeName).toBe('edge')
+  rerender({ fields: [] })
+  expect(result.current.activeName).toBeUndefined()
+  expect(result.current.draft).toEqual({})
+})
+
+it('clears stale viewport selection on first selection activation while editing', () => {
+  const arg: SelectionArgument = {
+    inputType: 'selection',
+    required: true,
+    selectionTypes: ['wall'],
+    multiple: false,
+    dialog: { allowSelectionEdit: true },
+  }
+  const base = world.commandBarActor.getSnapshot().context
+  const context = {
+    ...base,
+    argumentsToSubmit: { nodeToEdit: {}, edge: undefined },
+  }
+  const send = vi.fn()
+  const { result } = renderHook(() =>
+    useDialogSelection({
+      context,
+      fields: [{ name: 'edge', arg, required: true }],
+      values: {},
+      save: vi.fn(),
+      selectionRanges: faces('stale'),
+      kclManager: world.kclManager,
+      wasmPromise: world.kclManager.wasmInstancePromise,
+      modelingSend: send,
+    })
+  )
+
+  act(() => result.current.select('edge', arg))
+  expect(send).toHaveBeenLastCalledWith({
+    type: 'Set selection',
+    data: { selectionType: 'completeSelection', selection: EMPTY_SELECTIONS },
+  })
 })

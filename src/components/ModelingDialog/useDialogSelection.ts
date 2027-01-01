@@ -38,6 +38,9 @@ export function useDialogSelection({
   const [activeName, setActiveName] = useState<string>()
   const activated = useRef(false)
   const activeArg = fields.find((field) => field.name === activeName)?.arg
+  // A conditional field can disappear while it owns the scene selection.
+  // Treat it as inactive immediately, then clear the stale state below.
+  const effectiveActiveName = activeArg ? activeName : undefined
   const selection = useMemo(
     () =>
       activeArg?.inputType === 'selection'
@@ -59,15 +62,23 @@ export function useDialogSelection({
   })
 
   function select(name: string, arg: SelectionArgument) {
-    if (activeName === name) return
-    if (context.argumentsToSubmit.nodeToEdit) return
-    if (activeName) save(activeName, structuredClone(selection))
+    if (effectiveActiveName === name) return
+    if (
+      context.argumentsToSubmit.nodeToEdit &&
+      !arg.dialog?.allowSelectionEdit
+    ) {
+      return
+    }
+    if (effectiveActiveName)
+      save(effectiveActiveName, structuredClone(selection))
     const saved = Object.hasOwn(values, name)
       ? values[name]
       : context.argumentsToSubmit[name]
     const next = isSelections(saved)
       ? saved
-      : arg.clearSelectionFirst || activated.current
+      : arg.clearSelectionFirst ||
+          activated.current ||
+          context.argumentsToSubmit.nodeToEdit
         ? emptySelection
         : selectionRanges
     modelingSend({
@@ -87,15 +98,25 @@ export function useDialogSelection({
   }
 
   function update(name: string, selection: Selections) {
-    if (context.argumentsToSubmit.nodeToEdit) return
+    const field = fields.find((field) => field.name === name)
+    if (
+      context.argumentsToSubmit.nodeToEdit &&
+      !field?.arg.dialog?.allowSelectionEdit
+    ) {
+      return
+    }
     save(name, selection)
-    if (name === activeName) {
+    if (name === effectiveActiveName) {
       modelingSend({
         type: 'Set selection',
         data: { selectionType: 'completeSelection', selection },
       })
     }
   }
+
+  useEffect(() => {
+    if (activeName && !activeArg) setActiveName(undefined)
+  }, [activeArg, activeName])
 
   useEffect(() => {
     if (activated.current || context.argumentsToSubmit.nodeToEdit) return
@@ -105,16 +126,16 @@ export function useDialogSelection({
 
   const draft = useMemo(
     () =>
-      activeName
+      effectiveActiveName
         ? {
             ...values,
-            [activeName]: hasValue(selection) ? selection : undefined,
+            [effectiveActiveName]: hasValue(selection) ? selection : undefined,
           }
         : values,
-    [activeName, selection, values]
+    [effectiveActiveName, selection, values]
   )
   return {
-    activeName,
+    activeName: effectiveActiveName,
     activeArg,
     selectionRanges: selection,
     draft,

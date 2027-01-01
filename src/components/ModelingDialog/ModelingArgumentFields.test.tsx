@@ -34,12 +34,15 @@ const picked: Selections = {
   ],
 }
 
-function setup(submittedValues: Record<string, unknown> = {}) {
+function setup(
+  submittedValues: Record<string, unknown> = {},
+  dialogFields = fields
+) {
   const update = vi.fn(),
     select = vi.fn(),
     focus = vi.fn()
   const props: ComponentProps<typeof ModelingArgumentFields> = {
-    fields,
+    fields: dialogFields,
     context: {
       selectedCommand: undefined,
       argumentsToSubmit: { profiles: picked, length: 5 },
@@ -99,4 +102,23 @@ it('retains the legacy restriction on editing a command selection', () => {
     screen.queryByRole('button', { name: /Remove/ })
   ).not.toBeInTheDocument()
   expect(update).not.toHaveBeenCalled()
+})
+
+it('allows picking a replacement edge while keeping profiles read-only during edit', () => {
+  const edge: DialogField = {
+    name: 'edge',
+    required: true,
+    arg: {
+      inputType: 'selection',
+      displayName: 'Edge',
+      required: true,
+      selectionTypes: ['segment'],
+      multiple: false,
+      dialog: { allowSelectionEdit: true },
+    },
+  }
+  const { select } = setup({ nodeToEdit: [] }, [profiles, edge])
+  expect(screen.getByRole('button', { name: 'Select Profiles' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Select Edge' }))
+  expect(select).toHaveBeenCalledWith('edge', edge.arg)
 })
