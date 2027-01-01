@@ -1,0 +1,44 @@
+@settings(kclVersion = "4.0-preview", defaultLengthUnit = mm, experimentalFeatures = allow)
+
+// Each row may have its own columns. Widths are relative to the table width.
+export titleBlock = {
+  at = [289, 232], width = 132.8,
+  rows = [
+    { height = 5, cells = [
+      { width = 1, label = "", value = "SYNTHETIC ASSEMBLY   /   INTERNAL DESIGN REVIEW" },
+    ] },
+    { height = 9, cells = [
+      { width = 2, label = "DRAWN BY", value = "K. LEE" },
+      { width = 2, label = "CHECKED", value = "J. PARK" },
+      { width = 4, label = "PROJECT", value = "PRESS SERIES 08" },
+      { width = 2, label = "", value = "ZOO" },
+    ] },
+    { height = 9, cells = [
+      { width = 2, label = "MATERIAL", value = "SEE PARTS" },
+      { width = 2, label = "FINISH", value = "AS NOTED" },
+      { width = 6, label = "TITLE", value = "TOOLING LAYOUT" },
+    ] },
+    { height = 9, cells = [
+      { width = 4, label = "GENERAL TOLERANCE", value = "UNLESS SPECIFIED  ±0.1 mm" },
+      { width = 1, label = "SIZE", value = "B" },
+      { width = 4, label = "DRAWING NO.", value = "ZDS-008" },
+      { width = 1, label = "REV", value = "02" },
+    ] },
+    { height = 5.4, cells = [
+      { width = 4, label = "", value = "THIRD ANGLE PROJECTION" },
+      { width = 2, label = "", value = "UNITS  mm" },
+      { width = 2, label = "", value = "SCALE  1:1" },
+      { width = 2, label = "", value = "SHEET  1 / 1" },
+    ] },
+  ],
+}
+
+export revisions = {
+  at = [307, 10], width = 114.8, height = 3.9,
+  columns = ["REV", "ECO", "DESCRIPTION", "BY", "DATE", "APP."],
+  widths = [9, 12, 46, 12, 23, 12],
+  entries = [
+    ["01", "-", "INITIAL LAYOUT", "KL", "12/09/26", "JP"],
+    ["02", "104", "REVISED GUIDE", "KL", "12/16/26", "JP"],
+  ],
+}

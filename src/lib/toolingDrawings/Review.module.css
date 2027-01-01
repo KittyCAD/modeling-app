@@ -1,0 +1,169 @@
+.review {
+  container: tooling / size;
+  @apply flex h-full w-full min-h-0 min-w-0 flex-col overflow-hidden text-xs;
+}
+.review footer,
+.toolbar,
+.bar,
+.row {
+  @apply flex shrink-0 items-center gap-2;
+}
+.toolbar,
+.review footer {
+  @apply gap-1 overflow-x-auto whitespace-nowrap px-2 py-1;
+}
+.toolbar > button,
+.review footer button {
+  @apply shrink-0;
+}
+.badge,
+.notice {
+  @apply pl-1 pr-2 font-medium;
+}
+.info,
+.badge {
+  @apply text-2;
+}
+.review select {
+  @apply m-0 inline-flex h-7 min-w-0 items-center rounded-md border-none bg-2 px-2 py-1 text-xs text-inherit shadow-none;
+}
+.body {
+  @apply relative flex min-h-0 flex-1;
+}
+.panel,
+.source {
+  @apply flex min-h-0 min-w-0 shrink-0 flex-col;
+}
+.panel {
+  width: min(15.5rem, 100%);
+}
+.source {
+  width: min(max(44cqi, 21rem), 39rem, 100%);
+}
+.bar {
+  @apply px-3 py-2;
+}
+.bar select {
+  @apply flex-1;
+}
+.tree {
+  @apply min-h-0 flex-1 overflow-y-auto p-1;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+}
+.tree button {
+  @apply flex w-full justify-start gap-2 text-left;
+}
+.tree button[aria-pressed="true"] {
+  @apply bg-primary/10 text-primary;
+}
+.tree button + button {
+  @apply relative pl-9 text-2;
+}
+.tree button:first-child {
+  @apply font-medium;
+}
+.branch {
+  @apply absolute left-4 top-0 h-3.5 w-3 border-b border-l b-4;
+}
+.hatch {
+  @apply h-3 w-4 border border-current;
+  background: repeating-linear-gradient(
+    130deg,
+    transparent 0 3px,
+    currentColor 3px 4px
+  );
+}
+.panel section {
+  @apply flex shrink-0 flex-col gap-2 border-t b-4/50 p-3;
+}
+.row {
+  @apply flex-wrap justify-between;
+}
+.row label {
+  @apply flex items-center gap-1;
+}
+.row input {
+  @apply m-0;
+}
+.row input[type="range"] {
+  @apply min-w-0 flex-1 p-0;
+}
+.viewport {
+  @apply relative min-w-0 flex-1 overflow-hidden rounded-md bg-2/60;
+}
+.canvas.canvas {
+  @apply absolute inset-0 h-full w-full cursor-grab;
+}
+.canvas.canvas:active {
+  @apply cursor-grabbing;
+}
+.canvas svg {
+  @apply block select-none bg-white shadow-lg;
+}
+.canvas rect[data-ui]:hover {
+  stroke: #3273ea;
+}
+.code,
+.code :global(.cm-editor) {
+  height: 100%;
+}
+.code :global(.cm-scroller) {
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.error,
+.review button.show {
+  @apply absolute left-3 top-10 z-10 shadow-lg;
+}
+.error {
+  @apply right-10 flex items-center justify-between overflow-auto break-words rounded-md border b-4 bg-default px-3 py-2;
+  max-height: 50%;
+}
+@container tooling (width < 46rem) {
+  .info {
+    display: none;
+  }
+}
+@container tooling (width < 37rem) {
+  .badge,
+  .toolbar button svg {
+    display: none;
+  }
+  .source {
+    @apply absolute inset-y-0 left-0 z-10 bg-default;
+  }
+  .notice {
+    @apply text-[10px];
+  }
+}
+@container tooling (width < 31rem) {
+  .panel {
+    @apply absolute inset-y-0 left-0 z-10 bg-default shadow-md;
+  }
+  .toolbar {
+    @apply px-1;
+  }
+}
+@container tooling (height < 26rem) {
+  .panel {
+    overflow: auto;
+  }
+  .tree {
+    min-height: 5rem;
+  }
+}
+@container tooling (width < 22rem) {
+  .review footer {
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+  }
+  .notice {
+    display: none;
+  }
+  .row button,
+  .toolbar button {
+    @apply px-1;
+  }
+}

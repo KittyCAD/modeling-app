@@ -1,0 +1,46 @@
+@settings(kclVersion = "4.0-preview", defaultLengthUnit = mm, experimentalFeatures = allow)
+
+import turned from "turned.kcl"
+
+holder = turned(
+  [[7, 48], [13.35, 48], [14, 47.35], [14, -2], [11.9, -2], [11.9, -9.35], [11.25, -10], [7, -10]],
+  tool = "D3-100-04", leader = [6, 19.325],
+)
+liner = turned(
+  [[4.2, 50], [6.0, 50], [6.6, 49.4], [6.6, -11], [5.4, -11], [5.4, -14.4], [4.8, -15], [4.2, -15]],
+  tool = "D3-113-04", leader = [-13.4, 3.8],
+)
+guide = turned(
+  [[2.4, 52], [3.6, 52], [4, 51.6], [4, -16], [3.2, -16], [3.2, -20.6], [2.8, -21], [2.4, -21]],
+  tool = "D3-126-04", leader = [16, -10.8],
+)
+punch = turned(
+  [[0, 55], [1.45, 55], [2.1, 54.35], [2.1, -18], [1.8, -18], [1.8, -34.35], [1.15, -35], [0, -35]],
+  tool = "D3-139-04", leader = [17.9, -17], atStep = true,
+)
+retainer = turned(
+  [[6.65, 53], [11.15, 53], [11.8, 52.35], [11.8, 50.7], [9.3, 50.7], [9.3, 48.65], [8.65, 48], [6.65, 48]],
+  tool = "D3-152-04", leader = [-8.2, -1.525],
+)
+nose = turned(
+  [[4.2, -15], [6.35, -15], [6.9, -15.55], [6.9, -22], [5.3, -22], [5.3, -26.45], [4.75, -27], [4.2, -27]],
+  tool = "D3-165-04", leader = [-13.1, 2.775],
+)
+stop = turned(
+  [[0, -37], [4.75, -37], [5.4, -37.65], [5.4, -50], [4.4, -50], [4.4, -54.35], [3.75, -55], [0, -55]],
+  tool = "D3-178-04", leader = [-14.6, -4.175],
+)
+
+faceCheck = gdt::flatness(faces = [holder.endFace], tolerance = 0.02mm, precision = 2,
+  framePosition = [-11, 14], framePlane = YZ, fontSize = 3mm)
+endView = view::named("Die station 3",
+  camera = view::oriented(view::Orientation::Front), baseline = view::Visibility::Show)
+sectionView = view::named("G",
+  camera = view::oriented(view::Orientation::Right),
+  baseline = view::Visibility::Show)
+
+export die3 = {
+  parent = endView,
+  section = { view = sectionView, depth = 50, hatch = true, annotations = true },
+  parts = [holder, liner, guide, punch, retainer, nose, stop],
+}

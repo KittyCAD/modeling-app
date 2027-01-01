@@ -1,0 +1,43 @@
+@settings(kclVersion = "4.0-preview", defaultLengthUnit = mm, experimentalFeatures = allow)
+
+import hammer1 from "hammer1.kcl"
+import hammer2 from "hammer2.kcl"
+import hammer3 from "hammer3.kcl"
+import hammer4 from "hammer4.kcl"
+import die1 from "die1.kcl"
+import die2 from "die2.kcl"
+import die3 from "die3.kcl"
+import die4 from "die4.kcl"
+import titleBlock, revisions from "border.kcl"
+
+sheet = drawing::standardSheet(size = drawing::SheetSize::AnsiB,
+  orientation = drawing::SheetOrientation::Landscape)
+
+// View centers and dividers are measured from the top left of the sheet in mm.
+fn sheetLayout(@sheet, views) {
+  return { sheet = sheet, views = views }
+}
+
+layout = sheetLayout(sheet, views = [
+  { pair = hammer1, endAt = [37, 40], cutAt = [122, 40], scale = 1,
+    titleOffset = [-10, -21], captionOffset = [46, 19] },
+  { pair = hammer2, endAt = [37, 93], cutAt = [122, 93], scale = 1,
+    titleOffset = [-10, -21], captionOffset = [46, 19] },
+  { pair = hammer3, endAt = [37, 146], cutAt = [122, 146], scale = 1,
+    titleOffset = [-10, -21], captionOffset = [46, 19] },
+  { pair = hammer4, endAt = [37, 199], cutAt = [122, 199], scale = 1,
+    titleOffset = [-10, -21], captionOffset = [46, 19] },
+  { pair = die1, endAt = [387, 54.5], cutAt = [296, 54.5], scale = 1,
+    titleOffset = [-8, -24], captionOffset = [-5, 25.5] },
+  { pair = die2, endAt = [387, 119], cutAt = [296, 119], scale = 1,
+    titleOffset = [8, -26], captionOffset = [8, 27] },
+  { pair = die3, endAt = [387, 189], cutAt = [296, 189], scale = 1,
+    titleOffset = [8, -26], captionOffset = [8, 27] },
+  { pair = die4, endAt = [253, 248], cutAt = [151, 248], scale = 1,
+    titleOffset = [64, -18], captionOffset = [69, 14] },
+])
+dividers = [
+  [202, 10, 202, 224], [10, 224, 421.8, 224],
+  [10, 64, 202, 64], [10, 117, 202, 117], [10, 170, 202, 170],
+  [202, 82, 421.8, 82], [202, 153, 421.8, 153],
+]

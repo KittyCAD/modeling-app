@@ -1,0 +1,20 @@
+@settings(kclVersion = "4.0-preview", defaultLengthUnit = mm, experimentalFeatures = allow)
+
+// Revolve a closed radial profile about Z. The same points feed the GLB preview.
+export fn turned(@profile, tool, leader, atStep?: bool = false) {
+  path = sketch(on = YZ) {
+    base = line(start = profile[0], end = profile[1])
+    bevel = line(start = profile[1], end = profile[2])
+    outside = line(start = profile[2], end = profile[3])
+    shoulder = line(start = profile[3], end = profile[4])
+    land = line(start = profile[4], end = profile[5])
+    tip = line(start = profile[5], end = profile[6])
+    cap = line(start = profile[6], end = profile[7])
+    inside = line(start = profile[7], end = profile[0])
+  }
+  body = revolve(region(segments = [path.outside]), axis = Y)
+  target = if atStep { body.sketch.tags.shoulder } else { body.sketch.tags.outside }
+  gdt::annotation(faces = [target], annotation = tool,
+    framePlane = YZ, framePosition = leader, fontSize = 3mm)
+  return { body = body, endFace = body.sketch.tags.cap }
+}

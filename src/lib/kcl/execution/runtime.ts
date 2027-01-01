@@ -697,8 +697,8 @@ export async function evaluateVariables(
       JSON.stringify(settings),
       false
     )
-    const { variables, artifactGraph } = execStateFromRust(result)
-    return { variables, wasm, artifactGraph }
+    const { variables, artifactGraph, filenames } = execStateFromRust(result)
+    return { variables, wasm, artifactGraph, filenames }
   } catch (cause) {
     return cause instanceof Error ? cause : errFromErrWithOutputs(cause)
   } finally {

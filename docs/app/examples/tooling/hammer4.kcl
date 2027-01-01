@@ -1,0 +1,42 @@
+@settings(kclVersion = "4.0-preview", defaultLengthUnit = mm, experimentalFeatures = allow)
+
+import turned from "turned.kcl"
+
+holder = turned(
+  [[7, -31], [11.15, -31], [11.8, -30.35], [11.8, -3], [10.5, -3], [10.5, 12.35], [9.85, 13], [7, 13]],
+  tool = "H4-100-05", leader = [4.7, -25.325],
+)
+liner = turned(
+  [[4.2, -33], [6.0, -33], [6.6, -32.4], [6.6, 14], [5.4, 14], [5.4, 17.4], [4.8, 18], [4.2, 18]],
+  tool = "H4-113-05", leader = [-9.9, -13.8],
+)
+guide = turned(
+  [[2.4, -35], [3.6, -35], [4, -34.6], [4, 19], [3.2, 19], [3.2, 23.6], [2.8, 24], [2.4, 24]],
+  tool = "H4-126-05", leader = [12.5, 0.8],
+)
+punch = turned(
+  [[0, -42], [1.45, -42], [2.1, -41.35], [2.1, 21], [1.3, 21], [1.3, 41.35], [0.65, 42], [0, 42]],
+  tool = "H4-139-05", leader = [14.4, 14], atStep = true,
+)
+retainer = turned(
+  [[6.65, -41], [10.25, -41], [10.9, -40.35], [10.9, -33.7], [9.3, -33.7], [9.3, -31.65], [8.65, -31], [6.65, -31]],
+  tool = "H4-152-05", leader = [-5.6, -12.975],
+)
+nose = turned(
+  [[4.2, 18], [6.35, 18], [6.9, 18.55], [6.9, 25], [5.3, 25], [5.3, 29.45], [4.75, 30], [4.2, 30]],
+  tool = "H4-165-05", leader = [-9.6, -5.775],
+)
+
+faceCheck = gdt::flatness(faces = [holder.endFace], tolerance = 0.02mm, precision = 2,
+  framePosition = [-7, 9], framePlane = YZ, fontSize = 3mm)
+endView = view::named("Hammer station 4",
+  camera = view::oriented(view::Orientation::Front), baseline = view::Visibility::Show)
+sectionView = view::named("D",
+  camera = view::oriented(view::Orientation::Left),
+  baseline = view::Visibility::Show, except = [faceCheck[0]])
+
+export hammer4 = {
+  parent = endView,
+  section = { view = sectionView, depth = 50, hatch = true, annotations = true },
+  parts = [holder, liner, guide, punch, retainer, nose],
+}
