@@ -104,6 +104,10 @@ hide(profile)
       await selectSettingsCategory(page, 'Modeling')
     }
     const reloadScene = async () => {
+      // The controls update before the browser finishes writing settings.toml.
+      await page.waitForFunction(() =>
+        window.app.settings.actor.getSnapshot().matches('idle')
+      )
       await page.reload()
       await scene.settled()
     }

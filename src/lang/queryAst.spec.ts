@@ -24,6 +24,7 @@ import {
   isOffsetPlane,
   resolveToCodeRef,
   retrieveSelectionsFromOpArg,
+  sourceRangeForPath,
   traverse,
 } from '@src/lang/queryAst'
 import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
@@ -65,6 +66,22 @@ setupEngineTestWorld(
   },
   { webrtc: false, geometryOnly: true }
 )
+
+it('sourceRangeForPath keeps the module ID of the selected node', () => {
+  const ast = assertParse('x = 1\ny = 2', instanceInThisFile)
+  const statement = ast.body[1]
+  statement.moduleId = 7
+  const path: PathToNode = [
+    ['body', ''],
+    [1, 'index'],
+  ]
+
+  expect(sourceRangeForPath(ast, path, instanceInThisFile)).toEqual([
+    statement.start,
+    statement.end,
+    7,
+  ])
+})
 
 describe('findAllPreviousVariables', () => {
   it('should find all previous variables', async () => {

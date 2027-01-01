@@ -102,6 +102,8 @@ test.describe('Local Drive picker', () => {
       await toolbar.openPane(DefaultLayoutPaneID.Code)
       const code = '@settings(kclVersion = 3.0)\n// Selected from Local Drive\n'
 
+      // The project tab can appear before its session menu mounts.
+      await toolbar.projectSidebarToggle.waitFor({ state: 'attached' })
       await selectProjectAction(page, 'Add file to project')
       const chooserPromise = page.waitForEvent('filechooser')
       await cmdBar.selectOption({ name: 'Local Drive', exact: true }).click()

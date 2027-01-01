@@ -799,7 +799,7 @@ test.describe(
 
         await test.step(`Manually write inline settings`, async () => {
           await editor.openPane()
-          await editor.replaceCode(
+          await editor.replaceCodeByTyping(
             `fn cube`,
             `${inlineSettingsString(initialInlineUnits)}
 fn cube`

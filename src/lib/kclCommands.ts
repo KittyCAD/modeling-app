@@ -5,6 +5,7 @@ import type { UnitLength } from '@kittycad/lib'
 import toast from 'react-hot-toast'
 
 import type { Node } from '@rust/kcl-lib/bindings/Node'
+import { toUtf16 } from '@src/lang/errors'
 import type { KclManager } from '@src/lang/KclManager'
 import { updateModelingState } from '@src/lang/modelingWorkflows'
 import {
@@ -20,8 +21,10 @@ import {
   changeDefaultUnits,
   getAllOperations,
   isPathToNode,
+  parse,
   pathToNodeFromRustNodePath,
   recast,
+  resultIsOk,
 } from '@src/lang/wasm'
 import { relevantFileExtensions } from '@src/lang/wasmUtils'
 import {
@@ -32,6 +35,7 @@ import type { Command, CommandArgumentOption } from '@src/lib/commandTypes'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
   EXECUTION_TYPE_REAL,
+  NO_INPUT_PROVIDED_MESSAGE,
 } from '@src/lib/constants'
 import { getPathFilenameInVariableCase } from '@src/lib/desktop'
 import { isStepFile } from '@src/lib/fileExtensions'
@@ -60,7 +64,6 @@ interface KclCommandConfig {
   isCurrentEditor: () => boolean
 }
 
-const NO_INPUT_PROVIDED_MESSAGE = 'No input provided'
 const EXECUTING_MESSAGE =
   'Cannot run command while code is executing. Please try again later.'
 const DEFAULT_IMPORT_REPRESENTATION = 'mesh' as const
@@ -117,7 +120,11 @@ export function createKclImportCommand(
               project,
               relevantFiles
             )
+            const activePath = commandProps.kclManager.path
+            const activeFile =
+              activePath && fsZds.relative(project.path, activePath)
             importableFiles.forEach((file) => {
+              if (file === activeFile) return
               providedOptions.push({
                 name: file.replaceAll(sep, '/'),
                 value: file.replaceAll(sep, '/'),
@@ -154,6 +161,13 @@ export function createKclImportCommand(
           return getPathFilenameInVariableCase(path)
         },
         validation: async ({ data }) => {
+          const parsed = parse(
+            `import "file.kcl" as ${data.localName}`,
+            commandProps.wasmInstance
+          )
+          if (err(parsed) || !resultIsOk(parsed)) {
+            return 'Enter a valid KCL name, such as front_sensor.'
+          }
           const variableExists =
             commandProps.kclManager.variables['__mod_' + data.localName]
           if (variableExists) {
@@ -460,11 +474,9 @@ export function editParameterCommand(
             variableName
           )
           if (!variableNode) return '5'
-          const code = commandProps.kclManager.code.slice(
-            variableNode.declaration.init.start,
-            variableNode.declaration.init.end
-          )
-          return code
+          const code = commandProps.kclManager.code
+          const { start, end } = variableNode.declaration.init
+          return code.slice(toUtf16(start, code), toUtf16(end, code))
         },
         createVariable: 'disallow',
       },

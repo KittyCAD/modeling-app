@@ -19,8 +19,8 @@ import * as desktop from '@src/lib/isDesktop'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { commandsFacet } from '@src/registry/contracts/commands'
-import { homeSidebarItemsFacet } from '@src/registry/contracts/homeSidebar'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { projectMenuItemsFacet } from '@src/lib/projectSession/next/projectMenu'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { provide, Registry, slot } from 'plankton'
 import toast from 'react-hot-toast'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -37,13 +37,14 @@ describe('get desktop app extension', () => {
     localStorage.removeItem('zds.desktopAppButton.seen')
   })
 
-  it('omits the toolbar action and account download in Electron', async () => {
+  it('omits desktop actions in Electron', async () => {
     using detect = vi.spyOn(desktop, 'isDesktop')
     detect.mockReturnValue(true)
     await using registry = new Registry()
     await registry.configure([getDesktopAppExtension])
     expect(registry.get(appHeaderEndItemsFacet)).toHaveLength(0)
     expect(registry.get(accountMenuLinksFacet)).toHaveLength(0)
+    expect(registry.get(projectMenuItemsFacet)).toHaveLength(0)
   })
 
   it('adds and removes the download link while the account menu is open', async () => {
@@ -60,17 +61,18 @@ describe('get desktop app extension', () => {
     const download = () =>
       screen.queryByRole('link', { name: 'Download desktop app' })
 
-    await act(() => registry.replace(extension, getDesktopAppExtension))
+    await act(() => registry.replace(extension, [getDesktopAppExtension]))
     expect(download()?.getAttribute('href')).toContain(
       '/design-studio/download'
     )
 
     await act(() => registry.replace(extension, []))
     expect(download()).toBeNull()
+    expect(registry.get(projectMenuItemsFacet)).toHaveLength(0)
     expect(screen.getByTestId('user-dropdown')).toBeVisible()
   })
 
-  it('rejects a stale command when switching from Aquarium to the working copy', async () => {
+  it('keeps the tab menu bound to Aquarium and rejects its stale command after switching tabs', async () => {
     using join = vi.spyOn(fsZds, 'join')
     join.mockImplementation((...parts) => posix.join(...parts))
     using launch = vi.spyOn(window.location, 'href', 'set')
@@ -85,7 +87,7 @@ describe('get desktop app extension', () => {
       provide(projectSessionService, projects),
     ])
     expect(registry.get(commandsFacet)).toHaveLength(0)
-    projects.openProject({
+    const aquarium = projects.openProject({
       contents: { name: 'Plate', path: '/snapshot', children: [] },
       metadata: { title: 'Plate', readWriteAccess: false },
       version: {
@@ -106,6 +108,8 @@ describe('get desktop app extension', () => {
     const download = screen.getByRole('link', { name: 'Download desktop app' })
     expect(download.getAttribute('href')).toContain('/design-studio/download')
 
+    const release = projects.retain(aquarium)
+    if (release instanceof Error) throw release
     const path = posix.join(root, projectId)
     projects.openProject({
       contents: { name: 'Plate', path, children: [] },
@@ -115,6 +119,14 @@ describe('get desktop app extension', () => {
     expect(registry.get(commandsFacet)[0].name).toBe(name)
     expect(await runCommand(command)).toBeInstanceOf(Error)
     expect(launch).toHaveBeenCalledTimes(1)
+
+    const [item] = registry.get(projectMenuItemsFacet)
+    expect(item.isVisible?.(aquarium)).toBe(true)
+    render(<item.Component session={aquarium} className="" close={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name }))
+    expect(launch).toHaveBeenNthCalledWith(2, href)
+    release()
+    expect(item.isVisible?.(aquarium)).toBe(false)
   })
 
   it('keeps the version link expanded while hovered or focused, then stays compact', () => {
@@ -139,25 +151,5 @@ describe('get desktop app extension', () => {
     render(<DesktopAppButton href={href} />)
     fireEvent.pointerEnter(screen.getByRole('link', { name }))
     expect(label()).toBeNull()
-  })
-
-  it('contributes the download link to the Home sidebar', async () => {
-    const registry = new Registry()
-    await registry.configure([getDesktopAppExtension])
-    const HomeComponent = registry.get(homeSidebarItemsFacet)[0].Component
-
-    render(<HomeComponent className="home-class" />)
-
-    const link = screen.getByRole('link', { name: 'Get desktop app' })
-    expect(link).toHaveAttribute(
-      'href',
-      expect.stringContaining('/design-studio/download')
-    )
-    expect(
-      within(screen.getByTestId('home-get-desktop-app')).getByLabelText(
-        'download'
-      )
-    ).toBeVisible()
-    await registry.dispose()
   })
 })
