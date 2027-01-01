@@ -1,12 +1,19 @@
+import {
+  EditReceipts,
+  EditWarnings,
+} from '@src/lib/zookeeper/registry/editReceipts'
 import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import {
   effect,
   signal,
+  untracked,
   type Signal,
   type ReadonlySignal,
 } from '@preact/signals-core'
 import { reportRejection } from '@src/lib/trap'
+import { chatBlocker } from '@src/lib/zookeeper/chatActivity'
+import toast from 'react-hot-toast'
 import type { ProjectWriteLocks } from '@src/lib/zookeeper/projectWriteLocks'
 import type {
   createZookeeperSessionController,
@@ -23,14 +30,16 @@ type Binding = Pick<Dependencies, 'projectHost' | 'prepareModelReveal'> & {
 type Inputs = Dependencies &
   Binding & {
     connectCommands?: (
-      current: () => Binding | undefined
+      current: () => Binding | undefined,
+      ownsOpening: () => boolean
     ) => ClientCommandTransport
   }
 type Controller = ReturnType<typeof createZookeeperSessionController>
 
 /** The retained opening owns writes. Only the attached presentation supplies selection and scene inputs. */
 function followPresentation(
-  binding: ReadonlySignal<Binding | undefined>
+  binding: ReadonlySignal<Binding | undefined>,
+  documents: Binding['projectHost']['documents']
 ): Binding {
   const host = () => binding.value?.projectHost
   return {
@@ -38,7 +47,8 @@ function followPresentation(
       binding.peek()?.prepareModelReveal?.(id, busy),
     projectHost: {
       isDetached: () => !host() || !host()?.identity(),
-      documents: () => host()?.documents?.(),
+      // Buffers belong to the retained opening, including between presentations.
+      documents: () => (host()?.documents ?? documents)?.(),
       identity: () => host()?.identity(),
       project: () => host()?.project(),
       activeEditor: () => host()?.activeEditor(),
@@ -66,7 +76,10 @@ export function createProjectConnections(
 ) {
   const entries = signal(new Map<string, Connection>())
   const draining = new Map<string, Promise<void>>()
-  let selections = new WeakMap<object, string>()
+  let selections = new WeakMap<object, string | null>()
+  let origins = new WeakMap<object, Map<string, string>>()
+  let submittedEdits = new WeakMap<object, EditReceipts>()
+  let editWarnings = new EditWarnings()
   let disposed = false
   let generation = 0
   function close(path: string) {
@@ -80,6 +93,9 @@ export function createProjectConnections(
   function clear() {
     generation++
     selections = new WeakMap()
+    origins = new WeakMap()
+    submittedEdits = new WeakMap()
+    editWarnings = new EditWarnings()
     for (const path of entries.peek().keys()) close(path)
   }
   function start(
@@ -112,15 +128,23 @@ export function createProjectConnections(
     let controller: Controller
     let clientCommands: ClientCommandTransport | undefined
     try {
-      clientCommands = connectCommands?.(() => binding.value)
+      clientCommands = connectCommands?.(
+        () => binding.value,
+        () => entries.peek().get(path)?.binding === binding
+      )
+      // Returning to a retained opening may create a new controller.
+      const editReceipts =
+        submittedEdits.get(opening) ?? new EditReceipts(editWarnings)
+      submittedEdits.set(opening, editReceipts)
       controller = create({
         ...persistent,
+        editReceipts,
         resumeConversationId: selections.get(opening),
         reasoningModes: reasoningModes?.peek(),
         notifications,
         // The socket can outlive a Tab. Commands resolve the attached host on each request.
         clientCommands,
-        ...followPresentation(binding),
+        ...followPresentation(binding, projectHost.documents),
       })
     } catch (error) {
       release()
@@ -128,24 +152,48 @@ export function createProjectConnections(
       return error instanceof Error ? error : new Error(String(error))
     }
     const stopWatching = effect(() => {
+      const busy = controller.hasPendingWork.value
+      // Another chat can reuse this connection immediately after a reply.
+      // Remember the tab while the prompt still belongs to the selected chat.
+      const selected = controller.currentConversationId.value
+      if (
+        !busy &&
+        selected &&
+        controller.conversationIds.value.includes(selected)
+      ) {
+        const tab = untracked(() => controller.originTabId)
+        if (tab) {
+          const chats = origins.get(opening) ?? new Map<string, string>()
+          chats.set(selected, tab)
+          origins.set(opening, chats)
+        }
+      }
       if (binding.value) return
-      clientCommands?.endTurn?.()
-      if (controller.hasPendingWork.value) return
+      clientCommands?.detach?.()
+      // Failed preparation stops work but the queue still owns the prompt
+      // and its attachments until the user can retry or remove it.
+      if (busy || controller.queue.value.length) return
       // A turn can finish and dispatch a queued prompt in the same update.
       queueMicrotask(() => {
         if (
           !binding.peek() &&
           !controller.hasPendingWork.peek() &&
+          !controller.queue.peek().length &&
           entries.peek().get(path)?.controller === controller
         ) {
           const id = controller.currentConversationId.peek()
           const history = controller.conversationIds.peek()
+          const pending = controller.unsavedSelection
+          // A fresh socket has an ID before its first prompt. Only a saved
+          // conversation can replace the explicit draft on return.
           if (id && history.includes(id)) selections.set(opening, id)
-          // Leave the previous selection intact during a pending history read.
+          else if (pending !== undefined) selections.set(opening, pending)
+          // An ID shown while returning is provisional until history loads.
           else if (
-            id ||
-            history.length ||
-            persistent.initialConversationId !== undefined
+            !controller.awaitingHistorySelection &&
+            (id ||
+              history.length ||
+              persistent.initialConversationId !== undefined)
           )
             selections.delete(opening)
           close(path)
@@ -179,6 +227,8 @@ export function createProjectConnections(
     projects: () =>
       Array.from(entries.value.values(), ({ project }) => project),
     forPath: (path: string) => entries.value.get(path)?.controller,
+    originTabId: (opening: object, conversation: string) =>
+      origins.get(opening)?.get(conversation),
     updateToken(token: string) {
       for (const entry of entries.peek().values())
         entry.controller.updateAuthToken(token)
@@ -192,18 +242,23 @@ export function createProjectConnections(
       retain: () => (() => void) | Error
     ) {
       const current = generation
-      if (disposed || lifetime.aborted || !deps.projectHost.identity()) return
+      const opening = deps.projectHost.identity()
+      if (disposed || lifetime.aborted || !opening) return
       const { path, cloudProjectId } = deps.projectReference
       const existing = entries.peek().get(path)
       if (
         existing &&
-        (existing.opening !== deps.projectHost.identity() ||
+        (existing.opening !== opening ||
           existing.cloudProjectId !== cloudProjectId ||
           (existing.projectId &&
             deps.projectId &&
             existing.projectId !== deps.projectId))
       )
         close(path)
+      // The view can detach while the previous connection or write lease
+      // drains. Keep its explicit choice with this opening across that gap.
+      if (!entries.peek().has(path) && deps.initialConversationId !== undefined)
+        selections.set(opening, deps.initialConversationId)
       const pending = draining.get(path)
       if (pending) await pending.catch(reportRejection)
       // A Home-card prompt owns the write lease until its last turn drains.
@@ -211,7 +266,7 @@ export function createProjectConnections(
       if (
         current !== generation ||
         lifetime.aborted ||
-        !deps.projectHost.identity()
+        deps.projectHost.identity() !== opening
       )
         return
       const retained = entries.peek().get(path)
@@ -230,13 +285,22 @@ export function createProjectConnections(
         },
         { once: true }
       )
-      // A retained controller has already read its initial conversation.
+      // A prompt can arrive after selection, before this presentation attaches.
       const requested = deps.initialConversationId
       if (retained && requested !== undefined) {
         const controller = retained.controller
-        if (requested === null) await controller.startConversation()
-        else if (requested !== controller.currentConversationId.peek())
-          await controller.openConversation(requested)
+        // Back displays the remembered ID while history and the automatic
+        // access check are pending. A click is still an explicit selection.
+        if (
+          !controller.awaitingHistorySelection &&
+          !controller.conversationLookupFailed.peek() &&
+          requested === controller.currentConversationId.peek()
+        )
+          return controller
+        const reason = chatBlocker(controller)
+        if (reason) toast(reason, { id: 'zookeeper-new-chat' })
+        else if (requested === null) await controller.startConversation()
+        else await controller.openConversation(requested)
       }
       return entry.controller
     },

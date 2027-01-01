@@ -32,6 +32,7 @@ export type ApplicationAction = {
 
 export interface ApplicationAutomation {
   conversation(): string
+  canRefreshToken?(request?: ClientRequest): boolean
   proactive(): boolean
   isCurrent(): boolean
   acceptTab(): void
@@ -47,8 +48,21 @@ export interface ApplicationAutomation {
 
 export interface ClientCommandTransport {
   readonly accountId?: ReadonlySignal<string | undefined>
+  readonly savingResults?: ReadonlySignal<boolean>
+  readonly pendingConsent?: ReadonlySignal<boolean>
+  currentTabId?(): string | undefined
+  capturePromptOrigin?(
+    requestId: string,
+    conversationId: string,
+    originTabId?: string
+  ): void
+  originTabId?(): string | undefined
   snapshot?(): Record<string, unknown> | undefined
   beginTurn?(): void
+  /** Release presentation-bound requests without ending a retained turn. */
+  detach?(): void
+  /** Keep an existing socket only when the original account is still active. */
+  refreshToken?(): boolean
   endTurn?(): void
   openArea?(
     areaId: string,
@@ -79,6 +93,13 @@ export function createClientCommands(
   let activeSocket: WebSocket | undefined
   let advertisedToken: string | undefined
   return {
+    refreshToken() {
+      if (!automation?.canRefreshToken?.()) return false
+      const token = getApiToken()
+      if (!token.trim()) return false
+      advertisedToken = token
+      return true
+    },
     advertise(ws) {
       activeSocket = ws
       advertisedToken = getApiToken()
@@ -130,15 +151,23 @@ export function createClientCommands(
           return new ClientCommandError('The command catalog changed.')
         if (advertisedToken !== undefined && advertisedToken !== token)
           return new ClientCommandError('The account changed. Reconnect.')
+        const tokenIsCurrent = () => {
+          const current = getApiToken()
+          return (
+            token === current ||
+            (advertisedToken === current &&
+              !!automation?.canRefreshToken?.(request))
+          )
+        }
         const result = automation?.execute
           ? await automation.execute(
               request,
               () => execute(request),
-              () => connected() && token === getApiToken(),
+              () => connected() && tokenIsCurrent(),
               requestId
             )
           : await execute(request)
-        if (token !== getApiToken())
+        if (!tokenIsCurrent())
           return new ClientCommandError('The account changed. Search again.')
         return result
       }

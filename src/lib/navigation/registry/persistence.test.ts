@@ -145,20 +145,45 @@ it('keeps the resource path and restores private history only on the original vi
   })
 })
 
+it('publishes field changes during and after a canceled Back without rewriting the previous visit', async () => {
+  const { filter, service, load } = await setup('/?ui.filter=previous')
+  await service.navigate('/home?job=123')
+  const pending = Promise.withResolvers<undefined>()
+  load.mockReturnValueOnce(pending.promise)
+  history.back()
+  await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(3))
+  filter.value = 'during'
+  expect(location.search).toBe('?ui.filter=previous')
+  service.cancelPending()
+  pending.resolve(undefined)
+  await vi.waitFor(() =>
+    expect(location.search).toBe('?job=123&ui.filter=during')
+  )
+  filter.value = 'after'
+  expect(location.search).toBe('?job=123&ui.filter=after')
+  history.back()
+  await vi.waitFor(() => expect(filter.value).toBe('previous'))
+  history.forward()
+  await vi.waitFor(() => expect(filter.value).toBe('after'))
+})
+
 it('discards a pending traversal when a newer selection wins', async () => {
   const { filter, service, load } = await setup('/?ui.filter=previous')
-  const previous = history.state
   await service.navigate('/home?job=123')
   filter.value = 'current'
   const pending = Promise.withResolvers<undefined>()
   load.mockReturnValueOnce(pending.promise)
-  window.dispatchEvent(new PopStateEvent('popstate', { state: previous }))
+  history.back()
+  await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(3))
+  expect(location.search).toBe('?ui.filter=previous')
   expect(filter.value).toBe('current')
   await service.navigate('/home?job=456')
   pending.resolve(undefined)
   await pending.promise
   expect(filter.value).toBe('current')
-  expect(location.search).toBe('?job=456&ui.filter=current')
+  await vi.waitFor(() =>
+    expect(location.search).toBe('?job=456&ui.filter=current')
+  )
   filter.value = 'updated'
   expect(location.search).toBe('?job=456&ui.filter=updated')
 })

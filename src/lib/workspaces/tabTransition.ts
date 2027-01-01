@@ -61,5 +61,8 @@ export function openNewTab(
   href: string,
   state: { newWorkspaceTab: true | 'independent' } = newWorkspaceTabHistory
 ) {
-  return transitionTab(tabs, 'new', () => navigate(href, { state }))
+  const latest = tabs?.beginVisit()
+  return transitionTab(tabs, 'new', () => {
+    if (!latest || latest()) return navigate(href, { state })
+  })
 }

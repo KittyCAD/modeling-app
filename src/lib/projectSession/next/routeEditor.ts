@@ -27,7 +27,11 @@ export function projectRouteFile(
   if (target.kind === 'project') return
   let relative: string
   if (target.kind === 'entrypoint') {
-    const entrypoint = resolveProjectEntrypoint(project)
+    const entrypoint = resolveProjectEntrypoint(
+      project,
+      target.preferredFile,
+      target.retainedFile?.()
+    )
     if (!entrypoint) return
     relative = toProjectRelativePath(project.contents.path, entrypoint.path)
   } else relative = target.path

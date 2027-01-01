@@ -13,7 +13,10 @@ import {
   workspaceChoices,
 } from '@src/lib/workspaces/matching'
 import { homePreview, newProjectHome } from '@src/lib/workspaces/presets'
-import { resolveNavigation } from '@src/lib/workspaces/navigation'
+import {
+  resolveNavigation,
+  tabFileTarget,
+} from '@src/lib/workspaces/navigation'
 import {
   type Arrangement,
   arrangementKey,
@@ -106,8 +109,12 @@ export function createProjectWorkspace(
       previous?.editor && !previous.editor.signal.aborted
         ? previous.editor.src.value
         : undefined
+    const tabTarget =
+      !source && tabs && location.state?.workspaceTabId
+        ? tabFileTarget(target, location.state, tabs.items, opening)
+        : target
     const file = tabs
-      ? projectRouteFile(target, project, 'refresh', source)
+      ? projectRouteFile(tabTarget, project, 'refresh', source)
       : undefined
     const resolved = file instanceof Error ? undefined : file
     const filePath = resolved?.relative
@@ -289,8 +296,8 @@ export function createProjectWorkspace(
         .peek()
         .find((item) => item.id === tabs.activeId.peek())
       const current =
-        workspaceTabId(location.state, location.key) ??
         previous?.tabId ??
+        workspaceTabId(location.state, location.key) ??
         (active?.scope !== 'global' &&
         active?.opening === opening &&
         active.file === filePath
@@ -343,8 +350,14 @@ export function createProjectWorkspace(
         if (value) merged.set(key, value)
         else merged.delete(key)
       }
-      // Replacing only history state reloads the same URL on dialog close.
+      // Preserving a busy or unsaved Home preview can allocate a different
+      // tab even when there is no entrypoint to add to the URL.
+      const movedPreview =
+        workspace.id === 'home.preview' &&
+        location.state?.workspaceTabId !== undefined &&
+        location.state.workspaceTabId !== id
       if (
+        !movedPreview &&
         merged.toString() === location.search.slice(1) &&
         !location.state?.replaceProject
       ) {
@@ -352,13 +365,19 @@ export function createProjectWorkspace(
         return
       }
       if (published?.key === location.key && published.href === href) return
-      published = { key: location.key, href }
+      const update = { key: location.key, href }
+      published = update
 
       void Promise.resolve(
         navigate(
           { ...location, search: '?' + merged.toString() },
           {
             replace: true,
+            refreshIf: () =>
+              published === update &&
+              selection.peek().key === location.key &&
+              projects.currentSession.peek() === opening &&
+              !opening.signal.aborted,
             state: {
               ...location.state,
               replaceProject: undefined,
@@ -406,6 +425,7 @@ export function createProjectWorkspace(
           : undefined,
 
         select: (id: string, areaId?: string) => {
+          tabs?.beginVisit()
           const destination = globals.some((item) => item.workspace.id === id)
             ? PATHS.HOME + '?workspace=' + encodeURIComponent(id)
             : publish(binding, id)
@@ -451,6 +471,7 @@ export function createProjectWorkspace(
       void window.electron?.openInNewWindow(destination).catch(reportRejection)
       return
     }
+    if (target !== 'newTab') tabs?.beginVisit()
     void Promise.resolve(
       target === 'newTab'
         ? openNewTab(tabs, navigate, destination, {

@@ -31,6 +31,7 @@ import { observe, observeService } from '@src/registry/inputs'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
+import { projectConnectionsService } from '@src/lib/zookeeper/registry/contract'
 import {
   commandsFacet,
   GLOBAL_COMMAND_SCOPES,
@@ -232,6 +233,7 @@ export default [
       router: observeService(routerService),
       editors: observeService(editorsService),
       save: observeService(editorSaveService),
+      connections: observeService(projectConnectionsService),
       settings: observeService(settingsService),
       features: observeService(userFeaturesService),
     },
@@ -243,6 +245,7 @@ export default [
       router,
       editors,
       save,
+      connections,
       settings,
       features,
       areas,
@@ -258,7 +261,22 @@ export default [
       })
       const store = createWorkspaceTabs(
         () => entry.value,
-        () => definitions.value
+        () => definitions.value,
+        (opening, lastTab) => {
+          // A reply may start or resume while the next preview is loading.
+          const path = opening.project.peek().contents.path
+          if (connections.current.peek()?.forPath(path)?.hasPendingWork.peek())
+            return true
+          if (!lastTab) return false
+          const buffers = editors.current.peek()
+          const saving = save.current.peek()
+          if (!buffers || !saving) return false
+          return buffers.editors.peek().some((editor) => {
+            if (buffers.openingFor(editor) !== opening) return false
+            const state = saving.state(editor).peek()
+            return state.dirty || state.saving
+          })
+        }
       )
       const actions = createTabActions(
         store,
@@ -331,7 +349,7 @@ export default [
         items: [
           registerScope(
             globalScope,
-            (app, _context, { signal }) => loadGlobal(app, signal),
+            (app, _context, input) => loadGlobal(app, input),
             (inputs) => globalWorkspaceController(global, inputs)
           ),
           provide(workspaceTabsService, tabs),

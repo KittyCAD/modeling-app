@@ -13,9 +13,15 @@ export type Entry = Address & {
 export type Destination = string | Partial<Address>
 export type NavigationOptions = {
   replace?: boolean
+  /** Automatic URL updates yield to user navigation and may become obsolete while waiting. */
+  refreshIf?: () => boolean
   state?: Entry['state']
+  /** Recheck a condition that can change while the destination is loading. */
+  canCommit?: () => boolean
   /** Run only after this destination commits, never on failure, cancellation or redirect. */
   onCommit?: () => void
+  /** Release work owned by this visit as soon as it is abandoned. */
+  onCancel?: () => void
 }
 export type Navigate = (
   to: Destination | number,

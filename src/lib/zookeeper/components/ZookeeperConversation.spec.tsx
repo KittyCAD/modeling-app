@@ -18,6 +18,17 @@ import {
   mockMicrophone,
 } from '@src/lib/zookeeper/testUtils'
 import { composerDrafts } from '@src/lib/zookeeper/registry/drafts'
+import { createZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
+import { ZookeeperConversationPane } from '@src/lib/zookeeper/components/ZookeeperConversationPane'
+import { TestNavigation } from '@src/test-setup/navigation'
+import { createSettings } from '@src/lib/settings/initialSettings'
+import { ReduceMotionContext } from '@src/lib/settings/ReduceMotionContext'
+import type { BillingRegistryService } from '@src/lib/billing/registry/contract'
+import { createProjectForTest } from '@src/lib/projectTestUtils'
+import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
+import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
+import nodefs from '@src/lib/fs-zds/nodefs'
 import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
 import {
   zookeeperManagerMachine,
@@ -690,6 +701,37 @@ describe('ZookeeperConversation', () => {
     ).not.toBeInTheDocument()
   })
 
+  test('shows a dismissible warning when returning to a chat with unverified edits', () => {
+    const dismiss = vi.fn()
+    const view = renderComposer([], { onDismissEditWarning: dismiss })
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Some edits could not be applied'
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(dismiss).toHaveBeenCalledOnce()
+    view.update({ onDismissEditWarning: undefined })
+    expect(screen.queryByText('Some edits could not be applied')).toBeNull()
+  })
+
+  test('keeps queued prompts removable while waiting for edit acknowledgement', () => {
+    const acknowledge = vi.fn()
+    renderComposer([], {
+      onDismissEditWarning: acknowledge,
+      queue: [{ id: 'later', text: 'Fillet those holes', attachments: [] }],
+    })
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Queued prompts are paused'
+    )
+    expect(
+      screen.getByRole('button', { name: 'Send queued message 1 now' })
+    ).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Remove queued message 1' })
+    ).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Resume queue' }))
+    expect(acknowledge).toHaveBeenCalledOnce()
+  })
+
   test('offers reconnection when older history cannot be retried', () => {
     const onReconnect = vi.fn()
     render(
@@ -712,6 +754,217 @@ describe('ZookeeperConversation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }))
     expect(onReconnect).toHaveBeenCalledOnce()
   })
+
+  test.each([
+    { home: true, stage: 'encoding' },
+    { home: false, stage: 'encoding' },
+    { home: true, stage: 'retry' },
+    { home: false, stage: 'retry' },
+    { home: true, stage: 'assign ID' },
+    { home: false, stage: 'assign ID' },
+    { home: true, stage: 'remount after ID' },
+    { home: false, stage: 'remount after ID' },
+    { home: true, stage: 'failed attachment' },
+    { home: false, stage: 'failed attachment' },
+    { home: true, stage: 'failed attachment offline' },
+    { home: false, stage: 'failed attachment offline' },
+    { home: true, stage: 'steer during encoding' },
+    { home: false, stage: 'steer during encoding' },
+    { home: true, stage: 'remove queued' },
+    { home: false, stage: 'remove queued' },
+  ])(
+    'keeps the follow-up across first prompt setup, retry and cancellation (Home $home, $stage)',
+    async ({ home, stage }) => {
+      await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+      const fs = createMemoryFileSystem(nodefs.impl)
+      const path = fs.resolve('/projects/bracket')
+      const file = {
+        path: fs.join(path, 'main.kcl'),
+        name: 'main.kcl',
+        children: null,
+      }
+      await fs.mkdir(path, { recursive: true })
+      await fs.writeFile(file.path, new Uint8Array())
+      const project = createProjectForTest(path, { children: [file] })
+      const scheduler = createFileOperationsScheduler(fs)
+      ControllableSetupWebSocket.instances = []
+      vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
+      const billing: Pick<BillingRegistryService, 'send'> = { send: vi.fn() }
+      const controller = createZookeeperSessionController({
+        apiToken: 'test',
+        billing: billing as BillingRegistryService,
+        conversationStore: {
+          readHistory: async () => ({ ids: [], resumeId: undefined }),
+          clearActiveConversation: vi.fn(),
+          saveProjectConversationId: vi.fn(),
+        },
+        fileOperations: scheduler.operations,
+        projectId: undefined,
+        projectReference: project,
+        projectOperations: { applyEdits: vi.fn() },
+        projectHost: {
+          identity: () => project,
+          project: () => project,
+          activeEditor: () => undefined,
+          activeFile: () => file,
+          activeSource: () => ({ file, code: '' }),
+        },
+        savedRevision: () => undefined,
+        refreshOpening: vi.fn(),
+      })
+      const connect = async () => {
+        const socket = await vi.waitUntil(() =>
+          ControllableSetupWebSocket.instances.shift()
+        )
+        socket.open()
+        await vi.waitUntil(() =>
+          socket.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+        )
+        socket.receive({ conversation_id: { conversation_id: 'bracket' } })
+        return socket
+      }
+      const first = Promise.withResolvers<ArrayBuffer>()
+      const retry = Promise.withResolvers<ArrayBuffer>()
+      try {
+        const attachment = new File(['part'], 'part.txt')
+        const read = vi
+          .spyOn(attachment, 'arrayBuffer')
+          .mockReturnValueOnce(first.promise)
+          .mockReturnValueOnce(retry.promise)
+        controller.sendOrQueue('Check this part', undefined, [attachment])
+        const remount = stage === 'remount after ID'
+        const beforeId =
+          stage === 'assign ID' || stage === 'remove queued' || remount
+        const mount = () =>
+          render(
+            <TestNavigation>
+              <ReduceMotionContext.Provider
+                value={stage === 'steer during encoding'}
+              >
+                <ZookeeperConversationPane
+                  controller={controller}
+                  composer={{ autoFocus: false, home }}
+                  selectionRanges={null}
+                  zookeeperMode={createSettings().app.zookeeperMode}
+                />
+              </ReduceMotionContext.Provider>
+            </TestNavigation>
+          )
+        const typeFollowUp = async () => {
+          const view = mount()
+          const followUp = screen.getByRole('textbox', {
+            name: 'Ask Zookeeper',
+          })
+          fireEvent.change(followUp, { target: { value: 'Adjust the part' } })
+          if (remount) view.unmount()
+          // Text is editable during setup. File attachments require a socket.
+          if (beforeId) return
+          fireEvent.paste(followUp, {
+            clipboardData: {
+              files: [new File(['notes'], 'notes.txt', { type: 'text/plain' })],
+            },
+          })
+          expect(await screen.findByText('notes.txt')).toBeVisible()
+        }
+        const expectFollowUp = () => {
+          expect(
+            screen.getByRole('textbox', { name: 'Ask Zookeeper' })
+          ).toHaveValue('Adjust the part')
+          if (!beforeId) expect(screen.getByText('notes.txt')).toBeVisible()
+        }
+        if (beforeId) {
+          await typeFollowUp()
+          if (stage === 'remove queued') {
+            act(() => controller.removeQueued(controller.queue.peek()[0].id))
+            expectFollowUp()
+            return
+          }
+        }
+        const retrying = stage === 'retry'
+        let socket = await connect()
+        await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
+        if (stage === 'steer during encoding') {
+          await typeFollowUp()
+          fireEvent.click(screen.getByRole('button', { name: 'Queue' }))
+          const steer = () =>
+            screen.getByRole('button', {
+              name: 'Send queued message 1 now',
+            })
+          await waitFor(() => expect(steer()).toBeDisabled())
+          await act(async () => first.resolve(new ArrayBuffer(4)))
+          await vi.waitUntil(
+            () => controller.actor.getSnapshot().context.awaitingResponse
+          )
+          await waitFor(() => expect(steer()).toBeEnabled())
+          expect(controller.queue.peek()[0].text).toBe('Adjust the part')
+          return
+        }
+        if (stage.startsWith('failed attachment')) {
+          vi.spyOn(console, 'error').mockImplementation(() => {})
+          first.reject(new Error('Cannot read attachment'))
+          await vi.waitUntil(
+            () => controller.queue.peek()[0]?.preparationFailed
+          )
+          await typeFollowUp()
+          const button = () =>
+            screen.getByRole('button', {
+              name: 'Retry queued message 1',
+            })
+          expect(button()).toHaveTextContent('Retry')
+          if (stage === 'failed attachment offline') {
+            act(() => socket.closeWithCode(1006))
+            await waitFor(() => expect(button()).toBeDisabled())
+            fireEvent.click(button())
+            expect(
+              screen.getByRole('button', { name: 'Remove queued message 1' })
+            ).toBeEnabled()
+            act(() => controller.reconnect())
+            expect(button()).toBeDisabled()
+            socket = await connect()
+            await waitFor(() => expect(button()).toBeEnabled())
+            expect(read).toHaveBeenCalledOnce()
+            expectFollowUp()
+          }
+          fireEvent.click(button())
+          await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+          expectFollowUp()
+          await act(async () => retry.resolve(new ArrayBuffer(4)))
+          await vi.waitUntil(
+            () => controller.actor.getSnapshot().context.awaitingResponse
+          )
+          expect(controller.queue.peek()).toHaveLength(0)
+          expectFollowUp()
+          return
+        }
+        if (retrying) {
+          socket.closeWithCode(1006)
+          first.resolve(new ArrayBuffer(4))
+          controller.reconnect()
+          socket = await connect()
+          await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+        }
+        const before = [...socket.sentPayloads]
+        expect(controller.queue.peek()).toHaveLength(0)
+        if (remount) mount()
+        else if (!beforeId) await typeFollowUp()
+        expectFollowUp()
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+        const inFlight = retrying ? retry : first
+        await act(async () => inFlight.resolve(new ArrayBuffer(4)))
+        expect(socket.sentPayloads).toEqual(before)
+        expect(controller.hasPendingWork.peek()).toBe(false)
+        expectFollowUp()
+        expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
+      } finally {
+        first.resolve(new ArrayBuffer(4))
+        retry.resolve(new ArrayBuffer(4))
+        await controller.dispose()
+        await scheduler.dispose()
+        vi.unstubAllGlobals()
+        ControllableSetupWebSocket.instances = []
+      }
+    }
+  )
 
   test('connects with pagination, loads older history from the UI, and replaces cursors on reconnect', async () => {
     ControllableSetupWebSocket.instances = []
@@ -1101,6 +1354,7 @@ describe('ZookeeperConversation', () => {
 
   test('shows manual fallback only when an interrupted request is not resuming', () => {
     const onResumeInterruptedTurn = vi.fn()
+    const onCancel = vi.fn()
     const interruptedConversation: Conversation = {
       exchanges: [
         {
@@ -1127,7 +1381,7 @@ describe('ZookeeperConversation', () => {
       onResumeInterruptedTurn,
       onProcess: () => true,
       onReconnect: () => {},
-      onCancel: () => {},
+      onCancel,
       needsReconnect: false,
       contexts: [],
       disabled: true,
@@ -1141,6 +1395,20 @@ describe('ZookeeperConversation', () => {
     const { rerender } = render(
       <ZookeeperConversation {...conversationProps} />
     )
+
+    rerender(
+      <ZookeeperConversation
+        {...conversationProps}
+        conversation={{ exchanges: [{ responses: [], deltasAggregated: '' }] }}
+        canLoadOlderMessages
+        isLoadingOlderMessages
+      />
+    )
+    expect(screen.getByText('Loading older messages...')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Resume interrupted request' })
+    ).not.toBeInTheDocument()
+    rerender(<ZookeeperConversation {...conversationProps} />)
 
     expect(screen.getByRole('status')).toHaveTextContent(
       'This request was interrupted before it finished.'
@@ -1158,6 +1426,7 @@ describe('ZookeeperConversation', () => {
       <ZookeeperConversation
         {...conversationProps}
         isResumingInterruptedTurn={true}
+        queue={[{ id: 'later', text: 'Change width', attachments: [] }]}
       />
     )
 
@@ -1165,8 +1434,28 @@ describe('ZookeeperConversation', () => {
       'Resuming your request...'
     )
     expect(
+      screen.getByRole('button', { name: 'Send queued message 1 now' })
+    ).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Remove queued message 1' })
+    ).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(onCancel).toHaveBeenCalledOnce()
+    expect(
       screen.queryByRole('button', { name: 'Resume interrupted request' })
     ).not.toBeInTheDocument()
+
+    rerender(
+      <ZookeeperConversation
+        {...conversationProps}
+        conversation={undefined}
+        interruptedTurnAwaitingResume={false}
+        isLoading
+        isResumingInterruptedTurn
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(onCancel).toHaveBeenCalledTimes(2)
   })
 
   test('shows billing recovery without offering a new chat', () => {

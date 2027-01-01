@@ -1,4 +1,5 @@
 import { collectProjectFiles } from '@src/lib/projectSession/projectFiles'
+import { chatBlocker } from '@src/lib/zookeeper/chatActivity'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
 import { isSavedResult } from '@src/lib/zookeeper/simulation/run'
 import { projectAssets, savedRuns } from '@src/lib/zookeeper/simulation/assets'
@@ -26,6 +27,16 @@ import { createProjectSessionService } from '@src/lib/projectSession/next/sessio
 import { createWorkspaceCommands } from '@src/lib/workspaces/registry/clientCommands'
 import { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
 import { connectApplication } from '@src/lib/zookeeper/applicationAutomation'
+import {
+  ControllableSetupWebSocket,
+  encodeReplayMessage,
+} from '@src/lib/zookeeper/testUtils'
+import {
+  createZookeeperManagerActor,
+  stopZookeeperManagerActor,
+  ZookeeperManagerStates,
+  ZookeeperManagerTransitions,
+} from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { provide, Registry } from 'plankton'
 import { beforeAll, expect, it, type TestContext, vi } from 'vitest'
 
@@ -61,6 +72,7 @@ async function setup(
     'WebSocket',
     class extends EventTarget {
       static OPEN = 1
+      static CLOSED = 3
       readyState = 1
       send = send
     }
@@ -76,6 +88,9 @@ async function setup(
   let token = 'token'
   const conversationId = signal('current')
   const responding = signal(true)
+  const activity = createApplicationActivity()
+  const accountId = signal('account')
+  const ownsOpening = signal(true)
   const transport = connectApplication(
     {
       connect: (deps) =>
@@ -88,12 +103,13 @@ async function setup(
     {
       inputs: applicationInputs(registry),
       projects,
-      accountId: signal('account'),
+      accountId,
       opening,
       files,
-      activity: createApplicationActivity(),
+      activity,
       activeGroup: () => undefined,
-      isCurrent: () => true,
+      isCurrent: () => projects.currentSession.peek() === opening,
+      ownsOpening: () => ownsOpening.peek(),
       conversationId: () => conversationId.value,
       isResponding: () => responding.value,
       getApiToken: () => token,
@@ -120,7 +136,8 @@ async function setup(
   async function submit(
     args: Record<string, unknown>,
     ws = socket,
-    requestId = `result-${crypto.randomUUID()}`
+    requestId = `result-${crypto.randomUUID()}`,
+    command = 'project.save_results'
   ) {
     const reply = Promise.withResolvers<string>()
     send.mockImplementationOnce(reply.resolve)
@@ -128,7 +145,7 @@ async function setup(
       transport.handleRequest(ws, {
         client_command_request: {
           request_id: requestId,
-          command_id: 'project.save_results',
+          command_id: command,
           catalog_revision: 1,
           arguments: args,
         },
@@ -143,12 +160,15 @@ async function setup(
     opening,
     catalog,
     transport,
+    turn: activity.turn('current', 'turn'),
     submit,
     chunk,
     socket,
+    ownsOpening,
+    accountId,
     conversationId,
     responding,
-    changeAccount: () => {
+    rotateToken: () => {
       token = 'another'
     },
   }
@@ -403,6 +423,570 @@ it('rejects symlinked parents and never writes through them', async (ctx) => {
   expect((await readdir(root)).sort()).toEqual(['analysis', 'main.kcl'])
 })
 
+it.for([
+  'approved',
+  'resumed',
+  'directory collision',
+  'no approval',
+  'different account',
+  'different owner',
+  'ended',
+  'closed',
+])(
+  'only delivers a late first result to the original approved opening (%s)',
+  async (mode, ctx) => {
+    const {
+      projects,
+      opening,
+      transport,
+      turn,
+      socket,
+      submit,
+      chunk,
+      root,
+      accountId,
+      ownsOpening,
+    } = await setup(ctx)
+    if (mode !== 'no approval') {
+      vi.stubGlobal('fetch', async () =>
+        Response.json({ permission: 'ask', version: 0 })
+      )
+      const approval = submit(
+        { project_id: projectId },
+        socket,
+        `consent-${crypto.randomUUID()}`,
+        'simulation.request_consent'
+      )
+      turn.simulation.peek()?.choose('allow_once')
+      expect(await approval).toMatchObject({
+        result: { decision: 'allow_once' },
+      })
+    }
+    if (mode !== 'closed') {
+      const release = projects.retain(opening)
+      if (release instanceof Error) throw release
+      ctx.onTestFinished(release)
+    }
+    const other = projects.openProject({
+      contents: { name: 'Other', path: '/other', children: [] },
+      metadata: { title: 'Other', readWriteAccess: true },
+    })
+    transport.detach?.()
+    if (mode === 'ended') transport.endTurn?.()
+    if (mode === 'different account') accountId.value = 'other'
+    if (mode === 'different owner') ownsOpening.value = false
+    let next = socket
+    if (mode === 'resumed') {
+      socket.dispatchEvent(new Event('close'))
+      next = new WebSocket('ws://example.invalid')
+      transport.advertise(next)
+      await transport.prepareTurn?.('turn', 'current', projectId)
+    }
+    if (mode === 'directory collision') {
+      const collision = `analysis/run-1797619106095-${crypto.randomUUID()}/${crypto.randomUUID()}`
+      await mkdir(join(root, dirname(collision)), { recursive: true })
+      expect(
+        await submit(
+          {
+            ...chunk('summary.json', '{}', collision),
+            transfer_id: crypto.randomUUID(),
+          },
+          next
+        )
+      ).toMatchObject({ status: 'rejected', error: 'directory_exists' })
+    }
+    const data = chunk('summary.json', '{}')
+    const result = await submit(data, next)
+    if (
+      mode !== 'approved' &&
+      mode !== 'resumed' &&
+      mode !== 'directory collision'
+    ) {
+      expect(result.status).toBe('rejected')
+      expect(await readdir(root)).toEqual(['main.kcl'])
+      return
+    }
+    expect(result.status).toBe('succeeded')
+    expect(transport.savingResults?.peek()).toBe(true)
+    expect(await submit(chunk('report.md', '# Saved'), next)).toMatchObject({
+      status: 'succeeded',
+    })
+    expect(transport.savingResults?.peek()).toBe(false)
+    expect(await readFile(join(root, run, 'report.md'), 'utf8')).toBe('# Saved')
+    expect(projects.currentSession.peek()).toBe(other)
+    expect(projects.listFiles()).toEqual([])
+    const fresh = `analysis/run-1797619106095-${crypto.randomUUID()}/${crypto.randomUUID()}`
+    expect(
+      await submit(
+        {
+          ...chunk('summary.json', '{}', fresh),
+          transfer_id: crypto.randomUUID(),
+        },
+        next
+      )
+    ).toMatchObject({ status: 'rejected' })
+  }
+)
+
+it('blocks leaving from the first through the last verified result chunk', async (ctx) => {
+  const { transport, submit, chunk, root, socket, turn } = await setup(ctx)
+  const activity = {
+    projectPath: root,
+    queue: signal([]),
+    currentConversationId: signal('current'),
+    awaitingHistorySelection: false,
+    isClearingChat: signal(false),
+    hasPendingWork: signal(true),
+    savingResults: transport.savingResults,
+  }
+  const blocked = () => chatBlocker(activity, '/other')
+  expect(blocked()).toBeUndefined()
+  vi.stubGlobal('fetch', async () =>
+    Response.json({ permission: 'ask', version: 0 })
+  )
+  const approval = submit(
+    { project_id: projectId },
+    socket,
+    `consent-${crypto.randomUUID()}`,
+    'simulation.request_consent'
+  )
+  turn.simulation.peek()?.choose('allow_once')
+  expect(await approval).toMatchObject({ result: { decision: 'allow_once' } })
+  expect(blocked()).toBeUndefined()
+  const part = chunk('velocity.obj', 'ab')
+  expect(await submit({ ...part, data: btoa('a') })).toMatchObject({
+    status: 'succeeded',
+  })
+  expect(blocked()).toMatch(/simulation/)
+  expect(await submit({ ...part, offset: 1, data: btoa('b') })).toMatchObject({
+    status: 'succeeded',
+  })
+  expect(await readFile(join(root, run, part.path), 'utf8')).toBe('ab')
+  await submit(chunk('summary.json', '{}'))
+  expect(blocked()).toBeDefined()
+  expect(await submit(chunk('report.md', '# Flow'))).toMatchObject({
+    status: 'succeeded',
+  })
+  expect(blocked()).toBeUndefined()
+})
+
+it.for([
+  'before',
+  'between',
+  'token refresh between chunks',
+  'token refresh during write',
+  'token refresh during verification',
+  'token refresh offline',
+  'replay without project ID',
+  'account change between chunks',
+  'sign out between chunks',
+  'disconnect during preparation',
+  'before first chunk during preparation',
+  'after receipt during preparation',
+  'cancel during preparation',
+  'completed offline',
+  'canceled offline',
+  'unidentified replay',
+])(
+  'protects actual transfers through manager reconnect until the result or completion (%s)',
+  async (when, ctx) => {
+    const {
+      transport,
+      turn,
+      chunk,
+      root,
+      opening,
+      projects,
+      accountId,
+      rotateToken,
+      files,
+    } = await setup(ctx)
+    vi.stubGlobal('fetch', async () =>
+      Response.json({ permission: 'ask', version: 0 })
+    )
+    vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
+    const actor = createZookeeperManagerActor('token', transport)
+    ctx.onTestFinished(() => {
+      stopZookeeperManagerActor(actor)
+      ControllableSetupWebSocket.instances.length = 0
+    })
+    async function resume(replay?: string) {
+      const completed = replay === 'completed offline'
+      actor.send({
+        type: ZookeeperManagerTransitions.CacheSetupAndConnect,
+        conversationId: 'current',
+        refParentSend: actor.send,
+      })
+      const ws = await vi.waitUntil(() =>
+        ControllableSetupWebSocket.instances.shift()
+      )
+      ws.open()
+      await vi.waitUntil(() =>
+        ws.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+      )
+      ws.receive({
+        replay: {
+          messages: [
+            encodeReplayMessage({
+              type: 'user',
+              content: 'Simulate',
+              correlation_id:
+                replay === 'unidentified replay' ? undefined : 'turn',
+              project_name: 'Demo',
+              project_id:
+                replay === 'replay without project ID' ? undefined : projectId,
+            }),
+            ...(completed
+              ? [
+                  encodeReplayMessage({
+                    end_of_stream: { whole_response: 'Finished' },
+                  }),
+                ]
+              : []),
+          ],
+        },
+      })
+      ws.receive({ conversation_id: { conversation_id: 'current' } })
+      await vi.waitUntil(() =>
+        actor.getSnapshot().matches(ZookeeperManagerStates.WaitForContinueCheck)
+      )
+      const preparing = Promise.withResolvers<undefined>()
+      const release = Promise.withResolvers<undefined>()
+      if (replay?.endsWith('during preparation')) {
+        const prepare = transport.prepareTurn?.bind(transport)
+        if (!prepare) throw new Error('Missing turn preparation')
+        vi.spyOn(transport, 'prepareTurn').mockImplementationOnce(
+          async (...args) => {
+            const instructions = await prepare(...args)
+            preparing.resolve(undefined)
+            await release.promise
+            return instructions
+          }
+        )
+      }
+      actor.send({
+        type: ZookeeperManagerStates.ContinueCheck,
+        projectName: 'Demo',
+        projectId,
+        projectFiles: [],
+      })
+      if (replay?.endsWith('during preparation')) {
+        await preparing.promise
+        if (replay === 'cancel during preparation')
+          actor.send({ type: ZookeeperManagerTransitions.Cancel })
+        else ws.closeWithCode(1006)
+        release.resolve(undefined)
+        return ws
+      }
+      await vi.waitUntil(() =>
+        actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
+      )
+      expect(actor.getSnapshot().context.awaitingResponse).toBe(!completed)
+      return ws
+    }
+    let socket = await resume()
+    async function command(args: Record<string, unknown>, consent = false) {
+      const id = (consent ? 'consent-' : 'result-') + crypto.randomUUID()
+      socket.receive({
+        client_command_request: {
+          request_id: id,
+          command_id: consent
+            ? 'simulation.request_consent'
+            : 'project.save_results',
+          catalog_revision: 1,
+          arguments: args,
+        },
+      })
+      if (consent) {
+        const choice = await vi.waitUntil(() => turn.simulation.peek())
+        choice.choose('allow_once')
+      }
+      const response = await vi.waitUntil(() =>
+        socket.sentPayloads.find(
+          (frame) => typeof frame === 'string' && frame.includes(id)
+        )
+      )
+      expect(JSON.parse(response)).toMatchObject({ status: 'succeeded' })
+    }
+    await command({ project_id: projectId }, true)
+    const file = chunk('velocity.obj', 'ab')
+    const first = { ...file, data: btoa('a') }
+    const started =
+      when === 'between' ||
+      when === 'replay without project ID' ||
+      when.endsWith('between chunks') ||
+      when.startsWith('token refresh during') ||
+      when === 'token refresh offline' ||
+      when === 'disconnect during preparation' ||
+      when === 'cancel during preparation'
+    if (started) await command(first)
+    function refreshToken() {
+      rotateToken()
+      if (when === 'account change between chunks') accountId.value = 'other'
+      actor.send({
+        type: ZookeeperManagerTransitions.AuthTokenChanged,
+        apiToken: when === 'sign out between chunks' ? '' : 'another',
+      })
+    }
+    if (when.startsWith('token refresh during')) {
+      const create = files.createFile
+      const read = files.readFile
+      const write = vi
+        .spyOn(files, 'createFile')
+        .mockImplementationOnce(async (...args) => {
+          const result = await create(...args)
+          if (when === 'token refresh during write') refreshToken()
+          return result
+        })
+      const verify = vi
+        .spyOn(files, 'readFile')
+        .mockImplementationOnce(async (...args) => {
+          const result = await read(...args)
+          if (when === 'token refresh during verification') refreshToken()
+          return result
+        })
+      await command({ ...file, data: btoa('b'), offset: 1 })
+      expect(write).toHaveBeenCalledOnce()
+      expect(verify).toHaveBeenCalledOnce()
+      expect(await readFile(join(root, run, file.path), 'utf8')).toBe('ab')
+      await command(chunk('summary.json', '{}'))
+      await command(chunk('report.md', '# Flow'))
+      expect(transport.savingResults?.peek()).toBe(false)
+      return
+    }
+    if (when.endsWith('between chunks')) {
+      refreshToken()
+      if (when !== 'token refresh between chunks') {
+        expect(transport.savingResults?.peek()).toBe(false)
+        return
+      }
+      expect(transport.savingResults?.peek()).toBe(true)
+      await command({ ...file, data: btoa('b'), offset: 1 })
+      expect(await readFile(join(root, run, file.path), 'utf8')).toBe('ab')
+      return
+    }
+    const report = chunk('report.md', '# Analysis incomplete\n\nNo convergence')
+    if (when === 'after receipt during preparation') await command(report)
+    expect(transport.savingResults?.peek()).toBe(started)
+    socket.closeWithCode(1006)
+    if (when === 'token refresh offline') refreshToken()
+    expect(actor.getSnapshot().context.abruptlyClosed).toBe(true)
+    expect(transport.savingResults?.peek()).toBe(started)
+    if (when === 'canceled offline') {
+      actor.send({ type: ZookeeperManagerTransitions.Cancel })
+      expect(transport.savingResults?.peek()).toBe(false)
+      expect(actor.getSnapshot().context.awaitingResponse).toBe(false)
+      return
+    }
+    socket = await resume(when)
+    if (when === 'cancel during preparation') {
+      expect(transport.savingResults?.peek()).toBe(false)
+      return
+    }
+    if (when.endsWith('during preparation')) {
+      expect(transport.savingResults?.peek()).toBe(started)
+      socket = await resume()
+      if (!started) {
+        const release = projects.retain(opening)
+        if (release instanceof Error) throw release
+        ctx.onTestFinished(release)
+        projects.suspend()
+        await command(report)
+        expect(await readFile(join(root, run, report.path), 'utf8')).toContain(
+          'No convergence'
+        )
+        return
+      }
+    }
+    if (when === 'completed offline' || when === 'unidentified replay') {
+      expect(transport.savingResults?.peek()).toBe(false)
+      return
+    }
+    expect(transport.savingResults?.peek()).toBe(started)
+    if (when === 'before') await command(first)
+    expect(transport.savingResults?.peek()).toBe(true)
+    await command({ ...file, data: btoa('b'), offset: 1 })
+    expect(await readFile(join(root, run, file.path), 'utf8')).toBe('ab')
+    await command(chunk('summary.json', '{}'))
+    await command(chunk('report.md', '# Flow'))
+    expect(transport.savingResults?.peek()).toBe(false)
+  }
+)
+
+it.for(['directory check', 'file write', 'cancel'] as const)(
+  'handles a disconnect during a result chunk without losing or duplicating the save (%s)',
+  async (when, ctx) => {
+    const { transport, socket, files, submit, chunk, root } = await setup(ctx)
+    const frame = chunk('velocity.obj', 'ab')
+    const started = Promise.withResolvers<undefined>()
+    const resume = Promise.withResolvers<undefined>()
+    const pause = async () => {
+      started.resolve(undefined)
+      await resume.promise
+    }
+    const create = files.createFile
+    const write = vi.spyOn(files, 'createFile')
+    if (when === 'file write') {
+      write.mockImplementationOnce(async (...args) => {
+        const result = await create(...args)
+        await pause()
+        return result
+      })
+    } else {
+      const stat = files.stat
+      vi.spyOn(files, 'stat').mockImplementationOnce(async (...args) => {
+        await pause()
+        return stat(...args)
+      })
+    }
+    transport.handleRequest(socket, {
+      client_command_request: {
+        request_id: 'result-' + crypto.randomUUID(),
+        command_id: 'project.save_results',
+        catalog_revision: 1,
+        arguments: frame,
+      },
+    })
+    await started.promise
+    const next = new WebSocket('ws://example.invalid')
+    transport.advertise(next)
+    const disconnected = Promise.withResolvers<undefined>()
+    Object.defineProperty(socket, 'readyState', {
+      get() {
+        disconnected.resolve(undefined)
+        return WebSocket.CLOSED
+      },
+    })
+    socket.dispatchEvent(new Event('close'))
+    resume.resolve(undefined)
+    await disconnected.promise
+    if (when === 'cancel') {
+      transport.endTurn?.()
+      expect(transport.savingResults?.peek()).toBe(false)
+      expect(write).not.toHaveBeenCalled()
+      return
+    }
+    await transport.prepareTurn?.('turn', 'current', projectId)
+    expect(transport.savingResults?.peek()).toBe(true)
+    expect(await submit({ ...frame, data: btoa('cd') }, next)).toMatchObject({
+      status: 'rejected',
+    })
+    expect(await submit(frame, next)).toMatchObject({ status: 'succeeded' })
+    expect(write).toHaveBeenCalledOnce()
+    expect(await readFile(join(root, run, frame.path), 'utf8')).toBe('ab')
+    expect(await submit(chunk('summary.json', '{}'), next)).toMatchObject({
+      status: 'succeeded',
+    })
+    expect(await submit(chunk('report.md', '# Flow'), next)).toMatchObject({
+      status: 'succeeded',
+      result: { directory: run, sha256: { 'velocity.obj': frame.sha256 } },
+    })
+    expect(transport.savingResults?.peek()).toBe(false)
+  }
+)
+
+it.for([
+  'attached',
+  'away',
+  'other account',
+  'other chat',
+  'other turn',
+  'completed',
+])(
+  'replays a lost final receipt on a new socket without writing twice (%s)',
+  async (mode, ctx) => {
+    const {
+      files,
+      socket,
+      transport,
+      submit,
+      chunk,
+      projects,
+      opening,
+      accountId,
+      conversationId,
+      responding,
+    } = await setup(ctx)
+    const write = vi.spyOn(files, 'createFile')
+    const frame = chunk('report.md', '# Analysis incomplete\n\nNo convergence')
+    const response = await submit(frame)
+    expect(response.status).toBe('succeeded')
+    socket.dispatchEvent(new Event('close'))
+    const next = new WebSocket('ws://example.invalid')
+    transport.advertise(next)
+    if (mode !== 'attached') {
+      const release = projects.retain(opening)
+      if (release instanceof Error) throw release
+      ctx.onTestFinished(release)
+      projects.openProject({
+        contents: { name: 'Other', path: '/other', children: [] },
+        metadata: { title: 'Other', readWriteAccess: true },
+      })
+    }
+    await transport.prepareTurn?.(
+      mode === 'other turn' ? 'next' : 'turn',
+      'current',
+      projectId
+    )
+    if (mode === 'other account') accountId.value = 'other'
+    if (mode === 'other chat') conversationId.value = 'other'
+    if (mode === 'completed') responding.value = false
+    expect(
+      await submit({ ...frame, data: btoa('different') }, next)
+    ).toMatchObject({ status: 'rejected' })
+    expect(
+      await submit({ ...frame, transfer_id: crypto.randomUUID() }, next)
+    ).toMatchObject({ status: 'rejected' })
+    if (mode !== 'attached' && mode !== 'away') {
+      expect(await submit(frame, next)).toMatchObject({ status: 'rejected' })
+      expect(write).toHaveBeenCalledOnce()
+      return
+    }
+    expect(await submit(frame, next)).toMatchObject({
+      status: 'succeeded',
+      result: response.result,
+    })
+    expect(write).toHaveBeenCalledOnce()
+  }
+)
+
+it.for(['partial', 'saved'])(
+  'keeps the previous chunk after rejecting a mismatched retry (%s)',
+  async (mode, ctx) => {
+    const { transport, socket, submit, chunk, root, files } = await setup(ctx)
+    const write = vi.spyOn(files, 'createFile')
+    const file = chunk('velocity.obj', 'ab')
+    const frame = mode === 'partial' ? { ...file, data: btoa('a') } : file
+    expect(await submit(frame)).toMatchObject({ status: 'succeeded' })
+    socket.dispatchEvent(new Event('close'))
+    const next = new WebSocket('ws://example.invalid')
+    transport.advertise(next)
+    await transport.prepareTurn?.('turn', 'current', projectId)
+    for (const mismatch of [
+      { data: btoa('c') },
+      { transfer_id: crypto.randomUUID() },
+      { data: 'invalid!' },
+    ]) {
+      expect(await submit({ ...frame, ...mismatch }, next)).toMatchObject({
+        status: 'rejected',
+      })
+    }
+    expect(transport.savingResults?.peek()).toBe(true)
+    expect(await submit(frame, next)).toMatchObject({ status: 'succeeded' })
+    if (mode === 'partial')
+      expect(
+        await submit({ ...file, offset: 1, data: btoa('b') }, next)
+      ).toMatchObject({ status: 'succeeded' })
+    expect(write).toHaveBeenCalledOnce()
+    expect(await readFile(join(root, run, file.path), 'utf8')).toBe('ab')
+    await submit(chunk('summary.json', '{}'), next)
+    expect(await submit(chunk('report.md', '# Flow'), next)).toMatchObject({
+      status: 'succeeded',
+      result: { directory: run, sha256: { 'velocity.obj': file.sha256 } },
+    })
+  }
+)
+
 it('continues a local save across reconnects before and between chunks of the same turn', async (ctx) => {
   const { transport, socket, submit, chunk, root } = await setup(ctx)
   socket.dispatchEvent(new Event('close'))
@@ -426,7 +1010,16 @@ it('continues a local save across reconnects before and between chunks of the sa
   })
 })
 
-it.for(['project', 'account', 'conversation', 'turn', 'completion'] as const)(
+it.for([
+  'project',
+  'account',
+  'conversation',
+  'turn',
+  'completion',
+  'cancel',
+  'project ID',
+  'chat ID',
+] as const)(
   'abandons unfinished data after a change of %s',
   async (kind, ctx) => {
     const {
@@ -436,7 +1029,7 @@ it.for(['project', 'account', 'conversation', 'turn', 'completion'] as const)(
       chunk,
       submit,
       socket,
-      changeAccount,
+      rotateToken,
       conversationId,
       responding,
     } = await setup(ctx)
@@ -457,12 +1050,24 @@ it.for(['project', 'account', 'conversation', 'turn', 'completion'] as const)(
       release()
     }
     if (kind === 'account') {
-      changeAccount()
+      rotateToken()
     }
     if (kind === 'conversation') conversationId.value = 'other'
     if (kind === 'completion') responding.value = false
     if (kind === 'turn') {
       await transport.prepareTurn?.('another', 'current', projectId)
+    }
+    if (kind === 'cancel') {
+      transport.endTurn?.()
+      await transport.prepareTurn?.('turn', 'current', projectId)
+    }
+    if (kind === 'project ID') {
+      await transport.prepareTurn?.('turn', 'current', 'local:other')
+      await transport.prepareTurn?.('turn', 'current', projectId)
+    }
+    if (kind === 'chat ID') {
+      await transport.prepareTurn?.('turn', 'other', projectId)
+      await transport.prepareTurn?.('turn', 'current', projectId)
     }
     expect(
       await submit({ ...step, offset: 1, data: btoa('b') }, ws)

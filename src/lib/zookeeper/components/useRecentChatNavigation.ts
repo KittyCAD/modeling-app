@@ -1,4 +1,5 @@
 import { useSignals } from '@preact/signals-react/runtime'
+import { effect, type ReadonlySignal } from '@preact/signals-core'
 import { useContext, useEffect, useRef } from 'react'
 import toast from 'react-hot-toast'
 import {
@@ -17,7 +18,6 @@ import {
 } from '@src/lib/workspaces/tabs'
 import { focusAreaControl, placeArea } from '@src/lib/workspaces/areaFocus'
 import { openAndRevealArea } from '@src/lib/workspaces/automation'
-import { revealArea } from '@src/lib/workspaces/layout'
 import { recentChats } from '@src/lib/workspaces/presets'
 import {
   conversationKey,
@@ -27,10 +27,8 @@ import {
 } from '@src/lib/zookeeper/registry/contract'
 import { conversationProjectPath } from '@src/lib/zookeeper/registry/projectConversations'
 import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
-import {
-  useChatProject,
-  type ChatActivity,
-} from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import { useChatProject } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import { chatBlocker, type ChatActivity } from '@src/lib/zookeeper/chatActivity'
 import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import {
   chatDestination,
@@ -40,6 +38,7 @@ import {
   type ChatProject,
 } from '@src/lib/zookeeper/registry/chatNavigation'
 import { routerService } from '@src/lib/navigation/registry/contract'
+import type { Entry, Navigate } from '@src/lib/navigation/entry'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 
 type ChatRequest =
@@ -47,13 +46,6 @@ type ChatRequest =
   | { kind: 'draft' }
   | { kind: 'send'; prompt: HomePrompt; newProject?: boolean }
   | { kind: 'conversation'; conversationId: string }
-
-function blocker(controller?: ChatActivity) {
-  if (controller?.queue.peek().length)
-    return 'Finish or remove queued messages before starting a new chat.'
-  if (controller?.hasPendingWork.peek())
-    return 'Wait for Zookeeper to finish or stop the current response first.'
-}
 
 function explain(reason: string) {
   toast(reason, { id: 'zookeeper-new-chat' })
@@ -74,39 +66,60 @@ export function useRecentChatNavigation() {
   const home = (!chat && !inDesignDraft) || preview
   const pending = useRef<(() => void) | undefined>(undefined)
   useEffect(() => () => pending.current?.(), [])
-  function reveal(areaId: string) {
+  function reveal(areaId: 'home.composer' | 'ttc') {
     const active = tabs?.selection.peek()?.arrangement
     if (!active || active.arranging.peek()) return
-    if (areaId === 'home.composer') {
-      const result = openAndRevealArea(active, {
-        id: areaId,
-        scope: 'global',
-        label: 'Zookeeper',
-      })
-      if (isErr(result)) return result
-      return
-    }
-    const root = active.get()
-    const visible = revealArea(root, areaId)
-    if (visible !== root) active.set(visible)
+    const result = openAndRevealArea(active, {
+      id: areaId,
+      scope: areaId === 'home.composer' ? 'global' : 'project',
+      label: 'Zookeeper',
+    })
+    if (isErr(result)) return result
   }
-  async function openProject(project: ChatProject, action: ChatRequest) {
+  async function openProject(
+    project: ChatProject,
+    action: ChatRequest,
+    guards?: {
+      outgoing?: ReadonlySignal<ChatActivity | undefined>
+      originTabId?: string
+      destinationBlocker: () => string | undefined
+    }
+  ) {
     if (!tabs || !router || !sessions) return false
     const conversationId =
       action.kind === 'conversation' ? action.conversationId : undefined
     const prompt = action.kind === 'send' ? action.prompt : undefined
+    const outgoing = guards?.outgoing
+    const connections = registry.optional(projectConnectionsService)
+    const origin =
+      conversationId &&
+      tabs.items
+        .peek()
+        .find(
+          (tab) =>
+            tab.scope !== 'global' &&
+            !tab.opening.project.peek().version &&
+            matchesChatProject(tab.opening.project.peek(), project) &&
+            tab.id ===
+              (guards?.originTabId ??
+                connections?.originTabId(tab.opening, conversationId))
+        )
+    const inHome = origin ? isHomePreview(origin) : home
     const destination =
       action.kind === 'send' && action.newProject
         ? newProjectDestination(tabs, project)
-        : chatDestination(tabs, project, home)
-    if (home)
+        : chatDestination(tabs, project, inHome, {
+            preservePreview: !!outgoing?.peek()?.hasPendingWork.peek(),
+            originTabId: origin ? origin.id : undefined,
+          })
+    if (inHome)
       prepareHomeChatTransition(
         registry,
         conversationId || prompt ? 'chat' : 'welcome'
       )
-    sessions.select(project, conversationId)
-    const request = sessions.selection.peek()
     if (prompt) {
+      sessions.select(project)
+      const request = sessions.selection.peek()
       const source = tabs.selection.peek()?.arrangement.get()
       const handoff = registry.required(zookeeperQuickPromptService)
       const sent = await handoff.openWithDraft(destination, prompt)
@@ -127,21 +140,100 @@ export function useRecentChatNavigation() {
         ? {
             ...destination.state,
             revealArea: tabs.requestArea(destination.href, recentChats.areaId, {
-              keepVisibleIn: home ? 'home.preview' : 'modeling',
+              keepVisibleIn: inHome ? 'home.preview' : 'design',
+              alsoReveal: 'ttc',
             }),
           }
-        : destination.state
-    await router.navigate(destination.href, { state })
-    if (sessions.selection.peek() !== request) return false
-    reveal('ttc')
-    return true
+        : { ...destination.state }
+    let opened = false
+    await visit(
+      outgoing,
+      action.kind === 'conversation' ? 'saved' : 'draft',
+      (navigate) =>
+        navigate(destination.href, {
+          state,
+          canCommit() {
+            const reason = guards?.destinationBlocker()
+            return reason ? explain(reason) : true
+          },
+          onCommit() {
+            sessions.select(project, conversationId)
+            opened = true
+          },
+        }),
+      guards?.destinationBlocker
+    )
+    if (opened && action.kind === 'picker') {
+      const error = reveal('ttc')
+      if (error) return explain(error.message)
+    }
+    return opened
+  }
+  // The outgoing composer stays interactive while Home or a project loads.
+  // Only saved chats can open during a reply. Switching must not cancel a
+  // simulation decision or interrupt a local result write.
+  async function visit(
+    outgoing: ReadonlySignal<ChatActivity | undefined> | undefined,
+    destination: 'saved' | 'draft' | 'home',
+    run: (navigate: Navigate) => void | Promise<void>,
+    destinationBlocker?: () => string | undefined
+  ) {
+    if (!router || !sessions || !tabs) return
+    const isLatest = tabs.beginVisit()
+    const existingDraft = sessions.draftRequest.peek()
+    const homeRevision = sessions.homeChat.peek().revision
+    let superseded = false
+    let state: Entry['state']
+    const stop = effect(() => {
+      const draft = sessions.draftRequest.value
+      const selectedHome = sessions.homeChat.value.revision !== homeRevision
+      const source = outgoing?.value
+      const targetReason = destinationBlocker?.()
+      const blocked =
+        source?.queue.value.length ||
+        source?.pendingConsent?.value ||
+        source?.savingResults?.value ||
+        (destination !== 'saved' && source?.hasPendingWork.value)
+      if (
+        isLatest() &&
+        !targetReason &&
+        !blocked &&
+        !selectedHome &&
+        (!draft || draft === existingDraft)
+      )
+        return
+      superseded = true
+      if (!state) return
+      router.cancelPending((entry) => {
+        if (entry.state !== state) return false
+        const reason = targetReason || (blocked && chatBlocker(source))
+        if (reason) explain(reason)
+        return true
+      })
+    })
+    // A view transition can defer the start of navigation past a new prompt.
+    const open = () =>
+      run((href, options) => {
+        if (superseded) return
+        state = options?.state
+        return router.navigate(href, options)
+      })
+    try {
+      if (destination === 'home' && preview)
+        await returnToHomeChat(registry, open)
+      else await open()
+    } finally {
+      stop()
+    }
   }
   async function openDesignDraft() {
     if (!tabs?.canNavigate.peek() || !sessions || !auth.isLoggedIn.peek())
       return false
-    await tabs.openGlobal(
-      { kind: 'designDraft' },
-      draftTab ? 'home.composer' : undefined
+    await visit(chat?.controller, 'draft', (navigate) =>
+      tabs.openGlobal(
+        { kind: 'designDraft', navigate },
+        draftTab ? 'home.composer' : undefined
+      )
     )
     return tabs.items
       .peek()
@@ -157,8 +249,32 @@ export function useRecentChatNavigation() {
     const sameChat = (controller: ChatActivity) =>
       action.kind === 'conversation' &&
       controller.projectPath === path &&
-      controller.currentConversationId.peek() === action.conversationId
-    const reason = source && !sameChat(source) && blocker(source)
+      controller.currentConversationId.value === action.conversationId
+    // Reselecting a running chat must not detach its presentation. In
+    // particular, detach withdraws the user's pending simulation decision.
+    if (
+      source &&
+      sameChat(source) &&
+      source.hasPendingWork.peek() &&
+      !source.awaitingHistorySelection &&
+      !source.isClearingChat.peek() &&
+      (!source.originTabId || source.originTabId === tabs.activeId.peek())
+    ) {
+      tabs.beginVisit()
+      router.cancelPending()
+      const active = tabs.selection.peek()?.arrangement
+      if (!active || active.arranging.peek()) return false
+      const pane = openAndRevealArea(active, {
+        id: 'ttc',
+        scope: 'project',
+        label: 'Zookeeper',
+      })
+      return isErr(pane) ? explain(pane.message) : true
+    }
+    const reason =
+      source &&
+      !sameChat(source) &&
+      chatBlocker(source, action.kind === 'conversation' ? path : undefined)
     if (reason) return explain(reason)
     if (!project) {
       if (action.kind === 'draft' && (draftTab || !home))
@@ -169,27 +285,36 @@ export function useRecentChatNavigation() {
         tabs.selection.peek()?.workspace.id !== 'home.dashboard'
       ) {
         const href = PATHS.HOME + '?workspace=home.dashboard'
-        const openHome = () =>
-          router.navigate(href, {
-            state: {
-              ...workspaceTabHistory(homeTabId(tabs)),
-              revealArea:
-                action.kind !== 'picker'
-                  ? tabs.requestArea(href, recentChats.areaId, {
-                      keepVisibleIn: 'home.dashboard',
-                    })
-                  : undefined,
+        let opened = false
+        const state = {
+          ...workspaceTabHistory(homeTabId(tabs)),
+          revealArea:
+            action.kind !== 'picker'
+              ? tabs.requestArea(href, recentChats.areaId, {
+                  keepVisibleIn: 'home.dashboard',
+                })
+              : undefined,
+        }
+        await visit(chat?.controller, 'home', (navigate) =>
+          navigate(href, {
+            state,
+            onCommit() {
+              sessions.startHomeChat()
+              opened = true
             },
           })
-        if (preview) await returnToHomeChat(registry, openHome)
-        else await openHome()
+        )
+        if (!opened) return false
+      } else {
+        tabs.beginVisit()
+        router.cancelPending()
+        sessions.startHomeChat()
       }
       const error = reveal('home.composer')
       if (error) {
         reportRejection(error)
         return false
       }
-      sessions.startHomeChat()
       return true
     }
     const ref = project.localProjectPath
@@ -198,12 +323,29 @@ export function useRecentChatNavigation() {
         ? { kind: 'cloud' as const, id: project.remoteProjectId }
         : undefined
     if (!ref) return false
-    const target =
-      path && registry.optional(projectConnectionsService)?.forPath(path)
-    const blocked =
-      target && target !== source && !sameChat(target) && blocker(target)
+    function destinationController() {
+      if (!path) return
+      const current = chat?.controller.value
+      return (
+        registry.optional(projectConnectionsService)?.forPath(path) ??
+        (current?.projectPath === path ? current : undefined)
+      )
+    }
+    function destinationBlocker() {
+      const target = destinationController()
+      if (target && !sameChat(target)) return chatBlocker(target)
+    }
+    const blocked = destinationBlocker()
     if (blocked) return explain(blocked)
-    return openProject(ref, action)
+    const target = destinationController()
+    return openProject(ref, action, {
+      destinationBlocker,
+      originTabId: target && sameChat(target) ? target.originTabId : undefined,
+      outgoing:
+        chat?.project.peek().contents.path !== path
+          ? chat?.controller
+          : undefined,
+    })
   }
   function open(
     project?: HomeProjectEntry,
@@ -224,7 +366,7 @@ export function useRecentChatNavigation() {
       return destination === 'current'
         ? 'This project is not available for a new chat.'
         : undefined
-    return blocker(controller)
+    return chatBlocker(controller)
   }
   function newProjectDraft() {
     pending.current?.()
@@ -264,9 +406,14 @@ export function useRecentChatNavigation() {
       return
     }
     if (!chat && !auth.isLoggedIn.peek()) return
+    tabs?.beginVisit()
+    // Starting a draft here doesn't issue a navigation to supersede an
+    // earlier tab selection or a pending Back/Forward traversal.
+    router?.cancelPending()
     if (chat) {
       const project = chat.project.peek()
       if (
+        chat.controller.peek()?.awaitingHistorySelection ||
         sessions?.activeKey.peek() !== conversationKey(project.contents.path)
       ) {
         if (preview) prepareHomeChatTransition(registry, 'welcome')

@@ -6,7 +6,12 @@ import {
 } from '@src/lib/zookeeper/projectResults'
 import type { ProjectSessionService } from '@src/lib/projectSession/next/contract'
 import { proactiveWorkspaceChanges } from '@src/lib/zookeeper/workspacePreferences'
-import { effect, signal, type ReadonlySignal } from '@preact/signals-core'
+import {
+  computed,
+  effect,
+  signal,
+  type ReadonlySignal,
+} from '@preact/signals-core'
 import { confirmInstructionChange } from '@src/lib/zookeeper/components/ConfirmInstructionChange'
 import { isRecord } from '@src/lib/utils'
 import type { ApplicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
@@ -47,6 +52,7 @@ type Options = Parameters<ProjectClientCommands['connect']>[0] & {
   inputs: ApplicationInputs
   activity: ReturnType<typeof createApplicationActivity>
   projects: ProjectSessionService
+  ownsOpening?: () => boolean
   files: FileOperationsRegistryService
   conversationId: () => string | undefined
   isResponding: () => boolean
@@ -146,20 +152,23 @@ export function connectApplication(
   const { inputs, activity, files } = deps
   const accountId = deps.accountId.peek()
   const consent = createSimulationConsent(accountId, deps.getApiToken)
-  let origin: string | undefined
+  let origin = inputs.tabId()
+  let preparing:
+    | { request: string; conversation: string; tab: string | undefined }
+    | undefined
   let conversation = ''
   const turn = signal<ActivityTurn>()
   let personal = false
   const project = deps.opening.project.peek()
   const local = !project.storage && project.metadata.readWriteAccess
-  let results: ReturnType<typeof createProjectResultReceiver> | undefined
-  const currentConversation = () =>
+  const results = signal<ReturnType<typeof createProjectResultReceiver>>()
+  const sameConversation = () =>
     !!turn.value &&
     accountId === deps.accountId.value &&
-    deps.isCurrent() &&
     !!conversation &&
     conversation === deps.conversationId()
-  const current = () => currentConversation() && origin === inputs.tabId()
+  const current = () =>
+    sameConversation() && deps.isCurrent() && origin === inputs.tabId()
   function available() {
     return inputs.areas(deps.opening, deps.activeGroup())
   }
@@ -206,6 +215,12 @@ export function connectApplication(
       origin = inputs.tabId()
     },
     isCurrent: current,
+    // Only the result receiver retains its in-flight request across a
+    // same-account refresh. Other commands still require the original token.
+    canRefreshToken: (request) =>
+      !!accountId &&
+      accountId === deps.accountId.peek() &&
+      (!request || request.command_id === saveResultsCommand.id),
     record(action) {
       turn.peek()?.record(action)
     },
@@ -214,15 +229,17 @@ export function connectApplication(
       const { command_id: id, arguments: args } = request
       if (id === saveResultsCommand.id) {
         // A tab switch within the same project doesn't cancel a save.
-        return results && requestId
-          ? results.accept(
+        const receiver = results.peek()
+        return receiver && requestId
+          ? receiver.accept(
               requestId,
               args,
               () =>
-                currentConversation() &&
+                sameConversation() &&
                 actionTurn === turn.value &&
-                deps.isResponding() &&
-                connected()
+                deps.isResponding(),
+              connected,
+              deps.isCurrent
             )
           : new ClientCommandError('No active local project for results.')
       }
@@ -238,7 +255,17 @@ export function connectApplication(
           'The originating response or tab is no longer active. Discard this action.'
         )
       if (id === simulationConsentCommand.id) {
-        return consent.request(requestId ?? '', args, isCurrent)
+        const receiver = results.peek()
+        const response = await consent.request(requestId ?? '', args, isCurrent)
+        // Most runs deliver attachments. Approval alone is not a file write.
+        if (
+          !(response instanceof Error) &&
+          response.decision !== 'never' &&
+          isCurrent() &&
+          receiver === results.peek()
+        )
+          receiver?.approveResult()
+        return response
       }
       if (args.intent === 'standing' && !personal)
         return new ClientCommandError(
@@ -423,23 +450,66 @@ export function connectApplication(
   return {
     ...transport,
     accountId: deps.accountId,
-    endTurn: consent.endTurn,
-    // The transport can replace its socket while this turn is still saving.
+    currentTabId: () => (deps.isCurrent() ? inputs.tabId() : undefined),
+    capturePromptOrigin(request, conversation, originTabId) {
+      if (originTabId || deps.isCurrent())
+        preparing = {
+          request,
+          conversation,
+          tab: originTabId ?? inputs.tabId(),
+        }
+    },
+    originTabId() {
+      const selected = deps.conversationId()
+      if (preparing && preparing.conversation === selected) return preparing.tab
+      return conversation && conversation === selected ? origin : undefined
+    },
+    pendingConsent: consent.pending,
+    savingResults: computed(() => results.value?.saving.value ?? false),
+    detach: () => consent.detach(),
+    endTurn() {
+      preparing = undefined
+      consent.endTurn()
+      results.peek()?.discard()
+      results.value = undefined
+    },
     async prepareTurn(requestId, conversationId, projectId) {
-      results?.discard()
-      results =
-        local && projectId?.startsWith('local:')
-          ? createProjectResultReceiver({
-              projectId,
-              opening: deps.opening,
-              projects: deps.projects,
-              files,
-            })
-          : undefined
-      origin = inputs.tabId()
+      // Replaying the same exchange can resume an approved simulation before
+      // the first chunk or partway through a file. The socket is replaceable.
+      const next = activity.turn(conversationId, requestId)
+      const newTurn = turn.peek() !== next
+      const receiver = results.peek()
+      if (
+        newTurn ||
+        receiver?.projectId !== projectId ||
+        accountId !== deps.accountId.peek()
+      ) {
+        receiver?.discard()
+        results.value =
+          local &&
+          projectId?.startsWith('local:') &&
+          accountId === deps.accountId.peek()
+            ? createProjectResultReceiver({
+                projectId,
+                opening: deps.opening,
+                projects: deps.projects,
+                ownsOpening: deps.ownsOpening,
+                files,
+              })
+            : undefined
+      }
+      // The tab may have changed while encoding the prompt. A reconnect
+      // of the same exchange keeps its original tab as well.
+      if (
+        preparing?.request === requestId &&
+        preparing.conversation === conversationId
+      )
+        origin = preparing.tab
+      else if (newTurn && deps.isCurrent()) origin = inputs.tabId()
+      preparing = undefined
       conversation = conversationId
-      turn.value = activity.turn(conversationId, requestId)
-      consent.beginTurn(turn.peek(), projectId)
+      turn.value = next
+      consent.beginTurn(next, projectId)
       transport.beginTurn?.()
       const settings = await getApplicationInstructions(deps.accountId, files)
       personal = !!settings.personalText

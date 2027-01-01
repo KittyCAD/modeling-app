@@ -8,6 +8,7 @@ import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { createWorkspaceCommands } from '@src/lib/workspaces/registry/clientCommands'
 import { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
+import { chatBlocker } from '@src/lib/zookeeper/chatActivity'
 import { connectApplication } from '@src/lib/zookeeper/applicationAutomation'
 import { ActivityGroup } from '@src/lib/zookeeper/components/ApplicationActivity'
 import { SimulationSettings } from '@src/lib/zookeeper/components/SimulationSettings'
@@ -27,7 +28,7 @@ afterEach(() => {
   ControllableSetupWebSocket.instances.length = 0
 })
 
-async function setup() {
+async function setup(cloud = false) {
   const put = vi.fn(async (_permission: string) => {})
   const preferences = new Map<string, { permission: string; version: number }>()
   const api = vi.fn(async (_url: string, init: RequestInit) => {
@@ -49,6 +50,7 @@ async function setup() {
   vi.stubGlobal('fetch', api)
   const projects = createProjectSessionService(testFileOperations)
   const opening = projects.openProject({
+    storage: cloud ? { type: 'cloud', projectId: 'manifold' } : undefined,
     metadata: { title: 'Manifold', readWriteAccess: true },
     contents: { path: '/manifold', name: 'Manifold', children: [] },
   })
@@ -89,7 +91,7 @@ async function setup() {
   server.open()
   transport.advertise(socket)
   const catalog = JSON.parse(server.sentPayloads[0])
-  const projectId = 'local:/manifold'
+  const projectId = cloud ? 'cloud:manifold' : 'local:/manifold'
   const start = (id: string) => transport.prepareTurn?.(id, 'chat', projectId)
   onTestFinished(() => transport.endTurn?.())
   await start('turn')
@@ -136,6 +138,83 @@ async function setup() {
     turn: activity.turn('chat', 'turn'),
   }
 }
+
+it.each(['allow_once', 'always_allow', 'never'] as const)(
+  'allows switching after local consent when the server delivers attachments (%s)',
+  async (decision) => {
+    const { turn, request, response, transport } = await setup()
+    const blocked = () =>
+      chatBlocker(
+        {
+          projectPath: '/manifold',
+          queue: signal([]),
+          hasPendingWork: signal(true),
+          currentConversationId: signal('chat'),
+          awaitingHistorySelection: false,
+          isClearingChat: signal(false),
+          savingResults: transport.savingResults,
+          pendingConsent: transport.pendingConsent,
+        },
+        '/other'
+      )
+    expect(blocked()).toBeUndefined()
+    const id = request()
+    expect(blocked()).toMatch(/permission/)
+    turn.simulation.peek()?.choose(decision)
+    expect(blocked()).toMatch(/permission/)
+    expect(await response(id)).toMatchObject({ result: { decision } })
+    expect(blocked()).toBeUndefined()
+    transport.detach?.()
+    expect(blocked()).toBeUndefined()
+    transport.endTurn?.()
+    expect(blocked()).toBeUndefined()
+  }
+)
+
+it.each(['allow_once', 'always_allow', 'never'] as const)(
+  'protects a cloud simulation choice through the permission check (%s)',
+  async (decision) => {
+    const { turn, request, response, transport } = await setup(true)
+    const id = request()
+    expect(transport.savingResults?.peek()).toBe(false)
+    expect(transport.pendingConsent?.peek()).toBe(true)
+    turn.simulation.peek()?.choose(decision)
+    expect(transport.pendingConsent?.peek()).toBe(true)
+    expect(await response(id)).toMatchObject({ result: { decision } })
+    expect(transport.pendingConsent?.peek()).toBe(false)
+    expect(transport.savingResults?.peek()).toBe(false)
+  }
+)
+
+it('accepts a new simulation request after returning without reviving an old choice', async () => {
+  const { turn, request, response, session, transport, put } = await setup()
+  const before = request()
+  const stale = turn.simulation.peek()
+  session.active = false
+  transport.detach?.()
+  expect(await response(before)).toMatchObject({ status: 'rejected' })
+  expect(await response(request())).toMatchObject({ status: 'rejected' })
+  session.active = true
+  const after = request()
+  stale?.choose('always_allow')
+  expect(put).not.toHaveBeenCalled()
+  expect(turn.simulation.peek()?.requestId).toBe(after)
+  turn.simulation.peek()?.choose('allow_once')
+  expect(await response(after)).toMatchObject({
+    result: { decision: 'allow_once' },
+  })
+})
+
+it('does not approve a choice still being checked when the user leaves and returns', async () => {
+  const { turn, request, response, session, transport } = await setup()
+  const id = request()
+  turn.simulation.peek()?.choose('allow_once')
+  session.active = false
+  transport.detach?.()
+  session.active = true
+  expect(await response(id)).toMatchObject({ status: 'rejected' })
+  expect(transport.savingResults?.peek()).toBe(false)
+})
 
 it('shows the server parameters only for the pending request', async () => {
   const { catalog, turn, projectId, request, response } = await setup()
@@ -514,6 +593,7 @@ it('withdraws a duplicated pending request and ignores its old buttons', async (
 
 it.each([
   'cancel',
+  'detach',
   'disconnect',
   'next turn',
   'account',
@@ -526,6 +606,7 @@ it.each([
   const stale = turn.simulation.peek()
   expect(stale).toBeDefined()
   if (reason === 'cancel') transport.endTurn?.()
+  if (reason === 'detach') transport.detach?.()
   if (reason === 'disconnect') server.close()
   if (reason === 'next turn') await start('next')
   if (reason === 'account') session.token = 'new-token'

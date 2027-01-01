@@ -48,7 +48,8 @@ export default [
               return untracked(() =>
                 boundary.start(
                   service,
-                  () => tabs.current.value?.selection.value
+                  () => tabs.current.value?.selection.value,
+                  () => tabs.current.peek()?.beginVisit()
                 )
               )
           }),

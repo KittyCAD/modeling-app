@@ -1475,6 +1475,9 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       try {
         await routerInputs.routerService.required().navigate(href, {
           state: { ...state, zookeeperQuickPrompt: id },
+          onCancel: () => {
+            if (pendingDestination.peek()?.id === id) cancelDestination()
+          },
         })
       } catch (error) {
         if (pendingDestination.peek()?.id === id) cancelDestination()
@@ -1711,6 +1714,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
                 presentation.peek() !== attached ||
                 controller.projectPath !== path ||
                 controller.showManualConnect.peek() ||
+                controller.conversationLookupFailed.peek() ||
                 state?.abruptlyClosed ||
                 state?.setupFailed ||
                 state?.accessDeniedCode

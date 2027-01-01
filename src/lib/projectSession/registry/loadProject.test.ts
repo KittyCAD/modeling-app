@@ -1,7 +1,18 @@
 import { projectSettingsService } from '@src/lib/settings/registry/contract'
 import workspaceItems from '@src/lib/workspaces/registry'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { tabScopeFacet } from '@src/lib/workspaces/registry/tabScopes'
+import { globalScope } from '@src/lib/workspaces/registry/globalScope'
 import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
+import {
+  chatDestination,
+  type ChatProject,
+} from '@src/lib/zookeeper/registry/chatNavigation'
+import { testNavigation } from '@src/test-setup/navigation'
+import { restoreVisit, visitFor } from '@src/lib/navigation/visit'
+import { entryFor } from '@src/lib/navigation/entry'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import type { ProjectSettingsTarget } from '@src/lib/settings/project'
 import { signal } from '@preact/signals-core'
 import * as environmentModule from '@src/env'
@@ -11,6 +22,12 @@ import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { App } from '@src/lib/app'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
+import { saveExtension } from '@src/lib/save/registry'
+import {
+  editorOnSaveFacet,
+  editorSaveService,
+} from '@src/lib/save/registry/contract'
+import { openingEdits } from '@src/lib/zookeeper/openingEdits'
 import type * as FsZdsModule from '@src/lib/fs-zds'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { PATHS } from '@src/lib/navigation/paths'
@@ -25,9 +42,10 @@ import projectSessionExtension, {
 } from '@src/lib/projectSession/registry'
 import { openProject } from '@src/lib/projectSession/registry/openProject'
 import { loadProject } from '@src/lib/projectSession/registry/loadProject'
+import * as canvas from '@src/lib/projectSession/next/projectViewLoader'
 import { redirect } from '@src/lib/navigation/navigation'
 import { loadAndValidateSettings } from '@src/lib/settings/settingsUtils'
-import { factory, provide, Registry } from 'plankton'
+import { contribute, factory, provide, Registry } from 'plankton'
 import {
   afterEach,
   beforeAll,
@@ -61,7 +79,7 @@ vi.mock('@src/lib/app', () => ({
       optional: vi.fn(),
     }
     settings = {
-      actor: {},
+      actor: { send: vi.fn() },
       get: () => ({
         app: {
           libraries: {
@@ -71,6 +89,8 @@ vi.mock('@src/lib/app', () => ({
       }),
     }
     closeProject = vi.fn()
+    closeLegacyProject = vi.fn()
+    projectLibraries = { refreshProjects: vi.fn(async () => undefined) }
     singletons = {
       kclManager: {
         wasmInstancePromise: Promise.resolve({}),
@@ -89,7 +109,9 @@ vi.mock('@src/lib/projectSession/next/utils', () => ({
 }))
 const prepareSettings = vi.fn(
   async (_target: ProjectSettingsTarget, _signal: AbortSignal) => ({
-    applyToSession: vi.fn((_lifetime: AbortSignal) => undefined),
+    applyToSession: vi.fn(
+      (_lifetime: AbortSignal): Error | undefined => undefined
+    ),
   })
 )
 describe('local directory loader', () => {
@@ -102,11 +124,21 @@ describe('local directory loader', () => {
   })
   beforeEach(() => vi.clearAllMocks())
   afterEach(() => registry?.dispose())
-  async function setup() {
+  async function setup(withSaving = false, onSave?: () => Promise<undefined>) {
     const app = new App(App.getDefaultSystems())
     registry = new Registry()
     await registry.configure([
       editorsExtension,
+      ...(withSaving ? [saveExtension] : []),
+      ...(onSave
+        ? [
+            contribute(editorOnSaveFacet, () => ({
+              id: 'persist',
+              matches: '*' as const,
+              onSave,
+            })),
+          ]
+        : []),
       projectSessionExtension,
       provide(projectSettingsService, { prepare: prepareSettings }),
     ])
@@ -124,7 +156,8 @@ describe('local directory loader', () => {
         ? sessions
         : registry.optional(token)
     )
-    vi.spyOn(app.registry, 'required')
+    const required = vi
+      .spyOn(app.registry, 'required')
       .mockImplementation(registry.required.bind(registry))
       .mockReturnValueOnce(operations)
       .mockReturnValueOnce(sessions)
@@ -146,10 +179,99 @@ describe('local directory loader', () => {
       closeProject,
       data,
       operations,
+      required,
       sessions,
       editors: registry.required(editorsService),
     }
   }
+  it('reopens the edited buffer while its local save is still pending', async () => {
+    const pending = Promise.withResolvers<undefined>()
+    const persist = vi.fn(() => pending.promise)
+    const { app, data, sessions, operations, editors } = await setup(
+      true,
+      persist
+    )
+    const { path } = data.contents
+    const file = { name: 'main.kcl', path: path + '/main.kcl', children: null }
+    data.contents.children = [file]
+    const session = sessions.openProject(data)
+    const release = sessions.retain(session)
+    if (release instanceof Error) throw release
+    onTestFinished(release)
+    const editor = editors.openEditor(file.path, 'width = 1', session)
+    if (editor instanceof Error) throw editor
+    editor.dispatch({ changes: { from: 8, to: 9, insert: '2' } })
+    const saving = registry.required(editorSaveService)
+    const write = saving.save(editor)
+    try {
+      await vi.waitFor(() => expect(persist).toHaveBeenCalledOnce())
+      const returning = openProject(app, {
+        source: { type: 'local', path },
+        target: { kind: 'file', path: file.name },
+        signal: new AbortController().signal,
+      })
+      await vi.waitFor(() =>
+        expect(editors.areaGroups.peek()[0]?.editor).toBe(editor)
+      )
+      await expect(returning).resolves.toBe(session)
+      expect(saving.state(editor).peek().saving).toBe(true)
+      expect(editor.contents.peek()).toBe('width = 2')
+      expect(operations.readFile).not.toHaveBeenCalled()
+    } finally {
+      pending.resolve(undefined)
+      await expect(write).resolves.toBeUndefined()
+    }
+    expect(saving.state(editor).peek().dirty).toBe(false)
+  })
+  it('adopts a background edit at the same path while returning to a saved chat', async () => {
+    const { app, data, sessions, operations, editors } = await setup(true)
+    const { path } = data.contents
+    const file = { name: 'main.kcl', path: path + '/main.kcl', children: null }
+    data.contents.children = [file]
+    const retained = sessions.openProject(data)
+    const release = sessions.retain(retained)
+    if (release instanceof Error) throw release
+    onTestFinished(release)
+    sessions.suspend()
+    vi.mocked(getProjectContents).mockResolvedValueOnce(data.contents)
+    const saving = registry.required(editorSaveService)
+    let disk = 'width = 1'
+    const background = openingEdits(
+      retained,
+      {
+        applyEdits: async () => {
+          disk = 'width = 2'
+        },
+      },
+      editors,
+      saving
+    )
+    const reading = Promise.withResolvers<undefined>()
+    const resume = Promise.withResolvers<undefined>()
+    operations.readFile.mockImplementationOnce(async () => {
+      const contents = new TextEncoder().encode(disk)
+      reading.resolve(undefined)
+      await resume.promise
+      return contents
+    })
+    const returning = openProject(app, {
+      source: { type: 'local', path },
+      target: { kind: 'entrypoint' },
+      signal: new AbortController().signal,
+    })
+    await reading.promise
+    const write = background.applyEdits(path, [
+      { path: file.path, contents: 'width = 2' },
+    ])
+    // Let an independent writer finish before releasing the stale read.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    resume.resolve(undefined)
+    await Promise.all([returning, write])
+    const editor = editors.editors.peek()[0]
+    expect(disk).toBe('width = 2')
+    expect(editor.contents.peek()).toBe(disk)
+    expect(saving.state(editor).peek().dirty).toBe(false)
+  })
   it.each([
     { kind: 'entrypoint' },
     { kind: 'file', path: 'main.kcl' },
@@ -184,6 +306,45 @@ describe('local directory loader', () => {
       ).toContain(path + '/main.kcl')
     }
   )
+  it('reopens a saved chat before the canceled editor read finishes', async () => {
+    const { app, data, sessions, operations, editors, required } =
+      await setup(true)
+    const { path } = data.contents
+    data.contents.children = [
+      { name: 'main.kcl', path: path + '/main.kcl', children: null },
+    ]
+    const retained = sessions.openProject(data)
+    const release = sessions.retain(retained)
+    if (release instanceof Error) throw release
+    onTestFinished(release)
+    sessions.suspend()
+    const open = (signal: AbortSignal) => {
+      vi.mocked(getProjectContents).mockResolvedValueOnce(data.contents)
+      return openProject(app, {
+        source: { type: 'local', path },
+        target: { kind: 'entrypoint' },
+        signal,
+      })
+    }
+    const first = new AbortController()
+    const stale = Promise.withResolvers<Uint8Array<ArrayBuffer>>()
+    operations.readFile.mockReturnValueOnce(stale.promise)
+    const canceled = expect(open(first.signal)).rejects.toBeInstanceOf(Error)
+    await vi.waitFor(() => expect(operations.readFile).toHaveBeenCalledOnce())
+    first.abort()
+    required.mockReturnValueOnce(operations).mockReturnValueOnce(sessions)
+    const retry = open(new AbortController().signal)
+    try {
+      await vi.waitFor(() => expect(editors.editors.peek()).toHaveLength(1))
+      await expect(retry).resolves.toBe(retained)
+    } finally {
+      stale.resolve(new TextEncoder().encode('stale'))
+      await canceled
+    }
+    expect(
+      editors.editors.peek().map((editor) => editor.contents.peek())
+    ).toEqual(['file contents'])
+  })
   it.each(['cancel', 'failure'] as const)(
     'keeps the outgoing session and settings on retained editor %s',
     async (outcome) => {
@@ -195,7 +356,6 @@ describe('local directory loader', () => {
       const neighbor = sessions.openProject(data)
       const release = sessions.retain(neighbor)
       if (release instanceof Error) throw release
-      onTestFinished(release)
       const outgoing = sessions.openProject({
         ...data,
         contents: { name: 'current', path: '/current', children: [] },
@@ -224,9 +384,125 @@ describe('local directory loader', () => {
       expect(neighbor.signal.aborted).toBe(false)
       expect(applyToSession).not.toHaveBeenCalled()
       expect(editors.editors.peek()).toHaveLength(0)
+      release()
+      expect(neighbor.signal.aborted).toBe(true)
     }
   )
-  it('resumes an opening retained without a tab and preserves updates during preparation', async () => {
+  it.each(['updated', 'retry', 'denied'])(
+    'handles a local file replaced during the return scan (%s)',
+    async (outcome) => {
+      onTestFinished(() => {
+        vi.mocked(getProjectContents).mockReset()
+      })
+      const { app, data, sessions, editors } = await setup()
+      const path = data.contents.path
+      data.contents.children = [
+        { name: 'part.kcl', path: path + '/part.kcl', children: null },
+      ]
+      const original = sessions.openProject(data)
+      const release = sessions.retain(original)
+      if (release instanceof Error) throw release
+      onTestFinished(release)
+      sessions.suspend()
+      const contents = {
+        ...data.contents,
+        children: [
+          { name: 'main.kcl', path: path + '/main.kcl', children: null },
+        ],
+      }
+      const error = new Error(
+        outcome === 'denied' ? 'EACCES' : 'ENOENT: part.kcl'
+      )
+      vi.mocked(getProjectContents).mockImplementationOnce(async () => {
+        if (outcome !== 'retry')
+          sessions.updateProject(original, { ...data, contents })
+        return Promise.reject(error)
+      })
+      if (outcome === 'retry')
+        vi.mocked(getProjectContents).mockResolvedValueOnce(contents)
+      const returning = openProject(app, {
+        source: { type: 'local', path },
+        target: { kind: 'entrypoint', preferredFile: 'part.kcl' },
+        signal: new AbortController().signal,
+      })
+      if (outcome === 'denied') {
+        await expect(returning).rejects.toBe(error)
+        return
+      }
+      await expect(returning).resolves.toBe(original)
+      expect(getProjectContents).toHaveBeenCalledTimes(
+        outcome === 'retry' ? 2 : 1
+      )
+      expect(editors.editors.peek()[0].src.peek()).toBe(path + '/main.kcl')
+    }
+  )
+
+  it.each(['return', 'link', 'cancel', 'denied'])(
+    'handles a deleted editor before the replacement tree is published (%s)',
+    async (outcome) => {
+      const { app, data, sessions, operations, editors } = await setup(true)
+      const { path } = data.contents
+      const part = {
+        name: 'part.kcl',
+        path: path + '/part.kcl',
+        children: null,
+      }
+      const main = {
+        name: 'main.kcl',
+        path: path + '/main.kcl',
+        children: null,
+      }
+      data.contents.children = [part]
+      const retained = sessions.openProject(data)
+      const release = sessions.retain(retained)
+      if (release instanceof Error) throw release
+      onTestFinished(release)
+      sessions.suspend()
+      const controller = new AbortController()
+      vi.mocked(getProjectContents).mockResolvedValueOnce(data.contents)
+      if (outcome === 'return' || outcome === 'cancel') {
+        vi.mocked(getProjectContents).mockImplementationOnce(async () => {
+          if (outcome === 'cancel') controller.abort()
+          return { ...data.contents, children: [main] }
+        })
+      }
+      onTestFinished(() => {
+        vi.mocked(getProjectContents).mockReset()
+      })
+      const error = new Error(
+        outcome === 'denied' ? 'EACCES' : 'ENOENT: part.kcl'
+      )
+      prepareSettings.mockImplementationOnce(async () => {
+        // The disk mutation has finished. The reply's directory refresh hasn't.
+        operations.readFile.mockRejectedValueOnce(error)
+        return { applyToSession: vi.fn(() => undefined) }
+      })
+      const visit = openProject(app, {
+        source: { type: 'local', path },
+        target:
+          outcome === 'link'
+            ? { kind: 'file', path: part.name }
+            : { kind: 'entrypoint', preferredFile: part.name },
+        signal: controller.signal,
+      })
+      if (outcome === 'return') {
+        await expect(visit).resolves.toBe(retained)
+        expect(editors.editors.peek()[0].src.peek()).toBe(main.path)
+        expect(getProjectContents).toHaveBeenCalledTimes(2)
+      } else {
+        if (outcome === 'cancel')
+          await expect(visit).rejects.toMatchObject({ name: 'AbortError' })
+        else await expect(visit).rejects.toBe(error)
+        expect(getProjectContents).toHaveBeenCalledTimes(
+          outcome === 'cancel' ? 2 : 1
+        )
+        expect(sessions.currentSession.peek()).not.toBe(retained)
+        expect(editors.editors.peek()).toHaveLength(0)
+      }
+    }
+  )
+
+  it('preserves background edits when the last owner releases a project during the directory read', async () => {
     const { app, data, sessions } = await setup()
     const retained = sessions.openProject(data)
     const release = sessions.retain(retained)
@@ -244,6 +520,7 @@ describe('local directory loader', () => {
     }
     vi.mocked(getProjectContents).mockImplementationOnce(async () => {
       sessions.updateProject(retained, { ...data, contents: newer })
+      release()
       return data.contents
     })
     prepareSettings.mockImplementationOnce(async () => {
@@ -260,7 +537,8 @@ describe('local directory loader', () => {
     expect(retained.project.peek().contents).toBe(newer)
     expect(retained.project.peek().metadata.title).toBe('Renamed while opening')
     expect(readProject).not.toHaveBeenCalled()
-    release()
+    sessions.suspend()
+    expect(retained.signal.aborted).toBe(true)
   })
 
   it('never opens a writable directory for an unsupported revision link', async () => {
@@ -277,6 +555,120 @@ describe('local directory loader', () => {
     ).rejects.toThrow('Local project versions are unavailable')
     expect(openProject).not.toHaveBeenCalled()
   })
+
+  it.each(['cancel', 'failure'])(
+    'keeps Home and its session together on canvas load %s',
+    async (outcome) => {
+      const { app, data, sessions } = await setup()
+      const original = sessions.currentSession.peek()
+      const view =
+        Promise.withResolvers<
+          Awaited<ReturnType<typeof canvas.loadProjectView>>
+        >()
+      const load = vi
+        .spyOn(canvas, 'loadProjectView')
+        .mockReturnValueOnce(view.promise)
+      onTestFinished(() => load.mockRestore())
+      vi.mocked(readProject).mockResolvedValue(data)
+      onTestFinished(() => {
+        vi.mocked(readProject).mockReset()
+      })
+      const router = testNavigation(
+        [
+          { path: '/home' },
+          {
+            path: '/local/*',
+            loader: (input) =>
+              loadProject(
+                app,
+                { type: 'local', path: data.contents.path },
+                input
+              ),
+          },
+        ],
+        { initialEntries: ['/home'] }
+      )
+      onTestFinished(() => router.dispose())
+      const onCommit = vi.fn()
+      const next = router.navigate('/local/test?workspace=home.preview', {
+        onCommit,
+      })
+      await vi.waitFor(() => expect(load).toHaveBeenCalled())
+      // Allow the local settings and file microtasks to settle before the view.
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      if (outcome === 'cancel') {
+        router.navigation.cancelPending()
+        view.resolve(canvas.loadProjectView())
+      } else view.reject(new Error('Canvas failed to load'))
+      await next
+      expect(onCommit).not.toHaveBeenCalled()
+      expect(router.entry.pathname).toBe('/home')
+      expect(sessions.currentSession.peek()).toBe(original)
+      for (const settings of prepareSettings.mock.results)
+        expect((await settings.value).applyToSession).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each(['cancel', 'blocked', 'selected', 'settings failure'])(
+    'publishes the project and settings only with the winning chat navigation (%s)',
+    async (outcome) => {
+      const { app, data, sessions } = await setup()
+      const original = sessions.openProject({
+        ...data,
+        contents: { ...data.contents, path: '/projects/original' },
+      })
+      const applyToSession = vi.fn((_signal: AbortSignal) =>
+        outcome === 'settings failure'
+          ? new Error('Settings changed')
+          : undefined
+      )
+      prepareSettings.mockResolvedValueOnce({ applyToSession })
+      vi.mocked(readProject).mockResolvedValueOnce(data)
+      const loaded = Promise.withResolvers<undefined>()
+      const finish = Promise.withResolvers<undefined>()
+      const target = { type: 'local', path: data.contents.path } as const
+      const router = testNavigation(
+        [
+          { path: '/original' },
+          {
+            path: '/local/*',
+            loader: async (input) => {
+              const result = await loadProject(app, target, input)
+              loaded.resolve(undefined)
+              await finish.promise
+              return result
+            },
+          },
+        ],
+        { initialEntries: ['/original'] }
+      )
+      onTestFinished(() => router.dispose())
+      const onCommit = vi.fn()
+      const next = router.navigate('/local/test?workspace=home.preview', {
+        canCommit: () => outcome !== 'blocked',
+        onCommit,
+      })
+      await loaded.promise
+      if (outcome === 'cancel') router.navigation.cancelPending()
+      finish.resolve(undefined)
+      await next
+      if (outcome === 'selected') {
+        expect(onCommit).toHaveBeenCalledOnce()
+        expect(sessions.currentProject.peek()).toBe(data)
+        expect(router.entry.pathname).toBe('/local/test')
+        expect(applyToSession).toHaveBeenCalledOnce()
+        expect(original.signal.aborted).toBe(true)
+      } else {
+        expect(onCommit).not.toHaveBeenCalled()
+        expect(router.entry.pathname).toBe('/original')
+        expect(sessions.currentSession.peek()).toBe(original)
+        expect(original.signal.aborted).toBe(false)
+        expect(sessions.findRetained(target)).toBeUndefined()
+        if (outcome !== 'settings failure')
+          expect(applyToSession).not.toHaveBeenCalled()
+      }
+    }
+  )
 
   it('leaves the selected project intact when a pending settings read is cancelled', async () => {
     const { app, data, sessions, openProject } = await setup()
@@ -633,7 +1025,7 @@ describe('cloud project loader', () => {
       expect(loadAndValidateSettings).not.toHaveBeenCalled()
     }
   )
-  async function setupCloud() {
+  async function setupCloud(entrypoint = 'main.kcl') {
     const app = new App(App.getDefaultSystems())
     const registry = new Registry()
     const readFile = vi.fn(async () =>
@@ -641,6 +1033,7 @@ describe('cloud project loader', () => {
     )
     await registry.configure([
       ...workspaceItems,
+      provide(routerService, createNavigationService()),
       editorsExtension,
       createProjectSessionExtension(
         factory({
@@ -679,7 +1072,7 @@ describe('cloud project loader', () => {
         name: 'api-id',
         path,
         children: [
-          { name: 'main.kcl', path: `${path}/main.kcl`, children: null },
+          { name: entrypoint, path: `${path}/${entrypoint}`, children: null },
           { name: 'notes.md', path: `${path}/notes.md`, children: null },
         ],
       },
@@ -692,7 +1085,7 @@ describe('cloud project loader', () => {
     const tabs = registry.required(workspaceTabsService)
     const loadTab = async (
       versionId?: string,
-      path = 'main.kcl',
+      path = entrypoint,
       signal?: AbortSignal
     ) => {
       const project = { kind: 'cloud' as const, id: 'api-id', versionId }
@@ -727,6 +1120,369 @@ describe('cloud project loader', () => {
       closeProject: vi.spyOn(app, 'closeProject'),
     }
   }
+
+  it.each(['cancel', 'blocked', 'commit'])(
+    'keeps project settings until a Home chat visit commits (%s)',
+    async (outcome) => {
+      const { app, registry, projects, loadTab } = await setupCloud()
+      onTestFinished(() => registry.dispose())
+      const original = await loadTab()
+      const closeLegacy = vi.spyOn(app, 'closeLegacyProject').mockClear()
+      const home = registry.get(tabScopeFacet).get(globalScope.id)!.bind(app)
+      const loaded = Promise.withResolvers<undefined>()
+      const release = Promise.withResolvers<undefined>()
+      const router = testNavigation(
+        [
+          { path: '/project/*' },
+          {
+            path: '/home',
+            async loader(input) {
+              const result = await home(input)
+              loaded.resolve(undefined)
+              await release.promise
+              return result
+            },
+          },
+        ],
+        { initialEntries: ['/project/api-id'] }
+      )
+      onTestFinished(() => router.dispose())
+      const select = vi.fn()
+      const visit = router.navigate('/home?workspace=home.dashboard', {
+        canCommit: () => outcome !== 'blocked',
+        onCommit: select,
+      })
+      await loaded.promise
+      if (outcome === 'cancel') router.navigation.cancelPending()
+      release.resolve(undefined)
+      await visit
+      const committed = outcome === 'commit'
+      expect(select).toHaveBeenCalledTimes(committed ? 1 : 0)
+      expect(router.entry.pathname).toBe(
+        committed ? '/home' : '/project/api-id'
+      )
+      expect(projects.currentSession.peek()).toBe(
+        committed ? undefined : original
+      )
+      expect(original.signal.aborted).toBe(false)
+      expect(closeLegacy).toHaveBeenCalledTimes(committed ? 1 : 0)
+      expect(app.settings.actor.send).toHaveBeenCalledTimes(committed ? 1 : 0)
+      expect(app.projectLibraries.refreshProjects).toHaveBeenCalledTimes(
+        committed ? 1 : 0
+      )
+    }
+  )
+
+  it('returns to a Home chat when its background reply finishes while settings load', async () => {
+    const { app, registry, projects, project, cloud, readFile } =
+      await setupCloud()
+    onTestFinished(() => registry.dispose())
+    const original = projects.openProject({
+      contents: project.contents,
+      metadata: project.metadata,
+      storage: { type: 'cloud', projectId: 'api-id' },
+    })
+    const finishReply = projects.retain(original)
+    if (finishReply instanceof Error) throw finishReply
+    const other = projects.openProject({
+      contents: { name: 'other', path: '/other', children: [] },
+      metadata: { title: 'Other', readWriteAccess: true },
+    })
+    prepareSettings.mockImplementationOnce(async () => {
+      expect(projects.currentSession.peek()).toBe(other)
+      finishReply()
+      return { applyToSession: vi.fn((_lifetime: AbortSignal) => undefined) }
+    })
+
+    const result = await loadProject(
+      app,
+      { type: 'cloud', projectId: 'api-id' },
+      {
+        url: new URL(
+          'https://app.zoo.dev/project/api-id?workspace=home.preview'
+        ),
+        signal: new AbortController().signal,
+      }
+    )
+    expect(result).toBeUndefined()
+    expect(projects.currentSession.peek()).toBe(original)
+    expect(cloud.openProject).not.toHaveBeenCalled()
+    expect(readFile).toHaveBeenCalledWith('/__zoo_cloud__/api-id/main.kcl')
+    projects.suspend()
+    expect(original.signal.aborted).toBe(true)
+  })
+
+  it.each([
+    ['opens the new entrypoint', ''],
+    ['rejects an explicit link to the missing file', '&file=part.kcl'],
+  ])(
+    '%s when the entrypoint changes while Home loads settings',
+    async (_, link) => {
+      const { app, registry, projects, loadTab, readFile } =
+        await setupCloud('part.kcl')
+      onTestFinished(() => registry.dispose())
+      const original = await loadTab(undefined, 'notes.md')
+      projects.suspend()
+      readFile.mockClear()
+      const root = original.project.peek().contents.path
+      prepareSettings.mockImplementationOnce(async () => {
+        expect(
+          projects.applyFileMutation(original, {
+            type: 'renamed',
+            source: root + '/part.kcl',
+            destination: root + '/main.kcl',
+          })
+        ).toBeUndefined()
+        return { applyToSession: vi.fn((_lifetime: AbortSignal) => undefined) }
+      })
+      const loading = loadProject(
+        app,
+        { type: 'cloud', projectId: 'api-id' },
+        {
+          url: new URL(
+            'https://app.zoo.dev/project/api-id?workspace=home.preview' + link
+          ),
+          signal: new AbortController().signal,
+        }
+      )
+      if (link) {
+        await expect(loading).rejects.toThrow(
+          'The requested file is unavailable'
+        )
+        expect(readFile).not.toHaveBeenCalled()
+        expect(projects.currentSession.peek()).toBeUndefined()
+      } else {
+        await expect(loading).resolves.toBeUndefined()
+        expect(readFile).toHaveBeenCalledExactlyOnceWith(root + '/main.kcl')
+        expect(projects.currentSession.peek()).toBe(original)
+      }
+    }
+  )
+
+  it.each([
+    'Recent',
+    'tab',
+    'close neighbor',
+    'Back',
+    'Back in Home',
+    'Recent in Home',
+  ])(
+    'returns to a saved chat via %s after its reply replaces the remembered file',
+    async (via) => {
+      const {
+        app,
+        registry,
+        projects,
+        project: data,
+        readFile,
+      } = await setupCloud('part.kcl')
+      onTestFinished(() => registry.dispose())
+      const tabs = registry.required(workspaceTabsService)
+      const project: ChatProject = { kind: 'cloud', id: 'api-id' }
+      const home = via.endsWith('in Home')
+      const workspace = home ? 'home.preview' : 'modeling'
+      const first = projects.openProject({
+        contents: data.contents,
+        metadata: data.metadata,
+        storage: { type: 'cloud', projectId: project.id },
+      })
+      tabs.visitProject(
+        { scope: 'project', project, file: 'part.kcl' },
+        first,
+        projects.retain,
+        workspace
+      )
+      const tabId = tabs.activeId.peek()
+      const remembered = tabs.items.peek().find((item) => item.id === tabId)!
+      const other: ChatProject = { kind: 'local', path: '/other' }
+      const destination = chatDestination(tabs, other, home, {
+        preservePreview: true,
+      })
+      const finish = projects.retain(first)
+      if (finish instanceof Error) throw finish
+      const second = projects.openProject({
+        contents: { name: 'other', path: '/other', children: [] },
+        metadata: { title: 'Other', readWriteAccess: true },
+      })
+      tabs.visitProject(
+        { scope: 'project', project: other },
+        second,
+        projects.retain,
+        workspace,
+        'workspaceTabId' in destination.state
+          ? destination.state.workspaceTabId
+          : undefined
+      )
+      const root = first.project.peek().contents.path
+      projects.applyFileMutation(first, {
+        type: 'renamed',
+        source: root + '/part.kcl',
+        destination: root + '/main.kcl',
+      })
+      finish()
+      const router = testNavigation([
+        {
+          path: '/project/*',
+          loader: (input) =>
+            loadProject(app, { type: 'cloud', projectId: project.id }, input),
+        },
+      ])
+      onTestFinished(() => router.dispose())
+      const disconnect = registry
+        .required(routerService)
+        .connect(router.navigate, router.navigation.cancelPending)
+      onTestFinished(disconnect)
+      const { href, state } =
+        via === 'Back in Home'
+          ? { href: remembered.href, state: { workspaceTabId: tabId } }
+          : chatDestination(tabs, project, home)
+      if (via === 'tab') {
+        const tab = tabs.items.peek().find((item) => item.id === tabId)!
+        await tabs.selectTab(tab)
+      } else if (via === 'close neighbor') {
+        const other = tabs.activeId.peek()
+        await tabs.closeTab()
+        expect(tabs.items.peek().some((item) => item.id === other)).toBe(false)
+      } else if (via.startsWith('Back')) {
+        const restored = restoreVisit(
+          visitFor(entryFor(href, router.entry, state))
+        )
+        if (!restored) throw new Error('Missing history entry')
+        await router.navigation.select(restored, 'POP')
+      } else await router.navigate(href, { state })
+      expect(router.navigation.presentation.peek()?.failure).toBeUndefined()
+      expect(router.entry.state?.workspaceTabId).toBe(tabId)
+      expect(projects.currentSession.peek()).toBe(first)
+      expect(readFile).toHaveBeenLastCalledWith(root + '/main.kcl')
+
+      // Pasting the exact same link still requires part.kcl.
+      await router.navigate(href)
+      expect(router.navigation.presentation.peek()?.failure?.error).toEqual(
+        new Error('The requested file is unavailable in this project')
+      )
+    }
+  )
+
+  it.each(['before Back', 'during settings', 'still present'])(
+    'prefers the renamed tab file over main.kcl on Back (%s)',
+    async (timing) => {
+      const { app, registry, projects, project, readFile } = await setupCloud()
+      onTestFinished(() => registry.dispose())
+      const tabs = registry.required(workspaceTabsService)
+      const opening = projects.openProject({
+        contents: project.contents,
+        metadata: project.metadata,
+        storage: { type: 'cloud', projectId: 'api-id' },
+      })
+      const root = project.contents.path
+      const source = signal(root + '/part.kcl')
+      projects.applyFileMutation(opening, {
+        type: 'created',
+        path: source.peek(),
+      })
+      const ref = { kind: 'cloud' as const, id: 'api-id' }
+      const binding = {
+        scope: 'project' as const,
+        project: ref,
+        file: 'part.kcl',
+      }
+      tabs.visitProject(
+        binding,
+        opening,
+        projects.retain,
+        'modeling',
+        'tab:part',
+        undefined,
+        undefined,
+        { source }
+      )
+      tabs.visitProject(
+        { ...binding, file: 'main.kcl' },
+        opening,
+        projects.retain,
+        'modeling',
+        'independent-tab:main'
+      )
+      projects.suspend()
+      const changeFile = () => {
+        const destination = root + '/mount.kcl'
+        projects.applyFileMutation(
+          opening,
+          timing === 'still present'
+            ? { type: 'created', path: destination }
+            : { type: 'renamed', source: source.peek(), destination }
+        )
+        source.value = destination
+        expect(
+          tabs.items.peek().find((tab) => tab.id === 'tab:part')
+        ).toMatchObject({ file: 'mount.kcl' })
+      }
+      if (timing === 'during settings') {
+        prepareSettings.mockImplementationOnce(async () => {
+          changeFile()
+          return {
+            applyToSession: vi.fn((_lifetime: AbortSignal) => undefined),
+          }
+        })
+      } else changeFile()
+      await loadProject(
+        app,
+        { type: 'cloud', projectId: ref.id },
+        {
+          url: new URL(
+            projectWorkspaceHref(binding, 'modeling'),
+            'https://app.zoo.dev'
+          ),
+          state: { workspaceTabId: 'tab:part' },
+          traversal: true,
+          signal: new AbortController().signal,
+        }
+      )
+      expect(readFile).toHaveBeenLastCalledWith(
+        root + (timing === 'still present' ? '/part.kcl' : '/mount.kcl')
+      )
+    }
+  )
+
+  it.each(['entrypoint', 'file'])(
+    'handles replacement during the editor read (%s)',
+    async (kind) => {
+      const { app, registry, projects, loadTab, readFile } =
+        await setupCloud('part.kcl')
+      onTestFinished(() => registry.dispose())
+      const original = await loadTab(undefined, 'notes.md')
+      projects.suspend()
+      const root = original.project.peek().contents.path
+      readFile.mockClear().mockImplementationOnce(async () => {
+        projects.applyFileMutation(original, {
+          type: 'renamed',
+          source: root + '/part.kcl',
+          destination: root + '/main.kcl',
+        })
+        return new TextEncoder().encode('old contents')
+      })
+      const loading = openProject(app, {
+        source: { type: 'cloud', projectId: 'api-id' },
+        target:
+          kind === 'file'
+            ? { kind: 'file', path: 'part.kcl' }
+            : { kind: 'entrypoint' },
+        signal: new AbortController().signal,
+      })
+      if (kind === 'file') {
+        await expect(loading).rejects.toThrow(
+          'The selected file is no longer available'
+        )
+        expect(projects.currentSession.peek()).toBeUndefined()
+        expect(readFile).toHaveBeenCalledOnce()
+      } else {
+        await expect(loading).resolves.toBe(original)
+        expect(readFile).toHaveBeenNthCalledWith(2, root + '/main.kcl')
+        expect(projects.currentSession.peek()).toBe(original)
+      }
+      expect(readFile).toHaveBeenNthCalledWith(1, root + '/part.kcl')
+    }
+  )
 
   it('does not reactivate a retained revision that expires during settings preparation', async () => {
     const { app, registry, projects, loadTab, account, readFile } =

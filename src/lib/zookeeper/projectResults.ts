@@ -1,3 +1,4 @@
+import { signal } from '@preact/signals-core'
 import {
   maxResultBytes,
   resultFileLimit,
@@ -108,7 +109,12 @@ function decode(args: Record<string, unknown>, projectId: string) {
   ) {
     return invalid()
   }
-  const decoded = atob(data)
+  let decoded: string
+  try {
+    decoded = atob(data)
+  } catch {
+    return invalid()
+  }
   const end = offset + decoded.length
   const marker = path === 'report.md'
   if (
@@ -146,10 +152,12 @@ type Inputs = {
   projectId: string
   opening: OpenProjectSession
   projects: ProjectSessionService
+  ownsOpening?: () => boolean
   files: FileOperationsRegistryService
 }
 
 type Transfer = {
+  approved: boolean
   id: string
   directory: string
   total: number
@@ -157,23 +165,69 @@ type Transfer = {
   pending?: { path: string; sha256: string; bytes: Uint8Array; offset: number }
 }
 
+type Chunk = Exclude<ReturnType<typeof decode>, Error>
+
+function canAppend(active: Transfer, chunk: Chunk) {
+  if (active.id !== chunk.id || active.directory !== chunk.directory)
+    return false
+  const file = active.pending
+  return file
+    ? file.path === chunk.path &&
+        file.sha256 === chunk.sha256 &&
+        file.offset === chunk.offset &&
+        file.bytes.length === chunk.size
+    : chunk.offset === 0 &&
+        allowedFile(chunk.path, active.saved) &&
+        active.total + chunk.size <= maxResultBytes
+}
+
 /** One receiver per outgoing turn. Only save complete files, and publish the report last. */
 export function createProjectResultReceiver({
   projectId,
   opening,
   projects,
+  ownsOpening,
   files,
 }: Inputs) {
   const root = opening.project.peek().contents.path
+  const saving = signal(false)
+  let approvals = 0
   let transfer: Transfer | undefined
+  let last:
+    | {
+        args: Record<string, unknown>
+        connected: () => boolean
+        wake?: () => void
+        completed?: boolean
+        response: ReturnType<typeof receive>
+      }
+    | undefined
   let busy = false
   let unsubscribe: (() => void) | undefined
   const seen = new Set<string>()
 
-  function discard() {
+  function finish() {
     transfer = undefined
     unsubscribe?.()
     unsubscribe = undefined
+    saving.value = false
+  }
+
+  function discard() {
+    approvals = 0
+    last?.wake?.()
+    last = undefined
+    finish()
+  }
+
+  // Only an explicit decision on this turn can authorize one late transfer
+  // to its original opening. A tab claim alone does not own the write lock.
+  function ownsApprovedResult() {
+    return (
+      (transfer?.approved ?? approvals > 0) &&
+      !!ownsOpening?.() &&
+      projects.findRetained({ type: 'local', path: root }) === opening
+    )
   }
 
   function writable() {
@@ -182,18 +236,42 @@ export function createProjectResultReceiver({
       projectId.startsWith('local:') &&
       projectId.length > 6 &&
       !opening.signal.aborted &&
-      projects.currentSession.peek() === opening &&
+      (projects.currentSession.peek() === opening || ownsApprovedResult()) &&
       project.contents.path === root &&
       !project.storage &&
       project.metadata.readWriteAccess
     )
   }
 
-  async function check(path: string, current: () => boolean) {
-    await assertProjectPathWithoutSymlinks(files, root, path)
-    if (!current()) {
-      return Promise.reject(invalid())
+  // An unacknowledged chunk belongs to the turn. Pause at the next check
+  // until the new socket retries that exact chunk, or the turn ends.
+  async function waitForRetry() {
+    while (last && !last.connected() && writable()) {
+      const retry = Promise.withResolvers<undefined>()
+      last.wake = () => retry.resolve(undefined)
+      await retry.promise
     }
+  }
+
+  async function verify(current: () => boolean, read: () => Promise<boolean>) {
+    // Repeat read-only checks if we changed sockets during the filesystem call.
+    while (last) {
+      await waitForRetry()
+      if (!current()) return Promise.reject(invalid())
+      const connected = last.connected
+      const valid = await read()
+      if (connected !== last?.connected || !connected()) continue
+      if (valid && current()) return
+      break
+    }
+    return Promise.reject(invalid())
+  }
+
+  function check(path: string, current: () => boolean) {
+    return verify(current, async () => {
+      await assertProjectPathWithoutSymlinks(files, root, path)
+      return true
+    })
   }
 
   async function reserve(directory: string, current: () => boolean) {
@@ -244,16 +322,9 @@ export function createProjectResultReceiver({
     return false
   }
 
-  async function receive(
-    args: Record<string, unknown>,
-    isCurrent: () => boolean
-  ) {
+  async function receive(chunk: Chunk, isCurrent: () => boolean) {
     if (!isCurrent() || !writable()) {
       return invalid()
-    }
-    const chunk = decode(args, projectId)
-    if (isErr(chunk)) {
-      return chunk
     }
     const { id, directory, path, offset, size, bytes, sha256, final } = chunk
     if (!transfer) {
@@ -262,58 +333,49 @@ export function createProjectResultReceiver({
       }
       seen.add(id)
       transfer = {
+        approved: approvals > 0,
         id,
         directory,
         total: 0,
         saved: new Map(),
       }
+      saving.value = true
       unsubscribe = projects.currentSession.subscribe((session) => {
-        if (session !== opening) {
+        if (session !== opening && !ownsApprovedResult()) {
           discard()
         }
       })
     }
     const active = transfer
-    const current = () => transfer === active && isCurrent() && writable()
-    if (!current() || active.id !== id || active.directory !== directory) {
-      return invalid()
-    }
+    const current = () =>
+      transfer === active && isCurrent() && writable() && !!last?.connected()
+    if (!current() || !canAppend(active, chunk)) return invalid()
     if (!active.pending) {
-      if (
-        offset !== 0 ||
-        !allowedFile(path, active.saved) ||
-        active.total + size > maxResultBytes
-      ) {
-        return invalid()
-      }
       active.total += size
       if (!active.saved.size) {
         const dest = await reserve(directory, current)
         if (isErr(dest)) {
           return dest
         }
+        await waitForRetry()
         if (!current()) {
           return invalid()
         }
+        // A directory collision can be retried under a fresh transfer ID.
+        if (active.approved) approvals--
       }
       active.pending = { path, sha256, offset: 0, bytes: new Uint8Array(size) }
     }
     const file = active.pending
-    if (
-      file.path !== path ||
-      file.sha256 !== sha256 ||
-      file.offset !== offset ||
-      file.bytes.length !== size
-    ) {
-      return invalid()
-    }
     file.bytes.set(bytes, offset)
     file.offset += bytes.length
     if (file.offset !== size) {
       return null
     }
+    const hash = await digest(file.bytes)
+    await waitForRetry()
     if (
-      (await digest(file.bytes)) !== sha256 ||
+      hash !== sha256 ||
       !validContent(path, file.bytes, active.saved) ||
       !current()
     ) {
@@ -322,15 +384,10 @@ export function createProjectResultReceiver({
     const target = fsZds.join(root, directory, path)
     await check(target, current)
     await files.createFile(target, file.bytes)
-    await check(target, current)
-    const readback = await readResultFile(opening, files, target, size)
-    if (
-      readback.length !== size ||
-      (await digest(readback)) !== sha256 ||
-      !current()
-    ) {
-      return invalid()
-    }
+    await verify(current, async () => {
+      const readback = await readResultFile(opening, files, target, size)
+      return readback.length === size && (await digest(readback)) === sha256
+    })
     const error = projects.applyFileMutation(opening, {
       type: 'created',
       path: target,
@@ -350,37 +407,86 @@ export function createProjectResultReceiver({
   }
 
   return {
+    projectId,
+    saving,
+    approveResult() {
+      approvals++
+    },
     discard,
     async accept(
       requestId: string,
       args: Record<string, unknown>,
-      isCurrent: () => boolean
+      sameTurn: () => boolean,
+      connected: () => boolean,
+      attached: () => boolean
     ) {
       // Older brokers may expose all client commands to generic tool calls.
       // Only accept the request ID namespace used by send_result_chunk.
       if (
-        busy ||
+        !connected() ||
+        !sameTurn() ||
+        opening.signal.aborted ||
         !requestId.startsWith('result-') ||
         !REGEXP_UUIDV4.test(requestId.slice(7))
       ) {
         return invalid()
       }
+      const isCurrent = () => sameTurn() && (attached() || ownsApprovedResult())
+      const canWrite = isCurrent() && writable()
+      // Replaying a verified receipt needs no new write. An in-flight chunk
+      // still requires permission for the original opening.
+      if (
+        last &&
+        (last.completed || canWrite) &&
+        !last.connected() &&
+        Object.keys(args).length ===
+          saveResultsCommand.input_schema.required.length &&
+        saveResultsCommand.input_schema.required.every(
+          (key) => last?.args[key] === args[key]
+        )
+      ) {
+        last.connected = connected
+        last.wake?.()
+        return last.response
+      }
+      if (busy || !canWrite) return invalid()
+      // On reconnect the broker can retry the last chunk or advance to
+      // the next one. Reject a mismatch before replacing the pending receipt.
+      const chunk = decode(args, projectId)
+      if (
+        transfer &&
+        last &&
+        !last.connected() &&
+        (isErr(chunk) || !canAppend(transfer, chunk))
+      )
+        return invalid()
       busy = true
+      const reply = Promise.withResolvers<Awaited<ReturnType<typeof receive>>>()
+      const completed = last?.completed ? last : undefined
+      last = { args, connected, response: reply.promise }
+      function rejectChunk() {
+        // A bad retry cannot erase a verified receipt or revive a canceled turn.
+        if (last?.response === reply.promise) last = completed
+        finish()
+      }
       try {
-        const result = await receive(args, isCurrent)
-        if (result !== null) {
-          discard()
+        const result = isErr(chunk) ? chunk : await receive(chunk, isCurrent)
+        if (isErr(result)) rejectChunk()
+        else if (result !== null) {
+          if (last) last.completed = true
+          finish()
         }
-        return result
+        reply.resolve(result)
       } catch {
         // Never expose filesystem paths, source text or chunk data over the socket.
-        discard()
-        return new ClientCommandError(
-          'Could not save and verify project results.'
+        rejectChunk()
+        reply.resolve(
+          new ClientCommandError('Could not save and verify project results.')
         )
       } finally {
         busy = false
       }
+      return reply.promise
     },
   }
 }

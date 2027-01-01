@@ -37,6 +37,7 @@ async function startChat() {
     layout: area('model', 'file', 'kcl.modeling'),
   })
   const tab = signal('original')
+  const attached = signal(true)
   const loaded = signal(false)
   const action = {
     id: 'sketchToolbar',
@@ -75,7 +76,7 @@ async function startChat() {
       files: testFileOperations,
       projects,
       activeGroup: () => undefined,
-      isCurrent: () => true,
+      isCurrent: () => attached.value,
       isResponding: () => true,
       getApiToken: () => '',
       confirm: () => true,
@@ -106,6 +107,7 @@ async function startChat() {
     automation,
     startSketch,
     tab,
+    attached,
     loaded,
     action,
     arrangement,
@@ -114,6 +116,94 @@ async function startChat() {
     transport,
   }
 }
+
+it.each([false, true])(
+  'binds a follow-up to the tab that started collecting files (reattached: %s)',
+  async (reattached) => {
+    const { attached, tab, transport, automation } = await startChat()
+    tab.value = 'part'
+    const sendingTab = transport.currentTabId?.()
+    attached.value = false
+    tab.value = 'other project'
+    expect(transport.currentTabId?.()).toBeUndefined()
+    tab.value = 'original'
+    attached.value = reattached
+    transport.capturePromptOrigin?.('follow-up', 'chat', sendingTab)
+    await transport.prepareTurn?.('follow-up', 'chat')
+    attached.value = true
+    expect(transport.originTabId?.()).toBe('part')
+    expect(automation?.isCurrent()).toBe(false)
+    tab.value = 'part'
+    expect(automation?.isCurrent()).toBe(true)
+  }
+)
+
+it.each([false, true])(
+  'keeps the sending tab when preparation finishes after switching away (reattached: %s)',
+  async (reattached) => {
+    const { attached, tab, transport, automation, startSketch, loaded } =
+      await startChat()
+    tab.value = 'part'
+    transport.capturePromptOrigin?.('second', 'chat')
+    attached.value = false
+    transport.detach?.()
+    tab.value = 'another project'
+    expect(transport.originTabId?.()).toBe('part')
+    if (reattached) {
+      tab.value = 'original'
+      attached.value = true
+    }
+    await transport.prepareTurn?.('second', 'chat')
+    expect(transport.originTabId?.()).toBe('part')
+    expect(automation?.isCurrent()).toBe(false)
+    tab.value = 'part'
+    attached.value = true
+    loaded.value = true
+    expect(await startSketch()).toEqual({ completed: true })
+  }
+)
+
+it.each([false, true])(
+  'keeps workspace commands on the sending tab when retrying an unsent prompt (attached: %s)',
+  async (reattached) => {
+    const { attached, tab, transport, automation } = await startChat()
+    attached.value = reattached
+    tab.value = 'other'
+    transport.capturePromptOrigin?.('retry', 'chat', 'part')
+    await transport.prepareTurn?.('retry', 'chat')
+    expect(transport.originTabId?.()).toBe('part')
+    expect(automation?.isCurrent()).toBe(false)
+    attached.value = true
+    tab.value = 'part'
+    expect(automation?.isCurrent()).toBe(true)
+  }
+)
+
+it('keeps workspace commands on the original tab when its reply reconnects in another project', async () => {
+  const { attached, tab, transport, automation, startSketch, loaded, action } =
+    await startChat()
+  const inspect = vi.fn(async () => ({ active: 'modeling' }))
+  const request = () =>
+    automation?.execute?.(
+      { command_id: 'workspaces.inspect', arguments: {} },
+      inspect,
+      () => true
+    )
+  attached.value = false
+  transport.detach?.()
+  tab.value = 'another'
+  await transport.prepareTurn?.('first', 'chat')
+  expect(transport.originTabId?.()).toBe('original')
+  expect(await request()).toBeInstanceOf(Error)
+  expect(inspect).not.toHaveBeenCalled()
+  tab.value = 'original'
+  attached.value = true
+  expect(await request()).toMatchObject({ active: 'modeling' })
+  expect(inspect).toHaveBeenCalledOnce()
+  loaded.value = true
+  expect(await startSketch()).toEqual({ completed: true })
+  expect(action.run).toHaveBeenCalledOnce()
+})
 
 it('starts a sketch as soon as the model loads without polling while it waits', async () => {
   const { startSketch, loaded, action } = await startChat()

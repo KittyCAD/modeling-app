@@ -1,8 +1,8 @@
 import type { ScopeAddresses } from '@src/lib/workspaces/registry/scopeAddresses'
 import type { ScopeToken } from '@src/lib/workspaces/registry/tabScopes'
 import type { PendingLaunch } from '@src/lib/navigation/launch'
-import { reportRejection } from '@src/lib/trap'
-import { effect, signal } from '@preact/signals-core'
+import { reportRejection, trap } from '@src/lib/trap'
+import { batch, effect, signal } from '@preact/signals-core'
 import type { ReactNode } from 'react'
 import {
   entryFor,
@@ -16,6 +16,10 @@ import { activeDialog, dialogs, readBookmark } from '@src/lib/navigation/paths'
 export type LoadInput = {
   url: URL
   signal: AbortSignal
+  state?: Entry['state']
+  traversal?: boolean
+  /** Stage a synchronous selection alongside the winning route. Abort releases its pending resources. */
+  stageSelection?: (apply: () => Error | undefined) => void
 }
 export type LoadResult = undefined | { redirect: string }
 export type Load = (input: LoadInput) => LoadResult | Promise<LoadResult>
@@ -37,6 +41,7 @@ type HistoryPort = {
   addresses?: ScopeAddresses
   origin: string
   go: (delta: number) => void | Promise<void>
+  restore: (displayed: Entry) => void
   publish: (entry: Entry, change: Change) => void
   externalLink: (url: string) => { href: string; depart: () => string }
   external: (url: string) => void
@@ -79,7 +84,15 @@ export function createNavigation(
 ) {
   const presentation = signal<Presentation>()
   let pending: AbortController | undefined
-  let cancellable: AbortController | undefined
+  let deferredRefresh: (() => void | Promise<void>) | undefined
+  function resumeRefresh() {
+    const refresh = deferredRefresh
+    deferredRefresh = undefined
+    if (refresh) void Promise.resolve(refresh()).catch(reportRejection)
+  }
+  let cancellable:
+    | { entry: Entry; change: Change; refreshIf?: () => boolean }
+    | undefined
   let committed: Screen | undefined
   let committedScope: object | undefined
   let disposed = false
@@ -87,21 +100,35 @@ export function createNavigation(
     entry: Entry,
     change: Change,
     redirects = 0,
-    onCommit?: () => void
+    { canCommit, onCommit, onCancel, refreshIf }: NavigationOptions = {}
   ) {
     if (disposed) return
     entry = readBookmark(entry)
+    const interrupted = cancellable
+    if (!refreshIf && interrupted?.refreshIf) {
+      // A file replacement may already be loading when the user leaves.
+      // Retry it only if the outgoing visit survives the switch.
+      deferredRefresh = () =>
+        navigate(interrupted.entry, {
+          state: interrupted.entry.state,
+          replace: true,
+          refreshIf: interrupted.refreshIf,
+        })
+    }
     pending?.abort()
     const controller = new AbortController()
     const { signal } = controller
+    if (onCancel) signal.addEventListener('abort', onCancel, { once: true })
     pending = controller
-    cancellable =
-      change === 'POP' || !presentation.peek() ? undefined : controller
     const previous = presentation.peek()
+    const request = { entry, change, refreshIf }
+    cancellable = previous ? request : undefined
     previous?.launch?.invalidate()
     let dialog: string | undefined
     let failure: Presentation['failure']
     let screen: Screen | undefined
+    let applySelection: (() => Error | undefined) | undefined
+    let nextScope: object | undefined
     try {
       const requested = entry
       const selection = history.addresses?.peek().select(requested.pathname)
@@ -145,6 +172,11 @@ export function createNavigation(
         try {
           result = await load({
             url,
+            state: entry.state,
+            traversal: change === 'POP',
+            stageSelection: (apply) => {
+              applySelection = apply
+            },
             signal: AbortSignal.any([signal, lifetime.signal]),
           })
         } finally {
@@ -170,6 +202,7 @@ export function createNavigation(
             failure = { error: new Error('Unsupported redirect protocol') }
           } else if (target.origin !== history.origin) {
             pending = undefined
+            if (applySelection) controller.abort()
             history.external(history.externalLink(target.href).depart())
             return
           } else {
@@ -181,39 +214,94 @@ export function createNavigation(
           }
         }
       }
-      committedScope = selection?.registration
+      if (!failure && canCommit && !canCommit()) {
+        pending = undefined
+        cancellable = undefined
+        controller.abort()
+        resumeRefresh()
+        return
+      }
+      nextScope = selection?.registration
     } catch (error) {
       failure = { error }
     }
     if (signal.aborted) return
     pending = undefined
     cancellable = undefined
-    if (failure && onCommit) {
-      // A failed close must leave the outgoing tab and its visit intact.
-      reportRejection(failure.error)
+    if (request.refreshIf && !request.refreshIf()) {
+      if (applySelection) controller.abort()
       return
     }
-    committed = screen
-    // Failed opens retain their address without adding a visit or discarding Forward.
-    history.publish(entry, failure && change === 'PUSH' ? 'REPLACE' : change)
-    presentation.value = failure
-      ? { entry, view: null, failure }
-      : {
-          entry,
-          launch: history.launch(entry),
-          scope: screen?.scope,
-          view: screen?.element,
-          dialog: dialog ? screen?.dialogs?.[dialog] : undefined,
+    // Nothing may cancel just the route once the loader selects its project.
+    const publish = () => {
+      if (applySelection) {
+        if (failure) controller.abort()
+        else {
+          try {
+            const error = applySelection()
+            if (error) failure = { error }
+          } catch (error) {
+            failure = { error }
+          }
         }
+      }
+      if (failure && onCommit) {
+        // The outgoing visit stays visible, so no error screen will be mounted.
+        trap(
+          failure.error instanceof Error
+            ? failure.error
+            : new Error(String(failure.error))
+        )
+        resumeRefresh()
+        return
+      }
+      deferredRefresh = undefined
+      committed = screen
+      if (!failure) committedScope = nextScope
+      // Failed opens retain their address without adding a visit or discarding Forward.
+      history.publish(entry, failure && change === 'PUSH' ? 'REPLACE' : change)
+      presentation.value = failure
+        ? { entry, view: null, failure }
+        : {
+            entry,
+            launch: history.launch(entry),
+            scope: screen?.scope,
+            view: screen?.element,
+            dialog: dialog ? screen?.dialogs?.[dialog] : undefined,
+          }
+    }
+    if (applySelection) batch(publish)
+    else publish()
+    // Let route subscribers bind the new workspace before its caller uses it.
     if (!failure) onCommit?.()
   }
   function navigate(to: Destination | number, options?: NavigationOptions) {
     if (typeof to === 'number') return history.go(to)
+    const displayed = presentation.peek()?.entry
+    const destination = entryFor(to, displayed ?? initial, options?.state)
+    if (options?.refreshIf) {
+      if (!options.refreshIf()) return
+      // Loading an editor can publish the same normalized URL again.
+      if (
+        cancellable?.refreshIf &&
+        pathOf(cancellable.entry) === pathOf(destination)
+      ) {
+        cancellable.refreshIf = options.refreshIf
+        return
+      }
+      if (pending && !cancellable?.refreshIf) {
+        // Only refresh the outgoing address if the user stays on that visit.
+        deferredRefresh = () => navigate(to, options)
+        return
+      }
+    }
+    // Superseding a traversal also abandons the address the browser moved to.
+    if (displayed && cancellable?.change === 'POP') history.restore(displayed)
     return select(
-      entryFor(to, presentation.peek()?.entry ?? initial, options?.state),
+      destination,
       options?.replace ? 'REPLACE' : 'PUSH',
       0,
-      options?.onCommit
+      options
     )
   }
   return {
@@ -222,11 +310,19 @@ export function createNavigation(
     navigate,
     select,
     start: () => select(initial, 'REPLACE'),
-    cancelPending: () => {
-      if (pending && pending === cancellable) {
+    cancelPending: (matches?: (entry: Entry) => boolean) => {
+      // The visible tab still needs its replacement file if closing fails.
+      // A successful departure supersedes the refresh through select().
+      if (cancellable?.refreshIf) return
+      if (pending && cancellable && (!matches || matches(cancellable.entry))) {
+        const { change } = cancellable
         pending.abort()
         pending = undefined
         cancellable = undefined
+        // Back and Forward move the browser before the loader has committed.
+        const displayed = presentation.peek()
+        if (change === 'POP' && displayed) history.restore(displayed.entry)
+        resumeRefresh()
       }
     },
     href: (to: Destination) =>

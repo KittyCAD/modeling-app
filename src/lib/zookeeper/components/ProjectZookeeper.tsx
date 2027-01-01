@@ -106,7 +106,6 @@ export function ProjectZookeeperConnection({
       return
     }
     if (opening.signal.aborted) return
-    const initial = homePrompts?.takeSelection(selection)
     const activity = homePrompts?.activity ?? createApplicationActivity()
     const currentAccount = computed(() => {
       const session = inputs.auth.value
@@ -156,7 +155,8 @@ export function ProjectZookeeperConnection({
       const preview = createHomeModelReveal(registry, opening, lifetime.signal)
       const controller = await connections.connect(
         {
-          initialConversationId: initial,
+          initialConversationId: homePrompts?.takeSelection(selection),
+          opening,
           activity,
           apiToken: auth.token.peek() ?? '',
           billing,
@@ -179,7 +179,7 @@ export function ProjectZookeeperConnection({
           activeGroup: () => activeGroup.value,
           connectCommands:
             commands &&
-            ((current) =>
+            ((current, ownsOpening) =>
               connectApplication(commands, {
                 projects,
                 accountId: currentAccount,
@@ -201,6 +201,10 @@ export function ProjectZookeeperConnection({
                     ),
                 opening,
                 activeGroup: () => current()?.activeGroup?.(),
+                ownsOpening: () =>
+                  ownsOpening() &&
+                  currentAccount.value === accountId &&
+                  inputs.projectClientCommands.peek() === commands,
                 isCurrent: () =>
                   current()?.projectHost.identity() === opening &&
                   currentAccount.value === accountId &&
@@ -254,19 +258,20 @@ export function ProjectZookeeperConnection({
         return
       }
       output.value = controller
-      const stopCloudPreview = preview.watchCloud(controller.hasPendingWork)
+      const stopPreview = preview.watchPreview(controller.hasPendingWork)
+      let releaseKey: (() => void) | undefined
       const stopKey = effect(() => {
         if (!homePrompts) return
         const started = hasStartedConversation(controller)
         const id = started ? controller.currentConversationId.value : undefined
-        homePrompts.setActiveKey(conversationKey(path, id))
+        releaseKey = homePrompts.setActiveKey(conversationKey(path, id))
       })
       lifetime.signal.addEventListener(
         'abort',
         () => {
-          stopCloudPreview?.()
+          stopPreview?.()
           stopKey()
-          if (!output.peek()) homePrompts?.setActiveKey(undefined)
+          releaseKey?.()
         },
         { once: true }
       )

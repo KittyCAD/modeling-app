@@ -4,6 +4,7 @@ import toast from 'react-hot-toast'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import type { EditorSave } from '@src/lib/save/registry/contract'
 import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
+import type { Navigate } from '@src/lib/navigation/entry'
 import { openNewTab, transitionTab } from '@src/lib/workspaces/tabTransition'
 import { libraryView } from '@src/lib/workspaces/presets'
 import { PATHS } from '@src/lib/navigation/paths'
@@ -39,6 +40,17 @@ export function createTabActions(
     try {
       const items = store.items.peek()
       const ids = new Set(targets.map((tab) => tab.id))
+      const activeId = store.activeId.peek()
+      const latest =
+        activeId && ids.has(activeId) ? store.beginVisit() : undefined
+      const cancelVisits = () =>
+        router.cancelPending(({ state, key }) => {
+          const id = workspaceTabId(state, key)
+          return id !== undefined && ids.has(id)
+        })
+      // Selecting the destination while its save is pending would rebind
+      // the tab and invalidate this close.
+      if (!replacement) cancelVisits()
       const retiring = new Set(
         targets.flatMap((tab) => (tab.scope === 'global' ? [] : [tab.opening]))
       )
@@ -115,7 +127,7 @@ export function createTabActions(
       if (unsaved().length) return
       if (replacement) {
         const target = targets[0]
-        if (store.activeId.peek() !== target.id) return
+        if (!latest?.() || store.activeId.peek() !== target.id) return
         await router.navigate(replacement, {
           state: {
             ...workspaceTabHistory(target.id),
@@ -132,7 +144,7 @@ export function createTabActions(
           current.slice(0, index).findLast((tab) => !ids.has(tab.id))
         let switched = false
         await transitionTab(store, neighbor ?? 'empty', async () => {
-          if (!stillCurrent() || unsaved().length) return
+          if (!latest?.() || !stillCurrent() || unsaved().length) return
           await router.navigate(neighbor?.href ?? PATHS.HOME, {
             state: neighbor
               ? historyForTab(neighbor)
@@ -145,6 +157,8 @@ export function createTabActions(
         })
         if (!switched || !stillCurrent() || unsaved().length) return
       }
+      // Another visit can start during a save or a transition.
+      cancelVisits()
       for (const id of ids) store.close(id)
     } finally {
       closing = false
@@ -154,11 +168,17 @@ export function createTabActions(
   async function selectTab(tab: WorkspaceTab) {
     const router = getRouter()
     if (!router || !store.items.peek().includes(tab)) return
+    const latest = store.beginVisit()
     // The old tab stays selected while its replacement loads.
     if (store.activeId.peek() === tab.id) return router.cancelPending()
     await transitionTab(store, tab, () => {
       // The transition callback can run after a close, rebind or provider change.
-      if (getRouter() !== router || !store.items.peek().includes(tab)) return
+      if (
+        !latest() ||
+        getRouter() !== router ||
+        !store.items.peek().includes(tab)
+      )
+        return
       // Distinct tabs can share an address. Back must restore the previous tab.
       return router.navigate(tab.href, { state: historyForTab(tab) })
     })
@@ -181,7 +201,7 @@ export function createTabActions(
     openGlobal: async (
       target:
         | string
-        | { kind: 'designDraft' }
+        | { kind: 'designDraft'; navigate?: Navigate }
         | { kind: 'destination'; workspace: string; fresh?: boolean },
       areaId?: string,
       params?: Record<string, string>
@@ -227,9 +247,14 @@ export function createTabActions(
         search.set(key, value)
       const href = `${PATHS.HOME}?${search}`
       const id = existing?.id ?? 'home:' + crypto.randomUUID()
+      // The chat list already reserved the visit for a guarded draft.
+      const latest = draft && target.navigate ? undefined : store.beginVisit()
+      // Reserve the reveal in click order. A delayed transition must not
+      // replace the reveal for a newer visit to a saved chat.
       const state = {
         ...workspaceTabHistory(id),
         ...(draft ? { designDraft: true } : {}),
+        ...(areaId ? { revealArea: store.requestArea(href, areaId) } : {}),
       }
       // Opening another workspace can beat the initial Home settings read.
       // Give that Home its history entry before navigating away from it.
@@ -246,15 +271,14 @@ export function createTabActions(
       }
       return transitionTab(store, existing ?? 'new', () => {
         if (
+          (latest && !latest()) ||
           getRouter() !== router ||
           (existing && !store.items.peek().includes(existing))
         )
           return
-        return router.navigate(href, {
-          state: areaId
-            ? { ...state, revealArea: store.requestArea(href, areaId) }
-            : state,
-        })
+        const navigate =
+          draft && target.navigate ? target.navigate : router.navigate
+        return navigate(href, { state })
       })
     },
     // Opening and selecting have different destinations regardless of which Areas are visible.
@@ -303,24 +327,28 @@ export function createTabActions(
       const href = focus
         ? libraryHref(focus.libraryId)
         : PATHS.HOME + '?workspace=' + libraryView.id
-      await transitionTab(store, 'new', () =>
-        router.navigate(href, {
+      const latest = store.beginVisit()
+      await transitionTab(store, 'new', () => {
+        if (!latest()) return
+        return router.navigate(href, {
           state: {
             ...workspaceTabHistory('home:' + crypto.randomUUID()),
             ...(focus && { focusProjectId: focus.projectId }),
           },
         })
-      )
+      })
     },
     newTab: async () => {
       const router = getRouter()
       if (!router) return
-      await transitionTab(store, 'new', () =>
-        router.navigate(PATHS.HOME + '?workspace=home.dashboard', {
+      const latest = store.beginVisit()
+      await transitionTab(store, 'new', () => {
+        if (!latest()) return
+        return router.navigate(PATHS.HOME + '?workspace=home.dashboard', {
           replace: !store.items.peek().length,
           state: workspaceTabHistory('home:' + crypto.randomUUID()),
         })
-      )
+      })
     },
     closeTab: (id = store.activeId.peek()) =>
       leaveTabs(store.items.peek().filter((tab) => tab.id === id)),

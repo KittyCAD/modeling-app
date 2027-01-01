@@ -1,11 +1,14 @@
 import { promptLaunch } from '@src/lib/zookeeper/registry/launch'
 import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
+import toast from 'react-hot-toast'
 import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
 import { useLaunchRequest } from '@src/lib/navigation/routeInputs'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { reportRejection } from '@src/lib/trap'
 import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
+import { useApp } from '@src/lib/boot'
+import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
 import {
   ZookeeperConversation,
   type ZookeeperConversationProps,
@@ -28,7 +31,13 @@ import {
 import type { ModelingMachineContext } from '@src/machines/modelingSharedTypes'
 import { S } from '@src/machines/utils'
 import { useSelector } from '@xstate/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 export const ZookeeperConversationPane = (props: {
   composer?: ZookeeperConversationProps['composer']
   controller: ZookeeperSessionController
@@ -63,6 +72,29 @@ export const ZookeeperConversationPane = (props: {
   const conversationId = useSelector(actor, (snapshot) => {
     return snapshot.context.conversationId
   })
+  // The selected chat owns typed text even before its socket finishes setup.
+  const draftConversationId =
+    controller.currentConversationId.value ?? conversationId
+  const drafts = useApp().registry.optional(composerDraftService)?.current.value
+  const firstKey = firstPromptKey(controller.projectPath)
+  const chatKey = draftConversationId
+    ? conversationKey(controller.projectPath, draftConversationId)
+    : undefined
+  const draftKey =
+    props.composer && (!chatKey || !hasStartedConversation(controller))
+      ? firstKey
+      : chatKey
+  // Canceling the first send returns to the project draft. Carry anything
+  // typed while the attachment was encoding back to that composer too.
+  const restoreFollowUp = () => {
+    if (
+      props.composer &&
+      chatKey &&
+      !conversation?.exchanges.length &&
+      !hasStartedConversation(controller)
+    )
+      drafts?.moveFollowUp(chatKey, firstKey)
+  }
   useEffect(() => {
     setRestoreRequestId(undefined)
   }, [controller, conversationId])
@@ -73,12 +105,26 @@ export const ZookeeperConversationPane = (props: {
   const isSettingUp = useSelector(actor, (snapshot) => {
     return snapshot.matches(ZookeeperManagerStates.Setup)
   })
+  const ready = useSelector(actor, (snapshot) =>
+    snapshot.matches(ZookeeperManagerStates.Ready)
+  )
   const isAwaitingConnection = useSelector(actor, (snapshot) => {
     return snapshot.matches(S.Await)
   })
-  const isPromptRunning = useSelector(actor, (snapshot) => {
-    return snapshot.context.awaitingResponse
-  })
+  const awaitingResponse = useSelector(
+    actor,
+    (snapshot) => snapshot.context.awaitingResponse
+  )
+  const encoding = useSelector(actor, (snapshot) =>
+    snapshot.matches({
+      [ZookeeperManagerStates.Ready]: {
+        [ZookeeperManagerStates.Request]:
+          ZookeeperManagerTransitions.MessageSend,
+      },
+    })
+  )
+  // An unsent request can be canceled, but there's no reply to interrupt yet.
+  const isPromptRunning = awaitingResponse || encoding
   const isSendingMigration = useSelector(
     actor,
     (snapshot) => snapshot.context.isSendingMigration
@@ -163,15 +209,24 @@ export const ZookeeperConversationPane = (props: {
   const showManualConnect = controller.showManualConnect.value
   const isClearingChat = controller.isClearingChat.value
   const isResumingInterruptedTurn = controller.isResumingInterruptedTurn.value
-  const needsReconnect = abruptlyClosed || showManualConnect
+  const lookupFailed = controller.conversationLookupFailed.value
+  const needsReconnect = abruptlyClosed || showManualConnect || lookupFailed
   const isLoadingAttachments =
     !attachmentsLoadedForCurrentPrompt && conversation !== undefined
   const initialMlCopilotMode =
     props.zookeeperMode.project ?? props.zookeeperMode.user ?? defaultMode
   const queue = controller.queue.value
+  // While the first prompt waits for a socket the composer is editable.
+  // Only that queued send can hand its follow-up to the newly assigned ID.
+  const queuedWithoutId = !!props.composer && !chatKey && queue.length > 0
+  useLayoutEffect(() => {
+    if (queuedWithoutId) drafts?.followFirstSend(controller)
+  }, [controller, drafts, queuedWithoutId])
   const hasPromptCompleted = !isPromptRunning && !interruptedTurnAwaitingResume
   const exchanges = conversation?.exchanges ?? []
   const lastExchange = exchanges.at(-1)
+  const missingPrompt =
+    interruptedTurnAwaitingResume && !lastExchange?.request && !replayNextCursor
   const migrationPending =
     isSendingMigration ||
     queue.some((message) => message.migration !== undefined) ||
@@ -215,13 +270,7 @@ export const ZookeeperConversationPane = (props: {
       )}
       <ZookeeperConversation
         composer={props.composer}
-        draftKey={
-          props.composer && !hasStartedConversation(controller)
-            ? firstPromptKey(controller.projectPath)
-            : conversationId
-              ? conversationKey(controller.projectPath, conversationId)
-              : undefined
-        }
+        draftKey={draftKey}
         isLoading={conversation === undefined}
         isLoadingAttachments={isLoadingAttachments}
         contexts={
@@ -230,9 +279,17 @@ export const ZookeeperConversationPane = (props: {
             : []
         }
         conversation={conversation}
+        onDismissEditWarning={
+          conversationId ? controller.editWarning?.(conversationId) : undefined
+        }
         canLoadOlderMessages={replayNextCursor !== undefined}
         isLoadingOlderMessages={replayPageRequestId !== undefined}
-        olderMessagesError={replayPageError}
+        olderMessagesError={
+          replayPageError ??
+          (missingPrompt
+            ? 'Unable to load the interrupted request. Please reconnect.'
+            : undefined)
+        }
         onLoadOlderMessages={() =>
           actor.send({ type: ZookeeperManagerTransitions.ReplayPageFetch })
         }
@@ -245,6 +302,14 @@ export const ZookeeperConversationPane = (props: {
         }}
         welcomeMessage={<ZookeeperConversationWelcome />}
         onProcess={(prompt, mode, attachments) => {
+          // A saved chat can reopen after its file was deleted. Never queue
+          // its follow-up against whichever file the user opens next.
+          if (controller.activeFilePath && !controller.activeFilePath()) {
+            toast.error('Open a file in this project before sending.', {
+              id: 'zookeeper-file-required',
+            })
+            return false
+          }
           const first = !hasStartedConversation(controller)
           const accepted = controller.sendOrQueue(prompt, mode, attachments)
           if (accepted && first) props.composer?.onFirstPrompt?.()
@@ -252,7 +317,7 @@ export const ZookeeperConversationPane = (props: {
         }}
         onReconnect={() => {
           if (
-            actor.getSnapshot().context.replayPageError &&
+            (actor.getSnapshot().context.replayPageError || missingPrompt) &&
             !actor.getSnapshot().context.abruptlyClosed
           ) {
             actor.send({ type: ZookeeperManagerTransitions.AbruptClose })
@@ -269,9 +334,13 @@ export const ZookeeperConversationPane = (props: {
         onCheckBilling={checkBillingAccess}
         onOpenBilling={onOpenBilling}
         connectionError={
-          showManualConnect ? 'No internet connection.' : closeReason
+          showManualConnect
+            ? 'No internet connection.'
+            : lookupFailed
+              ? "Zookeeper couldn't load this chat from the project's history."
+              : closeReason
         }
-        connectionFailed={setupFailed}
+        connectionFailed={setupFailed || lookupFailed}
         accessDeniedCode={accessDeniedCode}
         showManualConnect={showManualConnect}
         isClearingChat={isClearingChat}
@@ -282,7 +351,10 @@ export const ZookeeperConversationPane = (props: {
               ? 'Reconnecting...'
               : undefined
         }
-        onCancel={() => controller.cancel()}
+        onCancel={() => {
+          controller.cancel()
+          restoreFollowUp()
+        }}
         onRestoreMigration={
           restorableOriginal
             ? () => setRestoreRequestId(restorableOriginal.requestId)
@@ -302,12 +374,16 @@ export const ZookeeperConversationPane = (props: {
         }
         needsReconnect={needsReconnect}
         hasPromptCompleted={hasPromptCompleted}
-        isProcessing={isPromptRunning}
+        isProcessing={isPromptRunning || !!controller.savingResults?.value}
+        canSteer={ready && !encoding}
         interruptedTurnAwaitingResume={interruptedTurnAwaitingResume}
         isResumingInterruptedTurn={isResumingInterruptedTurn}
         onResumeInterruptedTurn={() => controller.resumeInterruptedTurn()}
         queue={[...queue]}
-        onRemoveFromQueue={(id) => controller.removeQueued(id)}
+        onRemoveFromQueue={(id) => {
+          controller.removeQueued(id)
+          restoreFollowUp()
+        }}
         onSteer={(id) => controller.steer(id)}
         defaultPrompt={defaultPrompt}
         initialMlCopilotMode={initialMlCopilotMode}

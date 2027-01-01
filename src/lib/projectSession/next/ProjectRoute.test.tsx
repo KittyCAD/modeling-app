@@ -17,7 +17,26 @@ import {
   TestView,
   testNavigation,
 } from '@src/test-setup/navigation'
-import { chatDestination } from '@src/lib/zookeeper/registry/chatNavigation'
+import {
+  chatDestination,
+  homeTabId,
+} from '@src/lib/zookeeper/registry/chatNavigation'
+import { projectConnectionsService } from '@src/lib/zookeeper/registry/contract'
+import { createProjectConnections } from '@src/lib/zookeeper/registry/projectConnections'
+import { ProjectWriteLocks } from '@src/lib/zookeeper/projectWriteLocks'
+import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
+import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPicker'
+import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
+import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
+import {
+  composerDrafts,
+  composerDraftService,
+} from '@src/lib/zookeeper/registry/drafts'
+import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
+import {
+  createComposerSessions,
+  homeComposerPrompts,
+} from '@src/lib/zookeeper/registry/composer'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNativeMenu'
@@ -46,11 +65,13 @@ import manufacture from '@src/lib/manufacturing/registry'
 import type { FactoryDraft } from '@src/lib/manufacturing/draft'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import { area, libraryView } from '@src/lib/workspaces/presets'
+import * as tabTransition from '@src/lib/workspaces/tabTransition'
 import { createArrangement, leaves } from '@src/lib/workspaces/layout'
 import { changeType, removeArea } from '@src/lib/workspaces/layoutEdits'
 import ModalContainer from 'react-modal-promise'
 import userEvent from '@testing-library/user-event'
 import {
+  isDesignDraft,
   newWorkspaceTabHistory,
   selectedTab,
   workspaceTabHistory,
@@ -90,7 +111,9 @@ import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import workspaces, { presets } from '@src/lib/workspaces/registry'
 import {
   navigationFacet,
+  type AreaContribution,
   workspaceAreasFacet,
+  workspaceDefinitionsFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
 import { workspaceSettings } from '@src/lib/workspaces/registry/settings'
@@ -2726,12 +2749,15 @@ describe('project screen', () => {
       ).toEqual({ type: 'none' })
     }
   })
-  async function installGlobalWorkspaces() {
+  function installLibrarySettings() {
     services.required(settingsService).current.value.app.libraries =
       new Setting<ProjectLibrarySetting[]>({
         defaultValue: [],
         validate: () => true,
       })
+  }
+  async function installGlobalWorkspaces() {
+    installLibrarySettings()
     await services.replace(menuEntries, [
       workspaces,
       designAreas,
@@ -5228,6 +5254,634 @@ describe('project screen', () => {
     ])
     router.dispose()
   })
+  it('reopens the closed composer with the moved draft when the picker reuses a Home preview', async ({
+    onTestFinished,
+  }) => {
+    const path = '/projects/Bracket'
+    installLibrarySettings()
+    function Preview() {
+      const { text } = useComposerDraft(firstPromptKey(path))
+      return <p>Draft: {text}</p>
+    }
+    await services.replace(menuEntries, [
+      modelingArea,
+      composerDrafts,
+      provide(homeComposerPrompts, createComposerSessions()),
+      contribute(homeProjectEntriesFacet, () => [
+        {
+          id: 'bracket',
+          name: 'Bracket',
+          source: 'local' as const,
+          status: 'local' as const,
+          localProjectPath: path,
+          readWriteAccess: true,
+        },
+      ]),
+      contribute(
+        workspaceAreasFacet,
+        (): AreaContribution => ({
+          id: 'ttc',
+          scope: 'project',
+          label: 'Zookeeper',
+          icon: 'sparkles',
+          Component: Preview,
+        })
+      ),
+    ])
+    const session = openProject('Bracket', [
+      { name: 'main.kcl', path: path + '/main.kcl', children: null },
+    ])
+    const projects = services.required(projectSessionService)
+    const router = testNavigation(
+      createWorkspaceRoutes({ inputs: inputs(), global: { settings: null } }),
+      {
+        initialEntries: [
+          '/local/%2Fprojects%2FBracket?file=main.kcl&workspace=home.preview',
+        ],
+        loadProject: (_, input) =>
+          loadRouteEditor(
+            projects.openProject(session.project.peek(), { reuse: true }),
+            input
+          ),
+      }
+    )
+    onTestFinished(() => router.dispose())
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
+    await screen.findByText('Draft:')
+    const tabs = services.required(workspaceTabsService)
+    const original = tabs.activeId.peek()
+    const arrangement = tabs.selection.peek()!.arrangement
+    const chat = leaves(arrangement.get()).find(
+      (leaf) => leaf.areaId === 'ttc'
+    )!
+    act(() => arrangement.set(removeArea(arrangement.get(), chat.id)))
+    expect(screen.queryByText('Draft:')).toBeNull()
+    await act(() => tabs.openGlobal('home.dashboard'))
+    expect(tabs.activeId.peek()).not.toBe(original)
+    const drafts = services.required(composerDraftService).current.peek()
+    drafts.get(firstPromptKey()).setText('Keep the chamfer')
+    render(<HomeProjectPicker />)
+    fireEvent.click(screen.getByRole('combobox', { name: 'Project' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Bracket' }))
+    await waitFor(() => expect(tabs.activeId.peek()).toBe(original))
+    expect(drafts.get(firstPromptKey(path)).text()).toBe('Keep the chamfer')
+    expect(screen.getByText('Draft: Keep the chamfer')).toBeVisible()
+  })
+
+  it.for(['modeling', 'project', 'code', 'custom'])(
+    'reveals the saved chat in a collapsed or closed Design pane after leaving a Design draft (%s)',
+    async (layout, { onTestFinished }) => {
+      const sessions = createComposerSessions()
+      await services.replace(menuEntries, [
+        modelingArea,
+        contribute(workspaceDefinitionsFacet, () => ({
+          workspace: {
+            id: 'custom',
+            label: 'Reading',
+            defaultScope: 'project' as const,
+            defaultVersion: 1,
+            fileRules: [{ kind: 'extension' as const, extension: '.md' }],
+            layout: presets.find((item) => item.workspace.id === 'code')!
+              .workspace.layout,
+          },
+          priority: 2,
+        })),
+        provide(homeComposerPrompts, sessions),
+        contribute(
+          workspaceAreasFacet,
+          (): AreaContribution => ({
+            id: 'ttc',
+            scope: 'project',
+            label: 'Zookeeper',
+            icon: 'sparkles',
+            Component: () => <p>Project conversation</p>,
+          })
+        ),
+      ])
+      const path = '/projects/Bracket'
+      const file =
+        layout === 'code' || layout === 'custom' ? 'notes.md' : 'main.kcl'
+      const session = openProject(
+        'Bracket',
+        layout === 'project'
+          ? []
+          : [{ name: file, path: path + '/' + file, children: null }]
+      )
+      const projects = services.required(projectSessionService)
+      if (layout === 'custom')
+        projects.updateMetadata(session, {
+          ...session.project.peek().metadata,
+          defaultFile: file,
+        })
+      const router = testNavigation(
+        createWorkspaceRoutes({ inputs: inputs(), global: { settings: null } }),
+        {
+          initialEntries: [
+            layout === 'project'
+              ? '/local/%2Fprojects%2FBracket?workspace=project&scope=project'
+              : '/local/%2Fprojects%2FBracket?file=' +
+                file +
+                '&workspace=' +
+                layout,
+          ],
+          loadProject: (_, input) =>
+            loadRouteEditor(
+              projects.openProject(session.project.peek(), { reuse: true }),
+              input
+            ),
+        }
+      )
+      onTestFinished(() => router.dispose())
+      render(
+        <TestView service={services.required(routerService)} router={router} />
+      )
+      const tabs = services.required(workspaceTabsService)
+      const collapse = await screen.findByRole('button', {
+        name: 'Collapse Zookeeper',
+      })
+      if (layout === 'code') {
+        const arrangement = tabs.selection.peek()!.arrangement
+        const placement = leaves(arrangement.get()).find(
+          (area) => area.areaId === 'ttc'
+        )!
+        act(() => arrangement.set(removeArea(arrangement.get(), placement.id)))
+        expect(screen.queryByText('Project conversation')).toBeNull()
+      } else fireEvent.click(collapse)
+      const original = tabs.activeId.peek()
+      await act(() => tabs.openGlobal({ kind: 'designDraft' }))
+      const { result } = renderHook(useRecentChatNavigation)
+      expect(result.current.inDesignDraft).toBe(true)
+      await act(async () => {
+        await result.current.openChat(
+          {
+            id: 'bracket',
+            name: 'Bracket',
+            source: 'local',
+            status: 'local',
+            localProjectPath: path,
+            readWriteAccess: true,
+          },
+          'older'
+        )
+      })
+      expect(tabs.activeId.peek()).toBe(original)
+      expect(sessions.selection.peek()?.conversationId).toBe('older')
+      expect(tabs.selection.peek()?.workspace.globalId).toBe('design')
+      expect(screen.getByText('Project conversation')).toBeVisible()
+    }
+  )
+
+  it.for(['file', 'workspace'])(
+    'keeps a newer %s selection when a delayed New Chat transition finishes',
+    async (choice, { onTestFinished }) => {
+      await services.replace(menuEntries, [modelingArea, manufacture])
+      const root = '/projects/Bracket/'
+      const session = openProject(
+        'Bracket',
+        ['part.kcl', 'main.kcl'].map((name) => ({
+          name,
+          path: root + name,
+          children: null,
+        }))
+      )
+      const router = testNavigation(
+        createWorkspaceRoutes({ inputs: inputs(), global: { settings: null } }),
+        {
+          initialEntries: [
+            '/local/%2Fprojects%2FBracket?file=part.kcl&workspace=modeling',
+          ],
+          loadProject: (_, input) => loadRouteEditor(session, input),
+        }
+      )
+      onTestFinished(() => router.dispose())
+      render(
+        <TestView service={services.required(routerService)} router={router} />
+      )
+      const tabs = services.required(workspaceTabsService)
+      await waitFor(() =>
+        expect(tabs.selection.peek()?.workspace.id).toBe('modeling')
+      )
+      const delayed = Promise.withResolvers<undefined>()
+      const transition = vi
+        .spyOn(tabTransition, 'transitionTab')
+        .mockImplementationOnce(async (_tabs, _destination, navigate) => {
+          await delayed.promise
+          await navigate()
+        })
+      const opening = tabs.openGlobal({ kind: 'designDraft' })
+      expect(transition).toHaveBeenCalledOnce()
+      await act(async () => {
+        const active = tabs.selection.peek()
+        if (choice === 'file') active?.openFile?.(root + 'main.kcl')
+        else await active?.select('manufacture')
+      })
+      const target =
+        choice === 'file' ? 'file=main.kcl' : 'workspace=manufacture'
+      await waitFor(() => expect(router.entry.search).toContain(target))
+      await act(async () => {
+        delayed.resolve(undefined)
+        await opening
+      })
+      expect(router.entry.search).toContain(target)
+      expect(tabs.items.peek().some(isDesignDraft)).toBe(false)
+    }
+  )
+
+  it.for(['home.preview', 'modeling'])(
+    'keeps the requested visit when a reply replaces the displayed file in %s',
+    async (workspace, { onTestFinished }) => {
+      await services.replace(menuEntries, [workspaces, modelingArea])
+      const projects = services.required(projectSessionService)
+      const first = openProject('Bracket', [
+        {
+          name: 'part.kcl',
+          path: '/projects/Bracket/part.kcl',
+          children: null,
+        },
+        {
+          name: 'main.kcl',
+          path: '/projects/Bracket/main.kcl',
+          children: null,
+        },
+      ])
+      const pending = Promise.withResolvers<undefined>()
+      const router = testNavigation(
+        createWorkspaceRoutes({ inputs: inputs() }),
+        {
+          initialEntries: [
+            '/local/%2Fprojects%2FBracket?file=part.kcl&workspace=' + workspace,
+          ],
+          async loadProject(address, input) {
+            if (
+              address.type === 'local' &&
+              address.path === '/projects/Plate'
+            ) {
+              await pending.promise
+              input.signal.throwIfAborted()
+              return loadRouteEditor(openProject('Plate'), input)
+            }
+            return loadRouteEditor(first, input)
+          },
+        }
+      )
+      onTestFinished(() => router.dispose())
+      render(
+        <TestView service={services.required(routerService)} router={router} />
+      )
+      const tabs = services.required(workspaceTabsService)
+      await waitFor(() =>
+        expect(tabs.selection.peek()?.workspace.id).toBe(workspace)
+      )
+      const { href, state } = chatDestination(
+        tabs,
+        { kind: 'local', path: '/projects/Plate' },
+        workspace === 'home.preview'
+      )
+      const visit = router.navigate(href, { state })
+      await act(async () => {
+        requireSuccess(
+          projects.applyFileMutation(first, {
+            type: 'deleted',
+            path: '/projects/Bracket/part.kcl',
+          })
+        )
+      })
+      await act(async () => {
+        pending.resolve(undefined)
+        await visit
+      })
+      expect(router.entry.pathname).toBe('/local/%2Fprojects%2FPlate')
+      expect(
+        projects.currentSession.peek()?.project.peek().metadata.title
+      ).toBe('Plate')
+    }
+  )
+
+  it('shows the renamed tab file on Back even when main.kcl also exists', async ({
+    onTestFinished,
+  }) => {
+    await services.replace(menuEntries, [modelingArea])
+    const root = '/projects/Bracket/'
+    const projects = services.required(projectSessionService)
+    const editors = services.required(editorsService)
+    const tabs = services.required(workspaceTabsService)
+    const opening = openProject(
+      'Bracket',
+      ['part.kcl', 'main.kcl'].map((name) => ({
+        name,
+        path: root + name,
+        children: null,
+      }))
+    )
+    for (const name of ['part.kcl', 'main.kcl']) {
+      const editor = requireSuccess(editors.openEditor(root + name, name))
+      requireSuccess(editors.createAreaGroup(editor))
+    }
+    const pathname = '/local/%2Fprojects%2FBracket'
+    const router = testNavigation(
+      [
+        {
+          scope: projectScope,
+          element: <ProjectShell inputs={inputs()} session={opening} />,
+        },
+      ],
+      {
+        initialEntries: [
+          {
+            pathname,
+            search: '?file=part.kcl&workspace=modeling',
+            state: workspaceTabHistory('tab:part'),
+          },
+        ],
+      }
+    )
+    onTestFinished(() => router.dispose())
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
+    await screen.findByRole('button', { name: 'Switch file, part.kcl' })
+    await act(() =>
+      router.navigate(pathname + '?file=main.kcl&workspace=modeling', {
+        state: workspaceTabHistory('independent-tab:main'),
+      })
+    )
+    await screen.findByRole('button', { name: 'Switch file, main.kcl' })
+    act(() => {
+      const editor = editors.editors
+        .peek()
+        .find((item) => item.src.peek() === root + 'part.kcl')!
+      editors.setSource(editor.id, root + 'mount.kcl')
+      requireSuccess(
+        projects.applyFileMutation(opening, {
+          type: 'renamed',
+          source: root + 'part.kcl',
+          destination: root + 'mount.kcl',
+        })
+      )
+    })
+    expect(
+      tabs.items.peek().find((tab) => tab.id === 'tab:part')
+    ).toMatchObject({ file: 'mount.kcl' })
+    await act(() => router.navigate(-1))
+    expect(tabs.activeId.peek()).toBe('tab:part')
+    expect(router.entry.search).toContain('file=mount.kcl')
+    expect(
+      screen.getByRole('button', { name: 'Switch file, mount.kcl' })
+    ).toBeVisible()
+  })
+
+  it('keeps the original file if a rename is undone before a switch is canceled', async ({
+    onTestFinished,
+  }) => {
+    await services.replace(menuEntries, [modelingArea])
+    const projects = services.required(projectSessionService)
+    const editors = services.required(editorsService)
+    const root = '/projects/Bracket/'
+    const first = openProject(
+      'Bracket',
+      ['part.kcl', 'main.kcl'].map((name) => ({
+        name,
+        path: root + name,
+        children: null,
+      }))
+    )
+    const pending = Promise.withResolvers<undefined>()
+    const router = testNavigation(
+      [
+        {
+          scope: projectScope,
+          element: <ProjectShell inputs={inputs()} session={first} />,
+        },
+        { path: '/slow', loader: () => pending.promise },
+      ],
+      {
+        initialEntries: [
+          '/local/%2Fprojects%2FBracket?file=part.kcl&workspace=modeling',
+        ],
+        loadProject: (_, input) => loadRouteEditor(first, input),
+      }
+    )
+    onTestFinished(() => router.dispose())
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
+    await screen.findByRole('region', { name: 'Modeling' })
+    const editor = editors.editors.peek()[0]
+    const switching = router.navigate('/slow')
+    const rename = (from: string, to: string) =>
+      act(async () => {
+        editors.setSource(editor.id, root + to)
+        requireSuccess(
+          projects.applyFileMutation(first, {
+            type: 'renamed',
+            source: root + from,
+            destination: root + to,
+          })
+        )
+      })
+    await rename('part.kcl', 'renamed.kcl')
+    await rename('renamed.kcl', 'part.kcl')
+    await act(async () => {
+      router.navigation.cancelPending()
+      pending.resolve(undefined)
+      await switching
+    })
+    expect(router.navigation.presentation.peek()?.failure).toBeUndefined()
+    expect(router.entry.search).toContain('file=part.kcl')
+    const pane = await screen.findByRole('region', { name: 'Modeling' })
+    expect(within(pane).getByText('part.kcl')).toBeVisible()
+  })
+
+  it.for([false, true])(
+    'keeps the original Home tab when Resume starts after the next preview was chosen (also in Design: %s)',
+    async (inDesign, { onTestFinished }) => {
+      const connections = createProjectConnections(new ProjectWriteLocks())
+      const busy = signal(false)
+      vi.spyOn(connections, 'forPath')
+      vi.mocked(connections.forPath, { partial: true }).mockImplementation(
+        (path) =>
+          path === '/projects/Bracket' ? { hasPendingWork: busy } : undefined
+      )
+      onTestFinished(() => connections.dispose())
+      await services.replace(menuEntries, [
+        provide(projectConnectionsService, connections),
+      ])
+      const projects = services.required(projectSessionService)
+      const tabs = services.required(workspaceTabsService)
+      const visit = (path: string, id: string) => {
+        const first = openProject(path, [])
+        tabs.visitProject(
+          {
+            scope: 'project',
+            project: { kind: 'local', path: '/projects/' + path },
+            file: 'part.kcl',
+          },
+          first,
+          projects.retain,
+          'home.preview',
+          id
+        )
+        return first
+      }
+      const first = visit('Bracket', 'home')
+      if (inDesign) {
+        tabs.visitProject(
+          {
+            scope: 'project',
+            project: { kind: 'local', path: '/projects/Bracket' },
+            file: 'main.kcl',
+          },
+          first,
+          projects.retain,
+          'modeling',
+          'tab:design'
+        )
+        tabs.visitProject(
+          {
+            scope: 'project',
+            project: { kind: 'local', path: '/projects/Bracket' },
+            file: 'part.kcl',
+          },
+          first,
+          projects.retain,
+          'home.preview',
+          'home'
+        )
+      }
+      const { state } = chatDestination(
+        tabs,
+        { kind: 'local', path: '/projects/Plate' },
+        true
+      )
+      if (!('workspaceTabId' in state)) throw new Error('Expected Home preview')
+      busy.value = true
+      visit('Plate', state.workspaceTabId)
+      expect(first.signal.aborted).toBe(false)
+      expect(tabs.items.peek()).toHaveLength(inDesign ? 3 : 2)
+      expect(tabs.items.peek().find((tab) => tab.id === 'home')).toMatchObject({
+        opening: first,
+        file: 'part.kcl',
+      })
+    }
+  )
+
+  it.for(['with a file', 'without a file', 'for an unassigned draft'])(
+    'preserves unsaved Home edits and reveals Chats in the new preview %s',
+    async (destination, { onTestFinished }) => {
+      await services.replace(menuEntries, [
+        workspaces,
+        modelingArea,
+        saveExtension,
+      ])
+      const projects = services.required(projectSessionService)
+      const editors = services.required(editorsService)
+      const tabs = services.required(workspaceTabsService)
+      const router = testNavigation(
+        createWorkspaceRoutes({ inputs: inputs(), global: { settings: null } }),
+        {
+          initialEntries: ['/home'],
+          loadProject(address, input) {
+            if (address.type !== 'local')
+              throw new Error('Expected local project')
+            const path = address.path
+            const opening = projects.openProject(
+              {
+                contents: {
+                  name: fsZds.basename(path),
+                  path,
+                  children:
+                    path === '/projects/Plate' &&
+                    destination === 'without a file'
+                      ? []
+                      : [
+                          {
+                            name: 'main.kcl',
+                            path: path + '/main.kcl',
+                            children: null,
+                          },
+                        ],
+                },
+                metadata: {
+                  title: fsZds.basename(path),
+                  readWriteAccess: true,
+                },
+              },
+              { reuse: true }
+            )
+            return loadRouteEditor(opening, input)
+          },
+        }
+      )
+      onTestFinished(() => router.dispose())
+      render(
+        <TestView service={services.required(routerService)} router={router} />
+      )
+      const chat = (path: string) =>
+        act(async () => {
+          const { href, state } = chatDestination(
+            tabs,
+            { kind: 'local', path },
+            true
+          )
+          await router.navigate(href, {
+            state:
+              path === '/projects/Plate'
+                ? {
+                    ...state,
+                    revealArea: tabs.requestArea(href, 'zookeeper.recent', {
+                      keepVisibleIn: 'home.preview',
+                    }),
+                  }
+                : state,
+          })
+        })
+      await chat('/projects/Bracket')
+      const first = projects.currentSession.peek()!
+      const finishReply = requireSuccess(projects.retain(first))
+      const editor = editors.editors.peek()[0]
+      act(() => editor.dispatch({ changes: { from: 0, insert: 'unsaved ' } }))
+      expect(
+        services.required(editorSaveService).state(editor).peek().dirty
+      ).toBe(true)
+      if (destination === 'for an unassigned draft') {
+        const href = '/home?workspace=home.dashboard'
+        const id = homeTabId(tabs)
+        await act(async () => {
+          projects.suspend()
+          await router.navigate(href, {
+            state: {
+              workspaceTabId: id,
+              revealArea: tabs.requestArea(href, 'zookeeper.recent', {
+                keepVisibleIn: 'home.dashboard',
+              }),
+            },
+          })
+        })
+        expect(tabs.activeId.peek()).not.toBe(id)
+      } else {
+        await chat('/projects/Plate')
+        expect(
+          projects.currentSession.peek()?.project.peek().metadata.title
+        ).toBe('Plate')
+        expect(router.entry.state?.workspaceTabId).toBe(tabs.activeId.peek())
+      }
+      act(finishReply)
+      expect(editor.signal.aborted).toBe(false)
+      expect(await screen.findByText('Saved conversations')).toBeVisible()
+      await chat('/projects/Bracket')
+      expect(projects.currentSession.peek()).toBe(first)
+      expect(editors.areaGroupsForProject(first)[0].editor).toBe(editor)
+      expect(editor.contents.peek()).toBe('unsaved loaded contents')
+      expect(
+        tabs.items
+          .peek()
+          .filter((tab) => tab.scope === 'project' && tab.opening === first)
+      ).toHaveLength(1)
+    }
+  )
+
   it('restores the first project’s unsaved file and undo history after switching between identical filenames', async () => {
     const projects = services.required(projectSessionService)
     const editors = services.required(editorsService)

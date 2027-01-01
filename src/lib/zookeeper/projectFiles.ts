@@ -3,7 +3,6 @@ import { PROJECT_ENTRYPOINT } from '@src/lib/constants'
 import type { FileEntry } from '@src/lib/project'
 import fsZds from '@src/lib/fs-zds'
 import { getFilePathRelativeToProject } from '@src/lib/paths'
-import { normalizeKCLFileDeletePath } from '@src/lib/projectSession/projectFiles'
 import {
   getZookeeperEditPatchFromToolOutput,
   isSuccessfulKclEdit,
@@ -81,12 +80,11 @@ export const prepareZookeeperNewFileRequest = ({
 
   for (const file of zookeeperEditPatch?.changed_files ?? []) {
     if (file.status !== 'deleted') continue
-    filesToDeleteByPath.set(normalizeKCLFileDeletePath(file.path), {
-      requestedFileName: file.path,
-    })
+    const requestedFileName = normalizeZookeeperPatchPath(file.path)
+    filesToDeleteByPath.set(requestedFileName, { requestedFileName })
   }
 
-  const normalizedRequestedFileName = normalizeKCLFileDeletePath(
+  const normalizedRequestedFileName = normalizeZookeeperPatchPath(
     requestedFileNameWithExtension
   )
   const requestedFileWasDeleted =

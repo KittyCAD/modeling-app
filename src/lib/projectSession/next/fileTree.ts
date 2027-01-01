@@ -75,12 +75,16 @@ export function listProjectFiles(entries: readonly FileEntry[]): FileEntry[] {
 
 export function resolveProjectEntrypoint(
   { contents, metadata }: Project,
-  requestedFile?: string | null
+  requestedFile?: string | null,
+  retainedFile?: string
 ) {
   const files = listProjectFiles(contents.children)
   // A deep link may only select a file discovered in this opening.
   const requested = requestedFile
     ? fsZds.join(contents.path, requestedFile)
+    : undefined
+  const retained = retainedFile
+    ? fsZds.join(contents.path, retainedFile)
     : undefined
   const configured = metadata.defaultFile
     ? fsZds.join(contents.path, metadata.defaultFile)
@@ -88,6 +92,7 @@ export function resolveProjectEntrypoint(
   const main = fsZds.join(contents.path, PROJECT_ENTRYPOINT)
   return (
     files.find((file) => file.path === requested) ??
+    files.find((file) => file.path === retained) ??
     files.find((file) => file.path === configured) ??
     files.find((file) => file.path === main) ??
     files

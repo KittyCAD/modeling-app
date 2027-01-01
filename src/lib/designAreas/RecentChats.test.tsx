@@ -7,15 +7,20 @@ import {
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
   within,
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { Toaster } from 'react-hot-toast'
+import type { ChatActivity } from '@src/lib/zookeeper/chatActivity'
+import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import { useChatProject } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import { NewChatButton } from '@src/lib/zookeeper/components/NewChatButton'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
+import * as homeTransition from '@src/lib/zookeeper/components/useHomeChatTransition'
 import {
   createComposerDrafts,
   firstPromptKey,
@@ -39,8 +44,12 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { cloneElement } from 'react'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { createTabActions } from '@src/lib/workspaces/tabActions'
+import * as tabTransition from '@src/lib/workspaces/tabTransition'
 import { createNavigationService } from '@src/lib/navigation/registry/service'
+import type { Navigate } from '@src/lib/navigation/entry'
+import { testNavigation } from '@src/test-setup/navigation'
 import {
   homeComposerPrompts,
   createComposerSessions,
@@ -80,7 +89,9 @@ const selection = computed(() => ({
   workspace: active.value.definition,
   arrangement: active.value,
 }))
-const navigate = vi.fn()
+const navigate = vi.fn<Navigate>()
+const forPath = vi.fn<(path: string) => ChatActivity | undefined>()
+const originTabId = vi.fn<() => string | undefined>()
 const router = createNavigationService()
 router.connect(navigate)
 const actions = createTabActions(
@@ -106,10 +117,11 @@ vi.mock('@src/lib/boot', () => ({
             selection,
             items: tabs,
             activeId: store.activeId,
-            requestArea: vi.fn(),
+            beginVisit: store.beginVisit.bind(store),
+            requestArea: store.requestArea.bind(store),
           }
         if (service === projectConnectionsService)
-          return { forPath: () => undefined }
+          return { forPath, originTabId }
         if (service === homeComposerPrompts) return sessions
         if (service === composerDraftService) return { current: drafts }
         if (service === routerService) return router
@@ -131,7 +143,9 @@ beforeEach(() => {
   history.loading.value = false
   history.discovering.value = false
   sessions.reset()
-  navigate.mockReset()
+  forPath.mockReset()
+  originTabId.mockReset()
+  navigate.mockReset().mockImplementation((_, options) => options?.onCommit?.())
   active.value = arrangement(home)
   tabs.value = []
 })
@@ -598,7 +612,11 @@ function ProjectHeader() {
   return <NewChatButton onClick={newChat} />
 }
 
-function gearChat(cloud = false, readWriteAccess = true) {
+function gearChat(
+  cloud = false,
+  readWriteAccess = true,
+  awaitingHistorySelection = false
+) {
   const path = '/Gear'
   const project = {
     metadata: { title: 'Gear', readWriteAccess },
@@ -615,14 +633,42 @@ function gearChat(cloud = false, readWriteAccess = true) {
             projectPath: path,
             queue,
             hasPendingWork,
-            currentConversationId: signal('previous'),
+            savingResults: signal(false),
+            pendingConsent: signal(false),
+            awaitingHistorySelection,
+            isClearingChat: signal(false),
+            currentConversationId: signal(
+              awaitingHistorySelection ? undefined : 'previous'
+            ),
           }
         : undefined
     ),
   }
   vi.mocked(useChatProject).mockReturnValue(chat)
-  return { path, queue, hasPendingWork }
+  return { path, queue, hasPendingWork, controller: chat.controller }
 }
+
+it.each([true, false])(
+  'explicitly selects New Chat when history has not chosen a conversation (Home preview: %s)',
+  (preview) => {
+    const { path, queue } = gearChat(false, true, true)
+    queue.value = []
+    sessions.setActiveKey(conversationKey(path))
+    const { result } = renderHook(useRecentChatNavigation, {
+      wrapper: ({ children }) => (
+        <AreaPresentationContext.Provider
+          value={{ config: preview ? { conversation: 'home' } : undefined }}
+        >
+          {children}
+        </AreaPresentationContext.Provider>
+      ),
+    })
+    expect(result.current.activeKey).toBe(conversationKey(path))
+    act(() => result.current.newChat())
+    expect(sessions.takeSelection(sessions.selection.peek())).toBeNull()
+    expect(sessions.draftRequest.peek()?.projectPath).toBe(path)
+  }
+)
 
 it('offers a saved new-project prompt from a view-only project without a controller', () => {
   gearChat(true, false)
@@ -812,10 +858,133 @@ it('does not count a typed first prompt as a loaded conversation', () => {
   expect(screen.getByText(draft.label)).toBeVisible()
 })
 
-it.each(['draft', 'other project'])(
-  'checks the current chat before following a %s row',
+it.each([
+  ['Home', 'result transfer'],
+  ['Design', 'result transfer'],
+  ['Home', 'cloud consent'],
+  ['Design', 'cloud consent'],
+])('keeps %s on the project during a pending %s', async (workspace, reason) => {
+  const cloud = reason === 'cloud consent'
+  const { controller, hasPendingWork, queue } = gearChat(cloud)
+  queue.value = []
+  hasPendingWork.value = true
+  const current = controller.peek()!
+  const blocked = cloud ? current.pendingConsent : current.savingResults
+  blocked.value = true
+  const { result } = renderHook(useRecentChatNavigation, {
+    wrapper: ({ children }) => (
+      <AreaPresentationContext.Provider
+        value={{
+          config: workspace === 'Home' ? { conversation: 'home' } : undefined,
+        }}
+      >
+        {children}
+      </AreaPresentationContext.Provider>
+    ),
+  })
+  const project: HomeProjectEntry = {
+    id: 'plate',
+    name: 'Plate',
+    source: 'local',
+    status: 'local',
+    localProjectPath: '/Plate',
+    readWriteAccess: true,
+  }
+  expect(await result.current.openChat(project, 'holes')).toBe(false)
+  expect(navigate).not.toHaveBeenCalled()
+  blocked.value = false
+  expect(await result.current.openChat(project, 'holes')).toBe(true)
+})
+
+it.each([
+  ['Home', 'consent prompt'],
+  ['Design', 'consent prompt'],
+  ['Home', 'result transfer'],
+  ['Design', 'result transfer'],
+])(
+  'reveals the current chat in %s without disconnecting a pending %s',
+  async (workspace, reason) => {
+    const { controller, path, queue, hasPendingWork } = gearChat()
+    queue.value = []
+    hasPendingWork.value = true
+    const current = controller.peek()!
+    const pending =
+      reason === 'consent prompt'
+        ? current.pendingConsent
+        : current.savingResults
+    pending.value = true
+    const layout = arrangement(
+      area('chat', 'project', 'ttc', true),
+      workspace === 'Home' ? 'home.preview' : 'modeling'
+    )
+    active.value = layout
+    const original = { kind: 'local' as const, path }
+    sessions.select(original, 'previous')
+    const selected = sessions.selection.peek()
+    const { result } = renderHook(useRecentChatNavigation, {
+      wrapper: ({ children }) => (
+        <AreaPresentationContext.Provider
+          value={{
+            config: workspace === 'Home' ? { conversation: 'home' } : undefined,
+          }}
+        >
+          {children}
+        </AreaPresentationContext.Provider>
+      ),
+    })
+    expect(
+      await result.current.openChat(
+        {
+          id: 'gear',
+          name: 'Gear',
+          source: 'local',
+          status: 'local',
+          localProjectPath: path,
+          readWriteAccess: true,
+        },
+        'previous'
+      )
+    ).toBe(true)
+    expect(navigate).not.toHaveBeenCalled()
+    expect(sessions.selection.peek()).toBe(selected)
+    expect(controller.peek()).toBe(current)
+    expect(pending.peek()).toBe(true)
+    expect(
+      leaves(layout.get()).find((leaf) => leaf.areaId === 'ttc')?.collapsed
+    ).toBe(false)
+  }
+)
+
+it('explains why a saved chat cannot open while New Chat is still saving', async () => {
+  const { controller, queue, path } = gearChat()
+  queue.value = []
+  const current = controller.peek()!
+  current.currentConversationId.value = undefined
+  current.isClearingChat.value = true
+  render(<Toaster />)
+  const { result } = renderHook(useRecentChatNavigation)
+  const project: HomeProjectEntry = {
+    id: 'gear',
+    name: 'Gear',
+    source: 'local',
+    status: 'local',
+    localProjectPath: path,
+    readWriteAccess: true,
+  }
+  expect(await result.current.openChat(project, 'older')).toBe(false)
+  expect(
+    await screen.findByText('The conversation is changing. Try again shortly.')
+  ).toHaveAttribute('role', 'status')
+  expect(navigate).not.toHaveBeenCalled()
+  current.isClearingChat.value = false
+  expect(await result.current.openChat(project, 'older')).toBe(true)
+  expect(sessions.selection.peek()?.conversationId).toBe('older')
+})
+
+it.each(['draft', 'chat in the same project'])(
+  'checks the current chat before opening another %s',
   async (destination) => {
-    const { queue, hasPendingWork } = gearChat()
+    const { path, queue, hasPendingWork } = gearChat()
     const row =
       destination === 'draft'
         ? {
@@ -827,10 +996,10 @@ it.each(['draft', 'other project'])(
         : {
             key: 'other',
             status: 'unknown',
-            projectName: 'Other',
+            projectName: 'Gear',
             label: 'Start fresh',
             id: 'other',
-            project: { localProjectPath: '/Other' },
+            project: { localProjectPath: path },
           }
     rows.value = [row]
     render(<RecentChats />)
@@ -847,3 +1016,602 @@ it.each(['draft', 'other project'])(
     await waitFor(() => expect(navigate).toHaveBeenCalledOnce())
   }
 )
+
+it.each([
+  {
+    workspace: 'Home',
+    project: { projectPath: '/Plate', remoteProjectId: 'plate-id' },
+    href: '/project/plate-id?workspace=home.preview',
+  },
+  {
+    workspace: 'Design',
+    project: { localProjectPath: '/Plate' },
+    href: '/local/%2FPlate?workspace=design',
+  },
+])(
+  'opens a saved chat in another project while Zookeeper replies in $workspace',
+  async ({ workspace, project, href }) => {
+    const { queue, hasPendingWork } = gearChat()
+    if (workspace === 'Home') store.visitHome('/home', 'home')
+    hasPendingWork.value = true
+    const row = {
+      key: conversationKey('/Plate', 'holes'),
+      status: 'idle',
+      projectName: 'Plate',
+      label: 'Check holes',
+      id: 'holes',
+      project,
+    }
+    rows.value = [row]
+    render(
+      <AreaPresentationContext.Provider
+        value={{
+          config: workspace === 'Home' ? { conversation: 'home' } : undefined,
+        }}
+      >
+        <RecentChats />
+      </AreaPresentationContext.Provider>
+    )
+    const select = () => fireEvent.click(screen.getByText(row.label))
+    select()
+    expect(navigate).not.toHaveBeenCalled()
+    queue.value = []
+    select()
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(href, expect.anything())
+    )
+    expect(sessions.selection.peek()?.conversationId).toBe('holes')
+    if (workspace === 'Home') {
+      expect(navigate.mock.lastCall?.[1]?.state?.workspaceTabId).toMatch(
+        /^home:/
+      )
+      store.visitEmpty()
+    }
+    expect(hasPendingWork.peek()).toBe(true)
+  }
+)
+
+it('opens the newer saved chat when a pending unassigned Home draft is superseded', async () => {
+  active.value = arrangement(home, 'design')
+  const homeLoad = Promise.withResolvers<undefined>()
+  const chatLoad = Promise.withResolvers<undefined>()
+  const visit = testNavigation(
+    [
+      { path: '/home', loader: () => homeLoad.promise },
+      { path: '/local/*', loader: () => chatLoad.promise },
+    ],
+    { initialEntries: ['/design'] }
+  )
+  const disconnect = router.connect(
+    visit.navigate,
+    visit.navigation.cancelPending
+  )
+  try {
+    const { result } = renderHook(useRecentChatNavigation)
+    const draft = result.current.openChat()
+    const saved = result.current.openChat(
+      {
+        id: 'plate',
+        name: 'Plate',
+        source: 'local',
+        status: 'local',
+        localProjectPath: '/Plate',
+        readWriteAccess: true,
+      },
+      'holes'
+    )
+    homeLoad.resolve(undefined)
+    const openedDraft = await draft
+    chatLoad.resolve(undefined)
+    expect(await saved).toBe(true)
+    expect(openedDraft).toBe(false)
+    expect(sessions.homeChat.peek().focus).toBe(false)
+    expect(sessions.selection.peek()?.conversationId).toBe('holes')
+  } finally {
+    disconnect()
+    visit.dispose()
+    router.connect(navigate)
+  }
+})
+
+it('ignores a delayed Home transition after a newer saved chat starts opening', async () => {
+  const { queue } = gearChat()
+  queue.value = []
+  const delay = Promise.withResolvers<undefined>()
+  const transition = vi
+    .spyOn(homeTransition, 'returnToHomeChat')
+    .mockImplementationOnce(async (_, open) => {
+      await delay.promise
+      await open()
+    })
+  const load = Promise.withResolvers<undefined>()
+  navigate.mockImplementationOnce(async (_, options) => {
+    await load.promise
+    options?.onCommit?.()
+  })
+  try {
+    const { result } = renderHook(
+      () => ({
+        header: useRecentChatNavigation(),
+        list: useRecentChatNavigation(),
+      }),
+      {
+        wrapper: ({ children }) => (
+          <AreaPresentationContext.Provider
+            value={{ config: { conversation: 'home' } }}
+          >
+            {children}
+          </AreaPresentationContext.Provider>
+        ),
+      }
+    )
+    const draft = result.current.header.openChat()
+    expect(transition).toHaveBeenCalledOnce()
+    const saved = result.current.list.openChat(
+      {
+        id: 'plate',
+        name: 'Plate',
+        source: 'local',
+        status: 'local',
+        localProjectPath: '/Plate',
+        readWriteAccess: true,
+      },
+      'holes'
+    )
+    delay.resolve(undefined)
+    expect(await draft).toBe(false)
+    expect(navigate).toHaveBeenCalledOnce()
+    load.resolve(undefined)
+    expect(await saved).toBe(true)
+    expect(sessions.homeChat.peek().focus).toBe(false)
+    expect(sessions.selection.peek()?.conversationId).toBe('holes')
+  } finally {
+    load.resolve(undefined)
+    transition.mockRestore()
+  }
+})
+
+it.each(['tab', 'new tab', 'Design draft'])(
+  'keeps the saved chat reveal when an older %s transition runs late',
+  async (earlier) => {
+    const { queue } = gearChat()
+    queue.value = []
+    store.visitHome(
+      '/home?workspace=design',
+      'home:draft',
+      'draft',
+      'Design',
+      true
+    )
+    store.visitHome('/home', 'home')
+    const delay = Promise.withResolvers<undefined>()
+    const transition = vi
+      .spyOn(tabTransition, 'transitionTab')
+      .mockImplementationOnce(async (_, __, open) => {
+        await delay.promise
+        await open()
+      })
+    const request = vi.spyOn(store, 'requestArea')
+    const load = Promise.withResolvers<undefined>()
+    navigate.mockImplementationOnce(async (_, options) => {
+      await load.promise
+      options?.onCommit?.()
+    })
+    try {
+      const { result } = renderHook(useRecentChatNavigation)
+      const previous =
+        earlier === 'tab'
+          ? actions.selectTab(tabs.peek()[0])
+          : earlier === 'new tab'
+            ? actions.newTab()
+            : result.current.openChat()
+      expect(transition).toHaveBeenCalledOnce()
+      const saved = result.current.openChat(
+        {
+          id: 'plate',
+          name: 'Plate',
+          source: 'local',
+          status: 'local',
+          localProjectPath: '/Plate',
+          readWriteAccess: true,
+        },
+        'holes'
+      )
+      delay.resolve(undefined)
+      await previous
+      expect(navigate).toHaveBeenCalledOnce()
+      const reveal = navigate.mock.calls[0][1]?.state?.revealArea
+      expect(reveal).toMatchObject({
+        areaId: 'zookeeper.recent',
+        alsoReveal: 'ttc',
+      })
+      expect(request.mock.results.at(-1)?.value).toBe(reveal)
+      load.resolve(undefined)
+      expect(await saved).toBe(true)
+      expect(sessions.selection.peek()?.conversationId).toBe('holes')
+    } finally {
+      load.resolve(undefined)
+      request.mockRestore()
+      transition.mockRestore()
+    }
+  }
+)
+
+it('keeps an unassigned Home draft selected while a saved chat is loading', async () => {
+  const pending = Promise.withResolvers<undefined>()
+  const visit = testNavigation(
+    [{ path: '/local/*', loader: () => pending.promise }],
+    { initialEntries: ['/home'] }
+  )
+  const disconnect = router.connect(
+    visit.navigate,
+    visit.navigation.cancelPending
+  )
+  try {
+    const { result } = renderHook(useRecentChatNavigation)
+    const opening = result.current.openChat(
+      {
+        id: 'plate',
+        name: 'Plate',
+        source: 'local',
+        status: 'local',
+        localProjectPath: '/Plate',
+        readWriteAccess: true,
+      },
+      'holes'
+    )
+    expect(await result.current.openChat()).toBe(true)
+    pending.resolve(undefined)
+    expect(await opening).toBe(false)
+    expect(visit.entry.pathname).toBe('/home')
+    expect(sessions.selection.peek()).toBeUndefined()
+    expect(sessions.homeChat.peek().focus).toBe(true)
+  } finally {
+    disconnect()
+    visit.dispose()
+    router.connect(navigate)
+  }
+})
+
+it.each(['tab selection', 'Back'])(
+  'keeps New Chat in the visible project after a slow %s',
+  async (change) => {
+    const { path, queue } = gearChat()
+    queue.value = []
+    store.visitHome('/home', 'home:older')
+    store.visitHome('/project/gear', 'home')
+    const pending = Promise.withResolvers<undefined>()
+    const load = vi.fn(() => pending.promise)
+    const visit = testNavigation([{ path: '/home', loader: load }], {
+      initialEntries: ['/home', '/project/gear'],
+    })
+    const disconnect = router.connect(
+      visit.navigate,
+      visit.navigation.cancelPending
+    )
+    try {
+      const { result } = renderHook(useRecentChatNavigation)
+      const opening =
+        change === 'Back'
+          ? visit.navigate(-1)
+          : actions.selectTab(tabs.peek()[0])
+      await waitFor(() => expect(load).toHaveBeenCalledOnce())
+      act(() => result.current.newChat())
+      expect(sessions.draftRequest.peek()?.projectPath).toBe(path)
+      pending.resolve(undefined)
+      await opening
+      expect(visit.entry.pathname).toBe('/project/gear')
+      if (change === 'Back') {
+        await visit.navigate(-1)
+        expect(visit.entry.pathname).toBe('/home')
+      }
+    } finally {
+      pending.resolve(undefined)
+      disconnect()
+      visit.dispose()
+      router.connect(navigate)
+      store.visitEmpty()
+    }
+  }
+)
+
+it('leaves no conversation request for a later tab visit after reselecting the original tab', async () => {
+  const { queue } = gearChat()
+  queue.value = []
+  store.visitHome('/home', 'home')
+  const pending = Promise.withResolvers<undefined>()
+  const visit = testNavigation(
+    [{ path: '/local/*', loader: () => pending.promise }],
+    {
+      initialEntries: ['/home'],
+    }
+  )
+  const disconnect = router.connect(
+    visit.navigate,
+    visit.navigation.cancelPending
+  )
+  try {
+    const { result } = renderHook(useRecentChatNavigation)
+    const opening = result.current.openChat(
+      {
+        id: 'plate',
+        name: 'Plate',
+        source: 'local',
+        status: 'local',
+        localProjectPath: '/Plate',
+        readWriteAccess: true,
+      },
+      'older'
+    )
+    await actions.selectTab(tabs.peek()[0])
+    pending.resolve(undefined)
+    expect(await opening).toBe(false)
+    expect(sessions.selection.peek()).toBeUndefined()
+    await router.navigate('/local/%2FPlate')
+    expect(sessions.takeSelection(sessions.selection.peek())).toBeUndefined()
+  } finally {
+    disconnect()
+    visit.dispose()
+    router.connect(navigate)
+    store.visitEmpty()
+  }
+})
+
+it.each([
+  { workspace: 'Home', action: 'queued follow-up', destination: 'saved' },
+  { workspace: 'Design', action: 'queued follow-up', destination: 'saved' },
+  { workspace: 'Home', action: 'result transfer', destination: 'saved' },
+  { workspace: 'Design', action: 'result transfer', destination: 'saved' },
+  { workspace: 'Home', action: 'cloud consent', destination: 'saved' },
+  { workspace: 'Design', action: 'cloud consent', destination: 'saved' },
+  { workspace: 'Home', action: 'queued follow-up', destination: 'unassigned' },
+  { workspace: 'Home', action: 'new draft', destination: 'unassigned' },
+  { workspace: 'Home', action: 'resume', destination: 'unassigned' },
+  {
+    workspace: 'Design',
+    action: 'queued follow-up',
+    destination: 'unassigned',
+  },
+  { workspace: 'Design', action: 'new draft', destination: 'unassigned' },
+  { workspace: 'Design', action: 'resume', destination: 'unassigned' },
+  { workspace: 'Home', action: 'new draft', destination: 'saved' },
+  { workspace: 'Design', action: 'new draft', destination: 'saved' },
+  { workspace: 'Home', action: 'queued follow-up', destination: 'draft' },
+  { workspace: 'Design', action: 'queued follow-up', destination: 'picker' },
+  { workspace: 'Home', action: 'late connection', destination: 'saved' },
+  { workspace: 'Design', action: 'replaced connection', destination: 'saved' },
+  { workspace: 'Home', action: 'resume', destination: 'draft' },
+  { workspace: 'Design', action: 'resume', destination: 'picker' },
+])(
+  'stays in $workspace after a $action while another chat loads ($destination)',
+  async ({ workspace, action, destination }) => {
+    const { path, queue, hasPendingWork, controller } = gearChat(
+      action === 'cloud consent'
+    )
+    const initial = controller.peek()
+    if (action === 'late connection') controller.value = undefined
+    queue.value = []
+    hasPendingWork.value = destination === 'saved'
+    const pending = Promise.withResolvers<undefined>()
+    const load = vi.fn(() => pending.promise)
+    const visit = testNavigation(
+      [
+        {
+          path: destination === 'unassigned' ? '/home' : '/local/*',
+          loader: load,
+        },
+      ],
+      {
+        initialEntries: ['/project/gear'],
+      }
+    )
+    const disconnect = router.connect(
+      visit.navigate,
+      visit.navigation.cancelPending
+    )
+    try {
+      const { result } = renderHook(useRecentChatNavigation, {
+        wrapper: ({ children }) => (
+          <AreaPresentationContext.Provider
+            value={{
+              config:
+                workspace === 'Home' ? { conversation: 'home' } : undefined,
+            }}
+          >
+            {children}
+          </AreaPresentationContext.Provider>
+        ),
+      })
+      const plate: HomeProjectEntry = {
+        id: 'plate',
+        name: 'Plate',
+        source: 'local',
+        status: 'local',
+        localProjectPath: '/Plate',
+        readWriteAccess: true,
+      }
+      const opening =
+        destination === 'unassigned'
+          ? result.current.openChat()
+          : destination === 'picker'
+            ? result.current.open(plate)
+            : result.current.openChat(
+                plate,
+                destination === 'draft' ? undefined : 'holes'
+              )
+      expect(load).toHaveBeenCalledOnce()
+      if (action === 'new draft') {
+        hasPendingWork.value = false
+        act(() => result.current.newChat())
+      } else if (action === 'result transfer') {
+        controller.peek()!.savingResults.value = true
+      } else if (action === 'cloud consent') {
+        controller.peek()!.pendingConsent.value = true
+      } else if (action === 'resume') {
+        hasPendingWork.value = true
+      } else if (initial && action.endsWith('connection')) {
+        const nextQueue = signal<typeof queue.value>([])
+        controller.value = { ...initial, queue: nextQueue }
+        nextQueue.value = [{ preparationFailed: false }]
+      } else queue.value = [{ preparationFailed: false }]
+      pending.resolve(undefined)
+      expect(await opening).toBe(false)
+      expect(visit.entry.pathname).toBe('/project/gear')
+      if (action === 'new draft') {
+        expect(sessions.draftRequest.peek()?.projectPath).toBe(path)
+        expect(sessions.selection.peek()?.conversationId).toBeNull()
+      } else expect(sessions.selection.peek()).toBeUndefined()
+    } finally {
+      disconnect()
+      visit.dispose()
+      router.connect(navigate)
+    }
+  }
+)
+
+it.each(['queued', 'running', 'busy destination'])(
+  'keeps the original route when a delayed chat switch becomes blocked (%s)',
+  async (status) => {
+    const { path, queue, hasPendingWork } = gearChat()
+    queue.value = []
+    const pending = Promise.withResolvers<undefined>()
+    const visit = testNavigation(
+      [{ path: '/local/*', loader: () => pending.promise }],
+      { initialEntries: ['/home'] }
+    )
+    const disconnect = router.connect(
+      visit.navigate,
+      visit.navigation.cancelPending
+    )
+    try {
+      const { result } = renderHook(useRecentChatNavigation)
+      const opening = result.current.openChat(
+        {
+          id: 'gear',
+          name: 'Gear',
+          source: 'local',
+          status: 'local',
+          localProjectPath: status === 'busy destination' ? '/Plate' : path,
+          readWriteAccess: true,
+        },
+        'older'
+      )
+      if (status === 'queued') queue.value = [{ preparationFailed: false }]
+      else if (status === 'busy destination')
+        forPath.mockReturnValue({
+          projectPath: '/Plate',
+          awaitingHistorySelection: false,
+          isClearingChat: signal(false),
+          currentConversationId: signal('other'),
+          hasPendingWork: signal(true),
+          queue: signal([]),
+        })
+      else hasPendingWork.value = true
+      pending.resolve(undefined)
+      expect(await opening).toBe(false)
+      expect(sessions.selection.peek()).toBeUndefined()
+      expect(visit.entry.pathname).toBe('/home')
+    } finally {
+      disconnect()
+      visit.dispose()
+      router.connect(navigate)
+    }
+  }
+)
+
+it.each(['running', 'completed', 'finished follow-up'])(
+  'returns from Home to the Code tab that started the %s chat',
+  async (status) => {
+    const project = { localProjectPath: '/Plate' }
+    const projects = createProjectSessionService({
+      readFile: vi.fn(),
+      writeFile: vi.fn(),
+    })
+    const opening = projects.openProject({
+      contents: { path: '/Plate', name: 'Plate', children: [] },
+      metadata: { title: 'Plate', readWriteAccess: true },
+    })
+    try {
+      tabs.value = [
+        {
+          scope: 'project',
+          id: 'tab:model',
+          href: '/local/%2FPlate?file=main.kcl&workspace=modeling',
+          opening,
+          file: 'main.kcl',
+        },
+        {
+          scope: 'project',
+          id: 'independent-tab:part',
+          href: '/local/%2FPlate?file=part.kcl&workspace=code',
+          opening,
+          file: 'part.kcl',
+        },
+      ]
+      if (status === 'finished follow-up')
+        originTabId.mockReturnValue('tab:model')
+      if (status === 'completed')
+        originTabId.mockReturnValue('independent-tab:part')
+      else
+        forPath.mockReturnValue({
+          projectPath: project.localProjectPath,
+          originTabId: 'independent-tab:part',
+          awaitingHistorySelection: false,
+          isClearingChat: signal(false),
+          currentConversationId: signal('holes'),
+          hasPendingWork: signal(status === 'running'),
+          queue: signal([]),
+        })
+      const row = {
+        key: 'holes',
+        status: status === 'running' ? 'working' : 'complete',
+        projectName: 'Plate',
+        label: 'holes',
+        id: 'holes',
+        project,
+      }
+      rows.value = [row]
+      render(<RecentChats />)
+      fireEvent.click(screen.getByText('holes'))
+      await waitFor(() =>
+        expect(navigate).toHaveBeenCalledWith(
+          '/local/%2FPlate?file=part.kcl&workspace=design',
+          expect.objectContaining({
+            state: expect.objectContaining({
+              workspaceTabId: 'independent-tab:part',
+            }),
+          })
+        )
+      )
+    } finally {
+      projects.closeProject()
+    }
+  }
+)
+
+it('only opens the running chat when the destination project is busy', () => {
+  const project = { localProjectPath: '/Plate' }
+  forPath.mockReturnValue({
+    projectPath: project.localProjectPath,
+    awaitingHistorySelection: false,
+    isClearingChat: signal(false),
+    currentConversationId: signal('holes'),
+    hasPendingWork: signal(true),
+    queue: signal([]),
+  })
+  rows.value = ['holes', 'corners'].map((id) => ({
+    key: conversationKey(project.localProjectPath, id),
+    status: id === 'holes' ? 'working' : 'idle',
+    projectName: 'Plate',
+    label: id,
+    id,
+    project,
+  }))
+  render(<RecentChats />)
+  fireEvent.click(screen.getByText('corners'))
+  expect(sessions.selection.peek()).toBeUndefined()
+  expect(navigate).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByText('holes'))
+  expect(sessions.selection.peek()?.conversationId).toBe('holes')
+  expect(navigate).toHaveBeenCalledOnce()
+})

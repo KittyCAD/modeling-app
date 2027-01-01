@@ -3,8 +3,13 @@ import {
   isInstructionFile,
   visiblePrompt,
 } from '@src/lib/zookeeper/applicationContext'
-import { isSuccessfulKclEdit } from '@src/lib/zookeeper/zookeeperEditPatch'
 import {
+  getZookeeperEditPatchFromToolOutput,
+  isSuccessfulKclEdit,
+  normalizeZookeeperPatchPath,
+} from '@src/lib/zookeeper/zookeeperEditPatch'
+import {
+  KCL_MIGRATION_PROMPT,
   type MigrationOriginal,
   forgetUnadmittedMigration,
   getMigrationOriginal,
@@ -21,6 +26,7 @@ import type {
   MlCopilotServerMessage,
 } from '@kittycad/lib'
 import { encode as msgpackEncode } from '@msgpack/msgpack'
+import isEqual from 'react-fast-compare'
 import {
   createReasoningModes,
   type MlCopilotModeId,
@@ -31,6 +37,7 @@ import {
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { getKclVersion } from '@src/lib/kclVersion'
 import { Socket, SocketConnectionError } from '@src/lib/socket'
+import { v5 as uuid } from 'uuid'
 import { cleanErrs, isErr } from '@src/lib/trap'
 import { binaryToUuid, isArray, isRecord, uuidv4 } from '@src/lib/utils'
 import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
@@ -65,6 +72,7 @@ import type { FileMeta } from '@src/lib/types'
 import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
 import {
   constructZookeeperUserPromptRequest,
+  zookeeperProjectId,
   type PromptSelection,
 } from '@src/lib/zookeeper/zookeeperPromptRequest'
 import {
@@ -139,9 +147,10 @@ type MlCopilotUserRequest = Omit<
 }
 
 export const createZookeeperCorrelation = (
-  engineApiCallId: string | undefined
+  engineApiCallId: string | undefined,
+  promptId: string = uuidv4()
 ) => ({
-  correlation_id: uuidv4(),
+  correlation_id: promptId,
   ...(engineApiCallId ? { engine_api_call_id: engineApiCallId } : {}),
 })
 
@@ -185,6 +194,7 @@ export enum ZookeeperManagerTransitions {
   AuthTokenChanged = 'auth-token-changed',
   MessageSend = 'message-send',
   UserReceive = 'user-receive',
+  SocketFrame = 'socket-frame',
   ResponseReceive = 'response-receive',
   EditApplied = 'edit-applied',
   MigrationRestored = 'migration-restored',
@@ -198,6 +208,9 @@ export enum ZookeeperManagerTransitions {
   CacheSetupAndConnect = 'cache-setup-and-connect',
   BackendShutdown = 'backend-shutdown',
   SetupProgress = 'setup-progress',
+  ReplayEditsDelivered = 'replay-edits-delivered',
+  DiscardLateEdits = 'discard-late-edits',
+  CheckLiveEdits = 'check-live-edits',
   AttachmentFetch = 'attachment-fetch',
   AttachmentByIdReceive = 'attachment-by-id-receive',
   ReplayPageFetch = 'replay-page-fetch',
@@ -222,6 +235,10 @@ const ZOOKEEPER_REPLAY_SETUP_FAILURE_REASON =
 
 const ZOOKEEPER_PROJECT_TOO_LARGE_CLOSE_REASON =
   'Your project files are too large to send to Zookeeper. Try removing large STL/STEP files or splitting your project.'
+
+class ProjectInputsChanged extends Error {}
+
+class SocketClosedBeforeSend extends Error {}
 
 class ZookeeperProjectTooLargeError extends Error {
   constructor() {
@@ -320,6 +337,7 @@ export type ZookeeperManagerEvents =
   | {
       type: ZookeeperManagerTransitions.CacheSetupAndConnect
       refParentSend: (event: ZookeeperManagerEvents) => void
+      interruptedRequestId?: string
       // If not present, a new conversation is created.
       conversationId?: string
     }
@@ -331,6 +349,9 @@ export type ZookeeperManagerEvents =
     }
   | ({
       type: ZookeeperManagerTransitions.MessageSend
+      promptId?: string
+      originTabId?: string
+      canSend?: () => boolean
       projectForPromptOutput: Project
       savedCloudRevision?: string
       prompt: string
@@ -345,20 +366,21 @@ export type ZookeeperManagerEvents =
     } & PromptSelection)
   | {
       type: ZookeeperManagerStates.ContinueCheck
+      canContinue?: () => boolean
       projectId?: string
+      migrationProjectId?: string
       projectName: string
       projectFiles: FileMeta[]
       activeFile?: string
       engineApiCallId?: string
     }
   | {
-      type: ZookeeperManagerTransitions.UserReceive
-      request: MlCopilotUserRequest
+      type: ZookeeperManagerTransitions.SocketFrame
+      webSocket: WebSocket
+      frame: LivePrompt | LiveResponse
     }
-  | {
-      type: ZookeeperManagerTransitions.ResponseReceive
-      response: MlCopilotServerMessage
-    }
+  | LivePrompt
+  | LiveResponse
   | {
       type: ZookeeperManagerTransitions.EditApplied
       response: MlCopilotServerMessage
@@ -383,6 +405,7 @@ export type ZookeeperManagerEvents =
     }
   | {
       type: ZookeeperManagerTransitions.AbruptClose
+      completedEdit?: CompletedEdit
       closeReason?: string
       accessDeniedCode?: MlCopilotAccessDeniedCode
     }
@@ -398,6 +421,7 @@ export type ZookeeperManagerEvents =
     }
   | {
       type: ZookeeperManagerTransitions.SetupProgress
+      edits?: LiveMessage[]
     }
   | {
       type: ZookeeperManagerTransitions.AttachmentFetch
@@ -407,6 +431,13 @@ export type ZookeeperManagerEvents =
       type: ZookeeperManagerTransitions.AttachmentByIdReceive
       webSocket: WebSocket
       result: AttachmentByIdResult
+    }
+  | { type: ZookeeperManagerTransitions.ReplayEditsDelivered }
+  | { type: ZookeeperManagerTransitions.DiscardLateEdits; batch: LiveMessage[] }
+  | {
+      type: ZookeeperManagerTransitions.CheckLiveEdits
+      webSocket: WebSocket
+      latest: Exchange
     }
   | { type: ZookeeperManagerTransitions.ReplayPageFetch }
   | { type: ZookeeperManagerTransitions.ReplayPageTimeout; requestId: string }
@@ -423,6 +454,8 @@ export type ZookeeperManagerEvents =
 
 export interface Exchange {
   migrationRequestId?: string
+  /** A correlated live echo can identify a project omitted by replay. */
+  liveProjectId?: string
   // Technically the WebSocket could send us a response at any time, without
   // ever having requested anything - such as on WebSocket 'open'.
   request?: MlCopilotClientMessageWithDiscoveredMode
@@ -433,10 +466,17 @@ export interface Exchange {
   // The end of a response is signaled by 'end_of_stream'.
   // NOTE: THIS WILL *NOT* INCLUDE `delta` RESPONSES! SEE BELOW.
   responses: MlCopilotServerMessage[]
+  /** A fresh prompt, edit or completion ends the overlap with replay. */
+  liveProgress?: boolean
 
   // Local acknowledgements only; replayed edits must never be applied again.
   // Keep these references only until a later final answer allows cleanup.
   appliedEditResponses?: MlCopilotServerMessage[]
+  /** Keep replay positions after releasing large applied tool outputs. */
+  compactedEditPositions?: ReadonlyMap<number, string | undefined>
+  compactedEditRuns?: ReadonlySet<string>
+  /** A superseded creation may still be needed by a later full output. */
+  compactedCreations?: ReadonlyMap<number, { run: string; paths: string[] }>
 
   // BELOW:
   // An optimization. `delta` messages will be appended here.
@@ -450,7 +490,10 @@ export type Conversation = {
   exchanges: Exchange[]
 }
 
-function compactAppliedEdits(exchange: Exchange): Exchange {
+function compactAppliedEdits(
+  exchange: Exchange,
+  conversationId?: string
+): Exchange {
   if (!exchange.appliedEditResponses?.length) {
     return exchange
   }
@@ -461,8 +504,35 @@ function compactAppliedEdits(exchange: Exchange): Exchange {
       'end_of_stream' in response &&
       Boolean(response.end_of_stream.whole_response?.trim())
   )
+  const compactedEditPositions = new Map(exchange.compactedEditPositions)
+  const compactedEditRuns = new Set(exchange.compactedEditRuns)
+  const compactedCreations = new Map(exchange.compactedCreations)
+  // Later cumulative diffs still need the last acknowledged output of
+  // their run. Release it once the pending write or its retry succeeds.
+  const pendingByRun = new Map<string, number>()
+  for (let index = 0; index < finalAnswerIndex; index++) {
+    const response = exchange.responses[index]
+    const run = editRunId(response)
+    if (run && !applied.has(response)) pendingByRun.set(run, index)
+  }
   const responses = exchange.responses.filter((response, index) => {
-    if (index < finalAnswerIndex && applied.delete(response)) {
+    if (index < finalAnswerIndex && applied.has(response)) {
+      const run = editRunId(response)
+      if (run && (pendingByRun.get(run) ?? -1) > index) return true
+      applied.delete(response)
+      if (run) compactedEditRuns.add(run)
+      const position = editOrdinal(exchange, response)
+      const id = editReceiptId(conversationId, exchange, response, position)
+      compactedEditPositions.set(position, id)
+      if (run && 'tool_output' in response) {
+        const patch = getZookeeperEditPatchFromToolOutput(
+          response.tool_output.result
+        )
+        const paths = patch?.changed_files
+          ?.filter((file) => file.status === 'created')
+          .map((file) => file.path)
+        if (paths?.length) compactedCreations.set(position, { run, paths })
+      }
       return false
     }
     return true
@@ -473,6 +543,9 @@ function compactAppliedEdits(exchange: Exchange): Exchange {
   return {
     ...exchange,
     responses,
+    compactedEditPositions,
+    compactedEditRuns,
+    compactedCreations,
     appliedEditResponses: applied.size ? Array.from(applied) : undefined,
   }
 }
@@ -521,7 +594,23 @@ function collectReplayAttachmentIds(value: unknown): Record<string, string> {
   return ids
 }
 
+type EditProgress = {
+  has: (id: string) => boolean
+  discarded?: (conversationId: string) => void
+  resume?: (previous: object, files: Record<string, number[]>) => void
+  /** Live edits buffered on the previous socket, before they had positions. */
+  pending?: (
+    requestId: string | undefined,
+    edit: MlCopilotServerMessage
+  ) => boolean
+}
+
 export interface ZookeeperManagerContext {
+  // An unrecognized echo on an interrupted chat may be old. Retain it
+  // without blocking Resume until live activity identifies a new turn.
+  replyTo?: LivePrompt & { unconfirmedEdits?: LiveResponse[] }
+  editReceipts?: EditProgress
+  promptInputsChanged?: boolean
   migrationOriginals?: MigrationOriginal[]
   isSendingMigration?: boolean
   apiToken: string
@@ -541,10 +630,25 @@ export interface ZookeeperManagerContext {
   replayNextCursor?: string
   replayPageRequestId?: string
   replayPageError?: string
+  // Live edits can arrive before an older page identifies their project.
+  waitingForPrompt?: LiveMessage[]
+  /** Replay omits the files sent with the local prompt. Keep one snapshot
+   * across socket replacements for this conversation only. */
+  submittedFiles?: {
+    requestId: string
+    projectId: string
+    files: Record<string, number[]>
+    /** Edits already in the transcript belong to an earlier submission. */
+    earlier?: readonly { start: number; files: Record<string, number[]> }[]
+  }
+  setupEdits?: LiveMessage[]
+  replayedEdits?: LiveMessage[]
   lastMessageId?: number
   cloudProjectSave?: boolean
   lastMessageType?: TypeVariant<MlCopilotServerMessage>
   canRetryResume?: boolean
+  resumeBlocked?: boolean
+  completionBeforeRecheck?: CompletedEdit
   fileFocusedOnInEditor?: FileEntry
   projectNameCurrentlyOpened?: string
   awaitingResponse: boolean
@@ -557,18 +661,21 @@ export interface ZookeeperManagerContext {
   cachedSetup?: {
     refParentSend?: (event: ZookeeperManagerEvents) => void
     conversationId?: string
+    interruptedRequestId?: string
     activeExchangeStartedAt?: Date
   }
 }
 
 export const zookeeperDefaultContext = (args: {
   input?: {
+    editReceipts?: EditProgress
     apiToken?: string
     projectPath?: string
     clientCommands?: ClientCommandTransport
     reasoningModes?: ReasoningModes
   } | null
 }): ZookeeperManagerContext => ({
+  editReceipts: args.input?.editReceipts,
   apiToken: args.input?.apiToken ?? '',
   projectPath: args.input?.projectPath,
   clientCommands: args.input?.clientCommands,
@@ -927,6 +1034,10 @@ function visibleRequest(request: MlCopilotUserRequest): MlCopilotUserRequest {
   return { ...request, content: visiblePrompt(request.content) }
 }
 
+// A live edit can extend this same exchange before the writer sees it.
+// Only the replayed portion can supersede an edit without a local receipt.
+const historyEdits = new WeakSet<MlCopilotServerMessage>()
+
 export function appendReplayMessages(
   exchanges: Exchange[],
   messages: readonly unknown[]
@@ -968,6 +1079,7 @@ export function appendReplayMessages(
         responseReplay.end_of_stream.whole_response ?? ''
     }
 
+    if (isEdit(responseReplay)) historyEdits.add(responseReplay)
     lastExchange.responses.push(responseReplay)
   }
 }
@@ -978,6 +1090,14 @@ export function prependReplayMessages(
 ): Exchange[] {
   const older: Exchange[] = []
   appendReplayMessages(older, messages)
+  // A peer prompt shown immediately may turn out to be an older echo.
+  // Keep the original position and its authoritative edit history.
+  exchanges = exchanges.filter(
+    (exchange) =>
+      !exchange.liveProgress ||
+      !isMlCopilotUserRequest(exchange.request) ||
+      !alreadyReceived(older, exchange.request)
+  )
   const first = exchanges[0]
   const last = older.at(-1)
   if (!first || first.request || !last) return [...older, ...exchanges]
@@ -996,23 +1116,46 @@ export function prependReplayMessages(
   return [...older, ...exchanges.slice(1)]
 }
 
-function appendReceivedUser(
-  exchanges: Exchange[],
-  request: MlCopilotUserRequest
-): Exchange[] {
-  if (
-    request.correlation_id &&
+function alreadyReceived(exchanges: Exchange[], request: MlCopilotUserRequest) {
+  return (
+    !!request.correlation_id &&
     exchanges.some(
       (exchange) =>
         isMlCopilotUserRequest(exchange.request) &&
         exchange.request.correlation_id === request.correlation_id
     )
   )
-    return exchanges
+}
+
+// A reconnect can replay only the previous completed turn. If all pages
+// agree that our interrupted prompt isn't there yet, keep its live echo
+// as the current turn without sending the prompt a second time.
+function reconcileInterruptedEcho(
+  frame: LivePrompt,
+  exchanges: Exchange[],
+  morePages: boolean
+): LivePrompt {
+  if (
+    frame.interruptedEcho &&
+    !morePages &&
+    (!exchanges.length ||
+      exchanges.at(-1)?.responses.some(isResponseComplete)) &&
+    !alreadyReceived(exchanges, frame.request)
+  )
+    return { ...frame, interruptedEcho: false }
+  return frame
+}
+
+function appendReceivedUser(
+  exchanges: Exchange[],
+  request: MlCopilotUserRequest
+): Exchange[] {
+  if (alreadyReceived(exchanges, request)) return exchanges
   return [
     ...exchanges,
     {
       request: visibleRequest(request),
+      liveProgress: true,
       responses: [],
       deltasAggregated: '',
       startedAt: new Date(),
@@ -1041,9 +1184,701 @@ type XSInput<T> = {
   signal: AbortSignal
 }
 
+type LivePrompt = {
+  type: ZookeeperManagerTransitions.UserReceive
+  request: MlCopilotUserRequest
+  interruptedEcho?: boolean
+  /** An earlier user echo alone cannot take over a running reply. */
+  earlierEcho?: boolean
+  /** Replay must distinguish an older echo from a peer interrupting a send. */
+  duringEncoding?: boolean
+}
+
+type LiveResponse = {
+  type: ZookeeperManagerTransitions.ResponseReceive
+  response: MlCopilotServerMessage
+}
+
+type LiveMessage = LivePrompt | LiveResponse
+
+type CompletedEdit = {
+  promptId?: string
+  runId?: string
+  response: MlCopilotServerMessage
+}
+
+// A replay page can identify a duplicate before its prompt is loaded.
+// Text alone isn't unique. Two replies can legitimately say the same thing.
+function earlierCompletion(
+  exchanges: Exchange[],
+  response: MlCopilotServerMessage
+) {
+  if (!('end_of_stream' in response)) return false
+  const { id } = response.end_of_stream
+  return (
+    !!id &&
+    exchanges.some(
+      (exchange, index) =>
+        index < exchanges.length - 1 &&
+        exchange.responses.some(
+          (item) =>
+            'end_of_stream' in item && isEqual(item.end_of_stream.id, id)
+        )
+    )
+  )
+}
+
+// Verification deliberately reopens the socket after the terminal frame.
+// The saved transcript can lag that frame, or start midway through the
+// answer. Wait for its prompt before restoring the observed completion.
+function restoreRecheckedCompletion(
+  exchanges: Exchange[],
+  done: CompletedEdit | undefined,
+  morePages: boolean
+) {
+  const last = exchanges.at(-1)
+  if (
+    !done?.runId ||
+    last?.responses.some(isResponseComplete) ||
+    earlierCompletion(exchanges, done.response)
+  )
+    return
+  if (!last?.request) return morePages ? done : undefined
+  if (
+    !isMlCopilotUserRequest(last.request) ||
+    (done.promptId && last.request.correlation_id !== done.promptId) ||
+    !hasEditRun(last, done.runId)
+  )
+    return
+  const { response } = done
+  exchanges[exchanges.length - 1] = {
+    ...last,
+    responses: [...last.responses, response],
+    deltasAggregated:
+      ('end_of_stream' in response && response.end_of_stream.whole_response) ||
+      last.deltasAggregated,
+  }
+}
+
+type ZookeeperConnectionSetupResult = Partial<ZookeeperManagerContext> & {
+  liveMessages?: LiveMessage[]
+}
+
+function isEdit(response: MlCopilotServerMessage) {
+  return (
+    'tool_output' in response &&
+    isSuccessfulKclEdit(response.tool_output.result)
+  )
+}
+
+export function editRunId(response: MlCopilotServerMessage) {
+  if ('tool_output' in response && isEdit(response))
+    return getZookeeperEditPatchFromToolOutput(response.tool_output.result)
+      ?.run_id
+}
+
+export function editOrdinal(
+  exchange: Exchange,
+  response: MlCopilotServerMessage
+) {
+  let ordinal = 0
+  for (const candidate of exchange.responses) {
+    if (!isEdit(candidate)) continue
+    // A later file can finish before an earlier one. Skip only the exact
+    // positions that were removed, regardless of acknowledgement order.
+    while (exchange.compactedEditPositions?.has(ordinal)) ordinal++
+    if (candidate === response) break
+    ordinal++
+  }
+  return ordinal
+}
+
+// Continue sends a fresh project snapshot. An edit that was already in
+// history can still be redelivered, but it can't use the new snapshot
+// to overwrite an intervening save. Keep only the affected file bytes.
+function earlierSubmissions(
+  exchange: Exchange,
+  previous: ZookeeperManagerContext['submittedFiles']
+) {
+  const earlier = [...(previous?.earlier ?? [])]
+  const start = earlier.length
+  let ordinal = 0
+  for (const response of exchange.responses) {
+    if (!('tool_output' in response) || !isEdit(response)) continue
+    while (exchange.compactedEditPositions?.has(ordinal)) ordinal++
+    if (ordinal++ < start) continue
+    const files: Record<string, number[]> = {}
+    const patch = getZookeeperEditPatchFromToolOutput(
+      response.tool_output.result
+    )
+    for (const file of patch?.changed_files ?? []) {
+      const path = normalizeZookeeperPatchPath(file.path)
+      const bytes = previous?.files[path]
+      if (bytes) files[path] = bytes
+    }
+    earlier[ordinal - 1] = { start, files }
+  }
+  return earlier
+}
+
+function isAttachmentResponse(response: MlCopilotServerMessage) {
+  return 'attachments' in response || 'attachments_error' in response
+}
+
+function isReplyProgress(response: MlCopilotServerMessage) {
+  return (
+    'delta' in response || 'activity' in response || 'reasoning' in response
+  )
+}
+
+function samePrompt(previous: LivePrompt, request: MlCopilotUserRequest) {
+  return (
+    !!request.correlation_id &&
+    previous.request.correlation_id === request.correlation_id &&
+    previous.request.project_id === request.project_id
+  )
+}
+
+// An echo of an open prompt must not split it from edits already waiting
+// for verification. A duplicate after completion must not reopen the turn.
+function repeatedFrame(
+  messages: LiveMessage[],
+  response: MlCopilotServerMessage | MlCopilotUserRequest,
+  activePromptId?: string
+) {
+  const prompt = isMlCopilotUserRequest(response)
+  if (!prompt && !isEdit(response)) return false
+  const end = messages.findLastIndex(
+    (frame) => 'response' in frame && isResponseComplete(frame.response)
+  )
+  // An echoed prompt after its answer isn't the start of another turn.
+  // Keep the completion visible even if the first echo was omitted.
+  if (prompt) {
+    const latest = messages.findLast((frame) => 'request' in frame)
+    if (latest && samePrompt(latest, response)) return true
+    return (
+      end >= 0 &&
+      !!response.correlation_id &&
+      (messages.some(
+        (frame, i) =>
+          i < end &&
+          'request' in frame &&
+          frame.request.correlation_id === response.correlation_id
+      ) ||
+        (activePromptId === response.correlation_id &&
+          !messages.some((frame) => 'request' in frame)))
+    )
+  }
+  return (
+    end > 0 &&
+    messages.some(
+      (frame, i) =>
+        i < end && 'response' in frame && isEqual(frame.response, response)
+    )
+  )
+}
+
+// Replay can lag the socket by several edits. A position alone can
+// therefore identify a completely different write after reconnecting.
+// Keep a compact description of the changed files, not their contents.
+const editKeys = new WeakMap<MlCopilotServerMessage, string>()
+function editKey(response: MlCopilotServerMessage) {
+  const cached = editKeys.get(response)
+  if (cached) return cached
+  if (!('tool_output' in response)) return
+  const { result } = response.tool_output
+  if (!isSuccessfulKclEdit(result)) return
+  const patch = getZookeeperEditPatchFromToolOutput(result)
+  const outputs = new Map(
+    Object.entries(result.outputs ?? {}).map(([name, contents]) => [
+      normalizeZookeeperPatchPath(name),
+      contents,
+    ])
+  )
+  const describe = (code?: string) =>
+    code == null ? undefined : uuid(new TextEncoder().encode(code), uuid.URL)
+  const files = patch?.changed_files
+    ?.map((file) => {
+      const path = normalizeZookeeperPatchPath(file.path)
+      return JSON.stringify([
+        path,
+        file.status,
+        describe(outputs.get(path)),
+        describe(
+          file.status === 'deleted'
+            ? file.previous_contents
+            : file.status === 'modified'
+              ? file.diff
+              : file.contents
+        ),
+      ])
+    })
+    .sort()
+  const key = JSON.stringify([patch?.run_id, files])
+  editKeys.set(response, key)
+  return key
+}
+
+export function editReceiptId(
+  conversationId: string | undefined,
+  exchange: Exchange,
+  response: MlCopilotServerMessage,
+  position?: number
+) {
+  if (!conversationId || !('tool_output' in response) || !isEdit(response))
+    return
+  const runId = editRunId(response)
+  // migrate_kcl's local correlation ID and request ID aren't on replay.
+  // The patch run ID survives even when the restore candidate has changed.
+  const promptId =
+    !exchange.migrationRequestId && isMlCopilotUserRequest(exchange.request)
+      ? exchange.request.correlation_id
+      : undefined
+  if (!promptId && !runId) return
+  const key = editKey(response)
+  const prefix = JSON.stringify([conversationId, promptId, key]) + ':'
+  // Only repeats of this exact change need an occurrence number. An
+  // intentional A, B, A still has two distinct writes of A.
+  let occurrence = 0
+  for (const previous of exchange.responses) {
+    if (previous === response) break
+    if (editKey(previous) === key) occurrence++
+  }
+  if (exchange.compactedEditPositions?.size) {
+    const ordinal = position ?? editOrdinal(exchange, response)
+    for (const [index, id] of exchange.compactedEditPositions)
+      if (index < ordinal && id?.startsWith(prefix)) occurrence++
+  }
+  return prefix + occurrence
+}
+
+export type LaterEdit =
+  | string
+  | {
+      id?: string
+      response: Extract<MlCopilotServerMessage, { tool_output: unknown }>
+      exchangeId: number
+      received: boolean
+    }
+
+// migrate_kcl replays as an uncorrelated user prompt. In that format
+// project_name holds the original namespaced project ID, not a label.
+export function zookeeperProjectMatch(
+  exchange: Pick<Exchange, 'request' | 'liveProjectId'> | undefined,
+  projectId: string,
+  projectName: string,
+  migrationProjectId = projectId
+) {
+  const { request, liveProjectId } = exchange ?? {}
+  if (liveProjectId && liveProjectId !== projectId) return 'mismatch'
+  if (!isMlCopilotUserRequest(request)) return 'unknown'
+  if (request.project_id !== undefined)
+    return request.project_id === projectId ? 'confirmed' : 'mismatch'
+  if (!request.correlation_id && request.content === KCL_MIGRATION_PROMPT)
+    return request.project_name === migrationProjectId
+      ? 'confirmed'
+      : 'mismatch'
+  // Ordinary project names are not unique, but a conflicting name on
+  // an ID-less replay rules out using this project's files.
+  if (request.project_name && request.project_name !== projectName)
+    return 'mismatch'
+  return liveProjectId ? 'confirmed' : 'unknown'
+}
+
+export function retainedSubmission(
+  { submittedFiles }: ZookeeperManagerContext,
+  requestId: string | undefined,
+  projectId: string | undefined
+) {
+  return requestId &&
+    submittedFiles?.requestId === requestId &&
+    submittedFiles.projectId === projectId
+    ? submittedFiles
+    : undefined
+}
+
+/** Original transcript order survives redelivery, paging and compaction. */
+export function* laterEdits(
+  context: ZookeeperManagerContext,
+  index: number,
+  response: MlCopilotServerMessage,
+  projectId: string,
+  projectName: string,
+  migrationProjectId?: string
+) {
+  const exchanges = context.conversation?.exchanges ?? []
+  for (let i = index; i < exchanges.length; i++) {
+    const exchange = exchanges[i]
+    const request = exchange.request
+    if (
+      zookeeperProjectMatch(
+        exchange,
+        projectId,
+        projectName,
+        migrationProjectId
+      ) === 'mismatch'
+    )
+      continue
+    const current = i === index
+    const position = current ? editOrdinal(exchange, response) : -1
+    for (const [ordinal, id] of exchange.compactedEditPositions ?? []) {
+      if (id && ordinal > position && context.editReceipts?.has(id)) yield id
+    }
+    const start = current ? exchange.responses.indexOf(response) + 1 : 0
+    let ordinal = position + 1
+    for (let j = start; j < exchange.responses.length; j++) {
+      const later = exchange.responses[j]
+      if (!isEdit(later)) continue
+      while (exchange.compactedEditPositions?.has(ordinal)) ordinal++
+      const id = editReceiptId(
+        context.conversationId,
+        exchange,
+        later,
+        ordinal++
+      )
+      const received = !!id && !!context.editReceipts?.has(id)
+      // On a fresh opening there's no local receipt. History establishes
+      // which paths became stale, but never authorizes another write.
+      // Keep the original order of live edits still awaiting verification.
+      const requestId = isMlCopilotUserRequest(request)
+        ? request.correlation_id
+        : undefined
+      if (
+        'tool_output' in later &&
+        (received ||
+          (historyEdits.has(later) &&
+            !context.editReceipts?.pending?.(requestId, later)))
+      )
+        yield { id, response: later, exchangeId: i, received }
+    }
+  }
+}
+
+// The server may omit a prompt echo, including between two replies.
+// Preserve the same boundaries if we disconnect before history arrives.
+export function* liveTurns(messages: LiveMessage[]) {
+  for (let start = 0; start < messages.length; ) {
+    const first = messages[start]
+    const user = 'request' in first ? first : undefined
+    const responses: LiveResponse[] = []
+    const edits: MlCopilotServerMessage[] = []
+    let end = user ? start + 1 : start
+    let closed = false
+    while (end < messages.length) {
+      const frame = messages[end]
+      if ('request' in frame) break
+      responses.push(frame)
+      if (isEdit(frame.response)) edits.push(frame.response)
+      end++
+      if (isResponseComplete(frame.response)) {
+        closed = true
+        break
+      }
+    }
+    yield { user, responses, edits, closed, end }
+    start = end
+  }
+}
+
+function hasEditRun(exchange: Exchange, run: string) {
+  return (
+    exchange.compactedEditRuns?.has(run) ||
+    exchange.responses.some((item) => editRunId(item) === run)
+  )
+}
+
+function finishedRun(exchanges: Exchange[], run: string) {
+  // An exchange without a prompt can hold unrelated response streams.
+  // Only a final answer *after* an edit closes that prompt's run.
+  return exchanges.findLast((exchange) => {
+    if (!exchange.liveProgress || !isMlCopilotUserRequest(exchange.request))
+      return false
+    if (exchange.compactedEditRuns?.has(run)) return true
+    const end = exchange.responses.findLastIndex(
+      (item) => 'end_of_stream' in item
+    )
+    return (
+      end > 0 &&
+      exchange.responses.some((item, i) => i < end && editRunId(item) === run)
+    )
+  })
+}
+
+// Prompt echoes are optional. A single batch can interleave the current
+// answer with redelivered edits or completions from a different project.
+function earlierReply(
+  exchanges: Exchange[],
+  response: MlCopilotServerMessage,
+  hint?: LivePrompt
+): LivePrompt | undefined {
+  const run = editRunId(response)
+  const completion =
+    'end_of_stream' in response ? response.end_of_stream : undefined
+  if (!run && !completion) return
+  const owner = exchanges.findLast((exchange) => {
+    if (run) return hasEditRun(exchange, run)
+    if (!completion) return false
+    const hinted =
+      hint?.request.correlation_id &&
+      isMlCopilotUserRequest(exchange.request) &&
+      hint.request.correlation_id === exchange.request.correlation_id
+    return exchange.responses.some(
+      (item) =>
+        'end_of_stream' in item &&
+        (completion.id
+          ? isEqual(item.end_of_stream.id, completion.id)
+          : hinted && isEqual(item.end_of_stream, completion))
+    )
+  })
+  if (
+    !owner ||
+    owner === exchanges.at(-1) ||
+    !isMlCopilotUserRequest(owner.request)
+  )
+    return
+  return {
+    type: ZookeeperManagerTransitions.UserReceive,
+    request:
+      hint?.request.correlation_id &&
+      hint.request.correlation_id === owner.request.correlation_id
+        ? hint.request
+        : owner.request,
+    earlierEcho: true,
+  }
+}
+
+// A setup batch can span several prompts already present in replay.
+// Only the active prompt can still receive live replies. Forward matching
+// edits to the writer with their original prompt, without replaying older
+// completions against the active one.
+function joinLiveEdits(
+  exchanges: Exchange[],
+  messages: LiveMessage[],
+  morePages: boolean,
+  { conversationId, editReceipts, awaitingResponse }: ZookeeperManagerContext
+) {
+  const liveMessages: LiveMessage[] = []
+  const replayedEdits: LiveMessage[] = []
+  let replyTo: LivePrompt | undefined
+  const prompts = new Map<string, number>()
+  for (const [index, { request }] of exchanges.entries()) {
+    if (isMlCopilotUserRequest(request) && request.correlation_id)
+      prompts.set(request.correlation_id, index)
+  }
+  const latest = exchanges.at(-1)
+  // Replay can identify a delayed echo of the active or an older prompt.
+  // Neither starts another turn after a live edit. Keep the edit and its
+  // completion together, including while we wait for another page.
+  if (
+    awaitingResponse &&
+    isMlCopilotUserRequest(latest?.request) &&
+    !latest.responses.some(isResponseComplete)
+  ) {
+    const active = latest.request
+    const firstEdit = messages.findIndex(
+      (frame) => 'response' in frame && isEdit(frame.response)
+    )
+    if (firstEdit >= 0)
+      messages = messages.filter((frame, index) => {
+        if (index <= firstEdit || !('request' in frame)) return true
+        const { correlation_id: id, project_id: project } = frame.request
+        if (!id || !prompts.has(id)) return true
+        return (
+          id === active.correlation_id &&
+          !!project &&
+          !!active.project_id &&
+          project !== active.project_id
+        )
+      })
+  }
+  // Several whole turns may precede the first prompt on this replay page.
+  // No response before a known prompt can belong to that prompt.
+  const lastAnchor = messages.findLastIndex(
+    (frame) =>
+      'request' in frame &&
+      !!frame.request.correlation_id &&
+      prompts.has(frame.request.correlation_id)
+  )
+  for (const turn of liveTurns(messages)) {
+    const { closed, end } = turn
+    let { user } = turn
+    let hint = user
+    const responses: LiveResponse[] = []
+    const edits: MlCopilotServerMessage[] = []
+    for (const frame of turn.responses) {
+      const earlier = earlierReply(exchanges, frame.response, hint)
+      if (earlier) {
+        hint = earlier
+        if (isEdit(frame.response)) replayedEdits.push(earlier, frame)
+        continue
+      }
+      if (isReplyProgress(frame.response) || isEdit(frame.response))
+        hint = undefined
+      responses.push(frame)
+      if (isEdit(frame.response)) edits.push(frame.response)
+    }
+    // A previous prompt's echo doesn't claim the next distinct answer.
+    // Keep the hint across setup only to recognize its own redelivery.
+    if (
+      user?.request.correlation_id &&
+      isMlCopilotUserRequest(latest?.request) &&
+      user.request.correlation_id !== latest.request.correlation_id &&
+      prompts.has(user.request.correlation_id) &&
+      !latest.responses.some(isResponseComplete) &&
+      end > lastAnchor
+    ) {
+      if (hint === user) hint = { ...user, earlierEcho: true }
+      user = undefined
+    }
+    if (user) user = reconcileInterruptedEcho(user, exchanges, morePages)
+    const id = user?.request.correlation_id
+    const echo = user?.interruptedEcho
+    replyTo = closed ? undefined : hint
+    if (!user && !responses.length) continue
+    const index = id ? prompts.get(id) : undefined
+    if (
+      index === undefined &&
+      (end <= lastAnchor || (echo && !morePages && latest?.request))
+    ) {
+      if (user) replayedEdits.push(user)
+      replayedEdits.push(...responses)
+      // Keep the following boundary even if that turn has no edits.
+      if (!user && end <= lastAnchor && 'request' in messages[end])
+        replayedEdits.push(messages[end])
+      continue
+    }
+    let exchange = index === undefined ? undefined : exchanges[index]
+    if (!user) {
+      // A late edit can also arrive without any echo of the next prompt.
+      // Its replay record may be on the edge of a page with no user frame.
+      if (edits.length)
+        exchange = exchanges.findLast(({ responses }) =>
+          responses.some((response) => isEqual(response, edits[0]))
+        )
+    }
+    if (morePages) {
+      // Neither a newer prompt nor its completion time identifies the
+      // intervening edits. Check every unfamiliar run, including the first.
+      const unfamiliar = edits.some((edit) => {
+        const run = editRunId(edit)
+        return run && (!latest || !hasEditRun(latest, run))
+      })
+      // A peer can start a live reply while a saved chat has more pages.
+      // Show its text and Cancel immediately. Its first unfamiliar edit
+      // still needs verification, as does an echo of an interrupted turn.
+      const needsPrompt =
+        id &&
+        (echo ||
+          user?.duringEncoding ||
+          !latest?.request ||
+          !latest.responses.some(isResponseComplete))
+      if (unfamiliar || (!exchange?.request && (edits.length || needsPrompt)))
+        return {
+          waitingForPrompt: messages.filter(
+            (frame) =>
+              'request' in frame ||
+              !earlierCompletion(exchanges, frame.response)
+          ),
+        }
+    }
+    if (!user) exchange ??= exchanges.at(-1)
+    if (!isMlCopilotUserRequest(exchange?.request)) {
+      if (user && !echo) liveMessages.push(user)
+      liveMessages.push(...responses)
+      continue
+    }
+    const request = exchange.request
+    if (!closed && !user && edits.length)
+      replyTo = { type: ZookeeperManagerTransitions.UserReceive, request }
+    if (
+      user?.request.project_id &&
+      request.project_id &&
+      user.request.project_id !== request.project_id
+    )
+      continue
+    const past =
+      exchange !== exchanges.at(-1) ||
+      exchange.responses.some(isResponseComplete)
+    const history = exchange.responses.filter(isEdit)
+    const matched = history.slice(history.length - editOverlap(history, edits))
+    // A matched prompt or batch can arrive in reverse order before the
+    // first receipt. Stop at the first new edit to allow intentional undos.
+    let next = user && !matched.length ? 0 : history.length
+    while (matched.length < edits.length) {
+      const edit = edits[matched.length]
+      if (!isEqual(history[next], edit)) {
+        next = history.findLastIndex((response) => {
+          if (!isEqual(response, edit)) return false
+          if (user || matched.length) return true
+          // An anonymous repeat after a pending live sequence can be an
+          // intentional undo. Otherwise respect the earlier replay position
+          // even on a fresh opening, where receipts are empty.
+          const id = editReceiptId(conversationId, exchange, response)
+          return (
+            (!!id && editReceipts?.has(id)) ||
+            !editReceipts?.pending?.(
+              request.correlation_id,
+              history[history.length - 1]
+            )
+          )
+        })
+        if (next < 0) break
+      }
+      matched.push(history[next++])
+    }
+    const overlap = matched.length
+    if (overlap || (past && edits.length)) {
+      replayedEdits.push({
+        type: ZookeeperManagerTransitions.UserReceive,
+        request: user?.request ?? request,
+      })
+      // Use the replay references for acknowledgements and for deduplication
+      // against any live edits still pending from a failed setup attempt.
+      if (past) matched.push(...edits.slice(overlap))
+      for (const response of matched) {
+        replayedEdits.push({
+          type: ZookeeperManagerTransitions.ResponseReceive,
+          response,
+        })
+      }
+    }
+    if (past) continue
+    if (user && !echo) liveMessages.push(user)
+    const repeated = new Set(edits.slice(0, overlap))
+    for (const frame of responses) {
+      if (!repeated.has(frame.response)) liveMessages.push(frame)
+    }
+  }
+  return {
+    liveMessages,
+    replyTo,
+    replayedEdits: replayedEdits.length ? replayedEdits : undefined,
+    waitingForPrompt: undefined,
+  }
+}
+
+export function editOverlap(
+  earlier: MlCopilotServerMessage[],
+  later: MlCopilotServerMessage[]
+) {
+  for (let count = Math.min(earlier.length, later.length); count > 0; count--) {
+    if (!isEqual(earlier.at(-count), later[0])) continue
+    if (isEqual(earlier.slice(-count), later.slice(0, count))) return count
+  }
+  return 0
+}
+
 const fetchAttachmentTransition = {
   guard: 'canFetchAttachment',
   actions: ['markAttachmentLoading', 'sendAttachmentFetch'],
+} as const
+
+// A new live prompt supersedes file collection or encoding for the interrupted
+// one. An echo of a previously accepted prompt leaves the resume alone.
+const replaceInterruptedRequest = {
+  guard: 'newUserRequest',
+  target: ZookeeperManagerStates.Ready,
+  actions: 'receiveUser',
 } as const
 
 export const zookeeperManagerMachine = setup({
@@ -1051,11 +1886,22 @@ export const zookeeperManagerMachine = setup({
     context: {} as ZookeeperManagerContext,
     input: {} as Pick<
       ZookeeperManagerContext,
-      'apiToken' | 'clientCommands' | 'projectPath' | 'reasoningModes'
+      | 'apiToken'
+      | 'clientCommands'
+      | 'projectPath'
+      | 'reasoningModes'
+      | 'editReceipts'
     >,
     events: {} as ZookeeperManagerEvents,
   },
   guards: {
+    newUserRequest: ({ context, event }) => {
+      assertEvent(event, ZookeeperManagerTransitions.UserReceive)
+      return (
+        !event.interruptedEcho &&
+        !alreadyReceived(context.conversation?.exchanges ?? [], event.request)
+      )
+    },
     canRetrySetup: ({ context, event }) =>
       !isNonRetryableSetupFailure(event) &&
       context.setupAttempt < NUMBER_OF_ZOOKEEPER_SETUP_ATTEMPTS,
@@ -1094,8 +1940,50 @@ export const zookeeperManagerMachine = setup({
   },
   actions: {
     endClientTurn: ({ context }) => context.clientCommands?.endTurn?.(),
+    receiveUser: assign(({ context, event }) => {
+      assertEvent(event, ZookeeperManagerTransitions.UserReceive)
+      if (event.interruptedEcho) return {}
+      const previous = context.conversation?.exchanges ?? []
+      const exchanges = appendReceivedUser(previous, event.request)
+      if (exchanges === previous) {
+        const active = exchanges.at(-1)
+        const liveProjectId = event.request.project_id
+        if (
+          !liveProjectId ||
+          !isMlCopilotUserRequest(active?.request) ||
+          active.request.project_id ||
+          active.liveProjectId ||
+          active.request.correlation_id !== event.request.correlation_id ||
+          active.responses.some(isResponseComplete)
+        )
+          return {}
+        return {
+          conversation: {
+            ...context.conversation,
+            exchanges: [
+              ...exchanges.slice(0, -1),
+              { ...active, liveProjectId },
+            ],
+          },
+        }
+      }
+      context.clientCommands?.endTurn?.()
+      return {
+        conversation: { ...context.conversation, exchanges },
+        awaitingResponse: true,
+        canRetryResume: false,
+        attachmentsLoadedForCurrentPrompt: true,
+        lastMessageId: (context.lastMessageId ?? -1) + 1,
+        lastMessageType: undefined,
+      }
+    }),
     receiveResponse: assign(({ event, context }) => {
       assertEvent(event, [ZookeeperManagerTransitions.ResponseReceive])
+      // Buffered frames are delivered one at a time after setup. An earlier
+      // frame may have already finished this run and released its outputs.
+      const run = editRunId(event.response)
+      if (run && finishedRun(context.conversation?.exchanges ?? [], run))
+        return {}
 
       if ('kcl_migration_operation' in event.response) {
         const { operation } = event.response.kcl_migration_operation
@@ -1245,6 +2133,8 @@ export const zookeeperManagerMachine = setup({
       } else {
         if (migrationRequestId)
           lastExchange.migrationRequestId = migrationRequestId
+        if (responseComplete || isEdit(event.response))
+          lastExchange.liveProgress = true
         lastExchange.responses.push(event.response)
       }
 
@@ -1254,9 +2144,10 @@ export const zookeeperManagerMachine = setup({
           event.response.end_of_stream
         conversation.exchanges[conversation.exchanges.length - 1] =
           compactAppliedEdits(
-            !lastExchange.deltasAggregated && wholeResponse
+            wholeResponse
               ? { ...lastExchange, deltasAggregated: wholeResponse }
-              : lastExchange
+              : lastExchange,
+            context.conversationId
           )
         if (
           lastExchange.migrationRequestId &&
@@ -1323,6 +2214,19 @@ export const zookeeperManagerMachine = setup({
           : context.pendingBackendShutdown,
       }
     }),
+    refreshClientTurn: ({ context, event }) => {
+      assertEvent(event, ZookeeperManagerTransitions.AuthTokenChanged)
+      const commands = context.clientCommands
+      // Withdraw pending decisions, but keep approved results on a verified
+      // same-account refresh. Logout and account changes end the turn.
+      if (
+        event.apiToken.trim() &&
+        commands?.detach &&
+        commands.refreshToken?.()
+      )
+        commands.detach()
+      else commands?.endTurn?.()
+    },
     assignApiToken: assign(({ event }) => {
       assertEvent(event, ZookeeperManagerTransitions.AuthTokenChanged)
       return { apiToken: event.apiToken }
@@ -1393,12 +2297,18 @@ export const zookeeperManagerMachine = setup({
       if (closeReason && accessDeniedCode === undefined) {
         toast.error(closeReason)
       }
+      const resumeBlocked =
+        event.type === ZookeeperManagerTransitions.ResumeSuperseded ||
+        !!event.completedEdit ||
+        closeReason === ZOOKEEPER_PROJECT_TOO_LARGE_CLOSE_REASON
       return {
         abruptlyClosed: true,
-        canRetryResume:
-          context.canRetryResume &&
-          event.type !== ZookeeperManagerTransitions.ResumeSuperseded &&
-          closeReason !== ZOOKEEPER_PROJECT_TOO_LARGE_CLOSE_REASON,
+        resumeBlocked,
+        completionBeforeRecheck:
+          event.type === ZookeeperManagerTransitions.AbruptClose
+            ? event.completedEdit
+            : undefined,
+        canRetryResume: !resumeBlocked && context.canRetryResume,
         replayNextCursor: undefined,
         replayPageRequestId: undefined,
         replayPageError: undefined,
@@ -1414,6 +2324,8 @@ export const zookeeperManagerMachine = setup({
       })
       return {
         abruptlyClosed: true,
+        waitingForPrompt: context.setupEdits ?? context.waitingForPrompt,
+        setupEdits: undefined,
         replayNextCursor: undefined,
         replayPageRequestId: undefined,
         replayPageError: undefined,
@@ -1426,6 +2338,8 @@ export const zookeeperManagerMachine = setup({
     prepareSetupRetry: assign(({ event, context }) => {
       return {
         setupAttempt: context.setupAttempt + 1,
+        waitingForPrompt: context.setupEdits,
+        setupEdits: undefined,
         useLegacyReplay:
           context.useLegacyReplay ||
           ('error' in event &&
@@ -1434,11 +2348,7 @@ export const zookeeperManagerMachine = setup({
           getSetupFailureReason(event) ?? context.setupFailureReason,
         accessDeniedCode:
           getSetupAccessDeniedCode(event) ?? context.accessDeniedCode,
-        cachedSetup: {
-          refParentSend: context.cachedSetup?.refParentSend,
-          conversationId: context.cachedSetup?.conversationId,
-          activeExchangeStartedAt: context.cachedSetup?.activeExchangeStartedAt,
-        },
+        cachedSetup: { ...context.cachedSetup },
       }
     }),
     markSetupFailed: assign(({ context, event }) => {
@@ -1456,6 +2366,8 @@ export const zookeeperManagerMachine = setup({
       return {
         abruptlyClosed: true,
         setupFailed: true,
+        waitingForPrompt: context.setupEdits,
+        setupEdits: undefined,
         setupFailureReason,
         accessDeniedCode,
         closeReason,
@@ -1518,9 +2430,21 @@ export const zookeeperManagerMachine = setup({
 
       return {
         ws: undefined,
+        replyTo: undefined,
         abruptlyClosed: false,
+        resumeBlocked: false,
         setupFailed: false,
         setupAttempt: 1,
+        waitingForPrompt: undefined,
+        submittedFiles:
+          event.conversationId === context.conversationId
+            ? context.submittedFiles
+            : undefined,
+        completionBeforeRecheck:
+          event.conversationId === context.conversationId
+            ? context.completionBeforeRecheck
+            : undefined,
+        setupEdits: undefined,
         setupFailureReason: undefined,
         accessDeniedCode: undefined,
         closeReason: undefined,
@@ -1542,6 +2466,7 @@ export const zookeeperManagerMachine = setup({
         cachedSetup: {
           refParentSend: event.refParentSend,
           conversationId: event.conversationId,
+          interruptedRequestId: event.interruptedRequestId,
           activeExchangeStartedAt:
             context.conversation?.exchanges.findLast((exchange) =>
               isMlCopilotUserRequest(exchange.request)
@@ -1608,7 +2533,7 @@ export const zookeeperManagerMachine = setup({
   actors: {
     [ZookeeperManagerStates.Setup]: fromPromise(async function (
       args: XSInput<ZookeeperManagerStates.Setup>
-    ): Promise<Partial<ZookeeperManagerContext>> {
+    ): Promise<ZookeeperConnectionSetupResult> {
       assertEvent(args.input.event, ZookeeperManagerStates.Setup)
 
       // On future reenters of this actor it will not have args.input.event
@@ -1647,14 +2572,15 @@ export const zookeeperManagerMachine = setup({
         readyState: getWebSocketReadyStateLabel(ws.readyState),
       })
 
-      let maybeReplayedExchanges: Exchange[] = []
+      const maybeReplayedExchanges: Exchange[] = []
+      const liveMessages: LiveMessage[] = []
       let replayNextCursor: string | undefined
       let replayAttachmentIds: Record<string, string> = {}
       const reasoningModes =
         args.input.context.reasoningModes ?? createReasoningModes()
       let setupResolved = false
 
-      return await new Promise<Partial<ZookeeperManagerContext>>(
+      return await new Promise<ZookeeperConnectionSetupResult>(
         (onFulfilled, onRejected) => {
           let devCalledClose = false
           let attemptCanceled = false
@@ -1807,17 +2733,25 @@ export const zookeeperManagerMachine = setup({
             // Other sockets' accepted prompts are client frames, not replies.
             if (isRecord(response) && 'type' in response) {
               if (!isMlCopilotUserRequest(response)) return
-              if (!setupResolved) {
-                maybeReplayedExchanges = appendReceivedUser(
-                  maybeReplayedExchanges,
-                  response
-                )
-              } else {
-                theRefParentSend({
-                  type: ZookeeperManagerTransitions.UserReceive,
-                  request: response,
-                })
+              // The original request may still be on an older replay page.
+              // A live echo must not replace the turn we're recovering.
+              const frame: LiveMessage = {
+                type: ZookeeperManagerTransitions.UserReceive,
+                request: response,
+                interruptedEcho:
+                  !!response.correlation_id &&
+                  response.correlation_id ===
+                    args.input.context.cachedSetup?.interruptedRequestId,
               }
+              if (!setupResolved) {
+                if (repeatedFrame(liveMessages, response)) return
+                liveMessages.push(frame)
+              } else
+                theRefParentSend({
+                  type: ZookeeperManagerTransitions.SocketFrame,
+                  webSocket: ws,
+                  frame,
+                })
               return
             }
 
@@ -2022,20 +2956,23 @@ export const zookeeperManagerMachine = setup({
               !('conversation_id' in response) &&
               !('replay' in response)
             ) {
-              let exchange = maybeReplayedExchanges.at(-1)
-              if (!exchange) {
-                exchange = { responses: [], deltasAggregated: '' }
-                maybeReplayedExchanges.push(exchange)
-              }
-              if ('delta' in response) {
-                exchange.deltasAggregated += response.delta.delta
-              } else {
-                exchange.responses.push(response)
-                if ('end_of_stream' in response) {
-                  exchange.deltasAggregated =
-                    response.end_of_stream.whole_response ??
-                    exchange.deltasAggregated
-                }
+              // Even a completion can precede the replay page containing its
+              // prompt. Keep live frames in order and apply them to the replay.
+              if (repeatedFrame(liveMessages, response)) return
+              liveMessages.push({
+                type: ZookeeperManagerTransitions.ResponseReceive,
+                response,
+              })
+              // A failed attempt never publishes liveMessages. Retain the
+              // edits and their prompt boundaries for verification on retry.
+              if (
+                'tool_output' in response &&
+                isSuccessfulKclEdit(response.tool_output.result)
+              ) {
+                theRefParentSend({
+                  type: ZookeeperManagerTransitions.SetupProgress,
+                  edits: liveMessages.slice(),
+                })
               }
               return
             }
@@ -2043,6 +2980,14 @@ export const zookeeperManagerMachine = setup({
             // We're only considered setup when a conversation_id is assigned
             // to us. That means data is being stored and the system is ready.
             if ('conversation_id' in response) {
+              // Replay skips deltas. Even a fresh connection needs the older
+              // prompt before it can treat this saved chat as empty or ready.
+              if (replayNextCursor && !maybeReplayedExchanges.length) {
+                maybeReplayedExchanges.push({
+                  responses: [],
+                  deltasAggregated: '',
+                })
+              }
               const activeExchange = maybeReplayedExchanges.findLast(
                 (exchange) => isMlCopilotUserRequest(exchange.request)
               )
@@ -2050,10 +2995,22 @@ export const zookeeperManagerMachine = setup({
                 activeExchange.startedAt =
                   args.input.context.cachedSetup?.activeExchangeStartedAt
               }
+              const completionBeforeRecheck = restoreRecheckedCompletion(
+                maybeReplayedExchanges,
+                args.input.context.completionBeforeRecheck,
+                !!replayNextCursor
+              )
 
               setupResolved = true
               args.signal.removeEventListener('abort', cancelSetupAttempt)
               onFulfilled({
+                ...joinLiveEdits(
+                  maybeReplayedExchanges,
+                  liveMessages,
+                  !!replayNextCursor,
+                  args.input.context
+                ),
+                completionBeforeRecheck,
                 abruptlyClosed: false,
                 lastMessageId: undefined,
                 lastMessageType: undefined,
@@ -2075,8 +3032,12 @@ export const zookeeperManagerMachine = setup({
 
             if (theRefParentSend) {
               theRefParentSend({
-                type: ZookeeperManagerTransitions.ResponseReceive,
-                response,
+                type: ZookeeperManagerTransitions.SocketFrame,
+                webSocket: ws,
+                frame: {
+                  type: ZookeeperManagerTransitions.ResponseReceive,
+                  response,
+                },
               })
             } else {
               cancelSetupAttempt()
@@ -2166,9 +3127,7 @@ export const zookeeperManagerMachine = setup({
       if (!isPresent<Conversation>(context.conversation))
         return Promise.reject(new Error('Conversation not present'))
 
-      const projectId = event.projectForPromptOutput.cloudProjectId
-        ? `cloud:${event.projectForPromptOutput.cloudProjectId}`
-        : `local:${event.projectForPromptOutput.projectId ?? event.projectForPromptOutput.path}`
+      const projectId = zookeeperProjectId(event.projectForPromptOutput)
       const cloudProject =
         !event.migration &&
         context.cloudProjectSave &&
@@ -2179,6 +3138,16 @@ export const zookeeperManagerMachine = setup({
               expected_revision: event.savedCloudRevision,
             }
           : undefined
+      const correlation = createZookeeperCorrelation(
+        event.engineApiCallId,
+        event.promptId
+      )
+      if (!event.migration && context.conversationId)
+        context.clientCommands?.capturePromptOrigin?.(
+          correlation.correlation_id,
+          context.conversationId,
+          event.originTabId
+        )
       const requestData = await constructZookeeperUserPromptRequest({
         conversationId: context.conversationId ?? '',
         ...(event.migration ? { ...event, selections: null } : event),
@@ -2209,7 +3178,7 @@ export const zookeeperManagerMachine = setup({
       const request: MlCopilotUserRequest = {
         type: 'user',
         project_id: projectId,
-        ...createZookeeperCorrelation(event.engineApiCallId),
+        ...correlation,
         content: requestData.body.prompt ?? '',
         project_name: requestData.body.project_name,
         ...(requestData.body.source_ranges !== undefined
@@ -2226,6 +3195,10 @@ export const zookeeperManagerMachine = setup({
       }
 
       let wireRequest: MlCopilotClientMessageWithDiscoveredMode = request
+      const cancelled = () =>
+        args.signal.aborted ||
+        accountId !== context.clientCommands?.accountId?.peek()
+      if (cancelled()) return Promise.reject(new Error('Prompt cancelled'))
       if (
         !event.migration &&
         context.clientCommands?.prepareTurn &&
@@ -2236,11 +3209,7 @@ export const zookeeperManagerMachine = setup({
           context.conversationId ?? '',
           projectId
         )
-        if (
-          args.signal.aborted ||
-          accountId !== context.clientCommands.accountId?.peek()
-        )
-          return Promise.reject(new Error('Prompt cancelled'))
+        if (cancelled()) return Promise.reject(new Error('Prompt cancelled'))
         wireRequest = {
           ...request,
           additional_files: [
@@ -2271,6 +3240,11 @@ export const zookeeperManagerMachine = setup({
       if (encodedRequest.byteLength > ZOOKEEPER_MAX_MESSAGE_BYTES) {
         return Promise.reject(new ZookeeperProjectTooLargeError())
       }
+      // WebSocket.send silently discards data once closing has started.
+      if (context.ws.readyState !== WebSocket.OPEN)
+        return Promise.reject(new SocketClosedBeforeSend())
+      if (event.canSend && !event.canSend())
+        return Promise.reject(new ProjectInputsChanged())
       context.ws.send(encodedRequest)
       recordMigrationRestoreCandidate(
         event.projectForPromptOutput.path,
@@ -2291,6 +3265,7 @@ export const zookeeperManagerMachine = setup({
 
       const exchange: Exchange = {
         request,
+        liveProgress: true,
         ...(event.migration && {
           migrationRequestId: event.migration.request_id,
         }),
@@ -2301,6 +3276,14 @@ export const zookeeperManagerMachine = setup({
 
       return {
         exchange,
+        submittedFiles:
+          request.correlation_id && request.current_files
+            ? {
+                requestId: request.correlation_id,
+                projectId,
+                files: request.current_files,
+              }
+            : undefined,
         fileFocusedOnInEditor: event.fileSelectedDuringPrompting.entry,
         projectNameCurrentlyOpened: requestData.body.project_name,
         attachmentsLoadedForCurrentPrompt:
@@ -2318,6 +3301,8 @@ export const zookeeperManagerMachine = setup({
 
       // If nothing was interrupted move onto the next phase
       if (!hasBeenInterruptedOnLast(context.conversation?.exchanges)) {
+        // A turn retained by detach() can finish while the socket is offline.
+        if (context.clientCommands?.detach) context.clientCommands.endTurn?.()
         return {
           awaitingResponse: false,
         }
@@ -2328,18 +3313,25 @@ export const zookeeperManagerMachine = setup({
       const exchange = context.conversation.exchanges.at(-1)
       const request = exchange?.request
       if (
-        isMlCopilotUserRequest(request) &&
-        request.project_id &&
         event.projectId &&
-        request.project_id !== event.projectId
-      )
+        zookeeperProjectMatch(
+          exchange,
+          event.projectId,
+          event.projectName,
+          event.migrationProjectId
+        ) === 'mismatch'
+      ) {
+        commands?.endTurn?.()
         return Promise.reject(
           new Error('The interrupted turn belongs to another project.')
         )
+      }
 
       const filesAsByteArrays = await encodeLegacyProjectFiles(
         event.projectFiles
       )
+      if (!args.signal.aborted && event.canContinue && !event.canContinue())
+        return Promise.reject(new ProjectInputsChanged())
 
       const requestProjectContext: MlCopilotProjectContextRequest = {
         type: 'project_context',
@@ -2371,6 +3363,11 @@ export const zookeeperManagerMachine = setup({
       if (cancelled()) return Promise.reject(new Error('Resume cancelled'))
       // Activity is rendered under the original user request. The new
       // project_context correlation only identifies the transport message.
+      const previous = retainedSubmission(
+        context,
+        isMlCopilotUserRequest(request) ? request.correlation_id : undefined,
+        event.projectId
+      )
       if (
         commands?.prepareTurn &&
         !exchange?.migrationRequestId &&
@@ -2378,12 +3375,16 @@ export const zookeeperManagerMachine = setup({
         request.correlation_id &&
         context.conversationId &&
         event.projectId &&
-        request.project_id === event.projectId
+        (request.project_id === event.projectId || previous)
       ) {
-        // End this binding at cancellation time. A late preparation may
-        // finish after the transport has already started another turn.
+        // A retry can still need the approval, partial file or final receipt.
+        // Explicit cancellation and conversation close end the turn separately.
         const end = () => commands.endTurn?.()
-        args.signal.addEventListener('abort', end, { once: true })
+        const interrupt = () => {
+          if (commands.detach) commands.detach()
+          else end()
+        }
+        args.signal.addEventListener('abort', interrupt, { once: true })
         try {
           await commands.prepareTurn(
             request.correlation_id,
@@ -2394,19 +3395,41 @@ export const zookeeperManagerMachine = setup({
           if (!args.signal.aborted) end()
           return Promise.reject(error)
         } finally {
-          args.signal.removeEventListener('abort', end)
+          args.signal.removeEventListener('abort', interrupt)
         }
         if (cancelled()) {
           if (!args.signal.aborted) end()
           return Promise.reject(new Error('Resume cancelled'))
         }
+      } else if (commands?.detach) {
+        // A replay without its original request identity cannot own a transfer.
+        commands.endTurn?.()
       }
+      // Preparing workspace commands can also outlive a file change.
+      if (event.canContinue && !event.canContinue())
+        return Promise.reject(new ProjectInputsChanged())
+      if (context.ws.readyState !== WebSocket.OPEN)
+        return Promise.reject(new SocketClosedBeforeSend())
       context.ws.send(JSON.stringify(requestContinue))
       context.ws.send(encodedRequest)
 
+      if (previous)
+        context.editReceipts?.resume?.(previous.files, filesAsByteArrays)
       return {
         awaitingResponse: true,
         projectNameCurrentlyOpened: event.projectName,
+        submittedFiles:
+          exchange &&
+          isMlCopilotUserRequest(request) &&
+          request.correlation_id &&
+          event.projectId
+            ? {
+                requestId: request.correlation_id,
+                projectId: event.projectId,
+                files: filesAsByteArrays,
+                earlier: earlierSubmissions(exchange, previous),
+              }
+            : undefined,
       }
     }),
     [ZookeeperManagerTransitions.Cancel]: fromPromise(async function (
@@ -2466,6 +3489,343 @@ export const zookeeperManagerMachine = setup({
             { ...original, restored: true }
           ),
         }
+      }),
+    },
+    [ZookeeperManagerTransitions.ReplayEditsDelivered]: {
+      actions: assign({ replayedEdits: undefined }),
+    },
+    [ZookeeperManagerTransitions.CheckLiveEdits]: {
+      actions: enqueueActions(({ context, event, enqueue, self }) => {
+        const { waitingForPrompt: batch, submittedFiles: sent } = context
+        const current = context.conversation?.exchanges.at(-1)
+        const request = event.latest.request
+        // A replay can omit project_id. Only the exact locally submitted
+        // correlation ID and matching project can identify this open turn.
+        if (
+          !batch ||
+          !sent ||
+          context.ws !== event.webSocket ||
+          context.abruptlyClosed ||
+          event.webSocket.readyState !== WebSocket.OPEN ||
+          !context.awaitingResponse ||
+          !current?.liveProgress ||
+          !isMlCopilotUserRequest(current.request) ||
+          current.request.correlation_id !== sent.requestId ||
+          current.request.project_id !== sent.projectId ||
+          !isMlCopilotUserRequest(request) ||
+          request.correlation_id !== sent.requestId ||
+          (request.project_id !== undefined
+            ? request.project_id !== sent.projectId
+            : request.project_name !== current.request.project_name) ||
+          event.latest.responses.some(isResponseComplete)
+        )
+          return
+        const frames: LiveResponse[] = []
+        for (const frame of batch) {
+          if ('request' in frame) {
+            if (
+              frame.request.correlation_id !== sent.requestId ||
+              (frame.request.project_id &&
+                frame.request.project_id !== sent.projectId)
+            )
+              return
+          } else frames.push(frame)
+        }
+        // Confirm the first live edit in order. Later frames still go
+        // through the normal socket checks, including unfamiliar runs.
+        const [first, ...rest] = frames
+        if (
+          !first ||
+          !editRunId(first.response) ||
+          !isEqual(event.latest.responses.find(isEdit), first.response) ||
+          current.responses.some(isEdit) ||
+          current.compactedEditRuns?.size
+        )
+          return
+        enqueue.assign({ waitingForPrompt: undefined, replyTo: undefined })
+        enqueue.raise(first)
+        for (const frame of rest)
+          enqueue.sendTo(self, {
+            type: ZookeeperManagerTransitions.SocketFrame,
+            webSocket: event.webSocket,
+            frame,
+          })
+      }),
+    },
+    [ZookeeperManagerTransitions.DiscardLateEdits]: {
+      guard: ({ context, event }) => context.waitingForPrompt === event.batch,
+      actions: enqueueActions(({ context, event, enqueue }) => {
+        enqueue.assign({ waitingForPrompt: undefined, replyTo: undefined })
+        const { batch } = event
+        const prompt = batch.findLast((frame) => 'request' in frame)
+        const exchanges = context.conversation?.exchanges ?? []
+        const rest = prompt ? batch.slice(batch.indexOf(prompt) + 1) : []
+        // A live peer can start a new reply while the saved chat is
+        // interrupted. Preserve its text and send edits back through
+        // the normal socket checks. An echo alone doesn't prove activity.
+        const unresolved =
+          context.ws &&
+          prompt &&
+          !prompt.interruptedEcho &&
+          prompt.request.correlation_id &&
+          !alreadyReceived(exchanges, prompt.request) &&
+          !rest.some(
+            (frame) => 'response' in frame && isResponseComplete(frame.response)
+          )
+        if (unresolved && context.ws && prompt) {
+          if (
+            rest.some(
+              (frame) => 'response' in frame && isReplyProgress(frame.response)
+            )
+          ) {
+            enqueue.raise(prompt)
+            for (const frame of rest)
+              enqueue.raise({
+                type: ZookeeperManagerTransitions.SocketFrame,
+                webSocket: context.ws,
+                frame,
+              })
+          } else {
+            const unconfirmedEdits = rest.filter(
+              (frame): frame is LiveResponse =>
+                'response' in frame && isEdit(frame.response)
+            )
+            enqueue.assign({ replyTo: { ...prompt, unconfirmedEdits } })
+          }
+        }
+        if (
+          batch.some(
+            (frame) =>
+              'response' in frame &&
+              isEdit(frame.response) &&
+              (!unresolved || !rest.includes(frame))
+          )
+        ) {
+          if (context.conversationId && context.editReceipts?.discarded)
+            context.editReceipts.discarded(context.conversationId)
+          else
+            toast.error(
+              'Could not verify the late edits. Your saved work was kept.'
+            )
+        }
+      }),
+    },
+    [ZookeeperManagerTransitions.SocketFrame]: {
+      actions: enqueueActions(({ context, event, enqueue, self }) => {
+        if (context.ws !== event.webSocket) return
+        let { frame } = event
+        // Downloads are keyed by attachment reference, independent of the
+        // active prompt or any reply still waiting on an older page.
+        if ('response' in frame && isAttachmentResponse(frame.response)) {
+          enqueue.raise(frame)
+          return
+        }
+        const exchanges = context.conversation?.exchanges ?? []
+        const last = exchanges.at(-1)
+        if (context.waitingForPrompt) {
+          const batch = context.waitingForPrompt
+          if (
+            'request' in frame &&
+            repeatedFrame(
+              batch,
+              frame.request,
+              context.awaitingResponse && isMlCopilotUserRequest(last?.request)
+                ? last.request.correlation_id
+                : undefined
+            )
+          )
+            return
+          if ('response' in frame) {
+            const { response } = frame
+            if (earlierCompletion(exchanges, response)) return
+            if (repeatedFrame(batch, response)) return
+            // Text and activity don't authorize file writes. Show them
+            // while this prompt's edits wait for project verification.
+            const request = last?.request
+            if (
+              context.awaitingResponse &&
+              isMlCopilotUserRequest(request) &&
+              isReplyProgress(response) &&
+              batch.every((item) =>
+                'request' in item
+                  ? !!request.correlation_id &&
+                    item.request.correlation_id === request.correlation_id
+                  : !isResponseComplete(item.response)
+              )
+            ) {
+              enqueue.raise(frame)
+              return
+            }
+          }
+          enqueue.assign({
+            waitingForPrompt: [...batch, frame],
+          })
+          return
+        }
+        const morePages = !!(
+          context.replayNextCursor || context.replayPageError
+        )
+        if ('request' in frame) {
+          if (
+            context.replyTo?.unconfirmedEdits &&
+            samePrompt(context.replyTo, frame.request)
+          )
+            return
+          frame = reconcileInterruptedEcho(frame, exchanges, morePages)
+          if (
+            morePages &&
+            self.getSnapshot().matches({
+              [ZookeeperManagerStates.Ready]: {
+                [ZookeeperManagerStates.Request]:
+                  ZookeeperManagerTransitions.MessageSend,
+              },
+            })
+          )
+            frame = { ...frame, duringEncoding: true }
+          if (
+            morePages &&
+            joinLiveEdits(exchanges, [frame], morePages, context)
+              .waitingForPrompt
+          ) {
+            enqueue.assign({ waitingForPrompt: [frame] })
+            return
+          }
+          const seen = alreadyReceived(exchanges, frame.request)
+          const earlierEcho =
+            seen &&
+            isMlCopilotUserRequest(last?.request) &&
+            !last.responses.some(isResponseComplete) &&
+            last.request.correlation_id !== frame.request.correlation_id
+          enqueue.assign({
+            replyTo: earlierEcho ? { ...frame, earlierEcho } : frame,
+          })
+          enqueue.raise(frame)
+          return
+        }
+        const { response } = frame
+        const pending = context.replyTo
+        if (
+          pending?.unconfirmedEdits &&
+          !alreadyReceived(exchanges, pending.request)
+        ) {
+          if (earlierCompletion(exchanges, response)) return
+          if (isReplyProgress(response) || isResponseComplete(response)) {
+            // Even edits delivered before the first delta must pass the
+            // usual project and history checks for the newly active turn.
+            const { unconfirmedEdits, ...prompt } = pending
+            enqueue.assign({ replyTo: prompt })
+            enqueue.raise(prompt)
+            for (const edit of unconfirmedEdits)
+              enqueue.raise({ ...event, frame: edit })
+            enqueue.raise(event)
+            return
+          }
+          if (isEdit(response) && !earlierReply(exchanges, response)) {
+            enqueue.assign({
+              replyTo: {
+                ...pending,
+                unconfirmedEdits: [...pending.unconfirmedEdits, frame],
+              },
+            })
+            return
+          }
+        }
+        const run = editRunId(response)
+        const finished = run && finishedRun(exchanges, run)
+        if (finished && isMlCopilotUserRequest(finished.request)) {
+          // A failed save keeps the exact response. Retry at its original
+          // position, where receipts protect pending and superseding writes.
+          // Never append it to the active reply as a new edit.
+          const original = finished.responses.findLast(
+            (item) => editRunId(item) === run && isEqual(item, response)
+          )
+          if (original) {
+            enqueue.assign({
+              replayedEdits: [
+                {
+                  type: ZookeeperManagerTransitions.UserReceive,
+                  request: finished.request,
+                },
+                { ...frame, response: original },
+              ],
+            })
+            enqueue.sendTo(self, {
+              type: ZookeeperManagerTransitions.ReplayEditsDelivered,
+            })
+          }
+          return
+        }
+        if (isResponseComplete(response)) enqueue.assign({ replyTo: undefined })
+        const earlier = earlierReply(exchanges, response, context.replyTo)
+        if (earlier) {
+          if (isEdit(response)) {
+            enqueue.assign({
+              replayedEdits: [earlier, frame],
+              replyTo: pending?.unconfirmedEdits ? pending : earlier,
+            })
+            enqueue.sendTo(self, {
+              type: ZookeeperManagerTransitions.ReplayEditsDelivered,
+            })
+          }
+          return
+        }
+        const prompt = context.replyTo?.earlierEcho
+          ? undefined
+          : context.replyTo
+        // A stale echo alone can't identify a completion by text once
+        // the current answer has started streaming.
+        if (
+          context.replyTo?.earlierEcho &&
+          (isEdit(response) || isReplyProgress(response))
+        )
+          enqueue.assign({ replyTo: undefined })
+        const request = last?.request
+        const previousPrompt =
+          prompt?.request.correlation_id &&
+          isMlCopilotUserRequest(request) &&
+          (request.correlation_id !== prompt.request.correlation_id ||
+            (request.project_id &&
+              prompt.request.project_id &&
+              request.project_id !== prompt.request.project_id) ||
+            last?.responses.some(isResponseComplete))
+        // Setup can split a prompt from its edit, or an anonymous edit
+        // from its completion. Apply the same matching rules on either side.
+        const unknownRun = morePages && run && (!last || !hasEditRun(last, run))
+        if (
+          isEdit(response) &&
+          (previousPrompt || !last?.liveProgress || unknownRun)
+        ) {
+          // A resumed edit can arrive without another prompt echo. Its run
+          // identifies the current turn even when older history is unavailable.
+          const continuingRun =
+            !prompt &&
+            context.awaitingResponse &&
+            isMlCopilotUserRequest(request) &&
+            request.correlation_id &&
+            run &&
+            last?.responses.some((item) => editRunId(item) === run)
+          const joined = joinLiveEdits(
+            exchanges,
+            prompt ? [prompt, frame] : [frame],
+            morePages && !continuingRun,
+            context
+          )
+          if (joined.waitingForPrompt) {
+            enqueue.assign({ waitingForPrompt: joined.waitingForPrompt })
+            return
+          }
+          if (joined.replayedEdits) {
+            enqueue.assign({
+              replayedEdits: joined.replayedEdits,
+              replyTo: joined.replyTo,
+            })
+            enqueue.sendTo(self, {
+              type: ZookeeperManagerTransitions.ReplayEditsDelivered,
+            })
+            return
+          }
+        }
+        if (!previousPrompt) enqueue.raise(frame)
       }),
     },
     [ZookeeperManagerTransitions.ReplayPageFetch]: {
@@ -2533,7 +3893,7 @@ export const zookeeperManagerMachine = setup({
       }),
     },
     [ZookeeperManagerTransitions.ReplayPageReceive]: {
-      actions: enqueueActions(({ context, event, enqueue }) => {
+      actions: enqueueActions(({ context, event, enqueue, self }) => {
         if (
           !isCurrentReplayRequest(
             context,
@@ -2546,13 +3906,36 @@ export const zookeeperManagerMachine = setup({
           return
         enqueue.cancel('replay-page-timeout')
         try {
+          const exchanges = prependReplayMessages(
+            context.conversation.exchanges,
+            event.page.messages
+          )
+          // Setup inserts an empty exchange for a page of deltas. Once
+          // the final page is empty too, the first live echo owns the turn.
+          if (
+            !event.page.next_cursor &&
+            exchanges.length === 1 &&
+            !exchanges[0].request &&
+            !exchanges[0].responses.length
+          )
+            exchanges.pop()
+          const completionBeforeRecheck = restoreRecheckedCompletion(
+            exchanges,
+            context.completionBeforeRecheck,
+            !!event.page.next_cursor
+          )
+          const previous = context.conversation.exchanges.at(-1)
+          if (previous?.liveProgress && !exchanges.includes(previous)) {
+            enqueue.assign({
+              awaitingResponse: false,
+              replyTo: undefined,
+            })
+          }
           enqueue.assign({
+            completionBeforeRecheck,
             conversation: {
               ...context.conversation,
-              exchanges: prependReplayMessages(
-                context.conversation.exchanges,
-                event.page.messages
-              ),
+              exchanges,
             },
             replayNextCursor: event.page.next_cursor ?? undefined,
             replayAttachmentIds: {
@@ -2562,6 +3945,48 @@ export const zookeeperManagerMachine = setup({
             replayPageRequestId: undefined,
             replayPageError: undefined,
           })
+          if (context.waitingForPrompt) {
+            const first = context.waitingForPrompt[0]
+            const joined =
+              exchanges.at(-1)?.request ||
+              (!exchanges.length && first && 'request' in first)
+                ? joinLiveEdits(
+                    exchanges,
+                    context.waitingForPrompt,
+                    !!event.page.next_cursor,
+                    context
+                  )
+                : undefined
+            // Even when the edit is still unresolved, this page may have
+            // identified a completion as belonging to an older answer.
+            if (joined?.waitingForPrompt)
+              enqueue.assign({ waitingForPrompt: joined.waitingForPrompt })
+            if (joined?.liveMessages) {
+              const { liveMessages, replayedEdits } = joined
+              const [first, ...rest] = liveMessages
+              enqueue.assign({
+                waitingForPrompt: undefined,
+                replayedEdits,
+                replyTo: joined.replyTo,
+              })
+              if (replayedEdits)
+                enqueue.sendTo(self, {
+                  type: ZookeeperManagerTransitions.ReplayEditsDelivered,
+                })
+              if (first) enqueue.raise(first)
+              for (const message of rest) enqueue.sendTo(self, message)
+            } else if (
+              !event.page.next_cursor ||
+              event.page.next_cursor === context.replayNextCursor
+            ) {
+              // Keep the live edits for verification on the next connection.
+              enqueue.assign({
+                replayNextCursor: undefined,
+                replayPageError:
+                  'Could not identify the project for these edits. Please reconnect.',
+              })
+            }
+          }
         } catch {
           enqueue.assign({
             replayNextCursor: undefined,
@@ -2595,6 +4020,15 @@ export const zookeeperManagerMachine = setup({
     [ZookeeperManagerTransitions.ReplayPageTimeout]: {
       actions: assign(({ context, event }) => {
         if (event.requestId !== context.replayPageRequestId) return {}
+        // A timeout doesn't invalidate the cursor. Retry on this socket so
+        // live edits are still tied to the exact page that preceded them.
+        if (context.waitingForPrompt) {
+          return {
+            replayPageRequestId: undefined,
+            replayPageError:
+              'Loading older messages timed out. Load them again to finish saving edits.',
+          }
+        }
         return {
           replayNextCursor: undefined,
           replayPageRequestId: undefined,
@@ -2607,19 +4041,7 @@ export const zookeeperManagerMachine = setup({
       actions: ['disconnectIfPendingBackendShutdown', 'receiveResponse'],
     },
     [ZookeeperManagerTransitions.UserReceive]: {
-      actions: assign(({ context, event }) => {
-        const previous = context.conversation?.exchanges ?? []
-        const exchanges = appendReceivedUser(previous, event.request)
-        if (exchanges === previous) return {}
-        context.clientCommands?.endTurn?.()
-        return {
-          conversation: { ...context.conversation, exchanges },
-          awaitingResponse: true,
-          attachmentsLoadedForCurrentPrompt: true,
-          lastMessageId: (context.lastMessageId ?? -1) + 1,
-          lastMessageType: undefined,
-        }
-      }),
+      actions: 'receiveUser',
     },
     [ZookeeperManagerTransitions.EditApplied]: {
       actions: assign(({ context, event }) => {
@@ -2643,19 +4065,31 @@ export const zookeeperManagerMachine = setup({
           return {}
         }
         const exchanges = Array.from(context.conversation.exchanges)
-        exchanges[exchangeIndex] = compactAppliedEdits({
-          ...exchange,
-          appliedEditResponses: [
-            ...(exchange.appliedEditResponses ?? []),
-            event.response,
-          ],
-        })
+        exchanges[exchangeIndex] = compactAppliedEdits(
+          {
+            ...exchange,
+            appliedEditResponses: [
+              ...(exchange.appliedEditResponses ?? []),
+              event.response,
+            ],
+          },
+          context.conversationId
+        )
         // This is bookkeeping, not a new server message or a completed turn.
         return { conversation: { ...context.conversation, exchanges } }
       }),
     },
     [ZookeeperManagerTransitions.AuthTokenChanged]: {
-      actions: ['endClientTurn', 'assignApiToken'],
+      actions: ['refreshClientTurn', 'assignApiToken'],
+    },
+    // Cancel can arrive while a disconnected turn is waiting to resume.
+    [ZookeeperManagerTransitions.Cancel]: {
+      actions: [
+        'endClientTurn',
+        assign(({ context }) =>
+          context.abruptlyClosed ? { awaitingResponse: false } : {}
+        ),
+      ],
     },
     [ZookeeperManagerTransitions.ModesReceive]: {
       actions: ['assignModeOptions'],
@@ -2691,10 +4125,10 @@ export const zookeeperManagerMachine = setup({
           {
             guard: 'canResumeSetupWithApiToken',
             target: ZookeeperManagerStates.Setup,
-            actions: ['endClientTurn', 'assignApiToken'],
+            actions: ['refreshClientTurn', 'assignApiToken'],
           },
           {
-            actions: ['endClientTurn', 'assignApiToken'],
+            actions: ['refreshClientTurn', 'assignApiToken'],
           },
         ],
         ...transitions([ZookeeperManagerStates.Setup]),
@@ -2723,6 +4157,9 @@ export const zookeeperManagerMachine = setup({
             [ZookeeperManagerTransitions.SetupProgress]: {
               target: 'waiting-for-progress',
               reenter: true,
+              actions: assign(({ event, context }) => ({
+                setupEdits: event.edits ?? context.setupEdits,
+              })),
             },
           },
         },
@@ -2744,14 +4181,16 @@ export const zookeeperManagerMachine = setup({
         src: ZookeeperManagerStates.Setup,
         onDone: {
           target: ZookeeperManagerStates.WaitForContinueCheck,
-          actions: [
-            assign(({ event, context }) => ({
-              ...event.output,
-              migrationOriginals: event.output.conversationId
-                ? readMigrationOriginals(event.output.conversationId)
+          actions: enqueueActions(({ event, context, enqueue, self }) => {
+            const { liveMessages, ...output } = event.output
+            enqueue.assign({
+              ...output,
+              setupEdits: undefined,
+              migrationOriginals: output.conversationId
+                ? readMigrationOriginals(output.conversationId)
                 : undefined,
-              defaultMode: event.output.defaultMode ?? context.defaultMode,
-              modeOptions: event.output.modeOptions ?? context.modeOptions,
+              defaultMode: output.defaultMode ?? context.defaultMode,
+              modeOptions: output.modeOptions ?? context.modeOptions,
               setupFailed: false,
               setupAttempt: 0,
               setupFailureReason: undefined,
@@ -2759,9 +4198,18 @@ export const zookeeperManagerMachine = setup({
               awaitingResponse: false,
               attachmentsLoadedForCurrentPrompt: true,
               pendingBackendShutdown: false,
-            })),
-            'clearCacheSetup',
-          ],
+            })
+            enqueue('clearCacheSetup')
+            if (output.replayedEdits)
+              enqueue.sendTo(self, {
+                type: ZookeeperManagerTransitions.ReplayEditsDelivered,
+              })
+            // Mark the live prompt or edit busy before publishing the replay.
+            // Publish each response separately so the editor sees every write.
+            const [first, ...responses] = liveMessages ?? []
+            if (first) enqueue.raise(first)
+            for (const message of responses) enqueue.sendTo(self, message)
+          }),
         },
         onError: [
           {
@@ -2800,7 +4248,16 @@ export const zookeeperManagerMachine = setup({
           {
             guard: 'apiTokenChanged',
             target: ZookeeperManagerStates.Setup,
-            actions: ['endClientTurn', 'assignApiToken'],
+            // Account changes dispose the connection. A token refresh on
+            // this connection retries the same prompt without spending a retry.
+            actions: [
+              'refreshClientTurn',
+              'assignApiToken',
+              assign(({ context }) => ({
+                waitingForPrompt: context.setupEdits,
+                setupEdits: undefined,
+              })),
+            ],
             reenter: true,
           },
         ],
@@ -2824,13 +4281,79 @@ export const zookeeperManagerMachine = setup({
     },
     // Must wait because other systems have the data we need for the check.
     [ZookeeperManagerStates.WaitForContinueCheck]: {
+      // A disconnect before the resume is sent can retry without new tool
+      // progress. ContinueCheck clears this when the send succeeds.
+      entry: assign({ canRetryResume: true }),
       on: {
-        ...transitions([ZookeeperManagerStates.ContinueCheck]),
+        [ZookeeperManagerTransitions.ResponseReceive]: {
+          // Keep the following frames in order too. A completion must not
+          // release the opening or drain the queue ahead of these writes.
+          guard: ({ context, event }) =>
+            (!!context.waitingForPrompt &&
+              !isAttachmentResponse(event.response)) ||
+            (!!(context.replayNextCursor || context.replayPageError) &&
+              !context.conversation?.exchanges.at(-1)?.request &&
+              'tool_output' in event.response &&
+              isSuccessfulKclEdit(event.response.tool_output.result)),
+          actions: assign(({ context, event }) => ({
+            waitingForPrompt: [...(context.waitingForPrompt ?? []), event],
+          })),
+        },
+        [ZookeeperManagerTransitions.UserReceive]: [
+          {
+            guard: ({ context, event }) =>
+              !!context.waitingForPrompt ||
+              (!!event.interruptedEcho &&
+                !!(context.replayNextCursor || context.replayPageError) &&
+                !context.conversation?.exchanges.at(-1)?.request),
+            actions: assign(({ context, event }) => ({
+              waitingForPrompt: [...(context.waitingForPrompt ?? []), event],
+            })),
+          },
+          { guard: ({ event }) => !!event.interruptedEcho },
+          replaceInterruptedRequest,
+          {
+            // A peer can be present in both history and live delivery.
+            // Keep the replayed transcript and follow its unfinished reply.
+            guard: ({ context, event }) => {
+              const exchanges = context.conversation?.exchanges ?? []
+              const last = exchanges.at(-1)
+              return (
+                !!event.request.correlation_id &&
+                isMlCopilotUserRequest(last?.request) &&
+                last.request.correlation_id === event.request.correlation_id &&
+                !last.responses.some(isResponseComplete)
+              )
+            },
+            target: ZookeeperManagerStates.Ready,
+            actions: [
+              'endClientTurn',
+              'receiveUser',
+              assign({ awaitingResponse: true, canRetryResume: false }),
+            ],
+          },
+        ],
+        ...transitions([
+          ZookeeperManagerStates.ContinueCheck,
+          ZookeeperManagerTransitions.ConversationClose,
+        ]),
         [ZookeeperManagerTransitions.AttachmentFetch]:
           fetchAttachmentTransition,
       },
     },
     [ZookeeperManagerStates.ContinueCheck]: {
+      on: {
+        [ZookeeperManagerTransitions.UserReceive]: replaceInterruptedRequest,
+        [ZookeeperManagerTransitions.ConversationClose]: {
+          target: ZookeeperManagerTransitions.ConversationClose,
+          actions: 'endClientTurn',
+        },
+        // Exiting aborts the pending encode or command preparation before send.
+        [ZookeeperManagerTransitions.Cancel]: {
+          target: ZookeeperManagerStates.WaitForContinueCheck,
+          actions: 'endClientTurn',
+        },
+      },
       invoke: {
         input: (args) => {
           assertEvent(args.event, [ZookeeperManagerStates.ContinueCheck])
@@ -2846,8 +4369,23 @@ export const zookeeperManagerMachine = setup({
           actions: [
             assign({
               canRetryResume: false,
+              // Continue supersedes old prompt echoes. A partial batch for
+              // the resumed prompt can still redeliver earlier edits.
+              replyTo({ context }) {
+                const request = context.conversation?.exchanges.at(-1)?.request
+                if (
+                  isMlCopilotUserRequest(request) &&
+                  request.correlation_id &&
+                  request.correlation_id ===
+                    context.replyTo?.request.correlation_id
+                )
+                  return context.replyTo
+              },
               awaitingResponse({ event }) {
                 return event.output.awaitingResponse ?? false
+              },
+              submittedFiles({ context, event }) {
+                return event.output.submittedFiles ?? context.submittedFiles
               },
               projectNameCurrentlyOpened({ context, event }) {
                 return (
@@ -2859,9 +4397,20 @@ export const zookeeperManagerMachine = setup({
           ],
         },
         onError: [
+          // Wait for the close reason without declaring the resume sent.
           {
-            guard: ({ event }) =>
-              event.error instanceof ZookeeperProjectTooLargeError,
+            guard: ({ event }) => event.error instanceof SocketClosedBeforeSend,
+          },
+          {
+            guard: ({ event }) => event.error instanceof ProjectInputsChanged,
+            target: ZookeeperManagerStates.WaitForContinueCheck,
+          },
+          // A failed Continue leaves the transcript and socket intact.
+          // Keep the interrupted reply visible so the user can recover.
+          {
+            guard: ({ context }) =>
+              !!context.ws &&
+              hasBeenInterruptedOnLast(context.conversation?.exchanges ?? []),
             target: ZookeeperManagerStates.WaitForContinueCheck,
             actions: ['toastError'],
           },
@@ -2871,7 +4420,19 @@ export const zookeeperManagerMachine = setup({
     },
     [ZookeeperManagerStates.Ready]: {
       type: 'parallel',
-      exit: 'endClientTurn',
+      exit: ({ context, event }) => {
+        const commands = context.clientCommands
+        // Ready also exits during reconnect. Withdraw pending decisions, but
+        // keep results already approved for this exchange until replay.
+        if (
+          commands?.detach &&
+          (context.abruptlyClosed ||
+            event.type === ZookeeperManagerTransitions.AbruptClose ||
+            event.type === ZookeeperManagerTransitions.NetworkOffline)
+        )
+          commands.detach()
+        else commands?.endTurn?.()
+      },
       on: {
         [ZookeeperManagerTransitions.BackendShutdown]: {
           actions: ['handleBackendShutdown', 'disconnectIfIdle'],
@@ -2932,7 +4493,23 @@ export const zookeeperManagerMachine = setup({
               type: 'final',
             },
             [ZookeeperManagerTransitions.MessageSend]: {
+              on: {
+                [ZookeeperManagerTransitions.UserReceive]: {
+                  guard: 'newUserRequest',
+                  target: S.Await,
+                  actions: 'receiveUser',
+                },
+                ...transitions([
+                  ZookeeperManagerTransitions.AbruptClose,
+                  ZookeeperManagerTransitions.ConversationClose,
+                ]),
+                [ZookeeperManagerTransitions.Cancel]: {
+                  target: S.Await,
+                  actions: 'endClientTurn',
+                },
+              },
               entry: assign({
+                promptInputsChanged: false,
                 isSendingMigration: ({ event }) => {
                   assertEvent(event, ZookeeperManagerTransitions.MessageSend)
                   return event.migration !== undefined
@@ -2957,6 +4534,7 @@ export const zookeeperManagerMachine = setup({
                       const { exchange, ...updates } = event.output
                       return {
                         ...updates,
+                        replyTo: undefined,
                         // Edit acknowledgements can compact earlier exchanges
                         // while this prompt is being prepared.
                         conversation: {
@@ -2971,11 +4549,32 @@ export const zookeeperManagerMachine = setup({
                     }),
                   ],
                 },
-                onError: { target: S.Await, actions: ['toastError'] },
+                onError: [
+                  {
+                    // Wait for the close event, which carries the reason and
+                    // determines whether this prompt can be retried.
+                    guard: ({ event }) =>
+                      event.error instanceof SocketClosedBeforeSend,
+                  },
+                  {
+                    guard: ({ event }) =>
+                      event.error instanceof ProjectInputsChanged,
+                    target: S.Await,
+                    actions: [
+                      'endClientTurn',
+                      assign({ promptInputsChanged: true }),
+                    ],
+                  },
+                  { target: S.Await, actions: ['toastError'] },
+                ],
               },
             },
             [ZookeeperManagerTransitions.Cancel]: {
               entry: 'endClientTurn',
+              on: transitions([
+                ZookeeperManagerTransitions.ConversationClose,
+                ZookeeperManagerTransitions.AbruptClose,
+              ]),
               invoke: {
                 input: (args) => {
                   assertEvent(args.event, [ZookeeperManagerTransitions.Cancel])
@@ -3036,9 +4635,28 @@ export const zookeeperManagerMachine = setup({
             closeZookeeperWebSocket(context.ws)
           },
           assign(({ context }) => {
-            if (context.abruptlyClosed) return {}
+            if (context.abruptlyClosed) {
+              // Keep an edit received before its first text on the same
+              // recovery path as edits still waiting on an older page.
+              const pending = context.replyTo
+              if (!pending?.unconfirmedEdits?.length) return {}
+              const { unconfirmedEdits, ...prompt } = pending
+              return {
+                replyTo: undefined,
+                waitingForPrompt: [
+                  prompt,
+                  ...unconfirmedEdits,
+                  ...(context.waitingForPrompt ?? []),
+                ],
+              }
+            }
             // A clean close should not leak connection state into the next chat.
             return {
+              waitingForPrompt: undefined,
+              submittedFiles: undefined,
+              replyTo: undefined,
+              completionBeforeRecheck: undefined,
+              setupEdits: undefined,
               abruptlyClosed: false,
               setupFailed: false,
               setupAttempt: 0,
@@ -3075,10 +4693,17 @@ export function createZookeeperManagerActor(
   apiToken: string,
   clientCommands?: ClientCommandTransport,
   projectPath?: string,
-  reasoningModes?: ReasoningModes
+  reasoningModes?: ReasoningModes,
+  editReceipts?: EditProgress
 ): ZookeeperManagerActor {
   return createActor(zookeeperManagerMachine, {
-    input: { apiToken, clientCommands, projectPath, reasoningModes },
+    input: {
+      apiToken,
+      clientCommands,
+      projectPath,
+      reasoningModes,
+      editReceipts,
+    },
   }).start()
 }
 

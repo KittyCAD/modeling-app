@@ -6,6 +6,7 @@ import type {
 } from '@src/lib/editorProblems/registry/contract'
 import {
   batch,
+  effect,
   signal,
   type Signal,
   type ReadonlySignal,
@@ -15,6 +16,7 @@ import {
   conversationKey,
   type HomePrompt,
 } from '@src/lib/zookeeper/registry/contract'
+import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import type { SetStateAction } from 'react'
 
 type Attachment = { file: File; isPastedText: boolean }
@@ -103,17 +105,49 @@ export function createComposerDrafts(userId?: string) {
     return entry(conversation).draft
   }
 
-  function moveFirstPrompt(from: string | undefined, to: string | undefined) {
+  function moveDraft(from: string, to: string) {
     if (!store.active || from === to) return
-    const { draft: source, reminder } = entry(firstPromptKey(from))
+    const { draft: source, reminder } = entry(from)
     if (!source.text().trim() && !source.attachments().length) return
-    const { draft: destination, reminder: target } = entry(firstPromptKey(to))
+    const { draft: destination, reminder: target } = entry(to)
     batch(() => {
       if (reminder.count) target.count = reminder.count
-      destination.setText(source.text())
+      destination.setText(source.text(), source.cursor())
       destination.setAttachments(source.attachments())
       source.setText('')
       source.setAttachments([])
+    })
+  }
+
+  function moveFirstPrompt(from: string | undefined, to: string | undefined) {
+    moveDraft(firstPromptKey(from), firstPromptKey(to))
+  }
+
+  function moveFollowUp(from: string, to: string) {
+    if (!store.active) return
+    const destination = get(to)
+    if (destination.text() || destination.attachments().length) return
+    moveDraft(from, to)
+  }
+
+  // The pane can close while the socket assigns a chat ID. Watch only
+  // the controller that owns the queued first send, even across remounts.
+  const waiting = new WeakSet<ZookeeperSessionController>()
+  function followFirstSend(controller: ZookeeperSessionController) {
+    if (waiting.has(controller) || !store.active) return
+    waiting.add(controller)
+    effect(function () {
+      const id = controller.currentConversationId.value
+      const queued =
+        controller.queue.value.length > 0 && !controller.isClearingChat.value
+      if (store.active && queued && !id) return
+      this.dispose()
+      waiting.delete(controller)
+      if (queued && id)
+        moveFollowUp(
+          firstPromptKey(controller.projectPath),
+          conversationKey(controller.projectPath, id)
+        )
     })
   }
 
@@ -141,7 +175,14 @@ export function createComposerDrafts(userId?: string) {
   }
 
   return {
-    drafts: { get, firstPrompts, moveFirstPrompt, restoreHomePrompt },
+    drafts: {
+      get,
+      firstPrompts,
+      moveFirstPrompt,
+      restoreHomePrompt,
+      moveFollowUp,
+      followFirstSend,
+    },
     dispose(stopDictation: (owner: object) => void) {
       store.active = false
       for (const { draft } of drafts.values()) stopDictation(draft)
@@ -193,6 +234,12 @@ function createDraft(store: DraftStore, conversation?: string) {
     }
   }
   const listeners = new Set<() => void>()
+  // Creating a project can outlive the Home pane. Keep its progress and
+  // outcome with this draft, never in storage or on another account.
+  const projectActivity = signal<{
+    kind: 'working' | 'error'
+    message: string
+  }>()
   if (first) {
     text =
       prompts.peek().find((entry) => entry.projectPath === first.projectPath)
@@ -207,6 +254,7 @@ function createDraft(store: DraftStore, conversation?: string) {
   function notify() {
     // A pending send or transcript can finish after this account has signed out.
     if (!store.active) return
+    projectActivity.value = undefined
     if (first) {
       const remaining = prompts
         .peek()
@@ -236,6 +284,7 @@ function createDraft(store: DraftStore, conversation?: string) {
     for (const listener of listeners) listener()
   }
   const draft = {
+    projectActivity,
     subscribe(this: void, listener: () => void) {
       listeners.add(listener)
       return () => listeners.delete(listener)

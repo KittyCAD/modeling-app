@@ -150,6 +150,8 @@ export function workspaceHistory(
 export function historyForTab(tab: WorkspaceTab) {
   const workspace = workspaceIdForTab(tab)
   const history = workspaceHistory(tab.id, workspace, tab.preferred)
+  if (tab.scope === 'project' && tab.file)
+    return { ...history, resumeTabFile: true }
   return isDesignDraft(tab) ? { ...history, designDraft: true } : history
 }
 export const newWorkspaceTabHistory = { newWorkspaceTab: true } as const
@@ -251,11 +253,13 @@ type ProjectMenuPosition = { tabId: string; left: number; top: number }
 
 export function createWorkspaceTabs(
   location?: () => Entry | undefined,
-  definitions?: () => readonly WorkspaceCandidate[]
+  definitions?: () => readonly WorkspaceCandidate[],
+  hasPendingWork?: (opening: OpenProjectSession, lastTab: boolean) => boolean
 ) {
   const initialHome = homeTab('home', PATHS.HOME)
   const items = signal<readonly WorkspaceTab[]>([initialHome])
   const activeId = signal<string>()
+  const visit = signal<symbol>()
   const projectMenu = signal<ProjectMenuPosition>()
   // Resolving a route can create an Arrangement. Publish it before any Facet
   // reads the selection, since combining contributions must be side-effect free.
@@ -277,6 +281,7 @@ export function createWorkspaceTabs(
         areaId: string
         requestId: string
         keepVisibleIn?: string
+        alsoReveal?: string
       }
     | undefined
   const layouts = new Map<string, Map<string, Arrangement>>()
@@ -287,11 +292,25 @@ export function createWorkspaceTabs(
   const stopFollowing = new Map<string, () => void>()
   const releases = new Map<string, () => void>()
   const visits = new Map<string, number>()
-  let visit = 0
+  let visitCount = 0
+  // Check at replacement time. A reply needs its sending tab, while
+  // editors waiting for autosave only need the opening to stay alive.
+  function canReplacePreview(tab: WorkspaceTab) {
+    if (tab.scope === 'global' || !isHomePreview(tab)) return false
+    const shared = items
+      .peek()
+      .some(
+        (other) =>
+          other.id !== tab.id &&
+          other.scope !== 'global' &&
+          other.opening === tab.opening
+      )
+    return !hasPendingWork?.(tab.opening, !shared)
+  }
   function activate(tab: WorkspaceTab) {
     if (projectMenu.peek()?.tabId !== tab.id) projectMenu.value = undefined
     const previous = items.peek()
-    visits.set(tab.id, ++visit)
+    visits.set(tab.id, ++visitCount)
     batch(() => {
       items.value = previous.some(({ id }) => id === tab.id)
         ? previous.map((item) => (item.id === tab.id ? tab : item))
@@ -344,6 +363,13 @@ export function createWorkspaceTabs(
 
   return {
     items,
+    // Reserve visits in click order. A view transition can delay a tab
+    // callback until after a newer saved chat or file has been selected.
+    beginVisit() {
+      const id = Symbol()
+      visit.value = id
+      return () => visit.value === id
+    },
     projectMenu,
     setProjectMenu(request?: ProjectMenuPosition) {
       projectMenu.value = request
@@ -404,7 +430,7 @@ export function createWorkspaceTabs(
     requestArea(
       href: string,
       areaId: string,
-      options?: { keepVisibleIn: string }
+      options?: { keepVisibleIn: string; alsoReveal?: string }
     ) {
       pendingReveal = {
         href,
@@ -423,14 +449,16 @@ export function createWorkspaceTabs(
         !route ||
         !pendingReveal ||
         active?.arrangement !== arrangement ||
-        workspaceTabId(route.state, route.key) !== active.tabId ||
+        (homeEntries.get(route.key) ??
+          workspaceTabId(route.state, route.key)) !== active.tabId ||
         route.state?.revealArea?.requestId !== pendingReveal.requestId
       )
         return
       if (pendingReveal.keepVisibleIn) {
         // Project entrypoint resolution can add the file to the original URL.
         if (
-          active.workspace.id !== pendingReveal.keepVisibleIn ||
+          (active.workspace.id !== pendingReveal.keepVisibleIn &&
+            active.workspace.globalId !== pendingReveal.keepVisibleIn) ||
           route.pathname !== pendingReveal.href.split('?')[0]
         )
           return
@@ -438,6 +466,7 @@ export function createWorkspaceTabs(
       const request = pendingReveal
       return {
         areaId: request.areaId,
+        alsoReveal: request.alsoReveal,
         keepVisible: !!request.keepVisibleIn,
         consume() {
           if (
@@ -558,11 +587,12 @@ export function createWorkspaceTabs(
         current.find((tab) => tab.scope === 'global')?.id ??
         'home'
       const previous = current.find((tab) => tab.id === candidate)
-      if (previous && isHomePreview(previous)) close(previous.id, true)
+      const replace = previous && canReplacePreview(previous)
+      if (previous && replace) close(previous.id, true)
       // Back may point at a Home now occupied by a project. Keep its claim
       // and leave any other Home tabs at their own library destinations.
       const id =
-        previous && previous.scope !== 'global' && !isHomePreview(previous)
+        previous && previous.scope !== 'global' && !replace
           ? 'home:' + crypto.randomUUID()
           : candidate
       if (locationKey && id !== requested) homeEntries.set(locationKey, id)
@@ -635,7 +665,7 @@ export function createWorkspaceTabs(
         (replaceProject ||
           previousTab.scope === 'global' ||
           previousTab.opening === opening ||
-          (preview && isHomePreview(previousTab)))
+          (preview && canReplacePreview(previousTab)))
       const id =
         projectTab?.id ??
         (reuse

@@ -13,7 +13,7 @@ import {
 } from '@src/lang/std/artifactGraph'
 import type { Artifact, ArtifactGraph, SourceRange } from '@src/lang/wasm'
 import { parentPathRelativeToProject, toWebSafePath } from '@src/lib/paths'
-import type { FileEntry } from '@src/lib/project'
+import type { FileEntry, Project } from '@src/lib/project'
 import {
   getUnresolvedEnginePrimitiveSelections,
   isEnginePrimitiveSelection,
@@ -522,6 +522,12 @@ export const zookeeperArtifactSelectionPromptHandlers = {
   namedView: selectedArtifactSourceRangePrompt,
   pattern: selectedArtifactSourceRangePrompt,
 } satisfies Record<Artifact['type'], ArtifactSelectionPromptHandler>
+
+export function zookeeperProjectId(project: Project) {
+  return project.cloudProjectId
+    ? `cloud:${project.cloudProjectId}`
+    : `local:${project.projectId ?? project.path}`
+}
 
 export function activeFileRelativeToProject({
   currentFileEntry,

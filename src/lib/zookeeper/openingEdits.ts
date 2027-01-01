@@ -6,6 +6,8 @@ import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
 import type { EditorSave } from '@src/lib/save/registry/contract'
 
+export class UnsavedEditorChanges extends Error {}
+
 /** The opening owns these buffers even after its last presentation detaches. */
 export function openingEdits(
   opening: OpenProjectSession,
@@ -33,7 +35,7 @@ export function openingEdits(
           )
             return new Error('This project has closed.')
           if (affected().some((editor) => saving.state(editor).peek().dirty))
-            return new Error(
+            return new UnsavedEditorChanges(
               'Save your edits before applying Zookeeper changes.'
             )
           await operations.applyEdits(root, edits, progress)

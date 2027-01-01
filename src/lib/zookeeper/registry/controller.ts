@@ -16,6 +16,12 @@ import type {
   ResolveSelectionReferences,
 } from '@src/lib/kcl/modeling/document'
 import { type ZDSProject } from '@src/lib/projectSession'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import {
+  listProjectFiles,
+  resolveProjectEntrypoint,
+} from '@src/lib/projectSession/next/fileTree'
+import { FILE_EXT } from '@src/lib/constants'
 import { BillingTransition } from '@src/lib/billing'
 import type { BillingRegistryService } from '@src/lib/billing/registry/contract'
 import type { Notifications } from '@src/lib/notifications/registry/contract'
@@ -35,23 +41,35 @@ import {
   type ConversationStatus,
 } from '@src/lib/zookeeper/conversationStatus'
 import { ZookeeperFileRequestProcessor } from '@src/lib/zookeeper/registry/legacy/ZookeeperFileRequestProcessor'
+import { EditReceipts } from '@src/lib/zookeeper/registry/editReceipts'
+import { readLatestReplayPage } from '@src/lib/zookeeper/conversationReplay'
 import type { ZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
 import {
+  appendReplayMessages,
   createZookeeperManagerActor,
+  editRunId,
+  type Exchange,
   hasBeenInterruptedOnLast,
+  isMlCopilotUserRequest,
+  isResponseComplete,
   type MlCopilotModeId,
   stopZookeeperManagerActor,
   type ZookeeperManagerActor,
+  ZOOKEEPER_REPLAY_PAGE_TIMEOUT_MS,
   ZookeeperManagerStates,
   ZookeeperManagerTransitions,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
-import { activeFileRelativeToProject } from '@src/lib/zookeeper/zookeeperPromptRequest'
+import {
+  activeFileRelativeToProject,
+  zookeeperProjectId,
+} from '@src/lib/zookeeper/zookeeperPromptRequest'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import { projectBuffersAreSaved } from '@src/lib/projectSession/projectBuffersAreSaved'
 import { isSavedResult } from '@src/lib/zookeeper/simulation/run'
 import { collectProjectFiles } from '@src/lib/projectSession/projectFiles'
 import {
   fetchMigrationOriginal,
+  getMigrationOriginal,
   getRestorableMigrationOriginal,
   KCL_MIGRATION_PROMPT,
 } from '@src/lib/zookeeper/kclMigrationRestore'
@@ -88,12 +106,13 @@ interface ConversationDetails {
 }
 
 interface PendingTurn extends QuickPromptPreview {
-  messageId: string
+  message: QueuedPrompt
   exchangeCount: number
   sending?: boolean
 }
 
 export interface LegacyZookeeperSessionControllerDependencies {
+  editReceipts?: EditReceipts
   accountId?: ReadonlySignal<string | undefined>
   reasoningModes?: ReasoningModes
   notifications?: ReadonlySignal<Notifications | undefined>
@@ -144,11 +163,12 @@ export type ZookeeperSessionControllerDependencies =
       background?: never
       /** Omit to resume the selection or latest chat, use null for a new chat. */
       initialConversationId?: string | null
-      /** The prior presentation's selection, valid only while still in history. */
-      resumeConversationId?: string
+      /** A prior selection in this opening. Revalidate saved IDs and keep null for a draft. */
+      resumeConversationId?: string | null
       activity?: ReturnType<typeof createApplicationActivity>
       clientCommands?: ClientCommandTransport
       projectHost: ProjectHost
+      opening?: OpenProjectSession
       refreshOpening: () => Promise<void>
       prepareModelReveal?: (
         requestId: string,
@@ -162,15 +182,23 @@ export interface QueuedMessage {
   text: string
   mode?: MlCopilotModeId
   attachments: File[]
+  preparationFailed?: boolean
   migration?: Pick<KclMigrationRequest, 'request_id' | 'project_snapshot'>
 }
 
 type FirstPrompt = Pick<QueuedMessage, 'text' | 'mode' | 'attachments'>
 
 interface QueuedPrompt extends QueuedMessage {
-  context?: QueuedProjectContext
+  file?: TurnFile
+  originTabId?: string
+  retryConversationId?: string
   quickConversationId?: string
-  preparationFailed?: boolean
+}
+
+interface TurnFile {
+  context: QueuedProjectContext
+  source?: Editor['src']
+  requestId?: string
 }
 
 type QueuedProjectContext = {
@@ -207,6 +235,12 @@ export interface ZookeeperSessionController {
   readonly actor: ZookeeperManagerActor
   readonly conversationIds: ReadonlySignal<readonly string[]>
   readonly currentConversationId: ReadonlySignal<string | undefined>
+  readonly awaitingHistorySelection: boolean
+  /** An explicit choice before history loads, or null for a fresh draft. */
+  readonly unsavedSelection?: string | null
+  readonly savingResults?: ReadonlySignal<boolean>
+  readonly pendingConsent?: ReadonlySignal<boolean>
+  readonly originTabId?: string
   readonly quickPromptPreview: ReadonlySignal<QuickPromptPreview | undefined>
   readonly conversationDetails: ReadonlySignal<
     ReadonlyMap<string, ConversationDetails>
@@ -217,6 +251,7 @@ export interface ZookeeperSessionController {
   readonly queue: ReadonlySignal<readonly QueuedMessage[]>
   readonly queuedPromptCounts: ReadonlySignal<ReadonlyMap<string, number>>
   readonly showManualConnect: ReadonlySignal<boolean>
+  readonly conversationLookupFailed: ReadonlySignal<boolean>
   cancel(): void
   cancelQueuedQuickPrompt(conversationId: string): boolean
   checkBillingAccess(): void
@@ -235,6 +270,7 @@ export interface ZookeeperSessionController {
   ): Error | undefined
   readonly hasPendingWork: ReadonlySignal<boolean>
   activeFilePath?(): string | undefined
+  editWarning?(conversationId: string): (() => void) | undefined
   waitForProjectEdits(): Promise<void>
   sendOrQueue(
     prompt: string,
@@ -302,18 +338,29 @@ class SessionController implements ZookeeperSessionController {
     const id = this.currentConversationIdSignal.value
     if (!id) return details
 
-    const queued = this.queueSignal.value.findLast(
+    const queue = this.queueSignal.value
+    const pending = this.pendingTurn.value
+    const isPreparing = pending?.conversationId === id
+    const current = details.get(id)
+    // The first send can fail before there's any history to list. Keep
+    // its original chat reachable for retry while the queue owns it.
+    const failed = queue.find((message) => message.preparationFailed)
+    if (failed && !isPreparing && current?.status !== 'working')
+      return new Map(details).set(id, {
+        ...current,
+        summary: summarizePrompt(failed.text) ?? 'Attachment',
+        status: 'error',
+        question: undefined,
+      })
+    const queued = queue.findLast(
       ({ quickConversationId, preparationFailed }) =>
         !preparationFailed && !quickConversationId
     )
-    const pending = this.pendingTurn.value
-    const isPreparing = pending?.conversationId === id
     const summary =
       (queued && summarizePrompt(queued.text)) ??
       (isPreparing ? pending.summary : undefined)
     if (!summary && !isPreparing) return details
 
-    const current = details.get(id)
     return new Map(details).set(id, {
       ...current,
       summary: summary ?? current?.summary,
@@ -326,7 +373,7 @@ class SessionController implements ZookeeperSessionController {
   readonly queuedPromptCounts = computed(() => {
     const counts = new Map<string, number>()
     const currentId = this.currentConversationIdSignal.value
-    const pendingId = this.pendingTurn.value?.messageId
+    const pendingId = this.pendingTurn.value?.message.id
     for (const message of this.queueSignal.value) {
       const conversationId = message.quickConversationId ?? currentId
       if (
@@ -353,14 +400,27 @@ class SessionController implements ZookeeperSessionController {
     return this.switchingQuickPrompt.value
   })
   private lastReadyProjectContext: QueuedProjectContext | undefined
+  private turnFile?: TurnFile
   readonly queue: ReadonlySignal<readonly QueuedMessage[]> = this.queueSignal
 
   private readonly isClearingChatSignal = signal(false)
   readonly isClearingChat: ReadonlySignal<boolean> = this.isClearingChatSignal
 
   private readonly isResumingInterruptedTurnSignal = signal(false)
-  readonly isResumingInterruptedTurn: ReadonlySignal<boolean> =
-    this.isResumingInterruptedTurnSignal
+  private readonly autoResumeAfterDisconnect = signal<{
+    conversationId?: string
+    requestId: string
+    activeFile?: string
+    paused?: boolean
+  }>()
+  // Cancel must stay available during setup, before replay can start.
+  readonly isResumingInterruptedTurn = computed(() => {
+    const pending = this.autoResumeAfterDisconnect.value
+    return (
+      (!!pending && !pending.paused) ||
+      this.isResumingInterruptedTurnSignal.value
+    )
+  })
 
   private readonly showManualConnectSignal = signal(
     typeof navigator !== 'undefined' && navigator.onLine === false
@@ -370,7 +430,7 @@ class SessionController implements ZookeeperSessionController {
 
   private apiToken: string
   private active = true
-  private readonly projectId: string | undefined
+  private projectId: string | undefined
   private projectReference: Project
   private actorSubscription: Subscription | undefined
   private clearSubscription: Subscription | undefined
@@ -381,11 +441,26 @@ class SessionController implements ZookeeperSessionController {
   private activeSubmission: { messageId: string } | undefined
   private lastSavedConversationId: string | undefined
   private lookupLoaded = false
+  private useHistorySelection = true
+  get awaitingHistorySelection() {
+    return !this.lookupLoaded && this.useHistorySelection
+  }
+  get unsavedSelection() {
+    if (this.useHistorySelection) return
+    if (!this.lookupLoaded || !this.savedConversationId)
+      return this.savedConversationId ?? null
+  }
+  private readonly retryLookup = signal<(() => void) | undefined>()
+  readonly conversationLookupFailed = computed(() => !!this.retryLookup.value)
   private readonly persistenceOperations = new Set<Promise<void>>()
   private reconnectAfterLookup = false
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
-  private autoResumeAfterDisconnect = false
+  private editRecoveryTimer?: ReturnType<typeof setTimeout>
   private autoResumeAttemptsForTurn = 0
+  private readonly resumePageCursors = new Set<string>()
+  private replayFetchQueued = false
+  private lastEditRecheck?: string
+  private liveEditCheck?: { socket: WebSocket; cancel: () => void }
   private resumeInterruptedTurnPending = false
   private requestedResumeId?: string
   private userStoppedTurn = false
@@ -404,6 +479,8 @@ class SessionController implements ZookeeperSessionController {
   private thumbnailEditPending = false
   private thumbnailRender?: AbortController
   private readonly writingFiles = signal(false)
+  private projectWriteRevision = 0
+  private readonly editReceipts: EditReceipts
   readonly hasPendingWork = computed(
     () =>
       this.promptRunning.value ||
@@ -412,7 +489,14 @@ class SessionController implements ZookeeperSessionController {
         ({ preparationFailed }) => !preparationFailed
       ) ||
       this.isResumingInterruptedTurn.value ||
+      this.savingResults.value ||
       this.writingFiles.value
+  )
+
+  readonly savingResults = computed(
+    () =>
+      'projectHost' in this.deps &&
+      !!this.deps.clientCommands?.savingResults?.value
   )
 
   private editor?: ModelingEditor
@@ -423,7 +507,21 @@ class SessionController implements ZookeeperSessionController {
     return 'projectHost' in this.deps ? this.deps.activity : undefined
   }
 
+  get originTabId() {
+    if ('projectHost' in this.deps)
+      return (
+        this.pendingTurn.peek()?.message.originTabId ??
+        this.deps.clientCommands?.originTabId?.()
+      )
+  }
+
+  get pendingConsent() {
+    if ('projectHost' in this.deps)
+      return this.deps.clientCommands?.pendingConsent
+  }
+
   constructor(private readonly deps: ZookeeperSessionControllerDependencies) {
+    this.editReceipts = deps.editReceipts ?? new EditReceipts()
     this.editor =
       'projectHost' in deps
         ? (deps.projectHost.activeEditor() ?? undefined)
@@ -465,7 +563,21 @@ class SessionController implements ZookeeperSessionController {
       deps.apiToken,
       clientCommands,
       this.projectPath,
-      deps.reasoningModes
+      deps.reasoningModes,
+      {
+        has: (id) => this.editReceipts.paths.has(id),
+        discarded: (conversationId) => {
+          this.editReceipts.warnings.record(this.projectPath, conversationId)
+          toast.error(
+            `Could not verify the late edits in ${getProjectDisplayName(this.getProject())}. Your saved work was kept.`,
+            { id: 'zookeeper-unverified-edits:' + conversationId }
+          )
+        },
+        resume: (previous, files) =>
+          this.editReceipts.resume(this.projectPath, previous, files),
+        pending: (requestId, edit) =>
+          this.legacyFileRequestProcessor.hasBufferedEdit(requestId, edit),
+      }
     )
     this.legacyHistory = this.createEditHistory()
     this.legacyFileRequestProcessor = this.createFileRequestProcessor()
@@ -523,6 +635,7 @@ class SessionController implements ZookeeperSessionController {
       return new ZookeeperEditPatchHistory(
         {
           findEditor: (path) => {
+            if (host.isDetached?.()) return
             const documents = host.documents?.()
             const current = documents?.editors.find(
               (item) => item.src.peek() === path
@@ -560,6 +673,8 @@ class SessionController implements ZookeeperSessionController {
     const deps = this.deps
     return new ZookeeperFileRequestProcessor({
       initialLastMessageId,
+      editReceipts: this.editReceipts,
+      migrationProjectId: this.migrationProjectId(),
       getProject: () => this.getProject(),
       history: this.legacyHistory,
       isEditorCurrent: () => {
@@ -601,8 +716,9 @@ class SessionController implements ZookeeperSessionController {
               this.thumbnailEditPending = true
             },
       onQueueIdle: () => {
-        this.writingFiles.value = false
+        this.projectWriteRevision += 1
         const snapshot = this.actor.getSnapshot()
+        this.updatePendingWrites(snapshot)
         this.refreshDetachedThumbnail(snapshot)
         this.continueCheck(snapshot, this.resumeInterruptedTurnPending)
         this.flushQueue(snapshot)
@@ -713,15 +829,17 @@ class SessionController implements ZookeeperSessionController {
   private async performRebind(
     kclManager: ModelingEditor | undefined
   ): Promise<void> {
-    if (this.actor.getSnapshot().context.awaitingResponse) {
-      await waitFor(
-        this.actor,
-        (snapshot) => !snapshot.context.awaitingResponse,
-        {
-          signal: this.lifetime.signal,
-          timeout: Infinity,
-        }
-      ).catch((error: unknown) => {
+    // The current processor owns any live edits still awaiting history.
+    // Returning to the editor must not replace it before those edits queue.
+    const canRebind = (snapshot: ZookeeperSnapshot) =>
+      !snapshot.context.awaitingResponse &&
+      !snapshot.context.waitingForPrompt &&
+      !this.legacyFileRequestProcessor.awaitingEditHistory
+    if (!canRebind(this.actor.getSnapshot())) {
+      await waitFor(this.actor, canRebind, {
+        signal: this.lifetime.signal,
+        timeout: Infinity,
+      }).catch((error: unknown) => {
         if (this.active) return Promise.reject(error)
       })
     }
@@ -820,8 +938,28 @@ class SessionController implements ZookeeperSessionController {
 
   activeFilePath() {
     return 'projectHost' in this.deps
-      ? this.deps.projectHost.activeFile()?.path
+      ? this.shellContext()?.path
       : this.editor?.path
+  }
+  editWarning(conversationId: string) {
+    const dismiss = this.editReceipts.warnings.forChat(
+      this.projectPath,
+      conversationId
+    )
+    if (!dismiss) return
+    return () => {
+      if (
+        !this.active ||
+        this.currentConversationIdSignal.peek() !== conversationId
+      )
+        return
+      dismiss()
+      this.flushQueue(this.actor.getSnapshot())
+    }
+  }
+  private queuePaused() {
+    const id = this.currentConversationIdSignal.peek()
+    return !!id && !!this.editReceipts.warnings.forChat(this.projectPath, id)
   }
   waitForProjectEdits() {
     return this.legacyFileRequestProcessor.waitForQueuedRequests()
@@ -833,6 +971,21 @@ class SessionController implements ZookeeperSessionController {
     attachments: File[]
   ) {
     return this.enqueuePrompt(prompt, mode, attachments)
+  }
+
+  // File collection can outlive the presentation that submitted the prompt.
+  // Keep the originating file and tab even while opening a new chat for STEP.
+  private promptOrigin(context: QueuedProjectContext | undefined) {
+    return {
+      originTabId:
+        'projectHost' in this.deps
+          ? this.deps.clientCommands?.currentTabId?.()
+          : undefined,
+      file: context && {
+        context,
+        source: this.detachedFile(context.path)?.source,
+      },
+    }
   }
 
   private enqueuePrompt(
@@ -849,6 +1002,10 @@ class SessionController implements ZookeeperSessionController {
     }
 
     const project = this.getReadyZdsProject()
+    const context =
+      project && this.editor
+        ? projectContextFor(project, this.editor)
+        : this.lastReadyProjectContext
     const message: QueuedPrompt = {
       id: migration?.request_id ?? crypto.randomUUID(),
       text: prompt,
@@ -856,15 +1013,15 @@ class SessionController implements ZookeeperSessionController {
       attachments,
       quickConversationId,
       migration,
-      context:
-        project && this.editor
-          ? projectContextFor(project, this.editor)
-          : this.lastReadyProjectContext,
+      ...this.promptOrigin(context),
     }
-    this.queueSignal.value = [...this.queueSignal.peek(), message]
+    const queue = this.queueSignal.peek()
+    this.queueSignal.value = [...queue, message]
     const snapshot = this.actor.getSnapshot()
     const conversation = snapshot.context.conversation
     if (
+      queue.length === 0 &&
+      !this.queuePaused() &&
       !this.pendingTurn.peek() &&
       conversation &&
       this.snapshotConversationState(snapshot, conversation).status !==
@@ -1008,7 +1165,7 @@ class SessionController implements ZookeeperSessionController {
   }
 
   removeQueued(id: string) {
-    if (this.pendingTurn.peek()?.messageId === id)
+    if (this.pendingTurn.peek()?.message.id === id)
       this.pendingTurn.value = undefined
     if (this.activeSubmission?.messageId === id) {
       this.activeSubmission = undefined
@@ -1024,14 +1181,19 @@ class SessionController implements ZookeeperSessionController {
   }
 
   steer(id: string) {
+    const snapshot = this.actor.getSnapshot()
     if (
       !this.active ||
+      this.queuePaused() ||
+      this.showManualConnect.peek() ||
+      !snapshot.matches(ZookeeperManagerStates.Ready) ||
+      snapshot.context.abruptlyClosed ||
+      this.isResumingInterruptedTurn.peek() ||
       !this.queueSignal.peek().some((message) => message.id === id)
     )
       return
     this.stopPendingResume()
     this.steeredId = id
-    const snapshot = this.actor.getSnapshot()
     if (snapshot.context.awaitingResponse) {
       this.actor.send({ type: ZookeeperManagerTransitions.Interrupt })
     } else if (this.isReadyForPrompt(snapshot)) {
@@ -1044,7 +1206,7 @@ class SessionController implements ZookeeperSessionController {
     if (this.active) {
       this.stopPendingResume()
       const pending = this.pendingTurn.peek()
-      if (pending) this.removeQueued(pending.messageId)
+      if (pending) this.removeQueued(pending.message.id)
       this.actor.send({ type: ZookeeperManagerTransitions.Cancel })
     }
   }
@@ -1052,7 +1214,11 @@ class SessionController implements ZookeeperSessionController {
   private stopPendingResume() {
     this.requestedResumeId = undefined
     this.userStoppedTurn = true
-    this.autoResumeAfterDisconnect = false
+    // Cancel stops the resume, but a reconnect still has to recognize
+    // echoes of the original request while its history is incomplete.
+    const pending = this.autoResumeAfterDisconnect.peek()
+    if (pending)
+      this.autoResumeAfterDisconnect.value = { ...pending, paused: true }
     this.resumeInterruptedTurnPending = false
     this.isResumingInterruptedTurnSignal.value = false
     this.continueCheckGeneration += 1
@@ -1076,6 +1242,12 @@ class SessionController implements ZookeeperSessionController {
     }
 
     this.showManualConnectSignal.value = false
+    const retry = this.retryLookup.peek()
+    if (retry) {
+      this.retryLookup.value = undefined
+      retry()
+      return
+    }
     const snapshot = this.actor.getSnapshot()
     const actorConversationId = snapshot.context.conversationId
     if (actorConversationId === undefined && !this.lookupLoaded) {
@@ -1089,10 +1261,20 @@ class SessionController implements ZookeeperSessionController {
       return
     }
 
+    const interrupted = this.autoResumeAfterDisconnect.peek()
+    if (interrupted?.paused && !this.userStoppedTurn)
+      this.autoResumeAfterDisconnect.value = {
+        ...interrupted,
+        paused: false,
+      }
     this.actor.send({
       type: ZookeeperManagerTransitions.CacheSetupAndConnect,
       refParentSend: this.actor.send,
       conversationId,
+      interruptedRequestId:
+        interrupted?.conversationId === conversationId
+          ? interrupted?.requestId
+          : undefined,
     })
   }
 
@@ -1107,6 +1289,52 @@ class SessionController implements ZookeeperSessionController {
     ) {
       return
     }
+    const pending = this.autoResumeAfterDisconnect.peek()
+    if (pending && !this.userStoppedTurn) {
+      // Resume also has to recover the prompt before collecting its files.
+      if (pending.paused) {
+        if (snapshot.context.replayNextCursor)
+          this.actor.send({ type: ZookeeperManagerTransitions.ReplayPageFetch })
+        else {
+          this.actor.send({ type: ZookeeperManagerTransitions.AbruptClose })
+          this.reconnect()
+        }
+      }
+      return
+    }
+    // The drawer can request Resume even before the chat has loaded.
+    // Never send the current file for a prompt the user hasn't seen yet.
+    if (!snapshot.context.conversation?.exchanges.at(-1)?.request) {
+      toast.error(
+        'Open the chat and click Resume again once the original prompt loads.',
+        { id: 'zookeeper-resume-history' }
+      )
+      return
+    }
+    if (
+      'projectHost' in this.deps &&
+      !this.projectInputs(this.lastReadyProjectContext)
+    ) {
+      toast.error('Open a file in this project before resuming.', {
+        id: 'zookeeper-file-required',
+      })
+      return
+    }
+    this.rememberTurnFile(undefined, this.interruptedRequestId(snapshot))
+    // Manual Resume starts in the selected tab. Automatic reconnects
+    // keep the tab that issued the original request.
+    const { conversationId, conversation } = snapshot.context
+    const request = conversation?.exchanges.at(-1)?.request
+    if (
+      'projectHost' in this.deps &&
+      conversationId &&
+      isMlCopilotUserRequest(request) &&
+      request.correlation_id
+    )
+      this.deps.clientCommands?.capturePromptOrigin?.(
+        request.correlation_id,
+        conversationId
+      )
     this.userStoppedTurn = false
     this.resumeInterruptedTurnPending = true
     this.isResumingInterruptedTurnSignal.value = true
@@ -1131,7 +1359,13 @@ class SessionController implements ZookeeperSessionController {
   }
 
   startConversation(first?: FirstPrompt) {
-    if (!first) return this.switchConversation(undefined)
+    if (!first) {
+      if (this.selectDuringLookup(undefined)) {
+        void this.clearActiveConversation()
+        return Promise.resolve()
+      }
+      return this.switchConversation(undefined)
+    }
     if (!this.active || !this.projectInputs())
       return Promise.reject(
         new Error('Open a project file to start Zookeeper.')
@@ -1149,12 +1383,42 @@ class SessionController implements ZookeeperSessionController {
     return this.switchConversation(undefined, undefined, {
       ...first,
       id: crypto.randomUUID(),
-      context: this.shellContext(),
+      ...this.promptOrigin(this.shellContext()),
     })
   }
 
+  private clearActiveConversation() {
+    const projectId = this.projectId
+    if (!projectId || projectId === uuidNIL) return
+    return this.trackPersistence(
+      this.deps.conversationStore.clearActiveConversation(projectId)
+    ).catch(reportRejection)
+  }
+
+  // A visit can select a draft or saved chat after the project mounts but
+  // before history arrives. Keep the read and override just its selection.
+  private selectDuringLookup(conversationId: string | undefined) {
+    if (this.lookupLoaded || !this.active || !('projectHost' in this.deps))
+      return false
+    // A known chat or draft can switch immediately once history arrives.
+    const ids = this.conversationIdsSignal.peek()
+    if (ids.length && (!conversationId || ids.includes(conversationId)))
+      return false
+    this.useHistorySelection = false
+    this.savedConversationId = conversationId
+    this.currentConversationIdSignal.value = conversationId
+    if (this.retryLookup.peek()) this.reconnect()
+    return true
+  }
+
   openConversation(conversationId: string) {
+    if (this.selectDuringLookup(conversationId)) return Promise.resolve()
     if (!this.conversationIdsSignal.peek().includes(conversationId)) {
+      if (this.active) {
+        toast.error('This chat is unavailable in this project.', {
+          id: 'zookeeper-unavailable-chat',
+        })
+      }
       return Promise.resolve()
     }
     return this.switchConversation(conversationId)
@@ -1171,10 +1435,11 @@ class SessionController implements ZookeeperSessionController {
 
     this.thumbnailEditPending = false
     this.isClearingChatSignal.value = true
+    this.turnFile = undefined
     this.activeSubmission = undefined
     this.continueCheckGeneration += 1
     this.continueCheckInFlight = false
-    this.autoResumeAfterDisconnect = false
+    this.autoResumeAfterDisconnect.value = undefined
     this.autoResumeAttemptsForTurn = 0
     this.resumeInterruptedTurnPending = false
     this.isResumingInterruptedTurnSignal.value = false
@@ -1196,18 +1461,15 @@ class SessionController implements ZookeeperSessionController {
       this.switchingQuickPrompt.value = undefined
       this.pendingTurn.value = undefined
       this.lookupLoaded = true
+      this.useHistorySelection = false
+      this.retryLookup.value = undefined
       this.savedConversationId = conversationId
       this.lastSavedConversationId = conversationId
       this.currentConversationIdSignal.value = conversationId
     })
 
-    const projectId = this.projectId
     const clearSelection =
-      conversationId === undefined && projectId && projectId !== uuidNIL
-        ? this.trackPersistence(
-            this.deps.conversationStore.clearActiveConversation(projectId)
-          ).catch(reportRejection)
-        : undefined
+      conversationId === undefined ? this.clearActiveConversation() : undefined
 
     let startingFreshConversation = false
     const startFreshConversation = () => {
@@ -1261,9 +1523,11 @@ class SessionController implements ZookeeperSessionController {
     this.thumbnailRender?.abort()
     this.active = false
     this.lifetime.abort()
+    this.liveEditCheck?.cancel()
     this.clearOperationGeneration += 1
     this.continueCheckGeneration += 1
     this.clearReconnectTimer()
+    clearTimeout(this.editRecoveryTimer)
     this.clearSubscription?.unsubscribe()
     this.actorSubscription?.unsubscribe()
     this.stopProjectEffect?.()
@@ -1345,8 +1609,7 @@ class SessionController implements ZookeeperSessionController {
     if ('projectHost' in this.deps) {
       const shell = this.shellContext()
       if (shell) return { ...shell, live: undefined, shell: true }
-      // A prior turn may have edited the saved file while this chat was
-      // in the background. Use the original file, but reread its contents.
+      // Keep the original file identity and resolve its current contents below.
       if (fallback && this.deps.projectHost.isDetached?.())
         return { ...fallback, live: undefined, shell: false }
       return
@@ -1356,6 +1619,154 @@ class SessionController implements ZookeeperSessionController {
       return { ...projectContextFor(live, this.editor), live, shell: false }
     if (fallback && !this.getZdsProject())
       return { ...fallback, live: undefined, shell: false }
+  }
+
+  private interruptedRequestId(snapshot: ZookeeperSnapshot) {
+    const { conversation, migrationOriginals } = snapshot.context
+    const exchange = conversation?.exchanges.at(-1)
+    // migrate_kcl sends the migration ID. Its local user message has a
+    // separate correlation ID which is absent from the replay.
+    if (exchange?.migrationRequestId) return exchange.migrationRequestId
+    if (!isMlCopilotUserRequest(exchange?.request)) return
+    const request = exchange.request
+    if (request.correlation_id || request.content !== KCL_MIGRATION_PROMPT)
+      return request.correlation_id
+    return getMigrationOriginal(this.projectPath, exchange, migrationOriginals)
+      ?.requestId
+  }
+
+  private rememberTurnFile(
+    context = this.lastReadyProjectContext,
+    requestId?: string
+  ) {
+    if (!context || !('projectHost' in this.deps)) return
+    this.turnFile = {
+      context,
+      source: this.detachedFile(context.path)?.source,
+      requestId,
+    }
+  }
+
+  private trackTurnFile(snapshot: ZookeeperSnapshot) {
+    if (!('projectHost' in this.deps)) return
+    if (!snapshot.context.awaitingResponse) {
+      if (this.isReadyForPrompt(snapshot)) this.turnFile = undefined
+      return
+    }
+    const requestId = this.interruptedRequestId(snapshot)
+    if (
+      this.turnFile &&
+      (!this.turnFile.requestId || this.turnFile.requestId === requestId)
+    ) {
+      // Local sends capture the file before encoding assigns a request ID.
+      this.turnFile.requestId = requestId
+      return
+    }
+    if (snapshot.context.abruptlyClosed) return
+
+    // A live prompt from another client starts its own turn and retry budget.
+    // Match its file against this opening, never the previous prompt's draft.
+    this.turnFile = undefined
+    this.autoResumeAttemptsForTurn = 0
+    this.userStoppedTurn = false
+    const context = this.lastReadyProjectContext
+    if (!context) return
+    const request = snapshot.context.conversation?.exchanges.at(-1)?.request
+    if (isMlCopilotUserRequest(request) && request.active_file) {
+      const applicationProjectDirectory = getParentAbsolutePath(
+        context.project.path
+      )
+      const matches = (currentFileEntry: FileEntry) =>
+        activeFileRelativeToProject({
+          currentFileEntry,
+          applicationProjectDirectory,
+        }) === request.active_file
+      if (!matches(context.file)) {
+        const project = this.deps.opening?.project.peek()
+        if (!project) return
+        const file = listProjectFiles(project.contents.children).find(matches)
+        if (!file) return
+        this.rememberTurnFile(
+          {
+            project: context.project,
+            file,
+            path: file.path,
+            fileNames: {},
+            isBinary: !file.path.toLowerCase().endsWith(FILE_EXT),
+          },
+          requestId
+        )
+        return
+      }
+    }
+    this.rememberTurnFile(context, requestId)
+  }
+
+  private resumeInputs() {
+    return this.turnInputs(this.turnFile, true)
+  }
+
+  private turnInputs(turn: TurnFile | undefined, allowReplacement: boolean) {
+    const current = this.projectInputs(this.lastReadyProjectContext)
+    if (!turn || !('projectHost' in this.deps)) return current
+    // Follow renames of the sending document, never a second tab's editor.
+    // A reply that removes the file can still supply a new entrypoint.
+    // An unsent prompt must never silently target a different file.
+    const { context } = turn
+    const path = turn.source?.peek() ?? context.path
+    if (current?.shell && current.path === path) return current
+    const project = this.deps.opening?.project.peek()
+    const file = project
+      ? (listProjectFiles(project.contents.children).find(
+          (item) => item.path === path
+        ) ?? (allowReplacement ? resolveProjectEntrypoint(project) : undefined))
+      : context.file
+    if (!file) return
+    const retained = this.detachedFile(file.path)
+    const sameFile = file.path === context.path
+    return {
+      ...context,
+      live: undefined,
+      shell: false,
+      file,
+      path: file.path,
+      editor: undefined,
+      code: retained?.draft,
+      fileNames: sameFile ? context.fileNames : {},
+      isBinary:
+        retained?.binary ??
+        (sameFile
+          ? context.isBinary
+          : !file.path.toLowerCase().endsWith(FILE_EXT)),
+    }
+  }
+
+  private detachedFile(path: string) {
+    if ('projectHost' in this.deps) {
+      const documents = this.deps.projectHost.documents?.()
+      const editor = documents?.editors.find(
+        (item) => item.src.peek() === path && !item.signal.aborted
+      )
+      if (editor && documents) {
+        const state = documents.saving.state(editor).peek()
+        return {
+          source: editor.src,
+          binary: !!editor.binary,
+          draft:
+            !editor.binary && (state.dirty || state.saving)
+              ? editor.contents.peek()
+              : undefined,
+        }
+      }
+    }
+  }
+
+  private async detachedContents(path: string) {
+    // A previous response may have changed a clean file in the background.
+    return (
+      this.detachedFile(path)?.draft ??
+      readTextFile(this.deps.fileOperations, path)
+    )
   }
 
   private collectFiles(
@@ -1375,11 +1786,43 @@ class SessionController implements ZookeeperSessionController {
     })
   }
 
+  // An exhausted page lookup can leave a peer's edits waiting for its
+  // first live reply. Don't resume an older turn with those edits pending.
+  private waitingForEdits(snapshot: ZookeeperSnapshot) {
+    return (
+      !!snapshot.context.waitingForPrompt ||
+      !!snapshot.context.replyTo?.unconfirmedEdits?.length ||
+      this.legacyFileRequestProcessor.awaitingEditHistory
+    )
+  }
+
+  // A clean file can change on disk without a draft or path change.
+  private writesSettledAt(revision: number) {
+    return (
+      !this.waitingForEdits(this.actor.getSnapshot()) &&
+      !this.legacyFileRequestProcessor.hasPendingRequests &&
+      this.projectWriteRevision === revision
+    )
+  }
+
   private async process(
     message: QueuedPrompt,
     isCurrent: () => boolean
   ): Promise<boolean> {
-    const context = this.projectInputs(message.context)
+    const { retryConversationId } = message
+    const original =
+      retryConversationId || message.originTabId ? message.file : undefined
+    const context = original
+      ? this.turnInputs(original, false)
+      : this.projectInputs(message.file?.context)
+    if (
+      (original && !context) ||
+      (retryConversationId &&
+        retryConversationId !== this.actor.getSnapshot().context.conversationId)
+    )
+      return Promise.reject(
+        new Error('Open the original chat and file to retry this prompt.')
+      )
     if (!context) return false
     const {
       text: prompt,
@@ -1401,7 +1844,22 @@ class SessionController implements ZookeeperSessionController {
       (zdsProject || context.shell) && kclManager
         ? kclManager.currentSelections
         : null
+    const writeRevision = this.projectWriteRevision
+    const lastReady = this.lastReadyProjectContext
     const isValidContext = () => {
+      if (this.queuePaused() || !this.writesSettledAt(writeRevision))
+        return false
+      if (original) {
+        const latest = this.turnInputs(original, false)
+        return (
+          latest?.path === editorPath &&
+          latest.shell === context.shell &&
+          (context.shell || lastReady === this.lastReadyProjectContext) &&
+          latest.code === capturedCode &&
+          latest.isBinary === context.isBinary &&
+          latest.editor === kclManager
+        )
+      }
       // A retained background chat can finish collecting the inputs captured
       // for its own project, without borrowing the newly active editor.
       if ('projectHost' in this.deps && this.deps.projectHost.isDetached?.())
@@ -1424,7 +1882,7 @@ class SessionController implements ZookeeperSessionController {
             editorPath,
             editorCode
           )) ||
-        (!this.getZdsProject() && message.context !== undefined)
+        (!this.getZdsProject() && message.file !== undefined)
       )
     }
     const savedRevision = () => {
@@ -1450,7 +1908,7 @@ class SessionController implements ZookeeperSessionController {
       if (!this.active || !isCurrent() || !isValidContext()) return false
       revision = savedRevision()
       if (!zdsProject && !context.shell && !context.isBinary) {
-        editorCode = await readTextFile(this.deps.fileOperations, editorPath)
+        editorCode = await this.detachedContents(editorPath)
       }
       const promptInputs = await Promise.all([
         this.collectFiles(context, editorCode, {
@@ -1496,10 +1954,16 @@ class SessionController implements ZookeeperSessionController {
       )
     }
     this.markPendingTurn(snapshot, message)
+    this.rememberTurnFile(context, message.id)
     this.userStoppedTurn = false
     this.autoResumeAttemptsForTurn = 0
     this.actor.send({
       type: ZookeeperManagerTransitions.MessageSend,
+      promptId: migration ? undefined : message.id,
+      originTabId: message.originTabId,
+      canSend: retryConversationId
+        ? isValidContext
+        : () => !this.queuePaused() && this.writesSettledAt(writeRevision),
       prompt,
       projectForPromptOutput: project,
       savedCloudRevision: revision,
@@ -1524,11 +1988,11 @@ class SessionController implements ZookeeperSessionController {
     return true
   }
 
-  private markPendingTurn(snapshot: ZookeeperSnapshot, message: QueuedMessage) {
+  private markPendingTurn(snapshot: ZookeeperSnapshot, message: QueuedPrompt) {
     const { conversationId, conversation } = snapshot.context
     if (!conversationId || !conversation) return
     this.pendingTurn.value = {
-      messageId: message.id,
+      message,
       conversationId,
       exchangeCount: conversation.exchanges.length,
       summary: summarizePrompt(message.text),
@@ -1555,17 +2019,76 @@ class SessionController implements ZookeeperSessionController {
             ZookeeperManagerTransitions.MessageSend,
         },
       })
+      // Another accepted prompt can interrupt encoding. Keep this one at the
+      // front of the queue until the peer finishes and its writes drain.
+      const peerStarted =
+        pending.sending &&
+        !sending &&
+        snapshot.context.awaitingResponse &&
+        this.interruptedRequestId(snapshot) !== pending.message.id
+      const failed =
+        !snapshot.context.awaitingResponse &&
+        snapshot.matches({
+          [ZookeeperManagerStates.Ready]: {
+            [ZookeeperManagerStates.Request]: S.Await,
+          },
+        })
       if (
+        pending.sending &&
+        (abruptlyClosed ||
+          peerStarted ||
+          (failed &&
+            (pending.message.retryConversationId ||
+              snapshot.context.promptInputsChanged))) &&
+        !setupFailed &&
+        id === pending.conversationId
+      ) {
+        // A blocked resume can interrupt an unsent attachment. Keep the
+        // prompt available for explicit retry without sending it on reconnect.
+        const manualRetry =
+          !!snapshot.context.resumeBlocked ||
+          (failed && !snapshot.context.promptInputsChanged)
+        const message = {
+          ...pending.message,
+          retryConversationId: pending.conversationId,
+          preparationFailed: manualRetry,
+        }
+        this.activeSubmission = undefined
+        if (this.steeredId === message.id) this.steeredId = null
+        this.queueSignal.value = [
+          message,
+          ...this.queueSignal.peek().filter((item) => item.id !== message.id),
+        ]
+        this.pendingTurn.value =
+          manualRetry || failed || peerStarted
+            ? undefined
+            : { ...pending, sending: false }
+      } else if (sending && !pending.sending) {
+        // A retry can reattach to another tab before the socket is ready.
+        // Bind it to the file and workspace that started this send.
+        const { message, conversationId } = pending
+        this.pendingTurn.value = {
+          ...pending,
+          sending: true,
+          message: this.turnFile
+            ? {
+                ...message,
+                originTabId: this.originTabId,
+                file: this.turnFile,
+                retryConversationId: conversationId,
+              }
+            : message,
+        }
+      } else if (
         id !== pending.conversationId ||
-        (conversation &&
+        (!sending &&
+          conversation &&
           conversation.exchanges.length > pending.exchangeCount) ||
         setupFailed ||
         abruptlyClosed ||
         (pending.sending && !sending)
       ) {
         this.pendingTurn.value = undefined
-      } else if (sending && !pending.sending) {
-        this.pendingTurn.value = { ...pending, sending: true }
       }
     }
     if (!id || !conversation) return
@@ -1642,36 +2165,126 @@ class SessionController implements ZookeeperSessionController {
     return state
   }
 
+  private updatePendingWrites(snapshot: ZookeeperSnapshot, waitForPeer = true) {
+    if (
+      this.liveEditCheck &&
+      (this.liveEditCheck.socket !== snapshot.context.ws ||
+        snapshot.context.abruptlyClosed ||
+        !snapshot.context.waitingForPrompt ||
+        !snapshot.context.awaitingResponse ||
+        this.userStoppedTurn ||
+        snapshot.context.waitingForPrompt.some(
+          (frame) => 'response' in frame && isResponseComplete(frame.response)
+        ))
+    ) {
+      this.liveEditCheck.cancel()
+      this.liveEditCheck = undefined
+    }
+    const edits = snapshot.context.replyTo?.unconfirmedEdits
+    // Keep the socket long enough for the first delta or edit to arrive.
+    // An echo alone must never keep a detached project alive indefinitely.
+    const unconfirmed =
+      !!edits &&
+      (edits.length > 0 ||
+        (waitForPeer &&
+          !this.userStoppedTurn &&
+          !snapshot.context.abruptlyClosed))
+    // The writer can finish a previous batch while a new edit is still
+    // waiting for its prompt. Both hold the detached project open.
+    this.writingFiles.value =
+      this.legacyFileRequestProcessor.hasPendingRequests ||
+      this.legacyFileRequestProcessor.awaitingEditHistory ||
+      !!snapshot.context.setupEdits ||
+      ((unconfirmed || !!snapshot.context.waitingForPrompt) &&
+        !snapshot.context.setupFailed)
+
+    // History can end midway through a batch of edits. Allow the remaining
+    // frames to arrive live, then offer Reconnect if the stream stalls.
+    if (
+      (!unconfirmed && !this.legacyFileRequestProcessor.awaitingEditHistory) ||
+      !snapshot.context.ws ||
+      snapshot.context.abruptlyClosed ||
+      snapshot.context.replayPageRequestId ||
+      (!unconfirmed && snapshot.context.replayPageError)
+    ) {
+      clearTimeout(this.editRecoveryTimer)
+      this.editRecoveryTimer = undefined
+    } else if (this.editRecoveryTimer === undefined) {
+      this.editRecoveryTimer = setTimeout(() => {
+        // A peer may never stream text. Recheck the latest history for
+        // its edits before releasing a detached project.
+        const current = this.actor.getSnapshot()
+        const pending = current.context.replyTo?.unconfirmedEdits
+        if (pending?.length) {
+          this.actor.send({ type: ZookeeperManagerTransitions.AbruptClose })
+          return
+        }
+        if (pending && !this.legacyFileRequestProcessor.awaitingEditHistory) {
+          this.updatePendingWrites(current, false)
+          return
+        }
+        this.showManualConnectSignal.value = true
+        this.actor.send({
+          type: ZookeeperManagerTransitions.AbruptClose,
+          closeReason:
+            'Timed out waiting for edits. Reconnect to finish saving them.',
+        })
+      }, ZOOKEEPER_REPLAY_PAGE_TIMEOUT_MS)
+    }
+  }
+
   private handleSnapshot(snapshot: ZookeeperSnapshot) {
     if (!this.active) {
       return
     }
     this.updateConversationSignals(snapshot)
+    this.trackTurnFile(snapshot)
 
     if (snapshot.context.setupFailed) {
       this.requestedResumeId = undefined
       for (const message of this.queueSignal.peek()) {
         if (message.quickConversationId) this.removeQueued(message.id)
       }
-      this.autoResumeAfterDisconnect = false
+      this.autoResumeAfterDisconnect.value = undefined
+    } else if (
+      snapshot.context.resumeBlocked ||
+      (snapshot.context.abruptlyClosed &&
+        this.autoResumeAttemptsForTurn >= MAX_AUTO_RESUMES_PER_TURN)
+    ) {
+      this.autoResumeAfterDisconnect.value = undefined
     } else if (
       snapshot.context.abruptlyClosed &&
-      this.promptRunning.peek() &&
       !this.userStoppedTurn &&
-      (this.autoResumeAttemptsForTurn === 0 ||
-        (this.autoResumeAttemptsForTurn < MAX_AUTO_RESUMES_PER_TURN &&
-          snapshot.context.canRetryResume)) &&
+      (this.promptRunning.peek() ||
+        this.isResumingInterruptedTurnSignal.peek()) &&
+      ((this.promptRunning.peek() && this.autoResumeAttemptsForTurn === 0) ||
+        snapshot.context.canRetryResume) &&
       hasBeenInterruptedOnLast(snapshot.context.conversation?.exchanges ?? [])
     ) {
-      this.autoResumeAfterDisconnect = true
+      const requestId = this.interruptedRequestId(snapshot)
+      const request = snapshot.context.conversation?.exchanges.at(-1)?.request
+      if (
+        requestId &&
+        (!('projectHost' in this.deps) ||
+          this.turnFile?.requestId === requestId)
+      )
+        this.autoResumeAfterDisconnect.value = {
+          requestId,
+          conversationId: snapshot.context.conversationId,
+          activeFile: isMlCopilotUserRequest(request)
+            ? request.active_file
+            : undefined,
+        }
     }
 
     this.handleLegacyContentUpdates(snapshot)
-    this.writingFiles.value = this.legacyFileRequestProcessor.hasPendingRequests
+    this.updatePendingWrites(snapshot)
     this.refreshDetachedThumbnail(snapshot)
     this.updateBilling(snapshot.context.awaitingResponse)
     void this.saveConversationId(snapshot)?.catch(reportRejection)
-    if (
+    if (snapshot.matches(ZookeeperManagerStates.Ready))
+      this.requestedResumeId = undefined
+    else if (
       this.requestedResumeId &&
       snapshot.context.conversationId === this.requestedResumeId &&
       snapshot.matches(ZookeeperManagerStates.WaitForContinueCheck)
@@ -1812,11 +2425,16 @@ class SessionController implements ZookeeperSessionController {
   }
 
   private loadConversationId() {
-    const projectId = this.projectId
     this.lookupLoaded = false
     const initial =
       'projectHost' in this.deps ? this.deps.initialConversationId : undefined
-    this.savedConversationId = initial ?? undefined
+    // On Back the retained chat already owns the follow-up draft. History
+    // still validates that selection before the socket is allowed to connect.
+    const retained =
+      'projectHost' in this.deps ? this.deps.resumeConversationId : undefined
+    this.savedConversationId =
+      (initial === undefined ? retained : initial) ?? undefined
+    this.useHistorySelection = initial === undefined && retained !== null
     this.lastSavedConversationId =
       this.actor.getSnapshot().context.conversationId
 
@@ -1825,8 +2443,7 @@ class SessionController implements ZookeeperSessionController {
         return
       }
       this.lookupLoaded = true
-      this.savedConversationId =
-        initial === undefined ? conversationId : (initial ?? undefined)
+      if (this.useHistorySelection) this.savedConversationId = conversationId
       if ('projectHost' in this.deps)
         this.currentConversationIdSignal.value =
           this.actor.getSnapshot().context.conversationId ??
@@ -1838,9 +2455,37 @@ class SessionController implements ZookeeperSessionController {
       this.tryConnectWhenIdle(this.actor.getSnapshot())
     }
 
-    if (projectId === undefined || projectId === uuidNIL) {
-      finish(undefined)
-      return
+    const readHistory = () => {
+      const projectId = this.projectId
+      if (!projectId || projectId === uuidNIL) {
+        // A path alone can't prove that a saved chat belongs to this project.
+        // Retry against the same opening once its settings provide an ID.
+        if (this.savedConversationId && 'projectHost' in this.deps) {
+          const host = this.deps.projectHost
+          this.retryLookup.value = () => {
+            const project = host.project()
+            if (project) {
+              // Detached edits use the retained project after a switch.
+              this.projectReference = project
+              this.projectId = project.projectId
+            }
+            readHistory()
+          }
+        } else finish(undefined)
+        return
+      }
+      void this.trackPersistence(
+        this.deps.conversationStore.readHistory(projectId).then(
+          ({ ids, resumeId }) => applyHistory(ids, resumeId),
+          (error: unknown) => {
+            if (!this.active || this.lookupLoaded) return
+            reportRejection(error)
+            // A failed read can mean a different project now owns this path.
+            if (this.savedConversationId) this.retryLookup.value = readHistory
+            else finish(undefined)
+          }
+        )
+      )
     }
 
     const applyHistory = (
@@ -1849,27 +2494,28 @@ class SessionController implements ZookeeperSessionController {
     ) => {
       if (!this.active || this.lookupLoaded) return
       this.conversationIdsSignal.value = ids
-      const resume =
-        'projectHost' in this.deps ? this.deps.resumeConversationId : undefined
-      finish(resumeId && resume && ids.includes(resume) ? resume : resumeId)
+      // Like openConversation after loading, require the requested chat to
+      // belong to this project. Keep its draft keyed to the choice on retry.
+      if (
+        !this.useHistorySelection &&
+        this.savedConversationId &&
+        !ids.includes(this.savedConversationId)
+      ) {
+        this.retryLookup.value = readHistory
+        return
+      }
+      // Only a retained opening can supply a prior selection. A fresh reload
+      // still honors the project's New Chat preference.
+      finish(retained && ids.includes(retained) ? retained : resumeId)
     }
-    if (this.deps.background) {
+    if (this.deps.background && this.projectId && this.projectId !== uuidNIL) {
       applyHistory(
         this.deps.background.history,
         this.deps.background.conversationId
       )
       return
     }
-    void this.trackPersistence(
-      this.deps.conversationStore.readHistory(projectId).then(
-        ({ ids, resumeId }) => applyHistory(ids, resumeId),
-        (error: unknown) => {
-          if (!this.active || this.lookupLoaded) return
-          reportRejection(error)
-          finish(undefined)
-        }
-      )
-    )
+    readHistory()
   }
 
   private tryConnectWhenIdle(snapshot: ZookeeperSnapshot) {
@@ -1906,6 +2552,56 @@ class SessionController implements ZookeeperSessionController {
     })
   }
 
+  // An older page cannot confirm a brand new run. For a sustained local
+  // reply, check the newest saved page once without interrupting the stream.
+  private checkLiveEdits(snapshot: ZookeeperSnapshot) {
+    const { conversationId, ws, submittedFiles, conversation } =
+      snapshot.context
+    const current = conversation?.exchanges.at(-1)
+    if (
+      this.liveEditCheck ||
+      ws?.readyState !== WebSocket.OPEN ||
+      snapshot.context.abruptlyClosed ||
+      !conversationId ||
+      !submittedFiles ||
+      !current?.liveProgress ||
+      !isMlCopilotUserRequest(current.request) ||
+      current.request.correlation_id !== submittedFiles.requestId ||
+      current.request.project_id !== submittedFiles.projectId ||
+      current.responses.some(editRunId) ||
+      current.compactedEditRuns?.size ||
+      this.userStoppedTurn ||
+      !snapshot.context.awaitingResponse
+    )
+      return
+    const abort = new AbortController()
+    const timer = setTimeout(() => {
+      void readLatestReplayPage(this.apiToken, conversationId, abort.signal)
+        .then((messages) => {
+          if (!messages || abort.signal.aborted) return
+          const exchanges: Exchange[] = []
+          appendReplayMessages(exchanges, messages)
+          const latest = exchanges.at(-1)
+          if (latest)
+            this.actor.send({
+              type: ZookeeperManagerTransitions.CheckLiveEdits,
+              webSocket: ws,
+              latest,
+            })
+        })
+        .catch(() => {
+          // A failed preview leaves completion-time verification in place.
+        })
+    }, 500)
+    this.liveEditCheck = {
+      socket: ws,
+      cancel: () => {
+        clearTimeout(timer)
+        abort.abort()
+      },
+    }
+  }
+
   private continueCheck(
     snapshot: ZookeeperSnapshot,
     resumeInterruptedTurn = false
@@ -1913,57 +2609,274 @@ class SessionController implements ZookeeperSessionController {
     if (!this.active || this.isClearingChatSignal.peek()) {
       return
     }
-    if (!snapshot.matches(ZookeeperManagerStates.WaitForContinueCheck)) {
+    const checking = snapshot.matches(
+      ZookeeperManagerStates.WaitForContinueCheck
+    )
+    if (!checking) {
+      // A newer live prompt can take over while history is loading.
+      if (snapshot.matches(ZookeeperManagerStates.Ready))
+        this.autoResumeAfterDisconnect.value = undefined
       if (this.continueCheckInFlight) {
         this.continueCheckGeneration += 1
       }
       this.continueCheckInFlight = false
       this.resumeInterruptedTurnPending = false
-      this.isResumingInterruptedTurnSignal.value = false
+      // ContinueCheck still has to encode the files and send the resume.
+      // A detached project must keep its connection until that work settles.
+      if (!snapshot.matches(ZookeeperManagerStates.ContinueCheck))
+        this.isResumingInterruptedTurnSignal.value = false
+      // A newer prompt moves to Ready, but a previous turn may still
+      // need more pages before its buffered edits can be verified.
+      if (
+        !snapshot.matches(ZookeeperManagerStates.Ready) ||
+        (!this.legacyFileRequestProcessor.needsOlderEditPage &&
+          !snapshot.context.waitingForPrompt)
+      ) {
+        this.resumePageCursors.clear()
+        this.replayFetchQueued = false
+        return
+      }
+    }
+    const exchanges = snapshot.context.conversation?.exchanges ?? []
+    const interrupted = hasBeenInterruptedOnLast(exchanges)
+    const previous = this.autoResumeAfterDisconnect.peek()
+    const { replayNextCursor, replayPageRequestId, replayPageError } =
+      snapshot.context
+    if (replayPageRequestId || replayPageError) this.replayFetchQueued = false
+    const waitingForEdit = this.waitingForEdits(snapshot)
+    const needsPage =
+      !!snapshot.context.waitingForPrompt ||
+      !exchanges.at(-1)?.request ||
+      this.legacyFileRequestProcessor.needsOlderEditPage
+    // Check one older page for an unfamiliar edit, plus one more if
+    // that page starts partway through a reply. Then verify the newest
+    // page instead of downloading the whole chat for every new run.
+    const batch = snapshot.context.waitingForPrompt
+    const current = exchanges.at(-1)?.request
+    // A prompt alone can be a delayed echo. While an answer is pending,
+    // only a new edit can supersede its buffered completion.
+    const last = batch?.findLast((frame) =>
+      'request' in frame
+        ? !snapshot.context.awaitingResponse
+        : isResponseComplete(frame.response) || editRunId(frame.response)
+    )
+    // A completed or interrupted reply has no terminal frame left to
+    // wait for. Check a second page, then release the queue safely.
+    // An older prompt can arrive on its own while Resume is waiting.
+    // There may never be an edit or completion to restart the lookup.
+    const late =
+      !snapshot.context.awaitingResponse &&
+      last &&
+      ('request' in last || !isResponseComplete(last.response)) &&
+      ((checking && current && !previous) ||
+        batch?.some((frame) => 'request' in frame && frame.duringEncoding) ||
+        (!interrupted &&
+          batch?.every(
+            (frame) =>
+              'response' in frame ||
+              (isMlCopilotUserRequest(current) &&
+                !!current.correlation_id &&
+                frame.request.correlation_id === current.correlation_id)
+          )))
+    const checkedPreviousPage =
+      batch &&
+      current &&
+      replayNextCursor &&
+      !replayPageRequestId &&
+      !this.replayFetchQueued &&
+      this.resumePageCursors.size >= (late || !exchanges[0]?.request ? 2 : 1)
+    if (
+      (interrupted || waitingForEdit) &&
+      needsPage &&
+      (replayPageError || checkedPreviousPage)
+    ) {
+      if (late && batch) {
+        this.actor.send({
+          type: ZookeeperManagerTransitions.DiscardLateEdits,
+          batch,
+        })
+        return
+      }
+      // Recheck the newest page once after the buffered reply finishes.
+      // Our own prompt may already be visible, with no echo in the batch.
+      // Reconnect keeps the edits until history confirms their ownership.
+      if (last && 'response' in last && editRunId(last.response))
+        this.checkLiveEdits(snapshot)
+      if (
+        current &&
+        batch &&
+        last &&
+        'response' in last &&
+        isResponseComplete(last.response)
+      ) {
+        // A trailing prompt must neither claim this edit nor identify the
+        // preceding exchange. Let the fresh transcript identify that prompt.
+        const completed = batch.slice(0, batch.lastIndexOf(last) + 1)
+        const prompt = completed.findLast((frame) => 'request' in frame)
+        const promptId =
+          prompt?.request.correlation_id ??
+          (isMlCopilotUserRequest(current) ? current.correlation_id : undefined)
+        // A replayed migration has no prompt ID. Its run ID can bound
+        // reconnects, but ownership still requires the exact replayed edit.
+        const edit = completed.findLast(
+          (frame) => 'response' in frame && editRunId(frame.response)
+        )
+        const runId =
+          edit && 'response' in edit ? editRunId(edit.response) : undefined
+        const key = promptId ?? runId
+        if (key && key !== this.lastEditRecheck) {
+          this.lastEditRecheck = key
+          this.legacyFileRequestProcessor.recheckLatestEdits(
+            snapshot,
+            completed,
+            promptId
+          )
+          this.actor.send({
+            type: ZookeeperManagerTransitions.AbruptClose,
+            completedEdit: { promptId, runId, response: last.response },
+          })
+          this.reconnect()
+          return
+        }
+        // The newest page still doesn't contain this completed batch.
+        // Don't leave it blocking the queue with no lookup or timer left.
+        this.actor.send({
+          type: ZookeeperManagerTransitions.DiscardLateEdits,
+          batch,
+        })
+        return
+      }
+      if (previous && !previous.paused)
+        this.autoResumeAfterDisconnect.value = {
+          ...previous,
+          paused: true,
+        }
       return
     }
-    const interrupted = hasBeenInterruptedOnLast(
-      snapshot.context.conversation?.exchanges ?? []
-    )
+    // Recover the prompt even if the previous controller was disposed.
+    // Fetching history alone never authorizes an automatic resume.
     if (
-      interrupted &&
-      this.autoResumeAfterDisconnect &&
-      !this.userStoppedTurn
+      (!previous ||
+        previous.conversationId === snapshot.context.conversationId) &&
+      (interrupted || !exchanges.length || waitingForEdit) &&
+      needsPage &&
+      replayNextCursor &&
+      !replayPageError &&
+      snapshot.context.ws?.readyState === WebSocket.OPEN
     ) {
-      this.autoResumeAfterDisconnect = false
-      this.autoResumeAttemptsForTurn += 1
+      if (replayPageRequestId) {
+        if (previous?.paused && !this.userStoppedTurn)
+          this.autoResumeAfterDisconnect.value = {
+            ...previous,
+            paused: false,
+          }
+        return
+      }
+      // The actor processes buffered live frames before our queued fetch.
+      // An absent prompt is not a mismatch until the page actually arrives.
+      if (this.replayFetchQueued) return
+      if (!this.resumePageCursors.has(replayNextCursor)) {
+        if (previous && !this.userStoppedTurn && !this.resumePageCursors.size)
+          this.autoResumeAttemptsForTurn += 1
+        this.resumePageCursors.add(replayNextCursor)
+        this.replayFetchQueued = true
+        this.actor.send({ type: ZookeeperManagerTransitions.ReplayPageFetch })
+        return
+      }
+    }
+    if (!checking || waitingForEdit) return
+    if (interrupted && previous && this.userStoppedTurn) {
+      this.autoResumeAfterDisconnect.value = undefined
+      return
+    }
+    if (interrupted && previous) {
+      // Another client can advance the same conversation while offline.
+      // Only a positively identified replay can reuse the outgoing files.
+      const replay = exchanges.at(-1)?.request
+      if (
+        previous.requestId !== this.interruptedRequestId(snapshot) ||
+        previous.conversationId !== snapshot.context.conversationId ||
+        // Two migrations can share a project and prompt text. A replay
+        // without a correlation ID must agree on the original entrypoint.
+        (isMlCopilotUserRequest(replay) &&
+          !replay.correlation_id &&
+          previous.activeFile !== replay.active_file)
+      ) {
+        this.autoResumeAfterDisconnect.value = undefined
+        this.turnFile = undefined
+        snapshot.context.clientCommands?.endTurn?.()
+        return
+      }
+      if (!this.resumePageCursors.size) this.autoResumeAttemptsForTurn += 1
       this.resumeInterruptedTurnPending = true
       this.isResumingInterruptedTurnSignal.value = true
+      this.autoResumeAfterDisconnect.value = undefined
     }
+    // Completion can arrive while files for a resume are being collected.
+    // Entering ContinueCheck below invalidates that collection and lets the
+    // manager go straight to Ready without a second Continue on the wire.
     if (
-      this.continueCheckInFlight ||
+      (interrupted && this.continueCheckInFlight) ||
       this.legacyFileRequestProcessor.hasPendingRequests
     ) {
       return
     }
 
     if (!interrupted) {
-      this.autoResumeAfterDisconnect = false
+      this.autoResumeAfterDisconnect.value = undefined
       const project = this.getProject()
       this.actor.send({
         type: ZookeeperManagerStates.ContinueCheck,
         projectName: project.name,
-        projectId: project.cloudProjectId
-          ? `cloud:${project.cloudProjectId}`
-          : `local:${project.projectId ?? project.path}`,
+        projectId: zookeeperProjectId(project),
         projectFiles: [],
       })
       return
     }
     if (!resumeInterruptedTurn && !this.resumeInterruptedTurnPending) {
+      this.isResumingInterruptedTurnSignal.value = false
       return
     }
 
-    const context = this.projectInputs(this.lastReadyProjectContext)
-    if (!context) return
+    const context = this.resumeInputs()
+    if (!context) {
+      // An interrupted turn may have lost its file while disconnected.
+      // Selecting a different file must not start a pending resume.
+      if ('projectHost' in this.deps) {
+        this.resumeInterruptedTurnPending = false
+        this.isResumingInterruptedTurnSignal.value = false
+      }
+      return
+    }
     const { live: zdsProject, project, file, path, editor } = context
-    const isCurrentProject = () =>
-      zdsProject
+    const lastReady = this.lastReadyProjectContext
+    const writeRevision = this.projectWriteRevision
+    const request = snapshot.context.conversation?.exchanges.at(-1)?.request
+    const sameRequest = () => {
+      const current = this.actor.getSnapshot().context
+      const exchanges = current.conversation?.exchanges ?? []
+      return (
+        current.conversationId === snapshot.context.conversationId &&
+        exchanges.at(-1)?.request === request &&
+        hasBeenInterruptedOnLast(exchanges)
+      )
+    }
+    const isCurrentProject = () => {
+      if (!this.writesSettledAt(writeRevision)) return false
+      if ('projectHost' in this.deps) {
+        // A tab can reattach, rename its file or change its draft while the
+        // project walk is in flight. Never pair that walk with a stale editor.
+        const latest = this.resumeInputs()
+        return (
+          latest?.path === path &&
+          latest.shell === context.shell &&
+          // A quick return and departure can save edits back to disk.
+          (context.shell || lastReady === this.lastReadyProjectContext) &&
+          latest.isBinary === context.isBinary &&
+          latest.code === context.code
+        )
+      }
+      return zdsProject
         ? this.isProjectEpochCurrent(
             zdsProject,
             file.path,
@@ -1971,13 +2884,14 @@ class SessionController implements ZookeeperSessionController {
             context.code ?? ''
           )
         : this.getZdsProject() === undefined
+    }
     this.continueCheckInFlight = true
     const generation = ++this.continueCheckGeneration
     this.isResumingInterruptedTurnSignal.value = true
     const files =
       zdsProject || context.shell || context.isBinary
         ? this.collectFiles(context, context.code ?? '')
-        : readTextFile(this.deps.fileOperations, path).then((code) =>
+        : this.detachedContents(path).then((code) =>
             this.collectFiles(context, code)
           )
     void files
@@ -1985,20 +2899,30 @@ class SessionController implements ZookeeperSessionController {
         if (
           !this.active ||
           this.continueCheckGeneration !== generation ||
-          !isCurrentProject() ||
           !this.actor
             .getSnapshot()
             .matches(ZookeeperManagerStates.WaitForContinueCheck)
         ) {
           return
         }
+        if (!sameRequest()) {
+          this.resumeInterruptedTurnPending = false
+          return
+        }
+        if (!isCurrentProject()) return
         this.resumeInterruptedTurnPending = false
         this.actor.send({
           type: ZookeeperManagerStates.ContinueCheck,
+          canContinue: () => {
+            if (!sameRequest()) return false
+            if (isCurrentProject()) return true
+            // The manager will return to WaitForContinueCheck without sending.
+            this.resumeInterruptedTurnPending = true
+            return false
+          },
           projectName: project.name,
-          projectId: project.cloudProjectId
-            ? `cloud:${project.cloudProjectId}`
-            : `local:${project.projectId ?? project.path}`,
+          projectId: zookeeperProjectId(project),
+          migrationProjectId: this.migrationProjectId(),
           projectFiles,
           engineApiCallId:
             zdsProject || context.shell ? editor?.engineApiCallId : undefined,
@@ -2020,15 +2944,13 @@ class SessionController implements ZookeeperSessionController {
       .finally(() => {
         if (this.continueCheckGeneration === generation) {
           this.continueCheckInFlight = false
-          this.isResumingInterruptedTurnSignal.value = false
           if (
             this.resumeInterruptedTurnPending &&
-            this.getReadyZdsProject() !== undefined
+            ('projectHost' in this.deps ||
+              this.getReadyZdsProject() !== undefined)
           ) {
-            queueMicrotask(() => {
-              this.continueCheck(this.actor.getSnapshot(), true)
-            })
-          }
+            this.continueCheck(this.actor.getSnapshot(), true)
+          } else this.isResumingInterruptedTurnSignal.value = false
         }
       })
   }
@@ -2036,6 +2958,7 @@ class SessionController implements ZookeeperSessionController {
   private isReadyForPrompt(snapshot: ZookeeperSnapshot) {
     return (
       !this.rebindInFlight &&
+      !this.waitingForEdits(snapshot) &&
       !this.legacyFileRequestProcessor.hasPendingRequests &&
       snapshot.matches({
         [ZookeeperManagerStates.Ready]: {
@@ -2067,7 +2990,8 @@ class SessionController implements ZookeeperSessionController {
       !this.isReadyForPrompt(snapshot) ||
       this.isClearingChatSignal.peek() ||
       this.activeSubmission !== undefined ||
-      this.queueSignal.peek().length === 0
+      this.queueSignal.peek().length === 0 ||
+      this.queuePaused()
     ) {
       return
     }
@@ -2079,7 +3003,14 @@ class SessionController implements ZookeeperSessionController {
         : queue.findIndex((message) => message.id === this.steeredId)
     const nextIndex = steeredIndex === -1 ? 0 : steeredIndex
     const next = queue[nextIndex]
-    if (!this.projectInputs(next.context)) return
+    if (
+      (next.retryConversationId || next.originTabId) &&
+      next.preparationFailed &&
+      steeredIndex === -1
+    )
+      return
+    if (!next.retryConversationId && !this.projectInputs(next.file?.context))
+      return
     const submission = {
       messageId: next.id,
     }
@@ -2094,7 +3025,7 @@ class SessionController implements ZookeeperSessionController {
         this.queueSignal.peek().some((message) => message.id === next.id)
     )
       .then((result) => {
-        if (!result) {
+        if (!result || this.activeSubmission !== submission) {
           return
         }
         if (this.steeredId === next.id) {
@@ -2106,6 +3037,7 @@ class SessionController implements ZookeeperSessionController {
       })
       .catch((error: unknown) => {
         processingFailed = true
+        if (this.steeredId === next.id) this.steeredId = null
         if (next.quickConversationId) this.removeQueued(next.id)
         else {
           this.queueSignal.value = this.queueSignal
@@ -2116,7 +3048,7 @@ class SessionController implements ZookeeperSessionController {
                 : message
             )
         }
-        if (this.pendingTurn.peek()?.messageId === next.id) {
+        if (this.pendingTurn.peek()?.message.id === next.id) {
           this.pendingTurn.value = undefined
           this.updateConversationSignals(this.actor.getSnapshot())
         }

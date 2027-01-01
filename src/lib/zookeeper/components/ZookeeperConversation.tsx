@@ -132,7 +132,9 @@ export interface ZookeeperConversationProps {
   onOpenBilling?: () => void
   interruptedTurnAwaitingResume?: boolean
   isResumingInterruptedTurn?: boolean
+  canSteer?: boolean
   onResumeInterruptedTurn?: () => void
+  onDismissEditWarning?: () => void
   connectionError?: string
   accessDeniedCode?: MlCopilotAccessDeniedCode
   connectionFailed?: boolean
@@ -1584,8 +1586,10 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   // the queue controls available if setup stalls, or a follow-up is queued.
   const firstQueued =
     home &&
+    !props.onDismissEditWarning &&
     !hasMessages &&
     props.queue.length === 1 &&
+    !props.queue[0].preparationFailed &&
     !props.needsReconnect &&
     !props.showManualConnect &&
     !props.isLoadingAttachments
@@ -1720,7 +1724,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                   {hasMessages ? (
                     <>
                       {exchangeCards}
-                      {lastExchange &&
+                      {lastExchange?.request &&
                       !isEndOfStream &&
                       props.interruptedTurnAwaitingResume ? (
                         <ZookeeperNotice
@@ -1755,6 +1759,29 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                       ) : null}
                     </>
                   ) : null}
+                  {props.onDismissEditWarning && (
+                    <ZookeeperNotice
+                      role="alert"
+                      error
+                      title="Some edits could not be applied"
+                      description={
+                        props.queue.length
+                          ? 'Queued prompts are paused. Check the project files before resuming.'
+                          : 'Check the project files and ask Zookeeper to retry any missing changes.'
+                      }
+                    >
+                      <ActionButton
+                        Element="button"
+                        variant="secondary"
+                        size="sm"
+                        type="button"
+                        className="w-fit"
+                        onClick={props.onDismissEditWarning}
+                      >
+                        {props.queue.length ? 'Resume queue' : 'Dismiss'}
+                      </ActionButton>
+                    </ZookeeperNotice>
+                  )}
                 </>
               ) : (
                 <div className="text-center p-4">
@@ -1806,14 +1833,31 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                           size="sm"
                           variant="ghost"
                           type="button"
+                          disabled={
+                            props.disabled ||
+                            props.needsReconnect ||
+                            props.isResumingInterruptedTurn ||
+                            !!props.onDismissEditWarning ||
+                            props.canSteer === false
+                          }
                           onClick={() => props.onSteer(msg.id)}
                           className="shrink-0"
-                          aria-label={`Send queued message ${index + 1} now`}
+                          aria-label={
+                            msg.preparationFailed && !props.isProcessing
+                              ? `Retry queued message ${index + 1}`
+                              : `Send queued message ${index + 1} now`
+                          }
                         >
                           <CustomIcon name="arrowShortUp" className="w-4 h-4" />
-                          Steer
+                          {msg.preparationFailed && !props.isProcessing
+                            ? 'Retry'
+                            : 'Steer'}
                           <Tooltip position="top" hoverOnly={true}>
-                            <span>Interrupt and send this prompt</span>
+                            <span>
+                              {msg.preparationFailed && !props.isProcessing
+                                ? 'Retry sending this prompt'
+                                : 'Interrupt and send this prompt'}
+                            </span>
                           </Tooltip>
                         </ActionButton>
                         <ActionButton
@@ -1878,7 +1922,9 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               onRestoreMigration={props.onRestoreMigration}
               defaultPrompt={props.defaultPrompt}
               hasAlreadySentPrompts={hasMessages}
-              isProcessing={props.isProcessing}
+              isProcessing={
+                props.isProcessing || !!props.isResumingInterruptedTurn
+              }
               queue={props.queue}
               onRemoveFromQueue={props.onRemoveFromQueue}
               modeOptions={props.modeOptions}

@@ -6,8 +6,15 @@ import type {
   ProjectSource,
 } from '@src/lib/projectSession/address'
 import { openProject } from '@src/lib/projectSession/registry/openProject'
-import { resolveNavigation } from '@src/lib/workspaces/navigation'
-import { navigationFacet } from '@src/lib/workspaces/registry/contract'
+import {
+  resolveNavigation,
+  tabFileTarget,
+} from '@src/lib/workspaces/navigation'
+import {
+  navigationFacet,
+  workspaceTabsService,
+} from '@src/lib/workspaces/registry/contract'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { type LoadInput, redirect } from '@src/lib/navigation/navigation'
 import { PATHS } from '@src/lib/navigation/paths'
 import { cloudProjectSignIn } from '@src/lib/cloudProjects/registry/signIn'
@@ -16,7 +23,7 @@ import { cloudProjectSignIn } from '@src/lib/cloudProjects/registry/signIn'
 export async function loadProject(
   app: App,
   project: ProjectAddress,
-  { url, signal }: LoadInput
+  { url, signal, state, traversal, stageSelection }: LoadInput
 ) {
   const versionId = url.searchParams.get('version') ?? undefined
   let source: ProjectSource
@@ -38,15 +45,32 @@ export async function loadProject(
       )
     source = project
   }
-  const { target, problem } = resolveNavigation(
+  const { target: requested, problem } = resolveNavigation(
     url,
     app.registry.get(navigationFacet)
   )
   if (problem) return Promise.reject(new Error(problem))
-  // Load the canvas before the project is shown, so it doesn't flash a spinner.
-  const [result] = await Promise.all([
-    openProject(app, { source, target, signal }),
-    loadProjectView(),
-  ])
+  // Only a live tab for this project and revision can resume a stale file
+  // during Back or Forward. Pasted URLs remain strict.
+  const target =
+    requested.kind === 'file' &&
+    (state?.resumeTabFile === true || (traversal && state?.workspaceTabId))
+      ? tabFileTarget(
+          requested,
+          state,
+          app.registry.optional(workspaceTabsService)?.items,
+          app.registry.required(projectSessionService).findRetained(source)
+        )
+      : requested
+  // Opening the session publishes project settings and selection. Keep the
+  // outgoing view in charge if the canvas import fails or the user cancels.
+  await loadProjectView()
+  signal.throwIfAborted()
+  const result = await openProject(app, {
+    source,
+    target,
+    signal,
+    stageSelection,
+  })
   if (result === 'superseded') return redirect(PATHS.HOME)
 }

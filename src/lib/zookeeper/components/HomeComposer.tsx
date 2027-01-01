@@ -59,7 +59,10 @@ function HomeComposerContent() {
     if (reducedMotion) skipIntro()
   }, [launcher, reducedMotion, skipIntro])
   const container = useRef<HTMLDivElement>(null)
-  const { navigation, start, activity } = useNewProjectChat({
+  const prompt = useComposerPrompt(firstPromptKey())
+  const activity = prompt.draft.projectActivity.value
+  const { navigation, start } = useNewProjectChat({
+    projectActivity: prompt.draft.projectActivity,
     commandBarAnchor: container,
   })
   const sessions = app.registry.optional(homeComposerPrompts)
@@ -87,7 +90,6 @@ function HomeComposerContent() {
   const signedIn = app.auth.isLoggedIn.value
   const heading = useRef<HTMLHeadingElement>(null)
   const column = useRef<HTMLDivElement>(null)
-  const prompt = useComposerPrompt(firstPromptKey())
   const homeChat = sessions?.homeChat.value
   const busy = activity?.kind === 'working'
   useEffect(() => {

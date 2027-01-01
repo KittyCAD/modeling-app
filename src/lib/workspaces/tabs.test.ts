@@ -1,5 +1,6 @@
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import type { Navigate } from '@src/lib/navigation/entry'
+import { testNavigation } from '@src/test-setup/navigation'
 import { signal } from '@preact/signals-core'
 import { createArrangement, type Workspace } from '@src/lib/workspaces/layout'
 import { homeComposer } from '@src/lib/workspaces/presets'
@@ -114,7 +115,12 @@ it('rebinds the chosen Home in place and protects its project when Back revisits
   expect(opening.signal.aborted).toBe(true)
 })
 
-it.each(['close', 'switch'])(
+it.each([
+  'close',
+  'close loading tab',
+  'failed close during refresh',
+  'switch',
+])(
   'waits for a pending save and persists the undone text before leaving the last Tab (%s)',
   async (action) => {
     const tabs = createWorkspaceTabs()
@@ -126,6 +132,8 @@ it.each(['close', 'switch'])(
     const persisted: string[] = []
     const write = vi.fn(async ({ contents }: { contents: string }) => {
       if (contents === 'edited') await firstWrite.promise
+      if (action === 'failed close during refresh')
+        return new Error('Save failed')
       persisted.push(contents)
       return undefined
     })
@@ -196,6 +204,61 @@ it.each(['close', 'switch'])(
       () => saving.service
     )
     const id = tabs.activeId.peek()
+    if (action === 'failed close during refresh') {
+      const read = Promise.withResolvers<undefined>()
+      const route = testNavigation(
+        [{ path: '/local/*', loader: () => read.promise }],
+        { initialEntries: ['/home'] }
+      )
+      onTestFinished(() => route.dispose())
+      onTestFinished(
+        router.connect(route.navigate, route.navigation.cancelPending)
+      )
+      const refresh = router.navigate('/local/%2Fpart?file=main.kcl', {
+        replace: true,
+        state: { workspaceTabId: id },
+        refreshIf: () => tabs.activeId.peek() === id,
+      })
+      const closing = actions.closeTab(id)
+      firstWrite.resolve(undefined)
+      await Promise.all([inFlight, closing])
+      expect(tabs.activeId.peek()).toBe(id)
+      expect(opening.signal.aborted).toBe(false)
+      read.resolve(undefined)
+      await refresh
+      expect(route.entry.search).toBe('?file=main.kcl')
+      return
+    }
+    if (action === 'close loading tab') {
+      projects.suspend()
+      tabs.visitHome('/home', 'home')
+      const loading = Promise.withResolvers<undefined>()
+      const route = testNavigation(
+        [{ path: '/local/*', loader: () => loading.promise }],
+        { initialEntries: ['/home'] }
+      )
+      onTestFinished(() => route.dispose())
+      onTestFinished(
+        router.connect(route.navigate, route.navigation.cancelPending)
+      )
+      const select = vi.fn()
+      const visit = router.navigate('/local/%2Fpart?workspace=modeling', {
+        state: { workspaceTabId: id },
+        onCommit: select,
+      })
+      const closing = actions.closeTab(id)
+      loading.resolve(undefined)
+      await visit
+      expect(select).not.toHaveBeenCalled()
+      expect(route.entry.pathname).toBe('/home')
+      expect(opening.signal.aborted).toBe(false)
+      firstWrite.resolve(undefined)
+      await Promise.all([inFlight, closing])
+      expect(persisted).toEqual(['edited', 'original'])
+      expect(tabs.activeId.peek()).toBe('home')
+      expect(opening.signal.aborted).toBe(true)
+      return
+    }
     const closing =
       action === 'close'
         ? actions.closeTab()

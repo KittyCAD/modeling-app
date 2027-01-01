@@ -1,5 +1,6 @@
 import { useNavigation } from '@src/lib/navigation/NavigationView'
 import { TestNavigation } from '@src/test-setup/navigation'
+import { Toaster } from 'react-hot-toast'
 import { signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
@@ -22,6 +23,7 @@ import type {
   ZookeeperConversationProps,
 } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperConversationPane } from '@src/lib/zookeeper/components/ZookeeperConversationPane'
+import { createComposerDrafts } from '@src/lib/zookeeper/composerDrafts'
 import {
   KCL_MIGRATION_PROMPT,
   recordMigrationRestoreCandidate,
@@ -159,6 +161,7 @@ const createFakeController = ({
   showManualConnect?: boolean
 } = {}) => {
   const actor = createFakeActor(actorContext, actorValue)
+  const currentConversationId = signal<string | undefined>()
   const queueSignal = signal<QueuedMessage[]>(queue)
   const clearingSignal = signal(isClearingChat)
   const resumingSignal = signal(isResumingInterruptedTurn)
@@ -180,17 +183,20 @@ const createFakeController = ({
   }
   const controller = {
     actor: actor.actor,
+    currentConversationId,
     isClearingChat: clearingSignal,
     isResumingInterruptedTurn: resumingSignal,
     projectPath: '/projects/cube',
     queue: queueSignal,
     showManualConnect: manualConnectSignal,
+    conversationLookupFailed: signal(false),
     ...methods,
   } as unknown as ZookeeperSessionController
 
   return {
     ...actor,
     ...methods,
+    currentConversationId,
     clearingSignal,
     controller,
     manualConnectSignal,
@@ -231,6 +237,36 @@ beforeEach(() => {
 })
 
 describe('ZookeeperConversationPane', () => {
+  test.each([true, false])(
+    'keeps text typed before a saved chat finishes loading (Home: %s)',
+    (home) => {
+      const fake = createFakeController()
+      fake.currentConversationId.value = 'older'
+      const drafts = createComposerDrafts().drafts
+      render(
+        <TestNavigation>
+          <ZookeeperConversationPane
+            {...createPaneProps(fake.controller, {
+              composer: home ? { autoFocus: false } : undefined,
+            })}
+          />
+        </TestNavigation>
+      )
+      const key = latestConversationProps().draftKey
+      expect(key).toBe(JSON.stringify(['/projects/cube', 'older']))
+      drafts.get(key!).setText('Keep the bracket')
+      act(() =>
+        fake.setSnapshot({
+          conversationId: 'older',
+          conversation: completedConversation,
+        })
+      )
+      expect(drafts.get(latestConversationProps().draftKey!).text()).toBe(
+        'Keep the bracket'
+      )
+    }
+  )
+
   test('keeps newly assigned conversation IDs on the shared first draft until sending', () => {
     const fake = createFakeController({
       actorContext: {
@@ -278,6 +314,50 @@ describe('ZookeeperConversationPane', () => {
     expect(fake.actor.send).toHaveBeenCalledWith({
       type: ZookeeperManagerTransitions.ReplayPageFetch,
     })
+  })
+
+  test('offers Reconnect when the saved chat fails to load from project history', () => {
+    const fake = createFakeController()
+    render(
+      <TestNavigation>
+        <ZookeeperConversationPane
+          {...createPaneProps({
+            ...fake.controller,
+            conversationLookupFailed: signal(true),
+          })}
+        />
+      </TestNavigation>
+    )
+    const props = latestConversationProps()
+    expect(props.connectionError).toContain("couldn't load this chat")
+    expect(props.connectionFailed).toBe(true)
+    expect(props.needsReconnect).toBe(true)
+    expect(props.disabled).toBe(true)
+    act(() => props.onReconnect())
+    expect(fake.reconnect).toHaveBeenCalledOnce()
+    expect(fake.startConversation).not.toHaveBeenCalled()
+  })
+
+  test('offers Reconnect if history ended without the interrupted prompt', () => {
+    const fake = createFakeController({
+      actorContext: {
+        conversation: { exchanges: [{ responses: [], deltasAggregated: '' }] },
+      },
+      actorValue: ZookeeperManagerStates.WaitForContinueCheck,
+    })
+    render(
+      <TestNavigation>
+        <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+      </TestNavigation>
+    )
+    const props = latestConversationProps()
+    expect(props.disabled).toBe(true)
+    expect(props.olderMessagesError).toContain('Please reconnect')
+    act(() => props.onReconnect())
+    expect(fake.actor.send).toHaveBeenCalledWith({
+      type: ZookeeperManagerTransitions.AbruptClose,
+    })
+    expect(fake.reconnect).toHaveBeenCalledOnce()
   })
 
   test('reconnects a terminal history error without clearing the conversation', () => {
@@ -440,6 +520,31 @@ describe('ZookeeperConversationPane', () => {
         attachments: [],
       },
     ])
+  })
+
+  test('keeps a follow-up unsent until the user opens a file and submits again', async () => {
+    const fake = createFakeController({
+      actorContext: { conversation: completedConversation },
+    })
+    let activeFile: string | undefined
+    fake.controller.activeFilePath = () => activeFile
+    render(
+      <TestNavigation>
+        <Toaster />
+        <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+      </TestNavigation>
+    )
+    const submit = () =>
+      latestConversationProps().onProcess('check the bracket', undefined, [])
+    expect(submit()).toBe(false)
+    expect(
+      await screen.findByText('Open a file in this project before sending.')
+    ).toHaveAttribute('role', 'status')
+    activeFile = '/projects/cube/notes.md'
+    expect(fake.sendOrQueue).not.toHaveBeenCalled()
+    fake.sendOrQueue.mockReturnValue(true)
+    expect(submit()).toBe(true)
+    expect(fake.sendOrQueue).toHaveBeenCalledOnce()
   })
 
   test('delegates conversation actions to the session controller', () => {
@@ -656,6 +761,27 @@ describe('ZookeeperConversationPane', () => {
 
     window.dispatchEvent(new Event('focus'))
     expect(fake.checkBillingAccess).toHaveBeenCalledOnce()
+  })
+
+  test('keeps Cancel available for a result transfer while history is paused', () => {
+    const fake = createFakeController({
+      actorContext: {
+        awaitingResponse: false,
+        conversation: interruptedConversation,
+      },
+      actorValue: ZookeeperManagerStates.WaitForContinueCheck,
+    })
+    const controller = { ...fake.controller, savingResults: signal(true) }
+    render(
+      <TestNavigation>
+        <ZookeeperConversationPane {...createPaneProps(controller)} />
+      </TestNavigation>
+    )
+    const props = latestConversationProps()
+    expect(props.isProcessing).toBe(true)
+    expect(props.isResumingInterruptedTurn).toBe(false)
+    props.onCancel()
+    expect(fake.cancel).toHaveBeenCalledOnce()
   })
 
   test('keeps prompts disabled and wires manual fallback for an interrupted turn', () => {

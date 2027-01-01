@@ -1846,6 +1846,7 @@ describe('zookeeperManagerMachine', () => {
       const cloudTools =
         storage === 'cloud' && workerSupportsSave && Boolean(savedCloudRevision)
       const ws = new TestSocket() as TestWebSocket
+      ws.readyState = WebSocket.OPEN
       const send = vi.fn()
       ws.send = send
       const binaryFile = new Blob([new Uint8Array([0, 255, 128])])
@@ -1983,14 +1984,17 @@ describe('zookeeperManagerMachine', () => {
   )
 
   function startMessageSend(
-    clientCommands?: ZookeeperManagerContext['clientCommands']
+    clientCommands?: ZookeeperManagerContext['clientCommands'],
+    additionalFiles?: File[]
   ) {
     const ws: TestWebSocket = new TestSocket() as TestWebSocket
+    ws.readyState = WebSocket.OPEN
     const send = vi.fn()
     ws.send = send
     const event: ZookeeperManagerEvents = {
       type: ZookeeperManagerTransitions.MessageSend,
       prompt: 'Inspect the project',
+      additionalFiles,
       projectForPromptOutput: createProjectForTest('/demo', {
         name: 'demo',
         default_file: '/demo/main.kcl',
@@ -2023,6 +2027,7 @@ describe('zookeeperManagerMachine', () => {
         context: {
           ...zookeeperDefaultContext({ input: { clientCommands } }),
           ws,
+          conversationId: 'chat',
           conversation: { exchanges: [] },
         },
         event,
@@ -2032,6 +2037,45 @@ describe('zookeeperManagerMachine', () => {
     actor.start()
     return { result, send }
   }
+
+  it('captures the sending tab before reading a slow attachment', async () => {
+    let activeTab = 'part'
+    const reading = Promise.withResolvers<ArrayBuffer>()
+    const attachment = new File(['abc'], 'part.txt')
+    const read = vi
+      .spyOn(attachment, 'arrayBuffer')
+      .mockReturnValue(reading.promise)
+    const capturePromptOrigin = vi.fn<
+      (requestId: string, conversationId: string) => string
+    >(() => activeTab)
+    const prepareTurn = vi.fn(async () => ({
+      instructions: '',
+      personalText: '',
+    }))
+    const { result, send } = startMessageSend(
+      {
+        advertise: vi.fn(),
+        handleRequest: () => false,
+        capturePromptOrigin,
+        prepareTurn,
+      },
+      [attachment]
+    )
+    activeTab = 'another project'
+    await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
+    expect(send).not.toHaveBeenCalled()
+    reading.resolve(new ArrayBuffer(3))
+    await result
+    expect(capturePromptOrigin).toHaveReturnedWith('part')
+    expect(capturePromptOrigin).toHaveBeenCalledWith(
+      expect.any(String),
+      'chat',
+      undefined
+    )
+    expect(msgpack.decode(send.mock.calls[0][0])).toMatchObject({
+      correlation_id: capturePromptOrigin.mock.calls[0][0],
+    })
+  })
 
   it('cancels a prompt when the account changes before the prepared instructions reach the socket', async () => {
     const accountId = signal('alice')
@@ -2066,6 +2110,7 @@ describe('zookeeperManagerMachine', () => {
     it('sends continue requests after rejecting oversized project context', async () => {
       stubClientErrorFetch()
       const ws: TestWebSocket = new TestSocket() as TestWebSocket
+      ws.readyState = WebSocket.OPEN
       const send = vi.fn()
       ws.send = send
       const interruptedConversation: Conversation = {
@@ -2189,6 +2234,7 @@ describe('zookeeperManagerMachine', () => {
 
     it('stores file responses in the current exchange', async () => {
       const ws: TestWebSocket = new TestSocket() as TestWebSocket
+      ws.readyState = WebSocket.OPEN
       const conversation: Conversation = {
         exchanges: [
           {
@@ -2453,6 +2499,35 @@ describe('zookeeperManagerMachine', () => {
         'No internet connection.'
       )
 
+      actor.stop()
+    })
+
+    it.each([
+      ZookeeperManagerStates.WaitForContinueCheck,
+      ZookeeperManagerStates.ContinueCheck,
+    ])('closes the saved chat while in %s', async (from) => {
+      vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
+      const actor = createActor(zookeeperManagerMachine, {
+        input: { apiToken: 'token' },
+      }).start()
+      actor.send({
+        type: ZookeeperManagerTransitions.CacheSetupAndConnect,
+        refParentSend: vi.fn(),
+      })
+      const socket = ControllableSetupWebSocket.instances[0]
+      await completeSetupToContinueCheck(actor, socket)
+      if (from === ZookeeperManagerStates.ContinueCheck) {
+        actor.send({
+          type: ZookeeperManagerStates.ContinueCheck,
+          projectName: 'zoo-project',
+          projectFiles: [],
+        })
+      }
+      expect(actor.getSnapshot().value).toBe(from)
+      actor.send({ type: ZookeeperManagerTransitions.ConversationClose })
+      expect(actor.getSnapshot().matches(S.Await)).toBe(true)
+      expect(socket.close).toHaveBeenCalledOnce()
+      expect(actor.getSnapshot().context.conversationId).toBeUndefined()
       actor.stop()
     })
 
@@ -2817,6 +2892,86 @@ describe('zookeeperManagerMachine', () => {
         actor.stop()
       }
     })
+
+    it.each([false, true])(
+      'handles attachment responses independently of a delayed prompt (waiting for history: %s)',
+      async (waiting) => {
+        const request = {
+          type: 'user',
+          content: 'Old',
+          correlation_id: 'old',
+        } as const
+        const { actor, ws } = await createReadyActor(
+          {
+            conversation: {
+              exchanges: [{ ...completedConversation.exchanges[0], request }],
+            },
+            waitingForPrompt: waiting ? [] : undefined,
+          },
+          waiting
+        )
+        try {
+          const fetch = () =>
+            actor.send({
+              type: ZookeeperManagerTransitions.AttachmentFetch,
+              attachmentRef,
+            })
+          const key = getZookeeperAttachmentKey(attachmentRef)
+          fetch()
+          actor.send({
+            type: ZookeeperManagerTransitions.SocketFrame,
+            webSocket: ws,
+            frame: { type: ZookeeperManagerTransitions.UserReceive, request },
+          })
+          const before = actor.getSnapshot().context
+          actor.send({
+            type: ZookeeperManagerTransitions.SocketFrame,
+            webSocket: ws,
+            frame: {
+              type: ZookeeperManagerTransitions.ResponseReceive,
+              response: {
+                attachments_error: {
+                  prompt_id: attachmentRef.prompt_id,
+                  seq: attachmentRef.seq,
+                  indices: [attachmentRef.index],
+                  detail: 'Try again.',
+                },
+              },
+            },
+          })
+          expect(
+            actor.getSnapshot().context.attachmentFetches[key]?.status
+          ).toBe('error')
+          fetch()
+          expect(ws.sentPayloads).toHaveLength(2)
+          actor.send({
+            type: ZookeeperManagerTransitions.SocketFrame,
+            webSocket: ws,
+            frame: {
+              type: ZookeeperManagerTransitions.ResponseReceive,
+              response: {
+                attachments: {
+                  prompt_id: attachmentRef.prompt_id,
+                  seq: attachmentRef.seq,
+                  role: 'client',
+                  files: [loadedFile],
+                },
+              },
+            },
+          })
+          const after = actor.getSnapshot().context
+          expect(after.attachmentFetches[key]).toEqual({
+            status: 'loaded',
+            file: loadedFile,
+          })
+          expect(after.conversation).toBe(before.conversation)
+          expect(after.replyTo).toBe(before.replyTo)
+          expect(after.waitingForPrompt).toBe(before.waitingForPrompt)
+        } finally {
+          actor.stop()
+        }
+      }
+    )
 
     it('retries a failed attachment and does not overwrite loaded bytes with an error', async () => {
       const { actor, ws } = await createReadyActor()
@@ -3321,6 +3476,39 @@ describe('mirrored conversation messages', () => {
     }
   )
 
+  it('cancels a resume during file encoding without sending either message', async () => {
+    const { actor, socket, receive, finishSetup } = await connect('json')
+    receive({
+      replay_page: {
+        conversation_id: 'conversation-id',
+        messages: [user('Finish the bracket'), reasoning].map(
+          encodeReplayMessage
+        ),
+      },
+    })
+    await finishSetup()
+    const bytes = Promise.withResolvers<ArrayBuffer>()
+    const data = new Blob(['notes'])
+    const read = vi.spyOn(data, 'arrayBuffer').mockReturnValue(bytes.promise)
+    const before = [...socket.sentPayloads]
+    actor.send({
+      type: ZookeeperManagerStates.ContinueCheck,
+      projectName: 'demo',
+      projectFiles: [{ type: 'other', relPath: 'notes.txt', data }],
+    })
+    expect(read).toHaveBeenCalledOnce()
+    actor.send({ type: ZookeeperManagerTransitions.Cancel })
+    bytes.resolve(new ArrayBuffer(5))
+    await vi.waitUntil(
+      () => !actor.getSnapshot().matches(ZookeeperManagerStates.ContinueCheck)
+    )
+    expect(socket.sentPayloads).toEqual(before)
+    expect(
+      actor.getSnapshot().matches(ZookeeperManagerStates.WaitForContinueCheck)
+    ).toBe(true)
+    expect(actor.getSnapshot().context.awaitingResponse).toBe(false)
+  })
+
   it('resumes an interrupted initial page even when its user message is on an older page', async () => {
     const { actor, socket, receive, finishSetup } = await connect('msgpack')
     receive({
@@ -3821,13 +4009,17 @@ describe('mirrored conversation messages', () => {
   it.each(['json', 'msgpack'] as const)(
     'buffers reflected user messages, reasoning, and activity during %s setup',
     async (format) => {
-      const { actor, receive, finishSetup } = await connect(format)
+      const { actor, receive } = await connect(format)
       receive(user('Make it brown'))
       receive(reasoning)
       receive(activity)
       receive({ delta: { delta: 'Finished.' } })
       receive(final)
-      await finishSetup()
+      receive({ conversation_id: { conversation_id: 'conversation-id' } })
+      await waitFor(actor, (state) =>
+        state.matches(ZookeeperManagerStates.Ready)
+      )
+      expect(actor.getSnapshot().context.awaitingResponse).toBe(false)
       expect(actor.getSnapshot().context.conversation?.exchanges).toMatchObject(
         [
           {
@@ -3839,6 +4031,22 @@ describe('mirrored conversation messages', () => {
       )
     }
   )
+
+  it('restores a full answer when only the last words arrive live during setup', async () => {
+    const { actor, receive, finishSetup } = await connect('json')
+    receive({
+      replay_page: {
+        conversation_id: 'conversation-id',
+        messages: [encodeReplayMessage(user('Check dimensions'))],
+      },
+    })
+    receive({ delta: { delta: ' mm.' } })
+    receive({ end_of_stream: { whole_response: 'Clearance is 9 mm.' } })
+    await finishSetup()
+    expect(actor.getSnapshot().context.conversation?.exchanges).toMatchObject([
+      { deltasAggregated: 'Clearance is 9 mm.' },
+    ])
+  })
 
   it('keeps reasoning and replies received before the editor is Ready', async () => {
     const { actor, receive, finishSetup } = await connect('json')

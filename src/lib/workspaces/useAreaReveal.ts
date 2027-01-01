@@ -40,14 +40,21 @@ export function useAreaReveal(
   const fromEditor = request === file
   useLayoutEffect(() => {
     if (!arrangement || !area || !request?.consume()) return
-    if ('keepVisible' in request && request.keepVisible) {
-      const next = revealDefaultArea(arrangement, area.id)
-      if (next !== arrangement.get()) arrangement.set(next)
+    if (request === navigation && navigation.keepVisible) {
+      const layout = revealDefaultArea(arrangement, area.id)
+      if (layout !== arrangement.get()) arrangement.set(layout)
+      const companion = choices.find(
+        (item) => item.id === navigation.alsoReveal
+      )
+      if (companion && !arrangement.arranging.peek()) {
+        const result = openAndRevealArea(arrangement, companion)
+        if (isErr(result)) toast.error(result.message)
+      }
       return
     }
     const result = fromEditor
       ? revealEditorArea(arrangement, area)
       : openAndRevealArea(arrangement, area)
     if (isErr(result)) toast.error(result.message)
-  }, [arrangement, area, request, fromEditor])
+  }, [arrangement, area, request, navigation, fromEditor, choices])
 }

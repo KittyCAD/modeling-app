@@ -93,6 +93,7 @@ import {
 import { layoutPaneToolbarsFacet } from '@src/registry/contracts/layout'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import { createNavigationService } from '@src/lib/navigation/registry/service'
+import { testNavigation } from '@src/test-setup/navigation'
 import {
   act,
   fireEvent,
@@ -217,6 +218,7 @@ function createController(
   const hasPendingWork = signal(false)
   const controller = {
     hasPendingWork,
+    queue: signal([]),
     currentConversationId: signal(undefined),
     conversationIds: signal([]),
     dispose,
@@ -403,6 +405,54 @@ it('discards an interrupted quick prompt on sign-out even if the same account re
   prompts.attach(controller)
   expect(sendOrQueue).not.toHaveBeenCalled()
 })
+
+it.each(['canceled', 'failed'])(
+  'releases a pending Home send when a superseding chat is %s',
+  async (outcome) => {
+    await using registry = new Registry()
+    const { router, sessions, send, sendOrQueue, prompts, controller, open } =
+      await homePromptFixture(registry)
+    const pending = Promise.withResolvers<undefined>()
+    const next = Promise.withResolvers<undefined>()
+    const visit = testNavigation(
+      [
+        { path: '/local/*', loader: () => pending.promise },
+        { path: '/other', loader: () => next.promise },
+      ],
+      { initialEntries: ['/home'] }
+    )
+    const disconnect = router.connect(
+      visit.navigate,
+      visit.navigation.cancelPending
+    )
+    try {
+      const draft = registry
+        .required(composerDraftService)
+        .current.peek()
+        .get(firstPromptKey())
+      draft.setText('Private instructions')
+      const result = vi.fn()
+      const done = send().then(result)
+      const switching = router.navigate('/other', { onCommit: vi.fn() })
+      if (outcome === 'canceled') {
+        router.cancelPending()
+        next.resolve(undefined)
+      } else next.reject(new Error('Cannot open this chat'))
+      await switching
+      expect(sessions.selection.peek()).toBeUndefined()
+      await done
+      expect(result).toHaveBeenCalledWith(false)
+      expect(draft.text()).toBe('Private instructions')
+      pending.resolve(undefined)
+      prompts.attach(controller, open())
+      expect(sendOrQueue).not.toHaveBeenCalled()
+    } finally {
+      pending.resolve(undefined)
+      disconnect()
+      visit.dispose()
+    }
+  }
+)
 
 it('releases a pending Home send on sign-out even when project navigation is blocked', async () => {
   await using registry = new Registry()
@@ -841,13 +891,18 @@ it('lists a new project in Recent Chats while its turn continues away from the t
   const opening = {}
   const { controller, hasPendingWork } = createController(path)
   hasPendingWork.value = true
-  const details = signal(
+  const details = signal<
+    ReadonlyMap<
+      string,
+      { status: 'working' | 'complete'; summary: string; updatedAt: number }
+    >
+  >(
     new Map([
       [
         'turn',
         {
-          status: 'working' as const,
-          summary: 'Sketch a bracket',
+          status: 'complete',
+          summary: 'Previous sketch',
           updatedAt: 1,
         },
       ],
@@ -876,6 +931,11 @@ it('lists a new project in Recent Chats while its turn continues away from the t
     lifetime.signal,
     () => () => {}
   )
+  expect(chats.rows.value).toMatchObject([{ status: 'complete' }])
+  // A new send can still be encoding, with the previous exchange's timestamp.
+  details.value = new Map([
+    ['turn', { status: 'working', summary: 'Sketch a bracket', updatedAt: 1 }],
+  ])
   lifetime.abort()
   await Promise.resolve()
   expect(chats.rows.value).toMatchObject([
@@ -2157,6 +2217,7 @@ it('reveals project chat, protects an unsent first draft and reports declined se
     {
       ...controller,
       showManualConnect: signal(false),
+      conversationLookupFailed: signal(false),
       isClearingChat: clearing,
       startConversation,
       queue: signal([]),

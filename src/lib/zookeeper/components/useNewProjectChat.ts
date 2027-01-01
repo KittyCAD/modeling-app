@@ -1,9 +1,4 @@
-import {
-  type RefObject,
-  useState,
-  type Dispatch,
-  type SetStateAction,
-} from 'react'
+import type { RefObject } from 'react'
 import { useApp } from '@src/lib/boot'
 import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
 import {
@@ -12,48 +7,43 @@ import {
   type ProjectDetails,
 } from '@src/lib/homeProjects/createProject'
 import { DEFAULT_PROJECT_NAME } from '@src/lib/constants'
+import { getProjectDisplayName } from '@src/lib/projectDisplayName'
 import { err } from '@src/lib/trap'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
 import { loadProjectChat } from '@src/lib/zookeeper/components/ProjectChat'
 import { routerService } from '@src/lib/navigation/registry/contract'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import type { ComposerPrompt } from '@src/lib/zookeeper/components/composerDraft'
 
-type ProjectActivity = {
-  revision: number
-  kind: 'working' | 'error'
-  message: string
-}
+type ProjectActivity = ComposerPrompt['draft']['projectActivity']
 
 export function useNewProjectChat({
   commandBarAnchor,
   onError,
+  projectActivity,
 }: {
   commandBarAnchor?: RefObject<HTMLElement | null>
   onError?: (message: string) => void
+  projectActivity?: ProjectActivity
 }) {
   const app = useApp()
   const navigation = useRecentChatNavigation()
-  const [projectActivity, setProjectActivity] = useState<ProjectActivity>()
-  const homeChat = app.registry.optional(homeComposerPrompts)?.homeChat.value
-  const activity =
-    projectActivity?.revision === homeChat?.revision
-      ? projectActivity
-      : undefined
 
   const start = createProjectChatStarter({
     app,
     commandBarAnchor,
     onError,
-    setProjectActivity,
+    projectActivity,
     openNewProject: navigation.openNewProject,
   })
-  return { navigation, start, activity }
+  return { navigation, start }
 }
 
 function createProjectChatStarter({
   app,
   commandBarAnchor,
   onError,
-  setProjectActivity,
+  projectActivity,
   openNewProject,
 }: {
   app: Pick<
@@ -67,7 +57,7 @@ function createProjectChatStarter({
   >
   commandBarAnchor?: RefObject<HTMLElement | null>
   onError?: (message: string) => void
-  setProjectActivity: Dispatch<SetStateAction<ProjectActivity | undefined>>
+  projectActivity?: ProjectActivity
   openNewProject: ReturnType<typeof useRecentChatNavigation>['openNewProject']
 }) {
   function defaultUnits() {
@@ -110,23 +100,35 @@ function createProjectChatStarter({
   ): Promise<boolean> {
     const handoff = app.registry.required(homeComposerPrompts)
     const { revision } = handoff.homeChat.peek()
-    if (handoff.isCreatingProject(revision) || !app.auth.isLoggedIn.peek())
+    let owner = projectActivity?.peek()
+    if (
+      owner?.kind === 'working' ||
+      handoff.isCreatingProject(revision) ||
+      !app.auth.isLoggedIn.peek()
+    )
       return false
     const router = app.registry.required(routerService)
     const from = router.selection.peek()
     const accountId = app.auth.user.peek()?.id
     const token = app.auth.token.peek()
-    const isCurrent = () =>
-      handoff.homeChat.peek().revision === revision &&
-      router.selection.peek() === from &&
+    // A newer visit can be loading while Home is still the visible route.
+    const latest = app.registry.optional(workspaceTabsService)?.beginVisit()
+    router.cancelPending()
+    const sameDraft = () =>
+      projectActivity?.peek() === owner &&
       app.auth.user.peek()?.id === accountId &&
       app.auth.token.peek() === token &&
       app.auth.isLoggedIn.peek()
+    const isCurrent = () =>
+      latest?.() !== false &&
+      handoff.homeChat.peek().revision === revision &&
+      router.selection.peek() === from &&
+      sameDraft()
     const showError = (message: string, hint = '') => {
       if (!isCurrent()) return
       if (onError) onError(message)
-      else
-        setProjectActivity({ revision, kind: 'error', message: message + hint })
+      else if (projectActivity)
+        projectActivity.value = { kind: 'error', message: message + hint }
     }
     if (!app.getCreateProjectLibraryTargets().length) {
       showError('Add a writable project library before starting a design.')
@@ -137,12 +139,12 @@ function createProjectChatStarter({
     const finishCreation = handoff.beginProjectCreation(revision)
     if (!finishCreation) return false
 
-    setProjectActivity({
-      revision,
-      kind: 'working',
-      message: 'Creating project…',
-    })
+    if (projectActivity) {
+      owner = { kind: 'working', message: 'Creating project…' }
+      projectActivity.value = owner
+    }
     let opened = false
+    let createdName: string | undefined
     try {
       await loadProjectChat()
       if (!isCurrent()) return false
@@ -163,6 +165,7 @@ function createProjectChatStarter({
         )
         return false
       }
+      createdName = getProjectDisplayName(project)
       if (!isCurrent()) return false
       const ref =
         project.address.type === 'cloud'
@@ -177,20 +180,23 @@ function createProjectChatStarter({
       return opened
     } catch (cause) {
       err(cause)
-      showError(
-        'Could not open the new project.',
-        ' Your prompt is still here.'
-      )
+      if (!createdName || !projectActivity)
+        showError(
+          'Could not open the new project.',
+          ' Your prompt is still here.'
+        )
       return false
     } finally {
       finishCreation()
-      // The router can resolve before Home unmounts. Don't replay the logo.
-      if (!opened) {
-        setProjectActivity((current) =>
-          current?.revision === revision && current.kind === 'working'
-            ? undefined
-            : current
-        )
+      // Another visit can interrupt either creation or the subsequent
+      // open. Don't leave the composer suggesting a second project.
+      if (projectActivity && !opened && createdName && sameDraft()) {
+        projectActivity.value = {
+          kind: 'error',
+          message: `Created ${createdName}. Open it from Projects to send your prompt.`,
+        }
+      } else if (projectActivity && projectActivity.peek() === owner) {
+        projectActivity.value = undefined
       }
     }
   }

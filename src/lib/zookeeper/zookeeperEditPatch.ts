@@ -5,6 +5,7 @@ import {
   applyPatch,
   createTwoFilesPatch,
   parsePatch,
+  reversePatch,
 } from 'diff'
 
 export type ZookeeperCreatedPatchFile = {
@@ -75,6 +76,34 @@ export function getZookeeperEditPatchFromToolOutput(
     (toolOutput as EditKclCodeToolResultWithLocalPatch).zookeeper_edit_patch ??
     undefined
   )
+}
+
+export function getZookeeperChangedFilePreviousCode(
+  changedFile: ZookeeperEditPatchFile,
+  currentCode: string
+): string | undefined {
+  if (changedFile.status === 'deleted') {
+    return changedFile.previous_contents ?? undefined
+  }
+  if (changedFile.status === 'created') {
+    return ''
+  }
+  if (!changedFile.diff) {
+    return
+  }
+
+  try {
+    const parsedPatch = parsePatch(changedFile.diff)[0]
+    if (!parsedPatch?.hunks.length) return
+    const previousCode = applyPatch(currentCode, reversePatch(parsedPatch), {
+      fuzzFactor: 0,
+    })
+    return previousCode === false ? undefined : previousCode
+  } catch {
+    // A malformed patch has no trustworthy baseline. The writer can
+    // still verify the file against the submitted or acknowledged version.
+    return
+  }
 }
 
 export function isZookeeperProjectEntrypointPath(path: string) {

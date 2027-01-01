@@ -1,4 +1,5 @@
 import { type ReadonlySignal, signal } from '@preact/signals-core'
+import { isCodeTheSame, normalizeLineEndings } from '@src/lib/codeEditor'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
 import { getRelativePathIfContained } from '@src/lib/paths'
@@ -6,13 +7,25 @@ import fsZds from '@src/lib/fs-zds'
 import type { Project } from '@src/lib/project'
 import type { ProjectLibraryInitialProject } from '@src/lib/projectLibraries'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { FileContents } from '@src/lib/fileSystem/fileOperations'
+import {
+  FileNotFound,
+  type FileContents,
+} from '@src/lib/fileSystem/fileOperations'
+import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 
 export interface ProjectFileEdit {
   readonly path: string
   /** Null removes the path; bytes and strings create or replace a file. */
   readonly contents: FileContents | null
+  /** Accept only these prior versions. Null means missing. */
+  readonly expectedContents?: readonly (string | null)[]
+}
+
+export class ProjectEditConflict extends Error {
+  constructor() {
+    super('The file has changed since this edit was made.')
+  }
 }
 
 export interface CreateProjectOptions {
@@ -201,6 +214,7 @@ export function createProjectOperations(deps: ProjectOperationsDependencies) {
       // Snapshot inputs before queuing or yielding to asynchronous work.
       const owned = edits.map((edit) => ({
         ...edit,
+        expectedContents: edit.expectedContents?.slice(),
         contents:
           edit.contents instanceof Uint8Array
             ? new Uint8Array(edit.contents)
@@ -223,12 +237,42 @@ export function createProjectOperations(deps: ProjectOperationsDependencies) {
           }
           for (const edit of owned)
             await assertProjectPathWithoutSymlinks(operations, root, edit.path)
-          const writes = owned.flatMap(({ path, contents }) =>
+          // Check the whole batch inside the persistence boundary, before
+          // changing any paths. A retry may have already saved some files.
+          const pendingEdits: ProjectFileEdit[] = []
+          for (const edit of owned) {
+            if (edit.expectedContents !== undefined) {
+              const current = await readTextFile(operations, edit.path).catch(
+                (error: unknown) =>
+                  error instanceof FileNotFound ? null : Promise.reject(error)
+              )
+              const matches = (value: FileContents | null) =>
+                current === value ||
+                (current !== null &&
+                  typeof value === 'string' &&
+                  isCodeTheSame(current, value))
+              if (matches(edit.contents)) continue
+              if (!edit.expectedContents.some(matches))
+                return Promise.reject(new ProjectEditConflict())
+              // Editors submit LF even for files stored with CRLF. Preserve
+              // the existing convention when writing the verified text.
+              const eol = current?.match(/\r?\n/)?.[0]
+              if (eol && typeof edit.contents === 'string') {
+                pendingEdits.push({
+                  ...edit,
+                  contents: normalizeLineEndings(edit.contents, eol),
+                })
+                continue
+              }
+            }
+            pendingEdits.push(edit)
+          }
+          const writes = pendingEdits.flatMap(({ path, contents }) =>
             contents === null ? [] : [{ path, contents }]
           )
           await writeProjectFiles(operations, writes, true, onProgress)
           // Delete only after all creates and writes have succeeded.
-          for (const edit of owned) {
+          for (const edit of pendingEdits) {
             if (edit.contents === null) await operations.remove(edit.path)
           }
         }

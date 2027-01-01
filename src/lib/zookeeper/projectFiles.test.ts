@@ -1,6 +1,5 @@
 import { posix } from '@chainner/node-path'
 import type { MlToolResult } from '@kittycad/lib'
-import { normalizeKCLFileDeletePath } from '@src/lib/projectSession/projectFiles'
 import { prepareZookeeperNewFileRequest } from '@src/lib/zookeeper/projectFiles'
 import type { ZookeeperEditPatch } from '@src/lib/zookeeper/zookeeperEditPatch'
 import { describe, expect, it, vi } from 'vitest'
@@ -417,21 +416,30 @@ describe('Zookeeper project edit request preparation', () => {
     ])
   })
 
-  it('matches explicit Zookeeper delete signals across path separators', () => {
-    const requestedFilesToDelete = new Set(
-      [{ requestedFileName: 'parts/old.kcl' }].map((file) =>
-        normalizeKCLFileDeletePath(file.requestedFileName)
-      )
-    )
-
-    expect(
-      requestedFilesToDelete.has(normalizeKCLFileDeletePath('parts\\old.kcl'))
-    ).toBe(true)
-    expect(
-      requestedFilesToDelete.has(normalizeKCLFileDeletePath('parts/keep.kcl'))
-    ).toBe(false)
-    expect(
-      requestedFilesToDelete.has(normalizeKCLFileDeletePath('other/old.kcl'))
-    ).toBe(false)
+  it('normalizes and deduplicates nested deletions before writing or revealing a file', () => {
+    const request = prepareZookeeperNewFileRequest({
+      projectNameCurrentlyOpened: 'some-project',
+      fallbackFilePath: '/some-project/parts/old.kcl',
+      toolOutput: {
+        type: 'edit_kcl_code',
+        status_code: 200,
+        zookeeper_edit_patch: {
+          run_id: 'delete-nested',
+          changed_files: [
+            'parts/old.kcl',
+            '.\\parts\\old.kcl',
+            '.\\main.kcl',
+          ].map((path) => ({
+            path,
+            status: 'deleted',
+            previous_contents: 'old = 1',
+          })),
+        },
+      },
+    })
+    expect(request?.filesToDelete).toEqual([
+      { requestedFileName: 'parts/old.kcl' },
+    ])
+    expect(request?.requestedFileNameWithExtension).toBe('main.kcl')
   })
 })
