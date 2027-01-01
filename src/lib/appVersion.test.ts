@@ -2,7 +2,7 @@ import {
   getAppVersion,
   getRefFromVersion,
   getReleaseUrl,
-} from '@src/routes/utils'
+} from '@src/lib/appVersion'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 beforeEach(() => {
@@ -18,7 +18,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('Routes utility functions', () => {
+describe('app version', () => {
   describe('getRefFromVersion', () => {
     it('returns the short commit sha on staging version', () => {
       expect(getRefFromVersion('25.6.17-1430+fe581ff')).toBe('fe581ff')

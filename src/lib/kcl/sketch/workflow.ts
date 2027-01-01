@@ -103,7 +103,7 @@ export type PickStage =
       accepts: (id: number, sceneGraphDelta: SceneGraphDelta) => boolean
     }
   | { kind: 'move'; exclude?: readonly number[] }
-  | { kind: 'point'; exclude?: readonly number[] }
+  | { kind: 'point'; exclude?: readonly number[]; queueEndpoint?: boolean }
   | {
       kind: 'preview'
       exclude: readonly number[]

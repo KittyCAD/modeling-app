@@ -54,6 +54,7 @@ export function KclInputView({
       state: EditorState.create({
         doc: props.initialValue,
         extensions: [
+          EditorView.contentAttributes.of({ 'aria-label': 'Sketch dimension' }),
           compartments.theme.of(
             editorTheme[getResolvedTheme(settings.app.theme.current)]
           ),

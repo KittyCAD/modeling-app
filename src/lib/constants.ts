@@ -214,9 +214,6 @@ export const MAKE_TOAST_MESSAGES = {
   SUCCESS: 'Started print successfully.',
 }
 
-/** Toast id for the wasm init err toast on web */
-export const WASM_INIT_FAILED_TOAST_ID = 'wasm-init-failed-toast'
-
 /** Toast id for Zookeeper bulk file writes */
 export const ZOOKEEPER_FILE_WRITE_TOAST_ID = 'zookeeper-file-write-toast'
 

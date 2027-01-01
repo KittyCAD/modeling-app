@@ -22,6 +22,7 @@ import {
 } from '@src/lib/kcl/registry/renderCommands'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { Suspense } from 'react'
+import toast from 'react-hot-toast'
 
 import type { WebSocketResponse } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
@@ -1168,6 +1169,7 @@ profile = sketch(on = XY) {
       // The mock engine supplies sketch segments. Add both caps of one sweep
       // so the two faces deliberately resolve to the same source range.
       function addCaps(target: typeof graph, endId: string) {
+        const sweepId = `sweep-${endId}`
         target.set('profile', {
           type: 'path',
           id: 'profile',
@@ -1175,13 +1177,13 @@ profile = sketch(on = XY) {
           codeRef,
           planeId: 'plane',
           segIds: [],
-          sweepId: 'sweep',
+          sweepId,
           trajectorySweepId: null,
           consumed: true,
         })
-        target.set('sweep', {
+        target.set(sweepId, {
           type: 'sweep',
-          id: 'sweep',
+          id: sweepId,
           subType: 'extrusion',
           codeRef,
           pathId: 'profile',
@@ -1197,7 +1199,7 @@ profile = sketch(on = XY) {
             type: 'cap',
             id,
             subType,
-            sweepId: 'sweep',
+            sweepId,
             pathIds: [],
             edgeCutEdgeIds: [],
             cmdId: 'command',
@@ -1228,6 +1230,11 @@ profile = sketch(on = XY) {
             graphSelections: [
               { artifact: segment, codeRef },
               { artifact: cap, codeRef },
+              // A Bodies row sends a solid reference and code range without an artifact.
+              {
+                entityRef: { type: 'solid3d', solid3d_id: 'sweep-old-end' },
+                codeRef,
+              },
             ],
           },
         },
@@ -1241,7 +1248,7 @@ profile = sketch(on = XY) {
         const selected = host.owner.peek()?.actor.getSnapshot().context
           .selectionRanges.graphSelections
         expect(selected?.map(({ artifact }) => artifact?.id)).toEqual(
-          input === 'replay' ? [replayed.id, 'new-end'] : []
+          input === 'replay' ? [replayed.id, 'new-end', 'sweep-new-end'] : []
         )
       })
     } finally {
@@ -2636,6 +2643,77 @@ it('opens an edit in the originating Modeling view when the row loses focus duri
         owner.commands.actor.getSnapshot().context.selectedCommand?.name
       ).toBe('parameter.edit')
     )
+
+    const { commands } = owner
+    const value = commands.actor.getSnapshot().context.argumentsToSubmit.value
+    act(() => commands.send({ type: 'Submit argument', data: { value } }))
+    await vi.waitFor(() =>
+      expect(commands.actor.getSnapshot().matches('Review')).toBe(true)
+    )
+    const sibling = await openMachineTestView('local', undefined, {
+      sharedCommands: opened.commandEnv,
+    })
+    const notify = vi.spyOn(toast, 'error').mockReturnValue('toast')
+    try {
+      await act(async () => sibling.owner.dispose())
+      expect(commands.actor.getSnapshot().matches('Review')).toBe(true)
+      expect(notify).not.toHaveBeenCalled()
+
+      await act(async () => owner.dispose())
+      expect(commands.actor.getSnapshot().matches('Closed')).toBe(true)
+      expect(notify).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining('Reopen the parameter to enter 42 again.')
+      )
+    } finally {
+      notify.mockRestore()
+      await sibling.dispose()
+    }
+  } finally {
+    cleanupReact()
+    execution.dispose()
+    await opened.dispose()
+  }
+})
+
+it('highlights only the clicked Feature Tree row after a Unicode comment', async () => {
+  const source = `@settings(kclVersion = 3.0)
+// 🧩🧩🧩🧩🧩🧩
+fn shelf(height) {
+  return offsetPlane(XY, offset = height)
+}
+lower = shelf(height = 10mm)
+upper = shelf(height = 20mm)`
+  const opened = await openMachineTestView('streamed', source)
+  const { view, owner, behavior, deps } = opened
+  const execution = observeFeatureTreeExecution({
+    editor: view.editor,
+    scene: view.context.session.resource,
+    execution: view.areaState,
+  })
+  try {
+    await act(async () =>
+      render(
+        <ModelingFeatureTree
+          owner={owner}
+          context={behavior}
+          execution={execution.state}
+          openModeling={() => {}}
+          revealSource={async () => {}}
+          fileOperations={deps.fileOperations}
+        />
+      )
+    )
+    for (const name of [/upper Function call/, /shelf Function definition/]) {
+      const target = await screen.findByRole('button', { name })
+      await act(async () => {
+        fireEvent.click(target)
+      })
+      const highlighted = screen
+        .getAllByTestId('feature-tree-operation-item')
+        .filter((row) => row.classList.contains('bg-primary/25'))
+      expect(highlighted).toHaveLength(1)
+      expect(highlighted[0]?.contains(target)).toBe(true)
+    }
   } finally {
     cleanupReact()
     execution.dispose()

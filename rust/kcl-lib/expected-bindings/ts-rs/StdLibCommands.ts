@@ -345,7 +345,7 @@ export default {
       {
         "name": "opacity",
         "ty": "number(_)",
-        "docs": "Opacity. Defaults to 100 (totally opaque). 0 would be totally transparent.",
+        "docs": "Opacity ranges from 0 (fully transparent) to 100 (fully opaque). It defaults to 50 for planes and 100 for solids and imported geometry.",
         "required": false,
         "special": false,
         "experimental": false,
