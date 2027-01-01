@@ -1,7 +1,7 @@
 // Sim test for https://github.com/KittyCAD/modeling-app/issues/13035
 // showing how to use a point from a previously-solved sketch as a fixed point
 // in constraints in a following sketch.
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 sketch1 = sketch(on = XY) {
   reference = point(at = [var 10mm, var 20mm])

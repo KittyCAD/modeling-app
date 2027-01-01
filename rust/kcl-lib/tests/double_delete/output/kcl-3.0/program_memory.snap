@@ -49,10 +49,10 @@ description: Variables in memory after executing double_delete.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 168,
-            "end": 175,
+            "commentStart": 197,
+            "end": 204,
             "moduleId": 0,
-            "start": 168,
+            "start": 197,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -80,10 +80,10 @@ description: Variables in memory after executing double_delete.kcl
             ],
             "radius": 1.118033988749895,
             "tag": {
-              "commentStart": 168,
-              "end": 175,
+              "commentStart": 197,
+              "end": 204,
               "moduleId": 0,
-              "start": 168,
+              "start": 197,
               "type": "TagDeclarator",
               "value": "circle1"
             },
@@ -315,10 +315,10 @@ description: Variables in memory after executing double_delete.kcl
                   ],
                   "radius": 1.118033988749895,
                   "tag": {
-                    "commentStart": 168,
-                    "end": 175,
+                    "commentStart": 197,
+                    "end": 204,
                     "moduleId": 0,
-                    "start": 168,
+                    "start": 197,
                     "type": "TagDeclarator",
                     "value": "circle1"
                   },

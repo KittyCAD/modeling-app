@@ -2,6 +2,8 @@
 source: kcl-lib/src/simulation_tests.rs
 description: Result of unparsing stdlib_kcl_error_right_code_path.kcl
 ---
+@settings(kclVersion = 3.0)
+
 square = startSketchOn(XY)
   |> startProfile(at = [0, 0])
   |> line(end = [0, 10])

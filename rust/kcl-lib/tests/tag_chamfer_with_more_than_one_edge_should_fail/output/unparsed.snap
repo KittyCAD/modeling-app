@@ -2,6 +2,8 @@
 source: kcl-lib/src/simulation_tests.rs
 description: Result of unparsing tag_chamfer_with_more_than_one_edge_should_fail.kcl
 ---
+@settings(kclVersion = 3.0)
+
 fn cube(pos, scale) {
   sg = startSketchOn(XY)
     |> startProfile(at = pos)

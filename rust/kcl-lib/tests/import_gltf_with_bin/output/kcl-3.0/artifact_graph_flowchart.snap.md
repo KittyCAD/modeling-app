@@ -1,5 +1,5 @@
 ```mermaid
 flowchart LR
-  1["ImportedGeometry<br>[0, 44, 0]"]
+  1["ImportedGeometry<br>[29, 73, 0]"]
     %% [ProgramBodyItem { index: 0 }]
 ```

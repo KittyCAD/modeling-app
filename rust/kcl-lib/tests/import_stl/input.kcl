@@ -1,2 +1,4 @@
+@settings(kclVersion = 3.0)
+
 import "../../e2e/executor/inputs/2-5-long-m8-chc-screw.stl" as screw
 model = screw
