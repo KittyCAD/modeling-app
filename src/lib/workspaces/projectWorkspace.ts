@@ -15,6 +15,7 @@ import {
 import { homePreview, newProjectHome } from '@src/lib/workspaces/presets'
 import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import {
+  type Arrangement,
   arrangementKey,
   createArrangement,
   leaves,
@@ -59,6 +60,7 @@ export function createProjectWorkspace(
         key: string
         tabId: string
         editor?: Editor
+        arrangement?: Arrangement
         fileLayout?: { workspace: Workspace; options: Workspace[] }
       }
     | undefined
@@ -309,7 +311,20 @@ export function createProjectWorkspace(
       )
       const id = tabs.activeId.peek()
       if (!id) return
+      // Design uses different arrangements for modeling and text files.
+      if (
+        id === tabId &&
+        displayed?.tabId === id &&
+        displayed.editor &&
+        initialView &&
+        displayed.editor !== initialView.editor &&
+        displayed.arrangement &&
+        displayed.arrangement !== arrangement
+      ) {
+        arrangement?.keepCollapsed('files', displayed.arrangement.get())
+      }
       displayed = {
+        arrangement,
         key: location.key,
         tabId: id,
         editor: initialView?.editor,

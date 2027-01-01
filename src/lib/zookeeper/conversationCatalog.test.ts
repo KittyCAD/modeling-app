@@ -44,6 +44,34 @@ it('loads one page at a time and keeps the conversations already loaded', async 
   expect(fetch).toHaveBeenCalledTimes(2)
 })
 
+it('lets a failed first page be requested again without skipping chats', async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockRejectedValueOnce(new Error('Connection reset'))
+    .mockResolvedValueOnce(page('recent', 'older'))
+    .mockResolvedValueOnce(page('older', null))
+  vi.stubGlobal('fetch', fetch)
+  const catalog = createConversationCatalog()
+
+  expect(await catalog.load('token')).toBeInstanceOf(Error)
+  expect(catalog.entries.value.size).toBe(0)
+  expect(catalog.loading.value).toBe(false)
+  expect(catalog.hasMore.value).toBe(true)
+  expect(fetch).toHaveBeenCalledTimes(1)
+
+  await catalog.loadMore()
+  expect(String(fetch.mock.calls[1]?.[0])).toBe(
+    String(fetch.mock.calls[0]?.[0])
+  )
+  expect([...catalog.entries.value.keys()]).toEqual(['recent'])
+  expect(catalog.hasMore.value).toBe(true)
+
+  await catalog.loadMore()
+  expect(String(fetch.mock.calls[2]?.[0])).toContain('page_token=older')
+  expect([...catalog.entries.value.keys()]).toEqual(['recent', 'older'])
+  expect(catalog.hasMore.value).toBe(false)
+})
+
 it('keeps a failed page available to retry and ignores duplicate requests while loading', async () => {
   const response = Promise.withResolvers<Response>()
   const fetch = vi

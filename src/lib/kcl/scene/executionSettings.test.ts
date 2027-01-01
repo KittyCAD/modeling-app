@@ -1,6 +1,7 @@
 import { signal } from '@preact/signals-core'
 import { createSceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
 import { createSettings } from '@src/lib/settings/initialSettings'
+import { executeKclOnEngine } from '@src/lib/settings/settingsUtils'
 import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSettingsTestUtils'
 import { Registry, slot } from 'plankton'
 import { coreKclExecutionInputs } from '@src/lib/kcl/scene/executionSettingsRegistry'
@@ -31,6 +32,21 @@ it('follows core KCL inputs and effective values rather than hidden overrides', 
   expect(
     snapshots.configuration.peek().settings?.modeling?.highlight_edges
   ).toBe(false)
+})
+
+it('refreshes the retained execution configuration when Engine execution is toggled', () => {
+  const settings = createSettings()
+  const snapshots = createTestKclExecutionSettings(() => settings)
+  const revision = snapshots.revision(() => true)
+  const enabled = revision.peek()
+
+  settings.modeling.executeKclOnEngine.user = false
+  expect(revision.peek()).not.toBe(enabled)
+  expect(executeKclOnEngine(snapshots.configuration.peek())).toBe(false)
+
+  settings.modeling.executeKclOnEngine.user = true
+  expect(revision.peek()).toBe(enabled)
+  expect(executeKclOnEngine(snapshots.configuration.peek())).toBe(true)
 })
 
 it.each(['streamed', 'local'] as const)(

@@ -20,6 +20,8 @@ solid variables cannot be used in another modeling operation. Assign the
 returned solid or solids to a new variable and use that result for any
 subsequent operations.
 
+Pass at least two solids in one array, as in `union([a, b])`.
+
 ### Arguments
 
 | Name | Type | Description | Required |
@@ -142,6 +144,40 @@ unionedPart = part001 | part002
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-solid-union2.png"
+  shadow-intensity="1"
+  camera-controls
+  touch-action="pan-y"
+>
+</model-viewer>
+
+```kcl
+@settings(kclVersion = 3.0)
+
+// Combine two overlapping boxes.
+fn box(low, high, base) {
+  outline = sketch(on = offsetPlane(XY, offset = base)) {
+    bottom = line(start = low, end = [high[0], low[1]])
+    right = line(start = [high[0], low[1]], end = high)
+    top = line(start = high, end = [low[0], high[1]])
+    left = line(start = [low[0], high[1]], end = low)
+  }
+  return extrude(region(segments = [outline.bottom, outline.right]), length = 10mm)
+}
+
+a = box(low = [-10mm, -10mm], high = [10mm, 10mm], base = 0mm)
+b = box(low = [2mm, -2mm], high = [12mm, 8mm], base = 1mm)
+combined = union([a, b])
+
+```
+
+
+<model-viewer
+  class="kcl-example"
+  alt="Example showing a rendered KCL program that uses the union function"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-solid-union3_output.glb"
+  ar
+  environment-image="/moon_1k.hdr"
+  poster="/kcl-test-outputs/serial_test_example_fn_std-solid-union3.png"
   shadow-intensity="1"
   camera-controls
   touch-action="pan-y"

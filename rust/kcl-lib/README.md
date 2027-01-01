@@ -6,6 +6,15 @@ For using it, see [the API docs](https://docs.rs/kcl-lib).
 
 For developing it, see [CONTRIBUTING.md](contributing.md)
 
+## Debugging the KCL execution cache
+
+- [`get_changed_program`](src/execution/cache.rs) requests a full rerun on file, project directory or KCL version changes. Other settings can be reapplied.
+- Matching main ASTs or digests allow reuse unless [`CheckImportsOnly`](src/execution/mod.rs) detects changes in imported files.
+- A shorter body, a different statement digest or a changed significant inner annotation forces a full rerun.
+- For a pure append, `generate_changed_program` keeps the scene and returns only the new statements.
+- If a new `Program` field affects execution, include it in [`Node<Program>::compute_digest`](src/parsing/ast/digest.rs) to avoid stale results.
+  Vary just that field between parses (see `test_annotations_digest`). Check that the digest changes and the program reruns.
+
 ## Parse-only CLI
 
 `kcl-parse` is for internal use only for now.

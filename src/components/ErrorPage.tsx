@@ -12,8 +12,7 @@ import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { PATHS } from '@src/lib/navigation/paths'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { refreshPage } from '@src/lib/utils'
-import { withSiteBaseURL } from '@src/lib/withBaseURL'
-import { APP_DOWNLOAD_PATH } from '@src/routes/utils'
+import { desktopDownloadUrl } from '@src/lib/appVersion'
 
 const BROWSER_UPDATE_URL = 'https://browser-update.org/update-browser.html'
 const ITERATOR_TO_ARRAY_ERROR = '.toArray is not a function'
@@ -56,7 +55,7 @@ export const ErrorPage = ({ error }: { error: unknown }) => {
   useSignals()
   const updateReady = autoUpdateReadySignal.value
   const browserCompatibilityError = isBrowserCompatibilityError(error)
-  const latestDownloadUrl = withSiteBaseURL(`/${APP_DOWNLOAD_PATH}`)
+  const latestDownloadUrl = desktopDownloadUrl()
   // We log the error to the console no matter what
   console.error('error', error)
 
