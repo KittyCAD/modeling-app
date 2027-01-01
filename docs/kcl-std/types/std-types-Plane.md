@@ -22,7 +22,7 @@ myXY = {
   origin = { x = 0, y = 0, z = 0 },
   xAxis = { x = 1, y = 0, z = 0 },
   yAxis = { x = 0, y = 1, z = 0 },
-}
+}: Plane
 ```
 
 Any object with appropriate `origin`, `xAxis`, and `yAxis` fields can be used as a plane.

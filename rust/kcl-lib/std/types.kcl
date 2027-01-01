@@ -229,7 +229,7 @@ export type fn
 ///   origin = { x = 0, y = 0, z = 0 },
 ///   xAxis = { x = 1, y = 0, z = 0 },
 ///   yAxis = { x = 0, y = 1, z = 0 },
-/// }
+/// }: Plane
 /// ```
 ///
 /// Any object with appropriate `origin`, `xAxis`, and `yAxis` fields can be used as a plane.
@@ -374,7 +374,7 @@ export type Point3d = [number(Length); 3]
 /// xAxis2d = {
 ///   origin = [0, 0],
 ///   direction = [1, 0],
-/// }
+/// }: Axis2d
 /// ```
 ///
 /// The number components of the origin and direction must be usable as lengths.
@@ -393,7 +393,7 @@ export type Axis2d
 /// xAxis = {
 ///   origin = [0, 0, 0],
 ///   direction = [1, 0, 0],
-/// }
+/// }: Axis3d
 /// ```
 ///
 /// The number components of the origin and direction must be usable as lengths.
