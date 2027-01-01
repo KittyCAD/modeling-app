@@ -42,12 +42,13 @@ def unpack(item, run, data):
 
 def restore(name):
     repo = os.environ['GITHUB_REPOSITORY']
-    deadline = time.monotonic() + 20
+    # Reserve at least half of the 20-second API budget for the ZIP.
+    deadline = time.monotonic() + 10
 
     def api(path):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            raise TimeoutError('Optimizer lookup exceeded its 20 second budget')
+            raise TimeoutError('Optimizer API deadline reached')
         return subprocess.check_output(
             ['gh', 'api', f'repos/{repo}/actions/{path}'], timeout=remaining
         )
@@ -68,6 +69,7 @@ def restore(name):
         return None
     if match is None:
         return None
+    deadline += 10
     item, run = match
     return unpack(item, run, api(f'artifacts/{item["id"]}/zip'))
 

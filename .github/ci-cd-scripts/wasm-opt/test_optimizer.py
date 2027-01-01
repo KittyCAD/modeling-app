@@ -36,6 +36,7 @@ class OptimizerTest(unittest.TestCase):
         payload=b'\0asm\x01\0\0\0',
         member='optimized-17-1.wasm',
         newer=None,
+        timeouts=None,
     ):
         data = io.BytesIO()
         with zipfile.ZipFile(data, 'w') as z:
@@ -71,6 +72,8 @@ class OptimizerTest(unittest.TestCase):
 
         def respond(cmd, timeout):
             self.assertGreater(timeout, 0)
+            if timeouts is not None:
+                timeouts.append(timeout)
             return responses[cmd[-1].split('/actions/')[1]]
 
         with patch('subprocess.check_output', respond):
@@ -113,8 +116,16 @@ class OptimizerTest(unittest.TestCase):
     def fail_optimizer(self, args):
         raise subprocess.CalledProcessError(7, args)
 
-    def test_one_budget_across_requests(self):
-        with patch.object(cache.time, 'monotonic', side_effect=[0, 1, 19, 21]):
+    def test_download_has_reserved_time_within_total_budget(self):
+        timeouts = []
+        with patch.object(cache.time, 'monotonic', side_effect=[0, 1, 9, 10]):
+            self.lookup(timeouts=timeouts)
+        self.assertEqual(timeouts, [9, 1, 10])
+        with patch.object(cache.time, 'monotonic', side_effect=[0, 1, 11]):
+            self.assertIsNone(self.lookup())
+
+    def test_selected_download_deadline_is_fatal(self):
+        with patch.object(cache.time, 'monotonic', side_effect=[0, 1, 9, 21]):
             with self.assertRaises(TimeoutError):
                 self.lookup()
 
