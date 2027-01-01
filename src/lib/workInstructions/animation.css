@@ -1,0 +1,157 @@
+.wi-root {
+  & .wi-sample {
+    font-size: 12px;
+    padding: 3px 8px;
+    min-height: 26px;
+    margin-left: auto;
+  }
+  & .wi-film {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    flex-direction: column;
+    overflow: auto;
+    font-size: 12px;
+  }
+  & .wi-toolbar,
+  & .wi-toolbar > div,
+  & .wi-timeline,
+  & .wi-path {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+  & .wi-toolbar,
+  & .wi-timeline,
+  & .wi-path {
+    padding: 8px 12px;
+    justify-content: space-between;
+    background: var(--paper);
+  }
+  & .wi-toolbar label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding-inline: 3px;
+  }
+  & .wi-film select {
+    padding: 5px 6px;
+  }
+  & .wi-film input[type="range"] {
+    cursor: pointer;
+  }
+  & .wi-stage {
+    flex: 1;
+    display: grid;
+    place-items: center;
+    min-height: 165px;
+    position: relative;
+    overflow: hidden;
+    background: #1937c7;
+  }
+  & .wi-stage[data-style="Shaded"] {
+    background: #f6f9ff;
+  }
+  & .wi-stage canvas {
+    display: block;
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    cursor: grab;
+    touch-action: none;
+  }
+  & .wi-stage canvas:active {
+    cursor: grabbing;
+  }
+  & .wi-stage p {
+    background: var(--paper);
+    padding: 12px;
+    z-index: 1;
+  }
+  & .wi-timeline {
+    gap: 12px;
+  }
+  & .wi-play {
+    min-width: 66px;
+  }
+  & .wi-timeline input {
+    flex: 1;
+    min-width: 64px;
+  }
+  & .wi-timeline span {
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }
+  & .wi-path {
+    align-items: flex-end;
+    border-bottom: 1px solid var(--line);
+    justify-content: flex-start;
+  }
+  & .wi-path label {
+    display: grid;
+    gap: 4px;
+    color: var(--muted);
+  }
+  & .wi-path label:first-child {
+    flex: 1;
+    min-width: 116px;
+    max-width: 280px;
+  }
+  & .wi-path input {
+    width: 96px;
+  }
+  & .wi-path :is(input, select) {
+    color: var(--ink);
+  }
+  & .wi-save {
+    padding-block: 10px;
+    border-top: 1px solid var(--line);
+  }
+  & .wi-save input {
+    width: clamp(66px, 13cqi, 168px);
+  }
+}
+@container wi (max-width: 750px) {
+  .wi-root {
+    & .wi-toolbar,
+    & .wi-path,
+    & .wi-timeline {
+      padding: 6px;
+      gap: 5px;
+    }
+    & .wi-toolbar > div {
+      gap: 5px;
+    }
+    & .wi-film button {
+      padding-inline: 6px;
+    }
+    & .wi-id {
+      flex: 1;
+      min-width: 0;
+    }
+    & .wi-header {
+      gap: 4px;
+    }
+    & .wi-id strong {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    & .wi-header > span {
+      display: none;
+    }
+  }
+}
+@container wi (max-width: 430px) {
+  .wi-root .wi-toolbar label {
+    font-size: 11px;
+  }
+  .wi-root .wi-timeline span {
+    display: none;
+  }
+  .wi-root .wi-header button {
+    font-size: 11px;
+  }
+}
