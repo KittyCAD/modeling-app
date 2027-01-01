@@ -161,8 +161,10 @@ export function ModelingFeatureTree({
         commands.send({ type: 'Close' })
       }
       if (!commands.getSnapshot().matches('Closed')) {
-        throw new Error(
-          'Finish the current command before editing a function call.'
+        return Promise.reject(
+          new Error(
+            'Finish the current command before editing a function call.'
+          )
         )
       }
       const edit = await prepareToEditFunctionCall({
