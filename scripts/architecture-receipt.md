@@ -41,5 +41,17 @@ with the PR base and head. Agents without skill discovery can read that file
 directly. The agent renders the expandable Markdown findings from the packet.
 The JSON command alone makes no semantic judgments.
 
+## Calibrate with a teammate
+
+Ask an agent to “Use $calibrate-architecture-receipt to walk through the
+first practice case. Show the changes and wait for a judgment.” Agents can
+also read the [calibration skill](../.agents/skills/calibrate-architecture-receipt/SKILL.md)
+directly. Say “pause” to get a checkpoint and paste it into a later session
+with “Resume calibration from this checkpoint.”
+
+For a fresh round after the original four cases, ask for “one new merged PR
+that introduces a shared capability.” The original round left an open question
+about how long state associated with an Area should survive after removal.
+
 Try the [blind review worksheet](architecture-calibration/worksheet.md) before
 reading the sample assessments.

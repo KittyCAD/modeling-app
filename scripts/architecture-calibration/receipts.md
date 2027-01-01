@@ -122,3 +122,25 @@ This corroborates the repair without counting the build as a second architectura
 
 **Author** — No further architectural change suggested.
 **Maintainers** — Compare this repair against A only after recording A independently. The later fix corroborates feasibility but cannot establish what was originally available. Use A's parent for that.
+
+## Resume after round one
+
+Use `$calibrate-architecture-receipt` with this checkpoint. All four cases
+were discussed. This was guided practice, with the repair visible early.
+The rubric evolved during the exercise and ended at `60c0f7904f`.
+
+| PR | Base → head | Discussion outcome |
+| --- | --- | --- |
+| #16600 | `59b1f48bb3` → `4711f61aae` | Agreement on bypassing the existing resize utility. |
+| #16294 | `010e8cc670` → `8a62c27344` | The reviewer suspected both a gap and a bypass. The initial receipt judged it sound. A placement lifetime gap remains possible. No sufficient alternative was demonstrated. |
+| #16297 | `c08d8cd19d` → `7f0c16ab53` | Recency belongs in Workspace. A most-recent-match query could keep ordering rules there too. |
+| #17542 | `96021df182` → `aadd58327e` | Agreement on the repair. DOM synchronization and cleanup justify the effect. |
+
+The rubric now asks about inherited divergence, effect responsibilities,
+lifetimes keyed by another concern and shared ordering rules. Keep
+discoverability feedback outside the tally.
+
+Next, select one unseen merged PR introducing a shared capability or Plankton
+extension. Prefer a case that can test whether multiple Areas independently
+rebuild state retention. Look for evidence about permanent removal versus
+temporary unmounting. Show the change and wait for the reviewer's judgment.

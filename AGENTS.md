@@ -33,6 +33,8 @@ For routine checks, use the verification commands in [CONTRIBUTING.md](CONTRIBUT
 
 ### PR architecture reviews
 
+For an interactive calibration exercise, use [calibrate-architecture-receipt](.agents/skills/calibrate-architecture-receipt/SKILL.md) and let the reviewer answer before revealing the receipt.
+
 For a requested architectural assessment of a PR, use [review-pr-architecture](.agents/skills/review-pr-architecture/SKILL.md) to generate a source-linked receipt in the current agent.
 
 ### Application architecture
