@@ -96,6 +96,25 @@ describe('EditorsPane', () => {
     cleanup()
     await registry.dispose()
   })
+  it('keeps a composed character separate from an earlier dimension edit on Undo', () => {
+    const editor = openView('/project/main.kcl', 'rib = 4mm\n// touch')
+    const view = codeSurface(service, editor)
+    view.dispatch({ changes: { from: 6, to: 7, insert: '8' } })
+
+    // Firefox can finish the composition before CodeMirror reports its first change.
+    fireEvent.compositionStart(view.contentDOM)
+    fireEvent.compositionEnd(view.contentDOM)
+    view.dispatch({
+      changes: { from: view.state.doc.length, insert: 'é' },
+      userEvent: 'input.type.compose',
+    })
+
+    editor.undo()
+    expect(editor.contents.peek()).toBe('rib = 8mm\n// touch')
+    editor.redo()
+    expect(editor.contents.peek()).toBe('rib = 8mm\n// touché')
+  })
+
   it('shows CodeMirror tooltips outside the pane only while the Code view is mounted', () => {
     const editor = openView('/project/model.kcl', 'extr')
     const view = codeSurface(service, editor)

@@ -16,7 +16,7 @@ import type {
   StateMachineCommandSetSchema,
 } from '@src/lib/commandTypes'
 import { isDesktop } from '@src/lib/isDesktop'
-import { IS_STAGING_OR_DEBUG } from '@src/routes/utils'
+import { IS_STAGING_OR_DEBUG } from '@src/lib/appVersion'
 
 interface CreateMachineCommandProps<
   T extends AnyStateMachine,
@@ -148,6 +148,7 @@ export function createMachineCommand<
   }
   if ('reviewValidation' in commandConfig) {
     command.reviewValidation = commandConfig.reviewValidation
+    command.validateDraft = commandConfig.validateDraft
   }
   if ('status' in commandConfig) {
     command.status = commandConfig.status

@@ -181,7 +181,10 @@ export function SimulationCard(props: Props) {
     : original
   function toggle() {
     const el = dialog.current
-    if (!el) return
+    const card = ref.current
+    if (!el || !card) return
+    // Keep the chat's scroll range while the modal is outside the card's layout.
+    if (!expanded) card.style.height = `${card.offsetHeight}px`
     el.close()
     if (expanded) {
       el.show()
@@ -191,6 +194,7 @@ export function SimulationCard(props: Props) {
       setSelection(undefined)
     } else el.showModal()
     setExpanded(!expanded)
+    if (expanded) card.style.height = ''
   }
   return (
     <article className={styles.card} ref={ref} aria-label="Simulation result">

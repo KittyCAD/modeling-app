@@ -85,15 +85,6 @@ function supportsExportOrientationAndScale(exportType: unknown): boolean {
   return exportType !== 'gltf' && exportType !== 'sldprt'
 }
 
-export const EXTRUSION_RESULTS = [
-  'new',
-  'add',
-  'subtract',
-  'intersect',
-] as const
-
-export const COMMAND_APPEARANCE_COLOR_DEFAULT = 'default'
-
 const FRAME_PLANE_OPTIONS = Object.freeze([
   Object.freeze({ name: 'XY Plane', value: KCL_PLANE_XY, isCurrent: true }),
   Object.freeze({ name: 'XZ Plane', value: KCL_PLANE_XZ }),
@@ -314,6 +305,13 @@ const isKclValueSummary = (
       'valueText' in value &&
       'valueCalculated' in value
   )
+
+// Instances must be integers. Rounding a fractional result can make it look valid.
+const summarizePatternInstances = (value: unknown) => {
+  if (!isKclValueSummary(value)) return ''
+  if (value.valueCalculated === 'NAN') return "Can't calculate"
+  return value.valueCalculated
+}
 
 const summarizeDatumKclValue = (value: unknown) =>
   isKclValueSummary(value)
@@ -1265,7 +1263,10 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
         },
         axis: {
           inputType: 'options',
-          options: [
+          options: (context) => [
+            ...(isEditingNode(context)
+              ? [{ name: 'Keep current axis', value: 'Existing' }]
+              : []),
             { name: 'X Axis', value: 'X' },
             { name: 'Y Axis', value: 'Y' },
             { name: 'Z Axis', value: 'Z' },
@@ -1553,6 +1554,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
   },
   Translate: {
     icon: 'move',
+    validateDraft: true,
     needsReview: true,
     reviewValidation: createModelingCodemodReviewValidation(
       modelingCommandCodemods.Translate
@@ -1753,6 +1755,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
         },
         instances: {
           defaultValue: KCL_DEFAULT_INSTANCES,
+          valueSummary: summarizePatternInstances,
         },
         axis: {
           inputType: 'options',
@@ -1790,6 +1793,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           },
           instances: {
             defaultValue: KCL_DEFAULT_INSTANCES,
+            valueSummary: summarizePatternInstances,
           },
           distance: {
             defaultValue: KCL_DEFAULT_LENGTH,
@@ -2358,10 +2362,3 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
 }
 
 // TODO: update modelingMachineCommandConfig with satisfies?
-
-/** Both machine hosts apply the same machine-API visibility policy. */
-export function modelingCommandsForMachineApi(enabled: boolean) {
-  if (enabled) return modelingMachineCommandConfig
-  const { Make: _make, ...commands } = modelingMachineCommandConfig
-  return commands
-}

@@ -284,6 +284,7 @@ export function RecentChats() {
       : undefined
   const rows = pinned ? [pinned, ...matches] : matches
   const searching = !!query.trim()
+  const noMatches = hasMore ? 'No matches in loaded chats' : 'No matching chats'
   const unread = inbox.unread.value
   function renderChat(row: RecentChat) {
     return (
@@ -317,6 +318,12 @@ export function RecentChats() {
           className={`${styles.content} ${styles.compact} ${styles.listArea} ${chatStyles.list}`}
         >
           <div>
+            {!chats.length && hasMore && (
+              <div className="grid justify-items-center gap-2 p-2 text-sm">
+                <p role="status">No chats loaded yet</p>
+                <NewChatButton location="empty" onClick={newChat} />
+              </div>
+            )}
             {chats.length > 0 && (
               <>
                 <div className={`${styles.heading} ${styles.toolbar}`}>
@@ -382,11 +389,11 @@ export function RecentChats() {
             {!rows.length && (chats.length > 0 || !hasMore) && (
               <li>
                 <p role="status" className="p-2 text-xs text-2">
-                  {chats.length ? 'No matching chats' : 'Loading…'}
+                  {chats.length ? noMatches : 'Loading…'}
                 </p>
               </li>
             )}
-            {(!chats.length || !searching) && history && hasMore && (
+            {history && hasMore && (
               <li>
                 <button
                   type="button"

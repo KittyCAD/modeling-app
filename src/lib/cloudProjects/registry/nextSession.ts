@@ -147,8 +147,14 @@ const extension = factory({
       const id = session?.project.value.storage?.projectId
       const cloud = observed.cloud.current.value
       if (!id || !cloud) return null
+      const editor = header?.activeEditor
+      const status = cloud.saves.value.get(id)?.state
+      const dirty =
+        session?.project.value.metadata.readWriteAccess &&
+        editor?.src.value &&
+        observed.saving.current.value?.state(editor).value.dirty
       return createElement(CloudProjectStatus, {
-        status: cloud.saves.value.get(id)?.state,
+        status: dirty && (!status || status === 'saved') ? 'dirty' : status,
         onRetry: () => {
           void cloud.retry(id).catch(reportRejection)
         },

@@ -1,4 +1,3 @@
-import { ErrorBanner } from '@src/components/ErrorBanner'
 import { CommandHelp } from '@src/components/ModelingDialog/CommandHelp'
 import {
   ModelingDialogView,
@@ -7,7 +6,7 @@ import {
 import { ModelingArgumentFields } from '@src/components/ModelingDialog/ModelingArgumentFields'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { RefObject } from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { DialogSelectionList } from '@src/components/ModelingDialog/DialogSelectionList'
 import type { KclManager } from '@src/lang/KclManager'
 import type { AppCommandSystem, AppSettingsSystem } from '@src/lib/app'
@@ -154,15 +153,61 @@ export default function ModelingDialog({
     }
   })
 
-  const { x, y, z, xyz } = context.argumentsToSubmit
-  const hasOffset = (value: unknown) =>
-    hasValue(typeof value === 'string' ? value.trim() : value)
-  const invalidOffset =
-    !initializing &&
-    command?.name === 'Translate' &&
-    [x, y, z].some(hasOffset) === hasOffset(xyz)
+  const { draft } = selection
+  const { rustContext, artifactGraph } = kclManager
+  const ast = kclManager.astSignal.value
+  const resolveDraft = useCallback(
+    () =>
+      resolveArguments(state.context, draft, rustContext, ast, artifactGraph),
+    [state.context, draft, rustContext, ast, artifactGraph]
+  )
+  const review =
+    command?.validateDraft && !initializing && !invalid
+      ? command.reviewValidation
+      : undefined
+  const [reviewed, setReviewed] = useState<{
+    draft: typeof resolveDraft
+    result: Record<string, unknown> | Error
+  }>()
+  useEffect(() => {
+    if (!review || checking) return
+    let cancelled = false
+    const validate = async () => {
+      const resolved = await resolveDraft()
+      if (cancelled || isErr(resolved)) return resolved
+      const error = await review(
+        {
+          ...state.context,
+          argumentsToSubmit: resolved,
+        },
+        command?.machineActor
+      )
+      return error ?? resolved
+    }
+    const timer = setTimeout(() => {
+      void validate()
+        .catch(() => new Error('Unable to validate command arguments.'))
+        .then((result) => {
+          if (!cancelled) setReviewed({ draft: resolveDraft, result })
+        })
+    }, 250)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [review, checking, resolveDraft, state.context, command])
+
+  // A changed field, selection or model must disable Submit before the next effect runs.
+  const result =
+    review && reviewed?.draft === resolveDraft ? reviewed.result : undefined
+  const pending = !!review && !result
   const canSubmit =
-    !initializing && !submitting && !checking && !invalid && !invalidOffset
+    !initializing &&
+    !submitting &&
+    !checking &&
+    !invalid &&
+    !pending &&
+    !isErr(result)
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -177,13 +222,7 @@ export default function ModelingDialog({
     }
     setSubmitting(true)
     try {
-      const resolved = await resolveArguments(
-        state.context,
-        selection.draft,
-        kclManager.rustContext,
-        kclManager.astSignal.value,
-        kclManager.artifactGraph
-      )
+      const resolved = result ?? (await resolveDraft())
       if (!isCurrent()) return
       if (isErr(resolved)) {
         trap(resolved)
@@ -232,8 +271,10 @@ export default function ModelingDialog({
       command={command}
       commandHelp={<CommandHelp command={command} />}
       canSubmit={canSubmit}
-      checking={checking || submitting}
-      error={state.context.reviewValidationError}
+      checking={checking || submitting || pending}
+      error={
+        isErr(result) ? result.message : state.context.reviewValidationError
+      }
       onCancel={() => commands.send({ type: 'Close' })}
       onSubmit={(event) => {
         void submit(event)
@@ -244,12 +285,6 @@ export default function ModelingDialog({
         initializing={initializing}
         renderFields={renderFields}
       />
-      {invalidOffset && (
-        <ErrorBanner
-          title="Check the offset"
-          message="Enter one or more axis offsets (X, Y, Z) or use Xyz alone."
-        />
-      )}
     </ModelingDialogView>
   )
 }

@@ -138,6 +138,8 @@ export type Command<
   reviewMessage?:
     | ReactNode
     | ((commandBarContext: CommandBarContext) => ReactNode)
+  /** Run reviewValidation on settled modeling dialog drafts before enabling Submit. */
+  validateDraft?: boolean
   reviewValidation?: (
     context: CommandBarContext,
     machineActor?: ActorRefFrom<T>
@@ -157,6 +159,8 @@ export type Command<
   icon?: Icon
   hide?: TARGET[number]
   hideFromSearch?: boolean
+  /** Hide this fallback command ID when this command is visible and enabled. */
+  replacesInSearch?: string
   /** App contexts where the command palette and keymap may expose this command. */
   scopes: CommandScopes
   disabled?: boolean
