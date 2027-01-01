@@ -8,7 +8,10 @@ import type {
 import { CopyTextButton, Draggable } from '@kittycad/ui-components'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { defaultStatusBarItemClassNames } from '@src/components/StatusBar/StatusBar'
+import {
+  defaultStatusBarItemClassNames,
+  statusBarIconClasses,
+} from '@src/lib/statusBar/statusBarStyles'
 import Tooltip from '@src/components/Tooltip'
 import type { SceneToolsHost } from './sceneToolsHost'
 import {
@@ -544,7 +547,15 @@ export function MeasurementToolView({ host }: { host: SceneToolsHost }) {
     volumeUnit,
   ])
 
-  if (!isIdle || !graphSelectionsAreCurrent) {
+  if (!isIdle) {
+    return (
+      <div className="p-2 text-xs">
+        Measure needs a ready model. Finish any active sketch or tool first.
+      </div>
+    )
+  }
+
+  if (!graphSelectionsAreCurrent) {
     return null
   }
 
@@ -831,7 +842,11 @@ export function MeasurementStatusBarItemView({
     <div className="relative flex">
       <button
         type="button"
-        className={`${defaultStatusBarItemClassNames} max-w-[32vw] gap-1`}
+        className={
+          summary
+            ? `${defaultStatusBarItemClassNames} max-w-[32vw]`
+            : statusBarIconClasses
+        }
         data-testid="measurement-status"
         aria-expanded={isOpen}
         aria-label={summary ? `Measure: ${summary}` : 'Measure'}
@@ -884,7 +899,7 @@ export function MeasurementDraggablePanelView({
       data-testid="measurement-draggable-panel"
       style={{
         position: 'absolute',
-        bottom: 8,
+        bottom: 'calc(8px + var(--modeling-footer-height, 0px))',
         left: 8,
         width: 320,
         zIndex: 20,
@@ -893,7 +908,7 @@ export function MeasurementDraggablePanelView({
       onDoubleClick={(event) => event.stopPropagation()}
       onMouseDown={(event) => event.stopPropagation()}
       Handle={
-        <div className="flex min-h-8 items-center justify-between gap-2 border-b border-chalkboard-30 bg-chalkboard-10 px-2 py-1 dark:border-chalkboard-80 dark:bg-chalkboard-100">
+        <div className="flex min-h-8 shrink-0 items-center justify-between gap-2 border-b border-chalkboard-30 bg-chalkboard-10 px-2 py-1 dark:border-chalkboard-80 dark:bg-chalkboard-100">
           <div className="flex min-w-0 items-center gap-1.5">
             <CustomIcon
               name="ruler"
@@ -915,7 +930,14 @@ export function MeasurementDraggablePanelView({
         </div>
       }
     >
-      <MeasurementToolView key={host.executionKey} host={host} />
+      <section
+        aria-label="Measurement details"
+        className="min-h-0 overflow-y-auto overscroll-contain"
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Let keyboard users scroll the results while the header stays in place.
+        tabIndex={0}
+      >
+        <MeasurementToolView key={host.executionKey} host={host} />
+      </section>
     </Draggable>
   )
 }

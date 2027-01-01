@@ -11,6 +11,7 @@ import type {
   KITTYCAD_GLTF_BREP,
 } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
 import { sampleEdge } from '@src/clientSideScene/localRenderer/sampleEdge'
+import type { ArtifactGraph } from '@src/lang/wasm'
 import { type ResolvedTheme, Themes } from '@src/lib/theme'
 import { isErr } from '@src/lib/trap'
 
@@ -54,20 +55,105 @@ function getSketchEdgeIndices(
   return indices
 }
 
-export function getBodyEdges(gltf: KITTYCAD_GLTF): DrawnEdge[] {
+function excludeHiddenBodyEdges(
+  brep: KITTYCAD_GLTF_BREP,
+  hiddenMeshes: ReadonlySet<number>,
+  artifacts: ArtifactGraph,
+  excluded: Set<number>
+) {
+  const visible = new Set<number>()
+  const hidden = new Set<number>()
+  const hiddenEdgeIds = new Set<string>()
+  const hiddenBodyIds = new Set<string>()
+  const hiddenVertices = new Set<number>()
+  for (const solid of brep.solids) {
+    const isHidden = hiddenMeshes.has(solid.mesh)
+    // A sphere or torus can have no boundary edges. Its revolved profile
+    // still has seam edge IDs in the KCL sweep.
+    const id = solid.extras?.KITTYCAD?.uuid
+    if (isHidden && id) {
+      const source = artifacts.get(id)
+      const sweep =
+        source?.type === 'path' && source.sweepId
+          ? artifacts.get(source.sweepId)
+          : source
+      if (sweep?.type === 'sweep') {
+        for (const edge of sweep.edgeIds) hiddenEdgeIds.add(edge)
+      } else {
+        hiddenBodyIds.add(id)
+      }
+    }
+    const indices = isHidden ? hidden : visible
+    for (const [shell] of solid.shells ?? []) {
+      for (const [face] of brep.shells[shell]?.faces ?? []) {
+        for (const [loop] of brep.faces[face]?.loops ?? []) {
+          for (const entry of brep.loops[loop]?.edges ?? []) {
+            if (entry) indices.add(entry[0])
+          }
+        }
+      }
+    }
+  }
+  // Pattern copies have no sweep artifact of their own. Their seam edges
+  // belong to individual copies, which can have different visibility.
+  if (hiddenBodyIds.size) {
+    for (const pattern of artifacts.values()) {
+      if (pattern.type !== 'pattern' || !pattern.copyEdgeOwnerIndices) continue
+      for (const [edge, owner] of pattern.copyEdgeOwnerIndices.entries()) {
+        if (hiddenBodyIds.has(pattern.copyIds[owner]))
+          hiddenEdgeIds.add(pattern.copyEdgeIds[edge])
+      }
+    }
+  }
+  for (const index of hidden) {
+    if (visible.has(index)) continue
+    excluded.add(index)
+    const edge = brep.edges[index]
+    if (edge?.start != null) hiddenVertices.add(edge.start)
+    if (edge?.end != null) hiddenVertices.add(edge.end)
+  }
+  // A periodic surface can have a seam outside its face loops. Its endpoints
+  // reference the same B-rep vertices as the boundary edges of its solid.
+  brep.edges.forEach(({ start, end, extras }, index) => {
+    if (visible.has(index)) return
+    if (
+      hiddenEdgeIds.has(extras?.KITTYCAD?.uuid) ||
+      (start != null &&
+        end != null &&
+        hiddenVertices.has(start) &&
+        hiddenVertices.has(end))
+    ) {
+      excluded.add(index)
+    }
+  })
+}
+
+export function getBodyEdges(
+  gltf: KITTYCAD_GLTF,
+  artifacts: ArtifactGraph,
+  hiddenMeshes?: ReadonlySet<number>
+): DrawnEdge[] {
   const brep = gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation
   if (!brep) {
     return []
   }
-  const sketchEdges = getSketchEdgeIndices(gltf, brep)
+  const excluded = getSketchEdgeIndices(gltf, brep)
+  if (hiddenMeshes?.size)
+    excludeHiddenBodyEdges(brep, hiddenMeshes, artifacts, excluded)
   return brep.edges.flatMap((edge, index) =>
-    sketchEdges.has(index) ? [] : [{ index, uuid: edge.extras?.KITTYCAD?.uuid }]
+    excluded.has(index) ? [] : [{ index, uuid: edge.extras?.KITTYCAD?.uuid }]
   )
 }
 
-export function getSketchSegmentEdges(gltf: KITTYCAD_GLTF): DrawnEdge[] {
-  return (gltf.userData.KITTYCAD?.sketches ?? []).map(
-    ({ edge, segmentId }) => ({ index: edge, uuid: segmentId })
+export function getSketchSegmentEdges(
+  gltf: KITTYCAD_GLTF,
+  visibility?: Record<string, boolean>
+): DrawnEdge[] {
+  return (gltf.userData.KITTYCAD?.sketches ?? []).flatMap(
+    ({ edge, segmentId, sketchId }) =>
+      sketchId && visibility?.[sketchId]
+        ? []
+        : [{ index: edge, uuid: segmentId }]
   )
 }
 
@@ -96,7 +182,7 @@ export class EdgeRenderer {
     this.lines.name = 'edges'
     this.lines.renderOrder = 2
     this.group.name = 'edge_batch'
-    this.group.visible = visible
+    this.setVisible(visible)
     this.selectionMaterial.visible = false
   }
 
@@ -104,7 +190,6 @@ export class EdgeRenderer {
     return this.selectionTargets
   }
 
-  // TODO defer building if edges are not visible
   public buildEdges(gltf: KITTYCAD_GLTF, edges: DrawnEdge[]) {
     const brep = gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation
     if (!brep) {
@@ -219,8 +304,10 @@ export class EdgeRenderer {
     this.selectionTargets = []
   }
 
+  // Hidden edges stay pickable, as in the engine: the picker draws these lines
+  // with its own material, so only this one is hidden.
   setVisible(visible: boolean) {
-    this.group.visible = visible
+    this.material.visible = visible
   }
 
   setColor(color: Color) {

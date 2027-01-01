@@ -11,6 +11,8 @@ use kcmc::each_cmd as mcmd;
 use kittycad_modeling_cmds as kcmc;
 use pretty_assertions::assert_eq;
 
+const MIN_SIMILARITY: f64 = 0.99;
+
 #[derive(Debug)]
 struct Variation<'a> {
     code: &'a str,
@@ -102,8 +104,10 @@ async fn cache_test(
         .then(|| tempfile::tempdir().unwrap());
 
     let first_program = kcl_lib::Program::parse_no_errs(first.code).unwrap();
+    let mut initial_settings = first.settings.clone();
+    initial_settings.geometry_only = true;
     let mut ctx = kcl_lib::ExecutorContext::new_with_client(
-        first.settings.clone(),
+        initial_settings,
         None,
         None,
         first_program.language_version().unwrap(),
@@ -112,12 +116,14 @@ async fn cache_test(
     .unwrap();
 
     ctx.bust_cache().await;
+    let mut graphics_state = crate::enable_cpu_graphics(&mut ctx).await;
     let mut img_results = Vec::new();
     let mut previous_files: &[(std::path::PathBuf, String)] = &[];
     for (index, variation) in variations.iter().enumerate() {
         let program = kcl_lib::Program::parse_no_errs(variation.code).unwrap();
 
-        // set the new settings.
+        // The CPU session is already open. Apply each variation's settings to
+        // its software renderer through normal cached execution.
         ctx.settings = variation.settings.clone();
 
         if let Some(project) = &project {
@@ -149,12 +155,19 @@ async fn cache_test(
             .map_err(|e| ExecError::BadPng(e.to_string()))
             .and_then(|x| x.decode().map_err(|e| ExecError::BadPng(e.to_string())))
             .unwrap();
-        // Save the snapshot.
-        let path = crate::assert_out(&format!("cache_{test_name}_{index}"), &img);
+
+        let snapshot = format!("cache_{test_name}_{index}");
+        let path = format!("e2e/executor/outputs/{snapshot}.png");
+        if let Err(err) = twenty_twenty::try_assert_image(&path, &img, MIN_SIMILARITY) {
+            // Let the engine release this peer before the next test opens a session.
+            ctx.close().await;
+            panic!("Image assertion failed for test {snapshot}: {err}");
+        }
 
         img_results.push((path, img, outcome));
     }
 
+    ctx.disable_engine_graphics(&mut graphics_state).await.unwrap();
     ctx.close().await;
 
     img_results

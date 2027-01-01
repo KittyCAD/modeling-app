@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type {
   Actor,
   AnyStateMachine,
@@ -15,7 +16,7 @@ import type {
   StateMachineCommandSetSchema,
 } from '@src/lib/commandTypes'
 import { isDesktop } from '@src/lib/isDesktop'
-import { IS_STAGING_OR_DEBUG } from '@src/routes/utils'
+import { IS_STAGING_OR_DEBUG } from '@src/lib/appVersion'
 
 interface CreateMachineCommandProps<
   T extends AnyStateMachine,
@@ -113,13 +114,13 @@ export function createMachineCommand<
     scopes: commandConfig.scopes ?? defaultScopes,
     needsReview: commandConfig.needsReview || false,
     machineActor: actor,
-    onSubmit: (data?: S[typeof type]) => {
+    operation: deferOperation((data?: S[typeof type]) => {
       if (data !== undefined && data !== null) {
-        send({ type, data })
+        return send({ type, data })
       } else {
-        send({ type })
+        return send({ type })
       }
-    },
+    }),
     disabled: forceDisable,
     forceCommandBar: commandConfig.forceCommandBar,
   }
@@ -240,7 +241,6 @@ export function buildCommandArgument<
       validation: arg.validation,
       clearSelectionFirst: arg.clearSelectionFirst,
       selectionFilter: arg.selectionFilter,
-      selectionError: arg.selectionError,
     } satisfies CommandArgument<O, T> & { inputType: 'selection' }
   } else if (arg.inputType === 'kcl') {
     return {

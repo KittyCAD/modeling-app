@@ -1,3 +1,5 @@
+import type { KclValueView } from '@src/lang/wasm'
+import { executeKclOnEngine } from '@src/lib/settings/settingsUtils'
 import { isExecutionInterruption } from '@src/lang/executionInterruption'
 import type { NativeContextHost } from '@src/lib/rustContext/nativeHost'
 import * as Cause from 'effect/Cause'
@@ -5,7 +7,12 @@ import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { Program } from '@src/lang/wasm'
-import { KCLError } from '@src/lang/errors'
+import {
+  compilationIssuesToDiagnostics,
+  kclErrorsToDiagnostics,
+  KCLError,
+  KclParseFailure,
+} from '@src/lang/errors'
 import {
   executionDiagnosticMessages,
   executionWarningMessages,
@@ -24,8 +31,12 @@ import {
   resultIsOk,
 } from '@src/lang/wasm'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import { FILE_EXT } from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
-import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
+import {
+  type KclSourceSnapshot,
+  publishedSources,
+} from '@src/lib/kcl/execution/sources'
 import {
   type SceneExecutionDoneDetail,
   SceneExecutionEvents,
@@ -38,12 +49,24 @@ type NativeEngine = Pick<
   ConnectionManager,
   | 'engineSessionId'
   | 'geometryOnly'
+  | 'getObjectsHidden'
+  | 'setObjectsHidden'
+  | 'tearDown'
   | 'sendModelingCommandFromWasm'
   | 'fireModelingCommandFromWasm'
   | 'startNewSession'
   | 'trackExecution'
+  | 'executionIsStale'
+  | 'rejectAllModelingCommands'
   | 'waitForAllModelingCommands'
 >
+
+function missingImport(path: string, entrypoint: string | undefined) {
+  const name = entrypoint
+    ? fsZds.relative(fsZds.dirname(entrypoint), path)
+    : path
+  return new Error(`KCL import not found: ${name}`)
+}
 
 // WASM can reject with a serialized KCL error containing partial geometry.
 // Keep that rejection intact for `executionProgram` to pass to `errFromErrWithOutputs`.
@@ -78,13 +101,23 @@ export async function createKclRuntime(
   const executionRevision = signal(0)
   const executionElapsedMs = signal<number | null>(null)
   let elapsedTimer: ReturnType<typeof setInterval> | undefined
+  // Modeling commands execute against a borrowed native model outside the
+  // executor queue. Keep the failure paired with the exact source they edited.
+  const machineFailure = signal<{
+    error: KCLError
+    failedSources: KclSourceSnapshot
+  }>()
   const failed = signal(false)
   const events = new EventTarget()
+  const reportModelingResponse = () => {
+    if (executing.peek() && !disposed) {
+      events.dispatchEvent(new Event(SceneExecutionEvents.ModelingResponse))
+    }
+  }
   const fileSystem = {
     async readFile(path: string) {
       const contents = files.get(fsZds.join(path))
-      if (!contents)
-        return Promise.reject(new Error(`KCL import not found: ${path}`))
+      if (!contents) return Promise.reject(missingImport(path, entrypoint))
       return contents.slice()
     },
     async exists(path: string) {
@@ -94,10 +127,49 @@ export async function createKclRuntime(
       return JSON.stringify([...files.keys()])
     },
   }
-  const native = createNativeContext(wasm, engine, fileSystem)
+  // Most commands return their own response. Async commands such as STEP
+  // imports return immediately and Rust waits separately for the reply.
+  const native = createNativeContext(
+    wasm,
+    {
+      get engineSessionId() {
+        return engine.engineSessionId
+      },
+      get geometryOnly() {
+        return engine.geometryOnly
+      },
+      startNewSession: engine.startNewSession.bind(engine),
+      async sendModelingCommandFromWasm(
+        ...args: Parameters<NativeEngine['sendModelingCommandFromWasm']>
+      ) {
+        const response = await engine.sendModelingCommandFromWasm(...args)
+        reportModelingResponse()
+        return response
+      },
+      fireModelingCommandFromWasm(
+        id: string,
+        range: string,
+        command: string,
+        ranges: string
+      ) {
+        return engine.fireModelingCommandFromWasm(
+          id,
+          range,
+          command,
+          ranges,
+          (bytes) =>
+            nativeContextHost.deliverResponse(async () => {
+              reportModelingResponse()
+              await native.sendResponse(bytes)
+            })
+        )
+      },
+    },
+    fileSystem
+  )
   const settings = () => JSON.stringify(getSettings())
-  // A rejected operation must not poison later runs. Only the caller receives
-  // its rejection; `queue` settles so disposal and subsequent operations can proceed.
+  // The caller receives the rejection. The queue settles so disposal and
+  // subsequent operations can proceed while the runtime remains usable.
   const enqueue = <T>(work: () => Promise<T>): Promise<T> => {
     const result = queue.then(() =>
       disposed ? Promise.reject<T>(new Error('The KCL scene closed')) : work()
@@ -105,9 +177,113 @@ export async function createKclRuntime(
     queue = result.catch(() => undefined)
     return result
   }
-  let sketch:
-    | { configuration: string; invalidate: () => Promise<void> }
-    | undefined
+
+  const session = engine.engineSessionId
+  // A failed visibility batch may have applied some commands. Restore every
+  // affected object before another execution can reuse cached hide calls.
+  async function restoreVisibility(previous: ReadonlyMap<string, boolean>) {
+    if (engine.engineSessionId !== session) return
+    try {
+      await engine.setObjectsHidden(previous)
+    } catch (cause) {
+      const reason = 'Failed to restore object visibility after export'
+      if (engine.engineSessionId === session) {
+        // Reject queued work and let scene recovery replace this connection.
+        disposed = true
+        engine.tearDown({
+          route: 'websocket-closed',
+          initiatedBy: 'client',
+          reason,
+        })
+      }
+      return Promise.reject(new Error(reason, { cause }))
+    }
+  }
+
+  // A local viewport can share the engine with other tabs. Keep visibility
+  // changes and the native export in one operation on the execution queue.
+  function runExport<T>(
+    visibility: Record<string, boolean> | 'all' | undefined,
+    exportScene: () => Promise<T>
+  ): Promise<T> {
+    if (!visibility || !engine.geometryOnly) return enqueue(exportScene)
+    return enqueue(async () => {
+      const connectionChanged = () =>
+        new Error('The engine connection changed during export')
+      const modelChanged = () =>
+        new Error('The model changed before export. Please retry.')
+      if (engine.engineSessionId !== session)
+        return Promise.reject(connectionChanged())
+      const views = state.peek().namedViews?.batch
+      if (visibility !== 'all') {
+        // An edit can replace the IDs while the user's export waits in the queue.
+        if (
+          failed.peek() ||
+          !views?.namedViews.some((view) => view.visibility === visibility)
+        )
+          return Promise.reject(modelChanged())
+      }
+      if (failed.peek() || !views?.namedViews.length) return exportScene()
+
+      // The engine can hide construction geometry independently of KCL hide().
+      // Use the KCL default only to identify candidates for a visibility change.
+      const requested = (id: string) =>
+        visibility === 'all' ? false : visibility[id]
+      const candidates = Object.keys(views.defaultView).filter(
+        (id) => requested(id) !== views.defaultView[id]
+      )
+      if (!candidates.length) return exportScene()
+      const current = await engine.getObjectsHidden(candidates)
+      if (engine.engineSessionId !== session)
+        return Promise.reject(connectionChanged())
+      if (failed.peek() || state.peek().namedViews?.batch !== views)
+        return Promise.reject(modelChanged())
+
+      const changes = new Map<string, boolean>()
+      const previous = new Map<string, boolean>()
+      for (const [id, isHidden] of current) {
+        const next = requested(id)
+        if (next === isHidden) continue
+        changes.set(id, next)
+        previous.set(id, isHidden)
+      }
+      if (!changes.size) return exportScene()
+
+      let result: T
+      try {
+        await engine.setObjectsHidden(changes)
+        if (engine.engineSessionId !== session)
+          return Promise.reject(connectionChanged())
+        result = await exportScene()
+      } finally {
+        await restoreVisibility(previous)
+      }
+      if (engine.engineSessionId !== session)
+        return Promise.reject(connectionChanged())
+      return result
+    })
+  }
+
+  // Only a renderer that applies visibility locally can use the complete GLB.
+  const exportModel = (
+    format: Parameters<LocalRendererHost['exportModel']>[0],
+    options?: { includeNamedViewGeometry: boolean }
+  ): ReturnType<LocalRendererHost['exportModel']> => {
+    const complete =
+      options?.includeNamedViewGeometry &&
+      format.type === 'gltf' &&
+      format.storage === 'binary'
+    return runExport(complete ? 'all' : undefined, () =>
+      native.export(JSON.stringify(format), settings())
+    )
+  }
+
+  interface ModelOwner {
+    configuration: string
+    invalidate: () => Promise<void>
+    incomplete?: { text: string; error: Error }
+  }
+  let sketch: ModelOwner | undefined
   const matchesSketch = (
     snapshot: KclSourceSnapshot,
     configuration: object
@@ -131,9 +307,11 @@ export async function createKclRuntime(
   }
   const executionProgram = (
     snapshot: KclSourceSnapshot,
-    configuration: string
+    configuration: string,
+    remote: boolean
   ) =>
     Effect.gen(function* () {
+      machineFailure.value = undefined
       sources.value = undefined
       const path = fsZds.join(snapshot.src)
       entrypoint = path
@@ -161,16 +339,30 @@ export async function createKclRuntime(
         return yield* Effect.fail(
           new Error('The KCL entrypoint is missing from its snapshot')
         )
-      const ast = parse(new TextDecoder().decode(source), wasm)
+      const code = new TextDecoder().decode(source)
+      const ast = parse(code, wasm)
+      if (ast instanceof KCLError) {
+        if (!disposed) logs.value = executionDiagnosticMessages([ast])
+        return yield* Effect.fail(
+          new KclParseFailure(kclErrorsToDiagnostics([ast], code))
+        )
+      }
       if (isErr(ast)) return yield* Effect.fail(ast)
       if (!resultIsOk(ast)) {
         if (!disposed) logs.value = executionDiagnosticMessages(ast.errors)
-        return yield* Effect.fail(new Error('Fix KCL syntax before executing'))
+        return yield* Effect.fail(
+          new KclParseFailure(compilationIssuesToDiagnostics(ast.errors, code))
+        )
       }
       const annotation = getSettingsAnnotation(ast.program, wasm)
       if (disposed) return yield* Effect.fail(new Error('The KCL scene closed'))
       const delta: SceneGraphDelta = yield* fromPromise(() =>
-        native.execute(JSON.stringify(ast.program), snapshot.src, configuration)
+        native.execute(
+          JSON.stringify(ast.program),
+          snapshot.src,
+          configuration,
+          remote ? code : undefined
+        )
       )
       yield* fromPromise(() => engine.waitForAllModelingCommands()).pipe(
         // Unexpected command-drain rejections use the legacy Logs fallback.
@@ -195,12 +387,7 @@ export async function createKclRuntime(
         logs.value = executionWarningMessages(result.issues)
         failed.value = false
       })
-      sources.value = {
-        src: snapshot.src,
-        files: new Map(
-          [...files].map(([path, bytes]) => [path, bytes.slice()])
-        ),
-      }
+      sources.value = publishedSources(snapshot, files)
       return result
     }).pipe(
       // Native error output can contain newly created planes/artifacts. Preserve
@@ -240,6 +427,7 @@ export async function createKclRuntime(
     configuration: object = getSettings()
   ) => {
     const capturedSettings = JSON.stringify(configuration)
+    const remote = executeKclOnEngine(configuration)
     return enqueue(async () => {
       // The WASM Promise cannot be interrupted safely. Keep this Effect
       // uninterruptible so `enqueue` waits for native execution to settle before
@@ -261,7 +449,7 @@ export async function createKclRuntime(
             }, 100)
             return { stopTracking, started }
           }),
-          () => executionProgram(snapshot, capturedSettings),
+          () => executionProgram(snapshot, capturedSettings, remote),
           ({ stopTracking, started }, exit) =>
             Effect.sync(() => {
               const successful = Exit.isSuccess(exit)
@@ -271,6 +459,7 @@ export async function createKclRuntime(
               clearInterval(elapsedTimer)
               executionElapsedMs.value = performance.now() - started
               if (!disposed) failed.value = !successful
+              engine.executionIsStale = false
               executing.value = false
               stopTracking()
               if (!disposed)
@@ -300,6 +489,14 @@ export async function createKclRuntime(
   // operation queue. This runtime retains ownership of native.free(); see
   // NativeContextHost for the migration rationale and replacement path.
   const nativeContextHost: NativeContextHost = {
+    projectSourceFiles: () => {
+      const decoder = new TextDecoder()
+      return [...files].flatMap(([path, bytes]) =>
+        path.toLowerCase().endsWith(FILE_EXT)
+          ? [{ path, text: decoder.decode(bytes) }]
+          : []
+      )
+    },
     create: async () => {
       if (disposed) return Promise.reject(new Error('The KCL scene closed'))
       return native
@@ -317,37 +514,77 @@ export async function createKclRuntime(
   }
   return {
     nativeContextHost,
+    // The native call must unwind before the queue advances. Reject only
+    // modeling RPCs so camera and scene commands remain usable.
+    interrupt: () => {
+      if (!executing.peek() || engine.executionIsStale) return
+      engine.executionIsStale = true
+      engine.rejectAllModelingCommands()
+    },
     /** The machine owns native edits until external source/settings changes require a full executor run. */
     borrowModel: (invalidate: () => Promise<void>) => {
       if (disposed || disposing || sketch)
         return new Error('The native model already has an editing owner')
-      const owner = {
+      const owner: ModelOwner = {
         configuration: executedConfiguration ?? settings(),
         invalidate,
       }
       sketch = owner
       const current = () => sketch === owner && !disposed
+      const source = (text: string, result?: ReturnType<typeof parse>) => {
+        if (!current() || !entrypoint) return
+        const parsed = result ?? parse(text, wasm)
+        machineFailure.value = undefined
+        owner.incomplete = undefined
+        files = new Map(files).set(entrypoint, new TextEncoder().encode(text))
+        if (!isErr(parsed) && resultIsOk(parsed)) {
+          program.value = parsed.program
+          const annotation = getSettingsAnnotation(parsed.program, wasm)
+          if (!isErr(annotation)) fileSettings.value = annotation
+        }
+        sources.value = { src: entrypoint, files: new Map(files) }
+      }
       return {
-        source: (text: string) => {
-          if (!current() || !entrypoint) return
-          files = new Map(files).set(entrypoint, new TextEncoder().encode(text))
-          const parsed = parse(text, wasm)
-          if (!isErr(parsed) && resultIsOk(parsed)) {
-            program.value = parsed.program
-            const annotation = getSettingsAnnotation(parsed.program, wasm)
-            if (!isErr(annotation)) fileSettings.value = annotation
+        source,
+        // A partial edit in Code cannot identify which sketch was removed.
+        // Keep the last native model until a complete program replaces it.
+        editSketchSource: (text: string): 'defer' | undefined => {
+          if (!current()) return 'defer'
+          const ast = parse(text, wasm)
+          if (!isErr(ast) && resultIsOk(ast)) {
+            source(text, ast)
+            return undefined
           }
-          sources.value = { src: entrypoint, files: new Map(files) }
+          const error =
+            ast instanceof KCLError
+              ? new KclParseFailure(kclErrorsToDiagnostics([ast], text))
+              : isErr(ast)
+                ? ast
+                : new KclParseFailure(
+                    compilationIssuesToDiagnostics(ast.errors, text)
+                  )
+          owner.incomplete = { text, error }
+          return 'defer'
         },
         publish: (output: ExecState) => {
           if (current()) state.value = output
         },
-        completed: (detail: SceneExecutionDoneDetail) => {
+        completed: (detail: SceneExecutionDoneDetail, error?: KCLError) => {
           if (!current()) return
-          executionRevision.value++
-          failed.value = !detail.successful
+          const snapshot = sources.peek()
+          batch(() => {
+            machineFailure.value =
+              detail.hasErrors && !detail.isInterrupted && error && snapshot
+                ? { error, failedSources: snapshot }
+                : undefined
+            executionRevision.value++
+            failed.value = !detail.successful
+          })
           events.dispatchEvent(
-            new CustomEvent(SceneExecutionEvents.ExecutionDone, { detail })
+            new CustomEvent<SceneExecutionDoneDetail>(
+              SceneExecutionEvents.ExecutionDone,
+              { detail }
+            )
           )
         },
         release: () => {
@@ -364,6 +601,7 @@ export async function createKclRuntime(
     executing,
     logs,
     failed,
+    machineFailure,
     events,
     execute: async (
       snapshot: KclSourceSnapshot,
@@ -375,16 +613,25 @@ export async function createKclRuntime(
         if (
           matchesSketch(snapshot, configuration) &&
           fsZds.join(snapshot.src) === entrypoint
-        )
+        ) {
+          const failure = machineFailure.peek()
+          if (failure) return Promise.reject(failure.error)
           return state.peek()
+        }
+        const incomplete = sketch.incomplete
+        if (
+          incomplete &&
+          fsZds.join(snapshot.src) === entrypoint &&
+          new TextDecoder().decode(snapshot.files.get(entrypoint)) ===
+            incomplete.text
+        )
+          return Promise.reject(incomplete.error)
         await sketch.invalidate()
       }
       return execute(snapshot, configuration)
     },
-    exportModel: (
-      format: Parameters<LocalRendererHost['exportModel']>[0]
-    ): ReturnType<LocalRendererHost['exportModel']> =>
-      enqueue(async () => native.export(JSON.stringify(format), settings())),
+    exportModel,
+    runExport,
     dispose() {
       if (disposing) return disposing
       disposing = (async () => {
@@ -432,8 +679,7 @@ export async function evaluateVariables(
     {
       async readFile(path: string) {
         const contents = files.get(fsZds.join(path))
-        if (!contents)
-          return Promise.reject(new Error(`KCL import not found: ${path}`))
+        if (!contents) return Promise.reject(missingImport(path, src))
         return contents.slice()
       },
       async exists(path: string) {
@@ -451,10 +697,39 @@ export async function evaluateVariables(
       JSON.stringify(settings),
       false
     )
-    return { variables: execStateFromRust(result).variables, wasm }
+    const { variables, artifactGraph } = execStateFromRust(result)
+    return { variables, wasm, artifactGraph }
   } catch (cause) {
     return cause instanceof Error ? cause : errFromErrWithOutputs(cause)
   } finally {
     context.free()
   }
+}
+
+export async function snapshotHasModelGeometry(
+  ...input: Parameters<typeof evaluateVariables>
+) {
+  const values = await evaluateVariables(...input)
+  return (
+    !(values instanceof Error) &&
+    // An assembly can display a module whose solids are scoped to the imported file.
+    (Object.values(values.variables).some(containsModelGeometry) ||
+      Array.from(values.artifactGraph.values()).some(
+        (artifact) => artifact.type === 'path'
+      ))
+  )
+}
+
+function containsModelGeometry(value: KclValueView | undefined): boolean {
+  if (!value) return false
+  if (value.type === 'Tuple' || value.type === 'HomArray')
+    return value.value.some(containsModelGeometry)
+  if (value.type === 'Object')
+    return Object.values(value.value).some(containsModelGeometry)
+  return (
+    value.type === 'Solid' ||
+    value.type === 'Sketch' ||
+    value.type === 'Helix' ||
+    value.type === 'ImportedGeometry'
+  )
 }

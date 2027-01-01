@@ -336,7 +336,9 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
           "[uuid]",
           "[uuid]",
           "[uuid]"
-        ]
+        ],
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {
@@ -627,7 +629,9 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
         "strategy": "automatic",
         "extra_face_ids": [
           "[uuid]"
-        ]
+        ],
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {
@@ -933,7 +937,9 @@ description: Artifact commands focusrite-scarlett-mounting-bracket.kcl
         "strategy": "automatic",
         "extra_face_ids": [
           "[uuid]"
-        ]
+        ],
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {

@@ -10,7 +10,7 @@ import type {
 import { CopyTextButton, Draggable } from '@kittycad/ui-components'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { defaultStatusBarItemClassNames } from '@src/components/StatusBar/StatusBar'
+import { statusBarIconClasses } from '@src/lib/statusBar/statusBarStyles'
 import Tooltip from '@src/components/Tooltip'
 import type { SceneToolsHost } from '../sceneToolsHost'
 import {
@@ -46,8 +46,6 @@ import {
 
 const physicalAnalysisFailedMessage = 'Physical analysis failed'
 const densityCommitDebounceMs = 400
-// Sized so every result fits without truncating or scrolling: content is
-// 289px tall at any width, and values stop being clipped at 380px wide.
 const defaultPanelWidth = 400
 const defaultPanelHeight = 300
 const panelMargin = 8
@@ -223,7 +221,7 @@ function AnalysisValue({
       <div className="text-[10px] leading-3 text-chalkboard-70 dark:text-chalkboard-40">
         {label}
       </div>
-      <div className="truncate text-sm font-medium tabular-nums">
+      <div className="whitespace-normal break-words text-sm font-medium leading-4 tabular-nums">
         {formatDistance(value)}
         <span className="ml-1 text-xs font-normal text-chalkboard-70 dark:text-chalkboard-40">
           {unit}
@@ -247,7 +245,7 @@ function AnalysisPointValue({
       <div className="text-[10px] leading-3 text-chalkboard-70 dark:text-chalkboard-40">
         {label}
       </div>
-      <div className="truncate text-sm font-medium tabular-nums">
+      <div className="whitespace-normal break-words text-sm font-medium leading-4 tabular-nums">
         {formatPoint3d(point)}
         <span className="ml-1 text-xs font-normal text-chalkboard-70 dark:text-chalkboard-40">
           {unit}
@@ -438,6 +436,11 @@ export function PhysicalAnalysisToolView({ host }: { host: SceneToolsHost }) {
     return null
   }
 
+  const displayError =
+    errorMessage === 'Nothing to export'
+      ? 'Show or add a solid to run physical analysis.'
+      : errorMessage
+
   return (
     <div className="flex min-h-0 min-w-64 flex-1 flex-col gap-2 overflow-y-auto p-2 text-chalkboard-100 dark:text-chalkboard-10">
       <div className="grid grid-cols-2 gap-2">
@@ -543,7 +546,7 @@ export function PhysicalAnalysisToolView({ host }: { host: SceneToolsHost }) {
           title="Copy physical analysis"
           onCopySuccess={showCopySuccess}
           onCopyError={showCopyError}
-          className={`${copyResultsButtonClassName} grid grid-cols-2 gap-3 border-t border-chalkboard-20 pt-2 dark:border-chalkboard-80`}
+          className={`${copyResultsButtonClassName} grid grid-cols-[auto_auto] gap-x-3 gap-y-2 border-t border-chalkboard-20 pt-2 dark:border-chalkboard-80`}
         >
           <AnalysisValue
             label="Volume"
@@ -568,15 +571,15 @@ export function PhysicalAnalysisToolView({ host }: { host: SceneToolsHost }) {
         </CopyTextButton>
       )}
 
-      {errorMessage && (
+      {displayError && (
         <CopyTextButton
-          textToCopy={errorMessage}
+          textToCopy={displayError}
           title="Copy physical analysis error"
           onCopySuccess={showCopySuccess}
           onCopyError={showCopyError}
           className={`${copyResultsButtonClassName} whitespace-pre-wrap break-words border-t border-chalkboard-20 pt-2 text-xs text-destroy-80 dark:border-chalkboard-80`}
         >
-          <span>{errorMessage}</span>
+          <span>{displayError}</span>
         </CopyTextButton>
       )}
     </div>
@@ -680,10 +683,14 @@ export function PhysicalAnalysisStatusBarItemView({
     if (element) {
       // Open near the bottom of the stream, matching where the measure panel
       // sits, without giving up top anchoring.
+      const footerHeight =
+        Number.parseFloat(
+          getComputedStyle(element).getPropertyValue('--modeling-footer-height')
+        ) || 0
       setPanelTop(
         Math.max(
           panelMargin,
-          element.clientHeight - defaultPanelHeight - panelMargin
+          element.clientHeight - defaultPanelHeight - panelMargin - footerHeight
         )
       )
     }
@@ -693,7 +700,7 @@ export function PhysicalAnalysisStatusBarItemView({
     <div className="relative flex">
       <button
         type="button"
-        className={defaultStatusBarItemClassNames}
+        className={statusBarIconClasses}
         data-testid="physical-analysis-status"
         aria-expanded={isOpen}
         aria-label="Physical analysis"

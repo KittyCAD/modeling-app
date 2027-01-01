@@ -213,6 +213,9 @@ async fn inner_chamfer(
     let mut solid = solid.clone();
     let mut tag_entries: Vec<crate::execution::DirectTagFilletTagEntry> = Vec::new();
     for (edge_ref, source_range) in &tags {
+        if exec_state.defer_cut_faces(args.source_range, edge_ref) {
+            continue;
+        }
         let edge_id = match edge_ref {
             EdgeReference::Uuid(u) => *u,
             EdgeReference::Tag(t) => args.get_tag_engine_info(exec_state, t)?.id,
@@ -374,6 +377,9 @@ async fn inner_chamfer_v2(
     for (edge_ref, source_range) in &tags {
         let ids = edge_ref.get_all_engine_ids(exec_state, &args)?;
         edge_ids.extend(ids.iter().copied());
+        if exec_state.defer_cut_faces(args.source_range, edge_ref) {
+            continue;
+        }
         let tag_identifier = match edge_ref {
             EdgeReference::Tag(t) => t.value.clone(),
             EdgeReference::Uuid(_) => String::new(),
@@ -549,6 +555,27 @@ mod tests {
     use super::*;
     use crate::execution::ExecTestResults;
     use crate::execution::parse_execute;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn kcl_test_next_adjacent_edge_after_chamfer() {
+        let code = r#"@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  bottom = line(start = [0mm, 0mm], end = [4mm, 0mm])
+  right = line(start = [4mm, 0mm], end = [4mm, 4mm])
+  top = line(start = [4mm, 4mm], end = [0mm, 4mm])
+  left = line(start = [0mm, 4mm], end = [0mm, 0mm])
+}
+base = region(segments = [profile.bottom, profile.right, profile.top, profile.left])
+solid = extrude(base, length = 4mm)
+before = getNextAdjacentEdge(base.tags.bottom)
+cut = chamfer(solid, length = 0.5mm, tags = [before])
+after = getNextAdjacentEdge(base.tags.bottom)
+"#;
+        let outcome = crate::test_server::execute_with_exec_outcome(code, None).await.unwrap();
+        let memory = &outcome.test_program_memory;
+        // The bevel replaces the original corner, so the second lookup must see a new edge.
+        assert_ne!(memory["before"].as_uuid().unwrap(), memory["after"].as_uuid().unwrap());
+    }
 
     /// Test what version of chamfer each KCL version uses by default.
     #[tokio::test(flavor = "multi_thread")]

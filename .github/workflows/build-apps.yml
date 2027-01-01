@@ -2,11 +2,16 @@ name: build-apps
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches:
       - main
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
+
+# Only upload-apps-release writes repository contents.
+permissions:
+  contents: read
 
 env:
   IS_RELEASE: ${{ github.ref_type == 'tag' && startsWith(github.ref_name, 'v') }}
@@ -20,15 +25,26 @@ concurrency:
 
 jobs:
   build-wasm:
+    if: ${{ github.event.pull_request.draft != true }}
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/build-wasm.yml
 
+  # Keep push and tag preparation downstream of Wasm, including versioning.
   prepare-files:
+    if: github.event_name != 'pull_request'
     needs: [build-wasm]
-    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
+    runs-on: &prepare-runner >-
+      namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2${{
+        github.event_name == 'pull_request' && github.repository == 'KittyCAD/modeling-app' &&
+        format(';job.priority={0};github.run-id={1}',
+          contains(github.event.pull_request.labels.*.name, 'ci-high-priority') && 1 || 100,
+          github.run_id) || '' }}
     outputs:
       version: ${{ steps.export_version.outputs.version }}
       notes: ${{ steps.export_notes.outputs.notes }}
-    steps:
+    steps: &prepare-steps
       - uses: actions/checkout@v7.0.1
 
       - uses: actions/setup-node@v7.2.0
@@ -37,16 +53,6 @@ jobs:
           cache: npm
 
       - run: npm ci
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: prepared-wasm
-          path: rust/kcl-wasm-lib/pkg
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: prepared-display-tessellation
-          path: rust/display-tessellation/pkg
 
       - name: Set staging version, product name, release notes, and icons
         if: ${{ env.IS_STAGING == 'true' }}
@@ -97,8 +103,6 @@ jobs:
           path: |
             package.json
             electron-builder.yml
-            rust/kcl-wasm-lib/pkg/kcl_wasm_lib*
-            rust/display-tessellation/pkg/display_tessellation*
             release-notes.md
             assets/icon.ico
             assets/icon.png
@@ -110,8 +114,14 @@ jobs:
         run: echo "notes=`cat release-notes.md`" >> "$GITHUB_OUTPUT"
 
 
+  prepare-pr-files:
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: *prepare-runner
+    steps: *prepare-steps
+
   build-apps:
-    needs: [prepare-files]
+    needs: [build-wasm, prepare-files, prepare-pr-files]
+    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     strategy:
       fail-fast: false
       matrix:
@@ -129,6 +139,18 @@ jobs:
       # the macOS and Windows runners.
       NODE_OPTIONS: --max-old-space-size=4096
     steps:
+      # A skipped required job can count as a pass. Fail the platform checks
+      # before checkout if Wasm or the selected preparation did not succeed.
+      - name: Require both sets of package inputs
+        if: >-
+          needs.build-wasm.result != 'success' ||
+          (github.event_name == 'pull_request' && needs.prepare-pr-files.result != 'success') ||
+          (github.event_name != 'pull_request' && needs.prepare-files.result != 'success')
+        shell: bash
+        run: |
+          echo "::error::Missing successful Wasm build or file preparation"
+          exit 1
+
       - uses: actions/checkout@v7.0.1
 
       - uses: actions/download-artifact@v8
@@ -145,6 +167,16 @@ jobs:
         with:
           name: prepared-preview-reader
           path: public/preview-rhino
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: prepared-wasm
+          path: prepared-files/rust/kcl-wasm-lib/pkg
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: prepared-display-tessellation
+          path: prepared-files/rust/display-tessellation/pkg
 
       - name: Copy prepared files
         run: |
@@ -245,7 +277,10 @@ jobs:
     permissions:
       contents: write
     # Equivalent to IS_RELEASE || IS_STAGING (but we can't access those env vars here)
-    if: ${{ (github.ref_type == 'tag' && startsWith(github.ref_name, 'v')) || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    if: >-
+      ${{ !cancelled() && needs.prepare-files.result == 'success' && needs.build-apps.result == 'success' &&
+      ((github.ref_type == 'tag' && startsWith(github.ref_name, 'v')) ||
+       (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
     env:
       VERSION: ${{ format('v{0}', needs.prepare-files.outputs.version) }}
     needs: [prepare-files, build-apps]

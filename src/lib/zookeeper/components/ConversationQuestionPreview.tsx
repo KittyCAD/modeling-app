@@ -5,14 +5,17 @@ import { submitPromptOnEnter } from '@src/lib/zookeeper/components/promptKeyboar
 import {
   useCallback,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
 } from 'react'
 import { createPortal } from 'react-dom'
+import styles from './ZookeeperConversation.module.css'
 
 export function useConversationPreview<T>(onDismiss?: () => void) {
   const [preview, setPreview] = useState<T>()
+  const replyInput = useRef<HTMLTextAreaElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
   const keep = () => clearTimeout(timer.current)
@@ -23,17 +26,18 @@ export function useConversationPreview<T>(onDismiss?: () => void) {
   }
   const close = () => {
     keep()
+    if (replyInput.current === document.activeElement) return
     timer.current = setTimeout(dismiss, 150)
   }
-  return { preview, setPreview, keep, close, dismiss }
+  return { preview, setPreview, keep, close, dismiss, replyInput }
 }
 
 function questionChoices(question: string) {
   const choices: string[] = []
   const prompt: string[] = []
-  for (const line of question.split('\n')) {
+  for (const line of question.split(/\r?\n/)) {
     const match = /^\s*(?:[-*]|\d+[.)])\s+(.+)$/.exec(line)
-    if (match && choices.length < 4) {
+    if (match) {
       choices.push(match[1].trim())
     } else {
       prompt.push(line)
@@ -47,6 +51,7 @@ export function ConversationQuestionPreview({
   side = 'right',
   question,
   anchor,
+  replyInputRef,
   onReply,
   onOpen,
   onClose,
@@ -56,6 +61,7 @@ export function ConversationQuestionPreview({
   side?: 'left' | 'right'
   question?: string
   anchor: HTMLElement
+  replyInputRef?: React.RefObject<HTMLTextAreaElement | null>
   onReply: (message: string) => Promise<Error | undefined>
   onOpen: () => void
   onClose: () => void
@@ -66,6 +72,7 @@ export function ConversationQuestionPreview({
   const [sending, setSending] = useState(false)
   const dialog = useRef<HTMLDivElement>(null)
   const replyInput = useRef<HTMLTextAreaElement>(null)
+  useImperativeHandle(replyInputRef, () => replyInput.current!, [])
   const mounted = useRef(false)
   const isReplyOnly = question === undefined
   const pendingQuestion = isReplyOnly ? undefined : questionChoices(question)
@@ -139,8 +146,7 @@ export function ConversationQuestionPreview({
       className={`pointer-events-none fixed z-50 grid max-h-[calc(100vh-1rem)] w-[min(22rem,calc(100vw-1rem))] grid-cols-[2.25rem_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] ${side === 'right' ? 'sm:-translate-x-9' : ''}`}
       onMouseEnter={onOpen}
       onMouseLeave={(event) => {
-        if (isReplyOnly && event.currentTarget.contains(document.activeElement))
-          return
+        if (event.currentTarget.contains(document.activeElement)) return
         onClose()
       }}
       onFocusCapture={onOpen}
@@ -247,7 +253,7 @@ export function ConversationQuestionPreview({
                 aria-label="Send"
                 disabled={!reply.trim()}
                 aria-disabled={sending || undefined}
-                className="m-0 grid h-7 w-7 place-items-center rounded-sm border-none bg-ml-green p-0 text-chalkboard-100 hover:bg-ml-green disabled:opacity-60"
+                className={`${styles.send} m-0 grid h-7 w-7 place-items-center rounded-sm border-none bg-chat p-0 text-on-chat hover:bg-chat disabled:opacity-60`}
               >
                 <CustomIcon name="arrowShortUp" className="h-5 w-5" />
               </button>

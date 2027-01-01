@@ -10,11 +10,6 @@ use kcl_lib::ModuleId;
 use kcl_lib::SourceRange;
 use kcl_lib::test_server::execute;
 use kcl_lib::test_server::execute_and_export_step;
-use kcl_lib::test_server::execute_and_snapshot_no_auth;
-
-/// The minimum permissible difference between asserted twenty-twenty images.
-/// i.e. how different the current model snapshot can be from the previous saved one.
-pub(crate) const MIN_DIFF: f64 = 0.99;
 
 macro_rules! kcl_input {
     ($file:literal) => {
@@ -22,13 +17,12 @@ macro_rules! kcl_input {
     };
 }
 
-pub(crate) fn assert_out(test_name: &str, result: &image::DynamicImage) -> String {
-    let path = format!("e2e/executor/outputs/{test_name}.png");
-    if let Err(err) = twenty_twenty::try_assert_image(&path, result, MIN_DIFF) {
-        panic!("Image assertion failed for test {test_name}: {err}");
-    }
-
-    path
+async fn enable_cpu_graphics(ctx: &mut kcl_lib::ExecutorContext) -> kcl_lib::ExecState {
+    let mut state = kcl_lib::ExecState::new(ctx);
+    ctx.enable_engine_graphics(&mut state).await.unwrap();
+    // Send normal display commands to the software renderer on the already-open CPU session.
+    ctx.settings.geometry_only = false;
+    state
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -550,10 +544,20 @@ async fn kcl_test_error_no_auth_websocket() {
   )
 "#;
 
-    let result = execute_and_snapshot_no_auth(code, None).await;
+    let program = kcl_lib::Program::parse_no_errs(code).unwrap();
+    let version = program.language_version().unwrap();
+    let ctx = kcl_lib::test_server::new_context(false, None, true, version)
+        .await
+        .unwrap();
+    let mut state = kcl_lib::ExecState::new(&ctx);
+    let result = ctx.run(&program, &mut state).await;
+    ctx.close().await;
     let err = result.unwrap_err();
-    let err = err.as_kcl_error().unwrap();
-    assert!(err.message().contains("Authorization"), "actual: {}", err.message());
+    assert!(
+        err.error.message().contains("Authorization"),
+        "actual: {}",
+        err.error.message()
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

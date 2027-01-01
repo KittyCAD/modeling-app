@@ -107,6 +107,7 @@ type DragCommitCandidate = DragSketchOutcome & {
   constraintLabelEdits: ConstraintLabelPositionEdit[]
   dragAnchorSegmentIds: number[]
   dragAnchors: SegmentDragAnchor[]
+  snappingCandidate: SnappingCandidate | null
 }
 
 type ClosestSelectionTarget = {
@@ -1010,8 +1011,6 @@ function buildPreviewOutcomeWithPreservedGeometry({
 }
 
 type CreateOnDragStartCallbackArgs = {
-  // Seeds the drag anchor used to compute relative drag vectors.
-  setLastSuccessfulDragFromPoint: (point: Vector2) => void
   // Clears any previously cached valid preview from an earlier drag session.
   setLastGoodPreview: (preview: DragCommitCandidate | null) => void
   // Stores the frontend sketch outcome at drag start for preview fallback.
@@ -1035,10 +1034,8 @@ type CreateOnDragStartCallbackArgs = {
  * Captures the drag baseline used by preview and recovery logic:
  * - the current frontend sketch outcome
  * - the current committed Rust checkpoint
- * - the drag anchor point
  */
 export function createOnDragStartCallback({
-  setLastSuccessfulDragFromPoint,
   setLastGoodPreview,
   setDragStartOutcome,
   setPreDragCheckpointId,
@@ -1048,13 +1045,8 @@ export function createOnDragStartCallback({
   dismissConstraintHoverPopup,
   getDraggedEntityId,
   onUpdateHoveredId,
-}: CreateOnDragStartCallbackArgs): (arg: {
-  intersectionPoint: { twoD: Vector2; threeD: Vector3 }
-  selected?: Object3D
-  mouseEvent: MouseEvent
-  intersects: Array<any>
-}) => void | Promise<void> {
-  return ({ intersectionPoint }) => {
+}: CreateOnDragStartCallbackArgs): () => void {
+  return () => {
     dismissConstraintHoverPopup()
     beginDragSession()
     const currentSketchOutcome = getCurrentSketchOutcome()
@@ -1065,7 +1057,6 @@ export function createOnDragStartCallback({
     if (draggedConstraintLabelId !== null) {
       onUpdateHoveredId(draggedConstraintLabelId)
     }
-    setLastSuccessfulDragFromPoint(intersectionPoint.twoD.clone())
     setLastGoodPreview(null)
     setDragStartOutcome(currentSketchOutcome)
     setPreDragCheckpointId(getCurrentCommittedCheckpointId())
@@ -1635,14 +1626,13 @@ export function createOnDragCallback({
       const objects = sceneGraphDelta.new_graph.objects
       const draggedObject =
         entityUnderCursorId === null ? undefined : objects[entityUnderCursorId]
-      const isGridSnap = snappingCandidate?.target.type === GRID_TARGET
-      const dragTarget = isGridSnap
+      const dragTarget = snappingCandidate
         ? new Vector2(...snappingCandidate.position)
         : twoD
-      // Grid snaps must translate selected owners and coincident points by the
-      // point's actual displacement, without retaining the initial cursor offset.
+      // Snap previews move the point to the same target used on release. Keep
+      // the selected geometry and coincident points aligned with that movement.
       const dragFromPoint =
-        isGridSnap && isPointSegment(draggedObject)
+        snappingCandidate && isPointSegment(draggedObject)
           ? new Vector2(...pointToCoords2d(draggedObject))
           : getLastSuccessfulDragFromPoint()
       const dragVec = dragTarget.clone().sub(dragFromPoint)
@@ -1660,8 +1650,15 @@ export function createOnDragCallback({
 
       // Build ctors for each segment with drag applied
       const units = baseUnitToNumericSuffix(getDefaultLengthUnit())
+      // The dragged segment moves with the selection even when it is not
+      // selected itself.
+      const movedSegmentIds = new Set(
+        [entityUnderCursorId, ...selectedIds].filter(
+          (id) => id !== null && objects[id]?.kind.type === 'Segment'
+        )
+      )
       const dragAnchors = buildSegmentDragAnchors({
-        draggedEntityId: entityUnderCursorId,
+        draggedEntityId: movedSegmentIds.size > 1 ? null : entityUnderCursorId,
         objects,
         target: dragTarget,
         units,
@@ -1766,6 +1763,7 @@ export function createOnDragCallback({
             constraintLabelEdits,
             dragAnchorSegmentIds,
             dragAnchors,
+            snappingCandidate,
           })
           // Only advance the drag anchor on a valid solve.
           setLastSuccessfulDragFromPoint(dragTarget.clone())
@@ -1974,6 +1972,9 @@ export function setUpOnDragAndSelectionClickCallbacks({
     setActiveDragSessionId(nextDragSessionId)
   }
 
+  const isDragBaselineCurrent = () =>
+    getPreDragCheckpointId() === context.kclManager.currentSketchCheckpointId
+
   const markPreviewSolveStarted = () => {
     setInFlightPreviewSolve(createDeferredVoid())
   }
@@ -2026,7 +2027,6 @@ export function setUpOnDragAndSelectionClickCallbacks({
     // onMove owns dismissal using the source-to-badge corridor.
     onMouseLeave: () => {},
     onDragStart: createOnDragStartCallback({
-      setLastSuccessfulDragFromPoint,
       setLastGoodPreview,
       setDragStartOutcome,
       setPreDragCheckpointId,
@@ -2054,19 +2054,49 @@ export function setUpOnDragAndSelectionClickCallbacks({
       getDraggedEntityId,
       setDraggedEntityId,
       invalidateDragSession,
-      // Send the last up-to-date state from the frontend to Rust. It doesn't know
-      // about this last feedback loop yet!
       onComplete: async ({
         draggedEntityId,
         intersectionPoint,
         mouseEvent,
       }) => {
+        const releaseSession = getActiveDragSessionId()
+        const preDragCheckpointId = getPreDragCheckpointId()
+        const isReleaseCurrent = () =>
+          releaseSession === getActiveDragSessionId() && isDragBaselineCurrent()
+        const restorePreDragOutcome = async () => {
+          if (!isReleaseCurrent() || preDragCheckpointId == null) return null
+          try {
+            return await context.rustContext.restoreSketchCheckpoint(
+              preDragCheckpointId
+            )
+          } catch (error) {
+            console.error('Failed to restore the sketch before the drag', error)
+            return null
+          }
+        }
+        const publish = (
+          outcome: DragSketchOutcome,
+          checkpointId?: number | null
+        ) => {
+          if (!isReleaseCurrent()) return
+          self.send({
+            type: 'update sketch outcome',
+            data: {
+              sourceDelta: outcome.kclSource,
+              sceneGraphDelta: outcome.sceneGraphDelta,
+              checkpointId: checkpointId ?? null,
+            },
+          })
+        }
         try {
           const pendingPreviewSolve = getInFlightPreviewSolve()
           if (pendingPreviewSolve) {
             await pendingPreviewSolve.promise
           }
 
+          if (!isReleaseCurrent()) {
+            return
+          }
           clearDragSnappingState()
           sendHoveredState(null)
 
@@ -2099,21 +2129,18 @@ export function setUpOnDragAndSelectionClickCallbacks({
                 true
               )
 
-            self.send({
-              type: 'update sketch outcome',
-              data: {
-                sourceDelta: result.kclSource,
-                sceneGraphDelta: result.sceneGraphDelta,
-                checkpointId: result.checkpointId ?? null,
-              },
-            })
+            publish(result, result.checkpointId)
             return
           }
 
-          const snappingCandidate =
-            allowSnapping(mouseEvent) &&
-            currentSceneGraphDelta &&
-            intersectionPoint?.twoD
+          const lastGoodPreview = getLastGoodPreview()
+          // A pending solve cannot publish after mouse-up. Keep the snap
+          // that was shown with the last successful preview, if there was one.
+          const snappingCandidate = pendingPreviewSolve
+            ? (lastGoodPreview?.snappingCandidate ?? null)
+            : allowSnapping(mouseEvent) &&
+                currentSceneGraphDelta &&
+                intersectionPoint?.twoD
               ? getDragPointSnappingCandidate({
                   draggedEntityId,
                   selectedIds: getObjectSelectionIds(
@@ -2146,69 +2173,48 @@ export function setUpOnDragAndSelectionClickCallbacks({
             sceneGraphDelta: SceneGraphDelta
             checkpointId?: number | null
           }
-          const lastGoodPreview = getLastGoodPreview()
-          const preDragCheckpointId = getPreDragCheckpointId()
-          const previewHasIssues = hasSketchSolveIssues(currentSceneGraphDelta)
-          const shouldRecoverInvalidPreview = previewHasIssues
-          let restoredPreDragOutcome: DragSketchOutcome | null = null
-          const commitSegmentAndLabelEdits = async (
-            segmentsToEdit: ExistingSegmentCtor[],
-            constraintLabelEdits: ConstraintLabelPositionEdit[] = [],
-            dragAnchorSegmentIds = segmentsToEdit.map(({ id }) => id),
-            dragAnchors: SegmentDragAnchor[] = []
-          ) =>
+          const commitPreview = (preview: DragCommitCandidate) =>
             context.rustContext.editSegments(
               0,
               context.sketchId,
-              segmentsToEdit,
+              preview.segmentsToEdit,
               settings,
               true,
-              dragAnchorSegmentIds,
+              preview.dragAnchorSegmentIds,
               true,
-              dragAnchors,
-              constraintLabelEdits
+              preview.dragAnchors,
+              preview.constraintLabelEdits,
+              true
             )
 
-          const ensureRestoredBaseline = async () => {
-            if (restoredPreDragOutcome) {
-              return restoredPreDragOutcome
-            }
-
-            if (preDragCheckpointId != null) {
-              restoredPreDragOutcome =
-                await context.rustContext.restoreSketchCheckpoint(
-                  preDragCheckpointId
-                )
-            }
-
-            return restoredPreDragOutcome ?? getDragStartOutcome()
-          }
-
           const recoverKnownGoodResult = async (reason: string) => {
-            const restored = await ensureRestoredBaseline()
-
-            if (lastGoodPreview?.segmentsToEdit.length) {
-              const recoveredCommit = await commitSegmentAndLabelEdits(
-                lastGoodPreview.segmentsToEdit,
-                lastGoodPreview.constraintLabelEdits,
-                lastGoodPreview.dragAnchorSegmentIds,
-                lastGoodPreview.dragAnchors
-              )
-
-              if (
-                !hasSketchSolveIssues(recoveredCommit.sceneGraphDelta) &&
-                recoveredCommit.checkpointId != null
-              ) {
-                return recoveredCommit
+            // A failed edit may have changed Rust state before it rejected.
+            // Retry only after the committed checkpoint has been restored.
+            const restored = await restorePreDragOutcome()
+            if (
+              restored &&
+              isReleaseCurrent() &&
+              lastGoodPreview?.segmentsToEdit.length
+            ) {
+              try {
+                const recoveredCommit = await commitPreview(lastGoodPreview)
+                if (
+                  !hasSketchSolveIssues(recoveredCommit.sceneGraphDelta) &&
+                  recoveredCommit.checkpointId != null
+                ) {
+                  return recoveredCommit
+                }
+              } catch (error) {
+                console.error(`failed to retry sketch after ${reason}`, error)
               }
+
+              // The retry can also leave a partial edit behind.
+              await restorePreDragOutcome()
             }
 
-            if (restored) {
-              return {
-                kclSource: restored.kclSource,
-                sceneGraphDelta: restored.sceneGraphDelta,
-                checkpointId: preDragCheckpointId,
-              }
+            const baseline = restored ?? getDragStartOutcome()
+            if (baseline) {
+              return { ...baseline, checkpointId: preDragCheckpointId }
             }
 
             return context.rustContext.sketchExecuteMock(
@@ -2217,8 +2223,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
             )
           }
 
-          if (shouldRecoverInvalidPreview) {
-            // Current preview is invalid -> recover last good result to prevent an invalid result becoming the committed sketch
+          if (hasSketchSolveIssues(currentSceneGraphDelta)) {
             result = await recoverKnownGoodResult('invalid preview on drag end')
           } else if (
             snappingCandidate &&
@@ -2227,252 +2232,231 @@ export function setUpOnDragAndSelectionClickCallbacks({
             (snappingCandidate.target.type === GRID_TARGET ||
               snapConstraints.length > 0)
           ) {
-            // The endpoint should snap
-            const [x, y] = snappingCandidate.position
-            const objectsBeforeSnap = currentSceneGraphDelta.new_graph.objects
-            const snapConstraintLabelEdits = mergeConstraintLabelPreviewEdits({
-              pendingLabelEdits: lastGoodPreview?.constraintLabelEdits ?? [],
-              movedLabelEdits: buildConstraintLabelEditsForSnappedPoint({
-                objectsBeforeSnap,
-                pointId: draggedEntityId,
-                position: snappingCandidate.position,
-                units,
-              }),
-            })
-            const shouldFinalizeConstraintLabels =
-              snapConstraintLabelEdits.length > 0
-            const editResult = await context.rustContext.editSegments(
-              0,
-              context.sketchId,
-              [
+            try {
+              const [x, y] = snappingCandidate.position
+              const objectsBeforeSnap = currentSceneGraphDelta.new_graph.objects
+              const snapConstraintLabelEdits = mergeConstraintLabelPreviewEdits(
                 {
-                  id: draggedEntityId,
-                  ctor: {
-                    type: 'Point',
-                    position: {
-                      x: {
-                        type: 'Var',
-                        value: x,
-                        units,
-                      },
-                      y: {
-                        type: 'Var',
-                        value: y,
-                        units,
+                  pendingLabelEdits:
+                    lastGoodPreview?.constraintLabelEdits ?? [],
+                  movedLabelEdits: buildConstraintLabelEditsForSnappedPoint({
+                    objectsBeforeSnap,
+                    pointId: draggedEntityId,
+                    position: snappingCandidate.position,
+                    units,
+                  }),
+                }
+              )
+              const shouldFinalizeConstraintLabels =
+                snapConstraintLabelEdits.length > 0
+              const editResult = await context.rustContext.editSegments(
+                0,
+                context.sketchId,
+                [
+                  ...(lastGoodPreview?.segmentsToEdit.filter(
+                    ({ id }) => id !== draggedEntityId
+                  ) ?? []),
+                  {
+                    id: draggedEntityId,
+                    ctor: {
+                      type: 'Point',
+                      position: {
+                        x: {
+                          type: 'Var',
+                          value: x,
+                          units,
+                        },
+                        y: {
+                          type: 'Var',
+                          value: y,
+                          units,
+                        },
                       },
                     },
                   },
-                },
-              ],
-              settings,
-              !shouldFinalizeConstraintLabels,
-              [draggedEntityId],
-              true,
-              [],
-              snapConstraintLabelEdits
-            )
-
-            const axisConstraint = snapConstraints.find(
-              (constraint) =>
-                constraint.type === 'Horizontal' ||
-                constraint.type === 'Vertical'
-            )
-
-            if (axisConstraint) {
-              const existingSameConstraint = getAxisConstraintWithOrigin(
-                draggedEntityId,
-                axisConstraint.type,
-                objectsBeforeSnap
+                ],
+                settings,
+                !shouldFinalizeConstraintLabels,
+                [
+                  ...new Set([
+                    ...(lastGoodPreview?.dragAnchorSegmentIds ?? []),
+                    draggedEntityId,
+                  ]),
+                ],
+                true,
+                [],
+                snapConstraintLabelEdits,
+                true
               )
-              if (existingSameConstraint) {
-                // Same zero distance constraint already exists -> don't add it again
-                result = editResult
-              } else {
-                const oppositeConstraintType =
-                  axisConstraint.type === 'Horizontal'
-                    ? 'Vertical'
-                    : 'Horizontal'
-                const existingOppositeConstraint = getAxisConstraintWithOrigin(
+              if (!isReleaseCurrent()) return
+
+              const axisConstraint = snapConstraints.find(
+                (constraint) =>
+                  constraint.type === 'Horizontal' ||
+                  constraint.type === 'Vertical'
+              )
+
+              if (axisConstraint) {
+                const existingSameConstraint = getAxisConstraintWithOrigin(
                   draggedEntityId,
-                  oppositeConstraintType,
+                  axisConstraint.type,
                   objectsBeforeSnap
                 )
-                if (existingOppositeConstraint) {
-                  // If there is already a 0 distance opposite constraint:
-                  // delete that and add a Coincident constraint instead.
-                  const deleteResult = await context.rustContext.deleteObjects(
-                    SKETCH_FILE_VERSION,
-                    context.sketchId,
-                    [existingOppositeConstraint.id],
-                    [],
-                    settings
-                  )
-
-                  const addResult = await context.rustContext.addConstraint(
-                    SKETCH_FILE_VERSION,
-                    context.sketchId,
-                    {
-                      type: 'Coincident',
-                      segments: [draggedEntityId, 'ORIGIN'],
-                    },
-                    settings,
-                    true
-                  )
-
-                  result = {
-                    kclSource: addResult.kclSource,
-                    sceneGraphDelta: {
-                      ...addResult.sceneGraphDelta,
-                      invalidates_ids:
-                        deleteResult.sceneGraphDelta.invalidates_ids ||
-                        addResult.sceneGraphDelta.invalidates_ids,
-                    },
-                    checkpointId: addResult.checkpointId,
-                  }
+                if (existingSameConstraint) {
+                  // Same zero distance constraint already exists -> don't add it again
+                  result = editResult
                 } else {
-                  result = await context.rustContext.addConstraint(
-                    SKETCH_FILE_VERSION,
-                    context.sketchId,
-                    axisConstraint,
-                    settings,
-                    !shouldFinalizeConstraintLabels
-                  )
-                }
-              }
-            } else {
-              const constraintsToAdd = snapConstraints.filter((constraint) => {
-                if (constraint.type === 'Coincident') {
-                  return !hasCoincidentConstraintForSnapTarget(
-                    draggedEntityId,
-                    snappingCandidate.target,
-                    objectsBeforeSnap
-                  )
-                }
+                  const oppositeConstraintType =
+                    axisConstraint.type === 'Horizontal'
+                      ? 'Vertical'
+                      : 'Horizontal'
+                  const existingOppositeConstraint =
+                    getAxisConstraintWithOrigin(
+                      draggedEntityId,
+                      oppositeConstraintType,
+                      objectsBeforeSnap
+                    )
+                  if (existingOppositeConstraint) {
+                    // If there is already a 0 distance opposite constraint:
+                    // delete that and add a Coincident constraint instead.
+                    const deleteResult =
+                      await context.rustContext.deleteObjects(
+                        SKETCH_FILE_VERSION,
+                        context.sketchId,
+                        [existingOppositeConstraint.id],
+                        [],
+                        settings
+                      )
+                    if (!isReleaseCurrent()) return
 
-                if (constraint.type === 'Midpoint') {
-                  return !hasMidpointConstraintForSnapTarget(
-                    draggedEntityId,
-                    snappingCandidate.target,
-                    objectsBeforeSnap
-                  )
+                    const addResult = await context.rustContext.addConstraint(
+                      SKETCH_FILE_VERSION,
+                      context.sketchId,
+                      {
+                        type: 'Coincident',
+                        segments: [draggedEntityId, 'ORIGIN'],
+                      },
+                      settings,
+                      true
+                    )
+
+                    result = {
+                      kclSource: addResult.kclSource,
+                      sceneGraphDelta: {
+                        ...addResult.sceneGraphDelta,
+                        invalidates_ids:
+                          deleteResult.sceneGraphDelta.invalidates_ids ||
+                          addResult.sceneGraphDelta.invalidates_ids,
+                      },
+                      checkpointId: addResult.checkpointId,
+                    }
+                  } else {
+                    result = await context.rustContext.addConstraint(
+                      SKETCH_FILE_VERSION,
+                      context.sketchId,
+                      axisConstraint,
+                      settings,
+                      !shouldFinalizeConstraintLabels
+                    )
+                  }
                 }
-
-                return true
-              })
-
-              if (constraintsToAdd.length === 0) {
-                result = editResult
               } else {
-                let latestResult = editResult
+                const constraintsToAdd = snapConstraints.filter(
+                  (constraint) => {
+                    if (constraint.type === 'Coincident') {
+                      return !hasCoincidentConstraintForSnapTarget(
+                        draggedEntityId,
+                        snappingCandidate.target,
+                        objectsBeforeSnap
+                      )
+                    }
 
-                for (const [index, constraint] of constraintsToAdd.entries()) {
-                  latestResult = await context.rustContext.addConstraint(
-                    SKETCH_FILE_VERSION,
-                    context.sketchId,
+                    if (constraint.type === 'Midpoint') {
+                      return !hasMidpointConstraintForSnapTarget(
+                        draggedEntityId,
+                        snappingCandidate.target,
+                        objectsBeforeSnap
+                      )
+                    }
+
+                    return true
+                  }
+                )
+
+                if (constraintsToAdd.length === 0) {
+                  result = editResult
+                } else {
+                  let latestResult = editResult
+
+                  for (const [
+                    index,
                     constraint,
-                    settings,
-                    !shouldFinalizeConstraintLabels &&
-                      index === constraintsToAdd.length - 1
-                  )
+                  ] of constraintsToAdd.entries()) {
+                    latestResult = await context.rustContext.addConstraint(
+                      SKETCH_FILE_VERSION,
+                      context.sketchId,
+                      constraint,
+                      settings,
+                      !shouldFinalizeConstraintLabels &&
+                        index === constraintsToAdd.length - 1
+                    )
+                    if (!isReleaseCurrent()) return
+                  }
+
+                  result = latestResult
                 }
-
-                result = latestResult
-              }
-            }
-
-            if (
-              shouldFinalizeConstraintLabels &&
-              !result.sceneGraphDelta.invalidates_ids &&
-              !hasSketchSolveIssues(result.sceneGraphDelta)
-            ) {
-              const movedConstraintLabelEdits =
-                buildConstraintLabelEditsForMovedSegments({
-                  objectsBeforeDrag: objectsBeforeSnap,
-                  objectsAfterDrag: result.sceneGraphDelta.new_graph.objects,
-                  units,
-                })
-              const finalConstraintLabelEdits =
-                mergeConstraintLabelPreviewEdits({
-                  pendingLabelEdits: snapConstraintLabelEdits,
-                  movedLabelEdits: movedConstraintLabelEdits,
-                })
-
-              // The snap and any added constraint have now settled the final
-              // endpoint positions into the AST. Commit the labels from those
-              // exact endpoints and create one checkpoint for the whole snap.
-              result = await context.rustContext.editSegments(
-                0,
-                context.sketchId,
-                [],
-                settings,
-                true,
-                [draggedEntityId],
-                true,
-                [],
-                finalConstraintLabelEdits
-              )
-            }
-          } else {
-            // No snap, this is the normal drag completion
-            if (lastGoodPreview?.segmentsToEdit.length) {
-              result = await commitSegmentAndLabelEdits(
-                lastGoodPreview.segmentsToEdit,
-                lastGoodPreview.constraintLabelEdits,
-                lastGoodPreview.dragAnchorSegmentIds,
-                lastGoodPreview.dragAnchors
-              )
-            } else if (!currentSceneGraphDelta) {
-              result = await context.rustContext.sketchExecuteMock(
-                SKETCH_FILE_VERSION,
-                context.sketchId
-              )
-            } else {
-              const objects = currentSceneGraphDelta.new_graph.objects
-              const dragAnchorSegmentIds = Array.from(
-                new Set(
-                  [draggedEntityId, ...snapshot.context.selectedIds]
-                    .filter(isObjectSelectionId)
-                    .filter((id) => objects[id]?.kind.type === 'Segment')
-                )
-              )
-              const coincidentClusterPointIds =
-                draggedEntityId !== null
-                  ? getCoincidentCluster(draggedEntityId, objects)
-                  : []
-              const idsToEdit = new Set<number>()
-              coincidentClusterPointIds.forEach((id) => {
-                idsToEdit.add(id)
-              })
-              snapshot.context.selectedIds.forEach((id) => {
-                if (isObjectSelectionId(id)) {
-                  idsToEdit.add(id)
-                }
-              })
-
-              const segmentsToEdit: ExistingSegmentCtor[] = []
-              for (const id of idsToEdit) {
-                const obj = objects[id]
-                if (!obj || obj.kind.type !== 'Segment') continue
-                const ctor = buildSegmentCtorFromObject(obj, objects)
-                if (!ctor) continue
-                segmentsToEdit.push({ id, ctor })
               }
 
-              if (segmentsToEdit.length === 0) {
-                result = await context.rustContext.sketchExecuteMock(
-                  SKETCH_FILE_VERSION,
-                  context.sketchId
-                )
-              } else {
+              if (
+                shouldFinalizeConstraintLabels &&
+                !result.sceneGraphDelta.invalidates_ids &&
+                !hasSketchSolveIssues(result.sceneGraphDelta)
+              ) {
+                if (!isReleaseCurrent()) return
+                const movedConstraintLabelEdits =
+                  buildConstraintLabelEditsForMovedSegments({
+                    objectsBeforeDrag: objectsBeforeSnap,
+                    objectsAfterDrag: result.sceneGraphDelta.new_graph.objects,
+                    units,
+                  })
+                const finalConstraintLabelEdits =
+                  mergeConstraintLabelPreviewEdits({
+                    pendingLabelEdits: snapConstraintLabelEdits,
+                    movedLabelEdits: movedConstraintLabelEdits,
+                  })
+
+                // The snap and any added constraint have now settled the final
+                // endpoint positions into the AST. Commit the labels from those
+                // exact endpoints and create one checkpoint for the whole snap.
                 result = await context.rustContext.editSegments(
                   0,
                   context.sketchId,
-                  segmentsToEdit,
+                  [],
                   settings,
                   true,
-                  dragAnchorSegmentIds
+                  [draggedEntityId],
+                  true,
+                  [],
+                  finalConstraintLabelEdits
                 )
               }
+            } catch (error) {
+              if (!isReleaseCurrent()) return
+              // A snap can be rejected after its position was solved. Restore the
+              // checkpoint before committing the last preview without the snap.
+              result = await recoverKnownGoodResult('snap constraint rejected')
+              toastSketchSolveError(error)
+            }
+          } else {
+            if (!lastGoodPreview?.segmentsToEdit.length) {
+              return
+            }
+            try {
+              result = await commitPreview(lastGoodPreview)
+            } catch (error) {
+              if (!isReleaseCurrent()) return
+              result = await recoverKnownGoodResult('drag commit rejected')
+              toastSketchSolveError(error)
             }
           }
 
@@ -2491,23 +2475,19 @@ export function setUpOnDragAndSelectionClickCallbacks({
             )
           }
 
-          // Send the event to update the sketch outcome
-          self.send({
-            type: 'update sketch outcome',
-            data: {
-              sourceDelta: result.kclSource,
-              sceneGraphDelta: result.sceneGraphDelta,
-              checkpointId: result.checkpointId ?? null,
-            },
-          })
+          publish(result, result.checkpointId)
         } catch (err) {
-          console.error('error in onDragEnd sketchExecuteMock', err)
+          if (!isReleaseCurrent()) return
+          const baseline =
+            (await restorePreDragOutcome()) ?? getDragStartOutcome()
+          if (!isReleaseCurrent()) return
+          if (baseline) publish(baseline, preDragCheckpointId)
           toastSketchSolveError(err)
         }
       },
     }),
     onDrag: createOnDragCallback({
-      getIsDragActive,
+      getIsDragActive: () => getIsDragActive() && isDragBaselineCurrent(),
       getIsSolveInProgress,
       setIsSolveInProgress,
       getLastSuccessfulDragFromPoint,
@@ -2526,43 +2506,31 @@ export function setUpOnDragAndSelectionClickCallbacks({
         }
       },
       editSegments: async (
-        version: number,
-        sketchId: number,
-        segments: Array<ExistingSegmentCtor>,
-        settings: DeepPartial<Configuration>,
-        dragAnchorSegmentIds?: number[],
-        dragAnchors?: SegmentDragAnchor[]
+        _version,
+        sketchId,
+        segments,
+        _settings,
+        dragAnchorSegmentIds,
+        dragAnchors
       ) => {
-        return context.rustContext.editSegments(
-          version,
+        return context.rustContext.previewSketchDrag(
           sketchId,
           segments,
-          settings,
-          false,
-          dragAnchorSegmentIds,
-          false,
-          dragAnchors
+          dragAnchorSegmentIds ?? segments.map(({ id }) => id),
+          dragAnchors ?? []
         )
       },
-      editDistanceConstraintLabelPosition: async (
-        version: number,
-        sketchId: number,
-        constraintId: number,
-        labelPosition: ApiPoint2d<ApiNumber>,
-        settings: DeepPartial<Configuration>,
-        anchorSegmentIds?: number[]
-      ) => {
-        return context.rustContext.editDistanceConstraintLabelPosition(
-          version,
+      editDistanceConstraintLabelPosition: (
+        _version,
+        sketchId,
+        constraintId,
+        labelPosition
+      ) =>
+        context.rustContext.previewConstraintLabelDrag(
           sketchId,
           constraintId,
-          labelPosition,
-          settings,
-          false,
-          anchorSegmentIds,
-          false
-        )
-      },
+          labelPosition
+        ),
       onNewSketchOutcome: (outcome) => {
         self.send({
           type: 'update sketch outcome',
@@ -2636,6 +2604,8 @@ export function setUpOnDragAndSelectionClickCallbacks({
         hasCoincidentConstraintWithOrigin(targetId, objects)
       )
       if (canDrag) {
+        // Drag start fires after the pointer has already crossed the threshold.
+        setLastSuccessfulDragFromPoint(planeIntersectPoint.twoD.clone())
         setDraggedEntityId(targetId)
       }
       return canDrag

@@ -2,6 +2,8 @@ import type { MlCopilotServerMessage } from '@kittycad/lib'
 
 const LEGACY_ATTACHMENT_WARNING =
   '⚠️ Some files were not supported and will be ignored:'
+const LEGACY_COMPACTION_WARNING =
+  'OpenAI compaction failed. Trying a summary of recent history;'
 
 export type ZookeeperActivity =
   | { kind: 'commentary'; text: string }
@@ -13,23 +15,25 @@ export type ZookeeperActivity =
       status: 'started' | 'completed'
       label?: string
       ok?: boolean
+      analysis_report_path?: string
     }
 
 export type ActivityItem =
   | ZookeeperActivity
   | { kind: 'legacy'; message: MlCopilotServerMessage }
 
-export const legacyAttachmentWarningText = (
+export const legacyWarningText = (
   message: MlCopilotServerMessage
 ): string | undefined => {
   if (
     !('reasoning' in message) ||
-    (message.reasoning.type !== 'text' &&
-      message.reasoning.type !== 'markdown') ||
-    !message.reasoning.content.startsWith(LEGACY_ATTACHMENT_WARNING)
+    (message.reasoning.type !== 'text' && message.reasoning.type !== 'markdown')
   )
     return undefined
-  return message.reasoning.content.replace(/^⚠️\s*/, '')
+  const content = message.reasoning.content
+  if (content.startsWith(LEGACY_ATTACHMENT_WARNING))
+    return content.replace(/^⚠️\s*/, '')
+  return content.startsWith(LEGACY_COMPACTION_WARNING) ? content : undefined
 }
 
 export const parseZookeeperActivity = (
@@ -67,6 +71,14 @@ export const parseZookeeperActivity = (
     status: value.status,
     ...('label' in value && typeof value.label === 'string'
       ? { label: value.label }
+      : {}),
+    ...(value.name === 'save_analysis' &&
+    value.status === 'completed' &&
+    'ok' in value &&
+    value.ok === true &&
+    'analysis_report_path' in value &&
+    typeof value.analysis_report_path === 'string'
+      ? { analysis_report_path: value.analysis_report_path }
       : {}),
     ...('ok' in value && typeof value.ok === 'boolean' ? { ok: value.ok } : {}),
   }

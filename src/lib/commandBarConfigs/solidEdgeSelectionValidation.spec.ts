@@ -1,3 +1,5 @@
+import type { Artifact } from '@src/lang/wasm'
+import { deferOperation } from '@src/lib/commands/operation'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createActor, createMachine } from 'xstate'
 import { modelingMachineCommandConfig } from '@src/lib/commandBarConfigs/modelingCommandConfig'
@@ -98,7 +100,7 @@ describe.each(['Fillet', 'Chamfer', 'GDT Straightness'] as const)(
         scopes: GLOBAL_COMMAND_SCOPES,
         needsReview: false,
         machineActor: modelingActor,
-        onSubmit: vi.fn(),
+        operation: deferOperation(vi.fn()),
         args: {
           [selectionKey]: {
             inputType: 'selection',
@@ -225,3 +227,70 @@ describe.each(['Fillet', 'Chamfer', 'GDT Straightness'] as const)(
     })
   }
 )
+
+it('keeps Hole open on a fillet and accepts a replacement chamfer', async ({
+  onTestFinished,
+}) => {
+  const config = modelingMachineCommandConfig.Hole
+  if (
+    !config ||
+    isArray(config) ||
+    config.args?.face?.inputType !== 'selection'
+  )
+    throw new Error('Missing Hole face input')
+  const { kclManager, commandBarActor: actor } = world
+  const machineActor = createActor(
+    createMachine({ context: { kclManager } })
+  ).start()
+  const onSubmit = vi.fn()
+  const command: Command = {
+    name: 'Hole',
+    groupId: 'modeling',
+    scopes: GLOBAL_COMMAND_SCOPES,
+    useModelingDialog: true,
+    needsReview: false,
+    operation: deferOperation(onSubmit),
+    args: { face: { ...config.args.face, machineActor } },
+  }
+  const fillet: Artifact = {
+    type: 'edgeCut',
+    id: 'fillet',
+    subType: 'fillet',
+    edgeIds: [],
+    codeRef: { range: [1, 2, 0], pathToNode: [], nodePath: { steps: [] } },
+  }
+  kclManager.artifactGraph.set(fillet.id, fillet)
+  onTestFinished(() => {
+    machineActor.stop()
+    kclManager.artifactGraph.delete(fillet.id)
+  })
+  actor.send({ type: 'Open' })
+  actor.send({ type: 'Select command', data: { command } })
+  const submit = (face: Selections) =>
+    actor.send({
+      type: 'Submit command from dialog',
+      data: { argumentsToSubmit: { face } },
+    })
+  for (const selection of [
+    { entityRef: { type: 'face', face_id: fillet.id } },
+    { codeRef: fillet.codeRef },
+    { artifact: fillet },
+  ] satisfies Selections['graphSelections']) {
+    submit({ graphSelections: [selection], otherSelections: [] })
+    await vi.waitFor(() =>
+      expect(actor.getSnapshot().context.reviewValidationError).toBe(
+        'Select a flat face.'
+      )
+    )
+    expect(onSubmit).not.toHaveBeenCalled()
+    actor.send({ type: 'Dialog draft changed' })
+    expect(actor.getSnapshot().context.reviewValidationError).toBeUndefined()
+  }
+  submit({
+    graphSelections: [
+      { artifact: { ...fillet, id: 'chamfer', subType: 'chamfer' } },
+    ],
+    otherSelections: [],
+  })
+  await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledOnce())
+})

@@ -9,10 +9,7 @@ import {
   type KclExecutionInput,
 } from '@src/lib/kcl/scene/executionSettingsContract'
 
-/**
- * Modeling views refresh native execution for these inputs. The legacy file
- * route applies visual preferences directly; default units still execute.
- */
+/** A view retains its execution configuration until one of these inputs changes. */
 export const coreKclExecutionInputDefinitions: readonly KclExecutionInput[] = [
   {
     id: 'modeling.defaultUnit',
@@ -20,28 +17,9 @@ export const coreKclExecutionInputDefinitions: readonly KclExecutionInput[] = [
     refresh: 'execute',
   },
   {
-    id: 'modeling.highlightEdges',
-    read: (s) => s.modeling.highlightEdges.currentSignal.value,
+    id: 'modeling.executeKclOnEngine',
+    read: (s) => s.modeling.executeKclOnEngine.currentSignal.value,
     refresh: 'execute',
-    legacyRefresh: 'direct',
-  },
-  {
-    id: 'modeling.showScaleGrid',
-    read: (s) => s.modeling.showScaleGrid.currentSignal.value,
-    refresh: 'execute',
-    legacyRefresh: 'direct',
-  },
-  {
-    id: 'modeling.fixedSizeGrid',
-    read: (s) => s.modeling.fixedSizeGrid.currentSignal.value,
-    refresh: 'execute',
-    legacyRefresh: 'direct',
-  },
-  {
-    id: 'modeling.backfaceColor',
-    read: (s) => s.modeling.backfaceColor.currentSignal.value,
-    refresh: 'execute-streamed',
-    legacyRefresh: 'direct',
   },
 ]
 export const coreKclExecutionInputs = coreKclExecutionInputDefinitions.map(

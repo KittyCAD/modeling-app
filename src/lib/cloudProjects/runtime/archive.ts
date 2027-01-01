@@ -1,3 +1,4 @@
+import type { ProjectLibraryInitialProject } from '@src/lib/projectLibraries'
 import { posix as archivePaths } from '@chainner/node-path'
 import { withCloudFailureContext } from '@src/lib/cloudProjects/runtime/failureContext'
 import { normalizeRelativePath } from '@src/lib/cloudProjects/runtime/paths'
@@ -8,6 +9,7 @@ import type {
   Revision,
 } from '@src/lib/cloudProjects/runtime/types'
 import {
+  PROJECT_ARTIFACTS_DIRECTORY,
   PROJECT_ENTRYPOINT,
   PROJECT_SETTINGS_FILE_NAME,
 } from '@src/lib/constants'
@@ -15,6 +17,7 @@ import {
   getProjectDefaultFileFromProjectTomlContents,
   getProjectTitleFromProjectTomlContents,
   setProjectTitleInProjectTomlContents,
+  setProjectDefaultFileInProjectTomlContents,
 } from '@src/lib/projectTomlMetadata'
 import {
   firstExistingProjectFile,
@@ -75,6 +78,13 @@ export function prepareProjectFilesForCloudUpload(
     body,
     files: normalizedFiles,
   }
+}
+
+export function withoutProjectArtifacts(files: readonly ProjectArchiveFile[]) {
+  return files.filter(
+    ({ relativePath }) =>
+      !relativePath.startsWith(`${PROJECT_ARTIFACTS_DIRECTORY}/`)
+  )
 }
 
 export function normalizeProjectArchiveFiles(files: ProjectArchiveFile[]) {
@@ -144,7 +154,7 @@ function getUploadEntrypointPath(
   throw new Error('Cloud sync needs at least one KCL file to upload a project.')
 }
 
-function getProjectTomlDefaultFile(files: ProjectArchiveFile[]) {
+export function getProjectTomlDefaultFile(files: ProjectArchiveFile[]) {
   const projectTomlFile = files.find(
     (file) => file.relativePath === PROJECT_SETTINGS_FILE_NAME
   )
@@ -154,6 +164,21 @@ function getProjectTomlDefaultFile(files: ProjectArchiveFile[]) {
 
   return getProjectDefaultFileFromProjectTomlContents(
     new TextDecoder().decode(projectTomlFile.data)
+  )
+}
+
+/** Reopening a cloud project reads its default from project.toml, independent of upload order. */
+export function importedProjectArchive(project: ProjectLibraryInitialProject) {
+  return withUpdatedProjectTomlInArchiveFiles(
+    project.files.map(({ requestedFileName, requestedData }) => ({
+      relativePath: requestedFileName,
+      data: requestedData,
+    })),
+    (contents) =>
+      setProjectDefaultFileInProjectTomlContents(
+        contents,
+        project.entrypointFilePath
+      )
   )
 }
 

@@ -39,3 +39,35 @@ components, in JSX strings/templates and CSS `@apply`. Test fixtures and central
 palette definitions are excluded. Extend the scope as components migrate. The
 existing lint command rejects warnings, so migrated code should be warning-free.
 
+## Accents
+
+Use `ActionButton` with `variant="accent"` for a prominent call to action.
+Both themes use white text on a slightly darker shade of the primary blue
+for contrast. The regular `primary` variant uses a neutral surface.
+
+Use the same badge in an Area wherever it appears. Keep the status label and
+icon visible. The paired classes in `semanticColors.css` set both ink and fill.
+
+| Class | Use | Light | Dark |
+| --- | --- | --- | --- |
+| `status-iris` | New job, changes requested, shared history | Purple on lavender | Lavender on plum |
+| `status-slate` | Pending job or review, open invoice | Slate on mist | Pale slate on charcoal |
+| `status-production` | Active job | Cobalt on light blue | Light blue on translucent blue |
+| `status-pine` | Completed job | Pine on pale green | Sea green on deep pine |
+| `status-blue` | Aquarium pending review | Cobalt on light blue | Pale blue on navy |
+| `status-mint` | Aquarium published | Green on mint | Mint on deep green |
+| `status-rose` | Rejected or sync blocked | Red on blush | Pink on burgundy |
+
+Use `text-link` for inline actions on neutral surfaces. It resolves to deep
+blue in light mode and a lighter primary tint in dark mode. Feature Tree plane
+labels use their own blue, red and green pairs, independent of canvas colors.
+
+The Zookeeper announcement link and New badge share a text color derived
+from the selected chat accent and the theme foreground. The badge adds a
+light tint of the same accent.
+
+In light mode, Zookeeper Green uses a dark green arrow on a mint fill for
+Send and Queue. In dark mode, enabled Send and Queue buttons use a bright
+green arrow on deep green. Success notifications use the same bright green
+in both themes regardless of the chat setting.
+

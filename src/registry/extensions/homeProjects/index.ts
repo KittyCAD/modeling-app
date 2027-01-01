@@ -1,4 +1,5 @@
 import { withHomeProjectActionStatus } from '@src/lib/homeProjectActions'
+import { observations as openings } from '@src/lib/projectSession/next/contract'
 import { collectProjectFilesForClone } from '@src/lib/projectSession/projectFiles'
 import { observations as projectSessionObservations } from '@src/registry/contracts/projectSession'
 import { factory as defineFactory, provide, contribute } from 'plankton'
@@ -8,8 +9,10 @@ import {
   getHomeProjectDisplayName,
   homeProjectDisplayNameExists,
 } from '@src/lib/homeProjects'
+import { getUniqueDuplicateProjectName } from '@src/lib/projectName'
 import { separateProjectsSharingProjectId } from '@src/lib/projectIdentity'
 import {
+  CLOUD_PROJECT_LIBRARY_TYPE,
   type ProjectLibrary,
   projectLibrariesFromSettings,
 } from '@src/lib/projectLibraries'
@@ -91,6 +94,7 @@ const homeProjectActions = defineFactory({
     settings: settingsObservations,
     projectLibraries: projectLibrariesObservations,
     homeProjects: homeProjectsObservations,
+    openings,
     projectSession: projectSessionObservations,
     fileOperations: fileOperationsObservations,
   },
@@ -99,6 +103,7 @@ const homeProjectActions = defineFactory({
     settings: settingsInputs,
     projectLibraries: projectLibrariesInputs,
     homeProjects: homeProjectsInputs,
+    openings: openingInputs,
     projectSession: projectSessionInputs,
     fileOperations: fileOperationsInputs,
   }) => {
@@ -228,7 +233,7 @@ const homeProjectActions = defineFactory({
       canOpen: (project) =>
         Boolean(
           (project.readWriteAccess &&
-            project.defaultFile &&
+            (project.defaultFile || project.localProjectPath) &&
             getProjectOperation(project, 'openProject')) ||
             project.remoteProjectId
         ),
@@ -299,11 +304,19 @@ const homeProjectActions = defineFactory({
           const message = `Project with title "${requestedName}" already exists`
           return Promise.reject(new Error(message))
         }
+        const projects = openingInputs.projectSessionService.current.value
+        const opening = projects?.currentSession.peek()
+        const ownsOpening =
+          opening &&
+          findHomeProjectByPath([project], opening.project.peek().contents.path)
         await renameProject.operation.run({
           library: renameProject.library,
           project,
           requestedName,
         })
+        if (opening && ownsOpening) {
+          projects?.updateMetadata(opening, { title: requestedName })
+        }
         const session = projectSessionInputs.projectSession.current.value
         if (
           session &&
@@ -382,18 +395,36 @@ const homeProjectActions = defineFactory({
                 }))
               : [],
         })
+        let requestedProjectTitle = options?.title
+        if (
+          requestedProjectTitle === undefined &&
+          target.library.type === CLOUD_PROJECT_LIBRARY_TYPE &&
+          target.sourceLibrary.type === CLOUD_PROJECT_LIBRARY_TYPE
+        ) {
+          const title = getHomeProjectDisplayName(project)
+          const titles = homeProjectsInputs.homeProjectEntriesFacet.value
+            .filter((entry) => entry.libraryIds?.includes(targetLibraryId))
+            .map(getHomeProjectDisplayName)
+          if (
+            target.library.id === target.sourceLibrary.id ||
+            titles.some((name) => name.toLowerCase() === title.toLowerCase())
+          ) {
+            requestedProjectTitle = getUniqueDuplicateProjectName(title, titles)
+          }
+        }
         const result = await cloneTo.run({
           library: target.library,
           sourceLibrary: target.sourceLibrary,
           project,
           source: { ...source, files },
-          requestedProjectTitle: options?.title,
+          requestedProjectTitle,
         })
         toast.success(
           `Created a duplicate of "${getHomeProjectDisplayName(project)}" in "${target.library.title}".`
         )
         return result?.defaultFile
           ? {
+              address: result.address,
               defaultFile: result.defaultFile,
               localProjectPath: result.localProjectPath,
             }

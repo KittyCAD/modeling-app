@@ -43,7 +43,9 @@ export class KCLError extends Error {
     artifactGraph: ArtifactGraph,
     filenames: { [x: number]: ModulePath | undefined },
     defaultPlanes: DefaultPlanes | null,
-    engineSceneGeneration: number | null = null
+    engineSceneGeneration: number | null = null,
+    /** Deepest native range before choosing a marker on the importing document. */
+    readonly originRange?: SourceRange
   ) {
     super(`${kind}: ${msg}`)
     this.kind = kind
@@ -60,6 +62,15 @@ export class KCLError extends Error {
     Object.setPrototypeOf(this, KCLError.prototype)
   }
 }
+export class KclParseFailure extends Error {
+  constructor(readonly diagnostics: readonly CodeMirrorDiagnostic[]) {
+    super(
+      diagnostics.find(({ severity }) => severity === 'error')?.message ??
+        'Fix KCL syntax before executing'
+    )
+  }
+}
+
 /**
 Convert this UTF-16 source range offset to UTF-8 as SourceRange is always a UTF-8
 */

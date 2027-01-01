@@ -240,8 +240,10 @@ impl<'a> SurfaceEvaluation<'a> {
 
 const MAX_TRIM_SAMPLES: usize = 16_384;
 
-// Limit preprocessing per body independently of how many triangles it emits.
+// Bound both a single body and the sum of all preprocessing in a preview.
 const PREPROCESSING_WORK_LIMIT: usize = 16_000_000;
+#[cfg(target_arch = "wasm32")]
+const SCENE_PREPROCESSING_WORK_LIMIT: usize = 2 * PREPROCESSING_WORK_LIMIT;
 
 fn charge_preprocessing(remaining: &mut usize, work: usize) -> Result<(), String> {
     *remaining = remaining
@@ -705,16 +707,36 @@ fn tessellate_body(
     refinement: u32,
     body_count: usize,
     max_triangles: usize,
+    remaining_triangles: usize,
+    remaining: &mut usize,
 ) -> Result<Mesh, TessellationError> {
     let max_triangles = max_triangles.min(MAX_SCENE_TRIANGLES);
-    let share = max_triangles / body_count.max(1);
+    let share = (max_triangles / body_count.max(1)).min(remaining_triangles);
     let smoothing_budget = share * 3 / 4;
-    match tessellate_limited(snapshot, refinement, smoothing_budget, 5, 32, share) {
-        Err(TessellationError::TriangleBudgetExceeded) if share > 0 => {
-            tessellate_limited(snapshot, refinement, 0, 2, 16, max_triangles)
-        }
+    let allowance = (*remaining).min(PREPROCESSING_WORK_LIMIT);
+    let mut body_remaining = allowance;
+    let result = match tessellate_limited(
+        snapshot,
+        refinement,
+        smoothing_budget,
+        5,
+        32,
+        share,
+        &mut body_remaining,
+    ) {
+        Err(TessellationError::TriangleBudgetExceeded) if share > 0 => tessellate_limited(
+            snapshot,
+            refinement,
+            0,
+            2,
+            16,
+            remaining_triangles.min(max_triangles),
+            &mut body_remaining,
+        ),
         result => result,
-    }
+    };
+    *remaining -= allowance - body_remaining;
+    result
 }
 
 struct TrimTriangulation {
@@ -729,10 +751,14 @@ thread_local! {
         const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
 }
 
-fn triangulate_trim(points: &[Uv], holes: Vec<usize>) -> Result<std::rc::Rc<[usize]>, String> {
+fn triangulate_trim(points: &[Uv], holes: Vec<usize>, remaining: &mut usize) -> Result<std::rc::Rc<[usize]>, String> {
+    charge_preprocessing(remaining, points.len())?;
     let flat: Vec<f64> = points.iter().flat_map(|point| *point).collect();
-    let triangulate =
-        |flat: &[f64], holes: &[usize]| earcutr::earcut(flat, holes, 2).map_err(|error| error.to_string());
+    let mut triangulate = |flat: &[f64], holes: &[usize]| {
+        // Hole bridging can scan the growing polygon for each hole.
+        charge_preprocessing(remaining, points.len().saturating_mul(holes.len()))?;
+        earcutr::earcut(flat, holes, 2).map_err(|error| error.to_string())
+    };
     if !(256..=4096).contains(&points.len()) || holes.len() < 2 {
         return triangulate(&flat, &holes).map(Into::into);
     }
@@ -769,6 +795,7 @@ fn tessellate_limited(
     max_subdivision: u32,
     circumference_intervals: u32,
     triangle_budget: usize,
+    remaining: &mut usize,
 ) -> Result<Mesh, TessellationError> {
     if snapshot.version != VERSION || refinement > 5 || snapshot.brep.faces.len() > 10_000 {
         return Err("Unsupported snapshot version or tessellation budget".into());
@@ -781,7 +808,6 @@ fn tessellate_limited(
         #[cfg(test)]
         faces: vec![],
     };
-    let mut remaining = PREPROCESSING_WORK_LIMIT;
     for face in &brep.faces {
         let surface = SurfaceEvaluation::new(brep.surfaces.get(face.surface.0).ok_or("Missing face surface")?)?;
         // The corners of a periodic UV patch can coincide in 3D. Sampling only
@@ -809,7 +835,7 @@ fn tessellate_limited(
                 if trace.curve.1 != 1 && trace.curve.1 != -1 {
                     return Err("Invalid trace orientation".into());
                 }
-                ring.extend(curve.sample(trace.t, trace.curve.1 < 0, &mut remaining)?);
+                ring.extend(curve.sample(trace.t, trace.curve.1 < 0, remaining)?);
                 if points.len() + ring.len() > 100_000 {
                     return Err("Invalid trim polygon size".into());
                 }
@@ -828,12 +854,12 @@ fn tessellate_limited(
         if points.len() < 3 || points.len() > 100_000 {
             return Err("Invalid trim polygon size".into());
         }
-        let indices = triangulate_trim(&points, holes)?;
+        let indices = triangulate_trim(&points, holes, remaining)?;
         let refinement = if smoothing_budget == 0 || surface.is_planar() {
             refinement
         } else {
             {
-                let desired = curved_refinement(&surface, &points, &indices, refinement, &mut remaining)?;
+                let desired = curved_refinement(&surface, &points, &indices, refinement, remaining)?;
                 // Reserve a share for every face, retaining the existing floor.
                 // Extra smoothness must not make previously valid previews fail.
                 let share = smoothing_budget / brep.faces.len().max(1);
@@ -858,7 +884,7 @@ fn tessellate_limited(
         }
         let first_vertex = out.positions.len() / 3;
         let mut samples = SurfaceSamples {
-            cuts: surface_cuts(&surface, &mut remaining)?,
+            cuts: surface_cuts(&surface, remaining)?,
             surface,
             triangle_budget,
             vertices: std::collections::HashMap::new(),
@@ -911,19 +937,42 @@ mod wasm {
     }
 
     #[wasm_bindgen]
-    pub fn tessellate_snapshot(
-        json: &str,
+    pub struct PreviewTessellator {
         refinement: u32,
         body_count: usize,
         max_triangles: usize,
-    ) -> Result<DisplayMesh, JsValue> {
-        let snapshot: Snapshot = serde_json::from_str(json).map_err(|e| JsValue::from_str(&e.to_string()))?;
-        tessellate_body(&snapshot, refinement, body_count, max_triangles)
+        remaining: usize,
+    }
+
+    #[wasm_bindgen]
+    impl PreviewTessellator {
+        #[wasm_bindgen(constructor)]
+        pub fn new(refinement: u32, body_count: usize, max_triangles: usize) -> Self {
+            Self {
+                refinement,
+                body_count,
+                max_triangles,
+                remaining: SCENE_PREPROCESSING_WORK_LIMIT,
+            }
+        }
+
+        pub fn tessellate(&mut self, json: &str, remaining_triangles: usize) -> Result<DisplayMesh, JsValue> {
+            charge_preprocessing(&mut self.remaining, 1).map_err(|message| JsValue::from_str(&message))?;
+            let snapshot: Snapshot = serde_json::from_str(json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+            tessellate_body(
+                &snapshot,
+                self.refinement,
+                self.body_count,
+                self.max_triangles,
+                remaining_triangles,
+                &mut self.remaining,
+            )
             .map(|mesh| DisplayMesh { mesh })
             .map_err(|error| match error {
                 TessellationError::TriangleBudgetExceeded => JsValue::from_str("Display triangle budget exceeded"),
                 TessellationError::InvalidGeometry(message) => JsValue::from_str(&message),
             })
+        }
     }
 }
 
@@ -934,7 +983,35 @@ mod tests {
     use super::*;
 
     fn tessellate(snapshot: &Snapshot, refinement: u32) -> Result<Mesh, TessellationError> {
-        tessellate_body(snapshot, refinement, 1, MAX_SCENE_TRIANGLES)
+        let mut remaining = PREPROCESSING_WORK_LIMIT;
+        tessellate_body(
+            snapshot,
+            refinement,
+            1,
+            MAX_SCENE_TRIANGLES,
+            MAX_SCENE_TRIANGLES,
+            &mut remaining,
+        )
+    }
+
+    fn tessellate_limited(
+        snapshot: &Snapshot,
+        refinement: u32,
+        smoothing_budget: usize,
+        max_subdivision: u32,
+        circumference_intervals: u32,
+        triangle_budget: usize,
+    ) -> Result<Mesh, TessellationError> {
+        let mut remaining = PREPROCESSING_WORK_LIMIT;
+        super::tessellate_limited(
+            snapshot,
+            refinement,
+            smoothing_budget,
+            max_subdivision,
+            circumference_intervals,
+            triangle_budget,
+            &mut remaining,
+        )
     }
 
     fn tessellate_with_budget(
@@ -1426,6 +1503,15 @@ mod tests {
     }
 
     #[test]
+    fn cylinder_fits_in_the_remaining_scene_budget() {
+        let cylinder: Snapshot = serde_json::from_str(include_str!("../fixtures/cylinder.json")).unwrap();
+        let mut work = PREPROCESSING_WORK_LIMIT;
+        let mesh = tessellate_body(&cylinder, 0, 2, MAX_SCENE_TRIANGLES, 10_000, &mut work).unwrap();
+        assert!((1..=10_000).contains(&(mesh.positions.len() / 9)));
+        assert_eq!(mesh.face_count, cylinder.brep.faces.len());
+    }
+
+    #[test]
     fn smoothing_budget_can_be_shared_without_discarding_curved_faces() {
         let input = sample();
         assert_eq!(
@@ -1434,7 +1520,16 @@ mod tests {
         );
         let coarse = tessellate_with_budget(&input, 0, 0).unwrap();
         let smooth = tessellate(&input, 0).unwrap();
-        let retried = tessellate_body(&input, 0, MAX_SCENE_TRIANGLES, MAX_SCENE_TRIANGLES).unwrap();
+        let mut remaining = PREPROCESSING_WORK_LIMIT;
+        let retried = tessellate_body(
+            &input,
+            0,
+            MAX_SCENE_TRIANGLES,
+            MAX_SCENE_TRIANGLES,
+            MAX_SCENE_TRIANGLES,
+            &mut remaining,
+        )
+        .unwrap();
         assert_eq!(retried.positions, coarse.positions);
         assert_eq!(retried.face_count, coarse.faces.len());
         assert_eq!(coarse.faces.len(), smooth.faces.len());
@@ -1463,6 +1558,35 @@ mod tests {
         trim.sample([0.0, 1.0], false, &mut remaining).unwrap();
         assert_eq!(
             trim.sample([0.0, 1.0], false, &mut remaining).unwrap_err(),
+            "Display preprocessing budget exceeded"
+        );
+    }
+
+    #[test]
+    fn preprocessing_budget_is_shared_between_bodies() {
+        let input = sample();
+        let mut measured = PREPROCESSING_WORK_LIMIT;
+        tessellate_body(&input, 0, 2, MAX_SCENE_TRIANGLES, MAX_SCENE_TRIANGLES, &mut measured).unwrap();
+        let mut remaining = PREPROCESSING_WORK_LIMIT - measured;
+
+        tessellate_body(&input, 0, 2, MAX_SCENE_TRIANGLES, MAX_SCENE_TRIANGLES, &mut remaining).unwrap();
+        assert_eq!(remaining, 0);
+        assert_eq!(
+            tessellate_body(&input, 0, 2, MAX_SCENE_TRIANGLES, MAX_SCENE_TRIANGLES, &mut remaining).unwrap_err(),
+            "Display preprocessing budget exceeded".into()
+        );
+    }
+
+    #[test]
+    fn hole_bridging_is_charged_before_triangulation() {
+        let outer = [[0., 0.], [10., 0.], [10., 10.], [0., 10.]];
+        let first_hole = [[1., 1.], [2., 1.], [2., 2.], [1., 2.]];
+        let second_hole = [[4., 4.], [5., 4.], [5., 5.], [4., 5.]];
+        let points = [outer, first_hole, second_hole].concat();
+        let mut remaining = points.len();
+
+        assert_eq!(
+            triangulate_trim(&points, vec![4, 8], &mut remaining).unwrap_err(),
             "Display preprocessing budget exceeded"
         );
     }

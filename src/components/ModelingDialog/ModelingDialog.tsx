@@ -8,7 +8,6 @@ import { useSignals } from '@preact/signals-react/runtime'
 import type { RefObject } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { DialogSelectionList } from '@src/components/ModelingDialog/DialogSelectionList'
-import { resolveToCodeRef } from '@src/lang/queryAst'
 import type { KclManager } from '@src/lang/KclManager'
 import type { AppCommandSystem, AppSettingsSystem } from '@src/lib/app'
 import type { CommandInputValidationState } from '@src/lib/commandTypes'
@@ -19,6 +18,7 @@ import type { CommandScopeService } from '@src/registry/contracts/commands'
 import type { EngineSceneViewExtensionProps } from '@src/registry/contracts/engineScene'
 import {
   type DialogField,
+  type SelectionArgument,
   getDialogFields,
   hasValue,
   initializeArguments,
@@ -35,6 +35,7 @@ export default function ModelingDialog({
   commandScopes,
   selectionRanges,
   modelingSend,
+  bindSelectionField,
 }: {
   containerRef: RefObject<HTMLElement | null>
   kclManager: KclManager
@@ -44,6 +45,10 @@ export default function ModelingDialog({
   commandScopes?: CommandScopeService
   selectionRanges: Selections
   modelingSend: EngineSceneViewExtensionProps['modelingSend']
+  bindSelectionField?: (field: {
+    name: string
+    arg: SelectionArgument
+  }) => () => void
 }) {
   useSignals()
   const state = commands.useState()
@@ -77,6 +82,13 @@ export default function ModelingDialog({
     selectionRanges,
     modelingSend,
   })
+  useEffect(() => {
+    if (selection.activeName && selection.activeArg?.inputType === 'selection')
+      return bindSelectionField?.({
+        name: selection.activeName,
+        arg: selection.activeArg,
+      })
+  }, [bindSelectionField, selection.activeName, selection.activeArg])
   const context = {
     ...state.context,
     argumentsToSubmit: {
@@ -117,21 +129,7 @@ export default function ModelingDialog({
   }, [])
 
   const checking = state.matches('Checking Arguments for Dialog')
-  const activeArg = visible.find(
-    ({ name }) => name === selection.activeName
-  )?.arg
-  const selectionError =
-    activeArg?.inputType === 'selection' && activeArg.selectionError
-      ? selection.selectionRanges.graphSelections
-          .map((s) =>
-            activeArg.selectionError?.(
-              (resolveToCodeRef(s, kclManager.artifactGraph) ?? s).artifact
-            )
-          )
-          .find(Boolean)
-      : undefined
   const invalid = visible.some(({ name, arg, required }) => {
-    if (name === selection.activeName && selectionError) return true
     switch (arg.inputType) {
       case 'kcl':
       case 'vector2d':
@@ -224,7 +222,7 @@ export default function ModelingDialog({
       commandHelp={<CommandHelp command={command} />}
       canSubmit={!initializing && !submitting && !checking && !invalid}
       checking={checking || submitting}
-      error={selectionError ?? context.reviewValidationError}
+      error={state.context.reviewValidationError}
       onCancel={() => commands.send({ type: 'Close' })}
       onSubmit={(event) => {
         void submit(event)
