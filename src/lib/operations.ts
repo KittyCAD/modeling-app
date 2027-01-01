@@ -375,7 +375,7 @@ function variablesAtCall(operations: Operation[], call: FunctionCallOperation) {
       !isEqual(steps.slice(0, depth), scope)
     )
       continue
-    if (isScalarValue(op.value)) names.add(op.name)
+    if (isScalarValue(op.value) && !op.name.startsWith('_')) names.add(op.name)
     else names.delete(op.name)
   }
   return [...names]

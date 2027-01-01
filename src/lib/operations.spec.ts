@@ -660,6 +660,7 @@ width = 50mm
 outer = 2mm
 result = if true {
   title = "Title"
+  _title = "Internal"
   width = [2mm, 3mm]
   size = width[0]
   visible = true
