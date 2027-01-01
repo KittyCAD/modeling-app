@@ -262,6 +262,7 @@ pub enum Constraint {
     Horizontal(Horizontal),
     LinesEqualLength(LinesEqualLength),
     Midpoint(Midpoint),
+    Mirror(Mirror),
     Parallel(Parallel),
     Perpendicular(Perpendicular),
     Radius(Radius),
@@ -352,6 +353,13 @@ pub struct Perpendicular {
 #[ts(export, export_to = "FrontendApi.ts", optional_fields)]
 pub struct Symmetric {
     pub input: Vec<ObjectId>,
+    pub axis: ObjectId,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, ts_rs::TS, JsonSchema)]
+#[ts(export, export_to = "FrontendApi.ts", optional_fields)]
+pub struct Mirror {
+    pub input: Vec<[ObjectId; 2]>,
     pub axis: ObjectId,
 }
 
