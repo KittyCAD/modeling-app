@@ -311,6 +311,23 @@ fn post(height) {
 pillar = post(height = 10mm)
 second = post(height = 40mm)`
 
+it('reveals a call when the Engine path stops at the sketch arguments', async () => {
+  const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn shelf(height) { return offsetPlane(XY, offset = height) }
+s = sketch(on = shelf(height = 10mm)) {}`
+  const { calls, mount, attachCodeView } = await openFunctionTree(source)
+  const code = attachCodeView()
+  const call = calls[0]
+  expect(call.nodePath.steps.at(-1)?.type).toBe('CallKwArg')
+  call.nodePath.steps.splice(-1, 1, { type: 'CallKwArgs' })
+  await mount()
+  await act(async () => fireEvent.click(await functionRow(/Function call/)))
+  expect(code.state.selection.main.head).toBe(
+    source.indexOf('shelf(height = 10mm)')
+  )
+})
+
 it('highlights a moved call without selecting geometry and respects shift-click', async () => {
   const { calls, mount, owner, view } = await openFunctionTree(posts)
   calls[0].sourceRange = calls[1].sourceRange
