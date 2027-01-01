@@ -2,6 +2,8 @@
 source: kcl-lib/src/simulation_tests.rs
 description: Result of unparsing extrude_nested_pattern.kcl
 ---
+@settings(kclVersion = 3.0)
+
 profile = sketch(on = XY) {
   circle1 = circle(start = [var 2mm, var 0mm], center = [var 0mm, var 0mm])
 }

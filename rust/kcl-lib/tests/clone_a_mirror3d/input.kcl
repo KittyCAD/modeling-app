@@ -1,4 +1,4 @@
-@settings(kclVersion = 2.0)
+@settings(kclVersion = 3.0)
 
 midPlane = offsetPlane(YZ, offset = 50)
 sketch001 = sketch(on = YZ) {

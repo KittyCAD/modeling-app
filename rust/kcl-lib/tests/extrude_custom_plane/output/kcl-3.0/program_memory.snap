@@ -17,10 +17,10 @@ description: Variables in memory after executing extrude_custom_plane.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 138,
-            "end": 146,
+            "commentStart": 167,
+            "end": 175,
             "moduleId": 0,
-            "start": 138,
+            "start": 167,
             "type": "TagDeclarator",
             "value": "line000"
           },
@@ -31,10 +31,10 @@ description: Variables in memory after executing extrude_custom_plane.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 183,
-            "end": 191,
+            "commentStart": 212,
+            "end": 220,
             "moduleId": 0,
-            "start": 183,
+            "start": 212,
             "type": "TagDeclarator",
             "value": "line001"
           },
@@ -45,10 +45,10 @@ description: Variables in memory after executing extrude_custom_plane.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 228,
-            "end": 236,
+            "commentStart": 257,
+            "end": 265,
             "moduleId": 0,
-            "start": 228,
+            "start": 257,
             "type": "TagDeclarator",
             "value": "line002"
           },
@@ -70,10 +70,10 @@ description: Variables in memory after executing extrude_custom_plane.kcl
               0.0
             ],
             "tag": {
-              "commentStart": 138,
-              "end": 146,
+              "commentStart": 167,
+              "end": 175,
               "moduleId": 0,
-              "start": 138,
+              "start": 167,
               "type": "TagDeclarator",
               "value": "line000"
             },
@@ -94,10 +94,10 @@ description: Variables in memory after executing extrude_custom_plane.kcl
               1.0
             ],
             "tag": {
-              "commentStart": 183,
-              "end": 191,
+              "commentStart": 212,
+              "end": 220,
               "moduleId": 0,
-              "start": 183,
+              "start": 212,
               "type": "TagDeclarator",
               "value": "line001"
             },
@@ -118,10 +118,10 @@ description: Variables in memory after executing extrude_custom_plane.kcl
               0.0
             ],
             "tag": {
-              "commentStart": 228,
-              "end": 236,
+              "commentStart": 257,
+              "end": 265,
               "moduleId": 0,
-              "start": 228,
+              "start": 257,
               "type": "TagDeclarator",
               "value": "line002"
             },
@@ -219,10 +219,10 @@ description: Variables in memory after executing extrude_custom_plane.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 677,
-            "end": 685,
+            "commentStart": 706,
+            "end": 714,
             "moduleId": 0,
-            "start": 677,
+            "start": 706,
             "type": "TagDeclarator",
             "value": "line003"
           },
@@ -233,10 +233,10 @@ description: Variables in memory after executing extrude_custom_plane.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 732,
-            "end": 740,
+            "commentStart": 761,
+            "end": 769,
             "moduleId": 0,
-            "start": 732,
+            "start": 761,
             "type": "TagDeclarator",
             "value": "line004"
           },
@@ -247,10 +247,10 @@ description: Variables in memory after executing extrude_custom_plane.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 788,
-            "end": 796,
+            "commentStart": 817,
+            "end": 825,
             "moduleId": 0,
-            "start": 788,
+            "start": 817,
             "type": "TagDeclarator",
             "value": "line005"
           },
@@ -272,10 +272,10 @@ description: Variables in memory after executing extrude_custom_plane.kcl
               0.25
             ],
             "tag": {
-              "commentStart": 677,
-              "end": 685,
+              "commentStart": 706,
+              "end": 714,
               "moduleId": 0,
-              "start": 677,
+              "start": 706,
               "type": "TagDeclarator",
               "value": "line003"
             },
@@ -296,10 +296,10 @@ description: Variables in memory after executing extrude_custom_plane.kcl
               0.7442599999999999
             ],
             "tag": {
-              "commentStart": 732,
-              "end": 740,
+              "commentStart": 761,
+              "end": 769,
               "moduleId": 0,
-              "start": 732,
+              "start": 761,
               "type": "TagDeclarator",
               "value": "line004"
             },
@@ -320,10 +320,10 @@ description: Variables in memory after executing extrude_custom_plane.kcl
               0.6309429999999999
             ],
             "tag": {
-              "commentStart": 788,
-              "end": 796,
+              "commentStart": 817,
+              "end": 825,
               "moduleId": 0,
-              "start": 788,
+              "start": 817,
               "type": "TagDeclarator",
               "value": "line005"
             },
@@ -605,10 +605,10 @@ description: Variables in memory after executing extrude_custom_plane.kcl
             0.0
           ],
           "tag": {
-            "commentStart": 138,
-            "end": 146,
+            "commentStart": 167,
+            "end": 175,
             "moduleId": 0,
-            "start": 138,
+            "start": 167,
             "type": "TagDeclarator",
             "value": "line000"
           },
@@ -629,10 +629,10 @@ description: Variables in memory after executing extrude_custom_plane.kcl
             1.0
           ],
           "tag": {
-            "commentStart": 183,
-            "end": 191,
+            "commentStart": 212,
+            "end": 220,
             "moduleId": 0,
-            "start": 183,
+            "start": 212,
             "type": "TagDeclarator",
             "value": "line001"
           },
@@ -653,10 +653,10 @@ description: Variables in memory after executing extrude_custom_plane.kcl
             0.0
           ],
           "tag": {
-            "commentStart": 228,
-            "end": 236,
+            "commentStart": 257,
+            "end": 265,
             "moduleId": 0,
-            "start": 228,
+            "start": 257,
             "type": "TagDeclarator",
             "value": "line002"
           },
@@ -751,10 +751,10 @@ description: Variables in memory after executing extrude_custom_plane.kcl
             0.25
           ],
           "tag": {
-            "commentStart": 677,
-            "end": 685,
+            "commentStart": 706,
+            "end": 714,
             "moduleId": 0,
-            "start": 677,
+            "start": 706,
             "type": "TagDeclarator",
             "value": "line003"
           },
@@ -775,10 +775,10 @@ description: Variables in memory after executing extrude_custom_plane.kcl
             0.7442599999999999
           ],
           "tag": {
-            "commentStart": 732,
-            "end": 740,
+            "commentStart": 761,
+            "end": 769,
             "moduleId": 0,
-            "start": 732,
+            "start": 761,
             "type": "TagDeclarator",
             "value": "line004"
           },
@@ -799,10 +799,10 @@ description: Variables in memory after executing extrude_custom_plane.kcl
             0.6309429999999999
           ],
           "tag": {
-            "commentStart": 788,
-            "end": 796,
+            "commentStart": 817,
+            "end": 825,
             "moduleId": 0,
-            "start": 788,
+            "start": 817,
             "type": "TagDeclarator",
             "value": "line005"
           },

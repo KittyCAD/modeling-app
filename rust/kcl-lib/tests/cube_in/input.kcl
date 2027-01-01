@@ -1,4 +1,4 @@
-@settings(defaultLengthUnit = in)
+@settings(defaultLengthUnit = in, kclVersion = 3.0)
 
 fn cube(pos, scale) {
   sg = startSketchOn(XY)

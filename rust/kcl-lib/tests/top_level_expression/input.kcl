@@ -1,3 +1,5 @@
+@settings(kclVersion = 3.0)
+
 startSketchOn(XY)
   |> circle(center = [0, 0], radius = 22)
   |> extrude(length = 14)

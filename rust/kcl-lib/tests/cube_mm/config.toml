@@ -1,4 +1,4 @@
 redact_uuids = true
-kcl_versions = ["2.0", "3.0"]
+kcl_versions = ["3.0"]
 test_graphics = "ExportAndRender"
 mesh_box_mm = [10.0, 10.0, 10.0]

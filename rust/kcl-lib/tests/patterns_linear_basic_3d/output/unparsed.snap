@@ -2,6 +2,8 @@
 source: kcl-lib/src/simulation_tests.rs
 description: Result of unparsing patterns_linear_basic_3d.kcl
 ---
+@settings(kclVersion = 3.0)
+
 part = startSketchOn(XY)
   |> startProfile(at = [0, 0])
   |> line(end = [0, 1])

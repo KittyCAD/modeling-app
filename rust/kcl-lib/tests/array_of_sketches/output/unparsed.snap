@@ -2,6 +2,8 @@
 source: kcl-lib/src/simulation_tests.rs
 description: Result of unparsing array_of_sketches.kcl
 ---
+@settings(kclVersion = 3.0)
+
 plane001 = startSketchOn(XZ)
 
 profile001 = plane001

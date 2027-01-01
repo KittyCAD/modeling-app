@@ -2,6 +2,8 @@
 source: kcl-lib/src/simulation_tests.rs
 description: Result of unparsing member_expression_in_params.kcl
 ---
+@settings(kclVersion = 3.0)
+
 fn capScrew(originStart, length, dia, capDia, capHeadLength) {
   screwHead = startSketchOn({
     origin = {

@@ -17,10 +17,10 @@ description: Variables in memory after executing order_sketch_extrude_out_of_ord
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 380,
-            "end": 399,
+            "commentStart": 409,
+            "end": 428,
             "moduleId": 0,
-            "start": 380,
+            "start": 409,
             "type": "TagDeclarator",
             "value": "line94894439494384"
           },
@@ -31,10 +31,10 @@ description: Variables in memory after executing order_sketch_extrude_out_of_ord
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 436,
-            "end": 455,
+            "commentStart": 465,
+            "end": 484,
             "moduleId": 0,
-            "start": 436,
+            "start": 465,
             "type": "TagDeclarator",
             "value": "line94894439429616"
           },
@@ -45,10 +45,10 @@ description: Variables in memory after executing order_sketch_extrude_out_of_ord
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 493,
-            "end": 512,
+            "commentStart": 522,
+            "end": 541,
             "moduleId": 0,
-            "start": 493,
+            "start": 522,
             "type": "TagDeclarator",
             "value": "line94894439638160"
           },
@@ -59,10 +59,10 @@ description: Variables in memory after executing order_sketch_extrude_out_of_ord
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 550,
-            "end": 569,
+            "commentStart": 579,
+            "end": 598,
             "moduleId": 0,
-            "start": 550,
+            "start": 579,
             "type": "TagDeclarator",
             "value": "line94894439971808"
           },
@@ -84,10 +84,10 @@ description: Variables in memory after executing order_sketch_extrude_out_of_ord
               -0.005
             ],
             "tag": {
-              "commentStart": 380,
-              "end": 399,
+              "commentStart": 409,
+              "end": 428,
               "moduleId": 0,
-              "start": 380,
+              "start": 409,
               "type": "TagDeclarator",
               "value": "line94894439494384"
             },
@@ -108,10 +108,10 @@ description: Variables in memory after executing order_sketch_extrude_out_of_ord
               -0.005
             ],
             "tag": {
-              "commentStart": 436,
-              "end": 455,
+              "commentStart": 465,
+              "end": 484,
               "moduleId": 0,
-              "start": 436,
+              "start": 465,
               "type": "TagDeclarator",
               "value": "line94894439429616"
             },
@@ -132,10 +132,10 @@ description: Variables in memory after executing order_sketch_extrude_out_of_ord
               0.005
             ],
             "tag": {
-              "commentStart": 493,
-              "end": 512,
+              "commentStart": 522,
+              "end": 541,
               "moduleId": 0,
-              "start": 493,
+              "start": 522,
               "type": "TagDeclarator",
               "value": "line94894439638160"
             },
@@ -156,10 +156,10 @@ description: Variables in memory after executing order_sketch_extrude_out_of_ord
               0.005
             ],
             "tag": {
-              "commentStart": 550,
-              "end": 569,
+              "commentStart": 579,
+              "end": 598,
               "moduleId": 0,
-              "start": 550,
+              "start": 579,
               "type": "TagDeclarator",
               "value": "line94894439971808"
             },
@@ -415,10 +415,10 @@ description: Variables in memory after executing order_sketch_extrude_out_of_ord
             0.00306415853984399
           ],
           "tag": {
-            "commentStart": 812,
-            "end": 831,
+            "commentStart": 841,
+            "end": 860,
             "moduleId": 0,
-            "start": 812,
+            "start": 841,
             "type": "TagDeclarator",
             "value": "line94894440230336"
           },
@@ -439,10 +439,10 @@ description: Variables in memory after executing order_sketch_extrude_out_of_ord
             0.00306415853984399
           ],
           "tag": {
-            "commentStart": 870,
-            "end": 889,
+            "commentStart": 899,
+            "end": 918,
             "moduleId": 0,
-            "start": 870,
+            "start": 899,
             "type": "TagDeclarator",
             "value": "line94894439497168"
           },
@@ -463,10 +463,10 @@ description: Variables in memory after executing order_sketch_extrude_out_of_ord
             -0.0019358414601560103
           ],
           "tag": {
-            "commentStart": 943,
-            "end": 962,
+            "commentStart": 972,
+            "end": 991,
             "moduleId": 0,
-            "start": 943,
+            "start": 972,
             "type": "TagDeclarator",
             "value": "line94894439496768"
           },
@@ -487,10 +487,10 @@ description: Variables in memory after executing order_sketch_extrude_out_of_ord
             -0.0019358414601560103
           ],
           "tag": {
-            "commentStart": 1000,
-            "end": 1019,
+            "commentStart": 1029,
+            "end": 1048,
             "moduleId": 0,
-            "start": 1000,
+            "start": 1029,
             "type": "TagDeclarator",
             "value": "line94894440231952"
           },
@@ -589,10 +589,10 @@ description: Variables in memory after executing order_sketch_extrude_out_of_ord
             -0.005
           ],
           "tag": {
-            "commentStart": 380,
-            "end": 399,
+            "commentStart": 409,
+            "end": 428,
             "moduleId": 0,
-            "start": 380,
+            "start": 409,
             "type": "TagDeclarator",
             "value": "line94894439494384"
           },
@@ -613,10 +613,10 @@ description: Variables in memory after executing order_sketch_extrude_out_of_ord
             -0.005
           ],
           "tag": {
-            "commentStart": 436,
-            "end": 455,
+            "commentStart": 465,
+            "end": 484,
             "moduleId": 0,
-            "start": 436,
+            "start": 465,
             "type": "TagDeclarator",
             "value": "line94894439429616"
           },
@@ -637,10 +637,10 @@ description: Variables in memory after executing order_sketch_extrude_out_of_ord
             0.005
           ],
           "tag": {
-            "commentStart": 493,
-            "end": 512,
+            "commentStart": 522,
+            "end": 541,
             "moduleId": 0,
-            "start": 493,
+            "start": 522,
             "type": "TagDeclarator",
             "value": "line94894439638160"
           },
@@ -661,10 +661,10 @@ description: Variables in memory after executing order_sketch_extrude_out_of_ord
             0.005
           ],
           "tag": {
-            "commentStart": 550,
-            "end": 569,
+            "commentStart": 579,
+            "end": 598,
             "moduleId": 0,
-            "start": 550,
+            "start": 579,
             "type": "TagDeclarator",
             "value": "line94894439971808"
           },

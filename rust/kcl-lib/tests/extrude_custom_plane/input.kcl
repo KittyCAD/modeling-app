@@ -1,3 +1,5 @@
+@settings(kclVersion = 3.0)
+
 // create a sketch with name sketch000
 sketch000 = startSketchOn(XY)
   |> startProfile(at = [0.0, 0.0])

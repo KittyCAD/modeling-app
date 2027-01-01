@@ -2,6 +2,8 @@
 source: kcl-lib/src/simulation_tests.rs
 description: Result of unparsing patterns_linear_basic_holes.kcl
 ---
+@settings(kclVersion = 3.0)
+
 circles = startSketchOn(XY)
   |> circle(center = [5, 5], radius = 1)
   |> patternLinear2d(axis = [1, 1], instances = 13, distance = 3)

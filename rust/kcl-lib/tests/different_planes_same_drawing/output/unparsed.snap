@@ -2,6 +2,8 @@
 source: kcl-lib/src/simulation_tests.rs
 description: Result of unparsing different_planes_same_drawing.kcl
 ---
+@settings(kclVersion = 3.0)
+
 width = 5
 height = 10
 length = 12

@@ -21,10 +21,10 @@ description: Variables in memory after executing shell_with_tag.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 104,
-            "end": 110,
+            "commentStart": 133,
+            "end": 139,
             "moduleId": 0,
-            "start": 104,
+            "start": 133,
             "type": "TagDeclarator",
             "value": "seg01"
           },
@@ -67,10 +67,10 @@ description: Variables in memory after executing shell_with_tag.kcl
               206.13
             ],
             "tag": {
-              "commentStart": 104,
-              "end": 110,
+              "commentStart": 133,
+              "end": 139,
               "moduleId": 0,
-              "start": 104,
+              "start": 133,
               "type": "TagDeclarator",
               "value": "seg01"
             },

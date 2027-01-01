@@ -2,6 +2,8 @@
 source: kcl-lib/src/simulation_tests.rs
 description: Result of unparsing helix_defaults_negative_extrude.kcl
 ---
+@settings(kclVersion = 3.0)
+
 part001 = startSketchOn(XY)
   |> circle(center = [5, 5], radius = 10)
   |> extrude(length = -10)
