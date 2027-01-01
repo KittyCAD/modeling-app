@@ -6,7 +6,6 @@ import { codeCursor } from '@src/lib/kcl/machine/codeSketch'
 import { resolveToCodeRef } from '@src/lang/queryAst'
 import { ROOT_MODULE_ID, type SourceRange } from '@src/lang/wasm'
 import {
-  clearFeatureTreeSelection,
   FeatureTreeContents,
   type FeatureTreeRowHost,
 } from '@src/lib/kcl/featureTree/FeatureTreePane'
@@ -48,13 +47,23 @@ export function ModelingFeatureTree({
   } | null>(null)
   const operations = state.operations
   const parse = featureTreeParseNotice(execution, navigate)
+  const clearSelection = useCallback(() => {
+    owner.scene.sceneInfra.modelingSend({
+      type: 'Set selection',
+      data: {
+        selectionType: 'completeSelection',
+        selection: { graphSelections: [], otherSelections: [] },
+      },
+    })
+    setSelectedSource(null)
+  }, [owner.scene])
   const selectOperation = useCallback(
     (sourceRange: SourceRange, sourceOnly = false) => {
       if (execution.peek().readOnly || context.scene.peek() !== owner.scene)
         return
       if (sourceOnly && model.isShiftDown) return
       if (sourceOnly) {
-        clearFeatureTreeSelection(owner.actor)
+        clearSelection()
         setSelectedSource({
           range: sourceRange,
           code: execution.peek().code,
@@ -88,7 +97,15 @@ export function ModelingFeatureTree({
         scrollIntoView: true,
       })
     },
-    [context.scene, context.view, execution, model, owner.actor, owner.scene]
+    [
+      clearSelection,
+      context.scene,
+      context.view,
+      execution,
+      model,
+      owner.actor,
+      owner.scene,
+    ]
   )
 
   const revealSource = useCallback<FeatureTreeRowHost['revealSource']>(
@@ -128,7 +145,7 @@ export function ModelingFeatureTree({
     fileOperations,
     openModeling,
     revealSource,
-    supportsSourceOnlySelection: true,
+    clearSelection,
     isOperationSelected: (item, sourceOnly) => {
       if (state.readOnly || !('sourceRange' in item)) return false
       const range = item.sourceRange
