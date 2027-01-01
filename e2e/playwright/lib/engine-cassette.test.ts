@@ -1,6 +1,7 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { zstdCompressSync } from 'node:zlib'
 import {
   installEngineCassette,
   replaySession,
@@ -53,6 +54,25 @@ it('matches an export3d reply with a binary UUID to its string command ID', () =
     vi.fn()
   )
   replay.receive(request)
+  expect(replay.complete()).toBe(true)
+})
+
+it('replays a Zstd-compressed reply with the current request ID', () => {
+  const reply = (id: string) => encode({ request_id: id, success: true })
+  const send = vi.fn()
+  const replay = replaySession(
+    [
+      adjacency,
+      {
+        from: 'engine',
+        binary: true,
+        wire: zstdCompressSync(reply(a)).toString('base64'),
+      },
+    ],
+    send
+  )
+  replay.receive({ ...adjacency, wire: adjacency.wire.replace(a, b) })
+  expect(send).toHaveBeenCalledWith(Buffer.from(reply(b)))
   expect(replay.complete()).toBe(true)
 })
 
