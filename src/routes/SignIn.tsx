@@ -27,7 +27,7 @@ import { reportRejection } from '@src/lib/trap'
 import { returnSelfOrGetHostNameFromURL, toSync } from '@src/lib/utils'
 import { withAPIBaseURL } from '@src/lib/withBaseURL'
 import { AdvancedSignInOptions } from '@src/routes/AdvancedSignInOptions'
-import { APP_VERSION } from '@src/routes/utils'
+import { APP_VERSION } from '@src/lib/appVersion'
 import type { CSSProperties } from 'react'
 import {
   useCallback,

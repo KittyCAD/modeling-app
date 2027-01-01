@@ -143,6 +143,8 @@ pub(super) struct GlobalState {
     pub estimated_geometry: bool,
     /// Imports may execute in a different order. Calls within each module must agree.
     pub boolean_results: AHashMap<ModuleId, VecDeque<BooleanResult>>,
+    /// Only editor replay may defer edge resolution to the uploaded project.
+    pub replay_edges: Option<Box<super::remote::edges::ReplayEdges>>,
     /// True when the engine being used for execution is CPU only with no graphical environment
     pub geometry_only: bool,
     /// Std's exported declarations skipped as not yet added. Set once by
@@ -1877,6 +1879,7 @@ impl GlobalState {
             prepared_sketch_input: None,
             sketch_mode: false,
             estimated_geometry: false,
+            replay_edges: None,
             boolean_results: AHashMap::default(),
             geometry_only: settings.geometry_only,
             std_not_yet_added: Default::default(),

@@ -186,6 +186,34 @@ it('rejects a selection of a different entity supplied by the engine', () => {
   expect(reply).toHaveBeenCalledTimes(1)
 })
 
+it('keeps project visibility ordered until the same plane ID is created by a command', () => {
+  const project = frame('client', { type: 'exec_kcl_project', request_id: b })
+  const reply = frame('engine', {
+    request_id: b,
+    success: true,
+    resp: { type: 'exec_kcl_project', data: { default_planes: { xy: a } } },
+  })
+  const hide = frame('client', {
+    type: 'modeling_cmd_batch_req',
+    batch_id: b,
+    requests: [{ cmd: { type: 'object_visible', object_id: a, hidden: true } }],
+  })
+  const create = frame('client', {
+    type: 'modeling_cmd_batch_req',
+    requests: [{ cmd_id: a, cmd: { type: 'make_plane' } }],
+  })
+  const select = frame('client', { cmd: { type: 'select_clear' } })
+  const frames = [project, reply, hide, create, hide, select]
+  const session = replaySession(frames, vi.fn())
+  for (const request of [project, hide, create, select, hide]) {
+    session.receive(request)
+  }
+  expect(session.complete()).toBe(true)
+  const missing = replaySession(frames, vi.fn())
+  missing.receive(project)
+  expect(() => missing.receive(create)).toThrow('Engine cassette mismatch')
+})
+
 it('moves only the plane visibility exchange across selection', () => {
   const makePlane = frame('client', {
     type: 'modeling_cmd_batch_req',

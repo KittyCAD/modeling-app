@@ -15,6 +15,23 @@ test.use({
 })
 
 test(
+  'Commands and the account menu stay usable on narrow Home windows',
+  { tag: ['@web', '@browsers', '@default-workspace'] },
+  async ({ page, cmdBar, toolbar }) => {
+    for (const width of [320, 375]) {
+      await page.setViewportSize({ width, height: 800 })
+      await cmdBar.cmdBarOpenBtn.click()
+      await expect(cmdBar.cmdBarElement).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(cmdBar.cmdBarElement).toBeHidden()
+      await expect(toolbar.userSidebarButton).toBeInViewport({ ratio: 1 })
+    }
+    await toolbar.userSidebarButton.click()
+    await expect(page.getByTestId('user-settings')).toBeVisible()
+  }
+)
+
+test(
   'The active tab title switches workspaces on click and reorders tabs on drag',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
@@ -68,6 +85,13 @@ test(
     await expect(tabs.getByRole('link')).toHaveCount(projects.length + 1)
     await expect(toolbar.projectName).toBeInViewport({ ratio: 1 })
     await expect(toolbar.userSidebarButton).toBeInViewport({ ratio: 1 })
+    await page.setViewportSize({ width: 1680, height: 800 })
+    await expect(home).toBeInViewport({ ratio: 1 })
+    await page.setViewportSize({ width: 1024, height: 800 })
+    await expect(toolbar.projectName).toBeInViewport({ ratio: 1 })
+    await expect(
+      tabs.getByRole('button', { name: 'Close Bearing housing tab' })
+    ).toBeInViewport({ ratio: 1 })
     await toolbar.userSidebarButton.click()
     await expect(page.getByTestId('user-settings')).toBeVisible()
   }
@@ -184,6 +208,9 @@ test(
     await expect(search).toBeFocused()
     await search.fill('nonexistent')
     await expect(page.getByText('No matching files')).toBeVisible()
+    await search.press('Enter')
+    await expect(search).toBeFocused()
+    await expect(search).toHaveValue('nonexistent')
     // Exercise keyboard selection after filtering down from an empty list.
     await search.selectText()
     await search.pressSequentially('parts/mai')

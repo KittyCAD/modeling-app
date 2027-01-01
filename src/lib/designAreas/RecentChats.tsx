@@ -229,6 +229,7 @@ export function RecentChats() {
   const { registry } = useApp()
   const { openChat, newChat, activeKey } = useRecentChatNavigation()
   const tabs = registry.optional(workspaceTabsService)
+  const menuTrigger = useRef<HTMLElement | null>(null)
   const menuProject = useRef<RecentChat['project']>(undefined)
   const inbox = registry.required(recentChatsService)
   const history = registry.optional(zookeeperHomeService)?.history
@@ -284,6 +285,7 @@ export function RecentChats() {
       : undefined
   const rows = pinned ? [pinned, ...matches] : matches
   const searching = !!query.trim()
+  const noMatches = hasMore ? 'No matches in loaded chats' : 'No matching chats'
   const unread = inbox.unread.value
   function renderChat(row: RecentChat) {
     return (
@@ -317,6 +319,12 @@ export function RecentChats() {
           className={`${styles.content} ${styles.compact} ${styles.listArea} ${chatStyles.list}`}
         >
           <div>
+            {!chats.length && hasMore && (
+              <div className="grid justify-items-center gap-2 p-2 text-sm">
+                <p role="status">No chats loaded yet</p>
+                <NewChatButton location="empty" onClick={newChat} />
+              </div>
+            )}
             {chats.length > 0 && (
               <>
                 <div className={`${styles.heading} ${styles.toolbar}`}>
@@ -382,11 +390,11 @@ export function RecentChats() {
             {!rows.length && (chats.length > 0 || !hasMore) && (
               <li>
                 <p role="status" className="p-2 text-xs text-2">
-                  {chats.length ? 'No matching chats' : 'Loading…'}
+                  {chats.length ? noMatches : 'Loading…'}
                 </p>
               </li>
             )}
-            {(!chats.length || !searching) && history && hasMore && (
+            {history && hasMore && (
               <li>
                 <button
                   type="button"
@@ -410,11 +418,16 @@ export function RecentChats() {
             <ContextMenu
               className="studio-menu !w-max p-1 text-sm"
               menuTargetElement={area}
+              onKeyDown={({ key }) => {
+                if (key !== 'Escape') return
+                const trigger = menuTrigger.current
+                requestAnimationFrame(() => trigger?.focus())
+              }}
               guard={({ target }) => {
                 if (!(target instanceof Element)) return false
-                const key =
-                  target.closest<HTMLElement>('[data-chat-key]')?.dataset
-                    .chatKey
+                menuTrigger.current =
+                  target.closest<HTMLElement>('[data-chat-key]')
+                const key = menuTrigger.current?.dataset.chatKey
                 if (!key) return false
                 // Bind the menu to the project even if new activity reorders the list.
                 menuProject.current = inbox.rows

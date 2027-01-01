@@ -110,6 +110,17 @@ async function readIfPresent(filename: string) {
   })
 }
 
+function rememberPlanes(planes: Set<string>, request: WebSocketRequest) {
+  if (request.type !== 'modeling_cmd_batch_req') {
+    return
+  }
+  for (const item of request.requests) {
+    if (item.cmd.type === 'make_plane') {
+      planes.add(item.cmd_id)
+    }
+  }
+}
+
 function planeVisibilityId(
   frame: Frame,
   isPlane: (id: string) => boolean
@@ -360,14 +371,7 @@ function startReplay(frames: Session, send: (data: string | Buffer) => void) {
       return false
     }
     if (frame.from === 'client' && !frame.binary) {
-      const request = JSON.parse(frame.wire)
-      if (request.type === 'modeling_cmd_batch_req') {
-        for (const item of request.requests) {
-          if (item.cmd.type === 'make_plane') {
-            planes.add(item.cmd_id)
-          }
-        }
-      }
+      rememberPlanes(planes, JSON.parse(frame.wire))
     }
     if (frame.from === 'client' && !isSelectionCommand(frame)) {
       boundary++
@@ -394,6 +398,9 @@ function startReplay(frames: Session, send: (data: string | Buffer) => void) {
     }
     return true
   })
+  // Project execution can return IDs reused by a later make_plane batch.
+  // Only move visibility across selection after replay reaches that batch.
+  const replayPlanes = new Set<string>()
   const batches = visibility.values()
   let nextBatch = batches.next().value
   boundary = 0
@@ -509,11 +516,7 @@ function startReplay(frames: Session, send: (data: string | Buffer) => void) {
         send(JSON.stringify({ success: true, resp: { type: 'pong' } }))
         return
       }
-      if (
-        planeVisibilityId(frame, (id) =>
-          [...planes].some((plane) => ids.get(plane) === id)
-        )
-      ) {
+      if (planeVisibilityId(frame, (id) => replayPlanes.has(id))) {
         const batch = nextBatch
         if (!batch || boundary !== batch.boundary) {
           throw new CassetteMismatch('Unexpected visibility batch')
@@ -561,7 +564,11 @@ function startReplay(frames: Session, send: (data: string | Buffer) => void) {
         )
       }
       try {
-        match(unpack(expected), unpack(frame))
+        const request = unpack(frame) as WebSocketRequest
+        match(unpack(expected), request)
+        if (!frame.binary) {
+          rememberPlanes(replayPlanes, request)
+        }
         if (
           startup?.startupFilter &&
           boundary === optionalSelectionStart &&

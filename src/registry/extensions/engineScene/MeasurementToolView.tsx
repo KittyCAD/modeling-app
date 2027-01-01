@@ -547,7 +547,15 @@ export function MeasurementToolView({ host }: { host: SceneToolsHost }) {
     volumeUnit,
   ])
 
-  if (!isIdle || !graphSelectionsAreCurrent) {
+  if (!isIdle) {
+    return (
+      <div className="p-2 text-xs">
+        Measure needs a ready model. Finish any active sketch or tool first.
+      </div>
+    )
+  }
+
+  if (!graphSelectionsAreCurrent) {
     return null
   }
 
@@ -900,7 +908,7 @@ export function MeasurementDraggablePanelView({
       onDoubleClick={(event) => event.stopPropagation()}
       onMouseDown={(event) => event.stopPropagation()}
       Handle={
-        <div className="flex min-h-8 items-center justify-between gap-2 border-b border-chalkboard-30 bg-chalkboard-10 px-2 py-1 dark:border-chalkboard-80 dark:bg-chalkboard-100">
+        <div className="flex min-h-8 shrink-0 items-center justify-between gap-2 border-b border-chalkboard-30 bg-chalkboard-10 px-2 py-1 dark:border-chalkboard-80 dark:bg-chalkboard-100">
           <div className="flex min-w-0 items-center gap-1.5">
             <CustomIcon
               name="ruler"
@@ -922,7 +930,14 @@ export function MeasurementDraggablePanelView({
         </div>
       }
     >
-      <MeasurementToolView key={host.executionKey} host={host} />
+      <section
+        aria-label="Measurement details"
+        className="min-h-0 overflow-y-auto overscroll-contain"
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Let keyboard users scroll the results while the header stays in place.
+        tabIndex={0}
+      >
+        <MeasurementToolView key={host.executionKey} host={host} />
+      </section>
     </Draggable>
   )
 }
