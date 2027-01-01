@@ -658,7 +658,7 @@ export function createProjectCommands({
         required: true,
         skip: true,
         valueSummary(value) {
-          const lineCount = value?.trim().split('\n').length
+          const lineCount = (value ?? '').split(/\r\n?|\n/).length
           return `${lineCount} line${lineCount === 1 ? '' : 's'}`
         },
       },
