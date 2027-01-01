@@ -288,15 +288,7 @@ impl FunctionSource {
             )?;
         }
 
-        // A shorthand argument may precede the input or disappear when its value is None.
-        // Keep the written order so the editor can locate the input after reformatting.
-        let input_ranges = (self.include_in_feature_tree && !self.is_std() && args.unlabeled.len() > 1).then(|| {
-            args.unlabeled
-                .iter()
-                .map(|(_, arg)| arg.source_range)
-                .collect::<Vec<_>>()
-        });
-        let args = type_check_params_kw(fn_name.as_deref(), self, args, exec_state)?;
+        let (args, input_index) = type_check_params_kw(fn_name.as_deref(), self, args, exec_state)?;
         let face_tag_names = face_tag_names_for_call(self, &args);
         let pending_region_consumption = prepare_region_consumption(
             self.std_props
@@ -389,10 +381,7 @@ impl FunctionSource {
                     group: Group::FunctionCall {
                         name: fn_name.clone(),
                         function_source_range: self.ast.as_source_range(),
-                        input_index: input_ranges.and_then(|ranges| {
-                            let input = args.unlabeled_kw_arg_unconverted()?;
-                            ranges.iter().position(|range| *range == input.source_range)
-                        }),
+                        input_index,
                         unlabeled_arg: args
                             .unlabeled_kw_arg_unconverted()
                             .map(|arg| OpArg::new(op_from_kcl_value(&arg.value), arg.source_range)),
@@ -1033,7 +1022,7 @@ fn type_check_params_kw(
     fn_def: &FunctionSource,
     mut args: Args<Sugary>,
     exec_state: &mut ExecState,
-) -> Result<Args<Desugared>, KclError> {
+) -> Result<(Args<Desugared>, Option<usize>), KclError> {
     let fn_name = fn_name.or(args.fn_name.as_deref());
     let trailing_block = args.trailing_block.take();
     let mut result = Args::new_no_args(
@@ -1063,17 +1052,22 @@ fn type_check_params_kw(
     }
 
     // Apply the `a == a: a` shorthand by desugaring unlabeled args into labeled ones.
-    let (labeled_unlabeled, unlabeled_unlabeled) = args.unlabeled.into_iter().partition(|(l, _)| {
-        if let Some(l) = l
-            && fn_def.active_named_arg(l, exec_state).is_some()
-            && !args.labeled.contains_key(l)
+    // Keep the written input position before desugaring. Synthetic arguments
+    // can share source ranges and an implicit pipe has no written position.
+    let mut labeled_unlabeled = Vec::new();
+    let mut input_index = None;
+    for (index, (label, arg)) in std::mem::take(&mut args.unlabeled).into_iter().enumerate() {
+        if let Some(name) = &label
+            && fn_def.active_named_arg(name, exec_state).is_some()
+            && !args.labeled.contains_key(name)
         {
-            true
+            labeled_unlabeled.push((label, arg));
         } else {
-            false
+            input_index = Some(index);
+            args.unlabeled.push((label, arg));
         }
-    });
-    args.unlabeled = unlabeled_unlabeled;
+    }
+    let input_index = input_index.filter(|_| args.unlabeled.len() == 1 && !labeled_unlabeled.is_empty());
     for (l, arg) in labeled_unlabeled {
         let previous = args.labeled.insert(l.unwrap(), arg);
         debug_assert!(previous.is_none());
@@ -1320,7 +1314,7 @@ fn type_check_params_kw(
         }
     }
 
-    Ok(result)
+    Ok((result, input_index))
 }
 
 pub(super) fn assign_args_to_params_kw(

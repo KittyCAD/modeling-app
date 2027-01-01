@@ -239,31 +239,38 @@ function moduleBegin(name: string): Operation {
 }
 
 describe('operations.test.ts', () => {
-  it('keeps the input position when a shorthand argument comes first', async () => {
-    const { instance, rustContext, engineCommandManager } =
-      await buildTheWorldAndNoEngineConnection()
-    onTestFinished(() => {
-      engineCommandManager.tearDown({
-        route: 'user-requested',
-        initiatedBy: 'client',
+  it.each([
+    { expression: 'increment(by, 10)', position: 1 },
+    { expression: '10 |> increment(by, extra)', position: undefined },
+  ])(
+    'tracks only a written positional input in $expression',
+    async ({ expression, position }) => {
+      const { instance, rustContext, engineCommandManager } =
+        await buildTheWorldAndNoEngineConnection()
+      onTestFinished(() => {
+        engineCommandManager.tearDown({
+          route: 'user-requested',
+          initiatedBy: 'client',
+        })
       })
-    })
-    const code = `@settings(kclVersion = 3.0)
+      const code = `@settings(kclVersion = 3.0)
 @(feature_tree = true)
-fn increment(@x, by) { return x + by }
+fn increment(@x, by, extra? = 0) { return x + by + extra }
 by = 2
-answer = increment(by, 10)`
-    const { operations } = await enginelessExecutor(
-      assertParse(code, instance),
-      rustContext
-    )
-    expect(getAllOperations(operations)).toContainEqual(
-      expect.objectContaining({
-        type: 'GroupBegin',
-        group: expect.objectContaining({ name: 'increment', inputIndex: 1 }),
-      })
-    )
-  })
+extra = 1
+answer = ${expression}`
+      const { operations } = await enginelessExecutor(
+        assertParse(code, instance),
+        rustContext
+      )
+      const call = getAllOperations(operations).find(
+        (op) => op.type === 'GroupBegin' && op.group.type === 'FunctionCall'
+      )
+      if (call?.type !== 'GroupBegin' || call.group.type !== 'FunctionCall')
+        throw new Error('Missing function call')
+      expect(call.group.inputIndex).toBe(position)
+    }
+  )
 
   it('shows one top-level definition in source order before repeated calls', async () => {
     const { instance, rustContext, engineCommandManager } =
