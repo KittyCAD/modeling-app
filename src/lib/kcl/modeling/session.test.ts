@@ -94,6 +94,51 @@ it('hands off the connection when deleting the editor before its viewport detach
   }
 })
 
+it.each(['local', 'streamed'] as const)(
+  'keeps the %s scene when its viewport remounts in the same turn',
+  async (presentation) => {
+    const policy: SceneConnectionPolicy = { acquire: vi.fn() }
+    const resource = scene(presentation)
+    const open = vi.fn<OpenKclScene>().mockResolvedValue(resource)
+    const replay = vi.fn()
+    const session = createKclSession(open, replay)
+    const detach = session.attach(container(), policy)
+    try {
+      await session.execute(snapshot, runSignal())
+      detach()
+      session.attach(container(), policy)
+      await Promise.resolve()
+      expect(session.resource.peek()).toBe(resource)
+      expect(resource.dispose).not.toHaveBeenCalled()
+      expect(open).toHaveBeenCalledOnce()
+      expect(replay).not.toHaveBeenCalled()
+    } finally {
+      session.dispose()
+    }
+  }
+)
+
+it('hands off before an immediate attachment under another policy', async () => {
+  const original = scene()
+  const next = scene()
+  const open = vi
+    .fn<OpenKclScene>()
+    .mockResolvedValueOnce(original)
+    .mockResolvedValueOnce(next)
+  const session = createKclSession(open)
+  const detach = session.attach(container(), { acquire: vi.fn() })
+  try {
+    await session.execute(snapshot, runSignal())
+    detach()
+    session.attach(container(), { acquire: vi.fn() })
+    await session.execute(snapshot, runSignal())
+    expect(original.dispose).toHaveBeenCalledWith('handoff')
+    expect(session.resource.peek()).toBe(next)
+  } finally {
+    session.dispose()
+  }
+})
+
 it('rebuilds a detached view with its own camera when the layout shares the transport', async () => {
   const policy: SceneConnectionPolicy = { acquire: vi.fn() }
   const original = scene()
@@ -109,6 +154,7 @@ it('rebuilds a detached view with its own camera when the layout shares the tran
     await session.execute(snapshot, runSignal())
     const camera = original.snapshotCamera()
     detach()
+    await Promise.resolve()
     expect(session.resource.peek()).toBeUndefined()
     expect(original.dispose).toHaveBeenCalledWith('handoff')
     session.replaceScene()
@@ -124,6 +170,50 @@ it('rebuilds a detached view with its own camera when the layout shares the tran
     session.dispose()
   }
 })
+
+it.each([
+  'error',
+  'empty file',
+  'zoomed',
+  'rotated',
+  'already framed',
+  'healthy model',
+])(
+  'keeps the first local fit available only for untouched, unframed views (%s)',
+  async (view) => {
+    const policy: SceneConnectionPolicy = { acquire: vi.fn() }
+    const original = scene('local', {
+      localHost: {
+        hasErrors: () => view !== 'empty file' && view !== 'healthy model',
+        claimInitialCameraFrame: () =>
+          view !== 'already framed' && view !== 'healthy model',
+      } as NonNullable<KclSceneResource['localHost']>,
+    })
+    const reopened = scene('local')
+    const open = vi
+      .fn<OpenKclScene>()
+      .mockResolvedValueOnce(original)
+      .mockResolvedValueOnce(reopened)
+    const session = createKclSession(open, vi.fn())
+    const detach = session.attach(container(), policy)
+    try {
+      await session.execute(snapshot, runSignal())
+      const camera = original.snapshotCamera()
+      if (view === 'zoomed') camera.eye_offset = 50
+      if (view === 'rotated') camera.pivot_rotation = { x: 0, y: 0, z: 1, w: 0 }
+      vi.mocked(original.snapshotCamera).mockReturnValue(camera)
+      detach()
+      await Promise.resolve()
+      session.attach(container(), policy)
+      await session.execute(snapshot, runSignal())
+      if (view === 'error' || view === 'empty file')
+        expect(reopened.restoreCamera).not.toHaveBeenCalled()
+      else expect(reopened.restoreCamera).toHaveBeenCalledWith(camera)
+    } finally {
+      session.dispose()
+    }
+  }
+)
 
 it('runs and reconnects a geometry-only session without a viewport', async () => {
   const first = createTestKclRuntime()
@@ -832,6 +922,33 @@ it('resumes an idle streamed scene when execution is requested without viewport 
     expect(second.frameModel).not.toHaveBeenCalled()
     expect(replay).not.toHaveBeenCalled()
   } finally {
+    session.dispose()
+  }
+})
+
+it('returns shortcuts to the attached viewport after a dialog without stealing focus', () => {
+  const session = createKclSession(vi.fn<OpenKclScene>())
+  const viewport = document.createElement('div')
+  viewport.dataset.modelingViewport = ''
+  viewport.tabIndex = -1
+  const code = document.createElement('textarea')
+  const parent = container(0)
+  viewport.append(parent)
+  document.body.append(viewport, code)
+  const detach = session.attach(parent)
+  try {
+    session.restoreViewportFocus()
+    expect(document.activeElement).toBe(viewport)
+    code.focus()
+    session.restoreViewportFocus()
+    expect(document.activeElement).toBe(code)
+    code.blur()
+    detach()
+    session.restoreViewportFocus()
+    expect(document.activeElement).toBe(document.body)
+  } finally {
+    viewport.remove()
+    code.remove()
     session.dispose()
   }
 })

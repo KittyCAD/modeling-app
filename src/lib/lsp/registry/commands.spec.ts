@@ -97,6 +97,14 @@ it('routes symbol rename to the focused view, respects remaps, and leaves F2 alo
   fireEvent.keyDown(first.contentDOM, { key: 'F2', code: 'F2' })
   expect(rename(first)).toBeNull()
   second.focus()
+  // KCL can add its rename hint after the editor gets focus.
+  second.dispatch({
+    effects: StateEffect.appendConfig.of(
+      EditorState.phrases.of({
+        'New name': 'New name (start at the declaration)',
+      })
+    ),
+  })
   fireEvent.keyDown(second.contentDOM, {
     key: 'F2',
     code: 'F2',

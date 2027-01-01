@@ -205,15 +205,70 @@ test.describe(
           box.y + box.height <= bounds.y + bounds.height
       )
       expect(visible.length).toBeGreaterThan(3)
-      for (const box of [...visible, ...visible.toReversed()]) {
-        if (box)
-          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-      }
-
-      await first.hover()
+      // A lost hover and a closed popover both look like a missing tooltip.
+      const trace = await first.evaluateHandle((row) => {
+        const controller = new AbortController()
+        const options = { signal: controller.signal, capture: true }
+        const scroller = row.closest('[data-testid="feature-tree-scroller"]')
+        const tip = row.querySelector('[role="tooltip"]')
+        const events: string[] = []
+        const record = (event?: Event) => {
+          if (
+            event &&
+            (!event.isTrusted || event.target !== event.currentTarget)
+          ) {
+            return
+          }
+          const kind =
+            event instanceof ToggleEvent ? event.newState : event?.type
+          const target =
+            event instanceof MouseEvent
+              ? ` related=${!!event.relatedTarget}`
+              : ''
+          events.push(
+            `${kind ?? 'end'} scroll=${scroller?.scrollTop} focused=${document.hasFocus()} rowAttached=${row.isConnected} tipAttached=${tip?.isConnected}${target}`
+          )
+          if (events.length > 16) {
+            events.shift()
+          }
+        }
+        row.addEventListener('mouseenter', record, options)
+        row.addEventListener('mouseleave', record, options)
+        row.addEventListener('blur', record, options)
+        tip?.addEventListener('beforetoggle', record, options)
+        scroller?.addEventListener('scroll', record, options)
+        return () => {
+          controller.abort()
+          record()
+          return events
+        }
+      })
       const oldTooltip = first.getByRole('tooltip')
-      await expect(oldTooltip).toBeVisible()
-      await expect(oldTooltip).toContainText('tooltipValue0')
+      let matched = false
+      try {
+        for (const box of [...visible, ...visible.toReversed()]) {
+          if (box) {
+            await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+          }
+        }
+        await first.hover()
+        await expect(oldTooltip).toBeVisible()
+        await expect(oldTooltip).toContainText('tooltipValue0')
+        matched = true
+      } finally {
+        try {
+          const events = await trace.evaluate((finish) => finish())
+          if (!matched) {
+            await test.info().attach('feature-tree-tooltip', {
+              body: events.join('\n'),
+              contentType: 'text/plain',
+            })
+          }
+        } catch {
+          // Keep the original assertion failure if the renderer has gone away.
+        }
+        await trace.dispose().catch(() => {})
+      }
       const scrollTop = await scroller.evaluate((node) => node.scrollTop)
       await page.mouse.wheel(0, 600)
       await expect

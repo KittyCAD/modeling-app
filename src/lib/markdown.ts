@@ -11,11 +11,12 @@ export { MARKED_OPTIONS, markdownToPlainText }
 
 export function renderSafeMarkdown(
   markdown: string,
-  { allowImages = true }: { allowImages?: boolean } = {}
+  options: { allowImages?: boolean; breaks?: boolean } = {}
 ): string {
   return Marked.parse(markdown, {
-    renderer: new SafeRenderer(MARKED_OPTIONS, allowImages),
+    renderer: new SafeRenderer(MARKED_OPTIONS, options.allowImages),
     ...MARKED_OPTIONS,
+    breaks: options.breaks ?? MARKED_OPTIONS.breaks,
   })
 }
 

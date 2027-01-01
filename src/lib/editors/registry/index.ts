@@ -138,15 +138,18 @@ const extension: Factory = defineFactory({
       editors,
       openingFor: (editor) => records.get(editor.id)?.opening,
       areaGroups: presentations,
-      areaGroupsForProject: (
-        opening = nextProjectSessionInputs.projectSessionService.current.value
-          ?.currentSession.value
-      ) =>
-        opening && !opening.signal.aborted
-          ? presentations.value.filter(
+      currentProjectAreaGroups: computed(() => {
+        const opening =
+          nextProjectSessionInputs.projectSessionService.current.value
+            ?.currentSession.value
+        return opening ? service.areaGroupsForProject(opening) : []
+      }),
+      areaGroupsForProject: (opening) =>
+        opening.signal.aborted
+          ? []
+          : presentations.value.filter(
               (view) => service.openingFor(view.editor) === opening
-            )
-          : [],
+            ),
       areaTarget: (ownerId, areaId) => {
         const owner = presentationRecords.get(ownerId)
         return owner?.targets.value.get(areaId) ?? owner?.instance

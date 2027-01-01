@@ -31,6 +31,27 @@ function fixture() {
 }
 
 describe('PlaneRenderer offset planes', () => {
+  it('only reveals hidden planes that the KCL default view explicitly hides', () => {
+    const { planes } = fixture()
+    const artifacts: ArtifactGraph = new Map([
+      ['offset', { ...plane('offset'), hidden: true }],
+      ['support', { ...plane('support'), hidden: true }],
+      ['other', plane('other')],
+    ])
+    const defaults = { offset: true, support: false, other: false }
+    planes.updateOffsetPlanes(artifacts, defaults)
+    expect([...planes.planes.keys()]).toEqual(['other'])
+    planes.updateOffsetPlanes(
+      artifacts,
+      { offset: false, support: false, other: true },
+      defaults
+    )
+    expect([...planes.planes.keys()]).toEqual(['offset'])
+    planes.updateOffsetPlanes(artifacts, defaults, defaults)
+    expect([...planes.planes.keys()]).toEqual(['other'])
+    planes.dispose()
+  })
+
   it('renders only visible planes and follows hide/show changes after execution', () => {
     const { planes, root } = fixture()
     const artifacts: ArtifactGraph = new Map([

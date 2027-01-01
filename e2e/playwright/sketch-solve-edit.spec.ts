@@ -142,6 +142,243 @@ ${code}`
 test.use({ useTestSettings: true })
 
 test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
+  test(
+    'previews sketch drags locally and executes only on release',
+    {
+      tag: '@localRenderer',
+    },
+    async ({ page, homePage, scene, editor, toolbar }) => {
+      await page.setBodyDimensions({ width: 1200, height: 720 })
+      await homePage.goToModelingScene()
+      await scene.settled()
+      const source = `@settings(kclVersion = 3.0, defaultLengthUnit = mm, experimentalFeatures = allow)
+dragSketch = sketch(on = XY) {
+  p = point(at = [-18mm, var 1.2cm])
+  edge = line(start = [var -14mm, var -6mm], end = [var -5mm, var -6mm])
+  horizontal(edge)
+  curve = arc(start = [var -3mm, var 5mm], end = [var -8mm, var 0mm], center = [var -8mm, var 5mm], direction = CW)
+  ring = circle(start = [var 13mm, var 5mm], center = [var 8mm, var 5mm])
+  spline = controlPointSpline(points = [[var 12mm, var -7mm], [var 18mm, var -12mm], [var 23mm, var -7mm]])
+}`
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', source)
+      )
+      await resetView(scene)
+      await toolbar.openFeatureTreePane()
+      await (await toolbar.getFeatureTreeOperation('dragSketch', 0)).dblclick()
+      await expect(toolbar.exitSketchBtn).toBeEnabled()
+      const handles = page.locator('[data-handle="sketch-point-handle"]')
+      await expect(handles).toHaveCount(11)
+
+      // Mock sketch evaluation can run without sending an Engine command.
+      // Count local interpreter entry points rather than WebSocket traffic.
+      const instrumentSketchDrag = () =>
+        page.getByTestId('stream').evaluate((element) => {
+          const model =
+            element.playwrightModeling?.behavior.presentation.value
+              ?.playwrightModel
+          if (!model) throw new Error('No active sketch model')
+          const rust = model.rustContext
+          const instrumented = Symbol.for('test-sketch-drag-instrumented')
+          if (Reflect.get(rust, instrumented)) return
+          Reflect.set(rust, instrumented, true)
+          const preview = rust.previewSketchDrag.bind(rust)
+          rust.previewSketchDrag = async (...args) => {
+            performance.mark('test-sketch-drag-preview-called')
+            const result = await preview(...args)
+            if (result) performance.mark('test-sketch-drag-preview')
+            return result
+          }
+          const edit = rust.editSegments.bind(rust)
+          rust.editSegments = async (...args) => {
+            performance.mark('test-sketch-drag-execution')
+            const result = await edit(...args)
+            performance.mark('test-sketch-drag-commit-finished')
+            return result
+          }
+          const execute = rust.sketchExecuteMock.bind(rust)
+          rust.sketchExecuteMock = (...args) => {
+            performance.mark('test-sketch-drag-execution')
+            return execute(...args)
+          }
+        })
+      const markCount = (name: string) =>
+        page.evaluate((mark) => performance.getEntriesByName(mark).length, name)
+      const handle = async (index: number) => {
+        const box = await handles.nth(index).boundingBox()
+        if (
+          !box ||
+          box.width <= 0 ||
+          box.height <= 0 ||
+          !Object.values(box).every(Number.isFinite)
+        ) {
+          throw new Error('The sketch handle is not visible')
+        }
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+      }
+      const positions = () =>
+        handles.evaluateAll((elements) =>
+          elements.map((element) => {
+            const { x, y } = element.getBoundingClientRect()
+            return { x, y }
+          })
+        )
+      const checkpoint = () =>
+        page.getByTestId('stream').evaluate((element) => {
+          const model =
+            element.playwrightModeling?.behavior.presentation.value
+              ?.playwrightModel
+          if (!model) throw new Error('No active sketch model')
+          return model.currentSketchCheckpointId
+        })
+      const midpoint = (
+        a: Awaited<ReturnType<typeof handle>>,
+        b: Awaited<ReturnType<typeof handle>>
+      ) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+      const drag = async (x: number, y: number, dx: number, dy: number) => {
+        await instrumentSketchDrag()
+        const previousCode = await editor.getCurrentCode()
+        const executionMark = 'test-sketch-drag-execution'
+        const previewMark = 'test-sketch-drag-preview'
+        const previewCallMark = 'test-sketch-drag-preview-called'
+        const previousCheckpoint = await checkpoint()
+        const executionsBefore = await markCount(executionMark)
+        const previewsBefore = await markCount(previewMark)
+        const previewCallsBefore = await markCount(previewCallMark)
+        await page.mouse.move(x, y)
+        await page.mouse.down()
+        await page.keyboard.down('Shift')
+        let previewPositions: Awaited<ReturnType<typeof positions>> = []
+        try {
+          await page.mouse.move(x + dx, y + dy, { steps: 12 })
+          await expect
+            .poll(() => markCount(previewCallMark))
+            .toBeGreaterThan(previewCallsBefore)
+          await expect
+            .poll(() => markCount(previewMark))
+            .toBeGreaterThan(previewsBefore)
+          await expect(page.locator('.cm-content')).not.toHaveText(
+            previousCode,
+            { useInnerText: true }
+          )
+          expect(await markCount(executionMark)).toBe(executionsBefore)
+          previewPositions = await positions()
+        } finally {
+          await page.mouse.up()
+          await page.keyboard.up('Shift')
+        }
+        await expect
+          .poll(() => markCount('test-sketch-drag-commit-finished'))
+          .toBe(executionsBefore + 1)
+        expect(await markCount(executionMark)).toBe(executionsBefore + 1)
+        await expect.poll(checkpoint).not.toBe(previousCheckpoint)
+        const committedPositions = await positions()
+        expect(committedPositions).toHaveLength(previewPositions.length)
+        for (const [index, previewPosition] of previewPositions.entries()) {
+          const committed = committedPositions[index]
+          expect(
+            Math.hypot(
+              committed.x - previewPosition.x,
+              committed.y - previewPosition.y
+            )
+          ).toBeLessThan(1)
+        }
+      }
+
+      const point = await handle(0)
+      await drag(point.x, point.y, 23, -11)
+      expect((await handle(0)).x).toBeCloseTo(point.x)
+      await editor.expectEditor.toContain('point(at = [-18mm, var')
+
+      // A direct edit and its history checkpoint must restore preview inputs
+      // without requiring the user to leave and re-enter the sketch.
+      const previousCheckpoint = await checkpoint()
+      const marker = '  marker = point(at = [var 18mm, var 17mm])'
+      await editor.replaceCodeByTyping('\n}', '\n' + marker + '\n}')
+      await editor.expectEditor.toContain(marker)
+      await expect.poll(checkpoint).not.toBe(previousCheckpoint)
+      await expect(handles).toHaveCount(12)
+      const pointAfterTyping = await handle(0)
+      await drag(pointAfterTyping.x, pointAfterTyping.y, 20, -11)
+      const checkpointAfterDrag = await checkpoint()
+      await page.locator('.cm-content').focus()
+      await page.keyboard.press('ControlOrMeta+z')
+      await expect.poll(checkpoint).not.toBe(checkpointAfterDrag)
+      await editor.expectEditor.toContain(marker)
+      let pointAfterUndo: typeof point | undefined
+      await expect(async () => {
+        expect(await handles.count()).toBe(12)
+        pointAfterUndo = await handle(0)
+      }).toPass({ timeout: 5_000 })
+      if (!pointAfterUndo) {
+        throw new Error('Missing sketch handle after Undo')
+      }
+      await drag(pointAfterUndo.x, pointAfterUndo.y, 20, -11)
+
+      // Moving into snap range should preview the endpoint before the
+      // constraint is added. A rejected snap should still commit that pose.
+      const axisY = (await handle(4)).y
+      const snapToAxis = async (index: number, constraint: string) => {
+        const pointBeforeSnap = await handle(index)
+        const snapCheckpoint = await checkpoint()
+        await page.mouse.move(pointBeforeSnap.x, pointBeforeSnap.y)
+        await page.mouse.down()
+        let previewPosition = pointBeforeSnap
+        try {
+          await page.mouse.move(pointBeforeSnap.x, axisY + 3, { steps: 12 })
+          await expect
+            .poll(async () => Math.abs((await handle(index)).y - axisY))
+            .toBeLessThan(1)
+          expect(await editor.getCurrentCode()).not.toContain(constraint)
+          previewPosition = await handle(index)
+        } finally {
+          await page.mouse.up()
+        }
+        await expect.poll(checkpoint).not.toBe(snapCheckpoint)
+        expect(Math.abs((await handle(index)).y - axisY)).toBeLessThan(1)
+        expect(
+          Math.abs((await handle(index)).x - previewPosition.x)
+        ).toBeLessThan(1)
+      }
+      await snapToAxis(11, 'horizontal([marker, ORIGIN])')
+      await editor.expectEditor.toContain('horizontal([marker, ORIGIN])')
+      // KCL's horizontal constraint rejects a fixed X and variable Y.
+      await snapToAxis(0, 'horizontal([p, ORIGIN])')
+      expect(await editor.getCurrentCode()).not.toContain(
+        'horizontal([p, ORIGIN])'
+      )
+      await editor.expectEditor.toContain('p = point(at = [-18mm, var')
+
+      // The next gesture uses solver inputs captured at the previous release.
+      for (const dy of [24, -16]) {
+        const line = midpoint(await handle(1), await handle(2))
+        await drag(line.x, line.y, 0, dy)
+      }
+      const arcStart = await handle(3)
+      const arcEnd = await handle(4)
+      const arcCenter = await handle(5)
+      await drag(
+        arcCenter.x + (arcStart.x + arcEnd.x - 2 * arcCenter.x) / Math.SQRT2,
+        arcCenter.y + (arcStart.y + arcEnd.y - 2 * arcCenter.y) / Math.SQRT2,
+        19,
+        -18
+      )
+      const circleStart = await handle(6)
+      const circleCenter = await handle(7)
+      await drag(
+        2 * circleCenter.x - circleStart.x,
+        2 * circleCenter.y - circleStart.y,
+        18,
+        20
+      )
+      const spline = midpoint(
+        midpoint(await handle(8), await handle(9)),
+        midpoint(await handle(9), await handle(10))
+      )
+      await drag(spline.x, spline.y, 18, 21)
+    }
+  )
+
   test("can edit an existing sketch and edit it's segments", async ({
     page,
     homePage,
@@ -651,7 +888,8 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
         const [line1Start] = scene.makeMouseHelpers(0.3, 0.4, {
           format: 'ratio',
         })
-        const [line1End] = scene.makeMouseHelpers(0.3, 0.8, {
+        // Keep the endpoint above the Local Renderer notification at 1200 × 500.
+        const [line1End] = scene.makeMouseHelpers(0.3, 0.65, {
           format: 'ratio',
         })
 
@@ -1489,7 +1727,7 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
 
       const circleCodeBefore = await editor.getCurrentCode()
       const circleCountsBefore = getCodeCounts(circleCodeBefore)
-      const circlePointHandlesBefore = await pointHandles.count()
+      const circlePointHandlesBefore = pointHandleCountBeforePointDrag
 
       await toolbar.circleBtn.click()
       await expect(toolbar.circleBtn).toHaveAttribute('aria-pressed', 'true')
@@ -1511,22 +1749,30 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
         circlePointHandlesBefore
       )
 
+      const expectRestoredSketch = async (
+        codeBefore: string,
+        handlesBefore: number
+      ) => {
+        let restoredCount = 0
+        await expect
+          .poll(async () => {
+            const code = await editor.getCurrentCode()
+            expect(normaliseCode(code)).toBe(normaliseCode(codeBefore))
+            restoredCount = await pointHandles.count()
+            return Math.abs(restoredCount - handlesBefore)
+          })
+          .toBeLessThanOrEqual(1)
+        return restoredCount
+      }
+
       await pressUndo()
-      const circleCodeAfterUndo = await editor.getCurrentCode()
-      expect(normaliseCode(circleCodeAfterUndo)).toBe(
-        normaliseCode(circleCodeBefore)
-      )
-      const circleHandlesAfterUndo = await pointHandles.count()
-      expect(circleHandlesAfterUndo).toBeGreaterThanOrEqual(
-        circlePointHandlesBefore - 1
-      )
-      expect(circleHandlesAfterUndo).toBeLessThanOrEqual(
-        circlePointHandlesBefore + 1
+      const tangentialPointHandlesBefore = await expectRestoredSketch(
+        circleCodeBefore,
+        circlePointHandlesBefore
       )
 
       const tangentialCodeBefore = await editor.getCurrentCode()
       const tangentialCountsBefore = getCodeCounts(tangentialCodeBefore)
-      const tangentialPointHandlesBefore = await pointHandles.count()
 
       await toolbar.selectTangentialArc()
 
@@ -1550,21 +1796,13 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       )
 
       await pressUndo()
-      const tangentialCodeAfterUndo = await editor.getCurrentCode()
-      expect(normaliseCode(tangentialCodeAfterUndo)).toBe(
-        normaliseCode(tangentialCodeBefore)
-      )
-      const tangentialHandlesAfterUndo = await pointHandles.count()
-      expect(tangentialHandlesAfterUndo).toBeGreaterThanOrEqual(
-        tangentialPointHandlesBefore - 1
-      )
-      expect(tangentialHandlesAfterUndo).toBeLessThanOrEqual(
-        tangentialPointHandlesBefore + 1
+      const threePointHandlesBefore = await expectRestoredSketch(
+        tangentialCodeBefore,
+        tangentialPointHandlesBefore
       )
 
       const threePointCodeBefore = await editor.getCurrentCode()
       const threePointCountsBefore = getCodeCounts(threePointCodeBefore)
-      const threePointHandlesBefore = await pointHandles.count()
 
       await toolbar.selectThreePointArc()
 
@@ -1592,17 +1830,7 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       )
 
       await pressUndo()
-      const threePointCodeAfterUndo = await editor.getCurrentCode()
-      expect(normaliseCode(threePointCodeAfterUndo)).toBe(
-        normaliseCode(threePointCodeBefore)
-      )
-      const threePointHandlesAfterUndo = await pointHandles.count()
-      expect(threePointHandlesAfterUndo).toBeGreaterThanOrEqual(
-        threePointHandlesBefore - 1
-      )
-      expect(threePointHandlesAfterUndo).toBeLessThanOrEqual(
-        threePointHandlesBefore + 1
-      )
+      await expectRestoredSketch(threePointCodeBefore, threePointHandlesBefore)
     })
   })
 
@@ -2197,6 +2425,7 @@ extrude001 = extrude(region001, length = 5)`
       }
     })
 
+    const before = await editor.getCurrentCode()
     await test.step('Start sketch and click center face', async () => {
       await toolbar.startSketchPlaneSelection()
       const [clickCenter] = await scene.makeSelectionHelpers({
@@ -2215,6 +2444,11 @@ extrude001 = extrude(region001, length = 5)`
         }`,
         { shouldNormalise: true }
       )
+    })
+
+    await test.step('Exiting without drawing removes the sketch and its face reference', async () => {
+      await toolbar.exitSketch()
+      await expect.poll(() => editor.getCurrentCode()).toBe(before)
     })
   })
 
@@ -2359,6 +2593,42 @@ detail = sketch(on = endPlane) {
     }
   )
 
+  test(
+    'keeps an existing empty sketch when leaving edit mode',
+    { tag: '@browsers' },
+    async ({ homePage, scene, editor, toolbar }) => {
+      const code = `@settings(kclVersion = 3.0)
+
+sketch001 = sketch(on = XY) {
+}`
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCodeByTyping('', code)
+      )
+      await expect
+        .poll(() =>
+          scene.streamWrapper.evaluate((element) => {
+            const view = element.playwrightModeling
+            if (!view) return
+            const { running, stale, error, successfulSources } =
+              view.viewExecution.state.value
+            if (running || stale || error || !successfulSources) return
+            const { src, files } = successfulSources
+            if (src !== view.executor.editor.src.value) return
+            return {
+              editor: view.executor.editor.contents.value,
+              executed: new TextDecoder().decode(files.get(src)),
+            }
+          })
+        )
+        .toEqual({ editor: code, executed: code })
+      await toolbar.editSketch()
+      await toolbar.exitSketch()
+      await editor.expectEditor.toContain('sketch001 = sketch(on = XY)')
+    }
+  )
+
   test('starts and re-edits a sketch on a chamfer face', async ({
     page,
     homePage,
@@ -2415,6 +2685,10 @@ hide(sketch001)`
     await editor.expectEditor.toContain(
       'sketch002 = sketch(on = faceOf(chamfer001, face = chamferFace01))'
     )
+    await page.getByTestId('point').click()
+    const [placePoint] = scene.makeMouseHelpers(0.7, 0.6, { format: 'ratio' })
+    await placePoint()
+    await editor.expectEditor.toContain('point(at =')
     await toolbar.exitSketch()
     await toolbar.editSketch(1)
   })

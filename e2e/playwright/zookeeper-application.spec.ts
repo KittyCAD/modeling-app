@@ -645,7 +645,9 @@ extrude001 = extrude(region001, length = 5)`
     }
     await tool('Exit Sketch').click()
     await expect(tool('Start Sketch')).toBeEnabled({ timeout: 15000 })
-    await expect(tool('Open in Design Workspace')).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Open in Design Workspace' })
+    ).toBeVisible()
   }
 )
 
@@ -703,12 +705,11 @@ sketch001 = sketch(on = XY) {
     await start.click()
     await viewer.getByRole('button', { name: 'Cancel Sketch' }).click()
     await expect(more).toBeVisible()
-    await viewer
-      .getByRole('button', { name: 'Open in Design Workspace' })
-      .click()
-    await expect(
-      viewer.getByRole('button', { name: 'Open in Design Workspace' })
-    ).toHaveCount(0)
+    const openDesign = page.getByRole('button', {
+      name: 'Open in Design Workspace',
+    })
+    await openDesign.click()
+    await expect(openDesign).toHaveCount(0)
     await expect(start).toBeVisible({ timeout: 30000 })
     await expect(more).toHaveCount(0)
     await expect(showToolbar).toHaveCount(0)
@@ -790,7 +791,11 @@ test(
     await page.goto('/home')
     const picker = page.getByRole('combobox', { name: 'Project', exact: true })
     const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
+    const openDesign = page.getByRole('button', {
+      name: 'Open in Design Workspace',
+    })
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    await expect(openDesign).toHaveCount(0)
     await picker.click()
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(viewer).toBeVisible()
@@ -809,6 +814,7 @@ test(
       page.getByRole('button', { name: 'Send', exact: true })
     ).toBeVisible()
     await expect(viewer).toHaveCount(0)
+    await expect(openDesign).toBeEnabled()
     await picker.click()
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(viewer).toBeVisible()
@@ -816,6 +822,7 @@ test(
     await expect(
       page.getByRole('button', { name: 'Expand Modeling' })
     ).toBeVisible()
+    await expect(openDesign).toBeVisible()
     await preserveStorageOnReload(page, info.testId)
     await page.reload()
     await prompt.waitFor()

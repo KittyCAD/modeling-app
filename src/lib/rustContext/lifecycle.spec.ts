@@ -113,6 +113,37 @@ profile = sketch(on = XY) {
 body = extrude(region(segments = [profile.perimeter]), length = height)
 `
 
+it('keeps the live planes when a mock pattern edit fails', async ({
+  onTestFinished,
+}) => {
+  const world = await buildTheWorldAndNoEngineConnection()
+  const { rustContext, instance } = world
+  onTestFinished(() => {
+    world.kclManager.close()
+    rustContext.destroy()
+    world.commandBarActor.stop()
+    world.settingsActor.stop()
+  })
+  const planes = {
+    xy: 'xy',
+    xz: 'xz',
+    yz: 'yz',
+    negXy: '-xy',
+    negXz: '-xz',
+    negYz: '-yz',
+  }
+  await rustContext.adoptExecutedProject(planes, 1)
+  const ast = assertParse(
+    modelCode +
+      'copies = patternLinear3d(body, instances = 0, distance = 12mm, axis = X)',
+    instance
+  )
+  await expect(rustContext.executeMock(ast, {})).rejects.toThrow(
+    'Instances must be a positive whole number.'
+  )
+  expect(rustContext.defaultPlanes).toEqual(planes)
+})
+
 // Real operation callbacks place each file change during native execution,
 // without replacing the Wasm transport or inserting a timing delay.
 describe('RustContext default plane publication', () => {

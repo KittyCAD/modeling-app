@@ -717,7 +717,9 @@ function patchTargetLinesAlreadyPresent(
   patch: StructuredPatch
 ) {
   const lines = currentContent.split(/\r?\n/)
-  if (lines.at(-1) === '') lines.pop()
+  if (lines.at(-1) === '') {
+    lines.pop()
+  }
   const currentLineCounts = countLines(lines)
   const removedLineCounts = new Map<string, number>()
   const addedLineCounts = new Map<string, number>()

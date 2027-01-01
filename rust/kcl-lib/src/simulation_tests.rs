@@ -132,6 +132,7 @@ struct Test {
     skip_assert_artifact_graph: bool,
     /// Whether a successful execution should snapshot physical properties.
     snapshot_physical_properties: bool,
+    mesh_box_mm: Option<[f64; 3]>,
     /// If set, assert that execution emits exactly this many deprecation warnings.
     expected_deprecation_warnings: Option<usize>,
     /// If set, redact the test's UUIDs.
@@ -167,6 +168,8 @@ struct TestConfig {
     kcl_versions: Vec<String>,
     #[serde(default)]
     test_graphics: TestGraphicsParams,
+    /// Analytic reference for one unrotated, solid cuboid in world space.
+    mesh_box_mm: Option<[f64; 3]>,
 }
 
 impl Default for TestConfig {
@@ -175,6 +178,7 @@ impl Default for TestConfig {
             redact_uuids: default_redact_uuids(),
             kcl_versions: Vec::new(),
             test_graphics: TestGraphicsParams::default(),
+            mesh_box_mm: None,
         }
     }
 }
@@ -210,6 +214,7 @@ impl Test {
         let TestConfig {
             redact_uuids,
             kcl_versions,
+            mesh_box_mm,
             test_graphics,
         } = test_config;
         let output_dir = if kcl_versions.is_empty() {
@@ -230,6 +235,7 @@ impl Test {
             redact_uuids,
             kcl_versions,
             test_graphics_params: test_graphics,
+            mesh_box_mm,
         }
     }
 
@@ -427,7 +433,74 @@ fn physical_properties_mismatch(
     }
 }
 
+// Mesh positions are f32 metres. Round each endpoint before subtracting,
+// then integrate in f64. Use fixture dimensions and the saved placement,
+// never the measurements returned by the system under test.
+fn mesh_box_reference(expected: &mut serde_json::Value, sides: [f64; 3]) {
+    let bounds = &expected["bounding_box"];
+    assert_eq!(bounds["unit"], "mm");
+    let [x, y, z] = std::array::from_fn(|i| {
+        let axis = ["x", "y", "z"][i];
+        let center = bounds["center"][axis].as_f64().unwrap();
+        let size = sides[i];
+        assert!(size > 0. && physical_property_values_match(bounds["dimensions"][axis].as_f64().unwrap(), size));
+        let endpoint = |mm: f64| f64::from((mm / 1000.) as f32);
+        endpoint(center + size / 2.) - endpoint(center - size / 2.)
+    });
+    assert_eq!(expected["surface_area"]["unit"], "mm2");
+    assert_eq!(expected["weight"]["unit"], "g");
+    assert_eq!(expected["weight"]["material_density_unit"], "kg:m3");
+    let density = expected["weight"]["material_density"].as_f64().unwrap();
+    expected["surface_area"]["value"] = (2e6 * (x * y + y * z + x * z)).into();
+    expected["weight"]["value"] = (1000. * density * x * y * z).into();
+}
+
+// Only these integrals depend on mesh sampling. Placement, units and
+// density continue to come from the same snapshot for both exporters.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MeshMeasurements {
+    area_mm2: f64,
+    mass_g: f64,
+}
+
+fn mesh_measurements(dir: &Path) -> Option<MeshMeasurements> {
+    static REFERENCES: std::sync::LazyLock<std::collections::BTreeMap<PathBuf, MeshMeasurements>> =
+        std::sync::LazyLock::new(|| serde_json::from_str(include_str!("../tests/mesh_measurements.json")).unwrap());
+    // Samples use an absolute path. Simulation tests use a crate-relative path.
+    let root = dir.ancestors().find(|path| path.ends_with("tests"))?;
+    REFERENCES.get(dir.strip_prefix(root).unwrap()).copied()
+}
+
 fn assert_physical_properties_snapshot(test: &Test, actual: serde_json::Value) {
+    let measurements = mesh_measurements(&test.output_dir);
+    if crate::test_server::use_rust_cad_references() && (test.mesh_box_mm.is_some() || measurements.is_some()) {
+        assert!(!is_writing(), "Mesh verification cannot overwrite reference snapshots");
+        let saved = insta::Snapshot::from_file(&test.output_dir.join("physical_properties.snap")).unwrap();
+        let text = saved.as_text().unwrap().to_string();
+        let mut expected: serde_json::Value = serde_json::from_str(&text).unwrap();
+        if let Some(sides) = test.mesh_box_mm {
+            assert!(measurements.is_none(), "Cuboids use the analytical reference");
+            mesh_box_reference(&mut expected, sides);
+        } else if let Some(reference) = measurements {
+            assert_eq!(expected["surface_area"]["unit"], "mm2");
+            assert_eq!(expected["weight"]["unit"], "g");
+            assert_eq!(expected["weight"]["material_density_unit"], "kg:m3");
+            assert_eq!(
+                expected["weight"]["material_density"],
+                MATERIAL_DENSITY_KG_PER_CUBIC_METER
+            );
+            expected["surface_area"]["value"] = reference.area_mm2.into();
+            expected["weight"]["value"] = reference.mass_g.into();
+        }
+        if let Some(diff) = physical_properties_mismatch(&expected, &actual, "physical_properties") {
+            panic!("{diff}");
+        }
+        assert_snapshot(test, "Physical properties", || {
+            insta::assert_snapshot!("physical_properties", text)
+        });
+        return;
+    }
     if !is_writing()
         && let Ok(snapshot) = insta::Snapshot::from_file(&test.output_dir.join("physical_properties.snap"))
         && let Some(text) = snapshot.as_text()
@@ -448,6 +521,45 @@ fn assert_physical_properties_snapshot(test: &Test, actual: serde_json::Value) {
     assert_snapshot(test, "Physical properties", || {
         insta::assert_json_snapshot!("physical_properties", actual);
     });
+}
+
+#[test]
+fn physical_properties_mesh_box_preserves_non_mesh_checks() {
+    let stored =
+        insta::Snapshot::from_file(Path::new("tests/cube_cm/output/kcl-3.0/physical_properties.snap")).unwrap();
+    let original: serde_json::Value = serde_json::from_str(&stored.as_text().unwrap().to_string()).unwrap();
+    let mut expected = original.clone();
+    mesh_box_reference(&mut expected, [100.; 3]);
+    let mut actual = original.clone();
+    let side = f64::from(0.1_f32);
+    actual["surface_area"]["value"] = (6e6 * side.powi(2)).into();
+    actual["weight"]["value"] = (1e6 * side.powi(3)).into();
+    let matches = |a: &serde_json::Value, b: &serde_json::Value| {
+        physical_properties_mismatch(a, b, "physical_properties").is_none()
+    };
+    assert!(matches(&expected, &actual));
+    assert!(!matches(&original, &actual));
+    for key in [
+        "/bounding_box/center/x",
+        "/weight/value",
+        "/surface_area/value",
+        "/weight/material_density",
+    ] {
+        let mut broken = actual.clone();
+        *broken.pointer_mut(key).unwrap() = 0.into();
+        assert!(!matches(&expected, &broken));
+    }
+}
+
+#[test]
+fn mesh_references_are_scoped_to_the_fixture_and_language_version() {
+    let version = Path::new("tests/clone_a_blend/output/kcl-2.0");
+    let reference = mesh_measurements(version).unwrap();
+    assert!(reference.area_mm2 > 0. && reference.mass_g > 0.);
+    let absolute = std::fs::canonicalize(version).unwrap();
+    assert_eq!(mesh_measurements(&absolute).unwrap().area_mm2, reference.area_mm2);
+    assert!(mesh_measurements(Path::new("tests/clone_a_blend/output/kcl-0.0")).is_none());
+    assert!(mesh_measurements(Path::new("tests/other/output/kcl-2.0")).is_none());
 }
 
 #[test]
@@ -827,8 +939,11 @@ async fn execute_once(test: &Test, kcl_version: Option<KclVersion>) {
             }
             // rendering to png means the model was exported with mesh and readable brep data.
             if let Some(image) = graphics_result.image()
-                && let Err(err) =
-                    twenty_twenty::try_assert_image(test.output_dir.join(RENDERED_MODEL_NAME), &image, 0.99)
+                && let Err(err) = twenty_twenty::try_assert_image(
+                    crate::test_server::image_reference(test.output_dir.join(RENDERED_MODEL_NAME)),
+                    &image,
+                    0.99,
+                )
             {
                 panic!(
                     "Image assertion failed; input KCL file: {}; error: \n{err}",
@@ -10574,3 +10689,22 @@ block_simulation!(kcl4_blocks_pipe_implicit);
 block_simulation!(kcl4_blocks_pipe_local);
 block_simulation!(pipe_callback_kcl3);
 block_simulation!(sketch_block_compatibility_pipe);
+block_simulation!(kcl4_assembly_typed);
+block_simulation!(kcl4_assembly_names);
+block_simulation!(kcl4_assembly_version);
+block_simulation!(kcl4_assembly_reserved_forwarded);
+block_simulation!(kcl4_assembly_nested);
+block_simulation!(kcl4_assembly_reuse);
+block_simulation!(kcl4_assembly_pipeline);
+block_simulation!(kcl4_assembly_source_location);
+block_simulation!(kcl4_assembly_reserved_meta);
+block_simulation!(kcl4_assembly_wrong_type);
+block_simulation!(kcl4_assembly_missing_block);
+block_simulation!(kcl4_assembly_duplicate_block);
+block_simulation!(kcl4_assembly_object);
+block_simulation!(kcl4_assembly_exit);
+block_simulation!(kcl4_assembly_return);
+block_simulation!(kcl4_assembly_engine_queue);
+block_simulation!(kcl4_assembly_engine_query);
+block_simulation!(kcl4_assembly_engine_flush);
+block_simulation!(kcl4_assembly_mixed);

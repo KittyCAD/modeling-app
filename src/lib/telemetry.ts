@@ -1,10 +1,4 @@
-import type { IElectronAPI } from '@root/interface'
-import { writeRawTelemetryFile, writeTelemetryFile } from '@src/lib/desktop'
 import type { PerformanceMark } from '@src/lib/performance'
-import { getMarks } from '@src/lib/performance'
-import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-
-let args: any = null
 
 // Get the longest width of values or column name
 export function columnWidth(arr: { [key: string]: any }, key: string): number {
@@ -153,25 +147,4 @@ export function printInvocationCount(marks: Array<PerformanceMark>): string[] {
     }
   })
   return printMarkDownTable(formattedCounts)
-}
-
-export async function maybeWriteToDisk(
-  fileOperations: FileOperationsRegistryService,
-  electron: IElectronAPI
-) {
-  if (!args) {
-    args = await electron.getArgvParsed()
-  }
-  if (args.telemetry) {
-    setInterval(() => {
-      const marks = getMarks()
-      const deltaTotalTable = printDeltaTotal(marks)
-      writeTelemetryFile(fileOperations, deltaTotalTable.join('\n'))
-        .then(() => {})
-        .catch(() => {})
-      writeRawTelemetryFile(fileOperations, JSON.stringify(marks))
-        .then(() => {})
-        .catch(() => {})
-    }, 5000)
-  }
 }

@@ -3777,7 +3777,7 @@ async fn test_trim_three_arcs_intersecting_each_other() {
     let expr_to_f64 = |expr: &kcl_api::Expr| -> Option<f64> {
         match expr {
             kcl_api::Expr::Var(n) | kcl_api::Expr::Number(n) => Some(n.value),
-            _ => None,
+            kcl_api::Expr::Variable(_) => None,
         }
     };
 
@@ -4138,4 +4138,39 @@ sketch001 = sketch(on = YZ) {
             _ => {}
         }
     }
+}
+
+#[tokio::test]
+async fn test_trim_quadratic_spline_preserves_left_half() {
+    let kcl = r#"@settings(experimentalFeatures = allow, defaultLengthUnit = mm)
+s = sketch(on = XY) {
+  controlPointSpline(points = [[var -20mm, var 0mm], [var 0mm, var 40mm], [var 20mm, var 0mm]])
+  line(start = [var 0mm, var 11mm], end = [var 0mm, var 40mm])
+}
+"#;
+    let stroke = [Coords2d { x: 0.1, y: 10.0 }, Coords2d { x: 45.0, y: 10.0 }];
+    let result = execute_trim_flow(kcl, &stroke, ObjectId(1)).await.unwrap();
+    let objects = get_objects_from_kcl(&result.kcl_code).await;
+    let controls = objects
+        .iter()
+        .find_map(|obj| super::get_control_point_spline_controls(obj, &objects, kcl_api::UnitLength::Millimeters).ok())
+        .expect("expected the left half of the spline");
+    let points: Vec<_> = controls.iter().map(|(_, p)| (p.x, p.y)).collect();
+    assert_eq!(points, [(-20.0, 0.0), (-10.0, 20.0), (0.0, 20.0)]);
+}
+
+#[test]
+fn test_trim_cubic_spline_preserves_interior_interval() {
+    let controls = [(0.0, 0.0), (0.0, 16.0), (16.0, 16.0), (16.0, 0.0)].map(|(x, y)| Coords2d { x, y });
+    let trimmed = super::resample_control_point_spline_interval(&controls, 3, 0.25, 0.75, 4);
+    let points: Vec<_> = trimmed.iter().map(|p| (p.x, p.y)).collect();
+    assert_eq!(points, [(2.5, 9.0), (5.5, 13.0), (10.5, 13.0), (13.5, 9.0)]);
+}
+
+#[test]
+fn test_trim_multi_span_spline_keeps_uniform_sampling() {
+    let controls = [(0.0, 0.0), (0.0, 16.0), (16.0, 16.0), (16.0, 0.0)].map(|(x, y)| Coords2d { x, y });
+    let trimmed = super::resample_control_point_spline_interval(&controls, 2, 0.0, 1.5, 4);
+    let points: Vec<_> = trimmed.iter().map(|p| (p.x, p.y)).collect();
+    assert_eq!(points, [(0.0, 0.0), (2.0, 12.0), (8.0, 16.0), (14.0, 12.0)]);
 }
