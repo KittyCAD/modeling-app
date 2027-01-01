@@ -1540,8 +1540,8 @@
     ],
     "pathFromProjectDirectoryToFirstFile": "t-slot-frame/main.kcl",
     "multipleFiles": false,
-    "title": "T-Slotted Rectangle Frame",
-    "description": "A box frame made up of T-slotted rails",
+    "title": "T-Slotted Box Frame",
+    "description": "An 8-foot-tall frame made of T-slotted rails",
     "files": [
       "main.kcl"
     ]
