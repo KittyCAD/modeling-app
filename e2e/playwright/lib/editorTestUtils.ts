@@ -21,19 +21,27 @@ export function areaFileName(page: Page) {
 }
 
 export async function expectActiveFile(page: Page, relativePath: string) {
-  const project = page.getByTestId('native-file-menu')
-  await expect
-    .poll(() =>
-      project.evaluate((element) => {
-        const active = element.playwrightProject
-        const source = active?.editor?.src.peek()
-        if (!source || !active) return
-        return window.fsZds
-          .relative(active.session.project.peek().contents.path, source)
-          .replaceAll('\\', '/')
-      })
-    )
-    .toBe(relativePath.replaceAll('\\', '/'))
+  // A locator round trip can consume the entire assertion timeout on a busy
+  // renderer. Poll the same project state in the page under one deadline.
+  const match = await page.waitForFunction(
+    (expected) => {
+      const menus = document.querySelectorAll(
+        '[data-testid="native-file-menu"]'
+      )
+      if (menus.length > 1) throw new Error('Multiple native file menus')
+      const active = menus[0]?.playwrightProject
+      const source = active?.editor?.src.peek()
+      if (!source || !active) return false
+      const path = window.fsZds.relative(
+        active.session.project.peek().contents.path,
+        source
+      )
+      return path.replaceAll('\\', '/') === expected
+    },
+    relativePath.replaceAll('\\', '/'),
+    { timeout: 5000, polling: 50 }
+  )
+  await match.dispose()
 }
 
 export function projectHistoryButtons(page: Page) {

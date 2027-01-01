@@ -1,5 +1,9 @@
 import { expect, test } from '@e2e/playwright/base-test'
-import { mockClientErrorReports, setup } from '@e2e/playwright/lib/appSetup'
+import {
+  mockClientErrorReports,
+  setup,
+  waitForAppLoad,
+} from '@e2e/playwright/lib/appSetup'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
 import { readEditorCode } from '@e2e/playwright/lib/editorTestUtils'
 import { openPane } from '@e2e/playwright/lib/paneSupport'
@@ -32,6 +36,8 @@ test(
     )
 
     await submit.click()
+    // The import review can open before user settings finish loading.
+    await waitForAppLoad(page)
     await openPane(page, 'code')
     await expect.poll(() => readEditorCode(page)).toContain(code)
   }

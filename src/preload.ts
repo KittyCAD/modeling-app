@@ -145,6 +145,12 @@ const watchFileOn = (
   const watcher = chokidar.watch(path, {
     depth: options.depth ?? 1,
     ignoreInitial: true,
+    // The recursive project watcher reads file contents. A truncate can
+    // otherwise hide the completed write within Chokidar's change throttle.
+    awaitWriteFinish: options.depth === Infinity && {
+      stabilityThreshold: 50,
+      pollInterval: 25,
+    },
   })
   watcher.on('all', callback)
   watchers.set(key, { watcher, callback })

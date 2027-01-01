@@ -267,6 +267,36 @@ it('filters hidden libraries in Projects and Libraries while keeping shared entr
   }
 })
 
+it('keeps the Libraries preview for a whitespace-only search', () => {
+  workspaceTabs.mockReturnValue({
+    ...tabStore,
+    activeId: signal('libraries'),
+    items: signal([{ id: 'libraries', scope: 'global', query: signal('') }]),
+  })
+  const extra = Array.from({ length: 7 }, (_, i) => ({
+    ...entries[1],
+    id: String(i),
+    name: 'Plate ' + i,
+  }))
+  entries.push(...extra)
+  onTestFinished(() => {
+    entries.splice(-extra.length)
+  })
+  render(
+    <TestNavigation>
+      <Libraries />
+    </TestNavigation>
+  )
+
+  const search = screen.getByPlaceholderText(/Search projects/)
+  const preview = screen.getByRole('link', { name: 'View all 8 projects' })
+  fireEvent.change(search, { target: { value: ' ' } })
+  expect(search).toHaveValue(' ')
+  expect(preview).toBeInTheDocument()
+  fireEvent.change(search, { target: { value: 'Plate' } })
+  expect(screen.getAllByText(/^Plate /)).toHaveLength(7)
+})
+
 it('opens the registered Libraries workspace from the project filter', async () => {
   const user = userEvent.setup()
   render(
@@ -826,6 +856,38 @@ it('prevents repeat activation until workspace navigation settles', async () => 
     pending.resolve(undefined)
   })
   expect(screen.getByRole('button', { name: 'Open in new tab' })).toBeEnabled()
+})
+
+it('warns before a different project replaces a pending open', async () => {
+  const first = Promise.withResolvers<undefined>()
+  const next = Promise.withResolvers<undefined>()
+  tabStore.openProject
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(next.promise)
+  const user = userEvent.setup()
+  render(
+    <TestNavigation>
+      <Projects />
+    </TestNavigation>
+  )
+  const open = () => screen.getByRole('button', { name: 'Open in new tab' })
+  const hub = screen.getByRole('button', { name: /Hub/ })
+  const bearing = screen.getByRole('button', { name: /Bearing/ })
+  await user.click(hub)
+  await user.click(open())
+  await user.click(bearing)
+  expect(open()).toHaveAccessibleDescription(/Only the last project will open/)
+  await user.dblClick(bearing)
+  fireEvent.click(bearing, { metaKey: true })
+  expect(tabStore.openProject).toHaveBeenCalledExactlyOnceWith(entries[1])
+  expect(open()).toBeEnabled()
+  await user.click(open())
+  expect(tabStore.openProject).toHaveBeenLastCalledWith(entries[0])
+  await act(async () => first.resolve(undefined))
+  await user.click(hub)
+  expect(open()).toHaveAccessibleDescription(/Only the last project will open/)
+  await act(async () => next.resolve(undefined))
+  expect(open()).not.toHaveAccessibleDescription()
 })
 
 it('allows opening view-only cloud projects and surfaces sync and shared history warnings', () => {

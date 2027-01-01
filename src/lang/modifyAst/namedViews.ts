@@ -69,6 +69,20 @@ export function addNamedView({
   nodeToEdit?: PathToNode
   wasmInstance: ModuleType
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
+  // KCL recasts the value verbatim using the delimiter from raw. Only
+  // unescaped quotes can close the literal. Leave the label itself untouched.
+  const unescaped = name.replace(/\\./gu, '')
+  if (unescaped.endsWith('\\'))
+    return new Error('Remove the trailing backslash from the view name.')
+  const label = createLiteral(name, wasmInstance)
+  if (unescaped.includes('"')) {
+    if (unescaped.includes("'"))
+      return new Error(
+        'Use only one kind of quote in a view name. For inches, try in or ″.'
+      )
+    label.raw = `'${name}'`
+  }
+
   const modifiedAst = structuredClone(ast)
   const mNodeToEdit = structuredClone(nodeToEdit)
   const namedCall = modelingStdLibCall('Named View')
@@ -122,7 +136,7 @@ export function addNamedView({
 
   const call = createCallExpressionStdLibKw(
     namedCall.name,
-    createLiteral(name, wasmInstance),
+    label,
     [
       createLabeledArg('camera', camera),
       createLabeledArg('baseline', viewEnum('Visibility', baseline)),

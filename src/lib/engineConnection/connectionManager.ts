@@ -1389,6 +1389,11 @@ export class ConnectionManager extends EventTarget {
         pending.resolve([message])
         return
       }
+      if (!pending && message.success && 'resp' in message) {
+        // @kittycad/lib doesn't yet include project results in its response union.
+        const responseType: string = message.resp?.type
+        if (responseType === 'exec_kcl_project') return
+      }
       // A timed-out or superseded snapshot can arrive after its caller is gone.
       if (
         !pending &&
