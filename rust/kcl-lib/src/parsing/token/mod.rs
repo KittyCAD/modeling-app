@@ -130,6 +130,9 @@ impl<'a> TokenSlice<'a> {
 
     pub fn as_source_range(&self) -> SourceRange {
         let stream_len = self.stream.tokens.len();
+        if stream_len == 0 {
+            return SourceRange::default();
+        }
         let first_token = if stream_len == self.start {
             &self.stream.tokens[self.start - 1]
         } else {
@@ -532,6 +535,12 @@ mod tests {
         let err = lex("\"abc", module_id).expect_err("unterminated string is a lexical error");
         assert_eq!(err.error_type(), "lexical");
         assert_eq!(err.message(), "unterminated string literal");
+    }
+
+    #[test]
+    fn empty_token_stream_has_default_source_range() {
+        let tokens = lex("", ModuleId::default()).unwrap();
+        assert_eq!(tokens.as_slice().as_source_range(), crate::SourceRange::default());
     }
 
     #[test]
