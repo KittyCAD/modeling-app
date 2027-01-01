@@ -210,7 +210,7 @@ export async function openProjectSession(
     prepared?: PreparedProjectSettings
   ): Promise<OpeningResult> {
     const error = file && (await inputs.openEditor(session, file))
-    const ref = file && !error && prepared?.actor
+    const ref = file && !error && ownsServices() && prepared?.actor
     const options = { signal: AbortSignal.any([signal, session.signal]) }
     while (ref && !options.signal.aborted && !ref.getSnapshot().matches('idle'))
       await waitFor(ref, (s) => s.matches('idle'), options).catch((error) => {
