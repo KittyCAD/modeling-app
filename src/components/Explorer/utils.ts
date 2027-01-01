@@ -75,6 +75,7 @@ export function readFileExplorerDropData(
  * Pass this to the FileExplorer to render
  */
 export interface FileExplorerRow extends FileExplorerEntry {
+  treeItemId?: string
   icon: CustomIconName
   name: string
   isFolder: boolean

@@ -1,3 +1,4 @@
 kcl_versions = ["1.0"]
 redact_uuids = true
 test_graphics = "ExportAndRender"
+mesh_box_mm = [1.0, 1.0, 1.0]

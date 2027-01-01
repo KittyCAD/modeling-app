@@ -1,4 +1,8 @@
-import { openPane, paneRegion } from '@e2e/playwright/lib/paneSupport'
+import {
+  chatProjectTabAction,
+  openPane,
+  paneRegion,
+} from '@e2e/playwright/lib/paneSupport'
 import { applyTestSceneMode } from '@e2e/playwright/fixtures/fixtureSetup'
 import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import {
@@ -156,6 +160,25 @@ test.describe(
       await expectSavedChat(page)
     })
 
+    test('A grouped chat can open its project in another Design tab', async ({
+      context,
+      page,
+    }, testInfo) => {
+      await openProject(context, page, testInfo, 'mock')
+      await page.getByRole('button', { name: 'By project' }).click()
+      const open = await chatProjectTabAction(savedChat(page))
+      await expect(open).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(open).toBeHidden()
+      await expect(activeProject(page)).toHaveAttribute('aria-current', 'page')
+      await (await chatProjectTabAction(savedChat(page))).click()
+      await expect(activeProject(page, 'Gear rack / main.kcl')).toHaveAttribute(
+        'aria-current',
+        'page'
+      )
+      await expect(activeProject(page)).toBeVisible()
+    })
+
     test('Chats keeps the selected view when opening another project', async ({
       context,
       page,
@@ -187,12 +210,16 @@ test.describe(
       const composer = page.getByRole('textbox', { name: 'Ask Zookeeper' })
       await expect(composer).toBeVisible()
       const footer = page.locator('footer[aria-label="Modeling view status"]')
-      await footer.getByRole('button', { name: 'File units' }).click()
-      await footer.getByRole('button', { name: 'Feet', exact: true }).click()
+      const units = footer.getByRole('button', { name: 'File units' })
+      await units.click()
+      const confirmation = page.getByText('Updated per-file units to ft.')
+      await expect(confirmation).toBeHidden()
+      await Promise.all([
+        expect(confirmation).toBeVisible(),
+        footer.getByRole('button', { name: 'Feet', exact: true }).click(),
+      ])
       await expect(composer).toBeVisible()
-      await expect(
-        page.getByText('Updated per-file units to ft.')
-      ).toBeVisible()
+      await expect(units).toContainText('ft')
     })
 
     test('restores another project’s saved chat when its settings request fails after reload', async ({
@@ -677,7 +704,7 @@ test(
       page.getByText('Cloud memory model', { exact: true })
     ).toBeVisible()
     await page.clock.install()
-    await page.clock.pauseAt(new Date())
+    await pauseAppClock(page)
     remote.project.title = 'Changed elsewhere'
     await new HomePageFixture(page).setSortBy('name-desc')
     await page.evaluate(() => {
@@ -708,6 +735,32 @@ test(
     await page.getByTestId('app-logo').click()
     await expect(
       page.getByText('Changed while modeling', { exact: true })
+    ).toBeVisible()
+  }
+)
+
+test(
+  'a binary file requested in a new tab leaves the current code visible',
+  { tag: '@web' },
+  async ({ context, page }, testInfo) => {
+    const { project } = await mockCloudStorage(context)
+    project.files['part.stl'] = Buffer.from([0, 1, 2])
+    await setup(context, page, testInfo, [], { reload: false })
+    await page.goto(`/project/${project.id}`)
+    await openLayoutPanes(page, DefaultLayoutPaneID.Files)
+    const code = paneRegion(page, 'code').getByRole('textbox')
+    await expect(code).toContainText('kclVersion')
+    const file = page.getByRole('treeitem', { name: 'part.stl', exact: true })
+    await file.click({ button: 'right' })
+    await page.getByText('Open in new Tab', { exact: true }).click()
+    await expect(page.getByText(/"part\.stl" in a new tab/)).toBeVisible()
+    await expect(code).toContainText('kclVersion')
+
+    await file.click()
+    await expect(
+      page.getByText('This file is binary or is not UTF-8 text.', {
+        exact: true,
+      })
     ).toBeVisible()
   }
 )

@@ -8,7 +8,6 @@ import {
   projectWorkspaceHref,
   workspaceTabHistory,
   workspaceIdForTab,
-  type WorkspaceTab,
   type createWorkspaceTabs,
 } from '@src/lib/workspaces/tabs'
 import { recentChats } from '@src/lib/workspaces/presets'
@@ -58,25 +57,20 @@ export function newProjectDestination(tabs: Tabs, project: ChatProject) {
   }
 }
 
-// Design uses the code workspace for files without a modeling view.
-function isDesignFile(tab: WorkspaceTab) {
-  const id = workspaceIdForTab(tab)
-  return id === 'modeling' || id === 'code'
-}
-
 export function chatDestination(
   tabs: Tabs,
   project: ChatProject,
   home: boolean
 ) {
   if (!home) {
+    // Design uses the code workspace for files without a modeling view.
     const design = tabs.items
       .peek()
       .filter(
         (tab) =>
           tab.scope !== 'global' &&
           matchesChatProject(tab.opening.project.peek(), project) &&
-          isDesignFile(tab)
+          ['modeling', 'code'].includes(workspaceIdForTab(tab) ?? '')
       )
     const target =
       design.find((tab) => tab.id === tabs.activeId.peek()) ??

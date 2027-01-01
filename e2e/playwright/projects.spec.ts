@@ -567,17 +567,28 @@ test(
 
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.openProject('broken-code')
-    await editor.expectEditor.toContain(
-      "|> line(end = [0, wallMountL], tag = 'outerEdge')",
-      { timeout: 15_000 }
-    )
-    await scene.settled({ expectError: true })
+    await editor.openPane()
 
-    // Gotcha: Scroll to the text content in code mirror because CodeMirror lazy loads DOM content
-    await editor.scrollToText(
-      "|> line(end = [0, wallMountL], tag = 'outerEdge')"
-    )
-    // error in guter
+    // CodeMirror can omit the error line from the DOM until we scroll to it.
+    const errorLine = "|> line(end = [0, wallMountL], tag = 'outerEdge')"
+    await expect
+      .poll(
+        () =>
+          editor.codeContent.evaluate((element) => {
+            if (!(element instanceof HTMLElement)) {
+              return ''
+            }
+            const view = window.EditorView.findFromDOM(element)
+            return view?.state.doc.toString() ?? ''
+          }),
+        { timeout: 15_000 }
+      )
+      .toContain(errorLine)
+    await scene.settled({ expectError: true })
+    await editor.scrollToText(errorLine)
+    await expect(editor.codeContent).toContainText(errorLine)
+
+    // error in gutter
     await expect(page.locator('.cm-lint-marker-error')).toBeVisible()
 
     // error text on hover
@@ -1439,6 +1450,12 @@ test(
       await scene.settled()
     })
 
+    // At this window size the project card can leave the pointer over the
+    // warning count, whose tooltip covers the Project Files button.
+    await page.mouse.move(0, 0)
+    await expect(
+      page.getByRole('tooltip').filter({ hasText: 'Warning' })
+    ).toBeHidden()
     await fileTreeFixture.openPane()
 
     // Find the current file
