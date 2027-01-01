@@ -692,20 +692,31 @@ answer = 5 |> increment(10)`)
     })
   })
 
-  it('rejects a piped input that duplicates an existing shorthand argument', async () => {
+  it.each([
+    ['2', '5 |> myDiff(10, by)'],
+    ['nothing()', 'myDiff(10, by)'],
+  ])('rejects duplicate shorthand for by = %s', async (by, call) => {
     const { world, operation } =
       await loadFunctionCall(`@settings(kclVersion = 3.0)
+@(feature_tree = false)
+fn nothing(value?) { return value }
 @(feature_tree = true)
-fn myDiff(@x, by) { return x - by }
-by = 2
-answer = 5 |> myDiff(10, by)`)
-    const { kclManager, instance, rustContext } = world
+fn myDiff(@x, by? = 1) { return x - by }
+by = ${by}
+answer = ${call}`)
+    const { kclManager, rustContext } = world
     const edit = await prepareToEditFunctionCall({ operation, kclManager })
     if (isErr(edit)) throw edit
-    const by = await getKclCommandValue('by', instance, rustContext)
+    const values = await resolveArguments(
+      { selectedCommand: edit.command, argumentsToSubmit: {} },
+      { ...edit.argDefaultValues, argument0: 'by' },
+      rustContext,
+      kclManager.ast
+    )
+    if (isErr(values)) throw values
     const error = await edit.command.reviewValidation?.({
       ...world.commandBarActor.getSnapshot().context,
-      argumentsToSubmit: { argument0: by, argument1: by },
+      argumentsToSubmit: values,
     })
     expect(error).toMatchObject({
       message: expect.stringContaining('shorthand argument'),

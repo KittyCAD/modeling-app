@@ -382,6 +382,12 @@ export async function prepareToEditFunctionCall({
     )
   }
 
+  // Optional shorthand can be absent from labeledArgs when it evaluates to None.
+  const duplicatesShorthand = (name: string) =>
+    explicitInputs.some(
+      ({ arg }, index) =>
+        index !== inputIndex && isBareName(arg) && arg.name.name === name
+    )
   const draftFor = (values: Record<string, unknown>) => {
     let draft = code
     for (const arg of args.toReversed()) {
@@ -395,7 +401,7 @@ export async function prepareToEditFunctionCall({
       if (
         arg.name === null &&
         isBareName(value.valueAst) &&
-        (isShorthand(value.valueAst) ||
+        (duplicatesShorthand(value.valueAst.name.name) ||
           operation.nodePath.steps.some(
             (step) => step.type === 'PipeBodyItem' && step.index > 0
           ))
