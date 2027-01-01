@@ -156,6 +156,7 @@ export function SimulationCard(props: Props) {
   const contents = opening?.project.value.contents
   const { ref, visible } = useVisible<HTMLElement>()
   const dialog = useRef<HTMLDialogElement>(null)
+  const opener = useRef<HTMLButtonElement>(null)
   const [expanded, setExpanded] = useState(false)
   const [selection, setSelection] = useState<string>()
   const original = props.run
@@ -180,13 +181,20 @@ export function SimulationCard(props: Props) {
     : original
   function toggle() {
     const el = dialog.current
-    if (!el) return
+    const card = ref.current
+    if (!el || !card) return
+    // Keep the chat's scroll range while the modal is outside the card's layout.
+    if (!expanded) card.style.height = `${card.offsetHeight}px`
     el.close()
     if (expanded) {
       el.show()
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) opener.current?.focus()
+      })
       setSelection(undefined)
     } else el.showModal()
     setExpanded(!expanded)
+    if (expanded) card.style.height = ''
   }
   return (
     <article className={styles.card} ref={ref} aria-label="Simulation result">
@@ -208,6 +216,7 @@ export function SimulationCard(props: Props) {
           />
         )}
         <Inspection
+          opener={opener}
           key={run.directory ?? run.job}
           {...props}
           run={run}
@@ -223,6 +232,7 @@ export function SimulationCard(props: Props) {
 }
 
 function Inspection({
+  opener,
   run,
   saved,
   expanded,
@@ -232,6 +242,7 @@ function Inspection({
   attachmentFetches,
   onFetchAttachment,
 }: Props & {
+  opener: React.Ref<HTMLButtonElement>
   saved: Asset[]
   expanded: boolean
   visible: boolean
@@ -470,6 +481,7 @@ function Inspection({
             {!expanded && (
               <button
                 type="button"
+                ref={opener}
                 aria-label="Expand result"
                 title="Inspect results and project runs"
                 onClick={toggle}
@@ -537,7 +549,7 @@ function Inspection({
         <div className={styles.toolbar}>
           {fileButton}
           {!expanded && saved.length > 0 && (
-            <button type="button" onClick={toggle}>
+            <button ref={opener} type="button" onClick={toggle}>
               View project runs
             </button>
           )}

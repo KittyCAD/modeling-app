@@ -1,6 +1,6 @@
 import { EditorSelection } from '@codemirror/state'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
-import { defaultSourceRange } from '@src/lang/sourceRange'
+import { defaultSourceRange, sourceRangesEqual } from '@src/lang/sourceRange'
 import { getCodeRefsByArtifactId } from '@src/lang/std/artifactGraph'
 import {
   ROOT_MODULE_ID,
@@ -87,9 +87,7 @@ function formatArtifactGraph(
       const featureTrees = result.filter((feature) => {
         if ('sourceRange' in feature) {
           return (
-            codeRef?.range[0] === feature.sourceRange[0] &&
-            codeRef?.range[1] === feature.sourceRange[1] &&
-            codeRef?.range[2] === feature.sourceRange[2]
+            codeRef && sourceRangesEqual(codeRef.range, feature.sourceRange)
           )
         } else {
           return false
