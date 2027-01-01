@@ -9,11 +9,16 @@ import {
   type KclExecutionInput,
 } from '@src/lib/kcl/scene/executionSettingsContract'
 
-/** Visual settings update the live scene. Only unit changes require new geometry. */
+/** A view retains its execution configuration until one of these inputs changes. */
 export const coreKclExecutionInputDefinitions: readonly KclExecutionInput[] = [
   {
     id: 'modeling.defaultUnit',
     read: (s) => s.modeling.defaultUnit.currentSignal.value,
+    refresh: 'execute',
+  },
+  {
+    id: 'modeling.executeKclOnEngine',
+    read: (s) => s.modeling.executeKclOnEngine.currentSignal.value,
     refresh: 'execute',
   },
 ]

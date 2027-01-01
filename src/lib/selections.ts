@@ -2067,6 +2067,29 @@ export function handleSelectionBatch({
   codeMirrorSelection: EditorSelection
   updateSceneObjectColors: () => void
 } {
+  return {
+    ...planSelectionBatch({ selections, artifactGraph, code, systemDeps }),
+    updateSceneObjectColors: () =>
+      updateSceneObjectColors(selections.graphSelections, ast, systemDeps),
+  }
+}
+
+export function planSelectionBatch({
+  selections,
+  artifactGraph,
+  code,
+  systemDeps,
+}: {
+  selections: Selections
+  artifactGraph: ArtifactGraph
+  code: string
+  systemDeps: {
+    engineCommandManager: ConnectionManager
+  }
+}): {
+  engineEvents: WebSocketRequest[]
+  codeMirrorSelection: EditorSelection
+} {
   const ranges: ReturnType<typeof EditorSelection.cursor>[] = []
   const selectionToEngine: SelectionToEngine[] = []
   let engineEvents: WebSocketRequest[] = []
@@ -2179,8 +2202,6 @@ export function handleSelectionBatch({
     return {
       engineEvents,
       codeMirrorSelection: EditorSelection.create(ranges, ranges.length - 1),
-      updateSceneObjectColors: () =>
-        updateSceneObjectColors(selections.graphSelections, ast, systemDeps),
     }
 
   return {
@@ -2189,8 +2210,6 @@ export function handleSelectionBatch({
       0
     ),
     engineEvents,
-    updateSceneObjectColors: () =>
-      updateSceneObjectColors(selections.graphSelections, ast, systemDeps),
   }
 }
 
@@ -2323,6 +2342,11 @@ export function processCodeMirrorRanges({
   }
 }
 
+function overlapsCodeSelection(a: SourceRange, b: SourceRange) {
+  if (a[0] === a[1] || b[0] === b[1]) return isOverlap(a, b)
+  return a[0] < b[1] && b[0] < a[1]
+}
+
 function updateSceneObjectColors(
   codeBasedSelections: Array<{ codeRef?: { range?: SourceRange } }>,
   ast: Node<Program>,
@@ -2349,7 +2373,8 @@ function updateSceneObjectColors(
     const groupHasCursor = codeBasedSelections.some((selection) => {
       const range = selection?.codeRef?.range
       return (
-        range != null && isOverlap(range, topLevelRange(node.start, node.end))
+        range != null &&
+        overlapsCodeSelection(range, topLevelRange(node.start, node.end))
       )
     })
 
@@ -2703,7 +2728,12 @@ export function getSelectionTypeDisplayText(
   )
 
   return [...semanticSelectionsByType.entries()]
-    .map(([type, count]) => `${count} ${type}${count > 1 ? 's' : ''}`)
+    .map(([type, count]) => {
+      if (count === 1) return `1 ${type}`
+      if (type === 'sketch') return `${count} sketches`
+      if (type === 'helix') return `${count} helices`
+      return `${count} ${type}s`
+    })
     .join(', ')
 }
 
@@ -2725,6 +2755,7 @@ export function canSubmitSelectionArg(
 
   return (
     selectionsByType !== 'none' &&
+    (argument.multiple || selectionsByType.size === 1) &&
     [...selectionsByType.entries()].every(([type, count]) => {
       const isAllowedType = argument.selectionTypes.includes(
         type as Artifact['type']
@@ -2811,7 +2842,10 @@ function findOverlappingArtifactsFromIndex(
   for (let i = 0; i < index.length; i++) {
     const { range, entry } = index[i]
     // Ranges in different files can share byte offsets.
-    if (range[2] === selectionRange[2] && isOverlap(range, selectionRange)) {
+    if (
+      range[2] === selectionRange[2] &&
+      overlapsCodeSelection(range, selectionRange)
+    ) {
       results.push(entry)
     }
   }
@@ -3194,23 +3228,12 @@ export async function getPlaneDataFromSketchBlock(
     return offsetResult
   }
 
-  const sweepFaceSelected = await selectionBodyFace(
+  return selectionBodyFace(
     sketchBlock.planeId,
     artifactGraph,
     systemDeps.ast,
-    systemDeps.execState,
-    {
-      wasmInstance: systemDeps.wasmInstance,
-      rustContext: systemDeps.rustContext,
-      sceneInfra: systemDeps.sceneInfra,
-      sceneEntitiesManager: systemDeps.sceneEntitiesManager,
-    }
+    systemDeps
   )
-  if (sweepFaceSelected) {
-    return sweepFaceSelected
-  }
-
-  return null
 }
 
 // Uses the executed sketch `on` plane so editing an offset-plane sketch is
@@ -3248,37 +3271,44 @@ export function getStableOffsetPlaneData(
   }
 }
 
+type PlaneInputs = {
+  sceneInfra: SceneInfra
+  sceneEntitiesManager: SceneEntities
+  wasmInstance: ModuleType
+}
+
+// The engine gives the origin in scene units. The axes are directions,
+// so changing the project's length unit must leave them unchanged.
+async function faceCoordinates(
+  id: ArtifactId,
+  {
+    sceneEntitiesManager,
+    sceneInfra,
+  }: Pick<PlaneInputs, 'sceneEntitiesManager' | 'sceneInfra'>
+): Promise<Pick<ExtrudeFacePlane, 'position' | 'zAxis' | 'yAxis'> | undefined> {
+  const details = await sceneEntitiesManager.getFaceDetails(id)
+  if (!details?.origin || !details.z_axis || !details.y_axis) return
+  const { origin, z_axis, y_axis } = details
+  const scale = sceneInfra.baseUnitMultiplier
+  return {
+    position: [origin.x / scale, origin.y / scale, origin.z / scale],
+    zAxis: [z_axis.x, z_axis.y, z_axis.z],
+    yAxis: [y_axis.x, y_axis.y, y_axis.z],
+  }
+}
+
 // Uses engine sketch-mode plane data so selecting a new offset plane can keep
 // the current camera-facing side.
-export async function getOffsetSketchPlaneData(
-  artifact: Artifact | undefined,
-  systemDeps: {
-    sceneInfra: SceneInfra
-    sceneEntitiesManager: SceneEntities
-  }
-): Promise<Error | false | OffsetPlane> {
+async function getOffsetSketchPlaneData(
+  artifact: Extract<Artifact, { type: 'plane' }>,
+  systemDeps: Pick<PlaneInputs, 'sceneInfra' | 'sceneEntitiesManager'>
+): Promise<Error | OffsetPlane> {
   const { sceneInfra } = systemDeps
-  if (artifact?.type !== 'plane') {
-    return new Error(
-      `Invalid artifact type for offset sketch plane selection: ${artifact?.type}`
-    )
-  }
   const planeId = artifact.id
   try {
-    const planeInfo =
-      await systemDeps.sceneEntitiesManager.getFaceDetails(planeId)
-
-    // Apply camera-based orientation logic similar to default planes
-    let zAxis: [number, number, number] = [
-      planeInfo.z_axis.x,
-      planeInfo.z_axis.y,
-      planeInfo.z_axis.z,
-    ]
-    let yAxis: [number, number, number] = [
-      planeInfo.y_axis.x,
-      planeInfo.y_axis.y,
-      planeInfo.y_axis.z,
-    ]
+    const coordinates = await faceCoordinates(planeId, systemDeps)
+    if (!coordinates) return new Error('Error getting face details')
+    const { zAxis } = coordinates
 
     // Get camera vector to determine which side of the plane we're viewing from
     const camVector = sceneInfra.camControls.camera.position
@@ -3305,17 +3335,7 @@ export async function getOffsetSketchPlaneData(
     }
     return {
       type: 'offsetPlane',
-      zAxis,
-      yAxis,
-      position: [
-        planeInfo.origin.x,
-        planeInfo.origin.y,
-        planeInfo.origin.z,
-      ].map((num) => num / sceneInfra.baseUnitMultiplier) as [
-        number,
-        number,
-        number,
-      ],
+      ...coordinates,
       planeId,
       pathToNode: artifact.codeRef.pathToNode,
       negated,
@@ -3373,32 +3393,50 @@ export function showSketchOnImportForFace(
   return true
 }
 
-export async function selectionBodyFace(
-  planeOrFaceId: ArtifactId,
+/** A new sketch faces the camera. Reopening an existing sketch uses the
+ * orientation stored on its sketch block instead. */
+export async function getSketchPlaneForSelection(
+  id: ArtifactId,
+  graph: ArtifactGraph,
+  ast: Node<Program>,
+  inputs: PlaneInputs & { rustContext: RustContext },
+  primitive?: EnginePrimitiveSelection
+): Promise<DefaultPlane | OffsetPlane | ExtrudeFacePlane | Error> {
+  const standard = getDefaultSketchPlaneData(id, inputs)
+  if (standard && !isErr(standard)) return standard
+
+  const artifact = graph.get(id)
+  if (artifact?.type === 'plane') {
+    const offset = await getOffsetSketchPlaneData(artifact, inputs)
+    if (!isErr(offset)) return offset
+  }
+
+  const face = await selectionBodyFace(id, graph, ast, inputs)
+  if (face) return face
+  if (!primitive) return new Error('Please select a valid sketch plane.')
+  if (primitive.parentEntityId === undefined)
+    return new Error('Could not resolve the selected primitive face in KCL.')
+
+  const coordinates = await faceCoordinates(primitive.entityId, inputs)
+  if (!coordinates)
+    return new Error('Could not get details for the selected primitive face.')
+  return {
+    type: 'extrudeFace',
+    faceId: primitive.entityId,
+    faceInfo: { type: 'primitiveFace' },
+    ...coordinates,
+    sketchPathToNode: [],
+    extrudePathToNode: [],
+  }
+}
+
+async function selectionBodyFace(
+  faceId: ArtifactId,
   artifactGraph: ArtifactGraph,
   ast: Node<Program>,
-  execState: ExecState,
-  systemDeps: {
-    sceneInfra: SceneInfra
-    rustContext: RustContext
-    sceneEntitiesManager: SceneEntities
-    wasmInstance: ModuleType
-  }
-): Promise<ExtrudeFacePlane | undefined> {
-  const { sceneInfra } = systemDeps
-  const defaultPlaneData = getDefaultSketchPlaneData(planeOrFaceId, systemDeps)
-  if (!isErr(defaultPlaneData) && defaultPlaneData) {
-    return
-  }
-
-  const artifact = artifactGraph.get(planeOrFaceId)
-  const offsetPlaneData = await getOffsetSketchPlaneData(artifact, systemDeps)
-  if (!isErr(offsetPlaneData) && offsetPlaneData) {
-    return
-  }
-
-  // Artifact is likely an sweep face
-  const faceId = planeOrFaceId
+  systemDeps: PlaneInputs
+): Promise<ExtrudeFacePlane | null> {
+  const artifact = artifactGraph.get(faceId)
   if (
     showSketchOnImportForFace(
       faceId,
@@ -3407,7 +3445,7 @@ export async function selectionBodyFace(
       systemDeps.wasmInstance
     )
   ) {
-    return
+    return null
   }
 
   if (
@@ -3415,7 +3453,7 @@ export async function selectionBodyFace(
     artifact?.type !== 'wall' &&
     !(artifact?.type === 'edgeCut' && artifact.subType === 'chamfer')
   )
-    return
+    return null
 
   const codeRef =
     artifact.type === 'cap'
@@ -3424,9 +3462,8 @@ export async function selectionBodyFace(
         ? getWallCodeRef(artifact, artifactGraph)
         : artifact.codeRef
 
-  const faceInfo = await systemDeps.sceneEntitiesManager.getFaceDetails(faceId)
-  if (!faceInfo?.origin || !faceInfo?.z_axis || !faceInfo?.y_axis) return
-  const { z_axis, y_axis, origin } = faceInfo
+  const coordinates = await faceCoordinates(faceId, systemDeps)
+  if (!coordinates) return null
   const sketchPathToNode = err(codeRef) ? [] : codeRef.pathToNode
   const extrusion = getSweepForFace(
     faceId,
@@ -3441,7 +3478,7 @@ export async function selectionBodyFace(
     artifactGraph,
     systemDeps.wasmInstance
   )
-  const _faceInfo: ExtrudeFacePlane['faceInfo'] = edgeCutMeta
+  const faceInfo: ExtrudeFacePlane['faceInfo'] = edgeCutMeta
     ? edgeCutMeta
     : artifact.type === 'cap'
       ? {
@@ -3473,15 +3510,11 @@ export async function selectionBodyFace(
 
   return {
     type: 'extrudeFace',
-    zAxis: [z_axis.x, z_axis.y, z_axis.z],
-    yAxis: [y_axis.x, y_axis.y, y_axis.z],
-    position: [origin.x, origin.y, origin.z].map(
-      (num) => num / sceneInfra.baseUnitMultiplier
-    ) as [number, number, number],
+    ...coordinates,
     sketchPathToNode,
     extrudePathToNode,
-    faceInfo: _faceInfo,
-    faceId: faceId,
+    faceInfo,
+    faceId,
   }
 }
 

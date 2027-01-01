@@ -50,7 +50,7 @@ export function executionDiagnostics(
       text.slice(0, index).replaceAll('\r\n', '\n').length
     return {
       path,
-      doc: Text.of(text.split(/\r?\n/)),
+      doc: Text.of(text.split(/\r\n?|\n/)),
       from: offset(start),
       to: offset(end),
     }

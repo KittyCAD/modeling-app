@@ -9,6 +9,7 @@ import type {
   Revision,
 } from '@src/lib/cloudProjects/runtime/types'
 import {
+  PROJECT_ARTIFACTS_DIRECTORY,
   PROJECT_ENTRYPOINT,
   PROJECT_SETTINGS_FILE_NAME,
 } from '@src/lib/constants'
@@ -79,6 +80,13 @@ export function prepareProjectFilesForCloudUpload(
   }
 }
 
+export function withoutProjectArtifacts(files: readonly ProjectArchiveFile[]) {
+  return files.filter(
+    ({ relativePath }) =>
+      !relativePath.startsWith(`${PROJECT_ARTIFACTS_DIRECTORY}/`)
+  )
+}
+
 export function normalizeProjectArchiveFiles(files: ProjectArchiveFile[]) {
   return files.map((file) => {
     const relativePath = normalizeRelativePath(file.relativePath)
@@ -146,7 +154,7 @@ function getUploadEntrypointPath(
   throw new Error('Cloud sync needs at least one KCL file to upload a project.')
 }
 
-function getProjectTomlDefaultFile(files: ProjectArchiveFile[]) {
+export function getProjectTomlDefaultFile(files: ProjectArchiveFile[]) {
   const projectTomlFile = files.find(
     (file) => file.relativePath === PROJECT_SETTINGS_FILE_NAME
   )

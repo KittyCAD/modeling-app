@@ -1,3 +1,4 @@
+import { sourceRangeContains } from '@src/lang/sourceRange'
 import {
   getEntityRefId,
   entityReferenceKey,
@@ -209,6 +210,21 @@ export function getNodeFromPath<T>(
     deepPath: successfulPaths,
     matchDepth,
   }
+}
+
+export function sourceRangeForPath(
+  ast: Node<Program>,
+  pathToNode: PathToNode,
+  wasmInstance: ModuleType
+): SourceRange | Error {
+  const nodeResult = getNodeFromPath<Node<unknown>>(
+    ast,
+    pathToNode,
+    wasmInstance
+  )
+  if (err(nodeResult)) return nodeResult
+  const { node } = nodeResult
+  return [node.start, node.end, node.moduleId]
 }
 
 export type KCLNode = Node<
@@ -1893,23 +1909,12 @@ export function findOperationForArtifact({
         : undefined
 
     return (
-      rangeContains(
+      sourceRangeContains(
         stdlibEntrySourceRange ?? operation.sourceRange,
         artifactRange
-      ) || rangeContains(operation.sourceRange, artifactRange)
+      ) || sourceRangeContains(operation.sourceRange, artifactRange)
     )
   })
-}
-
-function rangeContains(
-  container: SourceRange,
-  contained: SourceRange
-): boolean {
-  return (
-    container[2] === contained[2] &&
-    container[0] <= contained[0] &&
-    container[1] >= contained[1]
-  )
 }
 
 export function findOperationPlaneArtifact(
