@@ -1123,6 +1123,13 @@ for (const kind of storageKinds) {
           await scene.settled()
           await openExistingSketch(toolbar, 'profile')
           await page.getByTestId('point').click()
+          const cloudEdit =
+            kind === 'cloud' &&
+            removal === 'editor' &&
+            process.env.TARGET !== 'web'
+          if (cloudEdit) {
+            await page.clock.install()
+          }
           if (removal === 'editor') {
             await editThroughUI(page, `${initialCode}unfinished = (`)
             await expect
@@ -1203,6 +1210,10 @@ for (const kind of storageKinds) {
               )
               .toEqual([])
           }
+          // Run the deferred thumbnail upload before Electron reuses this window.
+          if (cloudEdit) {
+            await page.clock.runFor(3_000)
+          }
           // The surviving sketch remains editable; exiting must not delete its objects.
           await (await toolbar.getFeatureTreeOperation('other', 0)).dblclick()
           await expect(toolbar.exitSketchBtn).toBeEnabled()
@@ -1210,8 +1221,23 @@ for (const kind of storageKinds) {
             page.locator('[data-handle="sketch-point-handle"]')
           ).toHaveCount(1)
           await expect
-            .poll(() => storage.read(root))
-            .toBe(blankCode + remainingSketch)
+            .poll(async () => ({
+              code: await storage.read(root),
+              thumbnailSaved:
+                !cloudEdit ||
+                (Boolean(await storage.read(root, 'thumbnail.png')) &&
+                  (await page.evaluate(
+                    (path) =>
+                      window.app.projectSession
+                        .storageFor(path)
+                        .saveState?.peek()?.state === 'saved',
+                    root
+                  ))),
+            }))
+            .toEqual({
+              code: blankCode + remainingSketch,
+              thumbnailSaved: true,
+            })
         })
       }
 

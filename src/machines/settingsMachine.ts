@@ -377,7 +377,7 @@ export const settingsMachine = setup({
         .split(' ')
         .map(capitaliseFC)
         .join(' ')
-      let message =
+      const message =
         `Set ${settingLabel}` +
         (truncatedNewValue
           ? ` to "${truncatedNewValue}${
@@ -388,17 +388,8 @@ export const settingsMachine = setup({
                 : ' as a user default'
             }`
           : '')
-      let duration = 1_500
-      const category: unknown = context[eventParts[0]]
-      const setting = hasProperty(category, eventParts[1])
-        ? category[eventParts[1]]
-        : undefined
-      if (setting instanceof Setting && setting.restartRequired) {
-        message += '. Reload the app to apply this change'
-        duration = 5_000
-      }
       toast.success(`${message}.`, {
-        duration: message.split(' ').length * 100 + duration,
+        duration: message.split(' ').length * 100 + 1_500,
         id: `${event.type}.success`,
       })
     },

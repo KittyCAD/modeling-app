@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { isErrorWhitelisted } from '@e2e/playwright/lib/console-error-whitelist'
 import { settingsToToml } from '@e2e/playwright/lib/settingsSupport'
 import {
@@ -167,7 +168,38 @@ export async function waitForAppLoad(page: Page) {
     .getByRole('main', { name: 'Editor views' })
     .locator('[data-workspace-canvas]')
   const ready = home.or(project).first()
-  await expect(ready).toBeVisible({ timeout: 20_000 })
+  try {
+    await expect(ready).toBeVisible({ timeout: 20_000 })
+  } catch (error) {
+    if (
+      process.env.TARGET !== 'web' ||
+      page.context().browser()?.browserType().name() !== 'chromium'
+    ) {
+      throw error
+    }
+    // Home needs user settings, which wait for Wasm before reading preferences.
+    const startup = await Promise.race([
+      page.evaluate(async () => {
+        const { auth, settings, wasmPromise } = window.app
+        return {
+          loggedIn: auth.actor.getSnapshot().matches('loggedIn') === true,
+          loadingUser:
+            settings.actor.getSnapshot().matches('loadingUser') === true,
+          // A settled promise wins against null without waiting for a pending one.
+          wasm: await Promise.race([wasmPromise, Promise.resolve(null)]).then(
+            (module) => (module ? 'ready' : 'pending'),
+            () => 'rejected'
+          ),
+        }
+      }),
+      delay(500, null, { ref: false }),
+    ]).catch(() => null)
+    console.warn(
+      'Workspace canvas unavailable',
+      startup ?? 'startup state unavailable'
+    )
+    throw error
+  }
   // A completed document navigation does not await the app bootstrap
   // or its settings I/O. Fixture callers need the current, loaded actor.
   await page.waitForFunction(
