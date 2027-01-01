@@ -1585,6 +1585,7 @@ for (const kind of storageKinds) {
           const logs = await page
             .consoleMessages({ filter: 'since-navigation' })
             .catch(() => [])
+          const reports = new Set<string>()
           for (const log of logs) {
             const text = log.text()
             if (log.type() !== 'error' || !text.startsWith('error ')) continue
@@ -1595,13 +1596,9 @@ for (const kind of storageKinds) {
               /\n +at [^\n]*\/assets\/(boot|index)-[\w-]{8}\.js:(\d+:\d+)\)?(?=\n|$)/g
             )
             const stack = Array.from(frames, (m) => m[1] + ':' + m[2])
-            console.error(
-              'Folder refresh',
-              name ?? 'unknown',
-              stack.slice(0, 5)
-            )
-            break
+            reports.add([name ?? 'unknown', ...stack.slice(0, 5)].join(' '))
           }
+          if (reports.size) console.error('Folder refresh', [...reports])
           throw error
         }
         await openLayoutPanes(page, DefaultLayoutPaneID.Files)
