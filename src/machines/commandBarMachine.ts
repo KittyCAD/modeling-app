@@ -774,7 +774,14 @@ export const commandBarMachine = setup({
       },
     },
 
-    'Selecting command': {},
+    'Selecting command': {
+      on: {
+        'Select command': {
+          target: 'Command selected',
+          actions: ['Set selected command', 'Initialize arguments to submit'],
+        },
+      },
+    },
 
     'Command selected': {
       always: [
@@ -949,11 +956,6 @@ export const commandBarMachine = setup({
       target: '#Command Bar',
       reenter: false,
       actions: ['Clear argument data'],
-    },
-
-    'Select command': {
-      target: '.Command selected',
-      actions: ['Set selected command', 'Initialize arguments to submit'],
     },
 
     'Find and select command': {

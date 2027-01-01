@@ -149,6 +149,22 @@ export function ModelingFeatureTree({
     revealSource,
     clearSelection,
     async editFunctionCall(operation) {
+      const commands = owner.commands.actor
+      const snapshot = commands.getSnapshot()
+      const current = snapshot.context.selectedCommand
+      // An unsupported second call must not leave Submit editing the first.
+      if (
+        current?.name === 'Edit Function Call' &&
+        current.machineActor === owner.actor &&
+        !snapshot.matches('Checking Arguments for Dialog')
+      ) {
+        commands.send({ type: 'Close' })
+      }
+      if (!commands.getSnapshot().matches('Closed')) {
+        throw new Error(
+          'Finish the current command before editing a function call.'
+        )
+      }
       const edit = await prepareToEditFunctionCall({
         operation,
         kclManager: model,
@@ -162,8 +178,10 @@ export function ModelingFeatureTree({
         },
       })
       if (isErr(edit)) return Promise.reject(edit)
+      if (!commands.getSnapshot().matches('Closed')) return
       openModeling?.()
-      owner.commands.actor.send({
+      commands.send({ type: 'Open' })
+      commands.send({
         type: 'Select command',
         data: {
           command: { ...edit.command, machineActor: owner.actor },
