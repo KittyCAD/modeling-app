@@ -37,8 +37,9 @@ function questionChoices(question: string) {
   const prompt: string[] = []
   for (const line of question.split(/\r?\n/)) {
     const match = /^\s*(?:[-*]|\d+[.)])\s+(.+)$/.exec(line)
-    if (match && choices.length < 4) {
-      choices.push(match[1].trim())
+    if (match) {
+      const choice = match[1].trim()
+      if (choice) choices.push(choice)
     } else {
       prompt.push(line)
     }
@@ -146,8 +147,7 @@ export function ConversationQuestionPreview({
       className={`pointer-events-none fixed z-50 grid max-h-[calc(100vh-1rem)] w-[min(22rem,calc(100vw-1rem))] grid-cols-[2.25rem_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] ${side === 'right' ? 'sm:-translate-x-9' : ''}`}
       onMouseEnter={onOpen}
       onMouseLeave={(event) => {
-        if (isReplyOnly && event.currentTarget.contains(document.activeElement))
-          return
+        if (event.currentTarget.contains(document.activeElement)) return
         onClose()
       }}
       onFocusCapture={onOpen}

@@ -44,13 +44,26 @@ struct CacheInner {
     owner: Option<ExecutionOwner>,
     /// Last successful execution state for the cache.
     pub old_ast: Option<GlobalState>,
+    // A remote result can satisfy an unchanged program, but its replay
+    // must never be used as an incremental live interpreter.
+    remote: Option<Arc<RemoteExecution>>,
     // The last successful run's memory. Not cleared after an unsuccessful run.
     pub prev_memory: Option<SketchModeState>,
+    // Only for evaluating command inputs when the remote sketch stack was rejected.
+    command_inputs: Option<(KclVersion, IndexMap<String, KclValue>)>,
     /// Counts the runs that changed the engine scene. Never reset, so callers
     /// can tell whether the scene changed since they last looked.
     /// If the counter hasn't moved, the scene hasn't changed. If it has moved,
     /// the scene may have changed.
     pub engine_scene_generation: usize,
+}
+
+#[derive(Debug)]
+pub(super) struct RemoteExecution {
+    pub program: crate::Program,
+    pub settings: ExecutorSettings,
+    pub outcome: ExecOutcome,
+    pub memory: SketchModeState,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -132,7 +145,9 @@ impl Cache {
         }
         let changed = inner.owner.as_ref() != Some(&owner);
         if changed {
+            inner.remote = None;
             inner.old_ast = None;
+            inner.command_inputs = None;
             inner.prev_memory = None;
             inner.owner = Some(owner.clone());
         }
@@ -149,6 +164,51 @@ impl Cache {
         self.owner.is_none() || self.owner == inner.owner
     }
 
+    #[cfg(test)]
+    pub(super) async fn has_cached_execution(&self) -> bool {
+        let inner = self.storage.inner().read().await;
+        self.owns(&inner) && inner.old_ast.as_ref().is_some_and(|old| !old.main.ast.body.is_empty())
+    }
+
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub(super) async fn store_remote(&self, result: RemoteExecution) {
+        let mut inner = self.storage.inner().write().await;
+        if self.owns(&inner) && result.outcome.engine_scene_generation == inner.engine_scene_generation {
+            inner.remote = Some(Arc::new(result));
+        }
+    }
+
+    pub(crate) async fn has_remote_execution(&self) -> bool {
+        let inner = self.storage.inner().read().await;
+        self.owns(&inner) && inner.remote.is_some()
+    }
+
+    pub(super) async fn unchanged_remote(
+        &self,
+        program: &crate::Program,
+        settings: &ExecutorSettings,
+    ) -> Option<Arc<RemoteExecution>> {
+        let result = {
+            let inner = self.storage.inner().read().await;
+            if !self.owns(&inner) {
+                return None;
+            }
+            inner.remote.clone()?
+        };
+        let old = CacheInformation {
+            ast: &result.program.ast,
+            settings: &result.settings,
+            kcl_version: result.program.kcl_version,
+        };
+        let new = CacheInformation {
+            ast: &program.ast,
+            settings,
+            kcl_version: program.kcl_version,
+        };
+        // Imports and changed settings need a real execution.
+        matches!(get_changed_program(old, new).await, CacheResult::NoAction(false)).then_some(result)
+    }
+
     /// Read the old AST state from the cache.
     pub(super) async fn read_old_ast(&self) -> Option<GlobalState> {
         let inner = self.storage.inner().read().await;
@@ -161,6 +221,62 @@ impl Cache {
             return;
         }
         inner.old_ast = Some(old_state);
+    }
+
+    pub(crate) async fn prepared_drag(&self) -> Option<Arc<crate::frontend::PreparedPointDrag>> {
+        let inner = self.storage.inner().read().await;
+        if self.owns(&inner) {
+            inner.prev_memory.as_ref()?.prepared_drag.clone()
+        } else {
+            None
+        }
+    }
+
+    pub(crate) async fn write_prepared_drag(&self, prepared: Option<Arc<crate::frontend::PreparedPointDrag>>) {
+        let mut inner = self.storage.inner().write().await;
+        if self.owns(&inner)
+            && let Some(memory) = inner.prev_memory.as_mut()
+        {
+            memory.prepared_drag = prepared;
+        }
+    }
+
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub(super) async fn store_command_inputs(&self, program: &crate::Program, outcome: &ExecOutcome) {
+        let Ok(version) = program.language_version() else {
+            return;
+        };
+        // Only scalar bindings are self-contained on the wire. Never infer
+        // sketch or solid identities from a rejected replay.
+        let values = outcome
+            .variables
+            .iter()
+            .filter_map(|(name, view)| {
+                let value = match view {
+                    KclValueView::Number { value, ty } => KclValue::from_number_with_type(*value, *ty, Vec::new()),
+                    KclValueView::Bool { value } => KclValue::Bool {
+                        value: *value,
+                        meta: Vec::new(),
+                    },
+                    KclValueView::String { value } => KclValue::String {
+                        value: value.clone(),
+                        meta: Vec::new(),
+                    },
+                    _ => return None,
+                };
+                Some((name.clone(), value))
+            })
+            .collect();
+        let mut inner = self.storage.inner().write().await;
+        if self.owns(&inner) && outcome.engine_scene_generation == inner.engine_scene_generation {
+            inner.command_inputs = Some((version, values));
+        }
+    }
+
+    pub(super) async fn command_inputs(&self, version: KclVersion) -> Option<IndexMap<String, KclValue>> {
+        let inner = self.storage.inner().read().await;
+        let (stored, values) = inner.command_inputs.as_ref()?;
+        (self.owns(&inner) && *stored == version).then(|| values.clone())
     }
 
     pub(crate) async fn read_old_memory(&self) -> Option<SketchModeState> {
@@ -177,6 +293,7 @@ impl Cache {
         if !self.owns(&inner) {
             return;
         }
+        inner.command_inputs = None;
         inner.prev_memory = Some(mem);
     }
 
@@ -190,6 +307,8 @@ impl Cache {
         if !self.owns(&inner) {
             return;
         }
+        inner.remote = None;
+        inner.command_inputs = None;
         inner.engine_scene_generation = inner.engine_scene_generation.wrapping_add(1);
     }
 
@@ -199,6 +318,7 @@ impl Cache {
         if !self.owns(&inner) {
             return;
         }
+        inner.remote = None;
         inner.old_ast = None;
     }
 
@@ -208,6 +328,8 @@ impl Cache {
         if !self.owns(&inner) {
             return;
         }
+        inner.remote = None;
+        inner.command_inputs = None;
         inner.prev_memory = None;
     }
 
@@ -326,6 +448,7 @@ impl GlobalState {
         stack.restore_env(self.main.result_env)?;
 
         Ok(SketchModeState {
+            prepared_drag: None,
             stack,
             module_infos: self.exec_state.module_infos.clone(),
             path_to_source_id: self.exec_state.path_to_source_id.clone(),
@@ -353,6 +476,7 @@ pub(super) struct ModuleState {
 /// Cached state for sketch mode.
 #[derive(Debug, Clone)]
 pub(crate) struct SketchModeState {
+    pub(super) prepared_drag: Option<Arc<crate::frontend::PreparedPointDrag>>,
     /// The stack of the main module.
     pub stack: Stack,
     /// The module info map.
@@ -391,6 +515,7 @@ impl SketchModeState {
 impl SketchModeState {
     pub(crate) fn new_for_tests() -> Self {
         Self {
+            prepared_drag: None,
             stack: Stack::new_for_tests(),
             module_infos: ModuleInfoMap::default(),
             path_to_source_id: Default::default(),

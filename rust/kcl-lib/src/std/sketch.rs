@@ -138,7 +138,7 @@ impl FaceTag {
     ) -> Result<uuid::Uuid, KclError> {
         match self {
             FaceTag::Tag(t) => args.get_adjacent_face_to_tag(exec_state, t, must_be_planar).await,
-            _ => Err(KclError::new_type(KclErrorDetails::new(
+            FaceTag::StartOrEnd(_) => Err(KclError::new_type(KclErrorDetails::new(
                 "Could not find the face corresponding to this tag".to_string(),
                 vec![args.source_range],
             ))),
@@ -148,7 +148,7 @@ impl FaceTag {
     pub fn geometry(&self) -> Option<Geometry> {
         match self {
             FaceTag::Tag(t) => t.geometry(),
-            _ => None,
+            FaceTag::StartOrEnd(_) => None,
         }
     }
 }
@@ -1283,7 +1283,7 @@ pub(crate) async fn create_sketch(
                 )
                 .await?;
         }
-        _ => {}
+        SketchSurface::Plane(_) => {}
     }
 
     let path_id = id;

@@ -1,5 +1,6 @@
 import { expect, test } from '@e2e/playwright/zoo-test'
-import type { EngineCommand } from '@src/lang/std/artifactGraph'
+import type { WebSocket } from '@playwright/test'
+import type { PendingMessage } from '@src/lib/engineConnection/utils'
 
 const kcl2 = `@settings(kclVersion = 2.0, defaultLengthUnit = mm)
 profile = sketch(on = XY) {
@@ -40,12 +41,31 @@ test(
 
     const socketUrls: string[] = []
     const versions: string[] = []
-    page.on('websocket', (socket) => {
+    // Electron reuses this page across tests. Only observe this test's traffic.
+    using listeners = new DisposableStack()
+    const onSocket = (socket: WebSocket) => {
       const url = new URL(socket.url())
       if (url.searchParams.get('geometry_only') !== 'true') return
       socketUrls.push(socket.url())
-      socket.on('framesent', ({ payload }) => {
-        const command: EngineCommand = JSON.parse(payload.toString())
+      const onFrame = ({ payload }: { payload: string | Buffer }) => {
+        const command: PendingMessage['command'] = JSON.parse(
+          payload.toString()
+        )
+        if (command.type === 'exec_kcl_project') {
+          // Engine sets its version from the uploaded entrypoint before evaluation.
+          const { files, entrypoint } = command.project
+          const entry = files.find(({ path }) => path === entrypoint)
+          if (!entry) throw new Error('Missing project entrypoint')
+          const source = new TextDecoder().decode(
+            Uint8Array.from(entry.contents)
+          )
+          const version = source.match(
+            /@settings\(kclVersion = "?([\w.-]+)"?,/
+          )?.[1]
+          if (!version) throw new Error('Missing KCL version in the entrypoint')
+          versions.push(version)
+          return
+        }
         const commands =
           command.type === 'modeling_cmd_batch_req'
             ? command.requests.map(({ cmd }) => cmd)
@@ -55,8 +75,12 @@ test(
         for (const cmd of commands) {
           if (cmd.type === 'set_kcl_version') versions.push(cmd.kcl_version)
         }
-      })
-    })
+      }
+      socket.on('framesent', onFrame)
+      listeners.defer(() => socket.off('framesent', onFrame))
+    }
+    page.on('websocket', onSocket)
+    listeners.defer(() => page.off('websocket', onSocket))
 
     await homePage.openProject('engine-kcl-version')
     await scene.settled()

@@ -45,6 +45,7 @@ vi.mock('chokidar', () => ({
   },
 }))
 
+import chokidar from 'chokidar'
 import { move, openExternal } from '@src/preload'
 
 describe('filesystem bridge', () => {
@@ -55,6 +56,21 @@ describe('filesystem bridge', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('waits for stable writes only when watching project contents recursively', () => {
+    const watch = (depth?: number) => {
+      api.watchFileOn('/project', 'test', vi.fn(), { depth })
+      api.watchFileOff('/project', 'test')
+      return vi.mocked(chokidar.watch).mock.lastCall?.[1]
+    }
+
+    expect(watch(Infinity)?.awaitWriteFinish).toEqual({
+      stabilityThreshold: 50,
+      pollInterval: 25,
+    })
+    expect(watch(0)?.awaitWriteFinish).toBe(false)
+    expect(watch()?.awaitWriteFinish).toBe(false)
   })
 
   it('can inspect a link without following its target', async () => {

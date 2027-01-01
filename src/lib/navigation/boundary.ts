@@ -58,12 +58,7 @@ export function createBrowserBoundary(
   }
   const navigation = createNavigation(screens, initial, {
     launch: (entry) =>
-      readLaunch(
-        entry.search,
-        desktop,
-        instructions(entry),
-        contributions.peek()
-      ),
+      readLaunch(entry.search, instructions(entry), contributions.peek()),
     addresses,
     origin: desktop ? 'https://app.zoo.dev' : url.origin,
     go: (delta) => win.history.go(delta),
