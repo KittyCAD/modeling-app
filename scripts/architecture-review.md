@@ -18,6 +18,16 @@ Separate inherited design choices from what the change introduces or deepens.
 Check what a proposed alternative actually stores, who owns it and when it
 expires. A shared name such as “history” is insufficient evidence of a fit.
 
+When a concern stores state under another owner's objects or IDs, trace
+creation, replacement and disposal. A WeakMap releases values with its keys,
+but an inner collection may outlive individual resources. Look for an existing
+lifetime contract before calling this a bypass. Record unresolved cases separately.
+
+Check who interprets shared data. Would another consumer repeat the same
+ordering, grouping or lifetime rules? Distinguish semantics the provider can
+supply from eligibility decisions specific to the caller. A possible interface
+improvement alone does not establish a bypass.
+
 In ZDS React code, inspect new or substantially changed useEffect and
 useLayoutEffect callbacks. Distinguish DOM synchronization and cleanup from
 decisions that coordinate resources or belong to a domain operation. Cite the

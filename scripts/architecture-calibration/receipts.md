@@ -86,8 +86,14 @@ query in the inspected src/lib snapshot.
 
 </details>
 
-**Author** — Keep the selection policy with Chat.
-**Maintainers** — Reuse the visit query when a second consumer needs recency.
+**Author** — Chat decides which Design tabs qualify. Consider letting Workspace
+supply the most recently visited match. The [caller](https://github.com/KittyCAD/modeling-app/blob/7f0c16ab53c3089ccf5399056f742352eb98f261/src/lib/zookeeper/components/useRecentChatNavigation.ts#L93-L101)
+reads the result once per action. The [current sort](https://github.com/KittyCAD/modeling-app/blob/7f0c16ab53c3089ccf5399056f742352eb98f261/src/lib/zookeeper/registry/chatNavigation.ts#L74-L76)
+requires Chat to know that larger sequence numbers mean more recent visits.
+
+**Maintainers** — Keep visit ordering in Workspace if other consumers need it.
+A read-only list of recent tab IDs could also serve live views. This is an
+interface refinement. No equivalent ordering API was identified on the base.
 
 ## D · [#17542](https://github.com/KittyCAD/modeling-app/commit/aadd58327e8be10efef5337bfd610cc18b25482e) · Restore the build
 
