@@ -631,6 +631,33 @@ describe('GD&T frame defaults', () => {
     expect(result.fontSize).toBe(fontSize)
   })
 
+  it.each([{ sizes: ['1mm'] }, { sizes: [] }])(
+    'keeps fontSize omitted on edit with existing sizes $sizes',
+    async ({ sizes }) => {
+      const sendSceneCommand = vi.fn()
+      const result = await withDefaultGdtFrameDefaults({
+        data: {
+          nodeToEdit: [
+            ['body', ''],
+            [1, 'index'],
+          ],
+          objects: { graphSelections: [], otherSelections: [] },
+          tolerance: kclValue('0.1mm'),
+          framePosition: testFramePosition(),
+          framePlane: 'XZ',
+          fontSize: undefined,
+        },
+        engineCommandManager: {
+          sendSceneCommand,
+        } as unknown as ConnectionManager,
+        ...gdtProgramWithFontSizes(sizes),
+        wasmInstance,
+      })
+      expect(result.fontSize).toBeUndefined()
+      expect(sendSceneCommand).not.toHaveBeenCalled()
+    }
+  )
+
   it('uses the last explicit GD&T fontSize already in the file', async () => {
     const sendSceneCommand = vi.fn()
     const { ast, sourceCode } = gdtProgramWithFontSizes(['2mm', '3mm'])

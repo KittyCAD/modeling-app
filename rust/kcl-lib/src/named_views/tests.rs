@@ -265,6 +265,7 @@ fn pattern_copies_use_the_supplied_copy_ids() {
         copy_ids: vec![id(5), id(6)],
         copy_face_ids: Vec::new(),
         copy_edge_ids: Vec::new(),
+        copy_edge_owner_indices: Vec::new(),
         code_ref: Default::default(),
     });
 
@@ -368,6 +369,7 @@ fn pattern(artifact_id: ArtifactId, source_id: ArtifactId, copy_ids: Vec<Artifac
         copy_ids,
         copy_face_ids: Vec::new(),
         copy_edge_ids: Vec::new(),
+        copy_edge_owner_indices: Vec::new(),
         code_ref: Default::default(),
     })
 }

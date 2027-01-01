@@ -27,9 +27,11 @@ export function UnitsMenuView({
               <div className="absolute w-[1px] h-[1em] bg-5 left-0 top-1/2 -translate-y-1/2"></div>
               <div className="absolute w-[1px] h-[1em] bg-5 right-0 top-1/2 -translate-y-1/2"></div>
             </div>
-            <Tooltip hoverOnly={true} position="top-right">
-              Default units for current file
-            </Tooltip>
+            {!popover.open && (
+              <Tooltip hoverOnly={true} position="top-right">
+                Default units for current file
+              </Tooltip>
+            )}
             {currentUnit}
           </Popover.Button>
           <Popover.Panel

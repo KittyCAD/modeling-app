@@ -27,8 +27,9 @@ const legacyUpToKcl3 = LRLanguage.define({
       }),
       foldNodeProp.add({
         'Body ArrayExpression ObjectExpression': foldInside,
-        BlockComment(tree) {
-          return { from: tree.from + 2, to: tree.to - 2 }
+        BlockComment(tree, state) {
+          const closed = state.sliceDoc(tree.to - 2, tree.to) === '*/'
+          return { from: tree.from + 2, to: closed ? tree.to - 2 : tree.to }
         },
         PipeExpression(tree) {
           return { from: tree.firstChild!.to, to: tree.to }

@@ -53,6 +53,16 @@ These are principles we try to follow as a team working on this product. Anyone 
 
 <img width="4550" height="3271" alt="image" src="https://github.com/user-attachments/assets/7cbb945d-ca4e-4b13-8be3-51343cb6dcf1" />
 
+### Modeling command validation and edits
+
+[`reviewValidation`](src/lang/modifyAst/modelingCodemod.ts) runs the command's codemod and checks the proposed AST with a mock execution. The dialog and command bar both display `reviewValidationError`. Reuse this path for errors that should block submission.
+
+- **Would the same call be invalid in handwritten KCL?** Add or improve the diagnostic in `rust/kcl-lib`. For example, [`translate`](rust/kcl-lib/src/std/transform.rs) already rejects `xyz` combined with individual axis offsets. If Studio misses that error, check which arguments the codemod actually emits.
+- **Does the check require Studio state?** Use the [command's argument configuration](src/lib/commandBarConfigs/modelingCommandConfig.ts). For example, Fillet uses `selectionTypes` and `validation` to check selected edges. If a selection cannot be expressed in KCL, the codemod can return an error directly.
+- **Does an edit need special handling?** [`enterEditFlow`](src/lib/operations.ts) dispatches through `stdLibMap`. Reconstruct arguments in the operation's `prepareToEdit*` callback. Fix shared problems like stale source ranges where the data is produced.
+
+Shared helpers can branch on input type, configured flags, or create versus edit mode. Do not add exceptions like `command.name === 'Translate'` or `operation.name === 'extrude'` to those helpers.
+
 ## 3. Code Style
 
 1. Never use `any` or `as` in typescript. We do not want leave things untyped or coerce types. You should instead type narrow or use helpers like `hasProperty` and `isRecord` from `@src/lib/utils.ts` where needed.

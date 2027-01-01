@@ -96,6 +96,8 @@ it('executes Drawings through a geometry-only connection and releases it when ac
       flags.value.has(flag) || fallback,
   } satisfies Pick<UserFeaturesRegistryService, 'has'>
   const settings = createTestSettings()
+  // This transport only simulates individual modeling commands and batches.
+  settings.get().modeling.executeKclOnEngine.user = false
   const automaticallyRender = defineBooleanExtensionSetting({
     defaultValue: true,
     description: 'Automatically render changes',
