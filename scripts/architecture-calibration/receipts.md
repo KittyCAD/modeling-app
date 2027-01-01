@@ -32,13 +32,19 @@ were 0 → 0. The change can affect selection, resizing and strip visibility.
 **Investments** — None identified.
 
 **Author** — Keep the offset calculation and use the existing observer.
-**Maintainers** — Make the resize utility easier to find alongside workspace UI examples.
+**Maintainers** — No new observer capability appears necessary.
 
 ## B · [#16294](https://github.com/KittyCAD/modeling-app/commit/8a62c2734419d166fa741e7e23eba03c4fa01035) · Preserve Docs history
 
 Docs changed the reader, its registration and tests. Exporting the navigation
 type is mechanical. Other alias matches were 0 → 0. Remounts and independent
 Docs Areas are the relevant scenarios.
+
+The parent [offered Docs in the Area picker](https://github.com/KittyCAD/modeling-app/blob/010e8cc670061f8616ab0ddac0932ee7c16cfcd9/src/lib/workspaces/README.md#L20).
+[Project History](https://github.com/KittyCAD/modeling-app/blob/010e8cc670061f8616ab0ddac0932ee7c16cfcd9/src/lib/projectSession/next/history.ts#L6-L24)
+orders edits for an open project. [Workspace history](https://github.com/KittyCAD/modeling-app/blob/010e8cc670061f8616ab0ddac0932ee7c16cfcd9/src/lib/workspaces/README.md#L120)
+follows layout edits and Workspace switches. Neither supplies independent
+article navigation for two readers in the same Tab.
 
 ### Wins
 

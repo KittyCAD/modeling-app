@@ -14,6 +14,15 @@ it covers the required scope, activation, cancellation and cleanup. Compare
 what the head uses, adds, bypasses or removes. Separate mechanical edits from
 changes in behavior. Ask what would need editing for a second similar feature.
 
+Separate inherited design choices from what the change introduces or deepens.
+Check what a proposed alternative actually stores, who owns it and when it
+expires. A shared name such as “history” is insufficient evidence of a fit.
+
+In ZDS React code, inspect new or substantially changed useEffect and
+useLayoutEffect callbacks. Distinguish DOM synchronization and cleanup from
+decisions that coordinate resources or belong to a domain operation. Cite the
+decision and its owner before counting a cost. The hook itself carries no penalty.
+
 Report separately
 
 - Change surface. Name concerns with behavioral edits and mechanical adaptations.
