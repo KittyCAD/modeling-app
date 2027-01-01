@@ -1759,10 +1759,13 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
         axis: {
           inputType: 'options',
           defaultValue: KCL_AXIS_Z,
-          options: [
+          options: (context) => [
             { name: 'X-axis', value: KCL_AXIS_X },
             { name: 'Y-axis', value: KCL_AXIS_Y },
             { name: 'Z-axis', isCurrent: true, value: KCL_AXIS_Z },
+            ...(isEditingNode(context)
+              ? [{ name: 'Keep current axis', value: 'Existing' }]
+              : []),
           ],
         },
         center: {
@@ -1800,10 +1803,13 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           axis: {
             inputType: 'options',
             defaultValue: KCL_AXIS_X,
-            options: [
+            options: (context) => [
               { name: 'X-axis', isCurrent: true, value: KCL_AXIS_X },
               { name: 'Y-axis', value: KCL_AXIS_Y },
               { name: 'Z-axis', value: KCL_AXIS_Z },
+              ...(isEditingNode(context)
+                ? [{ name: 'Keep current axis', value: 'Existing' }]
+                : []),
             ],
           },
         },

@@ -714,6 +714,64 @@ copies = patternLinear3d(body, instances = 4, distance = 4cm / 2, axis = Y, useO
   })
 
   it.each([
+    ['Linear', 'distance = 12mm'],
+    ['Circular', 'center = [0, 0, 0]'],
+  ] as const)(
+    'keeps the %s pattern vector axis when editing instances',
+    async (kind, parameter) => {
+      const { instance, rustContext, kclManager } =
+        await buildTheWorldAndNoEngineConnection()
+      const name = `pattern${kind}3d`
+      const code = `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  rim = circle(start = [4mm, 0mm], center = [0mm, 0mm])
+}
+post = extrude(region(segments = [profile.rim]), length = 12mm)
+copies = ${name}(post, instances = 3, ${parameter}, axis = [1, 1, 0])`
+      const ast = assertParse(code, instance)
+      const { operations, artifactGraph } = await enginelessExecutor(
+        ast,
+        rustContext
+      )
+      const operation = getAllOperations(operations).find(
+        (op) => op.type === 'StdLibCall' && op.name === name
+      )
+      if (!operation) throw new Error(`Missing ${name} operation`)
+      const edit = await enterEditFlow({
+        operation,
+        code,
+        ast,
+        artifactGraph,
+        rustContext,
+      })
+      if (isErr(edit)) throw edit
+      if (edit.type !== 'Find and select command')
+        throw new Error('Expected edit command')
+      const instances = await stringToKclExpression('5', rustContext)
+      if (isErr(instances) || 'errors' in instances)
+        throw new Error('Invalid instance count')
+      const context = { ast, model: kclManager, wasmInstance: instance }
+      const args = { ...edit.data.argDefaultValues, instances }
+      const result =
+        kind === 'Linear'
+          ? await modelingCommandCodemods['Pattern Linear 3D'].run({
+              ...context,
+              args: args as ModelingCommandSchema['Pattern Linear 3D'],
+            })
+          : await modelingCommandCodemods['Pattern Circular 3D'].run({
+              ...context,
+              args: args as ModelingCommandSchema['Pattern Circular 3D'],
+            })
+      if (isErr(result)) throw result
+      await enginelessExecutor(result.modifiedAst, rustContext)
+      const output = recast(result.modifiedAst, instance)
+      expect(output).toContain('instances = 5')
+      expect(output).toContain('axis = [1, 1, 0]')
+      expect(edit.data.argDefaultValues?.axis).toBe('Existing')
+    }
+  )
+
+  it.each([
     ['instances', '5'],
     ['distance', '6mm'],
   ] as const)(

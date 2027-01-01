@@ -178,6 +178,7 @@ export function addPatternCircular3D({
 
   // Insert the function call into the AST at the appropriate location
   const pathToNode = setCallInAst({
+    labeledSelectionArgNames: axis === 'Existing' ? ['axis'] : [],
     ast: modifiedAst,
     call,
     pathToEdit: mNodeToEdit,
@@ -304,10 +305,12 @@ export function addPatternLinear3D({
 
   // Insert the function call into the AST at the appropriate location
   const pathToNode = setCallInAst({
-    labeledSelectionArgNames:
-      useOriginalOnOpen !== undefined && useOriginal === useOriginalOnOpen
+    labeledSelectionArgNames: [
+      ...(axis === 'Existing' ? ['axis'] : []),
+      ...(useOriginalOnOpen !== undefined && useOriginal === useOriginalOnOpen
         ? ['useOriginal']
-        : [],
+        : []),
+    ],
     ast: modifiedAst,
     call,
     pathToEdit: mNodeToEdit,
