@@ -464,6 +464,7 @@ export function ModelTree({
               className="it-chevron"
               aria-expanded={open}
               aria-label={(open ? 'Collapse ' : 'Expand ') + n.name}
+              disabled={!!filter}
               onClick={() => toggle(n.id)}
             >
               <Icon name="caretDown" />
@@ -643,11 +644,16 @@ export function ModelTree({
                 ? matchCount + (matchCount === 1 ? ' match' : ' matches')
                 : `${items.filter((i) => i.body).length} parts`}
             </span>
-            <button type="button" onClick={() => collapse(new Set())}>
+            <button
+              type="button"
+              disabled={!!filter}
+              onClick={() => collapse(new Set())}
+            >
               Expand all
             </button>
             <button
               type="button"
+              disabled={!!filter}
               onClick={() =>
                 collapse(
                   new Set(
@@ -685,6 +691,7 @@ export function ModelTree({
                               ? 'Expand '
                               : 'Collapse ') + label
                           }
+                          disabled={!!filter}
                           onClick={() => toggle(key)}
                         >
                           <Icon name="caretDown" />

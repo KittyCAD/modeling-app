@@ -484,6 +484,16 @@ it.each(['question', 'complete'] as const)(
       })
       expect(reply).toHaveFocus()
       expect(reply).toHaveValue('Use 3')
+
+      const send = screen.getByRole('button', { name: 'Send' })
+      act(() => send.focus())
+      fireEvent.mouseLeave(reply)
+      act(() => {
+        vi.runOnlyPendingTimers()
+      })
+      expect(send).toHaveFocus()
+      expect(reply).toHaveValue('Use 3')
+      act(() => reply.focus())
     } finally {
       vi.useRealTimers()
     }
@@ -545,6 +555,13 @@ it('switches question previews on hover until the reply has focus', () => {
   fireEvent.change(reply, { target: { value: 'Use 3' } })
   fireEvent.mouseEnter(width)
   expect(reply).toHaveFocus()
+  expect(reply).toHaveValue('Use 3')
+  expect(screen.getByText('How thick?')).toBeVisible()
+
+  const send = screen.getByRole('button', { name: 'Send' })
+  act(() => send.focus())
+  fireEvent.mouseEnter(width)
+  expect(send).toHaveFocus()
   expect(reply).toHaveValue('Use 3')
   expect(screen.getByText('How thick?')).toBeVisible()
 
