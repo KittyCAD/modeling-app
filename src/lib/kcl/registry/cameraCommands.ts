@@ -1,3 +1,5 @@
+import { Effect, Schema } from 'effect'
+import { defineOperation } from '@src/lib/commands/operation'
 import {
   cameraViewDefinitions,
   createCameraKeymapItems,
@@ -57,20 +59,39 @@ export const cameraCommands = factory({
           priority: 1200,
           userEditable: false,
         }),
-        ...cameraViewDefinitions.map(({ id: action, title }) => {
+        ...cameraViewDefinitions.map(({ id: action, title, legacyCommand }) => {
           const id = `kcl.camera.${action}`
           return provideCommand({
             id,
             name: id,
             groupId: 'kcl.camera',
             displayName: title,
+            replacesInSearch: action === 'reset' ? legacyCommand : undefined,
+            icon:
+              action === 'fit'
+                ? 'viewFrame'
+                : action === 'reset'
+                  ? 'refresh'
+                  : 'camera',
             description: 'Move the camera in the focused Modeling view.',
             needsReview: false,
             scopes: [MODELING_VIEW_FOCUSED_SCOPE],
             get disabled() {
               return !camera.available(action === 'center')
             },
-            onSubmit: () => camera.run(action),
+            operation: defineOperation(Schema.Struct({}), () =>
+              Effect.tryPromise({
+                try: async () => camera.run(action),
+                catch: (cause) =>
+                  new Error('Camera movement failed.', { cause }),
+              }).pipe(
+                Effect.flatMap((result) =>
+                  result === false
+                    ? Effect.fail(new Error('No active camera.'))
+                    : Effect.void
+                )
+              )
+            ),
           })
         }),
         ...createCameraKeymapItems({

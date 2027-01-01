@@ -7,6 +7,7 @@ import {
   newWorkspaceTabHistory,
   projectWorkspaceHref,
   workspaceTabHistory,
+  workspaceIdForTab,
   type createWorkspaceTabs,
 } from '@src/lib/workspaces/tabs'
 import { recentChats } from '@src/lib/workspaces/presets'
@@ -62,17 +63,18 @@ export function chatDestination(
   home: boolean
 ) {
   if (!home) {
+    // Design uses the code workspace for files without a modeling view.
     const design = tabs.items
       .peek()
       .filter(
         (tab) =>
           tab.scope !== 'global' &&
           matchesChatProject(tab.opening.project.peek(), project) &&
-          new URLSearchParams(tab.href.split('?')[1]).get('workspace') ===
-            'modeling'
+          ['modeling', 'code'].includes(workspaceIdForTab(tab) ?? '')
       )
     const target =
-      design.find((tab) => tab.id === tabs.activeId.peek()) ?? design[0]
+      design.find((tab) => tab.id === tabs.activeId.peek()) ??
+      design.sort((a, b) => tabs.lastVisit(b.id) - tabs.lastVisit(a.id))[0]
     if (target) return { href: target.href, state: historyForTab(target) }
   }
   return {

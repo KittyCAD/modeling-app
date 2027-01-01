@@ -239,6 +239,34 @@ describe('constructZookeeperUserPromptRequest', () => {
     }
   )
 
+  it.each(['\r', '\r\n'])(
+    'counts %j as one line break before a selected sketch',
+    async (eol) => {
+      const code = `width = 10mm\nexport profile =${eol}  sketch(on = XY) {}\n`
+      const start = code.indexOf('sketch')
+      const request = await makeRequest({
+        code,
+        selections: {
+          otherSelections: [],
+          graphSelections: [
+            {
+              artifact: { type: 'path' } as Artifact,
+              codeRef: { range: [start, code.length - 1, 0], pathToNode: [] },
+            },
+          ],
+        },
+      })
+      if (isErr(request)) {
+        throw request
+      }
+
+      expect(request.body.source_ranges?.[0].range).toEqual({
+        start: { line: 3, column: 2 },
+        end: { line: 3, column: 20 },
+      })
+    }
+  )
+
   it('adds generated graph selection references without changing visible prompt', async () => {
     mockedGetSelectionReferences.mockResolvedValue([
       {

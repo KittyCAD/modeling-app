@@ -42,14 +42,16 @@ test.describe('Regression tests', { tag: '@web' }, () => {
         }
         await expectActiveFile(page, fileName)
         await scene.settled()
+        const before = await editor.getCurrentCode()
         await toolbar.startSketchOnDefaultPlane('Top plane')
         await expect
           .poll(async () => {
             const code = await editor.getCurrentCode()
             return code.match(/sketch\(on = XY\)/g)?.length ?? 0
           })
-          .toBe(index === 2 ? 2 : 1)
+          .toBe(1)
         await toolbar.exitSketch()
+        await expect.poll(() => editor.getCurrentCode()).toBe(before)
       })
     }
   })
@@ -533,6 +535,7 @@ plane002 = offsetPlane(XZ, offset = -2 * x)`)
   )
 
   test('Interrupting a long-executing file with navigation executes the new file', async ({
+    page,
     homePage,
     scene,
     toolbar,
@@ -581,7 +584,10 @@ extrude001 = extrude(profile001, length = 5)
     await homePage.openProject('test')
     await toolbar.openPane(DefaultLayoutPaneID.Files)
 
-    await scene.connectionEstablished()
+    await Promise.all([
+      scene.connectionEstablished(),
+      page.getByRole('tree', { name: 'Files Explorer' }).waitFor(),
+    ])
     await fileTree.openFile('target.kcl')
     // Extrude is only present in the target file, not main.kcl, so we know the new file has executed
     // just by navigating

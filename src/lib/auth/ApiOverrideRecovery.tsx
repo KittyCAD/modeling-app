@@ -3,6 +3,7 @@ import env, {
   getApiSubdomainOverride,
   onEnvironmentDomainChange,
 } from '@src/env'
+import { SignInAlertIcon } from '@src/lib/auth/SignInAlertIcon'
 import { useApp } from '@src/lib/boot'
 import { applyApiSubdomainOverride } from '@src/lib/desktop'
 import { reportRejection, trap } from '@src/lib/trap'
@@ -16,15 +17,18 @@ export function ApiOverrideRecovery() {
   if (!apiUrl) return null
 
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-2 rounded border border-warn-70 bg-warn-10/30 p-3 text-sm dark:border-warn-80 dark:bg-warn-80/20">
-      <p className="w-full break-all">
-        <strong>API override active</strong> {apiUrl}
+    <div className="mt-4 flex w-full min-w-0 flex-col items-start gap-2 rounded-[10px] border border-warn-70/25 bg-warn-10/15 p-3 text-sm text-default dark:border-warn-40/20 dark:bg-warn-80/10">
+      <p className="flex items-center gap-2 font-medium">
+        <SignInAlertIcon tone="warning" />
+        API override active
       </p>
-      <p>Clear the override to reconnect to the default API.</p>
+      <p className="w-full select-text [overflow-wrap:anywhere]">{apiUrl}</p>
+      <p className="text-2">
+        Clear the override to reconnect to the default API.
+      </p>
       <ActionButton
         Element="button"
-        tabIndex={0}
-        className="py-1.5"
+        variant="secondary"
         onClick={() =>
           void applyApiSubdomainOverride(fileOperations, '')
             .then(trap)
