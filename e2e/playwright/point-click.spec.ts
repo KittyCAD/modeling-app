@@ -4,7 +4,7 @@ import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import type { ToolbarFixture } from '@e2e/playwright/fixtures/toolbarFixture'
 import { resetView } from '@e2e/playwright/lib/sceneSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
-import type { Page } from '@playwright/test'
+import type { Page, Request } from '@playwright/test'
 import {
   EXPERIMENTAL_POINT_AND_CLICK_FLAG,
   KCL_DEFAULT_INSTANCES,
@@ -3568,9 +3568,44 @@ hole001 = hole::hole(
     const selectGearCommand = async (
       item: 'gear-helical' | 'gear-herringbone' | 'gear-spur' | 'gear-ring'
     ) => {
-      await page.locator('[data-onboarding-id="gears-dropdown-button"]').click()
-      await expect(page.getByTestId(`dropdown-${item}`)).toBeVisible()
-      await page.getByTestId(`dropdown-${item}`).click()
+      let apiReconnect = false
+      const recordReconnect = (request: Request) => {
+        if (!request.url().endsWith('/user/client-errors')) {
+          return
+        }
+        try {
+          const { code, stack } = request.postDataJSON()
+          if (
+            code === 'engine_teardown' &&
+            request.frame() === page.mainFrame()
+          ) {
+            const { initiatedBy, reconnectRequested } = JSON.parse(stack)
+            apiReconnect ||=
+              initiatedBy === 'api' && reconnectRequested === true
+          }
+        } catch {
+          // Diagnostic reports must not change the test result.
+        }
+      }
+      page.on('request', recordReconnect)
+      try {
+        await page
+          .locator('[data-onboarding-id="gears-dropdown-button"]')
+          .click()
+        await expect(page.getByTestId(`dropdown-${item}`)).toBeVisible()
+        await page.getByTestId(`dropdown-${item}`).click()
+      } catch (error) {
+        if (apiReconnect) {
+          test.info().annotations.push({
+            type: 'engine-api-reconnect',
+            description:
+              'The API requested an Engine reconnect during gear selection.',
+          })
+        }
+        throw error
+      } finally {
+        page.off('request', recordReconnect)
+      }
     }
 
     await test.step('Settle the scene', async () => {
