@@ -536,7 +536,14 @@ test(
               const selector = '.cm-lint-marker-error'
               const events: string[] = []
               const start = performance.now()
-              let entered: Element | undefined
+              const ids = new WeakMap<Element, number>()
+              let nextId = 1
+              const markerId = (node: Element) => {
+                const id = ids.get(node) ?? nextId++
+                ids.set(node, id)
+                return id
+              }
+              let lastEntered: number | null = null
               const record = (event: Event) => {
                 const node = event.target
                 let kind = event.type
@@ -551,7 +558,9 @@ test(
                 } else {
                   if (!(node instanceof Element && node.matches(selector)))
                     return
-                  if (kind === 'mouseover') entered ??= node
+                  const id = markerId(node)
+                  if (kind === 'mouseover') lastEntered = id
+                  kind = `${kind} #${id}`
                 }
                 const ms = Math.round(performance.now() - start)
                 events.push(`${ms}ms ${kind}`)
@@ -565,8 +574,8 @@ test(
                 const marker = document.querySelector(selector)
                 return {
                   events,
-                  markerPresent: !!marker,
-                  sameMarker: entered ? entered === marker : null,
+                  lastEntered,
+                  markerAtEnd: marker ? markerId(marker) : null,
                   tooltipPresent: !!document.querySelector('.cm-tooltip-lint'),
                 }
               }
