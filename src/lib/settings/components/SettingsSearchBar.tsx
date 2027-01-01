@@ -104,6 +104,20 @@ export function SettingsSearchBar({
         displayName: title,
         level: 'plugins' as const,
       })),
+      {
+        name: 'settings-about',
+        category: 'About Design Studio',
+        displayName: 'App version',
+        description: '',
+        level: 'user' as const,
+      },
+      ...levels.map((level) => ({
+        name: 'settings-resets',
+        category: 'Resets',
+        displayName: `Reset ${level}-Level Settings`,
+        description: 'Reset Layout or reset settings',
+        level,
+      })),
       ...(accountId ? zookeeperPreferences : []),
       ...keybindingRows.map(
         (keybinding) =>

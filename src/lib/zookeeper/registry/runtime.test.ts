@@ -324,7 +324,11 @@ async function homePromptFixture(registry: Registry) {
   const sendOrQueue = vi
     .fn<ZookeeperSessionController['sendOrQueue']>()
     .mockReturnValue(true)
-  const controller = { ...createController(path).controller, sendOrQueue }
+  const controller = {
+    ...createController(path).controller,
+    sendOrQueue,
+    isClearingChat: signal(false),
+  }
   return {
     router,
     open,
@@ -553,6 +557,24 @@ it.each([
     )
   }
 )
+
+it('waits for the previous conversation to clear before delivering a Home attachment once', async () => {
+  await using registry = new Registry()
+  const { open, send, prompts, controller, sendOrQueue, attachment } =
+    await homePromptFixture(registry)
+  const opening = open()
+  controller.isClearingChat.value = true
+  const accepted = send()
+  prompts.attach(controller, opening)
+  expect(sendOrQueue).not.toHaveBeenCalled()
+  controller.isClearingChat.value = false
+  expect(await accepted).toBe(true)
+  expect(sendOrQueue).toHaveBeenCalledExactlyOnceWith(
+    'Private instructions',
+    'fast',
+    [attachment]
+  )
+})
 
 it.each([
   'account',
@@ -2129,12 +2151,14 @@ it('reveals project chat, protects an unsent first draft and reports declined se
   expect(chat().reveal()).toBeUndefined()
   expect(layout.get()).toBe(withChat)
   const clearing = signal(false)
+  const startConversation =
+    vi.fn<ZookeeperSessionController['startConversation']>()
   const detach = prompts.attach(
     {
       ...controller,
       showManualConnect: signal(false),
-      conversationLookupFailed: signal(false),
       isClearingChat: clearing,
+      startConversation,
       queue: signal([]),
       actor: {
         getSnapshot: () => ({ context: {} }),
@@ -2149,6 +2173,12 @@ it('reveals project chat, protects an unsent first draft and reports declined se
   sessions.setActiveKey(key)
   draft.setText('unfinished')
   expect(chat().ask('Help')?.message).toMatch(/unsent/)
+  const first = {
+    text: 'Reconstruct',
+    attachments: [new File(['part'], 'part.step')],
+  }
+  await expect(chat().startConversation(first)).rejects.toThrow(/unsent/)
+  expect(startConversation).not.toHaveBeenCalled()
   expect(draft.text()).toBe('unfinished')
   draft.setText('')
   clearing.value = true
@@ -2162,7 +2192,11 @@ it('reveals project chat, protects an unsent first draft and reports declined se
   expect(chat().ask('Help')?.message).toMatch(/Could not ask/)
   expect(chat().ask('Help')).toBeUndefined()
   const stale = chat()
+  await stale.startConversation(first)
+  expect(startConversation).toHaveBeenCalledExactlyOnceWith(first)
   detach()
+  await expect(stale.startConversation(first)).rejects.toThrow(/Connect/)
+  expect(startConversation).toHaveBeenCalledOnce()
   expect(stale.ask('Help')).toBeInstanceOf(Error)
   expect(sendOrQueue).toHaveBeenCalledTimes(2)
   close()

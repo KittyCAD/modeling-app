@@ -62,9 +62,7 @@ vi.mock('@src/lib/boot', () => ({
 vi.mock('@src/routes/Onboarding/utils', () => ({
   useOnboardingStartPending: () => false,
 }))
-vi.mock('@src/lib/settings/components/SettingsFieldInput', () => ({
-  SettingsFieldInput: () => <input />,
-}))
+
 function openSettings(hash = '') {
   render(
     <TestNavigation initialEntries={[`/home/settings?tab=user${hash}`]}>
@@ -93,6 +91,14 @@ test('opens App and shows only the selected settings category', () => {
   expect(screen.getByTestId('defaultUnit')).toBeVisible()
 })
 
+test('names each Modeling checkbox by its setting', () => {
+  openSettings('#enableSSAO')
+  expect(screen.getByRole('checkbox', { name: /enable SSAO/i })).toBeChecked()
+  expect(
+    screen.getByRole('checkbox', { name: /show sketch grid/i })
+  ).toBeChecked()
+})
+
 test('a setting link opens its category instead of App', () => {
   openSettings('#defaultUnit')
   expect(screen.getByTestId('defaultUnit')).toBeVisible()
@@ -113,6 +119,28 @@ test('skips categories with only stored data when following a project category l
     'true'
   )
   expect(screen.getByTestId('defaultUnit')).toBeVisible()
+})
+
+test('About omits the desktop updater on web', () => {
+  openSettings('#settings-about')
+  expect(screen.getByText('About Design Studio')).toBeVisible()
+  expect(screen.queryByText('Check for Updates')).toBeNull()
+})
+
+test('About can still check for updates on desktop', () => {
+  const agent = vi
+    .spyOn(navigator, 'userAgent', 'get')
+    .mockReturnValue('Electron')
+  const appCheckForUpdates = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('electron', { appCheckForUpdates })
+  try {
+    openSettings('#settings-about')
+    fireEvent.click(screen.getByText('Check for Updates'))
+    expect(appCheckForUpdates).toHaveBeenCalledOnce()
+  } finally {
+    vi.unstubAllGlobals()
+    agent.mockRestore()
+  }
 })
 
 test('read-only projects still allow category navigation', () => {

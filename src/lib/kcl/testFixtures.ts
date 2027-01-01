@@ -112,6 +112,7 @@ export function createTestKclRuntime() {
     exportModel: vi
       .fn<KclRuntime['exportModel']>()
       .mockResolvedValue(undefined),
+    runExport: (_visibility, work) => work(),
     dispose: vi.fn<KclRuntime['dispose']>(async () => {}),
   } satisfies KclRuntime
 }
