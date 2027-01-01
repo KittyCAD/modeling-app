@@ -211,6 +211,26 @@ it('keeps the queue and unsent reply visible alongside working progress', () => 
   ).toBeVisible()
 })
 
+it('returns focus to the chat when Escape dismisses the project menu', async () => {
+  const chat = {
+    ...chats[0],
+    id: 'teeth',
+    project: { localProjectPath: '/Gear' },
+  }
+  rows.value = [chat]
+  render(<RecentChats />)
+  const row = screen.getByRole('button', { name: /Adjust teeth/ })
+  fireEvent.contextMenu(screen.getByText('Adjust teeth'))
+  const action = await screen.findByRole('button', {
+    name: 'Open project in new design tab',
+  })
+  await waitFor(() => expect(action).toHaveFocus())
+  fireEvent.keyDown(action, { key: 'Escape' })
+  await waitFor(() => expect(row).toHaveFocus())
+  expect(action).not.toBeInTheDocument()
+  expect(navigate).not.toHaveBeenCalled()
+})
+
 it('opens a project from the Recent menu without selecting or reading the chat', async () => {
   const entries = [
     {
