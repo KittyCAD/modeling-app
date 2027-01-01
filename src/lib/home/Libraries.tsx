@@ -375,7 +375,7 @@ export default function Libraries() {
               projects={scopedHomeProjectEntries}
               projectsLoaded={projectsInitiallyLoaded}
               settledLibraryIds={settledLibraryIds}
-              query={query}
+              query={query.trim() ? query : ''}
               sort={sort}
               projectStatuses={projectStatuses}
               projectActions={homeProjectActions}

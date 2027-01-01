@@ -115,6 +115,20 @@ it('restores conversation text and keeps live speech between the words around th
   expect(localStorage.getItem(savedKey)).toBeNull()
 })
 
+it('uses textarea offsets for dictation after a Windows line break', () => {
+  const draft = drafts().get(firstPromptKey())
+  const prompt = 'Plate\r\nUse 8 mm bolts'
+  draft.setText(prompt)
+  draft.startSpeech('Plate\nUse '.length, 'Plate\nUse 8 mm'.length)
+  expect(draft.text()).toBe(prompt)
+  draft.insertSpeech('10 mm', false)
+  draft.insertSpeech('', false)
+  expect(draft.text()).toBe('Plate\nUse 8 mm bolts')
+  draft.insertSpeech('12 mm', true)
+  expect(draft.text()).toBe('Plate\nUse 12 mm bolts')
+  expect(draft.cursor()).toBe('Plate\nUse 12 mm'.length)
+})
+
 it('shares one unsent first prompt per project across Home, Design and Recent Chats', () => {
   const projectA = '/projects/cube'
   const projectB = '/projects/sphere'

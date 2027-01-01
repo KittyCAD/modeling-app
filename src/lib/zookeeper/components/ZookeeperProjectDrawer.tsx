@@ -42,11 +42,6 @@ type DrawerProps = {
   activeId: ReadonlySignal<string | undefined>
   currentProject: ReadonlySignal<Project | undefined>
   projectModificationTimes: ReadonlySignal<ReadonlyMap<string, number>>
-  history: {
-    hasMore: ReadonlySignal<boolean>
-    loading: ReadonlySignal<boolean>
-    loadMore(): Promise<Error | undefined>
-  }
   home: ZookeeperHomeService
   open: ReadonlySignal<boolean>
   openProject: (
@@ -84,7 +79,6 @@ function ProjectDrawerView({
   activeId,
   currentProject,
   projectModificationTimes,
-  history,
   home,
   open,
   openProject,
@@ -101,7 +95,7 @@ function ProjectDrawerView({
     activeId?: string
     home: Pick<
       ZookeeperHomeService,
-      'conversationsFor' | 'cancelConversation' | 'setPaneOpen'
+      'conversationsFor' | 'cancelConversation' | 'setPaneOpen' | 'history'
     >
     projects: readonly HomeProjectEntry[]
     runAction: (
@@ -112,6 +106,8 @@ function ProjectDrawerView({
   }) {
   useSignals()
   const railRef = useRef<HTMLElement>(null)
+  const railHasKeyboardFocus = () =>
+    Boolean(railRef.current?.querySelector(':focus-visible'))
   const [showProjectChats, setShowProjectChats] = useState(() => {
     try {
       return window.localStorage.getItem(projectChatsVisibleKey) !== 'false'
@@ -119,6 +115,10 @@ function ProjectDrawerView({
       return true
     }
   })
+  const { history } = home
+  useLayoutEffect(() => {
+    if (showProjectChats) return history?.observeProjects()
+  }, [history, showProjectChats])
   const [expanded, setExpanded] = useState(false)
   const [projectCount, setProjectCount] = useState(PROJECT_PAGE_SIZE)
   const railHovered = useRef(false)
@@ -128,7 +128,7 @@ function ProjectDrawerView({
       source: ConversationPreviewSource
       anchor?: HTMLElement
     }>(() => {
-      if (!railHovered.current) setExpanded(false)
+      if (!railHovered.current && !railHasKeyboardFocus()) setExpanded(false)
     })
   useLayoutEffect(() => {
     if (!expanded || !preview || preview.anchor) return
@@ -193,8 +193,8 @@ function ProjectDrawerView({
     (row, index) => index < projectCount || row.active
   )
   const hasMoreProjects = visibleRows.length < rows.length
-  const hasMoreHistory = showProjectChats && history.hasMore.value
-  const waitingForPage = !hasMoreProjects && history.loading.value
+  const hasMoreHistory = showProjectChats && history?.hasMore.value
+  const waitingForPage = !hasMoreProjects && history?.loading.value
   const conversations = new Map<string, RailConversation>()
   for (const row of visibleRows) {
     for (const item of row.conversations) conversations.set(item.key, item)
@@ -205,9 +205,13 @@ function ProjectDrawerView({
   const previewed = conversations.get(preview?.key ?? '')
   const composing = preview?.source === 'compose'
   const question = composing || previewed?.question ? previewed : undefined
+  const previewHasFocus = () =>
+    replyInput.current
+      ?.closest('[role="dialog"]')
+      ?.contains(document.activeElement)
   const leaveDrawer = () => {
     if (question) close()
-    else setExpanded(false)
+    else if (!railHasKeyboardFocus()) setExpanded(false)
   }
 
   const activate = (item: RailConversation) => {
@@ -262,11 +266,13 @@ function ProjectDrawerView({
           }}
           onMouseLeave={() => {
             railHovered.current = false
-            leaveDrawer()
+            if (!previewHasFocus()) leaveDrawer()
           }}
           onBlurCapture={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget))
+            if (!event.currentTarget.contains(event.relatedTarget)) {
+              railHovered.current = event.currentTarget.matches(':hover')
               leaveDrawer()
+            }
           }}
         >
           <div className="flex h-full min-w-0 flex-col overflow-hidden">
@@ -326,7 +332,9 @@ function ProjectDrawerView({
                   if (source === 'thumbnail' && preview.source === 'summary')
                     return
                 }
-                if (source !== 'compose' && !question) return
+                if (source !== 'compose' && (!question || previewHasFocus())) {
+                  return
+                }
                 if (source === 'thumbnail') setExpanded(false)
                 setPreview({ key, anchor, source })
               }}
@@ -353,7 +361,7 @@ function ProjectDrawerView({
                         setProjectCount((count) => count + PROJECT_PAGE_SIZE)
                         return
                       }
-                      if (history.loading.peek()) return
+                      if (!history || history.loading.peek()) return
                       void history
                         .loadMore()
                         .then((error) =>

@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { projectCommandsHidden } from '@src/lib/workspaces/registry/projectCommands'
 import { areaGroupForTarget } from '@src/lib/editors/focus'
 import { factory, contribute, provide } from 'plankton'
@@ -168,13 +169,13 @@ const extension = factory({
           description: 'Rename the last focused editor.',
           scopes: GLOBAL_COMMAND_SCOPES,
           needsReview: false,
-          onSubmit: () => {
+          operation: deferOperation(() => {
             if (projectCommandsHidden.peek())
               return new Error('Project is read-only')
             const editor = currentEditor()
             if (!editor) return new Error('Focus an editor to rename it')
             return naming.service.rename(editor)
-          },
+          }),
         }),
         provideCommand({
           ...SAVE_EDITOR_COMMAND,
@@ -186,14 +187,14 @@ const extension = factory({
           description: 'Save the last focused editor.',
           scopes: GLOBAL_COMMAND_SCOPES,
           needsReview: false,
-          onSubmit: async () => {
+          operation: deferOperation(async () => {
             if (projectCommandsHidden.peek())
               return new Error('Project is read-only')
             const editor = currentEditor()
             if (!editor) return new Error('Focus an editor to save it')
             const result = await saving.service.save(editor)
             return result
-          },
+          }),
         }),
       ],
       dispose: () => {

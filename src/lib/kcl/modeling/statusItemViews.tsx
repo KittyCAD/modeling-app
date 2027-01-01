@@ -9,7 +9,7 @@ import { SelectionFilterControlsView } from '@src/registry/extensions/engineScen
 import { SelectionStatusBarItem } from '@src/components/SelectionStatusBarItem'
 import { UnitsMenuView } from '@src/components/UnitsMenuView'
 import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/StatusBar'
-import { viewSceneToolsHost } from '@src/lib/kcl/modeling/sceneToolsHost'
+import { useSceneToolsHost } from '@src/lib/kcl/modeling/sceneToolsHost'
 import { getSelectionTypeDisplayText } from '@src/lib/selections'
 import { setViewFileUnits } from '@src/lib/kcl/modeling/viewCommands'
 import { isErr, reportRejection } from '@src/lib/trap'
@@ -28,7 +28,8 @@ export function ScreenshotItem({ context }: { context: ModelingViewContext }) {
 }
 export function MeasurementItem({ context }: { context: ModelingViewContext }) {
   useSignals()
-  return <MeasurementStatusBarItemView host={viewSceneToolsHost(context)} />
+  const host = useSceneToolsHost(context)
+  return <MeasurementStatusBarItemView host={host} />
 }
 export function PhysicalAnalysisItem({
   context,
@@ -36,9 +37,8 @@ export function PhysicalAnalysisItem({
   context: ModelingViewContext
 }) {
   useSignals()
-  return (
-    <PhysicalAnalysisStatusBarItemView host={viewSceneToolsHost(context)} />
-  )
+  const host = useSceneToolsHost(context)
+  return <PhysicalAnalysisStatusBarItemView host={host} />
 }
 export function FilterItem({ context }: { context: ModelingViewContext }) {
   useSignals()
@@ -56,7 +56,7 @@ export function FilterItem({ context }: { context: ModelingViewContext }) {
 }
 export function SelectionItem({ context }: { context: ModelingViewContext }) {
   useSignals()
-  const host = viewSceneToolsHost(context)
+  const host = useSceneToolsHost(context)
   const scene = context.session.resource.value
   const active = context.selection
   const count = active.items.value.length
@@ -94,7 +94,7 @@ export function SelectionItem({ context }: { context: ModelingViewContext }) {
 }
 export function UnitsItem({ context }: { context: ModelingViewContext }) {
   useSignals()
-  const host = viewSceneToolsHost(context)
+  const host = useSceneToolsHost(context)
   return (
     <UnitsMenuView
       currentUnit={host.unit}

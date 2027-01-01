@@ -1,5 +1,3 @@
-import ms from 'ms'
-
 import type {
   AttachmentRef,
   MlCopilotFile,
@@ -27,7 +25,7 @@ import {
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import {
   collectActivityItems,
-  legacyAttachmentWarningText,
+  legacyWarningText,
   parseZookeeperActivity,
   type ActivityItem,
   type ZookeeperActivity,
@@ -208,10 +206,6 @@ export const DesignPlan = (props: {
       </ThoughtContent>
     </ThoughtContainer>
   )
-}
-
-export const ThoughtFor = (props: { start: number }) => {
-  return <div>Worked for {ms(props.start - Date.now(), { long: true })}</div>
 }
 
 export const ThoughtHeader = (props: {
@@ -1169,7 +1163,7 @@ export const Thinking = (
         if (item.kind !== 'legacy' || !('reasoning' in item.message)) {
           return [item]
         }
-        const warningText = legacyAttachmentWarningText(item.message)
+        const warningText = legacyWarningText(item.message)
         if (warningText !== undefined)
           return [{ kind: 'warning', text: warningText }]
         const reasoning = item.message.reasoning
