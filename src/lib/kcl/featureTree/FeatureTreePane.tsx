@@ -126,7 +126,10 @@ export interface FeatureTreeRowHost {
   fileOperations: FileOperationsRegistryService
   revealSource: (range: SourceRange) => Promise<void>
   supportsSourceOnlySelection?: boolean
-  isOperationSelected?: (operation: Operation | FunctionDefinition) => boolean
+  isOperationSelected?: (
+    operation: Operation | FunctionDefinition,
+    sourceOnly?: boolean
+  ) => boolean
   openModeling?: () => void
 }
 
@@ -865,7 +868,8 @@ export const OperationItem = ({
     })
   }, [editorSelection, sourceRange])
   const isSelected =
-    isLiveLatest || (rowHost.isOperationSelected?.(item) ?? isEditorSelected)
+    isLiveLatest ||
+    (rowHost.isOperationSelected?.(item, sourceOnlyCall) ?? isEditorSelected)
   const valueDetail = useMemo(() => {
     return getFeatureTreeValueDetail(item, code)
   }, [item, code])

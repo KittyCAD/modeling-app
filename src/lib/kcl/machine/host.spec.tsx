@@ -402,6 +402,39 @@ keep = 1`
   expect(view.editor.contents.peek()).toContain('keep = 1')
 })
 
+it('does not highlight a moved call when its new range overlaps a cached sketch selection', async () => {
+  const source = `@settings(kclVersion = 3.0)
+fn post(height) { h = height * 2
+  return h }
+s = sketch(on = XY) {}
+pillar = post(height = 10mm)`
+  const { calls, mount, owner } = await openFunctionTree(source)
+  const sketch = [...owner.model.artifactGraph.values()].find(
+    (artifact) => artifact.type === 'sketchBlock'
+  )
+  assert(sketch)
+  // Removing whitespace moved the call into the sketch's previous position.
+  sketch.codeRef.range = calls[0].sourceRange
+  calls[0].sourceRange = [source.length + 1, source.length + 20, 0]
+  await mount()
+  await act(async () =>
+    owner.actor.send({
+      type: 'Set selection',
+      data: {
+        selectionType: 'completeSelection',
+        selection: {
+          graphSelections: [{ artifact: sketch, codeRef: sketch.codeRef }],
+          otherSelections: [],
+        },
+      },
+    })
+  )
+  const row = await functionRow(/pillar Function call/)
+  expect(
+    row.closest('[data-testid="feature-tree-operation-item"]')
+  ).not.toHaveClass('bg-primary/25')
+})
+
 it('clears a selected sketch when an unresolved function row is clicked', async () => {
   const source = `@settings(kclVersion = 3.0)
 fn makeCoil(height) {

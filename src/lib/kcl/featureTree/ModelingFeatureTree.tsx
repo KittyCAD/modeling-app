@@ -129,7 +129,7 @@ export function ModelingFeatureTree({
     openModeling,
     revealSource,
     supportsSourceOnlySelection: true,
-    isOperationSelected: (item) => {
+    isOperationSelected: (item, sourceOnly) => {
       if (state.readOnly || !('sourceRange' in item)) return false
       const range = item.sourceRange
       if (cursor !== undefined)
@@ -142,6 +142,8 @@ export function ModelingFeatureTree({
           item.group.type === 'FunctionCall' &&
           sourceRangesEqual(activeSource, range)
         )
+      // A moved call can occupy the old range of a different selected artifact.
+      if (sourceOnly) return false
       return selection.graphSelections.some((pick) => {
         const ref = resolveToCodeRef(pick, model.artifactGraph)?.codeRef
         if (!ref) return false
