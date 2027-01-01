@@ -2582,7 +2582,9 @@ detail = sketch(on = endPlane) {
 }`
 
       await homePage.goToModelingScene()
-      await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCodeByTyping('', code)
+      )
       await page.getByText('detail = sketch(on = endPlane)').click()
       await page.getByRole('button', { name: 'Edit Sketch' }).click()
 
