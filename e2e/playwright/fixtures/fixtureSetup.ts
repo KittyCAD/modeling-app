@@ -9,6 +9,7 @@ import type {
 import { _electron as electron } from '@playwright/test'
 
 import fs from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'path'
 import { PROJECT_FOLDER, SETTINGS_FILE_NAME } from '@src/lib/constants'
 import type { DeepPartial } from '@src/lib/types'
@@ -369,6 +370,12 @@ export class ElectronZoo {
 
     // Do this once and then reuse window on subsequent calls.
     if (!this.electron) {
+      if (process.platform === 'darwin') {
+        const profile = fs.mkdtempDisposableSync(path.join(tmpdir(), 'zds-'))
+        process.once('exit', () => profile.remove())
+        Object.assign(options.env, { ZOO_TEST_APP_DATA: profile.path })
+        options.args.unshift('-r', path.join(__dirname, 'macAppData.cjs'))
+      }
       this.launching = electron.launch(options)
       this.electron = await this.launching
       if (this.disposed) {
