@@ -212,6 +212,8 @@ jobs:
         if: ${{ env.IS_RELEASE == 'false' && env.FORCE_RELEASE_BUILD == 'false' && env.IS_STAGING == 'false' }}
         # electron-builder doesn't have a concept of release vs debug,
         # this is just not doing any codesign or release yml generation, and points to dev infra
+        env:
+          NODE_OPTIONS: ${{ matrix.platform == 'macos' && format('{0} --require="{1}/.github/ci-cd-scripts/trace-dmgbuild.cjs"', env.NODE_OPTIONS, github.workspace) || env.NODE_OPTIONS }}
         run: npm run tronb:package:dev
 
       - name: Build the app (release)
