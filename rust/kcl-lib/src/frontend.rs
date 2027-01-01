@@ -2208,6 +2208,7 @@ impl FrontendState {
         let at_ast = to_ast_point2d(&ctor.position)
             .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.to_string())))?;
         let point_ast = ast::Expr::CallExpressionKw(BoxNode::new(ast::Node::no_src(ast::CallExpressionKw {
+            argument_ranges: None,
             callee: ast::Node::no_src(ast_sketch2_name(POINT_FN)),
             unlabeled: None,
             arguments: vec![ast::LabeledArg {
@@ -2349,6 +2350,7 @@ impl FrontendState {
             });
         }
         let line_ast = ast::Expr::CallExpressionKw(BoxNode::new(ast::Node::no_src(ast::CallExpressionKw {
+            argument_ranges: None,
             callee: ast::Node::no_src(ast_sketch2_name(LINE_FN)),
             unlabeled: None,
             arguments,
@@ -2492,6 +2494,7 @@ impl FrontendState {
             });
         }
         let arc_ast = ast::Expr::CallExpressionKw(BoxNode::new(ast::Node::no_src(ast::CallExpressionKw {
+            argument_ranges: None,
             callee: ast::Node::no_src(ast_sketch2_name(ARC_FN)),
             unlabeled: None,
             arguments,
@@ -2622,6 +2625,7 @@ impl FrontendState {
             });
         }
         let circle_ast = ast::Expr::CallExpressionKw(BoxNode::new(ast::Node::no_src(ast::CallExpressionKw {
+            argument_ranges: None,
             callee: ast::Node::no_src(ast_sketch2_name(CIRCLE_FN)),
             unlabeled: None,
             arguments,
@@ -2748,6 +2752,7 @@ impl FrontendState {
             });
         }
         let spline_ast = ast::Expr::CallExpressionKw(BoxNode::new(ast::Node::no_src(ast::CallExpressionKw {
+            argument_ranges: None,
             callee: ast::Node::no_src(ast_sketch2_name(CONTROL_POINT_SPLINE_FN)),
             unlabeled: None,
             arguments,
@@ -3899,6 +3904,7 @@ impl FrontendState {
         };
 
         let call = ast::BinaryPart::CallExpressionKw(BoxNode::new(ast::Node::no_src(ast::CallExpressionKw {
+            argument_ranges: None,
             callee: ast::Node::no_src(ast_sketch2_name(function_name)),
             unlabeled: Some(ast::Expr::ArrayExpression(BoxNode::new(ast::Node::no_src(
                 ast::ArrayExpression {
@@ -4043,6 +4049,7 @@ impl FrontendState {
         }
 
         let call = ast::BinaryPart::CallExpressionKw(BoxNode::new(ast::Node::no_src(ast::CallExpressionKw {
+            argument_ranges: None,
             callee: ast::Node::no_src(ast_sketch2_name(if uses_angle_dimension {
                 ANGLE_DIMENSION_FN
             } else {
@@ -4333,6 +4340,7 @@ impl FrontendState {
 
         // Create the function call.
         let call_ast = ast::BinaryPart::CallExpressionKw(BoxNode::new(ast::Node::no_src(ast::CallExpressionKw {
+            argument_ranges: None,
             callee: ast::Node::no_src(ast_sketch2_name(params.function_name)),
             unlabeled: Some(arc_ast),
             arguments,
@@ -4612,6 +4620,7 @@ impl FrontendState {
             .collect::<Result<Vec<_>, _>>()?;
 
         let call_ast = ast::Expr::CallExpressionKw(BoxNode::new(ast::Node::no_src(ast::CallExpressionKw {
+            argument_ranges: None,
             callee: ast::Node::no_src(ast_sketch2_name(LinesAtAngleKind::Parallel.to_function_name())),
             unlabeled: Some(ast::Expr::ArrayExpression(BoxNode::new(ast::Node::no_src(
                 ast::ArrayExpression {
@@ -4704,6 +4713,7 @@ impl FrontendState {
 
         // Create the parallel() or perpendicular() call.
         let call_ast = ast::Expr::CallExpressionKw(BoxNode::new(ast::Node::no_src(ast::CallExpressionKw {
+            argument_ranges: None,
             callee: ast::Node::no_src(ast_sketch2_name(angle_kind.to_function_name())),
             unlabeled: Some(ast::Expr::ArrayExpression(BoxNode::new(ast::Node::no_src(
                 ast::ArrayExpression {
@@ -6044,6 +6054,7 @@ fn negated_plane_ast_expr(name: &str) -> ast::Expr {
 
 fn create_face_of_ast(solid_expr: ast::Expr, face_expr: ast::Expr) -> ast::Expr {
     ast::Expr::CallExpressionKw(BoxNode::new(ast::Node::no_src(ast::CallExpressionKw {
+        argument_ranges: None,
         callee: ast::Node::no_src(ast_sketch2_name("faceOf")),
         unlabeled: Some(solid_expr),
         arguments: vec![ast::LabeledArg {
@@ -6058,6 +6069,7 @@ fn create_face_of_ast(solid_expr: ast::Expr, face_expr: ast::Expr) -> ast::Expr 
 
 fn create_face_id_ast(solid_expr: ast::Expr, index: usize) -> ast::Expr {
     ast::Expr::CallExpressionKw(BoxNode::new(ast::Node::no_src(ast::CallExpressionKw {
+        argument_ranges: None,
         callee: ast::Node::no_src(ast_sketch2_name("faceId")),
         unlabeled: Some(solid_expr),
         arguments: vec![ast::LabeledArg {
@@ -7471,6 +7483,7 @@ pub(crate) fn create_coincident_ast(exprs: impl IntoIterator<Item = ast::Expr>) 
 
     // Create coincident([...])
     ast::Expr::CallExpressionKw(BoxNode::new(ast::Node::no_src(ast::CallExpressionKw {
+        argument_ranges: None,
         callee: ast::Node::no_src(ast_sketch2_name(COINCIDENT_FN)),
         unlabeled: Some(array_expr),
         arguments: Default::default(),
@@ -7483,6 +7496,7 @@ pub(crate) fn create_coincident_ast(exprs: impl IntoIterator<Item = ast::Expr>) 
 /// Create an AST node for horizontal(line)
 pub(crate) fn create_horizontal_ast(line_expr: ast::Expr) -> ast::Expr {
     ast::Expr::CallExpressionKw(BoxNode::new(ast::Node::no_src(ast::CallExpressionKw {
+        argument_ranges: None,
         callee: ast::Node::no_src(ast_sketch2_name(HORIZONTAL_FN)),
         unlabeled: Some(line_expr),
         arguments: Default::default(),
@@ -7495,6 +7509,7 @@ pub(crate) fn create_horizontal_ast(line_expr: ast::Expr) -> ast::Expr {
 /// Create an AST node for vertical(line)
 pub(crate) fn create_vertical_ast(line_expr: ast::Expr) -> ast::Expr {
     ast::Expr::CallExpressionKw(BoxNode::new(ast::Node::no_src(ast::CallExpressionKw {
+        argument_ranges: None,
         callee: ast::Node::no_src(ast_sketch2_name(VERTICAL_FN)),
         unlabeled: Some(line_expr),
         arguments: Default::default(),
@@ -7563,6 +7578,7 @@ fn create_fixed_point_constraint_ast(point_expr: ast::Expr, position: Point2d<Nu
     // Create fixed([...])
     Ok(ast::Expr::CallExpressionKw(BoxNode::new(ast::Node::no_src(
         ast::CallExpressionKw {
+            argument_ranges: None,
             callee: ast::Node::no_src(ast_sketch2_name(FIXED_FN)),
             unlabeled: Some(array_expr),
             arguments: Default::default(),
@@ -7583,6 +7599,7 @@ pub(crate) fn create_equal_length_ast(line_exprs: Vec<ast::Expr>) -> ast::Expr {
 
     // Create equalLength([...])
     ast::Expr::CallExpressionKw(BoxNode::new(ast::Node::no_src(ast::CallExpressionKw {
+        argument_ranges: None,
         callee: ast::Node::no_src(ast_sketch2_name(EQUAL_LENGTH_FN)),
         unlabeled: Some(array_expr),
         arguments: Default::default(),
@@ -7601,6 +7618,7 @@ pub(crate) fn create_equal_radius_ast(segment_exprs: Vec<ast::Expr>) -> ast::Exp
     })));
 
     ast::Expr::CallExpressionKw(BoxNode::new(ast::Node::no_src(ast::CallExpressionKw {
+        argument_ranges: None,
         callee: ast::Node::no_src(ast_sketch2_name(EQUAL_RADIUS_FN)),
         unlabeled: Some(array_expr),
         arguments: Default::default(),
@@ -7619,6 +7637,7 @@ pub(crate) fn create_tangent_ast(seg1_expr: ast::Expr, seg2_expr: ast::Expr) -> 
     })));
 
     ast::Expr::CallExpressionKw(BoxNode::new(ast::Node::no_src(ast::CallExpressionKw {
+        argument_ranges: None,
         callee: ast::Node::no_src(ast_sketch2_name(TANGENT_FN)),
         unlabeled: Some(array_expr),
         arguments: Default::default(),
@@ -7641,6 +7660,7 @@ pub(crate) fn create_symmetric_ast(input_exprs: Vec<ast::Expr>, axis_expr: ast::
     }];
 
     ast::Expr::CallExpressionKw(BoxNode::new(ast::Node::no_src(ast::CallExpressionKw {
+        argument_ranges: None,
         callee: ast::Node::no_src(ast_sketch2_name(SYMMETRIC_FN)),
         unlabeled: Some(array_expr),
         arguments,
@@ -7658,6 +7678,7 @@ pub(crate) fn create_midpoint_ast(segment_expr: ast::Expr, point_expr: ast::Expr
     }];
 
     ast::Expr::CallExpressionKw(BoxNode::new(ast::Node::no_src(ast::CallExpressionKw {
+        argument_ranges: None,
         callee: ast::Node::no_src(ast_sketch2_name(MIDPOINT_FN)),
         unlabeled: Some(segment_expr),
         arguments,

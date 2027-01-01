@@ -2771,6 +2771,11 @@ pub struct CallExpressionKw {
     pub callee: Node<Name>,
     pub unlabeled: Option<Expr>,
     pub arguments: Vec<LabeledArg>,
+    /// Complete written values when grouping extends the expression range. Indexed in
+    /// source order, including the initial unlabeled argument. Use only on a fresh parse.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub argument_ranges: Option<BTreeMap<usize, SourceRange>>,
 
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -2855,6 +2860,7 @@ impl CallExpressionKw {
 
     pub fn new(name: &str, unlabeled: Option<Expr>, arguments: Vec<LabeledArg>) -> Node<Self> {
         Node::no_src(Self {
+            argument_ranges: None,
             callee: Name::new(name),
             unlabeled,
             arguments,
