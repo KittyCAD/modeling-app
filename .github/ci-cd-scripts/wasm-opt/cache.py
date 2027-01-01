@@ -1,0 +1,75 @@
+"""Read exact optimizer results only from successful App Tests pushes to main."""
+
+import hashlib
+import io
+import json
+import os
+import subprocess
+import time
+import zipfile
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def payload(run_id, attempt):
+    # GitHub reuses a run ID across attempts. The ZIP digest binds this filename.
+    return f'optimized-{run_id}-{attempt}.wasm'
+
+
+def unpack(item, run, data):
+    if item['digest'] != 'sha256:' + digest(data):
+        raise ValueError('Optimized Wasm artifact digest mismatch')
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        expected = payload(run['id'], run['run_attempt'])
+        if archive.namelist() != [expected]:
+            raise ValueError('Unexpected optimized Wasm contents or producer attempt')
+        result = archive.read(expected)
+    if not result.startswith(b'\0asm\x01\0\0\0'):
+        raise ValueError('Invalid optimized Wasm')
+    subprocess.run(
+        [
+            'node',
+            '-e',
+            'if (!WebAssembly.validate(require("node:fs").readFileSync(0))) process.exit(1)',
+        ],
+        input=result,
+        check=True,
+    )
+    return result
+
+
+def restore(name):
+    repo = os.environ['GITHUB_REPOSITORY']
+    deadline = time.monotonic() + 20
+
+    def api(path):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError('Optimizer lookup exceeded its 20 second budget')
+        return subprocess.check_output(
+            ['gh', 'api', f'repos/{repo}/actions/{path}'], timeout=remaining
+        )
+
+    items = json.loads(api(f'artifacts?name={name}&per_page=10'))['artifacts']
+    for item in items:
+        producer = item.get('workflow_run') or {}
+        if (
+            item['expired']
+            or item['name'] != name
+            or producer.get('head_branch') != 'main'
+        ):
+            continue
+        run = json.loads(api(f'runs/{producer["id"]}'))
+        if (
+            run['id'] == producer['id']
+            and run['path'] == '.github/workflows/unit-tests.yml'
+            and run['event'] == 'push'
+            and run['head_branch'] == 'main'
+            and run['head_repository']['full_name'] == repo
+            and run['head_sha'] == producer['head_sha']
+            and run['conclusion'] == 'success'
+        ):
+            return unpack(item, run, api(f'artifacts/{item["id"]}/zip'))
+    return None

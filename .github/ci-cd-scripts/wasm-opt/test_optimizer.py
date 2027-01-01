@@ -4,9 +4,12 @@ import os
 from pathlib import Path
 import runpy
 import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 import zipfile
+
+import cache
 
 wrapper = runpy.run_path(str(Path(__file__).with_name('wasm-opt')))
 key = wrapper['key']
@@ -25,12 +28,21 @@ class OptimizerTest(unittest.TestCase):
         with patch.dict(key.__globals__, SHA256='another release'):
             self.assertNotEqual(expected, key(b'one', ['-O']))
 
-    def lookup(self, *, producer=None, artifact=None, payload=b'\0asm\x01\0\0\0'):
+    def lookup(
+        self,
+        *,
+        producer=None,
+        artifact=None,
+        payload=b'\0asm\x01\0\0\0',
+        member='optimized-17-2.wasm',
+        older=False,
+    ):
         data = io.BytesIO()
         with zipfile.ZipFile(data, 'w') as z:
-            z.writestr('optimized.wasm', payload)
+            z.writestr(member, payload)
         run = dict(
             id=17,
+            run_attempt=2,
             path='.github/workflows/unit-tests.yml',
             event='push',
             head_branch='main',
@@ -47,13 +59,36 @@ class OptimizerTest(unittest.TestCase):
         )
         run.update(producer or {})
         item.update(artifact or {})
+        items = [item]
+        if older:
+            items.insert(0, dict(item, workflow_run=dict(run, id=18)))
         responses = {
-            'artifacts?name=key&per_page=10': json.dumps({'artifacts': [item]}),
+            'runs/18': json.dumps(dict(run, id=18, conclusion=None)),
+            'artifacts?name=key&per_page=10': json.dumps({'artifacts': items}),
             'runs/17': json.dumps(run),
             'artifacts/23/zip': data.getvalue(),
         }
-        with patch.dict(restore.__globals__, api=responses.__getitem__):
+
+        def respond(cmd, timeout):
+            self.assertGreater(timeout, 0)
+            return responses[cmd[-1].split('/actions/')[1]]
+
+        with patch('subprocess.check_output', respond):
             return restore('key')
+
+    def test_exact_attempt_only(self):
+        for member in ('optimized-17-1.wasm', 'optimized-16-2.wasm', 'optimized.wasm'):
+            with (
+                self.subTest(member=member),
+                self.assertRaisesRegex(ValueError, 'attempt'),
+            ):
+                self.lookup(member=member)
+        self.assertEqual(self.lookup(older=True), self.lookup())
+
+    def test_one_budget_across_requests(self):
+        with patch.object(cache.time, 'monotonic', side_effect=[0, 1, 19, 21]):
+            with self.assertRaises(TimeoutError):
+                self.lookup()
 
     def test_exact_main_hit(self):
         self.assertEqual(self.lookup(), b'\0asm\x01\0\0\0')
@@ -84,6 +119,43 @@ class OptimizerTest(unittest.TestCase):
             self.lookup(payload=b'bad')
         with self.assertRaises(subprocess.CalledProcessError):
             self.lookup(payload=b'\0asm\x01\0\0\0\x01\x04')
+
+    def test_publish_and_hit_share_input_key_but_only_main_runs_optimizer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / 'kcl_wasm_lib_bg.wasm'
+            source.write_bytes(b'input')
+            target = Path(tmp) / 'out'
+            args = [str(source), '-o', str(target), '-O']
+            output = Path(tmp) / 'outputs'
+            with (
+                patch.dict(
+                    os.environ,
+                    KCL_OPT_MODE='publish',
+                    RUNNER_TEMP=tmp,
+                    GITHUB_RUN_ID='17',
+                    GITHUB_RUN_ATTEMPT='2',
+                    GITHUB_OUTPUT=str(output),
+                ),
+                patch.dict(
+                    main.__globals__, optimize=lambda _: target.write_bytes(b'output')
+                ),
+            ):
+                main(args)
+            name = key(b'input', ['-O'])
+            self.assertEqual(output.read_text(), f'optimized={name}\n')
+            result = (Path(tmp) / 'optimized-17-2.wasm').read_bytes()
+            self.assertEqual(result, b'output')
+            target.unlink()
+            with (
+                patch.dict(os.environ, KCL_OPT_MODE='read'),
+                patch.dict(
+                    main.__globals__,
+                    restore={name: result}.__getitem__,
+                    optimize=lambda _: self.fail('unexpected optimizer call'),
+                ),
+            ):
+                main(args)
+            self.assertEqual(target.read_bytes(), result)
 
     def test_cold_optimizer_failure_propagates(self):
         def fail(args):

@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Intercept only wasm-pack's final KCL optimizer call. Never cache Cargo or bindgen."""
 
-import hashlib
-import io
 import json
 import os
 from pathlib import Path
@@ -10,16 +8,12 @@ import platform
 import subprocess
 import sys
 import tempfile
-import zipfile
+
+from cache import digest, payload, restore
 
 # wasm-pack 0.14.0 uses this Binaryen release when wasm-opt is absent.
 ARCHIVE = 'binaryen-version_117-x86_64-linux.tar.gz'
 SHA256 = '3dc677006555b355ea2da5e82602065a161d5e83eaefd3f759afa00b96e83212'
-FILE = 'optimized.wasm'
-
-
-def digest(data):
-    return hashlib.sha256(data).hexdigest()
 
 
 def key(source, flags):
@@ -31,57 +25,7 @@ def key(source, flags):
         digest(source),
         {k: v for k, v in os.environ.items() if k.startswith('BINARYEN_')},
     ]
-    return 'kcl-opt-v1-' + digest(json.dumps(inputs, sort_keys=True).encode())
-
-
-def api(path):
-    return subprocess.check_output(
-        ['gh', 'api', f'repos/{os.environ["GITHUB_REPOSITORY"]}/actions/{path}'],
-        timeout=45,
-    )
-
-
-def restore(name):
-    artifacts = json.loads(api(f'artifacts?name={name}&per_page=10'))['artifacts']
-    for item in artifacts:
-        producer = item.get('workflow_run') or {}
-        if (
-            item['expired']
-            or item['name'] != name
-            or producer.get('head_branch') != 'main'
-        ):
-            continue
-        run = json.loads(api(f'runs/{producer["id"]}'))
-        if not (
-            run['id'] == producer['id']
-            and run['path'] == '.github/workflows/unit-tests.yml'
-            and run['event'] == 'push'
-            and run['head_branch'] == 'main'
-            and run['head_repository']['full_name'] == os.environ['GITHUB_REPOSITORY']
-            and run['head_sha'] == producer['head_sha']
-            and run['conclusion'] == 'success'
-        ):
-            continue
-        data = api(f'artifacts/{item["id"]}/zip')
-        if item['digest'] != 'sha256:' + digest(data):
-            raise ValueError('Optimized Wasm artifact digest mismatch')
-        with zipfile.ZipFile(io.BytesIO(data)) as archive:
-            if archive.namelist() != [FILE]:
-                raise ValueError('Unexpected optimized Wasm contents')
-            result = archive.read(FILE)
-            if not result.startswith(b'\0asm\x01\0\0\0'):
-                raise ValueError('Invalid optimized Wasm')
-            subprocess.run(
-                [
-                    'node',
-                    '-e',
-                    'if (!WebAssembly.validate(require("node:fs").readFileSync(0))) process.exit(1)',
-                ],
-                input=result,
-                check=True,
-            )
-            return result
-    return None
+    return 'kcl-opt-v2-' + digest(json.dumps(inputs, sort_keys=True).encode())
 
 
 def optimize(args):
@@ -113,7 +57,12 @@ def main(args):
     print(f'Running Binaryen for {name}', flush=True)
     optimize(args)
     if publish:
-        (Path(os.environ['RUNNER_TEMP']) / FILE).write_bytes(Path(target).read_bytes())
+        filename = payload(
+            os.environ['GITHUB_RUN_ID'], os.environ['GITHUB_RUN_ATTEMPT']
+        )
+        (Path(os.environ['RUNNER_TEMP']) / filename).write_bytes(
+            Path(target).read_bytes()
+        )
         with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
             print(f'optimized={name}', file=output)
 
