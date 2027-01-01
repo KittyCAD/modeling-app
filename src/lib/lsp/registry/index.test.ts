@@ -293,7 +293,9 @@ it.each(['disconnect', 'rename to text'])(
     try {
       const editor = requireSuccess(editors.openEditor('/one/main.kcl', 'ex'))
       const group = requireSuccess(editors.createAreaGroup(editor))
+      const other = requireSuccess(editors.createAreaGroup(editor))
       const view = group.codeView.peek()!
+      const peer = other.codeView.peek()!
       const client = server()
       workers[0].publish(client)
       await vi.waitFor(() =>
@@ -306,10 +308,14 @@ it.each(['disconnect', 'rename to text'])(
         selection: { anchor: 3 },
         userEvent: 'input.type',
       })
+      expect(startCompletion(peer)).toBe(true)
       expect(completionStatus(view.state)).toBe('pending')
+      expect(completionStatus(peer.state)).toBe('pending')
       if (action === 'disconnect') workers[0].publish(undefined)
       else requireSuccess(editors.setSource(editor.id, '/one/main.txt'))
 
+      expect(completionStatus(view.state)).toBeNull()
+      expect(completionStatus(peer.state)).toBeNull()
       await vi.runOnlyPendingTimersAsync()
       expect(client.messages('completion')).toHaveLength(0)
       expect(view.state.doc.toString()).toBe('ext')
