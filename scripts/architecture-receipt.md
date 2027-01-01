@@ -33,3 +33,13 @@ For calibration, replay a known change with its original base and head. Record
 independent human judgments before showing the receipt. Track missed findings,
 false alarms and abstentions by rule across both local and cross-cutting changes.
 Keep this advisory while gathering examples.
+
+## Review in an existing agent session
+
+Ask the agent to use [review-pr-architecture](../.agents/skills/review-pr-architecture/SKILL.md)
+with the PR base and head. Agents without skill discovery can read that file
+directly. The agent renders the expandable Markdown findings from the packet.
+The JSON command alone makes no semantic judgments.
+
+Try the [blind review worksheet](architecture-calibration/worksheet.md) before
+reading the sample assessments.
