@@ -257,12 +257,12 @@ export class CameraControls {
 
     return {
       x: Math.round(
-        ((clientX - left) / width) *
-          this.engineCommandManager.streamDimensions.width
+        ((clientX - left) * this.engineCommandManager.streamDimensions.width) /
+          width
       ),
       y: Math.round(
-        ((clientY - top) / height) *
-          this.engineCommandManager.streamDimensions.height
+        ((clientY - top) * this.engineCommandManager.streamDimensions.height) /
+          height
       ),
     }
   }

@@ -216,6 +216,44 @@ impl From<RawFile> for Glb {
     }
 }
 
+/// Engine now uses the Rust exporter by default. Set ZOO_SIM_RUST_CAD=0
+/// to compare against a legacy HOOPS build. Choose one set of references
+/// for both measurements and images before comparing any results.
+#[cfg(test)]
+pub(crate) fn use_rust_cad_references() -> bool {
+    match std::env::var("ZOO_SIM_RUST_CAD").as_deref() {
+        Ok("1") | Err(std::env::VarError::NotPresent) => true,
+        Ok("0") => false,
+        _ => panic!("ZOO_SIM_RUST_CAD must be 0 or 1"),
+    }
+}
+
+/// Select the reference for the renderer and exporter used by this test.
+/// The reference is selected before rendering is compared, never by score.
+#[cfg(test)]
+pub(crate) fn image_reference(path: impl Into<PathBuf>) -> PathBuf {
+    let path = path.into();
+    // Engine CI launches a local server in an NVIDIA container. A direct
+    // snapshot (e.g. a helix without a mesh) can differ from the cloud CPU
+    // render even though neither one goes through CAD export.
+    if std::env::var_os("ENGINE_PID").is_some()
+        && std::env::var("NVIDIA_DRIVER_CAPABILITIES")
+            .is_ok_and(|caps| caps.split(',').any(|cap| matches!(cap, "graphics" | "all")))
+    {
+        let gpu = path.with_extension("gpu.png");
+        if gpu.try_exists().expect("check for GPU render reference") {
+            return gpu;
+        }
+    }
+    if use_rust_cad_references() {
+        let rust = path.with_extension("rust.png");
+        if rust.try_exists().expect("check for Rust render reference") {
+            return rust;
+        }
+    }
+    path
+}
+
 #[cfg(test)]
 pub enum TestGraphicsArtifact {
     Image(image::DynamicImage),

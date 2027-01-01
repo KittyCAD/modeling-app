@@ -28,6 +28,13 @@ than using the extent of the sketch linearly translated through a third
 dimension.
 
 Revolve occurs around a local sketch axis rather than a global axis.
+On the standard `XZ` plane, sketch Y points along world Z. Use `axis = Y`
+to revolve around world Z. Passing `axis = Z` gives a zero vector because
+a 2D axis ignores the Z component.
+
+For an offset axis, use a coplanar line with `construction = false` or give
+the origin and direction in sketch coordinates. Reversing the direction
+reverses the sweep of a partial turn.
 
 You can provide more than one sketch to revolve, and they will all be
 revolved around the same axis.
@@ -43,8 +50,8 @@ way (i.e. scaled differently along each axis).
 | `axis` | [`Axis2d`](/docs/kcl-std/types/std-types-Axis2d) or [`Edge`](/docs/kcl-std/types/std-types-Edge) or [`Segment`](/docs/kcl-std/types/std-types-Segment) or [`any`](/docs/kcl-std/types/std-types-any) | Axis of revolution. Can be an Axis2d, an Edge, a solved Segment, or an edge reference object. Edge reference objects use `sideFaces`, e.g. `{ sideFaces = [faceTag1, faceTag2] }`. | Yes |
 | `angle` | [`number(Angle)`](/docs/kcl-std/types/std-types-number) | Angle to revolve (in degrees). Default is 360. | No |
 | `tolerance` | [`number(Length)`](/docs/kcl-std/types/std-types-number) | Defines the smallest distance below which two entities are considered coincident, intersecting, coplanar, or similar. For most use cases, it should not be changed from its default value of 10^-7 millimeters. | No |
-| `symmetric` | [`bool`](/docs/kcl-std/types/std-types-bool) | If true, the extrusion will happen symmetrically around the sketch. Otherwise, the extrusion will happen on only one side of the sketch. | No |
-| `bidirectionalAngle` | [`number(Angle)`](/docs/kcl-std/types/std-types-number) | If specified, will also revolve in the opposite direction to 'angle' to the specified angle. If 'symmetric' is true, this value is ignored. | No |
+| `symmetric` | [`bool`](/docs/kcl-std/types/std-types-bool) | If true, revolves the profile equally in both directions from the sketch. | No |
+| `bidirectionalAngle` | [`number(Angle)`](/docs/kcl-std/types/std-types-number) | How far to revolve in the opposite direction. Cannot be used with `symmetric = true`. | No |
 | `tagStart` | [`TagDecl`](/docs/kcl-std/types/std-types-TagDecl) | A named tag for the face at the start of the revolve, i.e. the original sketch. | No |
 | `tagEnd` | [`TagDecl`](/docs/kcl-std/types/std-types-TagDecl) | A named tag for the face at the end of the revolve. | No |
 | `bodyType` | [`string`](/docs/kcl-std/types/std-types-string) | What type of body to produce (solid or surface). Defaults to "solid". | No |
@@ -586,6 +593,37 @@ revolve001 = revolve(region001, angle = 36deg, axis = sketch001.line5)
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-revolve16.png"
+  shadow-intensity="1"
+  camera-controls
+  touch-action="pan-y"
+>
+</model-viewer>
+
+```kcl
+@settings(kclVersion = 3.0)
+
+profile = sketch(on = XZ) {
+  rim = circle(start = [12mm, 0mm], center = [10mm, 0mm])
+}
+disk = region(segments = [profile.rim])
+
+// On XZ, axis = Y turns around world Z. Offset that axis by 2 mm along X.
+offsetAxis = {
+  origin = [2mm, 0mm],
+  direction = [0, 1]
+}
+halfRing = revolve(disk, axis = offsetAxis, angle = 180deg)
+
+```
+
+
+<model-viewer
+  class="kcl-example"
+  alt="Example showing a rendered KCL program that uses the revolve function"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve17_output.glb"
+  ar
+  environment-image="/moon_1k.hdr"
+  poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-revolve17.png"
   shadow-intensity="1"
   camera-controls
   touch-action="pan-y"

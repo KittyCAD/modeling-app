@@ -25,6 +25,7 @@ import { dataUrlToFile } from '@src/lib/screenshot'
 import { getSelectionTypeDisplayText } from '@src/lib/selections'
 import { err, reportRejection, trap } from '@src/lib/trap'
 import { isNonNullable } from '@src/lib/utils'
+import { SimulationUpgrade } from '@src/lib/zookeeper/simulation/SimulationUpgrade'
 import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import {
   animateNewTurn,
@@ -631,6 +632,23 @@ export const ZookeeperConversationInput = (
   useLayoutEffect(() => stopAnnotation, [draft, previewCapture, stopAnnotation])
 
   const zoodleViewports = props.composer?.zoodleViewports
+  const lastViewport = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    if (!zoodleViewports?.some(({ target }) => target === lastViewport.current))
+      lastViewport.current = null
+    if (!zoodleViewports || zoodleViewports.length < 2) return
+    const controller = new AbortController()
+    const options = { capture: true, signal: controller.signal }
+    for (const { target } of zoodleViewports) {
+      const remember = () => {
+        lastViewport.current = target
+      }
+      const pane = target.closest('[data-area-instance]') ?? target
+      pane.addEventListener('focusin', remember, options)
+      pane.addEventListener('pointerdown', remember, options)
+    }
+    return () => controller.abort()
+  }, [zoodleViewports])
   useLayoutEffect(() => {
     const source = viewerAnnotation?.source
     if (
@@ -815,7 +833,10 @@ export const ZookeeperConversationInput = (
   const onCaptureScreenshot = () => {
     if (props.disabled) return
     try {
-      const dataUrl = captureViewport()
+      const viewport = zoodleViewports?.find(
+        ({ target }) => target === lastViewport.current
+      )
+      const dataUrl = viewport ? viewport.capture() : captureViewport()
       if (!dataUrl) return
       appendDataUrlAttachment(
         dataUrl,
@@ -1495,6 +1516,13 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
             {...exchange}
             onBeforeActivityToggle={onBeforeActivityToggle}
             isLastResponse={isLastResponse}
+            replyActions={
+              isLastResponse &&
+              lastResponse &&
+              'end_of_stream' in lastResponse && (
+                <SimulationUpgrade responses={exchange.responses} />
+              )
+            }
             attachmentFetches={props.attachmentFetches}
             onFetchAttachment={props.onFetchAttachment}
           />

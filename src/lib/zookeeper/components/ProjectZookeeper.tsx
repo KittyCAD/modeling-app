@@ -1,3 +1,4 @@
+import { useAreaVisibility } from '@src/lib/workspaces/AreaPlacement'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import { createHomeModelReveal } from '@src/lib/zookeeper/registry/homeModelReveal'
 import { applicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
@@ -331,7 +332,15 @@ export function ProjectZookeeperPane({
   const [composerElement, setComposerElement] = useState<HTMLDivElement | null>(
     null
   )
-  const workspaceCanvas = composerElement?.closest('[data-workspace-canvas]')
+  const visible = useAreaVisibility()
+  const [workspaceCanvas, setWorkspaceCanvas] = useState<Element | null>(null)
+  useLayoutEffect(() => {
+    // A collapsed Area keeps its composer mounted in a detached portal.
+    if (!visible) return
+    setWorkspaceCanvas(
+      composerElement?.closest('[data-workspace-canvas]') ?? null
+    )
+  }, [composerElement, visible])
   const modelingContexts = registry.optional(modelingViewContextsService)?.value
   const viewports: Omit<ZoodleViewport, 'label'>[] = []
   if (workspaceCanvas && editor) {
