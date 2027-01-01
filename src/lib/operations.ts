@@ -58,7 +58,6 @@ import {
   type Expr,
   type OperationsByModule,
   type Program,
-  type VariableDeclaration,
   getRootOperations,
   kclSettings,
   parse,
@@ -344,65 +343,38 @@ function functionCallFields(
   return { fields, draftFor }
 }
 
-// Look up scalar values by declaration. An outer variable can have the same
-// name as a local one, and cached byte offsets can predate formatting.
-function variablesAtCall(
-  program: Program,
-  operations: Operation[],
-  call: FunctionCallOperation,
-  wasmInstance: ModuleType
-) {
-  const scalars = new Set<Node<VariableDeclaration>>()
+// Offer declarations from the same statement list only. A parent name
+// can resolve to a solver function, tag or local binding inside a block.
+// Execution paths survive formatting, unlike cached byte offsets.
+function variablesAtCall(operations: Operation[], call: FunctionCallOperation) {
+  const path = call.nodePath.steps
+  const depth = path.findLastIndex(
+    (step) => step.type === 'ProgramBodyItem' || step.type === 'BlockItem'
+  )
+  const current = path[depth]
+  if (current?.type !== 'ProgramBodyItem' && current?.type !== 'BlockItem')
+    return []
+  const scope = path.slice(0, depth)
+  const names = new Set<string>()
   for (const op of operations) {
     if (
       op.type !== 'VariableDeclaration' ||
-      op.sourceRange[2] !== ROOT_MODULE_ID ||
-      !isScalarValue(op.value)
+      op.sourceRange[2] !== ROOT_MODULE_ID
     )
       continue
-    const path = pathToNodeFromRustNodePath(op.nodePath)
-    const declaration = getNodeFromPath<Node<VariableDeclaration>>(
-      program,
-      path,
-      wasmInstance,
-      'VariableDeclaration'
-    )
+    const steps = op.nodePath.steps
+    const item = steps[depth]
     if (
-      !isErr(declaration) &&
-      declaration.deepPath.length === path.length &&
-      declaration.node.type === 'VariableDeclaration' &&
-      declaration.node.declaration.id.name === op.name
+      item?.type !== current.type ||
+      item.index >= current.index ||
+      steps.length !== depth + 3 ||
+      steps[depth + 1].type !== 'VariableDeclarationDeclaration' ||
+      steps[depth + 2].type !== 'VariableDeclarationInit' ||
+      !isEqual(steps.slice(0, depth), scope)
     )
-      scalars.add(declaration.node)
-  }
-
-  // Visit only enclosing bodies, from outermost to innermost. A nearer
-  // declaration shadows an earlier scalar even if it is an array or object.
-  const names = new Set<string>()
-  const path = pathToNodeFromRustNodePath(call.nodePath)
-  for (const [depth, [field, kind]] of path.entries()) {
-    if (field !== 'body' && !(field === 'items' && kind === 'Block')) continue
-    const index = path[depth + 1]?.[0]
-    if (typeof index !== 'number') continue
-    const body = getNodeFromPath<Program['body']>(
-      program,
-      path.slice(0, depth + 1),
-      wasmInstance
-    )
-    if (isErr(body)) continue
-    for (const item of body.node.slice(0, index)) {
-      const value =
-        item.type === 'ExpressionStatement'
-          ? item.expression
-          : item.type === 'VariableDeclaration'
-            ? item.declaration.init
-            : undefined
-      if (value?.type === 'LabelledExpression') names.delete(value.label.name)
-      if (item.type !== 'VariableDeclaration') continue
-      const { name } = item.declaration.id
-      if (scalars.has(item)) names.add(name)
-      else names.delete(name)
-    }
+      continue
+    if (isScalarValue(op.value)) names.add(op.name)
+    else names.delete(op.name)
   }
   return [...names]
 }
@@ -479,12 +451,7 @@ export async function prepareToEditFunctionCall({
   const editable = functionCallFields(code, call, operation)
   if (isErr(editable)) return editable
   const { fields, draftFor } = editable
-  const suggestions = variablesAtCall(
-    parsed.program,
-    operations,
-    operation,
-    wasmInstance
-  )
+  const suggestions = variablesAtCall(operations, operation)
   const commandArgs: NonNullable<Command['args']> = {}
   const argDefaultValues: Record<string, string> = {}
   for (const { key, name, source } of fields) {

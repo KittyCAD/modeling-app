@@ -639,8 +639,9 @@ answer = post(height = 10, constructor = nothing())`)
 @(feature_tree = true)
 fn post(height) { return height }
 width = 50mm
-title = "Title"
+outer = 2mm
 result = if true {
+  title = "Title"
   width = [2mm, 3mm]
   size = width[0]
   visible = true
@@ -657,6 +658,7 @@ later = 10mm`)
 @(feature_tree = true)
 fn post(height) { return height }
 width = 50mm
+radius = 10mm
 s = sketch(on = XY) {
   width = [2mm, 3mm]
   size = width[0]

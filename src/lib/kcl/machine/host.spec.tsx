@@ -7,6 +7,11 @@ import {
 import { getKclCommandValue } from '@src/lib/testHelpers'
 import { createCodeSurface } from '@src/lib/editors/codeSurface'
 import { undoDepth } from '@codemirror/commands'
+import {
+  closeCompletion,
+  currentCompletions,
+  startCompletion,
+} from '@codemirror/autocomplete'
 import { StateEffect } from '@codemirror/state'
 import { correspondenceCodeExtension } from '@src/lib/kcl/correspondence/codeExtension'
 import { gatherKclProjectSource } from '@src/lib/kclProjectSource'
@@ -567,6 +572,106 @@ it('closes the old edit when the next call has no written arguments', async () =
   )
   expect(screen.queryByRole('region', { name: 'Edit post' })).toBeNull()
   expect(view.editor.contents.peek()).toContain('pillar = post(height = 10mm)')
+})
+
+async function showSuggestions(name: RegExp) {
+  const field = await screen.findByRole('textbox', { name })
+  const input = EditorView.findFromDOM(field)
+  assert(input)
+  await act(async () => {
+    input.dispatch({
+      changes: { from: 0, to: input.state.doc.length, insert: '' },
+    })
+  })
+  input.focus()
+  startCompletion(input)
+  return input
+}
+
+it.each([
+  ['without a final newline', ''],
+  ['with a final newline', '\n'],
+])('suggests only earlier scalars for a moved call %s', async (_, end) => {
+  const { calls, mount } = await openFunctionTree(
+    `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn post(height, enabled, caption) {
+  length = height * 2
+  return length
+}
+earlier = 3mm
+isVisible = true
+title = "Post"
+sizes = [1, 2]
+pillar = post(height = 10mm, enabled = false, caption = "A")
+later = 50mm
+second = post(height = 40mm, enabled = true, caption = "B")${end}`
+  )
+  calls[0].sourceRange = calls[1].sourceRange
+  await mount()
+  fireEvent.doubleClick(await functionRow(/pillar Function call/))
+  for (const name of [/height/i, /enabled/i, /caption/i]) {
+    const input = await showSuggestions(name)
+    await waitFor(() =>
+      expect(
+        currentCompletions(input.state)
+          .map(({ label }) => label)
+          .sort()
+      ).toEqual(['earlier', 'isVisible', 'title'])
+    )
+    closeCompletion(input)
+  }
+})
+
+it('does not show a global value for a shadowed function argument suggestion', async () => {
+  const code = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn post(height) {
+  h = height
+  return h
+}
+width = 50mm
+result = if true {
+  width = 2mm
+  post(height = 10mm)
+} else { 0mm }`
+  const { view, native, mount } = await openFunctionTree(code)
+  view.context.render = vi.fn(async () => {
+    await native.execute({
+      src: '/main.kcl',
+      files: new Map([
+        ['/main.kcl', new TextEncoder().encode(view.editor.contents.peek())],
+      ]),
+    })
+  })
+  await mount()
+  fireEvent.doubleClick(await functionRow(/Function call/))
+  const input = await showSuggestions(/height/i)
+  await waitFor(() =>
+    expect(currentCompletions(input.state).map(({ label }) => label)).toContain(
+      'width'
+    )
+  )
+  expect(
+    currentCompletions(input.state).find(({ label }) => label === 'width')
+      ?.detail
+  ).toBeUndefined()
+  closeCompletion(input)
+  await act(async () => {
+    input.dispatch({ changes: { from: 0, to: 0, insert: 'width' } })
+  })
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled()
+  )
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+  })
+  await waitFor(() =>
+    expect(view.editor.contents.peek()).toContain('post(height = width)')
+  )
+  await waitFor(() =>
+    expect(native.state.peek().variables.result).toMatchObject({ value: 2 })
+  )
 })
 
 async function prepareHeightEdit(
