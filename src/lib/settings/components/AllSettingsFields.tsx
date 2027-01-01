@@ -1,15 +1,11 @@
-import {
-  usePreferenceInputs,
-  useZookeeperAccount,
-} from '@src/lib/settings/components/usePreferences'
+import { accountSectionsFacet } from '@src/lib/settings/registry/contract'
+import { useSignals } from '@preact/signals-react/runtime'
+import { usePreferenceInputs } from '@src/lib/settings/components/usePreferences'
 import {
   availableCategories,
-  zookeeperPreferences,
   modelingGroups,
 } from '@src/lib/settings/preferences'
 import styles from './AllSettingsFields.module.css'
-import { SimulationSettings } from '@src/lib/zookeeper/components/SimulationSettings'
-import { ZookeeperSettings } from '@src/lib/zookeeper/components/ZookeeperSettings'
 import { ActionButton } from '@src/components/ActionButton'
 import { SettingsFieldInput } from '@src/lib/settings/components/SettingsFieldInput'
 import { SettingsSection } from '@src/lib/settings/components/SettingsSection'
@@ -33,7 +29,7 @@ import { capitaliseFC, toSync } from '@src/lib/utils'
 import { fileOperationsMountsFacet } from '@src/registry/contracts/fileOperations'
 import { APP_VERSION, getReleaseUrl } from '@src/lib/appVersion'
 import type { ComponentType, ForwardedRef } from 'react'
-import { forwardRef, useState } from 'react'
+import { forwardRef } from 'react'
 import { useSettingsNavigation } from '@src/lib/settings/SettingsNavigation'
 import {
   categoryLabel,
@@ -58,8 +54,10 @@ export const AllSettingsFields = forwardRef(
     scrollRef: ForwardedRef<HTMLDivElement>
   ) => {
     const level = activeLevel ?? 'user'
+    useSignals()
     const app = useApp()
-    const { accountId, token } = useZookeeperAccount()
+    const sections =
+      level === 'user' ? app.registry.observe(accountSectionsFacet).value : []
     const { settings, layout } = app
     const { section, select } = useSettingsNavigation()
     const { context, hasFeature } = usePreferenceInputs()
@@ -74,28 +72,18 @@ export const AllSettingsFields = forwardRef(
     const visibleCategories = availableCategories(context, level, hasFeature)
     const categories = [
       ...visibleCategories.map(({ name }) => name),
-      ...(level === 'user' ? ['zookeeper'] : []),
+      ...sections.map((s) => s.id),
       'resets',
       'about',
     ]
     const target =
       section.target === 'workspaces' ? 'category-layout' : section.target
     const selected =
-      (level === 'user' &&
-      zookeeperPreferences.some((item) => item.name === target)
-        ? 'zookeeper'
-        : undefined) ??
       categories.find((name) => target === sectionId(name)) ??
       visibleCategories.find(({ fields }) =>
         fields.some(([name]) => name === target)
       )?.name ??
       (categories.includes('app') ? 'app' : categories[0])
-
-    // Keep the account-keyed editor alive after the first visit. Its file
-    // watcher and unsaved draft belong to this dialog, even when hidden.
-    const showInstructions = activeLevel === 'user' && selected === 'zookeeper'
-    const [visitedInstructions, setVisitedInstructions] = useState(false)
-    if (showInstructions && !visitedInstructions) setVisitedInstructions(true)
 
     const fields =
       visibleCategories.find(({ name }) => name === selected)?.fields ?? []
@@ -157,23 +145,7 @@ export const AllSettingsFields = forwardRef(
                   ? 'About Design Studio'
                   : categoryLabel(selected)}
               </h2>
-              {visitedInstructions && (
-                <div className={styles.subsection} hidden={!showInstructions}>
-                  {showInstructions && accountId && (
-                    <SimulationSettings
-                      key={accountId}
-                      accountId={accountId}
-                      token={token}
-                    />
-                  )}
-                  <ZookeeperSettings
-                    accountId={accountId}
-                    files={app.fileOperations}
-                  />
-                </div>
-              )}
-              {!activeLevel || showInstructions ? null : selected ===
-                'modeling' ? (
+              {!activeLevel ? null : selected === 'modeling' ? (
                 modelingGroups(fields).map(({ title, entries }) => (
                   <section
                     key={title}
@@ -191,6 +163,9 @@ export const AllSettingsFields = forwardRef(
               ) : (
                 <div className={styles.subsection}>
                   {fields.map(renderSetting)}
+                  {sections.map(({ id, Component }) =>
+                    selected === id ? <Component key={id} /> : null
+                  )}
                   {selected === 'resets' && (
                     <>
                       <SettingsSection

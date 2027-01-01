@@ -21,7 +21,7 @@ import {
 import { insertArea, type Edge } from '@src/lib/workspaces/layoutEdits'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import { area } from '@src/lib/workspaces/presets'
-import { ClientCommandError } from '@src/lib/zookeeper/clientCommands'
+import { ClientCommandError } from '@src/lib/clientCommands/transport'
 
 export type Intent = 'explicit' | 'standing' | 'proactive'
 export type AvailableArea = Pick<

@@ -1,7 +1,7 @@
 import {
   ClientCommandError,
   type ClientCommandDefinition,
-} from '@src/lib/zookeeper/clientCommands'
+} from '@src/lib/clientCommands/transport'
 
 export const docsCommand: ClientCommandDefinition = {
   id: 'docs.search',

@@ -22,7 +22,7 @@ import { byPath, pages, searchDocs } from '@src/lib/docs/catalog'
 import { searchDocumentation } from '@src/lib/docs/command'
 import { markdownToPlainText } from '@src/lib/markdown'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
-import { ClientCommandError } from '@src/lib/zookeeper/clientCommands'
+import { ClientCommandError } from '@src/lib/clientCommands/transport'
 
 afterEach(cleanup)
 

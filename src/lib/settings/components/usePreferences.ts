@@ -7,14 +7,6 @@ import { plugins } from 'plankton'
 import type { Feature } from '@kittycad/lib'
 import { useMemo, useCallback } from 'react'
 
-export function useZookeeperAccount() {
-  const auth = useApp().auth.useAuthState()
-  return {
-    accountId: auth.matches('loggedIn') ? auth.context.user?.id : undefined,
-    token: auth.context.token,
-  }
-}
-
 export function usePreferenceInputs() {
   const { settings, userFeatures } = useApp()
   const context = settings.useSettings()

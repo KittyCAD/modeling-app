@@ -181,7 +181,6 @@ import {
   themeCompartment,
 } from '@src/editor/plugins/theme'
 import { requestWriteToFile } from '@src/editor/plugins/write'
-import { zookeeperHistoryExtension } from '@src/lib/zookeeper/editorPlugin'
 import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
 import { isCodeTheSame, normalizeLineEndings } from '@src/lib/codeEditor'
 import { isPathNotFoundError } from '@src/lib/desktop'
@@ -2259,10 +2258,7 @@ export class KclManager extends File {
       getSettings
     )
 
-    this._globalHistoryView = new HistoryView([
-      fsHistoryExtension(),
-      zookeeperHistoryExtension(),
-    ])
+    this._globalHistoryView = new HistoryView([fsHistoryExtension()])
     this._editorView = viewHost
       ? viewHost.document.createView(
           this.createEditorExtensions(),

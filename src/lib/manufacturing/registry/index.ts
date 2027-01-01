@@ -1,3 +1,16 @@
+import {
+  projectBehaviorsFacet,
+  zookeeperQuickPromptService,
+} from '@src/lib/zookeeper/next/registry/contract'
+import {
+  commandsFacet,
+  GLOBAL_COMMAND_SCOPES,
+} from '@src/registry/contracts/commands'
+import { deferOperation } from '@src/lib/commands/operation'
+import {
+  preparationPlan,
+  preparationIssue,
+} from '@src/lib/manufacturing/preparationPlan'
 import { isPending } from '@src/lib/manufacturing/draft'
 import {
   type OpenProjectSession,
@@ -261,6 +274,71 @@ const manufacturing = createZdsPlugin({
     [
       account,
       browsing,
+      factory({
+        dependencies: {
+          prompts: observeService(zookeeperQuickPromptService),
+          manufacturing: observeService(factoryService),
+          projects: observeService(projectSessionService),
+        },
+        create({ prompts, manufacturing, projects }) {
+          const label = 'Plan for manufacturing'
+          function plan(opening: OpenProjectSession) {
+            const target = prompts.current.value?.forProject(opening)
+            if (!target) return
+            const state = manufacturing.current.value?.value
+            const project = opening.project.value
+            const entry =
+              state && 'account' in state
+                ? preparationIssue(state.account.draft.value, {
+                    root: project.contents.path,
+                    id: project.storage?.projectId,
+                  })
+                : undefined
+            return {
+              suggestion: entry ? { target: entry, priority: 50 } : undefined,
+              run() {
+                const issue = target.ask(preparationPlan(entry))
+                if (issue) toast.error(issue.message)
+              },
+            }
+          }
+          return {
+            items: [
+              contribute(projectBehaviorsFacet, () => ({
+                id: 'manufacturing.plan',
+                afterPrompt: true,
+                label,
+                forProject: plan,
+              })),
+              contribute(commandsFacet, () => {
+                const opening = projects.current.value?.currentSession.value
+                if (
+                  !opening?.project.value.metadata.readWriteAccess ||
+                  !prompts.current.value
+                )
+                  return
+                return {
+                  groupId: 'application',
+                  name: label,
+                  description:
+                    'Ask Zookeeper how to prepare parts for a quote.',
+                  icon: 'sparkles' as const,
+                  scopes: GLOBAL_COMMAND_SCOPES,
+                  needsReview: false,
+                  operation: deferOperation(() => {
+                    const action = plan(opening)
+                    if (!action)
+                      return new Error(
+                        'Zookeeper is unavailable in this project.'
+                      )
+                    action.run()
+                  }),
+                }
+              }),
+            ],
+          }
+        },
+      }),
       workspace,
       contribute(modelingStatusItemsFacet, () => ({
         id: 'factory.request',

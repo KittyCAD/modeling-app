@@ -15,7 +15,11 @@ vi.mock('@src/lib/boot', () => ({
         context: { user: { id: 'test' } },
       }),
     },
-    registry: { optional: () => undefined, get: () => [] },
+    registry: {
+      observe: () => ({ value: [] }),
+      optional: () => undefined,
+      get: () => [],
+    },
     settings: {
       send,
       useSettings: () => ({
@@ -171,24 +175,6 @@ test('groups visible Modeling settings and keeps linked settings in their subsec
   ).toEqual(['Units', 'Camera & Navigation', 'Rendering', 'Grid & Snapping'])
   expect(screen.getByRole('region', { name: 'Rendering' })).toContainElement(
     screen.getByTestId('enableSSAO')
-  )
-})
-
-vi.mock('@src/lib/zookeeper/applicationInstructions', () => ({
-  defaultInstructions: 'instructions',
-  instructionsChanged: 'changed',
-  loadInstructionSettings: async () => ({ mode: 'append', text: 'saved' }),
-  saveInstructionSettings: vi.fn(),
-}))
-test('keeps unsaved personal instructions while browsing categories', async () => {
-  openSettings('#zookeeperInstructions')
-  const input = await screen.findByLabelText('Personal instructions')
-  fireEvent.change(input, { target: { value: 'unsaved text' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Modeling' }))
-  expect(input).not.toBeVisible()
-  fireEvent.click(screen.getByRole('button', { name: 'Zookeeper' }))
-  expect(await screen.findByLabelText('Personal instructions')).toHaveValue(
-    'unsaved text'
   )
 })
 

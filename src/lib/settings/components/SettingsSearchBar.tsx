@@ -18,13 +18,9 @@ import {
   keymapFacet,
   keymapService,
 } from '@src/registry/contracts/keymap'
-import {
-  availableCategories,
-  zookeeperPreferences,
-} from '@src/lib/settings/preferences'
+import { availableCategories } from '@src/lib/settings/preferences'
 import {
   usePreferenceInputs,
-  useZookeeperAccount,
   usePluginPreferences,
 } from '@src/lib/settings/components/usePreferences'
 import Fuse from 'fuse.js'
@@ -75,7 +71,6 @@ export function SettingsSearchBar({
   })
   const { select } = useSettingsNavigation()
   const [query, setQuery] = useState('')
-  const { accountId } = useZookeeperAccount()
   const inputs = usePreferenceInputs()
   const { context: settingsValues, hasFeature } = inputs
   const pluginPreferences = usePluginPreferences(inputs)
@@ -118,7 +113,6 @@ export function SettingsSearchBar({
         description: 'Reset Layout or reset settings',
         level,
       })),
-      ...(accountId ? zookeeperPreferences : []),
       ...keybindingRows.map(
         (keybinding) =>
           ({
@@ -140,7 +134,6 @@ export function SettingsSearchBar({
       levels,
       hasFeature,
       pluginPreferences,
-      accountId,
     ]
   )
   const fuse = useMemo(
