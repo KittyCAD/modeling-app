@@ -1445,6 +1445,48 @@ mod sync {
 }
 
 #[tokio::test]
+async fn test_trim_finishes_on_last_allowed_pass() {
+    use crate::frontend::api::SceneGraphDelta;
+    use crate::frontend::api::SourceDelta;
+    use crate::frontend::trim::execute_trim_loop;
+
+    let kcl = r#"sketch(on = XY) {
+  line(start = [var -8mm, var 0mm], end = [var 8mm, var 0mm])
+}"#;
+    let ctx = crate::ExecutorContext::new_mock(None).await;
+    let mut frontend = crate::frontend::FrontendState::new();
+    frontend.program = crate::Program::parse_no_errs(kcl).unwrap();
+    let outcome = ctx.run_mock(&frontend.program, &Default::default()).await.unwrap();
+    ctx.close().await;
+    let outcome = frontend.update_state_after_exec(outcome, false);
+    let scene = SceneGraphDelta::new(frontend.scene_graph, vec![], false, outcome);
+    let start = Coords2d { x: 0.0, y: -2.0 };
+    let stroke = [start, Coords2d { x: 0.0, y: 2.0 }, start];
+
+    // After the last edit, one more pass must confirm the stroke is finished.
+    let trim = async |clear_after: usize| {
+        let mut edits = 0;
+        let unit = kcl_api::UnitLength::Millimeters;
+        let result = execute_trim_loop(&stroke, unit, scene.clone(), |_, mut delta| {
+            edits += 1;
+            if edits == clear_after {
+                delta.new_graph.objects.clear();
+            }
+            let text = format!("edit {edits}");
+            std::future::ready(Ok((SourceDelta { text }, delta)))
+        })
+        .await;
+        (edits, result)
+    };
+
+    let (edits, unfinished) = trim(1001).await;
+    assert_eq!(edits, 1000);
+    assert_eq!(unfinished.unwrap_err(), "Reached max iterations (1000)");
+    let (_, finished) = trim(999).await;
+    assert_eq!(finished.unwrap().0.text, "edit 999");
+}
+
+#[tokio::test]
 async fn test_execute_trim_flow_infrastructure() {
     // Simple test to verify the infrastructure works
     // This is a minimal test that just verifies we can parse KCL and set up the frontend
