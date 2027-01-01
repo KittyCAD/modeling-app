@@ -379,6 +379,7 @@ test(
 
     user.id = randomUUID()
     await page.reload()
+    await page.getByTestId('settings-dialog-panel').waitFor()
     await expect(mode).toBeEnabled()
     await expect(mode).toHaveValue('default')
     await expect(proactive).toBeChecked()
@@ -390,6 +391,7 @@ test(
 
     user.id = firstAccount
     await page.reload()
+    await page.getByTestId('settings-dialog-panel').waitFor()
     await expect(mode).toHaveValue('append')
     await expect(text).toHaveValue('Use blue fasteners.')
     await expect(proactive).not.toBeChecked()
