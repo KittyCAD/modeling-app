@@ -483,19 +483,23 @@ heights = map([10mm], f = post)`,
     })
   })
 
-  it.each(['2', 'nothing()'])(
-    'rejects repeated shorthand when by = %s',
-    async (by) => {
+  it.each([
+    ['2', '10'],
+    ['nothing()', '10'],
+    ['nothing()', '[1, 2]'],
+  ])(
+    'rejects repeated shorthand when by = %s and the input is %s',
+    async (by, input) => {
       const code = `@settings(kclVersion = 3.0)
 @(feature_tree = false)
 fn nothing(value?) { return value }
 @(feature_tree = true)
-fn myDiff(@x, by? = 1) { return x - by }
+fn myDiff(@x, height, by? = 1) { return height }
 by = ${by}
-answer = myDiff(10, by, by)`
+answer = myDiff(${input}, by, by, height = 10)`
       // Debug Wasm asserts on duplicate shorthand, so only the editor sees the duplicate.
       const { prepare, kclManager } = await loadFunctionCall(
-        code.replace('by, by)', 'by)')
+        code.replace('by, by,', 'by,')
       )
       vi.spyOn(kclManager, 'code', 'get').mockReturnValue(code)
       kclManager.lastSuccessfulCode = code
@@ -507,13 +511,14 @@ answer = myDiff(10, by, by)`
 
   it.each([
     ['@body: Block', 'post(height) {}'],
-    ['@values: [number; 2]', 'post(height, 3, 4)'],
+    ['@values: [number; 2]', 'post(height, n, n)'],
   ])('keeps shorthand editable alongside %s', async (input, call) => {
     const edit =
       await editCall(`@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
 @(feature_tree = true)
 fn post(${input}, height) { return height }
 height = 10mm
+n = 3
 answer = ${call}`)
     expect(edit.argDefaultValues).toEqual({ argument0: 'height' })
     expect(edit.command.args?.argument0.displayName).toBe('height')
