@@ -16,6 +16,14 @@ import type { ProjectConversationSummary } from '@src/lib/zookeeper/registry/pro
 import type { ReasoningModes } from '@src/lib/zookeeper/reasoningModes'
 import { contract, Facet, service } from 'plankton'
 
+import type { Conversion } from '@src/lib/zookeeper/stepConversion'
+
+/** All entry points share one picker and confirmation at a time. */
+export const stepConversionService = service<{
+  convert(target: Conversion): void
+  attachHome(run: () => void): () => void
+}>('zookeeper.stepConversion')
+
 export const ZOOKEEPER_PROJECT_DRAWER = 'zookeeper.projectDrawer'
 
 export function conversationKey(projectPath: string, conversationId?: string) {
@@ -34,6 +42,9 @@ export interface PreparingQuickPrompt {
 export interface ZookeeperHomeService {
   readonly reasoningModes?: ReadonlySignal<ReasoningModes | undefined>
   readonly history?: {
+    /** Keep saved chat discovery running while at least one history view is visible. */
+    observeProjects(): () => void
+    discovering: ReadonlySignal<boolean>
     hasMore: ReadonlySignal<boolean>
     loading: ReadonlySignal<boolean>
     loadMore(): Promise<Error | undefined>
@@ -78,6 +89,7 @@ export const zookeeperQuickPromptService = service<{
     | {
         readonly visible: boolean
         reveal(): Error | undefined
+        startConversation: ZookeeperSessionController['startConversation']
         ask(prompt: string): Error | undefined
       }
     | undefined
