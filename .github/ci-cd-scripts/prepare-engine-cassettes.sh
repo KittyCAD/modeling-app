@@ -104,12 +104,21 @@ download_scope() {
       continue
     fi
     downloaded[$shard]=$(( ${downloaded[$shard]:-0} + 1 ))
+    # After a PR updates past #17258, its old preview can still supply local KCL recordings.
+    local legacy_preview=false
+    if [[ -n "$pr" && -n "${GITHUB_EVENT_PATH:-}" ]] && jq -e --slurpfile event "$GITHUB_EVENT_PATH" '
+      $event[0].pull_request.head.sha as $head | $head and .head_sha and .head_sha != $head and
+      (.head_commit.timestamp | strings | . < "2026-12-30T04:50:14Z")' >/dev/null <<< "$run"; then legacy_preview=true; fi
     mkdir -p "$directory"
     for recording in "$staging"/*.json; do
       [[ -f "$recording" ]] || continue
       filename=${recording##*/}
       [[ "$filename" =~ ^[0-9a-f]{64}\.json$ ]] || continue
       if [[ ! -e "$directory/$filename" ]]; then
+        if [[ "$legacy_preview" == true ]] && jq -e '
+          first(.[0][] | select(.from == "client" and (.binary | not)) |
+            .wire | fromjson | (.cmd.type // .type) | select(. == "begin_execution" or . == "exec_kcl_project"))
+          == "begin_execution"' "$recording" >/dev/null 2>&1; then continue; fi
         cp "$recording" "$directory/$filename"
         echo "Engine cassette $filename from $name (run $run_id)"
       fi
