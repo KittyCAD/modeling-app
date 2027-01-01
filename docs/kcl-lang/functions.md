@@ -54,6 +54,27 @@ affects both calls.
 
 ## Point-and-click editability
 
+Finish any active sketch, then double-click a custom function call in the
+feature tree or choose **Edit** from its context menu. You can edit numbers,
+booleans, and strings passed to the call, including calls to imported functions
+in the current file. The dialog checks KCL syntax as you type. **Submit** saves
+the changed arguments in one edit and renders the model. **Cancel** leaves the
+code alone.
+
+Use the code editor for omitted arguments, geometry, arrays, objects, and calls
+inside function bodies. A call inside a function can run more than once, even
+when the tree shows one row. Use the code editor to set an unlabeled input
+in a pipeline to a bare variable name, which KCL can treat as shorthand.
+
+The feature tree hides calls with no visible operations. If an edit turns
+off the last operation in a call, use **Undo** or change the argument in
+the code editor to bring the row back. With automatic rendering off, use
+**Render code** after Undo to refresh the tree.
+
+A valid expression can still cause an error when the model renders. For
+example, a corner radius might be too large for the slab. Use **Undo** to
+restore the previous arguments.
+
 Custom functions are useful when the same parameterized feature needs to be
 reused with different inputs. However, Zoo Design Studio's point-and-click
 tools cannot currently edit sketches inside a custom function body.
