@@ -1,6 +1,6 @@
 # Tooling layout
 
-Open `/?workspace=tooling` on the Studio dev server. You can also pick **Tooling layout** from an Area header. The sample uses eight synthetic assemblies. It evaluates KCL locally and projects their GLBs in the browser.
+Open `/?workspace=tooling` on the Studio dev server or this branch’s Vercel preview. You can also pick **Tooling layout** from an Area header. The sample uses eight synthetic assemblies. It evaluates KCL locally and projects their GLBs in the browser.
 
 1. Double-click **Section C-C** in the views list. Move **Cut position** and watch the arrows on the parent view, the hatch and the tool numbers. Drag either view to move it. **Fit sheet** brings back the full layout.
 2. Click **Edit title block & revisions**. Change a cell or add an entry in `border.kcl`, then click **Run KCL**. Each title row has its own height and relative column widths. Each revision entry needs one value per column.

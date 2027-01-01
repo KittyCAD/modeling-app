@@ -31,4 +31,6 @@ function tooling(): Extension {
     })),
   ]
 }
-export default import.meta.env.DEV ? tooling() : []
+export default import.meta.env.DEV || import.meta.env.VERCEL_ENV === 'preview'
+  ? tooling()
+  : []
