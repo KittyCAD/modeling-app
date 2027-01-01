@@ -21,8 +21,16 @@ fillet(
 )
 ```
 
+The [fillet example](/docs/kcl-std/functions/std-solid-fillet#examples) pairs adjacent walls to round all four corners of a plate. `sideFaces = [plateRegion.tags.line1, plateRegion.tags.line2]` selects the vertical edge at one corner.
+
+![Plate with all four corners rounded](/kcl-test-outputs/serial_test_example_fn_std-solid-fillet0.png)
+
+The [chamfer example](/docs/kcl-std/functions/std-solid-chamfer#examples) uses the same four pairs to bevel the corners.
+
+![Plate with all four corners beveled](/kcl-test-outputs/serial_test_example_fn_std-solid-chamfer0.png)
+
 The faces in `sideFaces` run along the length of the edge. An operation can
-split an edge into multiple edges that still have the same side faces. To select
+[split an edge](https://zoo.dev/docs/kcl-book/edge_references.html#split-edges-and-one-end-face) into multiple edges that still have the same side faces. To select
 one split, add an `endFaces` entry for a face touching the end of the intended
 edge:
 

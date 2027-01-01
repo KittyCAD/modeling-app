@@ -1,4 +1,6 @@
 import type { ReadonlySignal } from '@preact/signals-core'
+import type { SketchTool } from '@src/lib/kcl/sketch/workflow'
+import type { AreaTools } from '@src/lib/editors/tools/tools'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { ExecState, Program } from '@src/lang/wasm'
 import type { CameraShortcutHints } from '@src/lib/cameraViewCommands'
@@ -78,6 +80,7 @@ export type ModelingSceneAccess = Pick<
 export interface ModelingViewContext {
   /** This view can inspect geometry while Zookeeper still edits the shared document. */
   preview?: ReadonlySignal<boolean>
+  tools: AreaTools
   readonly importFile?: (projectRelativePath: string) => void
   settings: SettingsRegistryService
   behaviorError: ReadonlySignal<Error | undefined>
@@ -129,6 +132,10 @@ export type ModelingStatusItem = {
     }
 )
 export const modelingViewContract = contract({
+  sketchToolsFacet: new Facet<SketchTool, readonly SketchTool[]>(
+    'kcl.sketch.tools',
+    (tools) => tools
+  ),
   modelingViewContextsService: service<
     ReadonlySignal<ReadonlyMap<EditorAreaGroup, ModelingViewContext>>
   >('modeling-view.contexts'),
@@ -145,6 +152,7 @@ export const modelingViewContract = contract({
   >('modeling-view.status-items', (values) => values),
 })
 export const {
+  sketchToolsFacet,
   modelingViewContextsService,
   modelingStatusItemsFacet,
   modelingInteractionViewsFacet,
@@ -152,6 +160,7 @@ export const {
 } = modelingViewContract
 
 export const observations = inputs({
+  sketchTools: observe(sketchToolsFacet),
   modelingBehaviorService: observeService(modelingBehaviorService),
   modelingInteractionViewsFacet: observe(modelingInteractionViewsFacet),
   modelingStatusItemsFacet: observe(modelingStatusItemsFacet),

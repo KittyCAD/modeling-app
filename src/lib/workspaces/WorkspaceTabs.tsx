@@ -1,6 +1,7 @@
 import styles from './AreaHeader.module.css'
 import './WorkspaceTabs.module.css'
 import { useGesture } from '@src/lib/dragging/useGesture'
+import { observeResize } from '@src/lib/observeResize'
 import { tabCandidates, type TabDrop } from '@src/lib/workspaces/tabDrag'
 import {
   useContext,
@@ -50,9 +51,23 @@ export function WorkspaceTabs() {
   const stripRef = useRef<HTMLDivElement>(null)
   const activeTab = useRef<HTMLDivElement>(null)
   const active = store?.activeId.value
+  const reveal = () => {
+    const strip = stripRef.current
+    const tab = activeTab.current
+    if (!strip || !tab) return
+    const left =
+      tab.getBoundingClientRect().left - strip.getBoundingClientRect().left
+    strip.scrollTo(
+      strip.scrollLeft +
+        Math.min(left, Math.max(0, left + tab.offsetWidth - strip.clientWidth)),
+      0
+    )
+  }
   useLayoutEffect(() => {
-    activeTab.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
-  }, [active, selection?.workspace?.id])
+    reveal()
+    const strip = stripRef.current
+    if (strip) return observeResize([strip], reveal)
+  }, [active, selection?.workspace?.id, store?.visible.value])
   if (!store?.visible.value) return null
 
   const items = store.items.value
@@ -238,6 +253,8 @@ export function WorkspaceTabs() {
                   label="Workspace"
                   buttonLabel="Show workspaces"
                   placement="inline"
+                  panelClassName="studio-menu-neutral"
+                  blurOnSelect
                   value={workspace.id}
                   options={selection.options.filter(
                     (option) =>

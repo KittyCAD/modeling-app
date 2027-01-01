@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react'
 import {
@@ -12,6 +13,7 @@ import {
   AreaSlot,
   createAreaPlacement,
 } from '@src/lib/workspaces/AreaPlacement'
+import { area as presetArea } from '@src/lib/workspaces/presets'
 import { Registry, slot } from 'plankton'
 import { afterEach, expect, it } from 'vitest'
 import docs from '@src/lib/docs/registry'
@@ -38,6 +40,20 @@ it('registers Docs independently of any project and releases it on removal', asy
   expect(contributions()).toEqual([])
   await registry.replace(features, [docs])
   expect(contributions()).toHaveLength(1)
+})
+
+it.each([
+  [
+    'Zoo Design Studio Getting Started',
+    '/docs/zoo-design-studio/getting-started',
+  ],
+  ['KCL language Enums', '/docs/kcl-lang/enums'],
+  [
+    'KCL standard library extrude',
+    '/docs/kcl-std/functions/std-sketch-extrude',
+  ],
+])('ranks the exact topic and title first for %s', (query, path) => {
+  expect(searchDocs(query)[0].path).toBe(path)
 })
 
 it('finds article text as well as titles and ranks exact matches above mentions', () => {
@@ -92,6 +108,11 @@ it('keeps the bundled search text in sync with each article', () => {
   }
 })
 
+it('keeps author comments out of supported format sections', () => {
+  const note = /^## Supported (?:Import|Export) Formats\s+\{\/\*/m
+  expect(pages.filter((p) => note.test(p.body)).map((p) => p.path)).toEqual([])
+})
+
 it('preserves identifiers and type unions in search excerpts', () => {
   const cli = searchDocs('ZOO_API_TOKEN').find(
     (hit) => hit.path === '/docs/developer-tools/cli/manual/zoo'
@@ -137,6 +158,17 @@ it('gives Zookeeper bounded, paged citations with no raw document payload', asyn
   }
 })
 
+it('distinguishes same-title FAQ results by their visible summaries', () => {
+  render(<Docs />)
+  const name = 'How much API usage is included?'
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: name } })
+  const results = screen.getAllByRole('button', { name })
+  for (const summary of ['API Pricing', 'Pricing']) {
+    const result = results.find((row) => within(row).queryByText(summary))
+    expect(result).toHaveAccessibleDescription(summary)
+  }
+})
+
 it('keeps searches independent and opens linked articles in the same pane', () => {
   render(
     <>
@@ -153,6 +185,8 @@ it('keeps searches independent and opens linked articles in the same pane', () =
   fireEvent.change(field, { target: { value: 'extrude surface' } })
   fireEvent.click(panel.getByRole('button', { name: 'Extrude Surface' }))
   expect(panel.getByRole('heading', { name: 'Extrude Surface' })).toBeVisible()
+  const intro = panel.getByText(/Use the same Extrude tool/)
+  expect(intro.querySelector('br')).toBeNull()
   fireEvent.click(panel.getAllByRole('link', { name: 'Extrude Solid' })[0])
   expect(panel.getByRole('heading', { name: 'Extrude Solid' })).toBeVisible()
   expect(
@@ -203,7 +237,7 @@ it('sends an article to the focused reader and leaves other copies alone', async
     </>
   )
   const [first, second] = await screen.findAllByRole('searchbox')
-  expect(ready).toBe(true)
+  await waitFor(() => expect(ready).toBe(true))
   fireEvent.change(first, { target: { value: 'sketch' } })
   second.focus()
   const url = 'https://zoo.dev/docs/kcl-lang/sketches'
@@ -250,6 +284,40 @@ it('keeps the open article and Back history when another slot changes', async ({
   expect(screen.getByRole('article', { name: 'Extrude Solid' })).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Back' }))
   expect(screen.getByRole('searchbox')).toHaveValue('extrude solid')
+})
+
+it('restores Docs history only for the same tab and area', async ({
+  onTestFinished,
+}) => {
+  const registry = new Registry()
+  onTestFinished(() => registry.dispose())
+  await registry.configure([docs])
+  const area = registry.get(workspaceAreasFacet)[0]
+  if (area.scope !== 'global') throw new Error('Missing Docs area')
+  const first = { get: () => presetArea('left', 'global', 'docs') }
+  const second = { ...first }
+  const reader = (arrangement: typeof first, id = 'left') => (
+    <area.Component placement={{ arrangement, id }} />
+  )
+  const { rerender } = render(reader(first))
+  fireEvent.change(await screen.findByRole('searchbox'), {
+    target: { value: 'extrude solid' },
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'Extrude Solid' }))
+  rerender(<></>)
+  rerender(reader(second))
+  expect(screen.getByRole('heading', { name: 'Browse by topic' })).toBeVisible()
+  fireEvent.change(screen.getByRole('searchbox'), {
+    target: { value: 'fillet' },
+  })
+  rerender(reader(first, 'right'))
+  expect(screen.getByRole('searchbox')).toHaveValue('')
+  rerender(reader(first))
+  expect(screen.getByRole('article', { name: 'Extrude Solid' })).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+  expect(screen.getByRole('searchbox')).toHaveValue('extrude solid')
+  rerender(reader(second))
+  expect(screen.getByRole('searchbox')).toHaveValue('fillet')
 })
 
 it('signals readiness after a cached reader attaches and on each reveal', async ({

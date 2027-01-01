@@ -254,7 +254,6 @@ export function createZookeeperRuntime(
   services: ZookeeperRuntimeServices,
   loadController: () => Promise<ZookeeperSessionControllerModule> = loadZookeeperSessionController
 ) {
-  const catalog = createConversationCatalog()
   const active = signal<ZookeeperActivation>()
   const accountId = computed(() => {
     const auth = services.auth.value
@@ -562,7 +561,6 @@ export function createZookeeperRuntime(
           accountId,
           reasoningModes: reasoningModes.peek(),
           notifications: services.notifications,
-          canResumeConversation: catalog.canResume,
           apiToken: next.apiToken,
           renderBackgroundThumbnail: async (projectPath, token, signal) => {
             const settings = services.settings.peek()
@@ -812,7 +810,6 @@ export function createZookeeperRuntime(
 
   return {
     accountId,
-    catalog,
     reasoningModes,
     currentProject,
     readOnlyProject,
@@ -985,8 +982,7 @@ const conversationDirectory = defineFactory({
     const connections = createProjectConnections(
       projectWriteLocks,
       runtime.reasoningModes,
-      notifications.current,
-      runtime.catalog.canResume
+      notifications.current
     )
     const shellProject = computed(() => {
       const projects = shell.projectSessionService.current.value
@@ -1014,7 +1010,8 @@ const conversationDirectory = defineFactory({
     const selection = createConversationSelection(
       computed(() => projectController.value ?? runtime.session.value)
     )
-    const { accountId, catalog } = runtime
+    const catalog = createConversationCatalog()
+    const { accountId } = runtime
     let stopCatalog: (() => void) | undefined
     let stopEnvironment: (() => void) | undefined
     const refreshCatalog = () => {
@@ -1159,13 +1156,15 @@ const conversationDirectory = defineFactory({
             return
           }
           const recent = !!composer.current.value
+          const discoverMissing = catalog.initialPageSettled.value
           const candidates = new Map<string, number>()
           for (const path of overviews.entries.value.keys()) {
             addConversationReplayCandidates(
               candidates,
               projectConversationInputs(path),
               // Recent Chats lists every loaded summary. Don't discover unloaded history.
-              recent ? catalog.entries.value.size : 3
+              recent ? catalog.entries.value.size : 3,
+              !recent && discoverMissing
             )
           }
           replays.refresh(
@@ -1604,7 +1603,8 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
             if (
               !controller ||
               presentation.value?.opening !== current ||
-              controller.projectPath !== request.projectPath
+              controller.projectPath !== request.projectPath ||
+              controller.isClearingChat.value
             ) {
               sessions?.waitForConnection(intent.selection)
               return
@@ -1698,39 +1698,62 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
               )
               return result instanceof Error ? result : undefined
             }
+            function readyChat() {
+              const problem = reveal()
+              if (problem) return problem
+              const path = session.project.peek().contents.path
+              const state = controller?.actor.getSnapshot().context
+              if (
+                !controller ||
+                !account ||
+                accountId.peek() !== account ||
+                attached?.opening !== session ||
+                presentation.peek() !== attached ||
+                controller.projectPath !== path ||
+                controller.showManualConnect.peek() ||
+                state?.abruptlyClosed ||
+                state?.setupFailed ||
+                state?.accessDeniedCode
+              )
+                return new Error(
+                  'Connect Zookeeper to this project, then try again.'
+                )
+              if (
+                controller.currentConversationId.peek() !== conversation ||
+                controller.isClearingChat.peek() ||
+                controller.hasPendingWork.peek() ||
+                controller.queue.peek().length
+              )
+                return new Error(
+                  'Wait for Zookeeper to finish, then try again.'
+                )
+              // Starting a conversation switches draft keys. Never strand unsent text or attachments.
+              if (
+                composer.current.peek()?.activeKey.peek() ===
+                  firstPromptKey(path) &&
+                drafts.current
+                  .peek()
+                  ?.current.peek()
+                  .firstPrompts.peek()
+                  .some((draft) => draft.projectPath === path)
+              )
+                return new Error(
+                  'Finish your unsent Zookeeper message, then try again.'
+                )
+              return { controller, attached }
+            }
             return {
               visible: workspace.isOpen(zookeeperArea.id),
               reveal,
+              startConversation(first) {
+                const chat = readyChat()
+                if (chat instanceof Error) return Promise.reject(chat)
+                return chat.controller.startConversation(first)
+              },
               ask(prompt) {
-                const problem = reveal()
-                if (problem) return problem
-                const path = session.project.peek().contents.path
-                const state = controller?.actor.getSnapshot().context
-                if (
-                  !controller ||
-                  !account ||
-                  accountId.peek() !== account ||
-                  attached?.opening !== session ||
-                  presentation.peek() !== attached ||
-                  controller.projectPath !== path ||
-                  controller.showManualConnect.peek() ||
-                  controller.conversationLookupFailed.peek() ||
-                  state?.abruptlyClosed ||
-                  state?.setupFailed ||
-                  state?.accessDeniedCode
-                )
-                  return new Error(
-                    'Connect Zookeeper to this project, then try again.'
-                  )
-                if (
-                  controller.currentConversationId.peek() !== conversation ||
-                  controller.isClearingChat.peek() ||
-                  controller.hasPendingWork.peek() ||
-                  controller.queue.peek().length
-                )
-                  return new Error(
-                    'Wait for Zookeeper to finish, then try again.'
-                  )
+                const chat = readyChat()
+                if (chat instanceof Error) return chat
+                const { controller, attached } = chat
                 const source =
                   attached.activePath?.() ?? controller.activeFilePath?.()
                 if (
@@ -1742,19 +1765,6 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
                 )
                   return new Error(
                     'Open a file in this project, then try again.'
-                  )
-                // Starting a conversation switches draft keys. Never strand unsent text or attachments.
-                if (
-                  composer.current.peek()?.activeKey.peek() ===
-                    firstPromptKey(path) &&
-                  drafts.current
-                    .peek()
-                    ?.current.peek()
-                    .firstPrompts.peek()
-                    .some((draft) => draft.projectPath === path)
-                )
-                  return new Error(
-                    'Finish your unsent Zookeeper message, then try again.'
                   )
                 if (deliver(controller, prompt)) return
                 return new Error(

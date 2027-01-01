@@ -1,3 +1,4 @@
+import { codeSelection, codemodSelections } from '@src/lib/kcl/tools/focus'
 import type { ResolveSelectionReferences } from '@src/lib/kcl/modeling/document'
 import { applySceneOverlayTheme } from '@src/lib/kcl/scene/applyPreferences'
 import type { ModelingDocumentAdapter } from '@src/lib/kcl/machine/document'
@@ -34,13 +35,9 @@ import {
   ensureDefaultKclVersionOnBlankMain,
   isMainKclPath,
 } from '@src/lang/project'
-import {
-  getNodeFromPath,
-  getSettingsAnnotation,
-  traverse,
-} from '@src/lang/queryAst'
+import { getSettingsAnnotation, traverse } from '@src/lang/queryAst'
 import { CommandLogType } from '@src/lang/std/commandLog'
-import { isSketchBlock, isTopLevelModule, topLevelRange } from '@src/lang/util'
+import { isSketchBlock, isTopLevelModule } from '@src/lang/util'
 import type {
   ArtifactGraph,
   ExecCallbacks,
@@ -392,6 +389,16 @@ export class KclManager extends File {
     return this.viewHost !== undefined
   }
   readonly systemDeps: ProjectSystemDeps
+
+  // Until the Modeling session supplies export inputs, read them from this manager.
+  get project() {
+    return this.systemDeps.project
+  }
+
+  get fileOperations() {
+    return this.systemDeps.fileOperations
+  }
+
   private _modelingSend: (eventInfo: ModelingMachineEvent) => void = () => {}
   /** React publishes modeling snapshots for consumers such as Named Views. */
   private readonly _modelingState = signal<StateFrom<
@@ -1426,17 +1433,22 @@ export class KclManager extends File {
         (tr) => tr.isUserEvent('undo') || tr.isUserEvent('redo')
       )
       const isSketchSolveMode = this.modelingState?.matches('sketchSolveMode')
-      const isDirectSketchHistoryReplay =
+      const isCheckpointHistoryReplay =
         isSketchSolveMode &&
         update.transactions.some(
           (tr) =>
             (tr.isUserEvent('undo') || tr.isUserEvent('redo')) &&
             tr.effects.some(
               (effect) =>
-                effect.is(directSketchHistoryMarkerEffect) &&
-                this.directSketchHistoryCheckpointsByEntryId.has(
-                  effect.value.entryId
-                )
+                (effect.is(directSketchHistoryMarkerEffect) &&
+                  this.directSketchHistoryCheckpointsByEntryId.has(
+                    effect.value.entryId
+                  )) ||
+                (effect.is(sketchCheckpointHistoryEffect) &&
+                  effect.value.redoCheckpointId != null) ||
+                (effect.is(syntheticHistoryCommitEffect) &&
+                  (effect.value.redoAdditionalSpec?.sketchCheckpointId ??
+                    effect.value.redoCheckpointId) != null)
             )
         )
       const isNonSketchHistoryReplay =
@@ -1444,7 +1456,7 @@ export class KclManager extends File {
       const shouldSkipExecutionForAnnotation =
         hasSkipExecutionAnnotation && !isNonSketchHistoryReplay
 
-      if (isDirectSketchHistoryReplay) return
+      if (isCheckpointHistoryReplay) return
       if (shouldSkipExecutionForAnnotation) return
 
       this.scheduleEditorExecution({
@@ -2585,7 +2597,7 @@ export class KclManager extends File {
         path: this.path,
         rustContext: this.rustContext,
         callbacks: this.createExecutionCallbacks(currentExecutionId),
-        source: this.modelingState?.matches('sketchSolveMode')
+        source: this.modelingState?.matches({ sketchSolveMode: 'active' })
           ? undefined
           : args.source,
       })
@@ -3016,42 +3028,16 @@ export class KclManager extends File {
 
     const astWithUpdatedSource = await this.safeParse(newCode)
     if (!astWithUpdatedSource) return Promise.reject(new Error('bad ast'))
-    let returnVal: Selections | undefined = undefined
-
-    if (optionalParams?.focusPath) {
-      returnVal = {
-        graphSelections: [],
-        otherSelections: [],
-      }
-
-      for (const path of optionalParams.focusPath) {
-        const getNodeFromPathResult = getNodeFromPath<any>(
+    const paths = optionalParams?.focusPath
+    const selections = paths
+      ? codemodSelections(
           astWithUpdatedSource,
-          path,
+          paths,
           await this.wasmInstancePromise
         )
-        if (err(getNodeFromPathResult))
-          return Promise.reject(getNodeFromPathResult)
-        const { node } = getNodeFromPathResult
-
-        const { start, end } = node
-
-        if (!start || !end)
-          return {
-            selections: undefined,
-            newAst: astWithUpdatedSource,
-          }
-
-        if (start && end) {
-          returnVal.graphSelections.push({
-            codeRef: {
-              range: topLevelRange(start, end),
-              pathToNode: path,
-            },
-          })
-        }
-      }
-    }
+      : undefined
+    if (err(selections)) return Promise.reject(selections)
+    if (paths && !selections) return { newAst: astWithUpdatedSource }
 
     if (execute) {
       await this.executeAst({
@@ -3066,7 +3052,7 @@ export class KclManager extends File {
       if (err(didReParse)) return Promise.reject(didReParse)
     }
 
-    return { selections: returnVal, newAst: astWithUpdatedSource }
+    return { selections, newAst: astWithUpdatedSource }
   }
 
   get defaultPlanes() {
@@ -3923,36 +3909,7 @@ export class KclManager extends File {
     })
   }
   createEditorSelection(selections: Selections) {
-    let codeBasedSelections = []
-    // Handle empty graphSelections array to avoid runtime errors
-    if (selections.graphSelections.length === 0) {
-      const defaultCursor = EditorSelection.cursor(
-        this._editorView?.state.doc.length || 0
-      )
-      return EditorSelection.create([defaultCursor], 0)
-    }
-    for (const selection of selections.graphSelections) {
-      const cr = selection.codeRef
-      if (!cr?.range) continue
-      const safeEnd = Math.min(
-        cr.range[1],
-        this._editorView?.state.doc.length || cr.range[1]
-      )
-      codeBasedSelections.push(EditorSelection.range(cr.range[0], safeEnd))
-    }
-    const lastSel =
-      selections.graphSelections[selections.graphSelections.length - 1]
-    const lastRange = lastSel?.codeRef?.range
-    if (!lastRange) {
-      const defaultCursor = EditorSelection.cursor(
-        this._editorView?.state.doc.length || 0
-      )
-      return EditorSelection.create([defaultCursor], 0)
-    }
-    const end = lastRange[1]
-    const safeEnd = Math.min(end, this._editorView?.state.doc.length || end)
-    codeBasedSelections.push(EditorSelection.cursor(safeEnd))
-    return EditorSelection.create(codeBasedSelections, 1)
+    return codeSelection(selections, this._editorView?.state.doc.length ?? 0)
   }
   // We will ONLY get here if the user called a select event.
   // This is handled by the code mirror kcl plugin.

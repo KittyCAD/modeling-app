@@ -72,7 +72,12 @@ before showing `before` and `after`. On confirmation, call
 `runOperation(preview.apply)`. On dismissal, call `preview.cancel()`.
 Starting a new preview in the same Area cancels the previous one.
 
-A selection change, a file rename, loss of write access or replacement of
+By default, changing the Area's selection invalidates the preview. Set
+`selectionSource: 'input'` when the submitted arguments already contain
+the selections. For example, closing the Extrude dialog clears the live
+selection while the tool still needs the submitted profile.
+
+A file rename, loss of write access or replacement of
 the tool or planner can invalidate a preview during review. Ask for a new
 preview if the apply step reports a stale target.
 
