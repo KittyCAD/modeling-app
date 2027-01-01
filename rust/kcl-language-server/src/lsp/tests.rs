@@ -1315,6 +1315,38 @@ async fn test_kcl_lsp_hover_uses_utf16_columns() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn test_kcl_lsp_hover_keeps_long_single_paragraph() {
+    use tower_lsp::lsp_types as lsp;
+
+    let server = kcl_lsp_server(false).await.unwrap();
+    let open = did_open_params("@settings(kclVersion = 3.0)\nresult = hole::holeAt([part], plane = cutPlane)");
+    let uri = open.text_document.uri.clone();
+    server.did_open(open).await;
+
+    let hover = server
+        .hover(lsp::HoverParams {
+            text_document_position_params: lsp::TextDocumentPositionParams {
+                text_document: lsp::TextDocumentIdentifier { uri },
+                position: lsp::Position::new(1, 17),
+            },
+            work_done_progress_params: Default::default(),
+        })
+        .await
+        .unwrap()
+        .unwrap();
+    let lsp::HoverContents::Markup(contents) = hover.contents else {
+        panic!("expected a function hover");
+    };
+    assert!(
+        contents
+            .value
+            .contains("This can be used to insert a hole where there is no face, or into a non-planar face."),
+        "{}",
+        contents.value
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn test_kcl_lsp_on_hover_shebang() {
     let server = kcl_lsp_server(false).await.unwrap();
 
@@ -1405,6 +1437,37 @@ async fn test_kcl_lsp_signature_help() {
         assert!(signature_help.signatures[0].label.starts_with("startSketchOn"));
     } else {
         panic!("Expected signature help");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_kcl_lsp_signature_help_after_unicode_comment() {
+    use tower_lsp::lsp_types as lsp;
+
+    let server = kcl_lsp_server(false).await.unwrap();
+    for (version, comment) in [(1, "A"), (2, "π"), (3, "猫"), (4, "🧭")] {
+        let change = did_change_params(&format!("// {comment}\nvalue = pow(12, exp = 3)"), version);
+        let uri = change.text_document.uri.clone();
+        server.did_change(change).await;
+
+        for (column, expected) in [(12, 0), (13, 0), (22, 1)] {
+            let help = server
+                .signature_help(lsp::SignatureHelpParams {
+                    text_document_position_params: lsp::TextDocumentPositionParams {
+                        text_document: lsp::TextDocumentIdentifier { uri: uri.clone() },
+                        position: lsp::Position::new(1, column),
+                    },
+                    context: None,
+                    work_done_progress_params: Default::default(),
+                })
+                .await
+                .unwrap();
+            assert_eq!(
+                help.and_then(|h| h.active_parameter),
+                Some(expected),
+                "{comment} at column {column}"
+            );
+        }
     }
 }
 

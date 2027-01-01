@@ -4,6 +4,7 @@ import type { Plane } from '@rust/kcl-lib/bindings/Plane'
 import type { PlaneInfo } from '@rust/kcl-lib/bindings/PlaneInfo'
 import type { Point3d } from '@rust/kcl-lib/bindings/Point3d'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
+import { createEmptyAst } from '@src/editor/plugins/ast'
 import { createEdgeRefObjectExpression } from '@src/lang/modifyAst/edges'
 import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
 import type {
@@ -1474,6 +1475,22 @@ profile004 = circle(sketch003, center = [-88.54, 209.41], radius = 42.72)
       }
     }
   )
+
+  test('excludes a segment at the selection end but includes it at the caret', () => {
+    const [first, second] = artifactIndex.filter(
+      ({ entry }) => entry.artifact.type === 'segment'
+    )
+    const ids = (range: SourceRange) =>
+      codeToIdSelections(
+        [{ codeRef: { range, pathToNode: [] } }],
+        ___artifactGraph,
+        artifactIndex
+      ).map(({ id }) => id)
+
+    const end = second.range[0]
+    expect(ids([first.range[0], end, 0])).toEqual([first.entry.id])
+    expect(ids([end, end, 0])).toEqual([second.entry.id])
+  })
 
   test('prefers adjacent/opposite edge references over primitive index references', async () => {
     const { instance } = await buildTheWorldAndNoEngineConnection()
@@ -3608,6 +3625,22 @@ bodies = patternLinear3d(body001, instances = 3, distance = 10, axis = X)`
     ).toBe('1 helix')
   })
 
+  test('pluralizes sketches and helices in a mixed selection', () => {
+    const selection: Selections = {
+      graphSelections: [
+        { artifact: { type: 'sketchBlock', id: 'sketch-1' } as Artifact },
+        { entityRef: { type: 'helix', helix_id: 'helix-1' } },
+        { artifact: { type: 'sketchBlock', id: 'sketch-2' } as Artifact },
+        { entityRef: { type: 'helix', helix_id: 'helix-2' } },
+      ],
+      otherSelections: [],
+    }
+
+    expect(getSelectionTypeDisplayText(createEmptyAst(), selection)).toBe(
+      '2 sketches, 2 helices'
+    )
+  })
+
   test('normalizes region entity references', () => {
     expect(
       normalizeEntityReference({
@@ -4011,6 +4044,20 @@ describe('canSubmitSelectionArg', () => {
     expect(canSubmitSelectionArg(new Map([['sweep', 1]]), bodyArgument)).toBe(
       true
     )
+  })
+
+  test('accepts a plane and a face together only when multiple selections are allowed', () => {
+    const counts = new Map<ResolvedSelectionType, number>([
+      ['plane', 1],
+      ['wall', 1],
+    ])
+    const arg: typeof bodyArgument = {
+      ...bodyArgument,
+      selectionTypes: ['plane', 'wall'],
+    }
+
+    expect(canSubmitSelectionArg(counts, arg)).toBe(false)
+    expect(canSubmitSelectionArg(counts, { ...arg, multiple: true })).toBe(true)
   })
 
   test('rejects a selection containing an allowed and a disallowed type', () => {

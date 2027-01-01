@@ -568,6 +568,39 @@ describe('ProjectExplorer', () => {
       ])
     )
   })
+  it('continues from the clicked file after closing its menu with Escape', async () => {
+    const main = createFile('main.kcl', '')
+    const next = createFile('next.kcl', '')
+    const onRowEnter = vi.fn()
+    project.children = [createFile('first.kcl', ''), main, next]
+    render(
+      <ProjectExplorer
+        wasmInstance={wasmInstance}
+        project={project}
+        file={main}
+        createFilePressed={-1}
+        createFolderPressed={-1}
+        refreshExplorerPressed={-1}
+        collapsePressed={-1}
+        onRowClicked={vi.fn()}
+        onRowEnter={onRowEnter}
+        readOnly={false}
+        canNavigate={true}
+      />
+    )
+
+    const row = await screen.findByText('main.kcl')
+    fireEvent.click(row)
+    fireEvent.contextMenu(row)
+    const rename = await screen.findByTestId('context-menu-rename')
+    act(() => rename.focus())
+    fireEvent.keyDown(rename, { key: 'Escape', code: 'Escape' })
+    await waitFor(() => expect(screen.getByRole('tree')).toHaveFocus())
+    fireEvent.keyDown(window, { key: 'ArrowDown' })
+    fireEvent.keyDown(window, { key: 'Enter' })
+    await waitFor(() => expect(onRowEnter).toHaveBeenCalledTimes(1))
+    expect(onRowEnter.mock.calls[0][0].path).toBe(next.path)
+  })
   it('should move the active row with keymap arrow navigation without resetting to the current file', async () => {
     const mainFile = createFile('main.kcl')
     const dogFile = createFile('dog.kcl')
@@ -600,13 +633,21 @@ describe('ProjectExplorer', () => {
     const revealDog = vi.fn()
     dogRow.scrollIntoView = revealDog
 
+    const explorer = screen.getByRole('tree', { name: 'Files Explorer' })
+    expect(explorer).not.toHaveAttribute('aria-activedescendant')
     fireEvent.click(mainRow)
+    expect(explorer).toHaveFocus()
     expect(mainRow.className).toContain('outline-primary')
+    expect(mainRow.id).toBeTruthy()
+    expect(explorer).toHaveAttribute('aria-activedescendant', mainRow.id)
 
     fireEvent.keyDown(window, { key: 'ArrowUp' })
 
     await waitFor(() => {
       expect(dogRow.className).toContain('outline-primary')
+      expect(dogRow.id).toBeTruthy()
+      expect(dogRow.id).not.toBe(mainRow.id)
+      expect(explorer).toHaveAttribute('aria-activedescendant', dogRow.id)
     })
     expect(mainRow).toHaveAttribute('aria-selected', 'true')
     expect(revealDog).toHaveBeenCalledWith(
@@ -684,7 +725,7 @@ describe('ProjectExplorer', () => {
       expect(rows[1]).not.toHaveAttribute('aria-expanded')
     })
   })
-  it('should render main.kcl on initialization within 3 nested folders', () => {
+  it('should only collapse the focused folder when it is the first child', async () => {
     const mainFile = createFile('main.kcl', 'parts/very/cool/')
     project.children = [
       createFolder('parts', [
@@ -716,6 +757,19 @@ describe('ProjectExplorer', () => {
     expect(items[1].innerText).toBe('very')
     expect(items[2].innerText).toBe('cool')
     expect(items[3].innerText).toBe('main.kcl')
+
+    fireEvent.click(screen.getByText('main.kcl'))
+    fireEvent.keyDown(window, { key: 'ArrowUp' })
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+
+    await waitFor(() => {
+      expect(screen.getByRole('treeitem', { name: 'cool' })).toHaveAttribute(
+        'aria-expanded',
+        'false'
+      )
+    })
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(await screen.findByText('main.kcl')).toBeInTheDocument()
   })
   it('should render a folder then render the file when the folder is clicked', () => {
     const mainFile = createFile('main.kcl')
@@ -890,6 +944,60 @@ describe('ProjectExplorer', () => {
       ''
     )
   })
+  it.each([
+    ['file', 'Escape'],
+    ['folder', 'Enter'],
+  ])(
+    'resumes at the selected file after canceling a new %s with %s',
+    async (kind, key) => {
+      project.children = [
+        createFile('first.kcl'),
+        oneFile,
+        createFile('next.kcl'),
+      ]
+      addPlaceHoldersForNewFileAndFolder(project.children, project.path)
+      const onRowEnter = vi.fn()
+      const props = {
+        wasmInstance,
+        project,
+        file: oneFile,
+        onRowClicked: vi.fn(),
+        onRowEnter,
+        createFilePressed: -1,
+        createFolderPressed: -1,
+        refreshExplorerPressed: -1,
+        collapsePressed: -1,
+        readOnly: false,
+        canNavigate: true,
+      }
+      const { rerender } = render(<ProjectExplorer {...props} />)
+      fireEvent.click(screen.getByText('main.kcl'))
+      fireEvent.click(document.body)
+      rerender(
+        <ProjectExplorer
+          {...props}
+          createFilePressed={kind === 'file' ? 1 : -1}
+          createFolderPressed={kind === 'folder' ? 1 : -1}
+        />
+      )
+      const input = await screen.findByRole('textbox', {
+        name: `New ${kind} name`,
+      })
+      await waitFor(() => expect(input).toHaveFocus())
+      fireEvent.keyDown(input, { key })
+      if (key === 'Enter') fireEvent.keyUp(input, { key })
+      await waitFor(() => expect(screen.getByRole('tree')).toHaveFocus())
+      fireEvent.keyDown(window, { key: 'ArrowDown' })
+      expect(
+        screen.getByRole('treeitem', { name: 'next.kcl' }).className
+      ).toContain('outline-primary')
+      fireEvent.keyDown(window, { key: 'Enter' })
+      expect(onRowEnter).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'next.kcl' }),
+        2
+      )
+    }
+  )
   it('should create a file in the folder targeted by the toolbar or context menu', async () => {
     project.children = [
       createFolder('active-folder'),
@@ -1165,5 +1273,44 @@ describe('ProjectExplorer', () => {
     expect(items[0].innerText).toBe('parts')
     expect(items[1].innerText).toBe('very')
     expect(items[2].innerText).toBe('cool')
+  })
+  it('reaches the last row with one Arrow Up after a folder disappears', () => {
+    const roof = createFile('roof.kcl', '')
+    const parts = [1, 2, 3].map((n) => createFile(`part${n}.kcl`, 'parts/'))
+    const onRowEnter = vi.fn()
+    const tree = (children: FileEntry[]) => (
+      <ProjectExplorer
+        wasmInstance={wasmInstance}
+        project={{ ...project, children }}
+        file={oneFile}
+        createFilePressed={-1}
+        createFolderPressed={-1}
+        refreshExplorerPressed={-1}
+        collapsePressed={-1}
+        onRowClicked={() => {}}
+        onRowEnter={onRowEnter}
+        readOnly={false}
+        canNavigate={true}
+      />
+    )
+
+    const { rerender } = render(
+      tree([createFolder('parts', parts), oneFile, roof])
+    )
+    fireEvent.click(screen.getByText('parts'))
+    for (let i = 0; i < parts.length; i++) {
+      fireEvent.keyDown(window, { key: 'ArrowDown' })
+    }
+
+    rerender(tree([oneFile, roof]))
+    fireEvent.keyDown(window, { key: 'ArrowUp' })
+    expect(screen.getByRole('treeitem', { name: roof.name })).toHaveClass(
+      'outline-primary'
+    )
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(onRowEnter).toHaveBeenCalledWith(
+      expect.objectContaining({ path: roof.path }),
+      1
+    )
   })
 })

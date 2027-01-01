@@ -122,12 +122,17 @@ export function useRecentChatNavigation() {
         tabs.focusConversation(source)
       return sent
     }
+    const history = destination.state
+    const code =
+      'automaticWorkspace' in history &&
+      'preferredWorkspace' in history &&
+      (history.automaticWorkspace ?? history.preferredWorkspace) === 'code'
     const state =
       action.kind !== 'picker'
         ? {
             ...destination.state,
             revealArea: tabs.requestArea(destination.href, recentChats.areaId, {
-              keepVisibleIn: home ? 'home.preview' : 'modeling',
+              keepVisibleIn: home ? 'home.preview' : code ? 'code' : 'modeling',
             }),
           }
         : destination.state

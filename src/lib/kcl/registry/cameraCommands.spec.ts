@@ -201,6 +201,9 @@ it('shows the view icons on focused camera commands', async () => {
   }
   expect(icons.get('kcl.camera.fit')).toBe('viewFrame')
   expect(icons.get('kcl.camera.reset')).toBe('refresh')
+  expect(
+    registry.get(commandsFacet).find(({ id }) => id === 'kcl.camera.reset')
+  ).toMatchObject({ replacesInSearch: 'zds.view.reset' })
 })
 
 it('honors user remapping and leaves Code views and text fields alone', async () => {

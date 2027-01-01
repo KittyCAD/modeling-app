@@ -101,6 +101,7 @@ export function CommandKclInput({
   value,
   nodeToEdit,
   variableName,
+  isVariableNameTaken,
   selectionRanges,
   submittedValue,
   autoFocus,
@@ -123,6 +124,7 @@ export function CommandKclInput({
   value: string
   nodeToEdit?: unknown
   variableName?: string
+  isVariableNameTaken?: (name: string) => boolean
   selectionRanges: Selections
   submittedValue?: unknown
   autoFocus?: boolean
@@ -222,7 +224,7 @@ export function CommandKclInput({
     valueNode,
     newVariableName,
     setNewVariableName,
-    isNewVariableNameUnique,
+    isNewVariableNameUnique: uniqueInFile,
     prevVariables,
     isExecuting,
   } = useCalculateKclExpression({
@@ -428,7 +430,10 @@ export function CommandKclInput({
     (!isExecuting &&
       valueNode !== null &&
       (calcResult !== 'NAN' || canUseUncalculatedValue) &&
-      (!createNewVariable || isNewVariableNameUnique))
+      (!createNewVariable || uniqueInFile))
+  const isNewVariableNameUnique =
+    uniqueInFile &&
+    (isEmpty || !createNewVariable || !isVariableNameTaken?.(newVariableName))
   const validationMessage =
     isEmpty && isRequired
       ? 'Enter a value.'
@@ -493,7 +498,7 @@ export function CommandKclInput({
 
   useEffect(() => {
     const nextValidationState: CommandInputValidationState = {
-      canSubmit: canSubmitKclValue,
+      canSubmit: canSubmitKclValue && (isEmpty || !validationMessage),
       isChecking: !isEmpty && isExecuting,
       message: validationMessage,
     }

@@ -3268,12 +3268,13 @@ describe('project screen', () => {
         await screen.findByRole('button', { name: 'Edit pin.kcl' })
       ).toBeVisible()
       const cancel = screen.getByRole('button', {
-        name: 'Discard job revision',
+        name: 'Discard revision',
       })
       expect(screen.getByTestId('area-manufacturing')).toContainElement(cancel)
       fireEvent.click(cancel)
+      const dialog = await screen.findByRole('dialog')
       fireEvent.click(
-        await screen.findByRole('button', { name: 'Discard revision' })
+        within(dialog).getByRole('button', { name: 'Discard revision' })
       )
       expect(await screen.findByTestId('area-manufacturing')).toBeVisible()
       expect(
@@ -4628,7 +4629,7 @@ describe('project screen', () => {
       expect(file()).toBe(selected)
       expect(scene.getByText('Modeling scene')).toBeVisible()
       fireEvent.click(
-        scene.getByRole('button', { name: 'Open in Design Workspace' })
+        screen.getByRole('button', { name: 'Open in Design Workspace' })
       )
       await waitFor(() =>
         expect(selection.peek()?.workspace.id).toBe('modeling')
@@ -4640,6 +4641,41 @@ describe('project screen', () => {
       expect(file()).toBe(selected)
     }
   )
+
+  it('opens Design from a new Home project before Modeling appears', async () => {
+    await services.replace(menuEntries, [workspaces, modelingArea])
+    const session = openProject('Bracket', [])
+    render(
+      <TestNavigation
+        service={services.required(routerService)}
+        initialEntries={[
+          {
+            pathname: '/local/%2Fprojects%2FBracket',
+            search: '?workspace=home.preview&scope=project',
+            state: { newHomeProject: true },
+          },
+        ]}
+      >
+        <ProjectShell inputs={inputs()} session={session} />
+      </TestNavigation>
+    )
+    const { selection } = services.required(workspaceTabsService)
+    const button = await screen.findByRole('button', {
+      name: 'Open in Design Workspace',
+    })
+    expect(
+      screen.getByRole('region', { name: 'Workspace status' })
+    ).toContainElement(button)
+    expect(screen.queryByRole('region', { name: 'Modeling' })).toBeNull()
+    const preview = selection.peek()!
+    expect(preview.workspace.id).toBe('home.preview')
+    fireEvent.click(button)
+    await waitFor(() => expect(selection.peek()?.workspace.id).toBe('project'))
+    expect(selection.peek()?.tabId).toBe(preview.tabId)
+    expect(
+      screen.queryByRole('button', { name: 'Open in Design Workspace' })
+    ).toBeNull()
+  })
 
   it('records Open in Design Workspace and follows the current file when returning to the preview', async ({
     onTestFinished,
@@ -4688,7 +4724,9 @@ describe('project screen', () => {
       name: 'Open in Design Workspace',
     })
     const preview = selection.peek()!
-    fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Show workspaces' })
+    )
     expect(await screen.findByRole('option', { name: 'Design' })).toBeVisible()
     expect(screen.getByRole('option', { name: 'Manufacture' })).toBeVisible()
     expect(screen.queryByRole('option', { name: 'Account' })).toBeNull()

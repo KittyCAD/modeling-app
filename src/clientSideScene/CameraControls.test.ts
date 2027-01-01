@@ -5,7 +5,7 @@ import type {
   WebSocketResponse,
 } from '@kittycad/lib'
 import type { EngineCommand } from '@src/lang/std/artifactGraph'
-import { promiseFactory } from '@src/lib/utils'
+import { getNormalisedCoordinates, promiseFactory } from '@src/lib/utils'
 import {
   CameraControls,
   enterSketchModeAndSyncCamera,
@@ -972,9 +972,62 @@ describe('camera frame ownership', () => {
       )
     ).toEqual(['camera_drag_start', 'camera_drag_move', 'camera_drag_end'])
   })
+
+  it('ends a Zoo zoom drag when the right button is released with Ctrl held', () => {
+    vi.useFakeTimers()
+    const canvas = makeCanvas(256, 256)
+    canvas.setPointerCapture = vi.fn()
+    canvas.releasePointerCapture = vi.fn()
+    const { manager } = makeCameraControls(canvas)
+    vi.advanceTimersToNextFrame()
+    const send = vi.spyOn(manager, 'sendSceneCommand').mockClear()
+
+    const drag = { pointerType: 'mouse', ctrlKey: true, button: 2, buttons: 2 }
+    canvas.dispatchEvent(new PointerEvent('pointerdown', drag))
+    canvas.dispatchEvent(
+      new PointerEvent('pointermove', { ...drag, button: -1, clientY: 20 })
+    )
+    canvas.dispatchEvent(
+      new PointerEvent('pointerup', { ...drag, buttons: 0, clientY: 20 })
+    )
+    vi.advanceTimersToNextFrame()
+
+    expect(
+      send.mock.calls.map(([command]) =>
+        command.type === 'modeling_cmd_req' ? command.cmd : null
+      )
+    ).toMatchObject([
+      { type: 'camera_drag_start', interaction: 'zoom' },
+      { type: 'camera_drag_move', interaction: 'zoom' },
+      { type: 'camera_drag_end', interaction: 'zoom' },
+    ])
+  })
 })
 
 describe('CameraControls viewport projection', () => {
+  it('rounds half pixels up for picking and dragging on a scaled stream', () => {
+    const rect = new DOMRect(100, 50, 2880, 1440)
+    const canvas = makeCanvas(rect.width, rect.height)
+    canvas.getBoundingClientRect = () => rect
+    const manager = makeConnectionManager({ width: 2160, height: 1080 })
+    const point = { clientX: rect.left + 1574, clientY: rect.top + 742 }
+    const expected = { x: 1181, y: 557 }
+
+    expect(
+      getNormalisedCoordinates(point, canvas, manager.streamDimensions)
+    ).toEqual(expected)
+
+    const controls = new CameraControls(canvas, manager, unusedSettings)
+    const send = vi.spyOn(manager, 'sendSceneCommand')
+    controls.doMove('pan', [point.clientX, point.clientY])
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cmd: { type: 'camera_drag_move', interaction: 'pan', window: expected },
+      })
+    )
+    controls.dispose()
+  })
+
   it('uses the normalized displayed viewport instead of delayed stream dimensions', () => {
     const displayDimensions = { width: 655, height: 836 }
     const delayedStreamDimensions = { width: 656, height: 840 }
