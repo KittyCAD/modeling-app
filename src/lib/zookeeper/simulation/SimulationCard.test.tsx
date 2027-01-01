@@ -11,7 +11,7 @@ import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZo
 import { projectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
 import { SimulationCard } from '@src/lib/zookeeper/simulation/SimulationCard'
 import type { MlCopilotFile, MlCopilotServerMessage } from '@kittycad/lib'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { ResponsesCard } from '@src/components/ExchangeCard'
 import {
@@ -116,6 +116,19 @@ it('restores one result from paged history, preserves the answer and opens in 3D
   fireEvent.click(screen.getByRole('button', { name: '2D' }))
   expect(fetch).toHaveBeenCalledTimes(2)
   expect(fetch).toHaveBeenLastCalledWith(file.attachment_ref)
+})
+
+it('keeps space in the chat for an expanded result and releases it on close', () => {
+  render(<SimulationCard run={{ job, files: [file] }} />)
+  const card = screen.getByRole('article', { name: 'Simulation result' })
+  const dialog = screen.getByRole('dialog')
+  Object.defineProperty(card, 'offsetHeight', { value: 249 })
+  Object.assign(dialog, { showModal: vi.fn(), show: vi.fn(), close: vi.fn() })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Expand result' }))
+  expect(card.style.height).toBe('249px')
+  fireEvent.click(screen.getByRole('button', { name: 'Close expanded view' }))
+  expect(card.style.height).toBe('')
 })
 
 it('opens a surface-only replay and falls back to the plot on a failed transfer', ({
@@ -420,7 +433,9 @@ it('browses an earlier diagnostic and restores the result in this message on clo
   expect(screen.getByText('right 40.0%')).toBeInTheDocument()
   fireEvent.click(details)
   expect(screen.queryByText('Outlet flow')).toBeNull()
-  fireEvent.click(await screen.findByText('View project runs'))
+  const opener = await screen.findByText('View project runs')
+  opener.focus()
+  fireEvent.click(opener)
   const older = await screen.findByRole('button', {
     name: /Analysis incomplete/,
   })
@@ -430,8 +445,13 @@ it('browses an earlier diagnostic and restores the result in this message on clo
   fireEvent.click(older)
   expect(older).toHaveAttribute('aria-pressed', 'true')
   expect(await screen.findByText('No mesh produced')).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Close expanded view' }))
+  const close = screen.getByRole('button', { name: 'Close expanded view' })
+  close.focus()
+  fireEvent.click(close)
   expect(screen.queryByText('No mesh produced')).toBeNull()
+  await waitFor(() =>
+    expect(screen.getByText('View project runs')).toHaveFocus()
+  )
   fireEvent.click(screen.getByText('View project runs'))
   expect(
     await screen.findByRole('button', { name: /Pressure test/ })

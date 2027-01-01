@@ -521,6 +521,33 @@ export default {
       }
     ]
   },
+  "assembly": {
+    "name": "assembly",
+    "preferredName": "assembly",
+    "qualName": "std::assembly::assembly",
+    "moduleName": "assembly",
+    "returnType": "AssemblyDefinition",
+    "addedIn": "4.0",
+    "summary": "Execute a block once and return an `AssemblyDefinition`.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": false,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "block",
+        "ty": "Block",
+        "docs": "Supply a trailing block as in `assembly() {}` or pass a saved block with `block = saved`.",
+        "required": true,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
   "assembly::lang::partInstance": {
     "name": "partInstance",
     "preferredName": "assembly::lang::partInstance",
@@ -537,33 +564,6 @@ export default {
       {
         "name": "of",
         "ty": "Part",
-        "docs": null,
-        "required": true,
-        "special": true,
-        "experimental": false,
-        "addedIn": null,
-        "deprecated": false,
-        "deprecatedSince": null,
-        "removedIn": null
-      }
-    ]
-  },
-  "assembly::part": {
-    "name": "part",
-    "preferredName": "assembly::part",
-    "qualName": "std::assembly::part",
-    "moduleName": "assembly",
-    "returnType": "Part",
-    "addedIn": "4.0",
-    "summary": "Create a Part by consuming a solid. Finish modeling the solid before calling `part()` because it cannot be reused afterward. Parts can be instanced in Assembly blocks.",
-    "deprecated": false,
-    "deprecatedSince": null,
-    "experimental": false,
-    "docHidden": false,
-    "args": [
-      {
-        "name": "body",
-        "ty": "Solid",
         "docs": null,
         "required": true,
         "special": true,
@@ -7205,6 +7205,33 @@ export default {
       }
     ]
   },
+  "part": {
+    "name": "part",
+    "preferredName": "part",
+    "qualName": "std::assembly::part",
+    "moduleName": "assembly",
+    "returnType": "Part",
+    "addedIn": "4.0",
+    "summary": "Create a Part by consuming a solid. Finish modeling the solid before calling `part()` because it cannot be reused afterward. Parts can be instanced in Assembly blocks.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": false,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "body",
+        "ty": "Solid",
+        "docs": null,
+        "required": true,
+        "special": true,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
   "patternCircular2d": {
     "name": "patternCircular2d",
     "preferredName": "patternCircular2d",
@@ -8310,7 +8337,7 @@ export default {
       {
         "name": "symmetric",
         "ty": "bool",
-        "docs": "If true, the extrusion will happen symmetrically around the sketch. Otherwise, the extrusion will happen on only one side of the sketch.",
+        "docs": "If true, revolves the profile equally in both directions from the sketch.",
         "required": false,
         "special": false,
         "experimental": false,
@@ -8322,7 +8349,7 @@ export default {
       {
         "name": "bidirectionalAngle",
         "ty": "number(Angle)",
-        "docs": "If specified, will also revolve in the opposite direction to 'angle' to the specified angle. If 'symmetric' is true, this value is ignored.",
+        "docs": "How far to revolve in the opposite direction. Cannot be used with `symmetric = true`.",
         "required": false,
         "special": false,
         "experimental": false,
