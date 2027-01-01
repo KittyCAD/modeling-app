@@ -1,4 +1,5 @@
 import { paneRegion } from '@e2e/playwright/lib/paneSupport'
+import type { Request } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { expectActiveFile } from '@e2e/playwright/lib/editorTestUtils'
 import { expect, test as browserTest } from '@e2e/playwright/base-test'
@@ -225,9 +226,42 @@ appTest(
     await expect(storage.read(root, 'project.toml')).resolves.toContain(
       'default_file = "main.kcl"'
     )
-    await page.reload()
-    await expect(page).toHaveURL(rootUrl)
-    await fileTree.openPane()
+
+    // The desktop trace omits mocked error bodies. Keep only known categories during reload.
+    const reports = new Set<string>()
+    const recordReport = (request: Request) => {
+      try {
+        if (request.frame() !== page.mainFrame()) return
+        if (request.isNavigationRequest()) reports.clear()
+        if (!request.url().endsWith('/user/client-errors')) return
+        const { code, message } = request.postDataJSON()
+        if (code === 'route_error_boundary') {
+          reports.add(
+            message === 'The requested file is unavailable in this project'
+              ? 'requested file unavailable'
+              : code
+          )
+        } else if (
+          code === 'file_operations_error' ||
+          code === 'system_io_error'
+        ) {
+          reports.add(code)
+        }
+      } catch {
+        // Keep the original failure if the frame or report is unavailable.
+      }
+    }
+    page.on('request', recordReport)
+    try {
+      await page.reload()
+      await expect(page).toHaveURL(rootUrl)
+      await fileTree.openPane()
+    } catch (error) {
+      if (reports.size) console.error('Root file reload', [...reports])
+      throw error
+    } finally {
+      page.off('request', recordReport)
+    }
     await expect(main).toHaveAttribute('aria-level', '1')
   }
 )
