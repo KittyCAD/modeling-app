@@ -9,6 +9,7 @@ import {
   setViewFileUnits,
   setViewExperimentalFeatures,
 } from '@src/lib/kcl/modeling/viewCommands'
+
 let wasm: ModuleType
 beforeAll(async () => {
   wasm = await loadAndInitialiseWasmInstance(
@@ -77,7 +78,7 @@ it('updates experimental features only in the owning editor, renders its new sou
   })
   try {
     expect(
-      await setViewExperimentalFeatures(first.editor, first.context, {
+      await setViewExperimentalFeatures(first.context, {
         type: 'Warn',
       })
     ).toBeUndefined()
@@ -104,7 +105,7 @@ it.each(['source edit', 'source switch', 'read-only', 'close'] as const)(
     const loading = Promise.withResolvers<ModuleType>()
     view.context.wasm = loading.promise
     try {
-      const pending = setViewExperimentalFeatures(view.editor, view.context, {
+      const pending = setViewExperimentalFeatures(view.context, {
         type: 'Allow',
       })
       if (change === 'source edit')
@@ -150,7 +151,7 @@ it('autosaves annotation-only experimental-feature edits and their undo through 
   vi.useFakeTimers()
   try {
     expect(
-      await setViewExperimentalFeatures(view.editor, view.context, {
+      await setViewExperimentalFeatures(view.context, {
         type: 'Warn',
       })
     ).toBeUndefined()
@@ -159,7 +160,7 @@ it('autosaves annotation-only experimental-feature edits and their undo through 
     expect(disk).toBe('@settings(experimentalFeatures = warn)\n')
     const warnSource = disk
     expect(
-      await setViewExperimentalFeatures(view.editor, view.context, {
+      await setViewExperimentalFeatures(view.context, {
         type: 'Allow',
       })
     ).toBeUndefined()

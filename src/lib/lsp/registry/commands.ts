@@ -58,20 +58,24 @@ export function languageCommands(
     }
   }
   const focus = ViewPlugin.define(
-    (view) => ({
-      update(update) {
-        if (
-          update.focusChanged ||
-          update.transactions.some((tr) => tr.reconfigured)
-        )
-          refresh(view)
-      },
-      destroy() {
-        if (focused !== view) return
-        focused = undefined
-        for (const action of actions) scopes()?.removeScope(action.id)
-      },
-    }),
+    (view) => {
+      // Changing CodeMirror phrases rebuilds plugins without a new focus event.
+      refresh(view)
+      return {
+        update(update) {
+          if (
+            update.focusChanged ||
+            update.transactions.some((tr) => tr.reconfigured)
+          )
+            refresh(view)
+        },
+        destroy() {
+          if (focused !== view) return
+          focused = undefined
+          for (const action of actions) scopes()?.removeScope(action.id)
+        },
+      }
+    },
     {
       eventHandlers: {
         focus(_event, view) {
