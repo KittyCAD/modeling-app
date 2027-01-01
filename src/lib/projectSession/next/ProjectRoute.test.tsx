@@ -4723,7 +4723,9 @@ describe('project screen', () => {
       name: 'Open in Design Workspace',
     })
     const preview = selection.peek()!
-    fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Show workspaces' })
+    )
     expect(await screen.findByRole('option', { name: 'Design' })).toBeVisible()
     expect(screen.getByRole('option', { name: 'Manufacture' })).toBeVisible()
     expect(screen.queryByRole('option', { name: 'Account' })).toBeNull()
