@@ -19,6 +19,22 @@ main = wrapper['main']
 
 @patch.dict(os.environ, GITHUB_REPOSITORY='owner/app')
 class OptimizerTest(unittest.TestCase):
+    def test_other_commands_reach_binaryen_unchanged(self):
+        for args in (
+            [],
+            ['--version'],
+            ['--help'],
+            ['in', '-o', 'out', '-O'],
+            ['kcl_wasm_lib_bg.wasm', '-o', 'out', '-Oz'],
+        ):
+            calls = []
+            with (
+                self.subTest(args=args),
+                patch.dict(main.__globals__, optimize=calls.append),
+            ):
+                main(args)
+                self.assertEqual(calls, [args])
+
     def test_exact_inputs(self):
         expected = key(b'one', ['-O'])
         self.assertNotEqual(expected, key(b'two', ['-O']))

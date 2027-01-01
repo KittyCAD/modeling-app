@@ -42,11 +42,16 @@ def optimize(args):
 
 
 def main(args):
-    source, option, target, *flags = args
-    if option != '-o' or Path(source).name != 'kcl_wasm_lib_bg.wasm' or flags != ['-O']:
-        # Future flags may read auxiliary inputs. Run them without caching.
+    if (
+        len(args) != 4
+        or args[1] != '-o'
+        or args[3] != '-O'
+        or Path(args[0]).name != 'kcl_wasm_lib_bg.wasm'
+    ):
+        # Pass probes and unfamiliar commands straight through.
         optimize(args)
         return
+    source, _, target, *flags = args
     name = key(Path(source).read_bytes(), flags)
     publish = os.environ['KCL_OPT_MODE'] == 'publish'
     cached = None if publish else restore(name)
