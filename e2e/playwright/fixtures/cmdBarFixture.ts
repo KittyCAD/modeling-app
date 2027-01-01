@@ -267,7 +267,7 @@ export class CmdBarFixture {
 
   openCmdBar = async () => {
     await this.cmdBarOpenBtn.click()
-    await expect(this.page.getByPlaceholder('Search commands')).toBeVisible()
+    await expect(this.page.getByTestId('cmd-bar-search')).toBeVisible()
   }
 
   closeCmdBar = async () => {
