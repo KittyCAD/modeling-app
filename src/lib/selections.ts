@@ -2744,6 +2744,7 @@ export function canSubmitSelectionArg(
 
   return (
     selectionsByType !== 'none' &&
+    (argument.multiple || selectionsByType.size === 1) &&
     [...selectionsByType.entries()].every(([type, count]) => {
       const isAllowedType = argument.selectionTypes.includes(
         type as Artifact['type']

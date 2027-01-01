@@ -38,6 +38,7 @@ import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { useSignals } from '@preact/signals-react/runtime'
 import { cloneElement } from 'react'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import { createTabActions } from '@src/lib/workspaces/tabActions'
 import { createNavigationService } from '@src/lib/navigation/registry/service'
@@ -106,7 +107,8 @@ vi.mock('@src/lib/boot', () => ({
             selection,
             items: tabs,
             activeId: store.activeId,
-            requestArea: vi.fn(),
+            requestArea: store.requestArea.bind(store),
+            lastVisit: store.lastVisit,
           }
         if (service === projectConnectionsService)
           return { forPath: () => undefined }
@@ -623,6 +625,69 @@ function gearChat(cloud = false, readWriteAccess = true) {
   vi.mocked(useChatProject).mockReturnValue(chat)
   return { path, queue, hasPendingWork }
 }
+
+it.each([undefined, 'code', 'modeling'])(
+  'keeps Chats visible when returning to a Design text file with preference %s',
+  async (preferred) => {
+    const { queue } = gearChat()
+    queue.value = []
+    const projects = createProjectSessionService({
+      readFile: vi.fn(),
+      writeFile: vi.fn(),
+    })
+    function visit(name: string, file: string, workspace: string) {
+      const path = '/' + name
+      const opening = projects.openProject({
+        contents: {
+          path,
+          name,
+          children: [{ path: path + '/' + file, name: file, children: null }],
+        },
+        metadata: { title: name, readWriteAccess: true },
+      })
+      store.visitProject(
+        { scope: 'project', project: { kind: 'local', path }, file },
+        opening,
+        projects.retain,
+        workspace,
+        'project-tab:' + name,
+        undefined,
+        preferred
+      )
+    }
+    visit('Pin', 'notes.txt', 'code')
+    visit('Gear', 'main.kcl', 'modeling')
+    const row = {
+      ...chats[0],
+      id: 'saved',
+      label: 'Adjust pin',
+      projectName: 'Pin',
+      project: { localProjectPath: '/Pin' },
+    }
+    rows.value = [row]
+    try {
+      render(<RecentChats />)
+      fireEvent.click(screen.getByText('Adjust pin'))
+      await waitFor(() => expect(navigate).toHaveBeenCalledOnce())
+      expect(navigate.mock.calls[0]).toMatchObject([
+        '/local/%2FPin?file=notes.txt&workspace=code',
+        {
+          state: {
+            workspaceTabId: 'project-tab:Pin',
+            revealArea: { areaId: 'zookeeper.recent', keepVisibleIn: 'code' },
+          },
+        },
+      ])
+      expect(sessions.selection.peek()).toEqual({
+        project: { kind: 'local', path: '/Pin' },
+        conversationId: 'saved',
+      })
+    } finally {
+      store.dispose()
+      projects.suspend()
+    }
+  }
+)
 
 it('offers a saved new-project prompt from a view-only project without a controller', () => {
   gearChat(true, false)

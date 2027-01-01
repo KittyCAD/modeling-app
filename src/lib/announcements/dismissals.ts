@@ -64,7 +64,7 @@ export function createDismissals({
       const pending = Either.try(() => sessionStorage.getItem(key + name))
       if (Either.getOrUndefined(pending) === 'true') {
         remember(id)
-        await save(name)
+        void save(name)
         return false
       }
       try {

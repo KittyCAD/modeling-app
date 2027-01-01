@@ -171,7 +171,8 @@ it('retains a released dismissal if the marker cannot be written', async () => {
   expect(sessionStorage.getItem(reloaded.key + marker('next').name)).toBeNull()
 })
 
-it('hides a dismissed popup across an immediate reload while the first write is still pending', async () => {
+it('hides a dismissed popup after reload while both writes are pending', async () => {
+  const retry = Promise.withResolvers<boolean>()
   const pending = Promise.withResolvers<boolean>()
   const notice = marker('immediate')
   const read = async () => undefined
@@ -183,7 +184,7 @@ it('hides a dismissed popup across an immediate reload while the first write is 
   const save = first.dismiss(notice)
   try {
     expect(first.dismissed(notice.id)).toBe(true)
-    const create = vi.fn(async () => true)
+    const create = vi.fn(() => retry.promise)
     const reload = { ...collection, directory: { read, create } }
     expect(
       await createDismissals({ ...reload, accountId: 'sam' }).shouldShow(notice)
@@ -197,8 +198,16 @@ it('hides a dismissed popup across an immediate reload while the first write is 
     const reloaded = createDismissals(reload)
     expect(await reloaded.shouldShow(marker('next'))).toBe(true)
     expect(create).not.toHaveBeenCalled()
-    expect(await reloaded.shouldShow(notice)).toBe(false)
+    expect(
+      await Promise.race([
+        reloaded.shouldShow(notice),
+        Promise.resolve('pending'),
+      ])
+    ).toBe(false)
     expect(create).toHaveBeenCalledExactlyOnceWith(notice.name, 'true')
+    expect(sessionStorage.getItem(first.key + notice.name)).toBe('true')
+    retry.resolve(true)
+    await retry.promise
     expect(sessionStorage.getItem(first.key + notice.name)).toBeNull()
   } finally {
     pending.resolve(false)
