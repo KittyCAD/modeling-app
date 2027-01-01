@@ -43,6 +43,7 @@ import {
   getSketchVariableNameFromNodePath,
   getVariableNameFromNodePath,
   retrieveSelectionsFromOpArg,
+  traverse,
 } from '@src/lang/queryAst'
 import type { StdLibCallOp } from '@src/lang/queryAst'
 import type { Artifact } from '@src/lang/std/artifactGraph'
@@ -150,21 +151,35 @@ export function getFunctionCallNode(
   wasmInstance: ModuleType
 ) {
   const path = pathToNodeFromRustNodePath(operation.nodePath)
-  const result = getNodeFromPath<Node<CallExpressionKw>>(
-    program,
-    path,
-    wasmInstance
-  )
-  if (
-    isErr(result) ||
-    result.deepPath.length !== path.length ||
-    result.node.type !== 'CallExpressionKw' ||
-    (operation.group.name != null &&
-      result.node.callee.name.name !== operation.group.name.split('::').at(-1))
-  ) {
-    return undefined
+  const result = getNodeFromPath<
+    Node<CallExpressionKw> | CallExpressionKw['arguments']
+  >(program, path, wasmInstance)
+  if (isErr(result) || result.deepPath.length !== path.length) return
+  const name = operation.group.name?.split('::').at(-1)
+  const { node } = result
+  if (Array.isArray(node)) {
+    // Older Engine paths stop at the sketch's argument list. Only a
+    // unique matching call is safe to resolve after whitespace changes.
+    if (!name || operation.nodePath.steps.at(-1)?.type !== 'CallKwArgs') return
+    const matches: Node<CallExpressionKw>[] = []
+    for (const { arg } of node) {
+      traverse(arg, {
+        enter(child) {
+          if (
+            child.type === 'CallExpressionKw' &&
+            child.callee.name.name === name
+          )
+            matches.push(child)
+        },
+      })
+    }
+    return matches.length === 1 ? matches[0] : undefined
   }
-  return result.node
+  if (
+    node.type === 'CallExpressionKw' &&
+    (name == null || node.callee.name.name === name)
+  )
+    return node
 }
 
 interface FunctionCallEditView {
