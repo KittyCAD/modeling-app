@@ -40,6 +40,17 @@ pub async fn loft(exec_state: &mut ExecState, args: Args) -> Result<KclValue, Kc
         ),
         exec_state,
     )?;
+    for (name, min) in [("vDegree", 1), ("baseCurveIndex", 0)] {
+        if let Some(arg) = args.labeled.get(name)
+            && let KclValue::Number { value, .. } = arg.value
+            && crate::try_f64_to_u32(value).is_none_or(|n| n < min)
+        {
+            return Err(KclError::new_argument(KclErrorDetails::new(
+                format!("Loft `{name}` must be a whole number from {min} to {}.", u32::MAX),
+                arg.source_ranges(),
+            )));
+        }
+    }
     let v_degree: NonZeroU32 = args
         .get_kw_arg_opt("vDegree", &RuntimeType::count(), exec_state)?
         .unwrap_or(NonZeroU32::new(DEFAULT_V_DEGREE).unwrap());
@@ -518,6 +529,32 @@ afterOperation = lowerRegion.tags.edge
             panic!("{name} is not a solid face tag");
         };
         body.id
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn loft_reports_invalid_counts_at_the_argument() {
+        let program =
+            |args: &str| loft_region_tag_program(&format!("other = loft([lowerRegion, upperRegion], {args})"));
+        for (name, value, min) in [
+            ("vDegree", "0", 1),
+            ("vDegree", "1.5", 1),
+            ("baseCurveIndex", "-1", 0),
+            ("baseCurveIndex", "4294967296", 0),
+        ] {
+            let code = program(&format!("{name} = {value}"));
+            let err = parse_execute(&code).await.unwrap_err();
+            assert!(matches!(err, KclError::Argument { .. }), "{err:?}");
+            assert!(err.message().contains(name));
+            assert!(
+                err.message()
+                    .contains(&format!("whole number from {min} to {}", u32::MAX))
+            );
+            let range = err.source_ranges()[0];
+            assert_eq!(&code[range.start()..range.end()], value);
+        }
+        parse_execute(&program("vDegree = 1, baseCurveIndex = 0"))
+            .await
+            .unwrap();
     }
 
     #[tokio::test(flavor = "multi_thread")]

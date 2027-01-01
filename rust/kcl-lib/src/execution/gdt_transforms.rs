@@ -115,7 +115,7 @@ pub(crate) fn face_owner(exec_state: &mut ExecState, args: &Args, face: &TagIden
     let info = args.get_tag_engine_info_check_surface(exec_state, face).ok()?;
     match info.geometry {
         Geometry::Solid(solid) => Some(solid.id),
-        _ => None,
+        Geometry::Sketch(_) => None,
     }
 }
 
@@ -216,19 +216,15 @@ impl GdtTransforms {
 
     // Annotation definitions keep the frame plane from when they were created.
     // Returns the graph with those planes moved to where the engine draws them.
-    pub(crate) fn apply_to_graph(&self, graph: ArtifactGraph) -> ArtifactGraph {
-        if self.annotations.is_empty() {
-            return graph;
-        }
-        let (mut map, item_count) = graph.into_parts();
+    pub(crate) fn apply_to_graph(&self, mut graph: ArtifactGraph) -> ArtifactGraph {
         for (id, transform) in &self.annotations {
-            if let Some(Artifact::GdtAnnotation(annotation)) = map.get_mut(&ArtifactId::new(*id))
+            if let Some(Artifact::GdtAnnotation(annotation)) = graph.get_mut(&ArtifactId::new(*id))
                 && let Some(definition) = annotation.definition.as_deref_mut()
             {
                 definition.plane = transform_plane(&definition.plane, transform);
             }
         }
-        ArtifactGraph::from_parts(map, item_count)
+        graph
     }
 
     // The matrix the engine builds for one part (engine/commands/object.cpp).
