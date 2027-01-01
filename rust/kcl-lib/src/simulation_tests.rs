@@ -474,8 +474,7 @@ fn mesh_measurements(dir: &Path) -> Option<MeshMeasurements> {
 
 fn assert_physical_properties_snapshot(test: &Test, actual: serde_json::Value) {
     let measurements = mesh_measurements(&test.output_dir);
-    if std::env::var("ZOO_SIM_RUST_CAD").as_deref() == Ok("1") && (test.mesh_box_mm.is_some() || measurements.is_some())
-    {
+    if crate::test_server::use_rust_cad_references() && (test.mesh_box_mm.is_some() || measurements.is_some()) {
         assert!(!is_writing(), "Mesh verification cannot overwrite reference snapshots");
         let saved = insta::Snapshot::from_file(&test.output_dir.join("physical_properties.snap")).unwrap();
         let text = saved.as_text().unwrap().to_string();
