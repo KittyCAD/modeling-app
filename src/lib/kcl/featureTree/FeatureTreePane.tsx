@@ -919,7 +919,7 @@ export const OperationItem = ({
     [
       isModuleOwned,
       unresolvedCall,
-      rowHost.clearSelection,
+      rowHost,
       modelingActor,
       onSelect,
       item,
