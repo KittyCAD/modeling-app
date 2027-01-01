@@ -9,6 +9,11 @@ This file applies to all work in this repository. More-specific `AGENTS.md` file
 - Package application code by concern under `src/lib/<concern>/`. Keep the concern's components and tests there, and put its Plankton entrypoint, contracts, factories, and contributions in `src/lib/<concern>/registry/`.
 - Keep new feature code out of `src/registry/`. When reworking an existing feature there, move the feature code into its owning package. See [Application architecture](docs/app/architecture.md#package-code-by-concern).
 
+## Modeling commands
+
+- If a rule also applies to handwritten KCL, put the check and its error message in `rust/kcl-lib`. Surface the error through `reviewValidation` without duplicating it in TypeScript.
+- Keep shared dialog, command bar, and Feature Tree edit code generic. Do not add branches on command or operation names to `ModelingDialog`, `initializeArguments`, `resolveArguments`, `commandBarMachine`, or `enterEditFlow`. See [Modeling command validation and edits](PRINCIPLES.md#modeling-command-validation-and-edits).
+
 ## Code comments
 
 - Use the [code-comments skill](.agents/skills/code-comments/SKILL.md) only when explicitly requested.

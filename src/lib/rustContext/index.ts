@@ -444,13 +444,8 @@ class RustContext {
         )
         return outcome
       } catch (e: any) {
-        const err = errFromErrWithOutputs(e)
-        this.setDefaultPlanes(
-          err.defaultPlanes,
-          err.engineSceneGeneration,
-          planeOwner
-        )
-        return Promise.reject(err)
+        // A rejected mock edit leaves the active scene and its planes intact.
+        return Promise.reject(errFromErrWithOutputs(e))
       }
     })
   }

@@ -60,6 +60,8 @@ vi.mock('@src/lib/useCalculateKclExpression', () => ({
   },
 }))
 
+import { ModelingArgumentFields } from '@src/components/ModelingDialog/ModelingArgumentFields'
+import { deferOperation } from '@src/lib/commands/operation'
 import { CommandKclInput } from '@src/components/CommandBar/CommandKclInput'
 import { app } from '@src/lib/boot'
 import { getInVariableCase } from '@src/lib/utils'
@@ -122,6 +124,82 @@ describe('CommandKclInput', () => {
     })
     expect(onChange.mock.calls.at(-1)?.[0].value).not.toHaveProperty(
       'variableName'
+    )
+  })
+
+  it('blocks duplicate draft variables until one is renamed or unchecked', async () => {
+    const updateValidation = vi.fn()
+    const arg = { inputType: 'kcl', required: true } as const
+    const fields = ['instances', 'distance'].map((name) => ({
+      name,
+      arg,
+      required: true,
+    }))
+    function Draft() {
+      const [values, setValues] = useState<Record<string, unknown>>({
+        instances: '5',
+        distance: '5',
+      })
+      return (
+        <ModelingArgumentFields
+          fields={fields}
+          context={{
+            selectedCommand: {
+              name: 'Pattern Linear 3D',
+              groupId: 'modeling',
+              needsReview: true,
+              scopes: ['global'],
+              operation: deferOperation(() => undefined),
+              args: { instances: arg, distance: arg },
+            },
+            argumentsToSubmit: values,
+          }}
+          submittedValues={{}}
+          model={dependencies.kclManager}
+          settings={dependencies.settings}
+          wasmPromise={dependencies.wasmPromise}
+          selection={{
+            selectionRanges: { graphSelections: [], otherSelections: [] },
+            select: vi.fn(),
+            update: vi.fn(),
+          }}
+          save={(name, value) =>
+            setValues((prev) => ({ ...prev, [name]: value }))
+          }
+          updateValidation={updateValidation}
+        />
+      )
+    }
+    await act(async () => {
+      render(<Draft />)
+    })
+    const [first, second] = screen.getAllByRole('checkbox', {
+      name: 'Create new variable',
+    })
+    fireEvent.click(first)
+    fireEvent.click(second)
+    const [count, distance] = screen.getAllByLabelText('Variable name')
+    fireEvent.change(distance, { target: { value: 'postCount' } })
+    expect(screen.getAllByText('Available')).toHaveLength(2)
+    updateValidation.mockClear()
+    fireEvent.change(count, { target: { value: 'postCount' } })
+    expect(screen.getAllByText('Unavailable')).toHaveLength(2)
+    for (const { name } of fields) {
+      expect(updateValidation).toHaveBeenCalledWith(
+        name,
+        expect.objectContaining({ canSubmit: false })
+      )
+    }
+    fireEvent.change(distance, { target: { value: 'postPitch' } })
+    expect(screen.getAllByText('Available')).toHaveLength(2)
+    fireEvent.change(distance, { target: { value: 'postCount' } })
+    expect(screen.getAllByText('Unavailable')).toHaveLength(2)
+    updateValidation.mockClear()
+    fireEvent.click(first)
+    expect(screen.getByText('Available')).toBeVisible()
+    expect(updateValidation).toHaveBeenCalledWith(
+      'distance',
+      expect.objectContaining({ canSubmit: true })
     )
   })
 

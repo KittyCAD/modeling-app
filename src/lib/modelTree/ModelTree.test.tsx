@@ -357,6 +357,27 @@ it('keeps expansion separate when an assembly ID matches a type group', () => {
   )
 })
 
+it.each([
+  ['Types', 'IfcTank'],
+  ['Relations', 'Plant'],
+  ['Storeys', 'No storey assigned'],
+])('preserves collapsed rows while searching in %s', (mode, group) => {
+  openTree()
+  click(mode)
+  click('Collapse all')
+  fill('Search model tree', 'Feed')
+  expect(button('Feed A')).toBeVisible()
+  expect(button('Collapse ' + group)).toBeDisabled()
+  expect(button('Collapse all')).toBeDisabled()
+  expect(button('Expand all')).toBeDisabled()
+
+  fill('Search model tree', '  ')
+  expect(button('Expand ' + group)).toBeEnabled()
+  expect(button('Collapse all')).toBeEnabled()
+  click('Expand all')
+  expect(button('Feed A')).toBeVisible()
+})
+
 it('keeps ancestors of matches visible and drops unrelated siblings in Relations', () => {
   render(
     <ModelTree
