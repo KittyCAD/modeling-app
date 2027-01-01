@@ -573,6 +573,26 @@ it('keeps the command free when the owning Modeling pane stays collapsed', async
   await screen.findByRole('region', { name: 'Edit post' })
 })
 
+it('leaves the command closed if the pane gets a new owner while reopening', async () => {
+  const { owner, mount, openModeling } = await openFunctionTree(posts)
+  await mount()
+  owner.scene.element.remove()
+  const retired = Promise.withResolvers<void>()
+  openModeling.mockImplementation(() => {
+    queueMicrotask(() => {
+      document.body.append(owner.scene.element)
+      retired.resolve(owner.dispose())
+    })
+  })
+  const row = await functionRow(/pillar Function call/)
+  await act(async () => {
+    fireEvent.doubleClick(row)
+    await retired.promise
+    await new Promise(requestAnimationFrame)
+  })
+  expect(owner.commands.actor.getSnapshot().matches('Closed')).toBe(true)
+})
+
 it('switches drafts and reveals the right call even when both cached ranges point to the second call', async () => {
   const { calls, mount, attachCodeView, openModeling } =
     await openFunctionTree(posts)
