@@ -17,6 +17,8 @@ export function KclConnectionStatus({
     return (
       <ConnectionRecovery
         title="Scene paused"
+        paused
+        description="Move the pointer over the scene or select Reconnect to resume."
         onReconnect={session.reconnect}
         className="body-bg absolute inset-0 z-50"
       />

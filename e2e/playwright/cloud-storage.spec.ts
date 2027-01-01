@@ -210,12 +210,16 @@ test.describe(
       const composer = page.getByRole('textbox', { name: 'Ask Zookeeper' })
       await expect(composer).toBeVisible()
       const footer = page.locator('footer[aria-label="Modeling view status"]')
-      await footer.getByRole('button', { name: 'File units' }).click()
-      await footer.getByRole('button', { name: 'Feet', exact: true }).click()
+      const units = footer.getByRole('button', { name: 'File units' })
+      await units.click()
+      const confirmation = page.getByText('Updated per-file units to ft.')
+      await expect(confirmation).toBeHidden()
+      await Promise.all([
+        expect(confirmation).toBeVisible(),
+        footer.getByRole('button', { name: 'Feet', exact: true }).click(),
+      ])
       await expect(composer).toBeVisible()
-      await expect(
-        page.getByText('Updated per-file units to ft.')
-      ).toBeVisible()
+      await expect(units).toContainText('ft')
     })
 
     test('restores another project’s saved chat when its settings request fails after reload', async ({
@@ -700,7 +704,7 @@ test(
       page.getByText('Cloud memory model', { exact: true })
     ).toBeVisible()
     await page.clock.install()
-    await page.clock.pauseAt(new Date())
+    await pauseAppClock(page)
     remote.project.title = 'Changed elsewhere'
     await new HomePageFixture(page).setSortBy('name-desc')
     await page.evaluate(() => {

@@ -157,6 +157,8 @@ export type Command<
   icon?: Icon
   hide?: TARGET[number]
   hideFromSearch?: boolean
+  /** Hide this fallback command ID when this command is visible and enabled. */
+  replacesInSearch?: string
   /** App contexts where the command palette and keymap may expose this command. */
   scopes: CommandScopes
   disabled?: boolean
