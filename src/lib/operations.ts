@@ -1,6 +1,7 @@
 import type { ImportStatement } from '@rust/kcl-lib/bindings/ImportStatement'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type {
+  Group,
   OpArg,
   OpKclValue,
   Operation,
@@ -39,6 +40,7 @@ import {
   getSketchVariableNameFromNodePath,
   getVariableNameFromNodePath,
   retrieveSelectionsFromOpArg,
+  traverse,
 } from '@src/lang/queryAst'
 import type { StdLibCallOp } from '@src/lang/queryAst'
 import type { Artifact } from '@src/lang/std/artifactGraph'
@@ -73,7 +75,7 @@ import { getStringValue, stringToKclExpression } from '@src/lib/kclHelpers'
 import { isDefaultPlaneStr } from '@src/lib/planes'
 import type RustContext from '@src/lib/rustContext'
 import { err, isErr } from '@src/lib/trap'
-import { isNonNullable, stripQuotes } from '@src/lib/utils'
+import { isArray, isNonNullable, stripQuotes } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { CommandBarMachineEvent } from '@src/machines/commandBarMachine'
 import type { modelingMachine } from '@src/machines/modelingMachine'
@@ -107,6 +109,60 @@ interface StdLibCallInfo {
   supportsTranslate?: boolean
   supportsRotate?: boolean
   supportsScale?: boolean
+}
+
+export type FunctionCallOperation = Extract<
+  Operation,
+  { type: 'GroupBegin' }
+> & {
+  group: Extract<Group, { type: 'FunctionCall' }>
+}
+
+export function isFunctionCallOperation(
+  operation: Operation
+): operation is FunctionCallOperation {
+  return (
+    operation.type === 'GroupBegin' && operation.group.type === 'FunctionCall'
+  )
+}
+
+// Whitespace changes can leave cached byte offsets behind. Use the same AST
+// path for the row's selection and the dialog's arguments.
+export function getFunctionCallNode(
+  operation: FunctionCallOperation,
+  program: Program,
+  wasmInstance: ModuleType
+) {
+  const path = pathToNodeFromRustNodePath(operation.nodePath)
+  const result = getNodeFromPath<
+    Node<CallExpressionKw> | CallExpressionKw['arguments']
+  >(program, path, wasmInstance)
+  if (isErr(result) || result.deepPath.length !== path.length) return
+  const name = operation.group.name?.split('::').at(-1)
+  const { node } = result
+  if (isArray(node)) {
+    // Older Engine paths stop at the sketch's argument list. Only a
+    // unique matching call is safe to resolve after whitespace changes.
+    if (operation.nodePath.steps.at(-1)?.type !== 'CallKwArgs') return
+    const matches: Node<CallExpressionKw>[] = []
+    for (const { arg } of node) {
+      traverse(arg, {
+        enter(child) {
+          if (
+            child.type === 'CallExpressionKw' &&
+            (name == null || child.callee.name.name === name)
+          )
+            matches.push(child)
+        },
+      })
+    }
+    return matches.length === 1 ? matches[0] : undefined
+  }
+  if (
+    node.type === 'CallExpressionKw' &&
+    (name == null || node.callee.name.name === name)
+  )
+    return node
 }
 
 function retrieveUnlabeledSelectionsForEdit(

@@ -1,6 +1,6 @@
 import { featureTreeParseNotice } from '@src/lib/kcl/featureTree/modelingDiagnostics'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { sourceRangeToUtf16 } from '@src/lang/errors'
 import { codeCursor } from '@src/lib/kcl/machine/codeSketch'
 import { resolveToCodeRef } from '@src/lang/queryAst'
@@ -18,6 +18,8 @@ import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
 import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
 import fsZds from '@src/lib/fs-zds'
 import { isOverlap } from '@src/lib/utils'
+import { sourceRangesEqual } from '@src/lang/sourceRange'
+import type { Selections } from '@src/machines/modelingSharedTypes'
 
 /** The machine adapter lends row actions and selection from the view that owns the execution. */
 export function ModelingFeatureTree({
@@ -38,19 +40,47 @@ export function ModelingFeatureTree({
   const model = owner.model
   const modelingState = owner.modelingSnapshot.value
   const cursor = context.view.codeView.value?.plugin(codeCursor)?.offset.value
+  const [selectedSource, setSelectedSource] = useState<{
+    range: SourceRange
+    code: string
+    selection: Selections
+  } | null>(null)
   const operations = state.operations
   const parse = featureTreeParseNotice(execution, navigate)
+  const clearSelection = useCallback(() => {
+    owner.scene.sceneInfra.modelingSend({
+      type: 'Set selection',
+      data: {
+        selectionType: 'completeSelection',
+        selection: { graphSelections: [], otherSelections: [] },
+      },
+    })
+    setSelectedSource(null)
+  }, [owner.scene])
   const selectOperation = useCallback(
-    (sourceRange: SourceRange) => {
+    (sourceRange: SourceRange, sourceOnly = false) => {
       if (execution.peek().readOnly || context.scene.peek() !== owner.scene)
         return
-      sendSelectionEvent({
-        sourceRange,
-        kclManager: model,
-        modelingSend: owner.scene.sceneInfra.modelingSend,
-        currentSelection: owner.actor.getSnapshot().context.selectionRanges,
-      })
+      if (sourceOnly && model.isShiftDown) return
+      if (sourceOnly) {
+        clearSelection()
+        setSelectedSource({
+          range: sourceRange,
+          code: execution.peek().code,
+          selection: owner.actor.getSnapshot().context.selectionRanges,
+        })
+      } else {
+        setSelectedSource(null)
+        sendSelectionEvent({
+          sourceRange,
+          kclManager: model,
+          modelingSend: owner.scene.sceneInfra.modelingSend,
+          currentSelection: owner.actor.getSnapshot().context.selectionRanges,
+        })
+      }
       const code = context.view.codeView.peek()
+      const cursorPlugin = code?.plugin(codeCursor)
+      if (sourceOnly && cursorPlugin) cursorPlugin.offset.value = undefined
       const source = execution.peek().code
       if (
         !code ||
@@ -67,7 +97,15 @@ export function ModelingFeatureTree({
         scrollIntoView: true,
       })
     },
-    [context.scene, context.view, execution, model, owner.actor, owner.scene]
+    [
+      clearSelection,
+      context.scene,
+      context.view,
+      execution,
+      model,
+      owner.actor,
+      owner.scene,
+    ]
   )
 
   const revealSource = useCallback<FeatureTreeRowHost['revealSource']>(
@@ -95,31 +133,41 @@ export function ModelingFeatureTree({
     },
     [navigate, context, execution, owner.scene, snapshot]
   )
+  const selection = modelingState.context.selectionRanges
+  const activeSource =
+    selectedSource?.code === state.code &&
+    selectedSource.selection === selection &&
+    !selection.graphSelections.length &&
+    !selection.otherSelections.length
+      ? selectedSource.range
+      : undefined
   const rowHost: FeatureTreeRowHost = {
     fileOperations,
     openModeling,
     revealSource,
-    isOperationSelected: (item) =>
-      !state.readOnly &&
-      'sourceRange' in item &&
-      (cursor !== undefined
-        ? item.sourceRange[2] === ROOT_MODULE_ID &&
-          item.sourceRange[0] <= cursor &&
-          cursor < item.sourceRange[1]
-        : modelingState.context.selectionRanges.graphSelections.some(
-            (selection) => {
-              const ref = resolveToCodeRef(
-                selection,
-                model.artifactGraph
-              )?.codeRef
-              if (!ref) return false
-              const range = featureTreeSelectionRange(ref)
-              return (
-                range[2] === item.sourceRange[2] &&
-                isOverlap(range, item.sourceRange)
-              )
-            }
-          )),
+    clearSelection,
+    isOperationSelected: (item, sourceOnly) => {
+      if (state.readOnly || !('sourceRange' in item)) return false
+      const range = item.sourceRange
+      if (cursor !== undefined)
+        return (
+          range[2] === ROOT_MODULE_ID && range[0] <= cursor && cursor < range[1]
+        )
+      if (activeSource)
+        return (
+          item.type === 'GroupBegin' &&
+          item.group.type === 'FunctionCall' &&
+          sourceRangesEqual(activeSource, range)
+        )
+      // A moved call can occupy the old range of a different selected artifact.
+      if (sourceOnly) return false
+      return selection.graphSelections.some((pick) => {
+        const ref = resolveToCodeRef(pick, model.artifactGraph)?.codeRef
+        if (!ref) return false
+        const selected = featureTreeSelectionRange(ref)
+        return selected[2] === range[2] && isOverlap(selected, range)
+      })
+    },
   }
   const systemDeps = useMemo(
     () => ({
