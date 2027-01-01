@@ -9,7 +9,7 @@ import {
   formatDocument,
   type WorkspaceFile,
 } from '@codemirror/lsp-client'
-import { acceptCompletion } from '@codemirror/autocomplete'
+import { acceptCompletion, nextSnippetField } from '@codemirror/autocomplete'
 import { formatterFor } from '@src/lib/editors/format'
 import { ChangeSet, Prec, type Extension, type Text } from '@codemirror/state'
 import { keymap, type EditorView } from '@codemirror/view'
@@ -182,7 +182,10 @@ export function startClient(
     extensions: [
       {
         editorExtension: Prec.highest(
-          keymap.of([{ key: 'Tab', run: acceptCompletion }])
+          keymap.of([
+            { key: 'Tab', run: nextSnippetField },
+            { key: 'Tab', run: acceptCompletion },
+          ])
         ),
       },
       serverCompletion(),
