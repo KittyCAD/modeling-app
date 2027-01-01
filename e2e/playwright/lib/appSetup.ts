@@ -228,8 +228,15 @@ export async function installVercelProtectionBypass(context: BrowserContext) {
 
 export async function waitForAuth(page: Page) {
   if (process.env.VERCEL_BASE_URL) {
-    if (token) {
-      // Vercel is external to Playwright, so the token is provided in the URL
+    // Replacing a loading preview interrupts WebKit's pending Home imports.
+    // setup() already seeds the preview cookie before the first navigation.
+    const hasWebKitCookie =
+      process.env.PLAYWRIGHT_WEBKIT_PERSISTENT_CONTEXT === '1' &&
+      (await page.context().cookies(process.env.VERCEL_BASE_URL)).some(
+        ({ name, value }) =>
+          name === COOKIE_NAME_PREFIX + 'dev.zoo.dev' && value === token
+      )
+    if (token && !hasWebKitCookie) {
       await page.goto(`/?${VERCEL_PLAYWRIGHT_TOKEN_QUERY_PARAM}=${token}`)
       await waitForAppLoad(page)
     }

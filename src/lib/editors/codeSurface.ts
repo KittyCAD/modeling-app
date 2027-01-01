@@ -71,7 +71,9 @@ export function createCodeSurface(
                 selection: transaction.startState.selection,
                 annotations: Transaction.addToHistory.of(false),
               })
-              const isolation = transaction.annotation(isolateHistory)
+              const isolation =
+                transaction.annotation(isolateHistory) ??
+                (transaction.isUserEvent('rename') ? 'full' : undefined)
               // Firefox can deliver the first change after compositionend as a continuation.
               const userEvent =
                 transaction.annotation(Transaction.userEvent) ?? 'input'

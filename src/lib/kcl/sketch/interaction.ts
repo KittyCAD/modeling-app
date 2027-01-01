@@ -1,3 +1,4 @@
+import type { OnClickCallbackArgs } from '@src/clientSideScene/sceneInfra'
 import * as Cause from 'effect/Cause'
 import * as Context from 'effect/Context'
 import * as Effect from 'effect/Effect'
@@ -75,10 +76,41 @@ export function runInteraction(
   const lifetime = new AbortController()
   let waiting: ((input: SketchInput) => void) | undefined
   let closing = false
+  // Wait for the new draft ID before snapping a quick second click.
+  let pendingEndpoint:
+    | {
+        input?: OnClickCallbackArgs | 'escape'
+        onClick: (click: OnClickCallbackArgs) => void
+      }
+    | undefined
+  function bufferEndpoint() {
+    function onClick(click: OnClickCallbackArgs) {
+      if (
+        pendingEndpoint?.onClick === onClick &&
+        click.mouseEvent.which === 1 &&
+        click.intersectionPoint?.twoD
+      ) {
+        pendingEndpoint.input ??= click
+      }
+    }
+    pendingEndpoint = { onClick }
+    host.sceneInfra.setCallbacks({ onClick })
+    lifetime.signal.addEventListener('abort', stopBuffering, { once: true })
+  }
+  function stopBuffering() {
+    if (!pendingEndpoint) return
+    if (host.sceneInfra.onClickCallback === pendingEndpoint.onClick) {
+      host.sceneInfra.setCallbacks({ onClick: () => {} })
+    }
+    lifetime.signal.removeEventListener('abort', stopBuffering)
+    pendingEndpoint = undefined
+  }
   const finished = Promise.withResolvers<undefined>()
 
   function pick<S extends PickStage>(stage: S) {
     return Effect.suspend(() => {
+      const queued = pendingEndpoint?.input
+      stopBuffering()
       if (closing) return Effect.succeed({ type: 'unequip' } as const)
       const controller = new AbortController()
       let release: ReturnType<Listen> | undefined
@@ -96,11 +128,22 @@ export function runInteraction(
           if (waiting !== receive || !accepts<S['kind']>(stage.kind, event))
             return
           detach()
+          if (
+            stage.kind === 'point' &&
+            stage.queueEndpoint &&
+            event.type === 'add point'
+          ) {
+            bufferEndpoint()
+          }
           resume(Effect.succeed(event))
         }
         lifetime.signal.addEventListener('abort', detach, { once: true })
         waiting = receive
         release = listen(stage, receive, controller.signal)
+        if (stage.kind === 'endpoint' && queued) {
+          if (queued === 'escape') receive({ type: 'escape' })
+          else void host.sceneInfra.onClickCallback(queued)
+        }
       })
       return Effect.ensuring(
         input,
@@ -163,11 +206,12 @@ export function runInteraction(
     done()
   })
 
-  // Let the workflow settle its own draft. During a native edit there is
-  // no listener, so the next pick must see unequip before accepting input.
+  // Let the workflow settle its own draft. The next pick after a native edit
+  // must see unequip before accepting any buffered input.
   function dispose() {
     if (!closing && !signal.aborted) {
       closing = true
+      stopBuffering()
       waiting?.({ type: 'unequip' })
     }
     return finished.promise
@@ -176,6 +220,10 @@ export function runInteraction(
   return {
     send(input: SketchInput) {
       if (signal.aborted || closing) return
+      if (pendingEndpoint && input.type === 'escape') {
+        pendingEndpoint.input = 'escape'
+        return
+      }
       if (input.type === 'unequip' || (!waiting && input.type === 'escape')) {
         void dispose()
         return

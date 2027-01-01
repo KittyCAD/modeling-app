@@ -336,6 +336,7 @@ it('shares a calculation across visible BOM Areas, catches up after hidden edits
     expect(
       await screen.findAllByRole('heading', { name: 'No imported parts' })
     ).toHaveLength(2)
+    expect(screen.getAllByRole('note')).toHaveLength(2)
     expect(screen.queryByRole('button', { name: 'Print BOM' })).toBeNull()
     replace(
       '@settings(kclVersion = 3.0)\nimport bolt from "fasteners.kcl"\nbolt'
@@ -372,6 +373,8 @@ it('shares a calculation across visible BOM Areas, catches up after hidden edits
     ).toBeTruthy()
     expect(within(printed).getByText('Roller assembly / main.kcl')).toBeTruthy()
     expect(printed).not.toHaveTextContent(mount)
+    expect(view).toHaveTextContent('Experimental.')
+    expect(printed).not.toHaveTextContent('Experimental.')
     for (const surface of [view, printed]) {
       const sheet = within(surface)
       expect(sheet.getByText('Partial BOM.')).toBeTruthy()

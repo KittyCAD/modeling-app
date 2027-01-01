@@ -359,6 +359,8 @@ export function ProjectExplorerTree({
     undefined
   )
   onRowEnterRef.current = onRowEnter
+  const explorerId = useId()
+  const [treeFocused, setTreeFocused] = useState(false)
   const pendingFileOperationId = useId()
   const isFileTreeInteractionDisabled = isFileTreeMutationPending
   isFileTreeInteractionDisabledRef.current = isFileTreeInteractionDisabled
@@ -1180,6 +1182,7 @@ export function ProjectExplorerTree({
         const row: FileExplorerRow = {
           // copy over all the other data that was built up to the DOM render row
           ...child,
+          treeItemId: `${explorerId}-item-${child.index}`,
           icon,
           isFolder: !isFile,
           status: hasRuntimeError ? StatusDot() : <></>,
@@ -1274,8 +1277,26 @@ export function ProjectExplorerTree({
             // TODO: Implement renameFolder and renameFile to navigate
             setIsRenaming(false)
             setFakeRow(null)
-            if (!event) {
-              // Wait for the input to unmount so blur won't submit the edit.
+            const requestedName = String(
+              (event?.target &&
+                'value' in event.target &&
+                event.target.value) ||
+                ''
+            )
+            if (!event || (row.isFake && 'key' in event && !requestedName)) {
+              // Unmount the temporary row in this update so focus can return after the commit.
+              if (row.isFake) {
+                const rows = rowsToRenderRef.current.filter(
+                  (item) => !item.isFake
+                )
+                rowsToRenderRef.current = rows
+                setRowsToRender(rows)
+                setActiveIndexWrapper(
+                  rows.findIndex(
+                    (item) => item.path === selectedRowRef.current?.path
+                  )
+                )
+              }
               queueMicrotask(() => {
                 if (document.activeElement === document.body) {
                   fileExplorerContainer.current?.focus()
@@ -1283,14 +1304,7 @@ export function ProjectExplorerTree({
               })
               return
             }
-            const requestedName = String(
-              (event?.target &&
-                'value' in event.target &&
-                event.target.value) ||
-                ''
-            )
             if (!requestedName) {
-              // user pressed esc
               return
             }
             const name = row.name
@@ -1503,6 +1517,7 @@ export function ProjectExplorerTree({
     errors,
     file?.path,
     importExtensions,
+    explorerId,
   ])
   useEffect(() => {
     if (isRenaming) {
@@ -1555,6 +1570,7 @@ export function ProjectExplorerTree({
   const highlightedEntry = getHighlightedEntry()
   const handleExplorerFocus = useCallback(
     (event: ReactFocusEvent<HTMLDivElement>) => {
+      setTreeFocused(event.target === event.currentTarget)
       keymap?.applyScope(PROJECT_EXPLORER_FOCUSED_COMMAND_SCOPE)
       if (
         event.target === fileExplorerContainer.current &&
@@ -1567,6 +1583,7 @@ export function ProjectExplorerTree({
   )
   const handleExplorerBlur = useCallback(
     (event: ReactFocusEvent<HTMLDivElement>) => {
+      setTreeFocused(false)
       const nextTarget = event.relatedTarget
       if (
         nextTarget instanceof Node &&
@@ -1591,6 +1608,11 @@ export function ProjectExplorerTree({
         tabIndex={0}
         role="tree"
         aria-label="Files Explorer"
+        aria-activedescendant={
+          treeFocused && !isRenaming
+            ? rowsToRender[activeIndex]?.treeItemId
+            : undefined
+        }
         aria-describedby={
           isFileTreeInteractionDisabled ? pendingFileOperationId : undefined
         }

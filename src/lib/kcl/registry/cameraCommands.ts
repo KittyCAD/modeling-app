@@ -59,13 +59,14 @@ export const cameraCommands = factory({
           priority: 1200,
           userEditable: false,
         }),
-        ...cameraViewDefinitions.map(({ id: action, title }) => {
+        ...cameraViewDefinitions.map(({ id: action, title, legacyCommand }) => {
           const id = `kcl.camera.${action}`
           return provideCommand({
             id,
             name: id,
             groupId: 'kcl.camera',
             displayName: title,
+            replacesInSearch: action === 'reset' ? legacyCommand : undefined,
             icon:
               action === 'fit'
                 ? 'viewFrame'

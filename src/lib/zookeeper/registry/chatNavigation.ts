@@ -92,7 +92,9 @@ export function chatDestination(
   const target =
     candidates.find((tab) => tab.id === options?.originTabId) ??
     matching.find((tab) => tab.id === tabs.activeId.peek()) ??
-    matching.find((tab) => workspaceIdForTab(tab) === 'modeling') ??
+    matching
+      .filter((tab) => workspaceIdForTab(tab) === 'modeling')
+      .sort((a, b) => tabs.lastVisit(b.id) - tabs.lastVisit(a.id))[0] ??
     matching[0]
   if (target && target.scope !== 'global') {
     // Keep the selected file. A project-only view still needs to discover

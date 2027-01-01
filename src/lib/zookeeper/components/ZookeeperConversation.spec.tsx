@@ -53,20 +53,6 @@ const bootMockState = vi.hoisted<{
   registry: undefined,
 }))
 
-// Mock modules that access localStorage at import time
-vi.mock('@src/routes/utils', () => ({
-  getAppVersion: () => 'test',
-  isPlaywrightTestEnv: false,
-  IS_STAGING_OR_DEBUG: true,
-}))
-
-vi.mock('@src/lib/desktop', () => ({
-  getDesktopAppInfo: () => null,
-  isDesktop: () => false,
-  openExternalBrowserIfDesktop: vi.fn(),
-  DESKTOP_OS_INFO: null,
-}))
-
 vi.mock('@src/lib/announcements/useAnnouncements', () => ({
   useAnnouncements: () => ({ banners: [], loading: false, failed: false }),
 }))
@@ -2978,6 +2964,57 @@ describe('ZookeeperConversation', () => {
       ).mockImplementation(() => {})
       vi.stubGlobal('Image', MockImage)
     }
+
+    test('uses the last active Modeling pane for the camera without changing the Zoodle picker', async () => {
+      const [first, second] = ['1', '2'].map((id) => ({
+        id,
+        label: 'Modeling pane ' + id,
+        target: document.createElement('div'),
+        capture: vi.fn(() => 'data:image/png;base64,aGVsbG8='),
+      }))
+      const { update } = renderComposer([], {
+        composer: {
+          autoFocus: false,
+          previewCapture: first,
+          zoodleViewports: [first, second],
+        },
+      })
+      const camera = screen.getByRole('button', {
+        name: 'Capture viewport screenshot',
+      })
+      fireEvent.pointerDown(second.target)
+      fireEvent.click(camera)
+      expect(second.capture).toHaveBeenCalledOnce()
+      expect(first.capture).not.toHaveBeenCalled()
+      fireEvent.focusIn(first.target)
+      fireEvent.click(camera)
+      expect(first.capture).toHaveBeenCalledOnce()
+      fireEvent.pointerDown(second.target)
+      update({
+        composer: {
+          autoFocus: false,
+          previewCapture: first,
+          zoodleViewports: [first],
+        },
+      })
+      fireEvent.click(camera)
+      expect(first.capture).toHaveBeenCalledTimes(2)
+      update({
+        composer: {
+          autoFocus: false,
+          previewCapture: first,
+          zoodleViewports: [first, second],
+        },
+      })
+      fireEvent.click(camera)
+      expect(first.capture).toHaveBeenCalledTimes(3)
+      fireEvent.click(screen.getByRole('button', { name: 'Zoodle' }))
+      expect(
+        await screen.findByRole('button', { name: 'Annotate Modeling pane 2' })
+      ).toBeTruthy()
+      expect(second.capture).toHaveBeenCalledOnce()
+      expect(captureViewportScreenshot).not.toHaveBeenCalled()
+    })
 
     test('Design annotates the mounted Modeling viewport', () => {
       const target = document.createElement('div')

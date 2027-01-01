@@ -93,7 +93,7 @@ export function createComposerDrafts(userId?: string) {
   const drafts = new Map<string, ReturnType<typeof createDraft>>()
   const firstPrompts: ReadonlySignal<readonly FirstPrompt[]> = store.prompts
 
-  function get(conversation: string) {
+  function entry(conversation: string) {
     const existing = drafts.get(conversation)
     if (existing) return existing
     const draft = createDraft(store, conversation)
@@ -101,12 +101,17 @@ export function createComposerDrafts(userId?: string) {
     return draft
   }
 
+  function get(conversation: string) {
+    return entry(conversation).draft
+  }
+
   function moveDraft(from: string, to: string) {
     if (!store.active || from === to) return
-    const source = get(from)
+    const { draft: source, reminder } = entry(from)
     if (!source.text().trim() && !source.attachments().length) return
-    const destination = get(to)
+    const { draft: destination, reminder: target } = entry(to)
     batch(() => {
+      if (reminder.count) target.count = reminder.count
       destination.setText(source.text(), source.cursor())
       destination.setAttachments(source.attachments())
       source.setText('')
@@ -180,14 +185,14 @@ export function createComposerDrafts(userId?: string) {
     },
     dispose(stopDictation: (owner: object) => void) {
       store.active = false
-      for (const draft of drafts.values()) stopDictation(draft)
+      for (const { draft } of drafts.values()) stopDictation(draft)
       drafts.clear()
     },
   }
 }
 
 export function createLocalDraft() {
-  return createDraft({ active: true, prompts: signal<FirstPrompt[]>([]) })
+  return createDraft({ active: true, prompts: signal<FirstPrompt[]>([]) }).draft
 }
 
 function createDraft(store: DraftStore, conversation?: string) {
@@ -200,24 +205,30 @@ function createDraft(store: DraftStore, conversation?: string) {
   let cursor: number | undefined
   let attachments: Attachment[] = []
   // Only a reminder survives reload. Files stay in memory.
-  let missingPaste = false
+  const pasteCountKey = key + '.pasteCount'
+  const reminder = { count: 0 }
   if (key) {
     try {
-      missingPaste = sessionStorage.getItem(key) === 'paste'
+      if (sessionStorage.getItem(key) === 'paste') {
+        const count = Number(sessionStorage.getItem(pasteCountKey))
+        reminder.count = Number.isSafeInteger(count) && count > 1 ? count : 1
+      }
     } catch {
       // Storage can be disabled.
     }
   }
   function syncPasteMarker(dismiss = false) {
     if (!key || !store.active) return
-    const pasted = attachments.some((item) => item.isPastedText)
-    // Attaching a separate file doesn't replace the lost text.
-    if (missingPaste && !dismiss && !pasted && (text || attachments.length))
-      return
-    missingPaste = false
+    const pasted = attachments.filter((item) => item.isPastedText).length
+    // A moved draft must save its reminder under the new project key.
+    if (dismiss || pasted >= reminder.count || (!text && !attachments.length))
+      reminder.count = 0
+    const count = reminder.count || pasted
     try {
-      if (pasted) sessionStorage.setItem(key, 'paste')
+      if (count) sessionStorage.setItem(key, 'paste')
       else sessionStorage.removeItem(key)
+      if (count > 1) sessionStorage.setItem(pasteCountKey, String(count))
+      else sessionStorage.removeItem(pasteCountKey)
     } catch {
       // The live draft is still usable.
     }
@@ -272,7 +283,7 @@ function createDraft(store: DraftStore, conversation?: string) {
     }
     for (const listener of listeners) listener()
   }
-  return {
+  const draft = {
     projectActivity,
     subscribe(this: void, listener: () => void) {
       listeners.add(listener)
@@ -281,10 +292,12 @@ function createDraft(store: DraftStore, conversation?: string) {
     text: () => text,
     cursor: () => cursor,
     startSpeech(start: number, end: number) {
+      // Textarea selection offsets count each line break as one character.
+      const value = text.replace(/\r\n?/g, '\n')
       insertion = {
-        prefix: text.slice(0, start),
-        prior: text.slice(start, end),
-        suffix: text.slice(end),
+        prefix: value.slice(0, start),
+        prior: value.slice(start, end),
+        suffix: value.slice(end),
       }
     },
     insertSpeech(words: string, final: boolean) {
@@ -297,9 +310,9 @@ function createDraft(store: DraftStore, conversation?: string) {
       this.setText(spoken + right + suffix, spoken.length)
       if (final) this.startSpeech(spoken.length, spoken.length)
     },
-    missingPaste: () => missingPaste,
+    missingPaste: () => reminder.count > 0,
     dismissMissingPaste(this: void) {
-      if (!missingPaste) return
+      if (!reminder.count) return
       syncPasteMarker(true)
       for (const listener of listeners) listener()
     },
@@ -315,6 +328,7 @@ function createDraft(store: DraftStore, conversation?: string) {
       notify()
     },
   }
+  return { draft, reminder }
 }
 
 function firstPromptOwner(key: string) {
