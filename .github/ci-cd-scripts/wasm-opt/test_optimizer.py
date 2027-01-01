@@ -34,15 +34,15 @@ class OptimizerTest(unittest.TestCase):
         producer=None,
         artifact=None,
         payload=b'\0asm\x01\0\0\0',
-        member='optimized-17-2.wasm',
-        older=False,
+        member='optimized-17-1.wasm',
+        newer=None,
     ):
         data = io.BytesIO()
         with zipfile.ZipFile(data, 'w') as z:
             z.writestr(member, payload)
         run = dict(
             id=17,
-            run_attempt=2,
+            run_attempt=1,
             path='.github/workflows/unit-tests.yml',
             event='push',
             head_branch='main',
@@ -60,10 +60,10 @@ class OptimizerTest(unittest.TestCase):
         run.update(producer or {})
         item.update(artifact or {})
         items = [item]
-        if older:
-            items.insert(0, dict(item, workflow_run=dict(run, id=18)))
+        if newer:
+            items.insert(0, dict(item, id=24, workflow_run=dict(run, id=18)))
         responses = {
-            'runs/18': json.dumps(dict(run, id=18, conclusion=None)),
+            'runs/18': json.dumps(dict(run, id=18, **(newer or {}))),
             'artifacts?name=key&per_page=10': json.dumps({'artifacts': items}),
             'runs/17': json.dumps(run),
             'artifacts/23/zip': data.getvalue(),
@@ -77,13 +77,19 @@ class OptimizerTest(unittest.TestCase):
             return restore('key')
 
     def test_exact_attempt_only(self):
-        for member in ('optimized-17-1.wasm', 'optimized-16-2.wasm', 'optimized.wasm'):
+        for member in ('optimized-17-2.wasm', 'optimized-16-1.wasm', 'optimized.wasm'):
             with (
                 self.subTest(member=member),
                 self.assertRaisesRegex(ValueError, 'attempt'),
             ):
                 self.lookup(member=member)
-        self.assertEqual(self.lookup(older=True), self.lookup())
+
+    def test_skip_unfinished_and_rerun_producers_before_download(self):
+        # The newer ZIP has no download fixture. Selecting it fails this test.
+        for newer in (dict(conclusion=None), dict(run_attempt=2)):
+            self.assertEqual(self.lookup(newer=newer), self.lookup())
+        # A green rerun with only an attempt-one artifact is a miss.
+        self.assertIsNone(self.lookup(producer=dict(run_attempt=2)))
 
     def test_discovery_outage_warns_and_runs_the_real_build_path(self):
         for error in [
@@ -155,7 +161,7 @@ class OptimizerTest(unittest.TestCase):
                     KCL_OPT_MODE='publish',
                     RUNNER_TEMP=tmp,
                     GITHUB_RUN_ID='17',
-                    GITHUB_RUN_ATTEMPT='2',
+                    GITHUB_RUN_ATTEMPT='1',
                     GITHUB_OUTPUT=str(output),
                 ),
                 patch.dict(
@@ -165,7 +171,7 @@ class OptimizerTest(unittest.TestCase):
                 main(args)
             name = key(b'input', ['-O'])
             self.assertEqual(output.read_text(), f'optimized={name}\n')
-            result = (Path(tmp) / 'optimized-17-2.wasm').read_bytes()
+            result = (Path(tmp) / 'optimized-17-1.wasm').read_bytes()
             self.assertEqual(result, b'output')
             target.unlink()
             with (

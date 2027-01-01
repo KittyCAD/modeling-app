@@ -85,6 +85,9 @@ def discover(name, repo, api):
         run = json.loads(api(f'runs/{producer["id"]}'))
         if (
             run['id'] == producer['id']
+            # Failed-job reruns can retain an older artifact with the same run ID.
+            # Skip these before selecting any download, even on a green rerun.
+            and run['run_attempt'] == 1
             and run['path'] == '.github/workflows/unit-tests.yml'
             and run['event'] == 'push'
             and run['head_branch'] == 'main'

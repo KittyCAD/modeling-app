@@ -22,7 +22,7 @@ jobs:
     runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-rust-host-v2
     env:
       KCL_OPT_MODE: >-
-        ${{ github.workflow == 'App Tests' && github.event_name == 'push' && github.ref == 'refs/heads/main' && 'publish' ||
+        ${{ github.workflow == 'App Tests' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && 'publish' ||
         (github.workflow == 'E2E Tests' || github.workflow == 'build-apps') && github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository && 'read' || '' }}
     steps:
