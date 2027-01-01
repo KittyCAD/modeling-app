@@ -1637,8 +1637,18 @@ impl LanguageServer for Backend {
                 // Get the function name.
                 return stdlib_signatures.signature(last_word);
             } else if ch == ',' {
-                // If we have a comma, then get the string in front of
-                // the closest ( and try to get the signature.
+                // Check the comma itself so a quote just after a real separator doesn't hide the call.
+                let Position { line, character } = params.text_document_position_params.position;
+                let text = RopeSlice::from(current_code.lines().nth(line as usize)?);
+                let column = text.try_utf16_cu_to_char(character as usize).ok()?;
+                let pos = position_to_char_index(Position::new(line, 0), current_code) + text.char_to_byte(column);
+                let comma = current_code[..pos].strip_suffix(',').map_or(pos, str::len);
+                if let Some(tokens) = self.token_map.get(&filename).as_deref().map(TokenStream::as_slice)
+                    && let Some(token) = tokens.get(tokens.partition_point(|token| token.end <= comma))
+                    && current_code.get(token.start..comma)?.starts_with(['"', '\''])
+                {
+                    return None;
+                }
 
                 // Find the last ( before the comma.
                 let last_paren = current_code[..pos].rfind('(')?;
