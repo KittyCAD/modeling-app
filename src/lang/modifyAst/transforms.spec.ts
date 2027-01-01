@@ -1501,6 +1501,63 @@ plane002 = offsetPlane(YZ, offset = 1)`
       expect(newCode).toContain(`${code}\n${expectedNewLine}`)
     })
 
+    it('rejects a cylindrical wall and its rims but accepts the flat cap', async () => {
+      const code = `profile = sketch(on = XY) {
+  rim = circle(center = [0mm, 0mm], start = [12mm, 0mm])
+}
+disk = region(point = [0mm, 0mm], sketch = profile)
+post = extrude(disk, length = 20mm, tagEnd = $postTop)`
+      const { ast, artifactGraph, variables } = await getAstAndArtifactGraph(
+        code,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+      const artifacts = [...artifactGraph.values()]
+      const body = artifacts.find((a) => a.type === 'sweep')
+      const wall = artifacts.find((a) => a.type === 'wall')
+      const top = artifacts.find((a) => a.type === 'cap' && a.subType === 'end')
+      if (!body || !wall || !top)
+        throw new Error('Expected a cylinder with a wall and an end cap')
+
+      const mirror = (across: Selections) =>
+        addMirror3D({
+          ast,
+          artifactGraph,
+          variables,
+          bodies: createSelectionFromArtifacts([body], artifactGraph),
+          across,
+          wasmInstance: instanceInThisFile,
+        })
+      const bottom = artifacts.find(
+        (a) => a.type === 'cap' && a.subType === 'start'
+      )
+      if (!bottom) throw new Error('Expected a start cap')
+      const invalid = new Error('Choose a flat face, plane, or straight edge.')
+      expect(
+        mirror(createSelectionFromArtifacts([wall], artifactGraph))
+      ).toEqual(invalid)
+      for (const sides of [
+        [wall.id, top.id],
+        [bottom.id, wall.id],
+      ]) {
+        const rim = mirror({
+          graphSelections: [
+            {
+              entityRef: { type: 'edge', side_faces: sides },
+              codeRef: wall.faceCodeRef,
+            },
+          ],
+          otherSelections: [],
+        })
+        expect(rim).toEqual(invalid)
+      }
+      const result = mirror(createSelectionFromArtifacts([top], artifactGraph))
+      if (err(result)) throw result
+      expect(recast(result.modifiedAst, instanceInThisFile)).toContain(
+        'planeOf(post, face = postTop)'
+      )
+    })
+
     it('should support a default plane as the mirror reference', async () => {
       const code = `sketch001 = startSketchOn(XY)
 profile001 = circle(sketch001, center = [0.2, 0.2], radius = 0.1)
