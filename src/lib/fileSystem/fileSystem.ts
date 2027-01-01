@@ -146,7 +146,7 @@ export class FileSystem extends Context.Tag('zds/FileSystem')<
   FileSystemService
 >() {}
 
-function errorCode(cause: unknown): string | undefined {
+export function errorCode(cause: unknown): string | undefined {
   if (typeof cause === 'string') {
     return cause.match(/^([A-Z]+):/)?.[1] ?? cause
   }

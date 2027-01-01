@@ -43,6 +43,46 @@ it('keeps the destination absent until population finishes, then publishes its b
   expect(await memory.readdir('/projects')).toEqual(['source', 'copy'])
 })
 
+it.each([
+  Object.assign(new Error('Path too long'), { code: 'ENAMETOOLONG' }),
+  'ENAMETOOLONG',
+])(
+  'rejects an overlong nested path before publishing the project (%s)',
+  async (cause) => {
+    const destination = `/projects/${'a'.repeat(100)}`
+    const limit = `${destination}/parts/part.kcl`.length
+    const write = memory.writeFile
+    vi.spyOn(memory, 'writeFile').mockImplementation(async (path, data) => {
+      if (path.length > limit) {
+        return Promise.reject(cause)
+      }
+      return write(path, data)
+    })
+    const create = (name: string) =>
+      createStagedProject(
+        scheduler.operations,
+        destination,
+        async (temporary) => {
+          await scheduler.operations.createDirectory(`${temporary}/parts`)
+          await scheduler.operations.writeFile(
+            `${temporary}/parts/${name}`,
+            'x = 1'
+          )
+        }
+      )
+
+    await expect(create('parts.kcl')).rejects.toMatchObject({
+      cause,
+      message: expect.stringContaining('path is too long'),
+    })
+    expect(await memory.readdir('/projects')).toEqual(['source'])
+    await create('part.kcl')
+    expect(await memory.readFile(`${destination}/parts/part.kcl`, 'utf8')).toBe(
+      'x = 1'
+    )
+  }
+)
+
 it.each(['populate', 'rename'] as const)(
   'cleans up after %s failure without changing the source',
   async (stage) => {
