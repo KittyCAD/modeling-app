@@ -212,6 +212,7 @@ export const CommandBar = () => {
           : 'pt-1 ') +
         (isArgumentThatShouldBeHardToDismiss ? 'pointer-events-none' : '')
       }
+      data-capture-exclude=""
       data-testid="command-bar-wrapper"
     >
       <WrapperComponent.Panel
