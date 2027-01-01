@@ -239,6 +239,32 @@ function moduleBegin(name: string): Operation {
 }
 
 describe('operations.test.ts', () => {
+  it('keeps the input position when a shorthand argument comes first', async () => {
+    const { instance, rustContext, engineCommandManager } =
+      await buildTheWorldAndNoEngineConnection()
+    onTestFinished(() => {
+      engineCommandManager.tearDown({
+        route: 'user-requested',
+        initiatedBy: 'client',
+      })
+    })
+    const code = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn increment(@x, by) { return x + by }
+by = 2
+answer = increment(by, 10)`
+    const { operations } = await enginelessExecutor(
+      assertParse(code, instance),
+      rustContext
+    )
+    expect(getAllOperations(operations)).toContainEqual(
+      expect.objectContaining({
+        type: 'GroupBegin',
+        group: expect.objectContaining({ name: 'increment', inputIndex: 1 }),
+      })
+    )
+  })
+
   it('shows one top-level definition in source order before repeated calls', async () => {
     const { instance, rustContext, engineCommandManager } =
       await buildTheWorldAndNoEngineConnection()
