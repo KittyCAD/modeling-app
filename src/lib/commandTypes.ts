@@ -11,6 +11,8 @@ import type {
   EventFrom,
 } from 'xstate'
 
+import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
+import type { WarningLevel } from '@rust/kcl-lib/bindings/WarningLevel'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 
 import type { CustomIconName } from '@src/components/CustomIcon'
@@ -49,6 +51,10 @@ export interface KclExpressionWithVariable extends KclExpression {
   insertIndex: number
 }
 export type KclCommandValue = KclExpression | KclExpressionWithVariable
+export type KclExpressionSettings = {
+  kclVersion: KclVersion
+  experimentalFeatures?: WarningLevel
+}
 export type CommandInputType = INPUT_TYPE[number]
 export type CommandInputValidationState = {
   canSubmit: boolean
@@ -465,6 +471,10 @@ export type CommandArgument<
   | {
       expressionContext?: () => CommandExpressionContext
       inputType: 'kcl'
+      /** Override the default numeric completions with names visible at the edit site. */
+      variableSuggestions?: string[]
+      /** Parse using the file settings and leave evaluation to the model render. */
+      parseOnly?: KclExpressionSettings
       allowArrays?: boolean
       allowStringArrays?: boolean
       allowUncalculated?: boolean

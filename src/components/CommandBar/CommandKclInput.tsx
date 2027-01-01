@@ -212,8 +212,8 @@ export function CommandKclInput({
   const allowArrays = arg.allowArrays ?? false
   const allowStringArrays = arg.allowStringArrays ?? false
   const options = useMemo(
-    () => ({ allowArrays, allowStringArrays }),
-    [allowArrays, allowStringArrays]
+    () => ({ allowArrays, allowStringArrays, parseOnly: arg.parseOnly }),
+    [allowArrays, allowStringArrays, arg.parseOnly]
   )
 
   const {
@@ -237,22 +237,24 @@ export function CommandKclInput({
     options,
   })
 
-  const varMentionData: Completion[] = prevVariables.map((v) => {
-    const roundedWithUnits = (() => {
-      if (typeof v.value !== 'number' || !v.ty) {
-        return undefined
+  const varMentionData: Completion[] =
+    arg.variableSuggestions?.map((label) => ({ label })) ??
+    prevVariables.map((v) => {
+      const roundedWithUnits = (() => {
+        if (typeof v.value !== 'number' || !v.ty) {
+          return undefined
+        }
+        const numWithUnits = formatNumberValue(v.value, v.ty, wasmInstance)
+        if (err(numWithUnits)) {
+          return undefined
+        }
+        return roundOffWithUnits(numWithUnits)
+      })()
+      return {
+        label: v.key,
+        detail: roundedWithUnits ?? String(roundOff(Number(v.value))),
       }
-      const numWithUnits = formatNumberValue(v.value, v.ty, wasmInstance)
-      if (err(numWithUnits)) {
-        return undefined
-      }
-      return roundOffWithUnits(numWithUnits)
-    })()
-    return {
-      label: v.key,
-      detail: roundedWithUnits ?? String(roundOff(Number(v.value))),
-    }
-  })
+    })
   const varMentionsExtension = varMentions(varMentionData)
   const initialEditorProps = useRef({
     value,
@@ -416,7 +418,8 @@ export function CommandKclInput({
 
   const isEmpty = value.trim() === ''
   const canUseUncalculatedValue =
-    Boolean(arg.allowUncalculated) && valueNode !== null
+    Boolean(arg.allowUncalculated || arg.parseOnly) && valueNode !== null
+  const showCalculation = !arg.parseOnly || Boolean(arg.valueSummary)
   const canSubmitKclValue =
     (isEmpty && !isRequired) ||
     (!isExecuting &&
@@ -542,7 +545,7 @@ export function CommandKclInput({
               : styles.compactEditor
           }
         />
-        {(inline || !isEmpty) && (
+        {(inline || !isEmpty) && showCalculation && (
           <span
             className={inline ? 'contents' : 'flex items-center gap-1 text-xs'}
           >
