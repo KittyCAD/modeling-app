@@ -5,7 +5,7 @@ import type {
   WebSocketResponse,
 } from '@kittycad/lib'
 import type { EngineCommand } from '@src/lang/std/artifactGraph'
-import { promiseFactory } from '@src/lib/utils'
+import { getNormalisedCoordinates, promiseFactory } from '@src/lib/utils'
 import {
   CameraControls,
   enterSketchModeAndSyncCamera,
@@ -975,6 +975,29 @@ describe('camera frame ownership', () => {
 })
 
 describe('CameraControls viewport projection', () => {
+  it('rounds half pixels up for picking and dragging on a scaled stream', () => {
+    const rect = new DOMRect(100, 50, 2880, 1440)
+    const canvas = makeCanvas(rect.width, rect.height)
+    canvas.getBoundingClientRect = () => rect
+    const manager = makeConnectionManager({ width: 2160, height: 1080 })
+    const point = { clientX: rect.left + 1574, clientY: rect.top + 742 }
+    const expected = { x: 1181, y: 557 }
+
+    expect(
+      getNormalisedCoordinates(point, canvas, manager.streamDimensions)
+    ).toEqual(expected)
+
+    const controls = new CameraControls(canvas, manager, unusedSettings)
+    const send = vi.spyOn(manager, 'sendSceneCommand')
+    controls.doMove('pan', [point.clientX, point.clientY])
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cmd: { type: 'camera_drag_move', interaction: 'pan', window: expected },
+      })
+    )
+    controls.dispose()
+  })
+
   it('uses the normalized displayed viewport instead of delayed stream dimensions', () => {
     const displayDimensions = { width: 655, height: 836 }
     const delayedStreamDimensions = { width: 656, height: 840 }
