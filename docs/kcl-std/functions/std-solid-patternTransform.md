@@ -352,4 +352,37 @@ startSketchOn(XY)
 >
 </model-viewer>
 
+```kcl
+@settings(kclVersion = 3.0)
+
+// The original stays at x = 0. KCL calls shift with ids 1, 2, and 3.
+fn shift(@id) {
+  return { translate = [6mm * id, 0mm, 0mm] }
+}
+
+profile = sketch(on = XZ) {
+  rim = circle(start = [var 2mm, var 0mm], center = [var 0mm, var 0mm])
+  coincident([rim.center, ORIGIN])
+  horizontal([rim.center, rim.start])
+  radius(rim) == 2mm
+}
+pin = extrude(region(segments = [profile.rim]), length = 5mm)
+pins = patternTransform(pin, instances = 4, transform = shift)
+
+```
+
+
+<model-viewer
+  class="kcl-example"
+  alt="Example showing a rendered KCL program that uses the patternTransform function"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-solid-patternTransform7_output.glb"
+  ar
+  environment-image="/moon_1k.hdr"
+  poster="/kcl-test-outputs/serial_test_example_fn_std-solid-patternTransform7.png"
+  shadow-intensity="1"
+  camera-controls
+  touch-action="pan-y"
+>
+</model-viewer>
+
 

@@ -261,7 +261,7 @@ export function useNetworkStatus(engineCommandManager?: ConnectionManager) {
     }
   }, [engineCommandManager])
 
-  const status = useMemo<NetworkStatus>(
+  return useMemo<NetworkStatus>(
     () => ({
       immediateState,
       hasIssues,
@@ -284,9 +284,4 @@ export function useNetworkStatus(engineCommandManager?: ConnectionManager) {
       hasCopied,
     ]
   )
-
-  return {
-    status,
-    ping: pingEMA !== undefined ? Math.trunc(pingEMA) : pingEMA,
-  }
 }

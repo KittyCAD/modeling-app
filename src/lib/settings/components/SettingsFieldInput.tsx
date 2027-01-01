@@ -90,6 +90,7 @@ export function SettingsFieldInput({
     case 'boolean':
       return (
         <Toggle
+          aria-labelledby={`${category}-${settingName}-heading`}
           offLabel="Off"
           onLabel="On"
           onChange={(e) =>

@@ -15,11 +15,8 @@ import { useNavigation } from '@src/lib/navigation/NavigationView'
 import { authEntry, generateSignInUrl } from '@src/lib/auth/navigation'
 import {
   ALLOW_MOBILE_QUERY_PARAM,
-  ASK_TO_OPEN_QUERY_PARAM,
   SESSION_EXPIRED_SIGN_IN_ROUTE_STATE_KEY,
 } from '@src/lib/constants'
-import { isDesktop } from '@src/lib/isDesktop'
-import { getDesktopHandoffUrl } from '@src/lib/navigation/desktop'
 
 export function useAuthEntry() {
   const { entry, navigate, externalLink } = useNavigation()
@@ -45,21 +42,6 @@ export function useAuthEntry() {
       },
     }
   }, [entry, navigate, externalLink])
-}
-
-export function useDesktopHandoff() {
-  const { entry, navigate } = useNavigation()
-  const query = new URLSearchParams(entry.search)
-  if (isDesktop() || !query.has(ASK_TO_OPEN_QUERY_PARAM)) return
-  query.delete(ASK_TO_OPEN_QUERY_PARAM)
-  return {
-    desktopUrl: getDesktopHandoffUrl(entry),
-    onContinue: () =>
-      navigate(
-        { ...entry, search: query.toString() },
-        { replace: true, state: entry.state }
-      ),
-  }
 }
 
 export function useCloseTelemetry() {
