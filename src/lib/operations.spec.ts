@@ -483,10 +483,27 @@ heights = map([10mm], f = post)`,
     })
   })
 
+  it('does not edit a pipe through a shortened Engine sketch path', async () => {
+    const { operation, prepare } =
+      await loadFunctionCall(`@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn shelf(@h, by? = 1mm) { return offsetPlane(XY, offset = h + by) }
+by = 20mm
+s = sketch(on = 5mm |> shelf(10mm)) {}`)
+    const steps = operation.nodePath.steps
+    const arg = steps.findIndex((step) => step.type === 'CallKwArg')
+    expect(arg).toBeGreaterThan(0)
+    steps.splice(arg, steps.length - arg, { type: 'CallKwArgs' })
+    expect(await prepare()).toMatchObject({
+      message: expect.stringContaining('sketch argument'),
+    })
+  })
+
   it.each([
     ['2', '10'],
     ['nothing()', '10'],
     ['nothing()', '[1, 2]'],
+    ['nothing()', '[1, 2, 3]'],
     ['nothing()', '1, 2'],
   ])(
     'rejects repeated shorthand when by = %s and the input is %s',
@@ -499,9 +516,10 @@ fn myDiff(@x${input === '1, 2' ? ': [number; 2]' : ''}, height, by? = 1) { retur
 by = ${by}
 answer = myDiff(${input}, by, by, height = 10)`
       // Debug Wasm asserts on duplicate shorthand, so only the editor sees the duplicate.
-      const { prepare, kclManager } = await loadFunctionCall(
+      const { prepare, kclManager, operation } = await loadFunctionCall(
         code.replace('by, by,', 'by,')
       )
+      if (input === '[1, 2, 3]') operation.group.inputIndex = undefined
       vi.spyOn(kclManager, 'code', 'get').mockReturnValue(code)
       kclManager.lastSuccessfulCode = code
       expect(await prepare()).toMatchObject({

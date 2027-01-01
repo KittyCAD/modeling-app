@@ -108,9 +108,9 @@ pillar = makePost(height, doubled  = false, caption)
     await setAutoRender(page, true)
     await modelingDialog.fillInput('height', '99mm +')
     await expect(modelingDialog.submitButton).toBeDisabled()
-    await expect(
-      modelingDialog.locator.getByText("Can't calculate")
-    ).toBeVisible()
+    await expect(modelingDialog.locator.getByRole('alert')).toContainText(
+      'Enter one valid KCL expression.'
+    )
     await modelingDialog.cancelButton.click()
     await expect(modelingDialog.locator).not.toBeAttached()
     expect(await readEditorCode(page)).toBe(edited)
