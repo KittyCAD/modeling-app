@@ -8337,7 +8337,7 @@ export default {
       {
         "name": "symmetric",
         "ty": "bool",
-        "docs": "If true, the extrusion will happen symmetrically around the sketch. Otherwise, the extrusion will happen on only one side of the sketch.",
+        "docs": "If true, revolves the profile equally in both directions from the sketch.",
         "required": false,
         "special": false,
         "experimental": false,
@@ -8349,7 +8349,7 @@ export default {
       {
         "name": "bidirectionalAngle",
         "ty": "number(Angle)",
-        "docs": "If specified, will also revolve in the opposite direction to 'angle' to the specified angle. If 'symmetric' is true, this value is ignored.",
+        "docs": "How far to revolve in the opposite direction. Cannot be used with `symmetric = true`.",
         "required": false,
         "special": false,
         "experimental": false,
