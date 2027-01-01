@@ -61,13 +61,11 @@ export function ActionButtonRecentDropdown({
             <span className="sr-only">
               {name ? `${name}: open menu` : 'open menu'}
             </span>
-            <Tooltip
-              position="bottom"
-              hoverOnly
-              wrapperClassName="ui-open:!hidden"
-            >
-              {dropdownTooltipText}
-            </Tooltip>
+            {!popover.open && (
+              <Tooltip position="bottom" hoverOnly>
+                {dropdownTooltipText}
+              </Tooltip>
+            )}
           </Popover.Button>
           <ToolbarDropdownPanel buttonRef={buttonRef} open={popover.open}>
             {menuItems.map((item) => {
@@ -83,8 +81,7 @@ export function ActionButtonRecentDropdown({
                         popover.close()
                       }
                     }}
-                    className="group/button flex items-center justify-between gap-4 px-3 py-1 font-sans text-xs border-0 m-0 w-full rounded-none text-left disabled:!bg-transparent dark:disabled:text-chalkboard-60"
-                    tabIndex={-1}
+                    className="group/button flex items-center justify-between gap-4 px-3 py-1 font-sans text-xs border-0 m-0 w-full rounded-none text-left focus-visible:bg-primary/15 focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-primary disabled:!bg-transparent dark:disabled:text-chalkboard-60"
                     disabled={item.disabled}
                     data-testid={`dropdown-${item.id}`}
                     data-onboarding-id={`${item.id}-dropdown-item`}

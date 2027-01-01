@@ -65,7 +65,7 @@ export class ControllableSetupWebSocket extends EventTarget {
 
 export function mockMicrophone() {
   const stopTrack = vi.fn()
-  const track = { stop: stopTrack }
+  const track = Object.assign(new EventTarget(), { stop: stopTrack })
   const stream = { getTracks: () => [track], getAudioTracks: () => [track] }
   const getUserMedia = vi
     .fn<() => Promise<typeof stream>>()

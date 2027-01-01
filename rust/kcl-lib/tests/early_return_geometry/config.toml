@@ -1,2 +1,3 @@
 redact_uuids = true
 test_graphics = "ExportAndRender"
+mesh_box_mm = [10.0, 10.0, 10.0]

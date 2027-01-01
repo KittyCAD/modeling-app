@@ -140,6 +140,23 @@ describe('Face API measurement wiring', () => {
     ])
   })
 
+  it('returns to X distance after clearing and reselecting the same edges', async () => {
+    setup(2)
+    const { rerender } = render(<MeasurementTool />)
+    await screen.findByText('X distance')
+    fireEvent.click(screen.getByRole('button', { name: '3D' }))
+    await screen.findByText(/3D distance .*not supported/)
+
+    setup(0)
+    rerender(<MeasurementTool />)
+    await screen.findByText('No selection.')
+
+    setup(2)
+    rerender(<MeasurementTool />)
+    expect(await screen.findByText('X distance')).toBeVisible()
+    expect(screen.getByText('5')).toBeVisible()
+  })
+
   it('shows a resolution failure without measuring the remaining edge', async () => {
     const commands = setup(2, true)
     render(<MeasurementTool />)
@@ -172,7 +189,13 @@ it.each(['mounted', 'replaced'])(
     fireEvent.click(screen.getByRole('button', { name: 'Measure' }))
 
     const close = await within(stream).findByRole('button', { name: /Close/ })
-    expect(await within(stream).findByText('No selection.')).toBeVisible()
+    const details = within(stream).getByRole('region', {
+      name: 'Measurement details',
+    })
+    expect(details).toHaveClass('overflow-y-auto')
+    expect(details).toHaveAttribute('tabindex', '0')
+    expect(details).not.toContainElement(close)
+    expect(await within(details).findByText('No selection.')).toBeVisible()
     fireEvent.click(close)
     expect(
       within(stream).queryByRole('button', { name: /Close/ })
@@ -214,7 +237,7 @@ it.each([
       measurement: createMeasurementToolService(),
       physicalAnalysis: createPhysicalAnalysisService(),
     }))
-    render(
+    const { rerender } = render(
       <>
         <View host={hosts[0]} />
         <View host={hosts[1]} />
@@ -230,6 +253,22 @@ it.each([
     ).not.toBeInTheDocument()
     expect(hosts[0][service].isOpen.value).toBe(false)
     expect(hosts[1][service].isOpen.value).toBe(true)
+
+    if (service === 'measurement') {
+      const panel = within(containers[1])
+      const hint = /Finish any active sketch/
+      expect(panel.getByText(hint)).toBeVisible()
+      expect(hosts[1].sendModelingCommand).not.toHaveBeenCalled()
+
+      rerender(
+        <>
+          <View host={hosts[0]} />
+          <View host={{ ...hosts[1], idle: true }} />
+        </>
+      )
+      expect(await panel.findByText('No selection.')).toBeVisible()
+      expect(panel.queryByText(hint)).not.toBeInTheDocument()
+    }
 
     fireEvent.click(close)
     expect(
