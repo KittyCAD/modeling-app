@@ -45,6 +45,7 @@ pub async fn revolve(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
 
     // axis accepts: (1) Edge or Axis2d (legacy), or (2) an object with sideFaces (edge reference payload)
     let axis_value: KclValue = args.get_kw_arg("axis", &RuntimeType::any(), exec_state)?;
+    exec_state.defer_axis(args.source_range, "revolve", &axis_value);
     let axis: Axis2dOrEdgeReference = if edge::is_edge_specifier_object(&axis_value) {
         let spec = edge::parse_edge_specifier_value(&axis_value, &args)?;
         let edge_reference =
@@ -161,8 +162,7 @@ async fn inner_revolve(
 
     if symmetric.unwrap_or(false) && bidirectional_angle.is_some() {
         return Err(KclError::new_semantic(KclErrorDetails::new(
-            "You cannot give both `symmetric` and `bidirectional` params, you have to choose one or the other"
-                .to_owned(),
+            "Cannot use `bidirectionalAngle` with `symmetric = true`.".to_owned(),
             vec![args.source_range],
         )));
     }

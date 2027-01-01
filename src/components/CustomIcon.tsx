@@ -646,6 +646,17 @@ const CustomIconMap = Object.freeze({
       />
     </svg>
   ),
+  desktop: (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+    >
+      <rect x="1.5" y="2.5" width="13" height="9" rx="1" />
+      <path d="M8 12v2M5 14.5h6" />
+    </svg>
+  ),
   dimension: (
     <svg
       viewBox="0 0 20 20"
@@ -1633,6 +1644,11 @@ const CustomIconMap = Object.freeze({
         d="M11.5 10C11.5 10.8284 10.8284 11.5 10 11.5C9.17157 11.5 8.5 10.8284 8.5 10C8.5 9.17157 9.17157 8.5 10 8.5C10.8284 8.5 11.5 9.17157 11.5 10Z"
         fill="currentColor"
       />
+    </svg>
+  ),
+  pause: (
+    <svg viewBox="0 0 20 20" role="img" aria-label="pause">
+      <path d="M6 5h3v10H6zM11 5h3v10h-3z" fill="currentColor" />
     </svg>
   ),
   play: (

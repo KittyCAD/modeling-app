@@ -772,37 +772,42 @@ async fn test_kcl_lsp_completions_kw_import() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn test_kcl_lsp_completions_empty_in_comment() {
-    let server = kcl_lsp_server(false).await.unwrap();
+    use tower_lsp::lsp_types as lsp;
 
-    // Send open file.
-    server
-        .did_open(tower_lsp::lsp_types::DidOpenTextDocumentParams {
-            text_document: tower_lsp::lsp_types::TextDocumentItem {
-                uri: "file:///test.kcl".try_into().unwrap(),
-                language_id: "kcl".to_string(),
-                version: 1,
-                text: r#"thing= 1 // st"#.to_string(),
-            },
-        })
-        .await;
+    for (text, character, in_comment) in [
+        ("thing= 1 // st", 13, true),
+        ("x = \"猫猫猫\" // po\n", 15, true),
+        ("x = \"🚆🚆🚆\" /* po */\n", 18, true),
+        ("x = 2 /* 猫猫猫 */ |> pow(%, exp = 3)\n", 21, false),
+    ] {
+        let server = kcl_lsp_server(false).await.unwrap();
+        let open = did_open_params(text);
+        let uri = open.text_document.uri.clone();
+        server.did_open(open).await;
+        assert!(server.ast_map.contains_key(uri.as_str()), "{text}");
 
-    // Send completion request.
-    let completions = server
-        .completion(tower_lsp::lsp_types::CompletionParams {
-            text_document_position: tower_lsp::lsp_types::TextDocumentPositionParams {
-                text_document: tower_lsp::lsp_types::TextDocumentIdentifier {
-                    uri: "file:///test.kcl".try_into().unwrap(),
+        let completions = server
+            .completion(lsp::CompletionParams {
+                text_document_position: lsp::TextDocumentPositionParams {
+                    text_document: lsp::TextDocumentIdentifier { uri },
+                    position: lsp::Position::new(0, character),
                 },
-                position: tower_lsp::lsp_types::Position { line: 0, character: 13 },
-            },
-            context: None,
-            partial_result_params: Default::default(),
-            work_done_progress_params: Default::default(),
-        })
-        .await
-        .unwrap();
+                context: None,
+                partial_result_params: Default::default(),
+                work_done_progress_params: Default::default(),
+            })
+            .await
+            .unwrap();
 
-    assert!(completions.is_none());
+        if in_comment {
+            assert!(completions.is_none(), "{text}");
+        } else {
+            assert!(matches!(
+                completions,
+                Some(lsp::CompletionResponse::Array(items)) if items.iter().any(|item| item.label == "pow")
+            ));
+        }
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

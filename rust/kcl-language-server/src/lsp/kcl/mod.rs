@@ -1513,7 +1513,10 @@ impl LanguageServer for Backend {
             .ast_map
             .get(params.text_document_position.text_document.uri.as_ref());
         let position = position_to_char_index(cursor, current_code);
-        if ast.as_ref().is_some_and(|ast| ast.ast.in_comment(position)) {
+        let comment_position = current_code
+            .substr_range(line_prefix)
+            .map_or(position, |range| range.end);
+        if ast.as_ref().is_some_and(|ast| ast.ast.in_comment(comment_position)) {
             // If we are in a code comment we don't want to show completions.
             return Ok(None);
         }
@@ -2278,7 +2281,7 @@ fn position_to_char_index(position: Position, code: &str) -> usize {
     let mut char_position = 0;
     for (index, line) in code.split('\n').enumerate() {
         if index == position.line as usize {
-            char_position += position.character as usize;
+            char_position += (position.character as usize).min(line.strip_suffix('\r').unwrap_or(line).len());
             break;
         } else {
             char_position += line.len() + 1;
@@ -2584,6 +2587,16 @@ return 42"#;
         ] {
             let index = position_to_char_index(Position::new(2, 8), code);
             assert_eq!(index, code.find("12").unwrap());
+        }
+    }
+
+    #[test]
+    fn test_position_to_char_index_stays_on_requested_line() {
+        for (comment, newline) in [("// ok", "\n"), ("// ok", "\r\n"), ("// 猫", "\n")] {
+            let code = format!("{comment}{newline}next = 12");
+            let end = comment.len();
+            assert_eq!(position_to_char_index(Position::new(0, end as u32 + 1), &code), end);
+            assert_eq!(position_to_char_index(Position::new(1, 0), &code), end + newline.len());
         }
     }
 
