@@ -1,4 +1,6 @@
-export function matchNativeWebSocketCloseBehavior() {
+export function matchNativeWebSocketCloseBehavior({
+  incomingOnly = false,
+} = {}) {
   function patchMock(constructor: typeof WebSocket) {
     const prototype = constructor.prototype as WebSocket & {
       _apiSendToPage?: WebSocket['send']
@@ -12,8 +14,10 @@ export function matchNativeWebSocketCloseBehavior() {
         if (this.readyState < WebSocket.CLOSING) forward.call(this, data)
       }
     }
-    // eslint-disable-next-line @typescript-eslint/unbound-method -- The wrapper calls send with the socket as its receiver.
-    prototype.send = discardLateFrames(prototype.send)
+    if (!incomingOnly) {
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- The wrapper calls send with the socket as its receiver.
+      prototype.send = discardLateFrames(prototype.send)
+    }
     prototype._apiSendToPage = discardLateFrames(sendToPage)
     return true
   }

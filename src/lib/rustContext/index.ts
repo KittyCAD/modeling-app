@@ -444,13 +444,8 @@ class RustContext {
         )
         return outcome
       } catch (e: any) {
-        const err = errFromErrWithOutputs(e)
-        this.setDefaultPlanes(
-          err.defaultPlanes,
-          err.engineSceneGeneration,
-          planeOwner
-        )
-        return Promise.reject(err)
+        // A rejected mock edit leaves the active scene and its planes intact.
+        return Promise.reject(errFromErrWithOutputs(e))
       }
     })
   }
@@ -514,12 +509,11 @@ class RustContext {
     toastId?: string
   ): Promise<ModelingAppFile[] | undefined> {
     try {
-      return await this.withContext(async (instance) => {
-        return await instance.export(
-          JSON.stringify(format),
-          JSON.stringify(settings)
-        )
-      })
+      return await this.withContext(
+        (instance) =>
+          instance.export(JSON.stringify(format), JSON.stringify(settings)),
+        this.nativeHost?.runExport
+      )
     } catch (cause) {
       const error = exportError(cause)
       if (!toastId) return Promise.reject(error)
@@ -1382,14 +1376,17 @@ class RustContext {
 
   /** Helper to check if context instance exists */
   /** Borrowed operations share the scene's queue, including result conversion. */
-  private withContext<T>(work: (context: Context) => Promise<T>): Promise<T> {
+  private withContext<T>(
+    work: (context: Context) => Promise<T>,
+    enqueue = this.nativeHost?.run
+  ): Promise<T> {
     const run = async () => {
       const context = await this.#_checkContextInstance()
       if (this.destroyed)
         return Promise.reject(new Error('Rust context has been destroyed.'))
       return work(context)
     }
-    return this.nativeHost ? this.nativeHost.run(run) : run()
+    return enqueue ? enqueue(run) : run()
   }
 
   async #_checkContextInstance(): Promise<Context> {

@@ -22,6 +22,7 @@ import {
 } from '@src/lib/kcl/registry/renderCommands'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { Suspense } from 'react'
+import toast from 'react-hot-toast'
 
 import type { WebSocketResponse } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
@@ -903,6 +904,65 @@ it.each([
     }
   }
 )
+it('exports the view selected when the local Modeling tab submitted its request', async () => {
+  let selected: Record<string, boolean> | undefined
+  const view = await openMachineTestView(
+    'local',
+    `@settings(kclVersion = 3.0)
+plane = offsetPlane(XY, offset = 10mm)
+hide(plane)
+front = view::named(
+  "Front",
+  camera = view::oriented(view::Orientation::Front),
+  baseline = view::Visibility::Show,
+)
+`,
+    { linked: true, activeViewVisibility: () => selected }
+  )
+  const { owner, native, setObjectsHidden } = view
+  const blocked = Promise.withResolvers<undefined>()
+  try {
+    const state = native.state.peek()
+    const plane = state.variables.plane
+    assert(plane?.type === 'Plane')
+    view.getObjectsHidden.mockResolvedValue(new Map([[plane.value.id, true]]))
+    selected = state.namedViews?.batch.namedViews[0]?.visibility
+    assert(selected)
+    const context = await native.nativeContextHost.create()
+    const write = vi
+      .spyOn(context, 'export')
+      .mockResolvedValue([
+        { name: 'model.step', contents: new Uint8Array([1, 2, 3]) },
+      ])
+    const previous = native.nativeContextHost.run(() => blocked.promise)
+    vi.mocked(browserSaveFile).mockClear()
+    owner.actor.send({
+      type: 'Export',
+      data: { type: 'step', up: 'y', scale: 'mm' },
+    })
+    selected = undefined
+    expect(setObjectsHidden).not.toHaveBeenCalled()
+    blocked.resolve(undefined)
+    await previous
+    await vi.waitFor(() => expect(browserSaveFile).toHaveBeenCalledOnce())
+    expect(setObjectsHidden.mock.calls).toEqual([
+      [new Map([[plane.value.id, false]])],
+      [new Map([[plane.value.id, true]])],
+    ])
+    expect(write).toHaveBeenCalledOnce()
+    expect(JSON.parse(write.mock.calls[0][0]).views).toHaveProperty('Front')
+    expect(write.mock.invocationCallOrder[0]).toBeGreaterThan(
+      setObjectsHidden.mock.invocationCallOrder[0]
+    )
+    expect(write.mock.invocationCallOrder[0]).toBeLessThan(
+      setObjectsHidden.mock.invocationCallOrder[1]
+    )
+  } finally {
+    blocked.resolve(undefined)
+    await view.dispose()
+  }
+})
+
 it('includes only reachable KCL imports when exporting an executor-owned project', async () => {
   const source =
     '@settings(kclVersion = 3.0)\nimport depth from "depth.kcl"\nanswer = depth\n'
@@ -1109,6 +1169,7 @@ profile = sketch(on = XY) {
       // The mock engine supplies sketch segments. Add both caps of one sweep
       // so the two faces deliberately resolve to the same source range.
       function addCaps(target: typeof graph, endId: string) {
+        const sweepId = `sweep-${endId}`
         target.set('profile', {
           type: 'path',
           id: 'profile',
@@ -1116,13 +1177,13 @@ profile = sketch(on = XY) {
           codeRef,
           planeId: 'plane',
           segIds: [],
-          sweepId: 'sweep',
+          sweepId,
           trajectorySweepId: null,
           consumed: true,
         })
-        target.set('sweep', {
+        target.set(sweepId, {
           type: 'sweep',
-          id: 'sweep',
+          id: sweepId,
           subType: 'extrusion',
           codeRef,
           pathId: 'profile',
@@ -1138,7 +1199,7 @@ profile = sketch(on = XY) {
             type: 'cap',
             id,
             subType,
-            sweepId: 'sweep',
+            sweepId,
             pathIds: [],
             edgeCutEdgeIds: [],
             cmdId: 'command',
@@ -1169,6 +1230,11 @@ profile = sketch(on = XY) {
             graphSelections: [
               { artifact: segment, codeRef },
               { artifact: cap, codeRef },
+              // A Bodies row sends a solid reference and code range without an artifact.
+              {
+                entityRef: { type: 'solid3d', solid3d_id: 'sweep-old-end' },
+                codeRef,
+              },
             ],
           },
         },
@@ -1182,7 +1248,7 @@ profile = sketch(on = XY) {
         const selected = host.owner.peek()?.actor.getSnapshot().context
           .selectionRanges.graphSelections
         expect(selected?.map(({ artifact }) => artifact?.id)).toEqual(
-          input === 'replay' ? [replayed.id, 'new-end'] : []
+          input === 'replay' ? [replayed.id, 'new-end', 'sweep-new-end'] : []
         )
       })
     } finally {
@@ -2577,6 +2643,77 @@ it('opens an edit in the originating Modeling view when the row loses focus duri
         owner.commands.actor.getSnapshot().context.selectedCommand?.name
       ).toBe('parameter.edit')
     )
+
+    const { commands } = owner
+    const value = commands.actor.getSnapshot().context.argumentsToSubmit.value
+    act(() => commands.send({ type: 'Submit argument', data: { value } }))
+    await vi.waitFor(() =>
+      expect(commands.actor.getSnapshot().matches('Review')).toBe(true)
+    )
+    const sibling = await openMachineTestView('local', undefined, {
+      sharedCommands: opened.commandEnv,
+    })
+    const notify = vi.spyOn(toast, 'error').mockReturnValue('toast')
+    try {
+      await act(async () => sibling.owner.dispose())
+      expect(commands.actor.getSnapshot().matches('Review')).toBe(true)
+      expect(notify).not.toHaveBeenCalled()
+
+      await act(async () => owner.dispose())
+      expect(commands.actor.getSnapshot().matches('Closed')).toBe(true)
+      expect(notify).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining('Reopen the parameter to enter 42 again.')
+      )
+    } finally {
+      notify.mockRestore()
+      await sibling.dispose()
+    }
+  } finally {
+    cleanupReact()
+    execution.dispose()
+    await opened.dispose()
+  }
+})
+
+it('highlights only the clicked Feature Tree row after a Unicode comment', async () => {
+  const source = `@settings(kclVersion = 3.0)
+// 🧩🧩🧩🧩🧩🧩
+fn shelf(height) {
+  return offsetPlane(XY, offset = height)
+}
+lower = shelf(height = 10mm)
+upper = shelf(height = 20mm)`
+  const opened = await openMachineTestView('streamed', source)
+  const { view, owner, behavior, deps } = opened
+  const execution = observeFeatureTreeExecution({
+    editor: view.editor,
+    scene: view.context.session.resource,
+    execution: view.areaState,
+  })
+  try {
+    await act(async () =>
+      render(
+        <ModelingFeatureTree
+          owner={owner}
+          context={behavior}
+          execution={execution.state}
+          openModeling={() => {}}
+          revealSource={async () => {}}
+          fileOperations={deps.fileOperations}
+        />
+      )
+    )
+    for (const name of [/upper Function call/, /shelf Function definition/]) {
+      const target = await screen.findByRole('button', { name })
+      await act(async () => {
+        fireEvent.click(target)
+      })
+      const highlighted = screen
+        .getAllByTestId('feature-tree-operation-item')
+        .filter((row) => row.classList.contains('bg-primary/25'))
+      expect(highlighted).toHaveLength(1)
+      expect(highlighted[0]?.contains(target)).toBe(true)
+    }
   } finally {
     cleanupReact()
     execution.dispose()

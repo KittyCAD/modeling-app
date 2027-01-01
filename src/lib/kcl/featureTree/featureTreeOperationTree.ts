@@ -1,3 +1,4 @@
+import { sourceRangesEqual } from '@src/lang/sourceRange'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
 
 import {
@@ -151,11 +152,7 @@ function isSameSourceOperation(left: Operation, right: Operation): boolean {
     return false
   }
 
-  return (
-    left.sourceRange[0] === right.sourceRange[0] &&
-    left.sourceRange[1] === right.sourceRange[1] &&
-    left.sourceRange[2] === right.sourceRange[2]
-  )
+  return sourceRangesEqual(left.sourceRange, right.sourceRange)
 }
 
 // Calls come from execution, but a function can be defined without ever running.

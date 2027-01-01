@@ -27,7 +27,7 @@ test(
     }
     const feed = (url: URL) => url.pathname === '/announcements'
     await page.route(movie, (route) =>
-      route.fulfill({ path: 'public/wheel-loop.mp4' })
+      route.fulfill({ path: 'public/isogrid-plate.mp4' })
     )
     await page.route(feed, (route) =>
       route.fulfill({ json: { items: [popup, banner] } })
