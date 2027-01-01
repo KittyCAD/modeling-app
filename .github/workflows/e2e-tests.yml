@@ -293,7 +293,7 @@ jobs:
             config:
               os: namespace-profile-ubuntu-8-cores
               label: firefox
-              test_command: xvfb-run --auto-servernum --server-args="-screen 0 1280x960x24" -- npm run test:e2e:web:firefox
+              test_command: NODE_OPTIONS="$NODE_OPTIONS --require=$PWD/.github/ci-cd-scripts/firefox-exit.cjs" xvfb-run --auto-servernum --server-args="-screen 0 1280x960x24" -- npm run test:e2e:web:firefox
               playwright_cache_path: ~/.cache/ms-playwright
               optional: true # Firefox coverage is non-blocking for external callers
           - shardIndex: 1
