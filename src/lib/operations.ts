@@ -91,7 +91,7 @@ import { getStringValue, stringToKclExpression } from '@src/lib/kclHelpers'
 import { isDefaultPlaneStr } from '@src/lib/planes'
 import type RustContext from '@src/lib/rustContext'
 import { err, isErr } from '@src/lib/trap'
-import { isNonNullable, stripQuotes } from '@src/lib/utils'
+import { isArray, isNonNullable, stripQuotes } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { CommandBarMachineEvent } from '@src/machines/commandBarMachine'
 import type { modelingMachine } from '@src/machines/modelingMachine'
@@ -157,7 +157,7 @@ export function getFunctionCallNode(
   if (isErr(result) || result.deepPath.length !== path.length) return
   const name = operation.group.name?.split('::').at(-1)
   const { node } = result
-  if (Array.isArray(node)) {
+  if (isArray(node)) {
     // Older Engine paths stop at the sketch's argument list. Only a
     // unique matching call is safe to resolve after whitespace changes.
     if (operation.nodePath.steps.at(-1)?.type !== 'CallKwArgs') return
