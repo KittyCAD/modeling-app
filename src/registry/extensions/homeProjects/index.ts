@@ -9,8 +9,10 @@ import {
   getHomeProjectDisplayName,
   homeProjectDisplayNameExists,
 } from '@src/lib/homeProjects'
+import { getUniqueDuplicateProjectName } from '@src/lib/projectName'
 import { separateProjectsSharingProjectId } from '@src/lib/projectIdentity'
 import {
+  CLOUD_PROJECT_LIBRARY_TYPE,
   type ProjectLibrary,
   projectLibrariesFromSettings,
 } from '@src/lib/projectLibraries'
@@ -393,12 +395,29 @@ const homeProjectActions = defineFactory({
                 }))
               : [],
         })
+        let requestedProjectTitle = options?.title
+        if (
+          requestedProjectTitle === undefined &&
+          target.library.type === CLOUD_PROJECT_LIBRARY_TYPE &&
+          target.sourceLibrary.type === CLOUD_PROJECT_LIBRARY_TYPE
+        ) {
+          const title = getHomeProjectDisplayName(project)
+          const titles = homeProjectsInputs.homeProjectEntriesFacet.value
+            .filter((entry) => entry.libraryIds?.includes(targetLibraryId))
+            .map(getHomeProjectDisplayName)
+          if (
+            target.library.id === target.sourceLibrary.id ||
+            titles.some((name) => name.toLowerCase() === title.toLowerCase())
+          ) {
+            requestedProjectTitle = getUniqueDuplicateProjectName(title, titles)
+          }
+        }
         const result = await cloneTo.run({
           library: target.library,
           sourceLibrary: target.sourceLibrary,
           project,
           source: { ...source, files },
-          requestedProjectTitle: options?.title,
+          requestedProjectTitle,
         })
         toast.success(
           `Created a duplicate of "${getHomeProjectDisplayName(project)}" in "${target.library.title}".`

@@ -166,6 +166,11 @@ function FileOptions({
           onKeyDownCapture={(event) => {
             // Headless UI otherwise accepts the highlighted file on Tab or blur.
             if (event.key === 'Tab') event.stopPropagation()
+            // With no active option, Headless UI clears the input but leaves the filter.
+            if (event.key === 'Enter' && matches.length === 0) {
+              event.stopPropagation()
+              if (!event.nativeEvent.isComposing) event.preventDefault()
+            }
             if (event.key === 'Escape') {
               event.preventDefault()
               event.stopPropagation()
