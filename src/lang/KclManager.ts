@@ -519,6 +519,11 @@ export class KclManager extends File {
   get astSignal() {
     return this._ast
   }
+  // The retiring conversation provider still passes KclManager as a ModelingEditor.
+  get programVersion() {
+    return this.kclProgramVersionSignal.value
+  }
+
   get kclProgramVersionSignal() {
     return this._kclProgramVersion
   }

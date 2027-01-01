@@ -10,9 +10,11 @@ const PREVIEW_BYTES = 256
 export const ZookeeperAttachmentPreview = ({
   file,
   isPastedText = false,
+  inline = false,
 }: {
   file: File | MlCopilotFile
   isPastedText?: boolean
+  inline?: boolean
 }) => {
   const mimetype = file instanceof File ? file.type : file.mimetype
   const isImage = isImageMimetype(mimetype)
@@ -60,14 +62,20 @@ export const ZookeeperAttachmentPreview = ({
   if (isImage) {
     return (
       <span
-        className="inline-flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded"
+        className={
+          inline
+            ? 'block overflow-hidden rounded'
+            : 'inline-flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded'
+        }
         title={file.name}
       >
         {imageUrl ? (
           <ZookeeperAttachmentImage
             src={imageUrl}
-            alt="Attachment preview"
-            className="h-full w-full object-cover"
+            alt={inline ? file.name : 'Attachment preview'}
+            className={
+              inline ? 'block h-auto max-w-full' : 'h-full w-full object-cover'
+            }
             onError={() =>
               setImagePreview((current) =>
                 current === imagePreview ? undefined : current

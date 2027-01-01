@@ -18,7 +18,7 @@ export type ChatProject = ProjectRef
 export function matchesChatProject(project: Project, ref: ChatProject) {
   return ref.kind === 'cloud'
     ? project.storage?.projectId === ref.id
-    : project.contents.path === ref.path
+    : !project.storage && project.contents.path === ref.path
 }
 
 export function homeTabId(tabs: Tabs) {
