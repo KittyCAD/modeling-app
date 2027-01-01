@@ -188,6 +188,7 @@ function FileExplorerRowContextMenu({
     <ContextMenu
       className="studio-menu"
       menuTargetElement={itemRef}
+      data-file-row-menu
       callback={callback}
       items={[
         ...(row.isFolder && !row.isFake
@@ -452,6 +453,27 @@ export const FileExplorerRowElement = ({
       aria-selected={isSelected}
       aria-level={row.level + 1}
       aria-expanded={row.isFolder ? row.isOpen : undefined}
+      onKeyDownCapture={({ key, currentTarget: item, target }) => {
+        if (
+          key !== 'Escape' ||
+          !isContextMenuRow ||
+          isIndexActive ||
+          row.isFake ||
+          !(target instanceof Element) ||
+          !(isMyRowRenaming || target.closest('[data-file-row-menu]'))
+        )
+          return
+        // Wait for the menu or rename field to unmount without stealing focus.
+        requestAnimationFrame(() => {
+          const active = document.activeElement
+          if (
+            item.isConnected &&
+            (active === document.body || active === item.closest('[role=tree]'))
+          ) {
+            row.onContextMenuOpen(Number(item.dataset.index))
+          }
+        })
+      }}
       onClick={() => {
         if (isInteractionDisabled) {
           return

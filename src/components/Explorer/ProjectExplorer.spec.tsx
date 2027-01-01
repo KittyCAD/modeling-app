@@ -568,6 +568,39 @@ describe('ProjectExplorer', () => {
       ])
     )
   })
+  it('continues from the clicked file after closing its menu with Escape', async () => {
+    const main = createFile('main.kcl', '')
+    const next = createFile('next.kcl', '')
+    const onRowEnter = vi.fn()
+    project.children = [createFile('first.kcl', ''), main, next]
+    render(
+      <ProjectExplorer
+        wasmInstance={wasmInstance}
+        project={project}
+        file={main}
+        createFilePressed={-1}
+        createFolderPressed={-1}
+        refreshExplorerPressed={-1}
+        collapsePressed={-1}
+        onRowClicked={vi.fn()}
+        onRowEnter={onRowEnter}
+        readOnly={false}
+        canNavigate={true}
+      />
+    )
+
+    const row = await screen.findByText('main.kcl')
+    fireEvent.click(row)
+    fireEvent.contextMenu(row)
+    const rename = await screen.findByTestId('context-menu-rename')
+    act(() => rename.focus())
+    fireEvent.keyDown(rename, { key: 'Escape', code: 'Escape' })
+    await waitFor(() => expect(screen.getByRole('tree')).toHaveFocus())
+    fireEvent.keyDown(window, { key: 'ArrowDown' })
+    fireEvent.keyDown(window, { key: 'Enter' })
+    await waitFor(() => expect(onRowEnter).toHaveBeenCalledTimes(1))
+    expect(onRowEnter.mock.calls[0][0].path).toBe(next.path)
+  })
   it('should move the active row with keymap arrow navigation without resetting to the current file', async () => {
     const mainFile = createFile('main.kcl')
     const dogFile = createFile('dog.kcl')
