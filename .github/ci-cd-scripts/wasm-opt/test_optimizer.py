@@ -145,6 +145,19 @@ class OptimizerTest(unittest.TestCase):
             with self.assertRaises(TimeoutError):
                 self.lookup()
 
+    def test_only_a_list_can_report_no_artifacts(self):
+        for value in ({}, '', None, False, [None]):
+            with (
+                self.subTest(value=value),
+                self.assertRaisesRegex(ValueError, 'artifact list'),
+            ):
+                cache.discover(
+                    'key', 'owner/app', lambda _: json.dumps({'artifacts': value})
+                )
+        self.assertIsNone(
+            cache.discover('key', 'owner/app', lambda _: '{"artifacts": []}')
+        )
+
     def test_exact_main_hit(self):
         self.assertEqual(self.lookup(), b'\0asm\x01\0\0\0')
 

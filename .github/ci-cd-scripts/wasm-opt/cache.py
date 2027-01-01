@@ -79,6 +79,8 @@ def restore(name):
 
 def discover(name, repo, api):
     items = json.loads(api(f'artifacts?name={name}&per_page=10'))['artifacts']
+    if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+        raise ValueError('Invalid optimizer artifact list')
     for item in items:
         producer = item.get('workflow_run') or {}
         if (
