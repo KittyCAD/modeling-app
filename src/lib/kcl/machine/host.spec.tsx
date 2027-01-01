@@ -572,7 +572,7 @@ it('leaves the command closed if the pane gets a new owner while reopening', asy
   const { owner, mount, openModeling } = await openFunctionTree(posts)
   await mount()
   owner.scene.element.remove()
-  const retired = Promise.withResolvers<void>()
+  const retired = Promise.withResolvers()
   openModeling.mockImplementation(() => {
     queueMicrotask(() => {
       document.body.append(owner.scene.element)
