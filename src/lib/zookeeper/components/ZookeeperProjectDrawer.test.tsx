@@ -237,6 +237,42 @@ it('opens saved chats from the sidebar without an active project', () => {
   expect(openProject).toHaveBeenCalledExactlyOnceWith(historyProject, 'saved')
 })
 
+it('focuses the first hidden chat after More when a question is pinned', () => {
+  renderHistory(() => [
+    summary('chat-1', 'First chat'),
+    summary('chat-2', 'Second chat'),
+    summary('chat-3', 'Third chat'),
+    {
+      ...summary('chat-4', 'Fourth chat'),
+      status: 'question',
+      question: 'Which face?',
+    },
+  ])
+
+  // Happy DOM needs hex escapes for quotes in the preview's attribute selector.
+  const css = CSS
+  vi.stubGlobal('CSS', {
+    escape: (key: string) => css.escape(key).replaceAll('\\"', '\\22 '),
+  })
+  try {
+    fireEvent.click(screen.getByRole('button', { name: 'Open History' }))
+  } finally {
+    vi.unstubAllGlobals()
+  }
+
+  expect(screen.getByText('First chat')).toBeVisible()
+  expect(screen.getByText('Second chat')).toBeVisible()
+  expect(screen.queryByText('Third chat')).toBeNull()
+  expect(screen.getByText('Fourth chat')).toBeVisible()
+
+  fireEvent.click(
+    screen.getByRole('button', { name: 'More conversations in History' })
+  )
+  expect(
+    screen.getByRole('button', { name: /History: Third chat/ })
+  ).toHaveFocus()
+})
+
 it('expands only the loaded chats with the project row’s More button', () => {
   registry.required.mockReturnValue({})
   registry.observe.mockReturnValue(signal([entry, historyProject]))
