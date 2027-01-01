@@ -5,7 +5,8 @@ import {
   createKclImportCommand,
   editParameterCommand,
 } from '@src/lib/kclCommands'
-import { enginelessExecutor } from '@src/lib/testHelpers'
+import { runCommand } from '@src/lib/commands/operation'
+import { enginelessExecutor, getKclCommandValue } from '@src/lib/testHelpers'
 import type { CommandBarContext } from '@src/machines/commandBarMachine'
 import { buildModelingMachineInput } from '@src/unitTestUtils'
 import { assert, expect, it } from 'vitest'
@@ -78,3 +79,32 @@ other = 9mm
     ).toBe('25mm')
   }
 )
+
+it('returns a forward reference error to Edit parameter without saving the draft', async () => {
+  const world = await buildModelingMachineInput()
+  const { kclManager, wasmInstance, rustContext, commandBarActor } = world
+  const code = '@settings(kclVersion = 3.0)\nwidth = 5mm\nheight = 10mm'
+  const ast = assertParse(code, wasmInstance)
+  kclManager.updateCodeEditor(code, { shouldWriteToDisk: false })
+  kclManager.adoptExecution(
+    code,
+    ast,
+    await enginelessExecutor(ast, rustContext)
+  )
+  const command = editParameterCommand({
+    ...world,
+    isCurrentEditor: () => true,
+  })
+  const field = command.args?.nodeToEdit
+  assert(field?.inputType === 'options' && typeof field.options === 'function')
+  const width = field
+    .options(commandBarActor.getSnapshot().context)
+    .find((option) => option.name === 'width')
+  assert(width)
+  const result = await runCommand(command, {
+    nodeToEdit: width.value,
+    value: await getKclCommandValue('height', wasmInstance, rustContext),
+  })
+  expect(result).toMatchObject({ message: expect.stringContaining('height') })
+  expect(kclManager.code).toBe(code)
+})
