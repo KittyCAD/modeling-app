@@ -1,32 +1,16 @@
-import { base64ToBytes } from '@src/lib/base64'
 import { projects } from '@kittycad/lib'
+import { getProjectTomlDefaultFile } from '@src/lib/cloudProjects/runtime/archive'
 import {
   firstExistingProjectFile,
   readProjectZip,
   unwrapProjectZip,
 } from '@src/lib/cloudProjects/runtime/archiveContents'
-import {
-  PROJECT_ENTRYPOINT,
-  PROJECT_SETTINGS_FILE_NAME,
-} from '@src/lib/constants'
+import { PROJECT_ENTRYPOINT } from '@src/lib/constants'
 import { createKCClient, kcCall } from '@src/lib/kcClient'
 import { sanitizeProjectName } from '@src/lib/projectName'
-import { getProjectDefaultFileFromProjectTomlContents } from '@src/lib/projectTomlMetadata'
-import { err, isErr } from '@src/lib/trap'
-import { isArray } from '@src/lib/utils'
-type RequestedProjectFile = {
-  requestedProjectName: string
-  requestedFileName: string
-  requestedData: Uint8Array<ArrayBuffer>
-}
+import { err } from '@src/lib/trap'
 
 const DEFAULT_IMPORTED_PROJECT_NAME = 'shared-project'
-const PROJECT_DOWNLOAD_FORMAT = 'zip'
-
-type DownloadedProjectArchive = {
-  archive: ArrayBuffer
-  contentDisposition: string | null
-}
 
 function publicProjectClient(signal?: AbortSignal) {
   return createKCClient(undefined, undefined, { signal, cache: 'no-store' })
@@ -57,250 +41,48 @@ export async function getProjectNameById(
 export async function downloadProjectById(
   projectId: string,
   signal?: AbortSignal
-): Promise<
-  | {
-      projectName: string
-      files: RequestedProjectFile[]
-      entrypointFilePath?: string
-    }
-  | Error
-> {
+) {
   try {
-    const archive = await downloadProjectArchiveById(projectId, signal)
-    if (err(archive)) return archive
-    return await parseDownloadedProject(archive)
+    const result = await kcCall(() =>
+      projects.download_public_project({
+        client: publicProjectClient(signal),
+        id: projectId,
+        format: 'zip',
+      })
+    )
+    if (err(result)) return result
+    const { files, rootDirectory } = unwrapProjectZip(
+      await readProjectZip(await result.arrayBuffer())
+    )
+    if (!files.length) {
+      return new Error('The shared project download did not contain any files.')
+    }
+    const projectName = sanitizeProjectName(
+      rootDirectory ||
+        getFilenameStemFromContentDisposition(
+          result.headers.get('content-disposition')
+        ) ||
+        DEFAULT_IMPORTED_PROJECT_NAME,
+      DEFAULT_IMPORTED_PROJECT_NAME
+    )
+    const entrypointFilePath =
+      firstExistingProjectFile(
+        new Set(files.map((file) => file.relativePath)),
+        getProjectTomlDefaultFile(files),
+        PROJECT_ENTRYPOINT
+      ) ??
+      files.find((file) => file.relativePath.endsWith('.kcl'))?.relativePath
+    if (!entrypointFilePath) {
+      return new Error(
+        'The shared project did not include an openable KCL entry file.'
+      )
+    }
+    return { projectName, files, entrypointFilePath }
   } catch (error) {
     return error instanceof Error
       ? error
       : new Error('The shared project download could not be opened.')
   }
-}
-
-async function downloadProjectArchiveById(
-  projectId: string,
-  signal?: AbortSignal
-): Promise<DownloadedProjectArchive | Error> {
-  const result = await kcCall(() =>
-    projects.download_public_project({
-      client: publicProjectClient(signal),
-      id: projectId,
-      format: PROJECT_DOWNLOAD_FORMAT,
-    })
-  )
-  if (err(result)) return result
-  return {
-    archive: await result.arrayBuffer(),
-    contentDisposition: result.headers.get('content-disposition'),
-  }
-}
-
-async function parseDownloadedProject({
-  archive,
-  contentDisposition,
-}: {
-  archive: ArrayBuffer
-  contentDisposition: string | null
-}): Promise<
-  | {
-      projectName: string
-      files: RequestedProjectFile[]
-      entrypointFilePath?: string
-    }
-  | Error
-> {
-  const zipResult = await parseZipArchive({
-    archive,
-    contentDisposition,
-  })
-  if (!isErr(zipResult)) {
-    return zipResult
-  }
-
-  const jsonResult = parseJsonArchive(archive)
-  if (!isErr(jsonResult)) {
-    return jsonResult
-  }
-
-  return zipResult
-}
-
-async function parseZipArchive({
-  archive,
-  contentDisposition,
-}: {
-  archive: ArrayBuffer
-  contentDisposition: string | null
-}): Promise<
-  | {
-      projectName: string
-      files: RequestedProjectFile[]
-      entrypointFilePath?: string
-    }
-  | Error
-> {
-  const { files: entries, rootDirectory } = unwrapProjectZip(
-    await readProjectZip(archive)
-  )
-
-  if (entries.length === 0) {
-    return new Error('The shared project download did not contain any files.')
-  }
-
-  const projectName = sanitizeProjectName(
-    rootDirectory ||
-      getFilenameStemFromContentDisposition(contentDisposition) ||
-      DEFAULT_IMPORTED_PROJECT_NAME,
-    DEFAULT_IMPORTED_PROJECT_NAME
-  )
-
-  const files = entries.map((entry) => ({
-    requestedProjectName: projectName,
-    requestedFileName: entry.relativePath,
-    requestedData: entry.data,
-  }))
-
-  const entrypointFilePath = getRequiredProjectEntrypoint(files)
-  if (err(entrypointFilePath)) {
-    return entrypointFilePath
-  }
-
-  return {
-    projectName,
-    files,
-    entrypointFilePath,
-  }
-}
-
-function parseJsonArchive(archive: ArrayBuffer):
-  | {
-      projectName: string
-      files: RequestedProjectFile[]
-      entrypointFilePath?: string
-    }
-  | Error {
-  let parsed:
-    | {
-        projectName?: string
-        name?: string
-        files?:
-          | Array<{
-              path?: string
-              name?: string
-              content?: string
-              data?: string
-              encoding?: 'base64' | 'utf-8'
-            }>
-          | Record<string, string>
-      }
-    | undefined
-
-  try {
-    const decoded = new TextDecoder().decode(new Uint8Array(archive))
-    parsed = JSON.parse(decoded) as typeof parsed
-  } catch {
-    return new Error('The shared project download was not valid JSON.')
-  }
-
-  const projectName = sanitizeProjectName(
-    parsed?.projectName || parsed?.name || DEFAULT_IMPORTED_PROJECT_NAME,
-    DEFAULT_IMPORTED_PROJECT_NAME
-  )
-  const files = coerceJsonFiles(parsed?.files, projectName)
-
-  if (files.length === 0) {
-    return new Error('The shared project download did not contain any files.')
-  }
-
-  const entrypointFilePath = getRequiredProjectEntrypoint(files)
-  if (err(entrypointFilePath)) {
-    return entrypointFilePath
-  }
-
-  return {
-    projectName,
-    files,
-    entrypointFilePath,
-  }
-}
-
-function getRequiredProjectEntrypoint(files: RequestedProjectFile[]) {
-  const projectSettingsFile = files.find((file) => {
-    return file.requestedFileName === PROJECT_SETTINGS_FILE_NAME
-  })
-
-  const configuredEntrypoint = projectSettingsFile
-    ? getProjectDefaultFileFromProjectTomlContents(
-        new TextDecoder().decode(projectSettingsFile.requestedData)
-      )
-    : undefined
-
-  return (
-    firstExistingProjectFile(
-      new Set(files.map((file) => file.requestedFileName)),
-      configuredEntrypoint,
-      PROJECT_ENTRYPOINT
-    ) ??
-    files.find((file) => file.requestedFileName.endsWith('.kcl'))
-      ?.requestedFileName ??
-    new Error('The shared project did not include an openable KCL entry file.')
-  )
-}
-
-function coerceJsonFiles(
-  files:
-    | Array<{
-        path?: string
-        name?: string
-        content?: string
-        data?: string
-        encoding?: 'base64' | 'utf-8'
-      }>
-    | Record<string, string>
-    | undefined,
-  projectName: string
-): RequestedProjectFile[] {
-  if (!files) {
-    return []
-  }
-
-  if (isArray(files)) {
-    return files.flatMap((file) => {
-      const requestedFileName = normalizeArchivePath(
-        file.path || file.name || ''
-      )
-      const contents = file.data ?? file.content ?? ''
-
-      if (!requestedFileName) {
-        return []
-      }
-
-      return [
-        {
-          requestedProjectName: projectName,
-          requestedFileName,
-          requestedData:
-            file.encoding === 'base64'
-              ? base64ToBytes(contents)
-              : new TextEncoder().encode(contents),
-        },
-      ]
-    })
-  }
-
-  return Object.entries(files).flatMap(([path, contents]) => {
-    const requestedFileName = normalizeArchivePath(path)
-    if (!requestedFileName) {
-      return []
-    }
-
-    return [
-      {
-        requestedProjectName: projectName,
-        requestedFileName,
-        requestedData: new TextEncoder().encode(contents),
-      },
-    ]
-  })
 }
 
 function getFilenameStemFromContentDisposition(
@@ -321,10 +103,6 @@ function getFilenameStemFromContentDisposition(
   }
 
   return undefined
-}
-
-function normalizeArchivePath(path: string) {
-  return path.replace(/^\/+|\/+$/g, '').replace(/\\/g, '/')
 }
 
 function stripFileExtension(filename: string) {

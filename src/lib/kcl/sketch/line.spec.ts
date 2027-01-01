@@ -7,7 +7,10 @@ import {
   createPointApiObject,
   createSceneGraphDelta,
 } from '@src/machines/sketchSolve/tools/sketchToolTestUtils'
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import { Vector2, Vector3 } from 'three'
+import { initialiseWasmNode } from '@src/lang/wasmUtilsNode'
+import { scenePicks } from '@src/lib/kcl/sketch/scenePicks'
 import { line } from '@src/lib/kcl/sketch/line'
 import {
   startSketchTool,
@@ -88,7 +91,7 @@ it('tracks each draft, commits checkpoints once and continues on movement', asyn
   vi.spyOn(rust, 'chainSegment').mockResolvedValue(result(3))
   const { session, send, done, publish, clearDraft, deleteDraft, stages } =
     start(rust)
-  expect(stages).toEqual([{ kind: 'point' }])
+  expect(stages).toMatchObject([{ kind: 'point' }])
   await send({ type: 'add point', data: [1, 1] }, 'endpoint')
   expect(stages.at(-1)).toEqual({ kind: 'endpoint', id: 1 })
   await send({ type: 'add point', data: [1, 1] }, 'endpoint')
@@ -111,6 +114,114 @@ it('tracks each draft, commits checkpoints once and continues on movement', asyn
   session.send({ type: 'escape' })
   await vi.waitFor(() => expect(done).toHaveBeenCalledOnce())
 })
+
+async function startPendingLine() {
+  const native = Promise.withResolvers<SketchEdit & { checkpointId: number }>()
+  const rust = createMockRustContext()
+  const add = vi.spyOn(rust, 'addSegment').mockReturnValue(native.promise)
+  const edit = vi.spyOn(rust, 'editSegments').mockResolvedValue(result(1))
+  const wasmInstance = await initialiseWasmNode()
+  const sceneInfra = createMockSceneInfra()
+  vi.mocked(sceneInfra.setCallbacks).mockImplementation(({ onClick }) => {
+    if (onClick) sceneInfra.onClickCallback = onClick
+  })
+  const host = {
+    sceneInfra,
+    rustContext: rust,
+    sketchId: 0,
+    fileSettings: {},
+    publish: vi.fn(),
+    clearDraft: vi.fn(),
+    deleteDraft: vi.fn(),
+    draft: vi.fn(),
+    report: vi.fn(),
+  }
+  const listen = vi.fn(scenePicks(host, {}))
+  const done = vi.fn()
+  const session = startSketchTool(line, host, listen, done)
+  const click = (x: number, which = 1, send = sceneInfra.onClickCallback) =>
+    send({
+      mouseEvent: Object.defineProperty(
+        new MouseEvent('click', { detail: 1 }),
+        'which',
+        { value: which }
+      ),
+      intersectionPoint: {
+        twoD: new Vector2(x, x + 1),
+        threeD: new Vector3(x, x + 1, 0),
+      },
+      intersects: [],
+      wasmInstance,
+    })
+  onTestFinished(async () => {
+    native.resolve(result(1))
+    await session.interrupt()
+    expect(host.report).not.toHaveBeenCalled()
+  })
+  void click(10)
+  await vi.waitFor(() => expect(add).toHaveBeenCalledOnce())
+  return {
+    session,
+    host,
+    edit,
+    done,
+    click,
+    listener: sceneInfra.onClickCallback,
+    finish: () => native.resolve(result(1)),
+    stage: () => listen.mock.calls.at(-1)?.[0].kind,
+  }
+}
+
+it('uses only the first quick endpoint after the draft gets an ID', async () => {
+  const { click, finish, stage, edit, host } = await startPendingLine()
+  void click(20, 3)
+  void click(30)
+  void click(60)
+  finish()
+  await vi.waitFor(() => expect(stage()).toBe('continue'))
+  expect(edit).toHaveBeenCalledOnce()
+  expect(edit.mock.calls[0][2]).toMatchObject([
+    { id: 1, ctor: { position: { x: { value: 30 }, y: { value: 31 } } } },
+  ])
+  expect(host.publish.mock.calls.map(([, commit]) => commit)).toEqual([
+    false,
+    true,
+  ])
+})
+
+it.each(['alone', 'before a click', 'after a click'])(
+  'cancels the pending line on Escape %s and accepts a fresh start',
+  async (timing) => {
+    const { click, finish, stage, edit, session, host, done, listener } =
+      await startPendingLine()
+    if (timing === 'after a click') void click(30)
+    session.send({ type: 'escape' })
+    if (timing === 'before a click') void click(30)
+    finish()
+    await vi.waitFor(() => expect(host.deleteDraft).toHaveBeenCalledOnce())
+    expect(stage()).toBe('point')
+    expect(done).not.toHaveBeenCalled()
+    void click(50)
+    // A delayed click from the cancelled line must not finish the new one.
+    void click(60, 1, listener)
+    await vi.waitFor(() => expect(stage()).toBe('endpoint'))
+    expect(edit).not.toHaveBeenCalled()
+  }
+)
+
+it.each(['dispose', 'interrupt'] as const)(
+  'drops a queued endpoint on %s',
+  async (stop) => {
+    const { click, finish, session, host, edit } = await startPendingLine()
+    void click(30)
+    const stopped = session[stop]()
+    finish()
+    await stopped
+    expect(edit).not.toHaveBeenCalled()
+    if (stop === 'interrupt') expect(host.publish).not.toHaveBeenCalled()
+    else expect(host.deleteDraft).toHaveBeenCalledOnce()
+  }
+)
 
 it('ignores duplicate clicks during native work and suppresses results after interruption', async () => {
   const native = Promise.withResolvers<SketchEdit & { checkpointId: number }>()

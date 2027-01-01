@@ -1,6 +1,7 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { zstdCompressSync } from 'node:zlib'
 import {
   installEngineCassette,
   replaySession,
@@ -53,6 +54,25 @@ it('matches an export3d reply with a binary UUID to its string command ID', () =
     vi.fn()
   )
   replay.receive(request)
+  expect(replay.complete()).toBe(true)
+})
+
+it('replays a Zstd-compressed reply with the current request ID', () => {
+  const reply = (id: string) => encode({ request_id: id, success: true })
+  const send = vi.fn()
+  const replay = replaySession(
+    [
+      adjacency,
+      {
+        from: 'engine',
+        binary: true,
+        wire: zstdCompressSync(reply(a)).toString('base64'),
+      },
+    ],
+    send
+  )
+  replay.receive({ ...adjacency, wire: adjacency.wire.replace(a, b) })
+  expect(send).toHaveBeenCalledWith(Buffer.from(reply(b)))
   expect(replay.complete()).toBe(true)
 })
 
@@ -184,6 +204,34 @@ it('rejects a selection of a different entity supplied by the engine', () => {
     )
   ).toThrow('Engine cassette mismatch')
   expect(reply).toHaveBeenCalledTimes(1)
+})
+
+it('keeps project visibility ordered until the same plane ID is created by a command', () => {
+  const project = frame('client', { type: 'exec_kcl_project', request_id: b })
+  const reply = frame('engine', {
+    request_id: b,
+    success: true,
+    resp: { type: 'exec_kcl_project', data: { default_planes: { xy: a } } },
+  })
+  const hide = frame('client', {
+    type: 'modeling_cmd_batch_req',
+    batch_id: b,
+    requests: [{ cmd: { type: 'object_visible', object_id: a, hidden: true } }],
+  })
+  const create = frame('client', {
+    type: 'modeling_cmd_batch_req',
+    requests: [{ cmd_id: a, cmd: { type: 'make_plane' } }],
+  })
+  const select = frame('client', { cmd: { type: 'select_clear' } })
+  const frames = [project, reply, hide, create, hide, select]
+  const session = replaySession(frames, vi.fn())
+  for (const request of [project, hide, create, select, hide]) {
+    session.receive(request)
+  }
+  expect(session.complete()).toBe(true)
+  const missing = replaySession(frames, vi.fn())
+  missing.receive(project)
+  expect(() => missing.receive(create)).toThrow('Engine cassette mismatch')
 })
 
 it('moves only the plane visibility exchange across selection', () => {

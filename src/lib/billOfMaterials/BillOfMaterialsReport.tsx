@@ -8,6 +8,15 @@ import { useEffect, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import styles from './BillOfMaterials.module.css'
 
+function ExperimentalNotice() {
+  return (
+    <p className="mb-3 text-xs text-2" role="note">
+      <strong className="font-medium text-default">Experimental.</strong> Check
+      quantities before ordering parts.
+    </p>
+  )
+}
+
 export default function BillOfMaterialsReport({
   source,
   project,
@@ -31,6 +40,7 @@ export default function BillOfMaterialsReport({
     return (
       <div className={`${styles.scroll} min-h-0 flex-1`}>
         <div className="flex min-h-full flex-col items-center justify-center gap-3 p-3 text-center text-sm">
+          <ExperimentalNotice />
           <CustomIcon name="clipboard" aria-hidden className="size-10 text-2" />
           <h2 className="font-medium">No imported parts</h2>
           <p className="max-w-xs text-2">
@@ -130,6 +140,7 @@ export default function BillOfMaterialsReport({
       >
         <div className={`${styles.scroll} h-full`}>
           <div className={`${styles.contents} mx-auto flex flex-col`}>
+            <ExperimentalNotice />
             {contents}
           </div>
         </div>
