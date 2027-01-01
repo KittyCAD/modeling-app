@@ -53,8 +53,8 @@ jobs:
         run: .github/ci-cd-scripts/verify-rust-cache-writable.sh
 
       - name: Build Wasm
-        id: kcl
         shell: bash
+        id: kcl
         env:
           SKIP_WASM_OPT: ${{ inputs.skip_wasm_opt && 'true' || '' }}
           KCL_OPT_MODE: >-
