@@ -539,12 +539,22 @@ test(
               let entered: Element | undefined
               const record = (event: Event) => {
                 const node = event.target
-                if (!(node instanceof Element)) return
-                const scroll = event.type === 'scroll'
-                if (!node.matches(scroll ? '.cm-scroller' : selector)) return
-                if (event.type === 'mouseover') entered ??= node
+                let kind = event.type
+                if (kind === 'scroll') {
+                  if (!(node instanceof Node)) return
+                  if (!node.contains(document.querySelector(selector))) return
+                  if (
+                    !(node instanceof Element && node.matches('.cm-scroller'))
+                  ) {
+                    kind = 'ancestor-scroll'
+                  }
+                } else {
+                  if (!(node instanceof Element && node.matches(selector)))
+                    return
+                  if (kind === 'mouseover') entered ??= node
+                }
                 const ms = Math.round(performance.now() - start)
-                events.push(`${ms}ms ${event.type}`)
+                events.push(`${ms}ms ${kind}`)
                 if (events.length > 12) events.shift()
               }
               const types = ['mouseover', 'mousemove', 'mouseout', 'scroll']
