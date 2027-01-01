@@ -1,3 +1,4 @@
+import { isolateHistory } from '@codemirror/commands'
 import type { ImportStatement } from '@rust/kcl-lib/bindings/ImportStatement'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type {
@@ -8,6 +9,8 @@ import type {
 } from '@rust/kcl-lib/bindings/Operation'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { KclManager } from '@src/lang/KclManager'
+import type { Editor } from '@src/lib/editors/registry/contract'
+import { documentChanges } from '@src/lib/editors/changes'
 import { toUtf16 } from '@src/lang/errors'
 import { updateModelingState } from '@src/lang/modelingWorkflows'
 import {
@@ -52,15 +55,25 @@ import { findKwArg, isTopLevelModule } from '@src/lang/util'
 import {
   type ArtifactGraph,
   type CallExpressionKw,
+  type Expr,
   type OperationsByModule,
   type Program,
+  getRootOperations,
+  kclSettings,
+  parse,
+  resultIsOk,
+  ROOT_MODULE_ID,
   pathToNodeFromRustNodePath,
 } from '@src/lang/wasm'
 import type {
   HelixModes,
   ModelingCommandSchema,
 } from '@src/lib/commandBarConfigs/modelingCommandConfig'
-import type { KclCommandValue, KclExpression } from '@src/lib/commandTypes'
+import type {
+  Command,
+  KclCommandValue,
+  KclExpression,
+} from '@src/lib/commandTypes'
 import {
   EXECUTION_TYPE_REAL,
   KCL_DEFAULT_CONSTANT_PREFIXES,
@@ -71,6 +84,9 @@ import {
   type KclPreludeExtrudeMethod,
   LEGACY_SKETCH_MODE_REMOVED_MESSAGE,
 } from '@src/lib/constants'
+import { isKclCommandValue } from '@src/lib/commandUtils'
+import { deferOperation } from '@src/lib/commands/operation'
+import { MODE_MODELING_COMMAND_SCOPE } from '@src/registry/contracts/commands'
 import { getStringValue, stringToKclExpression } from '@src/lib/kclHelpers'
 import { isDefaultPlaneStr } from '@src/lib/planes'
 import type RustContext from '@src/lib/rustContext'
@@ -80,6 +96,7 @@ import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { CommandBarMachineEvent } from '@src/machines/commandBarMachine'
 import type { modelingMachine } from '@src/machines/modelingMachine'
 import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
+import isEqual from 'react-fast-compare'
 import type { ActorRefFrom } from 'xstate'
 
 type ExecuteCommandEvent = CommandBarMachineEvent & {
@@ -163,6 +180,336 @@ export function getFunctionCallNode(
     (name == null || node.callee.name.name === name)
   )
     return node
+}
+
+interface FunctionCallEditView {
+  editor: Editor
+  render: () => Promise<void>
+  isCurrent: () => boolean
+}
+
+function callArguments(call: CallExpressionKw) {
+  return call.unlabeled
+    ? [{ arg: call.unlabeled, label: null }, ...call.arguments]
+    : call.arguments
+}
+
+function isBareName(
+  expression: Expr
+): expression is Extract<Expr, { type: 'Name' }> {
+  return (
+    expression.type === 'Name' &&
+    !expression.abs_path &&
+    expression.path.length === 0
+  )
+}
+
+function isScalarValue(value: OpKclValue) {
+  return (
+    value.type === 'Number' || value.type === 'Bool' || value.type === 'String'
+  )
+}
+
+function functionCallFields(
+  code: string,
+  call: Node<CallExpressionKw>,
+  operation: FunctionCallOperation
+) {
+  const { labeledArgs, unlabeledArg, inputIndex } = operation.group
+  const expressions = callArguments(call)
+  const explicitLabels = new Set(call.arguments.map(({ label }) => label?.name))
+  const isShorthand = (arg: Expr): boolean =>
+    isBareName(arg) &&
+    !explicitLabels.has(arg.name.name) &&
+    Object.hasOwn(labeledArgs, arg.name.name)
+  const inputs = expressions.filter(({ label }) => !label).map(({ arg }) => arg)
+  // Formatted calls can have stale byte offsets. Older executions without a
+  // position may still have one unambiguous input alongside shorthand names.
+  const input =
+    unlabeledArg?.sourceRange[0] !== operation.sourceRange[0]
+      ? unlabeledArg
+      : undefined
+  const candidates = inputs.filter((arg) => !isShorthand(arg))
+  let inputExpr = inputIndex == null ? undefined : inputs[inputIndex]
+  if (input && isScalarValue(input.value) && !inputExpr) {
+    const definite = candidates.filter((arg) => !isBareName(arg))
+    if (candidates.length === 1) inputExpr = candidates[0]
+    else if (definite.length === 1) inputExpr = definite[0]
+    else
+      return new Error(
+        'Cannot identify the unlabeled input from this execution. Edit the call in the code editor.'
+      )
+  }
+  // The repeated name in post(height, n, n) must supply the entire
+  // array input. Mixed repeats without binding metadata are ambiguous.
+  const first = candidates[0]
+  const repeatedInput =
+    !inputExpr &&
+    input?.value.type === 'Array' &&
+    candidates.length > 1 &&
+    candidates.length === input.value.value.length &&
+    isBareName(first) &&
+    candidates.every(
+      (arg) => isBareName(arg) && arg.name.name === first.name.name
+    )
+  const fields = []
+  const seen = new Set<string>()
+  for (const [index, { arg, label }] of expressions.entries()) {
+    // Optional shorthand set to None is absent from runtime arguments.
+    const shorthand =
+      isBareName(arg) &&
+      arg !== inputExpr &&
+      (!repeatedInput || isShorthand(arg)) &&
+      !explicitLabels.has(arg.name.name)
+    const name = label?.name ?? (shorthand ? arg.name.name : null)
+    if (name === null && arg !== inputExpr) continue
+    if (name !== null) {
+      if (seen.has(name)) {
+        if (!inputExpr && input?.value.type === 'Array' && !isShorthand(arg))
+          return new Error(
+            'Cannot distinguish repeated array values from shorthand. Edit this call in the code editor.'
+          )
+        return new Error(
+          `This call supplies ${name} more than once. Fix it in the code editor.`
+        )
+      }
+      seen.add(name)
+    }
+    const runtime =
+      name === null
+        ? input
+        : Object.hasOwn(labeledArgs, name)
+          ? labeledArgs[name]
+          : undefined
+    if (!runtime || !isScalarValue(runtime.value)) continue
+    const prefix = name !== null && !label ? `${name} = ` : ''
+    const range = call.argumentRanges?.[index]
+    const from = toUtf16(range?.[0] ?? arg.start, code)
+    const to = toUtf16(range?.[1] ?? arg.end, code)
+    fields.push({
+      key: `argument${fields.length}`,
+      name,
+      prefix,
+      from,
+      to,
+      source: code.slice(from, to),
+    })
+  }
+  if (!fields.length)
+    return new Error(
+      'This call has no editable number, boolean, or string arguments.'
+    )
+
+  // A bare name can silently turn into shorthand in a pipe. Optional
+  // shorthand can also be absent from runtime arguments when it is None.
+  const piped = operation.nodePath.steps.some(
+    (step) => step.type === 'PipeBodyItem' && step.index > 0
+  )
+  // Replace from right to left so earlier source offsets stay valid.
+  const reversed = fields.toReversed()
+  const ambiguousInput = (value: Expr, values: Record<string, unknown>) => {
+    if (!isBareName(value)) return false
+    const name = value.name.name
+    if (explicitLabels.has(name)) return false
+    if (
+      !piped &&
+      !inputs.some(
+        (arg) => arg !== inputExpr && isBareName(arg) && arg.name.name === name
+      )
+    )
+      return false
+    // An edited shorthand becomes an explicit label, leaving its former name
+    // available as the positional input. Omitted arguments have no field.
+    const shorthand = reversed.find(
+      (field) => field.prefix && field.name === name
+    )
+    const replacement = shorthand && values[shorthand.key]
+    return (
+      !shorthand ||
+      !isKclCommandValue(replacement) ||
+      replacement.valueText === shorthand.source
+    )
+  }
+  const draftFor = (values: Record<string, unknown>) => {
+    let draft = code
+    for (const field of reversed) {
+      const value = values[field.key]
+      if (!isKclCommandValue(value))
+        return new Error(`Enter ${field.name ?? 'the unlabeled input'}.`)
+      if (value.valueText === field.source) continue
+      if (field.name === null && ambiguousInput(value.valueAst, values)) {
+        return new Error(
+          'This name could be a shorthand argument. Edit the input in the code editor.'
+        )
+      }
+      draft =
+        draft.slice(0, field.from) +
+        field.prefix +
+        value.valueText +
+        draft.slice(field.to)
+    }
+    return draft
+  }
+  return { fields, draftFor }
+}
+
+export async function prepareToEditFunctionCall({
+  operation,
+  kclManager,
+  owningView,
+}: {
+  operation: FunctionCallOperation
+  kclManager: KclManager
+  owningView: FunctionCallEditView
+}): Promise<
+  { command: Command; argDefaultValues: Record<string, unknown> } | Error
+> {
+  const code = kclManager.lastSuccessfulCode
+  const path = kclManager.path
+  const wasmInstance = await kclManager.wasmInstancePromise
+  const isIdle = () => kclManager.modelingState?.matches('idle') === true
+  const isCurrent = () =>
+    isIdle() &&
+    kclManager.code === code &&
+    kclManager.path === path &&
+    owningView.isCurrent() &&
+    getRootOperations(kclManager.lastSuccessfulOperations).includes(operation)
+  const staleError = () =>
+    new Error(
+      'The code changed. Close this dialog and reopen the function to edit it.'
+    )
+  if (!isIdle()) {
+    return new Error('Finish the current tool before editing a function call.')
+  }
+  if (operation.sourceRange[2] !== ROOT_MODULE_ID) {
+    return new Error(
+      'Open the file containing this function call to edit its arguments.'
+    )
+  }
+  const operations = getRootOperations(kclManager.lastSuccessfulOperations)
+  if (!isCurrent()) {
+    return new Error('Render your changes before editing this function call.')
+  }
+  if (!operation.group.name) {
+    return new Error('Edit this callback in the code editor.')
+  }
+  // An older Engine can omit a containing pipe or function body. A
+  // unique source location is enough for navigation but not for edits.
+  if (operation.nodePath.steps.at(-1)?.type === 'CallKwArgs') {
+    return new Error('Edit this sketch argument in the code editor.')
+  }
+  if (
+    operations.some(
+      (other) =>
+        other !== operation &&
+        isFunctionCallOperation(other) &&
+        isEqual(other.nodePath, operation.nodePath)
+    )
+  ) {
+    return new Error(
+      'This call runs multiple times. Edit it in the code editor to change all instances.'
+    )
+  }
+  if (
+    operation.nodePath.steps.some(
+      (step) =>
+        step.type === 'FunctionExpressionBody' ||
+        step.type === 'FunctionExpressionBodyItem'
+    )
+  ) {
+    return new Error('Edit calls inside function bodies in the code editor.')
+  }
+  const parsed = parse(code, wasmInstance)
+  if (isErr(parsed)) return parsed
+  if (!resultIsOk(parsed)) return staleError()
+  const call = getFunctionCallNode(operation, parsed.program, wasmInstance)
+  if (!call) return staleError()
+  const settings = kclSettings(parsed.program, wasmInstance)
+  if (isErr(settings)) return settings
+
+  const editable = functionCallFields(code, call, operation)
+  if (isErr(editable)) return editable
+  const { fields, draftFor } = editable
+  const commandArgs: NonNullable<Command['args']> = {}
+  const argDefaultValues: Record<string, string> = {}
+  for (const { key, name, source } of fields) {
+    commandArgs[key] = {
+      inputType: 'kcl',
+      displayName: name ?? 'Unlabeled input',
+      required: true,
+      variableSuggestions: [],
+      parseOnly: {
+        kclVersion: parsed.kclVersion,
+        experimentalFeatures: settings?.experimentalFeatures,
+      },
+      createVariable: 'disallow',
+    }
+    argDefaultValues[key] = source
+  }
+
+  let validatedCode: string | undefined
+  const command: Command = {
+    name: 'Edit Function Call',
+    displayName: `Edit ${operation.group.name}`,
+    groupId: 'modeling',
+    scopes: [MODE_MODELING_COMMAND_SCOPE],
+    useModelingDialog: true,
+    needsReview: true,
+    args: commandArgs,
+    reviewValidation: async ({ argumentsToSubmit }) => {
+      validatedCode = undefined
+      if (!isCurrent()) return staleError()
+      const draft = draftFor(argumentsToSubmit)
+      if (isErr(draft)) return draft
+      if (draft === code) {
+        validatedCode = code
+        return
+      }
+      const parsedDraft = parse(draft, wasmInstance)
+      if (isErr(parsedDraft)) return parsedDraft
+      if (!resultIsOk(parsedDraft)) {
+        return new Error(
+          parsedDraft.errors[0]?.message ?? 'Invalid function call.'
+        )
+      }
+      const draftCall = getFunctionCallNode(
+        operation,
+        parsedDraft.program,
+        wasmInstance
+      )
+      if (
+        !draftCall ||
+        parsedDraft.program.body.length !== parsed.program.body.length ||
+        callArguments(draftCall).length !== callArguments(call).length
+      ) {
+        return new Error('Enter one expression per argument.')
+      }
+      validatedCode = draft
+    },
+    operation: deferOperation((values: Record<string, unknown> = {}) => {
+      if (!isCurrent()) return staleError()
+      if (validatedCode === undefined || draftFor(values) !== validatedCode) {
+        return new Error(
+          'Review the current arguments before submitting this edit.'
+        )
+      }
+      if (validatedCode === code) return
+      const { editor, render } = owningView
+      if (
+        editor.signal.aborted ||
+        editor.readOnly.peek() ||
+        editor.contents.peek() !== code
+      )
+        return staleError()
+      editor.dispatch({
+        changes: documentChanges(editor.state.doc, validatedCode),
+        annotations: [isolateHistory.of('full')],
+      })
+      if (editor.contents.peek() !== validatedCode) return staleError()
+      return render()
+    }),
+  }
+  return { command, argDefaultValues }
 }
 
 function retrieveUnlabeledSelectionsForEdit(
