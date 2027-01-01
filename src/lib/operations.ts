@@ -57,6 +57,7 @@ import {
   type Expr,
   type OperationsByModule,
   type Program,
+  type VariableDeclaration,
   getRootOperations,
   kclSettings,
   parse,
@@ -311,7 +312,56 @@ function functionCallFields(
     }
     return draft
   }
-  return { fields, draftFor }
+  return { fields, draftFor, piped }
+}
+
+// Look up scalar values by declaration. An outer variable can have the same
+// name as a local one, and cached byte offsets can predate formatting.
+function variablesAtCall(
+  program: Program,
+  operations: Operation[],
+  call: FunctionCallOperation,
+  wasmInstance: ModuleType
+) {
+  const scalars = new Set<Node<VariableDeclaration>>()
+  for (const op of operations) {
+    if (op.type !== 'VariableDeclaration' || !isScalarValue(op.value)) continue
+    const declaration = getNodeFromPath<Node<VariableDeclaration>>(
+      program,
+      pathToNodeFromRustNodePath(op.nodePath),
+      wasmInstance,
+      'VariableDeclaration'
+    )
+    if (
+      !isErr(declaration) &&
+      declaration.node.type === 'VariableDeclaration' &&
+      declaration.node.declaration.id.name === op.name
+    )
+      scalars.add(declaration.node)
+  }
+
+  // Visit only enclosing bodies, from outermost to innermost. A nearer
+  // declaration shadows an earlier scalar even if it is an array or object.
+  const names = new Set<string>()
+  const path = pathToNodeFromRustNodePath(call.nodePath)
+  for (const [depth, [field, kind]] of path.entries()) {
+    if (field !== 'body' || (kind !== '' && kind !== 'IfExpression')) continue
+    const index = path[depth + 1]?.[0]
+    if (typeof index !== 'number') continue
+    const body = getNodeFromPath<Program['body']>(
+      program,
+      path.slice(0, depth + 1),
+      wasmInstance
+    )
+    if (isErr(body)) continue
+    for (const item of body.node.slice(0, index)) {
+      if (item.type !== 'VariableDeclaration') continue
+      const { name } = item.declaration.id
+      if (scalars.has(item)) names.add(name)
+      else names.delete(name)
+    }
+  }
+  return [...names]
 }
 
 export async function prepareToEditFunctionCall({
@@ -385,7 +435,13 @@ export async function prepareToEditFunctionCall({
 
   const editable = functionCallFields(code, call, operation)
   if (isErr(editable)) return editable
-  const { fields, draftFor } = editable
+  const { fields, draftFor, piped } = editable
+  const suggestions = variablesAtCall(
+    parsed.program,
+    operations,
+    operation,
+    wasmInstance
+  )
   const commandArgs: NonNullable<Command['args']> = {}
   const argDefaultValues: Record<string, string> = {}
   for (const { key, name, source } of fields) {
@@ -393,7 +449,7 @@ export async function prepareToEditFunctionCall({
       inputType: 'kcl',
       displayName: name ?? 'Unlabeled input',
       required: true,
-      variableSuggestions: [],
+      variableSuggestions: name === null && piped ? [] : suggestions,
       parseOnly: {
         kclVersion: parsed.kclVersion,
         experimentalFeatures: settings?.experimentalFeatures,
