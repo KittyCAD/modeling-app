@@ -1578,7 +1578,32 @@ for (const kind of storageKinds) {
           const empty = window.fsZds.join(root, 'folder', 'empty')
           await window.app.fileOperations.createDirectory(empty)
         }, root)
-        await storage.refresh()
+        try {
+          await storage.refresh()
+        } catch (error) {
+          // ErrorPage logs the exception in the renderer. Omit messages and paths.
+          const logs = await page
+            .consoleMessages({ filter: 'since-navigation' })
+            .catch(() => [])
+          for (const log of logs) {
+            const text = log.text()
+            if (log.type() !== 'error' || !text.startsWith('error ')) continue
+            const name = text.match(
+              /^error ((?:Type|Syntax|Reference|Range)?Error):/
+            )?.[1]
+            const frames = text.matchAll(
+              /\n +at [^\n]*\/assets\/(boot|index)-[\w-]{8}\.js:(\d+:\d+)\)?(?=\n|$)/g
+            )
+            const stack = Array.from(frames, (m) => m[1] + ':' + m[2])
+            console.error(
+              'Folder refresh',
+              name ?? 'unknown',
+              stack.slice(0, 5)
+            )
+            break
+          }
+          throw error
+        }
         await openLayoutPanes(page, DefaultLayoutPaneID.Files)
         await expandFileTreeFolder(page, 'folder')
         await page
