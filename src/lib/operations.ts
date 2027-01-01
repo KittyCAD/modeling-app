@@ -240,17 +240,21 @@ function functionCallFields(
         'Cannot identify the unlabeled input from this execution. Edit the call in the code editor.'
       )
   }
+  // Spreading an array can legitimately repeat an input (n, n). Only
+  // treat it as a spread if every unlabeled value is accounted for.
+  const spread =
+    !inputExpr &&
+    input?.value.type === 'Array' &&
+    inputs.filter((arg) => !isShorthand(arg)).length ===
+      input.value.value.length
   const fields = []
   const seen = new Set<string>()
   for (const [index, { arg, label }] of expressions.entries()) {
     // Optional shorthand set to None is absent from runtime arguments.
-    // Repeated values in an array spread, however, can be intentional.
     const shorthand =
       isBareName(arg) &&
       arg !== inputExpr &&
-      (inputExpr !== undefined ||
-        input?.value.type !== 'Array' ||
-        isShorthand(arg)) &&
+      (!spread || isShorthand(arg)) &&
       !explicitLabels.has(arg.name.name)
     const name = label?.name ?? (shorthand ? arg.name.name : null)
     if (name === null && arg !== inputExpr) continue
