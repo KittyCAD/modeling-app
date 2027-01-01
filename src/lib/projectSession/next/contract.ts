@@ -19,7 +19,11 @@ export interface ProjectSourceSnapshot {
 }
 
 /** Supplies execution consumers with open-document text in preference to storage, using the project opening captured at the start of `capture`. */
-export interface ProjectSourcesService {
+export interface ProjectSourcesService extends ProjectSources {
+  /** Reads from this opening until its last owner releases it, even while another project is selected. */
+  forOpening(opening: OpenProjectSession): ProjectSources
+}
+export interface ProjectSources {
   /** Changes for working-text/path edits, document closure, or project replacement/tree changes. Opening a buffer equal to its captured storage bytes preserves the revision. */
   readonly revision: ReadonlySignal<unknown>
   capture: (request: {
