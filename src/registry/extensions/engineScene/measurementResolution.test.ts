@@ -37,6 +37,74 @@ describe('topology measurement regressions', () => {
     ).toEqual([{ id: 'annotation', kind: 'other' }])
   })
 
+  it.each(['edge', 'curve'] as const)(
+    'resolves a code-selected segment of a swept profile as its live %s',
+    async (kind) => {
+      const codeRef = {
+        range: [0, 1, 0] as [number, number, number],
+        pathToNode: [],
+        nodePath: { steps: [] },
+      }
+      const path: Extract<Artifact, { type: 'path' }> = {
+        type: 'path',
+        id: 'profile',
+        subType: 'sketch',
+        sweepId: 'extrusion',
+        planeId: 'plane',
+        segIds: ['base-edge'],
+        trajectorySweepId: null,
+        consumed: true,
+        codeRef,
+      }
+      const segment: Extract<Artifact, { type: 'segment' }> = {
+        type: 'segment',
+        id: 'base-edge',
+        pathId: path.id,
+        edgeIds: [],
+        commonSurfaceIds: [],
+        codeRef,
+      }
+      const graph = new Map<string, Artifact>([
+        [path.id, path],
+        [segment.id, segment],
+      ])
+      const selected: Selections = {
+        graphSelections: [
+          {
+            artifact: segment,
+            entityRef: {
+              type: 'segment',
+              path_id: path.id,
+              segment_id: segment.id,
+            },
+            codeRef,
+          },
+        ],
+        otherSelections: [],
+      }
+      const commands: ModelingCmd[] = []
+      expect(
+        await resolveMeasurementEntities(selected, graph, async (cmd) => {
+          commands.push(cmd)
+          return {
+            resp: {
+              type: 'modeling',
+              data: {
+                modeling_response: {
+                  type: 'get_entity_type',
+                  data: { entity_type: kind },
+                },
+              },
+            },
+          }
+        })
+      ).toEqual([{ id: segment.id, kind }])
+      expect(commands).toEqual([
+        { type: 'get_entity_type', entity_id: segment.id },
+      ])
+    }
+  )
+
   it('resolves pump edge index 10, independently of adjacent faces and reference index', async () => {
     const selected: Selections = {
       graphSelections: [

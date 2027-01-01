@@ -147,7 +147,11 @@ describe('selection-to-measurement representation properties', () => {
             {
               id,
               kind:
-                type === 'face' ? 'face' : type === 'solid3d' ? 'body' : 'edge',
+                type === 'face'
+                  ? 'face'
+                  : type === 'solid3d'
+                    ? 'body'
+                    : 'curve',
             },
           ])
         }
