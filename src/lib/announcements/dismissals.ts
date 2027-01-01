@@ -4,6 +4,7 @@ import {
   type ResourceDirectory,
   type ResourceName,
 } from '@src/lib/resources/directory'
+import * as Either from 'effect/Either'
 
 export type DismissalMarker = {
   readonly id: string
@@ -33,19 +34,10 @@ export function createDismissals({
       dismissed.value = new Set([...dismissed.peek(), id])
   }
   async function save(name: ResourceName) {
-    const saved = write(name)
-    // Reloading can interrupt the file write after the popup disappears.
-    try {
-      sessionStorage.setItem(key + name, 'true')
-      if (await saved) sessionStorage.removeItem(key + name)
-    } catch {
-      // Keep the original write running if session storage is blocked.
-    }
-    return saved
-  }
-  async function write(name: ResourceName) {
+    Either.try(() => sessionStorage.setItem(key + name, 'true'))
     try {
       await directory.create(name, 'true')
+      Either.try(() => sessionStorage.removeItem(key + name))
       return true
     } catch (error) {
       console.warn('Could not save announcement dismissal', error)
@@ -70,14 +62,11 @@ export function createDismissals({
     dismissed: (id: string) => dismissed.value.has(id),
     async shouldShow({ id, name }: DismissalMarker) {
       if (dismissed.peek().has(id)) return false
-      try {
-        if (sessionStorage.getItem(key + name) === 'true') {
-          remember(id)
-          await save(name)
-          return false
-        }
-      } catch {
-        // File storage can still be available.
+      const pending = Either.try(() => sessionStorage.getItem(key + name))
+      if (Either.getOrUndefined(pending) === 'true') {
+        remember(id)
+        await save(name)
+        return false
       }
       try {
         if ((await directory.read(name)) !== undefined) return false

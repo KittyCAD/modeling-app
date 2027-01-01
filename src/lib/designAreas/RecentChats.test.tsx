@@ -211,6 +211,26 @@ it('keeps the queue and unsent reply visible alongside working progress', () => 
   ).toBeVisible()
 })
 
+it('returns focus to the chat when Escape dismisses the project menu', async () => {
+  const chat = {
+    ...chats[0],
+    id: 'teeth',
+    project: { localProjectPath: '/Gear' },
+  }
+  rows.value = [chat]
+  render(<RecentChats />)
+  const row = screen.getByRole('button', { name: /Adjust teeth/ })
+  fireEvent.contextMenu(screen.getByText('Adjust teeth'))
+  const action = await screen.findByRole('button', {
+    name: 'Open project in new design tab',
+  })
+  await waitFor(() => expect(action).toHaveFocus())
+  fireEvent.keyDown(action, { key: 'Escape' })
+  await waitFor(() => expect(row).toHaveFocus())
+  expect(action).not.toBeInTheDocument()
+  expect(navigate).not.toHaveBeenCalled()
+})
+
 it('opens a project from the Recent menu without selecting or reading the chat', async () => {
   const entries = [
     {
@@ -353,9 +373,38 @@ it('keeps the view and search local to each Chats Area', () => {
   fireEvent.change(screen.getAllByRole('searchbox')[0], {
     target: { value: 'missing' },
   })
-  expect(screen.getByText('No matching chats')).toBeVisible()
+  expect(screen.getByText('No matches in loaded chats')).toBeVisible()
   expect(screen.getByText('Adjust teeth')).toBeVisible()
-  expect(screen.getByText('Load older chats')).toBeVisible()
+  expect(
+    screen.getAllByRole('button', { name: 'Load older chats' })
+  ).toHaveLength(2)
+})
+
+it('loads older chats without discarding a search', () => {
+  render(<RecentChats />)
+  const search = screen.getByRole('searchbox')
+  fireEvent.change(search, { target: { value: 'bearing' } })
+  expect(history.loadMore).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Load older chats' }))
+  expect(history.loadMore).toHaveBeenCalledTimes(1)
+  act(() => {
+    rows.value = [
+      ...chats,
+      {
+        key: 'b',
+        projectName: 'Gear',
+        label: 'Size the bearing',
+        status: 'idle',
+      },
+    ]
+    history.hasMore.value = false
+  })
+  expect(search).toHaveValue('bearing')
+  expect(screen.getByText('Size the bearing')).toBeVisible()
+  expect(screen.queryByText('Adjust teeth')).toBeNull()
+  expect(screen.queryByText('Load older chats')).toBeNull()
+  fireEvent.change(search, { target: { value: 'missing' } })
+  expect(screen.getByText('No matching chats')).toBeVisible()
 })
 
 it('loads older chats only when requested', () => {
@@ -370,6 +419,8 @@ it('keeps older history accessible when there are no local chats', () => {
   rows.value = []
   render(<RecentChats />)
   expect(screen.getByText('Load older chats')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'New chat' })).toBeVisible()
+  expect(screen.getByRole('status')).toHaveTextContent('No chats loaded yet')
   expect(screen.queryByText('No recent chats')).toBeNull()
 })
 

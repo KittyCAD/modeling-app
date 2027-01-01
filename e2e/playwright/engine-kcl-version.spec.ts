@@ -1,4 +1,5 @@
 import { expect, test } from '@e2e/playwright/zoo-test'
+import type { WebSocket } from '@playwright/test'
 import type { PendingMessage } from '@src/lib/engineConnection/utils'
 
 const kcl2 = `@settings(kclVersion = 2.0, defaultLengthUnit = mm)
@@ -40,11 +41,13 @@ test(
 
     const socketUrls: string[] = []
     const versions: string[] = []
-    page.on('websocket', (socket) => {
+    // Electron reuses this page across tests. Only observe this test's traffic.
+    using listeners = new DisposableStack()
+    const onSocket = (socket: WebSocket) => {
       const url = new URL(socket.url())
       if (url.searchParams.get('geometry_only') !== 'true') return
       socketUrls.push(socket.url())
-      socket.on('framesent', ({ payload }) => {
+      const onFrame = ({ payload }: { payload: string | Buffer }) => {
         const command: PendingMessage['command'] = JSON.parse(
           payload.toString()
         )
@@ -72,8 +75,12 @@ test(
         for (const cmd of commands) {
           if (cmd.type === 'set_kcl_version') versions.push(cmd.kcl_version)
         }
-      })
-    })
+      }
+      socket.on('framesent', onFrame)
+      listeners.defer(() => socket.off('framesent', onFrame))
+    }
+    page.on('websocket', onSocket)
+    listeners.defer(() => page.off('websocket', onSocket))
 
     await homePage.openProject('engine-kcl-version')
     await scene.settled()
