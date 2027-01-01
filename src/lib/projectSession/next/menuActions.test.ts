@@ -266,6 +266,9 @@ it.each([
   ['extra ASCII byte', 'a'.repeat(252), 'a'.repeat(251)],
   ['partial emoji', 'a'.repeat(250) + '🚀', 'a'.repeat(250)],
   ['trailing space', 'a'.repeat(250) + ' b', 'a'.repeat(250)],
+  ['trailing period', 'é'.repeat(125) + '.b', 'é'.repeat(125)],
+  ['mixed ending', 'part.v2'.padEnd(251, '. ') + 'b', 'part.v2'],
+  ['fitting period', 'part.v2.', 'part.v2.'],
   ['dot-only prefix', '..'.padEnd(251) + 'b', 'project'],
 ])(
   'keeps project ZIP names within 255 UTF-8 bytes (%s)',
