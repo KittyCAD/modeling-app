@@ -9,6 +9,7 @@ import viteTsconfigPaths from 'vite-tsconfig-paths'
 import { configDefaults, defineConfig } from 'vitest/config'
 import { createCustomLogger, indexHtmlCsp } from './vite.base.config'
 import { wasmFactory } from './vite.wasm-factory'
+import { orcaPreview } from './vite.orca'
 
 export default defineConfig(({ command, mode }) => {
   const zookeeperProxyTarget =
@@ -92,6 +93,13 @@ export default defineConfig(({ command, mode }) => {
     },
     build: {
       outDir: 'build',
+      ...(process.env.VERCEL_ENV === 'preview'
+        ? {
+            rolldownOptions: {
+              input: { main: 'index.html', printing: '3d-printing/index.html' },
+            },
+          }
+        : {}),
       target: 'es2022',
     },
     // Three 0.184 uses class static blocks that esbuild can minify into
@@ -134,6 +142,7 @@ export default defineConfig(({ command, mode }) => {
       ],
     },
     plugins: [
+      process.env.VERCEL_ENV === 'preview' && orcaPreview(),
       wasmFactory(),
       nodePolyfills({
         include: ['path'],
