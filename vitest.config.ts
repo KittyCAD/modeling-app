@@ -63,6 +63,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'integration',
+          setupFiles: ['./src/test-setup/integrationBilling.ts'],
           include: [
             'src/**/*.spec.{js,mjs,cjs,ts,mts,cts,jsx,tsx}',
             'packages/plankton/src/**/*.spec.{js,mjs,cjs,ts,mts,cts,jsx,tsx}',
