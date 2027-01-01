@@ -28,6 +28,15 @@ nose = turned(
   tool = "H1-165-02", leader = [-9.6, 17.225],
 )
 
+// Turn this on to project an extra feature control frame in section A.
+showFlatness = false
+check = if showFlatness {
+  gdt::flatness(faces = [holder.endFace], tolerance = 0.02mm, precision = 2,
+    framePosition = [-7mm, 9mm], framePlane = YZ, fontSize = 3mm)
+} else {
+  []
+}
+
 // This assembly owns the front view and the cut. Only the pair is exported.
 members = [holder.body, liner.body, guide.body, punch.body, retainer.body, nose.body]
 front = view::named("HAMMER STATION 1", camera = view::oriented(view::Orientation::Front),

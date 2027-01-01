@@ -163,6 +163,16 @@ export function annotationText(text: string) {
   return text.replace(/\u00ed$/, '')
 }
 
+// Flatness in the engine's drafting font is a boxed symbol (184) followed
+// by an underlined numeric tolerance. Keep its precision, including zeros.
+export function flatnessTolerance(text: string) {
+  const value = /^\{\u00b8_\|([.0-9\u0060\u005c]+)\}$/
+    .exec(text)?.[1]
+    ?.replace(/[\u0060\u005c]/g, '')
+  if (!value || !/^(?:\d+\.?\d*|\.\d+)$/.test(value)) return
+  return value.startsWith('.') ? '0' + value : value
+}
+
 // Use two rows for assemblies. Preserve the projected anchor and the side
 // chosen in KCL. Keep single annotations and linear dimensions in place.
 export function positionLabels(

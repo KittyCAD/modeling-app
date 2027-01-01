@@ -40,7 +40,10 @@ to the corner.
 Open `/?workspace=drawings.preview&pool=pr-N` on a development build with a matching
 preview engine. The Tooling layout Area has its own KCL 4.0 preview files.
 Press Series 08 is a synthetic review drawing. Its four hammer stations and four die stations use 52 turned bodies with face-attached labels.
-Open two copies from the Area picker to compare edits. Choose **Edit KCL**
+Open two copies from the Area picker to compare edits. Set `showFlatness = true`
+in `hammer1.kcl` to project the holder's 0.02 mm flatness frame in section A.
+This sample supports face-attached tool numbers and flatness frames. General
+GD&T symbols and off-center cuts on complex revolved bodies still need work. Choose **Edit KCL**
 to edit any of the station files or the sheet, then **Render changes**.
 Select a named view under **Sheet views** to inspect the pair, or its child
 to center on the cut. **Save SVG** exports the sheet at its physical size.

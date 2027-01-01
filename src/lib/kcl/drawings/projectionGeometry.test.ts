@@ -3,6 +3,7 @@ import type { ProjectionView } from '@rust/kcl-lib/bindings/ProjectionView'
 import { describe, expect, it } from 'vitest'
 import {
   annotationText,
+  flatnessTolerance,
   positionLabels,
   cutLine,
   geometry,
@@ -18,6 +19,14 @@ describe('section geometry', () => {
   it('removes only the vector-font suffix from a tool callout', () => {
     expect(annotationText('H2-100-03\u00ed')).toBe('H2-100-03')
     expect(annotationText('Límite')).toBe('Límite')
+  })
+  it('decodes an engine flatness frame without rounding its tolerance', () => {
+    expect(flatnessTolerance('{\u00b8_|.\\0\u00602\u0060}')).toBe('0.02')
+    expect(flatnessTolerance('{\u00b8_|.\\0\u00602\u00600\u0060}')).toBe(
+      '0.020'
+    )
+    expect(flatnessTolerance('H1-100-02')).toBeUndefined()
+    expect(flatnessTolerance('{\u00b8_|..1}')).toBeUndefined()
   })
   it('moves a cutting line with its plane and parent center', () => {
     const line = cutLine(

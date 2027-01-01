@@ -7,6 +7,7 @@ import {
 } from '@src/lib/kcl/drawings/layout'
 import {
   positionLabels,
+  flatnessTolerance,
   cutLine,
   geometry,
 } from '@src/lib/kcl/drawings/projectionGeometry'
@@ -131,6 +132,8 @@ function Projection({
       )}
       {positionLabels(view, shape, s).map(
         ({ id, tip, secondTip, label, text, x, y, row }) => {
+          const flatness = flatnessTolerance(text)
+          const frameWidth = 34 + 8 * (flatness?.length ?? 0)
           return (
             <g key={id}>
               {(secondTip ? [tip, secondTip] : [tip]).map(([a, b]) => (
@@ -151,20 +154,49 @@ function Projection({
                   />
                 </g>
               ))}
-              <text
-                x={x}
-                y={y + (row > 0 ? 14 : -3)}
-                fontSize={14}
-                textAnchor={
-                  row ? 'middle' : label[0] < tip[0] ? 'end' : 'start'
-                }
-                stroke="white"
-                strokeWidth="3"
-                paintOrder="stroke"
-                fill="currentColor"
-              >
-                {text}
-              </text>
+              {flatness ? (
+                <g
+                  transform={`translate(${x - frameWidth / 2} ${row > 0 ? y : y - 20})`}
+                  aria-label={`Flatness ${flatness}`}
+                >
+                  <rect
+                    width={frameWidth}
+                    height={20}
+                    fill="white"
+                    stroke="currentColor"
+                    strokeWidth={1.3}
+                  />
+                  <path
+                    d="M22 0V20M4 14L9 6H19L14 14Z"
+                    stroke="currentColor"
+                    strokeWidth={1.3}
+                    fill="none"
+                  />
+                  <text
+                    x={(frameWidth + 22) / 2}
+                    y={15}
+                    textAnchor="middle"
+                    fontSize={14}
+                  >
+                    {flatness}
+                  </text>
+                </g>
+              ) : (
+                <text
+                  x={x}
+                  y={y + (row > 0 ? 14 : -3)}
+                  fontSize={14}
+                  textAnchor={
+                    row ? 'middle' : label[0] < tip[0] ? 'end' : 'start'
+                  }
+                  stroke="white"
+                  strokeWidth="3"
+                  paintOrder="stroke"
+                  fill="currentColor"
+                >
+                  {text}
+                </text>
+              )}
             </g>
           )
         }
