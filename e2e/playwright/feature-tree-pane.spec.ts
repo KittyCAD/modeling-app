@@ -232,13 +232,23 @@ ${body} = extrude(disk, length = 5mm)`
       expectedActiveLine: 'revolve001 = revolve(sketch001, axis = X)',
     })
     await testViewSource({
-      operationName: 'Triangle',
+      operationName: 'triangle Function call',
       operationIndex: 0,
       expectedActiveLine: 'triangle()',
     })
 
+    await test.step('Double-click the definition to open its KCL', async () => {
+      const definition = toolbar.featureTreePane.getByRole('button', {
+        name: 'triangle Function definition',
+        exact: true,
+      })
+      await definition.dblclick()
+      await editor.expectActiveLinesToBe(['export fn triangle() {'])
+      await expect(editor.activeLine.first()).toBeVisible()
+    })
+
     await test.step('Go to definition on the triangle function', async () => {
-      await toolbar.goToDefinitionOnOperation('Triangle', 0)
+      await toolbar.goToDefinitionOnOperation('triangle Function call', 0)
       await editor.expectState({
         highlightedCode: '',
         diagnostics: [],
@@ -283,9 +293,10 @@ ${body} = extrude(disk, length = 5mm)`
     await scene.settled()
     await toolbar.openFeatureTreePane()
 
-    const cylinderOperation = toolbar.featureTreePane
-      .getByRole('button', { name: /test/i })
-      .first()
+    const cylinderOperation = toolbar.featureTreePane.getByRole('button', {
+      name: 'test Function call · cylinder()',
+      exact: true,
+    })
     await expect(cylinderOperation).toBeVisible()
     await cylinderOperation.click({ button: 'right' })
 

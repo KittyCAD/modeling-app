@@ -1,5 +1,3 @@
-import ms from 'ms'
-
 import type {
   AttachmentRef,
   MlCopilotFile,
@@ -208,10 +206,6 @@ export const DesignPlan = (props: {
       </ThoughtContent>
     </ThoughtContainer>
   )
-}
-
-export const ThoughtFor = (props: { start: number }) => {
-  return <div>Worked for {ms(props.start - Date.now(), { long: true })}</div>
 }
 
 export const ThoughtHeader = (props: {

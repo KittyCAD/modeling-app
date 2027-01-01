@@ -19,6 +19,8 @@ pub use resolver::ResolvedViewBatch;
 pub use resolver::ViewResolutionError;
 pub use resolver::ViewTarget;
 pub(crate) use resolver::resolve_all;
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) use resolver::resolve_all_with_inspection;
 pub use visibility::engine_id_for_artifact;
 
 mod resolver;
