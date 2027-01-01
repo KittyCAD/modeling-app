@@ -1,3 +1,4 @@
+import { sourceRangesEqual } from '@src/lang/sourceRange'
 import type { ResolveSelectionReferences } from '@src/lib/kcl/modeling/document'
 import type {
   SourceRange as ApiSourceRange,
@@ -81,7 +82,7 @@ function sourceIndexToLineColumn(
   index: number
 ): { line: number; column: number } {
   const codeStart = code.slice(0, index)
-  const lines = codeStart.split('\n')
+  const lines = codeStart.split(/\r\n?|\n/)
   const line = lines.length
   const column = lines[lines.length - 1].length
   return { line, column }
@@ -379,9 +380,7 @@ function wallSourceRangePrompt({
   )
   if (
     sourceSegment &&
-    (sourceSegment.codeRef.range[0] !== selection.codeRef.range[0] ||
-      sourceSegment.codeRef.range[1] !== selection.codeRef.range[1] ||
-      sourceSegment.codeRef.range[2] !== selection.codeRef.range[2])
+    !sourceRangesEqual(sourceSegment.codeRef.range, selection.codeRef.range)
   ) {
     prompts.push({
       prompt:

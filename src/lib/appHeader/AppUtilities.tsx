@@ -5,7 +5,7 @@ import {
   EnvironmentChip,
   EnvironmentDescription,
 } from '@src/components/environment/Environment'
-import { APP_VERSION, getReleaseUrl } from '@src/routes/utils'
+import { APP_VERSION, getReleaseUrl } from '@src/lib/appVersion'
 import { accountMenuItemClassName } from '@src/lib/appHeader/AccountDetailsContext'
 import { AutoUpdateStatus } from '@src/components/StatusBar/AutoUpdateStatus'
 import { isDesktop } from '@src/lib/isDesktop'

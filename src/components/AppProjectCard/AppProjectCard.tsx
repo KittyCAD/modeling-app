@@ -384,7 +384,7 @@ function AppProjectCard({
           <span
             data-testid="project-edit-date"
             title={
-              displayedProject.modified
+              displayedProject.modified != null
                 ? new Date(displayedProject.modified).toLocaleString()
                 : undefined
             }
@@ -396,7 +396,7 @@ function AppProjectCard({
         <span className="px-2 text-chalkboard-60 text-xs">
           Edited{' '}
           <span data-testid="project-edit-date">
-            {displayedProject.modified
+            {displayedProject.modified != null
               ? getDisplayedTime(displayedProject.modified)
               : 'never'}
           </span>

@@ -1193,7 +1193,7 @@ describe('ConnectionManager', () => {
     expect(manager.pendingCommands).toEqual({})
   })
 
-  it('returns project execution results only to the waiting WASM executor', async () => {
+  it.each(['live', 'aborted'])('routes %s project results', async (state) => {
     vi.useFakeTimers()
     const manager = createConnectionManager()
     addConnectedState(manager).send = vi.fn()
@@ -1214,8 +1214,12 @@ describe('ConnectionManager', () => {
       request_id: 'project',
       resp: { type: 'exec_kcl_project', data: { result: { issues: [] } } },
     }
+    if (state === 'aborted') {
+      manager.rejectAllModelingCommands()
+      await expect(result).rejects.toMatchObject({ name: 'AbortError' })
+    }
     receive(new MessageEvent('message', { data: JSON.stringify(reply) }))
-    expect(await result).toEqual(encode(reply))
+    if (state === 'live') expect(await result).toEqual(encode(reply))
     expect(sendResponse).not.toHaveBeenCalled()
     expect(manager.pendingCommands).toEqual({})
   })

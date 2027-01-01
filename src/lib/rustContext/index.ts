@@ -444,13 +444,8 @@ class RustContext {
         )
         return outcome
       } catch (e: any) {
-        const err = errFromErrWithOutputs(e)
-        this.setDefaultPlanes(
-          err.defaultPlanes,
-          err.engineSceneGeneration,
-          planeOwner
-        )
-        return Promise.reject(err)
+        // A rejected mock edit leaves the active scene and its planes intact.
+        return Promise.reject(errFromErrWithOutputs(e))
       }
     })
   }
@@ -514,11 +509,16 @@ class RustContext {
     toastId?: string
   ): Promise<ModelingAppFile[] | undefined> {
     try {
-      return await this.withContext(
+      const files: ModelingAppFile[] = await this.withContext(
         (instance) =>
           instance.export(JSON.stringify(format), JSON.stringify(settings)),
         this.nativeHost?.runExport
       )
+      if (toastId && files.length === 0) {
+        toast.error('The export returned no files.', { id: toastId })
+        return
+      }
+      return files
     } catch (cause) {
       const error = exportError(cause)
       if (!toastId) return Promise.reject(error)

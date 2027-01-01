@@ -80,6 +80,7 @@ const millimetersByLengthUnit: Record<UnitLength, number> = {
 }
 
 const lengthUnitConversionDecimalPlaces = 7
+const smallDistanceThreshold = 0.001
 
 function getMeasurementKindForArtifact(
   artifact: Artifact | undefined
@@ -445,12 +446,11 @@ export function getVolumeUnit(unit: UnitLength): UnitVolume {
 
 /** Converts engine length measurements, returned in millimeters, to a display unit. */
 export function convertLengthFromMm(value: number, unit: UnitLength): number {
-  const roundedValue = Number(
-    (value / millimetersByLengthUnit[unit]).toFixed(
-      lengthUnitConversionDecimalPlaces
-    )
-  )
-  return Object.is(roundedValue, -0) ? 0 : roundedValue
+  const converted = value / millimetersByLengthUnit[unit]
+  if (Math.abs(converted) < smallDistanceThreshold) {
+    return Object.is(converted, -0) ? 0 : converted
+  }
+  return Number(converted.toFixed(lengthUnitConversionDecimalPlaces))
 }
 
 export function formatDistance(value: number): string {
@@ -461,7 +461,7 @@ export function formatDistance(value: number): string {
   const absoluteValue = Math.abs(value)
   if (
     absoluteValue !== 0 &&
-    (absoluteValue >= 100_000 || absoluteValue < 0.001)
+    (absoluteValue >= 100_000 || absoluteValue < smallDistanceThreshold)
   ) {
     return value.toExponential(3)
   }

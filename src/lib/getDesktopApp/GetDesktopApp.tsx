@@ -1,28 +1,19 @@
-import {
-  ActionButton,
-  type ActionButtonProps,
-} from '@src/components/ActionButton'
+import { ActionButton } from '@src/components/ActionButton'
 import { getProjectHeaderButtonClasses } from '@src/components/actionButtonStyles'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { HeaderTooltip } from '@src/lib/appHeader/HeaderTooltip'
-import { APP_DOWNLOAD_PATH } from '@src/lib/appVersion'
+import { desktopDownloadUrl } from '@src/lib/appVersion'
 import { REGEXP_UUIDV4 } from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
 import { getDesktopHandoffUrl } from '@src/lib/navigation/desktop'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import type { ProjectMenuItemProps } from '@src/lib/projectSession/next/projectMenu'
 import { cloudProjectId } from '@src/lib/projectSession/next/types'
 import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
-import { withSiteBaseURL } from '@src/lib/withBaseURL'
-import type { HomeSidebarItemProps } from '@src/registry/contracts/homeSidebar'
-import type { ProjectExplorerProjectMenuItemComponentProps } from '@src/registry/contracts/projectExplorer'
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 
 export const OPEN_IN_DESKTOP_APP = 'Open in desktop app'
-
-export function desktopDownloadUrl() {
-  return withSiteBaseURL(`/${APP_DOWNLOAD_PATH}`)
-}
 
 function offerDesktopDownload() {
   const id = 'desktop-app-download'
@@ -60,73 +51,6 @@ export function openInDesktopApp(href: string) {
   offerDesktopDownload()
 }
 
-const downloadIcon = {
-  icon: 'download' as const,
-}
-
-export function GetDesktopAppLink({
-  className,
-  testId,
-  onMouseUp,
-  showIcon = false,
-  variant,
-}: {
-  className: string
-  testId: string
-  onMouseUp?: () => void
-  showIcon?: boolean
-  variant?: ActionButtonProps['variant']
-}) {
-  return (
-    <ActionButton
-      Element="externalLink"
-      variant={variant}
-      to={desktopDownloadUrl()}
-      className={className}
-      iconStart={showIcon ? downloadIcon : undefined}
-      aria-label="Get desktop app"
-      data-testid={testId}
-      onMouseUp={onMouseUp}
-    >
-      <span className="min-w-0 flex-1 truncate">Get desktop app</span>
-    </ActionButton>
-  )
-}
-
-export function HomeGetDesktopApp({ className }: HomeSidebarItemProps) {
-  return (
-    <GetDesktopAppLink
-      className={className}
-      testId="home-get-desktop-app"
-      showIcon
-      variant="ghost"
-    />
-  )
-}
-
-export function ProjectMenuGetDesktopApp({
-  className,
-  close,
-}: ProjectExplorerProjectMenuItemComponentProps) {
-  return (
-    <li className="contents">
-      <GetDesktopAppLink
-        className={className}
-        testId="project-menu-get-desktop-app"
-        onMouseUp={close}
-      />
-    </li>
-  )
-}
-
-function desktopUrl(id: string, versionId?: string) {
-  const href = projectWorkspaceHref({
-    scope: 'project',
-    project: { kind: 'cloud', id, versionId },
-  })
-  return getDesktopHandoffUrl(new URL(href, window.location.origin))
-}
-
 export function projectDesktopUrl(
   session: OpenProjectSession | undefined,
   cloudRoot: string | undefined
@@ -141,44 +65,29 @@ export function projectDesktopUrl(
     (!cloudRoot || fsZds.join(cloudRoot, id) !== project.contents.path)
   )
     return
-  return desktopUrl(id, versionId)
+  const href = projectWorkspaceHref({
+    scope: 'project',
+    project: { kind: 'cloud', id, versionId },
+  })
+  return getDesktopHandoffUrl(new URL(href, window.location.origin))
 }
 
-export function ProjectMenuOpenInDesktopApp({
-  context: { project },
+export function DesktopMenuItem({
+  session,
   className,
   close,
-}: ProjectExplorerProjectMenuItemComponentProps) {
-  return (
-    <OpenInDesktopAppLink
-      id={project.cloudProjectId}
-      className={className}
-      close={close}
-    />
-  )
-}
-
-/** The handoff needs a cloud identity, not a legacy project controller. */
-export function OpenInDesktopAppLink({
-  id,
-  versionId,
-  className,
-  close,
-}: {
-  id: string | undefined
-  versionId?: string
-  className: string
-  close: () => void
+  hrefFor,
+}: ProjectMenuItemProps & {
+  hrefFor: (session: OpenProjectSession) => string | undefined
 }) {
-  if (!id) return null
-
   return (
     <li className="contents">
       <ActionButton
         Element="button"
         className={className}
         onClick={() => {
-          openInDesktopApp(desktopUrl(id, versionId))
+          const href = hrefFor(session)
+          if (href) openInDesktopApp(href)
           close()
         }}
       >

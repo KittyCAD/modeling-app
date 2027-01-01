@@ -95,11 +95,11 @@ describe('downloadProject helpers', () => {
     const imported = await downloadProjectById('project-123')
     if (imported instanceof Error) throw imported
     expect(imported.projectName).toBe('sample')
-    expect(imported.files.map((file) => file.requestedFileName)).toEqual([
+    expect(imported.files.map((file) => file.relativePath)).toEqual([
       'main.kcl',
       'assets/shape.stl',
     ])
-    expect([...imported.files[1].requestedData]).toEqual([0, 128, 255])
+    expect([...imported.files[1].data]).toEqual([0, 128, 255])
     const cloud = await parseProjectArchive(archive)
     expect(cloud.map((file) => file.relativePath)).toEqual([
       'sample/main.kcl',
@@ -166,12 +166,12 @@ describe('downloadProject helpers', () => {
     )
     expect(result.projectName).toBe('sample-project')
     expect(result.entrypointFilePath).toBe('main.kcl')
-    expect(result.files.map((file) => file.requestedFileName)).toEqual([
+    expect(result.files.map((file) => file.relativePath)).toEqual([
       'main.kcl',
       'project.toml',
       'assets/shape.stl',
     ])
-    expect(Array.from(result.files[2].requestedData)).toEqual([1, 2, 3])
+    expect(Array.from(result.files[2].data)).toEqual([1, 2, 3])
   })
 
   test('downloadProjectById returns an error when the archive has no KCL entry file', async () => {

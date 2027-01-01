@@ -76,6 +76,8 @@ async function setup() {
   const registry = new Registry()
   onTestFinished(() => registry.dispose())
   const settings = createTestSettings()
+  // This transport only simulates individual modeling commands and batches.
+  settings.get().modeling.executeKclOnEngine.user = false
   let bind!: BindGeometry
   await registry.configure([
     factory({

@@ -45,13 +45,14 @@ import noopfs from '@src/lib/fs-zds/noopfs'
 import manufacture from '@src/lib/manufacturing/registry'
 import type { FactoryDraft } from '@src/lib/manufacturing/draft'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
-import { area } from '@src/lib/workspaces/presets'
+import { area, libraryView } from '@src/lib/workspaces/presets'
 import { createArrangement, leaves } from '@src/lib/workspaces/layout'
 import { changeType, removeArea } from '@src/lib/workspaces/layoutEdits'
 import ModalContainer from 'react-modal-promise'
 import userEvent from '@testing-library/user-event'
 import {
   newWorkspaceTabHistory,
+  selectedTab,
   workspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
 import {
@@ -67,6 +68,7 @@ import { basename, join, resolve } from 'node:path'
 import { FILE_EXPLORER_DRAG_TYPE } from '@src/components/Explorer/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { CodeMirrorView } from '@src/lib/editors/CodeMirrorView'
+import { pendingFileOpen } from '@src/lib/projectSession/next/pendingFileOpen'
 import { createProjectPaneFiles } from '@src/lib/projectSession/next/ProjectFilesPane'
 import { WorkspaceSettings } from '@src/lib/workspaces/WorkspaceSettings'
 import {
@@ -95,7 +97,8 @@ import { workspaceSettings } from '@src/lib/workspaces/registry/settings'
 import { settingsService } from '@src/registry/contracts/settings'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import { workspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
-import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
+import { AppHeader } from '@src/lib/appHeader/AppHeader'
+import { workspaceHeaderItems } from '@src/lib/appHeader/registry/workspaceHeaderItems'
 import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
 import {
   fileOperationsService,
@@ -570,7 +573,7 @@ describe('project screen', () => {
     openProject('Bracket')
     render(
       <TestNavigation>
-        <LegacyAppHeader />
+        <AppHeader items={workspaceHeaderItems(services)} />
       </TestNavigation>
     )
 
@@ -1222,6 +1225,114 @@ describe('project screen', () => {
     }
   )
 
+  it('keeps the file switcher in sync with visible entries and the active editor', async () => {
+    const entry = (name: string) => ({
+      name,
+      path: '/projects/Bracket/' + name,
+      children: null,
+    })
+    const session = openProject(
+      'Bracket',
+      ['notes.txt', 'other.txt', 'project.toml', '.hidden'].map(entry)
+    )
+    const editors = services.required(editorsService)
+    const original = requireSuccess(
+      editors.openEditor(entry('notes.txt').path, 'draft')
+    )
+    requireSuccess(editors.createAreaGroup(original))
+    await renderFilesPane(
+      session,
+      undefined,
+      '/local/%2Fprojects%2FBracket?file=notes.txt'
+    )
+    const user = userEvent.setup()
+    const trigger = screen.getByRole('button', {
+      name: 'Switch file, notes.txt',
+    })
+    await user.click(trigger)
+    expect(
+      await screen.findByRole('option', { name: 'notes.txt', selected: true })
+    ).toBeVisible()
+    expect(screen.getAllByRole('option')).toHaveLength(2)
+    act(() => {
+      services.required(settingsService).current.value.app.showAllFiles.user =
+        true
+    })
+    for (const name of ['project.toml', '.hidden']) {
+      expect(screen.getByRole('option', { name })).toBeVisible()
+      expect(screen.getByRole('treeitem', { name })).toBeVisible()
+    }
+    const project = session.project.peek()
+    act(() => {
+      services.required(projectSessionService).updateProject(session, {
+        ...project,
+        contents: {
+          ...project.contents,
+          children: ['notes.txt', 'renamed.txt'].map(entry),
+        },
+      })
+    })
+    expect(screen.queryByRole('option', { name: 'other.txt' })).toBeNull()
+    await user.click(screen.getByRole('option', { name: 'renamed.txt' }))
+    expect(
+      await screen.findByRole('treeitem', {
+        name: 'renamed.txt',
+        selected: true,
+      })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Switch file, renamed.txt' })
+    ).toBeVisible()
+    await user.click(screen.getByRole('treeitem', { name: 'notes.txt' }))
+    await user.click(
+      await screen.findByRole('button', { name: 'Switch file, notes.txt' })
+    )
+    expect(
+      await screen.findByRole('option', { name: 'notes.txt', selected: true })
+    ).toBeVisible()
+    expect(original.contents.peek()).toBe('draft')
+  })
+
+  it('reveals the selected hidden file without changing Show All Files', async () => {
+    const session = openProject(
+      'Bracket',
+      ['.hidden.txt', '.another.txt', 'notes.txt'].map((name) => ({
+        name,
+        path: '/projects/Bracket/' + name,
+        children: null,
+      }))
+    )
+    const editors = services.required(editorsService)
+    const editor = requireSuccess(
+      editors.openEditor('/projects/Bracket/.hidden.txt', 'draft')
+    )
+    requireSuccess(editors.createAreaGroup(editor))
+    await renderFilesPane(
+      session,
+      undefined,
+      '/local/%2Fprojects%2FBracket?file=.hidden.txt'
+    )
+    const user = userEvent.setup()
+    expect(screen.queryByRole('treeitem', { name: '.hidden.txt' })).toBeNull()
+    await user.click(
+      await screen.findByRole('button', { name: 'Switch file, .hidden.txt' })
+    )
+    await user.click(
+      await screen.findByRole('button', { name: 'Reveal in Project Files' })
+    )
+    expect(
+      await screen.findByRole('treeitem', {
+        name: '.hidden.txt',
+        selected: true,
+      })
+    ).toBeVisible()
+    expect(screen.queryByRole('treeitem', { name: '.another.txt' })).toBeNull()
+    expect(
+      services.required(settingsService).current.value.app.showAllFiles
+        .currentSignal.value
+    ).toBeFalsy()
+  })
+
   it('follows a rename while locked and offers unlock when the file disappears', async () => {
     const root = '/projects/Bracket'
     const entry = (name: string) => ({
@@ -1257,21 +1368,26 @@ describe('project screen', () => {
       router.navigate('/local/%2Fprojects%2FBracket?file=other.txt')
     )
     expect(code().getByText('notes.txt')).toBeVisible()
-    const reveal = screen.getByRole('button', {
-      name: 'Reveal other.txt in Project Files',
+    const switcher = screen.getByRole('button', {
+      name: 'Switch file, other.txt',
     })
-    expect(reveal).toHaveAttribute('title', 'other.txt')
+    expect(switcher).toHaveAttribute('title', 'other.txt')
     const bar = screen.getByRole('region', { name: 'Workspace status' })
+    expect(within(bar).getByText('Bracket')).toBeVisible()
+    expect(switcher).not.toHaveTextContent('Bracket')
     expect(screen.getByTestId('app-header').nextElementSibling).toBe(bar)
     expect(bar.nextElementSibling).toContainElement(
       screen.getByRole('main', { name: 'Editor views' })
     )
-    expect(within(bar).getAllByRole('button')[0]).toBe(reveal)
+    expect(within(bar).getAllByRole('button')[0]).toBe(switcher)
     expect(screen.queryByRole('contentinfo')).toBeNull()
     await userEvent.click(
       screen.getByRole('button', { name: 'Collapse Project Files' })
     )
-    await userEvent.click(reveal)
+    await userEvent.click(switcher)
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Reveal in Project Files' })
+    )
     expect(
       await screen.findByRole('button', { name: 'Collapse Project Files' })
     ).toBeVisible()
@@ -1656,8 +1772,8 @@ describe('project screen', () => {
     }
   )
 
-  it.each(['current', 'new'])(
-    'reveals source and waits for approval before opening a large file in a %s Tab',
+  it.each(['current', 'new', 'switcher', 'cancel'])(
+    'reveals source and waits for approval before opening a large file (%s)',
     async (destination) => {
       const session = openProject('Bracket', [
         {
@@ -1768,6 +1884,13 @@ describe('project screen', () => {
       if (destination === 'new') {
         fireEvent.contextMenu(row)
         fireEvent.click(await screen.findByText('Open in new Tab'))
+      } else if (destination === 'switcher' || destination === 'cancel') {
+        await user.click(
+          screen.getByRole('button', { name: 'Switch file, notes.txt' })
+        )
+        await user.click(
+          await screen.findByRole('option', { name: 'large.txt' })
+        )
       } else fireEvent.click(row)
       const approve = await screen.findByRole('button', { name: 'Open anyway' })
       expect(
@@ -1782,6 +1905,18 @@ describe('project screen', () => {
         ).get('file')
       expect(currentFile()).toBe('notes.txt')
       expect(tabs.activeId.peek()).toBe(originalTab)
+      if (destination === 'cancel') {
+        await user.click(
+          screen.getByRole('button', { name: 'Switch file, notes.txt' })
+        )
+        await user.click(
+          await screen.findByRole('option', { name: 'notes.txt' })
+        )
+        expect(approve.isConnected).toBe(false)
+        expect(currentFile()).toBe('notes.txt')
+        expect(editor.contents.peek()).toBe('draft')
+        return
+      }
       fireEvent.click(approve)
       await vi.waitFor(() => expect(currentFile()).toBe('large.txt'))
       if (destination === 'new') {
@@ -2801,7 +2936,11 @@ describe('project screen', () => {
         independentSurface: true,
         bind:
           () =>
-          ({ editor }) => <div>Bound viewer {editor.contents.peek()}</div>,
+          ({ editor, workspaceRole }) => (
+            <div data-role={workspaceRole}>
+              Bound viewer {editor.contents.peek()}
+            </div>
+          ),
       })),
     ])
     const projects = services.required(projectSessionService)
@@ -2879,7 +3018,7 @@ describe('project screen', () => {
     await userEvent.click(main)
     expect(await screen.findByText('Bound viewer // first')).toBeVisible()
     expect(within(status).getByText('main.kcl')).toBeVisible()
-    expect(within(status).queryByText('Bracket')).toBeNull()
+    expect(within(status).getByText('Bracket')).toBeVisible()
     expect(viewer().getByText('main.kcl').closest('header')).toBeVisible()
     expect(leaves(layout.get()).map((a) => a.areaId)).toEqual([
       'cad',
@@ -2953,6 +3092,27 @@ describe('project screen', () => {
     ).toBe(false)
     expect(tabs.presentation(id!, original.id)?.editor).toBe(original)
     expect(original.contents.peek()).toBe('// edit // first')
+
+    const roles = () =>
+      [0, 1].map((i) =>
+        viewer(i)
+          .getByText(/Bound viewer/)
+          .getAttribute('data-role')
+      )
+    expect(roles()).toEqual(['primary', 'additional'])
+    await userEvent.click(
+      viewer().getByRole('button', { name: 'Lock to this file' })
+    )
+    await userEvent.click(
+      viewer(1).getByRole('button', { name: 'Unlock and follow selected file' })
+    )
+    await userEvent.click(await file('other.kcl'))
+    expect(await viewer(1).findByText('Bound viewer // second')).toBeVisible()
+    expect(viewer().getByText(/Bound viewer .*first/)).toBeVisible()
+    expect(roles()).toEqual(['additional', 'primary'])
+    await userEvent.click(await file('main.kcl'))
+    expect(await viewer(1).findByText(/Bound viewer .*first/)).toBeVisible()
+    expect(roles()).toEqual(['primary', 'additional'])
 
     // Retaining the project elsewhere must grant no controls to global Manufacture.
     await act(() => tabs.openGlobal('manufacture'))
@@ -3079,7 +3239,18 @@ describe('project screen', () => {
       fireEvent.click(
         await screen.findByRole('button', { name: 'View Job Details' })
       )
+      // A tab refresh can happen while the URL still points at the job.
+      const tabs = services.required(workspaceTabsService)
+      const { view } = services.required(factoryService).peek()
+      const stop = view.target.subscribe((target) => {
+        if (!target) return
+        const tab = selectedTab(tabs)
+        if (tab?.scope !== 'global') return
+        const { href, id, resource } = tab
+        tabs.visitHome(href, id, undefined, 'Quote', false, resource)
+      })
       fireEvent.click(await screen.findByRole('button', { name: 'Revise job' }))
+      stop()
       await screen.findByRole('button', { name: 'Edit pin.kcl' })
       if (scope === 'global') {
         fireEvent.click(screen.getByRole('button', { name: 'New Home tab' }))
@@ -3097,12 +3268,13 @@ describe('project screen', () => {
         await screen.findByRole('button', { name: 'Edit pin.kcl' })
       ).toBeVisible()
       const cancel = screen.getByRole('button', {
-        name: 'Discard job revision',
+        name: 'Discard revision',
       })
       expect(screen.getByTestId('area-manufacturing')).toContainElement(cancel)
       fireEvent.click(cancel)
+      const dialog = await screen.findByRole('dialog')
       fireEvent.click(
-        await screen.findByRole('button', { name: 'Discard revision' })
+        within(dialog).getByRole('button', { name: 'Discard revision' })
       )
       expect(await screen.findByTestId('area-manufacturing')).toBeVisible()
       expect(
@@ -3706,6 +3878,29 @@ describe('project screen', () => {
     })
     expect(opening?.signal.aborted).toBe(true)
   })
+  it('keeps an unfinished rename when deleting a different Workspace', () => {
+    const field = workspaceSettings.layout.workspaces.createSetting()
+    services.required(settingsService).current.value.layout.workspaces = field
+    field.user = ['Inspection', 'Packing'].map((label) => ({
+      ...libraryView,
+      id: 'user.global.' + label,
+      label,
+    }))
+    const { rerender } = render(<PersonalWorkspaces />)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0])
+    fireEvent.change(screen.getByLabelText('Edit Workspace'), {
+      target: { value: 'Inspection desk' },
+    })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[1])
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }))
+    rerender(<PersonalWorkspaces />)
+    expect(screen.queryByText('Packing')).toBeNull()
+    expect(screen.getByLabelText('Edit Workspace')).toHaveValue(
+      'Inspection desk'
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(field.user?.map((item) => item.label)).toEqual(['Inspection desk'])
+  })
   it('returns to a custom Workspace through browser history', async ({
     onTestFinished,
   }) => {
@@ -3943,15 +4138,16 @@ describe('project screen', () => {
     const strip = within(
       await screen.findByRole('navigation', { name: 'Workspace tabs' })
     )
-    expect(strip.getByRole('combobox', { name: 'Workspace' })).toHaveValue(
-      'Home'
-    )
+    const picker = strip.getByRole('combobox', { name: 'Workspace' })
+    expect(picker).toHaveValue('Home')
     expect(strip.queryByText('Home')).toBeNull()
     fireEvent.click(strip.getByRole('button', { name: 'Show workspaces' }))
+    expect(picker).toHaveFocus()
     fireEvent.click(await screen.findByRole('option', { name: 'Interface' }))
     expect(
       await screen.findByRole('link', { name: 'Interface' })
     ).toHaveAttribute('aria-current', 'page')
+    await waitFor(() => expect(picker).not.toHaveFocus())
     expect(screen.queryByRole('link', { name: 'Home' })).toBeNull()
     expect(router.entry.search).toBe('?sort_by=name&workspace=api')
     expect(
@@ -4021,6 +4217,45 @@ describe('project screen', () => {
     expect(screen.getByRole('region', { name: 'Welcome' })).toBeVisible()
     router.dispose()
   })
+  it('reveals a tab moved by keyboard only while it still has focus', async ({
+    onTestFinished,
+  }) => {
+    await installGlobalWorkspaces()
+    const router = testNavigation([{ scope: globalScope, element: <Home /> }], {
+      initialEntries: ['/home'],
+    })
+    onTestFinished(() => router.dispose())
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
+    const strip = within(
+      await screen.findByRole('navigation', { name: 'Workspace tabs' })
+    )
+    const add = strip.getByRole('button', { name: 'New Home tab' })
+    await userEvent.setup().click(add)
+    const [moving, selected] = strip.getAllByRole('link')
+    moving.focus()
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+    onTestFinished(() => scroll.mockRestore())
+    const move = (key: string) =>
+      fireEvent.keyDown(moving, { key, altKey: true, shiftKey: true })
+
+    move('ArrowRight')
+    await new Promise(requestAnimationFrame)
+    expect(strip.getAllByRole('link')[1]).toBe(moving)
+    expect(moving).toHaveFocus()
+    expect(selected).toHaveAttribute('aria-current', 'page')
+    expect(scroll.mock.contexts).toContain(moving.parentElement)
+
+    scroll.mockClear()
+    move('ArrowLeft')
+    add.focus()
+    await new Promise(requestAnimationFrame)
+    expect(strip.getAllByRole('link')[0]).toBe(moving)
+    expect(add).toHaveFocus()
+    expect(scroll.mock.contexts).not.toContain(moving.parentElement)
+  })
+
   it('slides when opening, switching and closing the active tab in strip order', async ({
     onTestFinished,
   }) => {
@@ -4433,7 +4668,7 @@ describe('project screen', () => {
       expect(file()).toBe(selected)
       expect(scene.getByText('Modeling scene')).toBeVisible()
       fireEvent.click(
-        scene.getByRole('button', { name: 'Open in Design Workspace' })
+        screen.getByRole('button', { name: 'Open in Design Workspace' })
       )
       await waitFor(() =>
         expect(selection.peek()?.workspace.id).toBe('modeling')
@@ -4445,6 +4680,41 @@ describe('project screen', () => {
       expect(file()).toBe(selected)
     }
   )
+
+  it('opens Design from a new Home project before Modeling appears', async () => {
+    await services.replace(menuEntries, [workspaces, modelingArea])
+    const session = openProject('Bracket', [])
+    render(
+      <TestNavigation
+        service={services.required(routerService)}
+        initialEntries={[
+          {
+            pathname: '/local/%2Fprojects%2FBracket',
+            search: '?workspace=home.preview&scope=project',
+            state: { newHomeProject: true },
+          },
+        ]}
+      >
+        <ProjectShell inputs={inputs()} session={session} />
+      </TestNavigation>
+    )
+    const { selection } = services.required(workspaceTabsService)
+    const button = await screen.findByRole('button', {
+      name: 'Open in Design Workspace',
+    })
+    expect(
+      screen.getByRole('region', { name: 'Workspace status' })
+    ).toContainElement(button)
+    expect(screen.queryByRole('region', { name: 'Modeling' })).toBeNull()
+    const preview = selection.peek()!
+    expect(preview.workspace.id).toBe('home.preview')
+    fireEvent.click(button)
+    await waitFor(() => expect(selection.peek()?.workspace.id).toBe('project'))
+    expect(selection.peek()?.tabId).toBe(preview.tabId)
+    expect(
+      screen.queryByRole('button', { name: 'Open in Design Workspace' })
+    ).toBeNull()
+  })
 
   it('records Open in Design Workspace and follows the current file when returning to the preview', async ({
     onTestFinished,
@@ -4493,7 +4763,9 @@ describe('project screen', () => {
       name: 'Open in Design Workspace',
     })
     const preview = selection.peek()!
-    fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Show workspaces' })
+    )
     expect(await screen.findByRole('option', { name: 'Design' })).toBeVisible()
     expect(screen.getByRole('option', { name: 'Manufacture' })).toBeVisible()
     expect(screen.queryByRole('option', { name: 'Account' })).toBeNull()
@@ -4811,6 +5083,116 @@ describe('project screen', () => {
         expect(tabs.selection.peek()?.arrangement).toBe(arrangement)
       const replacement = await screen.findByRole('region', { name: area })
       expect(within(replacement).getByText(name)).toBeVisible()
+    }
+  )
+  it('discards a slow file selection after switching tabs within the same project', async ({
+    onTestFinished,
+  }) => {
+    await services.replace(menuEntries, [modelingArea])
+    await services.replace(fileInputs, [
+      provideWasmPromise(() =>
+        Promise.resolve({
+          import_file_extensions: () => [],
+        } as unknown as ModuleType)
+      ),
+    ])
+    const session = openProject(
+      'Bracket',
+      ['main.kcl', 'part.kcl', 'notes.md'].map((name) => ({
+        name,
+        path: '/projects/Bracket/' + name,
+        children: null,
+      }))
+    )
+    const router = createFileRouter(
+      session,
+      '/local/%2Fprojects%2FBracket?file=part.kcl&workspace=modeling'
+    )
+    onTestFinished(() => router.dispose())
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
+    const tabs = services.required(workspaceTabsService)
+    await waitFor(() =>
+      expect(tabs.selection.peek()?.workspace.id).toBe('modeling')
+    )
+    const original = selectedTab(tabs)!
+    await act(() =>
+      tabs.openProjectInNewTab(
+        { localProjectPath: '/projects/Bracket' },
+        'modeling'
+      )
+    )
+    const other = selectedTab(tabs)!
+    await act(() => tabs.selectTab(original))
+    const user = userEvent.setup()
+    const slow = Promise.withResolvers<Uint8Array>()
+    const pending = vi.fn(() => slow.promise)
+    readFile.mockImplementationOnce(pending)
+    await user.click(
+      await screen.findByRole('button', { name: 'Switch file, part.kcl' })
+    )
+    await user.click(await screen.findByRole('option', { name: 'notes.md' }))
+    expect(pending).toHaveBeenCalled()
+    await act(() => tabs.selectTab(other))
+    await act(async () => {
+      slow.resolve(new TextEncoder().encode('example'))
+    })
+    await waitFor(() =>
+      expect(pendingFileOpen(session.signal).peek()).toBeUndefined()
+    )
+    expect(selectedTab(tabs)).toMatchObject({ id: other.id, file: 'main.kcl' })
+  })
+  it.for([
+    ['modeling', 'main.kcl'],
+    ['modeling', 'part.kcl'],
+    ['code', 'notes.md'],
+  ] as const)(
+    'opens a separate Design tab for a project already open in %s on %s',
+    async ([workspace, file], { onTestFinished }) => {
+      await services.replace(menuEntries, [modelingArea])
+      const session = openProject(
+        'Bracket',
+        ['main.kcl', 'part.kcl', 'notes.md'].map((name) => ({
+          name,
+          path: `/projects/Bracket/${name}`,
+          children: null,
+        }))
+      )
+      const search = `?file=${file}&workspace=${workspace}`
+      const router = createFileRouter(
+        session,
+        `/local/%2Fprojects%2FBracket${search}`
+      )
+      onTestFinished(() => router.dispose())
+      render(
+        <TestView service={services.required(routerService)} router={router} />
+      )
+      const tabs = services.required(workspaceTabsService)
+      await waitFor(() =>
+        expect(tabs.selection.peek()?.workspace.id).toBe(workspace)
+      )
+      const original = selectedTab(tabs)
+      if (!original) {
+        throw new Error('Missing project tab')
+      }
+      const arrangement = tabs.selection.peek()?.arrangement
+      const entry = { localProjectPath: '/projects/Bracket' }
+      await act(() => tabs.openProjectInNewTab(entry, 'modeling'))
+      const next = selectedTab(tabs)
+      if (next?.scope !== 'project') {
+        throw new Error('Missing Design file tab')
+      }
+      expect(next.id).not.toBe(original.id)
+      expect(next.file).toBe('main.kcl')
+      expect(next.opening).toBe(session)
+      expect(tabs.selection.peek()?.workspace.id).toBe('modeling')
+      expect(tabs.selection.peek()?.arrangement).not.toBe(arrangement)
+      expect(tabs.items.peek()).toContain(original)
+      await act(() => tabs.selectTab(original))
+      expect(tabs.activeId.peek()).toBe(original.id)
+      expect(tabs.selection.peek()?.arrangement).toBe(arrangement)
+      expect(router.entry.search).toBe(search)
     }
   )
   it('opens each project’s entrypoint in the same Design tab and leaves empty projects unbound', async () => {
