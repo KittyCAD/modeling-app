@@ -704,7 +704,7 @@ test(
       page.getByText('Cloud memory model', { exact: true })
     ).toBeVisible()
     await page.clock.install()
-    await page.clock.pauseAt(new Date())
+    await pauseAppClock(page)
     remote.project.title = 'Changed elsewhere'
     await new HomePageFixture(page).setSortBy('name-desc')
     await page.evaluate(() => {
