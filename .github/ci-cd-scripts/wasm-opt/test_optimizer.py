@@ -175,7 +175,7 @@ class OptimizerTest(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             self.lookup(payload=b'\0asm\x01\0\0\0\x01\x04')
 
-    def test_publish_and_hit_share_input_key_but_only_main_runs_optimizer(self):
+    def test_publish_only_valid_output_then_reuse_it_without_optimizing(self):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / 'kcl_wasm_lib_bg.wasm'
             source.write_bytes(b'input')
@@ -192,14 +192,20 @@ class OptimizerTest(unittest.TestCase):
                     GITHUB_OUTPUT=str(output),
                 ),
                 patch.dict(
-                    main.__globals__, optimize=lambda _: target.write_bytes(b'output')
+                    main.__globals__, optimize=lambda _: target.write_bytes(result)
                 ),
             ):
+                result = b'bad'
+                with self.assertRaisesRegex(ValueError, 'Invalid optimized Wasm'):
+                    main(args)
+                self.assertFalse(output.exists())
+                self.assertFalse((Path(tmp) / 'optimized-17-1.wasm').exists())
+                result = b'\0asm\x01\0\0\0'
                 main(args)
             name = key(b'input', ['-O'])
             self.assertEqual(output.read_text(), f'optimized={name}\n')
             result = (Path(tmp) / 'optimized-17-1.wasm').read_bytes()
-            self.assertEqual(result, b'output')
+            self.assertEqual(result, b'\0asm\x01\0\0\0')
             target.unlink()
             with (
                 patch.dict(os.environ, KCL_OPT_MODE='read'),

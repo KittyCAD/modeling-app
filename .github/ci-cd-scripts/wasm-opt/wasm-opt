@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 
-from cache import digest, payload, restore
+from cache import digest, payload, restore, validate
 
 # wasm-pack 0.14.0 uses this Binaryen release when wasm-opt is absent.
 ARCHIVE = 'binaryen-version_117-x86_64-linux.tar.gz'
@@ -61,13 +61,12 @@ def main(args):
         return
     print(f'Running Binaryen for {name}', flush=True)
     optimize(args)
+    result = validate(Path(target).read_bytes())
     if publish:
         filename = payload(
             os.environ['GITHUB_RUN_ID'], os.environ['GITHUB_RUN_ATTEMPT']
         )
-        (Path(os.environ['RUNNER_TEMP']) / filename).write_bytes(
-            Path(target).read_bytes()
-        )
+        (Path(os.environ['RUNNER_TEMP']) / filename).write_bytes(result)
         with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
             print(f'optimized={name}', file=output)
 

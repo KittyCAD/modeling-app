@@ -25,7 +25,10 @@ def unpack(item, run, data):
         expected = payload(run['id'], run['run_attempt'])
         if archive.namelist() != [expected]:
             raise ValueError('Unexpected optimized Wasm contents or producer attempt')
-        result = archive.read(expected)
+        return validate(archive.read(expected))
+
+
+def validate(result):
     if not result.startswith(b'\0asm\x01\0\0\0'):
         raise ValueError('Invalid optimized Wasm')
     subprocess.run(
