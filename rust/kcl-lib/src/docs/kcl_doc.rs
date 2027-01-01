@@ -1977,10 +1977,10 @@ export FOO = 1
 
             let assert_images_match = |img: image::DynamicImage| {
                 if let Err(err) = twenty_twenty::try_assert_image(
-                    format!(
+                    crate::test_server::image_reference(format!(
                         "tests/outputs/serial_test_example_fn_{}{i}.png",
                         qualname.replace("::", "-")
-                    ),
+                    )),
                     &img,
                     0.99,
                 ) {
