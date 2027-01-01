@@ -63,13 +63,13 @@ pub async fn scale(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
     let scale_y: Option<TyF64> = args.get_kw_arg_opt("y", &RuntimeType::count(), exec_state)?;
     let scale_z: Option<TyF64> = args.get_kw_arg_opt("z", &RuntimeType::count(), exec_state)?;
     let factor: Option<TyF64> = args.get_kw_arg_opt("factor", &RuntimeType::count(), exec_state)?;
-    for scale_dim in [&scale_x, &scale_y, &scale_z, &factor] {
+    for (name, scale_dim) in [("x", &scale_x), ("y", &scale_y), ("z", &scale_z), ("factor", &factor)] {
         if let Some(num) = scale_dim
             && num.n == 0.0
         {
             return Err(KclError::new_semantic(KclErrorDetails::new(
                 "Cannot scale by 0".to_string(),
-                vec![args.source_range],
+                vec![args.labeled.get(name).map_or(args.source_range, |arg| arg.source_range)],
             )));
         }
     }
@@ -809,6 +809,18 @@ sweepSketch = startSketchOn(XY)
             result.unwrap_err().message(),
             r#"Expected `x`, `y`, or `z` to be provided."#.to_string()
         );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_scale_zero_highlights_argument_expression() {
+        let code = r#"@settings(kclVersion = 3.0)
+ratio = 3
+coil = helix(axis = X, revolutions = 2, angleStart = 0deg, radius = 3mm, length = 4mm)
+scale(coil, x = 1, y = 2, z = ratio - 3)"#;
+        let err = parse_execute(code).await.unwrap_err();
+        assert_eq!(err.message(), "Cannot scale by 0");
+        let range = err.source_ranges()[0];
+        assert_eq!(&code[range.start()..range.end()], "ratio - 3");
     }
 
     #[tokio::test(flavor = "multi_thread")]
