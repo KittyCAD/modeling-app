@@ -22,9 +22,8 @@ const bindings = new WeakMap<ModelingMachineStateHost, () => void>()
  * sent through host.modelingSend to that actor.
  *
  * Legacy helpers access these fields on KclManager instead of receiving an actor
- * directly. ModelingMachineProvider binds the file route's actor to its manager.
- * An editor view can bind its own actor to its own manager through the same
- * function, so reusing those helpers does not connect sibling views' state.
+ * directly. Each editor view binds its own actor to its own manager so reusing
+ * those helpers does not connect sibling views' state.
  *
  * Helpers that later receive their state and event sender directly can stop
  * depending on these KclManager fields and this binding.

@@ -30,7 +30,7 @@ import {
   pauseAppClock,
 } from '@e2e/playwright/lib/appTestUtils'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
-import { IS_PLAYWRIGHT_KEY } from '@src/lib/constants'
+import { EDITOR_SAVE_DEBOUNCE_MS, IS_PLAYWRIGHT_KEY } from '@src/lib/constants'
 import { PNG } from 'pngjs'
 
 const test = process.env.TARGET === 'web' ? browserTest : appTest
@@ -657,6 +657,7 @@ for (const kind of storageKinds) {
         await expect.poll(() => storage.read(root)).toContain('point(')
         await expect.poll(() => storage.read(root)).toContain('line(')
         await toolbar.lineBtn.click()
+        await expect(toolbar.lineBtn).toHaveAttribute('aria-pressed', 'true')
         const [startLine] = scene.makeMouseHelpers(0.3, 0.35, {
           format: 'ratio',
         })
@@ -1122,6 +1123,13 @@ for (const kind of storageKinds) {
           await scene.settled()
           await openExistingSketch(toolbar, 'profile')
           await page.getByTestId('point').click()
+          const cloudEdit =
+            kind === 'cloud' &&
+            removal === 'editor' &&
+            process.env.TARGET !== 'web'
+          if (cloudEdit) {
+            await page.clock.install()
+          }
           if (removal === 'editor') {
             await editThroughUI(page, `${initialCode}unfinished = (`)
             await expect
@@ -1202,6 +1210,10 @@ for (const kind of storageKinds) {
               )
               .toEqual([])
           }
+          // Run the deferred thumbnail upload before Electron reuses this window.
+          if (cloudEdit) {
+            await page.clock.runFor(3_000)
+          }
           // The surviving sketch remains editable; exiting must not delete its objects.
           await (await toolbar.getFeatureTreeOperation('other', 0)).dblclick()
           await expect(toolbar.exitSketchBtn).toBeEnabled()
@@ -1209,8 +1221,23 @@ for (const kind of storageKinds) {
             page.locator('[data-handle="sketch-point-handle"]')
           ).toHaveCount(1)
           await expect
-            .poll(() => storage.read(root))
-            .toBe(blankCode + remainingSketch)
+            .poll(async () => ({
+              code: await storage.read(root),
+              thumbnailSaved:
+                !cloudEdit ||
+                (Boolean(await storage.read(root, 'thumbnail.png')) &&
+                  (await page.evaluate(
+                    (path) =>
+                      window.app.projectSession
+                        .storageFor(path)
+                        .saveState?.peek()?.state === 'saved',
+                    root
+                  ))),
+            }))
+            .toEqual({
+              code: blankCode + remainingSketch,
+              thumbnailSaved: true,
+            })
         })
       }
 
@@ -1307,7 +1334,7 @@ for (const kind of storageKinds) {
           await expect
             .poll(async () => (await diagnostics())?.join('\n'))
             .toMatch(
-              /(?:could not find file|Unable to read-file|KCL import not found:).*dependency\.kcl/i
+              /(?:could not find file|Unable to read-file|KCL import not found:).*dependency\.kcl|^No such file dependency\.kcl found$/im
             )
           await expect(page.locator('.cm-lint-marker-error')).not.toHaveCount(0)
           await expandFileTreeFolder(page, 'healthy')
@@ -1578,7 +1605,29 @@ for (const kind of storageKinds) {
           const empty = window.fsZds.join(root, 'folder', 'empty')
           await window.app.fileOperations.createDirectory(empty)
         }, root)
-        await storage.refresh()
+        try {
+          await storage.refresh()
+        } catch (error) {
+          // ErrorPage logs the exception in the renderer. Omit messages and paths.
+          const logs = await page
+            .consoleMessages({ filter: 'since-navigation' })
+            .catch(() => [])
+          const reports = new Set<string>()
+          for (const log of logs) {
+            const text = log.text()
+            if (log.type() !== 'error' || !text.startsWith('error ')) continue
+            const name = text.match(
+              /^error ((?:Type|Syntax|Reference|Range)?Error):/
+            )?.[1]
+            const frames = text.matchAll(
+              /\n +at [^\n]*\/assets\/(boot|index)-[\w-]{8}\.js:(\d+:\d+)\)?(?=\n|$)/g
+            )
+            const stack = Array.from(frames, (m) => m[1] + ':' + m[2])
+            reports.add([name ?? 'unknown', ...stack.slice(0, 5)].join(' '))
+          }
+          if (reports.size) console.error('Folder refresh', [...reports])
+          throw error
+        }
         await openLayoutPanes(page, DefaultLayoutPaneID.Files)
         await expandFileTreeFolder(page, 'folder')
         await page
@@ -2727,9 +2776,17 @@ for (const kind of storageKinds) {
           await page.clock.resume()
         }
         await expect.poll(() => storage.read(root)).toBe(code)
+        // The target edit happened after we resumed the clock for the file switch.
+        if (kind === 'cloud') {
+          await page.clock.runFor(EDITOR_SAVE_DEBOUNCE_MS)
+        }
         await expect
           .poll(() => storage.read(root, 'other.kcl'))
           .toBe(`${blankCode}// Target buffer edited\n`)
+        // A cloud upload replaces the whole project. Both edits must survive it.
+        if (kind === 'cloud') {
+          expect(await storage.read(root)).toBe(code)
+        }
         await storage.assertStorage(root)
       })
     }

@@ -62,9 +62,7 @@ vi.mock('@src/lib/boot', () => ({
 vi.mock('@src/routes/Onboarding/utils', () => ({
   useOnboardingStartPending: () => false,
 }))
-vi.mock('@src/lib/settings/components/SettingsFieldInput', () => ({
-  SettingsFieldInput: () => <input />,
-}))
+
 function openSettings(hash = '') {
   render(
     <TestNavigation initialEntries={[`/home/settings?tab=user${hash}`]}>
@@ -91,6 +89,14 @@ test('opens App and shows only the selected settings category', () => {
   )
   expect(screen.queryByTestId('theme')).toBeNull()
   expect(screen.getByTestId('defaultUnit')).toBeVisible()
+})
+
+test('names each Modeling checkbox by its setting', () => {
+  openSettings('#enableSSAO')
+  expect(screen.getByRole('checkbox', { name: /enable SSAO/i })).toBeChecked()
+  expect(
+    screen.getByRole('checkbox', { name: /show sketch grid/i })
+  ).toBeChecked()
 })
 
 test('a setting link opens its category instead of App', () => {

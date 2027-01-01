@@ -178,6 +178,7 @@ fn test(test_name: &str, entry_point: std::path::PathBuf) -> Test {
     let TestConfig {
         redact_uuids,
         test_graphics,
+        mesh_box_mm,
         kcl_versions,
     } = test_config;
     let mut relative_output_dir = output_dir.join(relative_path);
@@ -200,6 +201,7 @@ fn test(test_name: &str, entry_point: std::path::PathBuf) -> Test {
         expected_deprecation_warnings: Some(0),
         kcl_versions,
         test_graphics_params: test_graphics,
+        mesh_box_mm,
     }
 }
 
