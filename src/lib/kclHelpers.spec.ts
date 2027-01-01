@@ -43,6 +43,7 @@ describe('KCL expression calculations', () => {
   it.each([
     '20mm\nother = 30mm',
     '20mm // revised height',
+    'true /* temporary */',
     'enum\n@settings(kclVersion = 2.0)',
   ])(
     'rejects input that can change code outside the argument: %s',

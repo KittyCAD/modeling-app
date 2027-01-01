@@ -76,13 +76,13 @@ export async function getCalculatedKclExpressionValue(
     ) {
       return new Error('Enter a single KCL expression.')
     }
-    // Raw argument text is inserted verbatim. A line comment would hide the next argument.
+    // A trailing comment can hide or invalidate the next argument.
     if (
       ast.nonCodeMeta?.nonCodeNodes[0]?.some(
-        ({ value }) => value.type !== 'newLine' && value.style === 'line'
+        ({ value }) => value.type !== 'newLine'
       )
     ) {
-      return new Error('Remove the trailing line comment from the expression.')
+      return new Error('Remove the trailing comment from the expression.')
     }
     return { astNode: result.declaration.init, valueAsString: 'NAN' }
   }
