@@ -110,22 +110,10 @@ import { routerService } from '@src/lib/navigation/registry/contract'
 
 const sourceRangeKey = (range: SourceRange) => range.join(':')
 
-export function clearFeatureTreeSelection(
-  actor: OperationProps['modelingActor']
-) {
-  actor.send({
-    type: 'Set selection',
-    data: {
-      selectionType: 'completeSelection',
-      selection: { graphSelections: [], otherSelections: [] },
-    },
-  })
-}
-
 export interface FeatureTreeRowHost {
   fileOperations: FileOperationsRegistryService
   revealSource: (range: SourceRange) => Promise<void>
-  supportsSourceOnlySelection?: boolean
+  clearSelection?: () => void
   isOperationSelected?: (
     operation: Operation | FunctionDefinition,
     sourceOnly?: boolean
@@ -817,7 +805,7 @@ export const OperationItem = ({
   const ast = kclManager.hasParseErrors() ? kclManager.lastGoodAst : liveAst
   const wasmInstance = use(kclManager.wasmInstancePromise)
   const localCall =
-    rowHost.supportsSourceOnlySelection &&
+    rowHost.clearSelection &&
     !isModuleOwned &&
     !isStaleReference &&
     isFunctionCallOperation(operation) &&
@@ -905,7 +893,7 @@ export const OperationItem = ({
         return
       }
       if (unresolvedCall) {
-        if (!kclManager.isShiftDown) clearFeatureTreeSelection(modelingActor)
+        if (!kclManager.isShiftDown) rowHost.clearSelection?.()
         return
       }
       const sketchSelectionContext = getFeatureTreeSketchSelectionContext({
@@ -931,6 +919,7 @@ export const OperationItem = ({
     [
       isModuleOwned,
       unresolvedCall,
+      rowHost.clearSelection,
       modelingActor,
       onSelect,
       item,
