@@ -461,6 +461,24 @@ describe('EditorsPane', () => {
     )
     expect(open).toHaveBeenCalledOnce()
   })
+  it('restores both scroll axes when a workspace detaches before cleanup', () => {
+    const editor = openView('/project/main.kcl', 'x = 1')
+    const scroller = codeSurface(service, editor).scrollDOM
+    const pane = <EditorsPane editors={service} layout={layout} />
+    const { container, unmount } = render(pane)
+    scroller.scrollTop = 450
+    scroller.scrollLeft = 70
+    fireEvent.scroll(scroller)
+    // The workspace removes the portal before the editor cleans up.
+    container.remove()
+    scroller.scrollTop = 0
+    scroller.scrollLeft = 0
+    unmount()
+    render(pane)
+    expect(scroller).toBeInTheDocument()
+    expect(scroller.scrollTop).toBe(450)
+    expect(scroller.scrollLeft).toBe(70)
+  })
   it('switches the same views without losing edits, selection or history', () => {
     const first = openView('/project/main.kcl', '')
     const second = openView('cloud:project/notes.md', '')
