@@ -72,6 +72,20 @@ describe('useCalculateKclExpression calculation ownership', () => {
     }
   })
 
+  it('rejects a KCL keyword until the new variable name is corrected', async () => {
+    const { result } = await act(async () =>
+      renderHook(useCalculateKclExpression, {
+        initialProps: { ...hookProps, value: '8mm' },
+      })
+    )
+    await act(async () => pending.get('8mm')?.resolve())
+
+    act(() => result.current.setNewVariableName('if'))
+    expect(result.current.isNewVariableNameUnique).toBe(false)
+    act(() => result.current.setNewVariableName('ifx'))
+    expect(result.current.isNewVariableNameUnique).toBe(true)
+  })
+
   it('reuses unchanged renders and reevaluates once with the current completion scope', async () => {
     const code = '@settings(kclVersion = 3.0)\nanchor = 1\nhere = 0'
     const ast = assertParse(code, world.instance)
