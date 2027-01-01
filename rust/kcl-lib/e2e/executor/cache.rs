@@ -11,6 +11,8 @@ use kcmc::each_cmd as mcmd;
 use kittycad_modeling_cmds as kcmc;
 use pretty_assertions::assert_eq;
 
+const MIN_SIMILARITY: f64 = 0.99;
+
 #[derive(Debug)]
 struct Variation<'a> {
     code: &'a str,
@@ -153,8 +155,14 @@ async fn cache_test(
             .map_err(|e| ExecError::BadPng(e.to_string()))
             .and_then(|x| x.decode().map_err(|e| ExecError::BadPng(e.to_string())))
             .unwrap();
-        // Save the snapshot.
-        let path = crate::assert_out(&format!("cache_{test_name}_{index}"), &img);
+
+        let snapshot = format!("cache_{test_name}_{index}");
+        let path = format!("e2e/executor/outputs/{snapshot}.png");
+        if let Err(err) = twenty_twenty::try_assert_image(&path, &img, MIN_SIMILARITY) {
+            // Let the engine release this peer before the next test opens a session.
+            ctx.close().await;
+            panic!("Image assertion failed for test {snapshot}: {err}");
+        }
 
         img_results.push((path, img, outcome));
     }
