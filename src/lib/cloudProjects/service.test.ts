@@ -104,13 +104,14 @@ afterEach(async () => {
   vi.clearAllMocks()
   vi.useRealTimers()
 })
-const setup = (accountId?: () => string) => {
+const setup = (accountId?: () => string, baseUrl?: string) => {
   const diskWrite = vi.fn()
   const paths = { ...nodefs.impl, ...posix, writeFile: diskWrite }
   const services = createCloudProjectsServices(paths, () => ({
     enabled: true,
     token: 'token',
     accountId: accountId?.(),
+    baseUrl,
   }))
   const files = createFileOperationsServices(paths, undefined, () => [
     services.mount,
@@ -946,8 +947,8 @@ it('does not publish an invalid or retitled snapshot', async () => {
   expect(publishProjectFiles).not.toHaveBeenCalled()
 })
 
-async function setupDrop() {
-  const { storage, storageFor } = setup()
+async function setupDrop(baseUrl?: string) {
+  const { storage, storageFor } = setup(undefined, baseUrl)
   const root = await storage.openProject('one')
   const binding = storageFor(root)
   if (!binding) throw new Error('Missing project storage')
@@ -974,6 +975,88 @@ async function setupDrop() {
 describe('Project Files drops', () => {
   const update = vi.mocked(api.updateRemoteProject)
   const part = () => droppedFile('new.kcl', 'new')
+
+  const limit = 100 * 1024 * 1024
+  function sizedDrop(size: number) {
+    const file = new File([], 'large.bin')
+    Object.defineProperty(file, 'size', { value: size })
+    return {
+      items: [
+        { kind: 'file', webkitGetAsEntry: () => null, getAsFile: () => file },
+      ],
+      read: vi.spyOn(file, 'arrayBuffer'),
+    }
+  }
+
+  it.for(['https://api.dev.zoo.dev', 'https://api.zoo.dev/'])(
+    'checks the whole project at %s before reading dropped bytes or uploading',
+    async (baseUrl) => {
+      const { drop, storage } = await setupDrop(baseUrl)
+      // The project's original files add 32 bytes. A pending preview adds one.
+      await storage.stageThumbnail(drop.root, new Uint8Array(1))
+      const { items, read } = sizedDrop(limit - 33)
+      await expect(importDroppedFiles({ ...drop, items })).rejects.toThrow(
+        '100 MiB'
+      )
+      expect(read).not.toHaveBeenCalled()
+      expect(api.updateRemoteProject).not.toHaveBeenCalled()
+      expect(storage.pending()).toBe(0)
+      expect(storage.saves.peek().get('one')?.state).toBe('saved')
+    }
+  )
+
+  it('checks the edited snapshot after waiting for an earlier save', async () => {
+    const { drop, storage } = await setupDrop('https://api.dev.zoo.dev')
+    const gate = Promise.withResolvers<typeof remote>()
+    vi.mocked(api.updateRemoteProject).mockReturnValueOnce(gate.promise)
+    const main = posix.join(drop.root, 'main.kcl')
+    const edit = storage.operations.writeFile(main, 'original!')
+    await vi.waitFor(() =>
+      expect(api.updateRemoteProject).toHaveBeenCalledOnce()
+    )
+    const { items, read } = sizedDrop(limit - 33)
+    const result = importDroppedFiles({ ...drop, items })
+    await vi.waitFor(() => expect(storage.pending()).toBe(2))
+    gate.resolve({ ...remote, revision: '2' })
+    await edit
+    await expect(result).rejects.toThrow('100 MiB')
+    expect(read).not.toHaveBeenCalled()
+    expect(api.updateRemoteProject).toHaveBeenCalledOnce()
+    expect(await readTextFile(storage.operations, main)).toBe('original!')
+  })
+
+  it('keeps unsaved edits and their failure visible after an oversized drop', async () => {
+    const { drop, storage } = await setupDrop('https://api.zoo.dev')
+    vi.mocked(api.updateRemoteProject).mockRejectedValueOnce(
+      new Error('Failed')
+    )
+    const main = posix.join(drop.root, 'main.kcl')
+    await expect(
+      storage.operations.writeFile(main, 'original!')
+    ).rejects.toBeDefined()
+    const { items, read } = sizedDrop(limit - 33)
+    await expect(importDroppedFiles({ ...drop, items })).rejects.toThrow(
+      '100 MiB'
+    )
+    expect(read).not.toHaveBeenCalled()
+    expect(storage.saves.peek().get('one')?.state).toBe('failed')
+    expect(await readTextFile(storage.operations, main)).toBe('original!')
+  })
+
+  it('leaves custom gateways with their existing project limits', async () => {
+    const { drop } = await setupDrop('https://cloud.example.test')
+    const { items, read } = sizedDrop(limit)
+    await expect(importDroppedFiles({ ...drop, items })).resolves.toEqual({
+      imported: 1,
+      failed: [],
+    })
+    expect(read).toHaveBeenCalledOnce()
+    const large = sizedDrop(1024 ** 3)
+    await expect(
+      importDroppedFiles({ ...drop, items: large.items })
+    ).rejects.toThrow('size limit')
+    expect(large.read).not.toHaveBeenCalled()
+  })
 
   it('rejects the reserved cloud folder index before counting it as imported', async () => {
     const { run } = await setupDrop()

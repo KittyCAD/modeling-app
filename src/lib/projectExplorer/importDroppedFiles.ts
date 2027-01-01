@@ -194,7 +194,10 @@ export async function importDroppedFiles({
     if (!canWrite()) return Promise.reject(canceled)
     if (imported && storage?.saveState) onProgress({ stage: 'Saving' })
   }
-  if (storage) await storage.batch(root, write, { stageUntilSaved: true })
+  if (storage)
+    await storage.batch(root, write, {
+      importFiles: handles.filter((file) => file !== undefined),
+    })
   else await write(fileOperations)
   return { imported, failed }
 }

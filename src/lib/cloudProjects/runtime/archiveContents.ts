@@ -1,5 +1,6 @@
 import { posix } from '@chainner/node-path'
 import JSZip from 'jszip'
+import { CLOUD_DIRECTORIES_FILE } from '@src/lib/cloudProjects/runtime/directories'
 import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
 
 type ProjectZipFile = {
@@ -19,16 +20,42 @@ export const PROJECT_ARCHIVE_LIMITS: ProjectArchiveLimits = {
   maxEntries: 10_000,
 }
 
-export function validateProjectUpload(files: readonly ProjectArchiveFile[]) {
-  if (files.length > PROJECT_ARCHIVE_LIMITS.maxEntries)
+function validateProjectSize(count: number, bytes: number) {
+  if (count > PROJECT_ARCHIVE_LIMITS.maxEntries)
     return new Error('Project upload exceeds the file count limit.')
-  let bytes = 0
-  for (const file of files) {
+  if (bytes > PROJECT_ARCHIVE_LIMITS.maxBytes)
+    return new Error('Project upload exceeds the size limit.')
+}
+
+export function validateProjectDrop(
+  snapshot: readonly ProjectArchiveFile[],
+  incoming: readonly { size: number }[],
+  baseUrl: string
+) {
+  let count = incoming.length
+  let bytes = incoming.reduce((sum, file) => sum + file.size, 0)
+  for (const file of snapshot) {
+    // Filling the last empty folder removes its index. Check it on the final archive.
+    if (file.relativePath === CLOUD_DIRECTORIES_FILE) continue
+    count++
     bytes += file.data.byteLength
-    if (bytes > PROJECT_ARCHIVE_LIMITS.maxBytes)
-      return new Error('Project upload exceeds the size limit.')
   }
-  return undefined
+  const base = baseUrl.replace(/\/+$/, '')
+  if (
+    (base === 'https://api.dev.zoo.dev' || base === 'https://api.zoo.dev') &&
+    bytes >= 100 * 1024 * 1024
+  )
+    return new Error(
+      'This upload would exceed the 100 MiB cloud limit for the whole project. Import fewer files or use a directory library on desktop.'
+    )
+  return validateProjectSize(count, bytes)
+}
+
+export function validateProjectUpload(files: readonly ProjectArchiveFile[]) {
+  return validateProjectSize(
+    files.length,
+    files.reduce((sum, file) => sum + file.data.byteLength, 0)
+  )
 }
 
 export function isSafeProjectArchivePath(path: string) {

@@ -49,7 +49,7 @@ export interface ProjectStorage {
   batch: <T>(
     path: string,
     run: (operations: FileOperationsRegistryService) => Promise<T>,
-    options?: { stageUntilSaved?: boolean }
+    options?: { importFiles?: readonly { size: number }[] }
   ) => Promise<T>
   /** Report when adopted contents need the project to rebuild its Rust snapshot. */
   refresh: (

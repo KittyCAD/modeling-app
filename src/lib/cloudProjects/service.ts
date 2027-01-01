@@ -218,7 +218,7 @@ export function createCloudProjectsServices(
     batch: <T>(
       path: string,
       run: (operations: FileOperationsRegistryService) => Promise<T>,
-      options?: { stageUntilSaved?: boolean }
+      options?: { importFiles?: readonly { size: number }[] }
     ) =>
       fileSystem.batch(
         path,

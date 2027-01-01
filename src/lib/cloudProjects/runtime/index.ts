@@ -36,6 +36,8 @@ import type {
 import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
 import { prepareProjectTomlForDuplication } from '@src/lib/projectTomlMetadata'
 import type { IZooDesignStudioFS } from '@src/lib/fs-zds/interface'
+import { validateProjectDrop } from '@src/lib/cloudProjects/runtime/archiveContents'
+import { withAPIBaseURL } from '@src/lib/withBaseURL'
 import { isOffline } from '@src/lib/networkStatus'
 
 const offlineError = () =>
@@ -455,13 +457,13 @@ export function createCloudProjectRuntime(
       reportSaveFailure = true,
       allowReconciliation = false,
       rollbackOnFailure = false,
-      stageUntilSaved = false,
+      importFiles,
     }: {
       persist?: boolean
       reportSaveFailure?: boolean
       allowReconciliation?: boolean
       rollbackOnFailure?: boolean
-      stageUntilSaved?: boolean
+      importFiles?: readonly { size: number }[]
     } = {}
   ): Promise<T> => {
     if (isOffline()) return Promise.reject(offlineError())
@@ -502,6 +504,7 @@ export function createCloudProjectRuntime(
         const queuedError = writeError(current)
         if (queuedError) return Promise.reject(queuedError)
         const previousState = saves.peek().get(id)
+        const stageUntilSaved = importFiles !== undefined
         if (reportSaveFailure) state(id, { state: 'saving' })
         let rollback: ProjectArchiveFile[] | undefined
         try {
@@ -514,6 +517,17 @@ export function createCloudProjectRuntime(
           const snapshot = stageUntilSaved
             ? withThumbnail(files, pendingThumbnails.get(id)?.bytes)
             : files
+          if (importFiles) {
+            const error = validateProjectDrop(
+              snapshot,
+              importFiles,
+              requestConfig.baseUrl || withAPIBaseURL('')
+            )
+            if (error) {
+              state(id, previousState ?? { state: 'saved' })
+              return Promise.reject(error)
+            }
+          }
           if (rollbackOnFailure) rollback = snapshot
           const before = new Map(
             snapshot.map((file) => [file.relativePath, file.data])
@@ -1468,7 +1482,10 @@ export function createCloudProjectRuntime(
     batch: <T>(
       path: string,
       run: (backing: IZooDesignStudioFS) => Promise<T>,
-      options: { rollbackOnFailure?: boolean; stageUntilSaved?: boolean } = {}
+      options: {
+        rollbackOnFailure?: boolean
+        importFiles?: readonly { size: number }[]
+      } = {}
     ) => {
       const id = idFor(path)
       recordProjectChange(id)
