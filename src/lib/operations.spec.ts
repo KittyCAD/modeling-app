@@ -780,13 +780,8 @@ copies = patternLinear3d(body, instances = 3, distance = 4mm, axis = Y, useOrigi
   )
 
   describe('tagged treatment edit flow', () => {
-    it.each(['Fillet', 'Chamfer'] as const)(
-      'edits a tagged %s with a downstream annotation',
-      async (command) => {
-        const world = await buildTheWorldAndNoEngineConnection()
-        const name = command.toLowerCase()
-        const parameter = command === 'Fillet' ? 'radius' : 'length'
-        const code = `@settings(kclVersion = 3.0)
+    const model = `@settings(kclVersion = 3.0)
+// Pièce
 profile = sketch(on = XY) {
   bottom = line(start = [0mm, 0mm], end = [30mm, 0mm])
   right = line(start = [30mm, 0mm], end = [30mm, 20mm])
@@ -794,7 +789,47 @@ profile = sketch(on = XY) {
   left = line(start = [0mm, 20mm], end = [0mm, 0mm])
 }
 region001 = region(point = [15mm, 10mm], sketch = profile)
-body = extrude(region001, length = 12mm, tagEnd = $topCap)
+body = extrude(region001, length = 12mm, tagEnd = $topCap)`
+
+    it.each(['fillet', 'chamfer'])(
+      'directs %s edits with a tag variable to the code editor',
+      async (name) => {
+        const { instance, rustContext } =
+          await buildTheWorldAndNoEngineConnection()
+        const parameter = name === 'fillet' ? 'radius' : 'length'
+        const code = `${model}
+edgeTag = $treatmentFace
+${name}(body, edges = [{ sideFaces = [region001.tags.right, body.faces.topCap] }], ${parameter} = 2mm, tag = edgeTag)`
+        const ast = assertParse(code, instance)
+        const { operations, artifactGraph } = await enginelessExecutor(
+          ast,
+          rustContext
+        )
+        const operation = getAllOperations(operations).find(
+          (op) => op.type === 'StdLibCall' && op.name === name
+        )
+        if (!operation) throw new Error('Missing treatment operation')
+        const edit = await enterEditFlow({
+          ast,
+          operation,
+          code,
+          artifactGraph,
+          rustContext,
+        })
+        expect(edit).toBeInstanceOf(Error)
+        expect(edit).toMatchObject({
+          message: expect.stringContaining('code editor'),
+        })
+      }
+    )
+
+    it.each(['Fillet', 'Chamfer'] as const)(
+      'edits a tagged %s with a downstream annotation',
+      async (command) => {
+        const world = await buildTheWorldAndNoEngineConnection()
+        const name = command.toLowerCase()
+        const parameter = command === 'Fillet' ? 'radius' : 'length'
+        const code = `${model}
 chamfer001 = chamfer(body, edges = [{ sideFaces = [region001.tags.left, body.faces.topCap] }], length = 2mm)
 ${name}002 = ${name}(chamfer001, edges = [{ sideFaces = [region001.tags.right, body.faces.topCap] }], ${parameter} = 2mm, tag = $treatmentFace)
 hide(profile)
