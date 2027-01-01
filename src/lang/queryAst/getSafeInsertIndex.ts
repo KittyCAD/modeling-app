@@ -16,8 +16,13 @@ export function getSafeInsertIndex(
   const safeIdentifierIndex = identifiers.reduce((acc, curr) => {
     const bodyIndex = program.body.findIndex(
       (a) =>
-        a.type === 'VariableDeclaration' &&
-        a.declaration.id?.name === curr.name.name
+        (a.type === 'VariableDeclaration' &&
+          a.declaration.id?.name === curr.name.name) ||
+        (a.type === 'ImportStatement' &&
+          a.selector.type === 'List' &&
+          a.selector.items.some(
+            (item) => (item.alias ?? item.name).name === curr.name.name
+          ))
     )
     return Math.max(acc, bodyIndex + 1)
   }, 0)

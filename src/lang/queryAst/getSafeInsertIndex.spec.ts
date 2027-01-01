@@ -55,6 +55,21 @@ z = x + y`,
       const targetExpr = assertParse(`z * z`, instance)
       expect(getSafeInsertIndex(targetExpr, baseProgram)).toBe(3)
     })
+    it.each([
+      ['stepSize', 1],
+      ['pitch', 1],
+      ['spacing', 0],
+    ])('checks the local import name for %s', async (name, expectedIndex) => {
+      const instance = await loadAndInitialiseWasmInstance(WASM_PATH)
+      const baseProgram = assertParse(
+        `@settings(kclVersion = 3.0)
+import stepSize, spacing as pitch from "dims.kcl"
+prior = 4mm`,
+        instance
+      )
+      const targetExpr = assertParse(`${name} + 1mm`, instance)
+      expect(getSafeInsertIndex(targetExpr, baseProgram)).toBe(expectedIndex)
+    })
     it(`expression with a tag declarator add to end`, async () => {
       const instance = await loadAndInitialiseWasmInstance(WASM_PATH)
       const baseProgram = assertParse(
