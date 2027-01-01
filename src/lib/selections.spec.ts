@@ -4,6 +4,7 @@ import type { Plane } from '@rust/kcl-lib/bindings/Plane'
 import type { PlaneInfo } from '@rust/kcl-lib/bindings/PlaneInfo'
 import type { Point3d } from '@rust/kcl-lib/bindings/Point3d'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
+import { createEmptyAst } from '@src/editor/plugins/ast'
 import { createEdgeRefObjectExpression } from '@src/lang/modifyAst/edges'
 import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
 import type {
@@ -3606,6 +3607,22 @@ bodies = patternLinear3d(body001, instances = 3, distance = 10, axis = X)`
     expect(
       getSelectionTypeDisplayText({} as any, selection, artifactGraph)
     ).toBe('1 helix')
+  })
+
+  test('pluralizes sketches and helices in a mixed selection', () => {
+    const selection: Selections = {
+      graphSelections: [
+        { artifact: { type: 'sketchBlock', id: 'sketch-1' } as Artifact },
+        { entityRef: { type: 'helix', helix_id: 'helix-1' } },
+        { artifact: { type: 'sketchBlock', id: 'sketch-2' } as Artifact },
+        { entityRef: { type: 'helix', helix_id: 'helix-2' } },
+      ],
+      otherSelections: [],
+    }
+
+    expect(getSelectionTypeDisplayText(createEmptyAst(), selection)).toBe(
+      '2 sketches, 2 helices'
+    )
   })
 
   test('normalizes region entity references', () => {
