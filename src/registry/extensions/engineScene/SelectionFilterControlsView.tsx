@@ -81,9 +81,11 @@ export function SelectionFilterControlsView({
             title="Selection filter"
             disabled={disabled}
           >
-            <Tooltip hoverOnly={true} position="top">
-              Selection filter
-            </Tooltip>
+            {!popover.open && (
+              <Tooltip hoverOnly={true} position="top">
+                Selection filter
+              </Tooltip>
+            )}
             <span>{activeLabel}</span>
             <CustomIcon
               name="caretDown"

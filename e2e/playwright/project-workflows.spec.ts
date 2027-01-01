@@ -1,4 +1,5 @@
 import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
+import { openPane, paneRegion } from '@e2e/playwright/lib/paneSupport'
 import { projectRoute } from '@src/lib/navigation/paths'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
@@ -29,7 +30,7 @@ import {
   pauseAppClock,
 } from '@e2e/playwright/lib/appTestUtils'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
-import { IS_PLAYWRIGHT_KEY } from '@src/lib/constants'
+import { EDITOR_SAVE_DEBOUNCE_MS, IS_PLAYWRIGHT_KEY } from '@src/lib/constants'
 import { PNG } from 'pngjs'
 
 const test = process.env.TARGET === 'web' ? browserTest : appTest
@@ -119,6 +120,35 @@ async function expectEditor(page: Page, code: string) {
     useInnerText: true,
   })
 }
+
+test(
+  'Design opens main.kcl and renders the model when switching projects in Libraries',
+  { tag: ['@web', '@default-workspace'] },
+  async ({ page, context }, testInfo) => {
+    const storage = await prepareStorage('cloud', page, context, testInfo, {
+      modeling: true,
+    })
+    await storage.seed('Mounting plate', solidCode)
+    await storage.seedAndOpen('Empty project', blankCode)
+    const scene = new SceneFixture(page)
+    await scene.settled()
+    const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
+    const previous = tabs.getByRole('link', { name: 'Empty project' })
+    await expect(previous).toHaveAttribute('aria-current', 'page')
+
+    await openPane(page, 'libraries')
+    await paneRegion(page, 'libraries')
+      .getByRole('link', { name: /^Mounting plate/ })
+      .click()
+
+    await expect(
+      tabs.getByRole('link', { name: 'Mounting plate' })
+    ).toHaveAttribute('aria-current', 'page')
+    await expect(previous).toHaveCount(0)
+    await expectActiveFile(page, 'main.kcl')
+    await scene.waitForModelReady()
+  }
+)
 
 test(
   'reuses the saved thumbnail on reopen and frames it after editing',
@@ -1277,7 +1307,7 @@ for (const kind of storageKinds) {
           await expect
             .poll(async () => (await diagnostics())?.join('\n'))
             .toMatch(
-              /(?:could not find file|Unable to read-file|KCL import not found:).*dependency\.kcl/i
+              /(?:could not find file|Unable to read-file|KCL import not found:).*dependency\.kcl|^No such file dependency\.kcl found$/im
             )
           await expect(page.locator('.cm-lint-marker-error')).not.toHaveCount(0)
           await expandFileTreeFolder(page, 'healthy')
@@ -2697,9 +2727,17 @@ for (const kind of storageKinds) {
           await page.clock.resume()
         }
         await expect.poll(() => storage.read(root)).toBe(code)
+        // The target edit happened after we resumed the clock for the file switch.
+        if (kind === 'cloud') {
+          await page.clock.runFor(EDITOR_SAVE_DEBOUNCE_MS)
+        }
         await expect
           .poll(() => storage.read(root, 'other.kcl'))
           .toBe(`${blankCode}// Target buffer edited\n`)
+        // A cloud upload replaces the whole project. Both edits must survive it.
+        if (kind === 'cloud') {
+          expect(await storage.read(root)).toBe(code)
+        }
         await storage.assertStorage(root)
       })
     }

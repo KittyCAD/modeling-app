@@ -1,3 +1,4 @@
+import { CONVERT_TO_KCL_LABEL } from '@src/lib/constants'
 import { recentProjectHref, selectedProject } from '@src/lib/workspaces/tabs'
 import { projectRoute } from '@src/lib/navigation/paths'
 import { openNewTab } from '@src/lib/workspaces/tabTransition'
@@ -56,6 +57,7 @@ type AppProjectCardProps = HTMLAttributes<HTMLLIElement> & {
   fileOperations: Pick<FileOperationsRegistryService, 'readFile'>
   projectStatus?: ProjectStatus
   density?: 'default' | 'compact'
+  onConvert?: (project: HomeProjectEntry) => void
   onDuplicateToLibrary?: (project: HomeProjectEntry) => void
 }
 
@@ -90,6 +92,7 @@ function AppProjectCard({
   fileOperations,
   projectStatus,
   density = 'default',
+  onConvert,
   onDuplicateToLibrary,
   ...props
 }: AppProjectCardProps) {
@@ -136,6 +139,7 @@ function AppProjectCard({
     busyReason,
     openDisabledReason,
     readOnlyProjectDescription,
+    editDisabledReason,
     hasCloudConflict,
     hasCloudSyncFailure,
     hasDuplicateProjectId,
@@ -608,6 +612,19 @@ function AppProjectCard({
           className="studio-menu"
           menuTargetElement={menuTargetElement}
           items={[
+            ...(onConvert
+              ? [
+                  <ContextMenuItem
+                    key="convert"
+                    icon="file"
+                    disabled={!!editDisabledReason}
+                    disabledReason={editDisabledReason}
+                    onClick={() => onConvert(project)}
+                  >
+                    {CONVERT_TO_KCL_LABEL}
+                  </ContextMenuItem>,
+                ]
+              : []),
             <ContextMenuItem
               key="duplicate"
               icon="clone"
