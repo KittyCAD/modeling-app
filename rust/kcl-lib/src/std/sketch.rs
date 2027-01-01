@@ -3251,6 +3251,8 @@ async fn inner_region(
     sketch.meta.push(args.source_range.into());
     sketch.is_closed = ProfileClosed::Explicitly;
 
+    exec_state.record_region_topology(sketch.artifact_id, region_mapping);
+
     Ok(KclValue::Sketch {
         value: Box::new(sketch),
     })
