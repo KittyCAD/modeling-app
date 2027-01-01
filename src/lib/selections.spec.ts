@@ -1476,6 +1476,22 @@ profile004 = circle(sketch003, center = [-88.54, 209.41], radius = 42.72)
     }
   )
 
+  test('excludes a segment at the selection end but includes it at the caret', () => {
+    const [first, second] = artifactIndex.filter(
+      ({ entry }) => entry.artifact.type === 'segment'
+    )
+    const ids = (range: SourceRange) =>
+      codeToIdSelections(
+        [{ codeRef: { range, pathToNode: [] } }],
+        ___artifactGraph,
+        artifactIndex
+      ).map(({ id }) => id)
+
+    const end = second.range[0]
+    expect(ids([first.range[0], end, 0])).toEqual([first.entry.id])
+    expect(ids([end, end, 0])).toEqual([second.entry.id])
+  })
+
   test('prefers adjacent/opposite edge references over primitive index references', async () => {
     const { instance } = await buildTheWorldAndNoEngineConnection()
     const ast = assertParse(MY_CODE, instance)
